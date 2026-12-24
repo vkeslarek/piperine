@@ -371,7 +371,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     /// Runs `judge` on `site` with what a fold said of its expression taken back, and says it again unless `judge` found the reason,
     /// which it returns: one fault is said once.
     fn in_place_of_the_fold(&mut self, site: &PositionSite, judge: impl FnOnce(&mut Self) -> bool) -> bool {
-        let withdrawn = self.withdraw_fold(site);
+        let withdrawn = self.remove_fold(site);
         let found = judge(self);
         if !found {
             for fault in withdrawn {
@@ -382,7 +382,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     }
 
     /// Takes back what a fold said of the expression of `site`, or of the part of it that it folds.
-    fn withdraw_fold(&mut self, site: &PositionSite) -> Vec<DesignDiagnostic> {
+    fn remove_fold(&mut self, site: &PositionSite) -> Vec<DesignDiagnostic> {
         if self.unfolded.is_empty() {
             return Vec::new();
         }
@@ -392,7 +392,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         for (expression, code) in &self.unfolded {
             let span = self.checker.state.design.expression_node(*expression).span;
             if self.checker.file_of_expression(*expression) == file && outer.start <= span.start && span.end <= outer.end {
-                withdrawn.extend(self.checker.state.diagnostics.withdraw(file, code, span));
+                withdrawn.extend(self.checker.state.diagnostics.remove_diagnostic(file, code, span));
             }
         }
         withdrawn
@@ -648,7 +648,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     fn judge_presence(&mut self, table: &StageTable, site: &PositionSite, limit: Stage) -> bool {
         let Some(time) = site.sized_with else { return false };
         let state = &self.checker.state;
-        let Some(decider) = DelayPresence::new(state.design, state.analog.bindings(), (&state.result.expressions, &state.result.callees), (table, limit)).later_decider(site.expression) else { return false };
+        let Some(decider) = DelayPresence::new(state.design, state.analog.bindings(), (&state.result.expressions, &state.result.callees), (table, limit)).later_deciding_expression(site.expression) else { return false };
         let chain = self.chain_text(&self.chain_left(table, decider, limit));
         let message = format!("whether the `max` of this `delay` is given is not settled before the run: {chain}; whether a `max` is given is decided at elaboration (§8.1.2, §14.6.2; Appendix B.2.1, row 15)");
         let file = self.checker.file_of_expression(time);

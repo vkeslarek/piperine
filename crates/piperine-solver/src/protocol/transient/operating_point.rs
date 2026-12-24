@@ -50,7 +50,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         finish |= self.operating_rounds(at, unknowns)?;
         // what only a variable of the host reads makes no round: the variables are read again where the rounds ended
         if unknowns && self.observe_variables()? {
-            self.analog.refresh_variables()?;
+            self.analog.update_variables()?;
         }
         // the settle phase follows the instant's last microstep: its records are stamped `(t, last)`
         self.discrete.reopen(at, false);

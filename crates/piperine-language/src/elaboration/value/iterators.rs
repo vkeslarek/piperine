@@ -737,10 +737,7 @@ impl ValueLowering<'_, '_, '_> {
         };
         let accumulator = match started {
             Some(local) => local,
-            None => {
-                let zero = written.as_ref().map(|written| written.zero);
-                self.hold_first_value(scope, &mut stmts, (&consumer, &ty), zero, &origin)?
-            }
+            None => self.hold_first_value(scope, &mut stmts, (&consumer, &ty), written.as_ref().map(|written| written.zero), &origin)?,
         };
         let counter = self.position_local(scope);
         let j = self.read(scope, counter, &origin);

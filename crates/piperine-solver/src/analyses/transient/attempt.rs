@@ -223,10 +223,10 @@ impl TransientSolver<'_> {
     }
 
     /// Evaluates the variables the host reads again at the last operating-point solution, on the discrete values as they stand.
-    pub(crate) fn device_refresh_variables(&mut self, run: &DeviceRun) -> crate::circuit::result::Result<()> {
+    pub(crate) fn device_update_variables(&mut self, run: &DeviceRun) -> crate::circuit::result::Result<()> {
         let Some(x) = &run.op else { return Ok(()) };
         let amb = self.operating_point_ambient();
-        self.device_bound().analog.refresh_variables(x.as_slice().unwrap_or_default(), amb)
+        self.device_bound().analog.update_variables(x.as_slice().unwrap_or_default(), amb)
     }
 
     /// What the functions read of the operating point a transient starts from.

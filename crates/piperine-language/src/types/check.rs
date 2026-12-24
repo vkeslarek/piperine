@@ -597,7 +597,7 @@ impl Diagnostics {
     }
 
     /// Takes back the diagnostic of `code` reported at `span`, if there is one, so that another may be said there.
-    pub(super) fn withdraw(&mut self, file: FileId, code: &str, span: Span) -> Option<DesignDiagnostic> {
+    pub(super) fn remove_diagnostic(&mut self, file: FileId, code: &str, span: Span) -> Option<DesignDiagnostic> {
         let at = self.list.iter().position(|found| {
             let primary = found.diagnostic.span();
             found.file == file && found.diagnostic.code == code && (primary.start, primary.end) == (span.start, span.end)

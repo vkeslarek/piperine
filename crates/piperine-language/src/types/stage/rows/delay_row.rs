@@ -87,7 +87,7 @@ impl<'s> DelayPresence<'s> {
     /// The first expression later than the limit that decides whether `maximum` is `Some` or `None`: a condition, a scrutinee or a
     /// guard on the way to its value, or a call whose result is either. `None` when no later one decides it, one that is `Some` or
     /// `None` in every reading included.
-    pub(in crate::types::stage) fn later_decider(&self, maximum: BodyExpressionId) -> Option<BodyExpressionId> {
+    pub(in crate::types::stage) fn later_deciding_expression(&self, maximum: BodyExpressionId) -> Option<BodyExpressionId> {
         let mut pending = vec![maximum];
         let mut visited = BTreeSet::new();
         while let Some(part) = pending.pop() {
@@ -96,7 +96,7 @@ impl<'s> DelayPresence<'s> {
                 continue;
             }
             let kind = &self.design.expression_node(at).kind;
-            if let Some(decider) = self.deciders(at, kind).into_iter().find(|decider| self.is_later(*decider)) {
+            if let Some(decider) = self.deciding_expressions(at, kind).into_iter().find(|decider| self.is_later(*decider)) {
                 return Some(decider);
             }
             pending.extend(self.sources(at, kind));
@@ -105,7 +105,7 @@ impl<'s> DelayPresence<'s> {
     }
 
     /// What decides which source the value of `at`, of the form `kind`, comes from.
-    fn deciders(&self, at: BodyExpressionId, kind: &BodyExpressionKind) -> Vec<BodyExpressionId> {
+    fn deciding_expressions(&self, at: BodyExpressionId, kind: &BodyExpressionKind) -> Vec<BodyExpressionId> {
         match kind {
             BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } => kind.conditions(),
             BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } => vec![at],

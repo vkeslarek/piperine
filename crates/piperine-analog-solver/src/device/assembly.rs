@@ -506,7 +506,7 @@ impl Assembly {
     /// Evaluates again, at the accepted solution `x` at `amb.time`, the functions that write operating-point variables, on the
     /// discrete values as they stand now: a value only a variable reads changed after the solution was accepted, and no other
     /// function reads it. Nothing else of the solution moves.
-    pub fn refresh_variables(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
+    pub fn update_variables(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
         for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
             for (function, _) in inst.variables.iter().filter_map(|variable| variable.value) {
                 let f = &inst.functions[function];

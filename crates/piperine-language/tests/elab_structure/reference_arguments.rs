@@ -39,7 +39,7 @@ impl ReferenceArguments {
 }
 
 #[test]
-fn a_parameter_of_a_carrier_of_an_open_type_learns_it_from_the_carrier() {
+fn a_parameter_of_a_carrier_of_an_open_type_takes_it_from_the_carrier() {
     for (items, call, held) in [
         ("fn f<T: Repr>(a: Bit<T>) -> T { a }", "f(b)", "u8"),
         ("fn f<T: Repr>(a: Bit<T>) -> T { a }", "f((w))", "u16"),
@@ -63,7 +63,7 @@ fn a_literal_beside_a_carrier_takes_the_type_the_carrier_holds() {
 }
 
 #[test]
-fn a_parameter_of_an_array_of_carriers_learns_from_a_named_and_a_written_array() {
+fn a_parameter_of_an_array_of_carriers_takes_from_a_named_and_a_written_array() {
     let items = "fn f<T: Repr, const N: usize>(a: [Bit<T>; N]) -> T { a[0] }";
     for call in ["f(m)", "f([b, c])", "f([b; 2])"] {
         ReferenceArguments::gives(items, call, "u8");
@@ -71,7 +71,7 @@ fn a_parameter_of_an_array_of_carriers_learns_from_a_named_and_a_written_array()
 }
 
 #[test]
-fn a_parameter_of_a_carrier_that_may_be_left_out_learns_from_the_carrier() {
+fn a_parameter_of_a_carrier_that_may_be_left_out_takes_from_the_carrier() {
     ReferenceArguments::gives("fn f<T: Repr>(x: T, a: Bit<T>?) -> T { match a { Some(held) => held, None => x } }", "f(1u8, b)", "u8");
     ReferenceArguments::gives("fn f<T: Repr>(a: Bit<T>?) -> bool { true }", "f(b)", "bool");
 }
@@ -91,7 +91,7 @@ fn a_nature_parameter_bounded_by_discrete_is_a_carrier_of_its_value() {
 }
 
 #[test]
-fn a_port_of_a_carrier_of_an_open_type_learns_it_from_the_carrier() {
+fn a_port_of_a_carrier_of_an_open_type_takes_it_from_the_carrier() {
     for (items, connected) in [
         ("module M<T: Repr>(in a: Bit<T>, out q: Bit<T>) { q = a; }", "M(b, q)"),
         ("module M<T: Repr>(in a: Bit<Option<T>>, in d: Bit<T>, out q: Bit<T>) { q = d; }", "M(o, b, q)"),
@@ -103,7 +103,7 @@ fn a_port_of_a_carrier_of_an_open_type_learns_it_from_the_carrier() {
 }
 
 #[test]
-fn a_method_learns_from_its_receiver_and_from_its_arguments() {
+fn a_method_takes_from_its_receiver_and_from_its_arguments() {
     for (items, call) in [
         // the receiver is the reference
         ("trait Read<T> { fn take(self) -> T; }\nimpl<T: Repr> Read<T> for Bit<T> { fn take(self) -> T { self } }", "b.take()"),

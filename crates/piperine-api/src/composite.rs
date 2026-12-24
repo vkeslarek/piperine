@@ -680,17 +680,17 @@ impl<'s> ArrayPart<'s> {
     /// The part of a value of `shape` that `leaf` names: the whole of it for no leaf, and for one that subscripts no array.
     pub(crate) fn of(shape: &'s CellShape, leaf: Option<&str>) -> ArrayPart<'s> {
         let Some(path) = leaf else { return ArrayPart { offset: 0, shape: Cow::Borrowed(shape), leaf: None } };
-        let (offset, shape, rest) = ArrayPart::subscripted(shape, path);
+        let (offset, shape, rest) = ArrayPart::indexed(shape, path);
         ArrayPart { offset, shape, leaf: Some(rest) }
     }
 
     /// The offset, shape and remaining path of `path` in `shape`.
-    fn subscripted(shape: &'s CellShape, path: &str) -> (usize, Cow<'s, CellShape>, String) {
+    fn indexed(shape: &'s CellShape, path: &str) -> (usize, Cow<'s, CellShape>, String) {
         if let CellShape::Array(element, length) = shape
             && let Some((index, rest)) = CellShape::subscript(path)
             && index < *length
         {
-            let (offset, part, rest) = ArrayPart::subscripted(element, rest);
+            let (offset, part, rest) = ArrayPart::indexed(element, rest);
             let narrowed = match part {
                 Cow::Borrowed(_) if *length == 1 => Cow::Borrowed(shape),
                 part => Cow::Owned(CellShape::Array(Box::new(part.into_owned()), 1)),
@@ -785,7 +785,7 @@ mod tests {
     }
 
     #[test]
-    fn an_element_of_a_huge_array_is_found_by_its_subscript_and_is_its_bytes_alone() {
+    fn an_element_of_a_large_array_is_found_by_its_index_and_is_its_bytes_alone() {
         // 2^40 elements of 2 bytes: element 5 lies at byte 10 and is 2 bytes long. Listing the leaves of every element
         // would not end, so each answer here is counted from the subscript
         let element = CellShape::Scalar(ValueType::UnsignedInteger(16));

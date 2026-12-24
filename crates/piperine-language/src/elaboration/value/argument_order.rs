@@ -14,7 +14,7 @@ impl ValueLowering<'_, '_, '_> {
     /// Whether the arguments of the call `call` must be held before it is lowered: one is written before an argument of an earlier
     /// parameter, one has an effect, and one is not held yet. A placement is structure, which no order runs; an argument that leaves
     /// the code is ordered by its exit (`operand_exits.rs`); a scope that holds no locals assigns none.
-    pub(in crate::elaboration) fn reorders_arguments(&self, scope: &ElaboratorScope, call: BodyExpressionId) -> bool {
+    pub(in crate::elaboration) fn changes_argument_order(&self, scope: &ElaboratorScope, call: BodyExpressionId) -> bool {
         if scope.digital.no_locals || matches!(self.state.types.callee(call), Some(Callee::Module(_))) {
             return false;
         }

@@ -478,7 +478,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         }
         let inside: BTreeSet<BodyExpressionId> = self.inside(value).into_iter().collect();
         let reads = self.uses.uses.get(&signal).into_iter().flatten().filter(|(read, named)| !matches!(named, NodeUse::Target(_)) && !inside.contains(read)).map(|(read, _)| *read);
-        self.elaboration.readers_of(self.module, reads).cannot_tell(sources)
+        self.elaboration.readers_of(self.module, reads).leaves_undecided(sources)
     }
 
     /// Whether `value` itself holds a placement of a module, or a core form that has one place in the block.

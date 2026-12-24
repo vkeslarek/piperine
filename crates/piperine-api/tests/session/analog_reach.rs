@@ -691,7 +691,7 @@ fn sm29_a_contribution_through_a_let_of_a_node_is_the_nodes_for_a_derivative() {
 }
 
 #[test]
-fn a_write_of_a_param_a_template_read_took_is_refused() {
+fn a_write_of_a_param_a_template_read_used_is_refused() {
     // §8.4.8, §8.1.24, §23.1 rule 7: `load.k`, read through the template `cell` for the param of `twin`, was folded at elaboration, so a
     // write of it is refused as one read through a named module is, and never accepted without effect; a run param reaches the read
     let items = format!(

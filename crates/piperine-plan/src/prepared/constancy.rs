@@ -274,7 +274,7 @@ impl<'ir> Constancy<'ir> {
             }
             Expression::Environment(environment) => Self::read_environment(&mut reach, *environment),
             Expression::Call { function, .. } | Expression::FunctionRef(function) => {
-                for environment in FunctionEnvironment::reads(self.ir, *function) {
+                for environment in EnvironmentReads::reads(self.ir, *function) {
                     Self::read_environment(&mut reach, environment);
                 }
             }
@@ -423,9 +423,9 @@ impl<'ir> Constancy<'ir> {
 }
 
 /// What a function reads of the environment.
-struct FunctionEnvironment;
+struct EnvironmentReads;
 
-impl FunctionEnvironment {
+impl EnvironmentReads {
     /// The environment reads of `function`, its own and those of every function it calls or names.
     fn reads(ir: &Ir, function: FunctionId) -> BTreeSet<ValueEnvironment> {
         let (mut reads, mut seen, mut read) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());

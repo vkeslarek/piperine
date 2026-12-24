@@ -199,7 +199,7 @@ impl ValueLowering<'_, '_, '_> {
         if !leaving.is_empty() {
             return self.lower_unless_an_operand_ends(scope, expr, &leaving);
         }
-        if self.reorders_arguments(scope, expr) {
+        if self.changes_argument_order(scope, expr) {
             return self.lower_in_written_order(scope, expr);
         }
         let node = self.state.design.expression_node(expr).clone();

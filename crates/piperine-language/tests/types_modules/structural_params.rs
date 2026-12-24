@@ -167,7 +167,7 @@ fn a_value_input_read_below_the_top_of_a_max_stands_for_the_callers_argument() {
 }
 
 #[test]
-fn a_param_read_only_around_an_assignment_to_a_node_choosing_let_is_structural() {
+fn a_param_read_only_around_an_assignment_to_a_node_selecting_let_is_structural() {
     // T457 S1: which node `if s` names is decided by the value `s` was bound with, by each value assigned to it and by the
     // conditions around the assignment, every condition of a loop that holds it among them
     let src = "module Top() {\n\

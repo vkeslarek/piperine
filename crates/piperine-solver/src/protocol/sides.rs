@@ -677,7 +677,7 @@ pub trait AnalogSide {
     /// Updates the analog copy of values only a variable of the host reads: no restart and no jump, the solve reads none of them.
     fn observe(&mut self, _changes: &[DeliveredChange]) {}
     /// Evaluates the variables of the host again at the last equilibrium, after an `observe` that followed it.
-    fn refresh_variables(&mut self) -> Result<()> {
+    fn update_variables(&mut self) -> Result<()> {
         Ok(())
     }
     /// The crossings the next attempts do not locate, in place of those of the last call: nothing hears them in the step.

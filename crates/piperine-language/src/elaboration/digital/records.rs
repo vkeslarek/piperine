@@ -107,7 +107,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// Runs `lower`, the statements of the call `call`, after its arguments where they are not written in the order of the
     /// parameters they bind (§3.2.17, `argument_order.rs`). `false` after a diagnostic.
     fn in_written_order(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, call: BodyExpressionId, lower: impl FnOnce(&mut Self, &mut ElaboratorScope, &mut Vec<LoweredStmt>) -> bool) -> bool {
-        if !self.values().reorders_arguments(scope, call) {
+        if !self.values().changes_argument_order(scope, call) {
             return lower(self, scope, out);
         }
         let held = scope.values.held.clone();

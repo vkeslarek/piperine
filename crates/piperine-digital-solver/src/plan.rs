@@ -240,7 +240,7 @@ pub struct PlanAnalysis {
     observed_nets: Vec<DigitalNetId>,
     /// The nets with those marked as the ones the analog side reads, so that the held settle commits are read for them as they are
     /// for the others; empty when there is none.
-    observed_specifications: Vec<DigitalNetSpec>,
+    observed_specs: Vec<DigitalNetSpec>,
 }
 
 /// Per event net, the `(instance, reaction)` pairs with an event pin on it in their head (`on`), in
@@ -357,11 +357,11 @@ impl PlanAnalysis {
 
     /// The nets of the design with the ones only a variable of the host reads marked as the ones the analog side reads: empty when
     /// there is none.
-    pub(crate) fn observed_specifications(&self) -> &[DigitalNetSpec] {
-        &self.observed_specifications
+    pub(crate) fn observed_specs(&self) -> &[DigitalNetSpec] {
+        &self.observed_specs
     }
 
-    /// `nets` as `observed_specifications` gives them.
+    /// `nets` as `observed_specs` gives them.
     fn as_observed(nets: &[DigitalNetSpec]) -> Vec<DigitalNetSpec> {
         if !nets.iter().any(DigitalNetSpec::is_only_observed) {
             return Vec::new();
@@ -956,7 +956,7 @@ impl DigitalPlan {
             event_readers: EventReaders::of(nets, &bound),
             crossing_gates: CrossingGate::of(nets, &bound),
             observed_nets: (0..nets.len() as u32).map(DigitalNetId).filter(|net| nets[net.0 as usize].is_only_observed()).collect(),
-            observed_specifications: PlanAnalysis::as_observed(nets),
+            observed_specs: PlanAnalysis::as_observed(nets),
         })
     }
 
@@ -1237,7 +1237,7 @@ mod tests {
     use super::PathOrder;
 
     #[test]
-    fn a_name_that_extends_past_a_subscript_is_ordered_with_the_others_of_its_element() {
+    fn a_name_that_continues_past_a_subscript_is_ordered_with_the_others_of_its_element() {
         // §19 rule 8: subscripts in numeric order; a name with more after its subscripts comes after the element's own, so
         // any three names compare one way round
         let ordered = ["a", "a[1]", "a[1].x", "a[1]#x", "a[2]", "a[10]", "a[10].x", "b"];

@@ -19,14 +19,14 @@ use crate::types::{GenericBound, GenericSignature, GenericValue, Instantiation, 
 /// and in the param block. Each is held as an argument of a call beside the type declared for it, so the one inference of
 /// a call learns from them (§1.4.4).
 #[derive(Default)]
-struct GivenValues {
+struct PlacementValues {
     /// The type declared for each value.
     types: Vec<CheckedType>,
     /// The values, aligned with `types`.
     arguments: Vec<BodyArgument>,
 }
 
-impl GivenValues {
+impl PlacementValues {
     /// Adds `value`, written at `span`, given where `declared` is declared.
     fn push(&mut self, declared: CheckedType, value: BodyExpressionId, span: Span) {
         self.types.push(declared);
@@ -63,7 +63,7 @@ impl GenericsSolver<'_, '_> {
         if let Some(result) = result {
             self.learn_from_expected(&mut inference, expr, &result);
         }
-        let mut values = GivenValues::default();
+        let mut values = PlacementValues::default();
         let references = self.learn_from_connections(&mut inference, &mut values, module, &declared, args)?;
         self.given_param_values(&mut values, module, fields);
         self.learn_from_values(&mut inference, &signature, &values);
@@ -92,7 +92,7 @@ impl GenericsSolver<'_, '_> {
                 }
             }
         }
-        let mut values = GivenValues::default();
+        let mut values = PlacementValues::default();
         self.given_param_values(&mut values, module, fields);
         self.learn_from_values(&mut inference, &signature, &values);
         self.learn_from_templates(&mut inference, module, fields)?;
@@ -103,7 +103,7 @@ impl GenericsSolver<'_, '_> {
     /// Completes `inference` into the substitution of the generic module `module`, its bounds held by the one call check once
     /// the `values` the use gives have met their types, and records the arguments as the instantiation of `expr` (a placement
     /// or a template).
-    fn record_module_instantiation(&mut self, expr: BodyExpressionId, module: DeclarationId, signature: &GenericSignature, mut inference: Inference<'_>, values: &GivenValues) -> Option<Substitution> {
+    fn record_module_instantiation(&mut self, expr: BodyExpressionId, module: DeclarationId, signature: &GenericSignature, mut inference: Inference<'_>, values: &PlacementValues) -> Option<Substitution> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let substitution = self.complete_arguments(&mut inference, signature, module, module, file, span)?;
@@ -144,7 +144,7 @@ impl GenericsSolver<'_, '_> {
     /// the one binder (§3.2), so a named one teaches the port it names. A connection that is a value (at a value input, or an
     /// expression at a carrier port, §8.2.9) is added to `values`, which teach together. The connections that name something
     /// are handed back; `None` after the `E0180` of a nature parameter met by two natures that do not agree.
-    fn learn_from_connections(&mut self, inference: &mut Inference<'_>, values: &mut GivenValues, module: DeclarationId, declared: &[CheckedType], args: &[BodyArgument]) -> Option<Vec<ReferenceConnection>> {
+    fn learn_from_connections(&mut self, inference: &mut Inference<'_>, values: &mut PlacementValues, module: DeclarationId, declared: &[CheckedType], args: &[BodyArgument]) -> Option<Vec<ReferenceConnection>> {
         let mut natures: Vec<(DeclarationId, DeclarationId)> = Vec::new();
         let mut references: Vec<ReferenceConnection> = Vec::new();
         let known = inference.found().clone();
@@ -169,7 +169,7 @@ impl GenericsSolver<'_, '_> {
 
     /// The type of what the connection `value` names at a port of type `port`: a carrier, a node, a bundle or an array of
     /// them. `None` for a connection that is a value, added to `values` with the type its port reads.
-    fn reference_connected(&mut self, values: &mut GivenValues, port: &CheckedType, value: BodyExpressionId) -> Option<CheckedType> {
+    fn reference_connected(&mut self, values: &mut PlacementValues, port: &CheckedType, value: BodyExpressionId) -> Option<CheckedType> {
         let innermost = port.innermost();
         let is_value_input = !port.is_carrier_element() && !self.modules().takes_reference(innermost) && !self.modules().is_bundle_type(innermost);
         let span = self.state.design.expression_node(value).span;
@@ -234,7 +234,7 @@ impl GenericsSolver<'_, '_> {
     /// Adds each value the block `fields` gives a param of `module` whose type names a generic parameter to `values`
     /// (`zi_nd(x, T) { num: [0.5, 0.5], den: [] }` gives `N` and `D`, §1.4.4). A template or a function value is not one: it
     /// teaches the parameter its bound limits (`learn_from_templates`).
-    fn given_param_values(&mut self, values: &mut GivenValues, module: DeclarationId, fields: &[BodyFieldInitializer]) {
+    fn given_param_values(&mut self, values: &mut PlacementValues, module: DeclarationId, fields: &[BodyFieldInitializer]) {
         for field in fields {
             let Some(declared) = self.declared_param_type(module, field) else { continue };
             let is_value = match &declared {
@@ -260,7 +260,7 @@ impl GenericsSolver<'_, '_> {
 
     /// Learns from the `values` a placement or a template gives, as a call learns from its arguments (§1.4.4): the ones with a
     /// type of their own before those that wait for theirs, then what the bounds of the parameters found say of the others.
-    fn learn_from_values(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, values: &GivenValues) {
+    fn learn_from_values(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, values: &PlacementValues) {
         self.argument_types(inference, &values.types, &values.arguments);
         self.callable_arguments(inference, &values.types, &values.arguments, &Substitution::new());
         self.learn_through_bounds(inference, signature);

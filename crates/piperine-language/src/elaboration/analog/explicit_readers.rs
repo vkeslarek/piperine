@@ -54,7 +54,7 @@ impl SignalReaders {
     }
 
     /// Whether these readers cannot tell the expression of a signal that reads `sources` from its unknown.
-    pub(super) fn cannot_tell(self, sources: PotentialSources) -> bool {
+    pub(super) fn leaves_undecided(self, sources: PotentialSources) -> bool {
         if sources.moves_alone() { self.are_the_solve_alone() } else { !self.other }
     }
 }

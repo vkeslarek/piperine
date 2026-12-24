@@ -18,6 +18,7 @@
 //! - [`fourier`]: the harmonics and the distortion of one signal over its last period.
 //! - [`record`]: an `emit` record and its decoding.
 //! - `external_records`: the records of an extern device, read by its descriptor and stamped where their commits come due.
+//! - `port_path`: what the path of a port of a placed instance reads.
 //! - [`run_sink`]: what a host lends a run to observe it.
 //! - [`run_control`]: what a host says and hears when it runs a transient in pieces: states, waits, stops, instants.
 //! - [`advanced`]: the bound circuit and the elaborated design, for a host that runs an analysis of its own.

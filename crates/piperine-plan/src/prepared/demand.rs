@@ -334,7 +334,7 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
 
     /// The local and the value of `statement`, a constant `let` whose local no statement writes and whose value costs more than one
     /// operation; with the first expression written as its value is.
-    fn costly_let(&mut self, statement: StatementId) -> Option<(u32, ExpressionId)> {
+    fn constant_let_with_a_cost(&mut self, statement: StatementId) -> Option<(u32, ExpressionId)> {
         let Statement::Let { local, initial_value } = self.ir.statement(statement) else { return None };
         if !self.constancy.is_constant_statement(statement) || self.equal.bound_value(*local).is_none() || self.effort(*initial_value) < 2 {
             return None;
@@ -344,7 +344,7 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
 
     /// Notes what the constant `let` `statement` computes, for those written as it is.
     fn note_let(&mut self, statement: StatementId) {
-        if let Some((local, first)) = self.costly_let(statement) {
+        if let Some((local, first)) = self.constant_let_with_a_cost(statement) {
             let tests = self.standing.tests.clone();
             self.bound.entry(first).or_default().push(ComputedValue { tests, holder: (statement, local) });
         }
@@ -353,7 +353,7 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
     /// Whether `statement` is a constant `let` written as one that was computed ahead wherever this one runs; it is then noted as
     /// that one's value, and runs nothing: how long the value takes was asked where it is computed.
     fn is_same_let(&mut self, statement: StatementId) -> bool {
-        let Some((local, first)) = self.costly_let(statement) else { return false };
+        let Some((local, first)) = self.constant_let_with_a_cost(statement) else { return false };
         let here = self.demand.position(statement);
         let computed = self.bound.get(&first).and_then(|lets| lets.iter().find(|value| self.stands_under(&value.tests) && self.demand.runs_before(value.holder.0, here)));
         let Some(ComputedValue { holder: (computed, value), .. }) = computed.cloned() else { return false };

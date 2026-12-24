@@ -59,7 +59,7 @@ impl EngineDigital {
         }
         let mut values: BTreeMap<DigitalNetId, Vec<u8>> = moved.into_iter().map(|net| (net, self.read_analog(net))).collect();
         // what a settle phase holds is read at the next time point, as the solve that arrives there reads it (docs/spec §15 S2)
-        let specifications = self.plan.analysis().observed_specifications();
+        let specifications = self.plan.analysis().observed_specs();
         if !specifications.is_empty() {
             values.extend(self.settle_commits.boundary(specifications, &self.store));
         }

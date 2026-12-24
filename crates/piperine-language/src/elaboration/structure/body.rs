@@ -217,10 +217,10 @@ impl StructureLowering<'_, '_, '_> {
         self.digital().lower_carriers(0, module);
         self.lower_nested_demands(module, &[ReachedKind::Carrier], false);
         self.digital().judge_placed_events(&mut scope, module);
-        let parked = self.park_body_locals(&mut scope);
+        let parked = self.set_aside_body_locals(&mut scope);
         self.digital().lower_definitions(&scope);
         self.hoist_placements(&mut scope);
-        self.unpark_body_locals(&mut scope, parked);
+        self.restore_body_locals(&mut scope, parked);
         self.analog().open_ammeters(&mut scope);
         // the children of the operators have their frames now (`reach/demands.rs`)
         self.lower_nested_demands(module, &ReachedKind::ALL, true);

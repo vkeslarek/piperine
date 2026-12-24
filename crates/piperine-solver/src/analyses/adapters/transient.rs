@@ -58,8 +58,8 @@ impl AnalogSide for TransientSide<'_, '_> {
         }
     }
 
-    fn refresh_variables(&mut self) -> Result<()> {
-        self.tran.device_refresh_variables(&self.run)
+    fn update_variables(&mut self) -> Result<()> {
+        self.tran.device_update_variables(&self.run)
     }
 
     fn close_crossings(&mut self, closed: &[EventNetId]) {

@@ -788,13 +788,13 @@ impl GenericsSolver<'_, '_> {
         if given.fits(expected) || self.state.literals.takes_as(&given, expected) {
             return false;
         }
-        self.unmet_callable_bound(argument, declared, expected, &given);
+        self.failed_callable_bound(argument, declared, expected, &given);
         true
     }
 
     /// `E0187` at `argument`, a function value of the type `given`, which the bound `expected` of the parameter `declared` does not hold
     /// for (§3.8.6, §3.8.7).
-    fn unmet_callable_bound(&mut self, argument: BodyExpressionId, declared: &CheckedType, expected: &CheckedType, given: &CheckedType) {
+    fn failed_callable_bound(&mut self, argument: BodyExpressionId, declared: &CheckedType, expected: &CheckedType, given: &CheckedType) {
         let (file, span) = (self.file_of_expression(argument), self.state.design.expression_node(argument).span);
         let bound = match expected {
             CheckedType::Fn(parameters, result, _) => {
@@ -814,7 +814,7 @@ impl GenericsSolver<'_, '_> {
         if wanted.len() != found.len() || wanted.iter().any(|parameter| self.mentions_open_parameter(parameter, inference)) || wanted.iter().zip(found).all(|(wanted, found)| found.fits(wanted)) {
             return;
         }
-        self.unmet_callable_bound(argument, declared, expected, given);
+        self.failed_callable_bound(argument, declared, expected, given);
         inference.settle_open_parameters(expected, &CheckedType::Unit);
     }
 

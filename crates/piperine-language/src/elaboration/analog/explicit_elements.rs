@@ -249,7 +249,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
         let ElementDefinition { written, pass, .. } = &self.definitions[&name];
         let own: BTreeSet<BodyExpressionId> = self.elaboration.expressions_in(written.value).into_iter().collect();
         let reads = self.reads.get(&name).into_iter().flatten().filter(|read| !(own.contains(&read.path) && read.pass.is_within(pass))).map(|read| read.path);
-        self.elaboration.readers_of(self.module, reads).cannot_tell(sources)
+        self.elaboration.readers_of(self.module, reads).leaves_undecided(sources)
     }
 
     /// Whether the solve reads the candidate `name` to evaluate it, through any number of others.

@@ -163,7 +163,7 @@ impl Observation {
     }
 
     /// The run of `source` with no value printed, after the one that prints `name` was found to have the same records.
-    fn unmoved(source: &str, name: &str) -> Observation {
+    fn unchanged(source: &str, name: &str) -> Observation {
         let unprinted = Observation::of(source, &[]);
         let printed = Observation::of(source, &[name]);
         assert_eq!(printed.records, unprinted.records, "printing `{name}` moves a record");
@@ -202,7 +202,7 @@ impl Observation {
 #[test]
 fn a_potential_that_follows_a_carrier_is_the_same_printed_or_not() {
     for nature in ["Tracked", "Electrical"] {
-        let run = Observation::unmoved(&PULSED.replace("NATURE", nature), "inner.level");
+        let run = Observation::unchanged(&PULSED.replace("NATURE", nature), "inner.level");
         // each edge reads the value the solve had before it, and 17 ns the one between them
         for (stream, value) in [("rise", 0.0), ("middle", 1.0), ("fall", 1.0)] {
             assert_eq!(run.field(stream, "v"), [value], "{stream} of a {nature}");
@@ -215,22 +215,22 @@ fn a_potential_that_follows_a_carrier_is_the_same_printed_or_not() {
 
 #[test]
 fn a_potential_that_follows_the_time_is_the_same_printed_or_not() {
-    let run = Observation::unmoved(TIMED, "inner.level");
+    let run = Observation::unchanged(TIMED, "inner.level");
     assert!((run.field("middle", "v")[0] - 0.12).abs() < 1e-9, "1e7 · 12 ns: {:?}", run.field("middle", "v"));
     assert!(run.has_a_point_at(12e-9), "an instant that reads a potential is a time point: {:?}", run.field("point", "t"));
 }
 
 #[test]
 fn a_potential_nothing_reads_keeps_its_time_points() {
-    let run = Observation::unmoved(UNREAD, "inner.level");
+    let run = Observation::unchanged(UNREAD, "inner.level");
     assert!(run.has_a_point_at(7e-9), "`analog` reads the carrier: {:?}", run.field("point", "t"));
 }
 
 #[test]
 fn a_printed_let_makes_no_time_point() {
-    let run = Observation::unmoved(DISCRETE, "twice");
+    let run = Observation::unchanged(DISCRETE, "twice");
     assert!(run.has_the_end_points_alone(), "{:?}", run.field("point", "t"));
-    let run = Observation::unmoved(BESIDE_AN_UNKNOWN, "twice");
+    let run = Observation::unchanged(BESIDE_AN_UNKNOWN, "twice");
     assert!(!run.has_a_point_at(7.3e-9) && !run.has_a_point_at(12e-9), "no equation reads `n`: {:?}", run.field("point", "t"));
 }
 
@@ -248,11 +248,11 @@ fn a_printed_let_has_a_row_where_it_changes() {
 #[test]
 fn a_printed_let_makes_no_step_of_its_own() {
     // nothing continuous: the run has its start and its stop, and a row more only where the printed value changes
-    assert_eq!(Observation::unmoved(COUNTED, "q").field("point", "t").len(), 2);
+    assert_eq!(Observation::unchanged(COUNTED, "q").field("point", "t").len(), 2);
     assert_eq!(Observation::of(COUNTED, &["q"]).table.rows.len(), 2);
-    assert_eq!(Observation::unmoved(COUNTED, "cell.fixed").field("point", "t").len(), 2);
+    assert_eq!(Observation::unchanged(COUNTED, "cell.fixed").field("point", "t").len(), 2);
     assert_eq!(Observation::of(COUNTED, &["cell.fixed"]).table.rows.len(), 2);
-    assert_eq!(Observation::unmoved(COUNTED, "cell.follows").field("point", "t").len(), 2);
+    assert_eq!(Observation::unchanged(COUNTED, "cell.follows").field("point", "t").len(), 2);
     let followed = Observation::of(COUNTED, &["cell.follows"]);
     assert_eq!(followed.table.rows.len(), 5, "{:?}", followed.table.rows);
     for (time, value) in [(0.0, 0.0), (5e-9, 0.0), (15e-9, 2.0), (25e-9, 4.0), (30e-9, 6.0)] {
@@ -262,7 +262,7 @@ fn a_printed_let_makes_no_step_of_its_own() {
 
 #[test]
 fn a_printed_let_that_follows_the_time_has_the_rows_of_a_waveform() {
-    let run = Observation::unmoved(COUNTED, "cell.time");
+    let run = Observation::unchanged(COUNTED, "cell.time");
     assert_eq!(run.field("point", "t").len(), 2, "its steps are no time points");
     let printed = Observation::of(COUNTED, &["cell.time"]);
     assert!(printed.table.rows.len() > 10, "{:?}", printed.table.rows);
@@ -272,7 +272,7 @@ fn a_printed_let_that_follows_the_time_has_the_rows_of_a_waveform() {
 #[test]
 fn a_printed_let_reads_a_settle_commit_at_the_next_time_point() {
     // the operating point holds `n <- 1`: every later solution is reached with it (§15 S2)
-    let run = Observation::unmoved(WRITTEN_AT_SETTLE, "twice");
+    let run = Observation::unchanged(WRITTEN_AT_SETTLE, "twice");
     assert!(run.field("point", "t").len() > 1);
     let printed = Observation::of(WRITTEN_AT_SETTLE, &["twice"]);
     let values: Vec<&TableCell> = printed.table.rows.iter().map(|row| &row[1]).collect();

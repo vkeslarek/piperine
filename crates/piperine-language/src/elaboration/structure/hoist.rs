@@ -450,9 +450,9 @@ impl StructureLowering<'_, '_, '_> {
         self.functions().discharge_body(module);
         self.state.constants.set_frame_params(outer_params);
         // the contents are lowered in scopes of their own, and a site one of them reads first is a site of this body
-        let parked = self.park_body_locals(scope);
+        let parked = self.set_aside_body_locals(scope);
         let lowered = self.hoist_contents(scope, &opened, &caller);
-        self.unpark_body_locals(scope, parked);
+        self.restore_body_locals(scope, parked);
         self.state.structure.body_keys = outer_keys;
         self.state.structure.frames[index].generated = std::mem::take(&mut self.state.structure.generated);
         self.state.structure.generated = std::mem::take(&mut self.state.structure.frames[parent].generated);

@@ -281,7 +281,7 @@ impl ExpressionTyping<'_, '_> {
     fn impls_taking_operands(&mut self, functions: &[DeclarationId], lhs_ty: &CheckedType, rhs: BodyExpressionId) -> Vec<ImplCandidate> {
         let found = std::slice::from_ref(lhs_ty);
         let taking = LiteralVariables::weighed_by_type_when_untaken(self, found, |this| {
-            let receiving = this.receiving_impls(functions, lhs_ty);
+            let receiving = this.receiver_impls(functions, lhs_ty);
             this.accepting_arguments(&receiving, &[rhs])
         }, |taking| !taking.is_empty());
         LiteralVariables::by_the_integer_default(self, found, taking, |this, defaulted, candidate| this.state.literals.takes_as(&defaulted[0], &candidate.own))
@@ -290,7 +290,7 @@ impl ExpressionTyping<'_, '_> {
     /// Of the `impl` functions `functions` of an operator, those that take a left operand of the type `lhs_ty`, each with the self type it
     /// reads the operand as: an impl for `G<f32>` takes a `G` whose field is an open float literal, one for `G<f64>` too, and one for
     /// `G<u8>` does not (§1.4.2).
-    fn receiving_impls(&mut self, functions: &[DeclarationId], lhs_ty: &CheckedType) -> Vec<ImplCandidate> {
+    fn receiver_impls(&mut self, functions: &[DeclarationId], lhs_ty: &CheckedType) -> Vec<ImplCandidate> {
         functions.iter().filter_map(|function| {
             let own = self.receiver_taken_by(*function, lhs_ty)?;
             let entry = self.state.design.declaration_data(*function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)));
@@ -483,7 +483,7 @@ impl ExpressionTyping<'_, '_> {
         let candidates = self.operator_functions(operator, lhs_ty);
         let receiving = match rhs {
             Some(rhs) if lhs_ty.is_open_integer() => self.impls_taking_operands(&candidates, lhs_ty, rhs),
-            _ => self.receiving_impls(&candidates, lhs_ty),
+            _ => self.receiver_impls(&candidates, lhs_ty),
         };
         let chosen = match (receiving.as_slice(), rhs) {
             ([only], _) => Some(only.clone()),

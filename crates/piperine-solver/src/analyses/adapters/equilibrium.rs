@@ -36,10 +36,10 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
         self.deliver(changes, Restart::None);
     }
 
-    fn refresh_variables(&mut self) -> Result<()> {
+    fn update_variables(&mut self) -> Result<()> {
         let Some(x) = self.solution.take() else { return Ok(()) };
         let amb = self.dc.system.ambient();
-        let refreshed = self.bound().analog.refresh_variables(x.as_slice().unwrap_or_default(), amb);
+        let refreshed = self.bound().analog.update_variables(x.as_slice().unwrap_or_default(), amb);
         self.solution = Some(x);
         refreshed
     }

@@ -511,7 +511,7 @@ impl ResolveContext<'_> {
     }
 
     /// The item `name` of a library trait a derive gives a struct or an enum with no `impl` to name it by, read through the type's
-    /// name: `Mode::WIDTH` and `encode` of `Repr` (§2), `Point::eq` and `Point::lt` of the comparison traits (H.8). The check
+    /// name: `Mode::WIDTH` and `encode` of `Repr` (§2), the `eq` and `lt` a `Point` takes from the comparison traits (H.8). The check
     /// refuses a type that does not have the trait. `None` for any other name.
     fn derivable_member(&self, name: &str) -> Option<DeclarationId> {
         let traits = [LanguageItem::Repr, LanguageItem::PartialEq, LanguageItem::PartialOrd];
