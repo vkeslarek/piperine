@@ -713,7 +713,7 @@ impl ExpressionTyping<'_, '_> {
             }
             return None;
         };
-        let found = self.method_of(expr, &declared, name);
+        let found = self.param_name_method(expr, *recv, name, None).or_else(|| self.method_of(expr, &declared, name));
         // the derive, or the parts, of the type is a candidate too, and the argument chooses (H.8)
         let found = found.filter(|(function, receiver)| self.function_by_parts(*function, receiver, args).is_none());
         let Some((function, receiver)) = found else {

@@ -34,7 +34,7 @@ impl GenericsSolver<'_, '_> {
             }
             // a field that names neither is `E0263` where the literal is connected
             let named = self.carriers().declared_port(field.value).map(|(_, ty)| ty);
-            if let Some(given) = named.or_else(|| self.modules().bundle_named_type(field.value)) {
+            if let Some(given) = named.or_else(|| self.modules().bundle_named_type(field.value)).or_else(|| self.modules().written_references(field.value)) {
                 self.learn_from_reference(inference, natures, &declared, &given, field.value)?;
             }
         }

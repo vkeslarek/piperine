@@ -20,7 +20,9 @@ impl ModuleTyping<'_, '_> {
                 self.coded(file, "E0251", span, message, "bundle of another type");
                 return;
             }
-            self.connect_literal(&fields, port, "", file);
+            if self.bundle_port_type(port).is_none_or(|expected| self.literal_is_of(arg, &expected)) {
+                self.connect_literal(&fields, port, "", file);
+            }
             return;
         }
         let Some(sources) = self.connected_bundles(arg, self.drives_a_field(port)) else {
@@ -63,6 +65,9 @@ impl ModuleTyping<'_, '_> {
             if self.literal_names(path) != wanted {
                 let message = format!("a literal of `{}` is connected to the input {} of `{}` (§7 rule 8)", self.struct_name(self.literal_names(path)), position + 1, self.struct_name(wanted));
                 self.coded(file, "E0251", span, message, "bundle of another type");
+                return;
+            }
+            if !self.literal_is_of(arg, ty) {
                 return;
             }
             for field in &fields {
@@ -120,6 +125,9 @@ impl ModuleTyping<'_, '_> {
         let DeclarationKind::Field(data) = self.state.design.declaration_data(declared).kind.clone() else { return };
         let Some(expected) = self.carriers().port_type(data.value_type) else { return };
         let given = self.carriers().declared_port(field.value);
+        if given.is_none() && self.connects_written_array(field.value, &expected, view.field_direction(data.direction)) {
+            return;
+        }
         let fits = match (&expected, given.as_ref().map(|(_, ty)| ty)) {
             (CheckedType::Node(wanted), Some(CheckedType::Node(found))) => NatureIdentity::compatible(self.state.design, *wanted, *found),
             (wanted, Some(found)) => wanted == found,
@@ -232,6 +240,13 @@ impl ModuleTyping<'_, '_> {
     fn connect_literal_leaf(&mut self, field: &BodyFieldInitializer, leaf: &BundleLeaf, file: FileId) {
         let Some(expected) = self.placed_leaf_type(leaf.declaration) else { return };
         let given = self.carriers().declared_port(field.value);
+        let direction = match &self.state.design.declaration_data(leaf.declaration).kind {
+            DeclarationKind::Port(port) => port.direction,
+            _ => None,
+        };
+        if given.is_none() && self.connects_written_array(field.value, &expected, direction) {
+            return;
+        }
         let fits = match (&expected, given.as_ref().map(|(_, ty)| ty)) {
             (CheckedType::Node(wanted), Some(CheckedType::Node(found))) => NatureIdentity::compatible(self.state.design, *wanted, *found),
             (wanted, Some(found)) => wanted == found,
@@ -243,7 +258,7 @@ impl ModuleTyping<'_, '_> {
             return;
         }
         if let Some((decl, CheckedType::Carrier { .. })) = given
-            && matches!(&self.state.design.declaration_data(leaf.declaration).kind, DeclarationKind::Port(p) if p.direction == Some(Direction::Out))
+            && direction == Some(Direction::Out)
         {
             self.hand_over(decl, field.value, self.state.design.expression_node(field.value).span, file);
         }
@@ -253,6 +268,14 @@ impl ModuleTyping<'_, '_> {
     fn literal_field_mismatch(&mut self, file: FileId, field: &BodyFieldInitializer, path: &str, what: &str) {
         let message = format!("the field `{path}` of the bundle literal is not {what} (§7 rule 8)");
         self.coded(file, "E0263", field.span, message, "not a carrier of the field's nature");
+    }
+
+    /// The type of the bundle port `port` of the module being placed, under the arguments the placement gives.
+    fn bundle_port_type(&mut self, port: DeclarationId) -> Option<CheckedType> {
+        match &self.state.design.declaration_data(port).kind {
+            DeclarationKind::Port(written) => self.generics().bundle_type_under_placement(written.value_type),
+            _ => None,
+        }
     }
 
     /// The type of the port leaf `leaf` of the module being placed, under the arguments the placement gives its generic parameters.
@@ -294,7 +317,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The name of the `struct` `decl`.
-    fn struct_name(&self, decl: Option<DeclarationId>) -> String {
+    pub(super) fn struct_name(&self, decl: Option<DeclarationId>) -> String {
         decl.and_then(|d| self.state.design.declaration_data(d).name.as_ref().map(|n| n.text.clone())).unwrap_or_default()
     }
 

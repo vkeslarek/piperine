@@ -478,7 +478,7 @@ impl GenericsSolver<'_, '_> {
 
     /// The arguments written with `::<..>` after the function's name, in the order of its
     /// parameters (§3.8.5); more than the list takes is `E0187`. `None` after a refusal.
-    pub(super) fn explicit_arguments(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, callee: BodyExpressionId, function: DeclarationId, file: FileId, span: Span) -> Option<()> {
+    pub(in crate::types) fn explicit_arguments(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, callee: BodyExpressionId, function: DeclarationId, file: FileId, span: Span) -> Option<()> {
         // a template written in place (`G::<2> { k: 3.0 }(x)`, §8.4.3) names its arguments on the path of its head
         let (BodyExpressionKind::Path(path) | BodyExpressionKind::Struct { path, .. }) = &self.state.design.expression_node(callee).kind else { return Some(()) };
         let segment = self.state.design.path_node(*path).segments.last();
@@ -940,12 +940,20 @@ impl GenericsSolver<'_, '_> {
         self.arguments_satisfy_bounds(judged.as_ref().unwrap_or(call.signature), arguments, (call.item, call.outer), call.at.0, call.at.1)
     }
 
-    /// The `V` a parameter of type `declared`, a type parameter bounded by `Changes<V>`, writes, and the type of the param of a module that
-    /// the argument `value` names for it: a param name has the `changed()` and the `prev()` of its type (§3.7.7, §5.3.1), and names the param, not
+    /// The `V` a parameter of type `declared`, a type parameter bounded by `Changes<V>` or an array of it, writes, and the type of the param of
+    /// a module that the argument `value` names for it, or of the params an array of them does: a param name has the `changed()` and the `prev()` of its type (§3.7.7, §5.3.1), and names the param, not
     /// the value it reads (§3.1.6). `None` for any other parameter or argument.
-    fn history_of_a_param(&mut self, declared: &CheckedType, value: BodyExpressionId) -> Option<(CheckedType, CheckedType)> {
-        let wanted = self.carriers().history_of_parameter(declared)?;
-        self.modules().param_receiver(value).map(|(_, held)| (wanted, held))
+    pub(in crate::types) fn history_of_a_param(&mut self, declared: &CheckedType, value: BodyExpressionId) -> Option<(CheckedType, CheckedType)> {
+        let wanted = self.carriers().history_of_parameter(declared.innermost())?;
+        self.modules().params_named(value, declared.array_levels()).map(|held| (wanted, held))
+    }
+
+    /// The signature `signature` without the bound `Changes<V>` of the type parameter `parameter`, which the name of a param meets.
+    pub(in crate::types) fn without_history_of(&mut self, signature: &GenericSignature, parameter: &CheckedType) -> GenericSignature {
+        match (parameter, self.carriers().trait_of_method(LanguageItem::ChangesChanged)) {
+            (CheckedType::Param(parameter), Some(changes)) => signature.without_bound(&BTreeSet::from([*parameter]), changes),
+            _ => signature.clone(),
+        }
     }
 
     /// The signature of `call` without the bound `Changes<V>` of each parameter whose every argument names a param that holds a `V`: the
@@ -954,7 +962,7 @@ impl GenericsSolver<'_, '_> {
         let mut met = BTreeSet::new();
         let mut others = BTreeSet::new();
         for (declared, argument) in call.params.iter().zip(call.arguments) {
-            let CheckedType::Param(parameter) = declared else { continue };
+            let CheckedType::Param(parameter) = declared.innermost() else { continue };
             let history = self.history_of_a_param(declared, argument.value);
             let is_met = history.is_some_and(|(wanted, held)| self.substitute(call.substitution, &wanted) == held);
             if is_met { met.insert(*parameter) } else { others.insert(*parameter) };

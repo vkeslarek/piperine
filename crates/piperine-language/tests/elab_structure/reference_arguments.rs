@@ -32,6 +32,21 @@ impl ReferenceArguments {
         assert_eq!(Self::found(items, &format!("signal q: Bit<{held}>; q = {call};")), [], "{items} {call}");
     }
 
+    /// The refusals, over `items`, of a commit of the `f64` `call` gives in a reaction of a `Top` with the params `x`, `z` and `y`, a `bool`:
+    /// the codes of the check, or each code of the elaboration with its message.
+    fn among_params(items: &str, call: &str) -> Vec<String> {
+        let source = format!("{items}\nmodule Top() {{ x: f64 = 1.0; z: f64 = 2.0; y: bool = true; {} signal q: Bit<f64> = 0.0; }}\ndigital for Top {{ on clk.rise() {{ let local = 2.0f64; q <- {call}; }} }}\n", Self::SIGNALS);
+        let design = Design::builder().source("top.msl", &source).build();
+        let mut found: Vec<String> = design.diagnostics().iter().map(|found| found.diagnostic.code.to_string()).collect();
+        if found.is_empty() {
+            match Elaborator::new(&design).run("Top") {
+                Ok(ir) => assert!(ir.check().is_empty(), "{items} {call}: {:?}", ir.check()),
+                Err(refused) => found.extend(refused.into_iter().map(|found| format!("{} {}", found.diagnostic.code, found.diagnostic.message))),
+            }
+        }
+        found
+    }
+
     /// Asserts that `call`, over `items`, is refused with `code` alone.
     fn refused(items: &str, call: &str, code: &str) {
         let found = Self::found(items, &format!("let k = {call};"));
@@ -310,15 +325,7 @@ fn a_parameter_bounded_by_shared_alone_has_the_other_drives() {
 #[test]
 fn a_param_name_is_a_reference_with_the_history_of_its_type() {
     // §3.1.6, §3.7.7, §5.3.1: the engine gives a param name `Changes<V>`
-    let within = |items: &str, call: &str| {
-        let source = format!("{items}\nmodule Top() {{ x: f64 = 1.0; y: bool = true; {} signal q: Bit<f64> = 0.0; }}\ndigital for Top {{ on clk.rise() {{ let local = 2.0f64; q <- {call}; }} }}\n", ReferenceArguments::SIGNALS);
-        let design = Design::builder().source("top.msl", &source).build();
-        let mut found: Vec<String> = design.diagnostics().iter().map(|found| found.diagnostic.code.to_string()).collect();
-        if found.is_empty() {
-            found.extend(Elaborator::new(&design).run("Top").err().into_iter().flatten().map(|found| format!("{} {}", found.diagnostic.code, found.diagnostic.message)));
-        }
-        found
-    };
+    let within = ReferenceArguments::among_params;
     let plain = "fn f<N: Changes<f64>>(a: N) -> f64 { a.prev() }";
     let open = "fn f<T: Repr, N: Changes<T>>(a: N) -> T { a.prev() }";
     let handed = "fn g<T: Repr, M: Changes<T>>(a: M) -> T { a.prev() }\nfn f<T: Repr, N: Changes<T>>(a: N) -> T { g(a) }";
@@ -330,4 +337,78 @@ fn a_param_name_is_a_reference_with_the_history_of_its_type() {
     assert_eq!(within(plain, "f(local)"), ["E0187"]);
     assert_eq!(within("fn f<N: Changes<f64>>(a: N) -> f64 { 1.0 }", "f(y)"), ["E0187"]);
     assert_eq!(within("fn f<N: Discrete<f64>>(a: N) -> f64 { a }", "f(x)"), ["E0187"]);
+}
+
+#[test]
+fn an_array_written_in_place_of_param_names_is_an_array_of_references() {
+    // §3.1.6: a reference to a param, or an array of them element by element
+    let first = "fn f<N: Changes<f64>>(a: [N; 2]) -> f64 { a[0].prev() + a[1].prev() }";
+    let open = "fn f<T: Repr, N: Changes<T>, const L: usize>(a: [N; L]) -> T { a[1].prev() }";
+    // an index the run computes names one of them
+    let chosen = "fn f<N: Changes<f64>>(a: [N; 2], at: u8) -> f64 { a[at].prev() }";
+    for (items, call) in [(first, "f([x, z])"), (first, "f([x; 2])"), (open, "f([x, z])"), (chosen, "f([x, z], b)")] {
+        assert_eq!(ReferenceArguments::among_params(items, call), Vec::<String>::new(), "{items} {call}");
+    }
+    assert_eq!(ReferenceArguments::among_params(first, "f([x, local])"), ["E0187"]);
+    assert_eq!(ReferenceArguments::among_params(first, "f([1.0, 2.0])"), ["E0187"]);
+}
+
+#[test]
+fn the_name_of_a_param_has_the_methods_of_an_impl_for_what_has_a_history() {
+    // §3.7.7, §3.7.8: the two ranks of the reference, then those of the value it reads
+    let past = "trait Past<T> { fn past(self) -> T; }\nimpl<T: Repr, N: Changes<T>> Past<T> for N { fn past(self) -> T { self.prev() } }";
+    let plain = "trait Past { fn past(self) -> f64; }\nimpl<N: Changes<f64>> Past for N { fn past(self) -> f64 { self.prev() } }";
+    for (items, call) in [(past, "x.past()"), (past, "Past::past(x)"), (plain, "x.past()"), (plain, "Past::past(x)")] {
+        assert_eq!(ReferenceArguments::among_params(items, call), Vec::<String>::new(), "{items} {call}");
+    }
+    // a method of the value is reached after, and a value has no history
+    assert_eq!(ReferenceArguments::among_params(past, "x.abs()"), Vec::<String>::new());
+    assert_eq!(ReferenceArguments::among_params(plain, "local.past()"), ["E0161"]);
+    assert_eq!(ReferenceArguments::among_params(plain, "Past::past(local)"), ["E0187"]);
+    assert_eq!(ReferenceArguments::among_params(plain, "y.past()"), ["E0161"]);
+}
+
+#[test]
+fn a_bundle_literal_is_of_the_bundle_the_port_takes() {
+    // §7 rules 8 and 14: the arguments on the head, and those of a nested literal, are the ones of the port
+    let open = "struct P<T: Repr> { in a: Bit<T> }\nmodule M<T: Repr>(p: P<T>) { }";
+    let closed = "struct P<T: Repr> { in a: Bit<T> }\nmodule M(p: P<u8>) { }";
+    let nested = "struct I<T: Repr> { in a: Bit<T> }\nstruct P<T: Repr> { i: I<T> }\nmodule M<T: Repr>(p: P<T>) { }";
+    let length = "struct P<const N: usize> { in a: [Bit<u8>; 3] }\nmodule M<const N: usize>(p: P<N>) { }";
+    for (items, placed) in [(open, "M::<u8>(P::<u8> { a: b })"), (closed, "M(P::<u8> { a: b })"), (closed, "M(P { a: b })"), (nested, "M::<u8>(P { i: I::<u8> { a: b } })"), (length, "M::<2>(P::<2> { a: m })")] {
+        assert_eq!(ReferenceArguments::found(items, &format!("let k = {placed};")), [], "{items} {placed}");
+    }
+    for (items, placed) in [(open, "M::<u8>(P::<u16> { a: b })"), (closed, "M(P::<u16> { a: b })"), (nested, "M::<u8>(P { i: I::<u16> { a: b } })"), (length, "M::<2>(P::<3> { a: m })")] {
+        ReferenceArguments::refused(items, placed, "E0251");
+    }
+    // a nested literal of another `struct` with the same fields
+    ReferenceArguments::refused("struct I { in a: Bit<u8> }\nstruct J { in a: Bit<u8> }\nstruct P { i: I }\nmodule M(p: P) { }", "M(P { i: J { a: b } })", "E0251");
+}
+
+#[test]
+fn a_field_of_a_bundle_literal_takes_an_array_of_carriers_written_in_place() {
+    // §7 rule 8 with §8.1.10: each element is a carrier of the field's nature, as at an array port
+    let pair = "struct P { in a: [Bit<u8>; 2] }\nmodule M(p: P, out q: Bit<u8>) { q = p.a[1]; }";
+    let open = "struct P<T: Repr, const N: usize> { in a: [Bit<T>; N] }\nmodule M<T: Repr, const N: usize>(p: P<T, N>, out q: Bit<T>) { q = p.a[1]; }";
+    for (items, placed) in [(pair, "M(P { a: [b, c] }, q)"), (pair, "M(P { a: [b; 2] }, q)"), (open, "M(P { a: [b, c] }, q)")] {
+        assert_eq!(ReferenceArguments::found(items, &format!("signal q: Bit<u8>; let k = {placed};")), [], "{items} {placed}");
+    }
+    let nodes = "struct P { a: [Electrical; 2] }\nmodule M(p: P) { }";
+    assert_eq!(ReferenceArguments::found(nodes, "signal s: Electrical; signal t: Electrical; let k = M(P { a: [s, t] });"), []);
+    // a value is no carrier, and neither is one of another type
+    let alone = "struct P { in a: [Bit<u8>; 2] }\nmodule M(p: P) { }";
+    ReferenceArguments::refused(alone, "M(P { a: [b, 3] })", "E0263");
+    ReferenceArguments::refused(alone, "M(P { a: [w, w] })", "E0263");
+}
+
+#[test]
+fn a_bundle_literal_is_written_only_as_a_connection() {
+    // §7 rule 8: neither the element of an array nor the value of an arm is one
+    for (items, placed) in [
+        ("struct P { in a: Bit<u8> }\nmodule M(p: [P; 2]) { }", "M([P { a: b }, P { a: c }])"),
+        ("struct P { in a: Bit<u8> }\nmodule M(p: P) { }", "M(if true { P { a: b } } else { P { a: c } })"),
+    ] {
+        let found = ReferenceArguments::found(items, &format!("let k = {placed};"));
+        assert!(!found.is_empty() && found.iter().all(|(code, _)| code == "E0264"), "{items} {placed}: {found:?}");
+    }
 }
