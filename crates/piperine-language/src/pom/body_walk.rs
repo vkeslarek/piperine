@@ -1,6 +1,7 @@
 //! The walks over the bodies of a design: the expression tree below a node, and the
 //! statements nested in a block.
 
+mod operands;
 use super::body::{BlockNode, BodyExpressionKind, BodyStatementKind};
 use super::Design;
 use super::check::Refs;

@@ -5,23 +5,6 @@ use super::ids::{BodyExpressionId, DeclarationId};
 use super::{BodyExpressionKind, BodyWalk, DeclarationKind, Design};
 use crate::msl::Span;
 
-impl BodyExpressionKind {
-    /// The conditions the expression decides by: an `if`'s, a `match`'s scrutinee and guards, a `while`'s, a `for`'s range.
-    pub(crate) fn conditions(&self) -> Vec<BodyExpressionId> {
-        match self {
-            BodyExpressionKind::If { condition, .. } | BodyExpressionKind::While { condition, .. } => vec![*condition],
-            BodyExpressionKind::For { iter, .. } => vec![*iter],
-            BodyExpressionKind::Match { scrutinee, arms } => std::iter::once(*scrutinee).chain(arms.iter().filter_map(|arm| arm.guard)).collect(),
-            _ => Vec::new(),
-        }
-    }
-
-    /// Whether the expression is a loop or an assignment: code that holds one runs in order, over places whose values change.
-    pub(crate) fn is_loop_or_assignment(&self) -> bool {
-        matches!(self, BodyExpressionKind::For { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Assign { .. })
-    }
-}
-
 impl Design {
     /// The bindings `expression` names, anywhere in it.
     pub(crate) fn bindings_read_in(&self, expression: BodyExpressionId) -> Vec<DeclarationId> {

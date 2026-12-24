@@ -1,10 +1,9 @@
 //! The tick a transient stops on (§15 T2): the one rule that says whether a time reaches another, for the solver that
 //! ends there and the host that checks the run got there, which step of a run is its last, and how the stop of a run moves.
 
-use super::live::{LiveTransient, RunParts};
 use super::{ExactStop, TransientAnalysisOptions};
 use crate::circuit::result::Result;
-use piperine_analog_solver::error::{AnalogError, RunCode, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_digital_solver::tick::{DigitalTick, TickResolution};
 
 /// The stop of a transient on its tick grid.
@@ -64,56 +63,5 @@ impl StopTick {
             (Ok(time), Ok(instant)) => time.0 >= instant.0,
             _ => false,
         }
-    }
-}
-
-impl LiveTransient {
-    /// Moves the stop of a run that got to its stop to the later time `stop`; nothing runs here. `max_step` is its largest
-    /// step from there; for `None` it is the one the host wrote before, else `stop / 100`. A run that has not got to its
-    /// stop, one the model finished and one that failed are refused, and so is a stop not after the last instant. A stop moved
-    /// before anything ran after the last one can move again, to any later time.
-    pub fn extend(&mut self, stop: f64, max_step: Option<f64>) -> Result<()> {
-        self.refuse_failed()?;
-        let Some(parts) = &mut self.parts else {
-            return Err(LiveTransient::refused("the run has not got to its stop: it has not begun"));
-        };
-        if parts.protocol.is_finished() {
-            return Err(LiveTransient::refused("the model finished the run: it has no later stop"));
-        }
-        let resolution = parts.digital.plan().resolution;
-        let (now, now_tick) = parts.protocol.instant();
-        let reached = resolution.tick_of(parts.solver.options.stop_time).is_ok_and(|tick| now_tick >= tick.0) || self.left_stop == Some(now_tick);
-        if parts.protocol.is_inside_an_instant() || !reached {
-            return Err(LiveTransient::refused(format!("the run is at t = {now:e} s and has not got to its stop, {:e} s", parts.solver.options.stop_time)));
-        }
-        let Ok(DigitalTick(tick)) = resolution.tick_of(stop) else {
-            return Err(AnalogError::run(RunCode::E0502, SolverDomain::Transient, format!("the stop time {stop:e} s is outside the range of the tick count")));
-        };
-        if tick <= now_tick {
-            return Err(LiveTransient::refused(format!("the stop {stop:e} s is not after the last instant of the run, t = {now:e} s")));
-        }
-        let written = max_step.or(self.written_step);
-        let largest = StopTick::largest_step(written.unwrap_or(stop / 100.0), written.is_some(), resolution)?;
-        self.written_step = written;
-        self.left_stop = Some(now_tick);
-        parts.move_stop(TransientAnalysisOptions::grid_time(stop, resolution.seconds_per_tick), tick, largest);
-        Ok(())
-    }
-}
-
-impl RunParts {
-    /// The run ends at `stop`, the time of `tick`, with steps of at most `largest`: told to every part that holds the stop.
-    fn move_stop(&mut self, stop: f64, tick: i64, largest: f64) {
-        let options = &mut self.solver.options;
-        options.stop_time = stop;
-        options.max_time_step = largest;
-        if options.min_time_step == TransientAnalysisOptions::SMALLEST_STEP {
-            options.min_time_step = largest.min(TransientAnalysisOptions::SMALLEST_STEP);
-        }
-        self.solver.tfinal = stop;
-        // the loop counts from the epoch, which the next step moves on when the run passed 2^52 ticks since
-        let from_epoch = self.protocol.from_epoch(stop, tick);
-        self.device.time_loop.stop = from_epoch;
-        self.device.time_loop.stop_instant = from_epoch;
     }
 }

@@ -165,14 +165,14 @@ pub(in crate::elaboration) struct ReachedItems {
 
 impl ReachedItems {
     /// Whether another module may read `item` by its name.
-    pub(super) fn names_item(&self, design: &Design, item: DeclarationId) -> bool {
+    pub(in crate::elaboration) fn names_item(&self, design: &Design, item: DeclarationId) -> bool {
         self.items.contains(&item) || design.declaration_data(item).name.as_ref().is_some_and(|name| self.names.contains(&name.text))
     }
 }
 
 /// One place where a module names a node.
 #[derive(Debug, Clone, Copy)]
-pub(super) enum NodeUse {
+pub(in crate::elaboration) enum NodeUse {
     /// The argument of a probe that reads the potential, or of a function that reads its past.
     Read,
     /// The argument of the left side of the contribution to the probe held.
@@ -196,7 +196,7 @@ pub(super) enum NodeUse {
 }
 
 /// Every place where a module names each of its nodes.
-pub(super) struct NodeUses {
+pub(in crate::elaboration) struct NodeUses {
     /// The uses of each port and signal, each with the expression that names it.
     pub(super) uses: BTreeMap<DeclarationId, Vec<(BodyExpressionId, NodeUse)>>,
     /// The expressions in the arguments of a hoisted placement, which are read where the placed module reads its input.
@@ -205,15 +205,15 @@ pub(super) struct NodeUses {
 
 /// The one contribution of a candidate.
 #[derive(Clone, Copy)]
-pub(super) struct NodeDefinition {
+pub(in crate::elaboration) struct NodeDefinition {
     /// The `analog` block that holds the contribution: at its top level, or for an element of an array in a loop there too.
-    pub(super) block: DeclarationId,
+    pub(in crate::elaboration) block: DeclarationId,
     /// The left side.
-    pub(super) target: BodyExpressionId,
+    pub(in crate::elaboration) target: BodyExpressionId,
     /// The right side.
-    pub(super) value: BodyExpressionId,
+    pub(in crate::elaboration) value: BodyExpressionId,
     /// Where the statement is written.
-    pub(super) span: Span,
+    pub(in crate::elaboration) span: Span,
 }
 
 /// What an expression names, followed through the `let`s it reads and the candidates whose potential it reads.
@@ -239,13 +239,13 @@ impl Reached {
 }
 
 /// The search for the explicit nodes of one module.
-pub(super) struct ExplicitSearch<'s, 'd, 't> {
+pub(in crate::elaboration) struct ExplicitSearch<'s, 'd, 't> {
     /// The run, only read.
     elaboration: &'s Elaboration<'d, 't>,
     /// The module.
     module: DeclarationId,
     /// Its `analog` blocks.
-    pub(super) blocks: Vec<DeclarationId>,
+    pub(in crate::elaboration) blocks: Vec<DeclarationId>,
     /// The def-use table of each of them, made for a search (`ExplicitSearch::run`).
     tables: BTreeMap<DeclarationId, Rc<BlockDependencies>>,
     /// Where it names each node.
@@ -256,7 +256,7 @@ pub(super) struct ExplicitSearch<'s, 'd, 't> {
 
 impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     /// The search in `module`, whose nodes are named by `uses`, with no candidate.
-    pub(super) fn over(elaboration: &'s Elaboration<'d, 't>, module: DeclarationId, uses: NodeUses) -> Self {
+    pub(in crate::elaboration) fn over(elaboration: &'s Elaboration<'d, 't>, module: DeclarationId, uses: NodeUses) -> Self {
         let design = elaboration.state.design;
         let is_analog = |block: &DeclarationId| matches!(&design.declaration_data(*block).kind, DeclarationKind::Behavior(behavior) if behavior.kind == BehaviorKind::Analog);
         let blocks = match &design.declaration_data(module).kind {
@@ -267,7 +267,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     }
 
     /// Makes the def-use table of each `analog` block.
-    pub(super) fn read_blocks(&mut self) {
+    pub(in crate::elaboration) fn read_blocks(&mut self) {
         let design = self.elaboration.state.design;
         for block in &self.blocks {
             if let DeclarationKind::Behavior(behavior) = &design.declaration_data(*block).kind {
@@ -331,7 +331,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     }
 
     /// Whether the node argument `argument` is the reference, `gnd`.
-    pub(super) fn is_ground(&self, argument: BodyExpressionId) -> bool {
+    pub(in crate::elaboration) fn is_ground(&self, argument: BodyExpressionId) -> bool {
         let design = self.elaboration.state.design;
         let argument = self.elaboration.state.design.inside_parentheses(argument);
         matches!(&design.expression_node(argument).kind, BodyExpressionKind::Path(path) if matches!(design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Ground)))
@@ -340,7 +340,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     /// Whether `owner` reads the potential of its node `node`, the port of a module or the parameter of a function, and does nothing
     /// else with it. `visited` holds the nodes being asked about: a module that places itself is refused elsewhere (`E0341`), and a
     /// function that calls itself reads no more than its body does.
-    pub(super) fn only_reads(&self, owner: DeclarationId, node: DeclarationId, visited: &mut BTreeSet<DeclarationId>) -> bool {
+    pub(in crate::elaboration) fn only_reads(&self, owner: DeclarationId, node: DeclarationId, visited: &mut BTreeSet<DeclarationId>) -> bool {
         if !visited.insert(node) {
             return true;
         }
@@ -354,7 +354,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
 
     /// Whether `node` is given to a port of an operator that another module reads by its name (`c.op.p`), directly or through the
     /// operators that port is given to: the reader finds a node of the body there (`reach/slots.rs`). `visited` holds the ports asked about.
-    pub(super) fn is_given_to_a_reached_port(&self, uses: &NodeUses, node: DeclarationId, reached: &ReachedItems, visited: &mut BTreeSet<DeclarationId>) -> bool {
+    pub(in crate::elaboration) fn is_given_to_a_reached_port(&self, uses: &NodeUses, node: DeclarationId, reached: &ReachedItems, visited: &mut BTreeSet<DeclarationId>) -> bool {
         uses.uses.get(&node).into_iter().flatten().any(|(_, named)| match named {
             NodeUse::Passed { module, port } if visited.insert(*port) => reached.names_item(self.elaboration.state.design, *port) || self.is_given_to_a_reached_port(&NodeUses::of(self.elaboration, *module), *port, reached, visited),
             _ => false,
@@ -364,7 +364,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     /// The signals another module reads: named by a field expression, by the value of a `let` of this module that one names, or as a port of
     /// an operator they are given to. The reader of a `let` follows a derivative through the signals the `let` reads
     /// (`reach/signal_copies.rs`), so what the values contributed to those read is read too.
-    pub(super) fn read_by_others(&self, reached: &ReachedItems) -> BTreeSet<DeclarationId> {
+    pub(in crate::elaboration) fn read_by_others(&self, reached: &ReachedItems) -> BTreeSet<DeclarationId> {
         let design = self.elaboration.state.design;
         let is_reached = |declaration: DeclarationId| reached.names_item(design, declaration);
         let is_read = |signal: &DeclarationId| is_reached(*signal) || self.is_given_to_a_reached_port(&self.uses, *signal, reached, &mut BTreeSet::new());
@@ -482,7 +482,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     }
 
     /// Whether `value` itself holds a placement of a module, or a core form that has one place in the block.
-    pub(super) fn makes_a_place(&self, value: BodyExpressionId) -> bool {
+    pub(in crate::elaboration) fn makes_a_place(&self, value: BodyExpressionId) -> bool {
         self.inside(value).into_iter().any(|expression| match self.elaboration.state.types.callee(expression) {
             Some(Callee::Module(_)) => true,
             Some(Callee::Core(item)) => matches!(item, LanguageItem::Limit | LanguageItem::Noise | LanguageItem::AcStim | LanguageItem::BoundStep),
@@ -605,7 +605,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
 
 impl NodeUses {
     /// No use.
-    pub(super) fn none() -> NodeUses {
+    pub(in crate::elaboration) fn none() -> NodeUses {
         NodeUses { uses: BTreeMap::new(), placed: BTreeSet::new() }
     }
 
@@ -695,36 +695,6 @@ impl NodeUses {
         let ports = design.declaration_data(module).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::Port(_)));
         let is_node = |port: &DeclarationId| (elaboration.state.types.carrier(*port).is_none() || elaboration.state.types.node_array(*port).is_some()) && !elaboration.is_operand(*port) && !design.is_bundle_owner(*port);
         ports.zip(slots).filter(|(port, _)| is_node(port)).filter_map(|(port, slot)| Some((elaboration.state.design.inside_parentheses(slot?), NodeUse::Passed { module, port }))).collect()
-    }
-}
-
-impl Elaboration<'_, '_> {
-    /// The arguments of the call `call` as the checker bound them, those left out omitted.
-    pub(super) fn call_arguments(&self, call: BodyExpressionId) -> Vec<BodyExpressionId> {
-        match (self.state.types.binding(call), &self.state.design.expression_node(call).kind) {
-            (Some(slots), _) => slots.iter().flatten().copied().collect(),
-            (None, BodyExpressionKind::Call { arguments, .. }) => arguments.iter().map(|argument| argument.value).collect(),
-            (None, _) => Vec::new(),
-        }
-    }
-
-    /// The expression that names an element, or a sub-array, of the array the path `path` names, and its indexes, outermost first: the
-    /// path itself and no index where none is written.
-    pub(super) fn element_named(&self, path: BodyExpressionId) -> (BodyExpressionId, Vec<BodyExpressionId>) {
-        let design = self.state.design;
-        let (mut named, mut indexes, mut at) = (path, Vec::new(), path);
-        while let Some(around) = design.parent_expression(at) {
-            match &design.expression_node(around).kind {
-                BodyExpressionKind::Index { expression, index } if *expression == at => {
-                    indexes.push(*index);
-                    named = around;
-                }
-                BodyExpressionKind::Parenthesized(_) => {}
-                _ => break,
-            }
-            at = around;
-        }
-        (named, indexes)
     }
 }
 

@@ -1,5 +1,6 @@
 //! A session that runs in pieces: where it is, what it holds of a run between two calls, and the calls that run it.
 
+mod transient;
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_solver::prelude::{CircuitInstance, LiveTransient, Until};
 

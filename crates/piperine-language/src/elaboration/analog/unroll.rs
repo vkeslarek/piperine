@@ -391,7 +391,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The assignments of `module` to a `let` or to a part of it, each with the `let`.
-    pub(super) fn assignments_of_lets(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
+    pub(in crate::elaboration) fn assignments_of_lets(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
         self.module_expressions(module).into_iter().filter_map(|expression| self.assigned_root(expression).map(|binding| (binding, expression))).collect()
     }
 

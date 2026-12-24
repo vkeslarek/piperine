@@ -1,5 +1,7 @@
 //! The types of the supported subset, as data.
 
+mod placed_term;
+use crate::types::generics::constant_reads::ConstantReads;
 use crate::pom::{BodyExpressionId, CalleeMethod, DeclarationId, DeclarationKind, Design, NumberFamily, PrimitiveType, Reflect};
 use super::{GivenExpression, PlacedTerm};
 
@@ -1196,5 +1198,22 @@ impl CheckedType {
             },
             CheckedType::Record(record) => record.spell(design, spelling),
         }
+    }
+}
+
+impl ConstTerm {
+    /// Whether an expression of the term names a param, a `let` or a generation index of a module.
+    pub(in crate::types) fn reads_a_name_of_a_module(&self, design: &Design) -> bool {
+        self.expressions().into_iter().any(|expression| ConstantReads::of(design, expression).is_known_in_a_body())
+    }
+
+    /// Whether the term reads the index of a generation, whose value each iteration gives.
+    pub fn reads_a_generation_index(&self, design: &Design) -> bool {
+        self.expressions().into_iter().any(|expression| ConstantReads::of(design, expression).reads_a_generation_index())
+    }
+
+    /// The params of modules the term reads, those of the arguments it is given included.
+    pub fn module_params(&self, design: &Design) -> Vec<DeclarationId> {
+        self.expressions().into_iter().flat_map(|expression| ConstantReads::of(design, expression).module_params()).collect()
     }
 }

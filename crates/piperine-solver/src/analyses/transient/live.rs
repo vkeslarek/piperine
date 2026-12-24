@@ -2,6 +2,8 @@
 //! there, and goes on. Between two calls it is its own parts, held by value beside the circuit it owns; nothing runs and
 //! nothing is borrowed. `engine_reads` holds what a host reads of its digital engine.
 
+mod stop;
+mod last_instant;
 mod engine_reads;
 mod param_writes;
 

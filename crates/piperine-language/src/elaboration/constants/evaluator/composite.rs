@@ -210,3 +210,27 @@ impl ConstEval<'_, '_> {
     // ---- sequences and their rows ------------------------------------------------------------
 
 }
+
+impl ConstTree {
+    /// The node `expression` names.
+    pub(in crate::elaboration) fn node(expression: BodyExpressionId) -> ConstTree {
+        ConstTree::Composite { kind: CompositeKind::Node(expression), parts: Vec::new() }
+    }
+
+    /// The expression that names the node this is; `None` for any other value.
+    pub(in crate::elaboration) fn as_node(&self) -> Option<BodyExpressionId> {
+        match self {
+            ConstTree::Composite { kind: CompositeKind::Node(expression), .. } => Some(*expression),
+            _ => None,
+        }
+    }
+
+    /// What a value of the library's enum `Option` holds: the payload of `Some`, or nothing. `None` for a value of another form.
+    pub(in crate::elaboration) fn as_optional(&self) -> Option<Option<&ConstTree>> {
+        match self {
+            ConstTree::Composite { kind, parts } if *kind == CompositeKind::optional(true) => Some(parts.first()),
+            ConstTree::Composite { kind, .. } if *kind == CompositeKind::optional(false) => Some(None),
+            _ => None,
+        }
+    }
+}

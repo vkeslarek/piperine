@@ -3,6 +3,10 @@
 //! diagnostics, the types it was given, the nodes it emits, the queries of the design) is `impl Elaboration` in the
 //! files below `elaborator/`.
 
+mod analog_loop_passes;
+mod analog_explicit_readers;
+mod analog_explicit_elements;
+mod analog_contributed_signals;
 mod diagnose;
 mod documented_items;
 mod emitted;
@@ -23,6 +27,11 @@ pub use documented_items::DocumentedItem;
 pub(super) use scope::ElaboratorScope;
 pub(super) use state::ElaborationState;
 
+use piperine_ir::Terminal;
+use crate::types::GenericValue;
+use crate::types::CheckedType;
+use crate::pom::BodyExpressionKind;
+use crate::pom::BodyExpressionId;
 use crate::elaboration::analog::AnalogLowering;
 use crate::elaboration::digital::DigitalLowering;
 use crate::elaboration::functions::FunctionLowering;
@@ -333,5 +342,82 @@ mod tests {
         assert_eq!(codes, ["P0004"], "{:?}", elaboration.state.diagnostics);
         let found = &elaboration.state.diagnostics[0];
         assert!(found.diagnostic.message.starts_with("internal error: the composite constant") && found.file == design.declaration_data(top).file, "{found:?}");
+    }
+}
+
+impl Elaboration<'_, '_> {
+    /// The arguments of the call `call` as the checker bound them, those left out omitted.
+    pub(in crate::elaboration) fn call_arguments(&self, call: BodyExpressionId) -> Vec<BodyExpressionId> {
+        match (self.state.types.binding(call), &self.state.design.expression_node(call).kind) {
+            (Some(slots), _) => slots.iter().flatten().copied().collect(),
+            (None, BodyExpressionKind::Call { arguments, .. }) => arguments.iter().map(|argument| argument.value).collect(),
+            (None, _) => Vec::new(),
+        }
+    }
+
+    /// The expression that names an element, or a sub-array, of the array the path `path` names, and its indexes, outermost first: the
+    /// path itself and no index where none is written.
+    pub(in crate::elaboration) fn element_named(&self, path: BodyExpressionId) -> (BodyExpressionId, Vec<BodyExpressionId>) {
+        let design = self.state.design;
+        let (mut named, mut indexes, mut at) = (path, Vec::new(), path);
+        while let Some(around) = design.parent_expression(at) {
+            match &design.expression_node(around).kind {
+                BodyExpressionKind::Index { expression, index } if *expression == at => {
+                    indexes.push(*index);
+                    named = around;
+                }
+                BodyExpressionKind::Parenthesized(_) => {}
+                _ => break,
+            }
+            at = around;
+        }
+        (named, indexes)
+    }
+}
+
+impl Elaboration<'_, '_> {
+    /// Whether `ty` is the type of a node, or of a reference to a carrier, that may be left out.
+    pub(in crate::elaboration) fn is_optional_node(&self, ty: Option<&CheckedType>) -> bool {
+        ty.and_then(|ty| ty.optional_payload(self.state.design)).is_some_and(|payload| matches!(payload, CheckedType::Carrier { .. } | CheckedType::Node(_) | CheckedType::AnyNode))
+    }
+
+    /// Whether a value of type `ty` is an enum that holds a node (`Electrical?`, a `Result` of one), or has one in a part.
+    pub(in crate::elaboration) fn holds_optional_node(&self, ty: Option<&CheckedType>) -> bool {
+        match ty {
+            Some(CheckedType::Tuple(parts)) => parts.iter().any(|part| self.holds_optional_node(Some(part))),
+            Some(CheckedType::Array(element, _)) => self.holds_optional_node(Some(element)),
+            Some(CheckedType::Struct(nominal)) => nominal.arguments.iter().any(|argument| matches!(argument, GenericValue::Type(held) if self.holds_optional_node(Some(held)))),
+            Some(CheckedType::Enum(nominal)) => self.is_optional_node(ty) || nominal.arguments.iter().any(|argument| matches!(argument, GenericValue::Type(held) if matches!(held, CheckedType::Node(_) | CheckedType::AnyNode) || self.holds_optional_node(Some(held)))),
+            _ => false,
+        }
+    }
+}
+
+impl Elaboration<'_, '_> {
+    /// Sets the locals of the body, which `scope` holds, apart while code with a table of its own is lowered: a site that code is
+    /// the first to read keeps its inputs over the body's locals ([`AnalogLowering::lower_site_inputs`]), whichever scope reads it.
+    /// `false` when they are apart already, for code inside such code; the answer is given to [`Self::unpark_body_locals`].
+    pub(in crate::elaboration) fn park_body_locals(&mut self, scope: &mut ElaboratorScope) -> bool {
+        let parked = &mut self.state.digital.structure.parked_locals;
+        if parked.is_some() {
+            return false;
+        }
+        *parked = Some(std::mem::take(&mut scope.values.locals));
+        true
+    }
+
+    /// Gives `scope` the locals of the body back, when `parked` says that it is where they were.
+    pub(in crate::elaboration) fn unpark_body_locals(&mut self, scope: &mut ElaboratorScope, parked: bool) {
+        if parked {
+            scope.values.locals = self.state.digital.structure.parked_locals.take().unwrap_or_default();
+        }
+    }
+}
+
+impl Elaboration<'_, '_> {
+    /// The published `let` the node `node` of the body holds a part of, and the part.
+    pub(in crate::elaboration) fn published_part(&self, node: u32) -> Option<(DeclarationId, usize)> {
+        let mut published = self.state.structure.frames.iter().flat_map(|frame| &frame.published);
+        published.find_map(|(binding, nodes)| nodes.iter().position(|held| *held == Terminal::Node(node)).map(|part| (*binding, part)))
     }
 }

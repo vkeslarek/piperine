@@ -12,13 +12,12 @@
 //! Which `let`s are published is found by running: a read that meets one asks for it (`NestedDemands::publish`) and the run is made
 //! again, as for a hop the text does not name (`demands.rs`). A published `let` is read from its node by every reader.
 
-use piperine_ir::{BodyNode, Expression, ExpressionId as LoweredExpr, IrOrigin, IrQuantity, IrReal, NatureId, NodeRole, StatementId as LoweredStmt, Terminal, ValueType};
+use piperine_ir::{BodyNode, Expression, ExpressionId as LoweredExpr, IrOrigin, IrQuantity, IrReal, NatureId, NodeRole, Terminal, ValueType};
 
 use super::analog_reads::AnalogLetSite;
 use super::demands::ReachedKind;
 use super::slots::ReachedSlot;
-use crate::elaboration::analog::AnalogLowering;
-use crate::elaboration::elaborator::{Elaboration, ElaboratorScope};
+use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::StructureLowering;
 use crate::elaboration::structure::body::NodePlan;
 use crate::msl::{Diagnostic, Span};
@@ -98,7 +97,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// How many values the `let` `binding` of the module of the frame `frame` has: one for each iteration of the generation that declares
     /// it, else one.
-    fn iterations_of_let(&mut self, frame: usize, binding: DeclarationId) -> usize {
+    pub(in crate::elaboration) fn iterations_of_let(&mut self, frame: usize, binding: DeclarationId) -> usize {
         let written = self.state.design.declaration_data(binding).parent;
         written.and_then(|written| self.generation_of_frame(frame).of(written).map(|iterations| iterations.len())).unwrap_or(1)
     }
@@ -110,7 +109,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The value the module `scope` stands in computes for its own body `let` `binding` at the place `iteration`. `None` after a diagnostic.
-    fn own_let_value(&mut self, scope: &mut ElaboratorScope, (binding, iteration): (DeclarationId, usize), origin: &IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn own_let_value(&mut self, scope: &mut ElaboratorScope, (binding, iteration): (DeclarationId, usize), origin: &IrOrigin) -> Option<LoweredExpr> {
         let written = self.state.design.declaration_data(binding).parent?;
         let made = self.generation_of_frame(scope.values.frame).of(written).map(|iterations| iterations.get(iteration).cloned());
         self.values().lower_in_block(scope, |values, scope| match made {
@@ -270,72 +269,5 @@ impl StructureLowering<'_, '_, '_> {
         let nature = self.state.builder.nature(PublishedNature::NAME, PublishedNature::potential(), None);
         self.state.analog.published_nature = Some(nature);
         nature
-    }
-}
-
-impl Elaboration<'_, '_> {
-    /// The published `let` the node `node` of the body holds a part of, and the part.
-    pub(in crate::elaboration) fn published_part(&self, node: u32) -> Option<(DeclarationId, usize)> {
-        let mut published = self.state.structure.frames.iter().flat_map(|frame| &frame.published);
-        published.find_map(|(binding, nodes)| nodes.iter().position(|held| *held == Terminal::Node(node)).map(|part| (*binding, part)))
-    }
-}
-
-impl AnalogLowering<'_, '_, '_> {
-    /// The contributions that give the published `let`s of the block `block`, just lowered in `scope`, to their nodes.
-    pub(in crate::elaboration) fn contribute_published_lets(&mut self, scope: &mut ElaboratorScope, block: DeclarationId) -> Vec<LoweredStmt> {
-        let frame = scope.values.frame;
-        let published: Vec<(DeclarationId, Vec<Terminal>)> = self.state.structure.frames[frame].published.iter().filter(|(binding, _)| self.state.design.analog_let_block(**binding) == Some(block)).map(|(binding, nodes)| (*binding, nodes.clone())).collect();
-        let mut statements = Vec::new();
-        for (binding, nodes) in published {
-            // one bound nowhere follows a diagnostic
-            let Some(local) = scope.values.local_index.get(&binding).copied() else {
-                if self.state.diagnostics.is_empty() {
-                    self.internal_error("an `analog` `let` its readers read from a node is held by no local of its block");
-                }
-                continue;
-            };
-            let origin = self.state.locator.declaration(binding);
-            let ty = scope.values.locals[local as usize].value_type.clone();
-            let parts = self.structure().parts_of_local(local, &ty, &origin);
-            for (node, value) in nodes.into_iter().zip(parts) {
-                statements.push(self.contribute_potential(scope, binding, node, value));
-            }
-        }
-        statements
-    }
-
-    /// The contributions that give the published `let`s of the body of the module `scope` stands in to their nodes, each value computed as
-    /// one of its `analog` blocks reads it.
-    pub(in crate::elaboration) fn contribute_published_body_lets(&mut self, scope: &mut ElaboratorScope) -> Vec<LoweredStmt> {
-        let design = self.state.design;
-        let published: Vec<(DeclarationId, Vec<Terminal>)> = self.state.structure.frames[scope.values.frame].published.iter().filter(|(binding, _)| design.analog_let_block(**binding).is_none()).map(|(binding, nodes)| (*binding, nodes.clone())).collect();
-        let outer = (std::mem::replace(&mut scope.analog.in_analog_code, true), std::mem::replace(&mut scope.analog.in_analog_block, true));
-        let position = std::mem::replace(&mut scope.values.position, crate::types::PositionRow::numbered(23));
-        let mut statements = Vec::new();
-        for (binding, nodes) in published {
-            let parts = nodes.len() / self.structure().iterations_of_let(scope.values.frame, binding).max(1);
-            for (iteration, nodes) in nodes.chunks(parts.max(1)).enumerate() {
-                self.contribute_body_let(scope, &mut statements, (binding, iteration), nodes);
-            }
-        }
-        scope.values.position = position;
-        (scope.analog.in_analog_code, scope.analog.in_analog_block) = outer;
-        statements
-    }
-
-    /// Appends to `out` the contributions of the value of the body `let` `binding` at the place `iteration` to `nodes`.
-    fn contribute_body_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, (binding, iteration): (DeclarationId, usize), nodes: &[Terminal]) {
-        let origin = self.state.locator.declaration(binding);
-        // one with no value has said why
-        let Some(value) = self.structure().own_let_value(scope, (binding, iteration), &origin) else { return };
-        // the body `let`s the value reads stand ahead of it (`bound_lets.rs`)
-        out.append(&mut scope.values.named.take_statements());
-        let ty = self.type_of(value);
-        let local = self.digital().store_local(scope, out, "published".to_string(), value);
-        let parts = self.structure().parts_of_local(local, &ty, &origin);
-        for (node, part) in nodes.iter().zip(parts) {
-            out.push(self.contribute_potential(scope, binding, *node, part));
-        }
     }
 }

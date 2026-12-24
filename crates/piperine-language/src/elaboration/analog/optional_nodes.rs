@@ -10,11 +10,9 @@ use piperine_ir::Terminal;
 use super::AnalogLowering;
 use crate::elaboration::constants::{ArmValue, Bindings, ConstFault, ConstTree};
 use crate::elaboration::digital::emitting_callables::InlinedArgument;
-use crate::elaboration::elaborator::{Elaboration, ElaboratorScope};
-use crate::elaboration::value::ValueLowering;
+use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Diagnostic;
-use crate::pom::{BodyArm, BodyExpressionId, BodyExpressionKind, DeclarationId, PatternId, PomResolution};
-use crate::types::{CheckedType, GenericValue};
+use crate::pom::{BodyArm, BodyExpressionId, BodyExpressionKind, DeclarationId, PatternId};
 
 /// What an optional node is where it is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,32 +35,6 @@ impl OptionalNode {
     /// The parameter `parameter` of a call that leaves it out.
     pub(in crate::elaboration) fn left_out(parameter: DeclarationId) -> InlinedArgument {
         InlinedArgument::HeldNodes { parameter, value: ConstTree::optional(None) }
-    }
-}
-
-impl Elaboration<'_, '_> {
-    /// Whether `ty` is the type of a node, or of a reference to a carrier, that may be left out.
-    pub(in crate::elaboration) fn is_optional_node(&self, ty: Option<&CheckedType>) -> bool {
-        ty.and_then(|ty| ty.optional_payload(self.state.design)).is_some_and(|payload| matches!(payload, CheckedType::Carrier { .. } | CheckedType::Node(_) | CheckedType::AnyNode))
-    }
-
-    /// Whether a value of type `ty` is an enum that holds a node (`Electrical?`, a `Result` of one), or has one in a part.
-    pub(in crate::elaboration) fn holds_optional_node(&self, ty: Option<&CheckedType>) -> bool {
-        match ty {
-            Some(CheckedType::Tuple(parts)) => parts.iter().any(|part| self.holds_optional_node(Some(part))),
-            Some(CheckedType::Array(element, _)) => self.holds_optional_node(Some(element)),
-            Some(CheckedType::Struct(nominal)) => nominal.arguments.iter().any(|argument| matches!(argument, GenericValue::Type(held) if self.holds_optional_node(Some(held)))),
-            Some(CheckedType::Enum(nominal)) => self.is_optional_node(ty) || nominal.arguments.iter().any(|argument| matches!(argument, GenericValue::Type(held) if matches!(held, CheckedType::Node(_) | CheckedType::AnyNode) || self.holds_optional_node(Some(held)))),
-            _ => false,
-        }
-    }
-}
-
-impl ValueLowering<'_, '_, '_> {
-    /// Whether `expr` is a name bound to a value with a node in a part.
-    pub(in crate::elaboration) fn names_held_nodes(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return false };
-        matches!(self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Declaration(name)) if scope.values.unrolled.holds_nodes(name))
     }
 }
 

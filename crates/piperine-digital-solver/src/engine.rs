@@ -8,6 +8,7 @@ pub mod crossing_gate;
 pub mod instant;
 pub mod observed;
 
+mod host_watch;
 use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;

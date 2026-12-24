@@ -23,7 +23,7 @@ use piperine_plan::{FunctionPlan, PlanMode, PlanSource, PreparedCode, PreparedSt
 use crate::TranspileError;
 use crate::print::analog::chunks::{BlockChunks, BlockUnit, StepNames};
 use crate::print::frame::FrameAccess;
-use crate::print::{AnalogPrinter, ExpressionPrinter, Text};
+use crate::print::{AnalogPrinter, Text};
 
 /// Prints the computation of the prepared values of one body.
 #[derive(Debug)]
@@ -317,27 +317,5 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
         }
         let writes: Vec<String> = writes.iter().map(|line| format!("    {line}")).collect();
         vec![format!("let {bound} = Self::prepared_block::<f64>({arguments});"), FrameAccess::write_bytes(0, &format!("{{\n{}\n}}", writes.join("\n"))), "Ok(())".to_string()]
-    }
-}
-
-impl AnalogPrinter<'_> {
-    /// The Rust type of the pin as a function reads it.
-    pub(crate) fn prepared_pin(&self) -> String {
-        format!("runtime::PreparedPin<{}>", self.plan.prepared().size())
-    }
-
-    /// The lines that bind read `i` of a function, the pin of the prepared values, from its lens `cx`: its bytes, with
-    /// the computation that says the message of a fault it holds. The reads the values are computed from are bound before it.
-    pub(crate) fn decode_prepared(&self, cx: &str, i: usize) -> String {
-        let (name, held) = (ExpressionPrinter::prepared_name(), Text::generated("prepared_pin"));
-        let mut lines = vec![format!("let {held} = {cx}.with_bytes(ReadPosition::at({i}), runtime::PreparedPin::<{}>::of)?;", self.plan.prepared().size())];
-        if self.plan.prepared().can_fault() {
-            let arguments: Vec<String> = self.plan.functions().iter().filter(|f| f.mode == PlanMode::Prepared).flat_map(|f| &f.reads).map(|source| self.read_name(*source)).collect();
-            let faults = Text::generated("prepared_faults");
-            lines.push(format!("let {faults} = || Self::prepared_block::<f64>({}).1;", arguments.join(", ")));
-            lines.push(format!("let {held} = {held}.with_faults(&{faults});"));
-        }
-        lines.push(format!("let {name} = &{held};"));
-        lines.join("\n")
     }
 }

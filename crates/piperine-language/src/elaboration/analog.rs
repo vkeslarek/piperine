@@ -1,5 +1,6 @@
 //! Lowering of analog code (§14): [`AnalogLowering`] and the state it keeps.
 
+mod reach_published_lets;
 mod analysis_constants;
 mod blocks;
 pub(super) mod branches;
@@ -13,7 +14,7 @@ mod delays;
 mod derivatives;
 pub(super) mod explicit_elements;
 pub(super) mod explicit_nodes;
-mod explicit_readers;
+pub(in crate::elaboration) mod explicit_readers;
 pub(super) mod expansion;
 pub(super) mod histories;
 pub(super) mod host_sources;
@@ -23,7 +24,7 @@ mod instance_results;
 pub(super) mod intrinsic_reach;
 mod last_accepted;
 mod local_versions;
-mod loop_passes;
+pub(in crate::elaboration) mod loop_passes;
 mod loop_rule;
 mod multiplicity;
 mod nature;

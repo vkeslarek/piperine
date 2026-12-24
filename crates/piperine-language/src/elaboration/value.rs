@@ -36,6 +36,10 @@ pub(super) mod table_model;
 pub(super) mod tables;
 mod types;
 
+use crate::pom::PomResolution;
+use crate::pom::BodyExpressionKind;
+use crate::pom::BodyExpressionId;
+use crate::elaboration::elaborator::ElaboratorScope;
 use std::ops::{Deref, DerefMut};
 
 use super::elaborator::Elaboration;
@@ -66,5 +70,13 @@ impl<'d, 't> DerefMut for ValueLowering<'_, 'd, 't> {
     /// The run the view lowers through, for writing.
     fn deref_mut(&mut self) -> &mut Elaboration<'d, 't> {
         self.elaboration
+    }
+}
+
+impl ValueLowering<'_, '_, '_> {
+    /// Whether `expr` is a name bound to a value with a node in a part.
+    pub(in crate::elaboration) fn names_held_nodes(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return false };
+        matches!(self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Declaration(name)) if scope.values.unrolled.holds_nodes(name))
     }
 }
