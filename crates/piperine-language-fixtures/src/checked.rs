@@ -91,6 +91,11 @@ impl CheckedSource {
         Types::check(&Self::standard_design_of(src), "Top").expect_err("expected diagnostics")
     }
 
+    /// The diagnostics of checking every item of `src`, reached from a top or not, over the embedded standard library, as `(code, message)`.
+    pub fn standard_model_findings(src: &str) -> Vec<(String, String)> {
+        Self::messages(&Types::check_model(&Self::standard_design_of(src)).err().unwrap_or_default())
+    }
+
     /// The `(code, message)` pairs of the design of `src` over the embedded standard library and of the check of its `Top`.
     pub fn standard_findings(src: &str) -> Vec<(String, String)> {
         let design = Design::builder().source("top.msl", src).build();
