@@ -247,11 +247,11 @@ impl ExpressionTyping<'_, '_> {
         }
         // the function a path to a trait function reaches is the impl's own, chosen by the receiver (`trait_path_call`), not
         // the trait's, whose signature may name `Self::WIDTH`
-        if !self.is_trait_function(function) {
+        if !self.state.design.is_trait_function(function) {
             self.reach(function);
         }
         self.modules().emitting_call(expr, function);
-        if self.is_trait_function(function) {
+        if self.state.design.is_trait_function(function) {
             return self.trait_path_call(expr, function, args);
         }
         // `emit` is typed as any function with a named variadic, then held to the rules of a record site (§19)

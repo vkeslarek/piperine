@@ -225,7 +225,7 @@ impl StructureLowering<'_, '_, '_> {
         for demand in self.state.structure.nested_demands.of(module) {
             let Some(value) = self.body_let_value(demand.child) else { continue };
             let placed = self.placed_module(self.state.design.inside_parentheses(value), &self.frame_bindings(0));
-            if placed.is_some_and(|placed| self.is_hoisted(placed) == operators) {
+            if placed.is_some_and(|placed| self.state.design.declares_result(placed) == operators) {
                 self.reach_along(0, demand.child, &demand.path, kinds);
             }
         }
@@ -337,7 +337,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn ask_for_item(&mut self, frame: usize, item: DeclarationId) {
         let Some((root, below)) = self.reach_chain(frame) else { return };
         let frames = &self.state.structure.frames;
-        if below.iter().all(|step| self.is_hoisted(frames[*step].module)) {
+        if below.iter().all(|step| self.state.design.declares_result(frames[*step].module)) {
             return;
         }
         let name = |decl: DeclarationId| self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |name| name.text.clone());
@@ -354,7 +354,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The ordinals of `iteration` in the generation `for`s around the placement owned by `owner`, outermost first.
     pub(in crate::elaboration) fn iteration_ordinals(&self, owner: DeclarationId, iteration: &Iteration) -> Vec<u64> {
-        self.generation_loops(owner).iter().filter_map(|generation| iteration.ordinals.iter().find(|(held, _)| held == generation).map(|(_, ordinal)| u64::from(*ordinal))).collect()
+        self.state.design.generation_loops(owner).iter().filter_map(|generation| iteration.ordinals.iter().find(|(held, _)| held == generation).map(|(_, ordinal)| u64::from(*ordinal))).collect()
     }
 
     /// The ordinals the index expressions `indexes` fold to in the scope: `None` after a diagnostic.

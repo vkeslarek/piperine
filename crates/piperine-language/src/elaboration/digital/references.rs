@@ -29,11 +29,8 @@ use piperine_ir::{BinaryOp, EventSource, Expression, ExpressionId as LoweredExpr
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::bundle_references::BundleStart;
 use crate::msl::Diagnostic;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, BundlePlace, DeclarationId, DeclarationKind, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, BundlePlace, DeclarationId, DeclarationKind, Design, PomResolution};
 use crate::types::{Callee, CheckedType};
-
-/// The deepest chain of references followed (a reference of a reference, a function returning its argument).
-const DEEPEST_REFERENCE: usize = 32;
 
 /// The element of an array of carriers a place is.
 #[derive(Clone, Copy)]
@@ -108,7 +105,7 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn returned_argument(&mut self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
         let mut found = None;
         let mut at = self.state.design.inside_parentheses(expr);
-        for _ in 0..DEEPEST_REFERENCE {
+        for _ in 0..Design::DEEPEST_REFERENCE {
             let BodyExpressionKind::Call { .. } = self.state.design.expression_node(at).kind else { break };
             let Some(Callee::Function(function)) = self.state.types.callee(at) else { break };
             let Some(position) = self.returned_parameter(function) else { break };
@@ -298,7 +295,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// Whether `expr` names one carrier that no value of the run chooses: a name, a field, or an element at indexes fixed at
     /// elaboration.
     pub(super) fn names_one_carrier(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, depth: usize) -> bool {
-        if depth > DEEPEST_REFERENCE {
+        if depth > Design::DEEPEST_REFERENCE {
             return false;
         }
         match self.state.design.expression_node(expr).kind.clone() {

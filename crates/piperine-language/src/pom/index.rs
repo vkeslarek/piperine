@@ -96,9 +96,6 @@ impl PomIndex {
     }
 }
 
-/// How many references a reference is followed through: a function that returns itself stops here.
-const DEEPEST_REFERENCE: usize = 32;
-
 /// Where a walk of the places a reference may name stands.
 struct ReferenceWalk<'lets> {
     /// The initializer of each `let` statement.
@@ -196,7 +193,7 @@ impl<'design> IndexBuilder<'design> {
     /// Adds to `out` the declarations a commit through `walk.root` writes besides the name itself: where the name is a `let`,
     /// a commit through it is a commit through a reference (§3.1.6), so the places its initializer may name are written.
     fn referred(&self, expr: BodyExpressionId, walk: &mut ReferenceWalk<'_>, out: &mut Vec<DeclarationId>) {
-        if walk.depth == DEEPEST_REFERENCE {
+        if walk.depth > Design::DEEPEST_REFERENCE {
             return;
         }
         walk.depth += 1;

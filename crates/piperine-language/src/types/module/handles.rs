@@ -14,7 +14,6 @@ use crate::evaluation::StructureUse;
 use crate::msl::Span;
 use crate::pom::{DeclarationId, DeclarationKind, FnData, BodyExpressionId, BodyExpressionKind, BodyStatementId, Design, PomResolution, BodyStatementKind};
 
-use super::reference_places::DEEPEST_REFERENCE;
 use super::ModuleTyping;
 use crate::types::check::TypeCheckContext;
 use crate::types::GenericBound;
@@ -250,7 +249,7 @@ impl ModuleTyping<'_, '_> {
     /// The expression that names a node handle in the closure `expr` is, itself or through the `let`s that name it. `None` for any
     /// other expression and for a closure that captures no node.
     fn handle_captured(&self, expr: BodyExpressionId, depth: usize) -> Option<BodyExpressionId> {
-        if depth >= DEEPEST_REFERENCE {
+        if depth >= Design::DEEPEST_REFERENCE {
             return None;
         }
         let design = self.state.design;
@@ -269,7 +268,7 @@ impl ModuleTyping<'_, '_> {
     fn handle_through_lets(&self, expr: BodyExpressionId, depth: usize) -> Option<BodyExpressionId> {
         match self.handle_named(expr) {
             Some(handle) => self.is_node_handle(handle).then_some(expr),
-            None if depth < DEEPEST_REFERENCE => self.handle_through_lets(self.let_value_named(expr)?, depth + 1),
+            None if depth < Design::DEEPEST_REFERENCE => self.handle_through_lets(self.let_value_named(expr)?, depth + 1),
             None => None,
         }
     }

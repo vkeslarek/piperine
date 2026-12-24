@@ -359,7 +359,7 @@ impl StructureLowering<'_, '_, '_> {
         let value = self.body_let_source(binding)?;
         let span = self.state.design.expression_node(expr).span;
         let iterations = self.state.structure.generated.of(item)?.clone();
-        let loops = self.generation_loops(item);
+        let loops = self.state.design.generation_loops(item);
         if iterations.is_empty() && loops.is_empty() {
             self.refer_outside_generation(scope.values.file, span, binding, None);
             return None;
@@ -453,7 +453,7 @@ impl StructureLowering<'_, '_, '_> {
     fn gapped_let_element(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, (frame, binding, indexes): (usize, DeclarationId, &[BodyExpressionId]), places: &GeneratedPlaces, ty: ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
         let item = self.state.design.declaration_data(binding).parent?;
         let value = self.body_let_source(binding)?;
-        let loops = self.generation_loops(item);
+        let loops = self.state.design.generation_loops(item);
         let reached = frame != self.state.structure.generated.frame;
         let mut lowered = Vec::with_capacity(loops.len());
         let fixed = if reached { Vec::new() } else { self.implicit_ordinals(item, &scope.digital.ordinals) };
@@ -516,7 +516,7 @@ impl StructureLowering<'_, '_, '_> {
     /// around it are `ordinals`, outermost first: the instance of a generated placement it is. `None` for one the
     /// generation never made.
     pub(super) fn iteration_position(&self, item: DeclarationId, ordinals: &[u64]) -> Option<usize> {
-        let loops = self.generation_loops(item);
+        let loops = self.state.design.generation_loops(item);
         let wanted: Vec<u32> = ordinals.iter().map(|ordinal| u32::try_from(*ordinal).unwrap_or(u32::MAX)).collect();
         self.state.structure.generated.of(item)?.iter().position(|iteration| GeneratedLevels::new(&loops, iteration).0 == wanted)
     }

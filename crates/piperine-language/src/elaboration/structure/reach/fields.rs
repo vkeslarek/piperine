@@ -191,7 +191,7 @@ impl StructureLowering<'_, '_, '_> {
             DeclarationKind::Binding(_) => self.state.design.declaration_data(item).parent?,
             _ => self.state.design.leaf_owner(item).unwrap_or(item),
         };
-        if self.generation_of_frame(frame).of(written).is_some_and(Vec::is_empty) && self.generation_loops(written).is_empty() {
+        if self.generation_of_frame(frame).of(written).is_some_and(Vec::is_empty) && self.state.design.generation_loops(written).is_empty() {
             self.refer_outside_generation(file, span, item, None);
             return None;
         }
@@ -287,7 +287,7 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         };
         let owner = self.state.design.expression_node(call).owner;
-        let loops = self.generation_loops(owner).len();
+        let loops = self.state.design.generation_loops(owner).len();
         if indexes.len() != loops {
             self.refer_to_instances(scope.values.file, span, binding, (indexes.len(), loops));
             return None;
@@ -319,7 +319,7 @@ impl StructureLowering<'_, '_, '_> {
         if let Some(frame) = self.state.structure.reach_frames.get(&(scope.values.frame, key.clone())) {
             return Some(*frame);
         }
-        if !self.state.structure.frames[scope.values.frame].is_reached() && self.placed_module(key.call, &self.frame_bindings(scope.values.frame)).is_some_and(|module| self.is_hoisted(module)) {
+        if !self.state.structure.frames[scope.values.frame].is_reached() && self.placed_module(key.call, &self.frame_bindings(scope.values.frame)).is_some_and(|module| self.state.design.declares_result(module)) {
             return self.operator_read_early(scope, key.call);
         }
         if scope.values.frame == 0 {
@@ -526,7 +526,7 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         let owner = self.state.design.expression_node(call).owner;
-        let loops = self.generation_loops(owner).len();
+        let loops = self.state.design.generation_loops(owner).len();
         // a placement under a generation `if` whose arm was not elaborated is no item
         if self.state.structure.generated.of(owner).is_some_and(Vec::is_empty) && loops == 0 {
             self.refer_outside_generation(scope.values.file, span, binding, None);

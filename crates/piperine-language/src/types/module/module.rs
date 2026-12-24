@@ -189,13 +189,13 @@ impl ModuleTyping<'_, '_> {
         }
         // a generated node is an array of nodes, one level for each generation `for` around it (§8.2.23)
         if let Some(node @ CheckedType::Node(_)) = ty.as_ref()
-            && !self.generation_loops(decl).is_empty()
+            && !self.state.design.generation_loops(decl).is_empty()
         {
             let held = self.generated_type(decl, node.clone());
             self.state.result.carriers.insert(decl, held);
         }
         if let Some(condition) = signal.where_ {
-            let generated = !self.generation_loops(decl).is_empty();
+            let generated = !self.state.design.generation_loops(decl).is_empty();
             self.carriers().signal_where(decl, ty.as_ref(), generated, condition);
         }
         let (Some(ty), Some(init)) = (ty, signal.initial_value) else { return };

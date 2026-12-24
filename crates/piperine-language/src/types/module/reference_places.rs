@@ -5,11 +5,8 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use super::ModuleTyping;
-use crate::pom::{BlockNode, BodyPatternKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PathId, PomResolution, BodyTypeId, BodyTypeKind};
+use crate::pom::{BlockNode, BodyPatternKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, LanguageItem, PathId, PomResolution, BodyTypeId, BodyTypeKind};
 use crate::types::{Callee, CheckedType, GenericBound};
-
-/// The deepest chain of references followed to the carriers it names (`let s = r;`, a function returning its argument).
-pub(super) const DEEPEST_REFERENCE: usize = 32;
 
 /// What the parameters of a function stand for in one call of it: each the expression the call gave it, read where the call is
 /// written.
@@ -48,7 +45,7 @@ impl ModuleTyping<'_, '_> {
     /// Adds to `places` the carriers `expr`, written in the function called with `arguments`, may name. `false` when a part of
     /// `expr` names no carrier.
     pub(super) fn collect_places(&mut self, expr: BodyExpressionId, arguments: &Rc<CallArguments>, depth: usize, places: &mut Vec<BodyExpressionId>) -> bool {
-        if depth > DEEPEST_REFERENCE {
+        if depth > Design::DEEPEST_REFERENCE {
             return false;
         }
         match self.state.design.expression_node(expr).kind.clone() {
@@ -200,7 +197,7 @@ impl ModuleTyping<'_, '_> {
     /// Whether the trait `declaration` is one of a nature's capabilities: `Nature`, `Changes`, `Shared`, `Conserved`, a trait with
     /// one of them as supertrait, or a trait every `impl` of which is written for a nature.
     fn only_natures_implement(&self, declaration: DeclarationId, depth: usize) -> bool {
-        if depth > DEEPEST_REFERENCE {
+        if depth > Design::DEEPEST_REFERENCE {
             return false;
         }
         let items = self.state.design.language_items();

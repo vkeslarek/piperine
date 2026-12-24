@@ -1,7 +1,7 @@
 //! Read-only questions of the design the lowerings of every concern ask: the expressions of a body, the lets a condition reads, what a frame binds and what a generation made.
 
 use crate::elaboration::constants::{Bindings};
-use crate::pom::{self, BlockNode, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, PomResolution, BodyStatementKind};
+use crate::pom::{self, BlockNode, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution, BodyStatementKind};
 use crate::types::{Callee, CheckedType};
 use crate::elaboration::value::operand_exits::HeldOperand;
 use super::{Elaboration, ElaboratorScope};
@@ -125,13 +125,13 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// The ordinals of the iteration `ordinals` the code being lowered sits in, for the generation `for`s around `decl` it is
     /// inside (a prefix of them, outermost first).
     pub(in crate::elaboration) fn implicit_ordinals(&self, decl: DeclarationId, ordinals: &[(DeclarationId, u32)]) -> Vec<u64> {
-        self.generation_loops(decl).iter().map_while(|generation| ordinals.iter().find(|(held, _)| held == generation).map(|(_, ordinal)| u64::from(*ordinal))).collect()
+        self.state.design.generation_loops(decl).iter().map_while(|generation| ordinals.iter().find(|(held, _)| held == generation).map(|(_, ordinal)| u64::from(*ordinal))).collect()
     }
 
     /// The module `call` places when its instance is an operator of the body: a module with a result. A call through a param of a
     /// generic type bounded by `Fn(..)` (`s(5.0)` with `s: C`) places the module of the template the param holds in the frame being lowered.
     pub(in crate::elaboration) fn hoisted_callee(&self, call: BodyExpressionId) -> Option<DeclarationId> {
-        self.placed_module(call, self.state.constants.frame_params()).filter(|m| self.is_hoisted(*m))
+        self.placed_module(call, self.state.constants.frame_params()).filter(|m| self.state.design.declares_result(*m))
     }
 
     /// The value a module-body `let` binding stands for: the whole value of an identifier
@@ -143,24 +143,6 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// The expression a module-body `let` name is computed from: its value, or the whole its pattern takes it out of.
     pub(in crate::elaboration) fn body_let_source(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
         crate::elaboration::constants::ConstEval::body_let_source(self.state.design, binding)
-    }
-
-    /// The generation `for`s around `decl`, outermost first.
-    pub(in crate::elaboration) fn generation_loops(&self, decl: DeclarationId) -> Vec<DeclarationId> {
-        let mut loops = Vec::new();
-        let mut at = self.state.design.declaration_data(decl).parent;
-        while let Some(current) = at {
-            let data = self.state.design.declaration_data(current);
-            if matches!(data.kind, DeclarationKind::Generation(GenerationData::For { .. })) {
-                loops.push(current);
-            }
-            if matches!(data.kind, DeclarationKind::Module(_)) {
-                break;
-            }
-            at = data.parent;
-        }
-        loops.reverse();
-        loops
     }
 
     /// The module the placement `call` places: the one the checker names, else (a call of a callable param, `cell(a)` with
@@ -186,12 +168,6 @@ impl<'d, 't> Elaboration<'d, 't> {
             frame => self.state.structure.frames.get(frame).and_then(|frame| frame.params.get(&name).copied()),
         })?;
         self.state.constants.callable(held)
-    }
-
-    /// Whether a placement of `module` is an operator, its code lowered in the body that places it (Appendix C.1.1): the
-    /// module declares a result. Every other module has a body of its own.
-    pub(in crate::elaboration) fn is_hoisted(&self, module: DeclarationId) -> bool {
-        matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(data) if data.return_type.is_some())
     }
 
     /// Whether `param` is declared with a module type, with a type parameter bounded by `Fn(..)` or with a function type: its value is a

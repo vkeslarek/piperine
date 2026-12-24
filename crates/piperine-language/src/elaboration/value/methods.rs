@@ -62,7 +62,7 @@ impl ValueLowering<'_, '_, '_> {
     /// of its receiver, which is `Self` there, and the trait's arguments its `impl` gives; a function of a generic `impl` for the
     /// `impl`'s arguments; a generic method for its own arguments after those (§3.8.5). `None` after a diagnostic.
     pub(in crate::elaboration) fn method_instance(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId) -> Option<Vec<ConcreteValue>> {
-        let mut arguments = if self.is_trait_function(function) {
+        let mut arguments = if self.state.design.is_trait_function(function) {
             self.trait_function_instance(scope, expr, function, receiver)?
         } else if self.is_generic_impl_item(function) {
             self.method_impl_arguments(scope, expr, function, receiver)?

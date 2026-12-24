@@ -585,7 +585,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             BodyPatternKind::Wild => Some(()),
             // one pattern per component; with a `..` the positions are those `test_pattern` gives
-            BodyPatternKind::Tuple(pats) if !pats.is_empty() && !pats.iter().any(|pat| self.is_rest(*pat)) => {
+            BodyPatternKind::Tuple(pats) if !pats.is_empty() && !pats.iter().any(|pat| self.state.design.is_rest_pattern(*pat)) => {
                 let ValueType::Tuple(parts) = self.type_of(value) else {
                     self.internal_error("a tuple pattern over a value that is not a tuple reached lowering");
                     return None;

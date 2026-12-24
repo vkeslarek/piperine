@@ -6,7 +6,7 @@
 
 use super::Design;
 use super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind, ProbeRole};
-use super::declaration::{DeclarationKind, FnParamData, GenericParamData};
+use super::declaration::{DeclarationKind, FnParamData, GenerationData, GenericParamData};
 use super::ids::{BodyExpressionId, BodyTypeId, DeclarationId, PathId, PatternId};
 use super::language_items::LanguageItem;
 use super::resolution::PomResolution;
@@ -165,6 +165,47 @@ impl Design {
             }
         }
         Some(found)
+    }
+
+    /// How many references a reference is followed through (`let s = r;`, a function that returns its argument): what a chain longer
+    /// than this names is not known, for the reverse tables, the checker and the elaborator alike.
+    pub(crate) const DEEPEST_REFERENCE: usize = 32;
+
+    /// The generation `for`s around the declaration `declaration` in its module, outermost first.
+    pub(crate) fn generation_loops(&self, declaration: DeclarationId) -> Vec<DeclarationId> {
+        let mut loops = Vec::new();
+        let mut at = self.declaration_data(declaration).parent;
+        while let Some(current) = at {
+            let data = self.declaration_data(current);
+            match data.kind {
+                DeclarationKind::Generation(GenerationData::For { .. }) => loops.push(current),
+                DeclarationKind::Module(_) => break,
+                _ => {}
+            }
+            at = data.parent;
+        }
+        loops.reverse();
+        loops
+    }
+
+    /// Whether `function` is declared in a trait.
+    pub(crate) fn is_trait_function(&self, function: DeclarationId) -> bool {
+        self.declaration_data(function).parent.is_some_and(|parent| matches!(self.declaration_data(parent).kind, DeclarationKind::Trait(_)))
+    }
+
+    /// Whether `module` declares a result (`-> T`): the value an instance of it feeds back (§8.3.5). A placement of it is then an
+    /// operator, its code lowered in the body that places it (Appendix C.1.1); every other module has a body of its own.
+    pub(crate) fn declares_result(&self, module: DeclarationId) -> bool {
+        matches!(&self.declaration_data(module).kind, DeclarationKind::Module(data) if data.return_type.is_some())
+    }
+
+    /// Whether `pattern` is the rest of an array pattern: `..` or `name @ ..`.
+    pub(crate) fn is_rest_pattern(&self, pattern: PatternId) -> bool {
+        match self.pattern_node(pattern).kind {
+            BodyPatternKind::Rest => true,
+            BodyPatternKind::Identifier { sub: Some(sub), .. } => matches!(self.pattern_node(sub).kind, BodyPatternKind::Rest),
+            _ => false,
+        }
     }
 
     /// Whether `expr` is a path that names the declaration `wanted`.

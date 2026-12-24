@@ -14,7 +14,7 @@ use piperine_ir::{CommitTarget, ExpressionId as LoweredExpr, Projection, ValueTy
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Diagnostic;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationKind, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, PlacePart, PomResolution};
 
 /// A place a commit or a definition writes, lowered.
 #[derive(Clone)]
@@ -238,27 +238,23 @@ impl DigitalLowering<'_, '_, '_> {
         let mut steps = Vec::new();
         let mut at = self.written_element(scope, place);
         loop {
-            match self.state.design.expression_node(at).kind.clone() {
-                BodyExpressionKind::Index { expression: expr, index } => {
+            let whole = match self.state.design.place_part(at) {
+                PlacePart::Element { whole, index } => {
                     steps.push(ElementCommitStep::Index(index));
-                    at = self.written_element(scope, expr);
+                    whole
                 }
-                // a field of a bundle port or signal is the carrier its leaf stands for: the root of the place (`bundles.rs`), and
-                // the element of an array of bundles it is in names the first levels of that leaf (`tx[k].a`, struct of arrays)
-                BodyExpressionKind::Field { .. } if let Some(place) = self.state.design.bundle_place(at).filter(|place| self.state.design.leaf_owner(place.declaration).is_some()) => {
-                    steps.extend(place.elements.iter().rev().map(|index| ElementCommitStep::Index(*index)));
-                    break;
-                }
-                // a port or a signal of an instance (`inst.name`) is the root of the place, whose elements the steps name
-                BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } if matches!(self.state.design.declaration_data(item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => break,
-                BodyExpressionKind::Field { expression: expr, name, .. } => {
-                    steps.push(ElementCommitStep::Field { inner: expr, name: name.text });
-                    at = self.written_element(scope, expr);
+                PlacePart::Field { whole, name } => {
+                    steps.push(ElementCommitStep::Field { inner: whole, name });
+                    whole
                 }
                 // a part of what a `let` of a reference type names is that part of what it stands for (`references.rs`)
-                _ if !steps.is_empty() && let Some(bound) = self.bound_name(scope, at) => at = self.written_element(scope, bound),
-                _ => break,
-            }
+                PlacePart::Whole { .. } if !steps.is_empty() && let Some(bound) = self.bound_name(scope, at) => bound,
+                PlacePart::Whole { elements } => {
+                    steps.extend(elements.into_iter().rev().map(ElementCommitStep::Index));
+                    break;
+                }
+            };
+            at = self.written_element(scope, whole);
         }
         steps.reverse();
         (at, steps)

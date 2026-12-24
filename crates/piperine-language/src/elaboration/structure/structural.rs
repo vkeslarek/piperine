@@ -720,7 +720,7 @@ impl StructureLowering<'_, '_, '_> {
     /// operator that folds an operand has each argument given to it read as a constant, so the params the argument reads are
     /// structural in the placer. `visited` are the modules being asked, so a placement cycle ends.
     fn operator_folds_operand(&self, module: DeclarationId, input: DeclarationId, visited: &mut Vec<DeclarationId>) -> bool {
-        if !self.is_hoisted(module) || visited.contains(&module) {
+        if !self.state.design.declares_result(module) || visited.contains(&module) {
             return false;
         }
         if self.params_read_by_initial_values(module).contains(&input) || self.operands_read_by_optional_inputs(module).contains(&input) {
@@ -820,7 +820,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(super) fn request_body(&mut self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings, multipliers: &[Multiplier], host: Option<&str>) -> Option<(BodyKey, BodyId)> {
         let keys = self.state.structure.keys.of(module).to_vec();
         // a module with a result has no body of its own until it is asked for as the top of a design (`hoist.rs`)
-        if keys.is_empty() && instance.is_none() && multipliers.is_empty() && host.is_none() && !self.is_hoisted(module) {
+        if keys.is_empty() && instance.is_none() && multipliers.is_empty() && host.is_none() && !self.state.design.declares_result(module) {
             return Some((BodyKey::unkeyed(module), self.state.structure.body_ids.get(&module).copied()?));
         }
         let mut keyed = Bindings::new();
