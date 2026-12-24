@@ -1,6 +1,7 @@
 //! `TextPlot`: a plot drawn in characters on a terminal. The geometry is `piperine_api::Plot`'s, as the SVG's: each
 //! panel is a title line, a frame with the vertical range on its left border and the horizontal range under it; then a row
-//! for each discrete lane and a legend line for each drawn series. No line is longer than 100 characters or ends with a
+//! for each discrete lane and a legend line for each drawn series. Nothing narrower than a column is hidden: a frame shows
+//! every row the points of a column span, and a lane marks a column in which its signal takes more than one value. No line is longer than 100 characters or ends with a
 //! space, and the same plot is the same text.
 
 use std::io::{self, Write};
@@ -14,6 +15,8 @@ const WIDTH: usize = 100;
 const ROWS: usize = 22;
 /// The mark of the series at index `k`; a panel draws no more series than there are marks.
 const MARKS: [char; 8] = ['*', '+', 'o', 'x', '#', '@', '%', '&'];
+/// The mark of a column of a lane in which the signal takes more than one value.
+const CHANGES: char = '!';
 /// The most characters of the column at the left of the frames, which names the lanes and the vertical range.
 const LABEL: usize = 30;
 
@@ -28,10 +31,15 @@ impl TextPlot {
             TextPlot::panel(panel, columns, out)?;
         }
         let Some(first) = plot.panels.first() else { return Ok(()) };
+        let mut changes = false;
         for lane in &plot.lanes {
-            TextPlot::lane(lane, &first.horizontal_axis, columns, out)?;
+            changes |= TextPlot::lane(lane, &first.horizontal_axis, columns, out)?;
         }
-        TextPlot::legend(&first.series, out)
+        TextPlot::legend(&first.series, out)?;
+        if changes {
+            writeln!(out, "{CHANGES} more than one value in the column")?;
+        }
+        Ok(())
     }
 
     /// The vertical title, the frame with its series and the line of the horizontal axis.
@@ -87,8 +95,9 @@ impl TextPlot {
         }
     }
 
-    /// One lane: `_` while low, `#` while high, a space where it has no value; a value holds until the next abscissa.
-    fn lane(lane: &Lane, horizontal: &Axis, columns: TextColumns, out: &mut dyn Write) -> io::Result<()> {
+    /// One lane: `_` while low, `#` while high, a space where it has no value, [`CHANGES`] where one column holds more
+    /// than one value; a value holds until the next abscissa. Says whether some column is so marked.
+    fn lane(lane: &Lane, horizontal: &Axis, columns: TextColumns, out: &mut dyn Write) -> io::Result<bool> {
         let integers = lane.steps.iter().filter_map(|(_, cell)| if let TableCell::Integer(v) = cell { Some(*v) } else { None });
         let (low, high) = (integers.clone().min().unwrap_or(0), integers.max().unwrap_or(1));
         let mark = |cell: &TableCell| match cell {
@@ -100,19 +109,27 @@ impl TextPlot {
             _ => ' ',
         };
         let inside = columns.inside();
-        let steps: Vec<(usize, char)> = lane.steps.iter().map(|(at, cell)| (TextCanvas::cell(horizontal.place(*at, 0.0, 1.0), inside), mark(cell))).collect();
+        let steps: Vec<(usize, &TableCell)> = lane.steps.iter().map(|(at, cell)| (TextCanvas::cell(horizontal.place(*at, 0.0, 1.0), inside), cell)).collect();
         let mut row = vec![' '; inside];
-        for (index, &(column, held)) in steps.iter().enumerate() {
-            row[column] = held;
+        let mut before: Option<(usize, &TableCell)> = None;
+        for (index, &(column, cell)) in steps.iter().enumerate() {
+            // the abscissae of one column follow each other, since a sweep goes one way
+            row[column] = match before {
+                Some((same, value)) if same == column && (value != cell || row[column] == CHANGES) => CHANGES,
+                _ => mark(cell),
+            };
+            before = Some((column, cell));
             if let Some(&(next, _)) = steps.get(index + 1) {
                 // the columns between this abscissa and the next, which a descending sweep has at the left
                 for between in row.iter_mut().take(column.max(next)).skip(column.min(next) + 1) {
-                    *between = held;
+                    *between = mark(cell);
                 }
             }
         }
+        let changes = row.contains(&CHANGES);
         let label = TextPlot::fitted(&lane.label, columns.label);
-        writeln!(out, "{label:>width$} |{}|", row.into_iter().collect::<String>(), width = columns.label)
+        writeln!(out, "{label:>width$} |{}|", row.into_iter().collect::<String>(), width = columns.label)?;
+        Ok(changes)
     }
 
     /// `<mark> <label>` for each drawn series, then the names of those that have no mark left.
@@ -364,6 +381,32 @@ mod tests {
         let text = Drawn::text(&Drawn::lane("Top.b", [false, true, false, false].map(TableCell::Bool)));
         let expected = format!("Top.b |{}{}{}|", "_".repeat(30), "#".repeat(31), "_".repeat(31));
         assert!(text.lines().any(|line| line == expected), "{text}");
+        // one value in each column: the mark of a change is neither drawn nor explained
+        assert!(!text.contains('!'), "{text}");
+    }
+
+    #[test]
+    fn a_pulse_narrower_than_a_column_is_seen_in_its_lane() {
+        // 1 ns high in a 1 us run: the instants 400 ns and 401 ns are both at column 36 of the 92 (0.4 and 0.401 of 91)
+        let rows = [(0.0, false), (400e-9, true), (401e-9, false), (1e-6, false)].iter().map(|(at, b)| vec![TableCell::Real(*at), TableCell::Real(0.0), TableCell::Bool(*b)]).collect();
+        let text = Drawn::text(&Drawn::transient(&["time", "v", "Top.p"], rows));
+        let expected = format!("Top.p |{}!{}|", "_".repeat(36), "_".repeat(55));
+        assert!(text.lines().any(|line| line == expected), "{text}");
+        assert_eq!(text.lines().last(), Some("! more than one value in the column"), "{text}");
+    }
+
+    #[test]
+    fn a_narrow_spike_reaches_the_row_of_its_maximum() {
+        // 0 but for 1 ns at 1, in a 1 us run: the three instants of the spike are in one column of the 96, which holds
+        // every row from the bottom to the top
+        let rows = [(0.0, 0.0), (400e-9, 0.0), (400.5e-9, 1.0), (401e-9, 0.0), (1e-6, 0.0)].iter().map(|(at, v)| Drawn::reals(&[*at, *v])).collect();
+        let text = Drawn::text(&Drawn::transient(&["time", "v"], rows));
+        let lines: Vec<Vec<char>> = text.lines().map(|line| line.chars().collect()).collect();
+        // column 38 of the 96 (0.4 of 95) is character 41 of a line
+        for line in &lines[2..24] {
+            assert_eq!(line[41], '*', "{text}");
+        }
+        assert_eq!((lines[2][40], lines[2][42]), (' ', ' '), "{text}");
     }
 
     #[test]
