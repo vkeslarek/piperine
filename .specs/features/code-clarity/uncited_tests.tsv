@@ -2538,3 +2538,9 @@ piperine-api	params	a_draw_is_centred_on_the_value_of_the_option	kept: a distrib
 piperine-api	params	a_search_moves_the_value_of_the_option	kept: a search moves the `Some` of an `Option`
 piperine-api	params	an_option_that_holds_no_value_is_neither_drawn_nor_searched	kept: `none` is refused by name as a centre and as a start
 piperine-api	params	an_option_has_no_gradient	kept: a gradient with respect to an `Option` is `E0809`
+piperine-api	params	a_number_set_on_a_float_width_is_what_the_host_reads_back	kept: an `f32` given a number reads it back
+piperine-api	params	a_set_gives_every_width_what_is_read_and_computed	kept: every width by `set`, number and text
+piperine-api	params	a_request_gives_every_width_what_is_read_and_computed	kept: every width by a request
+piperine-api	params	a_dc_sweep_gives_every_width_what_is_read_and_computed	kept: every width by a `dc` sweep
+piperine-api	params	a_number_halfway_between_two_values_goes_to_the_even_one	kept: ties go to even
+piperine-api	params	a_number_a_width_does_not_hold_is_e0802_at_every_door	kept: the code of a number a width does not hold
