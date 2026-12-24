@@ -1,0 +1,29 @@
+//! items: 22.7/5
+//! expect: refuse E0225 at 17:14
+
+nature Line;
+impl Discrete<bool> for Line {}
+impl Resolve<bool> for Line {
+    fn resolve<const N: usize>(drives: [bool; N]) -> bool {
+        drives[0]
+    }
+}
+impl Resolve<u8, bool> for Line {
+    fn resolve<const N: usize>(drives: [u8; N]) -> bool {
+        drives[0] > 0u8
+    }
+}
+
+module Level(w: Line) {
+    w = true;
+}
+
+module Count(w: Line) {
+    w = 1u8;
+}
+
+module Top() {
+    signal w: Line;
+    let level = Level(w);
+    let count = Count(w);
+}

@@ -29,11 +29,12 @@ module Top() {
     signal b: Line;
     let source = Tribuf(a, true, oe);
     let gate = Tran(a, b, true);
-    // declared c, b, a: the drives are added in the order of the paths a, b, c
+    // declared c, b, a. In the order of the paths a_drive, b_drive, c the sum is (1e16 - 1e16) + 1 = 1. In the order of the
+    // declarations it is (1 - 1e16) + 1e16 = 0, because 1 - 1e16 rounds to -1e16
     signal t: Total;
     signal empty: Total;
-    let c = Add(t) { v: -1.0e16 };
-    let b_drive = Add(t) { v: 1.0 };
+    let c = Add(t) { v: 1.0 };
+    let b_drive = Add(t) { v: -1.0e16 };
     let a_drive = Add(t) { v: 1.0e16 };
 }
 
@@ -45,7 +46,7 @@ digital for Top {
         require("22.3.1/3 reads", Driven::weak(true).v.is_high() && Driven::weak(true).s == Strength::Weak);
     }
     on at(10n) {
-        require("22.3.4/1 path order", t == 0.0);
+        require("22.3.4/1 path order", t == 1.0);
         require("22.3.4/2 empty", empty == 0.0);
         require("22.3.7/2 on", b.v.is_high() && b.s == Strength::Strong);
         oe <- false;

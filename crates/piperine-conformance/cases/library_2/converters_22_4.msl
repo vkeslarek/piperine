@@ -1,6 +1,6 @@
 //! items: note 22.4.1/1, 22.4.1/1, 22.4.1/2, 22.4.1/3, 22.4.2/1, 22.4.2/2, 22.4.2/3, 22.4.2/4
 //! expect: run transient stop=200n max_step=5n
-//! checks: note 22.4.1/1 default, 22.4.1/1 high, 22.4.1/1 low, 22.4.1/2 half, 22.4.1/3 probed, 22.4.2/1 rise, 22.4.2/1 fall, 22.4.2/2 start, 22.4.2/3 unloaded, 22.4.2/4 rise, 22.4.2/4 fall
+//! checks: note 22.4.1/1 default, 22.4.1/1 high, 22.4.1/1 low, 22.4.1/2 half, 22.4.1/2 corner up, 22.4.1/2 corner down, 22.4.1/3 probed, 22.4.2/1 rise, 22.4.2/1 fall, 22.4.2/2 start, 22.4.2/3 unloaded, 22.4.2/4 rise, 22.4.2/4 fall
 
 module Dc(p: Electrical) {
     level: f64 = 0.0;
@@ -63,6 +63,15 @@ digital for Top {
     on at(40n) { require("22.4.1/1 low", (v(a)).abs() < 1.0e-9); }
     on at(50n) {
         require("22.4.2/3 unloaded", (v(behind) - 0.5).abs() < 1.0e-9);
+    }
+    // `settle` runs at time points alone: the corners of the edges, 4 ns after 10 ns and after 30 ns, are two of them
+    on settle() {
+        if (now() - 14n).abs() < 1f {
+            require("22.4.1/2 corner up", (v(a) - 1.8 * 100.0e3 / 100.1e3).abs() < 1.0e-6);
+        }
+        if (now() - 34n).abs() < 1f {
+            require("22.4.1/2 corner down", (v(a)).abs() < 1.0e-9);
+        }
     }
     on at(1n) { require("22.4.2/2 start", high); }
     on q.rise() {
