@@ -8,6 +8,8 @@
 //! present value and the factor on its partials. The history part is computed once per solve time.
 //! An equilibrium solve adds `g·x`.
 
+use piperine_abi::difference::{CentralDifference, ReadRise};
+
 use super::flow::{FlowStamp, Linear};
 use super::history_tangent::SampleTangent;
 use super::plan::TermPlan;
@@ -89,26 +91,71 @@ pub(super) struct KernelValue {
     pub(super) moved: f64,
 }
 
-/// A kernel read along a motion: the slope of its second integral at a lag, and how both move with the lag and the param.
-struct KernelMotion<F> {
-    /// `K` at a lag.
-    at: F,
+/// The second integral `K` of a kernel, as a motion reads it.
+pub(super) trait KernelRead {
+    /// `K(lag)`.
+    fn value(&self, lag: f64) -> Result<f64, AnalogError>;
+
+    /// `K(lag)` and its derivative, the lag held.
+    fn moved(&mut self, lag: f64) -> Result<KernelValue, AnalogError>;
+
+    /// The refusal of a derivative of the kernel, which `detail` explains.
+    fn refusal(&self, detail: &str) -> AnalogError;
 }
 
-impl<F: FnMut(f64) -> Result<KernelValue, AnalogError>> KernelMotion<F> {
+/// A kernel read along a motion: its second integral at a lag and the slope of that, and how both move with the lag and the param.
+struct KernelMotion<K> {
+    /// The kernel.
+    kernel: K,
+}
+
+impl<K: KernelRead> KernelMotion<K> {
     /// `K(lag)` and its derivative, the lag moving by `motion`.
     fn value(&mut self, lag: f64, motion: f64) -> Result<KernelValue, AnalogError> {
-        let KernelValue { value, moved } = (self.at)(lag)?;
-        let along = if motion == 0.0 { 0.0 } else { self.slope(lag, 0.0)?.value * motion };
+        let KernelValue { value, moved } = self.kernel.moved(lag)?;
+        let along = if motion == 0.0 { 0.0 } else { self.lag_slope(lag)? * motion };
         Ok(KernelValue { value, moved: moved + along })
     }
 
-    /// `K'(lag)`, the difference [`Convolved::derivative`] takes, and its derivative, the lag moving by `motion`.
+    /// The slope over the piece of a jump, the difference [`Convolved::derivative`] takes, and its derivative, the lag moving by
+    /// `motion`.
     fn slope(&mut self, lag: f64, motion: f64) -> Result<KernelValue, AnalogError> {
         let delta = Convolved::JUMP_DIFFERENCE * lag;
-        let (above, below) = ((self.at)(lag + delta)?, (self.at)(lag - delta)?);
-        let curvature = if motion == 0.0 { 0.0 } else { (above.value - 2.0 * (self.at)(lag)?.value + below.value) / (delta * delta) };
+        let (above, below) = (self.kernel.moved(lag + delta)?, self.kernel.moved(lag - delta)?);
+        let curvature = if motion == 0.0 { 0.0 } else { self.curvature(lag)? };
         Ok(KernelValue { value: (above.value - below.value) / (2.0 * delta), moved: (above.moved - below.moved) / (2.0 * delta) + curvature * motion })
+    }
+
+    /// `K'(lag)`; an error where `K` has none, as at the delay of an impulse in the kernel.
+    fn lag_slope(&self, lag: f64) -> Result<f64, AnalogError> {
+        let middle = self.kernel.value(lag)?;
+        let ends = |step: f64| Ok::<(f64, f64), AnalogError>((self.kernel.value(lag + step)?, self.kernel.value(lag - step)?));
+        let reads = |step: f64| Ok(vec![ReadRise { rise: self.kernel.value(lag + step)? - middle, value: lag, change: step }]);
+        let slope = CentralDifference { step: CentralDifference::RELATIVE_STEP * lag, middle }.slope(ends, reads)?;
+        slope.ok_or_else(|| self.kernel.refusal(&format!("has no derivative along its lag, which moves, at {lag}")))
+    }
+
+    /// `K''(lag)`, the bend over the width of [`Convolved::derivative`]; an error where a corner or a jump lies inside that width.
+    ///
+    /// A corner `c` of the way from the lag to the width `d`, by which `K'` changes by `D`, adds `D (1 - c) / d` to the bend over `d`,
+    /// `D (8 - c) / (64 d)` to that over `8 d` and `D / (2 d)` to the change of `K'` from end to end. The first is within a factor of 2 of
+    /// the third only for `c` up to 3/4, and of the second only from 24/31 on: one of the two always tells it from a curve, where all
+    /// three are `K''`.
+    fn curvature(&self, lag: f64) -> Result<f64, AnalogError> {
+        let delta = Convolved::JUMP_DIFFERENCE * lag;
+        let middle = self.kernel.value(lag)?;
+        let bend = |width: f64| Ok::<f64, AnalogError>((self.kernel.value(lag + width)? - 2.0 * middle + self.kernel.value(lag - width)?) / (width * width));
+        let (narrow, wide) = (bend(delta)?, bend(8.0 * delta)?);
+        let (above, below) = (self.lag_slope(lag + delta)?, self.lag_slope(lag - delta)?);
+        let ends = (above - below) / (2.0 * delta);
+        // each slope is told to a part of 1e-6, and a bend to 16 roundings in each of its four values
+        let rounding = CentralDifference::AGREES * above.abs().max(below.abs()) / delta + 64.0 * f64::EPSILON * middle.abs() / (delta * delta);
+        let agrees = |other: f64| (narrow - other).abs() <= 0.5 * narrow.abs().max(other.abs()) + rounding;
+        if agrees(wide) && agrees(ends) {
+            Ok(narrow)
+        } else {
+            Err(self.kernel.refusal(&format!("has a corner or a jump beside the lag {lag} of a jump of its input, and that lag moves")))
+        }
     }
 }
 
@@ -279,10 +326,10 @@ impl Convolved {
         (gain, x): (f64, f64),
         jump: bool,
         motion: &ConvolutionMotion<'_>,
-        kernel: impl FnMut(f64) -> Result<KernelValue, AnalogError>,
+        kernel: impl KernelRead,
     ) -> Result<f64, AnalogError> {
         let Some(&(_, origin)) = self.samples.first() else { return Ok(gain * motion.now.value + motion.gain * x) };
-        let mut kernel = KernelMotion { at: kernel };
+        let mut kernel = KernelMotion { kernel };
         let mut used = self.samples.len();
         while used > 1 && self.samples[used - 1].0 >= now {
             used -= 1;
@@ -348,5 +395,71 @@ impl ConvolutionStamp<'_> {
     pub fn equilibrium(&self, gain: f64, x: &[f64], out: &mut Vec<Stamp<AnalogReference, f64>>) {
         let at = self.linear.scaled(gain * self.linear.value, gain);
         FlowStamp::new(self.term, at).norton(x, out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AnalogError, KernelMotion, KernelRead, KernelValue};
+
+    /// A second integral written by hand, which no param moves.
+    struct Written<F>(F);
+
+    impl<F: Fn(f64) -> f64> KernelRead for Written<F> {
+        fn value(&self, lag: f64) -> Result<f64, AnalogError> {
+            Ok((self.0)(lag))
+        }
+
+        fn moved(&mut self, lag: f64) -> Result<KernelValue, AnalogError> {
+            Ok(KernelValue { value: (self.0)(lag), moved: 0.0 })
+        }
+
+        fn refusal(&self, detail: &str) -> AnalogError {
+            AnalogError::without_gradient(detail)
+        }
+    }
+
+    impl<F: Fn(f64) -> f64> Written<F> {
+        /// How the slope over the piece of a jump at `lag` moves with that lag.
+        fn curvature(self, lag: f64) -> Result<f64, AnalogError> {
+            KernelMotion { kernel: self }.slope(lag, 1.0).map(|slope| slope.moved)
+        }
+
+        /// `K(lag)` with the lag moving by `motion`.
+        fn along(self, lag: f64, motion: f64) -> Result<f64, AnalogError> {
+            KernelMotion { kernel: self }.value(lag, motion).map(|value| value.moved)
+        }
+    }
+
+    /// An impulse at a delay of 1, integrated twice.
+    const IMPULSE: fn(f64) -> f64 = |lag| (lag - 1.0).max(0.0);
+
+    #[test]
+    fn an_impulse_beside_the_lag_of_a_jump_is_refused_wherever_it_lies() {
+        // the difference reads 1e-4 of the lag to either side
+        for part in [-0.95, -0.9, -0.77, -0.5, -0.2, 0.0, 0.2, 0.5, 0.76, 0.9, 0.95] {
+            let refused = Written(IMPULSE).curvature(1.0 + 1e-4 * part).expect_err("an impulse inside the width").to_string();
+            assert!(refused.contains("P0010"), "{refused}");
+        }
+        assert_eq!(Written(IMPULSE).curvature(1.5).expect("past the impulse"), 0.0);
+    }
+
+    #[test]
+    fn a_smooth_kernel_has_its_curvature_at_any_lag() {
+        // exp(-lag) integrates twice to lag - 1 + exp(-lag)
+        for lag in [1e-3_f64, 0.1, 1.0, 5.0, 30.0] {
+            let found = Written(|lag: f64| lag + (-lag).exp_m1()).curvature(lag).expect("a smooth kernel");
+            // off by the square of the width, 1e-4 of the lag, and by the rounding of the four values over that square
+            let rounding = 4.0 * f64::EPSILON * lag / (1e-4 * lag).powi(2);
+            assert!((found - (-lag).exp()).abs() <= 1e-8 * (1.0 + lag * lag) * (-lag).exp() + rounding, "{found:e} at {lag:e}");
+        }
+    }
+
+    #[test]
+    fn a_value_moves_with_its_lag_but_not_at_a_corner() {
+        assert!((Written(IMPULSE).along(1.5, 2.0).expect("past the impulse") - 2.0).abs() <= 1e-8);
+        let refused = Written(IMPULSE).along(1.0, 2.0).expect_err("at the impulse").to_string();
+        assert!(refused.contains("P0010"), "{refused}");
+        assert_eq!(Written(IMPULSE).along(1.0, 0.0).expect("a lag that stands still"), 0.0);
     }
 }
