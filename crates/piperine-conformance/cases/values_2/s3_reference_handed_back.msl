@@ -1,0 +1,5 @@
+//! items: 3/7
+//! expect: refuse E0112 at 
+
+fn f(a: Electrical) -> Option<Electrical> { Some(a) }
+module Top() {}

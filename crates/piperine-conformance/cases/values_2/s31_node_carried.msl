@@ -1,0 +1,4 @@
+//! items: 3.1.5
+//! expect: refuse E0112 at 4:30
+
+module Top() { signal s: Bit<Electrical>; }

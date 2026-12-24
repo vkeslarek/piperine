@@ -1,3 +1,37 @@
 # Findings of the lane `values-2`
 
-One section per finding: the item, the smallest program, what the rule says, what happens. The case stays as the rule says. No finding yet.
+One section per finding: the item, the smallest program, what the rule says, what happens. The case stays as the rule says.
+Silent wrong values first.
+
+## SILENT WRONG VALUE: §3.2.17, named arguments are evaluated in parameter order
+
+Case `values_2/s32_parameters.msl`, check `3.2.17 order written`.
+
+```rust
+fn opts(a: u8, b: Option<u8>, c: Option<u8>) -> u32 { (a as u32) * 10000 + (b.unwrap_or(7) as u32) * 100 + c.unwrap_or(9) as u32 }
+// in `on init()`, `k` a `Bit<u32>` holding 1
+let n = k;
+r <- opts({ n = n * 2; 1 }, c: { n = n + 1; n as u8 }, b: { n = n * 3; n as u8 });
+```
+
+- Rule: "Arguments are evaluated in the order written, named ones included." `c` runs before `b`, so `r` is 10903.
+- Seen: `r` is 10607, `b` ran first. The same call with positional arguments gives the written order (10309).
+
+## §3 rule 7: a node handed back as an `f64` is `E0180`, not `E0112`
+
+Case `values_2/s3_node_handed_back.msl`: `fn f(a: Electrical) -> f64 { a }`.
+
+- Rule: a reference MUST NOT be handed back as a value of a `Repr` type (`E0112`, P2.9).
+- Seen: `E0180` at the same place (`expected f64, found node of nature Electrical`). Refused either way.
+
+## §3.2.18: no candidate of a method by the dot is `E0180`, not `E0161`
+
+Case `values_2/s32_no_candidate_by_dot.msl`: two `impl`s of `Pick<u8>` and `Pick<u16>` for `S`, called `S {}.pick(true)`.
+
+- Rule: with no candidate left the call is refused by the code of its form, `E0161` for a method by the dot.
+- Seen: `E0180` on the argument (`expected u8, found bool`). The same with one `impl`.
+
+## §3 rule 9: the message of `E0161` for a method no bound gives is garbled
+
+Program of `values_2/s3_method_no_bound_gives.msl`. The code and place are right. The text says the reason twice
+("no bound of `T` give none called `nothing` (§3 rule 9); no bound of the parameter gives it").

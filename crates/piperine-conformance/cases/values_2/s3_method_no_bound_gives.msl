@@ -1,0 +1,5 @@
+//! items: 3/9
+//! expect: refuse E0161 at 4:24
+
+fn f<T>(x: T) -> T { x.nothing() }
+module Top() {}

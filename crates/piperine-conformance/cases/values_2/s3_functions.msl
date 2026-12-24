@@ -1,0 +1,66 @@
+//! items: 3/1, 3/3, 3/7, 3/8, 3/12, 3/13, 3/14, 3/15, 3/16, 3/5
+//! expect: run transient stop=20n max_step=1n
+//! checks: 3/1 slope, 3/3 captured, 3/5 emitting, 3/7 read through the parameter, 3/8 true where, 3/12 residual, 3/13 order, 3/14 same at each instant, 3/15 tuple, 3/15 struct, 3/15 array, 3/16 fired, 3/16 count
+
+struct Pair { a: u32, b: bool }
+
+fn square(x: f64) -> f64 { x * x }
+fn apply<F: Fn(u32) -> u32>(f: F, x: u32) -> u32 { f(x) }
+fn across(a: Electrical, b: Electrical) -> f64 { v(a, b) }
+fn twice<const N: u32>() -> u32 where N > 2 { N * 2 }
+fn chain(n: u32) -> u32 { if n == 0 { 0 } else { 1 + chain(n - 1) } }
+fn pack(a: u32, b: u32) -> u32 { a * 100 + b }
+fn noisy(x: u32) -> u32 { emit("s3", value: x); x + 1 }
+fn pick(t: (u32, bool)) -> (u32, bool) { t }
+fn carry(p: Pair) -> Pair { p }
+fn turn(a: [u32; 3]) -> [u32; 3] { a }
+fn edge(c: Bit) -> Event { c.rise() }
+
+module Top() {
+    signal node: Electrical;
+    signal slope: Electrical;
+    signal read: Electrical;
+    signal clk: Bit = false;
+    signal edges: Bit<u32> = 0;
+}
+
+analog for Top {
+    v(node, gnd) +> 2.0;
+    v(slope, gnd) +> ddx(square(v(node)), v(node));
+    v(read, gnd) +> across(node, gnd);
+}
+
+digital for Top {
+    on init() || clk.changed() {
+        clk <- !clk after 1n;
+    }
+    on clk.changed() {
+        if edge(clk) {
+            edges <- edges + 1;
+            require("3/16 fired", clk);
+        }
+    }
+    on init() {
+        let k = 3u32;
+        let f = |x: u32| x + k;
+        let k = 10u32;
+        require("3/3 captured", apply(f, 1) == 4 && k == 10);
+        require("3/5 emitting", noisy(4) == 5);
+        require("3/8 true where", twice::<3>() == 6);
+        require("3/12 residual", chain(5) == 5);
+        let n = 1u32;
+        require("3/13 order", pack({ n = n * 2; n }, { n = n + 1; n }) == 203);
+        let t = pick((7u32, true));
+        require("3/15 tuple", t.0 == 7 && t.1);
+        let p = carry(Pair { a: 9, b: false });
+        require("3/15 struct", p.a == 9 && !p.b);
+        let a = turn([1u32, 2, 3]);
+        require("3/15 array", a[0] == 1 && a[1] == 2 && a[2] == 3);
+    }
+    on settle() {
+        require("3/1 slope", (v(slope) - 4.0).abs() < 1.0e-6);
+        require("3/7 read through the parameter", (v(read) - 2.0).abs() < 1.0e-6);
+        require("3/14 same at each instant", (square(v(node)) - 4.0).abs() < 1.0e-6);
+        require("3/16 count", edges <= 10);
+    }
+}

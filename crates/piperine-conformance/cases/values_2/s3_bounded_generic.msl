@@ -1,0 +1,6 @@
+//! items: 3/9
+//! expect: accept
+
+fn f<T: Add>(x: T, y: T) -> T { x + y }
+module Top() { signal a: Bit<u32> = 0; }
+digital for Top { on init() { a <- f(1u32, 2u32); } }

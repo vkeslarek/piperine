@@ -1,0 +1,5 @@
+//! items: 3.2.13
+//! expect: refuse E0606 at 5:41
+
+module Top() { signal q: Electrical; signal s: Bit<u8> = 0; }
+digital for Top { on init() { emit("s", node: q); } }

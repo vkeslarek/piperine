@@ -1,0 +1,7 @@
+//! items: 3.1.8
+//! expect: refuse E0161 at 7:38
+
+trait One { fn one(self) -> u8; }
+impl One for Bit { fn one(self) -> u8 { 1 } }
+module Top() { signal s: Bit<u8> = 0; signal o: Bit<u8> = 0; }
+digital for Top { on init() { o <- s.one(); } }

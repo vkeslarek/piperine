@@ -1,0 +1,6 @@
+//! items: 3.2.2
+//! expect: refuse E0141 at 6:36
+
+fn f(a: u8, b: u8) -> u8 { a + b }
+module Top() { signal s: Bit<u8> = 0; }
+digital for Top { on init() { s <- f(1); } }

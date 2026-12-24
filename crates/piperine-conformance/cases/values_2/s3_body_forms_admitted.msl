@@ -1,0 +1,7 @@
+//! items: 3/6
+//! expect: accept
+
+fn slope(a: Electrical) -> f64 { ddx(v(a) * v(a), v(a)) }
+fn small() { bound_step(1.0e-9); }
+module Top() { signal p: Electrical; }
+analog for Top { i(p, gnd) +> v(p, gnd) + slope(p); small(); }
