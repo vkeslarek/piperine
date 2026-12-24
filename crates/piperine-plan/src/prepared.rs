@@ -132,6 +132,12 @@ impl PreparedValues {
         StorableType::width(ir, ty)
     }
 
+    /// Whether a value of type `ty` is stored, as [`Self::width`] says, without laying its bytes out: a value of an array of thousands of
+    /// parts has as many leaves.
+    pub fn stores(ir: &Ir, ty: &ValueType) -> bool {
+        StorableType::holds(ir, ty)
+    }
+
     /// Whether the body prepares nothing: no value to store and no fault to raise in the place of a statement left out.
     pub fn is_empty(&self) -> bool {
         self.steps.is_empty()

@@ -53,7 +53,7 @@ impl<'a> TypeItems<'a> {
         }
         // the structs an analog function may read from the prepared pin (`PreparedValues`), whichever of them a body has there
         if ir.bodies().any(|body| body.analog().is_some()) {
-            let stored = |index: &usize| piperine_plan::PreparedValues::width(ir, &Self::as_value(ir, IrTypeId(*index as u32))).is_some();
+            let stored = |index: &usize| piperine_plan::PreparedValues::stores(ir, &Self::as_value(ir, IrTypeId(*index as u32)));
             lifted.extend((0..ir.types().len()).filter(stored));
         }
         // every type a param pin holds, a unit enum included, has its `Carried` form (§8.1.15), and every type an
