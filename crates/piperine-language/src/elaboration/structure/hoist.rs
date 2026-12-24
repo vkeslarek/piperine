@@ -585,14 +585,15 @@ impl StructureLowering<'_, '_, '_> {
         stmts
     }
 
-    /// The `where` of every param a hoisted placement deferred, judged at elaboration over the defaults (`deferred_where.rs`) and
+    /// The `where` of every param a hoisted placement deferred, kept for each instance of the body to judge (`deferred_where.rs`) and
     /// lowered in the frame of its placement (it reads the deferred values in place, over the placer's params), each with the indices
     /// of the placer params it reads, which hold the check, and the name of the param it judges the run makes when it starts (`E0317`, §8.1.1).
     pub(super) fn lower_deferred_conditions(&mut self, scope: &mut ElaboratorScope) -> Vec<(Vec<u32>, LoweredExpr, String)> {
         let conditions = std::mem::take(&mut self.state.structure.deferred_conditions);
         let mut lowered_conditions = Vec::new();
         for (frame, deferred) in conditions {
-            self.judge_deferred_condition(frame, &deferred);
+            let placed = self.placed_condition(frame, &deferred);
+            self.state.structure.placed_conditions.extend(placed);
             let entry = self.enter_frame(scope, frame);
             let lowered = self.values().lower_expression(scope, deferred.condition);
             self.leave_frame(scope, entry);

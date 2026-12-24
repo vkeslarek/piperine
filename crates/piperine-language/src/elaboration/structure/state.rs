@@ -56,6 +56,8 @@ pub(in crate::elaboration) struct StructureTables {
     /// The `where` of each param a hoisted placement defers, by the frame of the placement: a condition that does not fold, checked
     /// when the run starts (`hoist.rs`, `PlacementParams::deferred_conditions`).
     pub(in crate::elaboration) deferred_conditions: Vec<(usize, super::deferred_where::DeferredCondition)>,
+    /// Those of the body being lowered as each instance of it judges them (`deferred_where.rs`).
+    pub(super) placed_conditions: Vec<super::deferred_where::PlacedCondition>,
 }
 
 impl StructureTables {
@@ -79,6 +81,7 @@ impl StructureTables {
             refused_modules: BTreeSet::new(),
             unrolled_names: BTreeMap::new(),
             deferred_conditions: Vec::new(),
+            placed_conditions: Vec::new(),
         }
     }
 }

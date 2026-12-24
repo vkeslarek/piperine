@@ -1,7 +1,7 @@
 //! The `where` of a param that an inlined placement defers (GAPS L101, verification V3-2): a value over a param of the placer does
-//! not fold, so the placement reads it in place, and its `where` is judged at elaboration over the defaults of the placer's params
-//! (`E0317`, naming the param whose `where` is false), as the `where` of a placement that keeps its body is. It is judged again
-//! when a `--param` changes a param it reads (`E0802`, the write refused by the `where` condition).
+//! not fold, so the placement reads it in place, and its `where` is judged at elaboration for each instance of the placer, over the
+//! values its params have: what the placement gives, the default for the rest (`E0317`, naming the param whose `where` is false), as
+//! the `where` of a placement that keeps its body is. It is judged again when a `--param` changes a param it reads (`E0802`, the write refused by the `where` condition).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -24,6 +24,11 @@ impl ScaleDesign {
              analog for ScaleUser {{ v(o, gnd) +> Scale(v(i, gnd)) {{ k: g }}; }}\n\
              module Top() {{ signal a: Electrical; signal y: Electrical; let s = Vsource(a, gnd); let u = ScaleUser(a, y); }}\n"
         )
+    }
+
+    /// `with`, whose `ScaleUser` is placed as `placements` write it.
+    fn placed(gain: &str, placements: &str) -> String {
+        Self::with(gain).replace("let u = ScaleUser(a, y);", placements)
     }
 
     /// The design whose `Line` has `c = capacitance`: a `laplace_nd` whose denominator `[1.0, r * c]` must not end in zero.
@@ -106,6 +111,29 @@ fn a_deferred_param_whose_where_is_false_refuses_the_run_with_e0317() {
 fn a_deferred_param_whose_where_holds_runs() {
     let table = ScaleDesign::run(&ScaleDesign::with("3.0"), &[]).unwrap_or_else(|f| panic!("{f}"));
     assert!((ScaleDesign::output(&table) - 3.0).abs() < 1e-9, "{table:?}");
+}
+
+#[test]
+fn a_deferred_where_is_judged_at_the_value_the_placement_gives() {
+    // `g` given as 3 over the default -2 meets `k > 0.0`: y = 3; the same through a module between, whose own `h` is given
+    let given = ScaleDesign::placed("-2.0", "let u = ScaleUser(a, y) { g: 3.0 };");
+    let through = format!("{}module Outer(i: Electrical, o: Electrical) {{ h: f64 = -1.0; let u = ScaleUser(i, o) {{ g: h }}; }}\n", ScaleDesign::placed("-2.0", "let w = Outer(a, y) { h: 3.0 };"));
+    for design in [given, through] {
+        let table = ScaleDesign::run(&design, &[]).unwrap_or_else(|f| panic!("{design}: {f}"));
+        assert!((ScaleDesign::output(&table) - 3.0).abs() < 1e-9, "{design}: {table:?}");
+    }
+}
+
+#[test]
+fn a_deferred_where_that_the_value_the_placement_gives_makes_false_is_refused() {
+    // the default 3 meets `k > 0.0`; -2 does not, given to the one instance or to the second of two, which share a body
+    let lone = ScaleDesign::placed("3.0", "let u = ScaleUser(a, y) { g: -2.0 };");
+    let second = ScaleDesign::placed("3.0", "signal z: Electrical; let u = ScaleUser(a, y); let w = ScaleUser(a, z) { g: -2.0 };");
+    for design in [lone, second] {
+        let text = ScaleDesign::failure_naming(ScaleDesign::run(&design, &[]), "ScaleUser.Scale$0.k");
+        assert!(text.contains("E0317") && text.contains("-2"), "{design}: {text}");
+        assert!(!text.contains("check:"), "{design}: {text}");
+    }
 }
 
 #[test]

@@ -55,6 +55,8 @@ pub(in crate::elaboration) struct ModulePlan {
     pub(in crate::elaboration) children: Vec<ChildPlan>,
     /// The nodes and carriers of children the body reads: placement binds each once the child is placed.
     pub(in crate::elaboration) reaches: Vec<piperine_ir::Reach>,
+    /// The `where`s its hoisted placements defer, judged over the params of each instance (`deferred_where.rs`).
+    pub(super) placed_conditions: Vec<super::deferred_where::PlacedCondition>,
 }
 
 impl ModulePlan {
@@ -209,6 +211,7 @@ impl StructureLowering<'_, '_, '_> {
         self.state.digital.structure = Structure::default();
         self.state.structure.frames = vec![CarrierFrame::root(module)];
         self.state.structure.deferred_conditions.clear();
+        self.state.structure.placed_conditions.clear();
         self.state.structure.frames[0].substitution = self.state.constants.substitution().clone();
         self.state.structure.body_keys = keys.clone();
         self.state.constants.set_frame_params(keys.clone());
@@ -288,7 +291,8 @@ impl StructureLowering<'_, '_, '_> {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });
             self.built(built);
         }
-        self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, resolved, children: child_plans, reaches });
+        let placed_conditions = std::mem::take(&mut self.state.structure.placed_conditions);
+        self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, resolved, children: child_plans, reaches, placed_conditions });
     }
 
     /// The `where` of the params the body's hoisted placements defer (`lower_deferred_conditions`) joined into the check of
