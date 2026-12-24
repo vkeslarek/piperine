@@ -324,7 +324,7 @@ impl FunctionLowering<'_, '_, '_> {
     /// `tests`, in order, join the guard of `disjunct` (`DigitalLowering::guard_under`); `locals` is how many locals the
     /// scope held before they were lowered.
     fn guard_by_tests(&mut self, scope: &ElaboratorScope, tests: Vec<LoweredExpr>, locals: usize, disjunct: &mut Disjunct) {
-        let mut digital = self.digital();
+        let digital = self.digital();
         let outer = tests.into_iter().map(|test| digital.conjunct(scope, test, locals)).collect();
         digital.guard_under(outer, disjunct);
     }

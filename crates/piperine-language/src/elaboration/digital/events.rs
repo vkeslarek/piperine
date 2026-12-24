@@ -411,11 +411,10 @@ impl DigitalLowering<'_, '_, '_> {
         Conjunct { value, in_body: self.continuous(value) || scope.values.locals.len() > locals || self.reads_local(value) }
     }
 
-    /// `outer`, the tests of the choice that leads to `disjunct`, joins its guard, in order: a conjunct that may fail is read only
-    /// where they hold (§1.8.3), and one that cannot fail may be read before them.
-    pub(in crate::elaboration) fn guard_under(&mut self, outer: Vec<Conjunct>, disjunct: &mut Disjunct) {
-        let first = disjunct.conjuncts.iter().position(|conjunct| self.can_fault(conjunct.value)).unwrap_or(disjunct.conjuncts.len());
-        disjunct.conjuncts.splice(first..first, outer);
+    /// `outer`, the tests of the choice that leads to `disjunct`, are read before its guard, in order: the choice inside is reached
+    /// only where they hold (§1.8.3), so a fault of theirs is said whatever the tests inside are.
+    pub(in crate::elaboration) fn guard_under(&self, outer: Vec<Conjunct>, disjunct: &mut Disjunct) {
+        disjunct.conjuncts.splice(0..0, outer);
     }
 
     /// Whether evaluating the lowered `expression` may fail.
