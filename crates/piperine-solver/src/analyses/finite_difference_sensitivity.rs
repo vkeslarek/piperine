@@ -3,8 +3,8 @@
 //! path, one-sided for a param whose `where` refuses one of the two neighbours.
 //! For each `(label, param)`, perturb the parameter `±dp`, re-solve
 //! the operating point (same compiled circuit, symbolic LU reused for the
-//! run), and difference the requested outputs: solved analog nets, and the
-//! flows of terms.
+//! run), and difference the requested outputs: solved analog nets, the
+//! flows of terms, and real operating-point variables.
 //!
 //! Implementation note: the design sketched a single-linear-solve direct method
 //! (`A·dx = −∂R/∂p` on the converged Jacobian).
@@ -36,6 +36,8 @@ pub struct SensitivityAnalysisOptions {
     /// Flow terms to differentiate, each under its [`label`](FlowTerm::label); terms of one instance have one label,
     /// and their derivatives add up under it. Empty by default.
     pub terms: Vec<FlowTerm>,
+    /// Real operating-point variables to differentiate, each under its own label. Empty by default.
+    pub variables: Vec<VariableOutput>,
     /// Instance paths and parameter names to perturb.
     pub params: Vec<(String, String)>,
     /// Relative finite-difference step (absolute fallback when the
@@ -46,7 +48,7 @@ pub struct SensitivityAnalysisOptions {
 impl SensitivityAnalysisOptions {
     /// Selects outputs and parameters with the default relative perturbation.
     pub fn new(outputs: Vec<CircuitNet>, params: Vec<(String, String)>) -> Self {
-        Self { outputs, terms: Vec::new(), params, parameter_step_relative: 1e-6 }
+        Self { outputs, terms: Vec::new(), variables: Vec::new(), params, parameter_step_relative: 1e-6 }
     }
 
     /// The flow terms to differentiate beside the outputs, in place of those asked before; one asked twice is read
@@ -60,6 +62,24 @@ impl SensitivityAnalysisOptions {
         }
         self
     }
+
+    /// The operating-point variables to differentiate beside the outputs, in place of those asked before. One the circuit does not
+    /// have, or whose value is no real number, fails the analysis naming it.
+    pub fn with_variables(mut self, variables: Vec<VariableOutput>) -> Self {
+        self.variables = variables;
+        self
+    }
+}
+
+/// A real operating-point variable of an instance as an output of the analysis.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VariableOutput {
+    /// The path of the instance.
+    pub instance: String,
+    /// The name of the variable in the instance's shape.
+    pub name: String,
+    /// The label its derivatives are kept under.
+    pub label: String,
 }
 
 /// `∂(output)/∂(param)` at the DC operating point, keyed by
@@ -77,12 +97,15 @@ impl SensitivityResult {
     }
 }
 
-/// One perturbed operating point: its solved values, and the flow of each asked term in the order asked.
+/// One perturbed operating point: its solved values, and the flow of each asked term and the value of each asked variable in
+/// the order asked.
 struct PerturbedPoint {
     /// The solved analog values.
     values: DcAnalysisResult,
     /// The flow of each asked term.
     flows: Vec<f64>,
+    /// The value of each asked variable.
+    variables: Vec<f64>,
 }
 
 // ── driver ───────────────────────────────────────────────────────────────
@@ -196,7 +219,19 @@ impl<'a> SensitivitySolver<'a> {
             dc.solve()?
         };
         let flows = self.options.terms.iter().map(|term| self.flow_at_equilibrium(term)).collect::<crate::circuit::result::Result<_>>()?;
-        Ok(PerturbedPoint { values, flows })
+        let variables = self.options.variables.iter().map(|variable| self.variable_at_equilibrium(variable)).collect::<crate::circuit::result::Result<_>>()?;
+        Ok(PerturbedPoint { values, flows, variables })
+    }
+
+    /// The value of `variable` at the operating point just solved, whose acceptance evaluated every one there.
+    fn variable_at_equilibrium(&self, variable: &VariableOutput) -> crate::circuit::result::Result<f64> {
+        let bytes = self.circuit.abi.analog.var(&variable.instance, &variable.name).and_then(|bytes| <[u8; 8]>::try_from(bytes).ok());
+        bytes.map(f64::from_le_bytes).ok_or_else(|| {
+            AnalogError::simple(
+                SolverDomain::Sensitivity,
+                format!("`{}` of `{}` has no real value at the operating point", variable.name, variable.instance),
+            )
+        })
     }
 
     /// Solves the operating point the derivatives are about, delivered to the host; the points around it are the
@@ -244,6 +279,10 @@ impl<'a> SensitivitySolver<'a> {
         }
         self.check_outputs()?;
         self.solve_nominal()?;
+        // a variable with no real value is refused before any param is written
+        for variable in &self.options.variables {
+            self.variable_at_equilibrium(variable)?;
+        }
 
         let mut result = SensitivityResult { derivatives: std::collections::HashMap::new() };
         let params = self.options.params.clone();
@@ -272,6 +311,9 @@ impl<'a> SensitivitySolver<'a> {
             }
             for (term, (a, b)) in self.options.terms.iter().zip(plus.flows.iter().zip(&minus.flows)) {
                 *result.derivatives.entry((term.label(), format!("{label}.{param}"))).or_insert(0.0) += (a - b) / span;
+            }
+            for (variable, (a, b)) in self.options.variables.iter().zip(plus.variables.iter().zip(&minus.variables)) {
+                result.derivatives.insert((variable.label.clone(), format!("{label}.{param}")), (a - b) / span);
             }
         }
         Ok(result)

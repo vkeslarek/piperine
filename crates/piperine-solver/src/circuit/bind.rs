@@ -15,7 +15,7 @@ use piperine_abi::caller::DeviceHandle;
 use piperine_abi::function_kind::FunctionKind;
 use piperine_abi::raw::{RawDeviceType, ShapeLayout, leaf};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
-use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, LinkageKind, ToleranceSource};
+use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, LinkageKind, TermEnd, TermSpecification, ToleranceSource, TypedWrite};
 use piperine_abi::shape::view::ShapeView;
 
 use crate::circuit::bind_pins::{BindPin, BindPinTable, BindShapePins};
@@ -836,6 +836,11 @@ impl InstanceBinding {
         ShapeView::of(self.analog.shape()).map_err(|e| Bind::error(&self.path, format!("shape: {e}")))
     }
 
+    /// Whether `term` has no end: it adds to no equation, so what it reads changes no solution.
+    fn is_unlinked(term: &TermSpecification<'_>) -> bool {
+        term.positive == TermEnd::Ground && term.negative == TermEnd::Ground
+    }
+
     /// What each pin of the instance's shape is read for on the analog side, by a function or as a term's or crossing's
     /// tolerance: the analog copy holds the discrete pins that are read.
     fn analog_pins(&self) -> Result<PinTables<AnalogPinUse>> {
@@ -848,7 +853,12 @@ impl InstanceBinding {
         };
         for (_, function) in view.functions() {
             if FunctionKind::of(function) == FunctionKind::Analog {
-                let observes = !function.writes.is_empty() && function.writes.iter().all(|typed| typed.write.aspect() == Aspect::OperatingPointVariableValue);
+                let observed = |typed: &TypedWrite| match typed.write.aspect() {
+                    Aspect::OperatingPointVariableValue => true,
+                    Aspect::TermValue => view.terms().nth(typed.write.index() as usize).is_some_and(|(_, term)| Self::is_unlinked(term)),
+                    _ => false,
+                };
+                let observes = !function.writes.is_empty() && function.writes.iter().all(observed);
                 let reading = if observes { AnalogPinUse::Observed } else { AnalogPinUse::Solved };
                 for typed in &function.reads {
                     Self::mark_read_pin(typed.read.aspect(), typed.read.index(), &mut |place| note(place, reading));

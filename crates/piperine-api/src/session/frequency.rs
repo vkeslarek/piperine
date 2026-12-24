@@ -23,8 +23,8 @@ impl<'s> FrequencyRunner<'s> {
     pub(super) fn ac(self, from: f64, to: f64, grid: RequestGrid) -> Result<Table, Failure> {
         let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
         let options = grid.sweep(from, to);
-        // the terms of each printed branch that is no potential branch, whose phasors the sweep gives
-        let flows = session.probes.iter().map(|probe| probe.flow_outputs(&circuit)).collect::<Result<Vec<_>, Failure>>()?;
+        // the terms of each printed branch that is no potential branch and of each explicit node, whose phasors the sweep gives
+        let flows = session.probes.iter().map(|probe| probe.phasor_outputs(&circuit)).collect::<Result<Vec<_>, Failure>>()?;
         let asked = flows.concat();
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
         let result = solver.ac().and_then(|ac| ac.with_terms(asked).solve_sweep(options)).map_err(|error| Failure::from_fault("ac", error, None, &design))?;

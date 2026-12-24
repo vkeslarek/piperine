@@ -153,7 +153,7 @@ impl InstanceState {
 
     /// A4 over the terms the evaluation reads: each value, its delay and the partials it stamps are finite.
     fn check_finite_terms(&self, inst: &DeviceInstancePlan, need: Need) -> Result<(), AnalogError> {
-        for t in inst.terms.iter().filter(|t| need.terms.holds(t.operator)) {
+        for t in inst.terms.iter().filter(|t| need.terms.holds(t.operator) && (need.unlinked || !t.unlinked)) {
             let Some((fi, w)) = t.value else { continue };
             let fs = &self.functions[fi];
             let v = fs.f64(w);
@@ -585,7 +585,7 @@ impl Assembly {
     /// declaration order; `None` for an unknown instance.
     pub fn observable_names(&self, path: &str) -> Option<(Vec<&str>, Vec<&str>)> {
         let inst = self.plan.instances.iter().find(|inst| inst.path == path)?;
-        let terms = inst.terms.iter().map(|t| t.name.as_str()).collect();
+        let terms = inst.terms.iter().filter(|t| !t.unlinked).map(|t| t.name.as_str()).collect();
         let vars = inst.variables.iter().map(|w| w.name.as_str()).collect();
         Some((terms, vars))
     }
@@ -828,7 +828,8 @@ impl Assembly {
         term: &str,
     ) -> Result<TermLinearization, AnalogError> {
         let (index, term_index) = self.term_index(instance, term)?;
-        self.evaluate_for(operating_point, ambient, Need { small_signal: true, response: true, ..Need::NEWTON })?;
+        let need = Need { small_signal: true, response: true, ..Need::NEWTON }.with_term(&self.plan.instances[index].terms[term_index]);
+        self.evaluate_for(operating_point, ambient, need)?;
         let omega = 2.0 * std::f64::consts::PI * ambient.frequency;
         let instance_plan = &self.plan.instances[index];
         Ok(SmallSignal::new(instance_plan, &self.state[index], omega).term_linearization(&instance_plan.terms[term_index]))
@@ -846,7 +847,7 @@ impl Assembly {
         solution: &[Complex64],
     ) -> Result<Complex64, AnalogError> {
         let (index, term_index) = self.term_index(instance, term)?;
-        self.evaluate_for(operating_point, ambient, Need::AC)?;
+        self.evaluate_for(operating_point, ambient, Need::AC.with_term(&self.plan.instances[index].terms[term_index]))?;
         let omega = 2.0 * std::f64::consts::PI * ambient.frequency;
         let instance_plan = &self.plan.instances[index];
         Ok(SmallSignal::new(instance_plan, &self.state[index], omega).term_phasor(&instance_plan.terms[term_index], solution))
@@ -1179,6 +1180,8 @@ pub(crate) struct Need {
     pub response: bool,
     /// The terms whose values it reads.
     pub terms: TermReads,
+    /// The unlinked terms (`TermPlan::unlinked`): one is evaluated where it is asked for alone.
+    pub unlinked: bool,
 }
 
 /// The terms an evaluation reads the values of: only they are checked to be finite (ABI §9.5).
@@ -1213,14 +1216,20 @@ impl Need {
             || (self.stimulus && function.stimulus)
             || (self.noise && function.noise)
             || (self.watch && function.watch)
+            || (self.unlinked && function.unlinked)
     }
 
-    pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false, terms: TermReads::All };
+    /// This need, and the unlinked terms when `term` is one.
+    fn with_term(self, term: &TermPlan) -> Need {
+        Need { unlinked: term.unlinked, ..self }
+    }
+
+    pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false, terms: TermReads::All, unlinked: false };
     pub const EQUILIBRIUM: Need = Need { terms: TermReads::Equilibrium, ..Need::NEWTON };
     pub const LINEARIZATION: Need = Need { small_signal: true, ..Need::EQUILIBRIUM };
-    pub const AC: Need = Need { stimulus: true, noise: false, watch: false, small_signal: true, response: true, terms: TermReads::All };
-    pub const NOISE: Need = Need { stimulus: false, noise: true, watch: false, small_signal: true, response: true, terms: TermReads::All };
-    pub const ACCEPT: Need = Need { stimulus: false, noise: false, watch: true, small_signal: false, response: false, terms: TermReads::All };
+    pub const AC: Need = Need { stimulus: true, small_signal: true, response: true, ..Need::NEWTON };
+    pub const NOISE: Need = Need { noise: true, small_signal: true, response: true, ..Need::NEWTON };
+    pub const ACCEPT: Need = Need { watch: true, ..Need::NEWTON };
 }
 
 /// Everything a read cell's bytes come from.

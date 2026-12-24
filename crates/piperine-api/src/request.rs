@@ -341,17 +341,16 @@ impl RunSpec {
         if faults.is_empty() { Ok(specs) } else { Err(faults) }
     }
 
-    /// The entries that may name a node of the design, each after the key that holds it: those of `print`, the `output` of a transfer
-    /// or a noise run, the `ports` of a scattering one and the nodes of the `nodeset`.
+    /// The entries that name a node the solver works on, each after the key that holds it: the `output` of a transfer or a noise run,
+    /// the `ports` of a scattering one and the nodes of the `nodeset`. Those of `print` are read from the solution and change nothing.
     pub(crate) fn named_nodes(&self) -> impl Iterator<Item = (&'static str, &str)> {
         let (output, ports): (Option<&String>, &[String]) = match &self.analysis {
             RequestAnalysis::Tf { output, .. } | RequestAnalysis::Pz { output, .. } | RequestAnalysis::Noise { output, .. } => (Some(output), &[]),
             RequestAnalysis::Sp { ports, .. } => (None, ports.as_slice()),
             RequestAnalysis::Op | RequestAnalysis::Dc { .. } | RequestAnalysis::Ac { .. } | RequestAnalysis::Transient { .. } | RequestAnalysis::Sensitivity { .. } | RequestAnalysis::Pss { .. } => (None, &[]),
         };
-        let print = self.print.iter().map(|entry| ("print", entry.as_str()));
         let measured = output.into_iter().map(|entry| ("output", entry.as_str())).chain(ports.iter().map(|entry| ("ports", entry.as_str())));
-        print.chain(measured).chain(self.options.nodeset.iter().map(|(entry, _)| ("nodeset", entry.as_str())))
+        measured.chain(self.options.nodeset.iter().map(|(entry, _)| ("nodeset", entry.as_str())))
     }
 
     /// A request made from flags alone: a lone file's run, named `name`.

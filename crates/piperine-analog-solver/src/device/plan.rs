@@ -131,8 +131,10 @@ pub(crate) struct FnPlan {
     /// One byte per partial: 1 when a Newton solve seeds it (against a
     /// continuous pin or a held value; never against a param).
     pub seed: Vec<u8>,
-    /// Writes a term or a limit, or is called for itself (ABI §7.2): needed by every Newton solve.
+    /// Writes a term with an end or a limit, or is called for itself (ABI §7.2): needed by every Newton solve.
     pub rows: bool,
+    /// Writes unlinked terms and no other (`TermPlan::unlinked`): needed where one of them is asked for, and in no solve.
+    pub unlinked: bool,
     /// Writes a limit's proposed or held value: runs before the readers.
     pub limits: bool,
     /// Writes a stimulus strength: needed by a small-signal sweep.
@@ -164,6 +166,9 @@ pub(crate) struct TermPlan {
     pub origin: String,
     /// What the term adds to its rows.
     pub operator: TermOperator,
+    /// Whether the shape gives it no end, `GROUND` on both sides: it adds to no equation, so no solve reads it, and its value and
+    /// partials say what a small-signal analysis asked for it gives at a solution.
+    pub unlinked: bool,
     /// The row of the positive end; `None` for ground.
     pub plus: Option<AnalogReference>,
     /// The row of the negative end; `None` for ground.
@@ -729,6 +734,7 @@ impl AnalogPlan {
                 name: t.name.into(),
                 origin: t.origin.into(),
                 operator: t.operator,
+                unlinked: t.positive == TermEnd::Ground && t.negative == TermEnd::Ground,
                 plus,
                 minus,
                 value: None,
@@ -909,6 +915,10 @@ impl AnalogPlan {
                     && reading.view.tables().small_signal_sources.get(typed.write.index() as usize).is_some_and(|source| source.kind == kind)
             })
         };
+        let is_unlinked = |term: u32| reading.view.terms().nth(term as usize).is_some_and(|(_, term)| term.positive == TermEnd::Ground && term.negative == TermEnd::Ground);
+        let mut terms = specification.writes.iter().filter(|typed| typed.write.aspect() == Aspect::TermValue).peekable();
+        let has_terms = terms.peek().is_some();
+        let unlinked = has_terms && terms.all(|typed| is_unlinked(typed.write.index()));
         let mut traces = Vec::new();
         for (position, typed) in specification.writes.iter().enumerate() {
             if typed.write.aspect() == Aspect::TraceRecord {
@@ -926,7 +936,8 @@ impl AnalogPlan {
             reads,
             write_lengths: specification.writes.iter().map(|typed| typed.byte_length as usize).collect(),
             seed,
-            rows: limits || writes(&[Aspect::TermValue]) || FunctionKind::is_called_for_itself(specification.writes.iter().map(|typed| typed.write.aspect())),
+            rows: limits || (has_terms && !unlinked) || FunctionKind::is_called_for_itself(specification.writes.iter().map(|typed| typed.write.aspect())),
+            unlinked,
             limits,
             stimulus: source_writes(SmallSignalSourceKind::Stimulus),
             noise: source_writes(SmallSignalSourceKind::Noise),
