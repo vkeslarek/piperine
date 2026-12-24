@@ -23,7 +23,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::digital::{PlanDigital, ReactionPlan};
+use crate::digital::{PlanDigital, ReactionPlan, TimerCause};
 use crate::error::PlanError;
 use crate::prepared::PreparedValues;
 use piperine_abi::raw::{RawShape, SESSION_DEFAULT, ShapeField, GROUND, ShapeLayout, List, Str, WHOLE_ARRAY, aspect, leaf};
@@ -154,13 +154,13 @@ pub enum PlanMode {
     Prepared,
     /// The `changed` event of drive `k`'s undelayed pin.
     DelayedEvent(u32),
-    /// The `changed` event of `carrier`, which the time of `at` event `event` reads: it fires
+    /// The `changed` event of `cause`, which the time of `at` event `event` reads: it fires
     /// that timer's arming reaction (ABI §8.5).
     Rearm {
         /// The `at` event to re-arm.
         event: u32,
-        /// The carrier whose change triggers re-arming.
-        carrier: u32,
+        /// What changes.
+        cause: TimerCause,
     },
 }
 
@@ -344,12 +344,12 @@ pub enum PlanTarget {
     Timer(u32),
     /// The pin of the time the timer of `at` event `k` last fired for (a statement of its arming reaction).
     Reached(u32),
-    /// The event pin of the `changed` event of `carrier` that re-arms `at` event `event`.
+    /// The event pin of the `changed` event of `cause` that re-arms `at` event `event`.
     Rearm {
         /// The `at` event to re-arm.
         event: u32,
-        /// The carrier whose change triggers re-arming.
-        carrier: u32,
+        /// What changes.
+        cause: TimerCause,
     },
     /// The `CAP` watch of `bound_step` site `k`.
     Cap(u32),
@@ -536,10 +536,10 @@ pub struct PlanPins {
     /// The `GLOBAL` `START` pin, after the timer pins, when the body has an `at` event: every
     /// timer is armed at the first instant (ABI §8.5).
     pub start: Option<u32>,
-    /// Per event, `(carrier, pin)` for each carrier the time of an `at` event reads: the event
-    /// pin `at:<k>.<carrier>` its `changed` event fires, after the `START` pin.
-    pub rearms: Vec<Vec<(u32, u32)>>,
-    /// Per event, the private `F64` pin `at:<k>:reached` of an `at` whose time reads a carrier, after every pin but the prepared
+    /// Per event, `(cause, pin)` for each carrier, element and param the time of an `at` event reads: the event
+    /// pin `at:<k>.<name>` its `changed` event fires, after the `START` pin.
+    pub rearms: Vec<Vec<(TimerCause, u32)>>,
+    /// Per event, the private `F64` pin `at:<k>:reached` of an `at` whose time reads a carrier or a param, after every pin but the prepared
     /// one: the time its timer last fired for. A time is armed once (§13 rule 4), and the arming reaction knows from it whether the
     /// time of the instant is one the timer fired for already. `None` for every other event: a time that nothing moves is armed at
     /// the start alone.
@@ -643,10 +643,10 @@ impl PlanPins {
         self.reached.get(k as usize).copied().flatten().unwrap_or(GROUND)
     }
 
-    /// The event pin of the `changed` event of `carrier` that re-arms `at` event `event`;
+    /// The event pin of the `changed` event of `cause` that re-arms `at` event `event`;
     /// `GROUND` when there is none.
-    pub fn rearm(&self, event: u32, carrier: u32) -> u32 {
-        self.rearms.get(event as usize).and_then(|r| r.iter().find(|(c, _)| *c == carrier)).map_or(GROUND, |(_, p)| *p)
+    pub fn rearm(&self, event: u32, cause: TimerCause) -> u32 {
+        self.rearms.get(event as usize).and_then(|r| r.iter().find(|(held, _)| *held == cause)).map_or(GROUND, |(_, p)| *p)
     }
 
     /// The `CAP` watch of `bound_step` site `k`; `GROUND` for a site the body does not have.
@@ -1030,7 +1030,7 @@ impl BodyPlan {
             PlanTarget::Watch(k) => s.watch_write(pins.watches.get(k as usize).copied().flatten().unwrap_or(GROUND)),
             PlanTarget::Timer(k) => s.pin_write(pins.timer(k), aspect::EVENT_PIN_FIRED),
             PlanTarget::Reached(k) => s.pin_write(pins.reached(k), aspect::DISCRETE_PIN_VALUE),
-            PlanTarget::Rearm { event, carrier } => s.pin_write(pins.rearm(event, carrier), aspect::EVENT_PIN_FIRED),
+            PlanTarget::Rearm { event, cause } => s.pin_write(pins.rearm(event, cause), aspect::EVENT_PIN_FIRED),
             PlanTarget::Record(stream) => s.pin_write(pins.record(stream), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::Cap(site) => s.watch_write(pins.cap(site)),
             PlanTarget::Ttol(k) => s.pin_write(pins.ttol(k), aspect::DISCRETE_PIN_VALUE),
