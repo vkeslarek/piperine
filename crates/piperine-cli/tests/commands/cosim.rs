@@ -60,11 +60,11 @@ fn run_shows_the_records_of_a_cosim_design() {
     let lines = CosimRun::record_lines(&McuFixtureLibrary::path(McuFixtureLibrary::SERIAL), "2.5e-3");
     let long = "0123456789".repeat(30);
     let expected = [
-        format!("@0.000000e0+0 Top.core serial text=\"{}\"", &long[..256]),
-        format!("@0.000000e0+0 Top.core serial text=\"{}\"", &long[256..]),
-        "@2.000000e-6+0 Top.core serial text=\"hello 0\"".to_string(),
-        "@1.004000e-3+0 Top.core serial text=\"hello 1\"".to_string(),
-        "@2.006000e-3+0 Top.core serial text=\"hello 2\"".to_string(),
+        format!("@0.000000e0 Top.core serial text=\"{}\"", &long[..256]),
+        format!("@0.000000e0 Top.core serial text=\"{}\"", &long[256..]),
+        "@2.000000e-6 Top.core serial text=\"hello 0\"".to_string(),
+        "@1.004000e-3 Top.core serial text=\"hello 1\"".to_string(),
+        "@2.006000e-3 Top.core serial text=\"hello 2\"".to_string(),
     ];
     assert_eq!(lines, expected);
 }
@@ -75,9 +75,9 @@ fn run_prints_serial_time_and_text() {
     // after its toggle (at 4 µs, then each 1.005 ms); the square wave is low until 2.5 ms and the divider is 2.2 V
     let lines = CosimRun::record_lines_of(&BenchDesigns::reader(), "3e-3");
     let expected = [
-        "@7.000000e-6+0 Top.mcu.core serial text=\"gpio1=0 adc0=2730\"",
-        "@1.012000e-3+0 Top.mcu.core serial text=\"gpio1=0 adc0=2730\"",
-        "@2.017000e-3+0 Top.mcu.core serial text=\"gpio1=0 adc0=2730\"",
+        "@7.000000e-6 Top.mcu.core serial text=\"gpio1=0 adc0=2730\"",
+        "@1.012000e-3 Top.mcu.core serial text=\"gpio1=0 adc0=2730\"",
+        "@2.017000e-3 Top.mcu.core serial text=\"gpio1=0 adc0=2730\"",
     ];
     assert_eq!(lines, expected);
 }

@@ -1337,6 +1337,12 @@ impl EmittingRecursion {
         if functions_first { format!("{items}{modules}") } else { format!("{modules}{items}") }
     }
 
+    /// Asserts that `found` is `written`, the records of one evaluation in the order written, once for each evaluation: in
+    /// `analog` every record of every evaluation is delivered (§19 rule 3).
+    fn assert_every_evaluation_records(found: &[f64], written: &[f64], call: &str) {
+        assert!(!found.is_empty() && found.chunks(written.len()).all(|evaluation| evaluation == written), "{call}: {found:?}");
+    }
+
     /// The `x` of each record of the stream `note` that `analysis` of `source` (2 us of a transient) delivers, which names that stream.
     fn traced(source: &str, analysis: &str) -> Vec<f64> {
         let directory = tempfile::tempdir().expect("tmp");
@@ -1385,8 +1391,7 @@ fn a_recursion_that_emits_is_a_residual_function() {
 }
 
 /// A recursion delivers its records in the order it writes them (§19): `count(3)` writes 3, 2, 1 and 0 on its way down and gives 3, so
-/// a reaction that then writes 10 + 3 records 13 after them. In `analog` a site holds the last record of an evaluation, the 0 that
-/// `note(0.0)` written directly records.
+/// a reaction that then writes 10 + 3 records 13 after them. In `analog` each evaluation delivers all four, as a loop does (§19 rule 3).
 #[test]
 fn a_recursion_delivers_its_records_in_the_order_written() {
     let count = "fn count(n: f64) -> f64 { note(n); if n == 0.0 { 0.0 } else { count(n - 1.0) + 1.0 } }";
@@ -1394,14 +1399,14 @@ fn a_recursion_delivers_its_records_in_the_order_written() {
         let reaction = EmittingRecursion::reaction(count, "let held = count(3.0); emit(\"note\", x: 10.0 + held);", functions_first);
         assert_eq!(EmittingRecursion::traced(&reaction, "transient"), [3.0, 2.0, 1.0, 0.0, 13.0]);
         let analog = |call: &str| EmittingRecursion::traced(&EmittingRecursion::design(count, call, functions_first), "op");
-        assert_eq!(analog("count(3.0)"), analog("note(0.0)"));
+        EmittingRecursion::assert_every_evaluation_records(&analog("count(3.0)"), &[3.0, 2.0, 1.0, 0.0], "count(3.0)");
     }
 }
 
 /// A call through a bound or of a method writes the records of the function the instance runs (§3.7.8, §19 rule 10), in a recursion
 /// too: `down(S { a: 2.0 }, 2.0)` and `fall(2.0)` write 4, 2 and 0 and give 0 + 1 + 1 = 2, so a reaction that then writes 10 + 2
-/// records 12 after them. `tell` of 3 writes 6 and `times::<3>` of 2 writes 6, each a statement. In `analog` the one site of the
-/// recursion holds its last record, the 0 that `note(0.0)` records.
+/// records 12 after them. `tell` of 3 writes 6 and `times::<3>` of 2 writes 6, each a statement. In `analog` the
+/// recursion delivers every record of every evaluation (§19 rule 3).
 #[test]
 fn a_record_written_through_a_bound_or_a_method_is_delivered() {
     for functions_first in [true, false] {
@@ -1414,7 +1419,7 @@ fn a_record_written_through_a_bound_or_a_method_is_delivered() {
         }
         let analog = |call: &str| EmittingRecursion::traced(&EmittingRecursion::design(WRITERS, call, functions_first), "op");
         for call in ["down(S { a: 2.0 }, 2.0)", "(S { a: 2.0 }).fall(2.0)"] {
-            assert_eq!(analog(call), analog("note(0.0)"), "{call}");
+            EmittingRecursion::assert_every_evaluation_records(&analog(call), &[4.0, 2.0, 0.0], call);
         }
     }
 }
@@ -1432,7 +1437,7 @@ fn a_closure_of_a_recursion_or_of_an_analog_block_writes_its_records() {
         }
         let analog = |call: &str| EmittingRecursion::traced(&EmittingRecursion::design(WRITERS, call, functions_first), "op");
         for call in ["echo(2.0)", "copied(2.0)"] {
-            assert_eq!(analog(call), analog("note(0.0)"), "{call}");
+            EmittingRecursion::assert_every_evaluation_records(&analog(call), &[2.0, 1.0, 0.0], call);
         }
         for call in ["({ let write = |x: f64| note(x); write(1.0) })", "apply(|x: f64| note(x), 1.0)", "apply(note, 1.0)", "({ let write = note; write(1.0) })"] {
             assert_eq!(analog(call), analog("note(1.0)"), "{call}");
@@ -1516,8 +1521,11 @@ fn an_option_of_a_written_equality_compares_in_every_position() {
 fn a_recursion_through_a_function_value_in_analog_is_refused_by_code() {
     let items = "fn rf(n: f64) -> f64 { fact(rf, n) }\nfn fact(f: fn(f64) -> f64, n: f64) -> f64 { if n <= 1.0 { 1.0 } else { n * f(n - 1.0) } }\n\
                  fn app(f: fn(f64) -> f64, n: f64) -> f64 { f(n) }\nfn down(n: f64) -> f64 { if n <= 0.0 { 7.0 } else { app(down, n - 1.0) } }";
-    BoundDispatchDesign::assert_in_every_position(items, "rf(5.0)", 120.0);
-    BoundDispatchDesign::assert_in_every_position(items, "down(3.0)", 7.0);
+    let reversed = items.lines().rev().collect::<Vec<_>>().join("\n");
+    for items in [items, reversed.as_str()] {
+        BoundDispatchDesign::assert_in_every_position(items, "rf(5.0)", 120.0);
+        BoundDispatchDesign::assert_in_every_position(items, "down(3.0)", 7.0);
+    }
 }
 
 /// §1 rule 11: `panic` fails the path that runs with its text, `E0104` in a param value and `E0105` in an analog body
@@ -1533,6 +1541,15 @@ fn a_panic_fails_the_run_from_every_body() {
     BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::with_statement(called, "check(v(p, n));"), "op", "checked");
     let reaction = "module Top() {}\ndigital for Top { on at(1u) { panic(\"in a reaction\"); } }\n";
     BoundDispatchDesign::assert_run_fails_naming(reaction, "transient", "in a reaction");
+}
+
+/// COMPAT-01 (CD-70): a literal index past the end of a commit target is legal: the commit panics when it runs, and a path
+/// that does not run it goes on.
+#[test]
+fn a_literal_index_past_the_end_of_a_commit_target_panics_only_if_reached() {
+    let design = |guard: &str| format!("module Top() {{ signal go: Bit = {guard}; signal xs: [Bit<u8>; 4] = [0; 4]; }}\ndigital for Top {{ on at(1u) {{ if go {{ xs[7] <- 7; }} xs[1] <- 5; }} on at(1500n) {{ emit(\"r\", g: xs[1] as f64); }} }}\n");
+    BoundDispatchDesign::assert_run_fails_naming(&design("true"), "transient", "the element 7 is out of range for an array of 4 carriers");
+    assert_eq!(BoundDispatchDesign::emitted(&design("false")), [("g".to_string(), 5.0)]);
 }
 
 /// §1 rule 11: a statement of an `analog` block that can fault runs whether or not a contribution reads it: an
@@ -1614,7 +1631,7 @@ fn an_analog_body_faults_by_the_voltage_its_pins_hold() {
 }
 
 /// A generic function is a value where the function type expected of it, or the first call of the `let` holding it, gives its
-/// arguments (§1.4.4, §3.8.6, T599): assigned to a `let` declared with no value, passed to a parameter `fn(T) -> T` of a generic
+/// arguments (§1.4.4, §3.8.6): assigned to a `let` declared with no value, passed to a parameter `fn(T) -> T` of a generic
 /// function and to the `Fn` bound of a method of `std`, 4, 3 and 3 in every position, and held by a module-body `let`, 2.
 #[test]
 fn a_generic_function_is_a_value_wherever_something_gives_its_arguments() {
@@ -1634,7 +1651,7 @@ fn a_generic_function_is_a_value_wherever_something_gives_its_arguments() {
 /// and the elements of an array, reversed or not, sum to 6.
 #[test]
 fn a_function_takes_a_range_or_an_iterator_in_every_position() {
-    let items = "fn total(r: Range<u32>) -> u32 { r.sum() }\nfn size(r: Range<u32>) -> usize { let mut n = 0usize; for i in r { n += 1; } n }\n\
+    let items = "fn total(r: Range<u32>) -> u32 { r.sum() }\nfn size(r: Range<u32>) -> usize { let n = 0usize; for i in r { n += 1; } n }\n\
                  fn add(i: Iterator<f64>) -> f64 { i.sum() }";
     for (expression, wanted) in [
         ("total(0u32..4u32) as f64", 6.0),
@@ -1679,7 +1696,7 @@ fn a_str_and_a_unit_struct_pattern_match_in_every_position() {
     }
 }
 
-/// An arm that fails runs only where the run reaches it (T242, EVAL-03 AC 4): `1 / 0` under `s` false is never computed and the value
+/// An arm that fails runs only where the run reaches it: `1 / 0` under `s` false is never computed and the value
 /// is the 2 of the other arm; under `s` true the run fails with the panic of the zero divisor (§1 rule 11).
 #[test]
 fn a_division_by_zero_in_an_arm_fails_the_run_only_where_the_arm_is_taken() {
@@ -1690,7 +1707,7 @@ digital for Top { on at(1u) { let r = if s { 1u8 / 0u8 } else { 2u8 }; emit("r",
     BoundDispatchDesign::assert_run_fails_naming(&design.replace("CHOICE", "true"), "transient", "division by zero");
 }
 
-/// A chain of module-body `let`s that divide by a param of 0 fails the run where the arm that reads it is taken (T777, §1 rule 11).
+/// A chain of module-body `let`s that divide by a param of 0 fails the run where the arm that reads it is taken (§1 rule 11).
 #[test]
 fn a_chain_of_body_lets_that_divide_by_zero_fails_the_run_that_reads_it() {
     let design = r#"module Top() { signal a: Electrical; signal o: Electrical; d: u32 = 0; let n0 = d; let n1 = (n0 + n0) / d; let n2 = (n1 + n1) / d; }
@@ -1699,7 +1716,7 @@ analog for Top { v(a) +> 1.0; if v(a) > 0.5 { i(o, gnd) +> (n2 as f64) * v(a); }
     BoundDispatchDesign::assert_run_fails_naming(design, "op", "division by zero");
 }
 
-/// A closure chosen at run time and read through a second name, assigned again and called (T248, ELAB-02 AC 1). `pick(true, 7)`: `k` is
+/// A closure chosen at run time and read through a second name, assigned again and called. `pick(true, 7)`: `k` is
 /// 8, `g(7)` 15, then `g` is `x - 1`, so `g(8)` is 7, and `h(1)` is 9: 31. `pick(false, 2)`: `g` is `x * 2` throughout: 4 + 6 + 2.
 #[test]
 fn a_closure_chosen_and_assigned_again_runs_the_leaf_it_holds() {
@@ -1714,7 +1731,7 @@ fn a_closure_chosen_and_assigned_again_runs_the_leaf_it_holds() {
     BoundDispatchDesign::assert_rows_in_every_position(items, &[("pick(true, 7) as f64", 31.0), ("pick(false, 2) as f64", 12.0)]);
 }
 
-/// Closures chosen at run time given to one generic function (T251, EVAL-03 AC 3), with `a` 7: `15 + 9 + 6` = 30 with the first of
+/// Closures chosen at run time given to one generic function, with `a` 7: `15 + 9 + 6` = 30 with the first of
 /// each pair, `14 + 2 + 10` = 26 with the second.
 #[test]
 fn a_function_specialised_over_chosen_closures_runs_the_one_it_is_given() {
@@ -1729,7 +1746,7 @@ fn pick(c: bool, a: u8) -> u8 {
 }
 
 /// A closure assigned under an `if`, in a `while` over the counter it captures by value (§1.4.7), wrapped in itself, or chosen by a
-/// `bool` (T252, ELAB-01 AC 2): `5 * 2` and `5 + 1`; `10 + 2`, the last counter, and 10 with no pass; `10 + 0 + .. + 6` = 31;
+/// `bool`: `5 * 2` and `5 + 1`; `10 + 2`, the last counter, and 10 with no pass; `10 + 0 + .. + 6` = 31;
 /// `4 + 3` and `4 * 3`.
 #[test]
 fn a_closure_assigned_under_a_condition_or_in_a_loop_runs_as_the_last_assigned() {
@@ -1748,7 +1765,7 @@ fn p(c: bool, x: u8) -> u8 { let g = if c { |y: u8| y + 3 } else { |y: u8| y * 3
     ]);
 }
 
-/// A group of a closure and a function item given to a function, held in a tuple and returned (T691, ELAB-02 AC 1), with `a` 7: the
+/// A group of a closure and a function item given to a function, held in a tuple and returned, with `a` 7: the
 /// closures give `15 + 9 + 8` = 32, `double` gives `14 + 2 + 14` = 30.
 #[test]
 fn a_group_of_a_closure_and_a_function_item_runs_through_arguments_tuples_and_returns() {
@@ -1767,7 +1784,7 @@ fn pick(c: bool, a: u8) -> u8 {
 }
 
 /// A recursion that passes one closure down doubles 1 three times, 8, and one that wraps its closure at each level adds 1 to `f(0)`
-/// three times, 3 (T268, EVAL-03 AC 6).
+/// three times, 3.
 #[test]
 fn a_recursion_over_a_closure_gives_its_value_in_every_position() {
     let items = r#"fn apply<F: Fn(u8) -> u8>(f: F, k: u8, x: u8) -> u8 { if k == 0 { x } else { apply(f, k - 1, f(x)) } }
@@ -1775,7 +1792,7 @@ fn grow<F: Fn(u8) -> u8>(f: F, k: u8) -> u8 { if k == 0 { f(0) } else { grow(|x:
     BoundDispatchDesign::assert_rows_in_every_position(items, &[("apply(|x: u8| x * 2, 3, 1) as f64", 8.0), ("grow(|x: u8| x, 3) as f64", 3.0)]);
 }
 
-/// Every pattern of Appendix B.3 takes the arm and binds the part §1.6 says (T271): literals, ranges, `|`, `@`, a name, a text, a unit
+/// Every pattern of Appendix B.3 takes the arm and binds the part §1.6 says: literals, ranges, `|`, `@`, a name, a text, a unit
 /// struct, a struct with and without `..`, a tuple struct, and a sequence whose `..` leaves the two ends (1 + 4).
 #[test]
 fn every_pattern_binds_the_part_it_names_in_every_position() {
@@ -1793,13 +1810,14 @@ fn part(p: P) -> u8 { match p { P { a: 1, b } => b, P { .. } => 0 } }"#;
         ("(match \"on\" { \"on\" => 1u8, _ => 0 }) as f64", 1.0),
         ("(match U { U => 1u8 }) as f64", 1.0),
         ("part(P { a: 1, b: 5 }) as f64", 5.0),
-        ("part(P { a: 2, b: 5 }) as f64", 0.0),
+        // read one above its 0: a node whose contribution is the constant 0 is merged with ground, and has no row
+        ("(part(P { a: 2, b: 5 }) + 1) as f64", 1.0),
         ("(match W(6, 2) { W(first, _) => first }) as f64", 6.0),
         ("(match [1u8, 2, 3, 4] { [first, .., last] => first + last }) as f64", 5.0),
     ]);
 }
 
-/// The function `map`, `and_then` and `then` take is any value of its type (§22.11, T281): a closure a `let` holds, 1 + 1; a function
+/// The function `map`, `and_then` and `then` take is any value of its type (§22.11): a closure a `let` holds, 1 + 1; a function
 /// item, 8 / 2 and 7; a parameter, 3 * 2.
 #[test]
 fn a_function_value_that_is_no_literal_runs_in_map_and_then_and_then() {
@@ -1815,7 +1833,7 @@ fn mapped(f: fn(u8) -> u8) -> u8 { Some(3u8).map(f).unwrap_or(0) }"#;
     ]);
 }
 
-/// A function pointer given to a function, held by a typed `let` and assigned to a deferred one (§1.2.10, T288): `2^2`, `2 + 1`, `2^2`;
+/// A function pointer given to a function, held by a typed `let` and assigned to a deferred one (§1.2.10): `2^2`, `2 + 1`, `2^2`;
 /// `chosen` calls `sq` on 2 above 1, and the identity below.
 #[test]
 fn a_function_pointer_calls_the_function_it_was_given() {
@@ -1832,7 +1850,7 @@ fn typed() -> f64 { let g: fn(f64) -> f64 = sq; g(2.0) }"#;
     ]);
 }
 
-/// Functions of one name in two modules each run their own body (T893): `f` gives 1 and 2, the closure of `held` 1 + 1 and 1 + 2, 8 in
+/// Functions of one name in two modules each run their own body: `f` gives 1 and 2, the closure of `held` 1 + 1 and 1 + 2, 8 in
 /// all; `density` doubles for `one` and triples for `two`, 5 in all.
 #[test]
 fn functions_of_one_name_in_two_modules_run_their_own_bodies() {
@@ -1847,7 +1865,7 @@ mod jfet { fn density(x: f64) -> f64 { x * 3.0 } pub fn two(x: f64) -> f64 { den
     ]);
 }
 
-/// A generic type in a generic type holds the values it was given (T895, §3.8.2, §3.8.3): `read` gives the first element through three
+/// A generic type in a generic type holds the values it was given (§3.8.2, §3.8.3): `read` gives the first element through three
 /// types, `widen` the third of the `Inner<3>` that `Wider<2>` holds. `Tail<3>` holds four values: `a[N]` with the function's `N` 2 is the
 /// third, 3, and the last of the field's length, 4, is the fourth.
 #[test]
@@ -1875,7 +1893,7 @@ fn made<const N: usize>(x: [f64; N + 2]) -> f64 { let t = Tail::<{ N + 1 }> { a:
     ]);
 }
 
-/// The arm of a `match` over an integer of any width is the one whose range holds the value (T258, §1.8.6), at each side of each
+/// The arm of a `match` over an integer of any width is the one whose range holds the value (§1.8.6), at each side of each
 /// boundary.
 #[test]
 fn a_match_over_an_integer_of_any_width_takes_the_arm_that_holds_the_value() {
@@ -1896,7 +1914,7 @@ fn wide_signed(x: Int<100>) -> u8 { match x { ..=-1 => 1, 0.. => 2 } }"#;
     ]);
 }
 
-/// A discriminant above a byte, and the one after it, are cast whole (T257, §1.3.7, §1.4.5): `B` is `2^40 + 1`. The comparison is
+/// A discriminant above a byte, and the one after it, are cast whole (§1.3.7, §1.4.5): `B` is `2^40 + 1`. The comparison is
 /// written in the design, since a voltage of that size would not tell it from `2^40`.
 #[test]
 fn a_discriminant_above_a_byte_is_cast_whole_in_every_position() {

@@ -1,0 +1,9 @@
+//! A target written at 1 us and one written at 5 us, past the end of a run of 2 us: the design names both.
+
+module Late() {
+    x: f64 = 0.5 where x >= 0.0 && x <= 1.0;
+}
+digital for Late {
+    on at(1u) { target("met", x); }
+    on at(5u) { target("late", x); }
+}

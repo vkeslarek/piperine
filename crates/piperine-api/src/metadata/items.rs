@@ -8,6 +8,7 @@ use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
 
 use super::DeclaredAlias;
+use super::documentation::DeclaredDocs;
 
 /// A `pub` item of an instance: a signal, a `let` or a placement a parent's code may read (§8.2.8). The host reads every item by
 /// its path, `pub` or not (§21 rule 5).
@@ -20,6 +21,8 @@ pub struct ItemInfo {
     /// The nature of a node, the type of a carrier or a `let`, the module of an instance; `None` for a `let` whose value places an
     /// instance, which has a type once a run reads it.
     pub value_type: Option<String>,
+    /// The doc comments of the signal or the `let`, as written.
+    pub docs: Vec<String>,
 }
 
 /// One `emit` of an instance: the stream it writes and the fields it gives, in source order.
@@ -31,20 +34,28 @@ pub struct SiteInfo {
     pub fields: Vec<(String, String)>,
 }
 
-/// What the source of a design declares that its elaborated form does not say: its aliases, and which of its items are `pub`.
+/// What the source of a design declares that its elaborated form does not say: its aliases, which of its items are `pub`, its
+/// doc comments and the defaults of its params.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct DeclaredItems {
     /// Every alias, in source order.
     pub(crate) aliases: Vec<DeclaredAlias>,
     /// The file, line and column of each `pub` item.
     public: HashSet<(std::sync::Arc<str>, u32, u32)>,
+    /// The doc comments and default texts.
+    docs: DeclaredDocs,
 }
 
 impl DeclaredItems {
     /// What `design` declares.
     pub(crate) fn of_design(design: &Design) -> DeclaredItems {
         let public = Elaborator::new(design).public_items().into_iter().map(|origin| (origin.file, origin.line, origin.column)).collect();
-        DeclaredItems { aliases: DeclaredAlias::of_design(design), public }
+        DeclaredItems { aliases: DeclaredAlias::of_design(design), public, docs: DeclaredDocs::of_design(design) }
+    }
+
+    /// The doc comments and default texts of the design.
+    pub(super) fn docs(&self) -> &DeclaredDocs {
+        &self.docs
     }
 
     /// Whether the item written at `origin` is `pub`.
@@ -58,7 +69,7 @@ impl DeclaredItems {
         let mut items = Vec::new();
         for instance in ir.instances() {
             if instance.parent().is_some() && self.is_public(instance.origin()) {
-                items.push(ItemInfo { path: instance.path().to_string(), kind: "instance", value_type: Some(instance.body().name().to_string()) });
+                items.push(ItemInfo { path: instance.path().to_string(), kind: "instance", value_type: Some(instance.body().name().to_string()), docs: self.docs.at(instance.origin(), &["Let"]) });
             }
             items.extend(self.body_items(ir, instance.path(), instance.body()));
         }
@@ -67,23 +78,25 @@ impl DeclaredItems {
 
     /// The `pub` signals and `let`s of `body`, the body of the instance at `path`, those of the operators in it included.
     fn body_items(&self, ir: &Ir, path: &str, body: Body<'_>) -> Vec<ItemInfo> {
-        let item = |name: &str, kind: &'static str, value_type: Option<String>| ItemInfo { path: format!("{path}.{name}"), kind, value_type };
+        let item = |name: &str, kind: &'static str, value_type: Option<String>, origin: &IrOrigin| {
+            ItemInfo { path: format!("{path}.{name}"), kind, value_type, docs: self.docs.at(origin, &["Let", "Signal"]) }
+        };
         let mut items = Vec::new();
         for node in body.nodes().iter().filter(|node| node.role == NodeRole::Signal && self.is_public(&node.origin)) {
-            items.push(item(&node.name, "node", Some(ir.nature(node.nature).name().to_string())));
+            items.push(item(&node.name, "node", Some(ir.nature(node.nature).name().to_string()), &node.origin));
         }
         // the body's own: a signal of a child it drives (`c.line`) is the child's item
         let reached = |index: usize| body.reaches().iter().any(|reach| matches!(reach.item, ReachedItem::Carrier { carrier, .. } if carrier as usize == index));
         let signals = body.carriers().iter().enumerate().filter(|(_, carrier)| matches!(carrier.role, CarrierRole::Signal | CarrierRole::Resolved { port: false, .. }) && self.is_public(&carrier.origin));
         for (_, carrier) in signals.filter(|(index, _)| !reached(*index)) {
             let element = ir.written(&carrier.value_type);
-            items.push(item(&carrier.name, "carrier", Some(carrier.count.map_or_else(|| element.clone(), |count| format!("[{element}; {count}]")))));
+            items.push(item(&carrier.name, "carrier", Some(carrier.count.map_or_else(|| element.clone(), |count| format!("[{element}; {count}]"))), &carrier.origin));
         }
         for observable in body.observables().iter().filter(|observable| self.is_public(&observable.origin)) {
-            items.push(item(&observable.host_name(), "let", Some(ir.written(ir.expression_type(observable.expression)))));
+            items.push(item(&observable.host_name(), "let", Some(ir.written(ir.expression_type(observable.expression))), &observable.origin));
         }
         for unlisted in body.unlisted_observables().iter().filter(|unlisted| self.is_public(&unlisted.origin)) {
-            items.push(item(&unlisted.name, "let", None));
+            items.push(item(&unlisted.name, "let", None, &unlisted.origin));
         }
         items
     }

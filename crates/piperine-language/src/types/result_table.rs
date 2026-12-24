@@ -123,8 +123,13 @@ pub struct Types<'d> {
     pub(super) emits: BTreeMap<DeclarationId, BTreeSet<super::WrittenStream>>,
     /// The params a read at a † row of T1 makes structural (§8.1.2, `stage/structural.rs`).
     pub(super) structural_params: BTreeSet<DeclarationId>,
+    /// The parameters of functions that choose structure where the function is written out (`stage/structural_arguments.rs`).
+    pub(super) structural_arguments: BTreeSet<DeclarationId>,
     /// The params the head of a placement through a template reads, those of the block of the template included (`stage/structural.rs`).
     pub(super) template_params: BTreeSet<DeclarationId>,
+    /// The connections of placements through a template that name a field of a bundle by a handle of it (`c(p.ready)`), which is
+    /// read-only (§7 rule 13).
+    pub(super) bundle_handle_connections: BTreeSet<BodyExpressionId>,
     /// What the positions that need a constant read of placed instances (§8.2.8, `stage/structural.rs`).
     pub(super) instance_reads: super::stage::InstanceReads,
     /// The locals some assignment of a checked body writes (§1.5.12): the elaborator makes exactly these assignable.
@@ -133,6 +138,8 @@ pub struct Types<'d> {
     pub(super) settled_literals: Substitution,
     /// The const expressions evaluated since the check ended (`folded_lengths.rs`).
     pub(super) folded_lengths: super::folded_lengths::FoldedLengths,
+    /// The instances of generic functions the evaluator ran (`evaluated_instances.rs`).
+    pub(super) evaluated_instances: super::evaluated_instances::EvaluatedInstances,
     /// The warnings of the check (§0.2).
     pub(super) warnings: Vec<DesignDiagnostic>,
 }
@@ -327,11 +334,14 @@ impl<'d> Types<'d> {
             stages: super::stage::StageTable::default(),
             emits: BTreeMap::new(),
             structural_params: BTreeSet::new(),
+            structural_arguments: BTreeSet::new(),
             template_params: BTreeSet::new(),
+            bundle_handle_connections: BTreeSet::new(),
             instance_reads: super::stage::InstanceReads::default(),
             assigned: BTreeSet::new(),
             settled_literals: Substitution::new(),
             folded_lengths: super::folded_lengths::FoldedLengths::default(),
+            evaluated_instances: super::evaluated_instances::EvaluatedInstances::default(),
             warnings: Vec::new(),
         }
     }
@@ -530,10 +540,22 @@ impl<'d> Types<'d> {
         self.structural_params.contains(&param)
     }
 
+    /// Whether the parameter `parameter` of a function chooses structure where the function is written out: the index of a node or the
+    /// trip count of a loop that builds reads it (Appendix B.2.1, rows 4 and 18), so its argument is folded there.
+    pub fn is_structural_argument(&self, parameter: DeclarationId) -> bool {
+        self.structural_arguments.contains(&parameter)
+    }
+
     /// Whether elaboration folds `param` with the template at the head of a placement: the head reads it, or the block of a template
     /// the head reaches does (`let t = M { g: gain }; t(s)`), whose values are constants of the template held.
     pub fn is_folded_with_a_template(&self, param: DeclarationId) -> bool {
         self.template_params.contains(&param)
+    }
+
+    /// Whether the connection `argument` of a placement through a template names a field of a bundle by a handle of it: no port of the
+    /// module placed may drive it (§7 rule 13).
+    pub fn is_given_through_a_bundle_handle(&self, argument: BodyExpressionId) -> bool {
+        self.bundle_handle_connections.contains(&argument)
     }
 
     /// Whether a position that needs a constant reads `param` through an instance (`g.n`, §8.2.8).

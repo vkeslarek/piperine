@@ -237,7 +237,7 @@ impl AnalogLowering<'_, '_, '_> {
     pub(super) fn bound_node(&self, scope: &ElaboratorScope, node: BodyExpressionId) -> Option<BodyExpressionId> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(node).kind else { return None };
         let PomResolution::Declaration(name) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
-        scope.digital.handles.get(&name).copied().filter(|bound| *bound != node)
+        self.named_hardware(scope, name).filter(|bound| *bound != node)
     }
 
     /// The choice the node argument `operand` makes at run time, itself or through the handles it names: one the checker

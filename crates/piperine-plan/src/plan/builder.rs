@@ -110,6 +110,8 @@ impl<'a> BodyPlanBuilder<'a> {
         let element_drives = PlanDigital::element_drive_pins(s, body);
         let resolved = PlanDigital::resolved_pins(s, body)?;
         let session_parameters = BodyPlan::session_parameter_pins(s, body);
+        let reached = PlanDigital::reached_pins(s, body);
+        let resolution = PlanDigital::resolution_pin(s, body, &reached);
         let prepared = self.prepared_pin();
         let s = &mut self.shape;
         let watches = PlanDigital::watches(s, body, &events, &crossed, &tolerances);
@@ -134,6 +136,8 @@ impl<'a> BodyPlanBuilder<'a> {
             timers,
             start,
             rearms,
+            reached,
+            resolution,
             records,
             tolerances,
             caps,

@@ -4345,12 +4345,12 @@ module HisimHv2Device(d: Electrical, g: Electrical, s: Electrical, b: Electrical
     signal stored_gate_charge: Charge;
     /// The charge of the body, kept for its rate.
     signal stored_body_charge: Charge;
-    /// The fringe charge between the outer drain and the inner gate, kept for its rate.
+    /// The fringe and overlap charge between the outer drain and the inner gate, kept for its rate.
     signal stored_drain_fringe_charge: Charge;
-    /// The fringe charge between the outer source and the inner gate, kept for its rate.
+    /// The fringe and overlap charge between the outer source and the inner gate, kept for its rate.
     signal stored_source_fringe_charge: Charge;
-    /// The extrinsic charge of the outer drain, kept for its rate.
-    signal stored_extrinsic_drain_charge: Charge;
+    /// The extrinsic charge of the body, kept for its rate.
+    signal stored_extrinsic_body_charge: Charge;
     /// The charge of the drain junction, kept for its rate.
     signal stored_drain_junction_charge: Charge;
     /// The charge of the source junction, kept for its rate.
@@ -6031,28 +6031,28 @@ analog for HisimHv2Device {
     } else {
         i(g, s) +> 0.0;
     }
-    charge(stored_gate_charge) +> qg_state;
+    charge(stored_gate_charge) +> qg_state - qgext_node;
     i(gate, source) +> type_sign * (igs_out + ddt(stored_gate_charge));
     if ic[2].is_some() && held {
         v(b, s) +> ic_vbs;
     } else {
         i(b, s) +> 0.0;
     }
-    charge(stored_body_charge) +> qb_state;
+    charge(stored_body_charge) +> qb_state - qbext_node;
     i(body, source) +> type_sign * (ddt(stored_body_charge) - isubs_node - igisl_node);
     i(drain, body) +> type_sign * (isub_node + igidl_node);
     i(d, body) +> type_sign * isubld_node;
     i(s, body) +> type_sign * isublds_node;
     i(gate, drain) +> type_sign * igd_out;
     i(gate, body) +> type_sign * igb_out;
-    // the fringe charges between the outer drain and source and the inner gate; the extrinsic drain charge `Qdext`
-    // enters the outer drain alone, as the right-hand side of hsmhv2ld.c 2633 stamps it (its balance is not stamped)
-    charge(stored_drain_fringe_charge) +> qfd_node;
+    // the fringe charges and the outer overlap charges, between the outer drain, the outer source, the body and the inner gate:
+    // the four outer charges `Qdext`, `Qsext`, `Qbext` and `Qgext` sum to 0, and the gate takes the last
+    charge(stored_drain_fringe_charge) +> qfd_node + qdext_node;
     i(d, gate) +> type_sign * ddt(stored_drain_fringe_charge);
-    charge(stored_source_fringe_charge) +> qfs_node;
+    charge(stored_source_fringe_charge) +> qfs_node + qsext_node;
     i(s, gate) +> type_sign * ddt(stored_source_fringe_charge);
-    charge(stored_extrinsic_drain_charge) +> qdext_node;
-    i(d) +> type_sign * ddt(stored_extrinsic_drain_charge);
+    charge(stored_extrinsic_body_charge) +> qbext_node;
+    i(body, gate) +> type_sign * ddt(stored_extrinsic_body_charge);
     // the junctions, from the body nodes to the outer drain and source
     charge(stored_drain_junction_charge) +> qbd_out;
     i(dbody, d) +> type_sign * (ibd_out + ddt(stored_drain_junction_charge));

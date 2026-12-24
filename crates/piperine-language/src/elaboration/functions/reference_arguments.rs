@@ -13,9 +13,9 @@ impl FunctionLowering<'_, '_, '_> {
         let arg = self.digital().returned_argument(arg).unwrap_or(arg);
         if let BodyExpressionKind::Path(path) = &self.state.design.expression_node(arg).kind
             && let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution)
-            && let Some(bound) = scope.digital.handles.get(&decl)
+            && let Some(bound) = self.named_hardware(scope, decl)
         {
-            return *bound;
+            return bound;
         }
         arg
     }

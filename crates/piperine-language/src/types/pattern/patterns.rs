@@ -119,6 +119,7 @@ impl PatternTyping<'_, '_> {
             return;
         };
         let annotated = ty.map(|t| self.expressions().lower_type(t));
+        let taken = if annotated.is_none() && else_.is_none() { self.modules().take_tuple_apart(pat, init) } else { Vec::new() };
         let value = match annotated {
             Some(Some(t)) => {
                 self.expressions().check(init, &t);
@@ -138,6 +139,9 @@ impl PatternTyping<'_, '_> {
         match else_ {
             None => {
                 self.irrefutable_pattern(file, pat, &value, "a `let` without `else`");
+                for (name, component) in taken {
+                    self.modules().wait_for_template_use(name, component);
+                }
             }
             Some(block) => {
                 self.pattern(file, pat, &value);

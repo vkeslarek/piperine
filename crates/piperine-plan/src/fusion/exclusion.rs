@@ -16,6 +16,9 @@ pub enum FusionExclusion {
     External,
     /// Its body has a node, a branch, an `analog` block, a `cross` event, or digital code that reads a continuous pin.
     AnalogPart,
+    /// The host reads a named `let` of its body and nothing of it is analog: the value is a function of the body's own device
+    /// (`operating_point`), which a unit does not hold. The values and the time points of the run are those of the fused design.
+    ObservedLet,
     /// A commit or a definition with `after`.
     DelayedCommit,
     /// A reaction reads the `HORIZON` of its call (no MSL code does; a foreign or hand-written shape may).
@@ -52,6 +55,7 @@ impl FusionExclusion {
         match self {
             FusionExclusion::External => "an external device".to_string(),
             FusionExclusion::AnalogPart => "an analog part".to_string(),
+            FusionExclusion::ObservedLet => "a `let` the host reads".to_string(),
             FusionExclusion::DelayedCommit => "a definition with `after`, or a commit with a nonzero `after`".to_string(),
             FusionExclusion::ReadsHorizon => "reads `HORIZON`".to_string(),
             FusionExclusion::ResolvedNet => "a resolved net".to_string(),
@@ -70,8 +74,9 @@ impl FusionExclusion {
 
     /// The first exclusion of step 1 that holds for `body` planned as `plan`; `None` when the body may be fused.
     pub fn of_body(body: Body<'_>, plan: &BodyPlan) -> Option<FusionExclusion> {
-        let checks: [(fn(Body<'_>, &BodyPlan) -> bool, FusionExclusion); 8] = [
+        let checks: [(fn(Body<'_>, &BodyPlan) -> bool, FusionExclusion); 9] = [
             (Self::has_analog_part, FusionExclusion::AnalogPart),
+            (Self::has_observed_let, FusionExclusion::ObservedLet),
             (Self::has_delayed_commit, FusionExclusion::DelayedCommit),
             (Self::reads_horizon, FusionExclusion::ReadsHorizon),
             (Self::has_resolved_net, FusionExclusion::ResolvedNet),
@@ -83,15 +88,17 @@ impl FusionExclusion {
         checks.into_iter().find(|(holds, _)| holds(body, plan)).map(|(_, exclusion)| exclusion)
     }
 
-    /// A node, a branch, an `analog` block, a `cross` event, an operating-point variable (its writer, `operating_point`,
-    /// is an analog function the solver calls at an accepted solution), or a discrete function or reaction that reads a
-    /// continuous pin.
+    /// A node, a branch, an `analog` block, a `cross` event, or a discrete function or reaction that reads a continuous pin.
     fn has_analog_part(body: Body<'_>, plan: &BodyPlan) -> bool {
-        let observed = plan.functions().iter().any(|function| function.mode == PlanMode::OperatingPoint);
         let crosses = body.events().iter().any(|event| matches!(event.source, EventSource::Cross { .. }));
         let reaction_reads = plan.reactions().iter().flat_map(|reaction| reaction.reads.iter());
         let reads_pin = plan.digital_reads().chain(reaction_reads).any(|read: &PlanSource| read.is_pin());
-        !body.nodes().is_empty() || !body.branches().is_empty() || body.analog().is_some() || crosses || reads_pin || observed
+        !body.nodes().is_empty() || !body.branches().is_empty() || body.analog().is_some() || crosses || reads_pin
+    }
+
+    /// An operating-point variable: what the host reads adds a function to the body, and no analog part.
+    fn has_observed_let(_: Body<'_>, plan: &BodyPlan) -> bool {
+        plan.functions().iter().any(|function| function.mode == PlanMode::OperatingPoint)
     }
 
     /// A definition with `after` (any delay: a delayed definition is a pin, an event and a reaction of its own), or a

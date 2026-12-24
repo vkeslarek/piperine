@@ -8,7 +8,7 @@ use piperine_language::evaluation::{EvaluationEnvironment, EvaluationLimits, Eva
 use piperine_language::pom::{BodyExpressionId, Design, Reflect};
 use piperine_language::types::{Stage, Types, POSITIONS};
 use piperine_language_fixtures::elaboration::SourceElaboration;
-use piperine_language_fixtures::elaboration_forms::ElaborationForms;
+use piperine_language_fixtures::elaboration_forms::{ElaborationForms, IrReading};
 
 /// A checked source whose `Top` holds the params each test evaluates the defaults of.
 struct EvaluatedSource {
@@ -345,4 +345,21 @@ fn eval03_ac5_f64_d_1_declared_under_d_0() {
     assert!(found.iter().any(|code| code == "E0104"), "{found:?}");
     let at_one = format!("{f}\n{top} {{ v(o) +> f::<1>(1.0); }}");
     SourceElaboration::ir(&at_one, "Top");
+}
+
+#[test]
+fn arrays_and_tuples_have_the_repr_of_their_parts() {
+    // §2 rules 1, 4 and 11: element 0 and field `.0` are the lowest levels, `decode` reads back what `encode` gave, and a bound
+    // `T: Repr`, the call by the dot and the call by the trait's path find the same layout, at any depth
+    let items = "#[derive(Repr, PartialEq)] struct Pair { a: u2, b: bool }\n\
+                 fn levels<T: Repr>(x: T) -> usize { x.encode().len() }\n\
+                 fn read_back<T: Repr + PartialEq>(x: T) -> bool { T::decode(x.encode()) == Some(x) }\n\
+                 fn array() -> bool { let back: Option<[u2; 2]> = Repr::decode([1u2, 2u2].encode()); back == Some([1u2, 2u2]) }\n\
+                 fn tuple() -> bool { let back: Option<(u2, bool)> = Repr::decode(Repr::encode((1u2, true))); back == Some((1u2, true)) }";
+    let params = "order: bool = [1u2, 2u2].encode() == [true, false, false, true] && (1u2, true).encode() == [true, false, true];\n\
+                  back: bool = array() && tuple();\n\
+                  nested: usize = levels([(1u2, [true, false]), (2u2, [false, true])]) + levels([Pair { a: 1, b: true }]) + levels((Some(1u2), 1.0f32));\n\
+                  same: bool = read_back([(1u2, true), (3u2, false)]) && read_back((Pair { a: 2, b: true }, [5u7; 3]));";
+    // 2 * (2 + 2) + 3 + (3 + 32)
+    assert_eq!(IrReading::param_values(&format!("{items}\nmodule Top() {{ {params} }}")), ["true", "true", "46", "true"]);
 }

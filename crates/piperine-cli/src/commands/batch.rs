@@ -10,7 +10,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use piperine_api::{
-    Batch, BatchOptions, BatchReport, BatchSink, CheckVerdict, CompiledDesign, CsvTable, DrawOutcome, DrawResult, Failure, HostValue, JsonRecord, MonteCarloReport,
+    Batch, BatchOptions, BatchReport, BatchSink, CheckVerdict, Code, CompiledDesign, CsvTable, DrawOutcome, DrawResult, Failure, HostValue, JsonRecord, MonteCarloReport,
     OptimizeReport, Plot, PointResult, Project, RunSpec, Settings, SweptReport, Table, TargetMargin,
 };
 
@@ -50,7 +50,11 @@ impl BatchCommand<'_> {
                 // a closed standard error leaves nothing to tell; the command fails either way
                 let _ = DiagnosticReport::write(&failure, err);
                 if self.judge {
-                    let why = if matches!(failure, Failure::Infeasible { .. }) { "no feasible candidate" } else { "did not run" };
+                    let why = match &failure {
+                        Failure::Infeasible { .. } => "no feasible candidate".to_string(),
+                        Failure::NanMargin { .. } => failure.to_string(),
+                        _ => "did not run".to_string(),
+                    };
                     let _ = Self::print(out, &format!("FAIL {} ({why})\n", self.spec.name));
                 }
                 CliExit::Failed
@@ -225,9 +229,9 @@ impl BatchCommand<'_> {
     fn optimization(&self, report: &OptimizeReport, out: &Out) -> Result<CliExit, CommandRunStop> {
         let mut text = String::new();
         if self.judge {
-            text = format!("PASS {} ({})\n", self.spec.name, Self::counted(report.candidates as usize, "candidate"));
+            text = format!("PASS {} ({})\n", self.spec.name, BatchLines::searched(report));
         }
-        let end = [Some(BatchLines::best(&report.best, &report.margins)), BatchLines::at_bounds(&report.at_bounds), Some(BatchLines::stopped(report.stopped, report.candidates))];
+        let end = [Some(BatchLines::best(&report.best, &report.margins)), BatchLines::at_bounds(&report.at_bounds), Some(BatchLines::stopped(report))];
         for line in end.into_iter().flatten() {
             text.push_str(&line);
             text.push('\n');
@@ -472,7 +476,7 @@ impl BatchPrinter {
                 (margins, if feasible { CandidateState::Feasible } else { CandidateState::Infeasible })
             }
             Err(failure) if failure.is_refused_by_where() => (Vec::new(), CandidateState::NotSimulated(Self::code(failure))),
-            Err(failure) => (Vec::new(), CandidateState::Failed(Self::code(failure))),
+            Err(failure) => (Vec::new(), CandidateState::failed(failure.code().map(Code::as_str), &failure.to_string())),
         };
         self.say(BatchLines::candidate(index, values, &margins, &state));
     }

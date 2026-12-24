@@ -215,26 +215,32 @@ impl ValueLowering<'_, '_, '_> {
         if let Some(source) = self.written_source(scope, expr) {
             return self.sequence(scope, source);
         }
-        match self.state.design.expression_node(expr).kind.clone() {
-            BodyExpressionKind::Range { low: Some(low), high: Some(high), inclusive } => Some(Sequence { source: IteratorSource::Range { low, high, inclusive }, adaptors: Vec::new() }),
-            BodyExpressionKind::MethodCall { receiver, .. } if self.state.types.method(expr) == Some(CalleeMethod::ArrayIter) => Some(Sequence { source: IteratorSource::Array(receiver), adaptors: Vec::new() }),
-            BodyExpressionKind::MethodCall { receiver, arguments, .. } if let Some(adaptor) = self.adaptor(scope, expr, &arguments) => {
-                let mut inner = self.sequence(scope, receiver)?;
-                inner.adaptors.push(adaptor?);
-                Some(inner)
-            }
-            _ => self.held_sequence(expr),
+        if let BodyExpressionKind::Range { low: Some(low), high: Some(high), inclusive } = self.state.design.expression_node(expr).kind {
+            return Some(Sequence { source: IteratorSource::Range { low, high, inclusive }, adaptors: Vec::new() });
         }
+        // `a.iter()` and an adaptor, written by the dot or by the method's path
+        let operands = self.state.design.called_operands(expr);
+        if let (Some(row), [receiver, arguments @ ..]) = (self.state.constants.called_row(expr), operands.as_slice()) {
+            if row == CalleeMethod::ArrayIter {
+                return Some(Sequence { source: IteratorSource::Array(*receiver), adaptors: Vec::new() });
+            }
+            if let Some(adaptor) = self.adaptor(scope, row, arguments) {
+                let mut inner = self.sequence(scope, *receiver)?;
+                inner.adaptors.push(adaptor?);
+                return Some(inner);
+            }
+        }
+        self.held_sequence(expr)
     }
 
-    /// The adaptor the method call `expr` with `arguments` is; `None` for a call that is none, `Some(None)` after a diagnostic.
-    fn adaptor(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, arguments: &[crate::pom::BodyArgument]) -> Option<Option<Adaptor>> {
-        Some(match (self.state.types.method(expr)?, arguments) {
-            (CalleeMethod::IteratorMap, [function]) => Some(Adaptor::Map(function.value)),
-            (CalleeMethod::IteratorFilter, [function]) => Some(Adaptor::Filter(function.value)),
+    /// The adaptor the row `row` with `arguments` is; `None` for a row that is none, `Some(None)` after a diagnostic.
+    fn adaptor(&mut self, scope: &ElaboratorScope, row: CalleeMethod, arguments: &[BodyExpressionId]) -> Option<Option<Adaptor>> {
+        Some(match (row, arguments) {
+            (CalleeMethod::IteratorMap, [function]) => Some(Adaptor::Map(*function)),
+            (CalleeMethod::IteratorFilter, [function]) => Some(Adaptor::Filter(*function)),
             (CalleeMethod::IteratorEnumerate, []) => Some(Adaptor::Enumerate),
             (CalleeMethod::IteratorRev, []) => Some(Adaptor::Rev),
-            (CalleeMethod::IteratorZip, [other]) => self.sequence(scope, other.value).map(|other| Adaptor::Zip(Box::new(other))),
+            (CalleeMethod::IteratorZip, [other]) => self.sequence(scope, *other).map(|other| Adaptor::Zip(Box::new(other))),
             _ => return None,
         })
     }
@@ -565,10 +571,7 @@ impl ValueLowering<'_, '_, '_> {
         for (param, value) in params.iter().zip(values) {
             self.bind_pattern(scope, param.pattern, *value, &mut body.statements)?;
         }
-        scope.analog.nesting += 1;
-        let lowered = self.lower_expression(scope, closure_body);
-        scope.analog.nesting -= 1;
-        lowered
+        self.lower_in_loop(scope, |values, scope| values.lower_expression(scope, closure_body))
     }
 
     /// The irrefutable pattern `pat` bound to `value` (§1.6.11, checked by `irrefutable_pattern`),

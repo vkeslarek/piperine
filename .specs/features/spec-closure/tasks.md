@@ -12887,7 +12887,10 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `operators::every_operator_is_the_call_of_its_impl` passes: no `takes_operator_traits` and no `OperatorTyping` remain, and an operator on `f64`, `u8`, a struct and a type parameter is recorded as the call of its impl (`lang-types-values`)
+- [ ] `operators::every_operator_is_the_call_of_its_impl` passes: no `takes_operator_traits` and no `OperatorTyping` remain, no test of a type's category chooses how an operator is typed, an `impl` with a body or a bound is recorded as the call, and what the engine runs has no callee (`lang-types-values`)
+  Criterion changed on 2026-12-24 (PARA REVISÃO; it asked for a callee on `f64` and `u8` as well): the readers of a callee take "none" as "the engine runs it", so a callee on a number makes them act wrongly,
+  and an open literal has no `impl` until a later use fixes its type (`design.md`, T559, findings 1 and 2).
+- [ ] `operators::an_operator_no_impl_gives_is_one_e0180_at_the_operation` passes: a missing `impl` is one `E0180`, at the operation, naming the type and the trait (H.10 rule 1) (`lang-types-values`)
 - [ ] the parity targets give their values unchanged (`parity-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_values/operators.rs`

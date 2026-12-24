@@ -19,7 +19,7 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(());
         }
         let given: Vec<(DeclarationId, BodyExpressionId)> = self.state.structure.frames[frame].inputs.iter().filter_map(|(port, given)| given.map(|given| (*port, given))).collect();
-        let (mut inputs, mut placed) = (Vec::new(), Vec::new());
+        let (mut inputs, mut placed, mut written) = (Vec::new(), Vec::new(), None);
         for (port, given) in given {
             if !self.reads_a_passing_local(scope, given) {
                 continue;
@@ -29,10 +29,11 @@ impl AnalogLowering<'_, '_, '_> {
             scope.values.locals.push(Local { name: format!("{}{name}", self.state.structure.frames[frame].prefix), value_type: self.type_of(value), mutable: false });
             placed.push((port, scope.values.locals.len() as u32 - 1));
             inputs.push(value);
+            written.get_or_insert(given);
         }
-        if let Some(first) = inputs.first() {
+        if let (Some(first), Some(written)) = (inputs.first(), written) {
             let origin = self.state.values.expression_origins[first.index()].clone();
-            let marked = self.marked_call(MarkedSite::Placement(frame as u32), inputs, None, origin);
+            let marked = self.marked_call(self.site_called_at(scope, MarkedSite::Placement(frame as u32), written), inputs, None, origin);
             let statement = self.statement(Statement::Expression(marked));
             scope.values.pending.push(statement);
             self.state.structure.frames[frame].placed_inputs.extend(placed);

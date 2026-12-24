@@ -203,6 +203,7 @@ def test_an_optimization_reports_its_best(repository: Path) -> None:
     assert set(report.best) == {"SizeRc.r", "SizeRc.c"}
     assert set(report.margins) == {"bw_margin", "area_margin"}
     assert report.candidates >= 3, "the first simplex of two params is three candidates"
+    assert (report.failed, report.not_simulated, report.iterations) == (0, 0, 1)
     assert report.at_bounds == [], "one iteration from the middle of the box reaches no bound"
 
 

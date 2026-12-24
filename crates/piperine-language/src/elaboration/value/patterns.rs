@@ -432,7 +432,7 @@ impl ValueLowering<'_, '_, '_> {
             return Some(self.emit(Expression::Loop { body }, ValueType::Unit, origin));
         }
         scope.values.loops.push(super::control::ValueLoopFrame { value: ValueType::Unit });
-        let looped = self.lower_while_let_body(scope, pat, scrutinee, body, &origin);
+        let looped = self.lower_in_loop(scope, |values, scope| values.lower_while_let_body(scope, pat, scrutinee, body, &origin));
         scope.values.loops.pop();
         let body = looped?;
         Some(self.emit(Expression::Loop { body }, ValueType::Unit, origin))
@@ -446,7 +446,7 @@ impl ValueLowering<'_, '_, '_> {
         let mut statements = Vec::new();
         let local = self.hold_mutable(scope, &mut statements, "subject", zero);
         let mut bindings = Vec::new();
-        let condition = self.lower_in_block(scope, |values, scope| {
+        let condition = self.lower_pass_in_block(scope, |values, scope| {
             let (mut tested, mut arms) = (Vec::new(), ExitArms::opened_in(scope));
             let value = values.lower_expression(scope, scrutinee)?;
             values.place_declared(scope, &mut tested, 0);
@@ -462,7 +462,7 @@ impl ValueLowering<'_, '_, '_> {
         let names = self.bind_names(scope, &bindings)?;
         let lets = self.binding_lets(&names);
         scope.values.loops.push(super::control::ValueLoopFrame { value: ValueType::Unit });
-        let taken = self.bound_block(scope, lets, &body.statements, body.span);
+        let taken = self.lower_in_loop(scope, |values, scope| values.bound_block(scope, lets, &body.statements, body.span));
         scope.values.loops.pop();
         let taken = self.fit_to(taken?, &ValueType::Unit);
         let step = self.statement(Statement::Expression(taken));

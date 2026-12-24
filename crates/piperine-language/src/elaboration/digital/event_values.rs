@@ -15,6 +15,7 @@ use std::rc::Rc;
 use super::DigitalLowering;
 use super::events::Disjunct;
 use crate::elaboration::analog::expansion::Environment;
+use crate::elaboration::constants::ConstEval;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::operand_exits::HeldOperand;
 use crate::msl::{Diagnostic, Span};
@@ -204,11 +205,65 @@ impl DigitalLowering<'_, '_, '_> {
         if let Some(binding) = scope.digital.event_sources.get(&declaration).cloned() {
             return self.bound_event_disjuncts(scope, &binding);
         }
-        let Some(value) = self.body_let_value(declaration) else {
+        self.body_let_disjuncts(scope, declaration, span)
+    }
+
+    /// The disjuncts of the module-body `let` name `binding`, or of the part asked for of what it holds: those of the value its `let`
+    /// gives, of the part its pattern takes out of it (`let (e, f) = both(x);`), or, for one written in generation and read outside its
+    /// loops, of the element the outermost parts asked for name (§8.2.23). `None` after a diagnostic, at `span` when it is of the read.
+    pub(in crate::elaboration) fn body_let_disjuncts(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, span: Span) -> Option<Vec<Disjunct>> {
+        let (Some(item), Some(source)) = (self.state.design.declaration_data(binding).parent, self.body_let_source(binding)) else {
             self.broken_invariant(scope.values.file, span, "this name as an event reached lowering");
             return None;
         };
-        self.disjuncts(scope, value)
+        let loops = self.state.design.generation_loops(item).len();
+        let around = self.implicit_ordinals(item, &scope.digital.ordinals);
+        if around.len() < loops {
+            return self.generated_let_disjuncts(scope, binding, (loops, around), span);
+        }
+        let asked = scope.digital.event_parts.len();
+        let taken = self.part_taken_by(scope, binding)?;
+        scope.digital.event_parts.extend(taken.into_iter().rev());
+        let found = self.disjuncts(scope, source);
+        scope.digital.event_parts.truncate(asked);
+        found
+    }
+
+    /// The parts that lead from the value of a module-body `let` to the name `binding` its pattern takes out of it: none when the name
+    /// has a value of its own. `None` after the diagnostic of an or-pattern that takes it from different parts.
+    fn part_taken_by(&mut self, scope: &ElaboratorScope, binding: DeclarationId) -> Option<Vec<EventPart>> {
+        let Some(taken) = ConstEval::taken_from(self.state.design, binding) else { return Some(Vec::new()) };
+        let parts = self.pattern_parts(taken.pattern, self.typed(taken.whole));
+        let Some((_, path)) = parts.into_iter().find(|(name, _)| *name == binding) else { return Some(Vec::new()) };
+        if path.is_none() {
+            self.refuse_event_of_an_alternative(scope, binding);
+        }
+        path
+    }
+
+    /// The disjuncts of an element of the array the `let` name `binding` is, one written in `loops` generation `for`s of which the
+    /// reader sits in the iteration `around` names: the outermost parts asked for are the ordinals of the others.
+    fn generated_let_disjuncts(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, (loops, around): (usize, Vec<u64>), span: Span) -> Option<Vec<Disjunct>> {
+        let Some(first) = scope.digital.event_parts.len().checked_sub(loops - around.len()) else {
+            self.broken_invariant(scope.values.file, span, "an array of events reached lowering as one event");
+            return None;
+        };
+        let elements = scope.digital.event_parts.split_off(first);
+        let named = elements.iter().rev().filter_map(|part| match part {
+            EventPart::Element(position) => u64::try_from(*position).ok(),
+            EventPart::Field(_) | EventPart::Payload { .. } => None,
+        });
+        let ordinals: Vec<u64> = around.into_iter().chain(named).collect();
+        let found = self.structure().iteration_of_let(scope, span, binding, &ordinals).and_then(|iteration| {
+            let (outer, loops_around) = (Environment::of(scope), std::mem::take(&mut scope.digital.ordinals));
+            self.enter_iteration(scope, &iteration);
+            let found = self.body_let_disjuncts(scope, binding, span);
+            outer.restore(scope);
+            scope.digital.ordinals = loops_around;
+            found
+        });
+        scope.digital.event_parts.extend(elements);
+        found
     }
 
     /// The disjuncts of the part asked for of what `binding` holds: of the value last assigned to it, or of its source. `None` after a

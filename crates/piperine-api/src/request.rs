@@ -13,12 +13,14 @@ mod batch_keys;
 mod grid;
 mod options;
 mod overrides;
+mod point_limit;
 mod rules;
 mod run_table;
 
 pub use grid::RequestGrid;
 pub use options::RequestOptions;
 pub use overrides::RequestOverrides;
+pub(crate) use point_limit::PointLimit;
 
 use batch_keys::BatchKeys;
 use crate::batch::{MonteCarlo, Optimize, Sweep};
@@ -337,6 +339,19 @@ impl RunSpec {
             }
         }
         if faults.is_empty() { Ok(specs) } else { Err(faults) }
+    }
+
+    /// The entries that may name a node of the design, each after the key that holds it: those of `print`, the `output` of a transfer
+    /// or a noise run, the `ports` of a scattering one and the nodes of the `nodeset`.
+    pub(crate) fn named_nodes(&self) -> impl Iterator<Item = (&'static str, &str)> {
+        let (output, ports): (Option<&String>, &[String]) = match &self.analysis {
+            RequestAnalysis::Tf { output, .. } | RequestAnalysis::Pz { output, .. } | RequestAnalysis::Noise { output, .. } => (Some(output), &[]),
+            RequestAnalysis::Sp { ports, .. } => (None, ports.as_slice()),
+            RequestAnalysis::Op | RequestAnalysis::Dc { .. } | RequestAnalysis::Ac { .. } | RequestAnalysis::Transient { .. } | RequestAnalysis::Sensitivity { .. } | RequestAnalysis::Pss { .. } => (None, &[]),
+        };
+        let print = self.print.iter().map(|entry| ("print", entry.as_str()));
+        let measured = output.into_iter().map(|entry| ("output", entry.as_str())).chain(ports.iter().map(|entry| ("ports", entry.as_str())));
+        print.chain(measured).chain(self.options.nodeset.iter().map(|(entry, _)| ("nodeset", entry.as_str())))
     }
 
     /// A request made from flags alone: a lone file's run, named `name`.
@@ -762,6 +777,93 @@ points = 5
     }
 
     #[test]
+    fn a_number_that_is_not_finite_is_p0010() {
+        // Part VIII §23.1: a value that is not finite and positive is refused before the run, naming the key; an infinite tolerance made
+        // every solve converge at its first guess. What bounds nothing is a key left out. So the ends of a sweep, `temp` and `tstab`.
+        let transient = "analysis = \"transient\"\nstop = 1e-3\n";
+        let periodic = "analysis = \"pss\"\n";
+        let cases = [
+            ("analysis = \"op\"\n", "reltol"),
+            ("analysis = \"op\"\n", "abstol"),
+            ("analysis = \"op\"\n", "vntol"),
+            ("analysis = \"op\"\n", "trtol"),
+            ("analysis = \"op\"\n", "resolution"),
+            ("analysis = \"op\"\n", "temp"),
+            ("analysis = \"transient\"\n", "stop"),
+            (transient, "max_step"),
+            (transient, "print_step"),
+            (periodic, "period"),
+            ("analysis = \"pss\"\nperiod = 1e-3\n", "tstab"),
+            ("analysis = \"dc\"\nsweep = \"v1.dc\"\nto = 1\nstep = 1\n", "from"),
+            ("analysis = \"dc\"\nsweep = \"v1.dc\"\nfrom = 0\nstep = 1\n", "to"),
+            ("analysis = \"ac\"\nto = 1e3\npoints = 3\n", "from"),
+            ("analysis = \"ac\"\nfrom = 1\npoints = 3\n", "to"),
+        ];
+        for (keys, key) in cases {
+            for value in ["inf", "nan"] {
+                let f = RunManifest::fault(&format!("[run.a]\n{keys}{key} = {value}\n"));
+                let (code, message, at) = RunManifest::located(&f);
+                assert_eq!((code, at), ("P0010", value), "{key} = {value}: {message}");
+                assert!(message.contains(&format!("`{key}` must be ")), "{key} = {value}: {message}");
+            }
+        }
+        // the flags and the host's keywords are judged by the same rule
+        for overrides in [RequestOverrides { reltol: Some(f64::INFINITY), ..RequestOverrides::default() }, RequestOverrides { temp: Some(f64::INFINITY), ..RequestOverrides::default() }] {
+            let asked = RequestOverrides { analysis: Some("op".into()), ..overrides };
+            assert!(matches!(RunSpec::from_flags("a", &asked), Err(Failure::Host { code: "P0010", .. })), "{asked:?}");
+        }
+    }
+
+    #[test]
+    fn a_sweep_with_more_points_than_the_limit_is_p0010_naming_the_key() {
+        // Part VIII §23.1: refused before the run, at the key that gives the count; the limit is 10000000 points
+        let dc = "analysis = \"dc\"\nsweep = \"v1.dc\"\n";
+        let ac = "analysis = \"ac\"\n";
+        let cases = [
+            (format!("{dc}from = 0\nto = 1\nstep = 1e-30\n"), "step", "1e-30"),
+            // k = 0 to 10000000: one point over
+            (format!("{dc}from = 0\nto = 10000000\nstep = 1\n"), "step", "1"),
+            // `to - from` is not a finite number of steps
+            (format!("{dc}from = -1e308\nto = 1e308\nstep = 1\n"), "step", "1"),
+            (format!("{ac}from = 1\nto = 1e3\npoints = 10000001\n"), "points", "10000001"),
+            // `to / from` is infinite
+            (format!("{ac}from = 1e-300\nto = 1e300\nper_decade = 1\n"), "per_decade", "1"),
+            // 3 decades of 4000000 points each
+            (format!("{ac}from = 1\nto = 1e3\nper_decade = 4000000\n"), "per_decade", "4000000"),
+        ];
+        for (keys, key, value) in &cases {
+            let f = RunManifest::fault(&format!("[run.a]\n{keys}"));
+            let (code, message, at) = RunManifest::located(&f);
+            assert_eq!((code, at), ("P0010", *value), "{keys}: {message}");
+            assert!(message.contains(&format!("`{key}`")) && message.contains("more than 10000000"), "{keys}: {message}");
+        }
+        // k = 0 to 9999999 and 10000000 frequencies are the limit itself
+        RunManifest::one(&format!("[run.a]\n{dc}from = 0\nto = 9999999\nstep = 1\n"));
+        RunManifest::one(&format!("[run.a]\n{ac}from = 1\nto = 1e3\npoints = 10000000\n"));
+    }
+
+    #[test]
+    fn a_print_step_under_a_tick_or_over_the_row_limit_is_p0010() {
+        // §15 T2 and Part VIII §23.1: a grid of zero ticks, or of more than 10000000 rows held in memory, is refused before the run
+        let transient = "analysis = \"transient\"\nstop = 1e-6\n";
+        let periodic = "analysis = \"pss\"\nperiod = 1e-6\n";
+        for keys in [transient, periodic] {
+            for (value, why) in [("1e-30", "zero ticks"), ("1e-15", "more than 10000000 rows")] {
+                let f = RunManifest::fault(&format!("[run.a]\n{keys}print_step = {value}\n"));
+                let (code, message, at) = RunManifest::located(&f);
+                assert_eq!((code, at), ("P0010", value), "{keys}print_step = {value}: {message}");
+                assert!(message.contains("`print_step`") && message.contains(why), "{message}");
+            }
+            // 1e6 rows
+            RunManifest::one(&format!("[run.a]\n{keys}print_step = 1e-12\n"));
+        }
+        // the rows from `from` on are the ones held, and rows that leave for a table file are not
+        RunManifest::one(&format!("[run.a]\n{transient}from = 9.99e-7\nprint_step = 1e-15\n"));
+        let filed = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), print_step: Some(1e-15), table_file: Some("rows.csv".into()), ..RequestOverrides::default() };
+        assert!(RunSpec::from_flags("a", &filed).is_ok());
+    }
+
+    #[test]
     fn temp_must_be_above_absolute_zero() {
         // HII-01 AC 4: -273.15 itself is refused, a value above it (negative included) is read
         for value in ["-273.15", "-300"] {
@@ -913,7 +1015,7 @@ points = 5
         }
     }
 
-    /// A top with a param of its own, an instance with one of the same name, an `Option` param and a structural one, elaborated
+    /// A top with a param of its own, an instance with one of the same name, an `Option` param, a tuple with a flag and a structural one, elaborated
     /// and not compiled.
     struct NamedParams {
         ir: std::sync::Arc<Ir>,
@@ -921,7 +1023,7 @@ points = 5
 
     impl NamedParams {
         /// The source.
-        const SOURCE: &'static str = "module Resistor(p: Electrical, n: Electrical) { r: f64 = 1e3; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Top() {\n    r: f64 = 1.0;\n    sections: usize = 2;\n    limit: Option<f64> = None;\n    signal taps: [Electrical; sections];\n    let r1 = Resistor(taps[0], gnd);\n}\n";
+        const SOURCE: &'static str = "module Resistor(p: Electrical, n: Electrical) { r: f64 = 1e3; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Top() {\n    r: f64 = 1.0;\n    sections: usize = 2;\n    limit: Option<f64> = None;\n    gate: (bool, f64) = (false, 0.0);\n    signal taps: [Electrical; sections];\n    let r1 = Resistor(taps[0], gnd);\n}\n";
 
         /// The design.
         fn elaborated() -> NamedParams {
@@ -985,17 +1087,17 @@ points = 5
     #[test]
     fn a_value_of_a_leaf_wins_over_the_whole_param_and_a_whole_one_over_its_leaves() {
         let design = NamedParams::elaborated();
-        let whole = NamedParams::request(None, &[], &[("limit", "None")]);
+        let whole = NamedParams::request(None, &[], &[("gate", "(false, 0)")]);
         // the leaves follow the whole they change: texts are read after numbers, a flag by its name
-        let leaves = design.given(&whole, &[("Top.limit.some", HostValue::Real(1.0)), ("limit.value", HostValue::Real(2e3))]);
+        let leaves = design.given(&whole, &[("Top.gate.0", HostValue::Real(1.0)), ("gate.1", HostValue::Real(2e3))]);
         assert!(leaves.params.is_empty(), "{:?}", leaves.params);
-        let expected = [("limit", "None"), ("Top.limit.some", "true"), ("limit.value", "2000")].map(|(path, text)| (path.to_string(), text.to_string()));
+        let expected = [("gate", "(false, 0)"), ("Top.gate.0", "true"), ("gate.1", "2000")].map(|(path, text)| (path.to_string(), text.to_string()));
         assert_eq!(leaves.param_texts, expected);
         // a leaf given again replaces itself alone
-        let again = design.given(&leaves, &[("Top.limit.value", HostValue::Real(0.5))]);
-        assert_eq!(again.param_texts, [expected[0].clone(), expected[1].clone(), ("Top.limit.value".to_string(), "0.5".to_string())]);
+        let again = design.given(&leaves, &[("Top.gate.1", HostValue::Real(0.5))]);
+        assert_eq!(again.param_texts, [expected[0].clone(), expected[1].clone(), ("Top.gate.1".to_string(), "0.5".to_string())]);
         // the whole param replaces what was given to its leaves, numbers and texts
-        let numbers = NamedParams::request(None, &[("limit.value", 3.0)], &[("Top.limit.some", "true")]);
+        let numbers = NamedParams::request(None, &[("limit.Some.0", 3.0)], &[("Top.limit.tag", "Some")]);
         let replaced = design.given(&numbers, &[("Top.limit", HostValue::Text("Some(4)".into()))]);
         assert_eq!((replaced.params, replaced.param_texts), (vec![], vec![("Top.limit".to_string(), "Some(4)".to_string())]));
     }

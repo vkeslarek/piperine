@@ -1,4 +1,4 @@
-//! The rows of `GAPS.md` decided by a re-run from source (PROOF-01): each model of `tests/reruns/` is elaborated by the front
+//! The rows of `GAPS.md` decided by a re-run from source: each model of `tests/reruns/` is elaborated by the front
 //! end, compiled and run on the solver. Every expected value is computed here from the rule the test cites, never read back
 //! from the model.
 #![cfg(unix)]

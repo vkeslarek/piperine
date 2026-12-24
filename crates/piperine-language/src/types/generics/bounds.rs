@@ -15,7 +15,7 @@ use super::GenericsSolver;
 use super::inference::Inference;
 use crate::types::traits::derives::DerivedTrait;
 use super::generics::{GenericBound, GenericSignature, ParameterDefault};
-use crate::types::{ArgumentMatch, AssociatedName, BoundValues, TraitArguments, Capture, MatchVerdict, ConstTerm, GenericValue, ImplHeader, ImplTarget, Length, MatchContext, MethodCandidates, MethodRank, Nominal, Substitution, CheckedType, Types};
+use crate::types::{ArgumentMatch, AssociatedName, BoundValues, TraitArguments, Capture, IntrinsicBinding, MatchVerdict, ConstTerm, GenericValue, ImplHeader, ImplTarget, Length, MatchContext, MethodCandidates, MethodRank, Nominal, Substitution, CheckedType, Types};
 
 /// Whether a type satisfies a bound (§3.8.7).
 pub(in crate::types) struct BoundCheck<'c, 'd> {
@@ -180,7 +180,19 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
             table.implementing(ty, decl, &mut |candidate, bound| BoundCheck::new(&mut *checker).satisfies(candidate, bound)).iter().map(|entry| entry.declaration).collect()
         };
         let asked = self.asked(decl, wanted, ty);
-        entries.into_iter().filter(|entry| self.impl_fits(*entry, decl, ty, &asked)).collect()
+        entries.into_iter().filter(|entry| self.engine_admits(*entry, ty) && self.impl_fits(*entry, decl, ty, &asked)).collect()
+    }
+
+    /// Whether every method the `impl` `entry` leaves to the engine applies to `ty`: `impl<T> Reversible<T> for Iterator<T>` gives
+    /// the trait to the iterators `rev` runs on alone, so a filtered one does not meet `T: Reversible<u8>` (H.7 rule 3), and a range
+    /// without both bounds, or over floats, is no source of elements (H.6 rule 3). `Range<T>` and `Iterator<T>` write neither.
+    fn engine_admits(&self, entry: DeclarationId, ty: &CheckedType) -> bool {
+        let design = self.checker.state.design;
+        let gives_elements = self.checker.state.traits.trait_of_impl(entry).is_some_and(|given| design.language_items().item(given) == Some(LanguageItem::IntoIterator));
+        if gives_elements && matches!(ty, CheckedType::Range { iterable: false, .. }) {
+            return false;
+        }
+        design.declaration_data(entry).children.iter().filter_map(|item| design.language_items().item(*item).and_then(IntrinsicBinding::method)).all(|row| ty.admits_row(row))
     }
 
     /// The `impl`s of the trait `bound` names that give it to any of `readings` (`LiteralVariables::lookup_readings`), the bound's
@@ -375,6 +387,10 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         // are told apart by the self type as a generic struct's arguments are
         if ty.is_number_width_type() || matches!(ty, CheckedType::Tuple(_) | CheckedType::Array(..)) {
             return self.self_type_fits(entry, ty);
+        }
+        // no trait of the iterators applies to a range without both bounds (H.6 rule 3)
+        if matches!(ty, CheckedType::Range { iterable: false, .. }) && self.checker.state.traits.trait_of_impl(entry).is_some() {
+            return self.engine_admits(entry, ty);
         }
         let (CheckedType::Struct(nominal) | CheckedType::Enum(nominal) | CheckedType::Module(nominal)) = ty else { return true };
         if nominal.arguments.is_empty() {
@@ -831,7 +847,7 @@ impl GenericsSolver<'_, '_> {
 
     /// The connections of a placement through a template param bounded by `Fn(P)` (§8.4.5): a node input takes what a port of
     /// that nature takes at a placement, a node of a compatible nature or `gnd` (§8.1.10, `connect`); any other input is an
-    /// argument of its type. `None` after an arity mismatch.
+    /// argument of its type, and a carrier given to one may be the instance's to drive. `None` after an arity mismatch.
     fn connect_through_bound(&mut self, expr: BodyExpressionId, params: &[CheckedType], views: &[BundleView], args: &[BodyArgument]) -> Option<()> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
@@ -845,8 +861,14 @@ impl GenericsSolver<'_, '_> {
                     let Some(found) = self.expressions().infer(arg.value) else { continue };
                     self.modules().connect(arg.value, &format!("the node input {} of the `Fn` bound", position + 1), ty, &found);
                 }
+                // an expression at a carrier input is the anonymous definition of an `in` port (§8.2.9); elaboration refuses it where the
+                // module placed has the port `out`
+                _ if ty.is_carrier_element() && self.modules().carrier_named(arg.value).is_none() => self.modules().connect_reference(arg.value, None, ty),
                 _ if self.modules().is_bundle_type(ty) => self.modules().connect_bundle_input(arg.value, ty, views.get(position).copied().unwrap_or(BundleView::Producer), position),
-                _ => self.expressions().check_argument(arg.value, ty),
+                _ => {
+                    self.expressions().check_argument(arg.value, ty);
+                    self.modules().hand_over_by_instance(arg.value);
+                }
             }
         }
         Some(())
@@ -921,12 +943,10 @@ impl GenericsSolver<'_, '_> {
         Some(CheckedType::optional(self.state.design, CheckedType::Param(param)))
     }
 
-    /// A method call on a value of the type parameter `param`: what its bounds give, else `E0161`
-    /// naming the method, the parameter and the bound that would give it. The arguments are still
-    /// typed, so the one mistake is one diagnostic.
-    pub(in crate::types) fn parameter_method(&mut self, param: DeclarationId, name: &str, method_span: Span, args: &[BodyArgument], file: FileId, call: (BodyExpressionId, BodyExpressionId)) -> Option<CheckedType> {
-        // a method a project trait gives: through a bound of the parameter, or the trait itself for its `Self`
-        let candidates = self.trait_member_candidates(param, AssociatedName::function(name));
+    /// The call `call` (the expression, its receiver) of the method `name` a bound gives the type parameter `param`, one of
+    /// `candidates` (`trait_member_candidates`): `E0164` naming them when they are several. The result of the call, `None` in it after
+    /// a diagnostic; `None` when there is no candidate.
+    pub(in crate::types) fn bound_method_call(&mut self, param: DeclarationId, name: &str, candidates: Vec<(DeclarationId, Option<TraitArguments>)>, args: &[BodyArgument], call: (BodyExpressionId, BodyExpressionId)) -> Option<Option<CheckedType>> {
         let functions: Vec<DeclarationId> = candidates.iter().map(|(function, _)| *function).collect();
         let chosen = match MethodCandidates::of(functions) {
             MethodCandidates::Ambiguous(functions) => {
@@ -944,31 +964,71 @@ impl GenericsSolver<'_, '_> {
             }
             _ => candidates.into_iter().next(),
         };
-        if let Some((function, trait_arguments)) = chosen {
-            // the arguments the bound gives the trait's own parameters (`C: Convert<f64>`, `X: A<3, u8>`), types and constants
-            // by position, replace them in the signature, and the elaborator picks the `impl` whose arguments fit them (GN-04)
-            if let (Some(wanted), Some(trait_decl)) = (trait_arguments.filter(|wanted| !wanted.values.is_empty()), self.state.design.declaration_data(function).parent) {
-                let signature = self.generic_signature(trait_decl);
-                self.state.generics.bound_substitution = Some(Substitution::of(&signature, &wanted.values));
-                self.state.result.bound_arguments.insert(call.0, wanted);
-            }
-            return self.expressions().method_call_of(call.0, call.1, &CheckedType::Param(param), function, args);
+        let (function, trait_arguments) = chosen?;
+        // the arguments the bound gives the trait's own parameters (`C: Convert<f64>`, `X: A<3, u8>`), types and constants
+        // by position, replace them in the signature, and the elaborator picks the `impl` whose arguments fit them (GN-04)
+        if let (Some(wanted), Some(trait_decl)) = (trait_arguments.filter(|wanted| !wanted.values.is_empty()), self.state.design.declaration_data(function).parent) {
+            let signature = self.generic_signature(trait_decl);
+            self.state.generics.bound_substitution = Some(Substitution::of(&signature, &wanted.values));
+            self.state.result.bound_arguments.insert(call.0, wanted);
+        }
+        Some(self.expressions().method_call_of(call.0, call.1, &CheckedType::Param(param), function, args))
+    }
+
+    /// A method call on a value of the type parameter `param`: what its bounds give, else `E0161`
+    /// naming the method, the parameter and the bound that would give it. The arguments are still
+    /// typed, so the one mistake is one diagnostic.
+    pub(in crate::types) fn parameter_method(&mut self, param: DeclarationId, name: &str, method_span: Span, args: &[BodyArgument], file: FileId, call: (BodyExpressionId, BodyExpressionId)) -> Option<CheckedType> {
+        // a method a project trait gives: through a bound of the parameter, or the trait itself for its `Self`
+        let candidates = self.trait_member_candidates(param, AssociatedName::function(name));
+        if let Some(called) = self.bound_method_call(param, name, candidates, args, call) {
+            return called;
         }
         if self.state.design.is_library_name(name, LanguageItem::ReprEncode) && self.bounds_of(param).contains(&GenericBound::Repr) {
             return self.parameter_encode(param, args, file, method_span);
         }
-        let given: Vec<String> = self.bounds_of(param).iter().map(|bound| self.bound_name(bound)).collect();
         let parameter = CheckedType::Param(param).name(self.state.design);
         let hint = if crate::msl::diagnostic::RemovedNames::is_copy_method(name) {
-            "every value is copied; delete the name".to_string()
+            "; every value is copied; delete the name".to_string()
         } else if let Some(bound) = self.bound_giving(name) {
-            format!("`{name}` comes from `{bound}`: add `{parameter}: {bound}`")
+            format!("; `{name}` comes from `{bound}`: add `{parameter}: {bound}`")
         } else {
-            "no bound of the parameter gives it".to_string()
+            String::new()
         };
-        let bounds = if given.is_empty() { "no bound".to_string() } else { format!("the bounds {}", given.join(" + ")) };
-        let message = format!("no method `{name}` on `{parameter}`: {bounds} of `{parameter}` give none called `{name}` (§3 rule 9); {hint}");
-        self.coded(file, "E0161", method_span, message, "a method no bound gives");
+        self.method_no_bound_gives(param, (name, &hint), (file, method_span), args)
+    }
+
+    /// The call `call` (the expression, its receiver) of the trait's own function `function`, which a path names, on a value of the type
+    /// parameter `param`: through the bound that gives the trait, with the arguments the bound gives it, as by the dot
+    /// (`T: Add` alone is `Add<T, T>`). A parameter with no bound that gives the trait has no such function by either
+    /// spelling (§3 rule 9), whatever `impl` its arguments may meet: `E0161`.
+    pub(in crate::types) fn parameter_trait_path_call(&mut self, param: DeclarationId, function: DeclarationId, args: &[BodyArgument], call: (BodyExpressionId, BodyExpressionId)) -> Option<CheckedType> {
+        let design = self.state.design;
+        let named = |declaration: DeclarationId| design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let name = named(function);
+        let mut candidates = self.trait_member_candidates(param, AssociatedName::function(&name));
+        candidates.retain(|(candidate, _)| *candidate == function);
+        if let Some(called) = self.bound_method_call(param, &name, candidates, args, call) {
+            return called;
+        }
+        // the bound `Repr` is no trait bound of the lookup: its `encode` is the trait's own function
+        if design.language_items().item(function) == Some(LanguageItem::ReprEncode) && self.bounds_of(param).contains(&GenericBound::Repr) {
+            return self.expressions().method_call_of(call.0, call.1, &CheckedType::Param(param), function, args);
+        }
+        let parameter = CheckedType::Param(param).name(design);
+        let hint = design.declaration_data(function).parent.map_or_else(String::new, |declaring| format!("; `{name}` comes from `{0}`: add `{parameter}: {0}`", named(declaring)));
+        let at = (self.expressions().file_of_expression(call.0), design.expression_node(call.0).span);
+        self.method_no_bound_gives(param, (&name, &hint), at, args)
+    }
+
+    /// `E0161` at `at` for the method `name` of a value of the type parameter `param` that no bound gives, `hint` what would give it.
+    /// The arguments are still typed, so the one mistake is one diagnostic. Always `None`.
+    fn method_no_bound_gives(&mut self, param: DeclarationId, (name, hint): (&str, &str), (file, span): (FileId, Span), args: &[BodyArgument]) -> Option<CheckedType> {
+        let given: Vec<String> = self.bounds_of(param).iter().map(|bound| self.bound_name(bound)).collect();
+        let parameter = CheckedType::Param(param).name(self.state.design);
+        let reason = if given.is_empty() { format!("`{parameter}` has no bound that gives it") } else { format!("the bounds {} of `{parameter}` do not give it", given.join(" + ")) };
+        let message = format!("no method `{name}` on `{parameter}`: {reason} (§3 rule 9){hint}");
+        self.coded(file, "E0161", span, message, "a method no bound gives");
         for arg in args {
             self.expressions().infer(arg.value);
         }

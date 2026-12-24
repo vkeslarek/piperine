@@ -1,13 +1,13 @@
 //! Scope: the parity of the BSIM transistors of `std::spice::bsim` with ngspice-47 (design §6.2): the matrix of each
 //! device walked against the real oracle, every cell compared under its contract, and what ngspice-47 computes against its
-//! own equations (the channel noise of deviation BSIM-1, the relaxation constants, the records of the safe-operating-area
+//! own equations (the channel noise, a recorded deviation, the relaxation constants, the records of the safe-operating-area
 //! checks), held to closed forms.
 
 use std::path::{Path, PathBuf};
 
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::spice::twin_trace::{NoiseProbe, TwinTrace};
+use piperine_parity::spice::twin_trace::{TwinNoiseProbe, TwinTrace};
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext};
 
 use super::family_matrix::FamilyMatrix;
@@ -89,11 +89,11 @@ impl NoiseClosedForm {
         let oxide = Self::OXIDE_PERMITTIVITY / (self.oxide_thickness * 1.0e-4);
         let area = (Self::SIZE.0 - self.length_reduction * 1e-6) * (Self::SIZE.1 - self.width_reduction * 1e-6);
         let channel = 8.0 / 3.0 * Self::BOLTZMANN * Self::KELVIN * transconductance;
-        for (frequency, density) in trace.noise_density(&NoiseProbe { output: "d0", input: "vg0", instance: "m0", source: "id", sweep: (1e3, 1e6, 4) }) {
+        for (frequency, density) in trace.noise_density(&TwinNoiseProbe { output: "d0", input: "vg0", instance: "m0", source: "id", sweep: (1e3, 1e6, 4) }) {
             ToleranceContract::NOISE.assert(&Point::new(self.twin, "onoise(m0.id)", Coordinate::Frequency(frequency)), (channel * impedance * impedance).sqrt(), density.sqrt());
         }
         let (coefficient, exponent) = Self::FLICKER;
-        for (frequency, density) in trace.noise_density(&NoiseProbe { output: "d0", input: "vg0", instance: "m0", source: "1overf", sweep: (1e3, 1e6, 4) }) {
+        for (frequency, density) in trace.noise_density(&TwinNoiseProbe { output: "d0", input: "vg0", instance: "m0", source: "1overf", sweep: (1e3, 1e6, 4) }) {
             let flicker = coefficient * current.powf(exponent) / (frequency * area * oxide * oxide);
             ToleranceContract::NOISE.assert(&Point::new(self.twin, "onoise(m0.1overf)", Coordinate::Frequency(frequency)), (flicker * impedance * impedance).sqrt(), density.sqrt());
         }
@@ -111,7 +111,7 @@ fn the_bsim2_channel_and_flicker_noise_equal_their_closed_forms() {
 }
 
 /// The small-signal gain of a twin against the slope of its own operating point, where ngspice-47's hand derivatives are
-/// not those of its current (deviations BSIM-4, BSIM-5).
+/// not those of its current (two recorded deviations).
 struct GainAgainstSlope;
 
 impl GainAgainstSlope {
@@ -250,7 +250,7 @@ fn the_bsim3_writes_a_record_for_each_bound_ngspice_warns_of() {
 }
 
 /// The Elmore constant `tconst` of the non-quasi-static charge node of `Bsim3`, the reported `elmore_constant` of the
-/// module, against the formula `b3temp.c` 620-621 writes: `u0temp elm / (cox weffCV leffCV^3)` (deviation BSIM3-3; ngspice's
+/// module, against the formula `b3temp.c` 620-621 writes: `u0temp elm / (cox weffCV leffCV^3)` (a recorded deviation; ngspice's
 /// instance copy, 802-803, divides by a stale root where `leffCV^2` is meant, so no ngspice run can hold this value).
 struct ElmoreConstant;
 
@@ -357,7 +357,7 @@ fn the_bsim3_v32_writes_a_record_for_each_bound_ngspice_warns_of() {
 }
 
 /// The relaxation constant of the non-quasi-static charge node of `Bsim3V32`, `tconst` (the operating-point variable
-/// `relaxation_constant`), against the formula of `b3v32temp.c` 689-690 as the model defines it (deviation BSIM3V32-2):
+/// `relaxation_constant`), against the formula of `b3v32temp.c` 689-690 as the model defines it:
 /// `u0temp mulu0 elm / (cox weffCV leffCV^3)`. ngspice's instance copy (873) divides by a stale `sqrt(1 + nlx/leff)`
 /// where `leffCV^2` is meant, so ngspice is no oracle of it; the cells compare it only through cards that compensate.
 struct RelaxationConstant;

@@ -1,4 +1,4 @@
-//! Time and timers from MSL source (checks C110, C115, C162): the stdlib `every(t0, period)` placed in an `on` head, a
+//! Time and timers from MSL source (checks C110, C115, C162): the stdlib `every(t0, period)` placed in an `on` head, a timer whose next time is the one it fired for, a
 //! reaction that commits `now()` and `is_static()`, and `rise()`/`fall()` over transitions, from `tests/digital/time.msl`. Times are compared in ticks (one femtosecond) or
 //! with the exact tick product, `now()` being `tick * resolution` (ABI §7.1).
 #![cfg(unix)]
@@ -41,6 +41,21 @@ fn every_from_the_standard_library_fires_once_per_period() {
         (9 * US, HIGH.to_vec()),
     ];
     assert_eq!(NetChanges::transient(&seen, "TimerBench.hit"), wanted);
+}
+
+#[test]
+fn a_timer_fires_once_for_each_time() {
+    let seen = BuiltDesign::of(&TimeModels::project(), "StillTimerBench").run(30e-9, 1e-9);
+    let hits = |net: &str| NetChanges::transient(&seen, &format!("StillTimerBench.{net}"));
+    // §22.1.7: with a period of 0 the next time is that of the instant, which is not armed again: one firing, no E0501
+    assert_eq!(hits("zero"), [(4 * NS, vec![1])]);
+    // a time is a tick (§15 T2): a next one that rounds to the tick of the instant is the time it fired for
+    assert_eq!(hits("short"), [(4 * NS, vec![1])]);
+    // the period becomes 0 at the first firing, and at the second: 4 ns is then the time of the instant, and a past one
+    assert_eq!(hits("zeroed"), [(4 * NS, vec![1])]);
+    assert_eq!(hits("later"), [(4 * NS, vec![1]), (8 * NS, vec![2])]);
+    // §13 rule 4: a time moved to that of the instant, which the timer did not fire for, fires at the next microstep
+    assert_eq!(hits("moved"), [(6 * NS, vec![1])]);
 }
 
 #[test]

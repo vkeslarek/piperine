@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::pom::{BindingOrigin, BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, Design, StructClass};
 
 use super::bindings::BindingValues;
-use super::inference::StageTable;
+use super::inference::{StageTable, TemplateItems};
 use super::instance_item_read::InstanceItemRead;
 use crate::elaboration::GivenInput;
 use super::structural_sites::OptionalInputs;
@@ -46,10 +46,14 @@ pub(in crate::types) struct StructuralParams<'a, 'd> {
     table: &'a StageTable,
     /// The value each binding stands for.
     bindings: &'a BindingValues,
+    /// The items the reads through templates name.
+    templates: TemplateItems<'a, 'd>,
 }
 
-/// Whether a walk reads the block of a template literal (`M { g: gain }`). It is row 8, which carries no †, so a param it reads is not
-/// structural; elaboration folds it with the template a head reaches.
+/// Whether a walk reads the block of a template literal (`M { g: gain }`). The block is row 8, which carries no †, so a param it binds a
+/// value to at the head of a placement is not made structural there; elaboration folds it with the template a head reaches. A position
+/// that folds the template itself (the default `cell: Cell = Cell { r: l }`, the condition `t.r > 1.0`) reads the block as the rest of
+/// its value.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TemplateBlocks {
     /// The block is read.
@@ -62,14 +66,24 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
     /// How many callers up a value input is followed to the argument that settles its tag.
     const CALLER_CHAIN: usize = 16;
 
-    /// A reader over `table` and `bindings`.
-    pub(in crate::types) fn new(design: &'d Design, table: &'a StageTable, bindings: &'a BindingValues) -> Self {
-        StructuralParams { design, table, bindings }
+    /// A reader over `table` and `bindings`, the design checked as `types`.
+    pub(in crate::types) fn new(design: &'d Design, types: &'a crate::types::Types<'d>, table: &'a StageTable, bindings: &'a BindingValues) -> Self {
+        StructuralParams { design, table, bindings, templates: TemplateItems::new(design, types, bindings) }
     }
 
-    /// The params read by `roots`, each an expression standing at a † row.
-    pub(in crate::types) fn of_every(&self, roots: &[BodyExpressionId]) -> BTreeSet<DeclarationId> {
-        self.walk(roots.to_vec(), TemplateBlocks::Skipped).params
+    /// The params read by `roots`, each an expression standing at a † row. One of `heads`, the templates at the head of a placement,
+    /// reads what chooses the template and not what its block binds.
+    pub(in crate::types) fn of_positions(&self, roots: &[BodyExpressionId], heads: &[BodyExpressionId]) -> BTreeSet<DeclarationId> {
+        let heads: BTreeSet<BodyExpressionId> = heads.iter().copied().collect();
+        let (choosing, folded): (Vec<BodyExpressionId>, Vec<BodyExpressionId>) = roots.iter().copied().partition(|root| heads.contains(root));
+        let mut params = self.walk(choosing, TemplateBlocks::Skipped).params;
+        params.extend(self.of_folded(folded));
+        params
+    }
+
+    /// The params read by `roots`, each an expression elaboration folds whole, the block of a template in it included.
+    pub(in crate::types) fn of_folded(&self, roots: Vec<BodyExpressionId>) -> BTreeSet<DeclarationId> {
+        self.walk(roots, TemplateBlocks::Read).params
     }
 
     /// The params elaboration folds to place through the template heads `heads`: those they read, with those the block of a template
@@ -114,6 +128,14 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
                 if let Some(item) = read.item {
                     found.items.insert(item);
                     self.take(item, &mut found.params, &mut pending);
+                    continue;
+                }
+                // each module a template may name has an item of the name, as the module of a named instance has
+                if let Some(items) = self.templates.named_by(at) {
+                    for item in items {
+                        found.items.insert(item);
+                        self.take(item, &mut found.params, &mut pending);
+                    }
                     continue;
                 }
             }
@@ -177,7 +199,7 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
             let deciding = crate::evaluation::Presence::over(&mut engine).deciding(*input, &tags);
             found.extend(deciding.params);
             if deciding.refused {
-                found.extend(self.of_every(&[*input]));
+                found.extend(self.of_folded(vec![*input]));
             }
         }
         found

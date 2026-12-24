@@ -1,3 +1,5 @@
+nature Charge
+  potential Coulomb charge "C" abstol 1e-14
 nature Electrical
   potential Voltage v "V" abstol 1e-6
   flow Current i "A" abstol 1e-12
@@ -17,11 +19,12 @@ body Diode
   observable "vcrit" Analog = vcrit
   observable "vd" Analog = vd
   observable "id" Analog = id
-  observable "q" Signal = (cj0 * vd)
+  observable "q" Signal = q
   local id: f64
   local new: f64
   local nvt: f64
   local old: f64
+  local q: f64
   local vcrit: f64
   local vd: f64
   analog
@@ -29,7 +32,8 @@ body Diode
     let vcrit = (nvt * ln((nvt / (sqrt(2.0) * is))))
     let vd = limit L0 (probe(a, k), |new, old| pnjlim(new, old, nvt, vcrit), seed vcrit)
     let id = (is * (exp((vd / nvt)) - 1.0))
-    b0.flow +> direct (id + (gmin() * vd)), ddt (cj0 * vd)
+    let q = (cj0 * vd)
+    b0.flow +> direct (id + (gmin() * vd)), ddt q
 body DiodeSeries
   node vin: Electrical signal
   node a: Electrical signal

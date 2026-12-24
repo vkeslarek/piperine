@@ -1068,7 +1068,7 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
-    /// `receiver.method(args)`, each row by its MSL name (`Method::name`).
+    /// `receiver.method(args)`, each row by its MSL name (`ValueMethod::name`).
     fn method(&self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
         if let (Some(function), [other]) = (self.native_float_function(method, receiver), args) {
             let call = format!("runtime::numbers::arithmetic::NativeFloats::{function}({}, {})", self.expression(receiver)?, self.expression(*other)?);
@@ -1098,7 +1098,9 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// The receiver of a method or of `exp`, `ln`, `sqrt` and `abs` as an atom. A real literal in plain code, negated or not, is
     /// written with its width, `0.5f64`: rustc cannot pick the float type of a method called on a bare literal (`E0689`), and
-    /// the width is the one the check settled, whether the source wrote it as a suffix or not.
+    /// the width is the one the check settled, whether the source wrote it as a suffix or not. Any other plain real that may be
+    /// made of literals alone, arithmetic of them or a local that holds them, is cast to it, `(x as f64)`. The literals of
+    /// the other float widths are printed with their type.
     fn receiver_text(&self, receiver: ExpressionId) -> Result<String, TranspileError> {
         let piece = self.piece(receiver)?;
         let literal = match self.ir.expression(receiver) {
@@ -1110,7 +1112,33 @@ impl<'a> ExpressionPrinter<'a> {
             let precedence = if text.starts_with('-') { Precedence::Unary } else { Precedence::Atom };
             return Ok(ExpressionPiece::new(text, precedence).at(Precedence::Atom));
         }
+        if self.is_plain_real_of_open_type(receiver) {
+            return Ok(format!("({} as f64)", piece.at(Precedence::Atom)));
+        }
         Ok(piece.at(Precedence::Atom))
+    }
+
+    /// Whether `e` is a real of plain code whose float type rustc may have nothing to take it from.
+    fn is_plain_real_of_open_type(&self, e: ExpressionId) -> bool {
+        self.plain && *self.ir.expression_type(e) == ValueType::F64 && self.may_be_made_of_literals(e)
+    }
+
+    /// Whether every part that could give `e` a type may be a bare literal: a literal, a local (its `let` writes no type),
+    /// an operator or a choice over such values, or a part of an aggregate that holds one. A param, a carrier, a probe and
+    /// the result of a call have their types.
+    fn may_be_made_of_literals(&self, e: ExpressionId) -> bool {
+        match self.ir.expression(e) {
+            Expression::Real(r) => r.get().is_finite(),
+            Expression::Local(_) => true,
+            Expression::Unary { expression, .. } | Expression::Field { expression, .. } | Expression::Index { expression, .. } => self.may_be_made_of_literals(*expression),
+            Expression::Binary { left, right, .. } => self.may_be_made_of_literals(*left) && self.may_be_made_of_literals(*right),
+            Expression::If { then, otherwise, .. } => self.may_be_made_of_literals(*then) && self.may_be_made_of_literals(*otherwise),
+            Expression::Block { value: Some(value), .. } => self.may_be_made_of_literals(*value),
+            Expression::Cast { expression, to } => self.ir.expression_type(*expression) == to && self.may_be_made_of_literals(*expression),
+            Expression::Tuple(items) | Expression::Array(items) => items.iter().any(|item| self.may_be_made_of_literals(*item)),
+            Expression::ArrayRepeat { element, .. } => self.may_be_made_of_literals(*element),
+            _ => false,
+        }
     }
 
     /// The receiver of a method printed as the first argument of a call by path: bare, a finite real literal in
@@ -1119,6 +1147,9 @@ impl<'a> ExpressionPrinter<'a> {
         let text = self.expression(receiver)?;
         if self.plain && matches!(self.ir.expression(receiver), Expression::Real(r) if r.get().is_finite()) {
             return Ok(format!("{text}f64"));
+        }
+        if self.is_plain_real_of_open_type(receiver) {
+            return Ok(format!("{} as f64", self.piece(receiver)?.at(Precedence::Atom)));
         }
         Ok(text)
     }

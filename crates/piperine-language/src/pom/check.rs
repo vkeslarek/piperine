@@ -315,7 +315,10 @@ impl Refs {
                     self.types.push(*ty);
                 }
             }
-            DeclarationKind::Field(f) => self.types.push(f.value_type),
+            DeclarationKind::Field(f) => {
+                self.types.push(f.value_type);
+                self.expressions.extend(f.initial_value);
+            }
             DeclarationKind::Variant(v) => self.expressions.extend(v.discriminant),
             DeclarationKind::Trait(t) => self.paths.extend(&t.supertraits),
             DeclarationKind::Impl(i) => {

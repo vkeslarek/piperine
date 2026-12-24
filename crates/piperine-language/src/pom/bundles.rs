@@ -296,6 +296,17 @@ impl Design {
         }
     }
 
+    /// Whether the chain of fields and indexes `expr` goes through an index that is a range (`b[1..3]`, `b[1..3][0]`): it names a
+    /// value then, and no place (§1.5.9).
+    pub(crate) fn goes_through_a_range(&self, expr: BodyExpressionId) -> bool {
+        match &self.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.goes_through_a_range(*inner),
+            BodyExpressionKind::Field { expression: whole, .. } => self.goes_through_a_range(*whole),
+            BodyExpressionKind::Index { expression: whole, index } => matches!(self.expression_node(*index).kind, BodyExpressionKind::Range { .. }) || self.goes_through_a_range(*whole),
+            _ => false,
+        }
+    }
+
     /// What the chain of fields and indexes `expr` starts at (`rx` of `rx[k].valid`, the call of `pick(a, b).valid`), through
     /// parentheses: `expr` itself when it is no chain.
     pub(crate) fn bundle_chain_start(&self, expr: BodyExpressionId) -> BodyExpressionId {

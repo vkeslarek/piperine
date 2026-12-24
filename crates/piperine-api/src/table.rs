@@ -5,12 +5,14 @@ mod harmonics;
 mod rows;
 mod scattering;
 
+use std::ops::Range;
+
 use piperine_abi::raw::leaf;
 use piperine_ir::ValueType;
 use piperine_plan::CarrierLayout;
 use piperine_solver::prelude::{AcAnalysisResult, DcAnalysisResult, FlowTerm, PoleZeroResult, SensitivityResult, TransferFunctionAnalysisResult, TransientAnalysisResult};
 
-use crate::composite::CompositeCell;
+use crate::composite::{ArrayPart, CompositeCell};
 use crate::number_cell::{FloatCell, NumberCell, WideCell};
 use crate::failure::Failure;
 use crate::noise::NoiseReport;
@@ -56,6 +58,15 @@ pub struct Table {
 }
 
 impl TableCell {
+    /// Whether two cells are the same value, a real by its bits: a NaN is the same as itself, inside a composite value too.
+    pub(crate) fn is_same(&self, other: &TableCell) -> bool {
+        match (self, other) {
+            (TableCell::Real(a), TableCell::Real(b)) => a.to_bits() == b.to_bits(),
+            (TableCell::Composite(a), TableCell::Composite(b)) => a.is_same(b),
+            _ => self == other,
+        }
+    }
+
     /// The value of the net of a param: the bytes of the value itself. A length other than the type's is a `Failure`.
     pub fn decode_param(ty: &ValueType, bytes: &[u8]) -> Result<TableCell, Failure> {
         if NumberCell::is_number_width(ty) {
@@ -83,6 +94,11 @@ impl TableCell {
             }
             _ => TableCell::Integer(i128::from(raw)),
         })
+    }
+
+    /// The value of the param at `path`, from the bytes of its net; a refusal names the param.
+    pub(crate) fn of_param(path: &str, ty: &ValueType, bytes: &[u8]) -> Result<TableCell, Failure> {
+        TableCell::decode_param(ty, bytes).map_err(|failure| Failure::Backend(format!("the param `{path}`: {failure}")))
     }
 
     /// The value of `bytes`, laid out as a carrier of `ty`. Bytes of another length than the
@@ -189,8 +205,8 @@ impl Table {
     }
 
     /// The operating point: columns `signal` and `value`, one row per probe in order. `net`
-    /// gives the bytes of a discrete net by its path; `flows` and `term` are those of [`Table::point`].
-    pub fn operating_point(probes: &[Probe], result: &DcAnalysisResult, flows: &[Vec<FlowTerm>], net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {
+    /// gives the bytes of a discrete net by its path, all of them or a range; `flows` and `term` are those of [`Table::point`].
+    pub fn operating_point(probes: &[Probe], result: &DcAnalysisResult, flows: &[Vec<FlowTerm>], net: &dyn Fn(&str, Option<Range<u64>>) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {
         Ok(Table::signals(probes, Table::point(probes, result, flows, net, term, variable)?))
     }
 
@@ -205,7 +221,7 @@ impl Table {
     /// of the terms `flows` gives at its probe's place, each read by `term` as what it adds to the branch at the solution just
     /// taken (a charge term adds nothing at an operating point, where the time derivative is zero), and `variable` the bytes of an operating-point variable of
     /// an instance at it.
-    pub fn point(probes: &[Probe], result: &DcAnalysisResult, flows: &[Vec<FlowTerm>], net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Vec<TableCell>, Failure> {
+    pub fn point(probes: &[Probe], result: &DcAnalysisResult, flows: &[Vec<FlowTerm>], net: &dyn Fn(&str, Option<Range<u64>>) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Vec<TableCell>, Failure> {
         probes
             .iter()
             .enumerate()
@@ -213,9 +229,13 @@ impl Table {
                 let value = match probe {
                     Probe::Node { id, .. } => result.get_node(id).map(TableCell::Real),
                     Probe::Flow { branch, .. } => result.get_branch(branch.clone()).map(TableCell::Real),
-                    Probe::Net { path, value_type: ty } => net(path).map(|bytes| TableCell::decode(ty, &bytes)).transpose()?,
-                    Probe::Param { path, value_type: ty } => net(path).map(|bytes| TableCell::decode_param(ty, &bytes)).transpose()?,
-                    Probe::Shaped { path, shape, leaf, .. } => net(path).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose()?,
+                    Probe::Net { path, value_type: ty, .. } => net(path, None).map(|bytes| TableCell::decode(ty, &bytes)).transpose()?,
+                    Probe::Param { path, value_type: ty } => net(path, None).map(|bytes| TableCell::of_param(path, ty, &bytes)).transpose()?,
+                    Probe::Shaped { path, shape, leaf, .. } => {
+                        // of an array, the bytes of an element asked for and no other
+                        let part = ArrayPart::of(shape, leaf.as_deref());
+                        net(path, Some(part.range())).map(|bytes| Probe::shown(&part.shape, part.leaf.as_deref(), &bytes)).transpose()?
+                    }
                     Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|asked| term(&asked.instance, &asked.term)).sum::<Option<f64>>().map(TableCell::Real),
                     Probe::Empty { .. } => Some(Probe::empty_array()),
                     Probe::Constant { cell, .. } => Some(cell.clone()),
@@ -409,14 +429,14 @@ impl Table {
                     let value = match probe {
                         Probe::Node { id, .. } => step.get_node(id).map(TableCell::Real),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()).map(TableCell::Real),
-                        Probe::Net { path, value_type: ty } => step.digital_named(path).map(|bytes| TableCell::decode(ty, bytes)).transpose()?,
+                        Probe::Net { path, value_type: ty, .. } => step.digital_named(path).map(|bytes| TableCell::decode(ty, bytes)).transpose()?,
                         // a composite param is the host's own value; any other shaped probe reads its net
                         Probe::Shaped { path, shape, leaf, .. } => match held.iter().find(|h| h.shows(path, leaf.as_deref())) {
                             Some(found) => Some(found.cell_at(step.time())),
-                            None => step.digital_named(path).map(|bytes| Probe::shown(shape, leaf.as_deref(), bytes)).transpose()?,
+                            None => step.printed_net(path).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose()?,
                         },
                         Probe::Param { path, value_type: ty } => match step.digital_named(path) {
-                            Some(bytes) => Some(TableCell::decode_param(ty, bytes)?),
+                            Some(bytes) => Some(TableCell::of_param(path, ty, bytes)?),
                             None => held.iter().find(|h| h.path == *path).map(|h| h.cell_at(step.time())),
                         },
                         Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_value(term)).sum::<Option<f64>>().map(TableCell::Real),

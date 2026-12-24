@@ -13,34 +13,34 @@ use super::pin::Carried;
 
 /// How a step ended that gave no value.
 #[derive(Clone, Debug, PartialEq)]
-enum StepEnd {
+enum PreparedStepEnd {
     /// It faulted, or a step before it did where the run of the block ends: the message.
     Fault(String),
     /// A test it stands under failed.
     NotRun,
 }
 
-impl StepEnd {
+impl PreparedStepEnd {
     /// What a read of the value the step did not give says. No function reads that of a step that did not run: it makes the same
     /// tests.
     fn message(&self) -> String {
         match self {
-            StepEnd::Fault(message) => message.clone(),
-            StepEnd::NotRun => "a value of the params was read where a test it stands under fails".to_string(),
+            PreparedStepEnd::Fault(message) => message.clone(),
+            PreparedStepEnd::NotRun => "a value of the params was read where a test it stands under fails".to_string(),
         }
     }
 }
 
 /// What a step gave: its value, or how it ended without one.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Attempt<T>(Result<T, StepEnd>);
+pub struct Attempt<T>(Result<T, PreparedStepEnd>);
 
 impl<T> Attempt<T> {
     /// What `step` gives. A panic of the model's own values (§1 rule 11) carries its text.
     pub fn of(step: impl FnOnce() -> T) -> Attempt<T> {
         Attempt(catch_unwind(AssertUnwindSafe(step)).map_err(|payload| match payload.downcast::<String>() {
-            Ok(message) => StepEnd::Fault(*message),
-            Err(payload) => StepEnd::Fault(payload.downcast_ref::<&str>().map_or_else(|| "a step of the values of the params failed".to_string(), |message| message.to_string())),
+            Ok(message) => PreparedStepEnd::Fault(*message),
+            Err(payload) => PreparedStepEnd::Fault(payload.downcast_ref::<&str>().map_or_else(|| "a step of the values of the params failed".to_string(), |message| message.to_string())),
         }))
     }
 
@@ -48,14 +48,14 @@ impl<T> Attempt<T> {
     pub fn under(tests: impl FnOnce() -> bool, step: impl FnOnce() -> T) -> Attempt<T> {
         match Attempt::of(tests).0 {
             Ok(true) => Attempt::of(step),
-            Ok(false) => Attempt(Err(StepEnd::NotRun)),
+            Ok(false) => Attempt(Err(PreparedStepEnd::NotRun)),
             Err(end) => Attempt(Err(end)),
         }
     }
 
     /// What a read of the value says, if the step gave none.
     pub fn fault(&self) -> Option<String> {
-        self.0.as_ref().err().map(StepEnd::message)
+        self.0.as_ref().err().map(PreparedStepEnd::message)
     }
 }
 
@@ -75,7 +75,7 @@ impl<T: Clone> Attempt<T> {
 
     /// What `part` takes from the value, or the same fault.
     pub fn part<U>(&self, part: impl FnOnce(&T) -> U) -> Attempt<U> {
-        Attempt(self.0.as_ref().map(part).map_err(StepEnd::clone))
+        Attempt(self.0.as_ref().map(part).map_err(PreparedStepEnd::clone))
     }
 }
 
@@ -96,7 +96,7 @@ impl PreparedStop {
 
     /// Notes what the step `attempt` ended in: nothing after its fault runs.
     pub fn after<T>(&mut self, attempt: &Attempt<T>) {
-        if let (None, Err(StepEnd::Fault(message))) = (&self.0, &attempt.0) {
+        if let (None, Err(PreparedStepEnd::Fault(message))) = (&self.0, &attempt.0) {
             self.0 = Some(message.clone());
         }
     }
@@ -104,7 +104,7 @@ impl PreparedStop {
     /// What `step` gives where `tests` hold and no fault stopped the run before it; else that fault, the step not run.
     pub fn attempt<T>(&self, tests: impl FnOnce() -> bool, step: impl FnOnce() -> T) -> Attempt<T> {
         match &self.0 {
-            Some(message) => Attempt(Err(StepEnd::Fault(message.clone()))),
+            Some(message) => Attempt(Err(PreparedStepEnd::Fault(message.clone()))),
             None => Attempt::under(tests, step),
         }
     }

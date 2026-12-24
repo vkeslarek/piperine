@@ -1,4 +1,4 @@
-//! The explicit nodes of a design (Part II §6 rule 19) named by the host: a signal-flow `signal` the solver holds no unknown for is
+//! The explicit nodes of a design (Part II §6 rule 19) named by the host: a signal-flow `signal` that is its expression is
 //! printed by the path of its signal as any node is, in `op`, in `dc` and at every accepted step of a `transient`, and the default
 //! table of a run lists the top's. The cell draws `v(q)` from the node `a` a source holds, so every value has a closed form.
 
@@ -10,7 +10,7 @@ use piperine_parity::sinks::Ignore;
 /// `Cell` contributes `2e-3 · u` to `q` over a `let` of its block and `q²` to `squared`, which it reads twice; `Top` holds `a` at
 /// 1.5 V and contributes `2 · v(a)` to `twice`, which nothing in the design reads. `Row` holds an array whose elements 0 and 2 are
 /// explicit nodes and whose element 1 reads itself, an unknown of the solve: `0.5 · q + 1.5 = q` gives 3. `Alone` has no unknown at
-/// all: `2 · k`, its square, and a carrier that goes from 1 to 3 at half a microsecond.
+/// all in a run that names neither signal: `2 · k`, its square, and a carrier that goes from 1 to 3 at half a microsecond.
 const SOURCE: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Vsource { v(p, n) +> dc; }
 pub module Cell(p: Electrical) { signal q: VSignal; signal squared: VSignal; }
@@ -157,4 +157,8 @@ fn a_design_of_explicit_nodes_alone_has_their_values() {
     }
     let (first, last) = (&transient.rows[0], &transient.rows[transient.rows.len() - 1]);
     assert!(Nodes::holds(&first[3], 1.0) && Nodes::holds(&last[3], 3.0), "{first:?} {last:?}");
+    // a run that names the carrier alone has nothing to solve for
+    let carrier = Nodes::table(RequestOverrides { top: Some("Alone".into()), analysis: Some("transient".into()), stop: Some(1e-6), print: vec!["c".into()], ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
+    let (first, last) = (&carrier.rows[0], &carrier.rows[carrier.rows.len() - 1]);
+    assert!(Nodes::holds(&first[1], 1.0) && Nodes::holds(&last[1], 3.0), "{first:?} {last:?}");
 }

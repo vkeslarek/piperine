@@ -11,8 +11,8 @@ use piperine_ir::TypeConstant;
 use crate::elaboration::constants::Bindings;
 use crate::evaluation::{ConstPosition, Evaluator};
 use crate::elaboration::elaborator::Elaboration;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericParamData};
-use crate::types::{ConstTerm, FoldValues, GenericSignature, GenericValue, Length, LengthMeeting, Obligation, CheckedType};
+use crate::pom::{DeclarationId, DeclarationKind, DesignDiagnostic, BodyExpressionId, FileId, GenericParamData};
+use crate::types::{ConstTerm, EvaluatedInstance, FoldValues, GenericSignature, GenericValue, Length, LengthMeasure, LengthMeeting, Obligation, CheckedType};
 use crate::msl::{Diagnostic, Span};
 
 /// One argument of an instance, with nothing left to fold.
@@ -240,19 +240,44 @@ impl FunctionLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn discharge(&mut self, instance: &FunctionInstance, bindings: &Bindings) -> Option<()> {
         // the `where` reads the instance's own type arguments (`A::WIDTH == B::WIDTH`)
         let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
-        let discharged = self.discharge_under_substitution(instance, bindings);
-        self.state.constants.set_substitution(outer);
-        discharged
-    }
-
-    /// [`FunctionLowering::discharge`] with the substitution of `instance` set.
-    fn discharge_under_substitution(&mut self, instance: &FunctionInstance, bindings: &Bindings) -> Option<()> {
         let name = instance.name(self);
         // the substitution knows the parameters of the `impl` or the trait around the function as well as its own
         let mut values = self.instance_values(instance);
         values.extend(self.substituted_values());
+        let discharged = self.discharge_under_substitution((instance.item, name.as_str()), &values, bindings);
+        self.state.constants.set_substitution(outer);
+        discharged
+    }
+
+    /// Discharges what the definition of a function deferred for an instance of it the evaluator ran.
+    pub(in crate::elaboration) fn discharge_evaluated(&mut self, instance: EvaluatedInstance) {
+        let EvaluatedInstance { function, substitution } = instance;
+        let mut bindings = Bindings::new();
+        let mut arguments = Vec::new();
+        // a method takes the parameters of its `impl`, then its own (§3.8.5)
+        let owner = self.state.design.declaration_data(function).parent.map(|owner| GenericSignature::of(self.state.design, owner));
+        let own = GenericSignature::of(self.state.design, function);
+        for parameter in owner.iter().flat_map(GenericSignature::parameters).chain(own.parameters()) {
+            let argument = substitution.get(parameter.declaration).and_then(ConcreteValue::of);
+            match argument {
+                Some(ConcreteValue::Const(value)) => bindings.bind(parameter.declaration, TypeConstant::Integer(value)),
+                Some(ConcreteValue::Bool(flag)) => bindings.bind(parameter.declaration, TypeConstant::Bool(flag)),
+                _ => {}
+            }
+            arguments.extend(argument);
+        }
+        let name = FunctionInstance { item: function, arguments }.name(self);
+        let outer = self.elaboration.state.constants.set_substitution(substitution);
+        let values = self.substituted_values();
+        self.discharge_under_substitution((function, name.as_str()), &values, &bindings);
+        self.state.constants.set_substitution(outer);
+    }
+
+    /// [`FunctionLowering::discharge`] of the instance of `item` called `name`, whose substitution is set and whose parameters have
+    /// `values`.
+    fn discharge_under_substitution(&mut self, (item, name): (DeclarationId, &str), values: &FoldValues, bindings: &Bindings) -> Option<()> {
         let mut holds = true;
-        for obligation in self.state.types.obligations(instance.item).to_vec() {
+        for obligation in self.state.types.obligations(item).to_vec() {
             match obligation {
                 Obligation::Where { item, condition } => match ConstPosition::FunctionWhere.evaluate_here(&mut Evaluator::over(&mut self.elaboration.state.constants), condition, bindings).map(|known| known.scalar()) {
                     Ok(Some(TypeConstant::Bool(true))) => {}
@@ -269,7 +294,7 @@ impl FunctionLowering<'_, '_, '_> {
                     }
                 },
                 Obligation::SameLength { .. } | Obligation::Constant { .. } => {
-                    if let Some((file, fault)) = self.length_fault(&name, &obligation, &values) {
+                    if let Some((file, fault)) = self.length_fault(name, &obligation, values) {
                         self.report(file, fault);
                         holds = false;
                     }
@@ -322,12 +347,12 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// Why the lengths `obligation` compares, or the const expression it folds, do not hold in `name` when its parameters have
     /// `values`: `E0180` for two lengths that differ, `E0104` for one that does not fold.
-    pub(super) fn length_fault(&self, name: &str, obligation: &Obligation, values: &FoldValues) -> Option<(FileId, Diagnostic)> {
+    pub(super) fn length_fault(&mut self, name: &str, obligation: &Obligation, values: &FoldValues) -> Option<(FileId, Diagnostic)> {
         match obligation {
             Obligation::Where { .. } => None,
-            Obligation::SameLength { file, span, expected, found, under, meeting } => {
+            Obligation::SameLength { file, span, expected, found, under, meeting, measure } => {
                 if [expected, found].into_iter().any(|length| self.is_length_given_what_does_not_fold(length, values)) {
-                    let message = format!("an array length in `{name}` does not fold: it is negative, divides by zero or panics for these arguments");
+                    let message = format!("{} in `{name}` does not fold: it is negative, divides by zero or panics for these arguments", Self::named(*measure));
                     return Some((*file, Diagnostic::new("E0104", message, *span, "panics")));
                 }
                 // a length given its arguments reads them in the definition, whatever the callee's params stand for
@@ -335,8 +360,9 @@ impl FunctionLowering<'_, '_, '_> {
                     Length::Generic(ConstTerm::Given(_)) => self.length_value(expected, values),
                     _ => self.length_value(expected, &self.values_under(under, values)),
                 };
-                let (wanted, given) = (wanted?, self.length_value(found, values)?);
-                (wanted != given).then(|| (*file, Self::lengths_differ_in(*meeting, name, (wanted, given), *span)))
+                let given = self.length_value(found, values);
+                let (wanted, given) = self.compared((name, *measure), (*file, *span), (expected, wanted), (found, given))?;
+                (wanted != given).then(|| (*file, Self::lengths_differ_in((*meeting, *measure), name, (wanted, given), *span)))
             }
             Obligation::Constant { expression, file, span, under } => {
                 let message = match self.state.types.fold_with(*expression, self.values_under(under, values)) {
@@ -350,17 +376,46 @@ impl FunctionLowering<'_, '_, '_> {
         }
     }
 
-    /// The diagnostic of an array of `given` elements where `name` wants one of `wanted`, by the rule of their `meeting`.
-    pub(super) fn lengths_differ_in(meeting: LengthMeeting, name: &str, (wanted, given): (i128, i128), span: Span) -> Diagnostic {
+    /// The two values a comparison of lengths or widths met at `span` in `name` reads, `expected` and `found`, each with the value it
+    /// has. One with no value, or a width past what one may be, is kept: it refuses the run when nothing else says why.
+    pub(super) fn compared(&mut self, (name, measure): (&str, LengthMeasure), (file, span): (FileId, Span), expected: (&Length, Option<i128>), found: (&Length, Option<i128>)) -> Option<(i128, i128)> {
+        let is_one = |value: &i128| measure == LengthMeasure::Elements || *value <= i128::from(Length::LIMIT);
+        let (wanted, given) = (expected.1.filter(is_one), found.1.filter(is_one));
+        if let (Some(wanted), Some(given)) = (wanted, given) {
+            return Some((wanted, given));
+        }
+        let open = if wanted.is_none() { expected.0 } else { found.0 };
+        let open = open.name(self.state.design);
+        let message = format!("{} in `{name}` has no value to compare: `{open}` does not fold for these arguments", Self::named(measure));
+        self.state.open_comparisons.push(DesignDiagnostic { file, diagnostic: Diagnostic::new("E0104", message, span, "compared with no value") });
+        None
+    }
+
+    /// What a message calls a const term of a type, for what it counts.
+    fn named(measure: LengthMeasure) -> &'static str {
+        match measure {
+            LengthMeasure::Elements => "an array length",
+            LengthMeasure::Bits => "a width",
+        }
+    }
+
+    /// The diagnostic of an array of `given` elements, or a number of `given` bits, where `name` wants one of `wanted`, by the rule of
+    /// their `meeting`.
+    pub(super) fn lengths_differ_in((meeting, measure): (LengthMeeting, LengthMeasure), name: &str, (wanted, given): (i128, i128), span: Span) -> Diagnostic {
         match meeting {
-            LengthMeeting::Value => Self::lengths_differ(name, wanted, given, span),
+            LengthMeeting::Value => Self::lengths_differ(measure, name, (wanted, given), span),
+            LengthMeeting::InitialValue if measure == LengthMeasure::Bits => Diagnostic::new("E0210", format!("an initial value of {given} bits for a carrier of {wanted} bits: the widths differ (§5.1.5)"), span, "another width"),
             LengthMeeting::InitialValue => Diagnostic::new("E0210", format!("an initial value of [{given}] for an array of [{wanted}]: the lengths differ (§5.1.5)"), span, "another length"),
         }
     }
 
-    /// `E0180` for an array of `given` elements where `name` wants one of `wanted`.
-    pub(super) fn lengths_differ(name: &str, wanted: i128, given: i128, span: Span) -> Diagnostic {
-        Diagnostic::new("E0180", format!("mismatched types in `{name}`: an array of {wanted} elements is expected, found one of {given}"), span, "array lengths that differ")
+    /// `E0180` for an array of `given` elements, or a number of `given` bits, where `name` wants one of `wanted`.
+    pub(super) fn lengths_differ(measure: LengthMeasure, name: &str, (wanted, given): (i128, i128), span: Span) -> Diagnostic {
+        let wanted = match measure {
+            LengthMeasure::Elements => format!("an array of {wanted} elements"),
+            LengthMeasure::Bits => format!("a number of {wanted} bits"),
+        };
+        Diagnostic::new("E0180", format!("mismatched types in `{name}`: {wanted} is expected, found one of {given}"), span, Self::label_of(measure))
     }
 
     /// Whether `length` was read from another generic item and has no value for what it is given: no other length can equal it.

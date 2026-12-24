@@ -9,7 +9,7 @@ use crate::elaboration::structure::StructureLowering;
 use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, BodyWalk, DeclarationId, DeclarationKind, PomResolution};
 
-use super::placed_lengths::InstanceReading;
+use super::placed_lengths::PlacedInstanceReading;
 
 impl StructureLowering<'_, '_, '_> {
     /// Records the params of the child of the reach frame `frame` that the value of its item `item` depends on and that the
@@ -66,7 +66,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Lists the params of `instance` the constant its item `item` is was computed from.
-    pub(super) fn freeze_params_of_the_instance(&mut self, instance: &InstanceReading, item: DeclarationId) {
+    pub(super) fn freeze_params_of_the_instance(&mut self, instance: &PlacedInstanceReading, item: DeclarationId) {
         for param in self.params_an_item_depends_on(item) {
             if instance.params.get(param).is_some() {
                 self.list_frozen_param(&instance.path, param);
@@ -76,6 +76,10 @@ impl StructureLowering<'_, '_, '_> {
 
     /// `E0802` for a leaf the host gave of the param `param` of the child of the reach frame `frame` that the frame cannot hold.
     fn refuse_unread_leaves(&mut self, frame: usize, param: DeclarationId) {
+        // a leaf of a key param is refused where the child is placed (`with_host_leaves`)
+        if self.state.structure.keys.is_key(self.state.structure.frames[frame].module, param) {
+            return;
+        }
         let Some(path) = self.host_path(&self.state.structure.frames[frame].prefix) else { return };
         let Some(value) = self.state.structure.frames[frame].params.get(&param).copied() else { return };
         let data = self.state.design.declaration_data(param);

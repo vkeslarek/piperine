@@ -192,6 +192,7 @@ fn smo10_ac4_a_candidate_failing_where_is_never_simulated() {
         assert_eq!(candidate.ran, if in_the_gap(candidate.values[0]) { Err("E0802") } else { Ok(()) }, "{candidate:?}");
     }
     assert_eq!(report.candidates as usize, seen.ran());
+    assert_eq!((report.failed, report.not_simulated as usize), (0, seen.0.len() - seen.ran()));
     assert!(!in_the_gap(report.best[0].1), "{report:?}");
 }
 
@@ -211,7 +212,7 @@ fn smo11_ac5_the_report_gives_best_margins_candidates_and_stop() {
     assert_eq!((&seen.0[0].paths, &seen.0[0].values), (&names(&report.best), &vec![2e3, 2e-10]));
 
     let (report, _) = sizing.report(&Optimize { max_iterations: 3, ..Sizing::bandwidth() });
-    assert_eq!(report.stopped, OptimizeStop::MaxIterations);
+    assert_eq!((report.stopped, report.iterations), (OptimizeStop::MaxIterations, 3));
 }
 
 #[test]
@@ -240,19 +241,43 @@ fn a_target_two_instances_write_is_met_when_both_are() {
     let [(objective, met), (constraint, worst)] = report.margins.as_slice() else { panic!("two margins: {report:?}") };
     assert_eq!((objective.as_str(), *met, constraint.as_str()), ("second.slack", 1.0, "slack"));
     assert_eq!(*worst, report.best[0].1.min(1.0));
+    // the objective is 1 wherever the constraint is met
+    assert_eq!(report.stopped, OptimizeStop::Flat);
+}
+
+#[test]
+fn a_search_no_candidate_of_which_moves_the_objective_is_flat() {
+    // `spare_margin` is -1 whatever `r` is: an unmet wish, which the search cannot have converged on
+    let (report, seen) = Sizing::rc().report(&Sizing::asked(&["r"], &["spare_margin"], &[]));
+    assert_eq!((report.stopped, report.margins.as_slice()), (OptimizeStop::Flat, [("spare_margin".to_string(), -1.0)].as_slice()));
+    assert_eq!((report.candidates, seen.0.len()), (110, 110));
 }
 
 #[test]
 fn smo11_ac6_an_unknown_target_is_e0801() {
+    // the design says its targets, so no candidate runs
     let sizing = Sizing::rc();
     for (key, optimize) in [("objectives", Sizing::asked(&["r"], &["speed"], &[])), ("constraints", Sizing::asked(&["r"], &["bw_margin"], &["speed"]))] {
         let (report, seen) = sizing.run(&optimize);
         match report {
-            Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("`speed`") && message.contains(key), "{message}"),
+            Err(Failure::Host { code: "E0801", message }) => {
+                let targets = "SizeRc.bw_margin, SizeRc.area_margin, SizeRc.spare_margin";
+                assert_eq!(message, format!("`{key}` names `speed`, which is no target of the design; its targets: {targets}"));
+            }
             other => panic!("{key}: E0801, found {other:?}"),
         }
-        assert_eq!(seen.0.len(), 1, "{key}: {seen:?}");
+        assert!(seen.0.is_empty(), "{key}: {seen:?}");
     }
+}
+
+#[test]
+fn smo11_ac6_a_target_the_run_never_writes_is_e0801_after_the_first_candidate() {
+    let (report, seen) = Sizing::of("batch_late.msl", &[]).run(&Sizing::asked(&["x"], &["late"], &[]));
+    match report {
+        Err(Failure::Host { code: "E0801", message }) => assert_eq!(message, "`objectives` names `late`, which is no target of the run; its targets: Late.met"),
+        other => panic!("E0801, found {other:?}"),
+    }
+    assert_eq!(seen.0.len(), 1, "{seen:?}");
 }
 
 #[test]
@@ -291,9 +316,29 @@ fn smo12_ac9_no_feasible_candidate_names_the_worst_constraint() {
 fn smo12_ac10_a_candidate_whose_run_fails_ranks_below_one_that_ran() {
     let (report, seen) = Sizing::of("batch_stall.msl", &[]).report(&Sizing::asked(&["gain"], &["push"], &[]));
     assert!(seen.0.iter().any(|candidate| candidate.ran == Err("solver")), "{seen:?}");
+    // a candidate whose run failed was simulated, and is counted
+    assert_eq!((report.candidates as usize, report.failed as usize, report.not_simulated), (seen.0.len(), seen.0.len() - seen.ran(), 0));
     assert!(report.best[0].1 < 0.0, "{report:?}");
     // `push` is `gain`: the search went up from its start, past the candidates that failed
     assert!(report.best[0].1 > -1.0, "{report:?}");
+}
+
+#[test]
+fn smo12_a_candidate_whose_margin_is_nan_failed_and_is_not_the_best() {
+    // `room` is the root of a negative number past `x = 0.5`
+    let reach = Sizing::of("batch_reach.msl", &[]);
+    let (report, seen) = reach.report(&Sizing::asked(&["x"], &["reach"], &["room"]));
+    assert_eq!(report.best, [("Reach.x".to_string(), 0.5)]);
+    assert_eq!((report.candidates, report.failed, seen.ran()), (80, 38, 42));
+    for candidate in &seen.0 {
+        assert_eq!(candidate.ran, if candidate.values[0] > 0.5 { Err("optimize") } else { Ok(()) }, "{candidate:?}");
+    }
+    // no candidate has a margin: the failure is the first one's
+    let (report, _) = Sizing::of("batch_reach.msl", &[("Reach.x", 0.9)]).run(&Optimize { max_iterations: 1, ..Sizing::asked(&["x"], &["reach"], &["room"]) });
+    match report {
+        Err(failure @ Failure::NanMargin { .. }) => assert_eq!(failure.to_string(), "the margin of `room` is NaN"),
+        other => panic!("a margin that is NaN, found {other:?}"),
+    }
 }
 
 #[test]
@@ -341,16 +386,17 @@ fn a_candidate_with_a_margin_that_is_no_number_has_failed() {
         let (report, seen) = sizing.report(&optimize);
         assert!(seen.values(0).any(|x| x > 1.2), "{seen:?}");
         for candidate in &seen.0 {
-            assert_eq!(candidate.ran, if candidate.values[0] > 1.2 { Err("P0010") } else { Ok(()) }, "{candidate:?}");
+            assert_eq!(candidate.ran, if candidate.values[0] > 1.2 { Err("optimize") } else { Ok(()) }, "{candidate:?}");
         }
-        assert_eq!(report.candidates as usize, seen.ran());
+        // a candidate whose run failed is one of the candidates and counted apart (SMO-11 AC 5)
+        assert_eq!((report.candidates as usize, report.failed as usize), (seen.0.len(), seen.0.len() - seen.ran()));
         assert!(report.best[0].1 > 1.0 && report.best[0].1 <= 1.2, "{report:?}");
         assert_eq!(report.margins[0], ("peak".to_string(), report.best[0].1));
     }
     // 0/0 everywhere: no candidate is the best, and the first one's failure names the margin
     let (report, seen) = sizing.run(&Sizing::asked(&["x"], &["none"], &[]));
     match report {
-        Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`none` is no number") && message.contains("NoNumber.x = 1"), "{message}"),
+        Err(failure @ Failure::NanMargin { .. }) => assert_eq!(failure.to_string(), "the margin of `none` is NaN"),
         other => panic!("every candidate failed, found {other:?}"),
     }
     assert_eq!(seen.ran(), 0, "{seen:?}");

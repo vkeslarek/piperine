@@ -25,8 +25,11 @@
 
 mod dispatch;
 mod parameter_reads;
+mod template_reads;
 
 use std::collections::{BTreeMap, BTreeSet};
+
+pub(super) use template_reads::TemplateItems;
 
 use crate::pom::{LanguageItem, BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, Design, PomResolution};
 use crate::stack::Stack;
@@ -299,6 +302,11 @@ impl StageTable {
         self.expressions.get(&(environment, expr)).map(|staged| (environment, staged))
     }
 
+    /// Why a call of a function value `expr` holds emits, at any path; `None` when none does.
+    pub(in crate::types) fn held_emission(&self, expr: BodyExpressionId) -> Option<EmitCause> {
+        self.content_of(expr).and_then(|(_, staged)| staged.held.iter().find_map(|(_, held)| held.emits))
+    }
+
     /// The latest stage a call of a function value `expr` holds reads, at any path, a read through a parameter being `const`
     /// (P2.6); `const` for a value that holds none, `None` for an expression the inference did not reach. The content stage
     /// (`content.rs`) reads it.
@@ -483,8 +491,8 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// The latest stage of what `expr` names or calls and of its parts, and the function values it holds.
     fn decide(&mut self, expr: BodyExpressionId) -> Staged {
         self.table.decisions += 1;
-        if let Some(param) = self.param_of_an_instance(expr) {
-            return param;
+        if let Some(item) = self.item_of_an_instance(expr) {
+            return item;
         }
         let design = self.design;
         let mut staged = self.own(expr);
@@ -511,12 +519,20 @@ impl<'a, 'd> StageInference<'a, 'd> {
         staged
     }
 
-    /// What the read `expr` of a param of an instance (`g.n`, §8.2.8) carries: the param and the indexes that name the instance, and
-    /// nothing else its placement gives. `None` for any other expression.
-    fn param_of_an_instance(&mut self, expr: BodyExpressionId) -> Option<Staged> {
+    /// What the read `expr` of a param of an instance (`g.n`, §8.2.8), or of an item of one placed through a template (§8.4.8), carries:
+    /// the item and the indexes that name the instance, and nothing else its placement gives. `None` for any other expression.
+    fn item_of_an_instance(&mut self, expr: BodyExpressionId) -> Option<Staged> {
         let read = InstanceItemRead::of(self.design, expr)?;
-        let param = read.item.filter(|item| matches!(self.design.declaration_data(*item).kind, DeclarationKind::Param(_)))?;
-        let mut staged = self.carried(param);
+        let items = match read.item {
+            Some(item) if matches!(self.design.declaration_data(item).kind, DeclarationKind::Param(_)) => vec![item],
+            Some(_) => return None,
+            None => TemplateItems::new(self.design, self.types, self.bindings).named_by(expr)?,
+        };
+        let mut staged = Staged::constant();
+        for item in items {
+            let carried = self.carried(item);
+            staged = staged.latest(carried);
+        }
         for index in read.indexes {
             let part = self.staged(index).as_part(index);
             staged = staged.latest(part);

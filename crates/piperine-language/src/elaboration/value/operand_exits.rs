@@ -33,7 +33,7 @@ pub(in crate::elaboration) enum HeldOperand {
 }
 
 /// The arms entered after the exits of an unrolled loop met while a list of statements is lowered.
-pub(super) struct ExitArms {
+pub(in crate::elaboration) struct ExitArms {
     /// The exits whose arms were entered, and the statement of the list the arm begins at.
     entered: Vec<(usize, Vec<RuntimeExit>)>,
     /// How many exits of the loop were recorded when an arm was last entered.
@@ -42,7 +42,7 @@ pub(super) struct ExitArms {
 
 impl ExitArms {
     /// The arms of a list of statements that begins where `scope` stands: none.
-    pub(super) fn opened_in(scope: &ElaboratorScope) -> ExitArms {
+    pub(in crate::elaboration) fn opened_in(scope: &ElaboratorScope) -> ExitArms {
         ExitArms { entered: Vec::new(), seen: ValueLowering::recorded_exits(scope) }
     }
 }
@@ -179,10 +179,16 @@ impl ValueLowering<'_, '_, '_> {
     /// `expr`, an operand of which may leave the unrolled loop, where no list of statements holds it: a block that holds its operands
     /// and computes it where none left. `None` after a diagnostic.
     pub(super) fn lower_after_operands(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+        self.lower_once_held(scope, expr, |values, scope, statements, arms| values.settle_operands(scope, statements, arms, expr))
+    }
+
+    /// `expr` in a block that first runs `hold`, which holds operands of it in locals. `hold` gives `Some(false)` when it met an exit
+    /// decided at elaboration, so `expr` is not computed, and `None` after a diagnostic, as this does.
+    pub(super) fn lower_once_held(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, hold: impl FnOnce(&mut Self, &mut ElaboratorScope, &mut Vec<LoweredStmt>, &mut ExitArms) -> Option<bool>) -> Option<LoweredExpr> {
         let held = scope.values.held.clone();
         let lowered = self.lower_in_block(scope, |values, scope| {
             let (mut statements, mut arms) = (Vec::new(), ExitArms::opened_in(scope));
-            let value = match values.settle_operands(scope, &mut statements, &mut arms, expr) {
+            let value = match hold(values, scope, &mut statements, &mut arms) {
                 Some(true) => values.lower_expression_unchecked(scope, expr).map(Some),
                 Some(false) => Some(None),
                 None => None,
@@ -242,7 +248,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Holds the operands of `expr`, in order, up to the last that may leave the unrolled loop, each in the arms where none before it
     /// left. `Some(false)` when an exit decided at elaboration was met, `None` after a diagnostic.
-    fn settle_operands(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, arms: &mut ExitArms, expr: BodyExpressionId) -> Option<bool> {
+    pub(super) fn settle_operands(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, arms: &mut ExitArms, expr: BodyExpressionId) -> Option<bool> {
         let walk = BodyWalk::new(self.state.design);
         // it is lowered as its exit, which holds nothing
         if walk.an_operand_leaves(expr) {
@@ -263,7 +269,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Runs `operand` and holds its value in a local, then enters the arms where it did not leave. `Some(false)` when it met an exit
     /// decided at elaboration, `None` after a diagnostic.
-    fn hold_operand(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, arms: &mut ExitArms, operand: BodyExpressionId) -> Option<bool> {
+    pub(super) fn hold_operand(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, arms: &mut ExitArms, operand: BodyExpressionId) -> Option<bool> {
         let known_text = self.typed(operand) == Some(CheckedType::Str) && self.digital().is_text_known(scope, operand);
         if known_text || (!self.computes_a_value(operand) && !BodyWalk::new(self.state.design).always_leaves(operand)) {
             // what finds the place is read now: a later operand may assign it

@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use crate::call_plan::{CallPlans, DeviceCalls, SharedScratch};
 use crate::dag::Dag;
+use crate::engine::crossing_gate::CrossingGate;
 use crate::run::{MicrostepScratch, Phase};
 use crate::store::Store;
 use crate::observe::{ObservationNames, ObservedEvent};
@@ -233,6 +234,13 @@ pub struct PlanAnalysis {
     crossing: Vec<Vec<bool>>,
     /// Per event net, the reactions it triggers.
     event_readers: EventReaders,
+    /// The crossings under a guard made only of discrete carriers.
+    crossing_gates: Vec<CrossingGate>,
+    /// The nets only a variable of the host reads on the analog side.
+    observed_nets: Vec<DigitalNetId>,
+    /// The nets with those marked as the ones the analog side reads, so that the held settle commits are read for them as they are
+    /// for the others; empty when there is none.
+    observed_specifications: Vec<DigitalNetSpec>,
 }
 
 /// Per event net, the `(instance, reaction)` pairs with an event pin on it in their head (`on`), in
@@ -335,6 +343,30 @@ impl PlanAnalysis {
     /// Per event net, the reactions a firing of it calls.
     pub fn event_readers(&self) -> &EventReaders {
         &self.event_readers
+    }
+
+    /// The crossings under a guard made only of discrete carriers (docs/spec §13 rule 5).
+    pub(crate) fn crossing_gates(&self) -> &[CrossingGate] {
+        &self.crossing_gates
+    }
+
+    /// The nets only a variable of the host reads on the analog side, in id order.
+    pub(crate) fn observed_nets(&self) -> &[DigitalNetId] {
+        &self.observed_nets
+    }
+
+    /// The nets of the design with the ones only a variable of the host reads marked as the ones the analog side reads: empty when
+    /// there is none.
+    pub(crate) fn observed_specifications(&self) -> &[DigitalNetSpec] {
+        &self.observed_specifications
+    }
+
+    /// `nets` as `observed_specifications` gives them.
+    fn as_observed(nets: &[DigitalNetSpec]) -> Vec<DigitalNetSpec> {
+        if !nets.iter().any(DigitalNetSpec::is_only_observed) {
+            return Vec::new();
+        }
+        nets.iter().map(|net| DigitalNetSpec { analog_reads: net.is_only_observed(), ..net.clone() }).collect()
     }
 
     /// Whether a statement still carries `LATER` after bind (C1, C18).
@@ -479,20 +511,25 @@ impl DigitalInstancePlan {
 pub(crate) struct PathOrder;
 
 impl PathOrder {
-    /// `a` against `b`; two paths that differ are never equal.
+    /// `a` against `b`, segment by segment; two paths that differ are never equal.
     pub(crate) fn compare(a: &str, b: &str) -> Ordering {
-        let Some(at) = a.bytes().zip(b.bytes()).position(|(mine, theirs)| mine != theirs) else { return a.len().cmp(&b.len()) };
-        let start = a.as_bytes()[..at].iter().rposition(|byte| *byte == b'.').map_or(0, |dot| dot + 1);
-        PathOrder::segment(&a[start..]).cmp(&PathOrder::segment(&b[start..])).then_with(|| a.cmp(b))
+        // the segments before the one that holds the first differing byte are the same
+        let common = a.bytes().zip(b.bytes()).take_while(|(mine, theirs)| mine == theirs).count();
+        let start = a.as_bytes()[..common].iter().rposition(|byte| *byte == b'.').map_or(0, |dot| dot + 1);
+        let (mine, theirs) = (a[start..].split('.').map(PathOrder::segment), b[start..].split('.').map(PathOrder::segment));
+        mine.cmp(theirs).then_with(|| a.cmp(b))
     }
 
-    /// The name and the indexes of the first segment of `path`.
-    fn segment(path: &str) -> (&str, Vec<u64>) {
-        let segment = path.split_once('.').map_or(path, |(segment, _)| segment);
-        match segment.split_once('[') {
-            Some((name, indexes)) => (name, indexes.trim_end_matches(']').split("][").filter_map(|index| index.parse().ok()).collect()),
-            None => (segment, Vec::new()),
+    /// The name of `segment`, the subscripts after it, and what follows them.
+    fn segment(segment: &str) -> (&str, Vec<u64>, &str) {
+        let (name, mut rest) = segment.split_at(segment.find('[').unwrap_or(segment.len()));
+        let mut indexes = Vec::new();
+        while let Some((index, after)) = rest.strip_prefix('[').and_then(|open| open.split_once(']')) {
+            let Ok(index) = index.parse() else { break };
+            indexes.push(index);
+            rest = after;
         }
+        (name, indexes, rest)
     }
 
     /// The record stream `a` against `b`, each the instance path of its site and its pin: by the path, then by the pin (§19 rule 8).
@@ -917,6 +954,9 @@ impl DigitalPlan {
             samples,
             crossing,
             event_readers: EventReaders::of(nets, &bound),
+            crossing_gates: CrossingGate::of(nets, &bound),
+            observed_nets: (0..nets.len() as u32).map(DigitalNetId).filter(|net| nets[net.0 as usize].is_only_observed()).collect(),
+            observed_specifications: PlanAnalysis::as_observed(nets),
         })
     }
 
@@ -1187,6 +1227,23 @@ impl DigitalPlan {
             }
             if !changed {
                 return (cone, derived);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PathOrder;
+
+    #[test]
+    fn a_name_that_extends_past_a_subscript_is_ordered_with_the_others_of_its_element() {
+        // §19 rule 8: subscripts in numeric order; a name with more after its subscripts comes after the element's own, so
+        // any three names compare one way round
+        let ordered = ["a", "a[1]", "a[1].x", "a[1]#x", "a[2]", "a[10]", "a[10].x", "b"];
+        for (at, one) in ordered.iter().enumerate() {
+            for (other_at, other) in ordered.iter().enumerate() {
+                assert_eq!(PathOrder::compare(one, other), at.cmp(&other_at), "{one} against {other}");
             }
         }
     }

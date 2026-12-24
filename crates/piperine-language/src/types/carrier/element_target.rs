@@ -99,6 +99,18 @@ impl CarrierTyping<'_, '_> {
         self.target_of_steps(place, (root, &steps), what)
     }
 
+    /// Records each index of `place` as a position of row 4 of T1, named `words`: the element it names is chosen at elaboration (a
+    /// definition, a connection, an event).
+    pub(in crate::types) fn note_chosen_elements(&mut self, place: BodyExpressionId, words: &'static str) {
+        for step in self.place_steps(place).1 {
+            if let ElementTargetStep::Index(index) = step
+                && !matches!(self.state.design.expression_node(index).kind, BodyExpressionKind::Range { .. })
+            {
+                self.state.positions.note_chosen_index(index, words);
+            }
+        }
+    }
+
     /// Whether the place `place` is an element of a `let` of an array of carriers (`r[k]`), which stands for the arrays its
     /// initializer names.
     pub(super) fn names_through_a_let(&self, place: BodyExpressionId) -> bool {

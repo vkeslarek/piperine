@@ -282,7 +282,7 @@ impl DigitalLowering<'_, '_, '_> {
     pub(super) fn referenced_array(&self, scope: &ElaboratorScope, name: BodyExpressionId) -> Option<BodyExpressionId> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(name).kind else { return None };
         let PomResolution::Declaration(binding) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
-        let array = scope.digital.handles.get(&binding).copied()?;
+        let array = self.named_hardware(scope, binding)?;
         matches!(self.typed_local(binding), Some(CheckedType::Array(..))).then_some(array)
     }
 

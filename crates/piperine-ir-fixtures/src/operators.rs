@@ -5,7 +5,7 @@
 use crate::devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
     Addend, AnalogSite, BinaryOp, BodyNode, Derivative, BodySpec, Branch, BranchKind, Carrier, ConvolutionSite, Local, TypeConstant, HistoryInterpolation, DelaySite, EmitField, Event, Expression, ExpressionId, InstanceSpec, Ir, IrBuilder, BuildNetSpec, NodeRef, NodeRole, NoiseSource, Operator, IrOrigin, BodyParam, QuantityRole, DigitalReaction, IrReal,
-    SessionParameter, Statement, StatementId, Stream, StreamField, Terminal, TraceSite, ValueType,
+    SessionParameter, Statement, StatementId, Stream, StreamField, Terminal, TraceSite, ValueEnvironment, ValueType,
 };
 
 /// What a test writes into the body `Operators` builds.
@@ -281,6 +281,22 @@ impl Operators {
     /// A design tracing the probe, the trace being in the `analog` block.
     pub fn tracing() -> Ir {
         Self::ir(|b| OperatorWrites { analog: vec![Self::trace_the_probe(b, 0)], streams: vec![Self::newton()], traces: vec![Self::trace_site()], ..OperatorWrites::default() })
+    }
+
+    /// `if now() > 1.0 { emit("late" <fields>) }`: a trace of no value, with the text field `who` when `text` holds.
+    pub fn tracing_no_value(text: bool) -> Ir {
+        Self::ir(|b| {
+            let time = b.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, Self::at());
+            let one = Self::expression_builder(b).real(1.0);
+            let condition = b.expression(Expression::Binary { operator: BinaryOp::GreaterThan, left: time, right: one }, ValueType::Bool, Self::at());
+            let fields = if text { vec![EmitField::Text { name: "who".into(), text: "diode".into() }] } else { vec![] };
+            let trace = b.statement(Statement::Trace { site: 0, fields });
+            let then = b.expression(Expression::Block { statements: vec![trace], value: None }, ValueType::Unit, Self::at());
+            let otherwise = b.expression(Expression::Block { statements: vec![], value: None }, ValueType::Unit, Self::at());
+            let branch = b.expression(Expression::If { condition, then, otherwise }, ValueType::Unit, Self::at());
+            let stream = Stream { name: "late".into(), fields: vec![] };
+            OperatorWrites { analog: vec![b.statement(Statement::Expression(branch))], streams: vec![stream], traces: vec![Self::trace_site()], ..OperatorWrites::default() }
+        })
     }
 
     /// The same trace in a `loop` that a `break` leaves: one site whose record one evaluation may write several times.
