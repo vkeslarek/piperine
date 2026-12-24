@@ -1,6 +1,7 @@
 //! The lockfile, `Piperine.lock`: the commit each git package resolved to. Read through the
 //! spanned TOML table and written by a plain string builder, so that the bytes are fixed.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::path::Path;
 
@@ -118,9 +119,38 @@ impl Lockfile {
 
     /// The entries of `after` that `before` lacks or holds at another commit, and those of `before` that `after` lacks,
     /// keyed by name and source.
-    pub fn changes(_before: &Lockfile, _after: &Lockfile) -> Vec<LockChange> {
-        // not built yet (cli-packages T12): no caller reads a change before then
-        Vec::new()
+    pub fn changes(before: &Lockfile, after: &Lockfile) -> Vec<LockChange> {
+        let (old, new) = (before.commits(), after.commits());
+        let keys: BTreeSet<_> = old.keys().chain(new.keys()).copied().collect();
+        keys.into_iter()
+            .map(|key| (key, old.get(&key), new.get(&key)))
+            .filter(|(_, before, after)| before != after)
+            .map(|((name, source), before, after)| LockChange { name: name.to_string(), source: source.to_string(), before: before.map(|c| c.to_string()), after: after.map(|c| c.to_string()) })
+            .collect()
+    }
+
+    /// Why this lockfile is not `resolved`, the one a resolution would write in its place: each package that differs, by
+    /// name, or that only the text does.
+    pub(crate) fn staleness(&self, resolved: &Lockfile) -> String {
+        let unwanted: BTreeSet<String> = Lockfile::changes(self, resolved).into_iter().filter(|c| c.after.is_none()).map(|c| c.name).collect();
+        let differing: BTreeSet<String> = resolved.packages.iter().filter(|p| !self.packages.contains(p)).map(|p| p.name.clone()).collect();
+        let listed = |names: &BTreeSet<String>| names.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ");
+        let mut reasons = Vec::new();
+        if !unwanted.is_empty() {
+            reasons.push(format!("no dependency asks for {}", listed(&unwanted)));
+        }
+        if !differing.is_empty() {
+            reasons.push(format!("it does not record {} as resolved", listed(&differing)));
+        }
+        if reasons.is_empty() {
+            reasons.push("its text is not the one a resolution writes".to_string());
+        }
+        reasons.join(", and ")
+    }
+
+    /// The commit of each entry, keyed by name and source.
+    fn commits(&self) -> BTreeMap<(&str, &str), &str> {
+        self.packages.iter().map(|p| ((p.name.as_str(), p.source.as_str()), p.commit.as_str())).collect()
     }
 
     /// The file's text: `version = 1`, then each entry sorted by `name`, then `source`.

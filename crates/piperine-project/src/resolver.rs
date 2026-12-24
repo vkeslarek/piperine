@@ -71,14 +71,38 @@ enum Identity {
 /// Diagnostics that prevent package resolution.
 type Errors = Vec<PackageError>;
 
+/// Why no commit of a git dependency could be used.
+enum CheckoutFault {
+    /// Git could not fetch it or check it out.
+    Git(GitError),
+    /// `--locked`, and the lockfile records no commit for it.
+    LockedOut,
+}
 
+impl From<GitError> for CheckoutFault {
+    fn from(error: GitError) -> CheckoutFault {
+        CheckoutFault::Git(error)
+    }
+}
 
-
+impl CheckoutFault {
+    /// The fault as a package error at the name of `dependency`, in the manifest of the package at `dir`.
+    fn report(&self, dir: &Path, dependency: &Dependency) -> PackageError {
+        let name = &dependency.name;
+        let (code, message, label) = match self {
+            CheckoutFault::Git(e) => ("E0172", format!("dependency `{name}` cannot be fetched: {e}"), "git could not provide this"),
+            CheckoutFault::LockedOut => ("E0176", format!("dependency `{name}` is not in the lockfile and `--locked` forbids adding it"), "not in the lockfile"),
+        };
+        Resolver::fault(dir, dependency.name_span, code, message, label, None)
+    }
+}
 
 /// State of a depth-first package walk and the lockfile entries it collects.
 struct ResolverWalk {
     /// The commit the lockfile records for each git source.
     lock: HashMap<String, String>,
+    /// `--locked`: a source without a recorded commit is refused.
+    locked: bool,
     /// The git packages of this run: what the lockfile will say.
     recorded: BTreeSet<LockedPackage>,
     /// `<root package>/target/deps`: the repositories and checkouts of git dependencies.
@@ -111,18 +135,13 @@ impl ResolverWalk {
     /// The directory holding the commit of `url` that `reference` names: the repository is
     /// cloned or fetched into `<deps>/<url>/db`, and the commit checked out into
     /// `<deps>/<url>/<commit>`.
-    fn checkout(&mut self, url: &str, reference: &GitRef) -> Result<(PathBuf, String), GitError> {
+    fn checkout(&mut self, url: &str, reference: &GitRef) -> Result<(PathBuf, String), CheckoutFault> {
         let home = self.dependencies.join(Resolver::sanitize(&GitCheckout::normalize_url(url)));
         let source = GitCheckout::source_text(&GitCheckout::normalize_url(url), reference);
         let commit = match self.resolved.get(&source) {
             Some(commit) => commit.clone(),
             None => {
-                let commit = match self.lock.get(&source) {
-                    // Pinned, and checked out already: the repository is not opened.
-                    Some(locked) if home.join(locked).is_dir() => locked.clone(),
-                    Some(locked) => GitCheckout::sync_and_checkout(url, &home.join("db"), &GitRef::Rev(locked.clone()))?,
-                    None => GitCheckout::sync_and_checkout(url, &home.join("db"), reference)?,
-                };
+                let commit = self.select_commit(url, reference, &source, &home)?;
                 self.resolved.insert(source, commit.clone());
                 commit
             }
@@ -138,11 +157,24 @@ impl ResolverWalk {
             });
             if let Err(e) = made {
                 let _ = std::fs::remove_dir_all(&partial);
-                return Err(e);
+                return Err(CheckoutFault::Git(e));
             }
         }
         let checkout = checkout.canonicalize().map_err(|e| GitError::CheckoutFailed { path: checkout.clone(), target: commit.clone(), message: e.to_string() })?;
         Ok((checkout, commit))
+    }
+
+    /// The commit this run uses for `source`, the text of `url` and `reference`: the recorded one, else the one the
+    /// reference names now. `home` is the directory of the repository's clone and checkouts.
+    fn select_commit(&self, url: &str, reference: &GitRef, source: &str, home: &Path) -> Result<String, CheckoutFault> {
+        let db = home.join("db");
+        match self.lock.get(source) {
+            // Pinned, and checked out already: the repository is not opened.
+            Some(recorded) if home.join(recorded).is_dir() => Ok(recorded.clone()),
+            Some(recorded) => Ok(GitCheckout::sync_and_checkout(url, &db, &GitRef::Rev(recorded.clone()))?),
+            None if self.locked => Err(CheckoutFault::LockedOut),
+            None => Ok(GitCheckout::sync_and_checkout(url, &db, reference)?),
+        }
     }
 
     /// Locate one dependency of the package at `dir`.
@@ -162,10 +194,7 @@ impl ResolverWalk {
                 (target, identity, None)
             }
             ManifestSource::Git { url, reference } => {
-                let (target, commit) = self.checkout(url, reference).map_err(|e| {
-                    let message = format!("dependency `{}` cannot be fetched: {e}", dependency.name);
-                    vec![Resolver::fault(dir, dependency.name_span, "E0172", message, "git could not provide this", None)]
-                })?;
+                let (target, commit) = self.checkout(url, reference).map_err(|fault| vec![fault.report(dir, dependency)])?;
                 if !target.join(MANIFEST).is_file() {
                     let message = format!("dependency `{}` is not at `{url}`: no `{MANIFEST}` at the root of commit {commit}", dependency.name);
                     return Err(vec![Resolver::fault(dir, dependency.name_span, "E0172", message, "no package in this repository", None)]);
@@ -219,6 +248,7 @@ impl Resolver {
 
     /// Resolve the package at `dir` and everything it depends on.
     pub fn resolve(dir: &Path, options: ResolverOptions) -> Result<PackageGraph, Vec<PackageError>> {
+        Resolver::refuse_locked_update(dir, &options)?;
         Resolver::refuse_unbuilt(dir, &options)?;
         let manifest = ProjectManifest::load(dir)?;
         let root = dir.canonicalize().map_err(|e| {
@@ -228,21 +258,52 @@ impl Resolver {
         let lock = Lockfile::load(&root).map_err(|e| vec![e])?.unwrap_or_default();
         let mut walk = ResolverWalk {
             lock: lock.packages.iter().filter(|_| options.update != LockUpdate::All).map(|p| (p.source.clone(), p.commit.clone())).collect(),
+            locked: options.locked,
             recorded: BTreeSet::new(), dependencies: root.join("target").join("deps"), graph: CrateGraph::new(), packages: Vec::new(), ids: HashMap::new(), stack: Vec::new(), resolved: HashMap::new() };
         if !Resolver::crate_root(&root).is_file() {
             let message = format!("the package `{}` has no crate root `{}`", manifest.package.name, Resolver::crate_root(&root).display());
             return Err(vec![Resolver::fault(&root, Span::new(0, 0), "E0175", message, "the crate root is `src/lib.msl`", None)]);
         }
         walk.enter(&root, Identity::Path(root.clone()), manifest, None)?;
-        Resolver::write_lockfile(&root, &Lockfile { packages: walk.recorded.into_iter().collect() })?;
-        Ok(PackageGraph { graph: walk.graph, packages: walk.packages, lock_changes: Vec::new() })
+        let resolved = Lockfile { packages: walk.recorded.into_iter().collect() };
+        if options.locked {
+            Resolver::require_exact_lockfile(&root, &lock, &resolved)?;
+        } else {
+            Resolver::write_lockfile(&root, &resolved)?;
+        }
+        Ok(PackageGraph { graph: walk.graph, packages: walk.packages, lock_changes: Lockfile::changes(&lock, &resolved) })
+    }
+
+    /// Refuses `--locked` beside an update: one forbids what the other asks for.
+    fn refuse_locked_update(dir: &Path, options: &ResolverOptions) -> Result<(), Errors> {
+        let message = match &options.update {
+            LockUpdate::All if options.locked => "`--locked` forbids an update".to_string(),
+            LockUpdate::Package(name) if options.locked => format!("`--locked` forbids an update of `{name}`"),
+            _ => return Ok(()),
+        };
+        Err(vec![Resolver::lockfile_fault(dir, message, "to be kept as it is")])
+    }
+
+    /// Refuses the lockfile of `--locked` that a resolution would write again: `recorded` is the one read, `resolved`
+    /// what the walk recorded.
+    fn require_exact_lockfile(root: &Path, recorded: &Lockfile, resolved: &Lockfile) -> Result<(), Errors> {
+        if Resolver::pending_lockfile(root, resolved).is_none() {
+            return Ok(());
+        }
+        let message = format!("the lockfile is out of date and `--locked` forbids changing it: {}", recorded.staleness(resolved));
+        Err(vec![Resolver::lockfile_fault(root, message, "out of date")])
+    }
+
+    /// An `E0176` at the start of the lockfile of the package at `dir`.
+    fn lockfile_fault(dir: &Path, message: String, label: &str) -> PackageError {
+        let file = dir.join(LOCKFILE);
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        Lockfile::error(&file, text, Span::new(0, 0), message, label)
     }
 
     /// Refuses by name the options the resolver does not act on yet.
     fn refuse_unbuilt(dir: &Path, options: &ResolverOptions) -> Result<(), Errors> {
-        let unbuilt = if options.locked {
-            Some(("E0176", "`--locked` is not built yet (cli-packages T12)"))
-        } else if options.offline {
+        let unbuilt = if options.offline {
             Some(("E0172", "`--offline` is not built yet (cli-packages T13)"))
         } else if matches!(options.update, LockUpdate::Package(_)) {
             Some(("E0176", "the update of one package is not built yet (cli-packages T14)"))
@@ -264,16 +325,20 @@ impl Resolver {
         PackageError { file, text, diagnostic }
     }
 
-    /// Write `Piperine.lock` beside the root manifest when its text changes; none is made for a
-    /// graph without a git package.
+    /// The text `Piperine.lock` must be given to hold `lockfile`; `None` when it holds it already, and for a graph
+    /// without a git package that has no lockfile.
+    fn pending_lockfile(root: &Path, lockfile: &Lockfile) -> Option<String> {
+        let existing = std::fs::read_to_string(root.join(LOCKFILE)).ok();
+        if lockfile.packages.is_empty() && existing.is_none() {
+            return None;
+        }
+        Some(lockfile.render()).filter(|text| existing.as_ref() != Some(text))
+    }
+
+    /// Write `Piperine.lock` beside the root manifest when its text changes.
     fn write_lockfile(root: &Path, lockfile: &Lockfile) -> Result<(), Errors> {
         let file = root.join(LOCKFILE);
-        let existing = std::fs::read_to_string(&file).ok();
-        if lockfile.packages.is_empty() && existing.is_none() {
-            return Ok(());
-        }
-        let text = lockfile.render();
-        if existing.as_deref() != Some(text.as_str()) {
+        if let Some(text) = Resolver::pending_lockfile(root, lockfile) {
             std::fs::write(&file, &text).map_err(|e| {
                 let message = format!("cannot write the lockfile `{}`: {e}", file.display());
                 vec![Lockfile::error(&file, String::new(), Span::new(0, 0), message, "unwritable")]
