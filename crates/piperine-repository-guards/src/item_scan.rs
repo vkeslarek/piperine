@@ -60,6 +60,9 @@ pub enum FreeFunctionPermit {
     /// It is a Python extension module export (`#[pymodule]`), approved only in `piperine-python`
     /// (MD-87); the module initializer is the language's ABI entry point.
     PythonModule,
+    /// It is the one `#[panic_handler]` a program without the standard library must have, which the language takes as a
+    /// free function.
+    PanicHandler,
 }
 
 /// One scanned item, with where it is and how big it is.
@@ -185,6 +188,13 @@ mod tests {
         assert_eq!(Scenario::find(&scan, ScannedKind::FreeFunction, "_piperine").permit, Some(FreeFunctionPermit::PythonModule));
         let scan = Scenario::scan("#[pymodule]\nfn _elsewhere() {}\n");
         assert_eq!(Scenario::find(&scan, ScannedKind::FreeFunction, "_elsewhere").permit, None);
+    }
+
+    #[test]
+    fn a_panic_handler_is_permitted_and_its_neighbour_is_not() {
+        let scan = Scenario::scan("#[panic_handler]\nfn panicked(_info: &PanicInfo) -> ! { loop {} }\nfn beside() {}\n");
+        assert_eq!(Scenario::find(&scan, ScannedKind::FreeFunction, "panicked").permit, Some(FreeFunctionPermit::PanicHandler));
+        assert_eq!(Scenario::find(&scan, ScannedKind::FreeFunction, "beside").permit, None);
     }
 
     #[test]

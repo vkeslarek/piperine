@@ -129,6 +129,8 @@ impl<'a> ScanVisitor<'a> {
                 Some(FreeFunctionPermit::TestAttribute)
             } else if Self::has_attribute(attributes, "pymodule") && self.file.crate_name() == "piperine-python" {
                 Some(FreeFunctionPermit::PythonModule)
+            } else if Self::has_attribute(attributes, "panic_handler") {
+                Some(FreeFunctionPermit::PanicHandler)
             } else {
                 None
             };
