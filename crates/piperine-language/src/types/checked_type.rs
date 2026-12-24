@@ -528,6 +528,26 @@ impl CheckedType {
         }
     }
 
+    /// [`GenericValue::takes_parts`] of a type.
+    fn takes_parts(&self, left: &mut usize) -> bool {
+        Self::takes_one_part(left)
+            && match self {
+                CheckedType::Fn(params, result, _) => params.iter().all(|param| param.takes_parts(left)) && result.takes_parts(left),
+                CheckedType::Tuple(items) => items.iter().all(|item| item.takes_parts(left)),
+                CheckedType::Record(record) => record.fields.iter().all(|field| field.value_type.takes_parts(left)),
+                CheckedType::Array(inner, _) | CheckedType::Range { element: inner, .. } | CheckedType::Iterator { element: inner, .. } | CheckedType::Carrier { value: inner, .. } => inner.takes_parts(left),
+                CheckedType::Struct(nominal) | CheckedType::Enum(nominal) | CheckedType::Module(nominal) => nominal.arguments.iter().all(|argument| argument.takes_parts(left)),
+                _ => true,
+            }
+    }
+
+    /// Takes one part from the `left` ones; `false` when none is left.
+    fn takes_one_part(left: &mut usize) -> bool {
+        let taken = left.checked_sub(1);
+        *left = taken.unwrap_or(0);
+        taken.is_some()
+    }
+
     /// Whether a type parameter is mentioned anywhere in the type, an argument and a length included.
     pub fn has_param(&self) -> bool {
         match self {
@@ -745,6 +765,20 @@ impl GenericValue {
             GenericValue::Type(held) => GenericValue::Type(held.replacing_terms(replace)),
             GenericValue::Const(term) => GenericValue::Const(replace(term).unwrap_or_else(|| term.clone())),
             GenericValue::Function(_) | GenericValue::Closure(_) => self.clone(),
+        }
+    }
+
+    /// Whether the argument is made of more than `limit` parts: itself, and each type and const in it.
+    pub fn has_more_parts_than(&self, limit: usize) -> bool {
+        let mut left = limit;
+        !self.takes_parts(&mut left)
+    }
+
+    /// Takes the parts of the argument from the `left` ones; `false` once there are more, which ends the walk.
+    fn takes_parts(&self, left: &mut usize) -> bool {
+        match self {
+            GenericValue::Type(held) => held.takes_parts(left),
+            GenericValue::Const(_) | GenericValue::Function(_) | GenericValue::Closure(_) => CheckedType::takes_one_part(left),
         }
     }
 

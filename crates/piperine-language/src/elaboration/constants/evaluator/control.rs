@@ -932,6 +932,10 @@ impl<'d, 't> ConstEval<'d, 't> {
             }
             return Err(ConstFault::internal(expr, "a function without a body reached lowering"));
         };
+        if self.limits.passed_by_arguments(&self.substitution) {
+            let name = data.name.as_ref().map_or_else(String::new, |written| written.text.clone());
+            return Err(ConstFault::Coded { expression: expr, code: "E0106", message: self.limits.argument_message(&name), label: "a generic argument past the limit" });
+        }
         self.types.note_evaluated(function, &self.substitution);
         self.enter(expr)?;
         let mark = self.arena_mark();

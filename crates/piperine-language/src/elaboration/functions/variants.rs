@@ -18,6 +18,7 @@ use super::instances::{ConcreteValue, FunctionInstance};
 use crate::evaluation::LeafArguments;
 use crate::msl::Diagnostic;
 use crate::pom::{DeclarationId, DeclarationKind};
+use crate::types::Substitution;
 
 /// The variants requested so far.
 #[derive(Default)]
@@ -127,6 +128,7 @@ impl FunctionLowering<'_, '_, '_> {
             self.report(file, Diagnostic::new("E0106", message, span, "a specialisation chain that does not end"));
             return None;
         }
+        self.admit_arguments(function, &self.instance_substitution(function, &arguments))?;
         let id = FunctionId(self.state.functions.variants.results.len() as u32);
         let generic = (!arguments.is_empty() && leaves.is_empty()).then(|| {
             let instance = FunctionInstance { item: function, arguments: arguments.clone() };
@@ -152,6 +154,19 @@ impl FunctionLowering<'_, '_, '_> {
         self.state.functions.variants.results[id.index()] = Some(ret.clone());
         self.state.functions.variants.specs[id.index()] = Some(spec);
         Some((id, ret))
+    }
+
+    /// Whether every generic argument `under` gives `item` is within the limit of its parts (Appendix C.2). `None` after the `E0106` that
+    /// names `item`: a recursion whose type arguments double at each level ends there, long before its specialisations are counted out.
+    pub(in crate::elaboration) fn admit_arguments(&mut self, item: DeclarationId, under: &Substitution) -> Option<()> {
+        let limits = self.state.constants.limits();
+        if !limits.passed_by_arguments(under) {
+            return Some(());
+        }
+        let data = self.state.design.declaration_data(item);
+        let message = limits.argument_message(&self.impl_qualified_name(item));
+        self.report(data.file, Diagnostic::new("E0106", message, data.span, "a generic argument past the limit"));
+        None
     }
 
     /// The result of `function` as its signature declares it: what a recursive call is first taken to give.

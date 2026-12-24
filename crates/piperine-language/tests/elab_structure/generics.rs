@@ -219,6 +219,34 @@ fn an_endless_instantiation_chain_is_e0106() {
     assert!(found.iter().any(|(code, message)| code == "E0106" && message.contains("`deep`")), "{found:?}");
 }
 
+#[test]
+fn an_instantiation_chain_whose_type_doubles_is_e0106() {
+    // Appendix C.2: `grow::<(f64, f64)>`, `grow::<((f64, f64), (f64, f64))>`, ... has 2^k values at its k-th level, so memory ends
+    // long before 1 024 specialisations: the limit on the parts of an argument ends it, naming the function. The chain goes
+    // through a function, a method and two functions in turn
+    let chains = [
+        ("grow", "fn grow<T>(x: T, n: u32) -> u32 { if n == 0 { 0 } else { grow((x, x), n - 1) } }", "grow(1.0, 3)"),
+        ("grow", "trait Grow { fn grow(self, n: u32) -> u32; }\nimpl<T> Grow for T { fn grow(self, n: u32) -> u32 { if n == 0 { 0 } else { (self, self).grow(n - 1) } } }", "1.0.grow(3)"),
+        ("first", "fn first<T>(x: T, n: u32) -> u32 { if n == 0 { 0 } else { second((x, x), n - 1) } }\nfn second<T>(x: T, n: u32) -> u32 { if n == 0 { 0 } else { first([(x, x); 2], n - 1) } }", "first(1.0, 3)"),
+    ];
+    for (name, items, call) in chains {
+        let found = GenericCall::found(items, &format!("let k = {call}; v(o) +> k as f64;"));
+        assert!(found.iter().any(|(code, message)| code == "E0106" && message.contains("1024 parts")), "{name}: {found:?}");
+        assert!(found.iter().all(|(code, _)| code == "E0106"), "{name}: {found:?}");
+    }
+}
+
+#[test]
+fn a_generic_argument_has_at_most_1024_parts() {
+    // Appendix C.2: a tuple of 1 023 fields is 1 024 parts, itself among them; one field more is `E0106`
+    let items = "fn held<T>() -> f64 { 1.0 }";
+    let of_fields = |fields: usize| GenericCall::found(items, &format!("v(o) +> held::<({})>();", vec!["f64"; fields].join(", ")));
+    assert_eq!(of_fields(1023), Vec::<(String, String)>::new());
+    let found = of_fields(1024);
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0106"], "{found:?}");
+    assert!(found[0].1.contains("`held`"), "{}", found[0].1);
+}
+
 /// The declarations of a design named `name`, with whether each writes a `<..>` list.
 struct Declarations;
 

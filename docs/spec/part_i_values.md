@@ -157,7 +157,7 @@ pub const inf: f64 = 1.0 / 0.0;
 | `E0103` | an integer width that is not a const expression `>= 1`, an integer width past 2^32 - 1 ([C.2](appendix_c_implementation.md#c2-reference-implementation)), or a float width outside {16, 32, 64, 128} | elaboration |
 | `E0104` | a panic while evaluating a const expression, a param default, a `where` or generation | elaboration |
 | `E0105` | a panic during a run | run |
-| `E0106` | a required evaluation passes the step limit of Appendix C.2, or one function passes its specialisation limit (P3.8) | elaboration |
+| `E0106` | a required evaluation passes the step limit of Appendix C.2, one function passes its specialisation limit, or a generic argument has more parts than its limit *(PARA REVISÃO)* (P3.8) | elaboration |
 
 > **Resolution.** `E0102` is retired. It reported a `&` outside the positions where earlier
 > revisions allowed a borrow. No position allows one now: a `&` that is not the bitwise

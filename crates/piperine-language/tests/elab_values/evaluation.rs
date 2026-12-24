@@ -215,6 +215,14 @@ fn edge7_recursion_s_type_const_arguments_grow_level() {
     assert!(found.iter().any(|(code, message)| code == "E0106" && message.contains("`grow`")), "{found:?}");
 }
 
+#[test]
+fn an_evaluated_recursion_whose_type_argument_doubles_is_e0106() {
+    // Appendix C.2: 40 levels end, at a type of 2^40 values: the evaluation stops at the limit on the parts of an argument
+    let items = "fn grow<T>(x: T, n: u32) -> u32 { if n == 0 { 0 } else { grow((x, x), n - 1) } }";
+    let found = Findings::of(&ElaborationForms::with_params(items, "total: u32 = grow(1.0, 40);"));
+    assert!(found.iter().any(|(code, message)| code == "E0106" && message.contains("`grow`") && message.contains("1024 parts")), "{found:?}");
+}
+
 /// One body of value code (statements, a loop with a `break`, an assignment, a `match` with a guard, a call and a method) written in
 /// every family of positions.
 struct SameForm;
