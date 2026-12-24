@@ -1,0 +1,11 @@
+//! items: 1.5.17
+//! expect: refuse E0900 at 7:33
+//! expect: refuse E0900 at 7:45
+
+#[derive(PartialEq)]
+struct A { x: u8 }
+fn f(a: A) -> u8 { if a == A { x: 1 } { 1 } else { 0 } }
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

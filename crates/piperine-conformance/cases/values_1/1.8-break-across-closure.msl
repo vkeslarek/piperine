@@ -1,0 +1,14 @@
+//! items: 1.8.12
+//! expect: refuse E0185 at 6:22
+
+fn f() {
+    loop {
+        let g = || { break; };
+        g();
+        break;
+    }
+}
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

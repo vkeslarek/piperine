@@ -1,0 +1,8 @@
+//! items: 1.2.6
+//! expect: refuse E0101 at 4:9
+
+fn f(x: &u8) -> u8 { 0 }
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

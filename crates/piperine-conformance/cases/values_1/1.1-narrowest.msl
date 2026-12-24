@@ -1,0 +1,13 @@
+//! items: 1.1.2
+//! expect: run op
+//! checks: 1.1.2
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}
+
+digital for Top {
+    on init() {
+        require("1.1.2", i1::MIN == -1i1 && i1::MAX == 0i1);
+    }
+}

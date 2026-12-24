@@ -1,0 +1,91 @@
+//! items: 1.6.1, 1.6.2, 1.6.3, 1.6.4, 1.6.5, 1.6.6, 1.6.7, 1.6.8, 1.6.9, 1.6.13, 1.6.14, 1.6.10, 1.6.11, 1.6.12
+//! expect: run op
+//! checks: 1.6.1, 1.6.2, 1.6.3, 1.6.4, 1.6.5, 1.6.6, 1.6.7, 1.6.8, 1.6.9, 1.6.13, 1.6.14, 1.6.10, 1.6.11, 1.6.12
+
+const LIMIT: u8 = 9;
+#[derive(PartialEq)]
+struct Unit;
+#[derive(PartialEq)]
+enum Msg { Idle, Data(u8) }
+struct Point { x: u8, y: u8 }
+
+fn classify(code: u8) -> u8 {
+    match code {
+        0 => 1u8,
+        1..=LIMIT => 2u8,
+        10..12 => 3u8,
+        200.. => 4u8,
+        _ => 5u8,
+    }
+}
+fn upper(code: u8) -> u8 {
+    match code {
+        ..=3 => 1u8,
+        _ => 0u8,
+    }
+}
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}
+
+digital for Top {
+    on init() {
+        let k: u8 = one;
+        let (a, _) = (k, 2u8);
+        require("1.6.1", match k { _ => true } && a == 1);
+        let at = match k { n @ 0..=5 => n + 1, n => n };
+        require("1.6.2", at == 2);
+        let neg: i8 = -3;
+        let lit = match neg { -3 => 1u8, _ => 0u8 };
+        let word = match if k == 1 { "go" } else { "stop" } { "go" => 1u8, _ => 0u8 };
+        let flag = match k == 1 { true => 1u8, false => 0u8 };
+        let z = -(k as f64 - 1.0);
+        let zero = match z { 0.0 => 1u8, _ => 0u8 };
+        require("1.6.3", lit == 1 && word == 1 && flag == 1 && zero == 1);
+        require("1.6.4", classify(0) == 1 && classify(1) == 2 && classify(9) == 2 && classify(10) == 3 && classify(11) == 3 && classify(12) == 5 && classify(199) == 5 && classify(200) == 4 && classify(255) == 4 && upper(3) == 1 && upper(4) == 0);
+        let u = match Unit { Unit => 1u8 };
+        let v = match Msg::Idle { Msg::Idle => 1u8, _ => 0u8 };
+        let c = match LIMIT + k - 1 { LIMIT => 1u8, _ => 0u8 };
+        require("1.6.5", u == 1 && v == 1 && c == 1);
+        let p = Point { x: k, y: 2 };
+        let Point { x, y: q } = p;
+        let Point { x: only, .. } = p;
+        let d = match Msg::Data(k) { Msg::Data(n) => n, Msg::Idle => 0u8 };
+        let (first, .., last) = (1u8, 2u8, 3u8, 4u8);
+        require("1.6.6", x == 1 && q == 2 && only == 1 && d == 1 && first == 1 && last == 4);
+        let arr = [1u8, 2u8, 3u8, 4u8];
+        let [h, .., t] = arr;
+        let [_, rest @ ..] = arr;
+        let [w, x2, y2, z2] = arr;
+        require("1.6.7", h == 1 && t == 4 && rest == [2u8, 3u8, 4u8] && w + x2 + y2 + z2 == 10);
+        let or = match k + 9 { 10 | 11 => 1u8, _ => 0u8 };
+        let both = match (k, 2u8) { (0, n) | (n, 2) => n, _ => 99u8 };
+        require("1.6.8", or == 1 && both == 1);
+        let src = [k, k];
+        let [c0, c1] = src;
+        c0 = 7;
+        require("1.6.9", c0 == 7 && c1 == 1 && src[0] == 1);
+        let f = (k as f64 - 1.0) / (k as f64 - 1.0);
+        let nan = match f { 0.0 => 1u8, ..=0.0 => 2u8, 0.0.. => 3u8, _ => 4u8 };
+        let order = match k { x @ (1 | 2) if x > 1 => 1u8, x @ 1..=2 => x + 10, _ => 0u8 };
+        require("1.6.13", nan == 4 && order == 11);
+        let ran = 0u8;
+        match k {
+            1 => { ran += 1; }
+            2 => { ran += 100; }
+            _ => { ran += 200; }
+        }
+        let skipped = match k { 1 => 3u8, _ => [1u8, 2u8][3u8 - k] };
+        require("1.6.14", ran == 1 && skipped == 3);
+        let (m1, m2) = (k, k);
+        require("1.6.10", m1 == 1 && m2 == 1);
+        let [i0, i1x] = [k, k];
+        let Point { x: px, y: py } = Point { x: k, y: k };
+        let each = 0u8;
+        for (l, r) in [(k, k)] { each = l + r; }
+        let g = |(c, d): (u8, u8)| c + d;
+        require("1.6.11", i0 + i1x + px + py == 4 && each == 2 && g((k, k)) == 2);
+        require("1.6.12", match (k, true) { (1, true) => true, _ => false });
+    }
+}

@@ -1,0 +1,42 @@
+//! items: note 1.1/1, 1.1.2, 1.1.4, 1.1.5, 1.1.7, 1.1.8, 1.1.9, 1.1.1, 1.1.3, 1.1.6
+//! expect: run op
+//! checks: 1.1.2 u, 1.1.2 i, 1.1.2 no limit, 1.1.4 zeros, 1.1.4 specials, 1.1.5, 1.1.7 even down, 1.1.7 even up, 1.1.7 f32, 1.1.7 sum, 1.1.8 division, 1.1.8 infinities, 1.1.8 operand, 1.1.9 integer, 1.1.9 float, 1.1.9 bounds, 1.1.9 nonfinite, note 1.1/1, 1.1.1, 1.1.3, 1.1.6
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}
+
+digital for Top {
+    on init() {
+        require("1.1.2 u", u8::MIN == 0 && u8::MAX == 255 && u3::MAX == 7);
+        require("1.1.2 i", i8::MIN == -128i8 && i8::MAX == 127i8);
+        let wide: UInt<200> = UInt::<200>::MAX;
+        require("1.1.2 no limit", wide + 1 == 0);
+        let k: u8 = one;
+        let unit = k as f64;
+        let nan = (unit - 1.0) / (unit - 1.0);
+        require("1.1.4 zeros", -0.0 == 0.0 && 1.0 / -0.0 == -inf);
+        require("1.1.4 specials", inf > f64::MAX && -inf < f64::MIN && nan != nan);
+        require("1.1.5", u8::MAX == 255 && inf == f64::INFINITY);
+        let n: u64 = 9007199254740993;
+        require("1.1.7 even down", n as f64 == 9007199254740992.0);
+        require("1.1.7 even up", 9007199254740995u64 as f64 == 9007199254740996.0);
+        require("1.1.7 f32", 16777217u32 as f32 == 16777216.0f32 && 16777219u32 as f32 == 16777220.0f32);
+        require("1.1.7 sum", unit + 1e-16 == 1.0);
+        require("1.1.8 division", (unit - 1.0) / (unit - 1.0) != (unit - 1.0) / (unit - 1.0));
+        require("1.1.8 infinities", inf - inf != inf - inf && 0.0 * inf != 0.0 * inf);
+        require("1.1.8 operand", nan + 1.0 != nan + 1.0 && !(nan < 1.0) && !(nan >= 1.0));
+        require("1.1.9 integer", u16::MIN == 0 && u16::MAX == 65535 && u16::BITS == 16 && i16::BITS == 16);
+        require("1.1.9 float", f64::EPSILON == 2.220446049250313e-16 && f32::EPSILON == 1.1920929e-7f32);
+        require("1.1.9 bounds", f64::MIN == -f64::MAX && f64::MIN_POSITIVE == 2.2250738585072014e-308);
+        require("1.1.9 nonfinite", f64::INFINITY == inf && f64::NEG_INFINITY == -inf && f64::NAN != f64::NAN);
+        let b: bool = true;
+        require("note 1.1/1", u8::MAX == 255 && f64::EPSILON > 0.0);
+        require("1.1.1", b != false && !b == false);
+        let w: UInt<{4 + 4}> = k;
+        let x: u8 = w;
+        let s: usize = 2u64;
+        require("1.1.3", x == 1 && s + 1u64 == 3);
+        require("1.1.6", k as f64 + 1.0 == 2.0 && k as u16 + 1u16 == 2u16);
+    }
+}

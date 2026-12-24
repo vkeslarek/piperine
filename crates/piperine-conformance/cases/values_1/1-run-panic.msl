@@ -1,0 +1,14 @@
+//! items: 1/11, 1.5.25
+//! expect: fail op E0105
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}
+
+digital for Top {
+    on init() {
+        let xs = [1u8, 2u8];
+        let x = xs[one + 4u8];
+        require("1/11", x == 0);
+    }
+}

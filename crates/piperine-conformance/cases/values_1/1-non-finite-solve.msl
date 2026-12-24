@@ -1,0 +1,11 @@
+//! items: 1/12
+//! expect: fail op E0507
+
+module Top() {
+    signal p: Electrical;
+    k: f64 = 0.0;
+}
+
+analog for Top {
+    v(p) +> 1.0 / k;
+}
