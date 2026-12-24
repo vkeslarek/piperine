@@ -71,6 +71,8 @@ impl<'d, 't> Elaboration<'d, 't> {
             CompositeKind::Function(index) => format!("fn{index}"),
             // a `str` is told apart by its entry, as a function value is: no tree that holds one leaves the evaluator
             CompositeKind::Text(index) => format!("text{index}"),
+            // a node is told apart by what names it
+            CompositeKind::Node(expression) => format!("node{}", expression.0),
         }
     }
 }

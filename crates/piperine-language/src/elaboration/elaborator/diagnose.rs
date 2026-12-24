@@ -2,7 +2,6 @@
 
 use crate::elaboration::constants::ConstFault;
 use super::Elaboration;
-use crate::refusal::forms::ValueForm;
 use crate::elaboration::value::state::OuterCall;
 use crate::msl::{Diagnostic, ForeignLabel};
 use crate::refusal::{Refusal, RefusedForm};
@@ -109,13 +108,11 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// Refuses the value or the name at `span`, whose type `checked` no run holds a value of: `E0112` for a type of nodes or of
-    /// templates (§3.1.5, §8.4.6), `E0104` for one that holds an array past the limit of Appendix C.2.1 in this instance, and by
-    /// name for an optional node, which a parameter may be (§3.2.8). A value the checker gave no type is an internal error, for
-    /// elaboration runs over a checked design alone.
+    /// templates (§3.1.5, §8.4.6), `E0104` for one that holds an array past the limit of Appendix C.2.1 in this instance. A value the
+    /// checker gave no type is an internal error, for elaboration runs over a checked design alone.
     pub(in crate::elaboration) fn refuse_type_with_no_value(&mut self, file: FileId, span: Span, checked: Option<&CheckedType>) {
         match checked {
             Some(ty) if self.refuse_array_past_limit(file, span, ty) => {}
-            Some(ty) if matches!(ty.optional_payload(self.state.design), Some(CheckedType::Carrier { .. } | CheckedType::Node(_) | CheckedType::AnyNode)) => self.refuse(file, span, ValueForm::OptionalNodeHeldByFunction),
             Some(ty) => {
                 let message = format!("a value of type `{}` is held where the code runs, and a run holds none: a node is named and a template is placed (§3.1.5, §8.4.6)", ty.name(self.state.design));
                 self.report(file, Diagnostic::new("E0112", message, span, "a type with no value at run time"));

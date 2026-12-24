@@ -362,7 +362,7 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Block(block) => self.block_value(block).into_iter().collect(),
             BodyExpressionKind::If { then, else_: Some(else_), .. } => self.block_value(then).into_iter().chain([*else_]).collect(),
             BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| arm.body).collect(),
-            BodyExpressionKind::Loop { body } => self.break_values(body),
+            BodyExpressionKind::Loop { body } => BodyWalk::new(self.state.design).breaks_of_loop(body),
             BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => items.clone(),
             BodyExpressionKind::ArrayRepeat { element, .. } => vec![*element],
             // the aggregate an event is taken from may be written in place
@@ -370,20 +370,6 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Call { arguments, class: CallClass::Function | CallClass::Unclassified, .. } | BodyExpressionKind::MethodCall { arguments, .. } => arguments.iter().map(|argument| argument.value).collect(),
             _ => Vec::new(),
         }
-    }
-
-    /// The values the `break`s of the `loop` with the body `body` carry: not those of a loop or a closure inside it.
-    fn break_values(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
-        let walk = BodyWalk::new(self.state.design);
-        let (mut values, mut open) = (Vec::new(), walk.block_expressions(body));
-        while let Some(at) = open.pop() {
-            match &self.state.design.expression_node(at).kind {
-                BodyExpressionKind::Break(value) => values.extend(*value),
-                BodyExpressionKind::Loop { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::For { .. } | BodyExpressionKind::Closure { .. } => {}
-                kind => open.extend(walk.expression_children(kind)),
-            }
-        }
-        values
     }
 
     /// The last expression of `block`, written with no `;`: the one that gives the block its value.

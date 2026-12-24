@@ -521,3 +521,52 @@ fn a_chain_of_module_body_lets_drives_a_signal_with_its_value() {
     let design = format!("module Top() {{ g: f64 = 1.0; let a0 = g;{links} signal y: Bit<f64>; y = a10; }}\ndigital for Top {{ on at(1u) {{ emit(\"r\", y: y); }} }}\n");
     assert_eq!(ValueDesign::emitted(&design), [("y".to_string(), 1024.0)]);
 }
+
+#[test]
+fn a_function_left_without_a_node_takes_the_way_written_for_it() {
+    // §3.2.8: `p` is at 5 V, `q` at 2 V and `r` at 1 V, so with the node given each function reads 5 - 2 = 3. Left out:
+    // the `None` arm adds 100 to 5; `?` leaves with `None`, read as -1; the `else` block returns 7; `is_some` gives 9; and
+    // `unwrap_or(c)` reads v(q, p) = 2 - 5 = -3 where the node is left out and v(q, r) = 2 - 1 = 1 where it is given.
+    let design = "module Source(p: Electrical) { volts: f64; }\nanalog for Source { v(p) +> volts; }\n\
+                  fn matched(a: Electrical, b: Electrical?) -> f64 { match b { Some(n) => v(a, n), None => v(a) + 100.0 } }\n\
+                  fn early(a: Electrical, b: Electrical?) -> f64? { let n = b?; Some(v(a, n)) }\n\
+                  fn fallen(a: Electrical, b: Electrical?) -> f64 { let Some(n) = b else { return 7.0; }; v(a, n) }\n\
+                  fn asked(a: Electrical, b: Electrical?) -> f64 { if b.is_some() { v(a, b.unwrap()) } else { 9.0 } }\n\
+                  fn other(a: Electrical, c: Electrical, b: Electrical?) -> f64 { v(a, b.unwrap_or(c)) }\n\
+                  module Reads(p: Electrical, q: Electrical, r: Electrical, given: VSignal, left: VSignal, tried: VSignal, tried_left: VSignal, fell: VSignal, fell_left: VSignal, asks: VSignal, asks_left: VSignal, or_given: VSignal, or_left: VSignal) { }\n\
+                  analog for Reads {\n\
+                  potential(given) +> matched(p, q); potential(left) +> matched(p);\n\
+                  potential(tried) +> early(p, q).unwrap_or(-1.0); potential(tried_left) +> early(p).unwrap_or(-1.0);\n\
+                  potential(fell) +> fallen(p, q); potential(fell_left) +> fallen(p);\n\
+                  potential(asks) +> asked(p, q); potential(asks_left) +> asked(p);\n\
+                  potential(or_given) +> other(q, p, r); potential(or_left) +> other(q, p);\n}\n\
+                  module Top() { signal p: Electrical; signal q: Electrical; signal r: Electrical; signal given: VSignal; signal left: VSignal; signal tried: VSignal; signal tried_left: VSignal; signal fell: VSignal; signal fell_left: VSignal; signal asks: VSignal; signal asks_left: VSignal; signal or_given: VSignal; signal or_left: VSignal;\n\
+                  let sp = Source(p) { volts: 5.0 }; let sq = Source(q) { volts: 2.0 }; let sr = Source(r) { volts: 1.0 };\n\
+                  let reads = Reads(p, q, r, given, left, tried, tried_left, fell, fell_left, asks, asks_left, or_given, or_left); }\n";
+    ValueDesign::assert_operating_point(
+        design,
+        &[("Top.given", 3.0), ("Top.left", 105.0), ("Top.tried", 3.0), ("Top.tried_left", -1.0), ("Top.fell", 3.0), ("Top.fell_left", 7.0), ("Top.asks", 3.0), ("Top.asks_left", 9.0), ("Top.or_given", 1.0), ("Top.or_left", -3.0)],
+    );
+}
+
+#[test]
+fn a_reference_to_a_carrier_that_is_left_out_is_none() {
+    // §3.2.8: given `b`, the function adds what it holds, 10 + 20 = 30; left out, `b` is `None` and `unwrap_or` gives 1: 10 + 1 = 11
+    let design = "fn sum(x: Bit<u8>, y: Bit<u8>?) -> u8 { x + y.unwrap_or(1) }\n\
+                  module Top() { signal a: Bit<u8> = 10; signal b: Bit<u8> = 20; }\n\
+                  digital for Top { on at(1u) { emit(\"r\", given: sum(a, b) as f64, left: sum(a) as f64); } }\n";
+    assert_eq!(ValueDesign::emitted(design), [("given", 30.0), ("left", 11.0)].map(|(name, value)| (name.to_string(), value)));
+}
+
+#[test]
+fn a_reference_a_loop_gives_and_one_of_a_resolved_net_are_committed() {
+    // T279 (§3.1.6, §5.2.15): `w` holds, so the loop leaves with `b`, read as 20 and then written 7, and `a` stays 10. The net chosen
+    // is `x`: its one drive falls, so the wired AND of `x` is false (0) and that of `y`, still driven true, is 1.
+    let design = "nature AndWire; impl Discrete<bool> for AndWire {}\n\
+                  impl Resolve<bool> for AndWire { fn resolve<const N: usize>(d: [bool; N]) -> bool { d.iter().fold(true, |acc, x| acc && x) } }\n\
+                  module Top() { signal w: Bit = true; signal a: Bit<u8> = 10; signal b: Bit<u8> = 20; signal s: Bit<u8> = 0; signal x: AndWire = true; signal y: AndWire = true; }\n\
+                  digital for Top {\n\
+                  on at(1u) { let r: Bit<u8> = loop { if w { break b; } else { break a; } }; s <- r; r <- 7; let net: AndWire = if w { x } else { y }; net <- false; }\n\
+                  on at(1500n) { emit(\"r\", a: a as f64, b: b as f64, s: s as f64, x: if x { 1.0 } else { 0.0 }, y: if y { 1.0 } else { 0.0 }); }\n}\n";
+    assert_eq!(ValueDesign::emitted(design), [("a", 10.0), ("b", 7.0), ("s", 20.0), ("x", 0.0), ("y", 1.0)].map(|(name, value)| (name.to_string(), value)));
+}

@@ -33,7 +33,7 @@ impl ProbeReaders {
 
 #[test]
 fn name15_ac4_user_fn_volts_reads_electrical_vsignal_user() {
-    let volts = "fn volts<N: Potential<Voltage>>(a: N) -> f64 { potential(a, None) }";
+    let volts = "fn volts<N: Potential<Voltage>>(a: N) -> f64 { potential(a) }";
     let through_function = SourceElaboration::ir(&ProbeReaders::design(volts, "2.0 * volts({})"), "Top");
     let direct = SourceElaboration::ir(&ProbeReaders::design(volts, "2.0 * potential({})"), "Top");
     assert_eq!(through_function.to_string(), direct.to_string(), "one definition reads Electrical, VSignal and the user's Wire as a probe");
@@ -90,4 +90,36 @@ fn a_probe_function_call_binds_its_arguments_as_every_call_does() {
     assert_eq!(BranchReader::codes(TWO, "two(b: q, a: p)"), ["E0140", "E0140"]);
     // more arguments than the function's parameters is `E0141`, the arity of every call
     assert_eq!(BranchReader::codes(TWO, "one(p, q)"), ["E0141"]);
+}
+
+/// Functions that may be left without their second node (§3.2.8), each reading it another way.
+const OPTIONAL: &str = "fn matched(a: Electrical, b: Electrical?) -> f64 { match b { Some(n) => v(a, n), None => v(a) } }\n\
+    fn tested(a: Electrical, b: Electrical?) -> f64 { if let Some(n) = b { v(a, n) } else { v(a) } }\n\
+    fn passed(a: Electrical, b: Electrical?) -> f64 { let c = b; matched(a, c) }\n\
+    fn generic<N: Potential<Voltage>>(a: N, b: N?) -> f64 { v(a, b) }\n\
+    fn paired(a: Electrical, b: Electrical?) -> f64 { match (b, 1) { (Some(n), _) => v(a, n), (None, _) => v(a) } }\n\
+    fn unread(a: Electrical, b: Electrical?) -> f64 { v(a) }\n\
+    fn forced(a: Electrical, b: Electrical?) -> f64 { v(a, b.unwrap()) }\n\
+    fn at_run(a: Electrical, b: Electrical?) -> f64 { match if v(a) > 0.5 { b } else { None } { Some(n) => v(a, n), None => 0.0 } }";
+
+#[test]
+fn a_function_reads_the_node_it_may_be_left_without() {
+    // given, each reads the branch (p, q); left out, the potential of `p`: the body is that of the probe written out
+    for function in ["matched", "tested", "passed", "paired"] {
+        assert_eq!(BranchReader::bodies(OPTIONAL, &format!("{function}(p, q)")), BranchReader::bodies(OPTIONAL, "v(p, q)"), "{function}, given");
+        assert_eq!(BranchReader::bodies(OPTIONAL, &format!("{function}(p)")), BranchReader::bodies(OPTIONAL, "v(p)"), "{function}, left out");
+    }
+    // a probe of a node left out is the probe against ground (§14.1)
+    assert_eq!(BranchReader::bodies(TWO, "upto(p)"), BranchReader::bodies(TWO, "v(p)"));
+    assert_eq!(BranchReader::bodies(OPTIONAL, "generic(p, q)"), BranchReader::bodies(OPTIONAL, "v(p, q)"));
+    assert_eq!(BranchReader::bodies(OPTIONAL, "unread(p)"), BranchReader::bodies(OPTIONAL, "v(p)"));
+}
+
+#[test]
+fn a_node_left_out_has_no_payload_and_the_run_does_not_choose_whether_it_is_given() {
+    assert_eq!(BranchReader::bodies(OPTIONAL, "forced(p, q)"), BranchReader::bodies(OPTIONAL, "v(p, q)"));
+    // `unwrap` of a node left out panics where the code is lowered (H.4 rule 2)
+    assert_eq!(BranchReader::codes(OPTIONAL, "forced(p)"), ["E0104"]);
+    // §1.4.7: whether the node is there is known at elaboration, so a pattern over a choice of the run is `E0133`
+    assert_eq!(BranchReader::codes(OPTIONAL, "at_run(p, q)"), ["E0133"]);
 }

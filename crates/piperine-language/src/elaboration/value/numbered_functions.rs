@@ -371,7 +371,6 @@ impl ValueLowering<'_, '_, '_> {
             self.analog().unfoldable_recursion(scope, function, span, "one called with the elements of a sequence is not unrolled");
             return None;
         }
-        self.digital().under_instance(under.as_ref(), |digital| digital.refuse_optional_references(function))?;
         let design = self.state.design;
         let parameters = design.declaration_data(function).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::FnParam(_)));
         let caller = CapturedNames::of(scope, Substitution::new());

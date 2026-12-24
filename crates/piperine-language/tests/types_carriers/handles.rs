@@ -541,6 +541,23 @@ fn elab11_ac1_none_some_n_written_parameter_type_option() {
 }
 
 #[test]
+fn elab11_ac1_the_second_node_of_a_branch_is_not_written_as_an_option() {
+    // ELAB-11 AC 1 (§3.2.8, exception 1): the `b` of `limit`, of the other functions over a carrier, of a probe and of a function of
+    // the user is an optional reference; bare or left out it is taken, as `None` or in `Some` it is `E0180`, whatever its nature
+    let codes = |call: &str| {
+        let source = format!("fn across(a: Electrical, b: Option<Electrical>) -> f64 {{ v(a, b) }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; signal held: Tracked; }}\nanalog for Top {{ i(a) +> {call}; }}\n");
+        CheckedSource::standard_findings(&source).into_iter().map(|(code, _)| code).collect::<Vec<_>>()
+    };
+    for (left_out, second) in [("limit(a, |new, old| new", ", b: "), ("ddt(a", ", "), ("delay(a, 1n", ", b: "), ("v(a", ", "), ("potential(a", ", "), ("across(a", ", ")] {
+        assert_eq!(codes(&format!("{left_out})")), Vec::<String>::new(), "{left_out}");
+        assert_eq!(codes(&format!("{left_out}{second}o)")), Vec::<String>::new(), "{left_out}");
+        for written in ["Some(o)", "(Some(o))", "Some(held)", "None", "(None)"] {
+            assert_eq!(codes(&format!("{left_out}{second}{written})")), ["E0180"], "{left_out}{second}{written}");
+        }
+    }
+}
+
+#[test]
 fn elab11_ac2_such_parameter_bound_reference_lifted_lift_call() {
     // ELAB-11 AC 2: the parameter takes a reference, lifted, or is left out
     for call in ["held(a)", "held()"] {

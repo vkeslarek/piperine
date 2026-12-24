@@ -32,9 +32,9 @@ impl<'d, 't> Elaboration<'d, 't> {
         matches!(ty, Some(CheckedType::Struct(nominal)) if self.state.design.is_bundle_struct(nominal.declaration))
     }
 
-    /// Whether `function` takes a handle: a parameter the checker found to be one.
+    /// Whether `function` takes a handle: a parameter the checker found to be one, or a node that may be left out.
     pub(in crate::elaboration) fn takes_handle(&self, function: DeclarationId) -> bool {
-        self.state.design.declaration_data(function).children.iter().any(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)) && self.state.types.handle(*child))
+        self.state.design.declaration_data(function).children.iter().any(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)) && (self.state.types.handle(*child) || self.holds_optional_node(self.typed_local(*child).as_ref())))
     }
 
     /// What the assignments of the `let` `local` read, in the block that declares it: each value assigned and each condition around
