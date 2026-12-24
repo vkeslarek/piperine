@@ -5,7 +5,7 @@ use piperine_language::msl::Span;
 use piperine_digital_solver::tick::TickResolution;
 use piperine_solver::prelude::TransientAnalysisOptions;
 
-use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, FourierRequest, PlotTarget, PointLimit, RawFormat, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
+use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, FourierRequest, PlotTarget, PointLimit, RawFormat, RawTarget, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
 use crate::failure::Failure;
 use crate::fourier::Fourier;
 
@@ -263,6 +263,13 @@ impl Rules<'_> {
         {
             let message = format!("run `{}`: `raw` is not read by a `{}` run: its result is no vector over a scale", self.name, analysis.value);
             return Err(self.fault(raw.at, message, &format!("not a key of `{}`", analysis.value)));
+        }
+        if let (Some(raw), Some(plot)) = (&keys.raw, &keys.plot)
+            && RawTarget::read(&raw.value) == RawTarget::StandardOutput
+            && PlotTarget::read(&plot.value) == Ok(PlotTarget::Terminal)
+        {
+            let message = format!("run `{}`: `raw` and `plot` cannot both be `-`: standard output holds one of them", self.name);
+            return Err(self.fault(raw.at, message, "standard output is the plot's"));
         }
         let Some(given) = &keys.raw_format else { return Ok(RawFormat::default()) };
         if keys.raw.is_none() {

@@ -14,6 +14,7 @@ mod grid;
 mod options;
 mod overrides;
 mod plot_target;
+mod raw_target;
 mod point_limit;
 mod raw_format;
 mod rules;
@@ -23,6 +24,7 @@ pub use grid::RequestGrid;
 pub use options::RequestOptions;
 pub use overrides::RequestOverrides;
 pub use plot_target::PlotTarget;
+pub use raw_target::RawTarget;
 pub(crate) use point_limit::PointLimit;
 pub use raw_format::RawFormat;
 
@@ -413,6 +415,11 @@ impl RunSpec {
     pub fn plot_target(&self) -> Option<PlotTarget> {
         // the rules refused a path of no format when the request was read
         self.plot.as_ref().and_then(|path| PlotTarget::read(path).ok())
+    }
+
+    /// Where the raw file goes; `None` without the key.
+    pub fn raw_target(&self) -> Option<RawTarget> {
+        self.raw.as_deref().map(RawTarget::read)
     }
 
     /// This request without its batch keys: what one point runs.

@@ -8438,6 +8438,7 @@ time         Step.vin    Step.vout
 <li><strong><code>--plot file.png</code></strong> writes the same picture as a PNG image of 800 by 480 pixels. The ending of the name chooses the form, and a name that ends in neither <code>.svg</code> nor <code>.png</code> is refused (P0010).</li>
 <li><strong><code>--plot -</code></strong> writes no file: it draws the curves in text, after the table. It is shown below.</li>
 <li><strong><code>--raw file</code></strong> writes the table as a raw file, the form ngspice and the wave viewers made for it read, and prints <code>wrote &lt;file&gt;</code> after the table. It has a section of its own below.</li>
+<li><strong><code>--raw -</code></strong> writes the raw file to standard output, so it can be piped, and standard output holds nothing else: the header, the records and the table of the run go to standard error. <code>-</code> means standard output for <code>--raw</code> and for <code>--plot</code>, so one run cannot give it to both (P0010).</li>
 <li><strong>Paths.</strong> A relative <code>csv</code>, <code>plot</code>, <code>raw</code> or <code>records</code> path is taken from the project directory, or from the directory you are in for a lone file. An existing file is replaced.</li>
 </ul>
 

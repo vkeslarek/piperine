@@ -200,3 +200,29 @@ fn raw_with_csv_and_plot_writes_all_three() {
     let text = file.text();
     assert_eq!((file.header, text), (format!("{}Values:\n", RawProject::STEPS), RawProject::STEPS_TEXT.to_string()));
 }
+
+#[test]
+fn a_raw_of_dash_is_standard_output_and_holds_nothing_else() {
+    // `-` is standard output, as for `--plot`: the file's bytes alone, the report of the run on standard error
+    let project = RawProject::copied();
+    for form in ["binary", "ascii"] {
+        project.stdout(&["run", "steps", "--raw", "steps.raw", "--raw-format", form]);
+        let out = PiperineProcess::piperine_in(&project.directory, &["run", "steps", "--raw", "-", "--raw-format", form]);
+        let report = PiperineProcess::text(&out.stderr);
+        assert_eq!(out.status.code(), Some(0), "{report}");
+        std::fs::write(project.directory.join("piped.raw"), &out.stdout).expect("the piped bytes");
+        assert!(out.stdout.starts_with(b"Title: run steps: transient, top Top\n"), "{}", PiperineProcess::text(&out.stdout));
+        let (piped, written) = (project.file("piped.raw"), project.file("steps.raw"));
+        assert_eq!((piped.header, piped.values), (written.header, written.values), "{form}");
+        assert!(report.lines().any(|line| line == "run steps: transient, top Top"), "{report}");
+        assert!(report.lines().any(|line| line.starts_with("time ")) && !report.contains("wrote "), "{report}");
+    }
+    assert!(!project.directory.join("-").exists());
+}
+
+#[test]
+fn a_raw_and_a_plot_cannot_both_be_standard_output() {
+    let project = RawProject::copied();
+    let message = RawProject::refused_before_the_compile(&project.directory, &["steps", "--raw", "-", "--plot", "-"]);
+    assert!(message.contains("P0010") && message.contains("`raw` and `plot` cannot both be `-`"), "{message}");
+}
