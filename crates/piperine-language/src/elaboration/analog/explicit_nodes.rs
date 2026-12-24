@@ -22,6 +22,7 @@
 //! The contribution of a node nothing reads is still evaluated in every solve, for the fault its value may raise
 //! (`bind_unread_explicit_nodes`).
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -34,7 +35,7 @@ use super::explicit_readers::PotentialSources;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::digital::carriers::CallSites;
 use crate::elaboration::elaborator::{Elaboration, ElaboratorScope};
-use crate::elaboration::structure::reach::analog_slice::AnalogSlice;
+use crate::elaboration::structure::reach::analog_slice::{AnalogSlice, GrowingSlice};
 use crate::elaboration::structure::reach::block_dependencies::BlockDependencies;
 use crate::msl::Span;
 use crate::pom::{BehaviorKind, BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, Design, DeclarationKind, LanguageItem, NatureKind, PomResolution, ProbeRole};
@@ -252,6 +253,8 @@ pub(super) struct ExplicitSearch<'s, 'd, 't> {
     uses: NodeUses,
     /// The candidates left, each with its contribution.
     definitions: BTreeMap<DeclarationId, NodeDefinition>,
+    /// How many expressions it read to find what values reach.
+    steps: Cell<usize>,
 }
 
 impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
@@ -263,7 +266,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             DeclarationKind::Module(data) => data.behaviors.iter().copied().filter(is_analog).collect(),
             _ => Vec::new(),
         };
-        ExplicitSearch { elaboration, module, blocks, tables: BTreeMap::new(), uses, definitions: BTreeMap::new() }
+        ExplicitSearch { elaboration, module, blocks, tables: BTreeMap::new(), uses, definitions: BTreeMap::new(), steps: Cell::new(0) }
     }
 
     /// Makes the def-use table of each `analog` block.
@@ -276,8 +279,8 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         }
     }
 
-    /// The explicit nodes of `module` among its signals `candidates`, in declaration order.
-    fn run(elaboration: &'s Elaboration<'d, 't>, module: DeclarationId, candidates: &[DeclarationId], reached: &ReachedItems) -> Vec<ExplicitSignal> {
+    /// The explicit nodes of `module` among its signals `candidates`, in declaration order, and how many expressions the search read.
+    fn run(elaboration: &'s Elaboration<'d, 't>, module: DeclarationId, candidates: &[DeclarationId], reached: &ReachedItems) -> (Vec<ExplicitSignal>, usize) {
         let mut search = ExplicitSearch::over(elaboration, module, NodeUses::of(elaboration, module));
         search.read_blocks();
         for candidate in candidates {
@@ -294,7 +297,8 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         search.definitions.retain(|signal, _| kept.contains(signal));
         let replaceable: BTreeSet<DeclarationId> = search.definitions.keys().copied().filter(|signal| search.is_hidden_by_its_expression(*signal)).collect();
         search.definitions.retain(|signal, _| replaceable.contains(signal));
-        search.hold(candidates)
+        let steps = search.steps.get();
+        (search.hold(candidates), steps)
     }
 
     /// The contribution of `signal` when it is the only one that names it, a potential contribution to it alone at the top level of
@@ -413,14 +417,19 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         AnalogSlice::of(Rc::clone(table), bound, contributions).kept_expressions().to_vec()
     }
 
-    /// Everything the solve reads to evaluate `values`: through the `let`s they name, and through the value of each candidate.
+    /// Everything the solve reads to evaluate `values`: through the `let`s they name, and through the value of each candidate. Each
+    /// expression is read once, and one slice of each block grows by the `let`s met.
     fn reach(&self, values: &[BodyExpressionId]) -> Reached {
         let design = self.elaboration.state.design;
         let walk = BodyWalk::new(design);
         let mut reached = Reached::default();
-        let mut followed = BTreeSet::new();
+        let (mut read, mut followed) = (BTreeSet::new(), BTreeSet::new());
+        let mut slices: BTreeMap<DeclarationId, GrowingSlice> = BTreeMap::new();
         let mut open = values.to_vec();
         while let Some(expression) = open.pop() {
+            if !read.insert(expression) {
+                continue;
+            }
             let kind = &design.expression_node(expression).kind;
             if let BodyExpressionKind::Call { callee, .. } = kind {
                 // the last accepted solution is no part of this one
@@ -443,7 +452,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
                 }
                 DeclarationKind::Binding(_) => match (self.elaboration.body_let_value(declaration), design.analog_let_block(declaration)) {
                     (Some(value), _) => open.push(value),
-                    (None, Some(block)) => open.extend(self.sliced(block, &BTreeSet::from([declaration]), &BTreeSet::new())),
+                    (None, Some(block)) => open.extend(self.extended(&mut slices, block, declaration)),
                     // a `let` of a nested block: the statements of its own block, a superset of what it reads
                     (None, None) => open.extend(self.elaboration.block_declaring(declaration).into_iter().flat_map(|(statements, _)| statements).flat_map(|statement| walk.statement_children(statement))),
                 },
@@ -453,7 +462,14 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
                 _ => {}
             }
         }
+        self.steps.set(self.steps.get() + read.len());
         reached
+    }
+
+    /// The expressions of `block` that compute its `let` `binding` and that its slice among `slices` did not hold.
+    fn extended(&self, slices: &mut BTreeMap<DeclarationId, GrowingSlice>, block: DeclarationId, binding: DeclarationId) -> Vec<BodyExpressionId> {
+        let Some(table) = self.tables.get(&block) else { return Vec::new() };
+        slices.entry(block).or_insert_with(|| GrowingSlice::over(Rc::clone(table))).extend(binding)
     }
 
     /// Whether the potential of `signal` is its expression: it does not depend on itself within the solve (the test of `E0353`), its
@@ -739,7 +755,9 @@ impl AnalogLowering<'_, '_, '_> {
             Vec::new()
         } else {
             let reached = self.reached_items();
-            ExplicitSearch::run(self, module, &candidates, &reached)
+            let (found, steps) = ExplicitSearch::run(self, module, &candidates, &reached);
+            self.state.structure.explicit_steps += steps;
+            found
         };
         let found = Rc::new(found);
         self.state.structure.explicit_signals.insert(module, found.clone());

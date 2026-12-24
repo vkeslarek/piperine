@@ -1005,14 +1005,14 @@ impl AnalogPlan {
                     && reading.view.tables().small_signal_sources.get(typed.write.index() as usize).is_some_and(|source| source.kind == kind)
             })
         };
-        let mut written_terms = specification.writes.iter().filter(|typed| typed.write.aspect() == Aspect::TermValue).peekable();
-        let has_terms = written_terms.peek().is_some();
-        let unlinked = has_terms && written_terms.all(|typed| terms.get(typed.write.index() as usize).is_some_and(|term| term.unlinked));
         let differentiated_writes = specification.writes.iter().map(|typed| match typed.write.aspect() {
-            Aspect::TermValue => terms.get(typed.write.index() as usize).is_some_and(|term| term.operator != TermOperator::LastAccepted),
+            Aspect::TermValue => terms.get(typed.write.index() as usize).is_some_and(|term| term.operator != TermOperator::LastAccepted && !term.unlinked),
             aspect => matches!(aspect, Aspect::LimitProposed | Aspect::CrossingValue),
         });
         let differentiated_writes = differentiated_writes.collect();
+        let mut written_terms = specification.writes.iter().filter(|typed| typed.write.aspect() == Aspect::TermValue).peekable();
+        let has_terms = written_terms.peek().is_some();
+        let unlinked = has_terms && written_terms.all(|typed| terms.get(typed.write.index() as usize).is_some_and(|term| term.unlinked));
         let mut traces = Vec::new();
         for (position, typed) in specification.writes.iter().enumerate() {
             if typed.write.aspect() == Aspect::TraceRecord {

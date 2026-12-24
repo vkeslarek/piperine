@@ -115,9 +115,9 @@ impl ConstTerm {
         self.expressions().into_iter().any(|expression| ConstantReads::of(design, expression).is_known_in_a_body())
     }
 
-    /// Whether the term reads the index of a generation, whose value each iteration gives.
-    pub fn reads_a_generation_index(&self, design: &Design) -> bool {
-        self.expressions().into_iter().any(|expression| ConstantReads::of(design, expression).reads_a_generation_index())
+    /// The names of the indexes of generations the term reads, whose value each iteration gives.
+    pub fn generation_indexes(&self, design: &Design) -> Vec<DeclarationId> {
+        self.expressions().into_iter().flat_map(|expression| ConstantReads::of(design, expression).generation_indexes()).collect()
     }
 
     /// The params of modules the term reads, those of the arguments it is given included.

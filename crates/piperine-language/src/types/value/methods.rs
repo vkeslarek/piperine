@@ -514,7 +514,7 @@ impl ExpressionTyping<'_, '_> {
     /// The function `name` that `recv_ty` has as a method at the call `expr`, by the one lookup of §3.7.8: the first rank
     /// with a candidate, rank 2 holding the trait `impl`s the crate of the call sees. Two candidates of one rank are `E0164`
     /// naming both; the call goes on with the first, so the one mistake is one diagnostic. `None` when no rank has one.
-    fn method_on(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str) -> Option<DeclarationId> {
+    pub(super) fn method_on(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str) -> Option<DeclarationId> {
         let lookup = std::rc::Rc::clone(&self.state.lookup);
         let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
         let candidates = BoundCheck::new(self).method_candidates(recv_ty, name, calling_crate);

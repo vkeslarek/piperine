@@ -13,6 +13,7 @@ use crate::msl::Span;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, Design, FileId};
 
 use super::GenericsSolver;
+use crate::types::carrier::nature_identity::NatureIdentity;
 use crate::types::{CheckedType, ConstTerm, DeferredLength, Length, LengthMeasure, Substitution};
 
 /// One check a generic item owes at each instantiation.
@@ -66,6 +67,8 @@ pub enum LengthMeeting {
     Value,
     /// The initial value of an array of carriers or of nodes: two that differ are `E0210` (§5.1.5).
     InitialValue,
+    /// What a carrier and the port it is connected to carry: two that differ are two discrete natures, `E0251` (§6.1.3, §8.1.10).
+    Connection,
 }
 
 impl Obligation {
@@ -154,7 +157,32 @@ impl GenericsSolver<'_, '_> {
 
     /// [`GenericsSolver::compatible`] where the two meet at `span` of `file`, which no expression is.
     pub(in crate::types) fn compatible_at(&mut self, file: FileId, span: Span, found: &CheckedType, expected: &CheckedType) -> bool {
-        if !found.fits(expected) || found.fixes_an_opaque_width(expected, &|parameter| self.state.literals.is_caller_parameter(parameter)) {
+        self.meet((file, span), found, expected, LengthMeeting::Value)
+    }
+
+    /// Whether the carrier of type `found`, or the element of an array of them, that the connection `at` gives a port of type `wanted` is
+    /// one of the port's nature (§8.1.10): nodes of compatible natures, or carriers of one discrete nature, whose value types are
+    /// compared by value in the body where a width, a length or an argument of one reads a param.
+    pub(in crate::types) fn carriers_meet(&mut self, at: BodyExpressionId, found: &CheckedType, wanted: &CheckedType) -> bool {
+        match (found, wanted) {
+            (CheckedType::Node(found), CheckedType::Node(wanted)) => NatureIdentity::compatible(self.state.design, *wanted, *found),
+            (CheckedType::Carrier { .. }, CheckedType::Carrier { .. }) => self.types_meet_at_a_connection(at, found, wanted),
+            _ => found == wanted,
+        }
+    }
+
+    /// Whether `found`, the type of what the connection `at` gives, or a bundle of it, is the type `wanted`, each pair of const terms only
+    /// a body gives values to compared there: two that differ are `E0251`.
+    pub(in crate::types) fn types_meet_at_a_connection(&mut self, at: BodyExpressionId, found: &CheckedType, wanted: &CheckedType) -> bool {
+        let at = (self.file_of_expression(at), self.state.design.expression_node(at).span);
+        self.meet(at, found, wanted, LengthMeeting::Connection)
+    }
+
+    /// Whether `found` may stand where `expected` is wanted, the pairs the definition could not decide recorded at `span` of `file` as
+    /// ones the rule `meeting` compares.
+    fn meet(&mut self, (file, span): (FileId, Span), found: &CheckedType, expected: &CheckedType, meeting: LengthMeeting) -> bool {
+        let design = self.state.design;
+        if !found.fits_by(expected, &|term| term.is_known_in_a_body(design)) || found.fixes_an_opaque_width(expected, &|parameter| self.state.literals.is_caller_parameter(parameter)) {
             return false;
         }
         let deferred = found.deferred_lengths(expected);
@@ -164,7 +192,7 @@ impl GenericsSolver<'_, '_> {
         }
         for DeferredLength { found, expected, measure } in deferred {
             let under = self.state.generics.length_under.clone();
-            self.defer(Obligation::SameLength { file, span, expected, found, under, meeting: LengthMeeting::Value, measure });
+            self.defer(Obligation::SameLength { file, span, expected, found, under, meeting, measure });
         }
         true
     }

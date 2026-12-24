@@ -108,6 +108,8 @@ pub struct RunStatistics {
     pub dependency_tables: usize,
     /// How many statements the slices of those blocks kept, all together: the work of their backward work lists.
     pub slice_steps: usize,
+    /// How many expressions the searches for explicit nodes read (Part II §6 rule 19): for each candidate, those its value reaches, each once.
+    pub explicit_steps: usize,
 }
 
 /// One run: its state and the order of its passes. A concern's lowering is a view of it (`values`, `functions`, `analog`,
@@ -164,6 +166,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         let result = self.elaborate(top);
         statistics.dependency_tables += self.state.structure.blocks.tables_built();
         statistics.slice_steps += self.state.structure.blocks.slice_steps();
+        statistics.explicit_steps += self.state.structure.explicit_steps;
         statistics.shadow_statements += self.state.statistics.shadow_statements;
         statistics.tangent_statements += self.state.statistics.tangent_statements;
         (result, std::mem::take(&mut self.state.structure.nested_demands))

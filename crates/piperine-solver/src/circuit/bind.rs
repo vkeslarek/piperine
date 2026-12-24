@@ -65,6 +65,19 @@ pub(crate) struct ArrayDeclaration {
     pub name: String,
     pub count: u64,
     pub initial_value: Vec<u8>,
+    /// What runs of its elements start at whatever the pins on them say, the one that holds first.
+    pub kept: Vec<KeptElements>,
+}
+
+/// A run of elements of an array net that starts at a value of its own whatever the pins on it say.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct KeptElements {
+    /// The first element.
+    pub first: u64,
+    /// How many elements the run holds.
+    pub length: u64,
+    /// One element's bytes, which each starts at, or those of each.
+    pub initial_value: Vec<u8>,
 }
 
 /// The name of a design-wide discrete or event net.
@@ -771,6 +784,26 @@ impl BindNets {
         }
     }
 
+    /// Starts the elements each of `arrays` keeps a value for at that value, in place of what the pins on them gave (part II §7
+    /// rule 10). An array no pin gave an element of starts at its own value, which is the kept one.
+    fn keep_elements(&mut self, arrays: &[ArrayDeclaration]) -> Result<()> {
+        for array in arrays.iter().filter(|array| !array.kept.is_empty()) {
+            let Some(net) = self.named.get(&format!("net:{}", array.name)) else { continue };
+            let spec = &mut self.specs[*net];
+            if spec.element_runs.is_empty() {
+                continue;
+            }
+            for KeptElements { first, length, initial_value } in array.kept.iter().rev() {
+                let (found, element) = (initial_value.len() as u64, u64::from(spec.size));
+                if first + length > array.count || (found != element && found != element * length) {
+                    return Err(AnalogError::simple(SolverDomain::Digital, format!("elements {first}..+{length} of array net `{}` of {} elements are kept at {found} bytes, of {element} an element", array.name, array.count)));
+                }
+                spec.element_runs.give(*first, ElementRunInitialValue { length: *length, initial_value: ArrayInitialValue::of(initial_value, spec.size) }, spec.size);
+            }
+        }
+        Ok(())
+    }
+
     /// Checks every net's seed against its size: one element's bytes, or (an array net) every element's.
     fn check_seeds(&self) -> Result<()> {
         for spec in &self.specs {
@@ -1390,6 +1423,7 @@ impl Bind<'_> {
         }
         let forces = self.force_rows(&mut names);
         self.nets.check_seeds()?;
+        self.nets.keep_elements(&self.arrays)?;
         names.nets = self.nets.named.iter().map(|(k, v)| (k.clone(), DigitalNetId(*v as u32))).collect();
         names.params = self.params;
         // an array net the analog side reads hands it the windows its slots hold, no more

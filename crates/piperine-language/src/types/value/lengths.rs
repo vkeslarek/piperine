@@ -60,7 +60,7 @@ impl ExpressionTyping<'_, '_> {
         match self.evaluated_integer(file, bound, ConstPosition::RangeIndexBound) {
             EvaluatedInteger::Value(value) => Some(value),
             EvaluatedInteger::Reported => None,
-            EvaluatedInteger::NotOne | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => {
+            EvaluatedInteger::NotOne | EvaluatedInteger::Truth(_) | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => {
                 let name = self.expression_name(bound);
                 self.checker.does_not_fold(file, "E0188", bound, format!("the bound {name} of a range index is not a const expression (§1.5.9)"), "not a const expression");
                 None
@@ -127,6 +127,7 @@ impl ExpressionTyping<'_, '_> {
                     Some(Err(value)) => EvaluatedInteger::Negative(value),
                     None => EvaluatedInteger::Beyond,
                 },
+                Some(piperine_ir::TypeConstant::Bool(flag)) => EvaluatedInteger::Truth(flag),
                 _ => EvaluatedInteger::NotOne,
             },
             Err(fault) if self.report_failed_evaluation(expr, &fault) => EvaluatedInteger::Reported,
@@ -208,8 +209,10 @@ impl ExpressionTyping<'_, '_> {
 pub(in crate::types) enum EvaluatedInteger {
     /// The non-negative integer it evaluates to.
     Value(u128),
-    /// The negative integer it evaluates to: no length or argument is one, a discriminant under `#[repr(uN)]` may be.
+    /// The negative integer it evaluates to: no length is one, an argument of a signed parameter and a discriminant under `#[repr(uN)]` may be.
     Negative(i128),
+    /// The `bool` it evaluates to, which only a const argument may be (§3.8.3).
+    Truth(bool),
     /// It has no such value: the caller's own code says so.
     NotOne,
     /// A wide integer outside `-2^127` to `2^128 - 1`: a value no length, argument or tag holds.

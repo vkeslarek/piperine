@@ -64,7 +64,7 @@ impl Assembly {
         let mut engine = SensitivityEngine::Analytic;
         for (index, instance) in self.plan.instances.iter().enumerate() {
             let mut moved = self.instance_motion(index, (at.solution, at.ambient), at.reads.along(&[], time))?;
-            for (position, term) in instance.terms.iter().enumerate() {
+            for (position, term) in Self::solved_terms(instance) {
                 side.take(term, self.stage_flow((index, position), &mut moved, &motion)?);
             }
             engine = engine.with(moved.engine());
@@ -117,7 +117,7 @@ impl Assembly {
         for (index, instance) in self.plan.instances.iter().enumerate() {
             let mut moved = self.instance_motion(index, solve, clock.along(&[], 1.0))?;
             let mut carried = self.instance_motion(index, solve, clock.along(before.unwrap_or(&[]), 0.0))?;
-            for (position, term) in instance.terms.iter().enumerate() {
+            for (position, term) in Self::solved_terms(instance) {
                 let flow = match (term.operator, term.value) {
                     (TermOperator::TimeDerivative, None) => 0.0,
                     (TermOperator::TimeDerivative, Some(_)) if at.stage.time_step <= 0.0 => 0.0,
@@ -183,7 +183,7 @@ impl Assembly {
         for (index, instance) in self.plan.instances.iter().enumerate() {
             self.refuse_moving_delays(index, at, unknowns)?;
             let mut moved = self.instance_motion(index, (at.solution, at.ambient), at.reads.along(unknowns, at.time))?;
-            for (position, term) in instance.terms.iter().enumerate() {
+            for (position, term) in Self::solved_terms(instance) {
                 let value = term.value.map_or(Ok(0.0), |(function, write)| moved.derivative(function, write, 0));
                 let kept = history.term_mut(index, position);
                 match term.operator {
@@ -277,9 +277,15 @@ impl Assembly {
         InstanceMotion::new(&self.plan.instances[index], state, self.reads_at(solve.0, solve.1, &state.held), motion)
     }
 
-    /// The terms of `instance` of one of `operators` that a function writes and that have an equation: the position of each and where its value is written.
+    /// The terms of `instance` that add to an equation, each with its position. An unlinked one (`TermPlan::unlinked`) moves no
+    /// solution, and its function is not called at a solve, so it has no motion to take.
+    fn solved_terms(instance: &DeviceInstancePlan) -> impl Iterator<Item = (usize, &TermPlan)> {
+        instance.terms.iter().enumerate().filter(|(_, term)| !term.unlinked)
+    }
+
+    /// The terms of `instance` of one of `operators` that a function writes: the position of each and where its value is written.
     fn terms_of(instance: &DeviceInstancePlan, operators: &[TermOperator]) -> Vec<(usize, (usize, usize))> {
-        let written = instance.terms.iter().enumerate().filter(|(_, term)| operators.contains(&term.operator) && !term.unlinked);
+        let written = Self::solved_terms(instance).filter(|(_, term)| operators.contains(&term.operator));
         written.filter_map(|(position, term)| term.value.map(|value| (position, value))).collect()
     }
 
@@ -287,8 +293,7 @@ impl Assembly {
     fn stage_flow(&self, place: (usize, usize), moved: &mut InstanceMotion<'_>, motion: &StageMotion<'_>) -> Result<f64, AnalogError> {
         let (index, position) = place;
         let (term, state) = (&self.plan.instances[index].terms[position], &self.state[index]);
-        // a term with no end adds to no equation, and no solve evaluates it
-        let Some((function, write)) = term.value.filter(|_| !term.unlinked) else { return Ok(0.0) };
+        let Some((function, write)) = term.value else { return Ok(0.0) };
         let history = motion.history.term(index, position);
         if term.operator == TermOperator::LastAccepted {
             return Ok(history.last_accepted);
