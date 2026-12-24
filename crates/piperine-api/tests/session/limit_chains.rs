@@ -49,9 +49,9 @@ module Top() {{ signal d: Electrical; signal g: Electrical; signal vdd: Electric
 fn a_limit_that_reads_another_keeps_the_slope_through_both() {
     let chains = [
         "let vgs = v(g, s); let vds = vgs - v(g, d);",
-        "let vgs = limit(v(g, s), half, 1.0); let vds = limit(vgs - v(g, d), half, 0.1);",
-        "let vgs = limit(v(g, s), half, 1.0); let vgd = limit(v(g, d), half, 0.1); let vds = limit(vgs - vgd, half, 0.1);",
-        "let first = limit(v(g, s), half, 1.0); let vgs = limit(first, half, 0.2); let vds = limit(vgs - v(g, d), half, 0.1);",
+        "let vgs = limit(v(g, s), |new, old| half(new, old), 1.0); let vds = limit(vgs - v(g, d), |new, old| half(new, old), 0.1);",
+        "let vgs = limit(v(g, s), |new, old| half(new, old), 1.0); let vgd = limit(v(g, d), |new, old| half(new, old), 0.1); let vds = limit(vgs - vgd, |new, old| half(new, old), 0.1);",
+        "let first = limit(v(g, s), |new, old| half(new, old), 1.0); let vgs = limit(first, |new, old| half(new, old), 0.2); let vds = limit(vgs - v(g, d), |new, old| half(new, old), 0.1);",
     ];
     for controls in chains {
         let (gain, point) = (LimitChains::drain(controls, "ac"), LimitChains::drain(controls, "op"));
