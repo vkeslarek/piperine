@@ -418,3 +418,30 @@ digital for Top { on at(1u) { drive <- 0; } }
     let (_, records) = PinBench::of("McuPadCell", quiet).run_records(4e-6, &["Top.bus"]);
     assert_eq!((records.of("overcurrent"), records.requires()), (Vec::new(), Vec::new()));
 }
+
+#[test]
+fn two_logic_chips_on_one_net_that_fight_read_unknown() {
+    // two digital chips of six pins on one array of nets. Pin 0: both drive high, read 1. Pin 1: high against low, two
+    // strong drives, unknown (2). Pin 2: one drives low, the other released, 0. Pin 3: a pull-up against a released pin,
+    // 1. Pin 4: a pull-up against a strong low, 0. Pin 5: released on both sides, 2. Both chips read the one net
+    let items = "\
+module Left(io: McuIo) {
+    io.drive[0] = 1; io.drive[1] = 1; io.drive[2] = 0;
+    io.pull[3] = 1; io.pull[4] = 1;
+}
+module Right(io: McuIo) {
+    io.drive[0] = 1; io.drive[1] = 0; io.drive[4] = 0;
+}
+module Top() {
+    signal pin: [McuPad; 6];
+    let left = McuLogic(pin) { firmware: Left };
+    let right = McuLogic(pin) { firmware: Right };
+}
+";
+    let names: Vec<String> = ["left", "right"].iter().flat_map(|chip| (0..6).map(move |pin| format!("Top.{chip}.io.level[{pin}]"))).collect();
+    let probes: Vec<&str> = names.iter().map(String::as_str).collect();
+    let table = PinBench::of("McuLogic, McuPad, McuIo", items).run(1e-6, &probes);
+    for (name, wanted) in names.iter().zip([1.0, 2.0, 0.0, 1.0, 0.0, 2.0].into_iter().cycle()) {
+        assert_eq!(table.at(name, 0.5e-6), wanted, "{name}");
+    }
+}

@@ -40,7 +40,7 @@ impl PadLevel {
 }
 
 /// The generic chip with `N` digital pins and no converter: the drive of each pad on its net, and the net read back. The
-/// firmware's instance is `core`.
+/// firmware's instance is `core`. An electrical pad is placed on one pin with `Bidir`.
 pub module McuLogic<F: Fn(McuIo), const N: usize>(pin: [McuPad; N]) {
     /// The firmware.
     firmware: F;
@@ -57,7 +57,7 @@ pub module McuLogic<F: Fn(McuIo), const N: usize>(pin: [McuPad; N]) {
     io.dac_bits = 0;
 }
 
-/// One digital pin: its pull, its level and the count of the crossings watched.
+/// One digital pin: its pull, a weak drive on the net, its level and the count of the crossings watched.
 pub module McuLogicPin(
     in pull: Bit<u8>,
     in sense: Bit<u8>,
@@ -65,10 +65,31 @@ pub module McuLogicPin(
     out level: Bit<u8> = 2,
     out edge: Bit<u32> = 0,
     pin: McuPad,
-) {}
+) {
+    /// The last level that was low or high: a net that goes to X or Z and comes back to it has crossed nothing.
+    signal last: Bit<u8> = 2;
+    pin = if pull == 1 {
+        Driven::weak(true)
+    } else if pull == 2 {
+        Driven::weak(false)
+    } else {
+        Driven::Z
+    };
+}
 
 digital for McuLogicPin {
-    on settle() {
-        fatal("a chip with digital pins: not built yet (mcu-toolkit T23)");
+    on pin.changed() || sense.changed() {
+        if sense == 0 {
+            level <- 2;
+        } else {
+            let code = PadLevel::code(pin);
+            level <- code;
+            if code != 2 && code != last {
+                last <- code;
+                if watch == 1 {
+                    edge <- edge + 1;
+                }
+            }
+        }
     }
 }
