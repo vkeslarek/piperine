@@ -89,3 +89,38 @@ module Top() {
 ";
     OperatingPoint::assert_nodes(source, &[("c", 0.28), ("p", 0.28)]);
 }
+
+/// Each index moves `n`, so a second run of it names another element or none:
+/// - `scaled()`: the element `[1][2]` is 6 * 3 = 18 and `n` is 2: 18 + 100 * 2 = 218;
+/// - `set()`, a plain assignment: the element `[1][2]` is 9 and `n` is 2: 209;
+/// - `named([1, 2, 3], 0, 2)`, whose params have the names the printed code could give its own locals: `[3, 2, 3]`, 323.
+#[test]
+fn each_index_of_an_assigned_place_runs_once() {
+    let source = "fn scaled() -> f64 { let n = 0u8; let b = [[1u8, 2u8, 3u8], [4u8, 5u8, 6u8]]; b[{ n = n + 1; n }][{ n = n + 1; n }] *= 3; (b[1][2] as f64) + 100.0 * (n as f64) }
+fn set() -> f64 { let n = 0u8; let b = [[1u8, 2u8, 3u8], [4u8, 5u8, 6u8]]; b[{ n = n + 1; n }][{ n = n + 1; n }] = 9; (b[1][2] as f64) + 100.0 * (n as f64) }
+fn named(a: [u8; 3], operand: u8, before: u8) -> f64 { let at0 = a; at0[operand] += before; (at0[0] as f64) + 10.0 * (at0[1] as f64) + 100.0 * (at0[2] as f64) }
+const SCALED: f64 = scaled();
+const SET: f64 = set();
+module M(a: Electrical, b: Electrical, c: Electrical, d: Electrical, e: Electrical) { }
+analog for M { v(a) +> scaled(); v(b) +> set(); v(c) +> SCALED; v(d) +> SET; v(e) +> named([1, 2, 3], 0, 2); }
+module Top() { signal a: Electrical; signal b: Electrical; signal c: Electrical; signal d: Electrical; signal e: Electrical; let m = M(a, b, c, d, e); }
+";
+    OperatingPoint::assert_nodes(source, &[("a", 218.0), ("b", 209.0), ("c", 218.0), ("d", 209.0), ("e", 323.0)]);
+}
+
+/// The right side moves the index `i` from 0 to 1, and the element 0 is the one written:
+/// - in the reaction, `[1 + 5, 10]`: 610;
+/// - under a written `impl Add`, `10 x + rhs.x`: `[1 * 10 + 5, 2]`, 1502, in a run and in a const.
+#[test]
+fn a_right_side_that_moves_the_index_leaves_the_element_assigned() {
+    let source = "struct P { x: f64 }
+impl Add for P { fn add(self, rhs: P) -> P { P { x: self.x * 10.0 + rhs.x } } }
+fn written(q: f64) -> f64 { let y = [P { x: q }, P { x: 2.0 }]; let i = 0; y[i] += { i = 1; P { x: 5.0 } }; y[0].x * 100.0 + y[1].x }
+const WRITTEN: f64 = written(1.0);
+module M(a: Electrical, b: Electrical, c: Electrical) { one: f64 = 1.0; signal s: Bit<u16> = 0; }
+digital for M { on init() { let y = [1u16, 10u16]; let i = 0; y[i] += { i = 1; 5 }; s <- y[0] * 100 + y[1]; } }
+analog for M { v(a) +> s as f64; v(b) +> written(one); v(c) +> WRITTEN; }
+module Top() { signal a: Electrical; signal b: Electrical; signal c: Electrical; let m = M(a, b, c); }
+";
+    OperatingPoint::assert_nodes(source, &[("a", 610.0), ("b", 1502.0), ("c", 1502.0)]);
+}
