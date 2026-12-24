@@ -495,7 +495,7 @@ fn a_structural_param_gives_each_design_its_own_values() {
             analog for Device {{ let w: [f64; n] = [1.0 / (r * r).sqrt(); n]; let g = 0.0; for k in 0..n {{ g += w[k]; }} i(a, gnd) +> v(a) * g; }}"
         ));
         let mut running = bench.running();
-        assert!(DeviceBench::prepares(&running), "g is prepared");
+        assert!(DeviceBench::prepares_in(&running, &format!("Device~n={n}")), "g is prepared");
         DeviceBench::assert_divider(&format!("v(o) of {n}"), conductance, DeviceBench::operating_point(&mut running).expect("the operating point solves"));
         DeviceBench::set(&mut running, "Bench.d", "r", 500.0);
         DeviceBench::assert_divider(&format!("v(o) of {n} at r = 500"), 2.0 * conductance, DeviceBench::operating_point(&mut running).expect("the operating point solves"));
@@ -704,10 +704,11 @@ impl CountedRun {
 #[test]
 fn neither_an_iteration_nor_a_step_computes_the_values() {
     // a diode-like current with a capacitor: a transient of 200 steps evaluates `terms` at least 180 times more than one of 20, and
-    // `prepared:values`, which the start of a run alone calls, as often in both
+    // `prepared:values`, which the start of a run alone calls, as often in both. The current grows with the time: a function whose
+    // reads a step leaves as they were is not called
     let bench = DeviceBench::new(
         "module Device(a: Electrical) { n: f64 = 1.5; signal q: Charge; }
-        analog for Device { let nvt = n * 6.7e-4_f64.sqrt(); i(a, gnd) +> 1.0e-9 * ((v(a) / nvt).exp() - 1.0); charge(q) +> v(a) * 1.0e-12; i(a, gnd) +> ddt(q); }",
+        analog for Device { let nvt = n * 6.7e-4_f64.sqrt(); i(a, gnd) +> 1.0e-9 * ((v(a) / nvt).exp() - 1.0) + 1.0e3 * now(); charge(q) +> v(a) * 1.0e-12; i(a, gnd) +> ddt(q); }",
     );
     let running = bench.running();
     let (short, long) = (CountedRun::transient(&running, 20), CountedRun::transient(&running, 200));
