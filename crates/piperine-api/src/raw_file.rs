@@ -81,13 +81,17 @@ impl RawPlot {
 
     /// The plot of `table`, the result of `analysis` printed through `probes`, titled `title`. A composite value is one vector
     /// per leaf, and one with no leaf (an array of no element) none. `P0010` for an analysis whose result is no vector over a
-    /// scale, and for a leaf that is text.
+    /// scale, for a leaf that is text, and for a plot that would hold no variable.
     pub fn of_table(title: &str, analysis: &RequestAnalysis, probes: &[Probe], table: &Table) -> Result<RawPlot, Failure> {
         let form = RawForm::of(analysis)?;
         let table = if form.scale == RawScale::Absent { RawPlot::one_point(table)? } else { table.clone() };
         // the leaves first: a number width inside a composite is a cell of its own only then
         let table = table.expanded(true)?.plotted();
         let vectors = RawVector::all(&form, probes, &table);
+        // ngspice refuses to load a plot of no variable; a plot over a scale holds at least that one
+        if vectors.is_empty() {
+            return Err(Failure::Host { code: "P0010", message: "`raw` has nothing to write: the run prints no value".to_string() });
+        }
         let points = table
             .rows
             .iter()
@@ -683,6 +687,16 @@ mod tests {
         // an array of no element has no leaf, so it gives no vector
         let none = Written::at_zero(Probe::Empty { path: "Top.none".into() }, Probe::empty_array()).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!(Written::variables(&none), [("time", RawKind::Time)]);
+    }
+
+    #[test]
+    fn an_operating_point_that_prints_nothing_is_refused() {
+        // ngspice 47 aborts the load of a file of `No. Variables: 0`
+        let empty = Written::table(&["signal", "value"], Vec::new());
+        match RawPlot::of_table("t", &RequestAnalysis::Op, &[], &empty) {
+            Err(Failure::Host { code: "P0010", message }) => assert_eq!(message, "`raw` has nothing to write: the run prints no value"),
+            other => panic!("P0010, found {other:?}"),
+        }
     }
 
     #[test]
