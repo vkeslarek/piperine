@@ -40,27 +40,27 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// Whether the code holds nothing in the place of `statement`.
     pub(crate) fn leaves_out(&self, statement: StatementId) -> bool {
-        self.omits_as_terms(statement) || self.prepared.and_then(|prepared| prepared.omitted(statement)) == Some(None)
+        self.leaves_out_as_term(statement) || self.prepared.and_then(|prepared| prepared.omitted(statement)) == Some(None)
     }
 
     /// Whether the code is that of a function other than `terms` and `statement` does nothing but contribute and trace. An `if` around
     /// contributions alone is left out with its condition, whose reads are no reads of the function either.
-    fn omits_as_terms(&self, statement: StatementId) -> bool {
-        self.statements.omits_terms()
+    fn leaves_out_as_term(&self, statement: StatementId) -> bool {
+        self.statements.leaves_out_terms()
             && match self.ir.statement(statement) {
                 Statement::Contribute { .. } | Statement::Trace { .. } => true,
-                Statement::Expression(e) => self.omits_code_as_terms(*e),
+                Statement::Expression(e) => self.leaves_out_as_terms(*e),
                 _ => false,
             }
     }
 
-    /// As `omits_as_terms`, of the code of the unit `e`: a block or a choice of such statements. A condition that holds statements stays.
-    pub(super) fn omits_code_as_terms(&self, e: ExpressionId) -> bool {
-        self.statements.omits_terms()
+    /// As `leaves_out_as_term`, of the code of the unit `e`: a block or a choice of such statements. A condition that holds statements stays.
+    pub(super) fn leaves_out_as_terms(&self, e: ExpressionId) -> bool {
+        self.statements.leaves_out_terms()
             && match self.ir.expression(e) {
                 Expression::Unit => true,
-                Expression::Block { statements, value } => statements.iter().all(|statement| self.omits_as_terms(*statement)) && value.is_none_or(|value| self.omits_code_as_terms(value)),
-                Expression::If { condition, then, otherwise } => self.holds_no_statement(*condition) && self.omits_code_as_terms(*then) && self.omits_code_as_terms(*otherwise),
+                Expression::Block { statements, value } => statements.iter().all(|statement| self.leaves_out_as_term(*statement)) && value.is_none_or(|value| self.leaves_out_as_terms(value)),
+                Expression::If { condition, then, otherwise } => self.holds_no_statement(*condition) && self.leaves_out_as_terms(*then) && self.leaves_out_as_terms(*otherwise),
                 _ => false,
             }
     }
@@ -78,7 +78,7 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// What stands in the place of `statement` when the code leaves it out: the raise of its fault, or nothing.
     pub(super) fn omitted_statement(&self, statement: StatementId) -> Option<String> {
-        if self.omits_as_terms(statement) {
+        if self.leaves_out_as_term(statement) {
             return Some(String::new());
         }
         let slot = self.prepared?.omitted(statement)?;

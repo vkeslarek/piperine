@@ -26,7 +26,7 @@ pub struct StatementPrinter {
     /// (`ContributionSums`); `None` where a contribution has no lowering.
     sums: Option<ContributionSums>,
     /// Whether the code leaves out the contributions and the traces: that of a function other than `terms`, which alone writes them.
-    omits_terms: bool,
+    leaves_out_terms: bool,
 }
 
 impl StatementPrinter {
@@ -37,7 +37,7 @@ impl StatementPrinter {
             mutable: locals.iter().map(|l| l.mutable).collect(),
             synthesized: locals.iter().map(Self::is_synthesized).collect(),
             sums: None,
-            omits_terms: false,
+            leaves_out_terms: false,
         }
     }
 
@@ -49,12 +49,12 @@ impl StatementPrinter {
     /// This printer without the contributions and the traces, which are the business of `terms` (ABI §6.6 rule 4): what they read is
     /// no read of the function printed.
     pub(crate) fn without_terms(self) -> StatementPrinter {
-        StatementPrinter { omits_terms: true, ..self }
+        StatementPrinter { leaves_out_terms: true, ..self }
     }
 
     /// Whether the code leaves out the contributions and the traces.
-    pub(crate) fn omits_terms(&self) -> bool {
-        self.omits_terms
+    pub(crate) fn leaves_out_terms(&self) -> bool {
+        self.leaves_out_terms
     }
 
     /// The type of local `local` of the owner; `None` for an index out of range.
