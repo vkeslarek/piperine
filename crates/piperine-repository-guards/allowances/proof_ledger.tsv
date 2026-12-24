@@ -164,7 +164,6 @@ spec-closure	C323	run lang-msl names no test errors::ref09_ac1_item_stands_where
 spec-closure	C324	run lang-refusals names no test ref10_ac1_hold_refusal_forms_rs_no_row_refusalowner
 spec-closure	C325	run lang-refusals names no test ref10_ac2_pin_guard_count_owner_rows_stay_four
 spec-closure	C326	run lang-refusals names no test ref10_ac3_phase_empties_row_table_same_commits_delete
-spec-closure	C328	run transpile-digital names no test reaction::core01_ac1_two_reactions_commit_one_signal_one_instant
 spec-closure	C329	run solver-protocol names no test protocol_operating_point::core01_ac2_operating_point_computed_definitions_settle_before_first
 spec-closure	C33	run lang-std names no test library::sm18_ac1_declare_std_core_function_last_accepted_over_carrier
 spec-closure	C330	run solver-protocol names no test protocol_operating_point::core01_ac3_dc_sweep_runs_discrete_side_start_once
