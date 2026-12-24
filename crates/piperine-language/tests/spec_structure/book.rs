@@ -370,9 +370,9 @@ fn the_cli_chapter_closes_the_fundamentals_before_the_cheat_sheet() {
 
 #[test]
 fn the_book_has_three_parts_and_the_second_starts_at_the_object_model() {
-    // The Book is three parts, each opened by a `<div class="part">` that names it: Part 1, Fundamentals,
-    // before the first chapter, Part 2, In depth, right before `pom`, and Part 3, The SPICE model library, right after
-    // `host` and before `spice`, its first chapter; `simulation` follows `mixed`
+    // The Book is four parts, each opened by a `<div class="part">` that names it: Part 1, Fundamentals,
+    // before the first chapter, Part 2, In depth, right before `pom`, Part 3, The SPICE model library, right after
+    // `host` and before `spice`, its first chapter, and Part 4, Design by search, right before `sizing`; `simulation` follows `mixed`
     // in Part 1, and the value language takes the chapters `language`, `types` and `generics`, the second to
     // the fourth, before `values` shows where a value meets hardware
     let html = BookHtml::content();
@@ -385,7 +385,7 @@ fn the_book_has_three_parts_and_the_second_starts_at_the_object_model() {
             (number, title)
         })
         .collect();
-    assert_eq!(parts, [("1", "Fundamentals"), ("2", "In depth"), ("3", "The SPICE model library")]);
+    assert_eq!(parts, [("1", "Fundamentals"), ("2", "In depth"), ("3", "The SPICE model library"), ("4", "Design by search")]);
     let first = html.find("<div class=\"part\" id=\"part-fundamentals\"").expect("Part 1");
     let second = html.find("<div class=\"part\" id=\"part-in-depth\"").expect("Part 2");
     let at = |id: &str| html.find(&format!("<section id=\"{id}\" class=\"chapter\">")).unwrap_or_else(|| panic!("a chapter `{id}`"));
@@ -393,6 +393,8 @@ fn the_book_has_three_parts_and_the_second_starts_at_the_object_model() {
     assert!(at("cheatsheet") < second && second < at("pom"), "Part 2 opens right before the object model");
     let third = html.find("<div class=\"part\" id=\"part-spice\"").expect("Part 3");
     assert!(at("host") < third && third < at("spice"), "Part 3 opens after the host library, right before its opening chapter");
+    let fourth = html.find("<div class=\"part\" id=\"part-design\"").expect("Part 4");
+    assert!(at("spice-reference") < fourth && fourth < at("sizing"), "Part 4 opens after the SPICE library, right before the chapter of the search");
     let ids = BookHtml::chapter_ids(&html);
     assert_eq!(&ids[..5], ["welcome", "language", "types", "generics", "values"], "{ids:?}");
     let mixed = ids.iter().position(|c| c == "mixed").expect("a chapter `mixed`");
