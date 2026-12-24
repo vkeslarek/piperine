@@ -1,5 +1,7 @@
-//! What a value with no derivative reaches among the values that are no unknown: told from what a function reads, as
-//! [`Assembly::equations_reading`] tells it of the terms, and not from a number, which can be 0 where the read is not.
+//! What a value with no derivative reaches, among the equations and among the values that are no unknown: told from what a
+//! function reads, and not from a number, which can be 0 where the read is not.
+
+use std::collections::BTreeSet;
 
 use crate::error::{AnalogError, SolverDomain};
 
@@ -8,6 +10,24 @@ use super::plan::{DevicePlanSource, MarkedReads};
 use super::tangent::ObservedValue;
 
 impl Assembly {
+    /// The equations of every term that reads an unknown that `unknowns` marks (one entry per unknown) or one of the discrete
+    /// `slots`, and those of the forces a slot holds, by index and in order: the equations whose unknowns lose their tangent when the
+    /// value there has none. A term reads in its value, its delay or its kernel, itself or through a limit; one that keeps its value
+    /// for a later solve (`DELAY`, `CONVOLUTION`, `LAST_ACCEPTED`) reads it too, though the matrix may have no entry for it.
+    pub fn equations_reached(&self, unknowns: &[bool], slots: &[u32]) -> Result<Vec<usize>, AnalogError> {
+        self.check_slots(slots)?;
+        let mut reached = BTreeSet::new();
+        for (index, instance) in self.plan.instances.iter().enumerate() {
+            let (marked, limits) = self.marked_reads(index, unknowns, slots)?;
+            for term in instance.terms.iter().filter(|term| instance.term_reads(term, marked, &limits)) {
+                reached.extend([&term.plus, &term.minus].into_iter().flatten().filter_map(|end| end.index()));
+            }
+        }
+        let forces = self.plan.forces.iter().filter(|force| slots.contains(&(force.slot() as u32)));
+        reached.extend(forces.filter_map(|force| force.row().index()));
+        Ok(reached.into_iter().collect())
+    }
+
     /// Whether the expression of crossing `watch` reads, itself or through a limit, an unknown that `unknowns` marks (one entry per
     /// unknown) or one of the discrete `slots`.
     pub fn crossing_reads(&self, watch: (usize, usize), unknowns: &[bool], slots: &[u32]) -> Result<bool, AnalogError> {
