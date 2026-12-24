@@ -22,7 +22,12 @@ struct Upstream {
 impl Upstream {
     /// The package `name` in the repository `<base>/<name>-repo`.
     fn new(base: &Path, name: &str) -> Upstream {
-        let repository = GitRepository::repository(&base.join(format!("{name}-repo")));
+        Upstream::at(&base.join(format!("{name}-repo")), name)
+    }
+
+    /// The package `name` in the repository `directory`.
+    fn at(directory: &Path, name: &str) -> Upstream {
+        let repository = GitRepository::repository(directory);
         let files = PackageDirectory::package_files(name, "1.0.0", "// first\n");
         let first = GitRepository::commit(&repository, &files.iter().map(|(p, t)| (p.as_str(), t.as_str())).collect::<Vec<_>>(), "first").to_string();
         Upstream { name: name.to_string(), repository, first }
@@ -209,7 +214,7 @@ fn locked_refuses_a_dependency_the_lockfile_lacks() {
     assert_eq!(app.lock(), lock);
     // Nothing was fetched for it: `util`, resolved before, is the only repository.
     let fetched = app.fetched();
-    assert!(fetched.len() == 1 && fetched[0].to_str().unwrap().ends_with("util-repo"), "{fetched:?}");
+    assert!(fetched.len() == 1 && fetched[0].to_str().unwrap().contains("util-repo"), "{fetched:?}");
     // The same repository at another reference is another source, and as absent.
     GitRepository::tag(&util.repository, "v1", git2::Oid::from_str(&util.first).unwrap());
     app.depend(&[&util.line(", tag = \"v1\"")]);
@@ -611,4 +616,37 @@ fn a_failed_update_writes_nothing() {
     // Of one package, the update needs that repository alone.
     app.resolve(Policy::update_of("util"));
     assert_ne!(app.lock(), lock);
+}
+
+#[test]
+fn two_urls_never_share_a_cache_directory() {
+    let name = |url: &str| GitCheckout::cache_name(url).unwrap();
+    assert_ne!(name("https://h/a/b"), name("https://h/a_b"));
+    for (url, readable) in [("https://h/a/b", "https___h_a_b-"), ("https://h/a_b", "https___h_a_b-")] {
+        assert!(name(url).starts_with(readable), "{}", name(url));
+        // The name is one directory, whose hash does not change between runs or versions.
+        assert!(name(url).chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')), "{}", name(url));
+    }
+    // git's own `printf %s https://h/a/b | git hash-object --stdin`.
+    assert_eq!(name("https://h/a/b"), "https___h_a_b-483fef87cdc6a5a26df1b4d55cd544ca945e3b9d");
+    // One repository spelled two ways has one directory.
+    assert_eq!(name("https://h/a/b.git/"), name("https://h/a/b"));
+    // Two long addresses that differ at their end only, each a name a file system takes.
+    let long = format!("https://h/{}", "a".repeat(400));
+    assert_ne!(name(&format!("{long}/one")), name(&format!("{long}/two")));
+    assert!(name(&long).len() <= 255);
+}
+
+#[test]
+fn two_repositories_of_like_paths_are_resolved_apart() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    // Every `/` as `_`, both paths are the same text; both packages are `util`, so no name check tells them apart.
+    let (inner, flat) = (Upstream::at(&base.join("one/util"), "util"), Upstream::at(&base.join("one_util"), "util"));
+    let (inner_commit, flat_commit) = (inner.advance("inner"), flat.advance("flat"));
+    let line = |key: &str, package: &Upstream| format!("{key} = {{ git = \"{}\", package = \"util\" }}", package.url());
+    let app = Application::new(&base, &[&line("u1", &inner), &line("u2", &flat)]);
+    let graph = app.resolve(ResolverOptions::default());
+    let read: Vec<_> = graph.packages[1..].iter().map(|p| (p.commit.clone().unwrap(), fs::read_to_string(p.directory.join("src/lib.msl")).unwrap())).collect();
+    assert_eq!(read, [(inner_commit, "// inner\n".to_string()), (flat_commit, "// flat\n".to_string())]);
+    assert_eq!(app.fetched().len(), 2);
 }

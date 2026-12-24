@@ -73,6 +73,16 @@ impl GitCheckout {
         }
     }
 
+    /// The directory name of the repository at `url` in the cache: the normalized URL, every character outside
+    /// `[A-Za-z0-9._-]` as `_` and cut at 100, then a hash of the whole normalized URL, so that two repositories never
+    /// share one.
+    pub fn cache_name(url: &str) -> Result<String, GitError> {
+        let url = GitCheckout::normalize_url(url);
+        let hash = git2::Oid::hash_object(git2::ObjectType::Blob, url.as_bytes()).map_err(|e| GitError::CloneFailed { url: url.clone(), message: e.to_string() })?;
+        let readable: String = url.chars().take(100).map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' }).collect();
+        Ok(format!("{readable}-{hash}"))
+    }
+
     /// The text of a dependency's source: `git+<url>`, then `?branch=<b>`, `?tag=<t>` or `?rev=<r>`
     /// when one was given.
     pub fn source_text(url: &str, reference: &GitRef) -> String {

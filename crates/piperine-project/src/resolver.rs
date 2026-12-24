@@ -157,10 +157,10 @@ impl ResolverWalk {
     }
 
     /// The directory holding the commit of `url` that `reference` names: the repository is
-    /// cloned or fetched into `<deps>/<url>/db`, and the commit checked out into
-    /// `<deps>/<url>/<commit>`.
+    /// cloned or fetched into `<deps>/<cache name>/db`, and the commit checked out into
+    /// `<deps>/<cache name>/<commit>`.
     fn checkout(&mut self, url: &str, reference: &GitRef) -> Result<(PathBuf, String), CheckoutFault> {
-        let home = self.dependencies.join(Resolver::sanitize(&GitCheckout::normalize_url(url)));
+        let home = self.dependencies.join(GitCheckout::cache_name(url)?);
         let source = GitCheckout::source_text(&GitCheckout::normalize_url(url), reference);
         let commit = match self.resolved.get(&source) {
             Some(commit) => commit.clone(),
@@ -372,10 +372,5 @@ impl Resolver {
             }
             other => Resolver::fault(dir, span, "E0171", format!("the crate graph refused the dependency: {other:?}"), "refused", None),
         }
-    }
-
-    /// A URL as a directory name: every character outside `[A-Za-z0-9._-]` becomes `_`.
-    fn sanitize(url: &str) -> String {
-        url.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' }).collect()
     }
 }
