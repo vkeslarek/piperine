@@ -5,7 +5,7 @@ use piperine_analog_solver::error::Result;
 
 use crate::analyses::dc::DcSolver;
 use crate::circuit::bind::BindBound;
-use crate::protocol::{AcceptedSolution, AnalogSide, AttemptOutcome, DeliveredChange, HostCrossing, Restart, SideObservation};
+use crate::protocol::{AcceptedSolution, AnalogSide, AttemptOutcome, DeliveredChange, HostCrossing, InstantMotion, Motion, PointMotions, Restart, SideObservation, SlotMotion, TangentSolve};
 
 /// The analog side of an operating point: the DC driver's plan and the assembly.
 pub(crate) struct EquilibriumSide<'s, 'c> {
@@ -53,10 +53,23 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
 
     fn equilibrium(&mut self) -> Result<AcceptedSolution> {
         let x = self.dc.equilibrium(self.solution.is_none())?;
+        self.dc.keep_equilibrium(&x);
         let amb = self.dc.system.ambient();
         let (acc, _cap) = self.bound().accepted(x.as_slice().expect("a contiguous solution"), amb)?;
         self.solution = Some(x);
         Ok(acc)
+    }
+
+    fn differentiate(&mut self, solve: TangentSolve, due: Option<&[Motion]>) -> Result<InstantMotion> {
+        self.dc.differentiate(solve, due)
+    }
+
+    fn take_motions(&mut self, changed: &[DeliveredChange], motions: &[Vec<SlotMotion>]) -> Result<()> {
+        self.dc.take_motions(changed, motions)
+    }
+
+    fn point_motions(&self) -> Option<PointMotions> {
+        self.dc.sensitivity().map(|gradients| gradients.point().clone())
     }
 
     fn mark(&self) -> AssemblySnapshot {

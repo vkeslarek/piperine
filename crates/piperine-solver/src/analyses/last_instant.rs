@@ -264,6 +264,8 @@ struct RunAside {
     host_changes: Vec<(DigitalNetId, Vec<u8>)>,
     /// Where the next point of a sweep would start: not the first point of this one.
     sweep_solution: Option<Vec<f64>>,
+    /// Why derivatives of the points of a sweep are missing so far.
+    sweep_reasons: Option<crate::protocol::MissingReasons>,
     /// What the instances are bound from, whose values a sweep writes; `None` for an analysis that writes none.
     recipe: Option<Recipe>,
 }
@@ -282,6 +284,7 @@ impl RunAside {
             host_writes: bound.host_writes.clone(),
             host_changes: std::mem::take(&mut bound.host_changes),
             sweep_solution: bound.sweep_solution.take(),
+            sweep_reasons: bound.sweep_reasons.take(),
             recipe,
         })
     }
@@ -323,13 +326,14 @@ impl RunAside {
 
     /// Puts the state of `run` back.
     fn put_back(self, run: &mut LiveTransient) {
-        let RunAside { mut parts, engine, assembly, host_writes, host_changes, sweep_solution, recipe } = self;
+        let RunAside { mut parts, engine, assembly, host_writes, host_changes, sweep_solution, sweep_reasons, recipe } = self;
         parts.digital.engine_mut().put_back(engine);
         let bound = &mut run.circuit.abi;
         bound.analog.put_back(assembly);
         bound.host_writes = host_writes;
         bound.host_changes = host_changes;
         bound.sweep_solution = sweep_solution;
+        bound.sweep_reasons = sweep_reasons;
         if let Some(recipe) = recipe {
             run.circuit.recipe = recipe;
         }

@@ -12,6 +12,9 @@
 //! it (a drive over params, the prepared values of an `analog` body), so a
 //! term that reads the param only through one of them is differenced too.
 //!
+//! A param another one derives from in the source is a param of its own here, with a net of its own: only the host knows that it
+//! moves, and says so ([`ParamStampCollector::collect_moving`]). The derivative is then the chain rule over every one of them.
+//!
 //! Every derivative carries the engine that produced it, and the collector
 //! names each instance that needed the fallback, by path — never a
 //! silent accuracy change. The DC adjoint driver wraps this collector with
@@ -32,6 +35,7 @@ use crate::circuit::bind::{BindBound, BoundNet};
 use crate::circuit::bind_pins::BindShapePins;
 
 use crate::analyses::context::AnalysisContext;
+use crate::analyses::gradient::ParamTangent;
 use crate::analyses::parameter_reach::ParameterReach;
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::circuit::instance::CircuitInstance;
@@ -77,6 +81,16 @@ pub struct ParamStampCollector<'a> {
     /// Skip the declared partials of a circuit of devices and always difference
     /// by re-evaluation (the oracle of the declared route).
     force_fallback: bool,
+}
+
+/// What one param's net gives of a derivative.
+struct NetDerivative {
+    /// The residual derivative stamps.
+    stamps: Vec<Stamp<AnalogReference, f64>>,
+    /// The method that gave them.
+    engine: SensitivityEngine,
+    /// The paths of the instances that needed a difference.
+    differenced: Vec<String>,
 }
 
 /// A stamp position: a right-side row or a matrix entry.
@@ -185,8 +199,8 @@ impl<'a> ParamStampCollector<'a> {
     }
 
     /// The net of the parameter `req` names, refusing what a sensitivity is not defined for: an unknown instance or
-    /// parameter, a `STRUCTURAL` one, one that is not Real-typed.
-    fn requested_net(bound: &BindBound, req: &ParamRequest) -> Result<DigitalNetId> {
+    /// parameter, a `STRUCTURAL` one, one with no `f64` at byte `real`.
+    fn requested_net(bound: &BindBound, req: &ParamRequest, real: u32) -> Result<DigitalNetId> {
         let sens = |detail: String| AnalogError::simple(SolverDomain::Sensitivity, detail);
         let Some(inst) = bound.names.instances.iter().position(|p| *p == req.label) else {
             return Err(sens(format!("no instance `{}`", req.label)));
@@ -207,8 +221,8 @@ impl<'a> ParamStampCollector<'a> {
                 req.label, req.param
             )));
         }
-        let real = pin.layout.fields.iter().next().is_some_and(|f| f.leaf == leaf::F64);
-        if !real {
+        let holds = |offset: u32, count: u32| real.checked_sub(offset).is_some_and(|within| within % 8 == 0 && within / 8 < count);
+        if !pin.layout.fields.iter().any(|field| field.leaf == leaf::F64 && holds(field.offset, field.count)) {
             return Err(sens(format!("`{}.{}` is not Real-typed — only Real parameters are differentiable", req.label, req.param)));
         }
         let net = bound.names.params[&(req.label.clone(), req.param.clone())];
@@ -404,10 +418,43 @@ impl<'a> ParamStampCollector<'a> {
     /// same voltages. Fails loud (reusing `.sens`'s rule) for an unknown
     /// element/parameter, a rebuild-class parameter, or a non-Real parameter.
     pub fn collect(&mut self, req: &ParamRequest, op: &[f64]) -> Result<ParamDerivative> {
-        self.collect_device(req, op)
+        self.collect_moving(req, &[], op)
     }
 
-    /// `∂F/∂param` of a circuit of devices. The param is addressed by instance
+    /// `∂F/∂param` for `req`, every param of `moves` moving with it by its own derivative: those the source derives from the
+    /// requested one, which are params of their own in the circuit. The requested one itself, by 1, may be among them or not.
+    pub fn collect_moving(&mut self, req: &ParamRequest, moves: &[ParamTangent], op: &[f64]) -> Result<ParamDerivative> {
+        let own = ParamTangent { label: req.label.clone(), param: req.param.clone(), leaf: 0, value: 1.0 };
+        let derived = moves.iter().filter(|moved| (&moved.label, &moved.param, moved.leaf) != (&own.label, &own.param, own.leaf));
+        let mut parts = Vec::new();
+        for moved in std::iter::once(&own).chain(derived) {
+            let part = self.collect_device(moved, op)?;
+            parts.push((moved.value, part));
+        }
+        // a param nothing reads gives nothing of the sum, and its method is none of the result's
+        if parts.iter().any(|(_, part)| !part.stamps.is_empty()) {
+            parts.retain(|(_, part)| !part.stamps.is_empty());
+        }
+        let mut derivative = ParamDerivative { label: own.label, param: own.param, stamps: Vec::new(), engine: SensitivityEngine::Analytic };
+        for (value, part) in parts {
+            self.fallback_users.extend(part.differenced);
+            if derivative.engine == SensitivityEngine::Analytic || part.engine == SensitivityEngine::StampPerturbation {
+                derivative.engine = part.engine;
+            }
+            derivative.stamps.extend(part.stamps.into_iter().map(|stamp| Self::scaled(stamp, value)));
+        }
+        Ok(derivative)
+    }
+
+    /// `stamp` times `factor`.
+    fn scaled(stamp: Stamp<AnalogReference, f64>, factor: f64) -> Stamp<AnalogReference, f64> {
+        match stamp {
+            Stamp::RightHandSide(row, value) => Stamp::RightHandSide(row, factor * value),
+            Stamp::Matrix(row, column, value) => Stamp::Matrix(row, column, factor * value),
+        }
+    }
+
+    /// `∂F/∂param` of a circuit of devices, for the real of a param `moved` names. The param is addressed by instance
     /// path and `PARAM` pin name. The declared route seeds the partials against
     /// the param's pin and, chained through the declared partials of the
     /// discrete functions between it and the terms, against every pin the
@@ -416,26 +463,26 @@ impl<'a> ParamStampCollector<'a> {
     /// derivative is a finite difference by re-evaluation at
     /// the same operating point (F5), every net computed from the param moved with it. A `STRUCTURAL` param fails loud: a
     /// derivative across a rebuild is not a sensitivity.
-    fn collect_device(&mut self, req: &ParamRequest, op: &[f64]) -> Result<ParamDerivative> {
+    fn collect_device(&mut self, moved: &ParamTangent, op: &[f64]) -> Result<NetDerivative> {
         let tolerances = self.context.tolerances.clone();
         let ref_map = Self::index_refs(self.circuit.netlist().all_references());
         let bound = &mut self.circuit.abi;
-        let net = Self::requested_net(bound, req)?;
+        let req = ParamRequest { label: moved.label.clone(), param: moved.param.clone() };
+        let net = Self::requested_net(bound, &req, moved.leaf)?;
         let amb = SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, equilibrium: true, gmin: tolerances.gmin, source_scale: 1.0 };
 
         // the declared partials are the derivative only where no function on the way from the param is silent about it
-        if !self.force_fallback && ParameterReach::of(bound, net)?.is_declared(bound)? {
+        // (they are chained from the real at byte 0 of a net)
+        if !self.force_fallback && moved.leaf == 0 && ParameterReach::of(bound, net)?.is_declared(bound)? {
             let (stamps, differenced) = Self::analytic_stamps(bound, net, op, amb)?;
             if !stamps.is_empty() {
                 // an instance whose steady gain was differenced is named as a fallback user, never reported analytic
                 let engine = if differenced.is_empty() { SensitivityEngine::Analytic } else { SensitivityEngine::SteadyGainDifference };
-                self.fallback_users.extend(differenced);
-                return Ok(ParamDerivative { label: req.label.clone(), param: req.param.clone(), stamps, engine });
+                return Ok(NetDerivative { stamps, engine, differenced });
             }
         }
 
         // No declared path (or forced): difference two evaluations at the same iterate.
-        self.fallback_users.insert(req.label.clone());
         // The param's present value: the host's last write, else the net's `init`.
         let init = bound
             .host_writes
@@ -444,22 +491,20 @@ impl<'a> ParamStampCollector<'a> {
             .find(|(n, _)| *n == net)
             .map(|(_, b)| b.clone())
             .unwrap_or_else(|| bound.digital.plan().nets[net.0 as usize].initial_value.clone());
-        let value = init.get(..8).and_then(|b| b.try_into().ok()).map_or(0.0, f64::from_le_bytes);
+        let real = moved.leaf as usize..moved.leaf as usize + 8;
+        let Some(value) = init.get(real.clone()).and_then(|bytes| bytes.try_into().ok()).map(f64::from_le_bytes) else {
+            return Err(AnalogError::simple(SolverDomain::Sensitivity, format!("internal error: `{}.{}` holds no value at byte {}", req.label, req.param, moved.leaf)));
+        };
         let dp = Self::step(value);
         // Central difference: the same iterate, the param moved by `±dp`.
         let mut at = |v: f64| -> Result<Vec<Stamp<AnalogReference, f64>>> {
-            let mut moved = init.clone();
-            moved[..8].copy_from_slice(&v.to_le_bytes());
-            Self::stamps_with(bound, (net, &moved), op, amb)
+            let mut bytes = init.clone();
+            bytes[real.clone()].copy_from_slice(&v.to_le_bytes());
+            Self::stamps_with(bound, (net, &bytes), op, amb)
         };
         let (plus, minus) = (at(value + dp), at(value - dp));
         let stamps = Self::diff_residual(&minus?, &plus?, op, 2.0 * dp, &ref_map);
-        Ok(ParamDerivative {
-            label: req.label.clone(),
-            param: req.param.clone(),
-            stamps,
-            engine: SensitivityEngine::StampPerturbation,
-        })
+        Ok(NetDerivative { stamps, engine: SensitivityEngine::StampPerturbation, differenced: vec![req.label] })
     }
 
 }

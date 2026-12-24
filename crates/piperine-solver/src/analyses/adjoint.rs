@@ -21,6 +21,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::analyses::context::AnalysisContext;
 use crate::analyses::dc::DcSolver;
+use crate::analyses::gradient::GradientParam;
 use crate::analyses::sensitivity::{ParamRequest, ParamStampCollector};
 use piperine_analog_solver::tolerances::Policy;
 use piperine_analog_solver::netlist::AnalogReference;
@@ -51,6 +52,9 @@ pub struct AdjointOptions {
     pub output_ref: Option<CircuitNet>,
     /// Instance paths and parameter names to differentiate against.
     pub params: Vec<(String, String)>,
+    /// What moves with the params: a param another instance derives from one of them is a param of its own in the circuit, and
+    /// only the host knows how it derives. The entry of a param is the one named `label.param`; a param without one moves alone.
+    pub moves: Vec<GradientParam>,
     /// For a circuit of devices: difference `∂F/∂p` by re-evaluation instead of
     /// the declared partials (the oracle of the declared route).
     pub finite_difference_only: bool,
@@ -59,7 +63,7 @@ pub struct AdjointOptions {
 impl AdjointOptions {
     /// Selects a ground-referenced output and parameters using declared partials.
     pub fn new(output: CircuitNet, params: Vec<(String, String)>) -> Self {
-        Self { output, output_ref: None, params, finite_difference_only: false }
+        Self { output, output_ref: None, params, moves: Vec::new(), finite_difference_only: false }
     }
 }
 
@@ -310,7 +314,9 @@ impl<'a> AdjointSolver<'a> {
         let mut d = HashMap::new();
         for (label, param) in &self.options.params {
             let req = ParamRequest { label: label.clone(), param: param.clone() };
-            let deriv = collector.collect(&req, op)?;
+            let name = format!("{label}.{param}");
+            let moves = self.options.moves.iter().find(|moved| moved.name == name).map_or(&[][..], |moved| &moved.moves);
+            let deriv = collector.collect_moving(&req, moves, op)?;
             let mut grad = 0.0;
             for s in &deriv.stamps {
                 if let Stamp::RightHandSide(r, v) = s
@@ -319,7 +325,7 @@ impl<'a> AdjointSolver<'a> {
                     grad -= lambda[i] * v;
                 }
             }
-            d.insert((out_label.clone(), format!("{label}.{param}")), grad);
+            d.insert((out_label.clone(), name), grad);
         }
         Ok((d, collector.fallback_users.clone()))
 
