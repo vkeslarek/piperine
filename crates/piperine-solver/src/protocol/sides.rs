@@ -72,13 +72,16 @@ pub enum SideLandingCause {
     HostStop,
     /// The host's cancel flag is set (`DigitalSide::heed_cancel`), and no other cause makes the instant a landing.
     HostCancel,
+    /// A net only a variable of the host reads changed, in a design with nothing continuous of its own, and no other cause makes the
+    /// instant a landing.
+    Observed,
 }
 
 impl SideLandingCause {
     /// Whether the instant is a time point of §17.2 rule 2: false for `Irreversible`,
-    /// `HostWaiter` and `HostCancel`, which land the step without making the instant a time point.
+    /// `HostWaiter`, `HostCancel` and `Observed`, which land the step without making the instant a time point.
     pub fn is_time_point(&self) -> bool {
-        !matches!(self, SideLandingCause::Irreversible | SideLandingCause::HostWaiter | SideLandingCause::HostCancel)
+        !matches!(self, SideLandingCause::Irreversible | SideLandingCause::HostWaiter | SideLandingCause::HostCancel | SideLandingCause::Observed)
     }
 }
 
@@ -498,6 +501,15 @@ pub trait InstantDelivery {
     fn instant_finished(&mut self, tick: Tick, drain: &mut dyn FnMut(&mut SideObservations));
 }
 
+/// The crossings of `CROSS` watches under a guard of discrete carriers that is false over a step (docs/spec §13 rule 5).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClosedCrossings {
+    /// Those whose guard is false from the start of the step to its end: the analog side does not locate them.
+    pub over_the_step: Vec<EventNetId>,
+    /// Those whose guard is false at the end of the step, with the commits due there: one made there is heard by nothing.
+    pub at_the_end: Vec<EventNetId>,
+}
+
 /// The discrete sub-solver as the owner drives it.
 pub trait DigitalSide {
     /// A checkpoint of the discrete store, the queue and the side's buffers.
@@ -517,6 +529,16 @@ pub trait DigitalSide {
     /// Runs the due instants strictly before `to`, stopping before a landing (ABI §8.5, Annex D). After each instant that
     /// ran and stays run the side calls `delivery.instant_finished`; an instant it rewinds is never delivered.
     fn advance(&mut self, to: Tick, delivery: &mut dyn InstantDelivery) -> Result<AdvanceOutcome>;
+    /// The crossings whose guard is false over the step from `start`, the mark taken where it begins, to `end`, once `advance` ran the
+    /// instants between. Nothing changes. A side that cannot tell answers none: every crossing is located.
+    fn closed_crossings(&mut self, _start: &Self::Mark, _end: Tick) -> ClosedCrossings {
+        ClosedCrossings::default()
+    }
+    /// The values only a variable of the host reads that changed since the last call. They reach the analog side beside a solve
+    /// (`AnalogSide::observe`) and make no landing, no round and no jump, so what the host reads moves nothing of the run.
+    fn take_observed(&mut self) -> Result<Vec<DeliveredChange>> {
+        Ok(Vec::new())
+    }
     /// The flags `advance` reads before each instant from now on: once one is set the next instant is a landing
     /// (`SideLandingCause::HostCancel`). `None` reads nothing. The owner gives it for a step with no analog unknown, which
     /// may hold the whole run.
@@ -642,6 +664,19 @@ pub trait AnalogSide {
     /// Whether there is anything continuous to solve or to evaluate: an unknown, or, in a circuit with none, a value of the analog
     /// functions the run reads.
     fn has_unknowns(&self) -> bool;
+    /// Whether the functions are evaluated for the variables the host reads alone (`has_unknowns` with nothing continuous in the
+    /// design): the end of a step is then a time point only where it would be one without the host's reading.
+    fn only_observes(&self) -> bool {
+        false
+    }
+    /// Updates the analog copy of values only a variable of the host reads: no restart and no jump, the solve reads none of them.
+    fn observe(&mut self, _changes: &[DeliveredChange]) {}
+    /// Evaluates the variables of the host again at the last equilibrium, after an `observe` that followed it.
+    fn refresh_variables(&mut self) -> Result<()> {
+        Ok(())
+    }
+    /// The crossings the next attempts do not locate, in place of those of the last call: nothing hears them in the step.
+    fn close_crossings(&mut self, _closed: &[EventNetId]) {}
     /// The next step's end (step control, `CAP` watches), at most `stop`. `next_due` is the next
     /// scheduled time point in seconds (the discrete side's next queued commit), when there is one.
     fn propose(&mut self, now: f64, stop: f64, next_due: Option<f64>) -> f64;

@@ -802,6 +802,17 @@ struct InstanceBinding {
     fused: Option<FusedDevice>,
 }
 
+/// What the analog side reads a pin for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum AnalogPinUse {
+    /// Nothing: the analog copy does not hold it.
+    Unread,
+    /// The operating-point variables the host reads, and nothing else: a change of it moves nothing of the run.
+    Observed,
+    /// The solve, a crossing, a step bound, a trace or a tolerance.
+    Solved,
+}
+
 impl InstanceBinding {
     /// The nets of the unit's state pins, found by name: `registers`, `derived`, `fault`, `trigger`, `evaluate_fault` and
     /// `replay`.
@@ -825,23 +836,26 @@ impl InstanceBinding {
         ShapeView::of(self.analog.shape()).map_err(|e| Bind::error(&self.path, format!("shape: {e}")))
     }
 
-    /// The pins of the instance's shape an analog function reads, a term's or crossing's tolerance names: the
-    /// discrete pins the analog copy holds.
-    fn analog_pins(&self) -> Result<PinTables<bool>> {
+    /// What each pin of the instance's shape is read for on the analog side, by a function or as a term's or crossing's
+    /// tolerance: the analog copy holds the discrete pins that are read.
+    fn analog_pins(&self) -> Result<PinTables<AnalogPinUse>> {
         let view = self.view()?;
-        let mut read = self.sites.map(|_| false);
-        let mut mark = |place: PinPlace| {
-            if let Some(r) = read.get_mut(place) {
-                *r = true;
+        let mut read = self.sites.map(|_| AnalogPinUse::Unread);
+        let mut note = |place: PinPlace, reading: AnalogPinUse| {
+            if let Some(noted) = read.get_mut(place) {
+                *noted = reading.max(*noted);
             }
         };
         for (_, function) in view.functions() {
             if FunctionKind::of(function) == FunctionKind::Analog {
+                let observes = !function.writes.is_empty() && function.writes.iter().all(|typed| typed.write.aspect() == Aspect::OperatingPointVariableValue);
+                let reading = if observes { AnalogPinUse::Observed } else { AnalogPinUse::Solved };
                 for typed in &function.reads {
-                    Self::mark_read_pin(typed.read.aspect(), typed.read.index(), &mut mark);
+                    Self::mark_read_pin(typed.read.aspect(), typed.read.index(), &mut |place| note(place, reading));
                 }
             }
         }
+        let mut mark = |place: PinPlace| note(place, AnalogPinUse::Solved);
         for (_, term) in view.terms() {
             for source in [term.maximum_delay, term.state_tolerance, term.compaction_relative_tolerance, term.compaction_absolute_tolerance] {
                 if let ToleranceSource::Pin(pin) = source {
@@ -1288,17 +1302,17 @@ impl Bind<'_> {
         }
     }
 
-    /// Marks the nets the analog side reads and the crossing nets: the analog pins of each instance, in order.
+    /// Marks the nets the analog side reads, those only a variable of the host reads apart, and the crossing nets: the analog pins of
+    /// each instance, in order.
     fn mark_analog_reads(&mut self, instances: &[InstanceBinding]) -> Result<Vec<PinTables<bool>>> {
         let mut analog_read: Vec<PinTables<bool>> = Vec::with_capacity(instances.len());
         for b in instances {
             let view = b.view()?;
             let read = b.analog_pins()?;
             for (net, read) in b.nets.discrete.iter().zip(&read.discrete) {
-                if let Some(n) = net
-                    && *read
-                {
-                    self.nets.specs[*n].analog_reads = true;
+                if let Some(n) = net {
+                    self.nets.specs[*n].analog_reads |= *read == AnalogPinUse::Solved;
+                    self.nets.specs[*n].observed |= *read == AnalogPinUse::Observed;
                 }
             }
             for (_, crossing) in view.crossings() {
@@ -1306,7 +1320,7 @@ impl Bind<'_> {
                     self.nets.specs[*n].crossing = true;
                 }
             }
-            analog_read.push(read);
+            analog_read.push(read.map(|reading| *reading != AnalogPinUse::Unread));
         }
         Ok(analog_read)
     }
@@ -1390,7 +1404,9 @@ impl Bind<'_> {
                 analog.set_discrete(slot, &init);
             }
         }
-        let digital = EngineDigital::new(digital_plan, DigitalLimits { max_delta_cycles: microsteps, ..DigitalLimits::default() }, time_point_rule);
+        let mut digital = EngineDigital::new(digital_plan, DigitalLimits { max_delta_cycles: microsteps, ..DigitalLimits::default() }, time_point_rule);
+        // nothing continuous of its own: a run evaluates the variables of the host where what they read changes
+        digital.land_on_observed(self.netlist.max_index().is_none() && !analog.reports());
         let (holds, vntol, branch_abstol, analyses) = (self.holds, self.vntol, self.branch_abstol, self.analyses);
         Ok(BindBound { analog, digital, names, holds, vntol, branch_abstol, analyses, host_writes: Vec::new(), host_changes: Vec::new(), sweep_solution: None, temperature: Vec::new(), microsteps, slice_layouts })
     }

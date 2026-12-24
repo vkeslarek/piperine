@@ -28,6 +28,22 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
         self.dc.system.circuit.evaluates_analog(self.dc.system.context.reads_variables)
     }
 
+    fn only_observes(&self) -> bool {
+        !self.dc.system.circuit.evaluates_analog(false)
+    }
+
+    fn observe(&mut self, changes: &[DeliveredChange]) {
+        self.deliver(changes, Restart::None);
+    }
+
+    fn refresh_variables(&mut self) -> Result<()> {
+        let Some(x) = self.solution.take() else { return Ok(()) };
+        let amb = self.dc.system.ambient();
+        let refreshed = self.bound().analog.refresh_variables(x.as_slice().unwrap_or_default(), amb);
+        self.solution = Some(x);
+        refreshed
+    }
+
     fn propose(&mut self, _now: f64, _stop: f64, _next_due: Option<f64>) -> f64 {
         unreachable!("an operating point takes no step")
     }

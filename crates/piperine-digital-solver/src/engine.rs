@@ -4,13 +4,16 @@
 
 pub mod advance;
 pub mod aside;
+pub mod crossing_gate;
 pub mod instant;
+pub mod observed;
 
 use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use crate::engine::instant::{ReachedNets, SettleSlots, SettledNets};
+use crate::engine::observed::ObservedNets;
 use crate::fused::FusedPasses;
 use crate::host_watch::{EngineHostStop, HostWaits};
 use crate::net::{DigitalNetId, DigitalNetKind};
@@ -259,6 +262,8 @@ pub struct EngineDigital {
     pub(crate) settled: SettledNets,
     /// The nets an instant fired and the analog-read nets it changed: reused from instant to instant.
     pub(crate) reached: ReachedNets,
+    /// What changed of the nets only a variable of the host reads.
+    pub(crate) observed: ObservedNets,
 }
 
 impl EngineDigital {
@@ -301,6 +306,7 @@ impl EngineDigital {
             due_commits: Vec::new(),
             settled: SettledNets::default(),
             reached: ReachedNets::default(),
+            observed: ObservedNets::default(),
         }
     }
 
