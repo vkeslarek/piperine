@@ -102,6 +102,15 @@ impl GenericsSolver<'_, '_> {
         }
     }
 
+    /// Drops the comparison of the length of `value` itself in each body of the module being checked: another rule compares it there.
+    pub(in crate::types) fn leave_length_to_the_elements(&mut self, value: BodyExpressionId) {
+        let at = (self.file_of_expression(value), self.state.design.expression_node(value).span);
+        let Some(module) = self.state.generics.module() else { return };
+        if let Some(owed) = self.state.result.body_obligations.get_mut(&module) {
+            owed.retain(|obligation| !matches!(obligation, Obligation::SameLength { file, span, .. } if (*file, *span) == at));
+        }
+    }
+
     /// Whether a value of type `found` may stand where `expected` is wanted ([`CheckedType::fits`]); each pair
     /// of lengths the definition could only accept, not decide, is recorded as an obligation at `at`.
     pub(in crate::types) fn compatible(&mut self, at: BodyExpressionId, found: &CheckedType, expected: &CheckedType) -> bool {
