@@ -246,7 +246,7 @@ T66 -> T67
 
 #### T5: `CaseFile` and `CaseRunner`
 
-**What**: Read a case header, check or run the case, compare with the header, and count the compiled designs (at most 120).
+**What**: Read a case header, check or run the case, compare with the header, and count the compiled designs (at most 200, as amended).
 
 **Where**: `crates/piperine-conformance/src/case_file.rs`
 **Also touches**: `crates/piperine-conformance/src/case_runner.rs`, `crates/piperine-conformance/tests/conformance/cases.rs`, `crates/piperine-conformance/cases/runner/`
@@ -1228,7 +1228,7 @@ T66 -> T67
 **Executor**: **Opus implements** (delicate: the second opinion of U9); another Opus verifies
 
 **Done when**:
-- [ ] eight designs, counted in the 120
+- [ ] eight designs, counted in the 200
 - [ ] a failure prints the reduced expression, the operands and the seed
 
 **Tests**: the eight designs compared byte for byte
@@ -1528,7 +1528,7 @@ T66 -> T67
 
 **Done when**:
 - [ ] the regenerated records are byte-equal to the committed ones, or the difference is explained and committed
-- [ ] at most 120 designs
+- [ ] at most 200 designs
 
 **Tests**: `Run conformance`, cold and warm
 **Gate**: phase
@@ -1923,6 +1923,7 @@ Proof: run conformance | test gallery_f::converter_dc_sweep_solves_each_point_an
 Proof: run conformance | test gallery_f::converter_no_small_signal_passes_the_held_sample ... ok
 Proof: run conformance | test gallery_f::converter_and_array_have_no_noise ... ok
 Proof: run conformance | test gallery_f::loop_every_analysis_without_holds_is_singular_at_the_filter ... ok
+Proof: run conformance | test gallery_f::loop_small_signal_at_a_transients_last_instant_has_a_solution ... ok
 Proof: run conformance | test gallery_f::array_operating_point_with_the_switches_on_and_off ... ok
 Proof: run conformance | test gallery_f::array_dc_sweep_solves_through_the_open_switch ... ok
 Proof: run conformance | test gallery_f::array_small_signal_of_a_cell_is_that_of_its_word_line ... ok
@@ -1936,8 +1937,9 @@ Proof: `grep -rq 'Cause of the thin margin of `diode_iv`' crates/piperine-parity
 **C60** - The verification gives the measured cost. (CONF-19, AC 1)
 Proof: `grep -q '^## Measured cost' .specs/features/conformance/verification.md`
 
-**C61** - More than 120 compiled designs is refused. (CONF-19, AC 2)
-Proof: run conformance | test cases::the_suite_compiles_at_most_120_designs ... ok
+**C61** - More than 200 compiled designs is refused, and none is compiled outside the count. (CONF-19, AC 2)
+Proof: run lib | test suite_designs::tests::the_design_after_the_last_allowed_is_refused_with_the_count ... ok
+Proof: run conformance | test cases::the_suite_compiles_at_most_200_designs ... ok
 
 **C62** - More expressions are drawn only when asked for by name. (CONF-19, AC 3)
 Proof: run lib | test expressions::tests::the_default_set_is_eight_designs ... ok

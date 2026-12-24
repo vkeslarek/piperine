@@ -12,6 +12,7 @@ use piperine_parity::sinks::Kept;
 use crate::case_file::{CaseExpectation, CaseFile, CaseRun, DiagnosticPlace, PlacedCode};
 use crate::run_claim::RunObservation;
 use crate::run_expectation::RunExpectation;
+use crate::suite_designs::SuiteDesigns;
 
 /// Whether a case did what its header says.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,9 +56,6 @@ impl FrontEndAnswer {
 pub struct CaseRunner;
 
 impl CaseRunner {
-    /// The most designs the suite may compile: its run cases and its drawn expressions together.
-    pub const MOST_DESIGNS: usize = 120;
-
     /// The case judged whole: checked, and run when its header says so.
     pub fn judge(case: &CaseFile, cache: &CompileCache) -> CaseVerdict {
         match CaseRunner::check(case) {
@@ -102,12 +100,6 @@ impl CaseRunner {
                 CaseVerdict::of(format!("the run fails with {code}"), given)
             }
         }
-    }
-
-    /// The fault of a suite that compiles `cases` run cases and `expressions` designs of drawn expressions, `None` within the bound.
-    pub fn too_many_designs(cases: usize, expressions: usize) -> Option<String> {
-        let designs = cases + expressions;
-        (designs > CaseRunner::MOST_DESIGNS).then(|| format!("the suite compiles {designs} designs ({cases} run cases, {expressions} of expressions); at most {} are allowed: join the run cases of one section in one design", CaseRunner::MOST_DESIGNS))
     }
 
     /// What the front end says of the file at `path`; the text of a failure that is no diagnostic.
@@ -168,7 +160,7 @@ impl CaseRunner {
         // the header's keys were read with the header
         let overrides = RequestOverrides { streams, ..run.overrides().map_err(Failure::Backend)? };
         let spec = project.request(None, &overrides)?;
-        let mut session = Session::open(&project, &spec, &cache.settings())?;
+        let mut session = SuiteDesigns::shared().session(&project, &spec, cache)?;
         let mut kept = Kept::default();
         let table = session.run(&mut kept)?;
         Ok(RunObservation { table, records: kept.0, verdict: session.verdict() })
@@ -253,12 +245,6 @@ mod tests {
     #[test]
     fn a_file_with_no_header_is_no_case() {
         assert_eq!(CaseFile::read("runner/no_header.msl"), Err("runner/no_header.msl: the header names no item (`//! items: 8.2.3`)".to_string()));
-    }
-
-    #[test]
-    fn more_designs_than_the_bound_are_named() {
-        assert_eq!(CaseRunner::too_many_designs(112, 8), None);
-        assert_eq!(CaseRunner::too_many_designs(113, 8), Some("the suite compiles 121 designs (113 run cases, 8 of expressions); at most 120 are allowed: join the run cases of one section in one design".to_string()));
     }
 
     #[test]

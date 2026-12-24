@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use piperine_conformance::change_list::{ChangeList, OracleRecord, VerilogTwin};
+use piperine_conformance::suite_designs::SuiteDesigns;
 use piperine_language_fixtures::gallery::GalleryText;
 use piperine_language_fixtures::spec_corpus::SpecCorpus;
 use piperine_parity::mixed_design::BuiltDesign;
@@ -52,7 +53,7 @@ impl TwinProgram {
         let root = directory.path().join("twin.msl");
         std::fs::write(&root, self.text()).expect("write the program");
         let buck = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck/src/lib.msl");
-        BuiltDesign::of(&ParityProject::new(&root).dependency("buck", &buck), TwinProgram::TOP)
+        SuiteDesigns::shared().built(&ParityProject::new(&root).dependency("buck", &buck), TwinProgram::TOP)
     }
 }
 

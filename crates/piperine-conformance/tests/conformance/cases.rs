@@ -1,9 +1,12 @@
 //! The cases of each part of the specification, checked and run as their headers say. One test per folder of `cases/`: it judges every case and reports
 //! all the broken ones at once.
 
+use std::path::Path;
+
 use piperine_conformance::case_file::CaseFile;
 use piperine_conformance::case_runner::{CaseRunner, CaseVerdict};
 use piperine_conformance::expressions::ExpressionSet;
+use piperine_conformance::suite_designs::SuiteDesigns;
 use piperine_parity::compile_cache::CompileCache;
 
 /// The cases of the suite, by part.
@@ -95,9 +98,21 @@ fn a_check_a_module_of_the_library_writes_is_held_when_the_header_lists_it() {
 }
 
 #[test]
-fn the_suite_compiles_at_most_120_designs() {
-    let compiled = CaseSuite::PARTS.iter().flat_map(|part| CaseFile::of_part(part)).filter(|case| case.as_ref().is_ok_and(CaseFile::compiles)).count();
-    assert_eq!(CaseRunner::too_many_designs(compiled, ExpressionSet::DESIGNS), None);
+fn the_suite_compiles_at_most_200_designs() {
+    // every design is compiled through `SuiteDesigns`, which fails the compile that passes the bound
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut uncounted = Vec::new();
+    for folder in ["src", "tests/conformance"] {
+        let entries = std::fs::read_dir(directory.join(folder)).unwrap_or_else(|error| panic!("{folder}: {error}"));
+        for file in entries.map(|entry| entry.unwrap_or_else(|error| panic!("{folder}: {error}")).path()).filter(|file| !file.ends_with(SuiteDesigns::FILE)) {
+            let text = std::fs::read_to_string(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+            uncounted.extend(SuiteDesigns::COMPILING_CALLS.iter().filter(|call| text.contains(**call)).map(|call| format!("{} calls `{call}`", file.display())));
+        }
+    }
+    assert!(uncounted.is_empty(), "designs compiled outside the count:\n{}", uncounted.join("\n"));
+    // the run cases and the expressions alone, which a run of one part does not reach
+    let cases = CaseSuite::PARTS.iter().flat_map(|part| CaseFile::of_part(part)).filter(|case| case.as_ref().is_ok_and(CaseFile::compiles)).count();
+    assert_eq!(SuiteDesigns::too_many(cases + ExpressionSet::DESIGNS), None);
 }
 
 #[test]

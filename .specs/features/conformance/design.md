@@ -127,7 +127,7 @@ A refused case holds one mistake and lists every diagnostic it gives; two diagno
 
 If `//!` is not accepted at the top of a lone file on the `main` of the day, T5 uses `//`; nothing else depends on it.
 
-A run case has one top module and covers as many `value` items of its section as fit: one compiled design per section, not per rule. The guard counts run cases and expression designs together and refuses more than 120.
+A run case has one top module and covers as many `value` items of its section as fit: one compiled design per section, not per rule. Every design of the target, those of the galleries and the twins included, is compiled through `SuiteDesigns`, which counts them and fails the compile that passes 200.
 
 ```rust
 impl CaseRunner {
@@ -169,7 +169,7 @@ What the lanes need and the sketches above leave open. The sources are the recor
   rows of every table of the walkthrough.
 - **Classes of the ABI**: `producer` (both sides), `caller` (`accepts`; `refuses` is `-`), `definition`.
 - **`generated:<section>/<row>`**: the row is the text of its first cell without backticks, or its number from 1.
-- **`ExpressionSet::DESIGNS`** is read by the count of compiled designs: the lane keeps the constant and its meaning.
+- **`ExpressionSet::DESIGNS`** is read by the count of compiled designs (`SuiteDesigns`): the lane keeps the constant and its meaning.
 - **A Verilog twin** is `oracle/verilog/<twin>.v` with a module `testbench` that prints `<net> <time> <binary digits>` on each change; `VerilogTwin::new("<twin>", <ticks per unit>).record()`
   gives its record and `ChangeList::of_run` the MSL side, from `BuiltDesign::run`.
 

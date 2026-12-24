@@ -1,7 +1,8 @@
 //! Small-signal analyses over an operating point that does not go quiet: `ac` fails with the code of the loop that never ends and the net that kept
 //! changing, and gives no row.
 
-use piperine_api::{Failure, Project, RequestOverrides, RunSink, Session, TableCell};
+use piperine_api::{Failure, Project, RequestOverrides, RunSink, TableCell};
+use piperine_conformance::suite_designs::SuiteDesigns;
 use piperine_parity::compile_cache::CompileCache;
 
 /// A comparator that takes its own input away: each solve of the operating point changes the level the next one reads.
@@ -73,7 +74,7 @@ impl CountedRows {
         };
         let project = Project::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
-        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}"));
+        let mut session = SuiteDesigns::shared().session(&project, &spec, CompileCache::shared()).unwrap_or_else(|failure| panic!("{failure}"));
         let mut counted = CountedRows::default();
         match session.run(&mut counted) {
             Ok(table) => panic!("`ac` gave {} rows over a point that never settles", table.rows.len()),

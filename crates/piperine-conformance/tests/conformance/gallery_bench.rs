@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use piperine_api::{Failure, Project, RequestOverrides, Session, Table, TableCell};
+use piperine_conformance::suite_designs::SuiteDesigns;
 use piperine_language_fixtures::gallery::GalleryText;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::ToleranceContract;
@@ -59,7 +60,7 @@ impl GalleryBench {
         let overrides = RequestOverrides { top: Some(TOP.into()), ..overrides };
         let project = Project::file(&file)?;
         let spec = project.request(None, &overrides)?;
-        Session::open(&project, &spec, &CompileCache::shared().settings())
+        SuiteDesigns::shared().session(&project, &spec, CompileCache::shared())
     }
 
     /// The table of one run, or why there is none.

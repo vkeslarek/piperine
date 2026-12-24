@@ -6,8 +6,8 @@
 use std::sync::Mutex;
 
 use piperine_conformance::expressions::ExpressionSet;
+use piperine_conformance::suite_designs::SuiteDesigns;
 use piperine_parity::buck_fixture::NetChanges;
-use piperine_parity::mixed_design::BuiltDesign;
 use piperine_parity::project::ParityProject;
 
 /// A range index on an array literal, the one form the drawn set writes over a named array instead: a design that does not elaborate compares nothing.
@@ -38,7 +38,7 @@ impl ExpressionRun {
         let directory = tempfile::tempdir().expect("a directory for the model");
         let path = directory.path().join("expressions.msl");
         std::fs::write(&path, set.model()).expect("the model is written");
-        let seen = BuiltDesign::of(&ParityProject::new(&path), "Bench").run(4e-9, 1e-9);
+        let seen = SuiteDesigns::drawn(&ParityProject::new(&path), "Bench").run(4e-9, 1e-9);
         let difference = |case: usize| {
             let (folded, computed) = ExpressionSet::nets(case);
             ExpressionRun::difference(&NetChanges::first_edge_value(&seen, &folded), &NetChanges::first_edge_value(&seen, &computed))
@@ -83,7 +83,7 @@ fn a_range_index_on_an_array_literal_gives_its_elements() {
     let directory = tempfile::tempdir().expect("a directory for the model");
     let path = directory.path().join("range_of_a_literal.msl");
     std::fs::write(&path, RANGE_OF_A_LITERAL).expect("the model is written");
-    let seen = BuiltDesign::of(&ParityProject::new(&path), "Bench").run(4e-9, 1e-9);
+    let seen = SuiteDesigns::shared().built(&ParityProject::new(&path), "Bench").run(4e-9, 1e-9);
     assert_eq!(NetChanges::first_edge_value(&seen, "Bench.taken"), [2, 1]);
 }
 

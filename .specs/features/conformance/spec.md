@@ -300,7 +300,7 @@ Every criterion is one EARS sentence. "The ledger" is the set of tables of `crat
 
 **Acceptance Criteria**:
 1. WHEN the feature is verified THEN its verification report SHALL give the measured wall time, CPU time, peak memory and cache size of the conformance target, cold and warm.
-2. The conformance target SHALL compile at most 120 new designs, and a guard SHALL fail naming the count above that.
+2. The conformance target SHALL compile at most 200 new designs, those of the galleries, the twins and the planted cases included, and a guard SHALL fail naming the count above that. (Amended 2026-12-24, PARA REVISÃO: the coordinator's decision under the user's delegation of that day, not the user's. The bound was 120, over the run cases and the expressions alone. The whole target compiles 198: 109 run cases, 8 designs of expressions and 81 of the gallery walkthroughs, the twins and the other tests, in 24 min 1 s cold and 12 min 54 s warm. None of the 198 is an accidental copy of another.)
 3. WHERE the random expression count is raised above the fixed seeds or records are regenerated, the run SHALL be asked for by name and SHALL be no stage of the gate.
 
 **CONF-20** (defects)
@@ -343,8 +343,8 @@ Probed 2026-12-23 with an already built debug binary, on the 12-thread, 24 GB ma
 | ---- | ------------------ | -------- | ---- | ---- | ----------- |
 | Guards over the ledgers | text only | 1 665 + 277 + 70 rows | seconds | seconds | yes |
 | Check cases (written and generated) | 0.2 to 0.34 s, 31 MB | at most about 1 500 | 450 CPU s | the same | yes |
-| Run cases, one design per section | 8.6 s wall, 9.5 CPU s, 301 MB to build; 0.8 s warm; 9 MB of cache | at most 120 | 1 100 CPU s | 100 CPU s | yes |
-| Expressions, about 200 to a design | 9.5 CPU s | 8 designs, inside the 120 | - | - | yes |
+| Run cases, one design per section | 8.6 s wall, 9.5 CPU s, 301 MB to build; 0.8 s warm; 9 MB of cache | at most 200, every compiled design counted (AC 2) | 1 100 CPU s | 100 CPU s | yes |
+| Expressions, about 200 to a design | 9.5 CPU s | 8 designs, inside the 200 | - | - | yes |
 | Verilator records | 0 when compared; 15 CPU s to record | 5 | 0 | 0 | compared yes, recorded no |
 | XSPICE | 0.8 s at a step of 1 ps | 4 | 3 s | 3 s | yes |
 | ABI kit | a C compile and calls | 1 good and 10 broken libraries | seconds | seconds | yes |
