@@ -365,7 +365,8 @@ fn a_potential_through_a_cast_in_a_contribution_has_no_derivative_and_the_rest_k
     let [upper, beside] = ["GradientCastProbe.upper.r", "GradientCastProbe.beside.dc"];
     let result = GradientRun::new("cast_probe").by(&[upper, beside]).finish();
     let field = |name| RealField::new("GradientCastProbe", "point", name);
-    let reason = result.missing(field("followed"), upper);
+    let followed = RealField::new("GradientCastProbe", "cast", "followed");
+    let reason = result.missing(followed, upper);
     assert_eq!(reason.code(), "P0010", "{reason}");
     assert!(reason.to_string().contains("potential"), "it names the read: {reason}");
     // the divider keeps its own, and the source beside it moves no potential that is cast: its numbers are all there
@@ -373,7 +374,7 @@ fn a_potential_through_a_cast_in_a_contribution_has_no_derivative_and_the_rest_k
         result.holds(field(name), upper, by_upper);
         result.holds(field(name), beside, by_beside);
     }
-    result.holds(field("followed"), beside, 0.0);
+    result.holds(followed, beside, 0.0);
 }
 
 #[test]
@@ -382,11 +383,13 @@ fn a_cast_behind_a_callable_in_a_commit_has_no_derivative_and_the_rest_keeps_its
     // reaches no cast: 1 by its own voltage, and a true 0 by the levels
     let [closure, function, beside] = ["GradientCastCallable.closure_commit.level", "GradientCastCallable.function_commit.level", "GradientCastCallable.source.dc"];
     let result = GradientRun::new("cast_callable").by(&[closure, function, beside]).finish();
-    let field = |name| RealField::new("GradientCastCallable", "held", name);
-    CastCommit::holds(&result, field("closure"), closure, "held");
-    CastCommit::holds(&result, field("function"), function, "held");
+    let held = |stream| RealField::new("GradientCastCallable", stream, "value");
+    CastCommit::holds(&result, held("closure"), closure, "held");
+    CastCommit::holds(&result, held("function"), function, "held");
+    result.holds(held("closure"), function, 0.0);
+    result.holds(held("function"), closure, 0.0);
     for (param, expected) in [(closure, 0.0), (function, 0.0), (beside, 1.0)] {
-        result.holds(field("plain"), param, expected);
+        result.holds(RealField::new("GradientCastCallable", "held", "plain"), param, expected);
     }
 }
 

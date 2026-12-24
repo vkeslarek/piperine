@@ -182,7 +182,7 @@ analysis = "transient"
 stop = 4e-6
 max_step = 2e-8
 print = ["GradientJump.read"]
-streams = ["end"]
+streams = ["read", "side", "corner"]
 
 # The step before the jump is of 4 us, which the largest step has to allow.
 [run.graze]
@@ -240,13 +240,13 @@ analysis = "transient"
 stop = 3e-6
 max_step = 1e-7
 print = ["GradientCastCallable.plain"]
-streams = ["held"]
+streams = ["held", "closure", "function"]
 
 [run.cast_probe]
 top = "GradientCastProbe"
 analysis = "op"
 print = ["GradientCastProbe.plain"]
-streams = ["point"]
+streams = ["point", "cast"]
 
 [run.cast_carrier]
 top = "GradientCastCarrier"

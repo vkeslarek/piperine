@@ -380,8 +380,8 @@ fn a_crossing_within_ttol_of_its_extremum_is_e0807() {
 #[test]
 fn an_event_about_to_appear_or_to_swap_is_e0808() {
     // C25: the peak passes the threshold by 5e-7 V or misses it by as much, and vth moves by 1e-6. `vntol` is 1 nV, so that the crossing 71 ns before the
-    // peak is located there and not accepted at the peak, which is a point of the grid
-    let near = |vth| Parabola::at(vth).keys(|keys| keys.vntol = Some(1e-9)).finish();
+    // peak is located there and not accepted at the peak. The wave is over the threshold for 141 ns, so that steps of 50 ns see it there
+    let near = |vth| Parabola::at(vth).stepped(5e-8).keys(|keys| keys.vntol = Some(1e-9)).finish();
     let vanishing = near(0.9999995);
     EventNames::appears(vanishing.missing(Parabola::EDGE, Parabola::THRESHOLD), "GradientParabola");
     EventNames::appears(vanishing.missing(Parabola::SEEN, Parabola::THRESHOLD), "GradientParabola");
@@ -419,7 +419,7 @@ impl GrazingAfterAJump {
 
 #[test]
 fn a_grazing_crossing_in_the_step_that_reads_a_jump_is_e0807() {
-    // eps = 2.5e-3: t* = 500.2 us is sqrt(2.5e-3/1e12) = 50 ns from the peak, and the step ends on the peak. The curvature is 2 a = 2e12 V/s^2; read against the
+    // the step ends on the peak, 2.5e-3 V over the level. The curvature is 2 a = 2e12 V/s^2; read against the
     // slope of 0 the wave had before the jump it would be at most a quarter of that, and the crossing would pass for a steep one
     let grazing = GrazingAfterAJump::at(500.25e-6, 0.9975).with("GradientGraze.ttol", 100e-9).finish();
     let reason = grazing.missing(GrazingAfterAJump::SEEN, GrazingAfterAJump::THRESHOLD);
@@ -428,11 +428,11 @@ fn a_grazing_crossing_in_the_step_that_reads_a_jump_is_e0807() {
         NoGradient::Grazing { cross, time } => assert!(cross.starts_with("GradientGraze") && (500.199e-6..=500.301e-6).contains(time), "{cross} at {time:e}"),
         other => panic!("a grazing crossing, found {other:?}"),
     }
-    // with a ttol of 1 ns it is a number: the crossing lands d = 50 to 49 ns from the peak, where the derivative of the computed instant is
-    // 1/(2 a d) = 1e-5 to 1.0205e-5 s/V
-    let steep = GrazingAfterAJump::at(500.25e-6, 0.9975).with("GradientGraze.ttol", 1e-9).finish();
-    let actual = steep.derivative(GrazingAfterAJump::SEEN, GrazingAfterAJump::THRESHOLD);
-    assert!((0.9999e-5..=1.0206e-5).contains(&actual), "{actual:e}");
+    // a step that reads a jump does not locate its crossings (part V, 17.3): the event is at the end of the step, 500.25 us. With the peak
+    // at 500.299 us that is d = 49 ns before it, where the wave is 1 - 1e12 d^2 = 0.997599 V, over the level, and against a ttol of 1 ns the
+    // derivative is a number, 1/(2 a d) = 1.0204082e-5 s/V
+    let steep = GrazingAfterAJump::at(500.299e-6, 0.9975).with("GradientGraze.ttol", 1e-9).finish();
+    steep.holds(GrazingAfterAJump::SEEN, GrazingAfterAJump::THRESHOLD, 1.0 / (2.0 * 1e12 * 49e-9));
 }
 
 #[test]
@@ -455,9 +455,9 @@ impl JumpAndCorner {
     /// The param.
     const LEVEL: &'static str = "GradientJump.level";
 
-    /// The field `name` of the record.
+    /// The record of the carrier `name`.
     fn field(name: &'static str) -> RealField {
-        RealField::new("GradientJump", "end", name)
+        RealField::new("GradientJump", name, "value")
     }
 
     /// The run with the param at `level`, whose carrier `read` has the slope 1 whatever the others have.

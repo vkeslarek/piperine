@@ -26,7 +26,7 @@ pub trait Derive {
 
 impl Derive for Compiled {
     fn derive(&self, k: u32, params: &[u8], width: usize) -> Result<Vec<u8>, String> {
-        Compiled::derive(self, k, params, width).ok_or_else(|| format!("the compiled design has no derive function {k} for {} bytes of params and a {width}-byte param: it does not match its plan", params.len()))
+        Compiled::derive(self, k, params, width).ok_or_else(|| format!("the expression of its placement gives no value for these params: it panics over them, or the compiled design has no derive function {k} for {} bytes of params and a {width}-byte param", params.len()))
     }
 }
 

@@ -32,7 +32,10 @@ pub module SampleClock(out tick: Bit = false) {
 }
 
 digital for SampleClock {
-    on at(period) || tick.rise() {
+    on at(period) {
+        tick <- true;
+    }
+    on tick.rise() {
         tick <- false after 0.5 * period;
         tick <- true after period;
     }

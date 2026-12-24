@@ -7,7 +7,7 @@
 //! d(x^3)/dC         = -3 x^2 k R            = -3e6 V^3/F      at t = 1 ms, x = 1 V
 //! dt*/dC            =  R                    =  1e3 s/F        where x crosses 0.6 V
 //! d(offset + x)/d(offset) = 1
-//! dt/d(wait)        =  1                    of the instant at(1 ms + wait)
+//! dt/d(wait)        =  1                    of the instant at(1.1 ms + wait)
 //! ```
 //!
 //! at `k = 1 kV/s`, `R = 1k`. A step of `1e-6` in farads would move `x` by a whole volt, and the difference of the cube would be -4e6: the step has to
@@ -31,7 +31,7 @@ analog for Stray {
 pub module GradientZero() {
     /// Added to the voltage a reaction reads, in volts.
     offset: f64 = 0.0;
-    /// How long after 1 ms the last event is, in seconds.
+    /// How long after 1.1 ms the last event is, in seconds. No other event is at 1.1 ms: two that move apart have no order there.
     wait: f64 = 0.0;
     signal rail: Electrical;
     signal node: Electrical;
@@ -50,7 +50,7 @@ digital for GradientZero {
         emit("cube", value: v(node) * v(node) * v(node));
         emit("sum", value: offset + v(node));
     }
-    on at(1m + wait) {
+    on at(1.1m + wait) {
         emit("late", t: now());
     }
 }

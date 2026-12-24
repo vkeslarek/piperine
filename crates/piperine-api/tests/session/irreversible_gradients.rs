@@ -12,6 +12,8 @@ use piperine_parity::sinks::Ignore;
 /// mid  = dc r2 / (r1 + r2)     1.5 V at dc = 2 V, r1 = 1k, r2 = 3k; dmid/d(dc) = 0.75, dmid/dr1 = -dc r2 / (r1 + r2)^2 = -3.75e-4 V/ohm
 /// held = 2 mid                 3 V
 /// ```
+///
+/// A reaction that reads a value with no derivative loses all it writes (part VIII, §23.3), so what the device writes is recorded by reactions of its own.
 struct DoubledSample {
     /// The entries of the run.
     entries: Vec<GradientEntry>,
@@ -53,7 +55,9 @@ module Top() {{
 }}
 digital for Top {{
     on at(1u) {{ level <- v(mid); }}
-    on at(2u) {{ emit(\"end\", level: level, held: held, follower: v(follower), mid: v(mid), apart: v(apart)); }}
+    on at(2u) {{ emit(\"end\", level: level, mid: v(mid), apart: v(apart)); }}
+    on at(2u) {{ emit(\"end_held\", held: held); }}
+    on at(2u) {{ emit(\"end_follower\", follower: v(follower)); }}
 }}
 ",
             McuFixtureLibrary::path(McuFixtureLibrary::LEVEL).display()

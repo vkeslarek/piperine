@@ -102,7 +102,7 @@ analog for Follower { v(p) +> pair.level * (pair.weight as f64); }
 digital for Follower { on at(1u) { pair <- Pair { level: level, weight: 1.0 }; } }
 module Averager(a: Electrical) {
     signal sum: Bit<f32> = 0.0;
-    signal share: Bit<f64> = 0.0;
+    pub signal share: Bit<f64> = 0.0;
 }
 digital for Averager { on at(1u) { sum <- sum + 0.5; share <- ((v(a) as f32) * 0.25) as f64; } }
 module Top() {
@@ -114,7 +114,11 @@ module Top() {
     let averager = Averager(b);
     let follower = Follower(c);
 }
-digital for Top { on at(2u) { emit(\"seen\", source: v(a), follower: v(c), share: averager.share); } }
+digital for Top {
+    on at(2u) { emit(\"seen\", source: v(a)); }
+    on at(2u) { emit(\"seen_follower\", follower: v(c)); }
+    on at(2u) { emit(\"seen_share\", share: averager.share); }
+}
 ";
 
 /// A param derived through an `f16`, and one derived through an integer beside the param itself.
@@ -603,7 +607,8 @@ fn what_changes_a_param_or_holds_a_value_is_refused_in_a_run_with_gradients() {
 fn a_cast_costs_the_derivative_only_of_the_param_that_moves_what_it_rounds() {
     // the field `source` is `source.dc` itself, so d(source)/d(source.dc) = 1, and neither cast reads it: the two fields that go through one
     // stand still, 0. By `apart.dc` the share has no derivative (the true one is 1/4), by `follower.level` the potential of the follower
-    // has none (the true one is the weight, 1); each param leaves the other fields their 0
+    // has none (the true one is the weight, 1); each param leaves the other fields their 0. A reaction that reads a value with no derivative
+    // loses all it writes (part VIII, §23.3), so each field has a reaction of its own
     let design = WrittenDesign::of(NARROW);
     let params = ["source.dc", "apart.dc", "follower.level"];
     let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), gradients: Written::list(&params), ..RequestOverrides::default() };

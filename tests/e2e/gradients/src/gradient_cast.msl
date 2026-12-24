@@ -11,6 +11,8 @@
 //!   as a value, in a contribution and in a commit. Every one gives out its `level`, so the true derivative is 1. In a contribution the request is
 //!   refused; in a commit the field that follows the cast has none (`P0010`). The source beside them reaches no cast and has the derivative 1.
 //!
+//! A reaction that reads a value with no derivative loses all it writes (part VIII, §23.3), so each cast value is in a record of its own.
+//!
 //! A cast to an integer is constant almost everywhere, so what goes through it adds a true 0:
 //!
 //! - `GradientCastInteger`: `v(out) = dc + (dc as i32)`, 2.5 V at `dc = 1.5 V`, and `dv/d(dc) = 1` exactly.
@@ -58,7 +60,10 @@ pub module GradientCastProbe() {
 
 digital for GradientCastProbe {
     on settle() {
-        emit("point", mid: v(mid), followed: v(followed), plain: v(plain));
+        emit("point", mid: v(mid), plain: v(plain));
+    }
+    on settle() {
+        emit("cast", followed: v(followed));
     }
 }
 
@@ -169,13 +174,12 @@ pub module GradientCastCallable() {
 
 digital for GradientCastCallable {
     on at(2u) {
-        emit(
-            "held",
-            by_closure: v(by_closure),
-            by_function: v(by_function),
-            closure: closure_held,
-            function: function_held,
-            plain: v(plain),
-        );
+        emit("held", by_closure: v(by_closure), by_function: v(by_function), plain: v(plain));
+    }
+    on at(2u) {
+        emit("closure", value: closure_held);
+    }
+    on at(2u) {
+        emit("function", value: function_held);
     }
 }

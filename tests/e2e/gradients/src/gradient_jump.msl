@@ -8,7 +8,8 @@
 //! ```
 //!
 //! Away from 0.5 both have one: 0 and 0 at `level = 0.25`, 0 and 1 at `level = 0.75`. A central difference on the jump is `1 / (2 delta)`, as large as the step is small,
-//! and on the corner it is 0.5, the slope of neither side: the answer is `P0010` naming the instance. No event appears there, so it is not `E0808`. The record `end` holds the three.
+//! and on the corner it is 0.5, the slope of neither side: the answer is `P0010` naming the instance. No event appears there, so it is not `E0808`.
+//! Each is in a record of its own, made by a reaction of its own: one that reads a value with no derivative loses all it writes.
 
 /// The three carriers.
 pub module GradientJump() {
@@ -38,6 +39,12 @@ digital for GradientJump {
         };
     }
     on at(3u) {
-        emit("end", read: read, side: side, corner: corner);
+        emit("read", value: read);
+    }
+    on at(3u) {
+        emit("side", value: side);
+    }
+    on at(3u) {
+        emit("corner", value: corner);
     }
 }

@@ -3,14 +3,14 @@
 //!
 //! ```text
 //! t*       = t0 - sqrt(eps / a)
-//! dt*/dvth = 1 / (2 sqrt(eps a))
+//! dt*/dvth = 1 / (2 sqrt(eps a)) = 1 / (2 a (t0 - t*))
 //! ```
 //!
 //! at `peak = 1 V`, `a = 1e12 V/s^2`. The step before the jump is of 4 us, between the timers at 496 us and at `ts`, and the next timer is at 502.5 us, so
 //! the first step after the jump is a tenth of 2.5 us: it ends at `ts + 0.25 us`.
 //!
-//! - `E0807`: `t0 = ts + 0.25 us` and `vth = 0.9975`, so `t* = ts + 0.2 us` is 50 ns before the extremum, against `ttol = 100n`. With `ttol = 1n` the
-//!   derivative is 1e-5 s/V.
+//! - `E0807`: `t0 = ts + 0.25 us`, `vth = 0.9975` and `ttol = 100n`. A step that reads a jump does not locate its crossings, so the event is at its end,
+//!   on the extremum. With `t0 = ts + 0.299 us` and `ttol = 1n` it is 49 ns before it, and the derivative is 1.0204082e-5 s/V.
 //! - `E0808`: `t0 = ts + 0.22 us` and `t0 = ts + 0.15 us`, late and early in the step, and `vth = 1.0000005`, which the peak misses by 5e-7 V. With
 //!   `vth = 1.001` it is a true 0.
 //!

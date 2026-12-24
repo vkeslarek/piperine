@@ -280,6 +280,9 @@ impl ForwardSensitivity {
     /// The part of the time a difference in time is relative to at least: less would drown in the last places of the time.
     const TIME_SCALE: f64 = 1e-3;
 
+    /// Why a flow and a variable have no derivative where the analog functions are not evaluated.
+    const NOTHING_CONTINUOUS: &'static str = "the circuit has no continuous unknown, so no flow and no variable of it has a derivative";
+
     /// The derivatives `request` asks of an analysis of `circuit`, before its first point. `gshunt` and `ttol` are the analysis's.
     pub(crate) fn new(request: GradientRequest, circuit: &CircuitInstance, gshunt: f64, ttol: f64) -> Result<ForwardSensitivity> {
         if let Some(param) = request.params.iter().find(|param| !param.value.is_finite()) {
@@ -419,7 +422,24 @@ impl ForwardSensitivity {
         let direction = ParamDirection { unknowns: vec![0.0; size], slots: vec![Vec::new(); self.slots], losses: Losses::new(size), ..ParamDirection::default() };
         self.instant = vec![Ok(0.0); params];
         self.state = PointState { directions: vec![direction; params], instant: self.instant.clone(), motion: EventMotion::still(params), solution: vec![0.0; size], crossed: BTreeMap::new() };
-        self.point = PointMotions::default();
+        self.point = self.still_point();
+    }
+
+    /// The point of a circuit whose analog side has solved nothing: no node moves, and a net has its own derivative put in its place by the
+    /// owner. A flow and a variable of a circuit with no unknown have none, and say so.
+    fn still_point(&self) -> PointMotions {
+        let (params, size) = (self.params(), self.linear.size());
+        let observed = |real: &ObservedReal| match real {
+            ObservedReal::Flow(_) | ObservedReal::Variable { .. } if size == 0 => Err(self.reasons.number(MissingGradient::NoDerivative { why: Self::NOTHING_CONTINUOUS.into() })),
+            _ => Ok(0.0),
+        };
+        PointMotions { unknowns: vec![vec![Ok(0.0); size]; params], observed: vec![self.request.observed.iter().map(observed).collect(); params] }
+    }
+
+    /// Whether the circuit has no unknown and its analog functions were not evaluated for `solve`: there is nothing of them to follow.
+    fn is_discrete(&self, solve: TangentSolve) -> bool {
+        let evaluated = if solve == TangentSolve::Equilibrium { self.equilibrium.is_some() } else { self.step.is_some() };
+        self.linear.size() == 0 && !evaluated
     }
 
     /// The change of param `param` a difference is relative to: its size, and for one that is 0 the change that would move the
@@ -490,7 +510,7 @@ impl ForwardSensitivity {
             self.start();
             return Ok(InstantMotion { scales: self.scales(), time: self.instant.clone(), samples: vec![Vec::new(); self.params()], uncertain: Vec::new() });
         }
-        if self.linear.size() == 0 {
+        if self.is_discrete(solve) {
             return self.instant_alone(due);
         }
         let aside = analog.set_aside();
@@ -502,15 +522,15 @@ impl ForwardSensitivity {
         moved
     }
 
-    /// The end of a step of a circuit with no unknown: the instant alone moves.
+    /// The end of a step of a circuit with nothing to follow on the analog side: the instant alone moves.
     fn instant_alone(&mut self, due: Option<&[Motion]>) -> Result<InstantMotion> {
         let mut causes = InstantCauses::new(self.params());
         causes.add_due(due);
         self.arrive(causes.into_times());
         if self.request.observed.iter().any(|observed| !matches!(observed, ObservedReal::Net { .. })) {
-            return Err(Self::refused("the circuit has no continuous unknown, so no flow and no variable of it has a derivative"));
+            return Err(Self::refused(Self::NOTHING_CONTINUOUS));
         }
-        self.point = PointMotions { unknowns: vec![Vec::new(); self.params()], observed: vec![vec![Ok(0.0); self.request.observed.len()]; self.params()] };
+        self.point = self.still_point();
         Ok(InstantMotion { scales: self.scales(), time: self.instant.clone(), samples: vec![Vec::new(); self.params()], uncertain: Vec::new() })
     }
 
