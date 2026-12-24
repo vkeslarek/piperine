@@ -105,5 +105,8 @@ fn a_loop_of_the_run_reads_a_body_let_that_holds_a_site() {
 fn a_site_a_loop_of_the_run_may_not_evaluate_ahead_of_it_is_refused_by_name() {
     // a value that can fault runs only where a pass reads it
     let held = "let held = { let k = v(a) as i32; [1.0, 2.0][k] * limit(a, |x, y| x) };";
-    SiteDesign::assert_refused(&SiteDesign::source("", held, "let s = 0.0; while s < v(a) { s = s + 1.0 + held; } i(o) +> s + v(o);"), "E0416", "limit");
+    let source = SiteDesign::source("", held, "let s = 0.0; while s < v(a) { s = s + 1.0 + held; } i(o) +> s + v(o);");
+    SiteDesign::assert_refused(&source, "E0416", "limit");
+    let found = SourceElaboration::run(&source, "Top").map(|_| ()).expect_err("a value that can fault");
+    assert!(found[0].diagnostic.message.contains("is read inside a loop"), "{}", found[0].diagnostic.message);
 }

@@ -27,8 +27,7 @@ impl AnalogLowering<'_, '_, '_> {
             if !self.contributes_to(scope, (plus, minus)) {
                 return Some(self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin.clone()));
             }
-            let message = "the flow of a branch without a potential contribution is read where the analog block holds no sum of it".to_string();
-            self.report(scope.values.file, Diagnostic::new("E0353", message, span, "no unknown holds the flow here"));
+            self.refuse_unheld_flow(scope, span);
             return None;
         };
         let local = scope.analog.flow_sums[at].local;
@@ -37,6 +36,12 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(value);
         }
         Some(self.emit(Expression::Unary { operator: UnaryOp::Neg, expression: value }, ValueType::F64, origin.clone()))
+    }
+
+    /// `E0353` at `span`, the read of a flow the code being lowered has neither a sum nor an unknown of.
+    pub(super) fn refuse_unheld_flow(&mut self, scope: &ElaboratorScope, span: Span) {
+        let message = "the flow of a branch is read where no sum and no unknown of the code holds it".to_string();
+        self.report(scope.values.file, Diagnostic::new("E0353", message, span, "no unknown holds the flow here"));
     }
 
     /// The flow between `plus` and `minus`, read by the module `scope` stands in, in a reaction or a guard (§14.1.5): the unknown of
@@ -80,7 +85,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Whether the module `scope` stands in contributes to the branch between `ends`. A contribution whose branch no name gives here may be
     /// one to it.
-    fn contributes_to(&mut self, scope: &ElaboratorScope, ends: (Terminal, Terminal)) -> bool {
+    pub(super) fn contributes_to(&mut self, scope: &ElaboratorScope, ends: (Terminal, Terminal)) -> bool {
         let module = self.state.structure.frames[scope.values.frame].module;
         let reported = self.state.diagnostics.len();
         let mut contributes = false;
