@@ -4,10 +4,32 @@
 //! The derivatives follow the accepted steps as they were computed. They are solved after a step is accepted, on state of
 //! their own, so no value, step size or iteration count of the run reads them.
 
-use piperine_analog_solver::error::{AnalogError, SolverDomain};
+use std::collections::{BTreeMap, BTreeSet};
 
+use piperine_analog_solver::device::{
+    Assembly, CrossingMotion, CrossingPlace, CrossingSlope, HistoryTangents, JumpPosition, LeafTangent, ObservedValue, PointTangent, ReadTangents, SolveEnvironment, SolvedTangent, StageTangent,
+    StepMotion,
+};
+use piperine_analog_solver::error::{AnalogError, SolverDomain};
+use piperine_analog_solver::math::faer::FactoredMatrix;
+use piperine_analog_solver::math::linear::Stamp;
+use piperine_analog_solver::netlist::AnalogReference;
+
+use crate::circuit::instance::CircuitInstance;
 use crate::circuit::result::{FlowTerm, Result};
-use crate::protocol::{EventMotion, GradientView, NetId};
+use crate::protocol::{
+    DeliveredChange, EventMotion, EventNetId, GradientView, InstantCauses, InstantMotion, MissingGradient, MissingReasons, Motion, MovedEnd, NetId, ObservedNet, PointMotions, RunGradients, SlotMotion, TangentSolve,
+    UncertainEvent,
+};
+
+mod linear;
+mod missing;
+mod solved;
+
+use linear::TangentLinear;
+pub use linear::TangentCounts;
+use missing::Losses;
+pub(crate) use solved::{SolvedEquilibrium, SolvedStage, SolvedStep};
 
 /// How one real of a param of an instance moves with a requested param.
 #[derive(Clone, Debug, PartialEq)]
@@ -67,28 +89,134 @@ pub struct GradientRequest {
     pub observed: Vec<ObservedReal>,
 }
 
+/// How everything the next solve reads moves with one param, at the last accepted point.
+#[derive(Clone, Debug, Default)]
+struct Direction {
+    /// The derivative of each unknown along the motion of the point; 0 where it is missing.
+    unknowns: Vec<f64>,
+    /// The histories of the integrator.
+    history: HistoryTangents,
+    /// The reals of the discrete values the devices read, by slot.
+    slots: Vec<Vec<LeafTangent>>,
+    /// What has no derivative.
+    losses: Losses,
+    /// The slots that moved with the param at some time of the run, in value or by the instant they changed at.
+    moved: BTreeSet<u32>,
+}
+
+/// The derivatives at the last accepted point: what the tangent of the next step starts from, put back with the rest of a
+/// mark. Its size does not grow with the run.
+#[derive(Clone, Debug, Default)]
+pub struct PointState {
+    /// By param.
+    directions: Vec<Direction>,
+    /// How the time of the point moves.
+    instant: Vec<Motion>,
+    /// The same as the ends of a step read it.
+    motion: EventMotion,
+    /// The solution of the point.
+    solution: Vec<f64>,
+    /// The slope of each crossing at the point.
+    slopes: BTreeMap<(usize, usize), CrossingSlope>,
+}
+
+/// One direction through the stages of a step.
+struct Walked {
+    /// The derivative of the unknowns at the last stage, that of the solution.
+    unknowns: Vec<f64>,
+    /// The histories after it.
+    history: HistoryTangents,
+}
+
+/// Every direction through the stages of a step: each param with the step moved as a whole, and the end of the step alone.
+struct StepWalk {
+    /// By param, with both ends of the step moved as its start does.
+    params: Vec<Walked>,
+    /// The end alone, moved by 1; its unknowns are then `dx/dt` at the end. `None` in a step whose ends all stay.
+    end: Option<Walked>,
+}
+
 /// The derivatives a run carries beside its values.
-#[derive(Clone, Debug)]
 pub struct ForwardSensitivity {
     /// What was asked.
     request: GradientRequest,
-    /// How the time of the last accepted point moves.
-    motion: EventMotion,
-    /// The derivatives of the last accepted point.
-    point: GradientView,
+    /// Why derivatives are missing, one table with the owner and the discrete side.
+    reasons: MissingReasons,
+    /// The linear solves.
+    linear: TangentLinear,
+    /// Which unknowns are node voltages.
+    nodes: Vec<bool>,
+    /// How many discrete slots the assembly has.
+    slots: usize,
+    /// The crossings of the circuit, each with the event net it fires.
+    crossings: Vec<(CrossingPlace, EventNetId)>,
+    /// What the solver adds to every stage of a transient.
+    shunts: Vec<Stamp<AnalogReference, f64>>,
+    /// The time tolerance of a crossing that gives none, seconds.
+    ttol: f64,
+    /// The step solved last, until it is differentiated.
+    step: Option<SolvedStep>,
+    /// The equilibrium solved last, until it is differentiated.
+    equilibrium: Option<SolvedEquilibrium>,
+    /// The derivatives at the last accepted point.
+    state: PointState,
+    /// How the last instant moves: a step retaken to it keeps it, and it is no part of a mark.
+    instant: Vec<Motion>,
+    /// What a host reads of the last accepted point.
+    point: PointMotions,
 }
 
 impl ForwardSensitivity {
-    /// The derivatives `request` asks of an analysis, before its first point.
-    pub fn new(request: GradientRequest) -> Result<ForwardSensitivity> {
-        let sensitivity = ForwardSensitivity { motion: EventMotion::still(request.params.len()), point: GradientView::default(), request };
-        Err(sensitivity.not_computed())
+    /// The change of a param, relative to its size, at which an event that is about to appear or to vanish has no derivative
+    /// (§23.3 rule 5).
+    const REACH: f64 = 1e-6;
+
+    /// The part of the time a difference in time is relative to at least: less would drown in the last places of the time.
+    const TIME_SCALE: f64 = 1e-3;
+
+    /// The derivatives `request` asks of an analysis of `circuit`, before its first point. `gshunt` and `ttol` are the analysis's.
+    pub(crate) fn new(request: GradientRequest, circuit: &CircuitInstance, gshunt: f64, ttol: f64) -> Result<ForwardSensitivity> {
+        if let Some(param) = request.params.iter().find(|param| !param.value.is_finite()) {
+            return Err(Self::refused(format!("the derivatives with respect to `{}` are asked at the value {}, which is no number", param.name, param.value)));
+        }
+        let references = circuit.netlist().all_references();
+        let size = circuit.netlist().max_index().map_or(0, |index| index + 1);
+        let mut nodes = vec![false; size];
+        let mut shunts = Vec::new();
+        for reference in references.into_iter().filter(|reference| reference.is_node() && !reference.variable().is_ground()) {
+            if let Some(index) = reference.index() {
+                nodes[index] = true;
+            }
+            if gshunt > 0.0 {
+                shunts.push(Stamp::Matrix(reference.clone(), reference.clone(), gshunt));
+            }
+        }
+        let bound = &circuit.abi;
+        let placed = bound.analog.crossings().into_iter().map(|place| Ok((bound.names.event_net(place.watch.0, place.event)?, place)));
+        let crossings = placed.map(|placed| placed.map(|(net, place)| (place, net))).collect::<Result<Vec<_>>>()?;
+        let mut sensitivity = ForwardSensitivity {
+            reasons: MissingReasons::default(),
+            linear: TangentLinear::new(size),
+            nodes,
+            slots: bound.names.slot_nets.len(),
+            crossings,
+            shunts,
+            ttol,
+            step: None,
+            equilibrium: None,
+            state: PointState::default(),
+            instant: Vec::new(),
+            point: PointMotions::default(),
+            request,
+        };
+        sensitivity.start();
+        Ok(sensitivity)
     }
 
-    /// The refusal of a request nothing here computes yet: a run never leaves a derivative out in silence.
-    fn not_computed(&self) -> AnalogError {
-        let names = self.request.params.iter().map(|param| param.name.as_str()).collect::<Vec<_>>().join(", ");
-        AnalogError::simple(SolverDomain::Sensitivity, format!("the gradients of a run with respect to {names} are not computed yet (gradients T19)"))
+    /// Continues the reasons of the point of a sweep before this one, which the discrete side's derivatives name.
+    pub(crate) fn with_reasons(mut self, reasons: MissingReasons) -> ForwardSensitivity {
+        self.reasons = reasons;
+        self
     }
 
     /// What was asked.
@@ -96,8 +224,552 @@ impl ForwardSensitivity {
         &self.request
     }
 
-    /// The derivatives of the last accepted point.
-    pub fn point(&self) -> &GradientView {
+    /// The reasons of the run.
+    pub(crate) fn reasons(&self) -> &MissingReasons {
+        &self.reasons
+    }
+
+    /// The linear solves so far.
+    pub fn counts(&self) -> TangentCounts {
+        self.linear.counts()
+    }
+
+    /// The derivatives at the last accepted point.
+    pub fn state(&self) -> &PointState {
+        &self.state
+    }
+
+    /// Puts back the derivatives of a mark.
+    pub(crate) fn restore(&mut self, state: &PointState) {
+        self.state.clone_from(state);
+    }
+
+    /// What the owner of the run keeps of its derivatives.
+    pub(crate) fn run_gradients(&self) -> RunGradients {
+        let net = |(position, observed): (usize, &ObservedReal)| match observed {
+            ObservedReal::Net { net, leaf } => Some(ObservedNet { position, net: *net, leaf: *leaf }),
+            ObservedReal::Flow(_) | ObservedReal::Variable { .. } => None,
+        };
+        RunGradients::new(self.params(), self.request.observed.iter().enumerate().filter_map(net).collect(), self.reasons.clone())
+    }
+
+    /// The derivatives of the last accepted point; those of the nets are the discrete side's.
+    pub(crate) fn point(&self) -> &PointMotions {
         &self.point
+    }
+
+    /// Takes the step the driver just solved, to be differentiated once it is accepted.
+    pub(crate) fn solved_step(&mut self, step: SolvedStep) {
+        self.step = Some(step);
+    }
+
+    /// Takes the equilibrium the driver just solved.
+    pub(crate) fn solved_equilibrium(&mut self, solved: SolvedEquilibrium) {
+        self.equilibrium = Some(solved);
+    }
+
+    /// How many params were asked.
+    fn params(&self) -> usize {
+        self.request.params.len()
+    }
+
+    /// The refusal, by its code, of derivatives nothing gives: `what` says which and why.
+    pub(crate) fn refused(what: impl std::fmt::Display) -> AnalogError {
+        AnalogError::simple(SolverDomain::Sensitivity, format!("P0010: {what}"))
+    }
+
+    /// The error of a state the solver never makes.
+    fn internal(what: impl std::fmt::Display) -> AnalogError {
+        AnalogError::simple(SolverDomain::Sensitivity, format!("internal error: {what}"))
+    }
+
+    /// Before the first solve: nothing of the analog side moves.
+    fn start(&mut self) {
+        let (params, size) = (self.params(), self.linear.size());
+        let direction = Direction { unknowns: vec![0.0; size], slots: vec![Vec::new(); self.slots], losses: Losses::new(size), ..Direction::default() };
+        self.instant = vec![Ok(0.0); params];
+        self.state = PointState { directions: vec![direction; params], instant: self.instant.clone(), motion: EventMotion::still(params), solution: vec![0.0; size], slopes: BTreeMap::new() };
+        self.point = PointMotions::default();
+    }
+
+    /// The change of param `param` a difference is relative to: its size, and for one that is 0 the change that would move the
+    /// largest node voltage by its own size; 1 where none moves.
+    fn scale(&self, param: usize) -> f64 {
+        let value = self.request.params[param].value.abs();
+        if value > 0.0 {
+            return value;
+        }
+        let largest = |values: &[f64]| values.iter().zip(&self.nodes).filter(|(_, node)| **node).fold(0.0, |largest: f64, (value, _)| largest.max(value.abs()));
+        let scale = largest(&self.state.solution) / largest(&self.state.directions[param].unknowns);
+        if scale.is_finite() && scale > 0.0 { scale } else { 1.0 }
+    }
+
+    /// Every [`scale`](Self::scale), by param.
+    fn scales(&self) -> Vec<f64> {
+        (0..self.params()).map(|param| self.scale(param)).collect()
+    }
+
+    /// Takes how the discrete values move from now on. One of `changed` was changed at the last instant: where the time of that instant has no
+    /// derivative, neither has what the change does, whatever its type.
+    pub(crate) fn take_slots(&mut self, changed: &[DeliveredChange], motions: &[Vec<SlotMotion>]) -> Result<()> {
+        if motions.len() != self.params() {
+            return Err(Self::internal(format!("the discrete side carries {} params of {}", motions.len(), self.params())));
+        }
+        for (param, moving) in motions.iter().enumerate() {
+            let direction = &mut self.state.directions[param];
+            direction.slots.iter_mut().for_each(Vec::clear);
+            direction.losses.changed(changed, self.instant[param]);
+            if self.instant[param] != Ok(0.0) {
+                direction.moved.extend(changed.iter().map(|change| change.slot.0));
+            }
+            for motion in moving {
+                let slot = motion.slot.position();
+                let Some(leaves) = direction.slots.get_mut(slot) else {
+                    return Err(Self::internal(format!("discrete slot {slot} is not one of the circuit's {}", self.slots)));
+                };
+                match motion.value {
+                    Ok(value) => {
+                        leaves.push(LeafTangent { byte: motion.leaf, value });
+                        direction.moved.insert(motion.slot.0);
+                    }
+                    Err(reason) => direction.losses.lose_slot(motion.slot.0, reason),
+                }
+            }
+            for slot in direction.losses.slots() {
+                direction.slots[slot as usize].clear();
+            }
+        }
+        Ok(())
+    }
+
+    /// Differentiates the solve `solve` over `analog`, which stands at the solution accepted and is left as it was. `due` is how the
+    /// commits due at the end of a step move.
+    pub(crate) fn differentiate(&mut self, solve: TangentSolve, due: Option<&[Motion]>, analog: &mut Assembly) -> Result<InstantMotion> {
+        if solve == TangentSolve::Start {
+            self.start();
+            return Ok(InstantMotion { scales: self.scales(), time: self.instant.clone(), samples: vec![Vec::new(); self.params()], uncertain: Vec::new() });
+        }
+        if self.linear.size() == 0 {
+            return self.instant_alone(due);
+        }
+        let aside = analog.set_aside();
+        let moved = match solve {
+            TangentSolve::Equilibrium => self.follow_equilibrium(analog),
+            _ => self.follow_step(solve, due, analog),
+        };
+        analog.put_back(aside);
+        moved
+    }
+
+    /// The end of a step of a circuit with no unknown: the instant alone moves.
+    fn instant_alone(&mut self, due: Option<&[Motion]>) -> Result<InstantMotion> {
+        let mut causes = InstantCauses::new(self.params());
+        causes.add_due(due);
+        self.arrive(causes.into_times());
+        if self.request.observed.iter().any(|observed| !matches!(observed, ObservedReal::Net { .. })) {
+            return Err(Self::refused("the circuit has no continuous unknown, so no flow and no variable of it has a derivative"));
+        }
+        self.point = PointMotions { unknowns: vec![Vec::new(); self.params()], observed: vec![vec![Ok(0.0); self.request.observed.len()]; self.params()] };
+        Ok(InstantMotion { scales: self.scales(), time: self.instant.clone(), samples: vec![Vec::new(); self.params()], uncertain: Vec::new() })
+    }
+
+    /// The last point is now at an instant that moves by `times`.
+    fn arrive(&mut self, times: Vec<Motion>) {
+        self.state.motion = self.state.motion.after(MovedEnd::Event(&times));
+        self.state.instant.clone_from(&times);
+        self.instant = times;
+    }
+
+    /// Spreads what is missing in the slots over the blocks of the matrix that read them.
+    fn spread(&mut self, analog: &Assembly) -> Result<()> {
+        for direction in &mut self.state.directions {
+            direction.losses.spread(self.linear.blocks(), |unknowns, slots| analog.equations_reached(unknowns, slots))?;
+        }
+        Ok(())
+    }
+
+    /// The derivatives of the equilibrium solved last: one right side by param, over one factorization.
+    fn follow_equilibrium(&mut self, analog: &mut Assembly) -> Result<InstantMotion> {
+        let solved = self.equilibrium.take().ok_or_else(|| Self::internal("no equilibrium was solved to be differentiated"))?;
+        let stamps = solved.assembled(analog)?;
+        let factored = self.linear.factor(&stamps)?;
+        self.state.directions.iter_mut().for_each(|direction| direction.losses.forget_unknowns());
+        self.spread(analog)?;
+        let mut right_sides = Vec::with_capacity(self.params());
+        for param in 0..self.params() {
+            let direction = &self.state.directions[param];
+            let at = PointTangent { solution: &solved.solution, ambient: solved.ambient, time: 0.0, reads: ReadTangents { slots: &direction.slots, scale: self.scale(param) } };
+            let mut right_side = vec![0.0; self.linear.size()];
+            analog.equilibrium_tangent(&at, &mut right_side)?;
+            for row in &solved.held {
+                right_side[*row] = 0.0;
+            }
+            direction.losses.clear_rows(&mut right_side);
+            right_sides.push(right_side);
+        }
+        let unknowns = self.linear.solve_all(&factored, &right_sides)?;
+        for (direction, unknowns) in self.state.directions.iter_mut().zip(unknowns) {
+            direction.unknowns = unknowns;
+            direction.history = HistoryTangents::still(analog);
+        }
+        self.state.solution.clone_from(&solved.solution);
+        let point = PointMotions { unknowns: self.unknowns_at_fixed_time(None), observed: self.observed_at_fixed_time((&solved.solution, solved.ambient), None, analog)? };
+        self.point = point;
+        Ok(self.motion_of_instant(None, Vec::new(), analog))
+    }
+
+    /// The run starts from `solution`, whose unknowns `given` are values of the host's, no function of a param: the histories hold it.
+    pub(crate) fn begin(&mut self, solution: &[f64], ambient: SolveEnvironment, given: &[usize], analog: &mut Assembly) -> Result<()> {
+        let aside = analog.set_aside();
+        let begun = self.start_histories(solution, ambient, given, analog);
+        analog.put_back(aside);
+        begun
+    }
+
+    /// The histories of a run that starts from `solution`, by param.
+    fn start_histories(&mut self, solution: &[f64], ambient: SolveEnvironment, given: &[usize], analog: &mut Assembly) -> Result<()> {
+        self.state.solution = solution.to_vec();
+        for param in 0..self.params() {
+            for unknown in given {
+                self.state.directions[param].unknowns[*unknown] = 0.0;
+                self.state.directions[param].losses.regain_unknown(*unknown);
+            }
+            let direction = &self.state.directions[param];
+            let at = PointTangent { solution, ambient, time: 0.0, reads: ReadTangents { slots: &direction.slots, scale: self.scale(param) } };
+            let history = analog.start_tangent(&at, &direction.unknowns)?;
+            self.state.directions[param].history = history;
+        }
+        self.point.unknowns = self.unknowns_at_fixed_time(None);
+        self.point.observed = self.observed_at_fixed_time((solution, ambient), None, analog)?;
+        Ok(())
+    }
+
+    /// The derivatives of the step solved last, by the stages it was solved in.
+    fn follow_step(&mut self, solve: TangentSolve, due: Option<&[Motion]>, analog: &mut Assembly) -> Result<InstantMotion> {
+        let step = self.step.take().ok_or_else(|| Self::internal("no step was solved to be differentiated"))?;
+        analog.restore(&step.before);
+        let walk = self.walk(&step, self.moves(solve, due), analog)?;
+        let (times, uncertain) = match solve {
+            TangentSolve::Step => self.end_of_step(&step, &walk, due, analog)?,
+            TangentSolve::Retake => {
+                // the instant is the one the step was retaken to: its time is known, and only the slopes are new
+                self.end_of_step(&step, &walk, None, analog)?;
+                (self.instant.clone(), Vec::new())
+            }
+            _ => (self.instant.clone(), Vec::new()),
+        };
+        let (solution, ambient) = step.end()?;
+        let end = self.keep(walk, times, (solution, ambient), analog)?;
+        self.state.solution = solution.to_vec();
+        let end = end.as_ref();
+        if self.request.observed.iter().any(|observed| !matches!(observed, ObservedReal::Net { .. })) {
+            analog.accept(solution, ambient)?;
+        }
+        let point = PointMotions { unknowns: self.unknowns_at_fixed_time(end), observed: self.observed_at_fixed_time((solution, ambient), end, analog)? };
+        self.show(point, solve);
+        Ok(self.motion_of_instant(end, uncertain, analog))
+    }
+
+    /// Whether an end of the step moves with some param, or may: `dx/dt` at its end is then needed.
+    fn moves(&self, solve: TangentSolve, due: Option<&[Motion]>) -> bool {
+        let moving = |motions: &[Motion]| motions.iter().any(|motion| *motion != Ok(0.0));
+        match solve {
+            TangentSolve::ZeroWidth => false,
+            TangentSolve::Retake => !self.crossings.is_empty() || moving(&self.state.instant) || moving(&self.instant),
+            _ => !self.crossings.is_empty() || moving(&self.state.instant) || due.is_some_and(moving),
+        }
+    }
+
+    /// Walks the stages of `step` again, each param with the step moved as its start moves and, when `ends_move`, the end alone.
+    /// Each stage is factored once.
+    fn walk(&mut self, step: &SolvedStep, ends_move: bool, analog: &mut Assembly) -> Result<StepWalk> {
+        let size = self.linear.size();
+        let mut walk = StepWalk {
+            params: self.state.directions.iter().map(|direction| Walked { unknowns: vec![0.0; size], history: direction.history.clone() }).collect(),
+            end: ends_move.then(|| Walked { unknowns: vec![0.0; size], history: HistoryTangents::still(analog) }),
+        };
+        let last = step.stages.len().saturating_sub(1);
+        for (position, solved) in step.stages.iter().enumerate() {
+            let mut stamps = step.assembled(solved, analog)?;
+            stamps.extend(self.shunts.iter().cloned());
+            let factored = self.linear.factor(&stamps)?;
+            if position == 0 {
+                self.spread(analog)?;
+            }
+            for param in 0..self.params() {
+                let scale = self.scale(param);
+                let direction = &self.state.directions[param];
+                let start = self.state.motion.times()[param];
+                let at = step.stage_tangent(solved, StepMotion { start, end: start }, ReadTangents { slots: &direction.slots, scale });
+                let walked = &mut walk.params[param];
+                let mut right_side = vec![0.0; size];
+                analog.stage_tangent(&at, &walked.history, &mut right_side)?;
+                direction.losses.clear_rows(&mut right_side);
+                walked.unknowns = self.linear.solve(&factored, &right_side)?;
+                analog.keep_stage_tangent(&at, &SolvedTangent { computed: &walked.unknowns, kept: &walked.unknowns }, &mut walked.history)?;
+            }
+            if let Some(walked) = &mut walk.end {
+                let at = step.stage_tangent(solved, StepMotion { start: 0.0, end: 1.0 }, ReadTangents { slots: &[], scale: Self::time_scale(step, solved) });
+                let mut right_side = vec![0.0; size];
+                analog.stage_tangent(&at, &walked.history, &mut right_side)?;
+                let computed = self.linear.solve(&factored, &right_side)?;
+                let kept = if position == last && step.holds_backward_euler() { self.rate(&at, &factored, analog)? } else { computed.clone() };
+                analog.keep_stage_tangent(&at, &SolvedTangent { computed: &computed, kept: &kept }, &mut walked.history)?;
+                walked.unknowns = kept;
+            }
+            analog.push_stage(&solved.solution, step.ambient_of(solved))?;
+        }
+        Ok(walk)
+    }
+
+    /// The change of the time a difference in time is relative to at the stage `solved` of `step`.
+    fn time_scale(step: &SolvedStep, solved: &SolvedStage) -> f64 {
+        step.time_step.max(Self::TIME_SCALE * solved.time.abs())
+    }
+
+    /// `dx/dt` at the last stage `at` of a step that holds a backward-Euler stage. The derivative of such a stage in its own length is
+    /// the rate one width further on, to first order; so are two more rounds over the same matrix, and the three extrapolate to the
+    /// width 0.
+    fn rate(&mut self, at: &StageTangent<'_>, factored: &FactoredMatrix, analog: &mut Assembly) -> Result<Vec<f64>> {
+        let mut rounds: Vec<Vec<f64>> = Vec::with_capacity(3);
+        for _ in 0..3 {
+            let mut right_side = vec![0.0; self.linear.size()];
+            analog.rate_right_side(at, rounds.last().map(Vec::as_slice), &mut right_side)?;
+            rounds.push(self.linear.solve(factored, &right_side)?);
+        }
+        Ok((0..self.linear.size()).map(|unknown| 3.0 * rounds[0][unknown] - 3.0 * rounds[1][unknown] + rounds[2][unknown]).collect())
+    }
+
+    /// How the end of `step` moves: with the commits due there and with each crossing that rose in it. Also the crossings that did not
+    /// rise and may at any move of a param. The assembly stands after the last stage, nothing accepted.
+    fn end_of_step(&mut self, step: &SolvedStep, walk: &StepWalk, due: Option<&[Motion]>, analog: &mut Assembly) -> Result<(Vec<Motion>, Vec<UncertainEvent>)> {
+        let mut causes = InstantCauses::new(self.params());
+        causes.add_due(due);
+        let mut uncertain = Vec::new();
+        let Some(end) = walk.end.as_ref().filter(|_| !self.crossings.is_empty()) else { return Ok((causes.into_times(), uncertain)) };
+        let (solution, ambient) = step.end()?;
+        let rising = analog.rising(solution, ambient)?;
+        let slopes = std::mem::take(&mut self.state.slopes);
+        for index in 0..self.crossings.len() {
+            let (place, event) = self.crossings[index].clone();
+            let rose = rising.iter().find(|rising| (rising.instance, rising.watch) == place.watch);
+            // across a jump the slope before says nothing of the curvature: the step itself does
+            let before = match slopes.get(&place.watch).filter(|_| step.jump != JumpPosition::Reads) {
+                Some(before) => Some(*before),
+                None => self.slope_inside(&place, step, analog)?,
+            };
+            for param in 0..self.params() {
+                let motion = self.crossing_at((&place, param), (solution, ambient), (&walk.params[param].unknowns, &end.unknowns), before, analog)?;
+                self.state.slopes.insert(place.watch, CrossingSlope { time: ambient.time, slope: motion.slope });
+                if let Some(rose) = rose {
+                    let time = self.crossing_time((&place, param), &motion, (step, rose.ttol.unwrap_or(self.ttol)), analog)?;
+                    causes.add(param, time, || self.reasons.number(MissingGradient::EventAppears { event: place.path.clone() }));
+                    continue;
+                }
+                // an extremum lies between two points whose slopes point apart: only there is one looked for
+                if !before.is_some_and(|before| before.slope * motion.slope <= 0.0) {
+                    break;
+                }
+                if self.lost_crossing((&place, param), analog)?.is_none() && motion.extremum_within(Self::REACH * self.scale(param)) && self.moves_crossing((&place, param), analog)? {
+                    uncertain.push(UncertainEvent { event, param, reason: self.reasons.number(MissingGradient::EventAppears { event: place.path.clone() }) });
+                }
+            }
+        }
+        Ok((causes.into_times(), uncertain))
+    }
+
+    /// The mean slope of a crossing between the last two stages of `step`, which is its slope half way between them, for a step no accepted
+    /// slope leads to: the first of a run, and one that reads a jump.
+    fn slope_inside(&self, place: &CrossingPlace, step: &SolvedStep, analog: &mut Assembly) -> Result<Option<CrossingSlope>> {
+        let [.., middle, last] = step.stages.as_slice() else { return Ok(None) };
+        let still = vec![0.0; self.linear.size()];
+        let mut value = |solved: &SolvedStage| {
+            let at = PointTangent { solution: &solved.solution, ambient: step.ambient_of(solved), time: 0.0, reads: ReadTangents { slots: &[], scale: 1.0 } };
+            analog.crossing_motion(place.watch, &at, &still, &still, None).map(|motion| motion.value)
+        };
+        let (from, to) = (value(middle)?, value(last)?);
+        let elapsed = last.time - middle.time;
+        Ok((elapsed > 0.0).then(|| CrossingSlope { time: last.time - 0.5 * elapsed, slope: (to - from) / elapsed }))
+    }
+
+    /// The motion of a crossing with a param at the point `at`, over the derivative of its unknowns with the step moved as a whole and
+    /// their `dx/dt`.
+    fn crossing_at(
+        &self,
+        of: (&CrossingPlace, usize),
+        at: (&[f64], SolveEnvironment),
+        motion: (&[f64], &[f64]),
+        before: Option<CrossingSlope>,
+        analog: &mut Assembly,
+    ) -> Result<CrossingMotion> {
+        let ((place, param), (solution, ambient), (moved, rate)) = (of, at, motion);
+        let start = self.state.motion.times()[param];
+        let fixed: Vec<f64> = moved.iter().zip(rate).map(|(moved, rate)| moved - rate * start).collect();
+        let at = PointTangent { solution, ambient, time: 0.0, reads: ReadTangents { slots: &self.state.directions[param].slots, scale: self.scale(param) } };
+        analog.crossing_motion(place.watch, &at, &fixed, rate, before)
+    }
+
+    /// Why the expression of a crossing has no derivative with respect to a param; `None` when it has one.
+    fn lost_crossing(&self, of: (&CrossingPlace, usize), analog: &Assembly) -> Result<Option<u32>> {
+        let (place, param) = of;
+        self.state.directions[param].losses.reached(|unknowns, slots| analog.crossing_reads(place.watch, unknowns, slots))
+    }
+
+    /// Whether the expression of a crossing may move with a param: it reads a slot that moved with it, or an unknown some such slot
+    /// reaches. Told from the reads, since a derivative can be 0 at one point.
+    fn moves_crossing(&self, of: (&CrossingPlace, usize), analog: &Assembly) -> Result<bool> {
+        let (place, param) = of;
+        let slots: Vec<u32> = self.state.directions[param].moved.iter().copied().collect();
+        let unknowns = self.linear.blocks().reached(vec![false; self.linear.size()], &slots, |unknowns, slots| analog.equations_reached(unknowns, slots))?;
+        analog.crossing_reads(place.watch, &unknowns, &slots)
+    }
+
+    /// `dt/dp` of a crossing that rose in the step of `within`, whose time tolerance follows it.
+    fn crossing_time(&self, of: (&CrossingPlace, usize), motion: &CrossingMotion, within: (&SolvedStep, f64), analog: &Assembly) -> Result<Motion> {
+        let ((place, param), (step, ttol)) = (of, within);
+        if let Some(reason) = self.lost_crossing(of, analog)? {
+            return Ok(Err(reason));
+        }
+        // already past its level where the step starts: the jump the step read made it, at the time of that jump
+        if step.jump == JumpPosition::Reads && motion.value - motion.slope * step.time_step > 0.0 {
+            return Ok(self.state.instant[param]);
+        }
+        let (grazes, reach) = (motion.grazes(ttol), motion.extremum_within(Self::REACH * self.scale(param)));
+        // a param that does not move the expression does not move its extremum either: the crossing stays where it is
+        if (grazes || reach) && !self.moves_crossing(of, analog)? {
+            return Ok(Ok(0.0));
+        }
+        if grazes {
+            return Ok(Err(self.reasons.number(MissingGradient::Grazing { cross: place.path.clone(), time: step.end()?.1.time })));
+        }
+        if reach {
+            return Ok(Err(self.reasons.number(MissingGradient::EventAppears { event: place.path.clone() })));
+        }
+        Ok(Ok(motion.time_tangent()))
+    }
+
+    /// Keeps the derivatives of `walk`, whose step ends at an instant that moves by `times`. Everything in a step is linear in its
+    /// length, so what its end moves by adds the end's own direction. Gives that direction back.
+    fn keep(&mut self, walk: StepWalk, times: Vec<Motion>, at: (&[f64], SolveEnvironment), analog: &mut Assembly) -> Result<Option<Walked>> {
+        let StepWalk { params, end } = walk;
+        let starts = self.state.motion.clone();
+        self.arrive(times);
+        for (param, mut walked) in params.into_iter().enumerate() {
+            let time = self.state.motion.times()[param];
+            let longer = time - starts.times()[param];
+            if let Some(end) = end.as_ref().filter(|_| longer != 0.0) {
+                walked.unknowns.iter_mut().zip(&end.unknowns).for_each(|(unknown, rate)| *unknown += rate * longer);
+                walked.history.add_scaled(&end.history, longer)?;
+            }
+            let scale = self.scale(param);
+            let direction = &mut self.state.directions[param];
+            direction.losses.clear_rows(&mut walked.unknowns);
+            let at = PointTangent { solution: at.0, ambient: at.1, time, reads: ReadTangents { slots: &direction.slots, scale } };
+            analog.keep_accepted_tangent(&at, &walked.unknowns, &mut walked.history)?;
+            direction.unknowns = walked.unknowns;
+            direction.history = walked.history;
+        }
+        Ok(end)
+    }
+
+    /// The derivative of each unknown at the fixed time of the point, by param; `end` holds `dx/dt` there.
+    fn unknowns_at_fixed_time(&self, end: Option<&Walked>) -> Vec<Vec<Motion>> {
+        let of_param = |(param, direction): (usize, &Direction)| {
+            let value = |(unknown, moving): (usize, &f64)| match direction.losses.unknown(unknown) {
+                Some(reason) => Err(reason),
+                None => Ok(end.map_or(*moving, |end| self.state.motion.at_fixed_time(param, *moving, end.unknowns[unknown]))),
+            };
+            direction.unknowns.iter().enumerate().map(value).collect()
+        };
+        self.state.directions.iter().enumerate().map(of_param).collect()
+    }
+
+    /// The same of each observed flow and variable; a net's place holds 0 until the owner puts the discrete side's there.
+    fn observed_at_fixed_time(&self, at: (&[f64], SolveEnvironment), end: Option<&Walked>, analog: &mut Assembly) -> Result<Vec<Vec<Motion>>> {
+        let rates = self.observed_rates(at, end, analog)?;
+        let (solution, ambient) = at;
+        let mut observed = Vec::with_capacity(self.params());
+        for (param, direction) in self.state.directions.iter().enumerate() {
+            let time = self.state.motion.times()[param];
+            let at = PointTangent { solution, ambient, time, reads: ReadTangents { slots: &direction.slots, scale: self.scale(param) } };
+            let mut reals = Vec::with_capacity(self.request.observed.len());
+            for (position, real) in self.request.observed.iter().enumerate() {
+                let Some(value) = real.analog() else {
+                    reals.push(Ok(0.0));
+                    continue;
+                };
+                if let Some(reason) = direction.losses.reached(|unknowns, slots| analog.observed_reads(value, unknowns, slots))? {
+                    reals.push(Err(reason));
+                    continue;
+                }
+                let moving = analog.observed_tangent(value, &at, &direction.unknowns, &direction.history)?;
+                reals.push(Ok(self.state.motion.at_fixed_time(param, moving, rates.get(position).copied().unwrap_or(0.0))));
+            }
+            observed.push(reals);
+        }
+        Ok(observed)
+    }
+
+    /// `d/dt` of each observed flow and variable at the end of a step, by position; empty where no time moves, so that nothing reads it.
+    fn observed_rates(&self, at: (&[f64], SolveEnvironment), end: Option<&Walked>, analog: &mut Assembly) -> Result<Vec<f64>> {
+        let Some(end) = end.filter(|_| self.state.motion.times().iter().any(|time| *time != 0.0)) else { return Ok(Vec::new()) };
+        let (solution, ambient) = at;
+        let scale = (Self::TIME_SCALE * ambient.time.abs()).max(f64::MIN_POSITIVE);
+        let at = PointTangent { solution, ambient, time: 1.0, reads: ReadTangents { slots: &[], scale } };
+        let mut history = end.history.clone();
+        analog.keep_accepted_tangent(&at, &end.unknowns, &mut history)?;
+        let rate = |real: &ObservedReal| real.analog().map_or(Ok(0.0), |value| analog.observed_tangent(value, &at, &end.unknowns, &history));
+        self.request.observed.iter().map(rate).collect()
+    }
+
+    /// Makes `point` what a host reads. After a zero-width solve the values at an instant that moves are those after its jump, whose rate
+    /// no step has shown yet: such a row keeps the derivatives of the values before the jump.
+    fn show(&mut self, point: PointMotions, solve: TangentSolve) {
+        if solve != TangentSolve::ZeroWidth {
+            self.point = point;
+            return;
+        }
+        let PointMotions { unknowns, observed } = point;
+        for (param, (unknowns, observed)) in unknowns.into_iter().zip(observed).enumerate() {
+            if self.instant[param] == Ok(0.0) {
+                self.point.unknowns[param] = unknowns;
+                self.point.observed[param] = observed;
+            }
+        }
+    }
+
+    /// How the instant at the last point, and the samples its reactions read there, move; `end` holds `dx/dt`.
+    fn motion_of_instant(&self, end: Option<&Walked>, uncertain: Vec<UncertainEvent>, analog: &Assembly) -> InstantMotion {
+        let size = self.linear.size();
+        // which unknown each sample is, counted from 1: ground, which never moves, is 0
+        let numbered: Vec<f64> = (1..=size).map(|unknown| unknown as f64).collect();
+        let sampled: Vec<Option<usize>> = analog.samples(&numbered).into_iter().map(|unknown| (unknown as usize).checked_sub(1)).collect();
+        let of_param = |param: usize| {
+            let direction = &self.state.directions[param];
+            let value = |unknown: &Option<usize>| {
+                let Some(unknown) = *unknown else { return Ok(0.0) };
+                if let Some(reason) = direction.losses.unknown(unknown) {
+                    return Err(reason);
+                }
+                // at an instant whose time has no derivative, only what stands still there has one
+                match self.instant[param] {
+                    Err(reason) if end.is_none_or(|end| end.unknowns[unknown] != 0.0) => Err(reason),
+                    _ => Ok(direction.unknowns[unknown]),
+                }
+            };
+            sampled.iter().map(value).collect()
+        };
+        InstantMotion { scales: self.scales(), time: self.instant.clone(), samples: (0..self.params()).map(of_param).collect(), uncertain }
+    }
+}
+
+impl ObservedReal {
+    /// The value of the assembly it is; `None` for a net, which the discrete side holds.
+    fn analog(&self) -> Option<ObservedValue<'_>> {
+        match self {
+            ObservedReal::Flow(flow) => Some(ObservedValue::Flow { instance: &flow.instance, term: &flow.term }),
+            ObservedReal::Variable { instance, name, leaf } => Some(ObservedValue::Variable { instance, name, byte: *leaf }),
+            ObservedReal::Net { .. } => None,
+        }
     }
 }

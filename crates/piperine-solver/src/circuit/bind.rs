@@ -387,6 +387,8 @@ pub struct BindBound {
     /// The solution of the last point of a sweep that another point follows: where Newton starts at that next point
     /// (§16.1 rule 5). A circuit bound anew holds none, since its unknowns may be others.
     pub sweep_solution: Option<Vec<f64>>,
+    /// Why derivatives of a sweep that carries some are missing so far, for the next point: the engine's own name them by number.
+    pub(crate) sweep_reasons: Option<crate::protocol::MissingReasons>,
     /// The run's temperature and whether the run set it, each when it is not
     /// what its net was seeded with: committed at the start of every analysis
     /// (the `TEMPERATURE` and `TEMPERATURE_GIVEN` globals hold the session's
@@ -1351,6 +1353,6 @@ impl Bind<'_> {
         }
         let digital = EngineDigital::new(digital_plan, DigitalLimits { max_delta_cycles: microsteps, ..DigitalLimits::default() }, time_point_rule);
         let (holds, vntol, branch_abstol, analyses) = (self.holds, self.vntol, self.branch_abstol, self.analyses);
-        Ok(BindBound { analog, digital, names, holds, vntol, branch_abstol, analyses, host_writes: Vec::new(), host_changes: Vec::new(), sweep_solution: None, temperature: Vec::new(), microsteps, slice_layouts })
+        Ok(BindBound { analog, digital, names, holds, vntol, branch_abstol, analyses, host_writes: Vec::new(), host_changes: Vec::new(), sweep_solution: None, sweep_reasons: None, temperature: Vec::new(), microsteps, slice_layouts })
     }
 }

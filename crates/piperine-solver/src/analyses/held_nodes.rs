@@ -26,6 +26,11 @@ impl HeldNodes {
         HeldNodes { holds, balances: BTreeSet::new() }
     }
 
+    /// The rows of the held nodes.
+    pub(crate) fn rows(&self) -> Vec<usize> {
+        self.holds.iter().filter_map(|hold| hold.reference.index()).collect()
+    }
+
     /// Replaces the row of each held node in `stamps` with `v = value`. The entries of the row stay, as zeros, so the pattern
     /// of the matrix is the same at every iteration.
     pub(crate) fn hold(&mut self, stamps: &mut Vec<Stamp<AnalogReference, f64>>) {

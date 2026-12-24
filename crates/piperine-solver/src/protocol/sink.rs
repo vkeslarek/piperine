@@ -9,7 +9,7 @@
 //! the next flush whatever their time and whatever the sink's interest. With no
 //! sink nothing is kept.
 
-use super::gradient::RecordGradient;
+use super::gradient::{RecordGradient, RecordMotion};
 use super::sides::{InstantDelivery, SideAnalysisKind, SideObservation, SideObservations, Tick};
 
 /// What a sink reads of the observations. A sink that says nothing reads everything, and then nothing is filtered;
@@ -66,6 +66,8 @@ pub(super) struct SinkDelivery<'s> {
     /// Whether the sink reads the trace records of the analog side.
     reads_traces: bool,
     pending: Vec<SideObservation>,
+    /// The derivatives of the records in `pending`, each with the position of its record there, in order.
+    motions: Vec<(usize, RecordMotion)>,
     /// Trace records not yet reached by an acceptance; a restore keeps them.
     traces: Vec<SideObservation>,
     /// The trace records the analog side drains, before they join `traces`.
@@ -93,8 +95,8 @@ impl<'s> SinkDelivery<'s> {
 
     /// The buffers, with the host's destination given back.
     pub(super) fn without_sink(self) -> SinkDelivery<'static> {
-        let SinkDelivery { sink: _, reads_traces, pending, traces, scratch, warnings, drained, stream, later, per_instant_seconds } = self;
-        SinkDelivery { sink: None, reads_traces, pending, traces, scratch, warnings, drained, stream, later, per_instant_seconds }
+        let SinkDelivery { sink: _, reads_traces, pending, motions, traces, scratch, warnings, drained, stream, later, per_instant_seconds } = self;
+        SinkDelivery { sink: None, reads_traces, pending, motions, traces, scratch, warnings, drained, stream, later, per_instant_seconds }
     }
 
     /// Sets how the look-ahead of the next step delivers: per instant (`Some`, the seconds of one tick) or at the
@@ -111,6 +113,7 @@ impl<'s> SinkDelivery<'s> {
     /// Drops what was buffered after `mark` (an undone instant), keeping its room, and the warnings of the undone solution.
     pub(super) fn restore(&mut self, mark: usize) {
         self.revoke_warnings();
+        self.motions.retain(|(record, _)| *record < mark);
         for o in self.pending.drain(mark.min(self.pending.len())..) {
             self.drained.reuse(o);
         }
@@ -123,6 +126,8 @@ impl<'s> SinkDelivery<'s> {
             self.drained.clear();
             return;
         }
+        let first = self.pending.len();
+        self.motions.extend(self.drained.take_motions().map(|(record, motion)| (first + record, motion)));
         for mut o in self.drained.drain() {
             o.analysis = analysis;
             self.pending.push(o);
@@ -179,20 +184,34 @@ impl<'s> SinkDelivery<'s> {
         for o in self.warnings.drain(..) {
             stream.push((1, stream.len(), o));
         }
+        let first_pending = stream.len();
         for o in self.pending.drain(..) {
             stream.push((2, stream.len(), o));
         }
         // by time, traces first at one time, then in the order they were buffered: the order of a stable sort
         stream.sort_unstable_by(|a, b| a.2.time.total_cmp(&b.2.time).then(a.0.cmp(&b.0)).then(a.1.cmp(&b.1)));
         if let Some(sink) = self.sink.as_mut() {
-            for (_, _, o) in &stream {
+            for (source, place, o) in &stream {
                 sink.observe(o);
+                if *source == 2 {
+                    SinkDelivery::hand_motions(sink.as_mut(), o, &self.motions, *place - first_pending);
+                }
             }
         }
+        self.motions.clear();
         for (_, _, o) in stream.drain(..) {
             self.drained.reuse(o);
         }
         self.stream = stream;
+    }
+
+    /// Hands `sink` the derivatives of `record`, the pending observation at `position`, out of `motions`.
+    fn hand_motions(sink: &mut (dyn Sink + '_), record: &SideObservation, motions: &[(usize, RecordMotion)], position: usize) {
+        let first = motions.partition_point(|(of, _)| *of < position);
+        for (_, motion) in motions[first..].iter().take_while(|(of, _)| *of == position) {
+            let value = motion.value.as_ref().map(|value| *value);
+            sink.record_gradient(record, RecordGradient { param: motion.param, leaf: motion.leaf, value });
+        }
     }
 
     /// Delivers everything left at the end of an analysis.

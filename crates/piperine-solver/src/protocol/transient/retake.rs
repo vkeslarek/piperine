@@ -17,6 +17,7 @@
 
 use piperine_analog_solver::error::{AnalogError, Result, RunCode, SolverDomain};
 
+use super::super::gradient::TangentSolve;
 use super::super::sides::{EventNetId, AcceptedSolution, AnalogSide, SideAnalysisKind, AttemptOutcome, DeliveredChange, DigitalSide, HostStop, SideHorizon, InstantMode, InstantOutcome, Restart, Tick};
 use super::super::statistics::ZeroWidthCause;
 use super::Protocol;
@@ -221,21 +222,25 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             RetakeReading::Retake => {
                 readings.retaken.extend(std::mem::take(&mut round.boundary));
                 self.analog.retake(mark);
-                self.analog.deliver(&readings.retaken, Restart::Integrator);
+                self.deliver(&readings.retaken, Restart::Integrator)?;
                 let attempt = self.analog.attempt(self.offset(tick), true)?;
                 self.keep_analog_traces();
                 if attempt != AttemptOutcome::Converged {
                     return Err(self.retake_failed(time, &readings.retaken));
                 }
-                self.analog.accept()?
+                let accepted = self.analog.accept()?;
+                self.differentiate(TangentSolve::Retake, None)?;
+                accepted
             }
             RetakeReading::ZeroWidth(values, cause) => {
-                self.analog.deliver(&values, Restart::Integrator);
+                self.deliver_passed(&values, Restart::Integrator)?;
                 let solved = self.analog.zero_width()?;
                 self.keep_analog_traces();
                 self.statistics.record_zero_width(cause);
                 readings.zero_width = true;
-                solved.ok_or_else(|| self.zero_width_failed(time, &values))?
+                let accepted = solved.ok_or_else(|| self.zero_width_failed(time, &values))?;
+                self.differentiate(TangentSolve::ZeroWidth, None)?;
+                accepted
             }
         };
         self.keep_analog_warnings(SideAnalysisKind::Transient);

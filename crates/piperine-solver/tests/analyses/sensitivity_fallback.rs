@@ -22,8 +22,8 @@ fn analytic_and_fallback_paths_coexist_and_the_fallback_is_named() {
 
     let mut collector = ParamStampCollector::new(&mut circuit, AnalysisContext::default());
 
-    let an = collector.collect(&ParamRequest { label: "gan".into(), param: "g".into() }, &op).unwrap();
-    let fb = collector.collect(&ParamRequest { label: "gfb".into(), param: "g".into() }, &op).unwrap();
+    let an = collector.collect(&ParamRequest { label: "gan".into(), param: "g".into() }, &[], &op).unwrap();
+    let fb = collector.collect(&ParamRequest { label: "gfb".into(), param: "g".into() }, &[], &op).unwrap();
 
     // Engine attribution (DVG-07).
     assert_eq!(an.engine, SensitivityEngine::Analytic, "gan declares its param partial");
@@ -51,7 +51,7 @@ fn the_fallback_does_not_solve_the_operating_point_again() {
     let v_before = dc_before.get_node(&CircuitBuilding::node_id(&n1)).unwrap();
 
     let mut collector = ParamStampCollector::new(&mut circuit, AnalysisContext::default());
-    let _ = collector.collect(&ParamRequest { label: "gfb".into(), param: "g".into() }, &op).unwrap();
+    let _ = collector.collect(&ParamRequest { label: "gfb".into(), param: "g".into() }, &[], &op).unwrap();
 
     // Re-solving yields the same operating point: nothing the collector did
     // perturbed the converged solution (a re-solve would have been visible as
@@ -79,7 +79,7 @@ fn the_fallback_restores_a_host_written_param() {
     let op = FallbackCircuit::op_vector(&circuit, &dc);
 
     let mut collector = ParamStampCollector::new(&mut circuit, AnalysisContext::default());
-    let fb = collector.collect(&ParamRequest { label: "gfb".into(), param: "g".into() }, &op).unwrap();
+    let fb = collector.collect(&ParamRequest { label: "gfb".into(), param: "g".into() }, &[], &op).unwrap();
     let fb_v = FallbackCircuit::right_hand_side_at(&fb.stamps, &n1);
     assert!((fb_v - 1.0).abs() < 1e-3, "fallback ∂F(n1)/∂g = V = 1.0 (FD), got {fb_v}");
 

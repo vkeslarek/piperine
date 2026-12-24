@@ -18,13 +18,16 @@ use piperine_digital_solver::limits::DigitalLimits;
 use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::observe::{ObservedEvent, WatchSet};
 use piperine_digital_solver::plan::DigitalPlan;
+use piperine_digital_solver::tangent::{CarrierTangents, ParamSeeds, RecordPlace, RecordTangent, SampleTangents, Tangent, TangentCause, TangentSeed};
 use piperine_digital_solver::tick::{DigitalTick, TickResolution};
 
+use crate::analyses::gradient::{GradientRequest, ParamTangent};
 use crate::circuit::bind::{BindBound, NameMap};
 use crate::circuit::forceable::{BoundForce, ForceableNode};
 use crate::protocol::{
-    AdvanceOutcome, AnalogCopySlot, CancelFlags, DeliveredChange, DigitalSide, DigitalWaits, DigitalWatchCondition, EventNetId, HostPlace, HostStop, HostWork, InstantDelivery, InstantMode, InstantOutcome, NetId, ObservationKind, ShadowOutcome,
-    SideHorizon, SideLandingCause, SideObservations, SinkInterest, Tick,
+    AdvanceOutcome, AnalogCopySlot, CancelFlags, DeliveredChange, DigitalSide, DigitalWaits, DigitalWatchCondition, EventNetId, HostPlace, HostStop, HostWork,
+    InstantDelivery, InstantMode, InstantMotion, InstantOutcome, MissingGradient, MissingReasons, Motion, NetId, ObservationKind, ShadowOutcome,
+    RecordMotion, SideHorizon, SideLandingCause, SideObservations, SinkInterest, SlotMotion, Tick,
 };
 
 impl From<DigitalLandingCause> for SideLandingCause {
@@ -80,6 +83,8 @@ pub(crate) struct DigitalSolverAdapter {
     changes: Vec<(DigitalNetId, Vec<u8>)>,
     /// Why the run is refused, when the sink asked to read what a fused circuit does not observe: `start` reports it.
     refusal: Option<String>,
+    /// Why derivatives of the run are missing; `None` in a run asked for none.
+    reasons: Option<MissingReasons>,
 }
 
 impl DigitalSolverAdapter {
@@ -157,7 +162,8 @@ impl DigitalSolverAdapter {
             }
         }
         let first_force_net = names.forces.first().map_or(DigitalNetId(u32::MAX), |force| force.net);
-        Ok(DigitalSolverAdapter { digital, net_slots, slot_nets: names.slot_nets.clone(), first_force_net, slot_windows: names.slot_windows.clone(), slot_ranges, copy, on_start, settled: None, rewound: false, microsteps: bound.microsteps, changes: Vec::new(), refusal: None })
+        let (slot_nets, slot_windows) = (names.slot_nets.clone(), names.slot_windows.clone());
+        Ok(DigitalSolverAdapter { digital, net_slots, slot_nets, first_force_net, slot_windows, slot_ranges, copy, on_start, settled: None, rewound: false, microsteps: bound.microsteps, changes: Vec::new(), refusal: None, reasons: None })
     }
 
     /// This side as the next point of a sweep: the engine holds what the point before left, `changes` are the nets the
@@ -206,9 +212,78 @@ impl DigitalSolverAdapter {
         std::mem::swap(&mut self.digital, &mut bound.digital);
     }
 
-    /// The engine, back to its owner.
-    pub(crate) fn into_digital(self) -> EngineDigital {
+    /// The engine, back to its owner, which carries no derivative any more.
+    pub(crate) fn into_digital(mut self) -> EngineDigital {
+        self.digital.drop_tangents();
         self.digital
+    }
+
+    /// The engine, back to its owner between two points of a sweep: the derivatives of its carriers go on to the next.
+    pub(crate) fn into_digital_between_points(self) -> EngineDigital {
+        self.digital
+    }
+
+    /// Makes the engine carry the derivatives of `request`, whose missing ones are for `reasons`. `later_point` is one of a sweep
+    /// that carried them at the point before: only the params move otherwise there.
+    pub(crate) fn carry_gradients(&mut self, names: &NameMap, request: &GradientRequest, reasons: &MissingReasons, later_point: bool) -> Result<()> {
+        let seeds = request.params.iter().map(|param| Ok(ParamSeeds { nets: param.moves.iter().map(|moved| self.seed(names, moved)).collect::<Result<_>>()? })).collect::<Result<Vec<_>>>()?;
+        self.reasons = Some(reasons.clone());
+        let carried = match self.digital.tangents_mut().filter(|_| later_point) {
+            Some(tangents) => tangents.reseed(&seeds),
+            None => self.digital.carry_tangents(CarrierTangents::new(&seeds)),
+        };
+        carried.map_err(DigitalSolverAdapter::digital_error)
+    }
+
+    /// The real of a param net that `moved` is.
+    fn seed(&self, names: &NameMap, moved: &ParamTangent) -> Result<TangentSeed> {
+        let ParamTangent { label, param, leaf, value } = moved;
+        let Some(net) = names.params.get(&(label.clone(), param.clone())) else {
+            return Err(AnalogError::simple(SolverDomain::Sensitivity, format!("the circuit has no param `{label}.{param}` to differentiate by")));
+        };
+        Ok(TangentSeed { net: *net, leaf: *leaf, value: *value })
+    }
+
+    /// The motion `tangent` is for the owner, whose reasons are `reasons`.
+    fn motion(plan: &DigitalPlan, reasons: &MissingReasons, tangent: Tangent) -> Motion {
+        let cause = match tangent {
+            Tangent::Known(value) => return Ok(value),
+            Tangent::Missing(cause) => cause,
+        };
+        let instance = match cause {
+            TangentCause::Given(reason) => return Err(reason),
+            TangentCause::CommitsChange { instance, .. } | TangentCause::OrderChanges { instance, .. } | TangentCause::OutputChanges { instance, .. } => instance,
+        };
+        let event = plan.instances.get(instance as usize).map_or_else(|| format!("instance {instance}"), |instance| instance.path.clone());
+        Err(reasons.number(MissingGradient::EventAppears { event }))
+    }
+
+    /// The tangent the engine is given for `motion`.
+    fn tangent(motion: &Motion) -> Tangent {
+        match motion {
+            Ok(value) => Tangent::Known(*value),
+            Err(reason) => Tangent::Missing(TangentCause::Given(*reason)),
+        }
+    }
+
+    /// Where the real at byte `leaf` of the net of `slot` is in the slot's own bytes; `None` when the slot is a window without it.
+    fn slot_leaf(&self, slot: AnalogCopySlot, leaf: u32) -> Option<u32> {
+        let Some((first, length)) = self.slot_windows[slot.position()] else { return Some(leaf) };
+        let size = self.digital.plan().nets[self.slot_nets[slot.position()].0 as usize].size;
+        leaf.checked_sub(first * size).filter(|leaf| *leaf < length * size)
+    }
+
+    /// The derivatives of the records the engine made since the last drain, by record.
+    fn record_motions(&mut self) -> HashMap<RecordPlace, Vec<RecordMotion>> {
+        let Some(reasons) = &self.reasons else { return HashMap::new() };
+        let made: Vec<RecordTangent> = self.digital.tangents_mut().map(|tangents| tangents.records().collect()).unwrap_or_default();
+        let mut motions: HashMap<RecordPlace, Vec<RecordMotion>> = HashMap::new();
+        for RecordTangent { record, param, leaf, value } in made {
+            let value = DigitalSolverAdapter::motion(self.digital.plan(), reasons, value);
+            let value = value.map_err(|reason| reasons.reason(reason).unwrap_or(MissingGradient::EventAppears { event: format!("reason {reason}") }));
+            motions.entry(record).or_default().push(RecordMotion { param, leaf, value });
+        }
+        motions
     }
 
     /// The bytes of `slot` within `net_bytes`, the bytes the engine handed the analog side for its net: an internal error naming the
@@ -345,6 +420,48 @@ impl DigitalSide for DigitalSolverAdapter {
 
     fn next_due(&self) -> Option<Tick> {
         self.digital.next_due().map(|t| t.0)
+    }
+
+    fn due_motion(&self) -> Option<Vec<Motion>> {
+        let (reasons, tangents) = (self.reasons.as_ref()?, self.digital.tangents()?);
+        let motion = |param: usize| Some(DigitalSolverAdapter::motion(self.digital.plan(), reasons, tangents.due(param)?));
+        (0..tangents.params()).map(motion).collect()
+    }
+
+    fn give_motion(&mut self, motion: &InstantMotion) -> Result<()> {
+        let Some(tangents) = self.digital.tangents_mut() else { return Ok(()) };
+        tangents.give_samples(SampleTangents {
+            scales: motion.scales.clone(),
+            time: motion.time.iter().map(DigitalSolverAdapter::tangent).collect(),
+            samples: motion.samples.iter().map(|samples| samples.iter().map(DigitalSolverAdapter::tangent).collect()).collect(),
+        });
+        for uncertain in &motion.uncertain {
+            let lost = self.digital.lose_writes(DigitalNetId(uncertain.event.0), uncertain.param, TangentCause::Given(uncertain.reason));
+            lost.map_err(DigitalSolverAdapter::digital_error)?;
+        }
+        Ok(())
+    }
+
+    fn slot_motions(&self, passed: bool) -> Result<Vec<Vec<SlotMotion>>> {
+        let (Some(reasons), Some(tangents)) = (&self.reasons, self.digital.tangents()) else { return Ok(Vec::new()) };
+        let nets: std::collections::BTreeSet<DigitalNetId> = self.slot_nets.iter().copied().collect();
+        let mut motions = vec![Vec::new(); tangents.params()];
+        for (param, moving) in motions.iter_mut().enumerate() {
+            for net in &nets {
+                let reals = if passed { tangents.passed(param, *net) } else { tangents.handed(param, *net) };
+                for (leaf, tangent) in reals.map_err(DigitalSolverAdapter::digital_error)? {
+                    let value = DigitalSolverAdapter::motion(self.digital.plan(), reasons, tangent);
+                    let slots = self.net_slots[net].iter().filter_map(|slot| Some((*slot, self.slot_leaf(*slot, leaf)?)));
+                    moving.extend(slots.map(|(slot, leaf)| SlotMotion { slot, leaf, value }));
+                }
+            }
+        }
+        Ok(motions)
+    }
+
+    fn real_motion(&self, param: usize, net: NetId, leaf: u32) -> Option<Motion> {
+        let (reasons, tangents) = (self.reasons.as_ref()?, self.digital.tangents()?);
+        Some(DigitalSolverAdapter::motion(self.digital.plan(), reasons, tangents.carrier(param, DigitalNetId(net.0), leaf)))
     }
 
     fn advance(&mut self, to: Tick, delivery: &mut dyn InstantDelivery) -> Result<AdvanceOutcome> {
@@ -529,11 +646,15 @@ impl DigitalSide for DigitalSolverAdapter {
         let seconds_per_tick = self.digital.plan().resolution.seconds_per_tick;
         let names = Arc::clone(self.digital.plan().observation_names());
         let first_force_net = self.first_force_net;
+        let mut motions = self.record_motions();
+        // how many records each statement made at one instant so far, for a run that carries derivatives
+        let mut records: HashMap<RecordPlace, u32> = HashMap::new();
         self.digital.drain_each(|plan, event| {
             // the force or the release that made it is observed on its own
             if matches!(&event, ObservedEvent::Change { net, .. } if *net >= first_force_net) {
                 return;
             }
+            let mut record = None;
             let mut o = out.reused();
             let mut bytes = o.take_bytes();
             names.write_name(&event, &mut o.path);
@@ -549,7 +670,13 @@ impl DigitalSide for DigitalSolverAdapter {
                     let due = due.map_or(Tick::MAX, |d| d.0.0);
                     (made, ObservationKind::Commit { reaction, statement, made: made.0.0, due, bytes })
                 }
-                ObservedEvent::Record { reaction, statement, at, bytes: recorded, .. } => {
+                ObservedEvent::Record { instance, reaction, statement, at, bytes: recorded, .. } => {
+                    if !motions.is_empty() {
+                        let first = RecordPlace { instance, reaction, statement, made: at, earlier: 0 };
+                        let earlier = records.entry(first).or_default();
+                        record = Some(RecordPlace { earlier: *earlier, ..first });
+                        *earlier += 1;
+                    }
                     bytes.extend_from_slice(recorded);
                     (at, ObservationKind::Record { site: Some((reaction, statement)), bytes })
                 }
@@ -568,6 +695,9 @@ impl DigitalSide for DigitalSolverAdapter {
             o.microstep = instant.1;
             o.kind = kind;
             out.push(o);
+            if let Some(motions) = record.and_then(|record| motions.remove(&record)) {
+                out.push_motions(motions);
+            }
         });
     }
 }

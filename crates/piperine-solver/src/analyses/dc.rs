@@ -6,7 +6,7 @@ use piperine_analog_solver::device::{AssemblySnapshot, LimitState, SolveEnvironm
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
 use crate::analyses::AnalysisContext;
-use crate::analyses::gradient::{ForwardSensitivity, GradientRequest};
+use crate::analyses::gradient::{ForwardSensitivity, GradientRequest, SolvedEquilibrium};
 use crate::analyses::held_nodes::HeldNodes;
 use piperine_analog_solver::tolerances::Policy;
 use crate::circuit::instance::CircuitInstance;
@@ -15,7 +15,7 @@ use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinearSystem};
 use crate::prelude::DcAnalysisResult;
-use crate::protocol::{GradientView, StepObserver, StepView, Tick};
+use crate::protocol::{DeliveredChange, GradientView, InstantMotion, Motion, SlotMotion, StepObserver, StepView, TangentSolve, Tick};
 
 use ndarray::ArrayView1;
 use std::cell::RefCell;
@@ -300,6 +300,8 @@ pub struct DcSolver<'a> {
     instant: Option<(Tick, &'a dyn PointObserver)>,
     /// The derivatives carried beside the solution; `None` in an operating point asked for none.
     gradients: Option<ForwardSensitivity>,
+    /// The derivatives of the point solved last.
+    solved_gradients: Option<GradientView>,
 }
 
 impl<'a> DcSolver<'a> {
@@ -390,6 +392,7 @@ impl<'a> DcSolver<'a> {
             previous_point: None,
             instant: None,
             gradients: None,
+            solved_gradients: None,
         };
         // every analysis that takes an operating point of its own builds this solver, so the
         // context's nodeset reaches them all (ac, transient, tf, pz, sens, pss)
@@ -519,13 +522,50 @@ impl<'a> DcSolver<'a> {
     /// Carries the derivatives `request` names through the solve, read after it with [`gradients`](Self::gradients); a point of
     /// a sweep takes the request with its own values.
     pub fn with_gradients(mut self, request: GradientRequest) -> crate::circuit::result::Result<Self> {
-        self.gradients = Some(ForwardSensitivity::new(request)?);
+        // an equilibrium locates no crossing, so it has no time tolerance to give one
+        self.gradients = Some(ForwardSensitivity::new(request, self.system.circuit, self.system.context.tolerances.gshunt, 0.0)?);
         Ok(self)
+    }
+
+    /// What the solve carries of the derivatives.
+    pub fn sensitivity(&self) -> Option<&ForwardSensitivity> {
+        self.gradients.as_ref()
+    }
+
+    /// What the derivatives of the equilibrium just solved, `solution`, are taken over.
+    pub(crate) fn solved_equilibrium(&mut self, solution: &ndarray::Array1<f64>) -> SolvedEquilibrium {
+        let mut added = Vec::new();
+        self.system.push_solver_stamps(&mut added);
+        SolvedEquilibrium { solution: solution.to_vec(), ambient: self.system.ambient(), added, held: self.system.held.rows() }
+    }
+
+    /// Keeps the equilibrium just solved for its derivatives, when the solve carries some.
+    pub(crate) fn keep_equilibrium(&mut self, solution: &ndarray::Array1<f64>) {
+        if self.gradients.is_none() {
+            return;
+        }
+        let solved = self.solved_equilibrium(solution);
+        if let Some(gradients) = &mut self.gradients {
+            gradients.solved_equilibrium(solved);
+        }
+    }
+
+    /// Differentiates the equilibrium kept last (`AnalogSide::differentiate`).
+    pub(crate) fn differentiate(&mut self, solve: TangentSolve, due: Option<&[Motion]>) -> crate::circuit::result::Result<InstantMotion> {
+        match &mut self.gradients {
+            Some(gradients) => gradients.differentiate(solve, due, &mut self.system.circuit.abi.analog),
+            None => Ok(InstantMotion::default()),
+        }
+    }
+
+    /// Takes how the discrete values move (`AnalogSide::take_motions`).
+    pub(crate) fn take_motions(&mut self, changed: &[DeliveredChange], motions: &[Vec<SlotMotion>]) -> crate::circuit::result::Result<()> {
+        self.gradients.as_mut().map_or(Ok(()), |gradients| gradients.take_slots(changed, motions))
     }
 
     /// The derivatives of the solved point; `None` when none was asked.
     pub fn gradients(&self) -> Option<&GradientView> {
-        self.gradients.as_ref().map(ForwardSensitivity::point)
+        self.solved_gradients.as_ref()
     }
 
     /// Whether the model wrote `finish` in the last solve.
@@ -545,6 +585,9 @@ impl<'a> DcSolver<'a> {
         let bound = &mut self.system.circuit.abi;
         let spt = bound.digital.plan().resolution.seconds_per_tick;
         let mut digital = std::mem::replace(&mut bound.digital, DigitalSolverAdapter::empty_digital(spt)?);
+        if self.gradients.is_none() {
+            digital.drop_tangents();
+        }
         // Reactions and discrete functions read the continuation values at rest: every
         // instant runs after the last solve of its sequence (ABI §7.1).
         digital.set_continuation(self.system.context.tolerances.gmin, 1.0);
@@ -556,10 +599,22 @@ impl<'a> DcSolver<'a> {
         if after_point {
             side = side.continuing(bound, changes)?;
         }
+        let reasons = bound.sweep_reasons.take().filter(|_| after_point);
+        if let Some(gradients) = self.gradients.take() {
+            let later_point = reasons.is_some();
+            let gradients = gradients.with_reasons(reasons.unwrap_or_default());
+            let carried = side.carry_gradients(&bound.names, gradients.request(), gradients.reasons(), later_point);
+            self.gradients = Some(gradients);
+            if let Err(refused) = carried {
+                bound.digital = side.into_digital();
+                return Err(refused);
+            }
+        }
+        let run_gradients = self.gradients.as_ref().map(ForwardSensitivity::run_gradients);
         let hooks = self.host.clone();
         let nets = hooks.nets(bound);
         let options = ProtocolOptions { max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(spt) };
-        let mut protocol = Protocol::new(side, EquilibriumSide { dc: self, solution: None }, options);
+        let mut protocol = Protocol::new(side, EquilibriumSide { dc: self, solution: None }, options).with_gradients(run_gradients);
         if after_point {
             protocol = protocol.continue_sweep();
         }
@@ -573,14 +628,22 @@ impl<'a> DcSolver<'a> {
             protocol.observe_step(time);
         }
         let finished = protocol.has_finished();
+        let solved_gradients = protocol.gradients().filter(|_| ran.is_ok()).cloned();
         if !more_points {
             protocol.end_sweep();
         }
         let (side, analog) = protocol.into_sides();
         let solution = analog.solution;
         self.finished = finished;
+        self.solved_gradients = solved_gradients;
         let bound = &mut self.system.circuit.abi;
-        bound.digital = side.into_digital();
+        bound.digital = match self.gradients.as_ref().filter(|_| ran.is_ok() && more_points) {
+            Some(gradients) => {
+                bound.sweep_reasons = Some(gradients.reasons().clone());
+                side.into_digital_between_points()
+            }
+            None => side.into_digital(),
+        };
         if ran.is_ok() && more_points {
             bound.sweep_solution = solution.as_ref().map(|solution| solution.to_vec());
         }

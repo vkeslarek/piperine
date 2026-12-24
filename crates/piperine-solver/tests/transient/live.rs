@@ -13,7 +13,8 @@ use piperine_device_fixtures::digital;
 use piperine_device_fixtures::mixed_design;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{
-    ActAt, AnalogError, AnalysisContext, CircuitBuilder, CircuitInstance, HostHands, HostPlace, HostWait, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, Policy, SetOutcome, Solver,
+    ActAt, AnalogError, AnalysisContext, CircuitBuilder, CircuitInstance,
+    GradientParam, GradientRequest, HostHands, HostPlace, HostWait, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, ParamTangent, Policy, SetOutcome, Solver,
     TransientAnalysisOptions, TransientAnalysisResult, Until,
 };
 use piperine_solver::protocol::{ObservationKind, SideObservation, Sink, StepObserver, StepView, Tick};
@@ -150,7 +151,12 @@ impl Live {
 
     /// The low pass whose source steps to 1 V at 100 us, to run to 500 us in steps of at most 1 us.
     fn charging() -> LiveTransient {
-        let mut live = Live::of(Live::low_pass(), TransientAnalysisOptions::new(5.0e-4, 1.0e-6).with_max_time_step(1.0e-6));
+        Live::charging_as(TransientAnalysisOptions::new(5.0e-4, 1.0e-6).with_max_time_step(1.0e-6))
+    }
+
+    /// The same with `options`.
+    fn charging_as(options: TransientAnalysisOptions) -> LiveTransient {
+        let mut live = Live::of(Live::low_pass(), options);
         let step = LiveAction::Set { path: "v1".to_string(), param: "dc".to_string(), value: ParamValue::Real(1.0) };
         assert_eq!(live.act(&step, ActAt::Time(1.0e-4)).expect("the source takes a step"), SetOutcome::Committed);
         live
@@ -187,6 +193,13 @@ impl Live {
         let expected = 1.0e-3 * (-(time - 1.0e-4) / 1.0e-3).exp();
         let current = current.expect("the flow of the term is there");
         assert!((current - expected).abs() <= 1.0e-9 + 1.0e-3 * expected, "{current:e} A at {time:e} s, not {expected:e}");
+    }
+
+    /// The derivative of the capacitor's voltage in the low pass by the param `param` of the request, where `live` is.
+    fn charge_gradient(live: &LiveTransient, param: usize) -> f64 {
+        let output = live.circuit().node("out").and_then(|node| node.index()).expect("an unknown");
+        let view = live.view();
+        view.gradients().expect("the run carries derivatives").unknown(param, output).expect("given").expect("not missing")
     }
 
     /// The bits of every unknown of the last step of `result`, by index.
@@ -247,6 +260,51 @@ fn a_run_paused_at_every_step_keeps_its_discrete_state() {
     }
     assert_eq!(Live::run_to(&mut live, None, &stops).reason, LiveReason::End);
     assert_eq!(*stops.borrow(), *whole.borrow());
+}
+
+#[test]
+fn a_paused_run_goes_on_with_its_derivatives() {
+    // u = (t - 100 us) / (R C) after the step of the source: x = V (1 - exp(-u)), so R dx/dR = C dx/dC = -V u exp(-u)
+    let alone = |label: &str, param: &str, value: f64| GradientParam {
+        name: format!("{label}.{param}"),
+        value,
+        moves: vec![ParamTangent { label: label.to_string(), param: param.to_string(), leaf: 0, value: 1.0 }],
+    };
+    let params = [alone("r1", "r", 1.0e3), alone("c1", "c", 1.0e-6)];
+    let options = || {
+        let request = GradientRequest { params: params.to_vec(), observed: Vec::new() };
+        TransientAnalysisOptions::new(5.0e-4, 1.0e-6).with_max_time_step(1.0e-6).with_gradients(request)
+    };
+    let assert_charging = |live: &LiveTransient| {
+        let time = live.at().time;
+        let u = ((time - 1.0e-4) / 1.0e-3).max(0.0);
+        for (index, param) in params.iter().enumerate() {
+            let (given, expected) = (Live::charge_gradient(live, index) * param.value, -u * (-u).exp());
+            // steps of a thousandth of the time constant: of second order, far under 1e-4 of a volt
+            assert!((given - expected).abs() < 1.0e-4, "by {} at {time:e} s: {given} V, not {expected}", param.name);
+        }
+    };
+    let tape = Rc::new(RefCell::new(Vec::new()));
+    let mut stopped = Live::charging_as(options());
+    for stop in [0.5e-4, 1.5e-4, 2.345e-4, 4.0e-4] {
+        assert_eq!(Live::run_to(&mut stopped, Some(stop), &tape).reason, LiveReason::Stop);
+        assert_charging(&stopped);
+    }
+    assert_eq!(Live::run_to(&mut stopped, None, &tape).reason, LiveReason::End);
+    assert_charging(&stopped);
+
+    // a pause after every accepted step takes none again, so nothing of the derivatives differs from a run without a pause
+    let mut whole = Live::charging_as(options());
+    assert_eq!(Live::run_to(&mut whole, None, &tape).reason, LiveReason::End);
+    let flag = Arc::new(AtomicBool::new(false));
+    let mut paused = Live::charging_as(options().with_cancel(Arc::clone(&flag)));
+    let observer = CancelAt { flag, calls: Rc::default(), at: 1 };
+    let first = paused.advance(&Until::default(), HostHands { sink: Box::new(Tape(Rc::clone(&tape))), observer: Box::new(observer) });
+    assert_eq!(first.expect("the operating point settled").reason, LiveReason::Cancelled);
+    while Live::run_to(&mut paused, None, &tape).reason == LiveReason::Cancelled {}
+    for param in 0..2 {
+        assert_eq!(Live::charge_gradient(&paused, param).to_bits(), Live::charge_gradient(&whole, param).to_bits(), "param {param}");
+    }
 }
 
 #[test]

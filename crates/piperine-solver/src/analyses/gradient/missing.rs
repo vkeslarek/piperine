@@ -1,0 +1,194 @@
+//! What has no derivative with respect to one param, and how far it reaches (§23.3 rule 5): a discrete value without one takes the
+//! derivative of every unknown whose equations are solved together with those that read it, and of no other. The rest of the circuit
+//! keeps its numbers.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::circuit::result::Result;
+use crate::protocol::{DeliveredChange, Motion};
+
+/// The blocks of a matrix no entry connects: a tangent of one never reaches another.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Blocks {
+    /// By row, which is by unknown: the least row of its block.
+    first: Vec<usize>,
+}
+
+impl Blocks {
+    /// The blocks of a matrix of order `size` with an entry at each of `positions`.
+    pub(super) fn of(size: usize, positions: &[(usize, usize)]) -> Blocks {
+        let mut blocks = Blocks { first: (0..size).collect() };
+        for (row, column) in positions {
+            let (row, column) = (blocks.root(*row), blocks.root(*column));
+            blocks.first[row.max(column)] = row.min(column);
+        }
+        blocks.first = (0..size).map(|row| blocks.root(row)).collect();
+        blocks
+    }
+
+    /// The least row known to be connected to `row`.
+    fn root(&self, mut row: usize) -> usize {
+        while self.first[row] != row {
+            row = self.first[row];
+        }
+        row
+    }
+
+    /// The unknowns that `from` marks and all that move with them or with one of `slots`: `reading` tells the equations that read an
+    /// unknown so marked or a slot, in the value a term adds or in one it keeps for a later solve. The matrix has no entry for a kept one.
+    pub(super) fn reached(&self, from: Vec<bool>, slots: &[u32], reading: impl Fn(&[bool], &[u32]) -> Result<Vec<usize>>) -> Result<Vec<bool>> {
+        let mut reached = from;
+        loop {
+            let moved = reading(&reached, slots)?.into_iter().chain((0..reached.len()).filter(|unknown| reached[*unknown]));
+            let blocks: BTreeSet<usize> = moved.filter_map(|row| self.first.get(row).copied()).collect();
+            let wider: Vec<bool> = self.first.iter().map(|first| blocks.contains(first)).collect();
+            if wider == reached {
+                return Ok(reached);
+            }
+            reached = wider;
+        }
+    }
+}
+
+/// What has no derivative with respect to one param, each with the number of its reason.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Losses {
+    /// By unknown. One that lost its derivative stays without it to the end of the run: its charges remember the time it had none.
+    unknowns: Vec<Option<u32>>,
+    /// The slots last changed at an instant whose time has no derivative.
+    late: BTreeMap<u32, u32>,
+    /// The slots whose value has none.
+    carried: BTreeMap<u32, u32>,
+}
+
+impl Losses {
+    /// Nothing is lost of a circuit of `size` unknowns.
+    pub(super) fn new(size: usize) -> Losses {
+        Losses { unknowns: vec![None; size], ..Losses::default() }
+    }
+
+    /// Before the slots are told again: `changed` were changed at an instant that moves by `instant`.
+    pub(super) fn changed(&mut self, changed: &[DeliveredChange], instant: Motion) {
+        self.carried.clear();
+        for change in changed {
+            match instant {
+                Ok(_) => self.late.remove(&change.slot.0),
+                Err(reason) => self.late.insert(change.slot.0, reason),
+            };
+        }
+    }
+
+    /// The value of `slot` has no derivative.
+    pub(super) fn lose_slot(&mut self, slot: u32, reason: u32) {
+        self.carried.insert(slot, reason);
+    }
+
+    /// The slots without a derivative, each with its reason.
+    fn lost_slots(&self) -> BTreeMap<u32, u32> {
+        self.late.iter().chain(&self.carried).map(|(slot, reason)| (*slot, *reason)).collect()
+    }
+
+    /// The slots without a derivative.
+    pub(super) fn slots(&self) -> Vec<u32> {
+        self.lost_slots().into_keys().collect()
+    }
+
+    /// Why `unknown` has no derivative; `None` when it has one.
+    pub(super) fn unknown(&self, unknown: usize) -> Option<u32> {
+        self.unknowns.get(unknown).copied().flatten()
+    }
+
+    /// `unknown` is a value of the host's from here on.
+    pub(super) fn regain_unknown(&mut self, unknown: usize) {
+        self.unknowns[unknown] = None;
+    }
+
+    /// Every unknown has its derivative again: an equilibrium remembers no solve before it.
+    pub(super) fn forget_unknowns(&mut self) {
+        self.unknowns.fill(None);
+    }
+
+    /// Takes the derivative of the unknowns in the blocks of `blocks` that read a value without one; `reading` tells the
+    /// equations that read an unknown or a slot. The reason an unknown lost it for first stays.
+    pub(super) fn spread(&mut self, blocks: &Blocks, reading: impl Fn(&[bool], &[u32]) -> Result<Vec<usize>>) -> Result<()> {
+        for (reason, slots) in self.by_reason() {
+            let from = self.unknowns.iter().map(|lost| *lost == Some(reason)).collect();
+            let reached = blocks.reached(from, &slots, &reading)?;
+            self.unknowns.iter_mut().zip(reached).filter(|(lost, reached)| *reached && lost.is_none()).for_each(|(lost, _)| *lost = Some(reason));
+        }
+        Ok(())
+    }
+
+    /// Each reason something is lost for, with the slots lost for it.
+    fn by_reason(&self) -> BTreeMap<u32, Vec<u32>> {
+        let mut reasons: BTreeMap<u32, Vec<u32>> = self.unknowns.iter().flatten().map(|reason| (*reason, Vec::new())).collect();
+        for (slot, reason) in self.lost_slots() {
+            reasons.entry(reason).or_default().push(slot);
+        }
+        reasons
+    }
+
+    /// Puts 0 in the rows of the blocks without a derivative, which no other row reads, so that the others are solved as they are.
+    pub(super) fn clear_rows(&self, rows: &mut [f64]) {
+        for (row, _) in rows.iter_mut().zip(&self.unknowns).filter(|(_, lost)| lost.is_some()) {
+            *row = 0.0;
+        }
+    }
+
+    /// Why a value that reads the unknowns and slots `reads` answers for has no derivative; `None` when it reads none without one.
+    pub(super) fn reached(&self, reads: impl Fn(&[bool], &[u32]) -> Result<bool>) -> Result<Option<u32>> {
+        for (reason, slots) in self.by_reason() {
+            let unknowns: Vec<bool> = self.unknowns.iter().map(|lost| *lost == Some(reason)).collect();
+            if reads(&unknowns, &slots)? {
+                return Ok(Some(reason));
+            }
+        }
+        Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::AnalogCopySlot;
+
+    #[test]
+    fn rows_an_entry_connects_are_one_block() {
+        // 0-1 and 3-1 connect 0, 1 and 3; 2 and 4 stand alone
+        let blocks = Blocks::of(5, &[(0, 0), (0, 1), (2, 2), (3, 1), (4, 4)]);
+        assert_eq!(blocks.first, [0, 0, 2, 0, 4]);
+    }
+
+    #[test]
+    fn a_slot_takes_the_derivatives_of_its_block_and_of_no_other() {
+        let blocks = Blocks::of(4, &[(0, 1), (2, 2), (3, 3)]);
+        let mut losses = Losses::new(4);
+        losses.changed(&[DeliveredChange { slot: AnalogCopySlot(7), bytes: vec![1] }], Err(5));
+        losses.spread(&blocks, |_, slots| Ok(if slots.contains(&7) { vec![1] } else { vec![] })).unwrap();
+        assert_eq!([0, 1, 2, 3].map(|unknown| losses.unknown(unknown)), [Some(5), Some(5), None, None]);
+        let mut rows = [1.0; 4];
+        losses.clear_rows(&mut rows);
+        assert_eq!(rows, [0.0, 0.0, 1.0, 1.0]);
+        // the slot is certain again after a change at an instant with a derivative, the unknowns it fed are not
+        losses.changed(&[DeliveredChange { slot: AnalogCopySlot(7), bytes: vec![0] }], Ok(0.0));
+        assert!(losses.slots().is_empty());
+        assert_eq!(losses.unknown(0), Some(5));
+    }
+
+    #[test]
+    fn what_a_term_keeps_of_an_unknown_goes_on_to_another_block() {
+        // slot 7 is read by equation 0; a delay of unknown 1 is read by equation 2, and one of unknown 2 by equation 3
+        let blocks = Blocks::of(5, &[(0, 1), (2, 2), (3, 3), (4, 4)]);
+        let reading = |unknowns: &[bool], slots: &[u32]| {
+            let read = [(slots.contains(&7), 0), (unknowns[1], 2), (unknowns[2], 3)];
+            Ok(read.into_iter().filter(|(is_read, _)| *is_read).map(|(_, equation)| equation).collect())
+        };
+        assert_eq!(blocks.reached(vec![false; 5], &[7], reading).unwrap(), [true, true, true, true, false]);
+        assert_eq!(blocks.reached(vec![false; 5], &[], reading).unwrap(), [false; 5]);
+        assert_eq!(blocks.reached(vec![false, false, true, false, false], &[], reading).unwrap(), [false, false, true, true, false]);
+        let mut losses = Losses::new(5);
+        losses.lose_slot(7, 5);
+        losses.spread(&blocks, reading).unwrap();
+        assert_eq!([0, 1, 2, 3, 4].map(|unknown| losses.unknown(unknown)), [Some(5), Some(5), Some(5), Some(5), None]);
+    }
+}

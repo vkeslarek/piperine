@@ -21,7 +21,7 @@
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::circuits::NodeMap;
-use piperine_solver::prelude::{AdjointOptions, CircuitInstance, AnalysisContext, SensitivityAnalysisOptions};
+use piperine_solver::prelude::{AdjointOptions, AdjointParam, CircuitInstance, AnalysisContext, SensitivityAnalysisOptions};
 
 /// Relative tolerance scaled to the value's magnitude — both engines agree
 /// to well within the FD's `O(dp²)` truncation plus its condition error.
@@ -45,7 +45,7 @@ fn adjoint_matches_sensitivity_on_the_linear_divider() {
     let params = vec![("r2".to_string(), "r".to_string()), ("v1".to_string(), "dc".to_string())];
 
     let adj = circuit
-        .adjoint(AdjointOptions::new(mid.clone(), params.clone()), AnalysisContext::default())
+        .adjoint(AdjointOptions::new(mid.clone(), params.iter().map(|(label, param)| AdjointParam::alone(label, param)).collect()), AnalysisContext::default())
         .expect("adjoint")
         .solve()
         .expect("adjoint solve");
@@ -84,7 +84,7 @@ fn adjoint_and_sensitivity_agree_on_zero_for_a_dc_invisible_parameter() {
     let params = vec![("c1".to_string(), "c".to_string())];
 
     let adj = circuit
-        .adjoint(AdjointOptions::new(mid.clone(), params.clone()), AnalysisContext::default())
+        .adjoint(AdjointOptions::new(mid.clone(), params.iter().map(|(label, param)| AdjointParam::alone(label, param)).collect()), AnalysisContext::default())
         .expect("adjoint")
         .solve()
         .expect("adjoint solve");
@@ -125,7 +125,7 @@ fn adjoint_matches_sensitivity_on_a_nonlinear_diode_circuit() {
     ];
 
     let adj = circuit
-        .adjoint(AdjointOptions::new(mid.clone(), params.clone()), AnalysisContext::default())
+        .adjoint(AdjointOptions::new(mid.clone(), params.iter().map(|(label, param)| AdjointParam::alone(label, param)).collect()), AnalysisContext::default())
         .expect("adjoint")
         .solve()
         .expect("adjoint solve");
@@ -178,7 +178,7 @@ fn a_20_parameter_gradient_costs_exactly_one_extra_solve() {
             1 => ("r2", "r"),
             _ => ("v1", "dc"),
         };
-        params.push((p.0.to_string(), p.1.to_string()));
+        params.push(AdjointParam::alone(p.0, p.1));
     }
 
     let result = circuit
