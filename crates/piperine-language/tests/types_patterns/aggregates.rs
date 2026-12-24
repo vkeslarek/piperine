@@ -206,9 +206,10 @@ fn arrays_and_indexing_type_check() {
 
 #[test]
 fn a_non_constant_array_length_is_refused_naming_it() {
-    // §1.2.5: `N` of `[x; N]` is a const expression; the specification names no code for another
-    // (D6), so the plain mismatch names the length.
-    CheckedSource::assert_refused(&CheckedSource::source("", "let n: u8 = 3; let a = [0u8; n];"), "E0180", "`n`");
+    // §1.2.5: `N` of `[x; N]` is a const expression, an array length of row 1 of T1 (Appendix B.2.1)
+    // re-pinned: an integer that does not fold is `E0188` there, as it is for the length of an array type; what is no integer is a
+    // mismatch that names the length
+    CheckedSource::assert_refused(&CheckedSource::source("", "let n: u8 = 3; let a = [0u8; n];"), "E0188", "`n`");
     CheckedSource::assert_refused(&CheckedSource::source("const F: f64 = 2.0;", "let a = [0u8; F];"), "E0180", "`F`");
     // a `const` folds, and so does arithmetic of constants
     CheckedSource::assert_clean(&CheckedSource::source("const N: usize = 2;", "let a = [0u8; N * 2 + 1];"));

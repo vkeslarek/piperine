@@ -240,7 +240,7 @@ impl ModuleTyping<'_, '_> {
             BodyTypeKind::Array { element: elem, len } => {
                 let element = self.bundle_type(elem)?;
                 let file = self.state.design.declaration_data(node.owner).file;
-                let length = self.expressions().array_length(file, node.span, len)?;
+                let length = self.expressions().array_length(file, len)?;
                 Some(CheckedType::Array(Box::new(element), length))
             }
             _ => {

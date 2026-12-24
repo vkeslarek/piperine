@@ -55,9 +55,8 @@ impl ExpressionTyping<'_, '_> {
             EvaluatedInteger::Value(value) => Some(value),
             EvaluatedInteger::Reported => None,
             EvaluatedInteger::NotOne | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => {
-                let span = self.state.design.expression_node(bound).span;
                 let name = self.expression_name(bound);
-                self.coded(file, "E0188", span, format!("the bound {name} of a range index is not a const expression (§1.5.9)"), "not a const expression");
+                self.checker.does_not_fold(file, "E0188", bound, format!("the bound {name} of a range index is not a const expression (§1.5.9)"), "not a const expression");
                 None
             }
         }

@@ -290,7 +290,8 @@ mod const_rows {
         // through a function stays `E0188` (`E0103` for the width)
         // re-pinned by T257: the discriminants 3 and 4 are sparse, so the enum is written `#[repr(u3)]` (§1.3.7); the position is the one under test
         CheckedSource::assert_standard_top_clean(&format!("{items}#[repr(u3)] enum E {{ A = count(), B }}\nmodule Top() {{ a: [f64; count()] = [0.0; 3]; b: UInt<{{ count() }}> = 1; e: E = E::A; let c = [1, 2, 3]; let d = c[..count()]; }}"), "Top");
-        PositionSource::assert_refused(&format!("{items}module Top() {{ a: [f64; clock() as usize] = [0.0; 3]; }}"), "E0188", "[f64; clock() as usize]", &[]);
+        // re-pinned: the fault is the length, not the whole type, where the judge of row 1 said the same fault a second time
+        PositionSource::assert_refused(&format!("{items}module Top() {{ a: [f64; clock() as usize] = [0.0; 3]; }}"), "E0188", "clock() as usize", &[]);
         PositionSource::assert_refused(&format!("{items}module Top() {{ let a = [1, 2, 3]; let b = a[..clock() as usize]; }}"), "E0188", "clock() as usize", &[]);
         ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: UInt<{{ clock() as usize }}> = 1; }}"), "clock() as usize");
         // a discriminant that is an integer and no const expression is `E0188` (and `E0180` when no integer)
@@ -1726,8 +1727,10 @@ mod chosen_structure {
         for src in ChosenSource::indexed("note(1)") {
             PositionSource::assert_refused(&src, "E0601", "note(1)", &[]);
         }
+        // the guard is a position too, row 22, and the one written outside says it, with the code of its cell
         for src in ChosenSource::indexed("One() as usize") {
-            assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(&src)), ["E0188"], "{src}");
+            let code = if src.contains("&&") { "E0350" } else { "E0188" };
+            assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(&src)), [code], "{src}");
         }
     }
 
@@ -1739,5 +1742,66 @@ mod chosen_structure {
         let emitting = ChosenSource::top("let placed = (if note(1) > 0 { Leaf } else { Leaf { gain: 2.0 } })(nodes[0]);", "");
         PositionSource::assert_refused(&emitting, "E0601", "note(1)", &[]);
         SourceElaboration::ir(&ChosenSource::top("let placed = (if n > 0 { Leaf } else { Leaf { gain: 2.0 } })(nodes[0]);", ""), "Top");
+    }
+}
+
+/// A const expression that does not fold because of what it emits or places: the reason is said, and the fold is not (rows 1 and 2).
+mod unfolded_reasons {
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// The sources whose const position holds one expression.
+    struct UnfoldedSource;
+
+    impl UnfoldedSource {
+        /// Each const position the check folds, holding `value`, with the code a placement there takes.
+        fn at_every_position(value: &str) -> Vec<(String, &'static str)> {
+            let items = "fn note(x: usize) -> usize { emit(\"trace\", v: 1.0); x }\nfn clock() -> f64 { now() }\nmodule One() -> f64 { 1.0 }\nfn sized<const N: usize>() -> f64 { 1.0 }\n";
+            [
+                (format!("module Top() {{ let held = [0.0; {value}]; }}"), "E0352"),
+                (format!("module Top() {{ a: [f64; {value}] = [0.0; 3]; }}"), "E0352"),
+                (format!("module Top() {{ let a = [1, 2, 3]; let b = a[..{value}]; }}"), "E0352"),
+                (format!("module Top() {{ let y = sized::<{{ {value} }}>(); }}"), "E0352"),
+                (format!("#[repr(u8)] enum E {{ A = {value}, B }}\nmodule Top() {{ e: E = E::A; }}"), "E0352"),
+                (format!("module Top() {{ a: UInt<{{ {value} }}> = 1; }}"), "E0103"),
+            ]
+            .into_iter()
+            .map(|(body, code)| (format!("{items}{body}"), code))
+            .collect()
+        }
+
+        /// The codes of checking `Top` of `src`, with the text the first stands at.
+        fn found(src: &str) -> (Vec<String>, String) {
+            let found = CheckedSource::standard_expected_diagnostics(src);
+            (CheckedSource::codes(&found), CheckedSource::snippet(src, &found[0]).to_string())
+        }
+    }
+
+    #[test]
+    fn an_emission_in_a_const_position_is_said_once() {
+        // "Emits" is no at rows 1 and 2: `E0601`, where the fold said `E0188` (or `E0103`, or `E0180` for a repeat) beside it or alone
+        for (src, _) in UnfoldedSource::at_every_position("note(1)") {
+            let (codes, at) = UnfoldedSource::found(&src);
+            assert_eq!((codes, at.as_str()), (vec!["E0601".to_string()], "note(1)"), "{src}");
+        }
+    }
+
+    #[test]
+    fn a_placement_in_a_const_position_is_said_once() {
+        // "Places" is no at rows 1 (`E0352`) and 2, whose own code stands for it
+        for (src, code) in UnfoldedSource::at_every_position("One() as usize") {
+            let (codes, at) = UnfoldedSource::found(&src);
+            assert_eq!((codes, at.as_str()), (vec![code.to_string()], "One()"), "{src}");
+        }
+    }
+
+    #[test]
+    fn a_later_value_that_emits_has_both_faults() {
+        // reading the run is a fault of its own, which taking the `emit` out does not mend
+        for (src, code) in UnfoldedSource::at_every_position("note(1) + clock() as usize") {
+            let stage = if code == "E0352" { "E0188" } else { code };
+            let (mut codes, _) = UnfoldedSource::found(&src);
+            codes.sort();
+            assert_eq!(codes, [stage, "E0601"], "{src}");
+        }
     }
 }

@@ -496,6 +496,14 @@ impl<'d> Checker<'d> {
         self.state.diagnostics.coded(file, code, span, message, label);
     }
 
+    /// Refuses with `code` the const expression `expression`, whose value no fold gives. When the judge of the positions finds an
+    /// `emit` or an instance in it, that is why it does not fold, and the judge's words replace these.
+    pub(super) fn does_not_fold(&mut self, file: FileId, code: &'static str, expression: BodyExpressionId, message: String, label: &str) {
+        let span = self.state.design.expression_node(expression).span;
+        self.state.positions.note_unfolded(expression, code);
+        self.coded(file, code, span, message, label);
+    }
+
     /// `P0001` at `span`, naming `form`: [`Diagnostics::refuse`].
     pub(super) fn refuse(&mut self, file: FileId, span: Span, form: impl Into<RefusedForm>) {
         self.state.diagnostics.refuse(file, span, form);
@@ -565,6 +573,16 @@ impl Diagnostics {
         if self.reported_spans.insert((file, span.start, span.end)) {
             self.list.push(DesignDiagnostic { file, diagnostic });
         }
+    }
+
+    /// Takes back the diagnostic of `code` reported at `span`, if there is one, so that another may be said there.
+    pub(super) fn withdraw(&mut self, file: FileId, code: &str, span: Span) -> Option<DesignDiagnostic> {
+        let at = self.list.iter().position(|found| {
+            let primary = found.diagnostic.span();
+            found.file == file && found.diagnostic.code == code && (primary.start, primary.end) == (span.start, span.end)
+        })?;
+        self.reported_spans.remove(&(file, span.start, span.end));
+        Some(self.list.remove(at))
     }
 
     /// One warning per code and construct.

@@ -201,7 +201,7 @@ fn an_array_whose_length_reads_a_param_reads_and_writes_whole() {
         assert!(printed.contains(&format!("local w: [u8; {length}]")) && printed.contains(&format!("local ones: [u8; {length}]")), "the locals of {body} have length {length}:\n{printed}");
     }
     let found = SourceElaboration::run(&src.replace("[1; n]", "[1; q]"), "Top").expect_err("a length that reads no param");
-    assert_eq!(SourceElaboration::codes(&found), ["E0180"], "a repeat count that reads nothing is refused by its code");
+    assert_eq!(SourceElaboration::codes(&found), ["E0188"], "re-pinned: a repeat count is an array length, row 1 of T1, whose code is `E0188`");
 }
 
 #[test]

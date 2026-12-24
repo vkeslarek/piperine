@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::msl::Span;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, FileId, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, DesignDiagnostic, FileId, PomResolution};
 use crate::types::check::Checker;
 use crate::types::Callee;
 
@@ -59,6 +59,8 @@ pub(in crate::types) struct PositionSites {
     /// The expressions whose params are structural (§8.1.2): those at a † row, and the reads a row of T1 names that are no site
     /// of the judge (`structural.rs`). Kept after the judge has taken the sites.
     structural_roots: Vec<BodyExpressionId>,
+    /// The const expressions a fold refused, with the code it gave: what the judge finds in one is the reason, said in its place.
+    unfolded: BTreeMap<BodyExpressionId, &'static str>,
     /// The heads of the placements through a template, each a † row too: elaboration folds the template with what its block binds.
     template_heads: Vec<BodyExpressionId>,
     /// The values bound to params (row 8), which elaboration folds. Kept after the judge has taken the sites.
@@ -111,6 +113,11 @@ impl PositionSites {
     /// param it reads is structural.
     pub(in crate::types) fn note_structural_read(&mut self, expression: BodyExpressionId) {
         self.structural_roots.push(expression);
+    }
+
+    /// Record that a fold refused the const expression `expression` with `code`.
+    pub(in crate::types) fn note_unfolded(&mut self, expression: BodyExpressionId, code: &'static str) {
+        self.unfolded.insert(expression, code);
     }
 
     /// Record that `head` is the template at the head of a placement (row 4): a structural read.
@@ -268,12 +275,14 @@ pub(in crate::types) struct PositionJudge<'c, 'd> {
     reported_values: BTreeSet<BodyExpressionId>,
     /// The placements already reported: one stands in every position written around it, and is one fault.
     reported_placements: BTreeSet<BodyExpressionId>,
+    /// The const expressions a fold refused, with the code it gave.
+    unfolded: BTreeMap<BodyExpressionId, &'static str>,
 }
 
 impl<'c, 'd> PositionJudge<'c, 'd> {
     /// A judge over `checker`, after every declaration is typed.
     pub(in crate::types) fn new(checker: &'c mut Checker<'d>) -> Self {
-        PositionJudge { checker, reported_values: BTreeSet::new(), reported_placements: BTreeSet::new() }
+        PositionJudge { checker, reported_values: BTreeSet::new(), reported_placements: BTreeSet::new(), unfolded: BTreeMap::new() }
     }
 
     /// Judge every recorded position: the code of its row for an expression later than the row admits, `E0601` for one
@@ -293,6 +302,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         // kept for the reads of whether a `max` is given, which follow a value input to the arguments (`structural_sites.rs`)
         self.checker.state.positions.given_inputs = given;
         let reaction_events = std::mem::take(&mut taken.reaction_events);
+        self.unfolded = std::mem::take(&mut taken.unfolded);
         let mut sites: Vec<PositionSite> = taken.sites.into_values().collect();
         sites.sort_by_key(|site| {
             let span = self.checker.state.design.expression_node(site.expression).span;
@@ -314,15 +324,68 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             let covered = reported.iter().any(|(reported_file, row, outer, root)| {
                 *reported_file == file && *row == site.row.number && outer.start <= span.start && span.end <= outer.end && self.reaches_outside_closures(*root, site.expression)
             });
-            if !self.judge_placements(site) && !covered && self.judge_stage(&table, site, &sites) {
+            if !self.in_place_of_the_fold(site, |judge| judge.judge_placements(site)) && !covered && self.judge_stage(&table, site, &sites) {
                 reported.push((file, site.row.number, span, site.expression));
                 self.reported_values.insert(site.expression);
             }
             if site.row.emits == Emits::No {
-                self.judge_emission(&table, site);
+                self.judge_effect(&table, site);
             }
         }
         self.judge_reaction_events(&reaction_events);
+    }
+
+    /// Judges the effect of what stands at `site`. An `emit` in an expression no later than its row admits is why it does not fold;
+    /// one that is later too has both faults.
+    fn judge_effect(&mut self, table: &StageTable, site: &PositionSite) {
+        let stage = ContentStage::new(table).of(site.expression);
+        if Self::limit(site.row).zip(stage).is_some_and(|(limit, stage)| stage > limit) {
+            return self.judge_emission(table, site);
+        }
+        self.in_place_of_the_fold(site, |judge| {
+            judge.judge_emission(table, site);
+            judge.emission_said_inside(site)
+        });
+    }
+
+    /// Runs `judge` on `site` with what a fold said of its expression taken back, and says it again unless `judge` found the reason,
+    /// which it returns: one fault is said once.
+    fn in_place_of_the_fold(&mut self, site: &PositionSite, judge: impl FnOnce(&mut Self) -> bool) -> bool {
+        let withdrawn = self.withdraw_fold(site);
+        let found = judge(self);
+        if !found {
+            for fault in withdrawn {
+                self.checker.report(fault.file, fault.diagnostic);
+            }
+        }
+        found
+    }
+
+    /// Takes back what a fold said of the expression of `site`, or of the part of it that it folds.
+    fn withdraw_fold(&mut self, site: &PositionSite) -> Vec<DesignDiagnostic> {
+        if self.unfolded.is_empty() {
+            return Vec::new();
+        }
+        let file = self.checker.file_of_expression(site.expression);
+        let outer = self.checker.state.design.expression_node(site.expression).span;
+        let mut withdrawn = Vec::new();
+        for (expression, code) in &self.unfolded {
+            let span = self.checker.state.design.expression_node(*expression).span;
+            if self.checker.file_of_expression(*expression) == file && outer.start <= span.start && span.end <= outer.end {
+                withdrawn.extend(self.checker.state.diagnostics.withdraw(file, code, span));
+            }
+        }
+        withdrawn
+    }
+
+    /// Whether an `E0601` stands inside the expression of `site`.
+    fn emission_said_inside(&self, site: &PositionSite) -> bool {
+        let file = self.checker.file_of_expression(site.expression);
+        let span = self.checker.state.design.expression_node(site.expression).span;
+        self.checker.state.diagnostics.list.iter().any(|found| {
+            let primary = found.diagnostic.span();
+            found.file == file && found.diagnostic.code == "E0601" && span.start <= primary.start && primary.end <= span.end
+        })
     }
 
     /// `E0601` for an `emit` the expression of `site` reaches, and, at a row whose reader calls what stands there, for one a function
