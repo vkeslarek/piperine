@@ -272,7 +272,7 @@ The user's answers Q1 (a), Q2 (a) and Q3 (a) stand as written above. Everything 
 8. IF a line names no command, lacks its argument, needs a session when none is open, or the library refuses it THEN the system SHALL report it on standard error with the library's code where there is one, leave the session as the library leaves it, and go on to the next line (CLP-10)
 9. WHEN the input ends THEN the system SHALL exit 1 if any line failed, else 0; WHILE standard input is no terminal it SHALL print no prompt (CLP-10; A19)
 
-**Independent Test**: in `examples/rc`, `printf 'open step\nrun\nprint out\nquit\n' | piperine repl` prints the header, the table and one `out = ...` line, and exits 0.
+**Independent Test**: in `examples/rc`, `printf 'open step\nrun\nprint vout\nquit\n' | piperine repl` prints the header, the table and one `vout = ...` line, and exits 0.
 
 ---
 
