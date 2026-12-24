@@ -8,6 +8,9 @@ use piperine_embedded::configuration::{Hertz, PwmConfig};
 use piperine_embedded::description::{ChipDescription, PinId};
 use piperine_embedded::hal::delay::DelayNs;
 use piperine_embedded::hal::pwm::SetDutyCycle;
+use piperine_mcu::piperine_abi::layout::TextLeaf;
+use piperine_mcu::link::RecordStream;
+use piperine_mcu::serial::SERIAL_RECORD_BYTES;
 use piperine_mcu::clock::FirmwareClock;
 use piperine_mcu::firmware::SimulatedFirmware;
 use piperine_mcu::peripheral::{Attention, DriveCode, PadIndex, PadLevel, PadMask, Peripheral, PeripheralBus};
@@ -178,6 +181,63 @@ impl SimulatedFirmware for LongSleeper {
     }
 }
 
+/// Prints at each question of a wait that nothing ends.
+struct Idler;
+
+impl SimulatedFirmware for Idler {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(chip: Simulated) -> ! {
+        let clock = Rc::clone(chip.clock());
+        let line = TextLeaf::written("asked", SERIAL_RECORD_BYTES);
+        loop {
+            clock.block_until(None, PadMask::NONE, &mut |_| {
+                clock.on_bus(|bus| bus.record(RecordStream::Serial, line.clone(), bus.now()));
+                false
+            });
+        }
+    }
+}
+
+/// Waits 1 µs at a time, for ever.
+struct Dozer;
+
+impl SimulatedFirmware for Dozer {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        loop {
+            chip.delay_us(1);
+        }
+    }
+}
+
+/// Drives pad 0 low at 80, committed ahead, and waits twice on pad 1: until 80, then until 200. Prints the instant, the
+/// level and the crossings at each question of the two waits.
+struct EdgeAndDeadline;
+
+impl SimulatedFirmware for EdgeAndDeadline {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let clock = Rc::clone(chip.clock());
+        KernelCalls::drive(&clock, 0, DriveCode::Low, 80);
+        let pad = KernelCalls::pad(1);
+        let mut asked = Vec::new();
+        for deadline in [80, 200] {
+            clock.block_until(Some(Tick(deadline)), PadMask::of(pad), &mut |now| {
+                let (level, edges) = clock.on_bus(|bus| (bus.level(pad), bus.edges(pad)));
+                asked.push(format!("{} {level:?} {edges}", now.0));
+                false
+            });
+        }
+        writeln!(chip.console(), "{}", asked.join(", ")).expect("a line cannot fail");
+        loop {
+            chip.delay_ms(1);
+        }
+    }
+}
+
 /// Runs of the kernel's firmwares.
 struct KernelRun;
 
@@ -271,4 +331,50 @@ fn a_wait_longer_than_seconds_resolve_ends_at_its_tick() {
     let bench = KernelRun::of::<LongSleeper>(2_000_000_000_000_010);
     assert_eq!(bench.lines("top.mcu"), KernelRun::lines(&[(2_000_000_000_000_001, "awake")]));
     assert_eq!(bench.wakes("top.mcu")[1], (0, 1 << 50), "the first part of the wait");
+}
+
+#[test]
+fn an_idle_core_schedules_no_wake_of_its_own() {
+    let mut bench = Bench::of::<Idler>();
+    bench.start(true).expect("the transient starts");
+    // The world goes on around the core: a level, and a crossing the core asked nobody to count.
+    bench.set_level("top.mcu", 3, 1, 500);
+    bench.set_edge("top.mcu", 9, 1, 700);
+    bench.run_until(5_000).expect("the transient runs");
+    // It runs once to start the firmware, one microstep after the start, and once for the crossing, which it leaves alone.
+    let ran: Vec<(u64, Vec<String>)> = bench.firings("top.mcu").into_iter().map(|(at, _, events)| (at, events)).collect();
+    assert_eq!(ran, [(0, vec!["wake".to_string()]), (700, vec!["crossed".to_string()])]);
+    assert_eq!(bench.wakes("top.mcu"), [(0, 0)], "the wake of the start and no other");
+    assert_eq!(bench.lines("top.mcu"), KernelRun::lines(&[(0, "asked")]), "the firmware was resumed once");
+    // A firmware with a wait of its own is woken for it alone: at 0, 1000, 2000 and 3000, whatever the lookahead of 100.
+    let bench = KernelRun::of::<Dozer>(3_500);
+    assert_eq!(bench.wakes("top.mcu"), [(0, 0), (0, 1_000), (1_000, 2_000), (2_000, 3_000), (3_000, 4_000)]);
+    assert_eq!(bench.firings("top.mcu").len(), 4, "{:?}", bench.firings("top.mcu"));
+}
+
+#[test]
+fn an_edge_and_a_wake_of_one_tick_follow_the_microstep() {
+    // Tied, the wire falls one microstep after the drive that lands with the wake of 80: the first wait ends on its instant
+    // with the level still high, and the second is told of the crossing in the next microstep of the same tick.
+    let run = || {
+        let mut bench = Bench::with(vec![Core::of::<EdgeAndDeadline>("top.mcu", &[]).expect("the core creates").tied(1, 1)]);
+        bench.start(true).expect("the transient starts");
+        bench.run_until(5_000).expect("the transient runs");
+        bench
+    };
+    let bench = run();
+    assert_eq!(bench.lines("top.mcu"), KernelRun::lines(&[(200, "0 High 0, 80 High 0, 80 High 0, 80 Low 1, 200 Low 1")]));
+    let at_80: Vec<Vec<String>> = bench.firings("top.mcu").into_iter().filter(|(at, ..)| *at == 80).map(|(_, _, events)| events).collect();
+    assert_eq!(at_80, [vec!["wake".to_string()], vec!["crossed".to_string()]], "one after the other");
+    assert_eq!(run().observed(), bench.observed(), "in the same order at every run");
+    // Set by the circuit in the very microstep of the wake, the two are one firing, and the first wait sees both.
+    let mut bench = Bench::of::<EdgeAndDeadline>();
+    bench.hold_level("top.mcu", 1, 1);
+    bench.start(true).expect("the transient starts");
+    bench.set_level("top.mcu", 1, 0, 80);
+    bench.set_edge("top.mcu", 1, 1, 80);
+    bench.run_until(5_000).expect("the transient runs");
+    assert_eq!(bench.lines("top.mcu"), KernelRun::lines(&[(200, "0 High 0, 80 Low 1, 80 Low 1, 200 Low 1")]));
+    let at_80: Vec<Vec<String>> = bench.firings("top.mcu").into_iter().filter(|(at, ..)| *at == 80).map(|(_, _, events)| events).collect();
+    assert_eq!(at_80, [vec!["crossed".to_string(), "wake".to_string()]], "one firing");
 }

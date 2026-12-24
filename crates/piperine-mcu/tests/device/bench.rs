@@ -103,6 +103,8 @@ pub(crate) struct Bench {
     engine: EngineDigital,
     /// The observations of the present analysis.
     observed: Vec<ObserveObservation>,
+    /// The levels of the pads at the start of every analysis: net, pad and level.
+    held: Vec<(DigitalNetId, u64, u8)>,
 }
 
 impl Bench {
@@ -133,7 +135,7 @@ impl Bench {
         }
         let plan = PlanBinding::bind_by_name_with(placed, TickResolution { seconds_per_tick: resolution }, |nets| Bench::adjust(nets, &chips, resolution))
             .expect("the bench binds");
-        Bench { engine: EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default()), observed: Vec::new() }
+        Bench { engine: EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default()), observed: Vec::new(), held: Vec::new() }
     }
 
     /// The device `handle` at `<path>.<name>`, its `ports` on the nets of the core at `path`.
@@ -180,6 +182,9 @@ impl Bench {
         self.engine.start()?;
         let flag = self.net("global:8");
         self.engine.host_commit(flag, 0, &[u8::from(transient)], DigitalTick(0))?;
+        for (net, pin, level) in &self.held {
+            self.engine.host_commit_element(*net, *pin, 0, &[*level], DigitalTick(0))?;
+        }
         self.engine.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(0)), EngineMode::default())?;
         self.observed.extend(self.engine.drain_observations());
         Ok(())
@@ -200,7 +205,14 @@ impl Bench {
         Ok(())
     }
 
-    /// Sets the level of pad `pin` of the core at `path` to `level` from tick `at`, as the circuit would.
+    /// Holds pad `pin` of the core at `path` at `level` from the start of every analysis on.
+    pub(crate) fn hold_level(&mut self, path: &str, pin: u64, level: u8) {
+        let net = self.net(&format!("{path}.level"));
+        self.held.push((net, pin, level));
+    }
+
+    /// Sets the level of pad `pin` of the core at `path` to `level` from tick `at` of the present analysis, as the circuit
+    /// would.
     pub(crate) fn set_level(&mut self, path: &str, pin: u64, level: u8, at: u64) {
         let net = self.net(&format!("{path}.level"));
         self.engine.host_commit_element(net, pin, 0, &[level], DigitalTick(at as i64)).expect("the level is an element of `level`");
@@ -215,6 +227,28 @@ impl Bench {
     /// The wakes the core at `path` asked for: made and due ticks.
     pub(crate) fn wakes(&self, path: &str) -> Vec<(u64, u64)> {
         self.commits_through(path, McuShape::get().pins.sites.wake.position())
+    }
+
+    /// The instants the reaction of the core at `path` ran at after its start, each with the names of the events that ran
+    /// it: tick, microstep and names in alphabetical order.
+    pub(crate) fn firings(&self, path: &str) -> Vec<(u64, u32, Vec<String>)> {
+        let mut firings: Vec<(u64, u32, Vec<String>)> = Vec::new();
+        for observation in &self.observed {
+            let ObserveObservation::Fire { net, at } = observation else { continue };
+            let Some(event) = net.strip_prefix(path).and_then(|rest| rest.strip_prefix('.')) else { continue };
+            if !["wake", "crossed", "converted", "supplied"].contains(&event) {
+                continue;
+            }
+            let (tick, microstep) = (at.0.0 as u64, at.1);
+            match firings.last_mut().filter(|last| (last.0, last.1) == (tick, microstep)) {
+                Some((_, _, events)) => events.push(event.to_string()),
+                None => firings.push((tick, microstep, vec![event.to_string()])),
+            }
+        }
+        for (_, _, events) in &mut firings {
+            events.sort_unstable();
+        }
+        firings
     }
 
     /// The net called `name`.
@@ -316,7 +350,7 @@ fn a_tied_pad_and_a_level_of_the_test_read_the_same() {
     let tied = Core::of::<PadPrinter>("top.tied", &[]).expect("the core creates").tied(1, 1);
     let alone = Core::of::<PadPrinter>("top.alone", &[("lookahead", 50e-9)]).expect("the core creates");
     let mut bench = Bench::with(vec![tied, alone]);
-    bench.set_level("top.alone", 1, 1, 0);
+    bench.hold_level("top.alone", 1, 1);
     bench.start(true).expect("the transient starts");
     bench.run_until(100_000).expect("the cores run");
     let wake = McuShape::get().pins.sites.wake.position();

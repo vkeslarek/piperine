@@ -1,1 +1,166 @@
-//! The kernel of the simulated chip through `Session`: time, the order of an edge and a wake, resets, isolation.
+//! The kernel of the simulated chip through `Session`: restarts, the held supply, the stop, the isolated form, and runs that
+//! are the same bit for bit.
+//!
+//! Every design is `KernelBench`: the generic chip at its full width with the wires of the firmware `mcu_all`, whose case the
+//! straps on the pads 40 and 41 choose.
+
+use piperine_api::{Failure, Project, Record, RecordField, RequestOverrides, Session, Table, TableCell};
+use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Kept;
+
+/// The case of `mcu_all` a design straps.
+#[derive(Clone, Copy)]
+enum KernelCase {
+    /// Both straps low.
+    EveryPeripheral,
+    /// Pad 40 high.
+    Boots,
+    /// Pad 41 high.
+    Transfer,
+}
+
+/// A design that places the generic chip over `mcu_all`, written to a directory of its own.
+struct KernelBench {
+    /// The directory the source is written to, removed when the test ends.
+    directory: tempfile::TempDir,
+}
+
+/// The table and the records of one run.
+#[derive(Debug, PartialEq)]
+struct KernelRun {
+    /// The table of the printed probes, each cell as its text to the last bit.
+    rows: Vec<Vec<String>>,
+    /// The names of its columns.
+    columns: Vec<String>,
+    /// The records, in the order the run delivered them.
+    records: Vec<Record>,
+}
+
+impl KernelBench {
+    /// The parts of the board, and the wires of the case `EveryPeripheral`: `loops` ties one pad to another through 100 Ω.
+    const BOARD: &'static str = "\
+module Resistor(p: Electrical, n: Electrical) { r: f64; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Source(p: Electrical) { volts: f64; }
+analog for Source { v(p) +> volts; }
+module Dip(p: Electrical) { high: f64; low: f64; t1: f64; t2: f64; signal down: Bit = false; }
+digital for Dip { on at(t1) { down <- true; } on at(t2) { down <- false; } }
+analog for Dip { v(p) +> transition(if down { low } else { high }, 0.0, 1u, 1u); }
+";
+
+    /// The wires from one pad to another of the case `EveryPeripheral`.
+    const LOOPS: [(u32, u32); 6] = [(20, 21), (22, 23), (25, 26), (30, 31), (32, 34), (33, 35)];
+
+    /// The design of `case`, its core with the params `params` (`name: value` text), its supply at 3.3 V except from `dip.0`
+    /// to `dip.1` seconds, where it is 1 V.
+    fn of(case: KernelCase, params: &str, dip: (f64, f64)) -> KernelBench {
+        let (first, second) = match case {
+            KernelCase::EveryPeripheral => ("vss", "vss"),
+            KernelCase::Boots => ("vdd", "vss"),
+            KernelCase::Transfer => ("vss", "vdd"),
+        };
+        let mut wires = format!("    let first = Resistor({first}, pad[40]) {{ r: 1k }};\n    let second = Resistor({second}, pad[41]) {{ r: 1k }};\n    let level = Resistor(vss, pad[38]) {{ r: 1k }};\n");
+        for (from, to) in KernelBench::LOOPS {
+            wires += &format!("    let loop{from} = Resistor(pad[{from}], pad[{to}]) {{ r: 100.0 }};\n");
+        }
+        for line in [27, 28] {
+            wires += &format!("    let up{line} = Resistor(vdd, pad[{line}]) {{ r: 4.7k }};\n");
+        }
+        for channel in 1..=5 {
+            wires += &format!("    let input{channel} = Source(adc[{channel}]) {{ volts: {:?} }};\n", 0.5 * f64::from(channel));
+        }
+        let source = format!(
+            "use std::mcu::{{Mcu, McuIo}};\n{board}#[link(\"{library}\")]\nextern \"cosim\" module Firmware(io: McuIo) {{ watchdog: f64 = 60.0; isolated: bool = false; }}\n\
+             module Top() {{\n    signal pad: [Electrical; 64];\n    signal adc: [Electrical; 16];\n    signal dac: [Electrical; 4];\n    signal vdd: Electrical;\n    \
+             signal vss: Electrical;\n    let supply = Dip(vdd) {{ high: 3.3, low: 1.0, t1: {t1:?}, t2: {t2:?} }};\n    let ground = Source(vss) {{ volts: 0.0 }};\n    \
+             let mcu = Mcu(pad, adc, dac, vdd, vdd, vss) {{ firmware: Firmware {{ {params} }} }};\n{wires}}}\n",
+            board = KernelBench::BOARD,
+            library = McuFixtureLibrary::path(McuFixtureLibrary::ALL).display(),
+            t1 = dip.0,
+            t2 = dip.1,
+        );
+        let directory = tempfile::tempdir().expect("a directory for the design");
+        std::fs::write(directory.path().join("top.msl"), source).expect("the design is written");
+        KernelBench { directory }
+    }
+
+    /// The design of `case` with a steady supply and the core's defaults.
+    fn steady(case: KernelCase) -> KernelBench {
+        KernelBench::of(case, "", (1.0, 2.0))
+    }
+
+    /// A transient to `stop` printing `print`, with every record kept.
+    fn run(&self, stop: f64, print: &[&str]) -> Result<KernelRun, Failure> {
+        let project = Project::file(&self.directory.path().join("top.msl")).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides {
+            top: Some("Top".into()),
+            analysis: Some("transient".into()),
+            stop: Some(stop),
+            print: print.iter().map(|probe| probe.to_string()).collect(),
+            ..RequestOverrides::default()
+        };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept)?;
+        Ok(KernelRun::of(&table, kept.0))
+    }
+}
+
+impl KernelRun {
+    /// The run that gave `table` and `records`. An `f64` prints as the shortest text that reads back to its bits.
+    fn of(table: &Table, records: Vec<Record>) -> KernelRun {
+        let rows = table.rows.iter().map(|row| row.iter().map(|cell| format!("{cell:?}")).collect()).collect();
+        KernelRun { rows, columns: table.columns.clone(), records }
+    }
+
+    /// The fields of the records of the core's stream `stream`: the tick of each, in femtoseconds, and its texts.
+    fn texts(&self, stream: &str) -> Vec<(i64, Vec<String>)> {
+        self.records
+            .iter()
+            .filter(|record| record.instance == "Top.mcu.core" && record.stream == stream)
+            .map(|record| {
+                let texts = record.fields.iter().map(|(name, field)| match field {
+                    RecordField::Text(text) => text.clone(),
+                    other => panic!("`{name}` is a text, not {other:?}"),
+                });
+                ((record.time.expect("a record of a transient has a time") * 1e15).round() as i64, texts.collect())
+            })
+            .collect()
+    }
+
+    /// The value of a discrete column `name` at its first row and at each change, with the tick of the change.
+    fn changes(&self, name: &str) -> Vec<(i64, String)> {
+        let column = self.columns.iter().position(|column| column == name).unwrap_or_else(|| panic!("no column {name} in {:?}", self.columns));
+        let mut found: Vec<(i64, String)> = Vec::new();
+        for row in &self.rows {
+            if found.last().is_none_or(|(_, last)| *last != row[column]) {
+                let time: f64 = row[0].trim_start_matches("Real(").trim_end_matches(')').parse().expect("the first column is the time");
+                found.push(((time * 1e15).round() as i64, row[column].clone()));
+            }
+        }
+        found
+    }
+
+    /// The text `changes` gives of the byte `value`.
+    fn byte(value: i128) -> String {
+        format!("{:?}", TableCell::Integer(value))
+    }
+}
+
+#[test]
+fn two_runs_with_every_peripheral_are_bit_identical() {
+    let bench = KernelBench::steady(KernelCase::EveryPeripheral);
+    let print = ["Top.mcu.io.drive[30]", "Top.mcu.io.dac_code[0]", "Top.pad[20]", "Top.pad[24]", "Top.pad[36]", "Top.dac[0]"];
+    let run = || bench.run(2e-3, &print).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+    let first = run();
+    let lines = first.texts("serial");
+    // A pass takes longer than its conversions, its bytes and a tick of the timer (about 0.4 ms): several fit in 2 ms, and
+    // each prints five lines, one with each peripheral's work in it.
+    assert!(lines.len() >= 10, "two whole passes: {lines:?}");
+    for word in ["adc", "spi", "i2c", "uart", "can", "capture", "encoder", "random", "ticks", "tripped false"] {
+        assert!(lines.iter().any(|(_, text)| text[0].contains(word)), "{word}: {lines:?}");
+    }
+    assert_eq!(run(), first, "the same rows and records, to the last bit");
+}

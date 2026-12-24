@@ -788,6 +788,42 @@ mod tests {
     }
 
     #[test]
+    fn the_same_script_gives_the_same_yields_bit_for_bit() {
+        let mut runs = Vec::new();
+        for _ in 0..3 {
+            let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |chip: &mut Simulated| {
+                let clock = Rc::clone(chip.clock());
+                clock.attach(Asker::of(&(1..200).map(|k| k * 37).collect::<Vec<u64>>(), &[5], &Arc::new(Mutex::new(Vec::new()))));
+                for round in 0..40_u8 {
+                    if PlainCalls::read(&clock, round % 16) == PadLevel::High {
+                        clock.on_bus(|bus| {
+                            let number = bus.convert(1, bus.now());
+                            bus.output(1, number, bus.now());
+                        });
+                    }
+                    chip.delay_ns(u32::from(round) * 7);
+                    PlainCalls::write(&clock, 0, if round % 2 == 0 { DriveCode::High } else { DriveCode::Low });
+                    clock.call(CallKind::LoopPass);
+                }
+            });
+            let mut exchange = Vec::new();
+            let mut now = 0;
+            for _ in 0..200 {
+                let mut resume = solver.resume_at(now);
+                resume.levels = [(now % 2) as u8; PAD_COUNT];
+                let answer = solver.resume(resume).expect("the firmware yields");
+                now = answer.wake.at.expect("the firmware waits for an instant").0;
+                exchange.push(answer);
+            }
+            runs.push(exchange);
+        }
+        let converts = |answer: &Yield| answer.commits.iter().any(|commit| commit.site == Site::AdcConvert);
+        assert!(runs[0].iter().any(converts), "the script asks for conversions");
+        assert_eq!(runs[0], runs[1]);
+        assert_eq!(runs[1], runs[2]);
+    }
+
+    #[test]
     fn a_waker_is_woken_at_its_instant_and_at_its_cause() {
         let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |chip: &mut Simulated| {
             let clock = Rc::clone(chip.clock());
