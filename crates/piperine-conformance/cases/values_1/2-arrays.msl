@@ -1,0 +1,13 @@
+//! items: 2/1
+//! expect: run op
+//! checks: 2/1
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}
+
+digital for Top {
+    on init() {
+        require("2/1", [1u2, 2u2].encode() == [true, false, false, true] && (1u2, true).encode() == [true, false, true]);
+    }
+}

@@ -1,0 +1,8 @@
+//! items: 1.8.9
+//! expect: refuse E0180 at 4:24
+
+fn f(a: u8) { for k in a { } }
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}
