@@ -17,8 +17,11 @@ use piperine_mcu::drivers::i2c::SimulatedI2c;
 use piperine_mcu::drivers::spi::SimulatedSpi;
 use piperine_mcu::drivers::spi_device::SimulatedSpiDevice;
 use piperine_mcu::firmware::SimulatedFirmware;
+use piperine_mcu::peripheral::{Attention, DriveCode, PadIndex, Peripheral, PeripheralBus};
+use piperine_mcu::peripherals::i2c_controller::{I2cAddress, I2cController, I2cOperation};
 use piperine_mcu::shape::McuShape;
 use piperine_mcu::simulated::Simulated;
+use piperine_mcu::tick::Tick;
 
 use crate::bench::{Bench, CHIP, Core};
 
@@ -231,6 +234,145 @@ fn a_missing_acknowledge_names_the_address_or_the_data() {
     bench.run_until(600_000).expect("the firmware runs");
     assert_eq!(TwoWire::decoded(&bench), ["S", "A0-", "P", "S", "A0-", "11-", "P"]);
     assert_eq!(TwoWire::lines(&bench), ["Err(NoAcknowledge(Address))", "Err(NoAcknowledge(Data))"]);
+}
+
+/// Another device on the I2C lines, by a script: pad 2 is its SDA and pad 3 its SCL, each tied to the controller's.
+struct ScriptedTarget(Vec<(u64, u8, DriveCode)>);
+
+impl Peripheral for ScriptedTarget {
+    fn advance(&mut self, bus: &mut PeripheralBus<'_>) -> Attention {
+        while let Some((at, pin, code)) = self.0.first().copied() {
+            if Tick(at) > bus.now() {
+                return Attention::at(Tick(at));
+            }
+            bus.drive(PadIndex::of(PinId(pin)), code, bus.now());
+            self.0.remove(0);
+        }
+        Attention::IDLE
+    }
+}
+
+/// Addresses `50` with no data at 10 µs, on a bus whose target holds the clock from 97 µs, in the low time before the
+/// acknowledge: to 130 µs, acknowledging, or for ever when `FOR_EVER`. The timeout is 50 µs.
+struct HeldClock<const FOR_EVER: bool>;
+
+impl<const FOR_EVER: bool> SimulatedFirmware for HeldClock<FOR_EVER> {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let mut script = vec![(97_000, 3, DriveCode::Low), (98_000, 2, DriveCode::Low)];
+        if !FOR_EVER {
+            script.extend([(130_000, 3, DriveCode::Released), (137_000, 2, DriveCode::Released)]);
+        }
+        chip.clock().attach(ScriptedTarget(script));
+        chip.clock().touch();
+        let pins = I2cPins { bus: CHIP.i2c_bus(0), sda: PinId(SDA as u8), scl: PinId(SCL as u8) };
+        let mut i2c = chip.i2c(pins, &I2cConfig::default().with_timeout_us(50)).expect("the bus is free");
+        chip.delay_us(10);
+        let result = i2c.write(0x50u8, &[]);
+        let ended = chip.clock().now().0;
+        writeln!(chip.console(), "{result:?} at {ended}").expect("a line cannot fail");
+        loop {
+            chip.delay_ms(1);
+        }
+    }
+}
+
+impl<const FOR_EVER: bool> HeldClock<FOR_EVER> {
+    /// The bench of the firmware, run to 400 µs.
+    fn bench() -> Bench {
+        let mut bench = Bench::with(vec![Core::of::<HeldClock<FOR_EVER>>("top.mcu", &[]).expect("the core creates").tied(2, 2)]);
+        bench.start(true).expect("the transient starts");
+        bench.run_until(400_000).expect("the firmware runs");
+        bench
+    }
+}
+
+#[test]
+fn a_stretched_clock_is_waited_for_and_not_polled() {
+    // The start at 10000, the address bits from 15000, the acknowledge slot at 95000: SCL is released at 100000 and reads
+    // high at 130000, when the target lets it go. The acknowledge is read a high time later, at 135000, and the stop slot
+    // begins there: SDA low 137500, SCL released 140000, SDA released 145000, which ends the transaction.
+    let bench = HeldClock::<false>::bench();
+    let from = |pad: u64, start: u64| -> Vec<(u64, u8)> { bench.drive("top.mcu", pad).into_iter().filter(|(tick, _)| *tick >= start).collect() };
+    assert_eq!(from(SCL, 95_000), [(95_000, 0), (100_000, 2), (135_000, 0), (140_000, 2)]);
+    assert_eq!(from(SDA, 120_000), [(137_500, 0), (145_000, 2)]);
+    assert_eq!(TwoWire::lines(&bench), ["Ok(()) at 145000"]);
+    let polls: Vec<_> = bench.firings("top.mcu").into_iter().filter(|(tick, ..)| (100_001..130_000).contains(tick)).collect();
+    assert!(polls.is_empty(), "nothing runs while the clock is held: {polls:?}");
+}
+
+#[test]
+fn a_clock_held_low_is_a_bus_error() {
+    // SCL is released at 100000 and may be low for 50 µs more: at the tick after 150000 the transaction fails, with both
+    // lines released.
+    let bench = HeldClock::<true>::bench();
+    assert_eq!(TwoWire::lines(&bench), ["Err(Bus) at 150001"]);
+    for pad in [SDA, SCL] {
+        assert_eq!(bench.drive("top.mcu", pad).last().map(|(_, code)| *code), Some(2), "pad {pad} is let go");
+    }
+}
+
+/// Two controllers of one bus, on pads 0 and 1 and on pads 2 and 3, that start at 10 µs: the first addresses `50`; the second
+/// addresses `52` when `CONTENDED`, and tries again at once when it loses.
+struct TwoControllers<const CONTENDED: bool>;
+
+impl<const CONTENDED: bool> SimulatedFirmware for TwoControllers<CONTENDED> {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let first = TwoWire::controller(&mut chip);
+        let pins = I2cPins { bus: CHIP.i2c_bus(1), sda: PinId(2), scl: PinId(3) };
+        let second = chip.i2c(pins, &I2cConfig::default()).expect("the second controller is free");
+        let mut console = chip.console();
+        chip.delay_us(10);
+        first.handle().change(|controller| controller.start(I2cAddress::SevenBit(0x50), vec![I2cOperation::Write(vec![0x00])]));
+        if CONTENDED {
+            for _ in 0..2 {
+                second.handle().change(|controller| controller.start(I2cAddress::SevenBit(0x52), vec![I2cOperation::Write(vec![0x00])]));
+                second.handle().wait(I2cController::is_done);
+                let ended = chip.clock().now().0;
+                writeln!(console, "second {:?} at {ended}", second.handle().ask(I2cController::take)).expect("a line cannot fail");
+            }
+        }
+        first.handle().wait(I2cController::is_done);
+        writeln!(console, "first {:?}", first.handle().ask(I2cController::take)).expect("a line cannot fail");
+        loop {
+            chip.delay_ms(1);
+        }
+    }
+}
+
+impl<const CONTENDED: bool> TwoControllers<CONTENDED> {
+    /// The bench of the firmware, both controllers on one pair of wires, run to 400 µs.
+    fn bench() -> Bench {
+        let mut bench = Bench::with(vec![Core::of::<TwoControllers<CONTENDED>>("top.mcu", &[]).expect("the core creates").tied(2, 2)]);
+        bench.start(true).expect("the transient starts");
+        bench.run_until(400_000).expect("the firmware runs");
+        bench
+    }
+}
+
+#[test]
+fn the_loser_of_an_arbitration_lets_the_bus_go() {
+    // A0 is 1010 0000 and A4 is 1010 0100: the sixth bit, in the slot of 65000, is the first that differs. The second
+    // controller released SDA there and reads it low at 75000, the end of the slot. It drives nothing from then on, while the
+    // first goes on as if alone: no target acknowledges it, and its stop releases SDA at 115000. The second, told to try
+    // again at 75000, starts once both lines were high for a period, at 125000: its address bits from 130000, no acknowledge
+    // read at 220000, and its stop ends at 230000.
+    let (contended, alone) = (TwoControllers::<true>::bench(), TwoControllers::<false>::bench());
+    let until = |bench: &Bench, pad: u64| -> Vec<(u64, u8)> { bench.drive("top.mcu", pad).into_iter().filter(|(tick, _)| *tick <= 125_000).collect() };
+    for pad in [SDA, SCL] {
+        assert_eq!(until(&contended, pad), until(&alone, pad), "pad {pad} of the winner");
+    }
+    let lines = ["second Err(ArbitrationLoss) at 75000", "second Err(NoAcknowledge(Address)) at 230000", "first Err(NoAcknowledge(Address))"];
+    assert_eq!(TwoWire::lines(&contended), lines);
+    assert_eq!(TwoWire::lines(&alone), ["first Err(NoAcknowledge(Address))"]);
+    for pad in [2, 3] {
+        let driven: Vec<(u64, u8)> = contended.drive("top.mcu", pad).into_iter().filter(|(tick, code)| *code == 0 && (75_000..125_000).contains(tick)).collect();
+        assert!(driven.is_empty(), "pad {pad} of the loser is let go: {driven:?}");
+    }
+    assert_eq!(contended.drive("top.mcu", 2).into_iter().find(|(tick, code)| *tick > 75_000 && *code == 0), Some((125_000, 0)), "the second start");
 }
 
 /// The clock pad of every SPI bench.

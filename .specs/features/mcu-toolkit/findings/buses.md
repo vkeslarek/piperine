@@ -1,13 +1,14 @@
 # Lane `buses`: findings
 
-Written: T35, T37, T38, T39, T40. Not written: **T36** (Opus). Nothing was run: no test, no guard, no `piperine` run.
+Written: T35, T37, T38, T39, T40. T36 was written after them by the author of `styles`. Nothing was run: no test, no guard, no `piperine` run.
 
-## For T36 (and what is wrong until it lands)
+## T36
 
-- `I2cController` does not read SDA back on the bits it sends and does not read `I2cConfig::timeout_us`: **a lost
-  arbitration goes unnoticed**. A SCL that reads low at the end of a bit slot panics, naming T36.
-- A bit slot is in `I2cController::begin` (SCL low, SDA at half the low time, SCL released) and `sample` (the end of
-  the slot). The wait for SCL high goes between the release and the high time.
+- `I2cPhase` says where a slot is: SCL low, rising, set up for a repeated start, high. The high time counts from the instant SCL reads high.
+- `timeout_us` counts from the release of SCL to the instant it reads high, whatever keeps it low: a target, or a pull-up too weak for the
+  capacitance. Past it the transaction is `Bus`, at the first tick after it, with both lines released.
+- SDA read low where this controller released it (a bit sent, its own not-acknowledge, the set-up of a repeated start) is `ArbitrationLoss`,
+  and so is SCL pulled low by another in a repeated start or a stop. Nothing is driven from that instant on.
 
 ## PARA REVISÃO
 
@@ -30,6 +31,16 @@ Written: T35, T37, T38, T39, T40. Not written: **T36** (Opus). Nothing was run: 
    (never `Overrun`), a data length code over 8 is 8 bytes. A blocking `transmit` gives the frame up at its first fault;
    through `nb` it is sent again for ever, the fault kept once while it is the last thing received.
 9. **Addresses** over 7 or 10 bits panic.
+
+PARA REVISÃO of T36:
+
+- A. SCL that falls before the high time is over ends it: the clock of another controller. The bit is read at that instant.
+- B. A start waits when a line is low, or after a lost arbitration, until both lines were high for one period of this controller. A line that
+  stays as it is past `timeout_us` meanwhile is `Bus`; every change of a line starts that count again.
+- C. A start on lines that both read high goes at once, and the levels are those the firmware last met the circuit with. A controller that comes
+  to a bus in the middle of another's transaction, in a high time with SDA high, breaks it: watching the bus at rest would tell, but an idle
+  bus would then stop the firmware from running ahead. The other controller reads `ArbitrationLoss`, so it is not silent.
+- D. A clock line that never had a level (no pull-up) is `Bus` at its first release, not after the timeout.
 
 ## Open: the pull-up criterion of T47 (raised by `wires`)
 
