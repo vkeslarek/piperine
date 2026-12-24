@@ -54,33 +54,3 @@ impl From<ValueForm> for RefusedForm {
         RefusedForm::Value(form)
     }
 }
-
-/// The analog forms the front end refuses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AnalogForm {
-    /// a trace that reads the flow of a branch that a later trace's statement adds to
-    FlowContributionMovesAheadOfEffect,
-}
-
-impl AnalogForm {
-    /// Every form of the family, in declaration order.
-    pub const ALL: &[AnalogForm] = &[
-        AnalogForm::FlowContributionMovesAheadOfEffect,
-    ];
-
-    /// The rows of the family, one per form in declaration order.
-    const ROWS: &[RefusalRow] = &[
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowContributionMovesAheadOfEffect), text: "a trace that reads the flow of a branch without a potential contribution, before a later trace whose statement adds to it", owner: RefusalOwner::Gap("L107") },
-    ];
-
-    /// The row of the form: its words and its owner.
-    pub fn row(self) -> &'static RefusalRow {
-        &Self::ROWS[self as usize]
-    }
-}
-
-impl From<AnalogForm> for RefusedForm {
-    fn from(form: AnalogForm) -> RefusedForm {
-        RefusedForm::Analog(form)
-    }
-}

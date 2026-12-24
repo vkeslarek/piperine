@@ -109,13 +109,22 @@ fn a_read_and_an_add_on_one_path_give_the_sum_and_only_a_true_cycle_is_e0353() {
 }
 
 #[test]
-fn a_contribution_that_must_pass_a_trace_is_refused_by_name() {
-    // the trace that reads the flow needs the add before it, and the add stands in a statement that traces after it: a trace is never moved across another one
+fn a_trace_reads_the_whole_flow_and_no_trace_moves_across_another() {
+    // §11 rule 1: the add stands in a statement that traces after the trace that reads the flow, so that statement leaves its trace:
+    // the add under the condition, the first trace, then the second under the condition again. The term is added once
     let src = Sources::design("emit(\"t\", v: i(a, gnd)); if v(a, gnd) > 0.5 { emit(\"t\", v: 2.0); i(a, gnd) +> 1.0; }");
-    let err = SourceElaboration::run(&src, "Top").expect_err("an effect between the adds");
-    assert_eq!(SourceElaboration::codes(&err), ["P0001"]);
+    let text = SourceElaboration::ir(&src, "Top").to_string();
+    assert_eq!((text.matches("flow$0 += 1.0").count(), text.matches("if (probe(a, gnd) > 0.5)").count()), (1, 2), "{text}");
+    let (add, second_condition) = (text.find("flow$0 += 1.0").expect(&text), text.rfind("if (probe(a, gnd) > 0.5)").expect(&text));
+    assert!(add < second_condition, "{text}");
     // a trace that no add depends on stays where it stands, and an add among traces moves only past what reads it
-    assert!(SourceElaboration::run(&Sources::design("emit(\"t\", v: 1.0); if v(a, gnd) > 0.5 { emit(\"t\", v: 2.0); i(a, gnd) +> 1.0; } i(o, gnd) +> i(a, gnd);"), "Top").is_ok());
+    let src = Sources::design("emit(\"t\", v: 1.0); if v(a, gnd) > 0.5 { emit(\"t\", v: 2.0); i(a, gnd) +> 1.0; } i(o, gnd) +> i(a, gnd);");
+    let text = SourceElaboration::ir(&src, "Top").to_string();
+    assert_eq!(text.matches("if (probe(a, gnd) > 0.5)").count(), 1, "nothing is taken apart: {text}");
+    // a contribution that depends on the flow is a cycle still, whatever traces stand beside it
+    let cycle = Sources::design("emit(\"t\", v: i(a, gnd)); if k > 1.0 { emit(\"t\", v: 2.0); i(a, gnd) +> i(o, gnd); } i(o, gnd) +> i(a, gnd);");
+    let found = SourceElaboration::run(&cycle, "Top").expect_err("a cycle of two flows");
+    assert_eq!(SourceElaboration::codes(&found), ["E0353"]);
 }
 
 #[test]
