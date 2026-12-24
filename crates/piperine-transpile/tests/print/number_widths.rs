@@ -66,6 +66,7 @@ fn every_design_gets_the_whole_runtime() {
 /// The root of the probe's runtime: the files that need no ABI crate, and the numeric library.
 const PROBE_ROOT: &str = "\
 pub mod control;
+pub mod float_width;
 pub mod integer;
 pub mod pin;
 pub mod real;
@@ -80,6 +81,8 @@ pub use pin::{Carried, LevelWords};
 pub use integer::{Integer, UnsignedInteger};
 #[allow(unused_imports)]
 pub use real::{RealDual, RuntimeReal};
+#[allow(unused_imports)]
+pub use float_width::{FloatFunction, FloatOperation, PlainFloat, WidthDual, WidthReal};
 #[allow(unused_imports)]
 pub use numbers::half::Float16;
 #[allow(unused_imports)]

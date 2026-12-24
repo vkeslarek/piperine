@@ -264,18 +264,13 @@ fn a_cast_on_the_way_of_what_a_run_differences_is_told_by_its_reaction_and_its_r
 }
 
 #[test]
-fn a_cast_in_an_analog_block_is_told_only_where_no_tangent_passes_it() {
-    // an element of an array has no partial, so the run differences the code; the tangent by any other read passes the cast (question 1)
+fn a_cast_in_an_analog_block_is_told_to_no_run_where_a_tangent_passes_it() {
+    // the tangent by every read passes the cast (question 1); an element is read through a carrier a definition copies it to
     let signals = "signal level: Bit<f64> = 0.5; signal bank: [Bit<f64>; 2] = [0.0; 2];";
-    let casts = |read: &str| RoundedModule::casts(&format!("{signals} }}\nanalog for M {{ i(p) +> v(p) * ((({read}) as f32) as f64) / r; }}"));
-    for read in ["v(p)", "now()", "level"] {
-        assert_eq!(casts(read), [], "{read}");
+    for read in ["v(p)", "now()", "level", "bank[1]"] {
+        let casts = RoundedModule::casts(&format!("{signals} }}\nanalog for M {{ i(p) +> v(p) * ((({read}) as f32) as f64) / r; }}"));
+        assert_eq!(casts, [], "{read}");
     }
-    let found = casts("bank[1]");
-    let [cast] = found.as_slice() else { panic!("one cast of an element: {found:?}") };
-    assert!(matches!(cast.place, CastPlace::Pin(_)), "{cast:?}");
-    assert_eq!(cast.written, "the contributions of branch 0");
-    assert!(RoundedModule::casts(&format!("{signals} }}\nanalog for M {{ i(p) +> v(p) * level / r; }}")).is_empty());
 }
 
 #[test]

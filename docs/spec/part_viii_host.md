@@ -525,7 +525,7 @@ diagnostic stands in the place of the number, and it is never 0.
   by each param that moves what is read, naming both, and by no other param: a cast nothing moves
   costs nothing (**PARA REVISAO**).
   - This holds in a reaction, a definition, a `resolve`, a delay and the time of an `at`; for an operating-point
-    variable; and, in an `analog` block, for the kernel of a convolution, an element of an array and
+    variable; and, in an `analog` block, for the kernel of a convolution and
     `others()`. A param derived from the one asked through such a cast is refused before the first
     solve. A carrier that holds a real beside a float of another width moves as a whole.
   - Everywhere else in an `analog` block a value that follows a param, a potential, a flow, the time or
