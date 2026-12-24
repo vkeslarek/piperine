@@ -1,0 +1,9 @@
+//! items: 1.2.10, 1.2.11
+//! expect: refuse E0180 at 5:26
+
+fn call(f: fn(u8) -> u8) -> u8 { f(1) }
+fn g(k: u8) -> u8 { call(|x: u8| x + k) }
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

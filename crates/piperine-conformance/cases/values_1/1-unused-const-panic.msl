@@ -1,0 +1,9 @@
+//! items: 1/11
+//! expect: refuse E0104 at 5:17
+
+const XS: [u8; 2] = [1, 2];
+const BAD: u8 = XS[2];
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

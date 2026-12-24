@@ -1,0 +1,12 @@
+//! items: note 1.1/1
+//! expect: refuse E0161 at 10:17
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}
+
+digital for Top {
+    on init() {
+        let a = u8::EPSILON;
+    }
+}

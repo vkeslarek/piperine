@@ -1,0 +1,21 @@
+//! items: 1.2.3, 1.2.5, 1.2.12
+//! expect: accept
+
+fn sum<const N: usize>(xs: [u8; N]) -> u8 {
+    let s = 0u8;
+    for x in xs { s += x; }
+    s
+}
+fn tail(xs: [u8; 4]) -> [u8; 3 - 1] { xs[2..4] }
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}
+
+digital for Top {
+    on init() {
+        let a: [_; 2] = [one, 2u8];
+        let t = tail([1u8, 2u8, 3u8, 4u8]);
+        require("sum", sum(a) == 3 && sum(t) == 7);
+    }
+}

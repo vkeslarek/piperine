@@ -1,62 +1,62 @@
 # skeleton
 # item	class	fingerprint	accepts	refuses	note
-1/1		79eb10f710dd764d			proposed: test:piperine-language/elab_values::params::an_integer_default_converts_with_as;test:piperine-language/elab_values::values::folded_casts_shifts_and_sums_wrap_as_compiled_code_does
-1/2		f7015ff39173046b			
-1/3		bcb2a2041d8b1c80			proposed: test:piperine-language/std::each_namespace_holds_its_section
-1/4		c25f1388fa9c38bf			proposed: test:piperine-language/std_declarations::a_trait_bound_the_compiler_satisfies_checks_and_refuses_by_e0187
-1/5		b2bc34a0f3d9386c			proposed: test:piperine-ir/model::number_widths::a_malformed_number_width_form_is_refused;test:piperine-ir/model::number_widths::number_width_types_and_constants_are_checked_printed_and_serialized;test:piperine-language/types_values::number_widths::a_width_outside_the_rules_is_e0103;test:piperine-language/types_values::number_widths::every_float_and_integer_width_type_checks
-1/6		fd2946774c8334c9			proposed: test:piperine-ir/model::digital::a_carrier_initial_value_outside_its_type_is_an_entry;test:piperine-parity/source_values::number_widths::a_carried_f128_is_a_u64_field_of_count_two;test:piperine-parity/source_values::number_widths::wide_integers_wrap_modulo_two_to_the_width_in_every_operation;test:piperine-language/elab_structure::generics::a_const_argument_over_const_parameters_wraps_at_its_type
-1/7		521f292f8e9cc461			proposed: test:piperine-language/elab_values::values::integers_lower_to_typed_ir;test:piperine-language/types_values::integers::a_literal_out_of_range_is_e0909;test:piperine-language/types_values::integers::a_literal_takes_the_expected_integer_type_else_i32;test:piperine-language/types_patterns::control::every_return_of_a_closure_takes_the_type_the_first_gives
-1/8		edcfa6bdad6059ed			proposed: test:piperine-language/std_declarations::section_19_rule_11_field_types_are_repr_types_or_str
-1/9		4698de2b0acef0ab			proposed: test:piperine-language/types_patterns::control::a_function_value_is_not_carried_e0112;test:piperine-language/std_declarations::section_19_rule_11_field_types_are_repr_types_or_str
-note 1/1		16543c15dfc0b8d2			
-note 1/2		b4718c5ddf716ee7			
-note 1/3		3cb950cbacbeca00			
-1/10		dcbf06d588ce4e62			
-1/11		05f1ae793d597f2b			proposed: test:piperine-api/session::a_chain_of_body_lets_that_divide_by_zero_fails_the_run_that_reads_it;test:piperine-api/session::a_division_by_zero_in_an_arm_fails_the_run_only_where_the_arm_is_taken;test:piperine-api/session::a_fault_no_contribution_reads_fails_the_run;test:piperine-api/session::a_function_holding_argument_runs_each_of_its_parts_once
-1/12		1393e9df8fee6e29			
-1/13		62f03f20e47419dc			
-1/14		ddad5096b45eb5fb			proposed: test:piperine-language/types_patterns::compound::match_is_typed_over_enums_bools_integers_and_options
-note 1/4		1701ade3be043464			
-note 1/5		a00420e787e34aeb			
-note 1/6		0d6d893278b71928			
-1.1.1		8a37e6bd778bd538			
-1.1.2		838e4d35c85ff42b			
-1.1.3		8b7cc6d0065d3a3e			proposed: test:piperine-language/types_generics::generics::a_cast_to_another_type_is_another_length
-1.1.4		52e3d1dd0fe45556			
-1.1.5		10e57f01e318dd6b			
-1.1.6		2f1409f8044ada75			
-1.1.7		31eb0b8d02ef3f67			
-1.1.8		00ae7765dd80d294			
-1.1.9		b421689d98d60997			proposed: test:piperine-language/elab_values::values::name09_ac1_resolve_min_max_bits_integer_types_epsilon;test:piperine-language/elab_values::values::name09_a_type_without_the_constant_is_refused_by_name;test:piperine-language/types_generics::lookup::a_derive_is_an_impl_and_a_primitive_owns_its_functions
-note 1.1/1		7e83fe6a3891a0d5			
-1.2.1		a1921562b42b71d5			
-1.2.2		79abac53845824c0			
-1.2.3		b03ac94d1d22e850			proposed: test:piperine-language/elab_structure::generic_modules::a_length_over_a_const_generic_placed_under_a_generic_placer_is_judged_at_the_placer_instance;test:piperine-language/types_generics::generics::a_callee_length_not_yet_substituted_is_compared_by_value_at_the_instantiation;test:piperine-language/types_generics::generics::a_length_of_any_form_in_the_same_tokens_is_one_type;test:piperine-language/types_generics::generics::a_length_over_const_generics_folds_at_an_instantiation
-1.2.4		ccfbb6c8afe49aa9			proposed: test:piperine-language/types_patterns::compound::a_tuple_let_names_each_component;test:piperine-language/types_values::value_semantics::an_array_is_passed_as_itself;test:piperine-parity/source_values::aggregates::tuples_give_rusts_values;test:piperine-language/elab_values::aggregates::aggregates_fold_in_const_contexts
-1.2.5		ea489c2ebe0fa84e			proposed: test:piperine-language/types_patterns::aggregates::a_non_constant_array_length_is_refused_naming_it;test:piperine-parity/source_values::aggregates::arrays_give_rusts_values;test:piperine-parity/source_values::fixes::the_constant_of_any_trait_is_a_length;test:piperine-language/elab_values::aggregates::aggregates_fold_in_const_contexts
-1.2.6		17bf3c80d342d4a9			proposed: test:piperine-language/std::std_holds_no_removed_form
-1.2.7		aa80a0c90726f1bf			
-1.2.8		1d4c248081bcf67b			proposed: test:piperine-language/spec_structure::exceptions::exc01_ac2_spec_state_no_rule_own_option_event
-1.2.9		7126c393ed89b6a1			proposed: test:piperine-api/session::a_str_a_method_returns_is_the_text_of_the_fault_and_of_the_record;test:piperine-api/session::a_str_returned_by_a_function_is_read;test:piperine-api/session::an_argument_of_an_inlined_generic_call_is_read_where_the_call_stands;test:piperine-language/elab_values::values::a_str_the_run_chooses_is_read_by_panic_expect_and_a_comparison
-1.2.10		b3bc28035dc6ebfa			proposed: test:piperine-api/session::a_function_pointer_calls_the_function_it_was_given;test:piperine-api/session::closure_params::a_param_of_a_function_type_is_called_and_passed_on;test:piperine-language/types_patterns::control::a_function_value_that_captures_nothing_is_never_refused_and_a_capturing_one_runs_where_no_pointer_is_wanted;test:piperine-language/types_patterns::control::a_non_capturing_closure_is_a_function_pointer
-1.2.11		7f1015c4d5513148			proposed: test:piperine-language/types_analog::a_variant_constructor_holds_the_function_value_it_is_given;test:piperine-parity/source_behavior::derivative::a_closure_that_calls_its_parameter_or_reads_a_part_of_it_runs;test:piperine-parity/source_behavior::derivative::a_function_value_called_through_a_struct_field_or_a_holder_assigned_in_a_loop_runs;test:piperine-parity/source_structure::generics::a_function_value_called_directly_through_a_struct_field_runs_in_a_reaction
-1.2.12		abc4c1fb13bc20b1			proposed: test:piperine-language/types_generics::generic_modules::an_underscore_generic_argument_is_inferred;test:piperine-language/types_modules::model::vis03_ac1_crate_checked_check_declaration_used_not_report;test:piperine-language/types_patterns::control::an_underscore_in_a_trait_method_signature_is_e0181;test:piperine-language/types_values::expected_types::call02_ac4_written_type_let_closure_expression_s_generic
-1.2.13		f65bab6d739deb57			proposed: test:piperine-language/std_declarations::self_in_a_generic_impl_is_the_type_the_impl_is_written_for;test:piperine-language/elab_values::value_forms::elaboration_values_forms_run_or_have_their_codes;test:piperine-language/elab_values::value_forms::types_forms_run_or_have_their_codes
-note 1.2/1		131c96123b2d681d			
-1.2.14		c9729ee828f4de7c			
-1.2.15		5c7359f5e1ba19f9			proposed: test:piperine-language/msl::parser::an_optional_type_parses_in_every_type_position;test:piperine-language/msl::print::an_optional_type_prints_back_as_written;test:piperine-language/pom::name01_ac4_std_item_named_short_name_full_path
-1.3.1		ef3f954b5b86a23e			proposed: test:piperine-ir/model::aggregates::the_type_arena_builds_checks_and_prints;test:piperine-language/types_patterns::aggregates::every_struct_form_is_a_value_type
-1.3.2		c2feeb3863436f77			proposed: test:piperine-language/types_patterns::aggregates::a_self_containing_type_is_e0186;test:piperine-language/types_patterns::aggregates::a_discriminant_that_does_not_fit_or_repeats_is_e0111
-1.3.3		c32f1d4364da3fb9			proposed: test:piperine-language/types_patterns::aggregates::struct_update_syntax_is_a_parse_error;test:piperine-parity/source_values::aggregates::struct_expressions_give_rusts_values;test:piperine-language/types_patterns::aggregates::struct_expressions_and_field_reads_type_check;test:piperine-language/types_values::visibility::a_private_tuple_field_is_held_by_the_call_and_the_positional_pattern
-1.3.4		610374d993c922a0			proposed: test:piperine-parity/source_values::aggregates::field_reads_give_the_fields;test:piperine-ir/model::aggregates::variant_tests_option_packs_and_comparisons_check;test:piperine-language/types_patterns::aggregates::struct_expressions_and_field_reads_type_check;test:piperine-language/elab_values::value_forms::places_forms_run_or_have_their_codes
-1.3.5		f5ed8a36aa7312bf			proposed: test:piperine-ir/model::aggregates::the_type_arena_builds_checks_and_prints;test:piperine-parity/source_values::aggregates::payload_variants_build_and_match;test:piperine-language/types_patterns::aggregates::payload_enums_build_and_match
-1.3.6		87e5a9d70be1fe45			proposed: test:piperine-parity/source_values::aggregates::payload_variants_build_and_match;test:piperine-language/types_patterns::aggregates::payload_enums_build_and_match;test:piperine-language/elab_values::value_forms::named_forms_run_or_have_their_codes
-1.3.7		07763772905b920a			proposed: test:piperine-language/elab_values::constants::a_discriminant_under_repr_is_the_value_a_cast_reads;test:piperine-language/types_generics::traits::a_repr_enum_tag_holds_its_largest_discriminant;test:piperine-api/session::a_discriminant_above_a_byte_is_cast_whole_in_every_position;test:piperine-ir/model::aggregates::an_enum_tag_holds_its_discriminants
-1.3.8		a5c2a2438b0baec7			proposed: test:piperine-ir/model::aggregates::a_type_that_contains_itself_is_refused;test:piperine-language/types_patterns::aggregates::a_self_containing_type_is_e0186;test:piperine-language/types_patterns::aggregates::payload_enums_build_and_match
-1.3.9		2746691518f46465			
-1.3.10		0b40bf20034585d5			proposed: test:piperine-ir/model::aggregates::aggregate_forms_the_derives_do_not_allow_are_refused;test:piperine-ir/model::aggregates::variant_tests_option_packs_and_comparisons_check
-1.3.11		1cb44e6572593e66			proposed: test:piperine-language/elab_values::aggregates::struct_fields_are_evaluated_in_written_order
+1/1	value	79eb10f710dd764d	case:values_1/1-values.msl	value	
+1/2	refusable	f7015ff39173046b	case:values_1/1-values.msl	case:values_1/1-borrow.msl	
+1/3	value	bcb2a2041d8b1c80	case:values_1/1-values.msl	value	
+1/4	refusable	c25f1388fa9c38bf	case:values_1/1-values.msl	case:values_1/1-only-repr-carried.msl	
+1/5	refusable	b2bc34a0f3d9386c	case:values_1/1-values.msl	case:values_1/1-width-zero.msl;case:values_1/1-width.msl	
+1/6	value	fd2946774c8334c9	case:values_1/1-values.msl	value	
+1/7	refusable	521f292f8e9cc461	case:values_1/1-values.msl	case:values_1/1-literal-range.msl	
+1/8	refusable	edcfa6bdad6059ed	case:values_1/1-values.msl	case:values_1/1-new-string.msl;case:values_1/1-only-repr-carried.msl	
+1/9	refusable	4698de2b0acef0ab	case:values_1/1-values.msl	case:values_1/1-analysis-carried.msl	refused side holds Analysis; Event, closures and templates are not tried
+note 1/1	value	16543c15dfc0b8d2	case:values_1/1-values.msl	value	
+note 1/2	refusable	b4718c5ddf716ee7	case:values_1/1-values.msl	case:values_1/1-no-string-type.msl	
+note 1/3	definition	3cb950cbacbeca00	-	-	see 1/3
+1/10	value	dcbf06d588ce4e62	case:values_1/1-values.msl	value	
+1/11	refusable	05f1ae793d597f2b	case:values_1/1-values.msl	case:values_1/1-const-panic.msl;case:values_1/1-run-panic.msl;case:values_1/1-unused-const-panic.msl	
+1/12	value	1393e9df8fee6e29	case:values_1/1-values.msl	value	the failure of a solve on a non-finite value is §17.1, not held here
+1/13	value	62f03f20e47419dc	case:values_1/1-values.msl	value	
+1/14	value	ddad5096b45eb5fb	case:values_1/1-values.msl	value	
+note 1/4	value	1701ade3be043464	case:values_1/1-values.msl	value	
+note 1/5	definition	a00420e787e34aeb	-	-	see 1/13
+note 1/6	definition	0d6d893278b71928	-	-	see 1/2; E0102 is retired
+1.1.1	refusable	8a37e6bd778bd538	case:values_1/1.1-scalars.msl	case:values_1/1.1-bool-is-no-integer.msl	
+1.1.2	value	838e4d35c85ff42b	case:values_1/1.1-narrowest.msl;case:values_1/1.1-scalars.msl	value	
+1.1.3	refusable	8b7cc6d0065d3a3e	case:values_1/1.1-scalars.msl	case:values_1/1.1-widths-differ.msl	
+1.1.4	value	52e3d1dd0fe45556	case:values_1/1.1-scalars.msl	value	
+1.1.5	value	10e57f01e318dd6b	case:values_1/1.1-scalars.msl	value	
+1.1.6	refusable	2f1409f8044ada75	case:values_1/1.1-scalars.msl	case:values_1/1.1-no-implicit.msl	
+1.1.7	value	31eb0b8d02ef3f67	case:values_1/1.1-scalars.msl	value	
+1.1.8	value	00ae7765dd80d294	case:values_1/1.1-scalars.msl	value	
+1.1.9	value	b421689d98d60997	case:values_1/1.1-scalars.msl	value	
+note 1.1/1	refusable	7e83fe6a3891a0d5	case:values_1/1.1-scalars.msl	case:values_1/1.1-no-such-constant.msl	
+1.2.1	value	a1921562b42b71d5	case:values_1/1.2-composites.msl	value	
+1.2.2	value	79abac53845824c0	case:values_1/1.2-composites.msl	value	
+1.2.3	refusable	b03ac94d1d22e850	case:values_1/1.2-lengths-and-slices.msl	case:values_1/1.2-length-in-type.msl	
+1.2.4	refusable	ccfbb6c8afe49aa9	case:values_1/1.2-composites.msl	case:values_1/1.2-one-element-type.msl	
+1.2.5	refusable	ea489c2ebe0fa84e	case:values_1/1.2-lengths-and-slices.msl	case:values_1/1.2-no-slice.msl	
+1.2.6	refusable	17bf3c80d342d4a9	case:values_1/1.2-composites.msl	case:values_1/1.2-no-reference-type.msl	
+1.2.7	value	aa80a0c90726f1bf	case:values_1/1.2-composites.msl	value	
+1.2.8	value	1d4c248081bcf67b	case:values_1/1.2-composites.msl	value	
+1.2.9	value	7126c393ed89b6a1	case:values_1/1.2-composites.msl	value	
+1.2.10	refusable	b3bc28035dc6ebfa	case:values_1/1.2-composites.msl	case:values_1/1.2-capturing-pointer.msl;case:values_1/1.2-pointer-equality.msl	
+1.2.11	refusable	7f1015c4d5513148	case:values_1/1.2-composites.msl	case:values_1/1.2-capturing-pointer.msl	
+1.2.12	refusable	abc4c1fb13bc20b1	case:values_1/1.2-lengths-and-slices.msl	case:values_1/1.2-underscore-signature.msl	
+1.2.13	value	f65bab6d739deb57	case:values_1/1.2-composites.msl	value	
+note 1.2/1	definition	131c96123b2d681d	-	-	see 1.2.6, 1.4.6
+1.2.14	value	c9729ee828f4de7c	case:values_1/1.2-composites.msl	value	
+1.2.15	value	5c7359f5e1ba19f9	case:values_1/1.2-composites.msl	value	
+1.3.1	refusable	ef3f954b5b86a23e	case:values_1/1.3-structs.msl	case:values_1/1.3-nominal.msl	
+1.3.2	refusable	c2feeb3863436f77	case:values_1/1.3-structs.msl	case:values_1/1.3-field-twice.msl	
+1.3.3	refusable	c32f1d4364da3fb9	case:values_1/1.3-structs.msl	case:values_1/1.3-field-left-out.msl	
+1.3.4	value	610374d993c922a0	case:values_1/1.3-structs.msl	value	
+1.3.5	value	f5ed8a36aa7312bf	case:values_1/1.3-structs.msl	value	
+1.3.6	refusable	87e5a9d70be1fe45	case:values_1/1.3-structs.msl	case:values_1/1.3-bare-variant.msl	
+1.3.7	refusable	07763772905b920a	case:values_1/1.3-structs.msl	case:values_1/1.3-equal-discriminants.msl	
+1.3.8	refusable	a5c2a2438b0baec7	case:values_1/1.3-structs.msl	case:values_1/1.3-self-containing.msl	
+1.3.9	value	2746691518f46465	case:values_1/1.3-structs.msl	value	
+1.3.10	refusable	0b40bf20034585d5	case:values_1/1.3-structs.msl	case:values_1/1.3-no-partialeq.msl	
+1.3.11	value	1cb44e6572593e66	case:values_1/1.3-structs.msl	value	
 1.4.1		ff87b65554f7b153			proposed: test:piperine-language/types_values::values::elab07_ac4_written_expression_type_range_full_t_expected_type
 1.4.2		cc0fa5bc3b0efcdb			proposed: test:piperine-parity/source_values::fixes::a_derived_option_chooses_through_its_parts;test:piperine-language/types_patterns::control::a_range_pattern_meets_the_float_width_of_its_scrutinee;test:piperine-parity/source_values::fixes::an_operator_on_an_open_float_receiver_runs_the_impl_the_operands_choose;test:piperine-api/session::self_with_self_in_a_concrete_impl_calls_its_own_method
 1.4.3		9fafd92dea30a6c6			proposed: test:piperine-transpile/print::number_widths::every_design_gets_the_whole_runtime;test:piperine-language/types_values::number_widths::an_f32_where_an_f64_is_required_is_a_mismatch
