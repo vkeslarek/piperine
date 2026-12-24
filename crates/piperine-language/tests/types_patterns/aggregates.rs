@@ -359,7 +359,8 @@ fn a_row_with_an_fn_bound_admits_a_closure_a_functions_name_and_a_closure_variab
     assert_eq!(CheckedSource::binding_or_parameter_type(&src, "by_variable"), iterator(CheckedType::UnsignedInteger(8)));
     assert_eq!(CheckedSource::binding_or_parameter_type(&src, "widened"), iterator(CheckedType::F64));
     assert_eq!(CheckedSource::binding_or_parameter_type(&src, "option_by_name"), CheckedSource::optional_in(&design, CheckedType::UnsignedInteger(8)));
-    CheckedSource::assert_refused(&CheckedSource::source("fn text(x: f64) -> u8 { 1 }", "let a = [1u8, 2]; let m = a.iter().map(text);"), "E0180", "f64");
+    // a function whose own type the bound `Fn(T) -> U` does not hold for is an argument that does not satisfy its bound (§3.8.6, §3.8.7)
+    CheckedSource::assert_refused(&CheckedSource::source("fn text(x: f64) -> u8 { 1 }", "let a = [1u8, 2]; let m = a.iter().map(text);"), "E0187", "f64");
 }
 
 #[test]

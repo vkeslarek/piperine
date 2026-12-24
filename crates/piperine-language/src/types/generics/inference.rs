@@ -692,6 +692,9 @@ impl GenericsSolver<'_, '_> {
             {
                 // a generic function's name is the instance the bound's parameters pick; its result gives the open one
                 self.expressions().generic_function_for(arg.value, function, parameters, None)
+            } else if generic.is_none() && !self.mentions_open_parameter(&expected, inference) && self.named_function_misses_bound(arg.value, declared, &expected) {
+                // the bound's own type stands for it, so the parameter is not reported as open too
+                Some(expected.clone())
             } else if self.expressions().is_function_value(arg.value) && !self.mentions_open_parameter(&expected, inference) {
                 self.expressions().check(arg.value, &expected);
                 self.state.result.expressions[arg.value.index()].clone()
@@ -709,7 +712,7 @@ impl GenericsSolver<'_, '_> {
                 typed
             } else {
                 let given = self.expressions().infer(arg.value);
-                self.function_parameters_fit(arg.value, &expected, given.as_ref(), inference);
+                self.function_parameters_fit(arg.value, (declared, &expected), given.as_ref(), inference);
                 self.function_value_fixes_literals(&expected, given.as_ref(), inference);
                 given
             };
@@ -734,17 +737,46 @@ impl GenericsSolver<'_, '_> {
         let _met = self.state.literals.meet(given, expected);
     }
 
+    /// Whether `argument` is the name of a function whose type is not one the bound `expected` of `declared` holds for, which it reports. A
+    /// function has a type of its own, so it is weighed against the bound like any generic argument; a closure takes its type
+    /// from the bound, and what disagrees with it is an expression of its body.
+    fn named_function_misses_bound(&mut self, argument: BodyExpressionId, declared: &CheckedType, expected: &CheckedType) -> bool {
+        let inner = self.state.design.inside_parentheses(argument);
+        let named = self.state.design.path_declaration(inner).is_some_and(|named| matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Fn(_)));
+        if !named {
+            return false;
+        }
+        let Some(given @ CheckedType::Fn(..)) = self.expressions().infer(argument) else { return false };
+        if given.fits(expected) || self.state.literals.takes_as(&given, expected) {
+            return false;
+        }
+        self.unmet_callable_bound(argument, declared, expected, &given);
+        true
+    }
+
+    /// `E0187` at `argument`, a function value of the type `given`, which the bound `expected` of the parameter `declared` does not hold
+    /// for (§3.8.6, §3.8.7).
+    fn unmet_callable_bound(&mut self, argument: BodyExpressionId, declared: &CheckedType, expected: &CheckedType, given: &CheckedType) {
+        let (file, span) = (self.file_of_expression(argument), self.state.design.expression_node(argument).span);
+        let bound = match expected {
+            CheckedType::Fn(parameters, result, _) => {
+                let parameters: Vec<String> = parameters.iter().map(|parameter| parameter.name(self.state.design)).collect();
+                format!("Fn({}) -> {}", parameters.join(", "), result.name(self.state.design))
+            }
+            other => other.name(self.state.design),
+        };
+        let message = format!("`{}` does not satisfy the bound `{bound}` of `{}` (§3.8.7)", given.name(self.state.design), declared.name(self.state.design));
+        self.coded(file, "E0187", span, message, "a function the bound does not hold for");
+    }
+
     /// A function value (a function's name, a closure variable) whose parameters are not the ones the bound writes, with only
-    /// the result of the bound open: `E0180`, as it is where the result is known (§3.8.6).
-    fn function_parameters_fit(&mut self, argument: BodyExpressionId, expected: &CheckedType, given: Option<&CheckedType>, inference: &mut Inference<'_>) {
+    /// the result of the bound open: `E0187`, as it is where the result is known (§3.8.6, §3.8.7).
+    fn function_parameters_fit(&mut self, argument: BodyExpressionId, (declared, expected): (&CheckedType, &CheckedType), given: Option<&CheckedType>, inference: &mut Inference<'_>) {
         let (CheckedType::Fn(wanted, ..), Some(given @ CheckedType::Fn(found, ..))) = (expected, given) else { return };
         if wanted.len() != found.len() || wanted.iter().any(|parameter| self.mentions_open_parameter(parameter, inference)) || wanted.iter().zip(found).all(|(wanted, found)| found.fits(wanted)) {
             return;
         }
-        let (file, span) = (self.file_of_expression(argument), self.state.design.expression_node(argument).span);
-        let names: Vec<String> = wanted.iter().map(|parameter| parameter.name(self.state.design)).collect();
-        let (wanted_text, given_text) = (format!("a function of ({})", names.join(", ")), given.name(self.state.design));
-        self.expressions().mismatch_text(file, span, &wanted_text, &given_text);
+        self.unmet_callable_bound(argument, declared, expected, given);
         inference.settle_open_parameters(expected, &CheckedType::Unit);
     }
 

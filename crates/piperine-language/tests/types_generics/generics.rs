@@ -680,6 +680,8 @@ fn ref08_ac1_row_generics_family_reached_run_form_default() {
         ("#[repr(i8)]\nenum E { A, B }\nmodule Top() { p: u8 = E::B as u8; }", "E0904", "`#[repr(..)]` takes `uN`"),
         ("fn f(x: f64) -> Self { x }\nmodule Top() { p: f64 = f(1.0); }", "E0161", "cannot find `Self`"),
         ("fn ap<F: Fn(f64) -> f64>(f: F, x: f64) -> f64 { f(x) }\nmodule Top() { p: f64 = ap(2.0, 3.0); }", "E0187", "`f64` does not satisfy the bound `Fn` of `F` in `ap`"),
+        ("fn ap<F: Fn(u8) -> u8>(f: F) -> u8 { f(1) }\nfn no(x: bool) -> bool { x }\nmodule Top() { p: u8 = ap(no); }", "E0187", "does not satisfy the bound `Fn(u8) -> u8` of `F`"),
+        ("fn ap<F: Fn(u8) -> u8>(f: F) -> u8 { f(1) }\nfn no(x: u8) -> bool { x == 1 }\nmodule Top() { p: u8 = ap(no); }", "E0187", "does not satisfy the bound `Fn(u8) -> u8` of `F`"),
         ("#[repr(u4)]\nenum E { A = 1.5, B }\nmodule Top() { p: u8 = E::B as u8; }", "E0180", "expected `a constant integer discriminant`"),
         ("module Top() { p: f64 = { let x: f64 = Default::default(); x }; }", "E0187", "`f64` does not implement `Default`"),
     ];
