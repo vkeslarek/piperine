@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use piperine_ir::TypeConstant;
 
+use super::shared_table::SharedTable;
 use super::{ConstTree, InstanceItem, InstanceItems};
 use crate::pom::{BodyExpressionId, DeclarationId};
 use crate::types::PlacedTerm;
@@ -31,15 +32,16 @@ pub(in crate::elaboration) enum PlacedLength {
 /// The value of each length a body reads through an instance it places.
 pub(in crate::elaboration) type PlacedLengths = BTreeMap<PlacedTerm, PlacedLength>;
 
-/// The bound value of each param declaration an evaluation may read.
+/// The bound value of each param declaration an evaluation may read. A copy shares what it holds (`shared_table.rs`), so a step that
+/// adds a name to a copy costs that name, however many are bound.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Bindings {
-    pub(super) values: BTreeMap<DeclarationId, TypeConstant>,
+    pub(super) values: SharedTable<DeclarationId, TypeConstant>,
     /// The value of each composite param, taken apart: a `Constant::Aggregate` is an entry of the
     /// IR's arena, which this evaluator cannot read, so it reads the tree.
-    pub(super) trees: BTreeMap<DeclarationId, ConstTree>,
+    pub(super) trees: SharedTable<DeclarationId, ConstTree>,
     /// What each operand that ran already is (`value/operand_exits.rs`): it is not evaluated again.
-    held: BTreeMap<BodyExpressionId, HeldConstant>,
+    held: SharedTable<BodyExpressionId, HeldConstant>,
     /// The lengths read through the instances of the body (`structure/reach/placed_lengths.rs`).
     /// Every binding of the body has them, so the copies share one table.
     placed: std::rc::Rc<PlacedLengths>,
@@ -69,13 +71,13 @@ impl Bindings {
 
     /// Each name bound, with its constant.
     pub(in crate::elaboration) fn constants(&self) -> impl Iterator<Item = (DeclarationId, TypeConstant)> + '_ {
-        self.values.iter().map(|(name, value)| (*name, *value))
+        self.values.iter().map(|(name, value)| (name, *value))
     }
 
     /// The integer value of each param bound to one, by param.
     pub fn integers(&self) -> Vec<(DeclarationId, i128)> {
         self.values.iter().filter_map(|(param, value)| match value {
-            TypeConstant::Integer(number) => Some((*param, *number)),
+            TypeConstant::Integer(number) => Some((param, *number)),
             _ => None,
         }).collect()
     }
@@ -84,10 +86,10 @@ impl Bindings {
     /// function are entries of the evaluator that folded them, which another would misread.
     pub(crate) fn self_contained(&self) -> Bindings {
         let mut contained = Bindings::new();
-        for (param, value) in &self.values {
+        for (param, value) in self.values.iter() {
             match (value, self.trees.get(param)) {
-                (_, Some(tree)) if tree.is_self_contained() => contained.bind_composite(*param, *value, tree.clone()),
-                (value, None) if ConstTree::Scalar(*value).is_self_contained() => contained.bind(*param, *value),
+                (_, Some(tree)) if tree.is_self_contained() => contained.bind_composite(param, *value, tree.clone()),
+                (value, None) if ConstTree::Scalar(*value).is_self_contained() => contained.bind(param, *value),
                 _ => {}
             }
         }
@@ -96,7 +98,7 @@ impl Bindings {
 
     /// The value of the composite param `param`, taken apart.
     pub fn tree(&self, param: DeclarationId) -> Option<&ConstTree> {
-        self.trees.get(&param)
+        self.trees.get(param)
     }
 
     /// Whether no param is bound and no operand held.
@@ -106,16 +108,16 @@ impl Bindings {
 
     /// The constant bound to a param, or `None` when it is unbound.
     pub fn get(&self, param: DeclarationId) -> Option<TypeConstant> {
-        self.values.get(&param).copied()
+        self.values.get(param).copied()
     }
 
     /// These bindings with those of `other` added: `other` wins where both bind a name.
     pub(in crate::elaboration) fn overlaid(&self, other: &Bindings) -> Bindings {
         let mut merged = self.clone();
         merged.names_nodes |= other.names_nodes;
-        merged.values.extend(other.values.iter().map(|(decl, value)| (*decl, *value)));
-        merged.trees.extend(other.trees.iter().map(|(decl, tree)| (*decl, tree.clone())));
-        merged.held.extend(other.held.iter().map(|(operand, held)| (*operand, held.clone())));
+        merged.values.extend(&other.values);
+        merged.trees.extend(&other.trees);
+        merged.held.extend(&other.held);
         if merged.placed.is_empty() {
             merged.placed = std::rc::Rc::clone(&other.placed);
         } else if !other.placed.is_empty() && !std::rc::Rc::ptr_eq(&merged.placed, &other.placed) {
@@ -183,17 +185,20 @@ impl Bindings {
 
     /// What the operand `operand` is, when it ran already.
     pub(in crate::elaboration) fn held(&self, operand: BodyExpressionId) -> Option<&HeldConstant> {
-        self.held.get(&operand)
+        self.held.get(operand)
     }
 
     /// Forgets each operand `runs_again` says of.
     pub(in crate::elaboration) fn forget_held(&mut self, runs_again: impl Fn(BodyExpressionId) -> bool) {
-        self.held.retain(|operand, _| !runs_again(*operand));
+        let forgotten: Vec<BodyExpressionId> = self.held.iter().map(|(operand, _)| operand).filter(|operand| runs_again(*operand)).collect();
+        for operand in forgotten {
+            self.held.remove(operand);
+        }
     }
 
     /// Forgets the value of `decl`; the value it had, if any.
     pub(crate) fn unbind(&mut self, decl: DeclarationId) -> Option<TypeConstant> {
-        self.trees.remove(&decl);
-        self.values.remove(&decl)
+        self.trees.remove(decl);
+        self.values.remove(decl)
     }
 }

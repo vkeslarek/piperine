@@ -31,7 +31,7 @@ use super::body::ModulePlan;
 use crate::elaboration::elaborator::Elaboration;
 use crate::elaboration::elaborator::ElaboratorScope;
 use piperine_ir::Terminal;
-use crate::pom::{BodyArm, FileId, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOperator};
+use crate::pom::{BodyArm, FileId, DeclarationId, DeclarationKind, DeclarationOrder, Design, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOperator};
 use crate::types::Types;
 
 /// A body to lower: a module and the values of its key params, one text per key param in the
@@ -56,31 +56,56 @@ impl BodyKey {
     }
 }
 
+/// The key params of one module.
+#[derive(Default)]
+struct ModuleKeys {
+    /// The keys, in the order the module declares them.
+    ordered: Vec<DeclarationId>,
+    /// The place of each key among the declarations of the module; `None` for one that is no param of it, which comes first.
+    places: BTreeMap<DeclarationId, Option<usize>>,
+}
+
 /// The key params of each reached module with a body, in the order the module declares its params.
 #[derive(Default)]
 pub(in crate::elaboration) struct KeyParams {
-    by_module: BTreeMap<DeclarationId, Vec<DeclarationId>>,
+    by_module: BTreeMap<DeclarationId, ModuleKeys>,
+    /// The order of the declarations of the modules that have keys.
+    order: DeclarationOrder,
+    /// How many keys were asked to be added, and how many moved to make room for one: the work of the classification.
+    steps: usize,
 }
 
 impl KeyParams {
     /// The key params of `module`.
     pub(in crate::elaboration) fn of(&self, module: DeclarationId) -> &[DeclarationId] {
-        self.by_module.get(&module).map_or(&[], Vec::as_slice)
+        self.by_module.get(&module).map_or(&[], |keys| keys.ordered.as_slice())
     }
 
     /// Whether `param` is a key param of `module`.
     pub(super) fn is_key(&self, module: DeclarationId, param: DeclarationId) -> bool {
-        self.of(module).contains(&param)
+        self.by_module.get(&module).is_some_and(|keys| keys.places.contains_key(&param))
+    }
+
+    /// How many keys were asked to be added, and how many moved to make room for one.
+    pub(in crate::elaboration) fn steps(&self) -> usize {
+        self.steps
     }
 
     /// Records `param` as a key of `module`; `true` when it was not one.
-    fn add(&mut self, module: DeclarationId, param: DeclarationId, order: &[DeclarationId]) -> bool {
-        let keys = self.by_module.entry(module).or_default();
-        if keys.contains(&param) {
+    fn add(&mut self, design: &Design, module: DeclarationId, param: DeclarationId) -> bool {
+        self.steps += 1;
+        if self.is_key(module, param) {
             return false;
         }
-        keys.push(param);
-        keys.sort_by_key(|k| order.iter().position(|p| p == k));
+        let place = match design.declaration_data(param).kind {
+            DeclarationKind::Param(_) => self.order.place(design, module, param),
+            _ => None,
+        };
+        let ModuleKeys { ordered, places } = self.by_module.entry(module).or_default();
+        let at = ordered.partition_point(|key| places[key] <= place);
+        self.steps += ordered.len() - at;
+        ordered.insert(at, param);
+        places.insert(param, place);
         true
     }
 }
@@ -544,10 +569,9 @@ impl StructureLowering<'_, '_, '_> {
     /// generic module's too: each instance of it is one body per template (`modules` holds the generic ones).
     pub(in crate::elaboration) fn classify_module_param_keys(&mut self, modules: &[DeclarationId]) {
         for module in modules {
-            let order = self.params_of(*module);
-            for param in order.clone() {
+            for param in self.params_of(*module) {
                 if self.is_template_param(param) || self.is_text_param(param) {
-                    self.state.structure.keys.add(*module, param, &order);
+                    self.record_key(*module, param);
                 }
             }
         }
@@ -560,9 +584,10 @@ impl StructureLowering<'_, '_, '_> {
         // A param the checker found structural by the position table (Appendix B.2.1), or read by the head of a placement through a
         // template, is a key of its module: the checker is the one reader of those positions.
         for module in with_generic {
-            let order = self.params_of(*module);
-            for param in order.iter().copied().filter(|param| self.state.types.is_structural_param(*param) || self.state.types.is_folded_with_a_template(*param)).collect::<Vec<_>>() {
-                self.state.structure.keys.add(*module, param, &order);
+            for param in self.params_of(*module) {
+                if self.state.types.is_structural_param(param) || self.state.types.is_folded_with_a_template(param) {
+                    self.record_key(*module, param);
+                }
             }
         }
         for module in modules {
@@ -601,11 +626,12 @@ impl StructureLowering<'_, '_, '_> {
                 }
             }
         }
-        // A param read by the value a placement gives a key param of its child is a key too.
+        // A param read by the value a placement gives a key param of its child is a key too. A module is reached after one that places
+        // it, so the last ones first: a chain of modules that hand a param down settles in one pass, whatever its length.
         let mut changed = true;
         while changed {
             changed = false;
-            for module in with_generic {
+            for module in with_generic.iter().rev() {
                 for (_, param) in self.params_that_feed_key_params(*module) {
                     changed |= self.add_key(*module, param);
                 }
@@ -623,8 +649,13 @@ impl StructureLowering<'_, '_, '_> {
         if owner != module && self.state.design.declares_result(owner) {
             return false;
         }
-        let order = self.params_of(owner);
-        self.state.structure.keys.add(owner, param, &order)
+        self.record_key(owner, param)
+    }
+
+    /// Records `param` as a key of `module`; `true` when it was not one.
+    fn record_key(&mut self, module: DeclarationId, param: DeclarationId) -> bool {
+        let design = self.state.design;
+        self.state.structure.keys.add(design, module, param)
     }
 
     /// The operands of the operator `module` that an `Option` given to a core module reads (`delay(x, td, m)`): whether the optional
@@ -797,25 +828,26 @@ impl StructureLowering<'_, '_, '_> {
     /// The params of the operator `module` that decide the body of an instance it places (§8.3: a child of an operator is a child of
     /// the body that holds it, which is lowered once for each value of them): those a value it gives a key param reads, and those the
     /// default of one of them reads. `visited` are the operators being asked, so a placement cycle ends.
-    fn operator_keys(&self, module: DeclarationId, visited: &mut Vec<DeclarationId>) -> Vec<DeclarationId> {
+    fn operator_keys(&self, module: DeclarationId, visited: &mut Vec<DeclarationId>) -> BTreeSet<DeclarationId> {
         if visited.contains(&module) {
-            return Vec::new();
+            return BTreeSet::new();
         }
         visited.push(module);
         let mut keys: Vec<DeclarationId> = self.params_that_feed_keys_within(module, visited).into_iter().map(|(_, param)| param).collect();
         visited.pop();
+        let mut known: BTreeSet<DeclarationId> = keys.iter().copied().collect();
         let mut next = 0;
         while let Some(key) = keys.get(next).copied() {
             next += 1;
             let DeclarationKind::Param(declared) = &self.state.design.declaration_data(key).kind else { continue };
             let Some(default) = declared.default else { continue };
             for read in StructuralParamReads::new(self.state.design, self.state.types).of(default).into_iter().flatten() {
-                if !keys.contains(&read) {
+                if known.insert(read) {
                     keys.push(read);
                 }
             }
         }
-        keys
+        known
     }
 
     /// [`StructureLowering::params_that_feed_key_params`], `visited` the operators the question came through.

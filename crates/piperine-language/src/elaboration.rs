@@ -33,4 +33,5 @@ pub use elaborator::{DocumentedItem, Elaborator, RunStatistics};
 pub use analog::host_sources::HostSourceParam;
 pub(crate) use analog::core_sites::CoreSite;
 pub(crate) use analog::probe_choices::ProbeChoices;
+pub(crate) use digital::components::ReadGraph;
 pub use {structure::override_text::LiteralText, structure::structural::StructuralOverrides};

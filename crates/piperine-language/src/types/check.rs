@@ -236,8 +236,9 @@ impl<'d> Checker<'d> {
         // the default of a param makes structural only the params declared before it (§8.1.2)
         let (defaults, roots): (Vec<BodyExpressionId>, Vec<BodyExpressionId>) = roots.into_iter().partition(|root| self.state.positions.default_owner(*root).is_some());
         let mut structural_params = reader.of_positions(&roots, self.state.positions.template_heads());
+        let mut order = crate::pom::DeclarationOrder::default();
         for (default, owner) in defaults.into_iter().filter_map(|default| self.state.positions.default_owner(default).map(|owner| (default, owner))) {
-            structural_params.extend(reader.of_folded(vec![default]).into_iter().filter(|read| self.state.design.declared_before(*read, owner)));
+            structural_params.extend(reader.of_folded(vec![default]).into_iter().filter(|read| order.declared_before(self.state.design, *read, owner)));
         }
         let needed: Vec<BodyExpressionId> = roots.iter().chain(self.state.positions.bound_values()).copied().collect();
         let instance_reads = reader.instance_reads(&needed);

@@ -32,7 +32,7 @@ impl StructureLowering<'_, '_, '_> {
         let Some(parent) = self.state.structure.frames[frame].parent else {
             let module = self.state.structure.frames[frame].module;
             let instance = self.state.structure.lowering.as_ref().and_then(|key| key.instance.clone());
-            let plans = self.plans_of(module, instance.as_ref()).cloned().unwrap_or_default();
+            let plans = self.plans_of(module, instance.as_ref()).map_or_else(Vec::new, |plans| plans.ordered().to_vec());
             for plan in plans {
                 if let Ok(Some(value)) = self.default_at(&plan, &bindings) {
                     self.bind_param(&mut bindings, plan.declaration, value);

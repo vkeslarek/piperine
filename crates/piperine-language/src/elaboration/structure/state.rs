@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::{BodyId, Child};
 
 use super::anonymous::WrittenPlacements;
-use super::body::{ModulePlan, ParamPlan};
+use super::body::{ModulePlan, ParamPlans};
 use super::children::ChildPlan;
 use crate::elaboration::digital::carriers::CarrierFrame;
 use crate::elaboration::constants::Bindings;
@@ -28,9 +28,9 @@ pub(in crate::elaboration) struct StructureTables {
     /// The plan of every body lowered, by module and values of its key params.
     pub(in crate::elaboration) plans: BTreeMap<BodyKey, ModulePlan>,
     /// The params of each reached module with a body, planned before any body is lowered.
-    pub(super) param_plans: BTreeMap<DeclarationId, Vec<ParamPlan>>,
+    pub(super) param_plans: BTreeMap<DeclarationId, ParamPlans>,
     /// The params of each instance of a generic module requested so far, planned under its arguments (`generic_bodies.rs`).
-    pub(super) instance_param_plans: BTreeMap<FunctionInstance, Vec<ParamPlan>>,
+    pub(super) instance_param_plans: BTreeMap<FunctionInstance, ParamPlans>,
     /// How deep each body requested so far sits in the chain of module instances that asked for it (`generic_bodies.rs`).
     pub(super) body_depths: BTreeMap<BodyKey, usize>,
     /// The top module: the one no instance connects.
