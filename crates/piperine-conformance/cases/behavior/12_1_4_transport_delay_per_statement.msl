@@ -1,0 +1,59 @@
+//! items: 12.1.4, 12.1.13
+//! expect: run transient top=Top stop=15n max_step=1n
+//! record: 12.1.4: again count 1
+//! record: 12.1.4: again[0].v is 2
+//! record: 12.1.4: again[0].t is 5n within FUNCTION_GRID
+//! record: 12.1.4: kept count 2
+//! record: 12.1.4: kept[0].v is 1
+//! record: 12.1.4: kept[0].t is 3n within FUNCTION_GRID
+//! record: 12.1.4: kept[1].v is 2
+//! record: 12.1.4: kept[1].t is 12n within FUNCTION_GRID
+//! record: 12.1.4: two count 2
+//! record: 12.1.4: two[0].v is 2
+//! record: 12.1.4: two[0].t is 5n within FUNCTION_GRID
+//! record: 12.1.4: two[1].v is 1
+//! record: 12.1.4: two[1].t is 11n within FUNCTION_GRID
+//! record: 12.1.4: high count 1
+//! record: 12.1.4: high[0].t is 5n within FUNCTION_GRID
+//! record: 12.1.4: low count 1
+//! record: 12.1.4: low[0].t is 11n within FUNCTION_GRID
+//! record: 12.1.13: held count 1
+//! record: 12.1.13: held[0].t is 5n within FUNCTION_GRID
+
+// `n` is 1 from 1 ns and 2 from 2 ns, so each reaction on it makes two commits.
+// `again`: one statement, due at 11 ns, then due at 5 ns: the second removes the first, and the carrier goes to 2 and stays. An engine
+// that never cancels changes it a second time, to 1 at 11 ns.
+// `kept`: one statement, due at 3 ns, then at 12 ns: the pending one is due before the new one and stays.
+// `two`: the delays of `again` in two statements: they never cancel each other.
+// `high`, `low`: one statement that writes two levels, due at 11 ns in element 0, then at 5 ns in element 1: levels are apart.
+// `held`: the delay is read when the commit is made, 4 ns, not the 20 ns the carrier holds before the commit applies.
+module Top() {
+    signal x: Electrical;
+    signal n: Bit<u8> = 0;
+    signal again: Bit<u8> = 0;
+    signal kept: Bit<u8> = 0;
+    signal two: Bit<u8> = 0;
+    signal lanes: [Bit; 2] = [false; 2];
+    signal wait: Bit<f64> = 4.0n;
+    signal held: Bit = false;
+}
+analog for Top {
+    v(x) +> n as f64;
+}
+digital for Top {
+    on at(1n) { n <- 1; }
+    on at(2n) { n <- 2; }
+    on n.changed() && n > 0 { again <- n after if n == 1 { 10n } else { 3n }; }
+    on n.changed() && n > 0 { kept <- n after if n == 1 { 2n } else { 10n }; }
+    on n.changed() && n == 1 { two <- 1 after 10n; }
+    on n.changed() && n == 2 { two <- 2 after 3n; }
+    on n.changed() && n > 0 { lanes[n - 1] <- true after if n == 1 { 10n } else { 3n }; }
+    on at(1n) { held <- true after wait; }
+    on at(2n) { wait <- 20n; }
+    on again.changed() && now() > 0.0 { emit("again", v: again, t: now()); }
+    on kept.changed() && now() > 0.0 { emit("kept", v: kept, t: now()); }
+    on two.changed() && now() > 0.0 { emit("two", v: two, t: now()); }
+    on lanes[1].rise() { emit("high", t: now()); }
+    on lanes[0].rise() { emit("low", t: now()); }
+    on held.rise() { emit("held", t: now()); }
+}

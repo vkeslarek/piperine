@@ -1,6 +1,9 @@
-//! items: 11/1, 11/2, 11/3, 11/4, 11/6, 11/7, 11/8, 11/9, 11/10, 11/11, 11/12, 11/13, 11/14, 11/15, 11/16, 11/17, 11/19
+//! items: 11/1, 11/2, note 11/2, 11/3, 11/4, 11/6, 11/7, 11/8, 11/9, 11/10, 11/11, 11/12, 11/13, 11/14, 11/15, 11/16, 11/17, 11/19, note 11/1
 //! expect: run op top=Top
-//! checks: 11/1, 11/2 short, 11/2 open, 11/3, 11/4, 11/6, 11/7, 11/8, 11/9, 11/10, 11/11, 11/12, 11/13, 11/14, 11/15, 11/16, 11/17, 11/19
+//! checks: 11/1, 11/2 short, 11/2 open, note 11/2, 11/3, 11/4, 11/6, 11/7, 11/8, 11/9, 11/10, 11/11, 11/12, 11/13, 11/14, 11/15, 11/16, 11/17, 11/19, note 11/1
+
+#[derive(Repr, PartialEq)]
+enum Mode { Off, On }
 
 module Child() {}
 analog for Child {
@@ -33,6 +36,14 @@ module Top() {
     signal equations: Electrical;
     signal follower: VSignal;
     signal held: Bit<f64> = 3.0;
+    signal count: Bit<u8> = 4;
+    signal flag: Bit<bool> = true;
+    signal mode: Bit<Mode> = Mode::On;
+    signal level: Bit<Logic> = Logic::from(true);
+    signal typed: Electrical;
+    signal near: Electrical;
+    signal far: Electrical;
+    signal current: Electrical;
     let c = Child();
     let node = Node(sum);
     let s0 = Sw { closed: true }(shorted);
@@ -63,6 +74,13 @@ analog for Top {
     }
     i(looped, gnd) +> v(looped) / 1k;
     v(carried) +> held;
+    // a carrier of an integer, a bool or an enum is read directly, a `Logic` through a function
+    v(typed) +> count as f64 + (if flag { 10.0 } else { 0.0 }) + (match mode { Mode::On => 100.0, Mode::Off => 0.0 }) + level.to_volts(1000.0);
+    // a short whose flow is read keeps the flow as an unknown: the 1 mA into `near` leaves through it into 1 kohm at `far`
+    i(near) +> -1m;
+    v(near, far) +> 0.0;
+    i(far) +> v(far) / 1k;
+    v(current) +> i(near, far) * 1k;
     // an implicit equation is the row of an internal node
     i(implicit, gnd) +> v(implicit) * v(implicit) - 4.0;
     v(node.inner) +> 1.5;
@@ -72,8 +90,10 @@ analog for Top {
 }
 digital for Top {
     on settle() {
+        require("note 11/1", (v(opened) - 1.0).abs() < 1.0e-9);
         require("11/1", (v(sum) + 3.0).abs() < 1.0e-9);
         require("11/2 short", v(shorted).abs() < 1.0e-12);
+        require("note 11/2", (v(current) - 1.0).abs() < 1.0e-6);
         require("11/2 open", (v(opened) - 1.0).abs() < 1.0e-9);
         require("11/3", (v(opened) - 1.0).abs() < 1.0e-9);
         require("11/4", (v(idle) - 2.0).abs() < 1.0e-9);
@@ -84,7 +104,7 @@ digital for Top {
         require("11/10", (v(reversed) - 1.0).abs() < 1.0e-9);
         require("11/11", v(follower) == v(sum));
         require("11/12", (v(looped) - 3.0).abs() < 1.0e-9);
-        require("11/13", v(carried) == 3.0);
+        require("11/13", v(carried) == 3.0 && (v(typed) - 1114.0).abs() < 1.0e-9);
         require("11/14", (v(implicit) * v(implicit) - 4.0).abs() < 1.0e-6);
         require("11/15", v(local) == 1.0);
         require("11/16", (v(equations) - 4.0).abs() < 1.0e-9);

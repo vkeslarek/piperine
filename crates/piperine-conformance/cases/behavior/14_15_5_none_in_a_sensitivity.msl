@@ -1,6 +1,6 @@
-//! items: 14.15.5
+//! items: 11.1.2, 14.15.5
 //! expect: run sens top=Top print=Top.a wrt=Top.drive.level
-//! checks: 14.15.5
+//! checks: 11.1.2, 14.15.5
 //! row: 14.15.5: d(Top.a) at Top.drive.level is 1 within SENSITIVITY
 
 // A `Some` in any of the solves makes a contribution that is not finite.
@@ -18,5 +18,7 @@ analog for Top {
 digital for Top {
     on settle() {
         require("14.15.5", last_accepted(a).is_none());
+        // a DC sensitivity is built by the host from a `Dc` solve, and the model is told so
+        require("11.1.2", analysis(Analysis::Dc) && !analysis(Analysis::Ac) && is_static());
     }
 }
