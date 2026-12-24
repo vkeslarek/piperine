@@ -80,6 +80,20 @@ impl Bindings {
         }).collect()
     }
 
+    /// The params whose value any evaluator reads: a number of up to 64 bits, a `bool`, and a composite of such values. A wider integer, a text and a
+    /// function are entries of the evaluator that folded them, which another would misread.
+    pub(crate) fn self_contained(&self) -> Bindings {
+        let mut contained = Bindings::new();
+        for (param, value) in &self.values {
+            match (value, self.trees.get(param)) {
+                (_, Some(tree)) if tree.is_self_contained() => contained.bind_composite(*param, *value, tree.clone()),
+                (value, None) if ConstTree::Scalar(*value).is_self_contained() => contained.bind(*param, *value),
+                _ => {}
+            }
+        }
+        contained
+    }
+
     /// The value of the composite param `param`, taken apart.
     pub fn tree(&self, param: DeclarationId) -> Option<&ConstTree> {
         self.trees.get(&param)

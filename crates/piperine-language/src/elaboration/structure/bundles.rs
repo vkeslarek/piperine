@@ -10,9 +10,21 @@ use piperine_ir::{CarrierWindow, ExpressionId as LoweredExpr, IrOrigin, Terminal
 
 use crate::elaboration::digital::drive_overlaps::{DriveSite, DriveWay, ElementReach};
 use crate::elaboration::digital::elements::ElementLookup;
+use crate::elaboration::digital::separate_elements::SeparateRun;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Span;
-use crate::pom::{BundlePlace, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, StructClass};
+use crate::pom::{BundlePlace, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass};
+use crate::types::{CheckedType, Substitution};
+
+/// The module a placement places, as its ports are bound: the name of the instance and the generic arguments its ports' types are read
+/// under, which are not those of the body that places it.
+#[derive(Clone, Copy)]
+pub(in crate::elaboration) struct PlacedModule<'a> {
+    /// The name of the instance.
+    pub(in crate::elaboration) name: &'a str,
+    /// Its generic arguments; those of the body around it for a module that is not generic.
+    pub(in crate::elaboration) substitution: &'a Substitution,
+}
 
 /// What a placement binds at the ports of the child so far: the terminals of its node ports, the carriers of its carrier ports
 /// and the window of an array of them each is given, each in port order.
@@ -27,12 +39,22 @@ pub(super) struct PortBindings {
 
 /// What one field of a bundle port is given.
 #[derive(Clone)]
-enum LeafSource {
+pub(super) enum LeafSource {
     /// A carrier or node written at the field in a literal.
     Expression(BodyExpressionId),
     /// The leaf of a bundle carrier of the parent that has the field's name, at the element of an array of bundles the
     /// argument names (`lanes[k]` gives the element `k` of the leaf `lanes.a`).
     Leaf(BundlePlace),
+}
+
+impl LeafSource {
+    /// The carrier or node a literal writes at the field, when one does.
+    pub(super) fn written(&self) -> Option<BodyExpressionId> {
+        match self {
+            LeafSource::Expression(expression) => Some(*expression),
+            LeafSource::Leaf(_) => None,
+        }
+    }
 }
 
 impl StructureLowering<'_, '_, '_> {
@@ -87,8 +109,9 @@ impl StructureLowering<'_, '_, '_> {
         self.place_named(scope, expr).filter(|place| self.state.design.is_bundle_owner(place.declaration) || self.state.design.is_bundle_group(place.declaration))
     }
 
-    /// The fields of the bundle port `port` given by `arg`, joined to what `arg` gives them. `false` after a diagnostic.
-    pub(super) fn bind_bundle_port(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, arg: BodyExpressionId, bound: &mut PortBindings) -> bool {
+    /// Each carrier and node field of the bundle port `port`, in the order of the port, with what `arg` gives it; a field that was
+    /// refused is left out. `None` after a diagnostic for the bundle as a whole.
+    pub(super) fn bundle_sources(&mut self, scope: &ElaboratorScope, port: DeclarationId, arg: BodyExpressionId) -> Option<Vec<(DeclarationId, LeafSource)>> {
         let mut sources = Vec::new();
         self.leaf_sources(scope, arg, port, "", &mut sources);
         // the bundle of an arm that was not elaborated is no bundle (§8.2.24): one diagnostic for its fields
@@ -96,17 +119,20 @@ impl StructureLowering<'_, '_, '_> {
             if let LeafSource::Leaf(from) = source
                 && self.elaborated_item(scope.values.frame, from.declaration, scope.values.file, self.state.design.expression_node(arg).span).is_none()
             {
-                return false;
+                return None;
             }
         }
+        // a field the argument leaves out was refused (`E0263`) before: nothing is bound for it
+        let given = |path: &str| sources.iter().find(|(given, _)| given == path).map(|(_, source)| source.clone());
+        Some(self.state.design.bundle_leaves(port).iter().filter(|leaf| !leaf.nested).filter_map(|leaf| Some((leaf.declaration, given(&leaf.path)?))).collect())
+    }
+
+    /// The fields of the bundle port `port` given by `arg`, joined to what `arg` gives them. `false` after a diagnostic.
+    pub(super) fn bind_bundle_port(&mut self, scope: &mut ElaboratorScope, placed: PlacedModule<'_>, port: DeclarationId, arg: BodyExpressionId, bound: &mut PortBindings) -> bool {
+        let Some(sources) = self.bundle_sources(scope, port, arg) else { return false };
         let mut ok = true;
-        for leaf in self.state.design.bundle_leaves(port).to_vec() {
-            if leaf.nested {
-                continue;
-            }
-            // a field the argument leaves out was refused (`E0263`) before: nothing is bound for it
-            let Some(source) = sources.iter().find(|(path, _)| *path == leaf.path).map(|(_, source)| source.clone()) else { continue };
-            ok &= self.bind_leaf(scope, instance, leaf.declaration, source, arg, bound);
+        for (field, source) in sources {
+            ok &= self.bind_leaf(scope, placed, field, source, arg, bound);
         }
         ok
     }
@@ -131,7 +157,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The terminals `source` gives the node leaf `port` of a bundle port, written at `span`: the nodes of an array of nodes in order,
     /// from the leaf of the placer or the nodes a literal names, else the one node of the field. `None` after a diagnostic.
-    fn leaf_terminals(&mut self, scope: &ElaboratorScope, port: DeclarationId, source: &LeafSource, span: Span) -> Option<Vec<Terminal>> {
+    pub(super) fn leaf_terminals(&mut self, scope: &ElaboratorScope, port: DeclarationId, source: &LeafSource, span: Span) -> Option<Vec<Terminal>> {
         match source {
             LeafSource::Leaf(from) => self.leaf_node_run(scope, from, span),
             LeafSource::Expression(expr) if self.state.types.node_array(port).is_some() => self.array_port_terminals(scope, *expr),
@@ -194,8 +220,58 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
+    /// The carriers of their own that `source`, written at `span`, gives an array field of resolved carriers or a field of one. The outer
+    /// `None` when it names no array of them, `Some(None)` after a diagnostic.
+    pub(super) fn leaf_run(&mut self, scope: &ElaboratorScope, source: &LeafSource, span: Span) -> Option<Option<SeparateRun>> {
+        match source {
+            LeafSource::Expression(expr) => self.digital().separate_argument(scope, *expr),
+            LeafSource::Leaf(from) => self.digital().separate_run(scope, from.declaration, &from.elements, span),
+        }
+    }
+
+    /// The carrier of this body the carrier field `from` of a bundle of it is, with the window of it the element of an array of
+    /// bundles names (struct of arrays). `None` when it is none, or after a diagnostic.
+    pub(super) fn named_leaf_carrier(&mut self, scope: &ElaboratorScope, from: &BundlePlace, span: Span) -> Option<(u32, Option<CarrierWindow>)> {
+        let carrier = self.state.structure.frames.get(scope.values.frame)?.carriers.get(&from.declaration).copied()?;
+        self.leaf_window(scope, from, span).map(|window| (carrier, window))
+    }
+
+    /// The carrier of this body, and the window of it, that `source`, written at `span`, gives the carrier field `port` of the module
+    /// `placed`. `None` after a diagnostic.
+    pub(super) fn leaf_carrier(&mut self, scope: &mut ElaboratorScope, placed: PlacedModule<'_>, port: DeclarationId, source: &LeafSource, span: Span) -> Option<(u32, Option<CarrierWindow>)> {
+        let found = match source {
+            LeafSource::Expression(expr) => self.lower_carrier_argument(scope, placed, port, *expr),
+            LeafSource::Leaf(from) => self.named_leaf_carrier(scope, from, span),
+        };
+        if found.is_none() {
+            self.unexplained("a carrier port or field was given no carrier");
+        }
+        found
+    }
+
+    /// Whether what `source` gives is an array of carriers of no element, which has no carrier (§1.2.3): one whose length is zero as
+    /// written, or an array of this body whose length folded to it.
+    pub(super) fn gives_no_element(&mut self, scope: &ElaboratorScope, source: &LeafSource) -> bool {
+        let named = match source {
+            LeafSource::Leaf(from) => Some(from.declaration),
+            LeafSource::Expression(expr) if self.typed(*expr).is_some_and(|ty| ty.has_fixed_zero_length()) => return true,
+            LeafSource::Expression(expr) => {
+                let expr = self.state.design.inside_parentheses(*expr);
+                match &self.state.design.expression_node(expr).kind {
+                    BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+                        Some(PomResolution::Declaration(named)) => Some(named),
+                        _ => None,
+                    },
+                    _ => self.bundle_leaf(scope, expr).map(|place| place.declaration),
+                }
+            }
+        };
+        let frame = self.state.structure.frames.get(scope.values.frame);
+        named.is_some_and(|named| frame.is_some_and(|frame| frame.empty_arrays.contains(&named)))
+    }
+
     /// One field of a bundle port: the carrier or terminal `source` gives the leaf `port`.
-    fn bind_leaf(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, source: LeafSource, arg: BodyExpressionId, bound: &mut PortBindings) -> bool {
+    fn bind_leaf(&mut self, scope: &mut ElaboratorScope, placed: PlacedModule<'_>, port: DeclarationId, source: LeafSource, arg: BodyExpressionId, bound: &mut PortBindings) -> bool {
         let span = self.state.design.expression_node(arg).span;
         if self.state.types.node_array(port).is_some() {
             let Some(nodes) = self.leaf_terminals(scope, port, &source, span) else { return false };
@@ -203,7 +279,7 @@ impl StructureLowering<'_, '_, '_> {
             return true;
         }
         // a field that is an array of length 0 has no carrier in the child, so it binds nothing (§1.2.3)
-        if self.state.types.carrier_array(port).is_some_and(crate::types::CheckedType::has_fixed_zero_length) {
+        if self.state.types.carrier_array(port).is_some_and(CheckedType::has_fixed_zero_length) || self.gives_no_element(scope, &source) {
             return true;
         }
         if self.state.types.carrier(port).is_none() {
@@ -214,28 +290,13 @@ impl StructureLowering<'_, '_, '_> {
             bound.terminals.push(terminal);
             return true;
         }
-        let run = match &source {
-            LeafSource::Expression(expr) => self.digital().separate_argument(scope, *expr),
-            LeafSource::Leaf(from) => self.digital().separate_run(scope, from.declaration, &from.elements, span),
-        };
-        if let Some(run) = run {
+        if let Some(run) = self.leaf_run(scope, &source, span) {
             let Some(run) = run else { return false };
             bound.windows.extend(run.carriers().map(|_| None));
             bound.carriers.extend(run.carriers().map(Some));
             return true;
         }
-        let found = match &source {
-            LeafSource::Expression(expr) => self.lower_carrier_argument(scope, instance, port, *expr),
-            // the carrier of the leaf, or the window of it the element of an array of bundles names (struct of arrays)
-            LeafSource::Leaf(from) => match self.state.structure.frames.get(scope.values.frame).and_then(|frame| frame.carriers.get(&from.declaration)).copied() {
-                Some(index) => self.leaf_window(scope, from, span).map(|window| (index, window)),
-                None => None,
-            },
-        };
-        let Some((carrier, window)) = found else {
-            self.unexplained("a carrier field of a bundle was given no carrier");
-            return false;
-        };
+        let Some((carrier, window)) = self.leaf_carrier(scope, placed, port, &source, span) else { return false };
         if matches!(&self.state.design.declaration_data(port).kind, DeclarationKind::Port(data) if data.direction == Some(Direction::Out)) {
             self.state.digital.structure.handed.push((carrier, window));
             let reach = ElementReach::of_window(window);

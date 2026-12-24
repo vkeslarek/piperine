@@ -12,6 +12,7 @@ mod generation;
 mod generic_modules;
 mod generics;
 mod handles;
+mod hoisted_bundle_ports;
 mod instances;
 mod nested_reach;
 mod reach;
