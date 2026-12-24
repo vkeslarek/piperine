@@ -25,14 +25,6 @@ impl Stated {
         if stated == 0.0 { value.abs() <= Self::ZERO } else { (value - stated).abs() <= Self::CLOSENESS * stated.abs() }
     }
 
-    /// Holds every row `(signal, value)` of an operating point.
-    fn point(ran: &Ran, rows: &[(&str, f64)]) {
-        for (name, stated) in rows {
-            let value = ran.signal(name);
-            assert!(Self::close(value, *stated), "{name}: {value:e} against the printed {stated:e}");
-        }
-    }
-
     /// Holds the number of rows of a table and the cells `(row, column, value)` of it.
     fn table(ran: &Ran, rows: usize, cells: &[(usize, &str, f64)]) {
         assert_eq!(ran.table.rows.len(), rows, "the rows of the table");
