@@ -3,7 +3,7 @@
 //! be the same but for its reals; where it is not, nothing it gives has a derivative.
 //!
 //! A difference over a jump or a corner is a number and no derivative: [`CentralDifference`] tells them from a slope, one real at a
-//! time, by steps that shrink. What a call rounds has none either ([`rounding`](super::rounding)).
+//! time, by several steps, shorter and longer. A step so long that the call gives something else tells nothing. What a call rounds has none either ([`rounding`](super::rounding)).
 //!
 //! A read with no derivative may be another value altogether after any move of the param, so no step of it proves anything: the
 //! call may then give anything else, and nothing it gives has a derivative.
@@ -310,7 +310,7 @@ impl CallDifference<'_> {
         let first = CentralDifference::RELATIVE_STEP * self.scale;
         let steps = RefCell::new(CallSteps { difference: self, motion, point, ends: Vec::new(), alone: None });
         let mut step = first;
-        for _ in 0..=CentralDifference::PAIRS {
+        for _ in 0..=CentralDifference::SHORTER {
             let ends = steps.borrow_mut().ends(step).cloned();
             if let Some(ends) = ends {
                 return Ok(self.slopes(&steps, first, &ends));
