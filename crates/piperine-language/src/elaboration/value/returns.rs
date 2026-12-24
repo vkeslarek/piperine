@@ -378,7 +378,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The statement `local = value;`.
-    fn assign_local(&mut self, local: u32, value: LoweredExpr) -> StatementId {
+    pub(super) fn assign_local(&mut self, local: u32, value: LoweredExpr) -> StatementId {
         self.statement(Statement::Assign { place: Place { local, path: Vec::new() }, operator: None, value })
     }
 
@@ -391,7 +391,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A new mutable local `name` of type `ty`, declared with the zero of it in `ValueScope::pending`.
     /// `None` after a diagnostic.
-    fn declare_typed(&mut self, scope: &mut ElaboratorScope, name: &str, ty: ValueType, origin: &IrOrigin) -> Option<u32> {
+    pub(super) fn declare_typed(&mut self, scope: &mut ElaboratorScope, name: &str, ty: ValueType, origin: &IrOrigin) -> Option<u32> {
         let init = self.zero(&ty, origin.clone())?;
         let local = scope.values.locals.len() as u32;
         scope.values.locals.push(Local { name: name.to_string(), value_type: ty, mutable: true });

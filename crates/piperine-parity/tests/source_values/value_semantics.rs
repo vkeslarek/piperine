@@ -202,3 +202,12 @@ fn the_arguments_of_a_call_run_in_the_order_written() {
     let wanted = [10903.0, 602.0, 602.0, 6.0, 6.0, 10903.0].map(CarrierBytes::real);
     RUN.assert_commits("argument_order.msl", &names, &wanted);
 }
+
+#[test]
+fn a_call_runs_each_of_its_operands_once_however_its_value_is_read() {
+    // §1.5.18: each operand adds one to a local of its own, so the tens digit is the number of times it ran, 1; the units digit
+    // is what the form read: 1, and 2 for the value `map` adds one to.
+    let names = ["bound", "asked", "unwrapped", "matched", "tested", "nested", "method", "mapped", "either", "parts"];
+    let wanted = [11, 11, 11, 11, 11, 11, 11, 12, 11, 11].map(CarrierBytes::byte);
+    RUN.assert_commits("operands_once.msl", &names, &wanted);
+}

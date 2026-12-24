@@ -352,15 +352,9 @@ impl ValueLowering<'_, '_, '_> {
             let payload = self.payload_type(expr)?;
             return self.option_halves(&payload, &origin, |this| this.read_held_argument(scope, expr));
         }
-        // the halves of a call each lower its arguments: they are held before both, in the order written (§3.2.17)
-        if self.reorders_arguments(scope, expr) {
-            let held = scope.values.held.clone();
-            let mut statements = std::mem::take(&mut scope.values.pending);
-            let ran = self.hold_written_arguments(scope, &mut statements, expr);
-            scope.values.pending = statements;
-            let pair = ran.and_then(|()| self.lower_option(scope, expr));
-            scope.values.held = held;
-            return pair;
+        // each half lowers the operands again: those that act run once (§1.5.18)
+        if self.runs_operands_twice(scope, expr) {
+            return self.lower_option_of_held_operands(scope, expr);
         }
         let refused = |this: &mut Self| {
             this.refuse(file, span, ValueForm::FormOfOptionValue);
