@@ -18,6 +18,7 @@ impl AnalogLowering<'_, '_, '_> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
         let blocks = data.behaviors.clone();
         let mut stmts = None;
+        self.state.structure.frames[scope.values.frame].analog_begun = true;
         let sums = self.open_flow_sums(scope, module);
         let opened = sums.len();
         if !sums.is_empty() {

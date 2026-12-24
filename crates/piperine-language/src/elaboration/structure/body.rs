@@ -229,6 +229,8 @@ impl StructureLowering<'_, '_, '_> {
         if let Some(hoisted) = self.lower_hoisted_analog(&mut scope) {
             analog.get_or_insert_with(Vec::new).extend(hoisted);
         }
+        // a flow a placed module contributes to may be read by the block of its placer, which is lowered first (`flow_order.rs`)
+        analog = analog.and_then(|statements| self.analog().order_across_modules(&mut scope, statements, data.span));
         let ammeters = self.analog().take_ammeter_statements();
         if !ammeters.is_empty() {
             analog.get_or_insert_with(Vec::new).splice(0..0, ammeters);

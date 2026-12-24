@@ -3,6 +3,10 @@
 //! read of the flow reads the local, and the statements that add to it run ahead of the statements that read it
 //! (`flow_order.rs`), so the read sees the sum of every contribution wherever it stands. A reaction or a guard, which runs on a
 //! solution, reads the flow of any branch from the unknown of the branch (`solved_flow`).
+//!
+//! The module that contributes and the one that reads need not be one: the result of a placed module reads its flow in the block of the
+//! placer, lowered first. The read opens the sum (`open_sum_ahead`), the placed module's own block adds to it, and the statements of the
+//! whole body are put in order (`order_across_modules`).
 
 use super::AnalogLowering;
 use super::loop_passes::LoopPass;
@@ -18,7 +22,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// the other way round than the sum does; 0.0 for a branch the module contributes nothing to (§11 rule 4). `None` after a diagnostic:
     /// the module reads a flow it contributes to where the `analog` block holds no local for it.
     pub(super) fn flow_sum(&mut self, scope: &mut ElaboratorScope, owner: usize, (plus, minus): (Terminal, Terminal), span: Span, origin: &IrOrigin) -> Option<LoweredExpr> {
-        let held = Self::sum_of(scope, owner, (plus, minus)).or_else(|| self.open_empty_sum(scope, (plus, minus), origin));
+        let held = Self::sum_of(scope, owner, (plus, minus)).or_else(|| self.open_sum_ahead(scope, (plus, minus), origin));
         let Some(at) = held else {
             if !self.contributes_to(scope, (plus, minus)) {
                 return Some(self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin.clone()));
@@ -56,12 +60,17 @@ impl AnalogLowering<'_, '_, '_> {
         Some(if found.reversed { self.emit(Expression::Unary { operator: UnaryOp::Neg, expression: flow }, ValueType::F64, origin) } else { flow })
     }
 
-    /// The sum of the branch between `ends`, which the module `scope` stands in contributes nothing to, read in an `analog` block before
-    /// that module's own code opens its sums (a module with a result, read by the one that places it): a local that starts at 0.0 at the
-    /// head of the block and that nothing adds to, so a `ddx` against the flow still finds it (§14.2.3). `None` outside every `analog`
-    /// block, whose locals no other code reads, and for a branch the module contributes to.
-    fn open_empty_sum(&mut self, scope: &mut ElaboratorScope, ends: (Terminal, Terminal), origin: &IrOrigin) -> Option<usize> {
-        if !scope.analog.in_analog_block || self.contributes_to(scope, ends) {
+    /// The sum of the branch between `ends` of the module `scope` stands in, read in an `analog` block before that module's own code opens
+    /// its sums (a module with a result, read by the one that places it): a local that starts at 0.0 at the head of the block, which the
+    /// contributions of the module add to once its own block is lowered. A branch it contributes nothing to has one too, so a `ddx`
+    /// against the flow finds it (§14.2.3). `None` outside every `analog` block, whose locals no other code reads, and for a branch whose
+    /// contributions add to no local opened now: those lowered already, and those of a placed child, whose body is its own.
+    fn open_sum_ahead(&mut self, scope: &mut ElaboratorScope, ends: (Terminal, Terminal), origin: &IrOrigin) -> Option<usize> {
+        if !scope.analog.in_analog_block {
+            return None;
+        }
+        let frame = &self.state.structure.frames[scope.values.frame];
+        if (frame.analog_begun || frame.is_reached()) && self.contributes_to(scope, ends) {
             return None;
         }
         let start = self.open_sum(scope, ends, origin.clone());
@@ -142,7 +151,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// The leaf a `ddx` against the flow between `plus` and `minus` names, a branch with no potential contribution, and whether the
     /// probe names it the other way round than its sum. A flow nothing sums is a leaf no value reads ([`Self::UNREAD_LEAF`]).
     pub(super) fn leaf_flow(&mut self, scope: &mut ElaboratorScope, plus: Terminal, minus: Terminal, origin: &IrOrigin) -> (u32, bool) {
-        match Self::sum_of(scope, scope.values.frame, (plus, minus)).or_else(|| self.open_empty_sum(scope, (plus, minus), origin)) {
+        match Self::sum_of(scope, scope.values.frame, (plus, minus)).or_else(|| self.open_sum_ahead(scope, (plus, minus), origin)) {
             Some(sum) => (Self::leaf_branch(sum), scope.analog.flow_sums[sum].plus != plus),
             None => (Self::UNREAD_LEAF, false),
         }

@@ -1,6 +1,6 @@
-//! The flow of a branch the module contributes nothing to, read by a module with a result (§11 rule 4): it is 0, whether the module has an
-//! `analog` block or none, read in the result, through a `let`, as an argument and by a `ddx`, to which it is a probe like any other
-//! (§14.2.3).
+//! The flow of a branch with no potential contribution, read by a module with a result (§11 rules 1 and 4): 0 where the module contributes
+//! nothing to it, whether it has an `analog` block or none, and the sum of its contributions where it has some, read in the result,
+//! through a `let`, as an argument and by a `ddx`, to which it is a probe like any other (§14.2.3).
 #![cfg(unix)]
 
 use piperine_api::{Project, RequestOverrides, Session, TableCell};
@@ -73,4 +73,33 @@ fn a_derivative_against_a_flow_nothing_contributes_to_is_that_of_a_probe() {
     EmptyFlow::assert_reads("ddx(2.0 * i(x, y), i(y, x))", "", "f", -2.0);
     // through a `let`
     EmptyFlow::assert_reads("let n = 3.0 * i(x); ddx(n, i(x))", "", "f", 3.0);
+}
+
+#[test]
+fn the_flow_a_module_contributes_is_read_by_its_placer() {
+    // v(x) = 1 and v(y) = 3; the placer reads the sum, whichever way round the contribution names the branch
+    for (block, wanted) in [
+        ("i(x) +> 3.0;", 3.0),
+        ("i(gnd, x) +> 3.0;", -3.0),
+        ("i(x) +> v(x) / 2.0; i(x) +> v(y);", 3.5),
+        ("if v(y) > 2.0 { i(x) +> 4.0; } else { i(x) +> 5.0; }", 4.0),
+        ("for k in 0..3 { i(x) +> 1.0 + (k as f64); }", 6.0),
+        ("let g = v(y); i(x) +> g; g = 7.0; i(y) +> g;", 3.0),
+    ] {
+        let rest = format!("analog for F {{ {block} }}");
+        EmptyFlow::assert_reads("i(x)", &rest, "f", wanted);
+        // 10 + 2 f
+        EmptyFlow::assert_reads("let n = i(x); 10.0 + n * 2.0", &rest, "f", 10.0 + 2.0 * wanted);
+    }
+    // 3 at the first probe, 6 is the partial of the square there
+    EmptyFlow::assert_reads("ddx(i(x) * i(x), i(x))", "analog for F { i(x) +> 3.0; }", "f", 6.0);
+}
+
+#[test]
+fn each_placement_reads_the_flow_it_contributes_itself() {
+    // f = 1 + 1 and h = 3 + f: the second placement reads the first, written in either order
+    let module = "module F(x: Electrical, n: f64) -> f64 { i(x) }\nanalog for F { i(x) +> v(x) + n; }";
+    for placements in ["let f = F(a, 1.0); let h = F(c, f);", "let h = F(c, f); let f = F(a, 1.0);"] {
+        assert_eq!(EmptyFlow::potential(module, placements, "f + 10.0 * h"), 52.0, "{placements}");
+    }
 }
