@@ -11,7 +11,7 @@
 
 use super::FunctionLowering;
 use crate::elaboration::digital::events::Disjunct;
-use crate::elaboration::analog::expansion::Environment;
+use crate::elaboration::analog::expansion::{Environment, ExpansionArgument};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::analog::symbolic::{SymbolicStep, SymbolicTarget};
 use crate::elaboration::analog::unroll::Expansion;
@@ -109,21 +109,22 @@ impl FunctionLowering<'_, '_, '_> {
         Some((*receiver, arguments.to_vec()))
     }
 
-    /// `event_function_body` under the substitution of the instance, when there is one.
+    /// The disjuncts of the call `call` of `function` with the argument `slots`: the arguments are evaluated under the generic arguments
+    /// of the caller, and the body runs under those of the instance, `substitution`, when there is one. `None` after a diagnostic.
     fn event_function_under(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, slots: Vec<Option<BodyExpressionId>>, substitution: Option<Substitution>) -> Option<Vec<Disjunct>> {
-        let outer = substitution.map(|substitution| self.state.constants.set_substitution(substitution));
-        let disjuncts = self.event_function_body(scope, call, function, slots);
-        if let Some(outer) = outer {
-            self.state.constants.set_substitution(outer);
-        }
-        disjuncts
+        let children = self.state.design.declaration_data(function).children.clone();
+        let parameters = self.digital().under_instance(substitution.as_ref(), |digital| digital.analog().typed_parameters(&children));
+        let mut slots = slots;
+        slots.resize(parameters.len(), None);
+        let arguments = self.analog().expanded_arguments(scope, call, &parameters, &slots)?;
+        self.digital().under_instance(substitution.as_ref(), |digital| digital.functions().event_function_body(scope, call, function, arguments))
     }
 
-    /// The disjuncts of the event `function`'s body for the call `call` with the argument `slots`, its parameters bound
+    /// The disjuncts of the event `function`'s body for the call `call` with its `arguments`, its parameters bound
     /// for the length of the walk the way an ordinary call binds them (the checker's slot per parameter: a named
     /// argument in its place, a left-out optional one `None`). A recursion unrolls
     /// while its decisions fold and is `E0126` naming the function when it does not (§3 rule 12).
-    fn event_function_body(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, mut slots: Vec<Option<BodyExpressionId>>) -> Option<Vec<Disjunct>> {
+    fn event_function_body(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, arguments: Vec<ExpansionArgument>) -> Option<Vec<Disjunct>> {
         let span = self.state.design.expression_node(call).span;
         let data = self.state.design.declaration_data(function).clone();
         let DeclarationKind::Fn(function_data) = &data.kind else { return None };
@@ -131,8 +132,6 @@ impl FunctionLowering<'_, '_, '_> {
             self.internal_error("a call of a function that returns an `Event` and has no body");
             return None;
         };
-        slots.resize(data.children.iter().filter(|child| matches!(self.state.design.declaration_data(**child).kind, DeclarationKind::FnParam(_))).count(), None);
-        let arguments = self.analog().expanded_arguments(scope, call, &data.children, &slots)?;
         if !self.analog().may_expand(scope, function, span) {
             return None;
         }

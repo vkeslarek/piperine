@@ -123,6 +123,20 @@ fn an_event_goes_through_a_name_a_call_and_an_aggregate_as_the_event_it_is() {
 }
 
 #[test]
+fn an_event_given_to_a_generic_function_keeps_the_type_it_was_written_under() {
+    // §3.8.2 with §13 rule 8: `w` is the `W` of the function that writes the call, whatever the `W` of the function it is given to is
+    let items = "trait Watched { fn watched(self, c: Bit) -> Event; }\n#[derive(Repr)] struct Rising { k: f64 }\n#[derive(Repr)] struct Falling { k: f64 }\n\
+        impl Watched for Rising { fn watched(self, c: Bit) -> Event { c.rise() } }\nimpl Watched for Falling { fn watched(self, c: Bit) -> Event { c.fall() } }\n\
+        fn own<W: Watched>(w: W, c: Bit) -> Event { w.watched(c) }\nfn given<W: Watched>(w: W, e: Event) -> Event { e }\nfn both<W: Watched>(w: W, e: Event, c: Bit) -> Event { e || w.watched(c) }\n\
+        fn passed<W: Watched>(w: W, c: Bit) -> Event { own(w, c) }\nfn held<W: Watched>(w: W, c: Bit) -> Event { given(Falling { k: 0.5 }, w.watched(c)) }\n\
+        fn joined<W: Watched>(w: W, c: Bit) -> Event { both(Falling { k: 0.5 }, w.watched(c), c) }\n";
+    for (head, written) in [("passed(Rising { k: 0.5 }, clk)", "clk.rise()"), ("held(Rising { k: 0.5 }, clk)", "clk.rise()"), ("joined(Rising { k: 0.5 }, clk)", "clk.rise() || clk.fall()")] {
+        let (found, written) = (Head::reaction(items, head), Head::reaction("", written));
+        assert_eq!(EventValueSource::events(&found), EventValueSource::events(&written), "{head}");
+    }
+}
+
+#[test]
 fn an_event_chosen_by_an_if_or_a_match_fires_as_the_chosen_one() {
     // §13 rule 8: the selector of an `Event` the run chooses is read in the microstep the event fires in, so each arm's event is
     // guarded by what selects the arm; a choice that folds is its arm

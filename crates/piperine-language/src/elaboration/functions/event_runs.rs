@@ -20,7 +20,6 @@ use crate::elaboration::analog::expansion::Environment;
 use crate::elaboration::analog::selectors::ArmSelector;
 use crate::elaboration::analog::symbolic::{SymbolicDecision, SymbolicFlow, SymbolicPass, SymbolicSelector, SymbolicStep, SymbolicTarget};
 use crate::elaboration::analog::unroll::DEPTH;
-use crate::elaboration::digital::event_values::EventSourceBinding;
 use crate::elaboration::digital::events::Disjunct;
 use crate::elaboration::constants::{CountedRange, HeldConstant};
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -184,7 +183,7 @@ impl FunctionLowering<'_, '_, '_> {
         let held_type = self.typed(given);
         let mut constant = HeldConstant::AtRun;
         let held = if held_type.as_ref().is_some_and(|held| self.digital().holds_event(held)) {
-            HeldOperand::Event(EventSourceBinding::here(scope, given))
+            HeldOperand::Event(self.digital().event_bound_here(scope, given))
         } else if held_type == Some(CheckedType::Str) && self.digital().is_text_known(scope, given) {
             let text = self.digital().text_of(scope, given)?;
             constant = self.state.constants.hold_text(&text);
@@ -474,7 +473,7 @@ impl FunctionLowering<'_, '_, '_> {
             None => {
                 let Some(CheckedType::Array(_, length)) = self.typed(iter) else { return self.unknown_passes(scope, span) };
                 let Some(count) = length.fixed() else { return self.unknown_passes(scope, span) };
-                (usize::try_from(count).ok(), None, Some(EventSourceBinding::here(scope, iter)))
+                (usize::try_from(count).ok(), None, Some(self.digital().event_bound_here(scope, iter)))
             }
         };
         let Some(end) = end.filter(|end| *end <= MOST_PASSES) else {

@@ -206,7 +206,7 @@ impl AnalogLowering<'_, '_, '_> {
             let is_event = whole.is_some_and(|whole| self.digital().holds_event(&whole));
             return if is_event { Some(()) } else { self.values().lower_expression(scope, source).map(|_| ()) };
         }
-        let held = EventSourceBinding::here(scope, source);
+        let held = self.digital().event_bound_here(scope, source);
         if self.bind_event_parts(scope, pattern, whole, &held) {
             return Some(());
         }
@@ -277,7 +277,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             // a name that holds an event stands for its source as it is here (§13 rule 8, `event_values.rs`)
             Some(held) if self.digital().holds_event(&held) => {
-                let held = EventSourceBinding::here(scope, source);
+                let held = self.digital().event_bound_here(scope, source);
                 scope.digital.event_sources.insert(name, held);
             }
             _ => {
