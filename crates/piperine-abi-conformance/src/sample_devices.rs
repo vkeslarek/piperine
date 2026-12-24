@@ -3,6 +3,7 @@
 //! What safe Rust cannot do (write past a buffer, leave an entry null, commit outside a site) is tested on the rules themselves here and, end to end, by the
 //! device written in C of `fixtures/`.
 
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::thread::ThreadId;
 
@@ -66,6 +67,8 @@ pub enum SampleDefect {
     CountsInstances,
     /// `current` adds one on another thread than its creator's (§12.5).
     KeepsThread,
+    /// `create` faults on every thread but the first that called it (§12.6).
+    CreatesOnOneThread,
 }
 
 /// The instances of `CountsInstances` created so far; the one test of that defect runs them.
@@ -80,6 +83,8 @@ pub struct SampleDevice {
     defect: SampleDefect,
     default_shape: SharedShape,
     created_shape: SharedShape,
+    /// The thread of the first `create`.
+    first_thread: OnceLock<ThreadId>,
 }
 
 /// One instance, with the state a device must not have.
@@ -131,7 +136,7 @@ impl SampleDevice {
             _ => Self::shape(defect),
         };
         let created_shape = created_shape.freeze().expect("the created shape is valid");
-        let factory: &'static SampleDevice = Box::leak(Box::new(SampleDevice { defect, default_shape: builder.written_unchecked(), created_shape }));
+        let factory: &'static SampleDevice = Box::leak(Box::new(SampleDevice { defect, default_shape: builder.written_unchecked(), created_shape, first_thread: OnceLock::new() }));
         Box::leak(Box::new(RawDeviceType::made_by("sample", factory)))
     }
 
@@ -253,6 +258,9 @@ impl DeviceFactory for SampleDevice {
             SampleDefect::NeverCreates => return Err(Fault::new(1, "there is no instance")),
             SampleDefect::RefusesValues if given => return Err(Fault::new(1, "no value is taken")),
             SampleDefect::NeedsResistance if !given => return Err(Fault::new(1, "the resistance is not given")),
+            SampleDefect::CreatesOnOneThread if *self.first_thread.get_or_init(|| std::thread::current().id()) != std::thread::current().id() => {
+                return Err(Fault::new(1, "another thread creates instances already"));
+            }
             _ => {}
         }
         let number = if self.defect == SampleDefect::CountsInstances { INSTANCES.fetch_add(1, Ordering::SeqCst) } else { 0 };

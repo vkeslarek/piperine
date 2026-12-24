@@ -276,7 +276,7 @@ impl InstanceRules {
         for creation in created {
             let handle = match creation {
                 Ok(handle) => handle,
-                Err(failure) => return CheckOutcome::Failed(format!("`create` gives an instance alone and none while another thread calls it too: {failure:?}")),
+                Err(failure) => return CheckOutcome::Failed(format!("`create` gives an instance on one thread and none while two threads call it: {failure:?}")),
             };
             if let Some(difference) = Self::departure(&mut first.of_another(handle), steady) {
                 return CheckOutcome::NotExercised(format!("two instances made with the same values give different results, on one thread or on two: {difference}"));
@@ -373,6 +373,13 @@ mod tests {
         let report = SampleReport::of(SampleDefect::KeepsThread);
         assert_eq!(report.failed_sections(), ["12.5"]);
         assert!(matches!(report.outcomes("12.2")[..], [CheckOutcome::NotExercised(why)] if why.ends_with("section 12.5 fails")));
+    }
+
+    #[test]
+    fn a_device_type_created_on_one_thread_alone_is_reported() {
+        let report = SampleReport::of(SampleDefect::CreatesOnOneThread);
+        assert_eq!(report.failed_sections(), ["12.6"]);
+        assert!(report.cause("12.6").contains("another thread creates instances already"), "{}", report.cause("12.6"));
     }
 
     #[test]
