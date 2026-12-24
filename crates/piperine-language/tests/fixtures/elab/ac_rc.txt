@@ -15,7 +15,7 @@ body Capacitor
   node p: Electrical port
   node n: Electrical port
   branch b0 (p, n) flow
-  observable "q" Signal = q
+  observable "q" Signal Charge = q
   local q: f64
   analog
     let q = (c * probe(p, n))
