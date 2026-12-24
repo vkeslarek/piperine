@@ -1,0 +1,42 @@
+[package]
+name = "kit"
+version = "0.1.0"
+
+[run.board]
+bench = "benches/board.msl"
+analysis = "transient"
+stop = 1e-6
+print_step = 1e-7
+
+[run.fonte]
+bench = "benches/fonte.msl"
+analysis = "transient"
+stop = 1e-6
+print_step = 1e-7
+
+[run.logic]
+bench = "benches/logic.msl"
+analysis = "transient"
+stop = 1e-6
+print_step = 1e-7
+
+[run.pad]
+bench = "benches/pad.msl"
+analysis = "transient"
+stop = 3e-6
+print_step = 5e-7
+print = ["pad", "level", "edge", "crossed"]
+
+[run.adc]
+bench = "benches/adc.msl"
+analysis = "transient"
+stop = 3e-6
+print_step = 5e-7
+print = ["middle", "shared", "code", "done", "brown", "seen", "counted"]
+
+[run.i2c]
+bench = "benches/i2c.msl"
+analysis = "transient"
+stop = 220e-6
+print_step = 55e-6
+print = ["sda", "scl"]

@@ -1,0 +1,60 @@
+//! The I2C target and the monitor under a hand-driven controller: a start, the address byte 0x88 (0x44, write), the
+//! ninth clock, a stop, at 100 kHz over 4.7 kOhm and 100 pF.
+use kit::bus::{I2cTarget, I2cMonitor, OpenDrain};
+use kit::power::{Supply, Resistor, Capacitor};
+
+module Controller(sda: Electrical, scl: Electrical, vss: Electrical) {
+    signal step: Bit<u8> = 0;
+    signal pull_sda: Bit = false;
+    signal pull_scl: Bit = false;
+    let data = OpenDrain(pull_sda, sda, vss);
+    let clock = OpenDrain(pull_scl, scl, vss);
+}
+
+digital for Controller {
+    on every(2.5u, 5u) {
+        // 0: start; then for each of nine bits: SCL low, SDA set, SCL high, held; last: the stop.
+        let bit = (step - 1) / 4;
+        let phase = (step - 1) % 4;
+        if step == 0 {
+            pull_sda <- true;
+        } else if bit < 9 {
+            if phase == 0 {
+                pull_scl <- true;
+            } else if phase == 1 {
+                pull_sda <- bit < 8 && ((0x88u8 >> (7 - bit)) & 1) == 0;
+            } else if phase == 2 {
+                pull_scl <- false;
+            }
+        } else if step == 37 {
+            pull_scl <- true;
+        } else if step == 38 {
+            pull_sda <- true;
+        } else if step == 39 {
+            pull_scl <- false;
+        } else if step == 40 {
+            pull_sda <- false;
+        }
+        if step < 41 {
+            step <- step + 1;
+        }
+    }
+}
+
+module Top() {
+    signal v3: Electrical;
+    signal sda: Electrical;
+    signal scl: Electrical;
+    signal ready: Bit = true;
+    signal reply: [Bit<u8>; 1] = [0x5A];
+    signal received: Bit<u8>;
+    signal written: Bit<u32>;
+    let rail = Supply(v3, gnd) { volts: 3.3 };
+    let up_data = Resistor(v3, sda) { r: 4.7k };
+    let up_clock = Resistor(v3, scl) { r: 4.7k };
+    let trace_data = Capacitor(sda, gnd) { c: 100p };
+    let trace_clock = Capacitor(scl, gnd) { c: 100p };
+    let controller = Controller(sda, scl, gnd);
+    let target = I2cTarget(sda, scl, v3, gnd, ready, reply, received, written);
+    let monitor = I2cMonitor(sda, scl, v3, gnd);
+}

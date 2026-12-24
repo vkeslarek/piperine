@@ -1,0 +1,58 @@
+//! An ADC channel on a 100 kOhm over 100 kOhm divider, sampled for 1 us: 10 pF behind 500 Ohm settles to
+//! `1 - exp(-1u / ((50k + 500) 10p))` = 0.8620 of the divider, code 1765 of 4095 where the settled one is 2048.
+//! Two pads in contention beside it, and the supply supervisor over a supply that falls and returns.
+use kit::mcu::{McuAdcInput, McuPadCell, McuSupervisor};
+use kit::power::{Supply, Resistor};
+
+module Sag(p: Electrical) {
+    signal low: Bit = false;
+}
+
+analog for Sag {
+    v(p) +> 3.3 - 1.5 * transition(if low { 1.0 } else { 0.0 }, 0.0, 100n, 100n);
+}
+
+digital for Sag {
+    on at(1u) {
+        low <- true;
+    }
+    on at(2u) {
+        low <- false;
+    }
+}
+
+module Top() {
+    signal v3: Electrical;
+    signal middle: Electrical;
+    signal shared: Electrical;
+    signal sagging: Electrical;
+    signal sample: Bit<u8> = 0;
+    signal convert: Bit<u32> = 0;
+    signal done: Bit<u32>;
+    signal code: Bit<u32>;
+    signal high: Bit<u8> = 1;
+    signal low: Bit<u8> = 0;
+    signal none: Bit<u8> = 0;
+    signal one: Bit<u8> = 1;
+    signal seen: [Bit<u8>; 2];
+    signal counted: [Bit<u32>; 2];
+    signal brown: Bit<u8>;
+    let rail = Supply(v3, gnd) { volts: 3.3 };
+    let upper = Resistor(v3, middle) { r: 100k };
+    let lower = Resistor(middle, gnd) { r: 100k };
+    let channel = McuAdcInput(sample, convert, done, code, middle, v3, gnd);
+    let first = McuPadCell(high, none, one, one, seen[0], counted[0], shared, v3, gnd);
+    let second = McuPadCell(low, none, one, one, seen[1], counted[1], shared, v3, gnd);
+    let sag = Sag(sagging);
+    let supervisor = McuSupervisor(brown, sagging, gnd);
+}
+
+digital for Top {
+    on at(1u) {
+        sample <- 1;
+    }
+    on at(2u) {
+        sample <- 0;
+        convert <- 1;
+    }
+}
