@@ -185,7 +185,7 @@ impl DifferenceRounding {
     pub(crate) const SHORTEST: f64 = CentralDifference::RELATIVE_STEP / (CentralDifference::SHRINK * CentralDifference::SHRINK * CentralDifference::SHRINK * CentralDifference::SHRINK);
 
     /// How many units in the last place of a value the arithmetic of two short expressions loses.
-    const UNITS: f64 = 8.0;
+    pub(crate) const UNITS: f64 = 8.0;
 
     /// Whether `one` and `other` move the value to the same place, within the rounding of the value.
     pub(crate) fn same(&self, one: Tangent, other: Tangent) -> bool {

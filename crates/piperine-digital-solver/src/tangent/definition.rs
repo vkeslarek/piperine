@@ -246,7 +246,7 @@ impl CarrierTangents {
         };
         let call = (node.instance as usize, RoundedCall::Function(node.function_index));
         let rounded = self.rounded_writes(call, made, &reads);
-        let difference = CallDifference { reals: &self.state.reals, base: made, scale: self.state.samples.scales[param], call, rounded: &rounded };
+        let difference = CallDifference { reals: &self.state.reals, base: made, scale: self.state.samples.scales[param], call, rounded: &rounded, tick: plan.resolution.seconds_per_tick };
         Ok(Some((difference.take(&reads, point)?, made)))
     }
 
