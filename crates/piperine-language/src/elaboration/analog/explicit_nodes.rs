@@ -8,6 +8,7 @@
 //!
 //! A signal whose value a discrete carrier or the time moves alone keeps its unknown when code outside the solve reads it, or when
 //! nothing does (`explicit_readers.rs`): what it holds between two solutions, and the time points it makes, are those of the unknown.
+//! One whose value reads a param the host may set in a run keeps it when code outside the solve reads it.
 //!
 //! An element of an array of signals is judged by the same rule, each element apart (`explicit_elements.rs`), over the explicit
 //! signals found here.
@@ -217,6 +218,8 @@ struct Reached {
     nodes: BTreeSet<DeclarationId>,
     /// The nodes whose last accepted potential alone is read.
     past: BTreeSet<DeclarationId>,
+    /// The params read.
+    params: BTreeSet<DeclarationId>,
     /// The probes of a flow.
     flows: Vec<BodyExpressionId>,
     /// Whether an item of an instance is read.
@@ -439,6 +442,9 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
                     // a `let` of a nested block: the statements of its own block, a superset of what it reads
                     (None, None) => open.extend(self.elaboration.block_declaring(declaration).into_iter().flat_map(|(statements, _)| statements).flat_map(|statement| walk.statement_children(statement))),
                 },
+                DeclarationKind::Param(_) => {
+                    reached.params.insert(declaration);
+                }
                 _ => {}
             }
         }
@@ -455,18 +461,19 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     }
 
     /// Whether nothing outside the solve can tell the expression of `signal` from its unknown (`explicit_readers.rs`): the value moves
-    /// with unknowns alone, or the solve is all that reads it.
+    /// with unknowns alone, or only code that moves with the solve reads it.
     fn is_hidden_by_its_expression(&self, signal: DeclarationId) -> bool {
         let value = self.definitions[&signal].value;
         let reached = self.reach(&[value]);
-        let own = PotentialSources { carrier: reached.items, unknown: !reached.flows.is_empty() };
-        let named = reached.nodes.iter().filter(|node| !self.definitions.contains_key(node)).map(|node| self.elaboration.sources_of_a_name(*node));
-        if !named.fold(own, PotentialSources::with).moves_alone() {
+        let own = PotentialSources { carrier: reached.items, unknown: !reached.flows.is_empty(), param: false };
+        let named = reached.nodes.iter().filter(|node| !self.definitions.contains_key(node)).chain(&reached.params);
+        let sources = named.map(|name| self.elaboration.sources_of_a_name(*name)).fold(own, PotentialSources::with);
+        if sources.hold_the_left_value() {
             return true;
         }
         let inside: BTreeSet<BodyExpressionId> = self.inside(value).into_iter().collect();
         let reads = self.uses.uses.get(&signal).into_iter().flatten().filter(|(read, named)| !matches!(named, NodeUse::Target(_)) && !inside.contains(read)).map(|(read, _)| *read);
-        self.elaboration.readers_of(self.module, reads).are_the_solve_alone()
+        self.elaboration.readers_of(self.module, reads).cannot_tell(sources)
     }
 
     /// Whether `value` itself holds a placement of a module, or a core form that has one place in the block.

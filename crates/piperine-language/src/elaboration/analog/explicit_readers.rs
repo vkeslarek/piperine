@@ -4,6 +4,9 @@
 //! the time moves alone: code outside `analog` reads the potential as the last solution left it (§17.2, the left value), not with the
 //! carrier of its own microstep, and the change of the carrier is a time point because the solve reads it. An expression that names
 //! no unknown leaves the run nothing to step over. Such a signal keeps its unknown unless the solve reads its expression in its place.
+//!
+//! A host `set` of a param is a commit at microstep 0 of its instant (§15.2), which a reaction of that instant reads and the solution at
+//! it does not. A signal whose value reads a param the host may set in a run keeps its unknown when code outside the solve reads it.
 
 use std::collections::BTreeSet;
 
@@ -17,6 +20,8 @@ pub(super) struct PotentialSources {
     pub(super) carrier: bool,
     /// An unknown of the solve.
     pub(super) unknown: bool,
+    /// A param the host may set in a run.
+    pub(super) param: bool,
 }
 
 impl PotentialSources {
@@ -25,9 +30,14 @@ impl PotentialSources {
         self.carrier || !self.unknown
     }
 
+    /// Whether an instant leaves a reader outside the solve the value of the last solution, whoever reads it.
+    pub(super) fn hold_the_left_value(self) -> bool {
+        !self.moves_alone() && !self.param
+    }
+
     /// These sources with `others`.
     pub(super) fn with(self, others: PotentialSources) -> PotentialSources {
-        PotentialSources { carrier: self.carrier || others.carrier, unknown: self.unknown || others.unknown }
+        PotentialSources { carrier: self.carrier || others.carrier, unknown: self.unknown || others.unknown, param: self.param || others.param }
     }
 }
 
@@ -42,8 +52,13 @@ pub(super) struct SignalReaders {
 
 impl SignalReaders {
     /// Whether the solve stands in for the unknown: it reads the signal, and nothing else does.
-    pub(super) fn are_the_solve_alone(self) -> bool {
+    fn are_the_solve_alone(self) -> bool {
         self.analog && !self.other
+    }
+
+    /// Whether these readers cannot tell the expression of a signal that reads `sources` from its unknown.
+    pub(super) fn cannot_tell(self, sources: PotentialSources) -> bool {
+        if sources.moves_alone() { self.are_the_solve_alone() } else { !self.other }
     }
 }
 
@@ -95,10 +110,15 @@ impl Elaboration<'_, '_> {
         self.module_expressions(module).into_iter().filter(|expression| design.path_declaration(*expression).is_some_and(|named| bound.contains(&named))).collect()
     }
 
-    /// What naming `declaration`, a port or a signal, reads: a carrier, or else a node, whose potential is an unknown.
+    /// What naming `declaration` reads: of a port or a signal a carrier, or else a node, whose potential is an unknown; of a param one
+    /// the host may set in a run, unless it is structural (§8.1.2); of any other name nothing that moves.
     pub(super) fn sources_of_a_name(&self, declaration: DeclarationId) -> PotentialSources {
+        if !self.is_port_or_signal(declaration) {
+            let is_param = matches!(self.state.design.declaration_data(declaration).kind, DeclarationKind::Param(_));
+            return PotentialSources { param: is_param && !self.state.types.is_structural_param(declaration), ..PotentialSources::default() };
+        }
         let carrier = self.state.types.carrier(declaration).is_some() && self.state.types.node_array(declaration).is_none();
-        PotentialSources { carrier, unknown: !carrier }
+        PotentialSources { carrier, unknown: !carrier, param: false }
     }
 
     /// Whether `expression` reads an item of an instance, which may be a carrier: an instance has no type of its own.
@@ -108,7 +128,7 @@ impl Elaboration<'_, '_> {
     }
 
     /// Whether `named` is a node or a carrier of a module.
-    pub(super) fn is_port_or_signal(&self, named: DeclarationId) -> bool {
+    fn is_port_or_signal(&self, named: DeclarationId) -> bool {
         matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_))
     }
 }

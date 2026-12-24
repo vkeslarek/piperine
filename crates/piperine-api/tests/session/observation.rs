@@ -1,13 +1,14 @@
 //! What the host prints never changes what the model computes (docs/spec §15, §17.2 rule 2): the same design run with and without a
 //! printed value has the same records at the same times, in the order they were made, and what a reaction reads of a potential is
 //! the left value whether the solver holds an unknown for it or not. Beside it, the crossings nothing hears: a `cross` under a guard
-//! that is false makes no time point (§13 rule 5), and one of a potential no node moves is compiled as any other.
+//! that is false makes no time point (§13 rule 5), and one of a potential no node moves is compiled as any other. A potential read
+//! at the instant of a host `set` holds the value the solve gave it before the `set`.
 //!
 //! A potential stands in a module `Top` places: the default table of a run prints those of the top.
 //!
 //! Every time and value below is worked out by hand from the source; the runs last 30 ns with steps of at most 100 ns.
 
-use piperine_api::{Project, Record, RecordField, RequestOverrides, RunSink, Session, Table, TableCell};
+use piperine_api::{At, Failure, HostValue, Project, Record, RecordField, RequestOverrides, RunSink, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 
 /// `level` follows `high` alone: true from 10 ns to 20 ns.
@@ -88,6 +89,16 @@ digital for Top {
 }
 ";
 
+/// `level` is `gain` times a node held at 1 V, and a reaction reads both at 10 ns and at 20 ns.
+const GAINED: &str = "module Inner() { gain: f64 = 2.0; signal a: Electrical; signal level: Tracked; }
+analog for Inner { v(a) +> 1.0; potential(level) +> gain * v(a); }
+digital for Inner {
+    on at(10n) { emit(\"read\", v: potential(level), gain: gain); }
+    on at(20n) { emit(\"read\", v: potential(level), gain: gain); }
+}
+module Top() { let inner = Inner(); }
+";
+
 /// The sink that keeps every record.
 #[derive(Default)]
 struct Kept(Vec<Record>);
@@ -109,6 +120,11 @@ struct Observation {
 impl Observation {
     /// The run of `source` that prints `print`.
     fn of(source: &str, print: &[&str]) -> Observation {
+        Observation::attempt(source, print, &[]).unwrap_or_else(|f| panic!("{f}"))
+    }
+
+    /// The run of `source` that prints `print`, each param of `sets` set to its value at its time, or its failure.
+    fn attempt(source: &str, print: &[&str], sets: &[(&str, f64, f64)]) -> Result<Observation, Failure> {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("observed.msl");
         std::fs::write(&file, source).expect("write");
@@ -118,8 +134,10 @@ impl Observation {
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut kept = Kept::default();
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        let table = session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
-        Observation { records: kept.0, table }
+        for (param, value, time) in sets {
+            session.set(param, HostValue::Real(*value), At::Time(*time)).unwrap_or_else(|f| panic!("{f}"));
+        }
+        session.run(&mut kept).map(|table| Observation { records: kept.0, table })
     }
 
     /// The run of `source` with no value printed, after the one that prints `name` was found to have the same records.
@@ -245,4 +263,13 @@ fn a_crossing_no_node_moves_is_compiled_and_fires_where_its_carrier_takes_it() {
     // the solve at 10 ns reads the carrier before its change; the step after it, the shorter one of a jump, reads 0.5 V
     let crossed = run.field("carrier", "t");
     assert!(crossed.len() == 1 && crossed[0] > 10e-9 && crossed[0] < 12e-9, "{crossed:?}");
+}
+
+#[test]
+fn a_potential_read_at_a_set_holds_the_value_before_it() {
+    // the solution at 10 ns is reached before the `set` of that instant, and the reaction runs after it (§15, §15.2)
+    let run = Observation::attempt(GAINED, &[], &[("Top.inner.gain", 3.0, 10e-9)]).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(run.field("read", "gain"), [3.0, 3.0]);
+    let read = run.field("read", "v");
+    assert!(read.len() == 2 && (read[0] - 2.0).abs() < 1e-6 && (read[1] - 3.0).abs() < 1e-6, "{read:?}");
 }

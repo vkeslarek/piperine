@@ -217,7 +217,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
     /// Leaves the candidates whose unknown nothing outside the solve can tell from the expression, by the rule of a signal
     /// (`explicit_readers.rs`).
     fn keep_hidden(&mut self) {
-        let hidden: BTreeSet<ElementName> = self.definitions.keys().copied().filter(|name| !self.sources_of(*name).moves_alone() || self.is_read_by_the_solve_alone(*name)).collect();
+        let hidden: BTreeSet<ElementName> = self.definitions.keys().copied().filter(|name| self.is_hidden_by_its_expression(*name)).collect();
         self.definitions.retain(|name, _| hidden.contains(name));
     }
 
@@ -234,18 +234,23 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
                     sources.with(definition.sources)
                 }
                 // an element that is no candidate has an unknown
-                None => sources.with(PotentialSources { carrier: false, unknown: true }),
+                None => sources.with(PotentialSources { unknown: true, ..PotentialSources::default() }),
             };
         }
         sources
     }
 
-    /// Whether the solve reads the candidate `name`, and nothing else does; a read in its own value is of its own past.
-    fn is_read_by_the_solve_alone(&self, name: ElementName) -> bool {
+    /// Whether nothing outside the solve can tell the expression of the candidate `name` from its unknown; a read in its own value is
+    /// of its own past.
+    fn is_hidden_by_its_expression(&self, name: ElementName) -> bool {
+        let sources = self.sources_of(name);
+        if sources.hold_the_left_value() {
+            return true;
+        }
         let ElementDefinition { written, pass, .. } = &self.definitions[&name];
         let own: BTreeSet<BodyExpressionId> = self.elaboration.expressions_in(written.value).into_iter().collect();
         let reads = self.reads.get(&name).into_iter().flatten().filter(|read| !(own.contains(&read.path) && read.pass.is_within(pass))).map(|read| read.path);
-        self.elaboration.readers_of(self.module, reads).are_the_solve_alone()
+        self.elaboration.readers_of(self.module, reads).cannot_tell(sources)
     }
 
     /// Whether the solve reads the candidate `name` to evaluate it, through any number of others.
@@ -362,7 +367,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
             }
             let everywhere = |expression, before| Visit { expression, pass: LoopPass::default(), before };
             let is_explicit = self.signals.iter().any(|signal| signal.declaration == named);
-            if !is_explicit && self.elaboration.is_port_or_signal(named) {
+            if !is_explicit {
                 reach.sources = reach.sources.with(self.elaboration.sources_of_a_name(named));
             }
             let signal = self.signals.iter().find(|signal| signal.declaration == named).map(|signal| signal.value);

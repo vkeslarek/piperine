@@ -286,3 +286,23 @@ fn a_signal_a_carrier_or_the_time_moves_alone_is_explicit_for_the_solve_alone() 
     let elements = design("signal q: [VSignal; 3];", "v(q[0]) +> n as f64; v(q[1]) +> 2.0 * v(q[0]); v(q[2]) +> n as f64; i(a, o) +> 1n * v(q[2]);", "on at(2n) { if v(q[1]) > 0.5 { seen <- 1; } }");
     assert_eq!(elements, ["a", "o", "q[1]"], "a reaction reads `q[1]`, and the solve reads the two others for it and for the current");
 }
+
+#[test]
+fn a_signal_over_a_param_the_host_may_set_keeps_its_unknown_for_a_reader_outside_the_solve() {
+    // a reaction at the instant of a `set` reads the new value of the param and the left value of the potential (§15.2)
+    let design = |items: &str, block: &str, reactions: &str| {
+        let source = format!(
+            "module M(a: Electrical, o: Electrical) {{ gain: f64 = 2.0; signal seen: Bit<u8> = 0; {items} }}\nanalog for M {{ {block} }}\n\
+             digital for M {{ {reactions} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M(a, o); }}"
+        );
+        Signals::nodes(&SourceElaboration::ir(&source, "Top"))
+    };
+    let samples = "on at(2n) { if v(q) > 0.5 { seen <- 1; } }";
+    let defined = "v(q) +> gain * v(a, gnd);";
+    assert_eq!(design("signal q: VSignal;", defined, samples), ["a", "o", "q"]);
+    assert_eq!(design("signal q: VSignal;", &format!("{defined} i(a, o) +> 1n * v(q);"), "on cross(q) { seen <- 1; }"), ["a", "o"], "read by the solve alone");
+    assert_eq!(design("signal q: VSignal;", defined, ""), ["a", "o"], "read by nothing");
+    // each element of an array is judged by the same rule
+    let elements = design("signal q: [VSignal; 2];", "v(q[0]) +> gain * v(a, gnd); v(q[1]) +> gain * v(a, gnd);", "on at(2n) { if v(q[1]) > 0.5 { seen <- 1; } }");
+    assert_eq!(elements, ["a", "o", "q[1]"]);
+}
