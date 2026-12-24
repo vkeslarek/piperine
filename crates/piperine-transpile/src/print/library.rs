@@ -347,60 +347,66 @@ impl LibraryPrinter {
             });
             t.line("}");
             t.line("");
-            t.line(&format!("impl DeviceImplementation for {strukt} {{"));
-            t.indented(|t| {
-                t.comment(&format!("body {name}: the shape at default values"), at);
-                t.line("fn default_shape() -> &'static SharedShape {");
-                t.indented(|t| t.line("Self::shape()"));
-                t.line("}");
-                t.line("");
-                t.comment(&format!("body {name}: every instance gets the one shape; no param is structural"), at);
-                t.line("fn create(_values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {");
-                t.indented(|t| t.line(&format!("Ok(({strukt}, Self::shape().clone()))")));
-                t.line("}");
-                t.line("");
-                t.comment(&format!("body {name}: function `k` of the shape"), at);
-                let cx = if arms.is_empty() { "_cx" } else { "cx" };
-                t.line(&format!("fn evaluate(&self, function: FunctionIndex, {cx}: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
-                t.indented(|t| {
-                    t.line("match function.position() {");
-                    t.indented(|t| {
-                        for arm in &arms {
-                            t.line(arm);
-                        }
-                        t.line(&format!("k => Err(Fault::new(2, format!(\"{}: function {{k}} does not exist\"))),", Text::in_format(name)));
-                    });
-                    t.line("}");
-                });
-                t.line("}");
-                t.line("");
-                if reaction_arms.is_empty() {
-                    t.comment(&format!("body {name}: it has no reaction"), at);
-                    t.line("fn react(&self, reaction: ReactionIndex, _cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
-                    t.indented(|t| t.line(&format!("Err(Fault::new(2, format!(\"{}: reaction {{}} does not exist\", reaction.position())))", Text::in_format(name))));
-                    t.line("}");
-                } else {
-                    t.comment(&format!("body {name}: reaction `k` of the shape"), at);
-                    t.line("fn react(&self, reaction: ReactionIndex, cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
-                    t.indented(|t| {
-                        t.line("match reaction.position() {");
-                        t.indented(|t| {
-                            for arm in &reaction_arms {
-                                t.line(arm);
-                            }
-                            t.line(&format!("k => Err(Fault::new(2, format!(\"{}: reaction {{k}} does not exist\"))),", Text::in_format(name)));
-                        });
-                        t.line("}");
-                    });
-                    t.line("}");
-                }
-            });
-            t.line("}");
+            Self::device_implementation_item(t, (name, at), &strukt, (&arms, &reaction_arms));
         });
         t.line("}");
         let mut text = t.finish();
         text.pop();
         Ok(text)
+    }
+
+    /// The `impl DeviceImplementation` of the body `name`, whose struct is `strukt`: one match arm per function and per
+    /// reaction of its shape.
+    fn device_implementation_item(t: &mut Text, (name, at): (&str, &piperine_ir::IrOrigin), strukt: &str, (arms, reaction_arms): (&[String], &[String])) {
+        t.line(&format!("impl DeviceImplementation for {strukt} {{"));
+        t.indented(|t| {
+            t.comment(&format!("body {name}: the shape at default values"), at);
+            t.line("fn default_shape() -> &'static SharedShape {");
+            t.indented(|t| t.line("Self::shape()"));
+            t.line("}");
+            t.line("");
+            t.comment(&format!("body {name}: every instance gets the one shape; no param is structural"), at);
+            t.line("fn create(_values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {");
+            t.indented(|t| t.line(&format!("Ok(({strukt}, Self::shape().clone()))")));
+            t.line("}");
+            t.line("");
+            t.comment(&format!("body {name}: function `k` of the shape"), at);
+            let cx = if arms.is_empty() { "_cx" } else { "cx" };
+            t.line(&format!("fn evaluate(&self, function: FunctionIndex, {cx}: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
+            t.indented(|t| {
+                t.line("match function.position() {");
+                t.indented(|t| {
+                    for arm in arms {
+                        t.line(arm);
+                    }
+                    t.line(&format!("k => Err(Fault::new(2, format!(\"{}: function {{k}} does not exist\"))),", Text::in_format(name)));
+                });
+                t.line("}");
+            });
+            t.line("}");
+            t.line("");
+            if reaction_arms.is_empty() {
+                t.comment(&format!("body {name}: it has no reaction"), at);
+                t.line("fn react(&self, reaction: ReactionIndex, _cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
+                t.indented(|t| t.line(&format!("Err(Fault::new(2, format!(\"{}: reaction {{}} does not exist\", reaction.position())))", Text::in_format(name))));
+                t.line("}");
+            } else {
+                t.comment(&format!("body {name}: reaction `k` of the shape"), at);
+                t.line("fn react(&self, reaction: ReactionIndex, cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
+                t.indented(|t| {
+                    t.line("match reaction.position() {");
+                    t.indented(|t| {
+                        for arm in reaction_arms {
+                            t.line(arm);
+                        }
+                        t.line(&format!("k => Err(Fault::new(2, format!(\"{}: reaction {{k}} does not exist\"))),", Text::in_format(name)));
+                    });
+                    t.line("}");
+                });
+                t.line("}");
+            }
+        });
+        t.line("}");
     }
 
     /// No two Rust functions of a body print as one name: an MSL name and a variant name

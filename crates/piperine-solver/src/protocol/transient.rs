@@ -483,7 +483,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
                 && !accepted.fired.is_empty()
                 && accepted.fired.iter().all(|net| closed.at_the_end.contains(net));
             let settle = settle && !silent;
-            let arrival = self.host_arrivals(tick_c, accepted.host_crossings);
+            let arrival = self.with_host_times(tick_c, accepted.host_crossings);
             let step = StepInstant { tick: tick_c, time: t_c, settle: settle || !arrival.is_empty(), unknowns, stop_tick };
             let mut progress = StepInProgress::new(step, Some(Self::step_end(advanced, retaken, bound)), c);
             progress.final_mark = final_mark;
@@ -530,7 +530,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
     }
 
     /// What the host waits for that arrives with the step to `tick`: a time point, whatever the instant is a landing for.
-    fn host_arrivals(&self, tick: Tick, mut arrivals: Vec<u32>) -> Vec<u32> {
+    fn with_host_times(&self, tick: Tick, mut arrivals: Vec<u32>) -> Vec<u32> {
         arrivals.extend(self.host.iter().flat_map(|host| host.times_at(tick)));
         arrivals
     }
