@@ -113,7 +113,7 @@ fn a_declared_partial_after_a_difference_is_read_at_the_solution() {
     let dc = circuit.dc(AnalysisContext::default()).unwrap().solve().expect("dc solve");
     let op = FallbackCircuit::op_vector(&circuit, &dc);
     let mut collector = ParamStampCollector::new(&mut circuit, AnalysisContext::default());
-    let mut collected = |param: &str| collector.collect(&ParamRequest { label: "x".into(), param: param.into() }, &op).expect("the derivative");
+    let mut collected = |param: &str| collector.collect(&ParamRequest { label: "x".into(), param: param.into() }, &[], &op).expect("the derivative");
     assert_eq!(collected("scale").engine, SensitivityEngine::StampPerturbation);
     let by_gain = collected("g");
     assert_eq!(by_gain.engine, SensitivityEngine::Analytic);
