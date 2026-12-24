@@ -1390,3 +1390,10 @@ fn an_iteration_of_an_unrolled_loop_assigns_its_own_variable() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("unrolled_variable_assigned.msl", "Bench", node));
     }
 }
+
+#[test]
+fn the_constant_of_any_trait_is_a_length() {
+    // §1.2.5, §3.7.1: the levels of 5, of the pair 5 and 3 (5 + 8 * 3), 2 * 3 high levels (2^6 - 1), 6 there and back, and 2 * 7 high
+    // levels of a type whose layout is written by hand (2^14 - 1), where its one field alone would give 2 * 2
+    FixesReadings::assert_rows(&["associated_lengths.msl"], &[5.0, 29.0, 63.0, 6.0, 16383.0]);
+}

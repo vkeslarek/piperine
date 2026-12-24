@@ -3,8 +3,6 @@
 //! it is placed, the length wanted over the params of the module placed and the one found over those of the body that places it.
 //! Two lengths that differ are `E0180`, or `E0210` for an initial value. A length with no value is refused where its type is lowered.
 
-use std::collections::BTreeMap;
-
 use piperine_ir::TypeConstant;
 
 use super::instances::FunctionInstance;
@@ -12,21 +10,23 @@ use super::FunctionLowering;
 use crate::elaboration::constants::{Bindings, GivenLength, PlacedLength, PlacedLengths};
 use crate::msl::Diagnostic;
 use crate::pom::DeclarationId;
-use crate::types::{ConstTerm, Length, Obligation, Substitution};
+use crate::types::{ConstTerm, FoldValues, Length, Obligation, Substitution};
 
 /// What the const parameters and the module params of one body stand for.
 struct LengthReading {
     /// The params of the module, as the evaluator reads them.
     params: Bindings,
     /// Every integer parameter and param by its declaration.
-    values: BTreeMap<DeclarationId, u128>,
+    values: FoldValues,
 }
 
 impl LengthReading {
     /// `params` of a module with `generic`, the integers its generic arguments stand for.
-    fn new(params: Bindings, generic: BTreeMap<DeclarationId, u128>) -> LengthReading {
+    fn new(params: Bindings, generic: FoldValues) -> LengthReading {
         let mut values = generic;
-        values.extend(params.integers().into_iter().filter_map(|(param, number)| u128::try_from(number).ok().map(|number| (param, number))));
+        for (param, number) in params.integers() {
+            u128::try_from(number).into_iter().for_each(|number| values.bind_number(param, number));
+        }
         LengthReading { params, values }
     }
 }

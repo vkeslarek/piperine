@@ -372,7 +372,8 @@ expression" survive only as a reading of that order: a **discrete expression** i
   The four restatements of this rule (the paragraph above §8.2.11, §8.1.12, §8.3.4's table and
   §8.3.9) state the same row of Appendix B.2.1 and add nothing to it.
 - **§8.2.6** A definition between carriers of the same width and different types is written with
-  the stdlib `cast` (§22.1): `byte = cast(sh);`. There is no implicit conversion.
+  the stdlib `cast` (§22.1): `byte = cast::<_, u8>(sh).unwrap();`. The receiver of `unwrap` has no
+  expected type, so the target is written (§1.4.4). There is no implicit conversion.
 - **§8.2.9** An anonymous definition obeys every rule of a definition without `after`. Its carrier
   belongs to the parent, has no name, and is read only by the port it is connected to.
 - **§8.2.10** The target `place` of a definition or a commit **MUST** name a discrete carrier, or an
@@ -569,7 +570,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
 
 **Examples**
 
-```rust
+```rust,complete
 /// Clock buffer and two flip-flops: the buffer settles before either reaction runs.
 module Shift2(in clk: Bit, in d: Bit, out q2: Bit = false) {
     signal clk2: Bit;
@@ -584,7 +585,7 @@ digital for Shift2 {
 /// Shift register, LSB first: the register is the array, the byte a cast of it.
 module UartShift(in clk: Bit, in rx: Bit, out byte: Bit<u8>) {
     signal sh: [Bit; 8] = [false; 8];
-    byte = cast(sh).unwrap();
+    byte = cast::<_, u8>(sh).unwrap();
 }
 digital for UartShift { on clk.rise() { sh[7] <- rx; for k in 0..7 { sh[k] <- sh[k + 1]; } } }
 

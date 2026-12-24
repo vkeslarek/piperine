@@ -12,9 +12,10 @@ use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericParamD
 
 use super::GenericsSolver;
 use super::bounds::BoundCheck;
+use super::associated_length::AssociatedConstants;
 use super::given_expression::GivenExpression;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
-use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordTypeField, RecordType, CheckedType, Types};
+use crate::types::{ConstTerm, FoldValues, GenericValue, Length, Nominal, RecordTypeField, RecordType, CheckedType, Types};
 use crate::types::value::lengths::{EvaluatedInteger, WrittenNumber};
 use crate::types::value::literal_variables::{LiteralVariables, WidthChoice};
 use crate::pom::Design;
@@ -231,9 +232,9 @@ impl Substitution {
         let fold = |expression, values| types.fold_with(expression, values).and_then(|value| i128::try_from(value).ok());
         match term {
             ConstTerm::Value(number) => Some(*number),
-            ConstTerm::Param(parameter) => self.const_values().get(parameter).and_then(|number| i128::try_from(*number).ok()),
-            ConstTerm::Expression(expression) => fold(*expression, self.const_values()),
-            ConstTerm::Given(given) => fold(given.expression(), given.values(&|argument| self.number_of(types, argument), &|_| None)),
+            ConstTerm::Param(parameter) => self.fold_values().number(*parameter).and_then(|number| i128::try_from(number).ok()),
+            ConstTerm::Expression(expression) => fold(*expression, self.fold_values()),
+            ConstTerm::Given(given) => fold(given.expression(), given.values(&|argument| self.number_of(types, argument), &|ty| (ty.clone(), None))),
             // the body that places the module knows it
             ConstTerm::Placed(_) | ConstTerm::Bool(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => None,
         }
@@ -251,11 +252,20 @@ impl Substitution {
         }
     }
 
+    /// The level count `T::WIDTH` is where this gives `T` a type with a layout (§2); `None` for any other term.
+    fn counted_width(&self, types: &Types<'_>, term: &ConstTerm) -> Option<ConstTerm> {
+        let ConstTerm::Width(parameter) = term else { return None };
+        match self.get(*parameter)? {
+            GenericValue::Type(given) if !given.has_param() => types.repr_levels(given).map(|levels| ConstTerm::Value(i128::from(levels))),
+            _ => None,
+        }
+    }
+
     /// `ty` with every bound parameter replaced, and each const term it holds that is an expression over const parameters (the
     /// length of `[f64; N + 1]`, the argument of `Inner<{ N + 1 }>`) folded once every parameter it reads is given a value; one
     /// given a parameter of another item keeps the expression with what it is given ([`GivenExpression`]).
     pub fn instantiate(&self, types: &Types<'_>, ty: &CheckedType) -> CheckedType {
-        let replaced = self.apply(&ty.replacing_terms(&|term| self.opened_term(types.design, term)));
+        let replaced = self.apply(&ty.replacing_terms(&|term| self.counted_width(types, term).or_else(|| self.opened_term(types.design, term))));
         // what is left to fold is written with its arguments: nothing this replaces is read a second time
         let settled = Substitution::new();
         replaced.reading_terms(&|term| match term {
@@ -272,12 +282,18 @@ impl Substitution {
         }
     }
 
-    /// The const parameters given a non-negative integer, with their values: what an expression over them folds with.
-    pub fn const_values(&self) -> BTreeMap<DeclarationId, u128> {
-        self.entries().filter_map(|(parameter, value)| match value {
-            GenericValue::Const(ConstTerm::Value(n)) => u128::try_from(*n).ok().map(|n| (parameter, n)),
-            _ => None,
-        }).collect()
+    /// The const parameters given a non-negative integer and the type parameters, with what they are given: what an expression over
+    /// them folds with.
+    pub fn fold_values(&self) -> FoldValues {
+        let mut values = FoldValues::default();
+        for (parameter, value) in self.entries() {
+            match value {
+                GenericValue::Const(ConstTerm::Value(number)) => u128::try_from(*number).into_iter().for_each(|number| values.bind_number(parameter, number)),
+                GenericValue::Type(given) => values.bind_type(parameter, given.clone(), None),
+                _ => {}
+            }
+        }
+        values
     }
 
     /// `length` with its const parameter replaced; a generic length that becomes a number is fixed.
@@ -629,11 +645,11 @@ impl GenericsSolver<'_, '_> {
                 if let Some(parameter) = self.generic_parameter_of(expr) {
                     return Some(ConstTerm::Param(parameter));
                 }
+                if self.reads_an_open_constant(expr) {
+                    return self.deferred_term(expr, file);
+                }
             }
-            _ if self.mentions_generic_parameter(expr) => {
-                self.expressions().type_deferred(file, expr);
-                return Some(ConstTerm::Expression(self.canonical_length(expr)));
-            }
+            _ if self.mentions_generic_parameter(expr) => return self.deferred_term(expr, file),
             _ => {}
         }
         // `{ count }` over a param of the module: the elaborator folds it per body variant, which makes the param structural
@@ -660,6 +676,18 @@ impl GenericsSolver<'_, '_> {
         None
     }
 
+    /// The const expression `expr` over generic parameters, typed and kept for the instantiation to fold.
+    fn deferred_term(&mut self, expr: BodyExpressionId, file: FileId) -> Option<ConstTerm> {
+        self.expressions().type_deferred(file, expr);
+        Some(ConstTerm::Expression(self.canonical_length(expr)))
+    }
+
+    /// Whether the const expression `expr` is a constant read through a type the item leaves open (`T::COUNT`, `Self::COUNT`,
+    /// §3.7.1).
+    pub(in crate::types) fn reads_an_open_constant(&self, expr: BodyExpressionId) -> bool {
+        AssociatedConstants::of(self.state.design).owner(expr).is_some()
+    }
+
     /// The generic parameter the const expression `expr` is the bare name of, if it is one.
     pub(in crate::types) fn generic_parameter_of(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         match &self.state.design.expression_node(expr).kind {
@@ -680,10 +708,10 @@ impl GenericsSolver<'_, '_> {
         (self.state.design.language_items().names(member.resolution, crate::pom::LanguageItem::ReprWidth) && matches!(self.state.design.declaration_data(parameter).kind, DeclarationKind::GenericParam(GenericParamData::Type { .. }) | DeclarationKind::Trait(_))).then_some(parameter)
     }
 
-    /// Whether the const expression `expr` names a generic parameter anywhere in it, or the `WIDTH` of one.
+    /// Whether the const expression `expr` names a generic parameter anywhere in it, or a constant of an open type.
     pub(in crate::types) fn mentions_generic_parameter(&self, expr: BodyExpressionId) -> bool {
         match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Path(_) => self.generic_parameter_of(expr).is_some() || self.width_parameter_of(expr).is_some(),
+            BodyExpressionKind::Path(_) => self.generic_parameter_of(expr).is_some() || self.width_parameter_of(expr).is_some() || self.reads_an_open_constant(expr),
             BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { expression: inner, .. } | BodyExpressionKind::Cast { expression: inner, .. } => self.mentions_generic_parameter(*inner),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.mentions_generic_parameter(*lhs) || self.mentions_generic_parameter(*rhs),
             BodyExpressionKind::Call { callee, arguments, .. } => self.turbofish_mentions_generic_parameter(*callee) || arguments.iter().any(|argument| self.mentions_generic_parameter(argument.value)),
