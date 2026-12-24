@@ -22,7 +22,7 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 14 solver and performance points, 5 host gaps, 0 unproven. An entry
+**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 14 solver and performance points, 6 host gaps, 0 unproven. An entry
 leaves this file in the commit that closes it; the decision and the test that closed it are in `.specs/STATE.md` and the feature's folder.
 
 | Section | Ids |
@@ -32,7 +32,7 @@ leaves this file in the commit that closes it; the decision and the test that cl
 | §4 Loud | L12, L33, L121, L122, L125, L126; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | none |
 | §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34 |
-| §7 Host surface | H15, H22, H23, H24, H25 |
+| §7 Host surface | H15, H22, H23, H24, H25, H26 |
 | §8 Unproven | none |
 | §9 Coverage by spec part | — |
 | §10 Reference lists, changed entries, clusters | — |
@@ -317,6 +317,7 @@ The host runs ten analyses: `op`, `dc`, `ac`, `transient`, `tf`, `pz`, `sens`, `
 | H23 | No gradient through an `extern "osdi"` instance: a run that asks for one is refused with `E0809` naming the instance (and the model itself does not run yet, L33). Owner: `foreign-models` | §23.3.6, §8.5 | M |
 | H24 | A clamp, a corner or a jump within about 1e-7 of the size of a node that a param moves by less than its rounding may be told as one the node stands on: the entry is `P0010`, though the node's own side has a slope. Never a wrong number. The steps of the difference go down to 2.4e-10 of the size. Owner: ABI 1.1 (H22), whose stated derivatives need no difference | §23.3.4a | S |
 | H25 | A reaction that commits under an `if` whose level lies within about 1e-6 of the size of such a node (`if v(drain) > 1.5 - 1u { a <- .. }` at 1.5 V) is in doubt: `E0808`, though no change of the param reaches the level. The same `if` as a value of an `emit` has its derivative at 1e-6 and 1e-7. Never a wrong number. Owner: ABI 1.1 (H22) | §23.3 | S |
+| H26 | A derivative refuses with `E0459` some code that runs straight on, although the function is known: a tuple whose part is given again after it holds a nested tuple, a function kept in an `Option` or in an array, and a write in an arm that returns. Never a wrong number. Owner: `spec-closure` review | §17.1 | S |
 
 ---
 
