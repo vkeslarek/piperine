@@ -3,7 +3,7 @@
 use crate::msl::Span;
 use crate::msl::ast::Literal;
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BehaviorKind, DeclarationData, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, LanguageItem, PortKind};
+use crate::pom::{BehaviorKind, BodyExpressionId, DeclarationData, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericParamData, LanguageItem, PortKind};
 use crate::types::analog::nature_rules::NatureRules;
 
 use super::ModuleTyping;
@@ -83,7 +83,7 @@ impl ModuleTyping<'_, '_> {
     /// const generic argument where it is written, so a param it reads fixes structure (§8.1.2).
     fn arguments_of_initial_values(&mut self, bundle: DeclarationId) {
         let mut typed = Vec::new();
-        for (_, argument) in self.state.design.bundle_leaves(bundle).iter().flat_map(|leaf| leaf.arguments.iter()) {
+        for (parameter, argument) in self.state.design.bundle_leaves(bundle).iter().flat_map(|leaf| leaf.arguments.iter()) {
             if typed.contains(&argument) {
                 continue;
             }
@@ -92,12 +92,25 @@ impl ModuleTyping<'_, '_> {
             match argument {
                 GenericArgumentNode::Const(expression) => {
                     let file = self.state.design.declaration_data(self.state.design.expression_node(*expression).owner).file;
-                    let _ = self.generics().const_term(*expression, file);
+                    if self.generics().const_term(*expression, file).is_some() {
+                        self.type_of_argument(*parameter, *expression);
+                    }
                 }
                 GenericArgumentNode::Type(ty) => {
                     let _ = self.expressions().lower_type(*ty);
                 }
             }
+        }
+    }
+
+    /// Types `argument`, given to the const parameter `parameter`, at the type of the parameter, where the fold of it read no type of it
+    /// (`P<2>`): the elaborator evaluates it for the initial values that read the parameter.
+    fn type_of_argument(&mut self, parameter: DeclarationId, argument: BodyExpressionId) {
+        let DeclarationKind::GenericParam(GenericParamData::Const { value_type, .. }) = self.state.design.declaration_data(parameter).kind else { return };
+        if self.state.result.value_type(argument).is_none()
+            && let Some(ty) = self.expressions().lower_type(value_type)
+        {
+            self.within(TypeCheckContext::Const, |this| this.expressions().check(argument, &ty));
         }
     }
 

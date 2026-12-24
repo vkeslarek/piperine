@@ -109,6 +109,8 @@ impl ValueLowering<'_, '_, '_> {
         // every instance has its number before any entry is built, so a field of a struct (or of another instance) that
         // holds one, `struct Cell { v: Logic<2> }`, finds the entry of its type
         let mut found = self.state.types.generic_instances();
+        // a bundle is its carriers, and no value
+        found.retain(|nominal| !self.state.design.is_bundle_struct(nominal.declaration));
         for decl in &decls {
             self.add_field_instances(&Nominal::plain(*decl), &mut found);
         }

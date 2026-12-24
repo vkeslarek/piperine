@@ -396,7 +396,14 @@ fn the_initial_value_of_a_field_reads_a_type_parameter_of_its_bundle() {
     // §7 rule 10 with §3.8.9: `T::default()` is of the type the field writes, whatever `T` is given
     let ir = |items: &str, body: &str| SourceElaboration::ir(&format!("{items}\nmodule Top() {{ {body} }}"), "Top").print_structural();
     let open = "struct P<T: Repr + Default> { in a: Bit<T> = T::default() }";
-    assert_eq!(ir(open, "signal p: P<Option<u8>>;"), ir("struct P { in a: Bit<Option<u8>> = None }", "signal p: P;"));
+    // the call of a trait's function reaches the types of its `impl`s, so the two number the types apart
+    let carriers = |printed: String| {
+        let entry = printed.lines().find(|line| line.contains(" = enum \"Option<u8>\"")).and_then(|line| line.split(' ').nth(1)).expect("the entry of `Option<u8>`").to_string();
+        printed.lines().filter(|line| !line.starts_with("type ")).map(|line| line.replace(&format!(": {entry}"), ": Option<u8>")).collect::<Vec<_>>()
+    };
+    let given = ir(open, "signal p: P<Option<u8>>;");
+    assert!(!given.contains("instance of P"), "a bundle is no value:\n{given}");
+    assert_eq!(carriers(given), carriers(ir("struct P { in a: Bit<Option<u8>> = None }", "signal p: P;")));
     // two uses of one `struct`, each at its own type, and a nested bundle given a type over the parameter of the one around it
     ir(open, "signal p: P<Option<u8>>; signal q: P<Option<bool>>;");
     ir(&format!("{open}\nstruct Around<U: Repr> {{ i: P<Option<U>> }}"), "signal p: Around<u8>; signal q: Around<bool>;");

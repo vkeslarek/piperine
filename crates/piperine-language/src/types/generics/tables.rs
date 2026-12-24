@@ -44,7 +44,7 @@ impl GenericsTables {
     }
 
     /// The value given to a param or a port that is being checked.
-    pub(super) fn given(&self) -> Option<BodyExpressionId> {
+    pub(in crate::types) fn given(&self) -> Option<BodyExpressionId> {
         self.given
     }
 
