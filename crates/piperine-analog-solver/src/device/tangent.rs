@@ -462,7 +462,7 @@ impl Assembly {
         let samples = &motion.history.term(index, position).samples;
         let moves = ConvolutionMotion { now: SampleTangent { time: motion.time, value: flow }, gain: gain_moves, samples };
         let jump = motion.stage.jump == JumpPosition::Reads;
-        self.state[index].convolution[position].motion(motion.now, (gain, value), jump, &moves, |lag| moved.kernel(kernel, lag))
+        self.state[index].convolution[position].motion(motion.now, (gain, value), jump, &moves, moved.kernel(kernel))
     }
 
     /// The steady gain of the `CONVOLUTION` term at `place`, and how it moves.

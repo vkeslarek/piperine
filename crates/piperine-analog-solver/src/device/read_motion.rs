@@ -17,7 +17,7 @@ use crate::error::{AnalogError, SolverDomain};
 
 use super::assembly::{Assembly, AssemblyReads, InstanceState};
 use super::cell::RealCell;
-use super::convolution::KernelValue;
+use super::convolution::{KernelRead, KernelValue};
 use super::plan::{AmbientRead, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole};
 use super::tangent::{LeafTangent, SensitivityEngine};
 
@@ -104,6 +104,51 @@ struct FunctionMotion {
     differences: Vec<ReadDifference>,
 }
 
+/// The kernel function of a term of an instance along the motion of that instance. A kernel declares no partial (ABI §7.3, condition 4).
+pub(super) struct MovedKernel<'m, 'a> {
+    /// The instance.
+    instance: &'m mut InstanceMotion<'a>,
+    /// The function and its write.
+    place: (usize, usize),
+}
+
+impl MovedKernel<'_, '_> {
+    /// What the function reads at the lag `lag`, and what it writes there.
+    fn written(&self, lag: f64) -> Result<(Vec<u8>, Vec<Vec<u8>>), AnalogError> {
+        let plan = &self.instance.instance.functions[self.place.0];
+        let input = AssemblyReads { lag, ..self.instance.reads }.bytes_of(plan);
+        let writes = self.instance.call(plan, &input, None)?.0;
+        Ok((input, writes))
+    }
+}
+
+impl KernelRead for MovedKernel<'_, '_> {
+    fn value(&self, lag: f64) -> Result<f64, AnalogError> {
+        Ok(RealCell::read(&self.written(lag)?.1[self.place.1]))
+    }
+
+    fn moved(&mut self, lag: f64) -> Result<KernelValue, AnalogError> {
+        let (input, middle) = self.written(lag)?;
+        let value = RealCell::read(&middle[self.place.1]);
+        if !value.is_finite() {
+            return Err(self.refusal(&format!("gives {value} at the lag {lag}, which has no derivative")));
+        }
+        let plan = &self.instance.instance.functions[self.place.0];
+        let moving = self.instance.moving_reals(plan)?;
+        if moving.is_empty() {
+            return Ok(KernelValue { value, moved: 0.0 });
+        }
+        let mut difference = ReadDifference { moving, input, middle, ends: Vec::new(), alone: None };
+        let moved = self.instance.slope(plan, &mut difference, (self.place.1, 0))?;
+        self.instance.note_difference(plan, moved);
+        Ok(KernelValue { value, moved })
+    }
+
+    fn refusal(&self, detail: &str) -> AnalogError {
+        self.instance.refusal(&self.instance.instance.functions[self.place.0], detail)
+    }
+}
+
 /// One instance at a solution and along a motion.
 pub(super) struct InstanceMotion<'a> {
     /// The instance.
@@ -158,27 +203,9 @@ impl<'a> InstanceMotion<'a> {
         if derivative.is_finite() { Ok(derivative) } else { Err(self.refusal(plan, &format!("has a derivative that is not finite: {derivative}"))) }
     }
 
-    /// The value and the motion of `write` of the kernel function `function` at the lag `lag`. A kernel declares no partial (ABI
-    /// §7.3, condition 4).
-    pub(super) fn kernel(&mut self, (function, write): (usize, usize), lag: f64) -> Result<KernelValue, AnalogError> {
-        let plan = &self.instance.functions[function];
-        let reads = AssemblyReads { lag, ..self.reads };
-        let input = reads.bytes_of(plan);
-        let written = self.call(plan, &input, None)?.0;
-        let value = RealCell::read(&written[write]);
-        let moving = self.moving_reals(plan)?;
-        let moved = if moving.is_empty() || !value.is_finite() {
-            0.0
-        } else {
-            let mut difference = ReadDifference { moving, input, middle: written, ends: Vec::new(), alone: None };
-            self.slope(plan, &mut difference, (write, 0))?
-        };
-        self.note_difference(plan, moved);
-        if value.is_finite() {
-            Ok(KernelValue { value, moved })
-        } else {
-            Err(self.refusal(plan, &format!("gives {value} at the lag {lag}, which has no derivative")))
-        }
+    /// The kernel that write `place.1` of function `place.0` gives, as a convolution reads it along the motion.
+    pub(super) fn kernel(&mut self, place: (usize, usize)) -> MovedKernel<'_, 'a> {
+        MovedKernel { instance: self, place }
     }
 
     /// The engine that gave what was asked so far.
@@ -311,7 +338,7 @@ impl<'a> InstanceMotion<'a> {
             Ok::<Vec<ReadRise>, AnalogError>(alone.iter().flatten().map(|moved| ReadRise { rise: real(&moved.writes) - centre, value: moved.value, change: moved.change }).collect())
         };
         let slope = CentralDifference { step, middle: centre }.slope(ends, reads)?;
-        slope.ok_or_else(|| self.refusal(plan, &format!("declares no partial against {}, and has no derivative along it here: it jumps, has a corner, is not finite or is too steep to difference", self.names(plan, moving))))
+        slope.ok_or_else(|| self.refusal(plan, &format!("declares no partial against {}, and has no derivative along it here: it jumps, has a corner, is not finite, is too steep, or moves by less than its rounding tells", self.names(plan, moving))))
     }
 
     /// The writes of `plan` with the reals of `(input, moving)` moved by `step` to either side, from `known` where they are there.
