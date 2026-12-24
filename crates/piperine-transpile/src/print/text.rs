@@ -60,14 +60,20 @@ const UNRAWABLE: &[&str] = &["crate", "self", "Self", "super"];
 
 /// The names generated code refers to besides MSL names, in the scopes MSL names print in: the
 /// crates, the runtime module and the export, every name the printer imports, the type
-/// parameter `R`, and the prelude's names a generated line spells. An MSL name among them
-/// prints with a trailing `_`, so it never shadows one of them.
+/// parameter `R`, the prelude's names a generated line spells, Rust's primitive types (the
+/// language's closed set, which an MSL type may be named after) and the fused unit's own items.
+/// An MSL name among them prints with a trailing `_`, so it never shadows one of them. Any
+/// other type parameter the printer makes is a generated name, and a prelude trait is written
+/// by its full path.
 const RESERVED: &[&str] = &[
     // crates, the runtime module, the exports and the thunks
     "std", "core", "alloc", "piperine_abi", "runtime", "piperine_abi_1", "piperine_derive_3", "Thunk",
     // the prelude and the primitive types generated code spells
     "Ok", "Err", "Some", "None", "Result", "Option", "Fn", "Box", "Vec", "String", "f64", "u8", "u32", "bool",
     "str", "R",
+    "char", "f32", "i8", "i16", "i32", "i64", "i128", "isize", "u16", "u64", "u128", "usize",
+    // the struct and the const parameter of a fused unit
+    "FusedUnit", "TRACKED",
     // rt
     "RuntimeReal", "RealDual",
     // piperine_abi::device
@@ -446,6 +452,9 @@ mod tests {
             ("runtime", "runtime_"),
             ("RawDeviceType", "RawDeviceType_"),
             ("RawLibrary", "RawLibrary_"),
+            ("usize", "usize_"),
+            ("u64", "u64_"),
+            ("FusedUnit", "FusedUnit_"),
             ("_new", "_new"),
         ] {
             assert_eq!(Text::identifier(msl), rust, "{msl}");

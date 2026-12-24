@@ -133,6 +133,11 @@ impl<'a> TypeItems<'a> {
         &self.names[id.index()]
     }
 
+    /// Whether a type of the design prints as `name`: the printer's own items step aside from it.
+    pub fn takes(&self, name: &str) -> bool {
+        self.names.iter().any(|taken| taken == name)
+    }
+
     /// Whether a value of `ty` holds an `f64` that is the code's real: directly, in a tuple, an
     /// array or an option, or through a struct or an enum.
     pub fn holds_real(&self, ty: &ValueType) -> bool {
@@ -584,7 +589,7 @@ impl TypeItems<'_> {
                     let at = if reads.is_empty() { String::new() } else { format!("let mut at = {start}; ") };
                     t.line(&format!("{} => {{ {at}{built} }}", tag_of(variant.discriminant)));
                 }
-                t.line(&format!("_ => <{head} as Default>::default(),"));
+                t.line(&format!("_ => <{head} as std::default::Default>::default(),"));
             });
             t.line("}");
         });
@@ -619,7 +624,7 @@ impl TypeItems<'_> {
                     let at = if reads.is_empty() { String::new() } else { "let mut at = 0; ".to_string() };
                     t.line(&format!("{} => {{ {at}{built} }}", tag_of(variant.discriminant)));
                 }
-                t.line(&format!("_ => <{head} as Default>::default(),"));
+                t.line(&format!("_ => <{head} as std::default::Default>::default(),"));
             });
             t.line("}");
         });
@@ -652,7 +657,7 @@ impl TypeItems<'_> {
         match ty {
             ValueType::Array(element, _) if Self::holds_long_array(ty) => format!("std::array::from_fn(|_| {})", Self::default_value(element)),
             ValueType::Tuple(parts) if Self::holds_long_array(ty) => format!("({},)", parts.iter().map(Self::default_value).collect::<Vec<_>>().join(", ")),
-            _ => "Default::default()".to_string(),
+            _ => "std::default::Default::default()".to_string(),
         }
     }
 
@@ -670,7 +675,7 @@ impl TypeItems<'_> {
     fn default_impl(&self, id: IrTypeId, printer: &ExpressionPrinter<'_>) -> Result<String, TranspileError> {
         let data = self.ir.type_data(id);
         let generic = self.holds_real(&Self::as_value(self.ir, id));
-        let (impl_head, ty) = if generic { ("impl<R: Default> Default".to_string(), format!("{}<R>", self.name(id))) } else { ("impl Default".to_string(), self.name(id).to_string()) };
+        let (impl_head, ty) = if generic { ("impl<R: std::default::Default> std::default::Default".to_string(), format!("{}<R>", self.name(id))) } else { ("impl std::default::Default".to_string(), self.name(id).to_string()) };
         let defaults = |fields: &[(String, ValueType)]| fields.iter().map(|(_, field)| Self::default_value(field)).collect::<Vec<_>>();
         let built = match &data.kind {
             ModelTypeKind::Struct { form, fields } => (self.shape(printer, data, self.name(id).to_string(), *form, fields)?.build)(&defaults(fields)),

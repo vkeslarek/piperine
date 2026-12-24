@@ -7,11 +7,11 @@ use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
 /// The operating point of a design written in a file of its own.
-struct OperatingPoint;
+pub struct OperatingPoint;
 
 impl OperatingPoint {
     /// Asserts that the operating point of `source`, top `Top`, has each node of `expected` at its voltage.
-    fn assert_nodes(source: &str, expected: &[(&str, f64)]) {
+    pub fn assert_nodes(source: &str, expected: &[(&str, f64)]) {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("compound_assignment.msl");
         std::fs::write(&file, source).expect("write");
