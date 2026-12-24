@@ -465,7 +465,9 @@ expression" survive only as a reading of that order: a **discrete expression** i
 - **§8.2.23** An item declared in a generation `for` makes an array, one element per iteration in
   iteration order, indexed from 0. Nested `for`s nest the array. Inside the loop body the name
   denotes the current iteration's element. The `for` runs over what a `for` of a function does (§1.8.9): a range, an array or an
-  iterator, in order, its pattern binding the parts of each element as constants of the iteration.
+  iterator, in order, its pattern binding the parts of each element as constants of the iteration. The elements of an array have
+  one type, so the type of a signal declared in the loop **MUST NOT** read the index of the loop, directly or through a `let`
+  (`E0188`): `for i in 1..3 { signal s: Bit<UInt<{ i }>> = 0; }` *(PARA REVISÃO)*.
 - **§8.2.24** An item declared in a generation `if` exists only when its arm is elaborated. A
   reference to an item that does not exist is an elaboration error.
 - **§8.2.8** `pub` on an item makes it visible to the parent as `inst.name`. A parent **MAY** read
@@ -578,6 +580,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
 | §1.5 | an assignment to a body `let` (`E0183`, §8.2.12) | elaboration |
 | `E0332` | a `let` reads itself outside §8.3.5 (§8.2.16) | elaboration |
 | `E0333` | the name of an instance without a result used as a value (§8.2.14) | elaboration |
+| §1.2 | the type of a signal declared in a generation `for` that reads the index of the loop (`E0188`, §8.2.23) *(PARA REVISÃO)* | elaboration |
 | §1.5 | a `let` of a placement whose pattern is not an identifier (`E0180`, §8.2.14) *(PARA REVISÃO)* | elaboration |
 | `E0335` | two definitions share a level (§8.2.20) | elaboration |
 | `E0336` | a definition, its delay or an anonymous definition reads a stage later than `discrete` (§8.2.5), written there or reached through a function, a `let` or a result | elaboration |

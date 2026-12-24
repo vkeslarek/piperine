@@ -182,6 +182,7 @@ mod tests {
         assert_eq!(statistics.landings(SideLandingCause::HostWaiter), 5);
         assert_eq!(statistics.landings(SideLandingCause::HostStop), 6);
         assert_eq!(statistics.landings(SideLandingCause::HostCancel), 7);
+        assert_eq!(statistics.landings(SideLandingCause::Observed), 8);
     }
 
     #[test]
