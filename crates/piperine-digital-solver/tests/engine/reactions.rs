@@ -4,7 +4,15 @@
 
 use piperine_device_fixtures::digital::{CallCounts, ClockWatch, DataFlipFlop, Lagged, Odd, Rogue, Stub, Timer};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
-use piperine_abi::layout::{HIGH, LOW};
+use piperine_device_fixtures::examples::ShapeParts;
+use piperine_abi::caller::DeviceHandle;
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
+use piperine_abi::layout::{BIT, HIGH, LOW};
+use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::raw::RawDeviceType;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{CommitSiteIndex, FunctionIndex, ReactionIndex};
+use piperine_abi::shape::specification::{CommitSiteSpecification, DiscretePinSpecification, EventPinSpecification, Linkage, ReactionSpecification};
 use piperine_digital_solver::observe::{ObservationBuffer, ObserveObservation};
 use piperine_digital_solver::queue::Queue;
 use piperine_digital_solver::settle::SettleCommits;
@@ -13,6 +21,8 @@ use piperine_digital_solver::store::Store;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use crate::microstep_environment::MicrostepEnvironment;
 use piperine_digital_solver::error::DigitalError;
+
+use std::sync::OnceLock;
 
 /// The instant of the microstep the test that builds its own run is at.
 const AT: (DigitalTick, u32) = (DigitalTick(5), 0);
@@ -226,4 +236,66 @@ fn a_reader_reads_the_cap_the_scan_gave() {
     let due = pending.iter().find(|(net, ..)| net == "out0").expect("a lagged commit is pending").2;
     let seen = &pending.iter().find(|(net, ..)| net == "cw.seen").expect("the reader committed").1;
     assert_eq!(i64::from_le_bytes(seen[8..].try_into().unwrap()), due.0.0 - 1, "the tick before the earliest commit of the others");
+}
+
+/// A device that commits three times and looks at no status: a good commit, one earlier than its site allows, and a good one.
+/// pins: out=0 (PORT BIT); go=0 (PORT event)
+/// reaction 0 on [go], sites [S0 {out}, S1 {out, minimum delay 1 ns}]
+struct IgnoresStatus;
+
+impl IgnoresStatus {
+    /// The shape of `IgnoresStatus`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let out = builder.discrete_pin(DiscretePinSpecification::new("out", &BIT, Linkage::port(0)));
+        let go = builder.event_pin(EventPinSpecification::new("go", Linkage::port(1)));
+        let mut react = ReactionSpecification::new("ignores_status");
+        react.triggered_by(go);
+        react.commit_site(CommitSiteSpecification::discrete_pin(out, 0, 1));
+        react.commit_site(CommitSiteSpecification::discrete_pin(out, 0, 1).minimum_delay(1e-9));
+        builder.reaction(react);
+        builder.freeze().expect("the shape of the device freezes")
+    }
+
+    /// An instance of the device.
+    fn handle() -> DeviceHandle {
+        static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
+        DeviceHandle::create(ShapeParts::module_of::<IgnoresStatus>(&MODULE, "ignores_status"), &[]).expect("the device creates")
+    }
+}
+
+impl DeviceImplementation for IgnoresStatus {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, IgnoresStatus::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((IgnoresStatus, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        Ok(())
+    }
+
+    fn react(&self, _: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        for (site, after) in [(0, 0.0), (1, 0.5e-9), (0, 0.0)] {
+            let _ignored = frame.commit_site(CommitSiteIndex::at(site)).commit(&HIGH[0], after);
+        }
+        Ok(ReactionOutcome::Continue)
+    }
+}
+
+#[test]
+fn a_refused_commit_fails_the_reaction_that_ignores_it() {
+    // ABI §8.6: the reaction fails with the reason of the commit refused, whatever the device returns
+    let mut e = MicrostepEnvironment::of_devices(vec![("h", IgnoresStatus::handle(), vec![])]);
+    e.fire("h.go");
+    match e.react() {
+        Err(DigitalError::Fault { message, instance, .. }) => {
+            assert_eq!(instance, "h");
+            assert!(message.contains("statement 1") && message.contains("LATER"), "{message}");
+        }
+        other => panic!("expected a fault, got {other:?}"),
+    }
 }

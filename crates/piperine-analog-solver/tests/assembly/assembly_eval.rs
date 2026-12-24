@@ -84,6 +84,34 @@ fn a_non_finite_value_names_instance_cell_and_origin() {
 }
 
 #[test]
+fn a_delay_and_a_limit_that_are_not_finite_name_instance_entry_and_origin() {
+    // ABI §9.5. The term of the owner reads its pins and not the limit, so the limit alone is not finite
+    let m = FixtureModules::all();
+    let (net, n) = Circuits::netlist(2, &[]);
+    let ends = || vec![Circuits::at(&n[0]), Circuits::at(&n[1])];
+    let run = |device, slots: Vec<f64>| {
+        let bound = Circuits::instance("top.x3", device, ends(), (0..slots.len() as u32).map(Discrete).collect());
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![bound], &net).expect("bind"));
+        for (slot, value) in slots.iter().enumerate() {
+            assembly.set_discrete(slot as u32, &Circuits::real_bytes(*value));
+        }
+        assembly.evaluate(&[0.3, 0.1], EvalCircuits::dc()).map_err(|e| e.to_string())
+    };
+    for value in [f64::NAN, f64::INFINITY] {
+        let shown = value.to_string();
+        let delay = run(m.delay_line, vec![value, 1e-6]).expect_err("a delay that is not finite");
+        for part in ["top.x3", "term `d`", "fixture:delay:T0", &shown] {
+            assert!(delay.contains(part), "`{delay}` does not name {part}");
+        }
+        let limit = run(m.owner, vec![value]).expect_err("a limit that is not finite");
+        for part in ["top.x3", "input `x`", "fixture:owner:I0", &shown] {
+            assert!(limit.contains(part), "`{limit}` does not name {part}");
+        }
+    }
+    assert!(run(m.delay_line, vec![1e-7, 1e-6]).is_ok() && run(m.owner, vec![-0.1]).is_ok());
+}
+
+#[test]
 fn a_device_fault_names_the_instance() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
