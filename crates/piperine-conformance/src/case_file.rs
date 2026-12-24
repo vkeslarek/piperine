@@ -105,6 +105,11 @@ impl CaseRun {
         Ok(run)
     }
 
+    /// Whether the run names its top module.
+    pub fn names_top(&self) -> bool {
+        self.keys.iter().any(|(key, _)| key == "top")
+    }
+
     /// The request this run is.
     pub fn overrides(&self) -> Result<RequestOverrides, String> {
         let mut request = RequestOverrides { analysis: Some(self.analysis.clone()), ..RequestOverrides::default() };

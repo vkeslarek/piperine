@@ -5,7 +5,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
-use piperine_api::{Failure, Project, RequestOverrides, Session};
+use piperine_api::{CompileStage, Failure, Project, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -73,7 +73,14 @@ impl CaseRunner {
             CaseExpectation::Warn(found) => FrontEndAnswer { refused: false, found: found.clone() },
             CaseExpectation::Accept | CaseExpectation::Run { .. } | CaseExpectation::Fail { .. } => FrontEndAnswer { refused: false, found: Vec::new() },
         };
-        CaseVerdict::of(wanted.text(), CaseRunner::caught(|| CaseRunner::answer(&case.path).map_or_else(|failure| failure, |answer| answer.text())))
+        let given = CaseRunner::caught(|| {
+            let answer = match &case.expectation {
+                CaseExpectation::Run { run, .. } | CaseExpectation::Fail { run, .. } if run.names_top() => CaseRunner::elaborated(case, run),
+                _ => CaseRunner::answer(&case.path),
+            };
+            answer.map_or_else(|failure| failure, |answer| answer.text())
+        });
+        CaseVerdict::of(wanted.text(), given)
     }
 
     /// The case compiled and run as its header says; a case that is not run is `Held` here, for it says nothing of a run.
@@ -115,6 +122,18 @@ impl CaseRunner {
                 let denied = project.check().err().unwrap_or_default();
                 Ok(FrontEndAnswer { refused: false, found: CaseRunner::placed(path, &denied)? })
             }
+        }
+    }
+
+    /// What the front end says of the case under the top its run names: `Project::check` takes no top and refuses a file with two modules without ports. A
+    /// warning refuses the case too, for a case that is run gives none.
+    fn elaborated(case: &CaseFile, run: &CaseRun) -> Result<FrontEndAnswer, String> {
+        let mut project = Project::file(&case.path).map_err(|failure| CaseRunner::one_line(&failure))?;
+        project.set_deny_warnings(true);
+        let spec = project.request(None, &run.overrides()?).map_err(|failure| CaseRunner::one_line(&failure))?;
+        match Session::open_until(&project, &spec, &CompileCache::shared().settings(), CompileStage::Elaborate) {
+            Ok(_) => Ok(FrontEndAnswer { refused: false, found: Vec::new() }),
+            Err(failure) => Ok(FrontEndAnswer { refused: true, found: CaseRunner::placed(&case.path, &[failure])? }),
         }
     }
 
@@ -203,7 +222,7 @@ mod tests {
 
     #[test]
     fn a_case_that_does_what_it_says_is_held() {
-        for name in ["accepted", "refused", "warned", "passing", "failing_run"] {
+        for name in ["accepted", "refused", "warned", "passing", "failing_run", "top_among_several"] {
             assert_eq!(Planted::checked(name), CaseVerdict::Held, "{name}");
         }
     }
