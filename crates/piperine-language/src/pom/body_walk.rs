@@ -3,7 +3,8 @@
 
 use super::body::{BlockNode, BodyExpressionKind, BodyStatementKind};
 use super::Design;
-use super::ids::{BodyExpressionId, BodyStatementId};
+use super::check::Refs;
+use super::ids::{BodyExpressionId, BodyStatementId, DeclarationId, PathId};
 
 /// The walks over the expressions and statements of one design.
 pub(crate) struct BodyWalk<'design> {
@@ -126,6 +127,17 @@ impl<'design> BodyWalk<'design> {
                 self.descendants_depth_first(c, out);
             }
         })
+    }
+
+    /// Every path written in the expression `root`, in source order: those of its types, patterns, generic arguments and blocks
+    /// included, which are no expressions of it.
+    pub(crate) fn paths_in(&self, root: BodyExpressionId) -> Vec<PathId> {
+        Refs::of_expression(root).paths_under(self.design)
+    }
+
+    /// Every path written in the declaration `root`, its signature and its body, in source order.
+    pub(crate) fn paths_in_declaration(&self, root: DeclarationId) -> Vec<PathId> {
+        Refs::of_declaration(root).paths_under(self.design)
     }
 
     /// The statements under `stmts`, each followed by those nested in it

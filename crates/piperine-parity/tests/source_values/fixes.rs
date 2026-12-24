@@ -1397,3 +1397,15 @@ fn the_constant_of_any_trait_is_a_length() {
     // levels of a type whose layout is written by hand (2^14 - 1), where its one field alone would give 2 * 2
     FixesReadings::assert_rows(&["associated_lengths.msl"], &[5.0, 29.0, 63.0, 6.0, 16383.0]);
 }
+
+#[test]
+fn a_length_is_any_const_expression_and_its_whole_meaning() {
+    // §1.2.3, §3.8.5, §3.9.2: `area(a: Some(3))` is 32 and `area(b: Some(3))` 13; `T::WIDTH + 1` and `U::WIDTH + 1` are 9 and 17, as the
+    // arguments of a function and as the fields of a struct; an `if` gives 2 and 5; `T::COUNT + N` and `T::COUNT + 1` are 4; a call that
+    // names a type gives 8 and 16; a block with a `let` 8; a function called through `Self` 2 * 2 + 1
+    FixesReadings::assert_rows(&["const_lengths.msl"], &[32_013.0, 9_017.0, 9_017.0, 25.0, 44.0, 816.0, 8.0, 5.0]);
+    // over the param of a module, the braces and the call of a plain function: 4 and 6 elements at 3, 6 and 10 at 5
+    for (node, value) in [("a1", 406.0), ("a2", 610.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("const_lengths.msl", "Bench", node));
+    }
+}
