@@ -1,4 +1,4 @@
-//! A bundle named as a reference (part II §7 rule 9): bound by a `let`, passed, returned and chosen by an `if` or a `match`, as any
+//! A bundle named as a reference (part II §7 rule 9): bound by a `let`, passed, returned and chosen by an `if`, a `match` or a `loop`, as any
 //! reference is (§3.1.5). A bundle has no value, so it is named only where the position keeps the reference, and is `E0264`
 //! anywhere else; every field of it is read-only through the name (§7 rule 13).
 
@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use super::ModuleTyping;
 use crate::msl::ast::Direction;
-use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementKind, BundlePlace, DeclarationId, DeclarationKind, PomResolution};
+use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, BundlePlace, DeclarationId, DeclarationKind, PomResolution};
 use crate::types::CheckedType;
 
 impl ModuleTyping<'_, '_> {
@@ -20,6 +20,14 @@ impl ModuleTyping<'_, '_> {
     pub(in crate::types) fn note_bundle_binding(&mut self, binding: DeclarationId, ty: &CheckedType) {
         if self.is_bundle_type(ty) {
             self.state.result.handles.insert(binding);
+        }
+    }
+
+    /// Records that the value of each `break` of the `loop` `expr`, whose body is `body`, stands where a bundle is named, when the loop
+    /// does: a `loop` gives what its `break`s do (§1.8.10).
+    pub(in crate::types) fn note_bundle_breaks(&mut self, expr: BodyExpressionId, body: &BlockNode) {
+        if self.stands_as_bundle_reference(expr) {
+            self.state.modules.bundle_positions.extend(BodyWalk::new(self.state.design).breaks_of_loop(body));
         }
     }
 
@@ -80,7 +88,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// Whether `expr` gives a bundle, read off what it is written with: a name, a field or an element of one, a call of a function
-    /// that returns one, or a choice an arm of which does.
+    /// that returns one, a choice an arm of which does, or a `loop` a `break` of which does.
     pub(super) fn gives_a_bundle(&mut self, expr: BodyExpressionId) -> bool {
         match self.state.design.expression_node(expr).kind.clone() {
             BodyExpressionKind::Parenthesized(inner) => self.gives_a_bundle(inner),
@@ -88,6 +96,7 @@ impl ModuleTyping<'_, '_> {
             BodyExpressionKind::Block(block) => self.block_gives_a_bundle(&block),
             BodyExpressionKind::If { then, else_: Some(else_), .. } => self.block_gives_a_bundle(&then) || self.gives_a_bundle(else_),
             BodyExpressionKind::Match { arms, .. } => arms.iter().any(|arm| self.gives_a_bundle(arm.body)),
+            BodyExpressionKind::Loop { body } => BodyWalk::new(self.state.design).breaks_of_loop(&body).into_iter().any(|given| self.gives_a_bundle(given)),
             BodyExpressionKind::Call { callee, .. } => match &self.state.design.expression_node(callee).kind {
                 BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
                     Some(PomResolution::Declaration(function)) => self.returns_a_bundle(function),

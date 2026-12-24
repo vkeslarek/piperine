@@ -284,7 +284,7 @@ impl ModuleTyping<'_, '_> {
                 Some((_, ty)) if self.is_bundle_type(&ty) => Some(ty),
                 _ => None,
             },
-            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) => self.given_bundle_type(expr),
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Block(_) => self.given_bundle_type(expr),
             _ => None,
         }
     }

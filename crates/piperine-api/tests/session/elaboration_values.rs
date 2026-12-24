@@ -184,6 +184,20 @@ fn a_bundle_the_run_chooses_is_read_field_by_field() {
 }
 
 #[test]
+fn a_bundle_a_loop_gives_is_read_field_by_field() {
+    // §7 rule 9, §1.8.10: `a.data` is 11, `b.data` 21 and `n` is 4. `c` leaves its loop as `b` (21); the one given to `data` as `a` (11);
+    // `d` is `c` once `k` is 5: 21 + 5 = 26; the field is read of a loop itself: 11 + 1 = 12
+    let design = "struct Word { out valid: Bit, out data: Bit<u8> }\nfn data(w: Word) -> u8 { w.data }\n\
+                  module Top() { signal a: Word; signal b: Word; signal n: Bit<u8> = 4; signal o: [Bit<u8>; 4] = [0; 4]; a.valid = true; a.data = 11; b.valid = true; b.data = 21; }\n\
+                  digital for Top {\n\
+                  on at(1u) { let c = loop { if n > 5 { break a; } else { break b; } }; o[0] <- c.data; o[1] <- data(loop { if n > 3 { break a; } else { break b; } });\n\
+                  let k = 0u8; let d: Word = loop { k += 1; if k > n { break c; } }; o[2] <- d.data + k; o[3] <- (loop { if n > 3 { break a; } else { break b; } }).data + 1; }\n\
+                  on at(1500n) { emit(\"r\", bound: o[0] as f64, passed: o[1] as f64, again: o[2] as f64, read: o[3] as f64); }\n}\n";
+    let wanted = [("bound", 21.0), ("passed", 11.0), ("again", 26.0), ("read", 12.0)];
+    assert_eq!(ValueDesign::emitted(design), wanted.map(|(name, value)| (name.to_string(), value)));
+}
+
+#[test]
 fn a_probe_through_a_bundle_the_run_chooses_reads_the_nodes_chosen() {
     // T883 (C123): `a` stands at 3 V over 1 V and `b` at 5 V over 1 V. `d` is `a` at elaboration (`o` 3 - 1 = 2); `v(a.p) > 4.0` is false
     // in the run, so `r` is `b`: `p` is 5 - 1 + 5 = 9, and `q` the 4 V of the pair the function gives
