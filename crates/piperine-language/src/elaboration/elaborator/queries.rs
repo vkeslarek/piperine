@@ -32,9 +32,9 @@ impl<'d, 't> Elaboration<'d, 't> {
         matches!(ty, Some(CheckedType::Struct(nominal)) if self.state.design.is_bundle_struct(nominal.declaration))
     }
 
-    /// Whether `function` takes a handle: a parameter the checker found to be one.
+    /// Whether `function` takes a handle: a parameter the checker found to be one, or a node that may be left out.
     pub(in crate::elaboration) fn takes_handle(&self, function: DeclarationId) -> bool {
-        self.state.design.declaration_data(function).children.iter().any(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)) && self.state.types.handle(*child))
+        self.state.design.declaration_data(function).children.iter().any(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)) && (self.state.types.handle(*child) || self.holds_optional_node(self.typed_local(*child).as_ref())))
     }
 
     /// What the assignments of the `let` `local` read, in the block that declares it: each value assigned and each condition around
@@ -266,7 +266,7 @@ impl<'d, 't> Elaboration<'d, 't> {
             PomResolution::Declaration(named) => matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Module(_)) || crate::types::GenericSignature::is_callable(self.state.design, named),
             _ => false,
         };
-        (named || matches!(self.state.types.written(declared.value_type), Some(CheckedType::Fn(..)))) && self.template_array_length(param).is_none()
+        (named || matches!(self.typed_written(declared.value_type), Some(CheckedType::Fn(..)))) && self.template_array_length(param).is_none()
     }
 
     /// Whether `param` is declared with a type that holds a template or a `str` in a part ([`Self::is_held_type`]): it is structural,

@@ -462,13 +462,14 @@ expression" survive only as a reading of that order: a **discrete expression** i
   each `f64` of it from a potential the child contributes; the two give one value. The child
   computes it where the reader cannot: the value reads a branch flow or `inflow()`, which is the
   flow of the child's branch, it places a module, a noise source or an `ac_stim`, of which there is
-  one, it needs a local where the reading code binds none, or a run param of the host gives a
-  value to what it is made from and the reader is below the top. Such a `let` with a part that is no `f64` (a
+  one, or it needs a local where the reading code binds none. Such a `let` with a part that is no `f64` (a
   `bool`, an integer, an enum, a `str`) has no potential to be read from: `E0460` at the read. A name that is
   no top-level `let` of an `analog` block is `E0343`, or `E0161` where the child was placed through a
-  callable param and its module lacks it. A value the reader computes takes a literal or a default param of the
+  callable param and its module lacks it. A value the reader computes, and a public param or named expression it
+  reads, takes a literal or a default param of the
   child at its value at elaboration, so a host write of such a param after the session opened is
-  `E0803` naming the reader; a run param of it reaches every reader (PARA REVISÃO, SM-29).
+  `E0803` naming the reader, as is one of a param of an instance between the two that the placement of the child
+  passes on; a run param of either, or of one leaf of it, reaches every reader, at any depth (PARA REVISÃO, SM-29).
 
 > **Resolution.** §8.2.23 indexes generated arrays by iteration ordinal, not by the loop value:
 > `for k in 2..5` makes elements 0 to 2. F.3 reads `bank.cells[3][5]` this way.

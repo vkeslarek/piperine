@@ -2,7 +2,9 @@
 //! contributions commute (§11 rule 1), so a read of the flow sees every contribution to the branch wherever it stands.
 //! Each block of statements, the block of the analog code and the arms of an `if` or a `match` inside it, is put in the
 //! order its dependences ask for: a statement that adds to a flow runs before every statement that reads it, and each
-//! statement is kept once. Only a true cycle of dependences is `E0353`.
+//! statement is kept once. Where the order of the records closes a cycle with it, each statement that writes records is taken apart from
+//! them (`record_order.rs`), and where the values of a local assigned twice do, each takes a local of its own (`local_versions.rs`).
+//! Only a true cycle of dependences is `E0353`.
 
 use std::collections::BTreeSet;
 
@@ -12,7 +14,6 @@ use super::AnalogLowering;
 use crate::elaboration::digital::carriers::Structure;
 use crate::elaboration::elaborator::{ElaborationState, ElaboratorScope};
 use crate::msl::{Diagnostic, Span};
-use crate::refusal::forms::AnalogForm;
 
 /// What one statement of the block reads, writes and adds to, as the flow sums see it.
 #[derive(Default)]
@@ -161,12 +162,12 @@ impl BlockEdges {
     }
 
     /// The statements in an order that keeps the edges, the smallest index first, `None` when the edges close a cycle.
-    fn order(&self, with_effects: bool) -> Option<Vec<usize>> {
+    fn order(&self) -> Option<Vec<usize>> {
         let n = self.values.len();
         let mut placed = vec![false; n];
         let mut order = Vec::with_capacity(n);
         while order.len() < n {
-            let next = (0..n).find(|k| !placed[*k] && (0..n).all(|before| placed[before] || before == *k || !(self.values[before][*k] || (with_effects && self.effects[before][*k]))))?;
+            let next = (0..n).find(|k| !placed[*k] && (0..n).all(|before| placed[before] || before == *k || !(self.values[before][*k] || self.effects[before][*k])))?;
             placed[next] = true;
             order.push(next);
         }
@@ -177,7 +178,7 @@ impl BlockEdges {
 impl AnalogLowering<'_, '_, '_> {
     /// `statements` in the order of their dependences, the openings of the sums (`fixed`) first; `None` after a
     /// diagnostic.
-    pub(super) fn order_flow_sums(&mut self, scope: &ElaboratorScope, statements: Vec<LoweredStmt>, fixed: usize, span: Span) -> Option<Vec<LoweredStmt>> {
+    pub(super) fn order_flow_sums(&mut self, scope: &mut ElaboratorScope, statements: Vec<LoweredStmt>, fixed: usize, span: Span) -> Option<Vec<LoweredStmt>> {
         if scope.analog.flow_sums.is_empty() {
             return Some(statements);
         }
@@ -188,12 +189,12 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The statements of one block in the order of their dependences, each nested block ordered first.
-    fn order_block(&mut self, scope: &ElaboratorScope, flows: &[u32], statements: &[LoweredStmt], span: Span) -> Option<Vec<LoweredStmt>> {
+    fn order_block(&mut self, scope: &mut ElaboratorScope, flows: &[u32], statements: &[LoweredStmt], span: Span) -> Option<Vec<LoweredStmt>> {
         let mut inside = Vec::with_capacity(statements.len());
         for statement in statements {
             inside.push(self.order_inside(scope, flows, *statement, span)?);
         }
-        let facts: Vec<StatementFacts> = inside.iter().map(|id| FactsWalk::of(&self.state, flows, *id)).collect();
+        let facts = self.facts_of(flows, &inside);
         if facts.iter().all(|fact| fact.adds.is_empty()) {
             return Some(inside);
         }
@@ -201,20 +202,29 @@ impl AnalogLowering<'_, '_, '_> {
             self.report_flow_cycle(scope, span);
             return None;
         }
-        let edges = BlockEdges::of(&facts);
-        if edges.order(false).is_none() {
-            self.report_flow_cycle(scope, span);
-            return None;
+        if let Some(order) = BlockEdges::of(&facts).order() {
+            return Some(order.into_iter().map(|k| inside[k]).collect());
         }
-        let Some(order) = edges.order(true) else {
-            self.refuse(scope.values.file, span, AnalogForm::FlowContributionMovesAheadOfEffect);
-            return None;
-        };
-        Some(order.into_iter().map(|k| inside[k]).collect())
+        // a record that follows an add of a statement with a later record: the records leave their statements
+        let (mut apart, mut facts) = (inside, facts);
+        if facts.iter().any(|fact| fact.effects) {
+            apart = self.take_records_apart(scope, flows, &apart, &facts);
+            facts = self.facts_of(flows, &apart);
+            if let Some(order) = BlockEdges::of(&facts).order() {
+                return Some(order.into_iter().map(|k| apart[k]).collect());
+            }
+        }
+        // a statement that reads a local assigned again before a contribution to the flow it reads: each value takes its own local
+        let versions = self.version_locals(scope, &apart, &facts);
+        if let Some(order) = BlockEdges::of(&self.facts_of(flows, &versions)).order() {
+            return Some(order.into_iter().map(|k| versions[k]).collect());
+        }
+        self.report_flow_cycle(scope, span);
+        None
     }
 
     /// `statement` with the blocks nested in it ordered; itself when it adds to no flow.
-    fn order_inside(&mut self, scope: &ElaboratorScope, flows: &[u32], statement: LoweredStmt, span: Span) -> Option<LoweredStmt> {
+    fn order_inside(&mut self, scope: &mut ElaboratorScope, flows: &[u32], statement: LoweredStmt, span: Span) -> Option<LoweredStmt> {
         if FactsWalk::of(&self.state, flows, statement).adds.is_empty() {
             return Some(statement);
         }
@@ -227,7 +237,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// `expression` with the blocks of its arms ordered; itself when none changes.
-    fn order_expression(&mut self, scope: &ElaboratorScope, flows: &[u32], expression: LoweredExpr, span: Span) -> Option<LoweredExpr> {
+    fn order_expression(&mut self, scope: &mut ElaboratorScope, flows: &[u32], expression: LoweredExpr, span: Span) -> Option<LoweredExpr> {
         let kind = self.state.builder.expression_kind(expression).cloned()?;
         let rebuilt = match kind {
             Expression::Block { statements, value } => {

@@ -2,9 +2,8 @@
 //! (`analog_reads.rs`) but where it cannot, and there the module that binds the `let` does.
 //!
 //! What a reader cannot compute is what the instance alone has - the flow of a branch, a module, a noise source or an `ac_stim` it
-//! places - a value that needs a local where the reading code binds none (the argument of an event, a placement), and one made from a
-//! param a run param of the host changes below the top, whose value the reader's body does not know. The body of the module then gains
-//! a node for each `f64` part of the value, which no nature of the source is, and contributes the part to its potential at the end of the
+//! places - and a value that needs a local where the reading code binds none (the argument of an event, a placement).
+//! The body of the module then gains a node for each `f64` part of the value, which no nature of the source is, and contributes the part to its potential at the end of the
 //! block. A reader reaches the node as it reaches any other of the child (`fields.rs`, `slots.rs`) and probes it.
 //!
 //! Which `let`s are published is found by running: a read that meets one asks for it (`NestedDemands::publish`) and the run is made

@@ -878,6 +878,15 @@ impl CheckedType {
         }
     }
 
+    /// What a parameter of this type holds when the call leaves it out: of a reference to a carrier that may be left out, the
+    /// optional of the value the carrier reads (§3.2.8); of any other type, the type.
+    pub(crate) fn optional_read(&self, design: &Design) -> CheckedType {
+        match self.optional_payload(design) {
+            Some(carrier @ CheckedType::Carrier { .. }) => Self::optional(design, carrier.read_value()).unwrap_or_else(|| self.clone()),
+            _ => self.clone(),
+        }
+    }
+
     /// Whether this is `UInt<N>` or `Int<N>`.
     pub fn is_integer(&self) -> bool {
         matches!(self, CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::OpenInteger(_))

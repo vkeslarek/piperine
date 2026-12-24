@@ -577,7 +577,7 @@ other four principles are stated over.
 1. The system SHALL declare `v`, `i`, `temp` and `pwr` as functions of `std::carriers` bounded by `Potential<Voltage>`, `Flow<Current>`, `Potential<Temperature>` and `Flow<Power>`, and SHALL take no name from an attribute of a nature.
 2. IF `v(a)` is written with `a` of a nature that does not implement `Potential<Voltage>` THEN the system SHALL report `E0187`, at a use and in a generic definition alike.
 3. WHEN a generic module declares `N: Continuous` and calls `potential` on an `N` THEN the system SHALL check the module once, in its definition, and SHALL instantiate it for every continuous nature; `flow` SHALL ask `N: Conservative`.
-4. WHEN a user writes `fn volts<N: Potential<Voltage>>(a: N) -> f64 { potential(a, None) }` THEN the one definition SHALL read `Electrical`, `VSignal` and a voltage nature the user declares.
+4. WHEN a user writes `fn volts<N: Potential<Voltage>>(a: N) -> f64 { potential(a) }` THEN the one definition SHALL read `Electrical`, `VSignal` and a voltage nature the user declares.
 
 **NAME-16. The capabilities of a nature are impls (amendment A4; amends NAME-03 and NAME-04; NAME-14a in the draft).**
 

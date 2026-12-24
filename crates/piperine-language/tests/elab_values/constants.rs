@@ -239,10 +239,11 @@ fn ref01_ac1_row_constant_family_reached_evaluate_form_type() {
 
 #[test]
 fn an_expect_of_a_none_says_its_message_at_elaboration() {
-    // H.4 rule 2 (T264): the diagnostic of `expect` carries its message, `E0104` at elaboration
+    // Appendix H.4: `expect` is no method of the library, so a call of it is `E0161` in a const as in a run (CHK-01 AC 6); the name of
+    // this test is the one the tasks of the feature cite.
     let source = "fn o() -> u8? { None }\nconst K: u8 = o().expect(\"no tap\");\nmodule Top() { p: u8 = K; }";
     let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
-    assert!(found.iter().any(|(code, message)| code == "E0104" && message.contains("`expect` of a `None`: no tap")), "{found:?}");
+    assert_eq!(found.iter().map(|(code, message)| (code.as_str(), message.as_str())).collect::<Vec<_>>(), [("E0161", "no method `expect` on `Option<u8>`")]);
 }
 
 #[test]

@@ -141,7 +141,6 @@ impl StructuralValues {
         for (path, value) in values {
             let target = StructuralValue::target_of(ir, path, value)?;
             if target.param.fixes_design(ir) {
-                target.refuse_unreached_run_param(ir)?;
                 given.push(StructuralValue { path: path.clone(), target, value: value.clone() });
             }
         }

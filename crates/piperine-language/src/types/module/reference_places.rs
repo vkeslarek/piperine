@@ -82,6 +82,10 @@ impl ModuleTyping<'_, '_> {
                 Some(Callee::Method(function)) => self.collect_returned(expr, Some(PomResolution::Declaration(function)), arguments, depth, places),
                 _ => false,
             },
+            BodyExpressionKind::Loop { body } => {
+                let given = BodyWalk::new(self.state.design).breaks_of_loop(&body);
+                !given.is_empty() && given.into_iter().all(|value| self.collect_places(value, arguments, depth + 1, places))
+            }
             // the value a `return` leaves with is one of the places of the function it leaves (`collect_returned`)
             BodyExpressionKind::Return(_) => true,
             _ => self.state.result.value_type(expr) == Some(&CheckedType::Never),
