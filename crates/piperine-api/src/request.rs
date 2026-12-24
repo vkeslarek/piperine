@@ -13,12 +13,16 @@ mod batch_keys;
 mod grid;
 mod options;
 mod overrides;
+mod plot_target;
+mod raw_format;
 mod rules;
 mod run_table;
 
 pub use grid::RequestGrid;
 pub use options::RequestOptions;
 pub use overrides::RequestOverrides;
+pub use plot_target::PlotTarget;
+pub use raw_format::RawFormat;
 
 use batch_keys::BatchKeys;
 use crate::batch::{MonteCarlo, Optimize, Sweep};
@@ -193,8 +197,12 @@ pub struct RunSpec {
     pub csv: Option<PathBuf>,
     /// Destination for emitted records, if requested.
     pub records: Option<PathBuf>,
-    /// Destination for the plot, if requested.
+    /// Destination for the plot, if requested: the path as written, `-` for the terminal (`RunSpec::plot_target`).
     pub plot: Option<PathBuf>,
+    /// Destination for the result as an ngspice raw file, if requested.
+    pub raw: Option<PathBuf>,
+    /// The form of the raw file.
+    pub raw_format: RawFormat,
     /// Whether the terminal shows the passing `checks` records too.
     pub all_checks: bool,
     /// The session options, read for every analysis.
@@ -260,6 +268,8 @@ struct Keys {
     csv: Option<RequestGiven<PathBuf>>,
     records: Option<RequestGiven<PathBuf>>,
     plot: Option<RequestGiven<PathBuf>>,
+    raw: Option<RequestGiven<PathBuf>>,
+    raw_format: Option<RequestGiven<String>>,
     all_checks: Option<RequestGiven<bool>>,
     reltol: Option<RequestGiven<f64>>,
     abstol: Option<RequestGiven<f64>>,
@@ -302,9 +312,9 @@ const ABSOLUTE_ZERO: f64 = -273.15;
 
 /// The keys of a run table, in the order of the request spec, then the session options of
 /// a session.
-const RUN_KEYS: [&str; 46] = [
+const RUN_KEYS: [&str; 48] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
-    "params", "csv", "records", "plot", "all_checks", "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds",
+    "params", "csv", "records", "plot", "raw", "raw_format", "all_checks", "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds",
     "maxmicro", "nodeset", "max_steps", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "simparam",
     "ports", "z0", "fourier", "harmonics", "sweeps", "mc", "vary", "optimize", "jobs",
 ];
@@ -382,6 +392,12 @@ impl RunSpec {
         // the rules of `Project::request`, over the keys as they are now
         given.keys.clone().spec(given.name.clone(), given.source.clone())?;
         Ok(given)
+    }
+
+    /// The format of `plot`; `None` without the key.
+    pub fn plot_target(&self) -> Option<PlotTarget> {
+        // the rules refused a path of no format when the request was read
+        self.plot.as_ref().and_then(|path| PlotTarget::read(path).ok())
     }
 
     /// This request without its batch keys: what one point runs.
@@ -536,20 +552,20 @@ points = 5
         // the nineteen keys of CLI-03 AC 1 but the removed `backend` (a design is always compiled), `all_checks`
         // (CLI-06 AC 7), the nine session options of HII-01, `max_steps` (HII-01 amendment), the four of `sp` and `fourier` and the five batch
         // keys (SMO), no more
-        assert_eq!(RUN_KEYS.len(), 46);
+        assert_eq!(RUN_KEYS.len(), 48);
         // a manifest with no run table has no run
         assert_eq!(RunManifest::read("").map(|r| r.len()).ok(), Some(0));
     }
 
     #[test]
     fn a_run_key_named_backend_is_an_unknown_key() {
-        // IR-P2 AC 4: a design is always compiled, so `backend` is a key no run takes: P0010 at the key, listing the 46 keys
+        // IR-P2 AC 4: a design is always compiled, so `backend` is a key no run takes: P0010 at the key, listing the 48 keys
         let f = RunManifest::fault("[run.x]\nanalysis = \"op\"\nbackend = \"rust\"\n");
         let (code, message, at) = RunManifest::located(&f);
         assert_eq!((code, at), ("P0010", "backend"));
         assert!(message.contains("unknown key `backend`"), "{message}");
         assert!(message.ends_with(&format!("a run takes {}", RUN_KEYS.join(", "))), "{message}");
-        assert_eq!(RUN_KEYS.len(), 46);
+        assert_eq!(RUN_KEYS.len(), 48);
         assert!(!RUN_KEYS.contains(&"backend"), "{message}");
     }
 
@@ -1146,5 +1162,92 @@ points = 5
     #[test]
     fn disto_is_refused_naming_fourier() {
         HostAnalysisRun::refused("[run.a]\nanalysis = \"disto\"\n", &["disto", "fourier", "pss"]);
+    }
+
+    /// The analyses whose result is no vector over a scale, with the keys each needs.
+    const NO_RAW: [(&str, &str); 4] = [
+        ("tf", "input = \"v1\"\noutput = \"o\"\n"),
+        ("pz", "input = \"v1\"\noutput = \"o\"\n"),
+        ("sens", "wrt = [\"r.r\"]\n"),
+        ("sp", "ports = [\"a\"]\nfrom = 1\nto = 10\npoints = 3\n"),
+    ];
+
+    #[test]
+    fn raw_is_refused_for_tf_pz_sens_and_sp() {
+        // CLP-07 AC 4: a P0010 at the key's value, naming the key and the analysis
+        for (analysis, keys) in NO_RAW {
+            let f = RunManifest::fault(&format!("[run.a]\nanalysis = \"{analysis}\"\n{keys}raw = \"a.raw\"\n"));
+            let (code, message, spanned) = RunManifest::located(&f);
+            assert_eq!((code, spanned), ("P0010", "\"a.raw\""), "{analysis}");
+            assert!(message.contains("`raw`") && message.contains(&format!("`{analysis}`")), "{message}");
+        }
+        // the other six analyses take it
+        for keys in [
+            "analysis = \"op\"\n",
+            "analysis = \"dc\"\nsweep = \"v1.dc\"\nfrom = 0\nto = 1\nstep = 0.5\n",
+            "analysis = \"ac\"\nfrom = 1\nto = 10\npoints = 3\n",
+            "analysis = \"transient\"\nstop = 1e-3\n",
+            "analysis = \"pss\"\nperiod = 1e-3\n",
+            "analysis = \"noise\"\noutput = \"o\"\nfrom = 1\nto = 10\npoints = 3\n",
+        ] {
+            let spec = RunManifest::one(&format!("[run.a]\n{keys}raw = \"a.raw\"\n"));
+            assert_eq!(spec.raw.as_deref(), Some(Path::new("a.raw")), "{keys}");
+            assert_eq!(spec.raw_format, RawFormat::Binary, "binary when not said");
+        }
+    }
+
+    #[test]
+    fn raw_format_is_binary_or_ascii() {
+        // CLP-06 AC 3
+        for (text, format) in [("binary", RawFormat::Binary), ("ascii", RawFormat::Ascii)] {
+            let spec = RunManifest::one(&format!("[run.a]\nanalysis = \"op\"\nraw = \"a.raw\"\nraw_format = \"{text}\"\n"));
+            assert_eq!(spec.raw_format, format, "{text}");
+        }
+        let f = RunManifest::fault("[run.a]\nanalysis = \"op\"\nraw = \"a.raw\"\nraw_format = \"ASCII\"\n");
+        let (code, message, spanned) = RunManifest::located(&f);
+        assert_eq!((code, spanned), ("P0010", "\"ASCII\""));
+        assert!(message.contains("`raw_format`") && message.contains("`binary`") && message.contains("`ascii`"), "{message}");
+        // a flag is read as the key is
+        let flags = RequestOverrides { analysis: Some("op".into()), raw: Some("b.raw".into()), raw_format: Some("ascii".into()), ..RequestOverrides::default() };
+        let spec = RunSpec::from_flags("a", &flags).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!((spec.raw.as_deref(), spec.raw_format), (Some(Path::new("b.raw")), RawFormat::Ascii));
+    }
+
+    #[test]
+    fn raw_format_needs_raw() {
+        // CLP-06 AC 3
+        let f = RunManifest::fault("[run.a]\nanalysis = \"op\"\nraw_format = \"ascii\"\n");
+        let (code, message, spanned) = RunManifest::located(&f);
+        assert_eq!((code, spanned), ("P0010", "\"ascii\""));
+        assert!(message.contains("`raw_format` needs `raw`"), "{message}");
+    }
+
+    #[test]
+    fn a_plot_path_is_svg_png_or_the_terminal() {
+        // CLP-08 AC 3, the accepted side; the case of an extension does not matter
+        for (path, target) in [
+            ("out/a.svg", PlotTarget::Svg("out/a.svg".into())),
+            ("a.PNG", PlotTarget::Png("a.PNG".into())),
+            ("-", PlotTarget::Terminal),
+        ] {
+            let spec = RunManifest::one(&format!("[run.a]\nanalysis = \"transient\"\nstop = 1e-3\nplot = \"{path}\"\n"));
+            assert_eq!(spec.plot.as_deref(), Some(Path::new(path)), "the path as written");
+            assert_eq!(spec.plot_target(), Some(target), "{path}");
+        }
+        assert_eq!(RunManifest::one("[run.a]\nanalysis = \"transient\"\nstop = 1e-3\n").plot_target(), None);
+    }
+
+    #[test]
+    fn a_plot_of_another_extension_is_refused() {
+        // CLP-08 AC 3: a P0010 at the value, naming the key and the two extensions
+        for path in ["a.pdf", "plot", "a.svg.txt"] {
+            let f = RunManifest::fault(&format!("[run.a]\nanalysis = \"transient\"\nstop = 1e-3\nplot = \"{path}\"\n"));
+            let (code, message, spanned) = RunManifest::located(&f);
+            assert_eq!((code, spanned), ("P0010", format!("\"{path}\"").as_str()));
+            assert!(message.contains("`plot`") && message.contains("`.svg`") && message.contains("`.png`"), "{message}");
+        }
+        let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-3), plot: Some("a.gif".into()), ..RequestOverrides::default() };
+        let refused = RunSpec::from_flags("a", &flags).expect_err("a gif");
+        assert!(matches!(&refused, Failure::Host { code: "P0010", message } if message.contains("`plot`")), "{refused:?}");
     }
 }

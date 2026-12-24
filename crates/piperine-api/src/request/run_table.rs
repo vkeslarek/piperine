@@ -90,6 +90,8 @@ impl RequestSource {
             "csv" => keys.csv = Some(path()?),
             "records" => keys.records = Some(path()?),
             "plot" => keys.plot = Some(path()?),
+            "raw" => keys.raw = Some(path()?),
+            "raw_format" => keys.raw_format = Some(text()?),
             "all_checks" => keys.all_checks = Some(flag()?),
             "reltol" => keys.reltol = Some(real()?),
             "abstol" => keys.abstol = Some(real()?),

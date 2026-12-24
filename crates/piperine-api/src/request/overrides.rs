@@ -47,6 +47,10 @@ pub struct RequestOverrides {
     pub records: Option<PathBuf>,
     /// Destination for the plot.
     pub plot: Option<PathBuf>,
+    /// `--raw`: destination for the result as an ngspice raw file.
+    pub raw: Option<PathBuf>,
+    /// `--raw-format`: `binary` or `ascii`.
+    pub raw_format: Option<String>,
     /// `--all-checks`: print the passing `checks` records too.
     pub all_checks: Option<bool>,
     /// Relative tolerance of a Newton iterate and a step's error.
@@ -161,6 +165,8 @@ impl Keys {
         RequestGiven::over(&mut self.csv, &o.csv);
         RequestGiven::over(&mut self.records, &o.records);
         RequestGiven::over(&mut self.plot, &o.plot);
+        RequestGiven::over(&mut self.raw, &o.raw);
+        RequestGiven::over(&mut self.raw_format, &o.raw_format);
         RequestGiven::over(&mut self.all_checks, &o.all_checks);
         RequestGiven::over(&mut self.reltol, &o.reltol);
         RequestGiven::over(&mut self.abstol, &o.abstol);
