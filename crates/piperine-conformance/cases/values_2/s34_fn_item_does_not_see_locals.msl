@@ -1,0 +1,5 @@
+//! items: 3.4.15
+//! expect: refuse E0161 at 4:52
+
+fn outer() -> u8 { let a = 1u8; fn inner() -> u8 { a } inner() }
+module Top() {}

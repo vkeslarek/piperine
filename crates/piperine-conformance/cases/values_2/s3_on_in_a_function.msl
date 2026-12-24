@@ -1,0 +1,5 @@
+//! items: 3/6
+//! expect: refuse E0121 at 4:23
+
+fn f(x: f64) -> f64 { on init() { } x }
+module Top() {}

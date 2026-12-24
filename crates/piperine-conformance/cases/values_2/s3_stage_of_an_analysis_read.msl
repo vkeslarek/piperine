@@ -1,0 +1,6 @@
+//! items: 3/0
+//! expect: refuse E0323 at 5:36
+
+fn hot() -> f64 { temperature().unwrap_or(0.0) }
+module M(p: Electrical) { r: f64 = hot(); }
+module Top() {}

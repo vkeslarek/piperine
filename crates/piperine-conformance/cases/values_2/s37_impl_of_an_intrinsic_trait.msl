@@ -1,0 +1,6 @@
+//! items: 3.7.7
+//! expect: refuse E0187 at 5:1
+
+struct S {}
+impl Nature for S {}
+module Top() {}

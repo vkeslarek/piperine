@@ -1,0 +1,9 @@
+//! items: 3.2.18
+//! expect: refuse E0181 at 9:36
+
+trait Pick<T> { fn pick(self, x: T) -> u8; }
+struct S { k: u8 }
+impl Pick<u8> for S { fn pick(self, x: u8) -> u8 { x } }
+impl Pick<u16> for S { fn pick(self, x: u16) -> u8 { self.k } }
+module Top() { signal s: Bit<u8> = 0; }
+digital for Top { on init() { s <- S { k: 0 }.pick(1); } }

@@ -1,0 +1,5 @@
+//! items: 3.3.6
+//! expect: refuse E0180 at 5:34
+
+module Top() { signal bus: Bit<Logic<1>>; signal p: Electrical; }
+analog for Top { i(p, gnd) +> if bus { 1.0 } else { 0.0 }; }

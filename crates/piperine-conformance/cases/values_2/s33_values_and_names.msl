@@ -1,0 +1,63 @@
+//! items: 3.3.1, 3.3.2, 3.3.3, 3.3.4, 3.3.6, 3.3.8, 3.3.9, 3.4.4, 3.4.5, 3.4.14, 3.4.15, 3.4.16, 3.4.2, 3.4.1
+//! expect: run op
+//! checks: 3.3.1 plain read, 3.3.2 unknown is None, 3.3.2 known is Some, 3.3.3 absent whole, 3.3.4 default values, 3.3.4 written value, 3.3.6 analog reads discrete, 3.3.8 untaken path does not fail, 3.3.9 rejected bytes are None, 3.4.1 inline namespace, 3.4.2 prelude name, 3.4.4 items of a namespace, 3.4.5 type and callable, 3.4.14 used before declared, 3.4.15 closure sees, 3.4.16 method from the receiver
+
+mod shapes {
+    pub struct Point { pub x: u8 }
+    pub const UNIT: u8 = 1;
+    pub fn make(x: u8) -> Point { Point { x: x + UNIT } }
+}
+use shapes::{make, Point as Spot};
+
+#[derive(Repr)]
+enum Mode { Off, Low, High }
+
+const LATE: u8 = EARLY + 1;
+const EARLY: u8 = 4;
+
+struct Ruler { n: u8 }
+impl Ruler { fn len(self) -> u8 { self.n } }
+
+module Load(p: Electrical, n: Electrical) {}
+analog for Load { i(p, n) +> v(p, n); }
+const T: Load = Load {};
+
+module Top() {
+    signal node: Electrical;
+    signal flag: Bit = true;
+    signal opt: Bit<Option<u8>>;
+    signal bus: Bit<Logic<4>>;
+    let load = Load(node, gnd);
+}
+
+analog for Top { i(node, gnd) +> if flag { -3.0 } else { 0.0 }; }
+
+digital for Top {
+    on init() {
+        require("3.3.1 plain read", flag);
+        require("3.3.2 unknown is None", bus.to_bits().is_none());
+        let known = Logic::<4>::from(5u4);
+        require("3.3.2 known is Some", known.to_bits() == Some(5u4));
+        let absent: Option<Logic<4>> = None;
+        require("3.3.3 absent whole", absent.is_none() && Some(bus).is_some());
+        require("3.3.4 default values", opt.is_none() && bus.to_bits().is_none());
+        require("3.3.4 written value", flag == true);
+        let d = 0u8;
+        require("3.3.8 untaken path does not fail", if d != 0 { 8 / d == 1 } else { true });
+        require("3.3.9 rejected bytes are None", Mode::decode([true, true]).is_none());
+        require("3.4.1 inline namespace", shapes::UNIT == 1);
+        require("3.4.2 prelude name", PI > 3.0);
+        let spot: Spot = make(2);
+        require("3.4.4 items of a namespace", spot.x == 3);
+        require("3.4.14 used before declared", LATE == 5);
+        let local = 7u8;
+        let see = |a: u8| a + local;
+        require("3.4.15 closure sees", see(1) == 8);
+        let len = 9u8;
+        require("3.4.16 method from the receiver", Ruler { n: 2 }.len() == 2 && len == 9);
+    }
+    on settle() {
+        require("3.3.6 analog reads discrete", (v(node) - 3.0).abs() < 1.0e-6);
+        require("3.4.5 type and callable", (v(node) - 3.0).abs() < 1.0e-6);
+    }
+}

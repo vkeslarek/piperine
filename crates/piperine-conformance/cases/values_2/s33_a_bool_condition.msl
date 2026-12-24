@@ -1,0 +1,5 @@
+//! items: 3.3.5
+//! expect: accept
+
+module Top() { signal bus: Bit<Logic<1>>; signal a: Bit = false; }
+digital for Top { on init() { if bus.is_high() { a <- true; } } }

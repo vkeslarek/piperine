@@ -1,0 +1,6 @@
+//! items: 3.5.6
+//! expect: refuse E0161 at 5:15
+
+const K: u8 = 1;
+const J: u8 = s35_own_name_not_in_scope::K;
+module Top() {}

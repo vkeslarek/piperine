@@ -1,0 +1,7 @@
+//! items: note 3.2/1
+//! expect: refuse E0604 at 5:47
+
+fn record<F: RecordFields>(..fields: F) -> u8 { emit("s", ..fields); 0 }
+fn wrap<F: RecordFields>(..fields: F) -> u8 { record(w: 1u8, ..fields) }
+module Top() { signal s: Bit<u8> = 0; }
+digital for Top { on init() { s <- wrap(w: 2u8); } }

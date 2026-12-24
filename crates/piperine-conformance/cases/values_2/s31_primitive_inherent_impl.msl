@@ -1,0 +1,5 @@
+//! items: 3.1.9
+//! expect: refuse E0187 at 4:6
+
+impl u8 { fn twice(self) -> u8 { self + self } }
+module Top() {}
