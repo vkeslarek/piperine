@@ -93,7 +93,7 @@ class StructureError(Failure):
 
 
 class InfeasibleError(Failure):
-    """An optimization ended with no candidate that meets every constraint, or a candidate's margin is NaN."""
+    """An optimization ended with no candidate that meets every constraint, or a candidate's margin is not finite."""
 
 
 __all__ = [

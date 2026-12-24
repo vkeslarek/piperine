@@ -144,7 +144,7 @@ fn one_repository_spelled_two_ways_is_one_crate() {
     let graph = ResolvedGraph::ok(&app);
     // app, mid and one util.
     assert_eq!(graph.graph.crates().len(), 3, "{:?}", graph.graph.crates().iter().map(|c| &c.name).collect::<Vec<_>>());
-    // Every spelling of the repository is the same lockfile source: no `/`; a local path keeps its `.git`.
+    // Every spelling of the repository is one lockfile entry, written as the root package writes it.
     let lock = fs::read_to_string(app.join("Piperine.lock")).unwrap();
     assert_eq!(lock.matches("[[package]]").count(), 1, "{lock}");
     assert!(lock.contains(&format!("source = \"git+{}\"", plain)), "{lock}");
@@ -191,4 +191,30 @@ fn a_git_package_resolves_its_own_dependencies() {
     let base_root = &graph.graph.crates()[2].root;
     assert_eq!(*base_root, util_root.parent().unwrap().parent().unwrap().join("base/src/lib.msl"));
     assert_eq!(fs::read_to_string(base_root).unwrap(), "// base\n");
+}
+
+#[test]
+fn the_lockfile_holds_the_url_as_the_manifest_writes_it() {
+    // §3.6.14 `git+<url>`; §3.6.10 compares without `.git`. The checkout is put in the cache by hand: no repository
+    // is opened and nothing is fetched.
+    use piperine_project::{GitCheckout, Resolver, ResolverOptions};
+    let (_tmp, base) = PackageDirectory::workspace();
+    let url = "https://example.org/acme/util.git";
+    let commit = "0123456789abcdef0123456789abcdef01234567";
+    let line = format!("util = {{ git = \"{url}\", branch = \"dev\" }}");
+    let app = PackageDirectory::package(&base.join("app"), "app", "1.0.0", &[&line], "");
+    PackageDirectory::package(&app.join("target/deps").join(GitCheckout::cache_name(url).unwrap()).join(commit), "util", "1.0.0", &[], "");
+    let lockfile = |source: &str| format!("version = 1\n\n[[package]]\nname = \"util\"\nversion = \"1.0.0\"\nsource = \"{source}\"\ncommit = \"{commit}\"\n");
+    let older = lockfile("git+https://example.org/acme/util?branch=dev");
+    let written = lockfile("git+https://example.org/acme/util.git?branch=dev");
+    let file = app.join("Piperine.lock");
+    // An older lockfile is read, and `--locked` takes it for what it says.
+    fs::write(&file, &older).unwrap();
+    let graph = Resolver::resolve(&app, ResolverOptions { locked: true, offline: true, ..ResolverOptions::default() }).unwrap();
+    assert_eq!(graph.lock_changes, vec![]);
+    assert_eq!(fs::read_to_string(&file).unwrap(), older);
+    // A resolution that may write gives it the author's URL, at the same commit.
+    let graph = Resolver::resolve(&app, ResolverOptions { offline: true, ..ResolverOptions::default() }).unwrap();
+    assert_eq!(graph.lock_changes, vec![]);
+    assert_eq!(fs::read_to_string(&file).unwrap(), written);
 }

@@ -1,0 +1,6 @@
+//! items: 3/0
+//! expect: accept
+
+fn two() -> f64 { 2.0 }
+module M(p: Electrical) { r: f64 = two(); }
+module Top() {}

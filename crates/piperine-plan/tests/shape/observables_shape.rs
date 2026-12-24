@@ -85,3 +85,26 @@ fn an_observed_let_reads_an_element_of_an_array_of_carriers_through_its_mirror()
     assert_eq!(written.reads, [PlanSource::Carrier(1)], "the mirror alone is read");
     assert_eq!(Validator::check(plan.shape()), Ok(()));
 }
+
+#[test]
+fn a_let_that_can_panic_apart_from_the_others_is_written_by_a_function_of_its_own() {
+    // §21 rule 6: `bad` and `twice`, which reads it, panic together; `other` panics alone, and `good` never
+    let source = "module Top() { n: usize = 0; signal q: Bit<f64> = 0.0; let good = q + 1.0; let bad = [1.0, 2.0][n]; let twice = bad * q; let other = [3.0, 4.0][n + 1]; let fine = q * 2.0; }\n";
+    let ir = SourceElaboration::ir(source, "Top");
+    let body = ir.top().body();
+    let names: Vec<String> = body.observables().iter().map(|observable| observable.host_name()).collect();
+    let all: Vec<_> = (0..names.len()).map(|k| (body.id(), k)).collect();
+    let observed = ir.with_observed(&all);
+    let plan = BodyPlan::build(observed.top().body()).expect("Top plans");
+    let written: Vec<Vec<&str>> = plan
+        .functions()
+        .iter()
+        .filter(|f| f.mode == PlanMode::OperatingPoint)
+        .map(|f| f.writes.iter().map(|w| if let PlanTarget::OperatingPointVariable(k) = w { names[*k as usize].as_str() } else { panic!("{w:?}") }).collect())
+        .collect();
+    assert_eq!(written, [vec!["good", "fine"], vec!["bad", "twice"], vec!["other"]]);
+    let shape = plan.shape();
+    let functions: Vec<&str> = shape.functions.iter().map(|f| f.name.as_str()).filter(|name| name.starts_with("operating_point")).collect();
+    assert_eq!(functions, ["operating_point", "operating_point1", "operating_point2"]);
+    assert_eq!(Validator::check(shape), Ok(()));
+}

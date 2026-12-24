@@ -1,0 +1,7 @@
+//! items: B.2.3/4
+//! expect: refuse E0900 at 6:15
+
+module Top() {
+    signal s: Bit = false;
+    let x = s after 1.0e-9;
+}

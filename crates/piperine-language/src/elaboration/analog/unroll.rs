@@ -129,8 +129,8 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// Whether the loop `kind` counts between bounds known at elaboration and its body calls `ac_stim` or `bound_step`, each call of a
-    /// pass one of its own. §11 rule 12 asks no constant count for them: one whose count is not known stays a loop of the run, where
-    /// the call is refused by name (`site_shadow.rs`).
+    /// pass one of its own. One whose count is not known stays a loop of the run: an `ac_stim` in it is `E0416` (`site_shadow.rs`), and
+    /// the smallest step its passes ask for is one `bound_step` after it (`looped_steps.rs`).
     fn calls_the_solver_in_known_passes(&mut self, scope: &ElaboratorScope, kind: &BodyExpressionKind) -> bool {
         let BodyExpressionKind::For { iter, body, .. } = kind else { return false };
         let BodyExpressionKind::Range { low: Some(low), high: Some(high), .. } = self.state.design.expression_node(self.state.design.inside_parentheses(*iter)).kind else { return false };

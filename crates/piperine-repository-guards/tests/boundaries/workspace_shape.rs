@@ -15,9 +15,11 @@ use piperine_repository_guards::SourceTree;
 const DEFAULT_MEMBERS: &[&str] = &[
     ".",
     "crates/piperine-abi",
+    "crates/piperine-abi-conformance",
     "crates/piperine-analog-solver",
     "crates/piperine-api",
     "crates/piperine-cli",
+    "crates/piperine-conformance",
     "crates/piperine-device-fixtures",
     "crates/piperine-digital-solver",
     "crates/piperine-embedded",
@@ -185,6 +187,7 @@ fn default_members_are_the_green_crates() {
 /// The crates the workspace keeps.
 const KEPT_CRATES: &[&str] = &[
     "piperine-abi",
+    "piperine-abi-conformance",
     "piperine-abi-macros",
     "piperine-language",
     "piperine-heap-fixtures",
@@ -203,6 +206,7 @@ const KEPT_CRATES: &[&str] = &[
     "piperine-device-fixtures",
     "piperine-api",
     "piperine-cli",
+    "piperine-conformance",
     "piperine-parity",
     "piperine-plan",
     "piperine-repository-guards",

@@ -94,13 +94,13 @@ impl Verdict {
     }
 
     /// Whether a block row may carry this verdict: `msl` blocks run, are refused or are a
-    /// fragment; a listing (`data-cli-output`, `data-host-run` and `data-host-output` of the host chapter, or
-    /// `data-mcu-run` and `data-mcu-output` of the firmware part) is held; a `diag` block holds, diverges, is
+    /// fragment; a listing (`data-cli-output`, `data-host-run` and `data-host-output` of the host chapter,
+    /// `data-mcu-run` and `data-mcu-output` of the firmware part, or `data-ngspice-output` of a session of ngspice) is held; a `diag` block holds, diverges, is
     /// unraised or disputed; a `rust` block that prints a region of a compiled file (`data-listing`) runs; a block
     /// that prints lines of a file another test pins (`data-held`) is held; other `sh`, `toml`, `text` and `rust`
     /// blocks are shown; any block may be pending.
     pub fn fits(&self, block: &Block) -> bool {
-        let listing = ["data-cli-output", "data-host-run", "data-host-output", "data-mcu-run", "data-mcu-output"].iter().any(|name| block.attribute(name).is_some());
+        let listing = ["data-cli-output", "data-host-run", "data-host-output", "data-mcu-run", "data-mcu-output", "data-ngspice-output"].iter().any(|name| block.attribute(name).is_some());
         let region = block.language() == "rust" && block.attribute("data-listing").is_some();
         let pinned = block.attribute("data-held").is_some();
         match self {

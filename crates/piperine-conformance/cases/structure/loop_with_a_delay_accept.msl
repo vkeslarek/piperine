@@ -1,0 +1,11 @@
+//! items: 8.2.3, 8.2.4
+//! expect: accept
+
+module Top() {
+    signal r: Bit = false;
+    signal s: Bit = false;
+    signal q: Bit = false;
+    signal qn: Bit = false;
+    q = !(r | qn) after 1n;
+    qn = !(s | q) after 1n;
+}

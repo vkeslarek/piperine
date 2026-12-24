@@ -12,6 +12,7 @@
 
 use super::assembly::SolveEnvironment;
 use super::ddt::DdtStage;
+use super::history_tangent::HistoryTangents;
 use super::read_motion::ReadMotion;
 
 /// How a parameter derivative was computed (— always reported).
@@ -113,6 +114,14 @@ pub struct PointTangent<'a> {
     pub time: f64,
     /// The motion of the discrete values.
     pub reads: ReadTangents<'a>,
+}
+
+impl PointTangent<'_> {
+    /// The tangents that hold how the outputs of the terms move at the point: `history` after a stage, and none at an equilibrium, where
+    /// they are worked out from the point itself.
+    pub(super) fn kept_outputs<'h>(&self, history: &'h HistoryTangents) -> Option<&'h HistoryTangents> {
+        (!self.ambient.equilibrium).then_some(history)
+    }
 }
 
 /// A value of an instance a host prints beside the unknowns.

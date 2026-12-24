@@ -1,0 +1,14 @@
+//! items: B.2.2/4
+//! expect: accept
+
+module M(p: [Electrical; 2]) { }
+analog for M {
+    if false {
+        i(p[5]) +> 1.0;
+    }
+    match 1u8 {
+        1u8 => { i(p[0]) +> 1.0; }
+        _ => { i(p[7]) +> 1.0; }
+    }
+}
+module Top() { signal p: [Electrical; 2]; let m = M(p); }

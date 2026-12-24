@@ -8,6 +8,10 @@
 //! is known before its derivative, as a `ddt` of a drive is. A differentiating term whose state reads, through any
 //! block it reads, a row another differentiating term adds its derivative to is a **chain**: it would differentiate a
 //! derivative, which a transient refuses before its first step. Every term keeps TR-BDF2's companion.
+//!
+//! A term that names no pin and keeps a history has an output that other terms read (ABI §6.1). It stands in the pattern as the row and
+//! the unknown it would have as a node: its row reads its own unknown and what its value reads, and the readers of its output read
+//! that unknown. So a chain through it is found as any other.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -221,6 +225,44 @@ impl RateRow {
     }
 }
 
+/// The unknown each term whose output is kept beside the solve would have as a node, by instance and term: numbered after every unknown
+/// a term of the circuit names.
+#[derive(Debug)]
+struct OutputUnknowns {
+    /// The unknown of each.
+    unknowns: BTreeMap<(usize, usize), usize>,
+}
+
+impl OutputUnknowns {
+    /// The unknowns of the outputs of `instances`.
+    fn of(instances: &[DeviceInstancePlan]) -> OutputUnknowns {
+        let named = |inst: &DeviceInstancePlan| {
+            let ends = inst.terms.iter().flat_map(|term| [&term.plus, &term.minus]).flatten().filter_map(|end| end.index());
+            let read = inst.terms.iter().flat_map(|term| DerivativeClassification::columns(inst, term));
+            ends.chain(read).max().map_or(0, |unknown| unknown + 1)
+        };
+        let first = instances.iter().map(named).max().unwrap_or(0);
+        let places = instances.iter().enumerate().flat_map(|(i, inst)| inst.output_order.iter().map(move |term| (i, *term)));
+        OutputUnknowns { unknowns: places.enumerate().map(|(position, place)| (place, first + position)).collect() }
+    }
+
+    /// The rows `term`, at `place`, adds to: those of its ends, or the one of its output.
+    fn rows(&self, place: (usize, usize), term: &TermPlan) -> Vec<usize> {
+        let ends = [&term.plus, &term.minus].into_iter().flatten().filter_map(|end| end.index());
+        ends.chain(self.unknowns.get(&place).copied()).collect()
+    }
+
+    /// The unknowns the value of `term`, of instance `instance`, reads, those of the outputs it reads among them.
+    fn columns(&self, instance: usize, plan: &DeviceInstancePlan, term: &TermPlan) -> Vec<usize> {
+        let mut columns = DerivativeClassification::columns(plan, term);
+        columns.extend(term.via.iter().filter_map(|(_, held)| match held {
+            HeldRead::Output(output) => self.unknowns.get(&(instance, *output)).copied(),
+            HeldRead::Limit(_) | HeldRead::Source(_) => None,
+        }));
+        columns
+    }
+}
+
 /// The classification of a circuit's `TIME_DERIVATIVE` terms.
 pub(crate) struct DerivativeClassification;
 
@@ -228,11 +270,12 @@ impl DerivativeClassification {
     /// The first chain of `instances`, if any: a differentiating term whose state reads the derivative of another
     /// differentiating term.
     pub fn chain(instances: &[DeviceInstancePlan]) -> Option<ChainRefusal> {
-        let derivatives = Self::derivatives(instances);
+        let outputs = OutputUnknowns::of(instances);
+        let derivatives = Self::derivatives(instances, &outputs);
         if derivatives.len() < 2 {
             return None;
         }
-        let (adjacency, unknowns) = Self::adjacency(instances);
+        let (adjacency, unknowns) = Self::adjacency(instances, &outputs);
         Self::first_chain(&derivatives, &adjacency, unknowns).map(|(reader, source)| ChainRefusal { reader: derivatives[reader].at, source: derivatives[source].at })
     }
 
@@ -319,13 +362,13 @@ impl DerivativeClassification {
 
     /// Every `TIME_DERIVATIVE` term with a row: its rows and the unknowns its state reads, directly or
     /// through a limit's proposed value.
-    fn derivatives(instances: &[DeviceInstancePlan]) -> Vec<DerivativeTerm> {
+    fn derivatives(instances: &[DeviceInstancePlan], outputs: &OutputUnknowns) -> Vec<DerivativeTerm> {
         let mut out = Vec::new();
         for (i, inst) in instances.iter().enumerate() {
             for (t, term) in inst.terms.iter().enumerate().filter(|(_, term)| term.operator == TermOperator::TimeDerivative) {
-                let rows: Vec<usize> = [&term.plus, &term.minus].into_iter().flatten().filter_map(|end| end.index()).collect();
+                let rows = outputs.rows((i, t), term);
                 if !rows.is_empty() {
-                    out.push(DerivativeTerm { at: (i, t), rows, columns: Self::columns(inst, term) });
+                    out.push(DerivativeTerm { at: (i, t), rows, columns: outputs.columns(i, inst, term) });
                 }
             }
         }
@@ -336,7 +379,7 @@ impl DerivativeClassification {
     fn columns(inst: &DeviceInstancePlan, term: &TermPlan) -> Vec<usize> {
         let limits = term.via.iter().filter_map(|(_, held)| match held {
             HeldRead::Limit(limit) => Some(&inst.limits[*limit]),
-            HeldRead::Source(_) => None,
+            HeldRead::Source(_) | HeldRead::Output(_) => None,
         });
         let mut columns: Vec<usize> =
             term.direct.iter().map(|(_, c)| c).chain(limits.flat_map(|limit| &limit.columns)).filter_map(|c| c.index()).collect();
@@ -346,12 +389,12 @@ impl DerivativeClassification {
     }
 
     /// The matrix pattern as the columns of each row, and the number of unknowns.
-    fn adjacency(instances: &[DeviceInstancePlan]) -> (Vec<Vec<usize>>, usize) {
-        let mut entries = Vec::new();
-        for inst in instances {
-            for term in &inst.terms {
-                let columns = Self::columns(inst, term);
-                for row in [&term.plus, &term.minus].into_iter().flatten().filter_map(|end| end.index()) {
+    fn adjacency(instances: &[DeviceInstancePlan], outputs: &OutputUnknowns) -> (Vec<Vec<usize>>, usize) {
+        let mut entries: Vec<(usize, usize)> = outputs.unknowns.values().map(|unknown| (*unknown, *unknown)).collect();
+        for (i, inst) in instances.iter().enumerate() {
+            for (t, term) in inst.terms.iter().enumerate() {
+                let columns = outputs.columns(i, inst, term);
+                for row in outputs.rows((i, t), term) {
                     entries.extend(columns.iter().map(|column| (row, *column)));
                 }
             }

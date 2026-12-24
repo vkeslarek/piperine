@@ -27,6 +27,13 @@ pub(crate) struct TangentCall {
     pub(crate) indexed: bool,
 }
 
+impl TangentCall {
+    /// The call of the block `block`, which takes its reads alone, cannot fail and gives one value for each write.
+    pub(crate) fn of_block(block: String) -> TangentCall {
+        TangentCall { block, trailing: Vec::new(), fallible: false, binding: "tangent_".to_string(), indexed: true }
+    }
+}
+
 /// Prints the partials of one function against the reads of a gradient request.
 pub(crate) struct ReadTangent<'p, 'a> {
     /// The printer of the function's body.

@@ -1,0 +1,6 @@
+//! items: 3.3.7
+//! expect: accept
+
+const WIRED: Logic<1> = Logic::<1>::from(1u1);
+module Part(p: Electrical) {}
+module Top() { signal p: Electrical; if WIRED.is_high() { let a = Part(p); } }

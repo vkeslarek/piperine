@@ -1,0 +1,7 @@
+//! items: 14/2
+//! expect: refuse E0336 at 6:9
+
+fn clock() -> f64 { now() }
+module Top(out f: Bit<f64>) {
+    f = clock();
+}

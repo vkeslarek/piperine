@@ -288,6 +288,33 @@ fn gen02_ac1_path_b_i_c_goes_through_named() {
     assert!(printed.contains("direct 2.5"), "{printed}");
 }
 
+/// An operator whose result is a struct: `b` is a field of it and a `pub` item too, `scaled` an item alone.
+struct NamedResult;
+
+impl NamedResult {
+    /// The IR of a `Top` that contributes `g.name`, `g` being the operator.
+    fn read(name: &str) -> String {
+        let source = format!("#[derive(Repr)] struct Pair {{ a: f64, b: f64 }}\nmodule G(x: f64) -> Pair {{ k: f64 = 3.0; pub let b = k * 7.5; pub let scaled = k * 2.25; Pair {{ a: x, b: k + 100.25 }} }}\n{}", ReachingTop::top("let g = G(1.0);", &format!("potential(o) +> g.{name};")));
+        let ir = SourceElaboration::ir(&source, "Top");
+        assert_eq!(ir.check(), vec![], "{ir}");
+        ir.print_structural()
+    }
+}
+
+#[test]
+fn a_member_of_the_result_hides_the_pub_item_of_its_name() {
+    // §8.2.8 (question 31): the name reads the result, 3.0 + 100.25, and not the item, 3.0 * 7.5
+    let printed = NamedResult::read("b");
+    assert!(printed.contains("100.25") && !printed.contains("7.5"), "{printed}");
+}
+
+#[test]
+fn a_name_the_result_does_not_have_is_the_pub_item() {
+    // §8.2.8 (question 31): `Pair` has no `scaled`, so it is the item of the module, 3.0 * 2.25
+    let printed = NamedResult::read("scaled");
+    assert!(printed.contains("2.25") && !printed.contains("7.5"), "{printed}");
+}
+
 #[test]
 fn gen02_ac2_path_names_item_not_pub_report_e0343() {
     // GEN-02 AC 2 (C300), §8.2.8: an item that is not `pub` is E0343, a name of no item E0161, by name and through an operator (a probe

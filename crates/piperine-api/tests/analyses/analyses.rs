@@ -693,6 +693,39 @@ fn a_where_holds_at_equality_and_reads_the_other_params() {
     }
 }
 
+/// 1 V behind 1 kohm into 1 uF, with every step capped at 100 us by `bound_step`.
+const BOUNDED: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c >= 0.0; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+module Top() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let r = Resistor { r: 1k }(a, b);
+    let c = Capacitor { c: 1u }(b, gnd);
+}
+analog for Top { v(a, gnd) +> 1.0; bound_step(1.0e-4); }
+";
+
+#[test]
+fn a_bound_step_is_no_jump() {
+    // Part IV §14.10.3: the cap holds (every step is at most 100 us) and no accepted step reads a jump, whose step the
+    // integrator would restart short (Part V §15.2.6)
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("bench.msl");
+    std::fs::write(&file, BOUNDED).expect("write");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { top: Some("Top".into()), ..AnalysisOverrides::transient(1e-3, &["b"]) };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let times: Vec<f64> = table.rows.iter().map(|row| TableReading::real(&row[0])).collect();
+    assert!(times.len() > 10, "{times:?}");
+    assert!(times.windows(2).all(|pair| pair[1] - pair[0] <= 1.0e-4 * (1.0 + 1.0e-9)), "the cap holds: {times:?}");
+    let statistics = session.outcome().statistics.clone().expect("a transient leaves its statistics");
+    assert_eq!(statistics.analog().jump_steps, 0, "a cap is no jump");
+}
+
 /// A divider whose two resistances sit on a bound of their `where`: `r1` on its lower one, `r2` on its upper one.
 const ON_ITS_BOUND: &str = "module Src(a: Electrical) { dc: f64 = 1.0; }\n\
 analog for Src { v(a) +> dc; }\n\
@@ -751,13 +784,14 @@ impl CompatibilityRun {
 }
 
 #[test]
-fn a_ddx_is_an_operand_and_through_f32_it_is_0() {
-    // COMPAT-02, §14.2: at `v(a)` = 2, `1 + ddx(v^2, v)` is `1 + 4` = 5; a conversion out of `f64` is a rounding, whose derivative is 0
+fn a_ddx_is_an_operand_and_goes_through_f32() {
+    // COMPAT-02, §14.2: at `v(a)` = 2, `1 + ddx(v^2, v)` is `1 + 4` = 5; the derivative of a conversion between floats is
+    // that of its operand (§14.2.3, decided 2026-12-24: it was 0, which left a device that computes in `f32` with no slope), so 1
     let text = "module S(a: Electrical) { }\nanalog for S { v(a) +> 2.0; }\nmodule D(a: Electrical, b: Electrical, c: Electrical) { }\n\
                 analog for D { v(b) +> 1.0 + ddx(v(a) * v(a), v(a)); v(c) +> ddx((v(a) as f32) as f64, v(a)); }\n\
                 module Top() { signal a: Electrical; signal b: Electrical; signal c: Electrical; let s = S(a); let d = D(a, b, c); }\n";
     let found = CompatibilityRun::operating_point(text, &["b", "c"]);
-    assert!((found[0] - 5.0).abs() < 1e-9 && found[1].abs() < 1e-12, "{found:?}");
+    assert!((found[0] - 5.0).abs() < 1e-9 && (found[1] - 1.0).abs() < 1e-12, "{found:?}");
 }
 
 #[test]

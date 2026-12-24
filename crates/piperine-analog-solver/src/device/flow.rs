@@ -58,7 +58,7 @@ impl<'a> Linear<'a> {
             let through = term.via.iter().flat_map(move |(p, held)| {
                 let limit = match held {
                     HeldRead::Limit(limit) => Some(*limit),
-                    HeldRead::Source(_) => None,
+                    HeldRead::Source(_) | HeldRead::Output(_) => None,
                 };
                 limit.into_iter().flat_map(move |limit| {
                     let g = jac[*p];

@@ -1432,7 +1432,7 @@ fn every_number_type_implements_its_operators() {
     }
     assert_eq!(OperatorImpls::self_types(&design, "traits::Div"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Complex"]), "`Div` is implemented for each number family and for `Complex` (§22.14)");
     assert_eq!(OperatorImpls::self_types(&design, "traits::Rem"), wanted(&["UInt<N>", "Int<N>", "Float<N>"]), "`Rem` is implemented for each number family");
-    assert_eq!(OperatorImpls::self_types(&design, "traits::Neg"), wanted(&["Int<N>", "Float<N>", "Complex", "SFix<N, F>"]), "`Neg` has no unsigned impl");
+    assert_eq!(OperatorImpls::self_types(&design, "traits::Neg"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Complex", "SFix<N, F>"]), "`Neg` is implemented for each number family (§1.5.20) and the signed types");
     assert_eq!(OperatorImpls::self_types(&design, "traits::PartialEq"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Logic<N>", "bool", "str"]), "the numbers, `bool` and `str` in `std::numbers`, and `Logic<N>` in `std::logic`");
     assert_eq!(OperatorImpls::self_types(&design, "traits::PartialOrd"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "str"]), "`bool` has no ordering");
 }

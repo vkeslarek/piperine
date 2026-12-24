@@ -1,0 +1,6 @@
+//! items: 8.6.2
+//! expect: refuse E0380 at 5:11
+
+fn helper() -> f64 { 1.0 }
+alias A = helper;
+module Top() { }

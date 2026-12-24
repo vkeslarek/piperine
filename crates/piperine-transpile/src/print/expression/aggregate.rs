@@ -122,7 +122,12 @@ impl ExpressionPrinter<'_> {
         let data = self.ir.type_data(ty);
         let ModelTypeKind::Struct { form, fields: declared } = &data.kind else { return Err(self.unsupported(e, "a struct expression of a type that is not a struct")) };
         let values = self.parts(fields)?;
-        let name = TypeItems::new(self.ir).name(ty).to_string();
+        let items = TypeItems::new(self.ir);
+        let mut name = items.name(ty).to_string();
+        // a field that holds a float of another width alone, `R::In<f32>`, gives Rust no real to infer: the literal names it
+        if items.holds_real(&ValueType::Struct(ty)) && !declared.iter().any(|(_, field)| items.fixes_real(field)) {
+            name.push_str(if self.plain { "::<f64>" } else { "::<R>" });
+        }
         Ok(ExpressionPiece::new(self.constructed(&name, *form, declared, &values), Self::literal_precedence(*form)))
     }
 

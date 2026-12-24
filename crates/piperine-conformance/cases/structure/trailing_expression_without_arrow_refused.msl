@@ -1,0 +1,7 @@
+//! items: 8/3
+//! expect: refuse E0302 at 6:5
+
+module Gain() {
+    k: f64 = 2.0;
+    2.0 * k
+}

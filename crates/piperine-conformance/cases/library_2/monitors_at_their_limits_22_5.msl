@@ -1,0 +1,32 @@
+//! items: 22.5.5/1, 22.5.5/2, 22.5.6/1, 22.5.7/1
+//! expect: run transient top=Top stop=60n max_step=1n
+//! std_checks: 22.5.5/1 setup, 22.5.5/2 setup, 22.5.6/1 hold, 22.5.7/1 min_pulse
+//! checks: 22.5.5/2
+//! record: 22.5.5/2: checks count 8
+
+// The side on which each check passes, at its limit; the violations are in
+// `piperine-parity/source_stdlib::standard_library_generic::setup_hold_and_min_pulse_at_the_edges_of_their_rules`.
+// `Setup`: `d` changes in the microstep of the rise at 20 ns, and `since(d)` there has not recorded it: 20 ns, and `viol` stays false.
+// `Hold`: `held` changes at 5 ns, with `clk` low, which is no check, and at 27 ns, 7 ns after the rise: one check.
+// `MinPulse`: the commit at time 0 passes (`since` is `inf`), the change at 2 ns ends a pulse of 2 ns, and the one at 30 ns one of 28 ns.
+// Eight records of `checks`: two of `setup` (20 and 40 ns), one of `hold`, three of `min_pulse`, two of the case.
+module Top() {
+    signal clk: Bit = false;
+    signal d: Bit = false;
+    signal held: Bit = false;
+    signal pulse: Bit = false;
+    signal viol: Bit;
+    let setup = Setup(clk, d, viol) { ts: 5n };
+    let hold = Hold(clk, held) { th: 5n };
+    let guard = MinPulse(pulse) { w: 1.5n };
+}
+digital for Top {
+    on at(2n) { pulse <- true; }
+    on at(5n) { held <- true; }
+    on at(20n) { clk <- true; d <- true; }
+    on at(25n) { require("22.5.5/2", !viol); }
+    on at(27n) { held <- false; }
+    on at(30n) { clk <- false; pulse <- false; }
+    on at(40n) { clk <- true; }
+    on at(45n) { require("22.5.5/2", !viol); }
+}

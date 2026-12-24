@@ -1,0 +1,12 @@
+//! items: A.1/4
+//! expect: accept
+
+module Top() {
+    signal a: Bit<u8> = 3;
+}
+
+digital for Top {
+    on init() {
+        emit("out", value: a);
+    }
+}

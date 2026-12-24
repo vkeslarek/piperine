@@ -1,0 +1,9 @@
+//! items: 8.3.10
+//! expect: refuse E0321 at 7:14
+
+module P(a: Electrical) -> f64 { v(a) }
+module Cell(a: Electrical) {
+    let r = P(a);
+    d: f64 = r;
+}
+module Top() { signal n: Electrical; let c = Cell(n); }

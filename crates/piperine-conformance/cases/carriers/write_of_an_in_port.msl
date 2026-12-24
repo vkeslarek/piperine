@@ -1,0 +1,11 @@
+//! items: 5.2.5
+//! expect: refuse E0222 at 5:5
+
+module Sink(in a: Bit) {
+    a = true;
+}
+
+module Top() {
+    signal x: Bit = false;
+    let s = Sink(x);
+}

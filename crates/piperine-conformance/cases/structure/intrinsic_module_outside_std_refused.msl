@@ -1,0 +1,5 @@
+//! items: 8.5.17
+//! expect: refuse E0125 at 4:27
+
+extern "intrinsic" module Probe(p: Electrical) {}
+module Top() { }

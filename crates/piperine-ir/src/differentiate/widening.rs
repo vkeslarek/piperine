@@ -150,7 +150,7 @@ impl Differentiation<'_> {
         let flats = self.flat_operands(&asked, true)?;
         for part in &widening.parts {
             let (Some(value), Some(flat)) = (parts.get(*part as usize).copied(), flats.get(*part as usize).copied()) else { continue };
-            if !flat.moves && self.type_of(value) != ValueType::F64 {
+            if !flat.moves && !self.type_of(value).is_float() {
                 self.hold(value, flat)?;
             }
             let tangent = if flat.moves { self.tangent(value)? } else { Tangent::Zero };

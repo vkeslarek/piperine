@@ -1,0 +1,11 @@
+//! items: 13/4
+//! expect: fail transient stop=5n max_step=1n E0502
+
+module Top() {
+    signal q: Bit = false;
+}
+digital for Top {
+    on at(1.0e30) {
+        q <- true;
+    }
+}

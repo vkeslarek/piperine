@@ -1,0 +1,7 @@
+//! items: 10/8
+//! expect: refuse E0404 at 6:5
+
+module Top() {
+    signal a: Bit = false;
+    emit("x");
+}

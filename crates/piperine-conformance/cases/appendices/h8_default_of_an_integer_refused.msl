@@ -1,0 +1,5 @@
+//! items: H.8/4
+//! expect: refuse E0187 at 4:15
+
+const X: u8 = u8::default();
+module Top() { }

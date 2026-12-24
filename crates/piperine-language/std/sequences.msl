@@ -126,7 +126,7 @@ impl<T: Add + Zero> Iterator<T> {
 }
 
 /// What `rev` needs (H.7 rule 3): implemented by the reversible sources, the iterator of an array, an integer range, and a `map`,
-/// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0180`).
+/// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0161`).
 pub trait Reversible<T> {
     /// The elements in reverse order.
     fn rev(self) -> Iterator<T>;
@@ -159,7 +159,7 @@ impl<T> Reversible<T> for Range<T> {
 }
 
 /// The reversible iterators (H.7 rule 3): which iterator is reversible is tracked by the core, and `rev` on any other is
-/// `E0180`.
+/// `E0161`.
 impl<T> Reversible<T> for Iterator<T> {
     extern "intrinsic" fn rev(self) -> Iterator<T>;
 }

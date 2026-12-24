@@ -349,7 +349,7 @@ fn smo12_a_candidate_whose_margin_is_nan_failed_and_is_not_the_best() {
     // no candidate has a margin: the failure is the first one's
     let (report, _) = Sizing::of("batch_reach.msl", &[("Reach.x", 0.9)]).run(&Optimize { max_iterations: 1, ..Sizing::asked(&["x"], &["reach"], &["room"]) });
     match report {
-        Err(failure @ Failure::NanMargin { .. }) => assert_eq!(failure.to_string(), "the margin of `room` is NaN"),
+        Err(failure @ Failure::MarginNotFinite { .. }) => assert_eq!(failure.to_string(), "the margin of `room` is NaN"),
         other => panic!("a margin that is NaN, found {other:?}"),
     }
 }
@@ -393,9 +393,12 @@ fn smo15_a_yield_and_a_monte_carlo_run_ask_for_each_other() {
 
 #[test]
 fn a_candidate_with_a_margin_that_is_no_number_has_failed() {
-    // `peak` is `x` up to 1.2 and 0/0 above it: the search goes up from 1 and past the edge, and its best stays at or below it
+    // §22.6.3 rule 7. `peak` is `x` up to 1.2 and 0/0 above it, `ratio` the same with 1/0: the search goes up from 1 and past the
+    // edge, and its best stays at or below it
     let sizing = Sizing::of("batch_no_number.msl", &[]);
-    for optimize in [Sizing::asked(&["x"], &["peak"], &[]), Sizing::asked(&["x"], &["peak"], &["peak"])] {
+    let asked = [("peak", vec![]), ("peak", vec!["peak"]), ("ratio", vec![]), ("ratio", vec!["ratio"])];
+    for (objective, constraints) in asked {
+        let optimize = Sizing::asked(&["x"], &[objective], &constraints);
         let (report, seen) = sizing.report(&optimize);
         assert!(seen.values(0).any(|x| x > 1.2), "{seen:?}");
         for candidate in &seen.0 {
@@ -404,13 +407,19 @@ fn a_candidate_with_a_margin_that_is_no_number_has_failed() {
         // a candidate whose run failed is one of the candidates and counted apart (SMO-11 AC 5)
         assert_eq!((report.candidates as usize, report.failed as usize), (seen.0.len(), seen.0.len() - seen.ran()));
         assert!(report.best[0].1 > 1.0 && report.best[0].1 <= 1.2, "{report:?}");
-        assert_eq!(report.margins[0], ("peak".to_string(), report.best[0].1));
+        assert_eq!(report.margins[0], (objective.to_string(), report.best[0].1));
     }
-    // 0/0 everywhere: no candidate is the best, and the first one's failure names the margin
-    let (report, seen) = sizing.run(&Sizing::asked(&["x"], &["none"], &[]));
-    match report {
-        Err(failure @ Failure::NanMargin { .. }) => assert_eq!(failure.to_string(), "the margin of `none` is NaN"),
-        other => panic!("every candidate failed, found {other:?}"),
+    // not finite everywhere, as an objective or as a constraint: no candidate is the best, and the first one's failure names the margin
+    let nowhere = [("none", None, "NaN"), ("endless", None, "inf"), ("lost", None, "-inf"), ("peak", Some("endless"), "inf")];
+    for (objective, constraint, margin) in nowhere {
+        let constraints: Vec<&str> = constraint.into_iter().collect();
+        let (report, seen) = sizing.run(&Sizing::asked(&["x"], &[objective], &constraints));
+        match report {
+            Err(failure @ Failure::MarginNotFinite { .. }) => {
+                assert_eq!(failure.to_string(), format!("the margin of `{}` is {margin}", constraint.unwrap_or(objective)));
+            }
+            other => panic!("every candidate failed, found {other:?}"),
+        }
+        assert_eq!(seen.ran(), 0, "{seen:?}");
     }
-    assert_eq!(seen.ran(), 0, "{seen:?}");
 }

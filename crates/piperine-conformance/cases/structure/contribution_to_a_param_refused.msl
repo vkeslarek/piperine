@@ -1,0 +1,6 @@
+//! items: 9/2
+//! expect: refuse E0410 at 5:19
+
+module Cell(a: Electrical) { r: f64 = 1k; }
+analog for Cell { r +> v(a); }
+module Top() { signal n: Electrical; let c = Cell(n); }

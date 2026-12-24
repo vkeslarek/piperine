@@ -3,7 +3,7 @@
 //! out from the source.
 #![cfg(unix)]
 
-use piperine_api::{At, HostValue, Project, RecordField, RequestOverrides, Session};
+use piperine_api::{At, Failure, HostValue, Project, RecordField, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -40,11 +40,20 @@ struct TimerRun {
 impl TimerRun {
     /// The session, with nothing set.
     fn open() -> TimerRun {
+        TimerRun::with(TimerRun::overrides())
+    }
+
+    /// What the run asks for.
+    fn overrides() -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(60e-9), print: vec!["sel".into()], ..RequestOverrides::default() }
+    }
+
+    /// The session of a run that asks for `overrides`.
+    fn with(overrides: RequestOverrides) -> TimerRun {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let file = directory.path().join("timers.msl");
         std::fs::write(&file, SOURCE).expect("write the design");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(60e-9), print: vec!["sel".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         TimerRun { session: Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{}", f.report())) }
     }
@@ -104,6 +113,22 @@ fn a_set_of_a_param_a_child_derives_its_time_from_arms_the_timer_of_the_child_ag
 fn a_set_of_the_period_moves_the_next_firing_of_every() {
     // §22.1: the n-th firing is at t0 + n · period, and a change arms with the count reached: two firings by 25 ns
     TimerRun::open().setting("gap", 20e-9, 25e-9).assert_fires("beat", &[10e-9, 20e-9, 50e-9]);
+}
+
+#[test]
+fn a_period_under_one_tick_is_refused_where_it_is_armed() {
+    // §22.1.7: a hundredth of a femtosecond, from the start of the run and from the `set` at 12 ns
+    for time in [0.0, 12e-9] {
+        let mut run = TimerRun::open().setting("gap", 1e-17, time);
+        match run.session.run(&mut Kept::default()) {
+            Err(Failure::Host { code: "E0105", message }) => assert!(message.contains("under one tick"), "{message}"),
+            other => panic!("expected E0105 for a period set at {time}, found {other:?}"),
+        }
+    }
+    // the tick is the run's: 10 ns is two ticks of 5 ns, and under one of 20 ns
+    let coarse = |resolution: f64| TimerRun::with(RequestOverrides { resolution: Some(resolution), ..TimerRun::overrides() }).session.run(&mut Kept::default());
+    assert!(coarse(5e-9).is_ok());
+    assert!(matches!(coarse(20e-9), Err(Failure::Host { code: "E0105", .. })));
 }
 
 #[test]

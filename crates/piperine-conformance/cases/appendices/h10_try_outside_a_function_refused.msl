@@ -1,0 +1,6 @@
+//! items: H.10/1#2
+//! expect: refuse E0185 at 5:13
+
+module Top() {
+    k: u8 = Some(1u8)?;
+}

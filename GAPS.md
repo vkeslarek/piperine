@@ -29,7 +29,7 @@ leaves this file in the commit that closes it; the decision and the test that cl
 | ------- | --- |
 | §2 Broken | B3 |
 | §3 Silent (read this first) | L120 |
-| §4 Loud | L12, L33, L121, L122, L123, L125; §4.9: what `std::spice` does not provide |
+| §4 Loud | L12, L33, L121, L122, L125, L126; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | none |
 | §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34 |
 | §7 Host surface | H10, H15, H22, H23 |
@@ -106,6 +106,7 @@ before and after the first change, `E0150`, `E0210`, `E0220`, `E0221`, `E0222`, 
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
 | L33 | `extern "osdi"` modules, owner `foreign-models` | §8.5.7–§8.5.16 | `extern "osdi" module` | L |
+| L126 | a write, or a `dc` sweep, of a param that the value of another placement's param reads: `let second = Leaf(a) { r: first.r * 2.0 };` makes `first.r` structural, though it selects no structure; owner `live-param-defaults`. A value given when the session opens is taken | §8.1.2, §9 rule 4 | `E0803`: "`Top.first.r` is a structural param" | S |
 
 Works, by probe: `where` at elaboration and on a set (`E0317`, `E0802`), `E0312`, `E0314`,
 `E0316`, `E0320`, `E0330`, `E0335` to `E0339`, `E0343`, `E0457`, definitions with and without
@@ -117,7 +118,6 @@ blocks.
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
 | L122 | a call of `delay`, `convolve`, `limit`, `ac_stim` or `bound_step` written in a closure that is called through its value (the limiter of a `limit`, the kernel of a `convolve`), owner `user`; bound to a name outside the closure and read in it, it runs | §14 rules 3a, 5 | `P0001`: "a call of `delay` in a closure that is called through its value" | S |
-| L123 | a call of `ac_stim` or `bound_step` in a loop whose trip count is not known at elaboration (a `while`, a `loop`, a `for` over a bound of the run), owner `user`; a loop of known count is unrolled and runs, and so does one that reads a body `let` that holds the call and whose value cannot fault and writes no record | §14.2.1, §14.10.1 | `P0001`: "a call of `ac_stim` in a loop whose trip count is not known at elaboration", "a `let` that holds a call of `ac_stim`, whose value can fault or writes a record, read in a loop whose trip count is not known at elaboration" | S |
 | L125 | an operand of a module with a result that a placed child places, read by the parent (`r.h.x` with `pub let h = H(i(p));`), where the operand reads a flow the child contributes to or an `inflow()`, owner `user`; the flow is of the child's body, which gives its parents its `let`s and no operand. Bound to a `pub let` of the child, it runs | §8.2.8, §11 rule 1 | `E0353`, `is read where no sum and no unknown of the code holds it` | S |
 
 Works, by probe: `ddt` of a flow and of a potential (capacitor, inductor, coupled inductors),
@@ -333,31 +333,26 @@ of `tests/book/inventory.tsv` name this entry.
 
 ## 9. Coverage by spec part
 
-A rough share of the normative constructs of each part that run end to end from `.msl`. "Parses"
-does not count.
+Every rule of the specification has a row in a table of `crates/piperine-conformance/ledger/`, and each row a proof that runs or
+an entry of this file. The numbers are the ledger's: the test `ledger::gaps_shares_equal_the_ledger` prints the rows to write here
+when they change. `refusable` rules have a proof that a program is accepted and one that a program is refused, `value` rules a proof of
+the value they give, a `code` a program that raises it, and a `definition` cites the rules that carry its meaning.
 
-| Part | Runs | Biggest holes |
-| ---- | ---- | ------------- |
-| I §1–§2 values, `Repr` | 60 % | generic enums; `let mut`, assignment, patterns, structs, tuples, arrays and payload enums run |
-| I §3–§3.3 functions, calls, uncertainty and absence | 70 % | generic functions, `impl`, traits and handles, then loops, recursion, closures, function values, arrays, composites and the level reads run |
-| I §3.4–§3.6 files, crates, packages | 100 % | nothing: the check of an unreached generic module (S3) closed (generics phase C) |
-| II §4–§5 natures, discrete carriers | 40 % | `Resolve`, arrays, user discrete natures, initial values by `Default` run (`explicit-unknowns` phase A) |
-| II §6 nodes, probes | 90 % | signal-flow; an array of nodes inside a hoisted module runs (`laplace_nd`) |
-| II §7 bundles | 95 % | bundles, `flip`, literals, `impl` on a bundle, generic bundles and arrays of bundles run (`resolved-nets-bundles`); a bundle is no value, by design (`E0264`) |
-| III §8–§8.2 modules, ports, params, the body | 90 % | generic modules and generation (the body and a `digital` block, and the body of a hoisted module, phase E) run: placements, nodes, carriers, definitions, hoisted placements and `let`s in generation, an item only some iterations make among them; arrays of carriers and nodes as ports and signals run |
-| III §8.3 instances in expressions | 90 % | `Water` and the stdlib items of §22 run (`generics` phase E) |
-| III §8.4–§8.5 templates, run settings (`temperature()`, `multiplicity()`), extern | 85 % | templates (of generic modules too), placement through a template or a binning function, `Fn(P)` bounds, `inst.name` through a template, the run settings `temperature()` and `multiplicity()` run, and `inst.name` reads a node, a carrier, a param and a `let` through children of children at any depth; `extern "cosim"` modules run (their library opened and matched when the host opens the design); left: `extern "osdi"` modules (L33) |
-| IV §10–§11 analog | 80 % | an ideal-step `slew` (L60) |
-| IV §12–§13 digital, events | 70 % | an event function runs every form of a body; arrays of carriers, element and field commits run (composite-values phase C) |
-| IV §14 core primitives | 85 % | `others`, `include_str` |
-| V §15–§18 execution | 60 % | digital-only runs, error naming |
-| VI §19–§21 output, input, metadata | 45 % | files, host metadata |
-| VII §22 stdlib | 60 % (about 45 of 75 names; `normal` runs, and the generics group since `generics` phase E) | `AckWithin` and `limvds` as a function value run (`reruns::proof01_ac1_ackwithin_limvds_function_value_integers_wider_than`); the nets of §22.3 run: `Strength`, `Driven`, `Tribuf`, `Pullup`, `Pulldown`, `Keeper`, `Tran`, `Tgate`, `Bidir` |
-| VIII §23 host | 15 % | host actions, options, Monte Carlo, optimization |
-| A lexical, B grammar | 100 % parsed | the placement matrix B.2 is enforced for the subset only |
-| C reference implementation | defaults in place | nothing named here |
-| D, E, F galleries | 100 % run, each value by hand (`std::galleries`) | none |
-| H inherited library | 100 % (75 of 75 method rows) | none: H.5 to H.7 run |
+| Table | Items | By class | Behind a gap |
+| ----- | ----- | -------- | ------------ |
+| `appendices` | 243 | 31 definition, 114 refusable, 98 value | 1 |
+| `behavior` | 191 | 24 definition, 68 refusable, 99 value | 1 |
+| `carriers` | 100 | 9 definition, 46 refusable, 45 value | 0 |
+| `codes` | 196 | 196 code | 2 |
+| `execution` | 170 | 2 code, 6 definition, 37 refusable, 125 value | 6 |
+| `library_1` | 171 | 25 definition, 30 refusable, 116 value | 1 |
+| `library_2` | 207 | 5 definition, 52 refusable, 150 value | 1 |
+| `structure` | 161 | 41 definition, 80 refusable, 40 value | 1 |
+| `values_1` | 149 | 7 definition, 79 refusable, 63 value | 0 |
+| `values_2` | 141 | 15 definition, 88 refusable, 38 value | 4 |
+
+`values_1` is §1 and §2, `values_2` §3, `carriers` §4 to §7, `structure` §8 and §9, `behavior` §11 to §14, `execution` §15 to §21,
+`library_1` §22 and its first sections, `library_2` the rest of §22 and §23, `appendices` the appendices, and `codes` the diagnostics. The gaps a table cites are its `gap:` proofs.
 
 ---
 

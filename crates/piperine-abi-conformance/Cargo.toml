@@ -1,0 +1,16 @@
+[package]
+name = "piperine-abi-conformance"
+version.workspace = true
+edition.workspace = true
+description = "The checks a device library is held to, from outside: the device ABI seen from its producer"
+
+[dependencies]
+piperine-abi = { path = "../piperine-abi" }
+
+[dev-dependencies]
+# The C fixture is opened as a file, through the loader a design's external library meets.
+piperine-transpile = { path = "../piperine-transpile" }
+tempfile.workspace = true
+
+[lints]
+workspace = true

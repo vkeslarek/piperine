@@ -1,0 +1,8 @@
+//! items: 1.5.3
+//! expect: refuse E0180 at 4:31
+
+fn f(a: f64, b: f64) -> f64 { a & b }
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

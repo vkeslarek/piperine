@@ -1,0 +1,7 @@
+//! items: 3.7.4
+//! expect: refuse E0187 at 6:44
+
+trait Named { fn id(self) -> u8; }
+struct S {}
+impl Named for S { fn id(self) -> u8 { 1 } fn other(self) -> u8 { 2 } }
+module Top() {}

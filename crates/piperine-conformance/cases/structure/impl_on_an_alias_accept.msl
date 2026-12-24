@@ -1,0 +1,9 @@
+//! items: 8.6.2, 8.6.11
+//! expect: accept
+
+module Fifo<T: Repr>(a: Electrical) { }
+alias F8 = Fifo::<u8>;
+trait Named { fn label(self) -> u8; }
+impl Named for F8 { fn label(self) -> u8 { 1 } }
+impl F8 { fn size() -> u8 { 8 } }
+module Top() { signal n: Electrical; let f = F8(n); }

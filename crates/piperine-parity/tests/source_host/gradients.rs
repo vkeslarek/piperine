@@ -323,13 +323,13 @@ fn last_accepted_has_the_sensitivity_of_the_point_before() {
 }
 
 #[test]
-fn a_cast_to_another_float_is_refused_by_name() {
-    // the design runs; it is the request that is refused, and never answered with 0. Should the slope of a cast be given one day, the number is that of the
-    // resistor without it: 1k/(1k + r)^2 = 2.5e-4 V/ohm at r = 1k
-    GradientRun::new("cast_block").finish();
-    let (code, message) = GradientRun::new("cast_block").by(&["GradientCastBlock.rounded.r"]).refusal();
-    assert_eq!(code, "P0010", "{message}");
-    assert!(message.contains("f32"), "it names the cast: {message}");
+fn a_cast_to_another_float_in_a_contribution_keeps_the_gradient() {
+    // that of the resistor without the cast: 1k/(1k + r)^2 = 2.5e-4 V/ohm at r = 1k. The conversion carries the derivative (question 1); it was
+    // refused while §14.2.3 gave it 0
+    let param = "GradientCastBlock.rounded.r";
+    let result = GradientRun::new("cast_block").by(&[param]).finish();
+    let column = result.column(&format!("d(value)/d({param})"));
+    ToleranceContract::GRADIENT.assert(&Point::new("cast_block", "dv/dr", Coordinate::OperatingPoint), 2.5e-4, column[0]);
 }
 
 /// What a run gives for a value that follows a cast to another float in a reaction: no derivative, and the name of what was written.
@@ -358,47 +358,27 @@ fn a_carrier_of_another_float_has_no_derivative_and_the_rest_keeps_its_own() {
 }
 
 #[test]
-fn a_cast_behind_a_callable_in_a_contribution_is_refused_by_name() {
-    // through a closure that is called and through a function that is passed. Both sources give out their level: the number, should the slope of a cast be
-    // given one day, is 1 for each
-    GradientRun::new("cast_callable").finish();
-    for instance in ["closure_source", "function_source"] {
-        let (code, message) = GradientRun::new("cast_callable").by(&[&format!("GradientCastCallable.{instance}.level")]).refusal();
-        assert_eq!(code, "P0010", "{instance}: {message}");
-        assert!(message.contains("f32"), "it names the cast of {instance}: {message}");
+fn a_cast_behind_a_callable_in_a_contribution_keeps_the_gradient() {
+    // through a closure that is called and through a function that is passed. Both sources give out their level, so each derivative is 1
+    for (instance, name) in [("closure_source", "by_closure"), ("function_source", "by_function")] {
+        let param = format!("GradientCastCallable.{instance}.level");
+        let result = GradientRun::new("cast_callable").by(&[&param]).finish();
+        result.holds(RealField::new("GradientCastCallable", "held", name), &param, 1.0);
+        result.holds(RealField::new("GradientCastCallable", "held", "plain"), &param, 0.0);
     }
 }
 
 #[test]
-fn a_potential_through_a_cast_in_a_contribution_has_no_derivative_and_the_rest_keeps_its_own() {
-    // the resistance asked is not cast, and moves the potential that is: the run goes on, and what follows the cast has no derivative. The number, should the
-    // slope of a cast be given one day, is that of the divider, -1k/(1k + r)^2 = -2.5e-4 V/ohm at r = 1k: one computed as if the cast were a constant is 0
+fn a_potential_through_a_cast_in_a_contribution_keeps_the_gradient() {
+    // the resistance asked moves the potential that is cast, and what follows it has the derivative of the divider, -1k/(1k + r)^2 = -2.5e-4 V/ohm at
+    // r = 1k: one computed as if the cast were a constant is 0. A record that holds both has both
     let [upper, beside] = ["GradientCastProbe.upper.r", "GradientCastProbe.beside.dc"];
     let result = GradientRun::new("cast_probe").by(&[upper, beside]).finish();
-    let field = |name| RealField::new("GradientCastProbe", "point", name);
-    let followed = RealField::new("GradientCastProbe", "cast", "followed");
-    let reason = result.missing(followed, upper);
-    assert_eq!(reason.code(), "P0010", "{reason}");
-    assert!(reason.to_string().contains("potential"), "it names the read: {reason}");
-    // the divider keeps its own, and the source beside it moves no potential that is cast: its numbers are all there
-    for (name, by_upper, by_beside) in [("mid", -2.5e-4, 0.0), ("plain", 0.0, 1.0)] {
-        result.holds(field(name), upper, by_upper);
-        result.holds(field(name), beside, by_beside);
-    }
-    result.holds(followed, beside, 0.0);
-}
-
-#[test]
-fn a_record_with_one_cast_value_loses_every_field() {
-    // what D68 costs: `mid` alone has -2.5e-4 V/ohm (the test above), and beside `followed` in one `emit` it has none, for the reaction reads a value
-    // with no derivative. By the source the cast does not follow both are a true 0
-    let [upper, beside] = ["GradientCastProbe.upper.r", "GradientCastProbe.beside.dc"];
-    let result = GradientRun::new("cast_probe").by(&[upper, beside]).finish();
-    for name in ["mid", "followed"] {
-        let field = RealField::new("GradientCastProbe", "together", name);
-        let reason = result.missing(field, upper);
-        assert_eq!(reason.code(), "P0010", "{name}: {reason}");
-        assert_eq!(result.derivative(field, beside), 0.0, "{name}");
+    let fields = [("point", "mid", -2.5e-4, 0.0), ("point", "plain", 0.0, 1.0), ("cast", "followed", -2.5e-4, 0.0), ("together", "mid", -2.5e-4, 0.0), ("together", "followed", -2.5e-4, 0.0)];
+    for (record, name, by_upper, by_beside) in fields {
+        let field = RealField::new("GradientCastProbe", record, name);
+        result.holds(field, upper, by_upper);
+        result.holds(field, beside, by_beside);
     }
 }
 

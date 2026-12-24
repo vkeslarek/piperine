@@ -1,0 +1,14 @@
+//! items: 6/7
+//! expect: refuse E0244 at 13:17
+
+module Child(a: Electrical) {
+    signal hidden: Electrical;
+}
+
+module Top() {
+    signal n: Electrical;
+    let c = Child(n);
+}
+analog for Top {
+    i(n) +> v(c.hidden);
+}

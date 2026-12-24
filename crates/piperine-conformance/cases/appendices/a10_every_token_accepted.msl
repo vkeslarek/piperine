@@ -1,0 +1,45 @@
+//! items: A.10/1
+//! expect: accept
+
+mod words {
+    pub const ONE: u8 = 1;
+}
+use words::ONE;
+fn pair() -> (u8, u8) { (ONE, ONE) }
+fn first<T: Copyable + Repr>(x: T) -> T { x }
+trait Copyable { }
+impl Copyable for u8 { }
+#[derive(Repr, PartialEq)]
+struct P { x: u8, y: u8 }
+fn arithmetic(a: u8, b: u8) -> u8 {
+    let n = a + b - a * b / ONE % 7u8;
+    n += 1u8; n -= 1u8; n *= 2u8; n /= 2u8; n %= 9u8;
+    n &= 7u8; n |= 1u8; n ^= 2u8; n <<= 1u8; n >>= 1u8;
+    let m = (n & b) | (a ^ b) << 1u8 >> 1u8;
+    let t = !(a == b) && a != b || a < b && a > b || a <= b && a >= b;
+    let _ = -1i8;
+    let one = || ONE;
+    let same = |k: u8| k;
+    let u = match same(one()) { 0u8 | 1u8 => ONE, _ => m };
+    if t { u } else { n }
+}
+fn ranges(v: [u8; 4]) -> u8 {
+    let total = 0u8;
+    for i in 0..2 { total += v[i]; }
+    for i in 2..=3 { total += v[i]; }
+    let P { x, .. } = P { x: total, y: 0u8 };
+    match x {
+        k @ 0u8 => k,
+        _ => words::ONE,
+    }
+}
+fn question(a: u8?) -> u8? {
+    let k = a?;
+    Some(k.max(1u8))
+}
+module M(p: Electrical) {
+    signal q: Bit<u8> = 0;
+}
+analog for M { i(p) +> v(p); }
+digital for M { on q.changed() { q <- q + 1u8; } }
+module Top() { signal p: Electrical; let m = M(p); }

@@ -1,0 +1,9 @@
+//! items: H.8/4
+//! expect: refuse E0187 at 6:1
+
+struct Plain { level: u8 }
+
+#[derive(Default)]
+struct Outer { inner: Plain }
+
+module Top() { }

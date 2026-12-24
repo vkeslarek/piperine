@@ -77,10 +77,11 @@ element count, or `WHOLE_ARRAY` (`u64::MAX`), in which case the read holds an `A
 | `TERM_KERNEL_VALUE` | 26 | `terms` | 8 | — | the second integral `K` of the kernel at that lag (6.1.1) |
 | `TERM_STEADY_GAIN` | 27 | `terms` | 8 | — | the integral of the kernel, its gain for a constant value (6.1.1) |
 | `TERM_RESPONSE` | 28 | `terms` | 16 | — | the kernel's frequency response at `FREQUENCY`: the real part, then the imaginary (6.1.1) |
+| `TERM_OUTPUT` | 29 | `terms` | 8 | what the operator of a term that names no pin gives at the solution (6.1.3) | — |
 
 Aspects are numbered in the order they were added, and grouped by name, not by range. The
-**facets** are named `<TABLE>_<FACET>`: aspects 1 to 16, and the four facets of a `CONVOLUTION` term,
-25 to 28 (6.1.1). The **call environment** is `TIME`, `FREQUENCY`, `EQUILIBRIUM`,
+**facets** are named `<TABLE>_<FACET>`: aspects 1 to 16, the four facets of a `CONVOLUTION` term,
+25 to 28 (6.1.1), and the output of a term that names no pin, 29 (6.1.3). The **call environment** is `TIME`, `FREQUENCY`, `EQUILIBRIUM`,
 `MINIMUM_CONDUCTANCE`, `SOURCE_SCALE`, `TICK` and `HORIZON` (17 to 23): the values
 that belong to one call and to no net. `TIME`, `FREQUENCY`, `MINIMUM_CONDUCTANCE`, `SOURCE_SCALE` and
 `EQUILIBRIUM` are the language's `now()`, `freq()`, `gmin()`, `source_scale()` and `is_static()`. The language has no analysis `Static`: the equilibrium solve is `is_static()`.
@@ -142,6 +143,7 @@ V8).
 | `TERM_DELAY` | write, on a term whose operator is `DELAY` | — | — |
 | `TERM_KERNEL_LAG` | read, under condition 4 | — | — |
 | `TERM_KERNEL_VALUE`, `TERM_STEADY_GAIN`, `TERM_RESPONSE` | write, on a term whose operator is `CONVOLUTION`, under condition 4 | — | — |
+| `TERM_OUTPUT` | read, under condition 6 | — | — |
 | `LIMIT_VALUE` | read, write | — | — |
 | `LIMIT_PREVIOUS`, `LIMIT_AGE`, `SMALL_SIGNAL_SOURCE_VALUE` | read | — | — |
 | `TIME`, `EQUILIBRIUM` | read | — | read |
@@ -149,7 +151,7 @@ V8).
 | `MINIMUM_CONDUCTANCE`, `SOURCE_SCALE` | read | read | read |
 | `TICK`, `HORIZON` | — | — | read |
 
-Five conditions belong to the same rule.
+Six conditions belong to the same rule.
 
 1. *A change produces only an occurrence.* A digital function that reads `DISCRETE_PIN_CHANGED` or
    `EVENT_PIN_FIRED` MUST write nothing but `EVENT_PIN_FIRED`. A change is visible for one microstep,
@@ -168,6 +170,9 @@ Five conditions belong to the same rule.
 5. *One kernel per convolution.* Every term whose operator is `CONVOLUTION` has exactly one function
    that writes its `TERM_KERNEL_VALUE`, one that writes its `TERM_STEADY_GAIN` and one that writes its
    `TERM_RESPONSE`; a term of another operator has none.
+6. *An output is read after the solve.* A function reads `TERM_OUTPUT` only of a term that names no pin and whose operator is
+   not `DIRECT`, and it writes only what no solve needs: `OPERATING_POINT_VARIABLE_VALUE`, the strength of a `NOISE` source, and
+   `TERM_VALUE` and `TERM_DELAY` of terms that name no pin. It writes at least one of them.
 
 Condition 3 costs no capability. The front end never emits such a read: for each array element that an
 `analog` block reads, or that an operating-point variable a host asked for reads (6.5), it makes a
@@ -265,10 +270,11 @@ device has kept no pointer into the values. On `FAULT` the caller reads neither 
 *Statuses.* `OK`, `FAULT`. A device type that cannot build an instance for these values returns
 `FAULT`. `create` never returns `RESHAPE`: it returns the shape that fits the values.
 
-*The caller's checks.* The caller (`DeviceHandle::create`) MUST validate the returned shape (chapter
-10) and MUST check it against the default shape as 3.3 requires, before any other call on the
-instance. These checks are the caller's, so that they hold for a library written in any language; the
-Rust thunk on the device's side MAY repeat them to fail earlier.
+*The caller's checks.* The caller (`DeviceHandle::create`) MUST refuse a value of another size than those of 2.5
+before the call. It MUST validate the returned shape (chapter 10) and MUST check it against the default
+shape as 3.3 requires, before any other call on the instance. These checks are the caller's, so that they
+hold for a library written in any language; the Rust thunk on the device's side MAY repeat them to fail
+earlier.
 
 ### 8.3 `destroy`
 

@@ -55,6 +55,7 @@ mod observation;
 mod option_unwrap;
 mod or_patterns;
 mod outcome;
+mod packages;
 mod operating_point_lets;
 mod operating_point_solves;
 mod port_starts;

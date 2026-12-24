@@ -121,7 +121,6 @@ crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::instants_for	
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_share	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
 crates/piperine-transpile/src/print/text.rs::Text::characters_walked	kept: the diagnostic count of the characters the speller walked, which proves each name is walked once (front-end-scaling T20)
-
 crates/piperine-parity/src/digital_session.rs::BenchSession::open_with	kept: the compile bench target (`compile_bench`, test = false) opens a case against a cache of its own
 crates/piperine-parity/src/digital_session.rs::BenchSession::time_until	kept: the compile bench target opens a case up to one stage and no further
 crates/piperine-parity/src/bench.rs::Bench::load_into	kept: the bench test that must see a build (`the_rust_bench_runs_loaded_modules`) hands the settings of a cache that holds no design (test-suite-speed T4)
@@ -135,6 +134,12 @@ crates/piperine-language/src/evaluation/classes.rs::PositionClass::is_reduced_at
 crates/piperine-language/src/evaluation/classes.rs::PositionClass::panic_code	kept: the one place that says which code a panic has in a class (`E0104` required, none elsewhere); the lowering of T247 onward reads it instead of the diagnostic's own table
 crates/piperine-language/src/pom/reflect/items.rs::ReflectedGenericParam::is_const	kept: the reflection of a generic parameter tells a const parameter from a type parameter (docs/pom/reflection.md), for the tool authors the POM guide is written for; the tests of `pom` read it
 crates/piperine-language/src/types/result_table.rs::Types::stage_decisions	kept: the count of stage decisions, which the linear-work test reads (T758)
+crates/piperine-conformance/src/change_list.rs::ChangeList::of_run	kept: the crate is a test suite, and its integration target is the caller: the MSL side of the digital oracles
+crates/piperine-conformance/src/inventory.rs::ItemId::is_note	kept: the crate is a test suite, and its integration target is the caller: the counts of the specification
+crates/piperine-conformance/src/inventory.rs::SpecInventory::walkthroughs_of_workspace	kept: the crate is a test suite, and its integration target is the caller: the walkthrough rows of the galleries
+crates/piperine-conformance/src/ledger.rs::RuleLedger::cites_case	kept: the crate is a test suite, and its integration target is the caller: the guard over the case files
+crates/piperine-conformance/src/ledger.rs::RuleLedger::coverage_faults	kept: the crate is a test suite, and its integration target is the caller: the guard over the rows
+crates/piperine-conformance/src/ledger.rs::RuleLedger::row_faults	kept: the crate is a test suite, and its integration target is the caller: the guard over the proofs
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::node_voltage	kept: the BSIM tests of `tests/parity/spice/bsim.rs` take the slope of a twin's operating points through it, where ngspice's own derivative is no oracle
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::source_currents	kept: the BSIM tests of `tests/parity/spice/bsim.rs` read the channel current a closed form of the noise takes
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::noise_density	kept: the BSIM tests of `tests/parity/spice/bsim.rs` read the density of one source, which no table of a run gives
@@ -159,3 +164,4 @@ crates/piperine-mcu/src/interrupts.rs::SimulatedInterrupts::on_closure	kept: wha
 crates/piperine-mcu/src/simulated/simulator_only.rs::Simulated::flex	kept: what a firmware of the simulator alone calls, documented in its module
 crates/piperine-mcu/src/simulated/simulator_only.rs::Simulated::i2c_target	kept: what a firmware of the simulator alone calls, documented in its module
 crates/piperine-mcu/src/simulated/simulator_only.rs::Simulated::spi_target	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-conformance/src/expressions.rs::ExpressionSet::smallest_difference	kept: the search for the smallest expression that still differs, which the conformance target runs on a failure; `piperine-conformance` is a test crate

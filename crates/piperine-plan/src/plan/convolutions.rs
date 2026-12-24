@@ -4,19 +4,23 @@
 //! steady gain and its frequency response, each reading only the lag or the frequency besides the parameter cone.
 
 use piperine_abi::layout::F64;
+use piperine_abi::raw::GROUND;
 use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinSpecification, Linkage, TermOperator};
 use piperine_ir::{Body, DependencyTarget as Query};
 
-use super::{BodyPlan, FunctionPlan, HistorySite, PlanMode, PlanPins, PlanShape, PlanSource, PlanTarget, PlanTerm, ReadSet};
+use super::{BodyPlan, FunctionPlan, HistorySite, OutputSites, PlanMode, PlanPins, PlanShape, PlanSource, PlanTarget, PlanTerm, ReadSet};
 use crate::prepared::PreparedValues;
 
 impl BodyPlan {
-    /// One private output pin per convolution site, after the delay output pins (ABI §6.1).
-    pub(crate) fn convolution_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<u32> {
+    /// One private output pin per convolution site, after the delay output pins (ABI §6.1); `GROUND` for one of `outputs`.
+    pub(crate) fn convolution_pins(s: &mut PlanShape, body: Body<'_>, outputs: &OutputSites) -> Vec<u32> {
         body.convolutions()
             .iter()
             .enumerate()
             .map(|(k, site)| {
+                if outputs.holds(PlanSource::Convolution(k as u32)) {
+                    return GROUND;
+                }
                 let at = Self::origin_text(&site.origin);
                 s.continuous_pin(ContinuousPinSpecification::new(&format!("convolution{k}.value"), Linkage::private()).origin(&at))
             })
@@ -51,7 +55,7 @@ impl BodyPlan {
                 operator: TermOperator::Convolution,
                 planned: [PlanTerm::ConvolutionOutput(k), PlanTerm::ConvolutionHistory(k)],
             };
-            Self::history_terms(s, terms, pair, |term| term.compaction_relative_tolerance(relative).compaction_absolute_tolerance(absolute));
+            Self::history_terms(s, pins, terms, pair, |term| term.compaction_relative_tolerance(relative).compaction_absolute_tolerance(absolute));
         }
     }
 

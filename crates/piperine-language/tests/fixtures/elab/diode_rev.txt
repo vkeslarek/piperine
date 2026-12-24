@@ -19,7 +19,7 @@ body Diode
   observable "vcrit" Analog = vcrit
   observable "vd" Analog = vd
   observable "id" Analog = id
-  observable "q" Signal = q
+  observable "q" Signal Charge = q
   local id: f64
   local new: f64
   local nvt: f64

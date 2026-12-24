@@ -22,7 +22,7 @@ pub mod limit;
 mod open_blocks;
 pub(crate) mod read_tangent;
 pub mod site;
-mod terms_function;
+pub(crate) mod terms_function;
 
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
@@ -39,7 +39,7 @@ use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit};
 use open_blocks::OpenBlocks;
 use read_tangent::TangentCall;
 use terms_function::TermsFunction;
-use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter};
+use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, OutputPrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter};
 
 /// Prints the analog functions of one body from its plan.
 #[derive(Debug)]
@@ -543,12 +543,12 @@ impl<'a> AnalogPrinter<'a> {
         }
     }
 
-    /// The read `s` named `name` at the real `RealDual<slots>`, when it is a composite param that holds
+    /// The read `s` named `name` at the real `RealDual<slots>`, when it is a param of a float of another width or a composite one that holds
     /// a real (or such a carrier a build with gradients differentiates against): it decodes at `f64` and the block takes it at its
     /// own real (`lift.rs`).
     pub(crate) fn lifted(&self, s: PlanSource, name: &str, slots: usize) -> Option<String> {
         let ty = self.generic_value(s)?;
-        if !self.body.ir().is_composite_value(ty) {
+        if !self.body.ir().is_composite_value(ty) && !ty.is_other_float() {
             return None;
         }
         let items = self.type_items();
@@ -650,7 +650,7 @@ impl<'a> AnalogPrinter<'a> {
         Text::generated(&format!("b{branch}_charge"))
     }
 
-    /// The inputs of every delay, convolution and last-accepted site, bound outside every condition (§14 rule 9), and the
+    /// The inputs of every delay, convolution and last-accepted site a solve reads, bound outside every condition (§14 rule 9), and the
     /// reads they use.
     fn site_inputs(&self) -> Result<InputBindings, TranspileError> {
         let mut inputs = DelayPrinter::new(self).states()?;
@@ -659,15 +659,29 @@ impl<'a> AnalogPrinter<'a> {
         Ok(inputs)
     }
 
-    /// The expressions `terms` evaluates for its sites: each derivative state, delay input, time and bound, convolution
+    /// The expressions `terms` evaluates for the sites a solve reads: each derivative state, delay input, time and bound, convolution
     /// input and last-accepted input.
     fn term_inputs(&self) -> Vec<ExpressionId> {
         let body = self.body;
-        let mut inputs: Vec<ExpressionId> = body.derivatives().iter().map(|site| site.state).collect();
-        inputs.extend(body.delays().iter().flat_map(|site| [site.input, site.time].into_iter().chain(site.maximum)));
-        inputs.extend(body.convolutions().iter().map(|site| site.input));
-        inputs.extend(body.last_accepted().iter().map(|site| site.input));
+        let solved = |source: fn(u32) -> PlanSource, k: usize| self.is_solved(source(k as u32));
+        let mut inputs: Vec<ExpressionId> = body.derivatives().iter().enumerate().filter(|(k, _)| solved(PlanSource::Derivative, *k)).map(|(_, site)| site.state).collect();
+        let delays = body.delays().iter().enumerate().filter(|(k, _)| solved(PlanSource::Delay, *k));
+        inputs.extend(delays.flat_map(|(_, site)| [site.input, site.time].into_iter().chain(site.maximum)));
+        inputs.extend(body.convolutions().iter().enumerate().filter(|(k, _)| solved(PlanSource::Convolution, *k)).map(|(_, site)| site.input));
+        inputs.extend(body.last_accepted().iter().enumerate().filter(|(k, _)| solved(PlanSource::LastAccepted, *k)).map(|(_, site)| site.input));
         inputs
+    }
+
+    /// Whether the history site whose output `source` reads is one a solve reads, whose input `terms` writes; the others have a
+    /// function of their own (`PlanMode::Output`).
+    pub(crate) fn is_solved(&self, source: PlanSource) -> bool {
+        !self.plan.functions().iter().any(|function| matches!(function.mode, PlanMode::Output(term) if term.output_source() == Some(source)))
+    }
+
+    /// The function `name` that writes the history term of a site only the host reads, for function `k` of the plan, which runs
+    /// `PlanMode::Output`.
+    pub(crate) fn output(&self, k: usize, name: &str) -> Result<String, TranspileError> {
+        OutputPrinter::new(self).function(k, name)
     }
 
     /// `terms_block` and `terms`, for function `k` of the plan, which runs `PlanMode::Terms`.

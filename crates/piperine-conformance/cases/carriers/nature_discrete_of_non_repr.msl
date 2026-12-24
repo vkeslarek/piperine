@@ -1,0 +1,8 @@
+//! items: 4/1
+//! expect: refuse E0112 at 6:15
+
+enum Mode { A, B }
+nature Moded;
+impl Discrete<Mode> for Moded {}
+
+module Top() { signal a: Moded; }

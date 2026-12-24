@@ -6,7 +6,16 @@
 
 use piperine_device_fixtures::solver_devices::bind::{BoundValuesProbe, CREATES, CreateCounter};
 
+use std::sync::OnceLock;
+
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
+use piperine_abi::layout::BYTE;
+use piperine_abi::lens::FunctionFrameLens;
 use piperine_abi::raw::RawDeviceType;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, Linkage};
+use piperine_device_fixtures::examples::ShapeParts;
 use piperine_solver::device_authoring::{ParamValue, BindPort, BoundNet};
 use piperine_solver::prelude::{AnalogReference, CircuitBuilder, Tolerances};
 
@@ -247,4 +256,135 @@ impl BoundProbe {
     fn real(bytes: &[u8]) -> f64 {
         f64::from_le_bytes(bytes[..8].try_into().expect("8 bytes"))
     }
+}
+
+/// Pins that say something of the net they are on, and no code.
+/// pins: branch=0 (PRIVATE continuous, potential tolerance 1e-3, flow tolerance 1e-15); port=1 (PORT continuous, flow tolerance 2e-14);
+/// silent=0 (PORT BYTE); structural=1 (PORT BYTE, STRUCTURAL, starts at 7); untracked=2 (PORT BYTE, UNTRACKED, starts at 9);
+/// relaxed=3 (PORT BYTE, RELAXED_LOOP_ALLOWED)
+struct NetPins;
+
+impl NetPins {
+    /// The shape of `NetPins`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        builder.continuous_pin(ContinuousPinSpecification::new("branch", Linkage::private()).potential_tolerance(1e-3).flow_tolerance(1e-15));
+        builder.continuous_pin(ContinuousPinSpecification::new("port", Linkage::port(0)).flow_tolerance(2e-14));
+        let byte = |name, position| DiscretePinSpecification::new(name, &BYTE, Linkage::port(position));
+        builder.discrete_pin(byte("silent", 1));
+        builder.discrete_pin(byte("structural", 2).flag(DiscretePinFlag::Structural).initial_value(&[7]));
+        builder.discrete_pin(byte("untracked", 3).flag(DiscretePinFlag::Untracked).initial_value(&[9]));
+        builder.discrete_pin(byte("relaxed", 4).flag(DiscretePinFlag::RelaxedLoopAllowed));
+        builder.freeze().expect("the shape of the net pins freezes")
+    }
+
+    /// The module of the device.
+    fn module() -> &'static RawDeviceType {
+        static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
+        ShapeParts::module_of::<NetPins>(&MODULE, "net_pins")
+    }
+}
+
+impl DeviceImplementation for NetPins {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, NetPins::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((NetPins, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_flow_tolerance_tightens_the_branch_unknown_of_its_pin() {
+    // ABI §4.1: a branch unknown takes the flow tolerance of its pin and not the potential one; a port on a node takes no flow tolerance, and
+    // one left unconnected is on a branch unknown of its own
+    let mut b = CircuitBuilder::new("flow tolerance");
+    let n = b.node("n");
+    b.device(NetPins::module(), "x1", &[], &[BindPort::Node(n)]);
+    b.device(NetPins::module(), "x2", &[], &[BindPort::Open]);
+    let circuit = b.build().expect("bind");
+    let bound = circuit.bound();
+    let branch = |instance: usize, pin: usize| match &bound.names.pins[instance].continuous[pin] {
+        BoundNet::Unknown(r) => match r.variable().as_ref() {
+            piperine_solver::device_authoring::AnalogVariable::Branch(id) => id.clone(),
+            other => panic!("pin {pin} of instance {instance} is on {other:?}"),
+        },
+        other => panic!("pin {pin} of instance {instance} is {other:?}"),
+    };
+    let (first, second, open) = (branch(0, 0), branch(1, 0), branch(1, 1));
+    assert_eq!((bound.branch_abstol[&first], bound.branch_abstol[&second], bound.branch_abstol[&open]), (1e-15, 1e-15, 2e-14));
+    assert_eq!(bound.branch_abstol.len(), 3, "the port on a node adds none: {:?}", bound.branch_abstol);
+    assert!(bound.vntol.is_empty(), "no node has a tolerance: {:?}", bound.vntol);
+
+    // It reaches the convergence tests through the per-branch override.
+    let mut tolerances = Tolerances::default();
+    bound.tighten(&mut tolerances);
+    assert_eq!((tolerances.branch_abstol_overrides[&first], tolerances.branch_abstol_overrides[&open]), (1e-15, 2e-14));
+}
+
+#[test]
+fn a_shared_net_has_every_flag_of_its_pins_and_the_first_initial_value() {
+    // ABI §4.2: the flags and the initial value describe the net: it has a flag when any of its pins sets it, and takes its initial value from the
+    // first pin that has one
+    let mut b = CircuitBuilder::new("shared nets");
+    let n = b.node("n");
+    let net = |name: &str| BindPort::Net(name.into());
+    b.device(NetPins::module(), "x1", &[], &[BindPort::Node(n.clone()), net("both"), net("plain"), net("late"), net("both")]);
+    b.device(NetPins::module(), "x2", &[], &[BindPort::Node(n), net("quiet"), net("both"), net("both"), net("quiet")]);
+    b.device(NetPins::module(), "x3", &[], &[BindPort::Open, net("late"), net("late"), net("quiet"), net("plain")]);
+    let circuit = b.build().expect("bind");
+    let bound = circuit.bound();
+    let read = |name: &str| {
+        let spec = &bound.digital.plan().nets[bound.names.nets[&format!("net:{name}")].0 as usize];
+        ((spec.quiet, spec.structural, spec.relax, spec.record), spec.initial_value.clone())
+    };
+    // x1.silent, x1.relaxed, x2.structural (7), x2.untracked (9): one flag of each, from pins of two instances
+    assert_eq!(read("both"), ((true, true, true, false), vec![7]), "the first pin has no initial value, the third gives it");
+    // x1.structural (7), x3.relaxed
+    assert_eq!(read("plain"), ((false, true, true, false), vec![7]));
+    // x1.untracked (9), x3.silent, x3.structural (7): the pin that comes first gives the value, not the one of the lower position
+    assert_eq!(read("late"), ((true, true, false, false), vec![9]));
+    // x2.silent, x2.relaxed, x3.untracked (9)
+    assert_eq!(read("quiet"), ((true, false, true, false), vec![9]));
+}
+
+#[test]
+fn a_port_left_unconnected_has_a_net_of_its_own() {
+    // ABI §5.1: said by `BindPort::Open` or by a connection list that ends before the port
+    let mut b = CircuitBuilder::new("open ports");
+    let n = b.node("n");
+    b.device(NetPins::module(), "x1", &[], &[BindPort::Node(n), BindPort::Net("shared".into()), BindPort::Open]);
+    b.device(NetPins::module(), "x2", &[], &[BindPort::Open, BindPort::Net("shared".into())]);
+    b.device(NetPins::module(), "x3", &[], &[]);
+    let circuit = b.build().expect("bind");
+    let bound = circuit.bound();
+    let pins = &bound.names.pins;
+    assert_eq!(pins[0].discrete[0], pins[1].discrete[0], "a port that is connected shares its net");
+
+    let mut own = vec![pins[2].discrete[0].clone()];
+    own.extend(pins.iter().flat_map(|pins| pins.discrete[1..].iter().cloned()));
+    let mut nets: Vec<u32> = own
+        .iter()
+        .map(|site| match site {
+            BoundNet::Net(id) => id.0,
+            other => panic!("an open port is on a net of its own, found {other:?}"),
+        })
+        .collect();
+    nets.sort_unstable();
+    nets.dedup();
+    assert_eq!(nets.len(), 10, "three ports of each instance and `silent` of x3, no two on one net: {own:?}");
+    let BoundNet::Net(connected) = pins[0].discrete[0] else { panic!("`shared` is a net") };
+    assert!(!nets.contains(&connected.0), "nor on the net of a port that is connected");
+    // the net keeps what its one pin says of it
+    let BoundNet::Net(structural) = pins[2].discrete[1] else { panic!("a net") };
+    assert_eq!(bound.digital.plan().nets[structural.0 as usize].initial_value, [7]);
+
+    let (BoundNet::Unknown(second), BoundNet::Unknown(third)) = (&pins[1].continuous[1], &pins[2].continuous[1]) else { panic!("an open continuous port is an unknown") };
+    assert!(second.is_branch() && third.is_branch() && second != third, "each on a branch unknown of its own");
 }

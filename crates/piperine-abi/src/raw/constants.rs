@@ -202,6 +202,8 @@ pub mod aspect {
     pub const TERM_STEADY_GAIN: u32 = 27;
     /// The frequency response of the kernel of a `CONVOLUTION` term: the real part, then the imaginary.
     pub const TERM_RESPONSE: u32 = 28;
+    /// What a term that names no pin, and whose operator keeps a history, gives at the solution read.
+    pub const TERM_OUTPUT: u32 = 29;
 }
 
 /// `function_flag::*` (ABI §7).

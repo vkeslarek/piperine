@@ -1,0 +1,31 @@
+//! items: 14.7.3, 14.10.3
+//! expect: run transient top=Top stop=2m max_step=0.3m
+//! checks: 14.7.3, 14.10.3
+
+// 14.7.3: the source steps from 1 V to 3 V at 1 ms, a jump. The site moves up by at most 0.25 V an evaluation from the value it
+// returned last, so once the 1 V of the start is settled no evaluation can give less than 1 V: a state lost at the jump would
+// start again at the seed 0 and give 0.25 V, which the analog block turns into a non-finite contribution.
+// 14.10.3: the cap of 0.7 ms never binds under steps of at most 0.3 ms, so it makes no time point; `bound_step` taken as a time
+// point would put one at 0 + 0.7 ms.
+module Top() {
+    signal drive: Electrical;
+    signal held: Electrical;
+    signal guard: Electrical;
+    signal stepped: Bit = false;
+    signal landed: Bit = false;
+    let bounded = limit(drive, |new, old| if new > old + 0.25 { old + 0.25 } else { new }, 0.0);
+}
+analog for Top {
+    v(drive) +> if stepped { 3.0 } else { 1.0 };
+    v(held) +> bounded;
+    v(guard) +> if now() > 0.5m && bounded < 0.999 { 1.0 / 0.0 } else { 0.0 };
+    bound_step(0.7m);
+}
+digital for Top {
+    on at(1.0m) { stepped <- true; }
+    on settle() && (now() - 0.7m).abs() < 1.0e-12 { landed <- true; }
+    on at(1.9m) {
+        require("14.7.3", (v(held) - 3.0).abs() < 1.0e-9);
+        require("14.10.3", !landed);
+    }
+}

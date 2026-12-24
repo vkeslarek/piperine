@@ -1,0 +1,7 @@
+//! items: 10/5
+//! expect: refuse E0402 at 5:12
+
+extern "cosim" module Ext(o: Electrical) {}
+analog for Ext {
+    v(o) +> 1.0;
+}

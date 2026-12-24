@@ -2,8 +2,10 @@
 //! one element of an array of them, compose. A drive of the IR writes a whole value, so they are one drive of the whole: each
 //! part a definition names is that definition's value, and every other part is what the carrier starts at. A definition with a
 //! delay is a carrier of its own (`st$n`), which the drive of the whole reads: the commit after the delay changes that field alone.
+//! So is each definition of a value whose fields depend on one another (`st.m = st.n + 1; st.n = x;`, §8.2.3): a definition that
+//! reads a field reads what defines that field, not the whole value.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{Carrier, CarrierRole, Drive, Expression, ExpressionId as LoweredExpr, IrOrigin, Projection, TypeConstant, ValueType};
 
@@ -19,10 +21,28 @@ struct PartDefinition {
     value: LoweredExpr,
 }
 
+impl PartDefinition {
+    /// The definitions of `written` inside the part `at` of the value they are of, each from that part on.
+    fn within(written: &[PartDefinition], at: u32) -> Vec<PartDefinition> {
+        written.iter().filter(|part| part.steps.first() == Some(&at)).map(|part| PartDefinition { steps: part.steps[1..].to_vec(), value: part.value }).collect()
+    }
+}
+
+/// A value whose definitions of fields became one drive.
+struct ComposedValue {
+    /// Its type.
+    whole: ValueType,
+    /// What it starts at, which a field with no definition keeps.
+    base: Option<LoweredExpr>,
+    /// The definitions of its parts, each the read of the carrier that holds it.
+    written: Vec<PartDefinition>,
+}
+
 impl DigitalLowering<'_, '_, '_> {
     /// Replaces the drives of the body that name a part of a value by one drive of the whole value for each carrier, or element
-    /// of an array of carriers. Run once every definition of the instance `instance` is lowered and judged.
-    pub(in crate::elaboration) fn compose_field_definitions(&mut self, instance: &str) {
+    /// of an array of carriers. Run once every definition of the instance `instance` is lowered and judged. Each definition of a
+    /// field of one of the values `separate`, a carrier and its element, is a carrier of its own.
+    pub(in crate::elaboration) fn compose_field_definitions(&mut self, instance: &str, separate: &BTreeSet<(u32, Option<u64>)>) {
         let (parts, whole): (Vec<Drive>, Vec<Drive>) = std::mem::take(&mut self.state.digital.structure.drives).into_iter().partition(|drive| !drive.path.is_empty());
         self.state.digital.structure.drives = whole;
         let mut by_place: BTreeMap<(u32, Option<u64>), Vec<Drive>> = BTreeMap::new();
@@ -30,9 +50,17 @@ impl DigitalLowering<'_, '_, '_> {
             by_place.entry((drive.carrier, drive.element)).or_default().push(drive);
         }
         let mut replaced: BTreeMap<u32, bool> = BTreeMap::new();
-        for ((carrier, element), drives) in by_place {
-            let Some(kept) = self.compose_place(carrier, element, drives) else { continue };
+        let mut told_apart = BTreeMap::new();
+        for (place, drives) in by_place {
+            let (carrier, _) = place;
+            let Some((kept, value)) = self.compose_place(place, drives, separate.contains(&place)) else { continue };
+            if separate.contains(&place) {
+                told_apart.insert(place, value);
+            }
             *replaced.entry(carrier).or_insert(true) &= !kept;
+        }
+        if !told_apart.is_empty() {
+            self.read_defined_parts(&told_apart);
         }
         for (carrier, _) in replaced.into_iter().filter(|(_, replaced)| *replaced) {
             self.judge_replaced_initial_value(carrier, instance);
@@ -51,9 +79,52 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
-    /// Makes the one drive of the element `element` of the carrier `carrier` that `drives`, each of a part of it, are: whether a
-    /// level keeps what the carrier starts at. `None` after a diagnostic.
-    fn compose_place(&mut self, carrier: u32, element: Option<u64>, drives: Vec<Drive>) -> Option<bool> {
+    /// Gives each undelayed drive that reads a part of a value of `values` what defines that part. A read of the whole value stays.
+    fn read_defined_parts(&mut self, values: &BTreeMap<(u32, Option<u64>), ComposedValue>) {
+        let one_driver = self.one_driver_carriers();
+        let mut stack: Vec<LoweredExpr> = self.state.digital.structure.drives.iter().filter(|drive| drive.after.is_none()).map(|drive| drive.value).collect();
+        let mut met = BTreeSet::new();
+        while let Some(at) = stack.pop() {
+            if !met.insert(at) {
+                continue;
+            }
+            let part = self.part_named(at, &one_driver).filter(|part| !part.levels.is_empty());
+            let Some((value, part)) = part.and_then(|part| Some((values.get(&(part.carrier, part.element))?, part))) else {
+                stack.extend(self.operands_of(at));
+                continue;
+            };
+            let Some(origin) = self.state.builder.expression_origin(at).cloned() else { continue };
+            // a part with no value was refused where the whole was composed
+            let defined = self.defined_part(value, &part.levels, &origin).and_then(|defined| self.state.builder.expression_kind(defined).cloned());
+            if let Some(kind) = defined {
+                self.state.builder.replace_expression(at, kind);
+            }
+        }
+    }
+
+    /// The part `levels` of `value` by the definitions it is made of: the one that names it, or is around it, else the composition of
+    /// those inside it with what the value starts at.
+    fn defined_part(&mut self, value: &ComposedValue, levels: &[u32], origin: &IrOrigin) -> Option<LoweredExpr> {
+        let (mut ty, mut base) = (value.whole.clone(), value.base);
+        // the drive of the whole holds the reads themselves
+        let mut written: Vec<PartDefinition> = value.written.iter().map(|part| PartDefinition { steps: part.steps.clone(), value: self.another(part.value) }).collect();
+        for level in levels {
+            if let Some(around) = written.iter().find(|part| part.steps.is_empty()) {
+                base = Some(around.value);
+                written.clear();
+            }
+            let part = self.part_types(&ty)?.get(*level as usize)?.clone();
+            base = base.map(|base| self.kept_part(&ty, base, (&part, *level), origin));
+            written = PartDefinition::within(&written, *level);
+            ty = part;
+        }
+        self.composed(&ty, base, &written, origin, &mut false)
+    }
+
+    /// Makes the one drive of the place `(carrier, element)`, an element of a carrier, that `drives`, each of a part of it, are:
+    /// whether a level keeps what the carrier starts at, and what the drive is made of. With `separate` each definition is a carrier
+    /// of its own. `None` after a diagnostic.
+    fn compose_place(&mut self, (carrier, element): (u32, Option<u64>), drives: Vec<Drive>, separate: bool) -> Option<(bool, ComposedValue)> {
         let origin = drives.first()?.origin.clone();
         let held = self.state.digital.structure.carriers[carrier as usize].clone();
         let whole = match &held.role {
@@ -70,8 +141,9 @@ impl DigitalLowering<'_, '_, '_> {
         for drive in drives {
             let steps = self.constant_steps(&drive)?;
             let value = match drive.after {
-                None => drive.value,
-                Some(_) => self.delayed_part((&held, element), start, &steps, drive),
+                None if !separate => drive.value,
+                None => self.part_carrier((&held, element), None, &steps, drive),
+                Some(_) => self.part_carrier((&held, element), start, &steps, drive),
             };
             written.push(PartDefinition { steps, value });
         }
@@ -81,7 +153,7 @@ impl DigitalLowering<'_, '_, '_> {
             return None;
         };
         self.state.digital.structure.drives.push(Drive { carrier, value, after: None, origin, element, path: Vec::new() });
-        Some(kept)
+        Some((kept, ComposedValue { whole, base, written }))
     }
 
     /// `E0187` for the carrier `carrier`, named `name`, when its definitions leave a field that starts at nothing.
@@ -109,9 +181,9 @@ impl DigitalLowering<'_, '_, '_> {
         steps
     }
 
-    /// The read of the carrier that holds the part `steps` of the place `(held, element)`, which `drive` defines after its delay:
-    /// a carrier of the elaborator's that starts at that part of `start`.
-    fn delayed_part(&mut self, (held, element): (&Carrier, Option<u64>), start: Option<TypeConstant>, steps: &[u32], drive: Drive) -> LoweredExpr {
+    /// The read of the carrier that holds the part `steps` of the place `(held, element)`, which `drive` defines, after its delay when
+    /// it has one: a carrier of the elaborator's that starts at that part of `start`.
+    fn part_carrier(&mut self, (held, element): (&Carrier, Option<u64>), start: Option<TypeConstant>, steps: &[u32], drive: Drive) -> LoweredExpr {
         let mut initial_value = start;
         for step in steps {
             initial_value = initial_value.and_then(|part| self.constant_part(part, *step));
@@ -119,7 +191,8 @@ impl DigitalLowering<'_, '_, '_> {
         let place = element.iter().map(|at| format!("[{at}]")).chain(steps.iter().map(|step| format!("${step}"))).collect::<String>();
         let value_type = self.type_of(drive.value);
         let origin = drive.origin.clone();
-        let carrier = self.add_carrier(Carrier { name: format!("{}{place}$delayed", held.name), value_type, role: CarrierRole::Internal, initial_value, origin: origin.clone(), count: None });
+        let way = if drive.after.is_some() { "delayed" } else { "defined" };
+        let carrier = self.add_carrier(Carrier { name: format!("{}{place}${way}", held.name), value_type, role: CarrierRole::Internal, initial_value, origin: origin.clone(), count: None });
         self.state.digital.structure.drives.push(Drive { carrier, element: None, path: Vec::new(), ..drive });
         self.carrier_read(carrier, origin)
     }
@@ -155,15 +228,10 @@ impl DigitalLowering<'_, '_, '_> {
         if let Some(whole) = written.iter().find(|part| part.steps.is_empty()) {
             return Some(whole.value);
         }
-        let parts: Vec<ValueType> = match ty {
-            ValueType::Tuple(parts) => parts.clone(),
-            ValueType::Struct(id) => self.state.values.type_arena.field_types(*id).to_vec(),
-            ValueType::Array(element, length) => vec![(**element).clone(); usize::try_from(*length).ok()?],
-            _ => return None,
-        };
+        let parts = self.part_types(ty)?;
         let mut values = Vec::with_capacity(parts.len());
         for (part, at) in parts.iter().zip(0u32..) {
-            let within: Vec<PartDefinition> = written.iter().filter(|part| part.steps.first() == Some(&at)).map(|part| PartDefinition { steps: part.steps[1..].to_vec(), value: part.value }).collect();
+            let within = PartDefinition::within(written, at);
             let start = base.map(|base| self.kept_part(ty, base, (part, at), origin));
             values.push(self.composed(part, start, &within, origin, kept)?);
         }
@@ -175,8 +243,29 @@ impl DigitalLowering<'_, '_, '_> {
         Some(self.emit(whole, ty.clone(), origin.clone()))
     }
 
+    /// The types of the fields or the elements of a value of type `ty`. `None` for a type with none.
+    fn part_types(&self, ty: &ValueType) -> Option<Vec<ValueType>> {
+        Some(match ty {
+            ValueType::Tuple(parts) => parts.clone(),
+            ValueType::Struct(id) => self.state.values.type_arena.field_types(*id).to_vec(),
+            ValueType::Array(element, length) => vec![(**element).clone(); usize::try_from(*length).ok()?],
+            _ => return None,
+        })
+    }
+
+    /// Another expression of the value `read`, a constant (a composite one is a tree), a read of a carrier or a part of one: an
+    /// expression stands in one place.
+    fn another(&mut self, read: LoweredExpr) -> LoweredExpr {
+        let (Some(kind), Some(origin)) = (self.state.builder.expression_kind(read).cloned(), self.state.builder.expression_origin(read).cloned()) else { return read };
+        let operands: Vec<LoweredExpr> = kind.operands().into_iter().map(|operand| self.another(operand)).collect();
+        let kind = kind.with_operands(&operands).unwrap_or(kind);
+        let ty = self.type_of(read);
+        self.emit(kind, ty, origin)
+    }
+
     /// The part `at` of the value `base` of type `ty`, itself of type `part`.
     fn kept_part(&mut self, ty: &ValueType, base: LoweredExpr, (part, at): (&ValueType, u32), origin: &IrOrigin) -> LoweredExpr {
+        let base = self.another(base);
         let read = match ty {
             ValueType::Array(..) => Expression::Index { expression: base, index: self.wide_integer(u64::from(at), origin) },
             _ => Expression::Field { expression: base, index: at },

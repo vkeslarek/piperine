@@ -7,7 +7,7 @@ use piperine_abi::raw::leaf;
 use piperine_ir::ValueType;
 use piperine_plan::CompositeLeaf;
 
-use crate::number_cell::WideCell;
+use crate::number_cell::{NumberCell, WideCell};
 
 /// A value a host gives for one leaf of a composite param.
 #[derive(Debug, Clone, PartialEq)]
@@ -40,6 +40,13 @@ pub(crate) struct LeafEncoding<'a> {
 impl LeafEncoding<'_> {
     /// `input` as the bytes of the leaf, little-endian; the reason it cannot be when it cannot.
     pub fn bytes(&self, input: &LeafInput) -> Result<Vec<u8>, String> {
+        // a float width or a wide integer is held as its own bytes, whatever the storage of its leaf
+        if let Some(ty) = self.value_type.as_ref().filter(|ty| NumberCell::is_number_width(ty)) {
+            return match input {
+                LeafInput::Number(value) => NumberCell::bytes_of_number(ty, *value),
+                LeafInput::Text(text) => NumberCell::bytes_of_text(ty, text.trim()),
+            };
+        }
         match (self.leaf.leaf, input) {
             (leaf::F64, LeafInput::Number(value)) => Ok(value.to_le_bytes().to_vec()),
             (leaf::F64, LeafInput::Text(text)) => text.trim().parse::<f64>().map(|value| value.to_le_bytes().to_vec()).map_err(|_| "it is not a number".to_string()),

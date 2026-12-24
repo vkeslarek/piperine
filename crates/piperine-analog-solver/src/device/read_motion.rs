@@ -161,6 +161,8 @@ pub(super) struct InstanceMotion<'a> {
     motion: ReadMotion<'a>,
     /// How each limit moves.
     limits: Vec<f64>,
+    /// How the output of each term moves, by term (`TermPlan::keeps_output`); `None` until it is told, and for a term that keeps none.
+    outputs: Vec<Option<f64>>,
     /// Each function asked for so far.
     functions: Vec<Option<FunctionMotion>>,
     /// Whether a difference of a function gave part of what was asked, and whether one of a kernel did.
@@ -171,7 +173,7 @@ impl<'a> InstanceMotion<'a> {
     /// `instance` along `motion`, its limits followed in the order they are written in.
     pub(super) fn new(instance: &'a DeviceInstancePlan, state: &'a InstanceState, reads: AssemblyReads<'a>, motion: ReadMotion<'a>) -> Result<Self, AnalogError> {
         let functions = vec![None; instance.functions.len()];
-        let mut moved = InstanceMotion { instance, state, reads, motion, limits: vec![0.0; instance.limits.len()], functions, differenced: (false, false) };
+        let mut moved = InstanceMotion { instance, state, reads, motion, limits: vec![0.0; instance.limits.len()], outputs: vec![None; instance.terms.len()], functions, differenced: (false, false) };
         for &function in &instance.limit_order {
             for (position, limit) in instance.limits.iter().enumerate().filter(|(_, limit)| limit.is_written_by(function)) {
                 match limit.proposed {
@@ -201,6 +203,11 @@ impl<'a> InstanceMotion<'a> {
         }
         self.functions[function] = Some(motion);
         if derivative.is_finite() { Ok(derivative) } else { Err(self.refusal(plan, &format!("has a derivative that is not finite: {derivative}"))) }
+    }
+
+    /// Tells how the output of term `term` moves, before any function that reads it is asked.
+    pub(super) fn note_output(&mut self, term: usize, moved: f64) {
+        self.outputs[term] = Some(moved);
     }
 
     /// The kernel that write `place.1` of function `place.0` gives, as a convolution reads it along the motion.
@@ -280,6 +287,10 @@ impl<'a> InstanceMotion<'a> {
                 DevicePlanSource::Unknown(unknown) => moving.push(MovingReal { read, byte: 0, motion: self.motion.unknowns.get(unknown).copied().unwrap_or(0.0) }),
                 DevicePlanSource::LimitValue(limit) => moving.push(MovingReal { read, byte: 0, motion: self.limits[limit] }),
                 DevicePlanSource::Ambient(AmbientRead::Time) => moving.push(MovingReal { read, byte: 0, motion: self.motion.time }),
+                DevicePlanSource::TermOutput(term) => {
+                    let motion = self.outputs[term].ok_or_else(|| self.refusal(plan, &format!("reads {}, whose derivative is not known here", self.read_name(plan, read))))?;
+                    moving.push(MovingReal { read, byte: 0, motion });
+                }
                 DevicePlanSource::Slot(slot) => {
                     for leaf in self.leaves(slot) {
                         let byte = leaf.byte as usize;
@@ -436,6 +447,7 @@ impl<'a> InstanceMotion<'a> {
             DevicePlanSource::Ambient(AmbientRead::Time) => "the time".into(),
             DevicePlanSource::LimitValue(limit) => format!("the limit `{}`", self.instance.limits[limit].name),
             DevicePlanSource::Unknown(unknown) => format!("unknown {unknown}"),
+            DevicePlanSource::TermOutput(term) => format!("the output of term `{}`", self.instance.terms[term].name),
             _ => self.pin_name(plan, read).unwrap_or_else(|| format!("read {read}")),
         }
     }

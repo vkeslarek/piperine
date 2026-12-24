@@ -1,0 +1,12 @@
+//! items: H.8/6
+//! expect: refuse E0187 at 7:1
+
+#[derive(PartialEq)]
+struct Cell { level: u8 }
+
+impl PartialEq for Cell {
+    fn eq(self, other: Cell) -> bool { true }
+    fn ne(self, other: Cell) -> bool { false }
+}
+
+module Top() { }

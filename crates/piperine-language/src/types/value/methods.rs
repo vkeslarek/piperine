@@ -139,8 +139,7 @@ impl ExpressionTyping<'_, '_> {
         // the first argument is the `self`, so a call with none misses it (a function with no `self` is called through a type,
         // `associated_items.rs`)
         let Some((first, rest)) = args.split_first() else {
-            let declared = self.state.design.declaration_data(function).children.iter().filter(|child| matches!(&self.state.design.declaration_data(**child).kind, DeclarationKind::FnParam(_))).count();
-            self.arity_mismatch(file, span, declared.to_string(), args);
+            self.arity_mismatch(file, span, self.parameter_count(function), args);
             return None;
         };
         if let Some(read) = self.carrier_trait_call(expr, function, first.value, rest).or_else(|| self.param_name_trait_call(expr, function, first.value, rest)) {
@@ -436,13 +435,37 @@ impl ExpressionTyping<'_, '_> {
             }
             MethodCandidates::None => return None,
         };
-        let trait_declaration = self.trait_of_function(function)?;
+        let Some(trait_declaration) = self.trait_of_function(function) else {
+            return Some(self.inherent_path_call(expr, callee, &own, function, args));
+        };
         let declared = self.state.traits.item(trait_declaration, &last.name.text)?;
         if self.takes_self(declared) {
             return Some(self.trait_path_call(expr, callee, declared, args));
         }
         // a function with no `self` is called through the primitive as through any type (`associated_items.rs`)
         Some(self.function_call(expr, callee, declared, args))
+    }
+
+    /// `f64::sqrt(x)`, `u8::pow(x, 2)`: the function `function` of an inherent `impl` of the primitive `own`, called by the path of the
+    /// type (§3.7.9). A method is the call the dot makes on its first argument, checked against `own`, and a call that gives no receiver
+    /// has a wrong number of arguments; a function with no `self` is called as any function.
+    fn inherent_path_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, own: &CheckedType, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
+        if !self.takes_self(function) {
+            return self.function_call(expr, callee, function, args);
+        }
+        let Some((first, rest)) = args.split_first() else {
+            let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+            self.arity_mismatch(file, span, self.parameter_count(function), args);
+            return None;
+        };
+        self.check(first.value, own);
+        self.found_method_call(expr, (first.value, own), function, rest)
+    }
+
+    /// How many parameters `function` declares, its `self` among them.
+    fn parameter_count(&self, function: DeclarationId) -> usize {
+        let design = self.state.design;
+        design.declaration_data(function).children.iter().filter(|child| matches!(design.declaration_data(**child).kind, DeclarationKind::FnParam(_))).count()
     }
 
     /// `Changes::changed(x)`, `Changes::prev(x)`, `Shared::others(x)` and `Conserved::inflow(x)` (§3.1.3): a carrier method called
@@ -842,22 +865,27 @@ impl ExpressionTyping<'_, '_> {
         Some(ret)
     }
 
-    /// `E0180` for the call `expr` of `function`, the `rev` of the trait of the reversible iterators, on `recv_ty`, an iterator that cannot
+    /// The trait an `impl` of which leaves the method of the row `row` to the core (`extern "intrinsic"`).
+    fn trait_of_row(&self, row: CalleeMethod) -> Option<DeclarationId> {
+        let design = self.state.design;
+        let leaves = |entry: DeclarationId| design.declaration_data(entry).children.iter().any(|item| design.language_items().item(*item).and_then(IntrinsicBinding::method) == Some(row));
+        self.state.traits.impls().iter().filter(|entry| leaves(entry.declaration)).find_map(|entry| entry.trait_declaration)
+    }
+
+    /// `E0161` for the call `expr` of `function`, the `rev` of the trait of the reversible iterators, on `recv_ty`, an iterator that cannot
     /// run backwards: the `impl` it needs is missing, and the message names it (H.7 rule 3).
     fn iterator_runs_forward_only(&mut self, expr: BodyExpressionId, function: DeclarationId, recv_ty: &CheckedType) -> Option<CheckedType> {
         let design = self.state.design;
         let named = |declaration: DeclarationId| design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-        // the trait the `impl` is of, or the trait that declares the method
-        let owner = design.declaration_data(function).parent.map(|owner| design.declaration(owner))?;
-        let of_impl = owner.as_impl().and_then(|written| written.trait_path()).and_then(|path| path.target());
-        let trait_name = named(of_impl.unwrap_or(owner).id());
+        // the trait of the method, or, for the inherent `rev`, the one whose `impl` leaves the same row to the core
+        let trait_name = self.trait_of_function(function).or_else(|| self.trait_of_row(CalleeMethod::IteratorRev)).map_or_else(String::new, named);
         let CheckedType::Iterator { element, .. } = recv_ty else { return None };
         let (iterator, element) = (recv_ty.source_name(design), element.source_name(design));
         // at the name, as every refusal of a method is
         let (_, span, _) = self.called_name(expr)?;
         let file = self.file_of_expression(expr);
-        let message = format!("mismatched types: this `{iterator}` has no `impl {trait_name}<{element}>`, so `{}` does not apply to it: the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those have one (Appendix H.7 rule 3)", named(function));
-        self.coded(file, "E0180", span, message, "an iterator that only runs forward");
+        let message = format!("no method `{}` on this `{iterator}`, which has no `impl {trait_name}<{element}>`: the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those have one (Appendix H.7 rule 3)", named(function));
+        self.coded(file, "E0161", span, message, "an iterator that only runs forward");
         None
     }
 

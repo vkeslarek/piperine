@@ -1,0 +1,12 @@
+//! items: 8.2.22
+//! expect: refuse E0336 at 6:17
+
+module Cell(a: Electrical, in c: Bit) {
+    signal q: Bit = false;
+    q = c after v(a);
+}
+module Top() {
+    signal n: Electrical;
+    signal c: Bit = false;
+    let x = Cell(n, c);
+}

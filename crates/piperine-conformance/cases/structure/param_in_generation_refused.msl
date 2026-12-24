@@ -1,0 +1,6 @@
+//! items: 8.1.20
+//! expect: refuse E0322 at 5:21
+
+module Top() {
+    for i in 0..2 { a: f64 = 1.0; }
+}

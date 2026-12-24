@@ -8,6 +8,7 @@
 use std::cell::{Cell as StdCell, RefCell};
 use std::ffi::c_void;
 use std::sync::OnceLock;
+use std::thread::ThreadId;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
@@ -483,4 +484,62 @@ fn core04_ac2_device_gives_array_parameter_one_value_per() {
     assert_eq!(created.status, status::FAULT, "two elements' bytes are neither form");
     let text = ProbeCalls::note_text(&note);
     assert!(text.contains("(w) has 16 bytes, its layout 8 or, for every element, 24"), "{text}");
+}
+
+#[test]
+fn a_device_type_with_no_function_and_no_reaction_answers_a_fault_from_both_entries() {
+    // ABI §2.3: the entries are not null, and they point at code that returns FAULT
+    let m = RawDeviceType::implemented_by::<Weights>("weights");
+    let mut note = ProbeCalls::empty_note();
+    let inst = ProbeCalls::create_with(&m, &[], &mut note);
+    assert_eq!(inst.status, status::OK, "{}", ProbeCalls::note_text(&note));
+    let (evaluated, written, _) = ProbeCalls::eval_with(&m, &inst, 0, &[], &mut note);
+    assert_eq!((evaluated, written), (status::FAULT, [0; 8]), "no function has the index 0");
+    let (reacted, seen) = ProbeCalls::react_with(&m, &inst, 0, &[], status::OK, &mut note);
+    assert_eq!((reacted, seen), (status::FAULT, vec![]), "no reaction has the index 0");
+    ProbeCalls::destroy(&m, &inst);
+}
+
+/// A commit queue that knows whether the `react` call it was made for is still running, and on which thread.
+struct CallWindow {
+    open: bool,
+    thread: ThreadId,
+    /// For each commit: whether it came while the call ran, and on its thread.
+    commits: Vec<(bool, bool)>,
+}
+
+impl CallWindow {
+    /// Notes where a commit came from; the fields of the commit itself are not looked at.
+    unsafe extern "C" fn note(context: *mut c_void, _: u32, _: u64, _: u32, _: u32, _: *const u8, _: f64) -> u32 {
+        // SAFETY: `context` is the `CallWindow` given to the call as `commit_queue_context`; nothing else holds it while the call runs.
+        let window = unsafe { &mut *context.cast::<CallWindow>() };
+        window.commits.push((window.open, std::thread::current().id() == window.thread));
+        status::OK
+    }
+}
+
+#[test]
+fn a_commit_comes_inside_the_call_that_received_the_queue_and_on_its_thread() {
+    // ABI §12.3
+    let m = RawDeviceType::implemented_by::<Probe>("probe");
+    let mut note = ProbeCalls::empty_note();
+    let inst = ProbeCalls::create_with(&m, &[], &mut note);
+    let queue = RawCommitQueue { size: size_of::<RawCommitQueue>() as u32, commit: CallWindow::note };
+    let window: *mut CallWindow = Box::into_raw(Box::new(CallWindow { open: true, thread: std::thread::current().id(), commits: Vec::new() }));
+    let frame = raw::RawReactionFrame {
+        size: size_of::<raw::RawReactionFrame>() as u32,
+        reads: std::ptr::NonNull::dangling().as_ptr(),
+        commit_queue: &queue,
+        commit_queue_context: window.cast::<c_void>(),
+        message: &mut note,
+    };
+    // SAFETY: the reaction `tick` reads nothing; `queue`, `note` and the window outlive the call.
+    let answered = unsafe { (m.react())(inst.instance, 1, &frame) };
+    // SAFETY: the call returned, and the window came from `Box::into_raw`; a commit made from here on finds it closed.
+    unsafe { (*window).open = false };
+    ProbeCalls::destroy(&m, &inst);
+    // SAFETY: no call holds the window any more, and it is taken back once.
+    let window = unsafe { Box::from_raw(window) };
+    assert_eq!(answered, status::OK);
+    assert_eq!(window.commits, [(true, true)], "one commit, while the call ran and on its thread");
 }

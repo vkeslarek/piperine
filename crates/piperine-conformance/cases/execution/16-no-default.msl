@@ -1,0 +1,8 @@
+//! items: 16/1
+//! expect: refuse E0187 at 6:5
+// A carrier has a value from (0, 0) on: `bool` has no `Default`, so its first value is written.
+
+module Top() {
+    signal q: Bit;
+}
+digital for Top { on init() { q <- true; } }

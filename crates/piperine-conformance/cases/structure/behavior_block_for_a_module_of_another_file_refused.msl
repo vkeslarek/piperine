@@ -1,0 +1,7 @@
+//! items: 8/5
+//! expect: refuse E0401 at 6:12
+
+use std::spice::passive::resistor::Resistor;
+
+analog for Resistor { i(p, n) +> v(p, n); }
+module Top() { }

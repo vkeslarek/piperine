@@ -1,0 +1,5 @@
+//! items: A.1/8, note A.6/1
+//! expect: refuse E0161 at 4:15
+
+const X: u8 = nothing;
+module Top() { }

@@ -1,0 +1,6 @@
+//! items: 8/1
+//! expect: refuse E0303 at 5:5
+
+module Top() {
+    module Inner() { }
+}

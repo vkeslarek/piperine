@@ -16,6 +16,7 @@ impl AbiSource {
     pub const FILES: &'static [(&'static str, &'static str)] = &[
         ("caller.rs", include_str!("../../piperine-abi/src/caller.rs")),
         ("caller/created_shape.rs", include_str!("../../piperine-abi/src/caller/created_shape.rs")),
+        ("caller/failure_message.rs", include_str!("../../piperine-abi/src/caller/failure_message.rs")),
         ("caller/status_rule.rs", include_str!("../../piperine-abi/src/caller/status_rule.rs")),
         ("device.rs", include_str!("../../piperine-abi/src/device.rs")),
         ("difference.rs", include_str!("../../piperine-abi/src/difference.rs")),
@@ -46,6 +47,7 @@ impl AbiSource {
         ("validate/access.rs", include_str!("../../piperine-abi/src/validate/access.rs")),
         ("validate/aspect_facts.rs", include_str!("../../piperine-abi/src/validate/aspect_facts.rs")),
         ("validate/entries.rs", include_str!("../../piperine-abi/src/validate/entries.rs")),
+        ("validate/parameter_value.rs", include_str!("../../piperine-abi/src/validate/parameter_value.rs")),
         ("validate/refusal.rs", include_str!("../../piperine-abi/src/validate/refusal.rs")),
         ("validate/specification.rs", include_str!("../../piperine-abi/src/validate/specification.rs")),
         ("verify.rs", include_str!("../../piperine-abi/src/verify.rs")),

@@ -10,7 +10,7 @@ use std::ops::Range;
 use piperine_abi::raw::leaf;
 use piperine_ir::ValueType;
 use piperine_plan::CarrierLayout;
-use piperine_solver::prelude::{AcAnalysisResult, DcAnalysisResult, FlowTerm, PoleZeroResult, SensitivityResult, TransferFunctionAnalysisResult, TransientAnalysisResult};
+use piperine_solver::prelude::{AcAnalysisResult, DcAnalysisResult, FlowTerm, PoleZeroResult, SensitivityResult, VariableValue, TransferFunctionAnalysisResult, TransientAnalysisResult};
 
 use crate::composite::{ArrayPart, CompositeCell};
 use crate::number_cell::{FloatCell, NumberCell, WideCell};
@@ -221,7 +221,7 @@ impl Table {
 
     /// The operating point: columns `signal` and `value`, one row per probe in order. `net`
     /// gives the bytes of a discrete net by its path, all of them or a range; `flows` and `term` are those of [`Table::point`].
-    pub fn operating_point(probes: &[Probe], result: &DcAnalysisResult, flows: &[Vec<FlowTerm>], net: &dyn Fn(&str, Option<Range<u64>>) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {
+    pub fn operating_point(probes: &[Probe], result: &DcAnalysisResult, flows: &[Vec<FlowTerm>], net: &dyn Fn(&str, Option<Range<u64>>) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<VariableValue>) -> Result<Table, Failure> {
         Ok(Table::signals(probes, Table::point(probes, result, flows, net, term, variable)?))
     }
 
@@ -234,9 +234,9 @@ impl Table {
 
     /// The value of every probe at one operating point, in order. The current of a branch that is no potential branch is the sum
     /// of the terms `flows` gives at its probe's place, each read by `term` as what it adds to the branch at the solution just
-    /// taken (a charge term adds nothing at an operating point, where the time derivative is zero), and `variable` the bytes of an operating-point variable of
-    /// an instance at it.
-    pub fn point(probes: &[Probe], result: &DcAnalysisResult, flows: &[Vec<FlowTerm>], net: &dyn Fn(&str, Option<Range<u64>>) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Vec<TableCell>, Failure> {
+    /// taken (a charge term adds nothing at an operating point, where the time derivative is zero), and `variable` what an operating-point variable of
+    /// an instance gave at it.
+    pub fn point(probes: &[Probe], result: &DcAnalysisResult, flows: &[Vec<FlowTerm>], net: &dyn Fn(&str, Option<Range<u64>>) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<VariableValue>) -> Result<Vec<TableCell>, Failure> {
         probes
             .iter()
             .enumerate()
@@ -254,7 +254,7 @@ impl Table {
                     Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|asked| term(&asked.instance, &asked.term)).sum::<Option<f64>>().map(TableCell::Real),
                     Probe::Empty { .. } => Some(Probe::empty_array()),
                     Probe::Constant { cell, .. } => Some(cell.clone()),
-                    Probe::OperatingPointVariable { path, instance, name, value_type, shape, .. } => variable(instance, name).map(|bytes| ObservablePath::cell(path, value_type, shape.as_ref(), &bytes)).transpose()?,
+                    Probe::OperatingPointVariable { path, instance, name, value_type, shape, .. } => variable(instance, name).map(|value| ObservablePath::cell(path, value_type, shape.as_ref(), &value)).transpose()?,
                 };
                 value.ok_or_else(|| Failure::Backend(format!("the operating point holds no value for `{}`", probe.label())))
             })
@@ -327,7 +327,7 @@ impl Table {
     /// operating point the sweep is linearized at (§21 rule 6), the same in every row, which `variable` gives. The phasor
     /// of an explicit node, and the current of a branch that is no potential branch, is the sum of the terms `flows` gives at its probe's place, which the sweep
     /// was asked for (`AcSolver::with_terms`). A discrete net has no phasor: `E0801`.
-    pub fn frequency(probes: &[Probe], result: &AcAnalysisResult, flows: &[Vec<FlowTerm>], variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {
+    pub fn frequency(probes: &[Probe], result: &AcAnalysisResult, flows: &[Vec<FlowTerm>], variable: &dyn Fn(&str, &str) -> Option<VariableValue>) -> Result<Table, Failure> {
         let mut columns = vec!["freq".to_string()];
         let mut held = Vec::new();
         for probe in probes {
@@ -369,17 +369,17 @@ impl Table {
     }
 
     /// The cell of the operating-point variable `probe` at the solution `variable` reads it from.
-    fn operating_point_cell(probe: &Probe, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<TableCell, Failure> {
+    fn operating_point_cell(probe: &Probe, variable: &dyn Fn(&str, &str) -> Option<VariableValue>) -> Result<TableCell, Failure> {
         let Probe::OperatingPointVariable { path, instance, name, value_type, shape, .. } = probe else {
             return Err(Failure::Backend(format!("`{}` is no operating-point variable", probe.label())));
         };
-        let bytes = variable(instance, name).ok_or_else(|| Failure::Backend(format!("the operating point holds no value for `{path}`")))?;
-        ObservablePath::cell(path, value_type, shape.as_ref(), &bytes)
+        let value = variable(instance, name).ok_or_else(|| Failure::Backend(format!("the operating point holds no value for `{path}`")))?;
+        ObservablePath::cell(path, value_type, shape.as_ref(), &value)
     }
 
     /// This table with the column `<path>` of each operating-point variable among `probes` appended, the variable's value at
     /// the operating point the run is linearized at (§21 rule 6) in every row: what a `noise` run prints of them.
-    pub fn with_operating_point_variables(mut self, probes: &[Probe], variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {
+    pub fn with_operating_point_variables(mut self, probes: &[Probe], variable: &dyn Fn(&str, &str) -> Option<VariableValue>) -> Result<Table, Failure> {
         for probe in probes.iter().filter(|probe| probe.is_held_variable()) {
             let cell = Table::operating_point_cell(probe, variable)?;
             self.columns.push(probe.label());
@@ -458,7 +458,7 @@ impl Table {
                         Probe::Empty { .. } => Some(Probe::empty_array()),
                         Probe::Constant { cell, .. } => Some(cell.clone()),
                         Probe::OperatingPointVariable { path, instance, name, value_type, shape, .. } => {
-                            step.operating_point_variable(instance, name).map(|bytes| ObservablePath::cell(path, value_type, shape.as_ref(), bytes)).transpose()?
+                            step.variable_value(instance, name).map(|value| ObservablePath::cell(path, value_type, shape.as_ref(), value)).transpose()?
                         }
                     };
                     let missing = || Failure::Backend(format!("the step at {} holds no value for `{}`", step.time(), probe.label()));

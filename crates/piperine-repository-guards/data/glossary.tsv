@@ -399,6 +399,8 @@ poon	the Gummel-Poon bipolar transistor, by the names of its authors
 v0	the release 3.0 of bsim3, as the module `Bsim3V0` names it
 vbsusr	the body voltage a card gives a silicon-on-insulator transistor, as ngspice names it
 zener	a diode held in its breakdown
+bsimsoi	the BSIM transistor on an insulator of ngspice, before its version number
+j	the imaginary unit, as electrical engineering writes it
 alloc	to take a block of memory, a method of Rust's `GlobalAlloc`
 asynch	the async forms, spelled so because `async` is a keyword of Rust
 attention	when a peripheral of the simulated chip must run next

@@ -1,0 +1,7 @@
+//! items: 14.6.2a
+//! expect: refuse E0188 at 6:34
+
+module Top(a: Electrical, b: Electrical) {}
+analog for Top {
+    v(b) +> delay(a, 1.0n, None, if v(a) > 0.0 { Some(DelayInterpolation::Linear) } else { None });
+}
