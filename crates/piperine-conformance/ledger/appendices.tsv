@@ -1,4 +1,4 @@
-# skeleton
+# filled
 # item	class	fingerprint	accepts	refuses	note
 A.1/1	refusable	33c7b84fdfd92296	test:piperine-language/msl::lexer::doc_comments_are_tokens	test:piperine-language/msl::lexer::non_utf8_one_diagnostic	
 A.1/2	refusable	09c4d87fd1acd18f	test:piperine-language/msl::lexer::inherited_lexical_forms_tokenize	test:piperine-language/msl::lexer::dropped_token_class_reports_e0905	
@@ -123,30 +123,30 @@ B.3.7/10#2	refusable	5874a10816e1bbaf	case:appendices/b3_expression_without_semi
 B.3.7/11	refusable	9c216fc3eeb2344a	case:appendices/b3_signal_items_accepted.msl	case:appendices/b3_signal_statement_refused.msl;test:piperine-language/msl::errors::signal_outside_a_module_body_is_e0404	
 B.3.7/12	value	205e6518b6563281	case:appendices/b3_item_attrs_in_block_accepted.msl	value	
 note B.3.7/1	definition	252dd932802e1c53	-	-	see B.3.7/1
-note C/1		fcbe9a680296262e			
-C.1.2/1		c7c233f4f7ca37ae			
-C.1.2/2		1d268e4c058e8cfc			
-C.1.2/3		96bf299fd05132a9			
-C.1.2/4		5d8f6ecd4d45841a			
-C.1.2/5		3f799c59997d342e			
-C.1.2/6		a35ae0d99cee7375			
-C.1.2/7		d5a81cf552d52609			
-C.2.2/1		76d6ab8ef2ab1d3b			
-C.2.2/2		ff9672003a858049			
-C.2.2/3		0da89ddab6b78b0c			
-C.2.2/4		d69876029a494886			
-C.2.4/1		30c7ce2065c07902			
-C.2.4/2		71f45993727fdf9f			
-C.2.4/3		1b9c39ac209686b1			
-note D/1		8c3157384a5e8130			
-note D.1/1		eab01ec54d2389ad			
-note D.6/1		128a439b3f16c509			
-note E.3/1		9b8af0f4bca9f0f9			
-note F.1/1		ea8addd758085802			
-note F.2/1		01ffdda6cd797b08			
-note F.3/1		3c72a576a013442e			
-note F.3/2		1f4987bb49eb3ddf			
-note F.5/1		3f0382e730e6fc16			
+note C/1	definition	fcbe9a680296262e	-	-	see C.1.2/1
+C.1.2/1	value	c7c233f4f7ca37ae	test:piperine-parity/source_carriers::resolved::resolve_receives_the_drives_in_instance_path_order	value	
+C.1.2/2	value	1d268e4c058e8cfc	test:piperine-digital-solver/engine::queue::transport_removes_later_commits_of_the_same_statement_only;test:piperine-digital-solver/plan::array_nets::element_commits_keep_the_last_write_per_level_and_transport_per_element	value	
+C.1.2/3	definition	96bf299fd05132a9	-	-	see 15.2/1
+C.1.2/4	value	5d8f6ecd4d45841a	test:piperine-language/elab_structure::structure::a_fixed_zero_potential_branch_merges_its_nodes;test:piperine-language/elab_structure::structure::a_zero_potential_branch_whose_flow_is_read_is_not_merged	value	
+C.1.2/5	definition	3f799c59997d342e	-	-	see 15/S1, 15/S2
+C.1.2/6	value	a35ae0d99cee7375	test:piperine-transpile/digital::amended::an_emit_commits_one_record_and_adds_no_microstep	value	
+C.1.2/7	value	d5a81cf552d52609	test:piperine-language/elab_analog::explicit_nodes::a_signal_another_module_reads_keeps_its_unknown	value	
+C.2.2/1	definition	76d6ab8ef2ab1d3b	-	-	see 16/3
+C.2.2/2	definition	ff9672003a858049	-	-	see 17.1/3
+C.2.2/3	value	0da89ddab6b78b0c	test:piperine-solver/protocol::protocol_real::a_rejected_step_leaves_no_trace;test:piperine-solver/protocol::protocol_transient::a_rejected_step_moves_the_settle_commit	value	
+C.2.2/4	value	d69876029a494886	test:piperine-solver/transient::truncation::a_failed_step_that_falls_to_the_floor_is_retaken_there_once;test:piperine-solver/transient::truncation::an_unannounced_corner_is_accepted_at_the_floor_and_counted;test:piperine-solver/transient::failure_rules::a_jump_step_that_fails_at_the_floor_is_e0504_naming_the_carrier	value	
+C.2.4/1	definition	30c7ce2065c07902	-	-	see H.2/6
+C.2.4/2	definition	71f45993727fdf9f	-	-	see H.2/6
+C.2.4/3	definition	1b9c39ac209686b1	-	-	see H.2/6
+note D/1	value	8c3157384a5e8130	test:piperine-api/session::galleries::every_fence_of_d_runs	value	
+note D.1/1	refusable	eab01ec54d2389ad	test:piperine-api/session::galleries::every_fence_of_d_runs	case:appendices/d1_length_of_zero_refused.msl	
+note D.6/1	refusable	128a439b3f16c509	test:piperine-api/session::galleries::every_fence_of_d_runs	case:appendices/d6_integer_literal_for_a_real_refused.msl	
+note E.3/1	refusable	9b8af0f4bca9f0f9	test:piperine-api/session::galleries::every_fence_of_e_runs	case:appendices/d1_length_of_zero_refused.msl	
+note F.1/1	refusable	ea8addd758085802	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	case:appendices/d6_integer_literal_for_a_real_refused.msl	
+note F.2/1	refusable	01ffdda6cd797b08	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	case:appendices/f2_odd_divider_refused.msl	
+note F.3/1	value	3c72a576a013442e	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	value	
+note F.3/2	refusable	1f4987bb49eb3ddf	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	test:piperine-parity/boundary::run_errors::a_floating_node_from_source_is_e0503	
+note F.5/1	value	3f0382e730e6fc16	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	value	
 H/1	refusable	b0f4b9365524f2d3	case:appendices/h5_h6_run.msl	test:piperine/book::core_std::e0161_the_inherited_library_is_a_closed_list	
 H/2	definition	2227f27cc9f68ad8	-	-	see H/1
 H/3	value	631bcc5a9b56f9b1	test:piperine-parity/source_values::elaboration_equality::eval09_ac1_f64_method_appendix_h_evaluated_elaboration_over;test:piperine-parity/source_values::value_semantics::every_surveyed_method_equals_its_rust_original	value	

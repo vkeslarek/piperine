@@ -1,0 +1,6 @@
+//! items: note D.6/1, note F.1/1
+//! expect: refuse E0180 at 5:16
+
+module Top() {
+    ron: f64 = 100;
+}
