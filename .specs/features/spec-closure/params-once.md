@@ -123,7 +123,7 @@ What a site is given is evaluated so, a `let` it reads being code of the block w
 | `ac_stim`: magnitude, phase | `stim:<k>` | a small-signal sweep |
 | `bound_step`: the step | `cap:<k>` | an accepted solution |
 | `limit`: input, limiter, seed | `limit:<site>` | an iteration, where the `limit` stands enabled; the seed where it has no past |
-| a noise source: density, exponent | `noise:<k>` | a noise sweep |
+| the noise sources: density, exponent | `noise`, one for every source | a noise sweep |
 | `convolve`: kernel, steady gain, response | `convolution<k>.*` | a transient, an operating point, a small-signal sweep |
 | `ddt`, `delay`, `last_accepted`: input, time | `terms` | where the block ends |
 | an observable | the operating-point function | an accepted solution |

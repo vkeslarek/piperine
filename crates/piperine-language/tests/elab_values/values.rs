@@ -1168,14 +1168,13 @@ fn the_shadow_of_an_arm_makes_no_site_of_its_own() {
 fn a_loop_exit_read_by_a_ddt_is_linear_in_its_passes() {
     // T776: a `ddt` after an unrolled loop with an exit a pass reads the local the loop leaves; the source grows by the same step a pass
     let one_site = |passes: usize| SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w > 90.0 {{ break; }} w = w * 1.5; }} potential(h0) +> w * 1.0e-12; i(a, gnd) +> ddt(h0);"));
-    // a noise source in each pass, under the guard of the exits before it, has a density function of its own (`print/noise.rs`): the one of a pass
-    // computes the passes before it, so it grows by the same step a pass and the source by the sum of them
-    let source_a_pass = |passes: usize| SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w > 90.0 {{ break; }} w = w * 1.5; i(a, gnd) +> noise(w * w * 1.0e-20, \"pass\"); }} potential(h0) +> w * 1.0e-12; i(a, gnd) +> ddt(h0);"));
-    let [few, some, many] = [4, 8, 16].map(|passes| SiteGrowth::printed(one_site, passes));
-    assert_eq!(many - some, 2 * (some - few), "{few}, {some}, {many} bytes for {}", one_site(4));
-    let steps = [4, 6, 8, 10].map(|passes| SiteGrowth::printed(source_a_pass, passes));
-    let [first, second, third] = [steps[1] - steps[0], steps[2] - steps[1], steps[3] - steps[2]];
-    assert_eq!(third - second, second - first, "{steps:?} bytes for {}", source_a_pass(4));
+    // and a site more in each pass, under the guard of the exits before it
+    let site_a_pass = |passes: usize| SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w > 90.0 {{ break; }} w = w * 1.5; i(a, gnd) +> noise(w * w * 1.0e-20, \"pass\"); }} potential(h0) +> w * 1.0e-12; i(a, gnd) +> ddt(h0);"));
+    let sources: [&dyn Fn(usize) -> String; 2] = [&one_site, &site_a_pass];
+    for source in sources {
+        let [few, some, many] = [4, 8, 16].map(|passes| SiteGrowth::printed(source, passes));
+        assert_eq!(many - some, 2 * (some - few), "{few}, {some}, {many} bytes for {}", source(4));
+    }
     SiteGrowth::holds_under(&one_site(8), 32 * 1024);
     SiteGrowth::holds_under(&one_site(10), 40 * 1024);
 }

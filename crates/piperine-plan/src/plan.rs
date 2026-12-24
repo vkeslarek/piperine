@@ -119,8 +119,9 @@ pub enum PlanMode {
     Cap(u32),
     /// The `abstol` of derivative site `k`: its tolerance pin.
     DerivativeAbstol(u32),
-    /// The density of noise source `k`: its `PSD`, read only by a noise sweep.
-    Noise(u32),
+    /// The densities of the noise sources: the strength of each, read only by a noise sweep. One function, so what the sources share
+    /// of the block is computed once.
+    Noise,
     /// The `max` of delay site `k`: its bound pin (`td` itself when the site gives none).
     DelayMaximum(u32),
     /// The second integral of the kernel of convolution site `k`, at the lag the solver asks for.
@@ -159,7 +160,7 @@ impl PlanMode {
     /// Whether a function of this mode is evaluated at a solution alone, never in a Newton iteration: a `limit` read there
     /// is its input (§14.7.4, §18), so the function reads no `limit` site and evaluates the input in its place.
     pub fn is_at_solution(self) -> bool {
-        matches!(self, PlanMode::Noise(_) | PlanMode::OperatingPoint)
+        matches!(self, PlanMode::Noise | PlanMode::OperatingPoint)
     }
 
     /// Whether a function of this mode reads the prepared values of its body: the analog functions an analysis evaluates at a
@@ -168,7 +169,7 @@ impl PlanMode {
     pub fn reads_prepared(self) -> bool {
         matches!(
             self,
-            PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Cap(_) | PlanMode::Noise(_) | PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_)
+            PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Cap(_) | PlanMode::Noise | PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_)
         )
     }
 }
@@ -788,18 +789,19 @@ impl BodyPlan {
         }
     }
 
-    /// One density function per noise source.
+    /// The one function that writes the density of every noise source, when the body has any.
     fn noise_functions(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, functions: &mut Vec<FunctionPlan>) {
-        for (k, source) in body.noise_sources().iter().enumerate() {
-            let k = k as u32;
-            // the density is read at a frequency of the sweep: the function always reads `FREQ`, so
-            // a fault names it
-            let mut set = ReadSet::target(body, Query::NoiseDensity(k));
-            set.0.insert(PlanSource::Frequency);
-            let plan = Self::function(PlanMode::Noise(k), &prepared.read_by(PlanMode::Noise(k), set), vec![(PlanTarget::NoiseDensity(k), None)]);
-            Self::declare(s, pins, terms, body, &format!("noise:{k}"), &Self::origin_text(&source.origin), &plan);
-            functions.push(plan);
+        let Some(first) = body.noise_sources().first() else { return };
+        // a density is read at a frequency of the sweep: the function always reads `FREQ`, so a fault names it
+        let mut set = ReadSet(BTreeSet::from([PlanSource::Frequency]));
+        let sources = 0..body.noise_sources().len() as u32;
+        for source in sources.clone() {
+            set.union(&ReadSet::target(body, Query::NoiseDensity(source)));
         }
+        let writes = sources.map(|source| (PlanTarget::NoiseDensity(source), None)).collect();
+        let plan = Self::function(PlanMode::Noise, &prepared.read_by(PlanMode::Noise, set), writes);
+        Self::declare(s, pins, terms, body, "noise", &Self::origin_text(&first.origin), &plan);
+        functions.push(plan);
     }
 
     /// One bound function per delay site, for the history the solver keeps.
