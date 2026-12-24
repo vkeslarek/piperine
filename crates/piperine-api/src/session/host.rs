@@ -354,7 +354,7 @@ impl Session {
     pub(crate) fn refuse_kind(ir: &piperine_ir::Ir, params: &Params, target: &ParamTarget, value: &HostValue) -> Result<(), Failure> {
         let (instance, param) = (&target.param.instance, &target.param.param);
         match value {
-            HostValue::Real(real) if target.leaf.is_none() => params.refuse_unfit(instance, param, *real),
+            HostValue::Real(real) if target.leaf.is_none() => target.param.refuse_unfit_number(ir, params, *real),
             HostValue::Pattern(pattern) => {
                 let declared = ir.instance_at(instance).and_then(|found| found.body().params().iter().find(|declared| &declared.name == param));
                 let logic = declared.and_then(|declared| CellShape::of(ir, &declared.value_type)).and_then(|shape| shape.logic_planes());

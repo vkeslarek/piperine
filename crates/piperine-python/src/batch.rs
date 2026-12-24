@@ -86,6 +86,9 @@ impl<'py> BatchArguments<'py> {
         if value.is_instance_of::<PyString>() {
             return value.extract().map(HostValue::Text);
         }
+        if value.is_none() {
+            return Ok(HostValue::Text("None".to_string()));
+        }
         if value.hasattr("__index__")? {
             let index = value.call_method0("__index__")?;
             let integer = index.extract().map_err(|_| PyBatch::refused(py, "an axis value is a whole number of at most 128 bits".to_string()))?;

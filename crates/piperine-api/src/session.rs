@@ -243,6 +243,21 @@ impl ParamPath {
         self.selects_body(ir) || ir.instance_at(&self.instance).is_some_and(|instance| external.marks(instance.body().id(), &self.param))
     }
 
+    /// Whether this param is an `Option<T>` of a `T` of one value, through every `Option` it nests: a number given to it is
+    /// `Some(number)`, read by the type as the same value given as text is. An `Option` of a composite is no such param.
+    fn is_option_of_one_value(&self, ir: &Ir) -> bool {
+        let declared = ir.instance_at(&self.instance).and_then(|instance| instance.body().params().iter().find(|param| param.name == self.param));
+        declared.is_some_and(|param| OptionType::some_leaves(ir, &param.value_type, "", LeafInput::Number(0.0)).is_some())
+    }
+
+    /// `E0802` for the number `value` when the type of this param cannot take it.
+    pub(crate) fn refuse_unfit_number(&self, ir: &Ir, params: &Params, value: f64) -> Result<(), Failure> {
+        if self.is_option_of_one_value(ir) {
+            return ParamText::read(ir, self, &HostValue::Real(value).shown()).map(drop);
+        }
+        params.refuse_unfit(&self.instance, &self.param, value)
+    }
+
     /// Whether this param is a `str`, whose value is fixed at elaboration.
     fn is_text(&self, ir: &Ir) -> bool {
         ir.instance_at(&self.instance).and_then(|i| i.body().params().iter().find(|p| p.name == self.param).map(|p| p.value_type == piperine_ir::ValueType::Text)).unwrap_or(false)
@@ -328,12 +343,12 @@ pub struct ParamTarget {
 impl ParamTarget {
     /// `entry` as a param of `ir`, or as a leaf of a composite param (`<instance>.<param>.<leaf>`,
     /// the instance in full or relative to `top`, and left out for a param of `top` itself). `E0801` when it names neither; a composite
-    /// param named without a leaf is `E0802` listing its leaves.
+    /// param named without a leaf is `E0802` listing its leaves, except an `Option` of a value, which takes a number as `Some`.
     pub fn resolve(ir: &Ir, top: &str, entry: &str) -> Result<ParamTarget, Failure> {
         match ParamPath::resolve(ir, top, entry) {
             Ok(param) => {
                 let composite = ir.instance_at(&param.instance).and_then(|i| i.body().params().iter().find(|p| p.name == param.param).map(|p| ir.is_composite_value(&p.value_type)));
-                if composite == Some(true) {
+                if composite == Some(true) && !param.is_option_of_one_value(ir) {
                     return Err(Failure::Host { code: "E0802", message: format!("`{entry}` is a composite param: name one of its leaves, `{entry}.<leaf>`") });
                 }
                 Ok(ParamTarget { param, leaf: None })
@@ -466,19 +481,13 @@ impl Session {
         Session::give_composite(write, path, path.label(), bytes, shown)
     }
 
-    /// Gives `value`, a point of a sweep, to the param `path` names: a real param holds it, an `Option` param holds `Some` of
-    /// it (§3.2.3: a value of `T` given where an `Option<T>` is expected is `Some` of it), so a source's `dc: Option<f64>` is
-    /// swept as a real one is (§8.3).
-    pub(crate) fn give_swept(write: &mut HostWrite, ir: &Ir, path: &ParamPath, value: f64) -> Result<(), Failure> {
+    /// Gives the number `value` to the param `path` names: a real param holds it, an `Option` param holds `Some` of it
+    /// (§3.2.3: a value of `T` given where an `Option<T>` is expected is `Some` of it), at every door and in a sweep (§8.3).
+    pub(crate) fn give_number(write: &mut HostWrite, ir: &Ir, path: &ParamPath, value: f64) -> Result<(), Failure> {
         let leaves = Session::param_type(ir, path).and_then(|ty| OptionType::some_leaves(ir, &ty, "", LeafInput::Number(value)));
-        match leaves {
-            Some(leaves) => Session::give_option(write, path, &leaves, format!("Some({value})")),
-            None => Session::give_number(write, path, value),
+        if let Some(leaves) = leaves {
+            return Session::give_option(write, path, &leaves, format!("Some({value})"));
         }
-    }
-
-    /// Gives `value` to the param `path` names.
-    pub(crate) fn give_number(write: &mut HostWrite, path: &ParamPath, value: f64) -> Result<(), Failure> {
         let change = write.table().given_number(&path.instance, &path.param, value)?;
         write.give(path.label(), change.shown(), change);
         Ok(())
@@ -514,7 +523,7 @@ impl Session {
         match (&target.leaf, value) {
             (Some(leaf), HostValue::Real(real)) => Session::give_leaf(write, &target.param, leaf, &LeafInput::Number(*real)),
             (Some(leaf), other) => Session::give_leaf(write, &target.param, leaf, &LeafInput::Text(other.shown())),
-            (None, HostValue::Real(real)) => Session::give_number(write, &target.param, *real),
+            (None, HostValue::Real(real)) => Session::give_number(write, ir, &target.param, *real),
             (None, other) => Session::give_text(write, ir, &target.param, &other.shown()),
         }
     }
@@ -1206,7 +1215,7 @@ impl Session {
             let target = ParamTarget::resolve(&ir, ir.top().path(), entry)?;
             match &target.leaf {
                 Some(leaf) => Session::give_request_leaf(&mut write, &ir, &target.param, leaf, &LeafInput::Number(*value))?,
-                None => Session::give_number(&mut write, &target.param, *value)?,
+                None => Session::give_number(&mut write, &ir, &target.param, *value)?,
             }
         }
         for (entry, text) in &spec.param_texts {

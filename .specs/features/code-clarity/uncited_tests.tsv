@@ -2528,3 +2528,8 @@ piperine-api	analyses	a_print_changes_no_sweep	kept: asserts that a dc sweep has
 piperine-api	analyses	a_print_changes_no_transient_and_no_analysis_at_its_last_instant	kept: asserts that a transient has the same steps, records and values whatever it prints, and so have op, dc, ac and noise at its last instant; its nearest test in the file, a_print_changes_no_operating_point, asserts the same of an op
 piperine-api	analyses	a_print_changes_no_small_signal_analysis	kept: asserts that ac and noise have the same phasors, densities and records whatever they print; its nearest test in the file, a_print_changes_no_operating_point, asserts the same of an op
 piperine-api	analyses	a_print_changes_no_solve_of_a_design_whose_signal_is_no_number	kept: asserts that a printed signal whose value is no number fails no solve and changes no record; its nearest test in the file, a_print_changes_no_operating_point, asserts designs whose signals are all finite
+piperine-api	params	a_number_of_a_request_is_some_and_the_text_none_is_none	kept: the request's numbers and texts reach the value of an `Option` param
+piperine-api	params	a_value_of_a_compiled_design_and_of_a_set_is_some	kept: a value given to a compiled design or to `set` is `Some` of it, and `None` is `none`
+piperine-api	params	a_set_of_a_live_run_takes_a_number_now_and_later	kept: a `set` of a suspended transient, now or later, takes a number for an `Option`
+piperine-api	params	a_sweep_takes_numbers_and_none	kept: an axis of a sweep mixes numbers and `None` on an `Option` param
+piperine-api	params	a_number_given_to_an_option_of_a_composite_is_refused	kept: an `Option` of a composite takes no number
