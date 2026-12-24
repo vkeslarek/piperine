@@ -479,20 +479,25 @@ impl DigitalInstancePlan {
 pub(crate) struct PathOrder;
 
 impl PathOrder {
-    /// `a` against `b`; two paths that differ are never equal.
+    /// `a` against `b`, segment by segment; two paths that differ are never equal.
     pub(crate) fn compare(a: &str, b: &str) -> Ordering {
-        let Some(at) = a.bytes().zip(b.bytes()).position(|(mine, theirs)| mine != theirs) else { return a.len().cmp(&b.len()) };
-        let start = a.as_bytes()[..at].iter().rposition(|byte| *byte == b'.').map_or(0, |dot| dot + 1);
-        PathOrder::segment(&a[start..]).cmp(&PathOrder::segment(&b[start..])).then_with(|| a.cmp(b))
+        // the segments before the one that holds the first differing byte are the same
+        let common = a.bytes().zip(b.bytes()).take_while(|(mine, theirs)| mine == theirs).count();
+        let start = a.as_bytes()[..common].iter().rposition(|byte| *byte == b'.').map_or(0, |dot| dot + 1);
+        let (mine, theirs) = (a[start..].split('.').map(PathOrder::segment), b[start..].split('.').map(PathOrder::segment));
+        mine.cmp(theirs).then_with(|| a.cmp(b))
     }
 
-    /// The name and the indexes of the first segment of `path`.
-    fn segment(path: &str) -> (&str, Vec<u64>) {
-        let segment = path.split_once('.').map_or(path, |(segment, _)| segment);
-        match segment.split_once('[') {
-            Some((name, indexes)) => (name, indexes.trim_end_matches(']').split("][").filter_map(|index| index.parse().ok()).collect()),
-            None => (segment, Vec::new()),
+    /// The name of `segment`, the subscripts after it, and what follows them.
+    fn segment(segment: &str) -> (&str, Vec<u64>, &str) {
+        let (name, mut rest) = segment.split_at(segment.find('[').unwrap_or(segment.len()));
+        let mut indexes = Vec::new();
+        while let Some((index, after)) = rest.strip_prefix('[').and_then(|open| open.split_once(']')) {
+            let Ok(index) = index.parse() else { break };
+            indexes.push(index);
+            rest = after;
         }
+        (name, indexes, rest)
     }
 
     /// The record stream `a` against `b`, each the instance path of its site and its pin: by the path, then by the pin (§19 rule 8).
@@ -1187,6 +1192,23 @@ impl DigitalPlan {
             }
             if !changed {
                 return (cone, derived);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PathOrder;
+
+    #[test]
+    fn a_name_that_extends_past_a_subscript_is_ordered_with_the_others_of_its_element() {
+        // §19 rule 8: subscripts in numeric order; a name with more after its subscripts comes after the element's own, so
+        // any three names compare one way round
+        let ordered = ["a", "a[1]", "a[1].x", "a[1]#x", "a[2]", "a[10]", "a[10].x", "b"];
+        for (at, one) in ordered.iter().enumerate() {
+            for (other_at, other) in ordered.iter().enumerate() {
+                assert_eq!(PathOrder::compare(one, other), at.cmp(&other_at), "{one} against {other}");
             }
         }
     }
