@@ -3,54 +3,66 @@
 //! drives. The checker finds the loops among definitions of whole carriers; a definition of an element, one written in
 //! generation, and a read at a run-time element are known only here, where every element is folded: the drives of the
 //! body form a graph (a drive reaches the drives that read what it writes), and every cycle through a one-driver carrier
-//! is reported, once, at its first drive, naming each element (`b[1]`, `b[2]`) as the source writes it.
+//! is reported, once, at its first drive, naming each element (`b[1]`, `b[2]`) as the source writes it. The value of a one-driver
+//! carrier is followed level by level: a definition that writes `st.m` and reads `st.n` depends on the definitions of `st.n` alone,
+//! and a read of the whole of `st` on all of them. The drive of the IR writes a whole value, so the fields of such a carrier are
+//! told apart where they are composed (`field_definitions.rs`).
 
 use super::DigitalLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{Expression, ExpressionId as LoweredExpr};
 
-use super::drive_overlaps::ElementReach;
+use super::drive_overlaps::{DriveSite, ElementReach};
 use crate::msl::Diagnostic;
 use crate::pom::DeclarationId;
+use crate::types::CheckedType;
 
 /// What one drive writes or reads of one carrier of the body: an element, or the whole carrier (a read at a run-time
-/// element may be any of them).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct CarrierPart {
+/// element may be any of them), and in it a part of its value.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct CarrierPart {
     /// The carrier of the body.
-    carrier: u32,
+    pub(super) carrier: u32,
     /// The element; `None` for the whole carrier.
-    element: Option<u64>,
+    pub(super) element: Option<u64>,
+    /// The fields and the constant element indexes from the value to the part, outermost first; none for the whole value.
+    pub(super) levels: Vec<u32>,
 }
 
 impl CarrierPart {
-    /// Whether a write of this part reaches a read of `read`.
-    fn feeds(self, read: CarrierPart) -> bool {
-        self.carrier == read.carrier && (self.element.is_none() || read.element.is_none() || self.element == read.element)
+    /// The whole value of the element `element` of `carrier`.
+    fn whole(carrier: u32, element: Option<u64>) -> CarrierPart {
+        CarrierPart { carrier, element, levels: Vec::new() }
+    }
+
+    /// Whether this part and `other` are of one value, or of a carrier and of one of its elements.
+    fn shares_the_value(&self, other: &CarrierPart) -> bool {
+        self.carrier == other.carrier && (self.element.is_none() || other.element.is_none() || self.element == other.element)
+    }
+
+    /// Whether a write of this part reaches a read of `read`: one of the two is in the other.
+    fn feeds(&self, read: &CarrierPart) -> bool {
+        self.shares_the_value(read) && self.levels.iter().zip(&read.levels).all(|(written, read)| written == read)
     }
 }
 
-impl DigitalLowering<'_, '_, '_> {
-    /// `E0339` for each loop of the undelayed drives of the body through a one-driver carrier, as the instance `instance`
-    /// elaborates them. A loop whose drives the checker judged already (whole carriers only) never reaches here.
-    pub(in crate::elaboration) fn judge_drive_loops(&mut self, instance: &str) {
-        let drives: Vec<(usize, CarrierPart, BTreeSet<CarrierPart>)> = self
-            .state.digital.structure
-            .drives
-            .iter()
-            .enumerate()
-            .filter(|(_, drive)| drive.after.is_none())
-            .map(|(k, drive)| (k, CarrierPart { carrier: drive.carrier, element: drive.element }, self.parts_read(drive.value)))
-            .collect();
-        let one_driver = self.one_driver_carriers();
-        let successors: Vec<Vec<usize>> = drives
-            .iter()
-.map(|(_, written, _)| (0..drives.len()).filter(|to| drives[*to].2.iter().any(|read| written.feeds(*read))).collect())
-            .collect();
-        let mut reported = BTreeSet::new();
+/// One undelayed drive of the body.
+struct UndelayedDrive {
+    /// What it writes.
+    written: CarrierPart,
+    /// What its value reads.
+    reads: BTreeSet<CarrierPart>,
+}
+
+impl UndelayedDrive {
+    /// The loops among `drives` when a write reaches the reads `reaches` says, each the positions of its drives in order.
+    fn loops(drives: &[UndelayedDrive], reaches: impl Fn(&CarrierPart, &CarrierPart) -> bool) -> Vec<Vec<usize>> {
+        let successors: Vec<Vec<usize>> = drives.iter().map(|drive| (0..drives.len()).filter(|to| drives[*to].reads.iter().any(|read| reaches(&drive.written, read))).collect()).collect();
+        let mut met = BTreeSet::new();
+        let mut loops = Vec::new();
         for start in 0..drives.len() {
-            if reported.contains(&start) {
+            if met.contains(&start) {
                 continue;
             }
             let ahead = Self::reachable(&successors, start);
@@ -58,27 +70,10 @@ impl DigitalLowering<'_, '_, '_> {
                 continue;
             }
             let cycle: Vec<usize> = (0..drives.len()).filter(|k| ahead.contains(k) && Self::reachable(&successors, *k).contains(&start)).collect();
-            reported.extend(cycle.iter().copied());
-            // a loop among drives of resolved carriers only settles by relaxation (§8.2.3)
-            if !cycle.iter().any(|k| one_driver.contains_key(&drives[*k].1.carrier)) {
-                continue;
-            }
-            let names: Vec<String> = cycle.iter().map(|k| format!("`{}`", self.part_name(&one_driver, drives[*k].1))).collect();
-            self.report_loop(drives[start].1, &one_driver, &names, instance);
+            met.extend(cycle.iter().copied());
+            loops.push(cycle);
         }
-    }
-
-    /// The carriers of the body of a one-driver nature, each with the declaration it is (frame 0 first).
-    fn one_driver_carriers(&self) -> BTreeMap<u32, DeclarationId> {
-        let mut found = BTreeMap::new();
-        for frame in &self.state.structure.frames {
-            for (decl, carrier) in &frame.carriers {
-                if self.state.types.is_one_driver(*decl) {
-                    found.entry(*carrier).or_insert(*decl);
-                }
-            }
-        }
-        found
+        loops
     }
 
     /// The drives reachable from drive `start` along `successors`, `start` itself only through a cycle.
@@ -92,50 +87,152 @@ impl DigitalLowering<'_, '_, '_> {
         }
         seen
     }
+}
+
+impl DigitalLowering<'_, '_, '_> {
+    /// `E0339` for each loop of the undelayed drives of the body through a one-driver carrier, as the instance `instance`
+    /// elaborates them. A loop whose drives the checker judged already (whole carriers only) never reaches here. The answer is the
+    /// values, a carrier or an element of one, whose fields depend on one another without a loop: their drives are loops of whole
+    /// values, so each field needs a carrier of its own (`compose_field_definitions`).
+    pub(in crate::elaboration) fn judge_drive_loops(&mut self, instance: &str) -> BTreeSet<(u32, Option<u64>)> {
+        let one_driver = self.one_driver_carriers();
+        let drives: Vec<UndelayedDrive> = self
+            .state.digital.structure
+            .drives
+            .iter()
+            .filter(|drive| drive.after.is_none())
+            .map(|drive| {
+                // `resolve` reads the whole of each drive, so a resolved value depends on every level of it
+                let levels = if one_driver.contains_key(&drive.carrier) { self.named_levels(&drive.path) } else { Vec::new() };
+                UndelayedDrive { written: CarrierPart { carrier: drive.carrier, element: drive.element, levels }, reads: self.parts_read(drive.value, &one_driver) }
+            })
+            .collect();
+        for cycle in UndelayedDrive::loops(&drives, CarrierPart::feeds) {
+            // a loop among drives of resolved carriers only settles by relaxation (§8.2.3)
+            if !cycle.iter().any(|k| one_driver.contains_key(&drives[*k].written.carrier)) {
+                continue;
+            }
+            let names: Vec<String> = cycle.iter().map(|k| format!("`{}`", self.part_name(&one_driver, &drives[*k].written))).collect();
+            self.report_loop(&drives[cycle[0]].written, &one_driver, &names, instance);
+        }
+        if drives.iter().all(|drive| drive.written.levels.is_empty()) {
+            return BTreeSet::new();
+        }
+        let of_values = UndelayedDrive::loops(&drives, CarrierPart::shares_the_value);
+        of_values.into_iter().flatten().map(|k| &drives[k].written).filter(|written| !written.levels.is_empty()).map(|written| (written.carrier, written.element)).collect()
+    }
+
+    /// The carriers of the body of a one-driver nature, each with the declaration it is (frame 0 first).
+    pub(super) fn one_driver_carriers(&self) -> BTreeMap<u32, DeclarationId> {
+        let mut found = BTreeMap::new();
+        for frame in &self.state.structure.frames {
+            for (decl, carrier) in &frame.carriers {
+                if self.state.types.is_one_driver(*decl) {
+                    found.entry(*carrier).or_insert(*decl);
+                }
+            }
+        }
+        found
+    }
 
     /// The parts of carriers the lowered expression `value` reads, through every operand and statement.
-    fn parts_read(&self, value: LoweredExpr) -> BTreeSet<CarrierPart> {
+    fn parts_read(&self, value: LoweredExpr, one_driver: &BTreeMap<u32, DeclarationId>) -> BTreeSet<CarrierPart> {
         let mut parts = BTreeSet::new();
         let mut stack = vec![value];
         while let Some(at) = stack.pop() {
-            let Some(kind) = self.state.builder.expression_kind(at) else { continue };
-            match kind {
-                Expression::Carrier(carrier) | Expression::Previous(carrier) => {
-                    parts.insert(CarrierPart { carrier: *carrier, element: None });
+            match self.part_named(at, one_driver) {
+                Some(part) => {
+                    parts.insert(part);
+                    // the index of an element is read beside it; the path of a field holds nothing else
+                    if let Some(Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. }) = self.state.builder.expression_kind(at) {
+                        stack.push(*index);
+                    }
                 }
-                Expression::CarrierElement { carrier, index } | Expression::ElementPrevious { carrier, index } | Expression::ElementChanged { carrier, index } => {
-                    let element = match self.state.builder.expression_kind(*index) {
-                        Some(Expression::Integer(at)) => u64::try_from(*at).ok(),
-                        _ => None,
-                    };
-                    parts.insert(CarrierPart { carrier: *carrier, element });
-                }
-                _ => {}
-            }
-            stack.extend(kind.operands());
-            for stmt in kind.statements() {
-                if let Some(stmt) = self.state.builder.statement_kind(*stmt) {
-                    stack.extend(stmt.operands());
-                }
+                None => stack.extend(self.operands_of(at)),
             }
         }
         parts
     }
 
-    /// The name of `part` as the source writes it: `b[1]`, `g[1][0]`, or the carrier's own name.
-    fn part_name(&mut self, carriers: &BTreeMap<u32, DeclarationId>, part: CarrierPart) -> String {
-        let fallback = self.state.digital.structure.carriers[part.carrier as usize].name.clone();
-        match (carriers.get(&part.carrier), part.element) {
-            (Some(decl), Some(at)) => self.shared_element_name(*decl, ElementReach::Run(at, at + 1)),
-            (Some(decl), None) => self.state.design.declaration_data(*decl).name.as_ref().map_or(fallback, |n| n.text.clone()),
-            (None, _) => fallback,
+    /// The operands of the lowered expression `at` and of its statements.
+    pub(super) fn operands_of(&self, at: LoweredExpr) -> Vec<LoweredExpr> {
+        let Some(kind) = self.state.builder.expression_kind(at) else { return Vec::new() };
+        let mut operands = kind.operands();
+        operands.extend(kind.statements().iter().filter_map(|statement| self.state.builder.statement_kind(*statement)).flat_map(|statement| statement.operands()));
+        operands
+    }
+
+    /// The part of a carrier the lowered expression `at` is a read of: a carrier, an element of one, or a field or a constant
+    /// element of the value of one of `one_driver`. `None` for any other expression, whose operands may read some.
+    pub(super) fn part_named(&self, at: LoweredExpr, one_driver: &BTreeMap<u32, DeclarationId>) -> Option<CarrierPart> {
+        match self.state.builder.expression_kind(at)? {
+            Expression::Carrier(carrier) | Expression::Previous(carrier) => Some(CarrierPart::whole(*carrier, None)),
+            Expression::CarrierElement { carrier, index } | Expression::ElementPrevious { carrier, index } | Expression::ElementChanged { carrier, index } => Some(CarrierPart::whole(*carrier, self.constant_index(*index))),
+            Expression::Field { expression, index } => self.part_below(*expression, *index, one_driver),
+            Expression::Index { expression, index } => {
+                let level = self.constant_index(*index).and_then(|at| u32::try_from(at).ok())?;
+                self.part_below(*expression, level, one_driver)
+            }
+            _ => None,
         }
     }
 
+    /// The part `level` of the part `whole` reads. `None` where the levels of the value are not told apart: a carrier that is not of
+    /// `one_driver`, an array of carriers read whole, a value of the past.
+    fn part_below(&self, whole: LoweredExpr, level: u32, one_driver: &BTreeMap<u32, DeclarationId>) -> Option<CarrierPart> {
+        let mut part = self.part_named(whole, one_driver)?;
+        let told_apart = match self.state.builder.expression_kind(whole)? {
+            Expression::Carrier(carrier) => self.state.digital.structure.carriers[*carrier as usize].count.is_none(),
+            Expression::CarrierElement { .. } => part.element.is_some(),
+            Expression::Field { .. } | Expression::Index { .. } => true,
+            _ => false,
+        };
+        if !told_apart || !one_driver.contains_key(&part.carrier) {
+            return None;
+        }
+        part.levels.push(level);
+        Some(part)
+    }
+
+    /// The name of `part` as the source writes it: `b[1]`, `g[1][0]`, `st.n`, or the carrier's own name.
+    fn part_name(&mut self, carriers: &BTreeMap<u32, DeclarationId>, part: &CarrierPart) -> String {
+        let fallback = self.state.digital.structure.carriers[part.carrier as usize].name.clone();
+        let Some(decl) = carriers.get(&part.carrier) else { return fallback };
+        let value = match part.element {
+            Some(at) => self.shared_element_name(*decl, ElementReach::Run(at, at + 1)),
+            None => self.state.design.declaration_data(*decl).name.as_ref().map_or(fallback, |n| n.text.clone()),
+        };
+        format!("{value}{}", self.levels_name(*decl, &part.levels))
+    }
+
+    /// The fields and the elements `levels` of the value the carrier `decl` holds, as the source writes them: `.n`, `.word[1]`.
+    fn levels_name(&self, decl: DeclarationId, levels: &[u32]) -> String {
+        let carrier = self.state.constants.typed_carrier(decl).or_else(|| self.state.constants.typed_carrier_array(decl));
+        let mut held = match carrier.as_ref().map(CheckedType::innermost) {
+            Some(CheckedType::Carrier { value, .. }) => (**value).clone(),
+            _ => return String::new(),
+        };
+        let mut name = String::new();
+        for level in levels {
+            let at = *level as usize;
+            let below = match &held {
+                CheckedType::Struct(nominal) => self.state.types.instance_fields(nominal.declaration, nominal).into_iter().nth(at).map(|field| (format!(".{}", field.name.unwrap_or_else(|| at.to_string())), field.value_type)),
+                CheckedType::Tuple(parts) => parts.get(at).map(|part| (format!(".{at}"), part.clone())),
+                CheckedType::Array(element, _) => Some((format!("[{at}]"), (**element).clone())),
+                _ => None,
+            };
+            let Some((written, below)) = below else { break };
+            name.push_str(&written);
+            held = below;
+        }
+        name
+    }
+
     /// `E0339` at the first drive of a loop that writes `first`, naming every drive of it.
-    fn report_loop(&mut self, first: CarrierPart, carriers: &BTreeMap<u32, DeclarationId>, names: &[String], instance: &str) {
+    fn report_loop(&mut self, first: &CarrierPart, carriers: &BTreeMap<u32, DeclarationId>, names: &[String], instance: &str) {
         let reach = ElementReach::of_element(first.element.is_some(), first.element);
-        let site = self.state.digital.structure.drive_sites.iter().find(|site| site.carrier == first.carrier && site.reach == reach).map(|site| (site.file, site.span));
+        let of_value = |site: &&DriveSite| site.carrier == first.carrier && site.reach == reach && (first.levels.is_empty() || site.fields == first.levels);
+        let site = self.state.digital.structure.drive_sites.iter().find(of_value).map(|site| (site.file, site.span));
         let (file, span) = match (site, carriers.get(&first.carrier)) {
             (Some(site), _) => site,
             (None, Some(decl)) => (self.state.design.declaration_data(*decl).file, self.state.design.declaration_data(*decl).span),

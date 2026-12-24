@@ -518,7 +518,9 @@ expression" survive only as a reading of that order: a **discrete expression** i
   the structure settles (§16 step 2). A host `set` of a param it reads recomputes it (§9 rule 4).
 - **§8.2.3** **Loops.** *Static:* a drive that depends on itself with no reaction and no `after`
   in between is a **loop**. Dependencies are tracked per drive: `s.others()` depends on the other
-  drives of `s`, not on this module's own. A loop that passes through a one-driver carrier is an
+  drives of `s`, not on this module's own. Within the value of a one-driver carrier they are tracked per field, and per element
+  whose index is known at elaboration: a definition that writes `st.m` and reads `st.n` depends on the definitions of `st.n` alone,
+  and a read of the whole of `st`, a connection of `st` to a port among them, depends on all of them. A loop that passes through a one-driver carrier is an
   elaboration error. A loop among drives of resolved carriers only is legal. *Dynamic:* a legal
   loop, one strongly connected component of the drive dependency graph, settles by
   **relaxation**. In each microstep where an input of the loop changed:
@@ -552,6 +554,8 @@ expression" survive only as a reading of that order: a **discrete expression** i
 
 > **Resolution.** §8.2.30 fixes when the delay is read. The source design says only that the delay
 > may depend on the new value.
+
+> **Amendment.** (question 4, decided 2026-12-24 by delegation) §8.2.3: the dependencies of drives through a struct are per field, and per element known at elaboration, so `st.m = st.n + 1; st.n = x;` is no loop and `st.m = st.n; st.n = st.m;` is `E0339`. *(PARA REVISÃO)*
 
 **Errors**
 

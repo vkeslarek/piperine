@@ -783,3 +783,28 @@ fn a_run_time_index_among_more_than_4096_elements_of_a_value_is_refused() {
     assert_eq!(SourceElaboration::codes(&refused), ["P0001"]);
     assert!(refused[0].diagnostic.message.contains("4097 elements"), "{refused:?}");
 }
+
+#[test]
+fn a_loop_of_definitions_is_judged_for_each_field_of_a_struct() {
+    // §8.2.3 (question 4): `st.m = st.n + 1; st.n = x;` is a chain, whatever the order it is written in, through nested fields, elements of
+    // an array value and elements of an array of carriers
+    let module = |body: &str| format!("#[derive(Repr)] struct S {{ n: u8, m: u8 }}\n#[derive(Repr)] struct Outer {{ low: S, high: S }}\nmodule Sink(in s: Bit<S>, out q: Bit<u8>) {{ q = s.n; }}\nmodule Top(in x: Bit<u8>) {{ {body} }}\n");
+    for chain in [
+        "signal st: Bit<S>; st.m = st.n + 1; st.n = x;",
+        "signal st: Bit<S>; st.n = x; st.m = st.n + 1;",
+        "signal o: Bit<Outer>; o.high.n = o.low.m; o.low.m = o.low.n; o.low.n = x; o.high.m = x;",
+        "signal o: Bit<Outer>; o.high = o.low; o.low.m = o.low.n; o.low.n = x;",
+        "signal w: Bit<[u8; 3]>; w[0] = x; w[1] = w[0] + 1; w[2] = w[1] + 1;",
+        "signal st: [Bit<S>; 2]; st[0].n = x; st[0].m = st[1].n; st[1].n = st[0].n; st[1].m = st[0].m;",
+        "signal st: Bit<S>; signal y: Bit<u8>; st.n = x; y = st.n; st.m = y;",
+    ] {
+        CleanElaboration::elaborates(&module(chain));
+    }
+    // a field that depends on itself, and a read of the whole value, are loops still, named by field
+    Refusals::assert_one(&module("signal st: Bit<S>; st.m = st.n; st.n = st.m;"), "E0339", &["`st.m`, `st.n`", "`Top`"]);
+    Refusals::assert_one(&module("signal st: Bit<S>; st.n = x; st.m = st.m + 1;"), "E0339", &["`st.m`", "`Top`"]);
+    Refusals::assert_one(&module("signal o: Bit<Outer>; o.high = o.low; o.low.m = o.high.n; o.low.n = x;"), "E0339", &["`o.high`, `o.low.m`"]);
+    Refusals::assert_one(&module("fn sum(s: S) -> u8 { s.n + s.m }\nsignal st: Bit<S>; st.n = x; st.m = sum(st);").replace("module Top(in x: Bit<u8>) { fn sum(s: S) -> u8 { s.n + s.m }", "fn sum(s: S) -> u8 { s.n + s.m }\nmodule Top(in x: Bit<u8>) {"), "E0339", &["`st.m`"]);
+    // a connection reads the whole value (§8.2.3)
+    Refusals::assert_one(&module("signal st: Bit<S>; signal y: Bit<u8>; st.n = x; st.m = y; let sink = Sink(st, y);"), "E0339", &["`Top`"]);
+}

@@ -258,8 +258,8 @@ impl StructureLowering<'_, '_, '_> {
         self.digital().judge_element_coverage(module, &name);
         self.digital().release_handed_defaults();
         self.digital().judge_drive_overlaps(&name);
-        self.digital().judge_drive_loops(&name);
-        self.digital().compose_field_definitions(&name);
+        let separate = self.digital().judge_drive_loops(&name);
+        self.digital().compose_field_definitions(&name, &separate);
         self.digital().release_idle_drives();
         let carriers = self.state.digital.structure.carriers.clone();
         let port_carriers = self.state.digital.structure.port_carriers;
