@@ -26,7 +26,7 @@ use crate::elaboration::elaborator::{Elaboration, ElaboratorScope};
 use crate::elaboration::structure::reach::analog_slice::AnalogSlice;
 use crate::elaboration::structure::reach::block_dependencies::BlockDependencies;
 use crate::msl::Span;
-use crate::pom::{BehaviorKind, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, Design, DeclarationKind, LanguageItem, NatureKind, PomResolution, ProbeRole};
+use crate::pom::{BehaviorKind, BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, Design, DeclarationKind, LanguageItem, NatureKind, PomResolution, ProbeRole};
 use crate::types::{Callee, CheckedType};
 
 /// How the value of an explicit node reaches its readers.
@@ -167,6 +167,13 @@ pub(super) enum NodeUse {
         /// The port.
         port: DeclarationId,
     },
+    /// The argument a call of a function written in MSL binds to one of its parameters.
+    Given {
+        /// The function called.
+        function: DeclarationId,
+        /// The parameter.
+        parameter: DeclarationId,
+    },
     /// Any other place: the node is needed as a node.
     Node,
 }
@@ -290,8 +297,8 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             match named {
                 NodeUse::Read => {}
                 NodeUse::Target(target) => targets.push(*target),
-                NodeUse::Passed { module, port } if self.only_reads(*module, *port, &mut BTreeSet::new()) => {}
-                NodeUse::Passed { .. } | NodeUse::Node => return None,
+                NodeUse::Passed { module: owner, port: node } | NodeUse::Given { function: owner, parameter: node } if self.only_reads(*owner, *node, &mut BTreeSet::new()) => {}
+                NodeUse::Passed { .. } | NodeUse::Given { .. } | NodeUse::Node => return None,
             }
         }
         let [target] = targets[..] else { return None };
@@ -322,16 +329,17 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         design.names_none(argument) || matches!(&design.expression_node(argument).kind, BodyExpressionKind::Path(path) if matches!(design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Ground)))
     }
 
-    /// Whether `module` reads the potential of its node port `port` and does nothing else with it. `visited` holds the ports being
-    /// asked about: a module that places itself is refused elsewhere (`E0341`).
-    pub(super) fn only_reads(&self, module: DeclarationId, port: DeclarationId, visited: &mut BTreeSet<DeclarationId>) -> bool {
-        if !visited.insert(port) {
+    /// Whether `owner` reads the potential of its node `node`, the port of a module or the parameter of a function, and does nothing
+    /// else with it. `visited` holds the nodes being asked about: a module that places itself is refused elsewhere (`E0341`), and a
+    /// function that calls itself reads no more than its body does.
+    pub(super) fn only_reads(&self, owner: DeclarationId, node: DeclarationId, visited: &mut BTreeSet<DeclarationId>) -> bool {
+        if !visited.insert(node) {
             return true;
         }
-        let uses = NodeUses::of(self.elaboration, module);
-        uses.uses.get(&port).is_none_or(|uses| uses.iter().all(|(_, named)| match named {
+        let uses = NodeUses::of(self.elaboration, owner);
+        uses.uses.get(&node).is_none_or(|uses| uses.iter().all(|(_, named)| match named {
             NodeUse::Read => true,
-            NodeUse::Passed { module, port } => self.only_reads(*module, *port, visited),
+            NodeUse::Passed { module: owner, port: node } | NodeUse::Given { function: owner, parameter: node } => self.only_reads(*owner, *node, visited),
             NodeUse::Target(_) | NodeUse::Node => false,
         }))
     }
@@ -550,7 +558,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
                 let node = design.expression_node(*expression);
                 node.owner == definition.block && node.span.start >= definition.span.end && !self.uses.placed.contains(expression)
             }
-            NodeUse::Passed { .. } | NodeUse::Node => false,
+            NodeUse::Passed { .. } | NodeUse::Given { .. } | NodeUse::Node => false,
         })
     }
 }
@@ -561,16 +569,19 @@ impl NodeUses {
         NodeUses { uses: BTreeMap::new(), placed: BTreeSet::new() }
     }
 
-    /// Every place where `module` names a node; an element of an array is named by the whole expression `q[j][k]`, and its use is the
-    /// one of that expression.
-    pub(super) fn of(elaboration: &Elaboration<'_, '_>, module: DeclarationId) -> NodeUses {
+    /// Every place where `owner`, a module with its behaviors or a function, names a node; an element of an array is named by the whole
+    /// expression `q[j][k]`, and its use is the one of that expression.
+    pub(super) fn of(elaboration: &Elaboration<'_, '_>, owner: DeclarationId) -> NodeUses {
         let design = elaboration.state.design;
         let walk = BodyWalk::new(design);
         let targets: BTreeSet<BodyExpressionId> = (0..design.statement_count() as u32).filter_map(|index| match &design.statement_node(BodyStatementId(index)).kind {
             BodyStatementKind::Contribution { left, .. } => Some(*left),
             _ => None,
         }).collect();
-        let expressions = elaboration.module_expressions(module);
+        let expressions = match Self::function_body(design, owner) {
+            Some(body) => elaboration.body_expressions(body),
+            None => elaboration.module_expressions(owner),
+        };
         let mut roles: BTreeMap<BodyExpressionId, NodeUse> = BTreeMap::new();
         let mut against: Vec<BodyExpressionId> = Vec::new();
         let mut found = NodeUses::none();
@@ -599,6 +610,8 @@ impl NodeUses {
                     walk.descendants_depth_first(argument.value, &mut inside);
                     found.placed.extend(inside);
                 }
+            } else if let Some(Callee::Function(function)) = elaboration.state.types.callee(*expression) {
+                roles.extend(Self::given(elaboration, *expression, function));
             }
         }
         for probe in against {
@@ -608,12 +621,28 @@ impl NodeUses {
         }
         for expression in expressions {
             let Some(node) = elaboration.declaration_of_path(expression) else { continue };
-            if matches!(design.declaration_data(node).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) {
+            if matches!(design.declaration_data(node).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_) | DeclarationKind::FnParam(_)) {
                 let (named, _) = elaboration.element_named(expression);
                 found.uses.entry(node).or_default().push((expression, roles.get(&named).copied().unwrap_or(NodeUse::Node)));
             }
         }
         found
+    }
+
+    /// The body of the function `function`; `None` for one that has none and for any other declaration.
+    fn function_body(design: &Design, function: DeclarationId) -> Option<&BlockNode> {
+        match &design.declaration_data(function).kind {
+            DeclarationKind::Fn(declared) => declared.body.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// The arguments the call `call` of `function` binds to its parameters; none for a function with no body to look into.
+    fn given(elaboration: &Elaboration<'_, '_>, call: BodyExpressionId, function: DeclarationId) -> Vec<(BodyExpressionId, NodeUse)> {
+        let design = elaboration.state.design;
+        let (Some(_), Some(slots)) = (Self::function_body(design, function), elaboration.state.types.binding(call)) else { return Vec::new() };
+        let parameters = design.declaration_data(function).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::FnParam(_)));
+        parameters.zip(slots).filter_map(|(parameter, slot)| Some((elaboration.peel_parentheses((*slot)?), NodeUse::Given { function, parameter }))).collect()
     }
 
     /// The arguments the placement `call` of `module` binds to its node ports.
