@@ -10,12 +10,21 @@ use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
-use piperine_embedded::chip::ProvidesInterrupts;
-use piperine_embedded::configuration::Edge;
+use piperine_embedded::adc::{AdcConfig, AsyncOneShot};
+use piperine_embedded::bus::{I2cConfig, I2cPins, SpiConfig, SpiPins, UartConfig, UartPins};
+use piperine_embedded::chip::{Chip, ProvidesAdc, ProvidesGpio, ProvidesI2c, ProvidesInterrupts, ProvidesSpi, ProvidesUart};
+use piperine_embedded::configuration::{Edge, Hertz, Level, Pull};
 use piperine_embedded::description::{ChipDescription, PinId};
 use piperine_embedded::hal::delay::DelayNs;
+use piperine_embedded::hal::spi::{Operation, SpiBus};
+use piperine_embedded::hal_async::digital::Wait;
 use piperine_embedded::interrupt::{InterruptSource, InterruptTable};
+use piperine_embedded::{hal, hal_async, io, io_async, io_async_06};
 use piperine_mcu::clock::FirmwareClock;
+use piperine_mcu::drivers::i2c::SimulatedI2c;
+use piperine_mcu::drivers::spi::SimulatedSpi;
+use piperine_mcu::drivers::spi_device::SimulatedSpiDevice;
+use piperine_mcu::drivers::uart::SimulatedUart;
 use piperine_mcu::executor::TaskSet;
 use piperine_mcu::firmware::SimulatedFirmware;
 use piperine_mcu::peripheral::{Attention, DriveCode, PadIndex, Peripheral, PeripheralBus};
@@ -497,4 +506,315 @@ fn a_wake_during_a_poll_is_not_lost() {
     // the polls run at 10 and 20; the second makes three calls, to 50, in the last of which the cause at 45 is served; so
     // the third poll runs at 60, with no wait between
     assert_eq!(Diary::printed::<WokenInPoll>(), ["poll at 10", "poll at 20", "poll at 60"]);
+}
+
+/// Awaits edges and levels of pad 1, which pad 0 moves.
+struct EdgesAwaited;
+
+impl SimulatedFirmware for EdgesAwaited {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let diary = Diary::of(&chip);
+        let drives = [(500, DriveCode::Low), (700, DriveCode::Released), (900, DriveCode::Low), (1_100, DriveCode::Released)];
+        TimedDrives::attach(chip.clock(), &drives);
+        let mut input = ProvidesGpio::input(&mut chip, PinId(1), Pull::None).expect("pad 1 is an input");
+        chip.block_on(async {
+            input.wait_for_falling_edge().await.expect("the pad has a level");
+            diary.note("falling");
+            input.wait_for_high().await.expect("the pad has a level");
+            diary.note("high");
+            input.wait_for_any_edge().await.expect("the pad has a level");
+            diary.note("any");
+            input.wait_for_low().await.expect("the pad has a level");
+            diary.note("low");
+            input.wait_for_rising_edge().await.expect("the pad has a level");
+            diary.note("rising");
+        });
+        diary.close(&mut chip)
+    }
+}
+
+#[test]
+fn an_awaited_edge_and_an_awaited_level_end_at_their_instants() {
+    // a wake is followed by a poll of 10 ticks, and a level by its read of 10 more: the falls at 500 and 900 and the rises at
+    // 700 and 1100. The pad is low when the low level is asked for, so that one takes its read alone
+    assert_eq!(Diary::printed::<EdgesAwaited>(), ["falling at 510", "high at 720", "any at 910", "low at 920", "rising at 1110"]);
+}
+
+/// The drivers of the async tests, on the pads the bench ties: the UART and the data of the SPI bus come back, and no
+/// target answers on the I2C bus.
+struct LoopedDrivers;
+
+impl LoopedDrivers {
+    /// The core of the firmware `F` with its pads 0 to 3 tied to the pads 8 to 11, run to `end`.
+    fn run<F: SimulatedFirmware>(end: u64) -> Bench {
+        let mut bench = Bench::with(vec![Core::of::<F>("top.mcu", &[]).expect("the core creates").tied(4, 8)]);
+        bench.start(true).expect("the transient starts");
+        bench.run_until(end).expect("the firmware runs");
+        bench
+    }
+
+    /// The port that sends on pad 0 and receives on pad 8, at 10 Mbaud.
+    fn uart(chip: &mut Simulated) -> SimulatedUart {
+        let pins = UartPins { port: CHIP.uart_port(0), tx: PinId(0), rx: PinId(8) };
+        ProvidesUart::uart(chip, pins, &UartConfig::default().with_baud(10_000_000)).expect("the port is free")
+    }
+
+    /// The bus that sends on pad 1 and receives on pad 9, clocked on pad 16 at 10 MHz.
+    fn spi(chip: &mut Simulated) -> SimulatedSpi {
+        let pins = SpiPins { bus: CHIP.spi_bus(0), sck: PinId(16), mosi: Some(PinId(1)), miso: Some(PinId(9)) };
+        ProvidesSpi::spi(chip, pins, &SpiConfig::default().with_frequency(Hertz::mega(10))).expect("the bus is free")
+    }
+
+    /// The controller on the pads 2 and 3, at 1 MHz.
+    fn i2c(chip: &mut Simulated) -> SimulatedI2c {
+        let pins = I2cPins { bus: CHIP.i2c_bus(0), sda: PinId(2), scl: PinId(3) };
+        ProvidesI2c::i2c(chip, pins, &I2cConfig::default().with_frequency(Hertz::mega(1))).expect("the bus is free")
+    }
+
+    /// A device on `bus` selected by `pin`.
+    fn device(chip: &mut Simulated, bus: &Rc<RefCell<SimulatedSpi>>, pin: u8) -> SimulatedSpiDevice {
+        let select = ProvidesGpio::output(chip, PinId(pin), Level::High).expect("the select is an output");
+        SimulatedSpiDevice::new(Rc::clone(bus), select, chip.delay())
+    }
+}
+
+/// Uses every async trait once, on the handles the blocking traits are on.
+struct EveryTrait;
+
+impl EveryTrait {
+    /// The bytes come back through the traits of `embedded-io-async` 0.7 and 0.6.
+    async fn echoes(uart: &mut SimulatedUart) {
+        let mut buffer = [0; 1];
+        assert_eq!(io_async::Write::write(uart, &[0xA3, 0x5C]).await, Ok(2));
+        assert_eq!(io_async::Write::flush(uart).await, Ok(()));
+        assert_eq!(io_async::Read::read(uart, &mut buffer).await, Ok(1));
+        assert_eq!(buffer, [0xA3]);
+        assert_eq!(io_async::BufRead::fill_buf(uart).await, Ok([0x5C].as_slice()));
+        io_async::BufRead::consume(uart, 1);
+        assert_eq!(io_async_06::Write::write(uart, &[0x17, 0xE8]).await, Ok(2));
+        assert_eq!(io_async_06::Write::flush(uart).await, Ok(()));
+        assert_eq!(io_async_06::Read::read(uart, &mut buffer).await, Ok(1));
+        assert_eq!(buffer, [0x17]);
+        assert_eq!(io_async_06::BufRead::fill_buf(uart).await, Ok([0xE8].as_slice()));
+        io_async_06::BufRead::consume(uart, 1);
+        // and the blocking trait on the same handle
+        assert_eq!(io::Write::write(uart, &[0x2B]), Ok(1));
+        assert_eq!(io::Read::read(uart, &mut buffer), Ok(1));
+        assert_eq!(buffer, [0x2B]);
+    }
+
+    /// The words come back through the trait of the bus.
+    async fn words(spi: &mut SimulatedSpi) {
+        let mut words = [0x35_u8, 0xCA];
+        hal_async::spi::SpiBus::transfer_in_place(spi, &mut words).await.expect("the transfer ends");
+        assert_eq!(words, [0x35, 0xCA]);
+        let mut read = [0_u16; 1];
+        hal_async::spi::SpiBus::transfer(spi, &mut read, &[0x1234, 0x5678]).await.expect("the transfer ends");
+        assert_eq!(read, [0x1234]);
+        hal_async::spi::SpiBus::write(spi, &[0xFF_u8]).await.expect("the write ends");
+        hal_async::spi::SpiBus::read(spi, &mut words).await.expect("the read ends");
+        assert_eq!(words, [0, 0], "zeros are sent for a read");
+        hal_async::spi::SpiBus::<u8>::flush(spi).await.expect("the bus is idle");
+    }
+
+    /// The words come back through the trait of a device of the bus.
+    async fn transfers(bus: &Rc<RefCell<SimulatedSpi>>, device: &mut SimulatedSpiDevice) {
+        let mut read = [0_u8; 2];
+        let mut operations = [Operation::Write(&[0x11_u8]), Operation::DelayNs(100), Operation::Transfer(&mut read, &[0x42, 0x99])];
+        hal_async::spi::SpiDevice::transaction(device, &mut operations).await.expect("the transaction ends");
+        assert_eq!(read, [0x42, 0x99]);
+        assert!(bus.try_borrow().is_ok(), "the bus is let go");
+    }
+}
+
+impl SimulatedFirmware for EveryTrait {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let diary = Diary::of(&chip);
+        let mut adc = ProvidesAdc::adc(&mut chip, CHIP.adc_pin(4), &AdcConfig::default().with_sample_time_ns(100)).expect("pad 4 is an ADC input");
+        let mut uart = LoopedDrivers::uart(&mut chip);
+        let mut i2c = LoopedDrivers::i2c(&mut chip);
+        let mut spi = LoopedDrivers::spi(&mut chip);
+        let mut delay = chip.delay();
+        chip.block_on(async {
+            let before = diary.clock.now().0;
+            let code = u64::from(AsyncOneShot::read(&mut adc).await.expect("a conversion cannot fail"));
+            // the bench's converter answers the tick it is asked at
+            assert!((before..=diary.clock.now().0).contains(&code), "the code {code} of a conversion asked at {before}");
+            EveryTrait::echoes(&mut uart).await;
+            let refused = hal_async::i2c::I2c::write(&mut i2c, 0x40_u8, &[1]).await;
+            assert_eq!(refused, Err(hal::i2c::ErrorKind::NoAcknowledge(hal::i2c::NoAcknowledgeSource::Address)));
+            let before = diary.clock.now().0;
+            hal_async::delay::DelayNs::delay_ns(&mut delay, 250).await;
+            hal_async::delay::DelayNs::delay_us(&mut delay, 2).await;
+            // each wake is followed by a poll of 10 ticks
+            assert_eq!(diary.clock.now().0 - before, 250 + 10 + 2_000 + 10);
+        });
+        let mut words = [0x77_u8];
+        SpiBus::transfer_in_place(&mut spi, &mut words).expect("the blocking transfer ends");
+        assert_eq!(words, [0x77]);
+        chip.block_on(async {
+            let mut words = [0x0F_u8];
+            hal_async::spi::SpiBus::transfer_in_place(&mut spi, &mut words).await.expect("the awaited transfer ends");
+            assert_eq!(words, [0x0F]);
+            EveryTrait::words(&mut spi).await;
+        });
+        let shared = Rc::new(RefCell::new(spi));
+        let mut device = LoopedDrivers::device(&mut chip, &shared, 17);
+        chip.block_on(EveryTrait::transfers(&shared, &mut device));
+        diary.note("done");
+        diary.close(&mut chip)
+    }
+}
+
+#[test]
+fn every_async_trait_runs_on_the_same_handles() {
+    // each value is one the firmware sent itself: the pads 0 and 8 (the UART) and 1 and 9 (the data of SPI) are one wire each
+    let bench = LoopedDrivers::run::<EveryTrait>(1_000_000);
+    let lines = Diary::texts(&bench);
+    assert!(matches!(lines.as_slice(), [line] if line.starts_with("done at ")), "{lines:?}");
+    let select: Vec<u8> = bench.drive("top.mcu", 17).into_iter().map(|(_, code)| code).collect();
+    assert_eq!(select, [1, 0, 1], "one selection");
+}
+
+/// Writes one byte to an I2C target that is not there, blocking.
+struct BlockingWrite;
+
+impl SimulatedFirmware for BlockingWrite {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let mut i2c = LoopedDrivers::i2c(&mut chip);
+        hal::i2c::I2c::write(&mut i2c, 0x2A_u8, &[1]).expect_err("no target answers");
+        Diary::of(&chip).close(&mut chip)
+    }
+}
+
+/// The same, awaited.
+struct AwaitedWrite;
+
+impl SimulatedFirmware for AwaitedWrite {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let mut i2c = LoopedDrivers::i2c(&mut chip);
+        chip.block_on(hal_async::i2c::I2c::write(&mut i2c, 0x2A_u8, &[1])).expect_err("no target answers");
+        Diary::of(&chip).close(&mut chip)
+    }
+}
+
+/// Drops an I2C transaction half way, and makes another.
+struct DroppedWrite;
+
+impl SimulatedFirmware for DroppedWrite {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let diary = Diary::of(&chip);
+        let mut i2c = LoopedDrivers::i2c(&mut chip);
+        let mut delay = chip.delay();
+        chip.block_on(async {
+            let mut transaction = Box::pin(hal_async::i2c::I2c::write(&mut i2c, 0x00_u8, &[1]));
+            std::future::poll_fn(|context| {
+                assert!(transaction.as_mut().poll(context).is_pending(), "a transaction takes its time");
+                Poll::Ready(())
+            })
+            .await;
+            hal_async::delay::DelayNs::delay_ns(&mut delay, 3_300).await;
+            drop(transaction);
+            diary.note("dropped");
+            hal_async::delay::DelayNs::delay_ns(&mut delay, 3_000).await;
+            let refused = hal_async::i2c::I2c::write(&mut i2c, 0x2A_u8, &[1]).await;
+            assert_eq!(refused, Err(hal::i2c::ErrorKind::NoAcknowledge(hal::i2c::NoAcknowledgeSource::Address)));
+        });
+        diary.close(&mut chip)
+    }
+}
+
+#[test]
+fn an_awaited_transaction_moves_the_pads_as_a_blocking_one() {
+    // the only difference is the poll before the first edge: from there the drives of both lines are tick by tick the same
+    let moves = |bench: &Bench, pad: u64| -> Vec<(u64, u8)> {
+        let origin = bench.drive("top.mcu", 2).iter().find(|(_, code)| *code == 0).expect("the start condition").0;
+        bench.drive("top.mcu", pad).into_iter().filter(|(at, _)| *at >= origin).map(|(at, code)| (at - origin, code)).collect()
+    };
+    let (blocking, awaited) = (LoopedDrivers::run::<BlockingWrite>(100_000), LoopedDrivers::run::<AwaitedWrite>(100_000));
+    for pad in [2, 3] {
+        let expected = moves(&blocking, pad);
+        assert!(expected.len() > 4, "pad {pad} moves: {expected:?}");
+        assert_eq!(moves(&awaited, pad), expected, "pad {pad}");
+    }
+}
+
+#[test]
+fn a_dropped_transaction_lets_the_bus_go() {
+    // the address 0 holds SDA low over all its bits: 3.3 µs into it, the third bit of 1 µs, the future is dropped, and both
+    // lines are released at that tick and stay so until the next start, 3 µs later
+    let bench = LoopedDrivers::run::<DroppedWrite>(100_000);
+    let lines = Diary::texts(&bench);
+    let [line] = lines.as_slice() else { panic!("one line: {lines:?}") };
+    let dropped: u64 = line.strip_prefix("dropped at ").and_then(|tick| tick.parse().ok()).expect("the tick of the drop");
+    for pad in [2, 3] {
+        let drives = bench.drive("top.mcu", pad);
+        let held = drives.iter().rfind(|(at, _)| *at <= dropped).expect("the line moved before the drop");
+        assert_eq!(held.1, 2, "pad {pad} is released at the drop: {drives:?}");
+        assert!(drives.iter().all(|(at, _)| *at <= dropped || *at >= dropped + 3_000), "pad {pad} rests after it: {drives:?}");
+    }
+}
+
+/// Two tasks, each with a device of its own on one bus, that make three transactions each at the same time.
+struct SharedBusTasks;
+
+impl SharedBusTasks {
+    /// Three transactions of `device`, each word its own.
+    async fn use_device(mut device: SimulatedSpiDevice, diary: &Diary, first: u8, name: &str) {
+        for word in first..first + 3 {
+            let mut words = [word, !word];
+            hal_async::spi::SpiDevice::transfer_in_place(&mut device, &mut words).await.expect("the transaction ends");
+            assert_eq!(words, [word, !word]);
+        }
+        diary.note(name);
+    }
+}
+
+impl SimulatedFirmware for SharedBusTasks {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let diary = Diary::of(&chip);
+        let bus = Rc::new(RefCell::new(LoopedDrivers::spi(&mut chip)));
+        let (left, right) = (LoopedDrivers::device(&mut chip, &bus, 17), LoopedDrivers::device(&mut chip, &bus, 18));
+        let mut console = chip.console();
+        let mut delay = chip.delay();
+        let ends = async {
+            hal_async::delay::DelayNs::delay_us(&mut delay, 50).await;
+            diary.print(&mut console);
+        };
+        let tasks = TaskSet::new().with(SharedBusTasks::use_device(left, &diary, 0x10, "left")).with(SharedBusTasks::use_device(right, &diary, 0x90, "right"));
+        chip.run_tasks(tasks.with(ends))
+    }
+}
+
+#[test]
+fn a_task_that_waits_for_a_bus_gets_its_turn() {
+    // six transactions of 16 bits at 10 MHz are about 10 µs: both tasks end well before 50 µs, and no instant has both
+    // devices selected
+    let bench = LoopedDrivers::run::<SharedBusTasks>(100_000);
+    let ended = Diary::texts(&bench);
+    assert_eq!(ended.len(), 2, "both tasks end: {ended:?}");
+    let mut changes: Vec<(u64, u64, u8)> = [17, 18].into_iter().flat_map(|pad| bench.drive("top.mcu", pad).into_iter().map(move |(at, code)| (at, pad, code))).collect();
+    changes.sort_by_key(|(at, _, _)| *at);
+    let mut selected = None;
+    for (at, pad, code) in changes {
+        match (code, selected) {
+            (0, None) => selected = Some(pad),
+            (0, Some(other)) => panic!("pad {pad} is selected at {at} while {other} is"),
+            (_, Some(held)) if held == pad => selected = None,
+            _ => {}
+        }
+    }
+    assert_eq!(selected, None, "the last transaction ended");
 }
