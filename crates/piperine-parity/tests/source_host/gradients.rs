@@ -1,6 +1,177 @@
 //! The gradients of designs with no event against their closed forms and the finite difference, from source through a session (`tests/e2e/gradients/`).
 
+use std::path::Path;
+
+use piperine_api::{Failure, GradientEntry, Gradients, NoGradient, Project, Record, RecordField, RequestOverrides, Session, Table};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
+use piperine_parity::host::HostRun;
+use piperine_parity::sinks::Kept;
+
+/// One run of the package `tests/e2e/gradients/`, with the keys a test adds to it.
+#[derive(Clone)]
+pub struct GradientRun {
+    /// The run's name in the manifest.
+    run: &'static str,
+    /// The keys the test gives.
+    overrides: RequestOverrides,
+}
+
+impl GradientRun {
+    /// The relative tolerance of a pinned run (`pinned`).
+    pub const PINNED_RELATIVE: f64 = 1e-11;
+    /// The tolerance of a potential of a pinned run, volts: how far past its level a crossing may land.
+    pub const PINNED_POTENTIAL: f64 = 1e-11;
+    /// The tick of a run, seconds: how finely an event lands.
+    pub const TICK: f64 = 1e-15;
+
+    /// The run `run` as its manifest writes it.
+    pub fn new(run: &'static str) -> GradientRun {
+        GradientRun { run, overrides: RequestOverrides::default() }
+    }
+
+    /// The run keys, given by `set` on the request.
+    pub fn keys(mut self, set: impl FnOnce(&mut RequestOverrides)) -> GradientRun {
+        set(&mut self.overrides);
+        self
+    }
+
+    /// The run with the derivatives by `params`, each a full path.
+    pub fn by(self, params: &[&str]) -> GradientRun {
+        self.keys(|keys| keys.gradients = params.iter().map(|param| param.to_string()).collect())
+    }
+
+    /// The run with `param` at `value`.
+    pub fn with(self, param: &str, value: f64) -> GradientRun {
+        self.keys(|keys| keys.params.push((param.to_string(), value)))
+    }
+
+    /// The run with `step` as its largest step.
+    pub fn stepped(self, step: f64) -> GradientRun {
+        self.keys(|keys| keys.max_step = Some(step))
+    }
+
+    /// The run on a grid `step` pins and with solves as good as `f64` allows, for a difference of whole runs. The tolerance of a flow is
+    /// 1 A, so that the truncation test, which takes the larger of its bounds, never shortens a step; the designs are linear, so a solve is
+    /// exact whatever the tolerances, and they only say when it is believed.
+    pub fn pinned(self, step: f64) -> GradientRun {
+        self.stepped(step).keys(|keys| {
+            keys.reltol = Some(GradientRun::PINNED_RELATIVE);
+            keys.vntol = Some(GradientRun::PINNED_POTENTIAL);
+            keys.abstol = Some(1.0);
+            keys.ttol = Some(GradientRun::TICK);
+        })
+    }
+
+    /// The run made, or the failure of its request, its opening or its run.
+    fn attempt(&self) -> Result<GradientResult, Failure> {
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/gradients");
+        let project = Project::at(&directory)?;
+        let spec = project.request(Some(self.run), &self.overrides)?;
+        let mut session = Session::open(&project, &spec, &HostRun::settings())?;
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept)?;
+        Ok(GradientResult { run: self.run, table, gradients: session.outcome().gradients.clone(), records: kept.0 })
+    }
+
+    /// The run made; a failure panics naming the run.
+    pub fn finish(&self) -> GradientResult {
+        self.attempt().unwrap_or_else(|failure| panic!("{}: {failure}", self.run))
+    }
+
+    /// The code and the message of the failure the run must end with.
+    pub fn refusal(&self) -> (String, String) {
+        match self.attempt() {
+            Ok(result) => panic!("{}: a refusal, found {:?}", self.run, result.gradients),
+            Err(failure) => (failure.code().map(|code| code.as_str().to_string()).unwrap_or_default(), failure.to_string()),
+        }
+    }
+}
+
+/// A real field of a record: the instance that emits it, its stream and its name.
+#[derive(Clone, Copy, Debug)]
+pub struct RealField {
+    /// The full path of the instance.
+    pub instance: &'static str,
+    /// The stream.
+    pub stream: &'static str,
+    /// The field.
+    pub name: &'static str,
+}
+
+impl RealField {
+    /// The field `name` of the stream `stream` of `instance`.
+    pub const fn new(instance: &'static str, stream: &'static str, name: &'static str) -> RealField {
+        RealField { instance, stream, name }
+    }
+}
+
+/// What a run gave: its table, its derivatives and its records.
+pub struct GradientResult {
+    /// The run's name.
+    run: &'static str,
+    /// The table.
+    pub table: Table,
+    /// The derivatives, `None` for a run asked for none.
+    gradients: Option<Gradients>,
+    /// The records, in the order of the run.
+    pub records: Vec<Record>,
+}
+
+impl GradientResult {
+    /// The entries of the run.
+    pub fn entries(&self) -> &[GradientEntry] {
+        &self.gradients.as_ref().unwrap_or_else(|| panic!("{}: no gradients", self.run)).entries
+    }
+
+    /// The one entry of `field` by `param`.
+    fn entry(&self, field: RealField, param: &str) -> &GradientEntry {
+        let mut found = self.entries().iter().filter(|entry| entry.instance == field.instance && entry.stream == field.stream && entry.field == field.name && entry.param == param);
+        match (found.next(), found.next()) {
+            (Some(entry), None) => entry,
+            _ => panic!("{}: not one entry of {field:?} by `{param}` in {:?}", self.run, self.entries()),
+        }
+    }
+
+    /// `d(field)/d(param)`; a missing one panics with its reason.
+    pub fn derivative(&self, field: RealField, param: &str) -> f64 {
+        match &self.entry(field, param).value {
+            Ok(value) => *value,
+            Err(reason) => panic!("{}: d({field:?})/d({param}) is missing: {reason}", self.run),
+        }
+    }
+
+    /// Why `d(field)/d(param)` is missing; a number panics.
+    pub fn missing(&self, field: RealField, param: &str) -> &NoGradient {
+        match &self.entry(field, param).value {
+            Err(reason) => reason,
+            Ok(value) => panic!("{}: d({field:?})/d({param}) has no derivative, found {value:e}", self.run),
+        }
+    }
+
+    /// Holds `d(field)/d(param)` to `expected` under `GRADIENT`.
+    pub fn holds(&self, field: RealField, param: &str, expected: f64) {
+        let quantity = format!("d({}.{}.{})/d({param})", field.instance, field.stream, field.name);
+        let actual = self.derivative(field, param);
+        eprintln!("{} {quantity}: expected {expected:e}, piperine {actual:e}, relative error {:e}", self.run, actual / expected - 1.0);
+        ToleranceContract::GRADIENT.assert(&Point::new(self.run, &quantity, Coordinate::OperatingPoint), expected, actual);
+    }
+
+    /// The value of the one record of `field`.
+    pub fn value(&self, field: RealField) -> f64 {
+        let mut found = self.records.iter().filter(|record| record.instance == field.instance && record.stream == field.stream);
+        let (Some(record), None) = (found.next(), found.next()) else { panic!("{}: not one record of {field:?} in {:?}", self.run, self.records) };
+        match record.fields.iter().find(|(name, _)| name == field.name) {
+            Some((_, RecordField::Real(value))) => *value,
+            other => panic!("{}: {field:?} is a real field, found {other:?}", self.run),
+        }
+    }
+
+    /// The real cells of the column `name`, one for each row.
+    pub fn column(&self, name: &str) -> Vec<f64> {
+        let at = self.table.columns.iter().position(|column| column == name).unwrap_or_else(|| panic!("{}: no column `{name}` in {:?}", self.run, self.table.columns));
+        self.table.rows.iter().map(|row| HostRun::real(&row[at])).collect()
+    }
+}
 
 /// The central difference of whole runs (design.md, "Oracles"): the derivative of a response at a point, and a bound of its own error. It
 /// reads what the runs give and nothing of the code it judges.
@@ -60,4 +231,129 @@ fn a_difference_with_a_large_error_is_no_oracle() {
     let judged = std::panic::catch_unwind(|| noisy.holds("noisy", "d/dp", 2.0));
     let message = judged.expect_err("a bad oracle fails even beside the right number");
     assert!(message.downcast_ref::<String>().is_some_and(|text| text.contains("is no oracle")), "it fails as an oracle");
+}
+
+/// The divider of `gradient_divider.msl`: 1 V over `r1 = 1k` and `r2`.
+struct Divider;
+
+impl Divider {
+    /// The params, in the order the tests ask for them.
+    const PARAMS: [&'static str; 3] = ["GradientDivider.r1.r", "GradientDivider.r2.r", "GradientDivider.source.dc"];
+    /// The record of the output.
+    const RATIO: RealField = RealField::new("GradientDivider", "ratio", "value");
+
+    /// `dv/dr1 = -r2/(r1+r2)^2`, `dv/dr2 = r1/(r1+r2)^2` and `dv/d(dc) = r2/(r1+r2)`, at 1 V and `r1 = 1k`.
+    fn derivatives(r2: f64) -> [f64; 3] {
+        let sum = 1e3 + r2;
+        [-r2 / (sum * sum), 1e3 / (sum * sum), r2 / sum]
+    }
+}
+
+#[test]
+fn the_ratio_of_a_divider_by_the_chain_rule() {
+    // C9: -1.875e-4, 6.25e-5 and 0.75 at r2 = 3k, for the record and for the row of the table
+    let result = GradientRun::new("divider").by(&Divider::PARAMS).finish();
+    let expected = Divider::derivatives(3e3);
+    assert_eq!(expected, [-1.875e-4, 6.25e-5, 0.75], "the numbers of the fixture's header");
+    for (param, wanted) in Divider::PARAMS.into_iter().zip(expected) {
+        result.holds(Divider::RATIO, param, wanted);
+        let column = result.column(&format!("d(value)/d({param})"));
+        assert_eq!(column.len(), 1, "one row, `mid`");
+        ToleranceContract::GRADIENT.assert(&Point::new("divider", param, Coordinate::OperatingPoint), wanted, column[0]);
+    }
+}
+
+#[test]
+fn a_param_read_only_through_a_derived_param_is_not_zero() {
+    // `half.upper.r = 2 unit`: dv/d(unit) = -2k / (2 unit + 1k)^2 = -2.2222e-4 at unit = 1k
+    let result = GradientRun::new("derived").by(&["GradientDerived.half.unit"]).finish();
+    let column = result.column("d(value)/d(GradientDerived.half.unit)");
+    ToleranceContract::GRADIENT.assert(&Point::new("derived", "dv/d(unit)", Coordinate::OperatingPoint), -2e3 / 9e6, column[0]);
+}
+
+#[test]
+fn each_point_of_a_sweep_has_its_gradients() {
+    // C7: r2 at 1k, 2k and 3k, by every param, the swept one among them
+    let result = GradientRun::new("divider_sweep").by(&Divider::PARAMS).finish();
+    let swept = result.column("GradientDivider.r2.r");
+    assert_eq!(swept, [1e3, 2e3, 3e3]);
+    for (index, param) in Divider::PARAMS.into_iter().enumerate() {
+        let column = result.column(&format!("d(GradientDivider.mid)/d({param})"));
+        for (r2, actual) in swept.iter().zip(column) {
+            ToleranceContract::GRADIENT.assert(&Point::new("divider_sweep", param, Coordinate::Sweep(*r2)), Divider::derivatives(*r2)[index], actual);
+        }
+    }
+    // the entries pair with the records by position: per record one for each param, in the order of the key
+    assert_eq!(result.entries().len(), 3 * result.records.len());
+    for (record, entries) in result.records.iter().zip(result.entries().chunks(3)) {
+        let point = record.point.as_ref().unwrap_or_else(|| panic!("a record of a sweep has its point: {record:?}"));
+        for (index, entry) in entries.iter().enumerate() {
+            assert_eq!((entry.param.as_str(), entry.time, entry.point.as_ref()), (Divider::PARAMS[index], None, Some(point)));
+            let actual = entry.value.clone().unwrap_or_else(|reason| panic!("{reason}"));
+            ToleranceContract::GRADIENT.assert(&Point::new("divider_sweep", "ratio", Coordinate::Sweep(point.value)), Divider::derivatives(point.value)[index], actual);
+        }
+    }
+    for r2 in swept {
+        assert!(result.records.iter().any(|record| record.point.as_ref().is_some_and(|point| point.value == r2)), "a record at {r2}");
+    }
+}
+
+#[test]
+fn last_accepted_has_the_sensitivity_of_the_point_before() {
+    // C22: v(follower)(t_n) = k t_(n-1), so its derivative by k is t_(n-1), whatever the steps
+    let result = GradientRun::new("last_accepted").by(&["GradientLastAccepted.source.k"]).finish();
+    let (times, column) = (result.column("time"), result.column("d(GradientLastAccepted.follower)/d(GradientLastAccepted.source.k)"));
+    assert!(times.len() >= 200, "a row per accepted point of T/200: {}", times.len());
+    // nothing is accepted before the first point, and the one before the second is at time 0
+    assert_eq!(&column[..2], &[0.0, 0.0]);
+    for (previous, (time, actual)) in times.iter().zip(times.iter().zip(&column).skip(1)).skip(1) {
+        ToleranceContract::GRADIENT.assert(&Point::new("last_accepted", "d(follower)/dk", Coordinate::Time(*time)), *previous, *actual);
+    }
+}
+
+#[test]
+fn a_cast_to_another_float_is_refused_by_name() {
+    // the designs run; it is the request that is refused, and never answered with 0 (the true derivatives are 2.5e-4 and -2.5e-4 V/ohm)
+    GradientRun::new("cast_block").finish();
+    let (code, message) = GradientRun::new("cast_block").by(&["GradientCastBlock.rounded.r"]).refusal();
+    assert_eq!(code, "P0010", "{message}");
+    assert!(message.contains("f32"), "it names the cast: {message}");
+    GradientRun::new("cast_carrier").finish();
+    let (code, message) = GradientRun::new("cast_carrier").by(&["GradientCastCarrier.upper.r"]).refusal();
+    assert_eq!(code, "P0010", "{message}");
+    assert!(message.contains("narrow"), "it names the carrier: {message}");
+}
+
+#[test]
+fn a_param_beside_a_cast_keeps_its_derivative() {
+    // the same block with the other resistance asked: v = r/(upper + r), dv/d(upper) = -1k / (2k)^2, no cast on its way
+    let result = GradientRun::new("cast_block").by(&["GradientCastBlock.upper.r"]).finish();
+    let column = result.column("d(value)/d(GradientCastBlock.upper.r)");
+    ToleranceContract::GRADIENT.assert(&Point::new("cast_block", "dv/d(upper)", Coordinate::OperatingPoint), -2.5e-4, column[0]);
+}
+
+#[test]
+fn a_cast_to_an_integer_adds_a_true_zero() {
+    // dc + trunc(dc) at 1.5: the whole part is constant around it, so the derivative is that of the first term, 1
+    let result = GradientRun::new("cast_integer").by(&["GradientCastInteger.source.dc"]).finish();
+    let column = result.column("d(value)/d(GradientCastInteger.source.dc)");
+    ToleranceContract::GRADIENT.assert(&Point::new("cast_integer", "dv/d(dc)", Coordinate::OperatingPoint), 1.0, column[0]);
+}
+
+#[test]
+fn a_closed_loop_buck_agrees_with_the_finite_difference() {
+    // C21: the output at 50 us by the output capacitance, the inductance, the supply and the proportional gain, which reaches it through the
+    // edge of each period and the carrier `integral` alone. An independent simulation of the same equations on the same grid gives
+    // -2.3634e4 V/F, -4.1884e4 V/H, 0.37411 and 3.2410 V, and a truncation bound of at most 5.0e-6 of each (at 2 ns).
+    const OUTPUT: RealField = RealField::new("GradientBuck", "output", "value");
+    const PARAMS: [(&str, f64); 4] = [("GradientBuck.storage.c", 22e-6), ("GradientBuck.filter.l", 22e-6), ("GradientBuck.supply.dc", 5.0), ("GradientBuck.regulator.kp", 50e-3)];
+    // the output moves at most i/C = (5 V / 2 ohm) / 22 uF = 1.2e5 V/s, and an edge lands within a tick
+    const SLOPE: f64 = 1.2e5;
+    let pinned = GradientRun::new("buck").pinned(2e-9);
+    let result = pinned.clone().by(&PARAMS.map(|(param, _)| param)).finish();
+    let noise = GradientRun::PINNED_RELATIVE * result.value(OUTPUT).abs() + GradientRun::TICK * SLOPE;
+    for (param, value) in PARAMS {
+        let difference = FiniteDifference::of(value, noise, |moved| pinned.clone().with(param, moved).finish().value(OUTPUT));
+        difference.holds("buck", param, result.derivative(OUTPUT, param));
+    }
 }

@@ -3,6 +3,10 @@
 
 pub mod gradient_buck;
 
+pub mod gradient_cast;
+
+pub mod gradient_close;
+
 pub mod gradient_derived;
 
 pub mod gradient_divider;
@@ -17,11 +21,21 @@ pub mod gradient_rc;
 
 pub mod gradient_sample;
 
+pub mod gradient_sine;
+
 pub mod gradient_swap;
+
+pub mod gradient_tie;
 
 pub mod gradient_timer;
 
+pub mod gradient_zero;
+
 pub use crate::gradient_buck::GradientBuck;
+
+pub use crate::gradient_cast::{GradientCastBlock, GradientCastCarrier, GradientCastInteger};
+
+pub use crate::gradient_close::GradientClose;
 
 pub use crate::gradient_derived::GradientDerived;
 
@@ -37,9 +51,15 @@ pub use crate::gradient_rc::GradientRc;
 
 pub use crate::gradient_sample::GradientSample;
 
+pub use crate::gradient_sine::GradientSine;
+
 pub use crate::gradient_swap::GradientSwap;
 
+pub use crate::gradient_tie::GradientTie;
+
 pub use crate::gradient_timer::GradientTimer;
+
+pub use crate::gradient_zero::GradientZero;
 
 /// An ideal DC source from `p` to ground.
 pub module Vdc(p: Electrical) {

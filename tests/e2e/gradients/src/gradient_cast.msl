@@ -1,0 +1,67 @@
+//! `gradient_cast`: what a cast does to a derivative (D23). A tangent does not pass through a cast to another float, and the answer is a
+//! refusal by name, never 0:
+//!
+//! - `GradientCastBlock`: the resistance is read as `(r as f32) as f64` inside `analog`. A request for `rounded.r` is refused; the true
+//!   derivative, `dv/dr = 1k / (1k + r)^2 = 2.5e-4 V/ohm`, is not 0.
+//! - `GradientCastCarrier`: the output of a divider is committed to `narrow`, a carrier of `f32`. A request for `upper.r` is refused naming it.
+//!
+//! A cast to an integer is constant almost everywhere, so what goes through it adds a true 0:
+//!
+//! - `GradientCastInteger`: `v(out) = dc + (dc as i32)`, 2.5 V at `dc = 1.5 V`, and `dv/d(dc) = 1` exactly.
+
+use crate::{Resistor, Vdc};
+
+/// A resistor whose resistance goes through single precision.
+pub module Rounded(p: Electrical, n: Electrical) {
+    /// Resistance, in ohms.
+    r: f64 = 1k where r > 0.0;
+}
+
+analog for Rounded {
+    i(p, n) +> v(p, n) / ((r as f32) as f64);
+}
+
+/// A divider with a rounded lower resistance.
+pub module GradientCastBlock() {
+    signal top: Electrical;
+    signal mid: Electrical;
+    pub let source = Vdc(top) { dc: 1.0 };
+    pub let upper = Resistor(top, mid) { r: 1k };
+    pub let rounded = Rounded(mid, gnd) { r: 1k };
+}
+
+/// A divider whose output passes through a carrier of single precision.
+pub module GradientCastCarrier() {
+    signal top: Electrical;
+    signal mid: Electrical;
+    signal narrow: Bit<f32> = 0.0;
+    pub let source = Vdc(top) { dc: 1.0 };
+    pub let upper = Resistor(top, mid) { r: 1k };
+    pub let lower = Resistor(mid, gnd) { r: 1k };
+}
+
+digital for GradientCastCarrier {
+    on at(1u) {
+        narrow <- v(mid) as f32;
+    }
+    on at(2u) {
+        emit("held", value: narrow as f64);
+    }
+}
+
+/// A source of `dc` plus its whole part.
+pub module Stepped(p: Electrical) {
+    /// The voltage before its whole part is added, in volts.
+    dc: f64 = 1.5;
+}
+
+analog for Stepped {
+    v(p) +> dc + (dc as i32) as f64;
+}
+
+/// The stepped source alone.
+pub module GradientCastInteger() {
+    signal out_node: Electrical;
+    pub let source = Stepped(out_node);
+    pub let load = Resistor(out_node, gnd) { r: 1k };
+}
