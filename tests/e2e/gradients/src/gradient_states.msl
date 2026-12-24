@@ -1,0 +1,167 @@
+//! `gradient_states`: what a state keeps across an instant, with its derivatives. A charge is kept when the capacitance jumps, whether the instant leaves the new
+//! value behind or passes through it, an integral takes its initial value under a `reset`, and a commit keeps what was sampled until it is due.
+//!
+//! `GradientSwitched`: an RC driven by `V` whose capacitance goes from `C1` to `C2` at `tj` with the charge kept (part V, 15.2 rules 2 and 3):
+//!
+//! ```text
+//! u = V (1 - exp(-tj/(R C1)))    before the jump          w = u C1/C2    after it
+//! x(T) = V + (w - V) exp(-(T - tj)/(R C2))
+//! ```
+//!
+//! At `R = 1k`, `C1 = 1u`, `C2 = 2u`, `V = 1`, `tj = 0.4 ms`, `T = 1 ms`: `x = 3.8129824e-01`, by `R` -2.8492759e-04, by `C1` 2.2799398e+04, by `C2` -1.5386349e+05, by `V`
+//! 3.8129824e-01 and by `tj` -6.1058229e+01.
+//!
+//! `GradientPassed`: the same capacitance goes to `C2` and back to `C1` inside the instant `tj`, which a zero-width solve reads. The charge is kept both
+//! ways, so the voltage after it is the one before it: `x(T) = V (1 - exp(-T/(R C1)))`, and `C2` and `tj` move nothing.
+//!
+//! `GradientReset`: `y = ic + the integral of 1000 k t`, held at `ic` until `t0` by a `reset`:
+//!
+//! ```text
+//! y(T) = ic + 1000 k (T^2 - t0^2)/2    dy/d(ic) = 1    dy/dk = 1000 (T^2 - t0^2)/2    dy/d(t0) = -1000 k t0
+//! ```
+//!
+//! For `held` the reset lasts from `start` to `start + hold`, so `t0 = 0.4 ms`; for `pulsed` it rises and falls within the instant `start`, a zero-width solve
+//! reads it, and `t0 = 0.3 ms`.
+//!
+//! `GradientDelayed`: `k t` is sampled at `s` into a commit due `d` later, which drives an RC of `tau`:
+//!
+//! ```text
+//! held = k s      x(T) = k s (1 - E),  E = exp(-(T - s - d)/tau)
+//! dx/dk = s (1 - E)     dx/ds = k (1 - E) - k s E/tau     dx/d(d) = -k s E/tau
+//! ```
+//!
+//! At `k = 1 kV/s`, `s = 0.3 ms`, `d = 0.2 ms`, `tau = 1 ms`, `T = 1 ms`: 1.1804080e-04, 2.1151014e+02 and -1.8195920e+02.
+
+use crate::gradient_swap::LevelSource;
+
+use crate::{Capacitor, Ramp, Resistor, Vdc};
+
+/// A capacitor to ground of one capacitance while `gate` is low and of another while it is high.
+pub module SwitchedCapacitor(in gate: Bit, p: Electrical) {
+    signal q: Charge;
+    /// Capacitance while `gate` is low, in farads.
+    low: f64 = 1u where low > 0.0;
+    /// Capacitance while `gate` is high, in farads.
+    high: f64 = 2u where high > 0.0;
+}
+
+analog for SwitchedCapacitor {
+    charge(q) +> if gate {
+        high * v(p, gnd)
+    } else {
+        low * v(p, gnd)
+    };
+    i(p, gnd) +> ddt(q);
+}
+
+/// The RC whose capacitance jumps, and stays.
+pub module GradientSwitched() {
+    /// The time of the jump, in seconds.
+    start: f64 = 400u where start > 0.0;
+    signal gate: Bit = false;
+    signal rail: Electrical;
+    signal cap: Electrical = 0.0;
+    pub let source = Vdc(rail) { dc: 1.0 };
+    pub let series = Resistor(rail, cap) { r: 1k };
+    pub let storage = SwitchedCapacitor(gate, cap);
+}
+
+digital for GradientSwitched {
+    on at(start) {
+        gate <- true;
+    }
+    on at(1m) {
+        emit("end", x: v(cap));
+    }
+}
+
+/// The RC whose capacitance passes through another value within one instant.
+pub module GradientPassed() {
+    /// The time of the instant, in seconds.
+    start: f64 = 400u where start > 0.0;
+    signal gate: Bit = false;
+    signal rail: Electrical;
+    signal cap: Electrical = 0.0;
+    pub let source = Vdc(rail) { dc: 1.0 };
+    pub let series = Resistor(rail, cap) { r: 1k };
+    pub let storage = SwitchedCapacitor(gate, cap);
+}
+
+digital for GradientPassed {
+    on at(start) {
+        gate <- true;
+    }
+    on gate.rise() {
+        gate <- false;
+    }
+    on at(1m) {
+        emit("end", x: v(cap));
+    }
+}
+
+/// A thousand times the integral of a voltage, held at `ic` while `reset` is high.
+pub module ResetIntegral(in reset: Bit, x: Electrical, y: Electrical) {
+    /// The value it is held at, in volts.
+    ic: f64 = 0.25;
+}
+
+analog for ResetIntegral {
+    v(y) +> idt(1k * v(x), ic, reset: reset);
+}
+
+/// The two integrals of one ramp.
+pub module GradientReset() {
+    /// The start of both resets, in seconds.
+    start: f64 = 300u where start > 0.0;
+    /// How long the longer one lasts, in seconds.
+    hold: f64 = 100u where hold > 0.0;
+    signal long: Bit = false;
+    signal short: Bit = false;
+    signal rail: Electrical;
+    signal held_out: Electrical;
+    signal pulsed_out: Electrical;
+    pub let source = Ramp(rail) { k: 1k };
+    pub let held = ResetIntegral(long, rail, held_out);
+    pub let pulsed = ResetIntegral(short, rail, pulsed_out);
+}
+
+digital for GradientReset {
+    on at(start) {
+        long <- true;
+        short <- true;
+    }
+    on long.rise() {
+        long <- false after hold;
+    }
+    on short.rise() {
+        short <- false;
+    }
+    on at(1m) {
+        emit("end", held: v(held_out), pulsed: v(pulsed_out));
+    }
+}
+
+/// A sample committed later than it is taken, and the RC it drives.
+pub module GradientDelayed() {
+    /// The time of the sample, in seconds.
+    sample: f64 = 300u where sample > 0.0;
+    /// How long after it the commit is due, in seconds.
+    lag: f64 = 200u where lag > 0.0;
+    signal level: Bit<f64> = 0.0;
+    signal rail: Electrical;
+    signal drive: Electrical;
+    signal cap: Electrical = 0.0;
+    pub let source = Ramp(rail) { k: 1k };
+    pub let driver = LevelSource(drive, level);
+    pub let series = Resistor(drive, cap) { r: 1k };
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
+}
+
+digital for GradientDelayed {
+    on at(sample) {
+        level <- v(rail) after lag;
+    }
+    on at(1m) {
+        emit("end", held: level, x: v(cap));
+    }
+}

@@ -378,6 +378,20 @@ fn a_potential_through_a_cast_in_a_contribution_has_no_derivative_and_the_rest_k
 }
 
 #[test]
+fn a_record_with_one_cast_value_loses_every_field() {
+    // what D68 costs: `mid` alone has -2.5e-4 V/ohm (the test above), and beside `followed` in one `emit` it has none, for the reaction reads a value
+    // with no derivative. By the source the cast does not follow both are a true 0
+    let [upper, beside] = ["GradientCastProbe.upper.r", "GradientCastProbe.beside.dc"];
+    let result = GradientRun::new("cast_probe").by(&[upper, beside]).finish();
+    for name in ["mid", "followed"] {
+        let field = RealField::new("GradientCastProbe", "together", name);
+        let reason = result.missing(field, upper);
+        assert_eq!(reason.code(), "P0010", "{name}: {reason}");
+        assert_eq!(result.derivative(field, beside), 0.0, "{name}");
+    }
+}
+
+#[test]
 fn a_cast_behind_a_callable_in_a_commit_has_no_derivative_and_the_rest_keeps_its_own() {
     // both carriers hold their level, so the true derivative is 1: through a closure and through a function, each passed as a value. The source beside them
     // reaches no cast: 1 by its own voltage, and a true 0 by the levels

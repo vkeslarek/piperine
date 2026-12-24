@@ -1,15 +1,19 @@
-//! `gradient_close`: two crossings 0.1 us apart, `t1 = first.vth / k` and `t2 = second.vth / k`, so that the step that reads the jump of the
-//! first one ends on the second. The first sets a level to 1 V, the second to 0.5 V, and an RC integrates it. With `tau = R C`:
+//! `gradient_close`: two crossings 0.03 us apart, `t1 = first.vth / k` and `t2 = second.vth / k`, so that the step that reads the jump of the
+//! first one passes the second. The first sets a level to 1 V, the second to 0.5 V, and an RC integrates it. With `tau = R C`:
 //!
 //! ```text
 //! x(T)            = exp(-(T - t2)/tau) - exp(-(T - t1)/tau) + 0.5 (1 - exp(-(T - t2)/tau))
-//! dx/d(first.vth)  = -exp(-(T - t1)/tau) / (tau k)                                = -2.0240189074e-1
-//! dx/d(second.vth) =  0.5 exp(-(T - t2)/tau) / (tau k)                            =  1.0121106597e-1
-//! dx/dk            =  (t1 exp(-(T - t1)/tau) - 0.5 t2 exp(-(T - t2)/tau)) / (tau k)  =  4.0719185864e-5
+//! dx/d(first.vth)  = -exp(-(T - t1)/tau) / (tau k)                                = -8.5235685155e-02
+//! dx/d(second.vth) =  0.5 exp(-(T - t2)/tau) / (tau k)                            =  4.2617970431e-02
+//! dx/dk            =  (t1 exp(-(T - t1)/tau) - 0.5 t2 exp(-(T - t2)/tau)) / (tau k)  =  1.7152351637e-05
 //! ```
 //!
-//! at `k = 1 kV/s`, `first.vth = 0.4025 V`, `second.vth = 0.4026 V`, `tau = 1 ms`, `T = 2 ms`. The record `end` holds `x(T)`. The step before the
-//! first crossing is 2.5 us long, from the grid of 5 us, and the step after it a tenth of that: 0.25 us, past the second crossing.
+//! at `k = 1 kV/s`, `first.vth = 0.4025 V`, `second.vth = 0.40253 V`, `tau = 10 ms`, `T = 2 ms`. The record `end` holds `x(T)` and `second` the time the second event is given.
+//! The step before the first crossing is 0.5 us long, from the grid of 1 us, and the step after it a tenth of that: 0.05 us, past the second crossing,
+//! which is not located (part V, 17.3) and fires at the end of that step, 0.02 us late. That step is retaken on the second level, and the derivative by the second threshold carries its error of first order, 2.6 times the step
+//! over `tau` (`gradient_edges`): 1.3e-5. The first
+//! threshold is half a tick of the ramp over 0.4025 V, so that the tick it is landed on is past it: one landed on short of it takes a step of one more tick, and the
+//! step after the jump is a tick too.
 
 use crate::gradient_swap::LevelSource;
 
@@ -24,11 +28,11 @@ pub module GradientClose() {
     signal two: Bit;
     signal level: Bit<f64> = 0.0;
     pub let source = Ramp(rail) { k: 1k };
-    pub let first = Detector(rail, one) { vth: 0.4025 };
-    pub let second = Detector(rail, two) { vth: 0.4026 };
+    pub let first = Detector(rail, one) { vth: 0.4025000000005 };
+    pub let second = Detector(rail, two) { vth: 0.40253 };
     pub let driver = LevelSource(drive, level);
     pub let series = Resistor(drive, cap) { r: 1k };
-    pub let storage = Capacitor(cap, gnd) { c: 1u };
+    pub let storage = Capacitor(cap, gnd) { c: 10u };
 }
 
 digital for GradientClose {
@@ -37,6 +41,7 @@ digital for GradientClose {
     }
     on two.rise() {
         level <- 0.5;
+        emit("second", t: now());
     }
     on at(2m) {
         emit("end", x: v(cap));

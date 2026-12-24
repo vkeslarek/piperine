@@ -1,0 +1,128 @@
+//! `gradient_edges`: edges closer together than the step that reads the jump of the first. The first is located at the end of a step of 0.5 us, the step after
+//! it is a tenth of that, and what crosses within those 0.05 us is not located (part V, 17.3): it fires at the end of the step, which is then retaken on what it
+//! changes (part V, 15.2.4). The derivatives are those of each edge at its own time all the same.
+//!
+//! `GradientEdges`: a ramp `k t` through three thresholds, each edge adding its own level `L` to the source of an RC:
+//!
+//! ```text
+//! t_i = vth_i / k      x(T) = sum of L_i (1 - exp(-(T - t_i)/tau))      dx/dvth_i = -L_i exp(-(T - t_i)/tau)/(tau k)
+//! ```
+//!
+//! with `L = 1, -0.5, 0.25 V`, `k = 1 kV/s`, `tau = 10 ms`, `T = 2 ms`. Two edges that fire at the end of one step are one instant: a param that moves them apart
+//! has no derivative (`E0808`), and one that moves neither keeps its own.
+//!
+//! The step retaken is one of backward Euler, `h` long, and its derivatives are of its order. Of an edge `L2` it is retaken on, with `L1` there from its start,
+//! what the states go through before is `L1 (1 - h/tau)`, which the step takes down once more, and what they go through after is `(L1 + L2)(1 - h/tau)`:
+//!
+//! ```text
+//! (L1 (1 - 2 h/tau) - (L1 + L2)(1 - h/tau)) / -L2 = 1 + (L1 - L2)/L2 h/tau = 1 - 3 h/tau
+//! ```
+//!
+//! and the edge stands `0.4 h` before the end of the step it is given at, `+0.4 h/tau`: `-2.6 h/tau` in all, `1.3e-5` here.
+//!
+//! `GradientChained`: each edge starts the charge of an RC of `tau2 = 1 ms`, and the next edge is where that passes its threshold:
+//!
+//! ```text
+//! t2 = t1 - tau2 ln(1 - vth2/L1)      dt2/dt1 = 1      dt2/dvth2 = tau2/(L1 - vth2)
+//! t3 = t2 - tau2 ln(1 - vth3/L2)      dt3/dt2 = 1      dt3/dvth3 = tau2/(L2 - vth3)
+//! ```
+//!
+//! with `L = 1, 0.5, 0.25 V`, `vth2 = 20 uV` and `vth3 = 10 uV`, so each comes 0.02 us after the one before. The second fires at the end of the step that reads
+//! the first. Only that step retaken on the second makes the third, which fires at the same instant: a param that moves the third away from the second has no
+//! derivative there, and one that moves the two together has.
+
+use crate::{Capacitor, Detector, Ramp, Resistor};
+
+/// An ideal source of the sum of three levels.
+pub module LevelSum(in first: Bit<f64>, in second: Bit<f64>, in third: Bit<f64>, p: Electrical) {}
+
+analog for LevelSum {
+    v(p) +> first + second + third;
+}
+
+/// The three edges of one ramp and the RC their levels drive.
+pub module GradientEdges() {
+    signal rail: Electrical;
+    signal drive: Electrical;
+    signal cap: Electrical;
+    signal one: Bit;
+    signal two: Bit;
+    signal three: Bit;
+    signal level_one: Bit<f64> = 0.0;
+    signal level_two: Bit<f64> = 0.0;
+    signal level_three: Bit<f64> = 0.0;
+    pub let source = Ramp(rail) { k: 1k };
+    pub let first = Detector(rail, one) { vth: 0.4025000000005 };
+    pub let second = Detector(rail, two) { vth: 0.40253 };
+    pub let third = Detector(rail, three) { vth: 0.9 };
+    pub let driver = LevelSum(level_one, level_two, level_three, drive);
+    pub let series = Resistor(drive, cap) { r: 1k };
+    pub let storage = Capacitor(cap, gnd) { c: 10u };
+}
+
+digital for GradientEdges {
+    on one.rise() {
+        level_one <- 1.0;
+        emit("one", t: now());
+    }
+    on two.rise() {
+        level_two <- -0.5;
+        emit("two", t: now());
+    }
+    on three.rise() {
+        level_three <- 0.25;
+        emit("three", t: now());
+    }
+    on at(2m) {
+        emit("end", x: v(cap));
+    }
+}
+
+/// An edge, a second one it causes, and a third the second causes.
+pub module GradientChained() {
+    signal rail: Electrical;
+    signal start_two: Electrical;
+    signal charging_two: Electrical;
+    signal start_three: Electrical;
+    signal charging_three: Electrical;
+    signal drive: Electrical;
+    signal cap: Electrical;
+    signal one: Bit;
+    signal two: Bit;
+    signal three: Bit;
+    signal level_one: Bit<f64> = 0.0;
+    signal level_two: Bit<f64> = 0.0;
+    signal level_three: Bit<f64> = 0.0;
+    signal nothing: Bit<f64> = 0.0;
+    pub let source = Ramp(rail) { k: 1k };
+    pub let first = Detector(rail, one) { vth: 0.4025000000005 };
+    pub let starter_two = LevelSum(level_one, nothing, nothing, start_two);
+    pub let slow_two = Resistor(start_two, charging_two) { r: 1M };
+    pub let small_two = Capacitor(charging_two, gnd) { c: 1n };
+    pub let second = Detector(charging_two, two) { vth: 20u };
+    pub let starter_three = LevelSum(level_two, nothing, nothing, start_three);
+    pub let slow_three = Resistor(start_three, charging_three) { r: 1M };
+    pub let small_three = Capacitor(charging_three, gnd) { c: 1n };
+    pub let third = Detector(charging_three, three) { vth: 10u };
+    pub let driver = LevelSum(level_one, level_two, level_three, drive);
+    pub let series = Resistor(drive, cap) { r: 1k };
+    pub let storage = Capacitor(cap, gnd) { c: 10u };
+}
+
+digital for GradientChained {
+    on one.rise() {
+        level_one <- 1.0;
+        emit("one", t: now());
+    }
+    on two.rise() {
+        level_two <- 0.5;
+        emit("two", t: now());
+    }
+    on three.rise() {
+        level_three <- 0.25;
+        emit("three", t: now());
+    }
+    on at(2m) {
+        emit("end", x: v(cap));
+    }
+}

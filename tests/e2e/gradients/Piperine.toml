@@ -102,10 +102,10 @@ streams = ["end"]
 top = "GradientClose"
 analysis = "transient"
 stop = 2.2e-3
-max_step = 5e-6
+max_step = 1e-6
 print_step = 1e-4
 print = ["GradientClose.cap"]
-streams = ["end"]
+streams = ["end", "second"]
 
 [run.sine]
 top = "GradientSine"
@@ -227,7 +227,7 @@ stop = 1.2e-3
 max_step = 5e-6
 print_step = 1e-4
 print = ["GradientZero.node"]
-streams = ["edge", "cube", "sum", "late"]
+streams = ["edge", "cube", "sum", "late", "tied"]
 
 [run.cast_block]
 top = "GradientCastBlock"
@@ -246,7 +246,7 @@ streams = ["held", "closure", "function"]
 top = "GradientCastProbe"
 analysis = "op"
 print = ["GradientCastProbe.plain"]
-streams = ["point", "cast"]
+streams = ["point", "cast", "together"]
 
 [run.cast_carrier]
 top = "GradientCastCarrier"
@@ -269,3 +269,67 @@ max_step = 2e-9
 print_step = 1e-6
 print = ["GradientBuck.output"]
 streams = ["output"]
+
+[run.switched]
+top = "GradientSwitched"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 5e-6
+print = ["GradientSwitched.cap"]
+streams = ["end"]
+
+[run.passed]
+top = "GradientPassed"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 5e-6
+print = ["GradientPassed.cap"]
+streams = ["end"]
+
+[run.reset]
+top = "GradientReset"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 5e-6
+print = ["GradientReset.held_out"]
+streams = ["end"]
+
+[run.delayed]
+top = "GradientDelayed"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 5e-6
+print = ["GradientDelayed.cap"]
+streams = ["end"]
+
+[run.discharge]
+top = "GradientDischarge"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 1e-6
+print = ["GradientDischarge.cap"]
+streams = ["end"]
+
+[run.junction]
+top = "GradientJunction"
+analysis = "transient"
+stop = 3.5e-4
+max_step = 5e-7
+print = ["GradientJunction.node"]
+streams = ["end"]
+
+[run.edges]
+top = "GradientEdges"
+analysis = "transient"
+stop = 2.2e-3
+max_step = 1e-6
+print = ["GradientEdges.cap"]
+streams = ["one", "two", "three", "end"]
+
+[run.chained]
+top = "GradientChained"
+analysis = "transient"
+stop = 2.2e-3
+max_step = 1e-6
+print = ["GradientChained.cap"]
+streams = ["one", "two", "three", "end"]

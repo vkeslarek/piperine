@@ -10,6 +10,8 @@
 //! dt/d(wait)        =  1                    of the instant at(1.1 ms + wait)
 //! ```
 //!
+//! and `tied` puts one timer at the tick of another, which it does not move: any change of it makes an order of the two, so it has none (`E0808`).
+//!
 //! at `k = 1 kV/s`, `R = 1k`. A step of `1e-6` in farads would move `x` by a whole volt, and the difference of the cube would be -4e6: the step has to
 //! come from what the param does to the circuit.
 
@@ -33,6 +35,8 @@ pub module GradientZero() {
     offset: f64 = 0.0;
     /// How long after 1.1 ms the last event is, in seconds. No other event is at 1.1 ms: two that move apart have no order there.
     wait: f64 = 0.0;
+    /// How long after 1 ms, where a timer that does not move is, the last timer is, in seconds.
+    tied: f64 = 0.0;
     signal rail: Electrical;
     signal node: Electrical;
     signal over: Bit;
@@ -49,6 +53,9 @@ digital for GradientZero {
     on at(1m) {
         emit("cube", value: v(node) * v(node) * v(node));
         emit("sum", value: offset + v(node));
+    }
+    on at(1m + tied) {
+        emit("tied", t: now());
     }
     on at(1.1m + wait) {
         emit("late", t: now());

@@ -11,7 +11,8 @@
 //!   as a value, in a contribution and in a commit. Every one gives out its `level`, so the true derivative is 1. In a contribution the request is
 //!   refused; in a commit the field that follows the cast has none (`P0010`). The source beside them reaches no cast and has the derivative 1.
 //!
-//! A reaction that reads a value with no derivative loses all it writes (part VIII, §23.3), so each cast value is in a record of its own.
+//! A reaction that reads a value with no derivative loses all it writes (part VIII, §23.3), so each cast value is in a record of its own. The
+//! record `together` holds a sound one beside it, and has neither.
 //!
 //! A cast to an integer is constant almost everywhere, so what goes through it adds a true 0:
 //!
@@ -64,6 +65,9 @@ digital for GradientCastProbe {
     }
     on settle() {
         emit("cast", followed: v(followed));
+    }
+    on settle() {
+        emit("together", mid: v(mid), followed: v(followed));
     }
 }
 

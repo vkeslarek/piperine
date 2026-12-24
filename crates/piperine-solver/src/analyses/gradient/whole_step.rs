@@ -81,6 +81,34 @@ impl Turn {
     }
 }
 
+/// Where a crossed expression rises through its level inside a step whose crossings are not located.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Rise {
+    /// The time since the start, as a part of the step.
+    pub(super) at: f64,
+    /// The slope of the interpolant there, per second.
+    pub(super) slope: f64,
+    /// Its second derivative there, per second squared.
+    curvature: f64,
+    /// The estimate of the error of the slope: of the interpolant itself, and of the place it is read at.
+    slope_error: f64,
+}
+
+impl Rise {
+    /// The largest part of the slope its error may be for the slope to be told.
+    const SOUND: f64 = 1e-2;
+
+    /// Whether the rise lies within `ttol` seconds of an extremum of the expression.
+    pub(super) fn grazes(&self, ttol: f64) -> bool {
+        self.slope.abs() <= self.curvature.abs() * ttol
+    }
+
+    /// Whether the step resolves the slope: what is no number is not resolved.
+    pub(super) fn is_sound(&self) -> bool {
+        self.slope > 0.0 && self.slope_error <= Self::SOUND * self.slope
+    }
+}
+
 /// What is known of a crossed expression where a step starts.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct StepOrigin {
@@ -201,6 +229,32 @@ impl CrossedPath {
     /// The slope of the interpolant at `at`, per second.
     pub(super) fn slope(&self, at: f64) -> f64 {
         Self::at(&Self::derivative(&self.powers), at - 1.0) / self.stages[1].elapsed
+    }
+
+    /// Where the interpolant rises through the level inside the step, the first place if there are more; `None` where it does not. One
+    /// that starts over the level by no more than its error rises at the start.
+    pub(super) fn rise(&self) -> Option<Rise> {
+        let mut places = vec![-1.0];
+        places.extend(Self::sign_changes(&Self::derivative(&self.powers)));
+        places.push(0.0);
+        let rising = |ends: &&[f64]| Self::at(&self.powers, ends[0]) <= 0.0 && Self::at(&self.powers, ends[1]) > 0.0;
+        let inside = places.windows(2).find(rising).map(|ends| Self::sign_change(&self.powers, [ends[0], ends[1]]).unwrap_or(ends[0]));
+        let start = self.turn(0.0);
+        let at_the_start = || (start.value > 0.0 && start.value <= start.error + self.nothing()).then_some(-1.0);
+        inside.or_else(at_the_start).map(|w| self.rise_at(w))
+    }
+
+    /// The rise at `w`, the time from the end of the step in lengths of it.
+    fn rise_at(&self, w: f64) -> Rise {
+        let (length, first) = (self.stages[1].elapsed, self.first());
+        let slopes = Self::derivative(&self.powers);
+        let slope = Self::at(&slopes, w) / length;
+        let curvature = Self::at(&Self::derivative(&slopes), w) / (length * length);
+        // the derivative of the highest term, which stands for what the interpolant leaves out
+        let highest = if self.start.is_some() { 2.0 * w * (w - first) * (2.0 * w - first) } else { w * (3.0 * w - 2.0 * first) };
+        let of_the_interpolant = ((self.highest * highest).abs() + self.left_out()) / length;
+        let of_the_place = (curvature / slope).abs() * self.turn(w + 1.0).error;
+        Rise { at: w + 1.0, slope, curvature, slope_error: of_the_interpolant + of_the_place }
     }
 
     /// The extrema of the interpolant inside the step, in order.
@@ -354,6 +408,26 @@ mod tests {
     fn a_peak_clearly_under_the_level_crosses_nothing() {
         let turns = parabola(-1e-3, 0.15e-6).turns(false);
         assert!(!turns.is_empty() && turns.iter().all(|turn| !turn.may_cross(1e-6)), "{turns:?}");
+    }
+
+    #[test]
+    fn a_rise_has_the_slope_of_its_own_place_and_not_of_the_end() {
+        // 2.5e-3 V over the level at the peak: the rise is 50 ns before it, with the slope 2 a d = 1e5 V/s wherever the peak is
+        for peak in [0.15e-6, 0.25e-6, 0.26e-6, 0.27e-6, 0.299e-6] {
+            let rise = parabola(2.5e-3, peak).rise().expect("it rises in the step");
+            assert!((rise.at * LENGTH - (peak - 50e-9)).abs() < 1e-14, "a peak at {peak}: {rise:?}");
+            assert!((rise.slope - 1e5).abs() < 1e-3 && rise.is_sound(), "a peak at {peak}: {rise:?}");
+            assert!(rise.grazes(51e-9) && !rise.grazes(49e-9), "a peak at {peak}: {rise:?}");
+        }
+        assert_eq!(parabola(-1e-3, 0.15e-6).rise(), None);
+    }
+
+    #[test]
+    fn a_rise_the_step_does_not_resolve_has_no_sound_slope() {
+        // five radians of a sine in one step
+        let rate = 5.0 / LENGTH;
+        let coarse = path(|time| (rate * time).sin() - 0.9, |time| rate * (rate * time).cos(), -1.0);
+        assert!(coarse.rise().is_none_or(|rise| !rise.is_sound()), "{coarse:?}");
     }
 
     #[test]

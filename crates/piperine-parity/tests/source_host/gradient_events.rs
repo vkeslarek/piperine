@@ -40,17 +40,19 @@ struct SwitchedLevel {
     first: f64,
     /// The time of the second.
     second: f64,
+    /// The time constant of the RC.
+    constant: f64,
 }
 
 impl SwitchedLevel {
     /// `dx(T)/d(first) = -exp(-(T - first)/tau)/tau`: the level of 1 V starts later.
     fn by_first(&self) -> f64 {
-        -(-(END - self.first) / TIME_CONSTANT).exp() / TIME_CONSTANT
+        -(-(END - self.first) / self.constant).exp() / self.constant
     }
 
     /// `dx(T)/d(second) = 0.5 exp(-(T - second)/tau)/tau`: the fall by 0.5 V comes later.
     fn by_second(&self) -> f64 {
-        0.5 * (-(END - self.second) / TIME_CONSTANT).exp() / TIME_CONSTANT
+        0.5 * (-(END - self.second) / self.constant).exp() / self.constant
     }
 }
 
@@ -178,7 +180,7 @@ fn a_run_that_crosses_events_agrees_with_the_finite_difference() {
     // form and by whole runs. The runs are pinned at 0.1 us: the step after a jump is a tenth of the one before it and of first order, and
     // its length moves with the event, which is the noise of the difference (5e-7 V at 10 us, 5e-11 V here).
     let (vth, late, end) = ("GradientSwap.comparator.vth", "GradientSwap.late", RealField::new("GradientSwap", "end", "x"));
-    let level = SwitchedLevel { first: 0.4 / SLOPE, second: 0.7e-3 };
+    let level = SwitchedLevel { first: 0.4 / SLOPE, second: 0.7e-3, constant: TIME_CONSTANT };
     let pinned = GradientRun::new("swap").pinned(1e-7);
     let result = pinned.clone().by(&[vth, late]).finish();
     result.holds(end, vth, level.by_first() / SLOPE);
@@ -194,12 +196,17 @@ fn a_run_that_crosses_events_agrees_with_the_finite_difference() {
 
 #[test]
 fn a_step_that_reads_a_jump_and_ends_on_another_event() {
-    // the second crossing 0.1 us after the first, inside the step of 0.25 us that reads its jump, at T/400. dt1/dvth1 = dt2/dvth2 = 1/k, and
-    // dt/dk = -t/k moves both
+    // the second crossing 0.03 us after the first, inside the step of 0.05 us that reads its jump, at tau/10000. It fires at the end of that step, 0.02 us
+    // late. dt1/dvth1 = dt2/dvth2 = 1/k, and dt/dk = -t/k moves both
     let (first, second, k) = ("GradientClose.first.vth", "GradientClose.second.vth", "GradientClose.source.k");
     let result = GradientRun::new("close").by(&[first, second, k]).finish();
     let end = RealField::new("GradientClose", "end", "x");
-    let level = SwitchedLevel { first: 0.4025e-3, second: 0.4026e-3 };
+    let event = RealField::new("GradientClose", "second", "t");
+    assert!((result.value(event) - 0.40255e-3).abs() < 1e-11, "the step that reads the jump passes the crossing: {:e}", result.value(event));
+    result.holds(event, second, 1.0 / SLOPE);
+    result.holds(event, k, -0.40253e-3 / SLOPE);
+    assert_eq!(result.derivative(event, first), 0.0);
+    let level = SwitchedLevel { first: 0.4025e-3, second: 0.40253e-3, constant: 10.0 * TIME_CONSTANT };
     result.holds(end, first, level.by_first() / SLOPE);
     result.holds(end, second, level.by_second() / SLOPE);
     result.holds(end, k, -(level.by_first() * level.first + level.by_second() * level.second) / SLOPE);
@@ -211,7 +218,7 @@ fn a_timer_at_a_fixed_time_right_after_a_jump() {
     let (vth, late) = ("GradientSwap.comparator.vth", "GradientSwap.late");
     let result = GradientRun::new("swap").stepped(5e-6).with(vth, 0.4025).with(late, 0.4026e-3).by(&[vth, late]).finish();
     let end = RealField::new("GradientSwap", "end", "x");
-    let level = SwitchedLevel { first: 0.4025e-3, second: 0.4026e-3 };
+    let level = SwitchedLevel { first: 0.4025e-3, second: 0.4026e-3, constant: TIME_CONSTANT };
     result.holds(end, vth, level.by_first() / SLOPE);
     result.holds(end, late, level.by_second());
 }
@@ -255,6 +262,14 @@ fn a_param_whose_value_is_zero() {
     // what a param does not reach is a true 0
     assert_eq!(result.derivative(field("cube", "value"), offset), 0.0);
     assert_eq!(result.derivative(field("late", "t"), stray), 0.0);
+}
+
+#[test]
+fn a_timer_a_param_takes_off_the_tick_of_another_is_e0808() {
+    // `at(1m)` and `at(1m + tied)` at `tied = 0`: one instant, of which one timer moves
+    let tied = "GradientZero.tied";
+    let result = GradientRun::new("zero").by(&[tied]).finish();
+    EventNames::appears(result.missing(RealField::new("GradientZero", "tied", "t"), tied), "GradientZero");
 }
 
 /// The ramp of `gradient_transition.msl`: from 0 at `START` to `LEVEL` in `RISE`, through `rout + r = 1k` into `1u`.
@@ -419,7 +434,7 @@ impl GrazingAfterAJump {
 
 #[test]
 fn a_grazing_crossing_in_the_step_that_reads_a_jump_is_e0807() {
-    // the step ends on the peak, 2.5e-3 V over the level. The curvature is 2 a = 2e12 V/s^2; read against the
+    // the wave meets the level 50 ns before its peak, on which the step ends. The curvature is 2 a = 2e12 V/s^2; read against the
     // slope of 0 the wave had before the jump it would be at most a quarter of that, and the crossing would pass for a steep one
     let grazing = GrazingAfterAJump::at(500.25e-6, 0.9975).with("GradientGraze.ttol", 100e-9).finish();
     let reason = grazing.missing(GrazingAfterAJump::SEEN, GrazingAfterAJump::THRESHOLD);
@@ -428,11 +443,18 @@ fn a_grazing_crossing_in_the_step_that_reads_a_jump_is_e0807() {
         NoGradient::Grazing { cross, time } => assert!(cross.starts_with("GradientGraze") && (500.199e-6..=500.301e-6).contains(time), "{cross} at {time:e}"),
         other => panic!("a grazing crossing, found {other:?}"),
     }
-    // a step that reads a jump does not locate its crossings (part V, 17.3): the event is at the end of the step, 500.25 us. With the peak
-    // at 500.299 us that is d = 49 ns before it, where the wave is 1 - 1e12 d^2 = 0.997599 V, over the level, and against a ttol of 1 ns the
-    // derivative is a number, 1/(2 a d) = 1.0204082e-5 s/V
-    let steep = GrazingAfterAJump::at(500.299e-6, 0.9975).with("GradientGraze.ttol", 1e-9).finish();
-    steep.holds(GrazingAfterAJump::SEEN, GrazingAfterAJump::THRESHOLD, 1.0 / (2.0 * 1e12 * 49e-9));
+}
+
+#[test]
+fn a_crossing_that_is_not_located_has_the_slope_of_its_own_place() {
+    // a step that reads a jump does not locate its crossings (part V, 17.3): the event is at the end of the step, 500.25 us. The crossing is where the wave
+    // meets the level, sqrt(eps/a) = 50 ns before the peak, and its derivative 1/(2 sqrt(eps a)) = 1e-5 s/V wherever the peak is. The slope at the end of
+    // the step is 0 for the first of these peaks, a fifth of the right one for the second, and 2 % off for the last
+    let expected = 1.0 / (2.0 * (2.5e-3_f64 * 1e12).sqrt());
+    for peak_time in [500.25e-6, 500.26e-6, 500.27e-6, 500.299e-6] {
+        let steep = GrazingAfterAJump::at(peak_time, 0.9975).with("GradientGraze.ttol", 1e-9).finish();
+        steep.holds(GrazingAfterAJump::SEEN, GrazingAfterAJump::THRESHOLD, expected);
+    }
 }
 
 #[test]

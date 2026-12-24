@@ -25,7 +25,8 @@ pub enum MissingGradient {
         event: String,
     },
     /// Whether a small change of the param makes an event appear or disappear cannot be told: in the first step after a jump, or of a run, the
-    /// value comes nearer the level of its crossing than that step resolves, or passes it and comes back (`E0808`).
+    /// value comes nearer the level of its crossing than that step resolves, or passes it and comes back, or rises through it with a slope the
+    /// step does not resolve (`E0808`).
     EventUndecided {
         /// The crossing, by the path of its instance.
         event: String,

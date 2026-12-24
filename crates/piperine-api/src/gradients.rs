@@ -109,7 +109,7 @@ pub enum NoGradient {
         event: String,
     },
     /// Whether a small change of the param makes an event appear cannot be told: in the first step after a jump, or of a run, the crossed
-    /// value comes nearer its level than the step resolves (`E0808`).
+    /// value comes nearer its level than the step resolves, or rises through it with a slope the step does not resolve (`E0808`).
     EventUndecided {
         /// The event, by the path of its instance.
         event: String,
@@ -162,7 +162,7 @@ impl fmt::Display for NoGradient {
         match self {
             NoGradient::Grazing { cross, time } => write!(f, "{}: `{cross}` only touches its level at {time:e} s, so its time has no derivative", self.code()),
             NoGradient::EventAppears { event } => write!(f, "{}: a small change of the param makes `{event}` appear, disappear or change its order", self.code()),
-            NoGradient::EventUndecided { event } => write!(f, "{}: whether a small change of the param makes `{event}` appear cannot be told: in the first step after a jump, or of the run, its value comes nearer the level than the step resolves", self.code()),
+            NoGradient::EventUndecided { event } => write!(f, "{}: whether a small change of the param makes `{event}` appear cannot be told: in the first step after a jump, or of the run, the step does not resolve where its value meets the level", self.code()),
             NoGradient::NotCarried { what } => write!(f, "{}: the run does not carry the derivative of `{what}`", self.code()),
             NoGradient::Rounded { read, written } => write!(f, "{}: {read} moves with the param and reaches {written} through a cast to `f16`, `f32` or `f128`, which carries no derivative", self.code()),
             NoGradient::NoDerivative { why } => write!(f, "{}: {why}", self.code()),

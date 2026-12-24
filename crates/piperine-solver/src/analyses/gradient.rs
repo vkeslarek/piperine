@@ -209,6 +209,7 @@ pub struct PointState {
 }
 
 /// One direction through the stages of a step.
+#[derive(Clone)]
 struct WalkedStages {
     /// The derivative of the unknowns at the last stage, that of the solution.
     unknowns: Vec<f64>,
@@ -256,6 +257,9 @@ pub struct ForwardSensitivity {
     state: PointState,
     /// The crossings that rose in the solutions of the last instant so far.
     risen: Vec<EventNetId>,
+    /// The end alone of the last step as it was first solved, which reads a jump: a step retaken on the changes made at its end reads them from
+    /// its start on. `None` after any other step.
+    passed: Option<WalkedStages>,
     /// How the last instant moves: a step retaken to it keeps it, and it is no part of a mark.
     instant: Vec<Motion>,
     /// What a host reads of the last accepted point.
@@ -319,6 +323,7 @@ impl ForwardSensitivity {
             equilibrium: None,
             state: PointState::default(),
             risen: Vec::new(),
+            passed: None,
             instant: Vec::new(),
             point: PointMotions::default(),
             request,
@@ -632,6 +637,9 @@ impl ForwardSensitivity {
     fn follow_step(&mut self, solve: TangentSolve, due: Option<&[Motion]>, analog: &mut Assembly) -> Result<InstantMotion> {
         let step = self.step.take().ok_or_else(|| Self::internal("no step was solved to be differentiated"))?;
         analog.restore(&step.before);
+        if solve == TangentSolve::Retake {
+            self.pass_to_the_end()?;
+        }
         let walk = self.walk(&step, self.moves(solve, due), analog)?;
         let (times, uncertain) = match solve {
             TangentSolve::Step => {
@@ -639,11 +647,12 @@ impl ForwardSensitivity {
                 self.end_of_step(&step, &walk, due, analog)?
             }
             TangentSolve::Retake => {
-                // the instant is the one the step was retaken to: its time is known, and a crossing that rose there has its event
-                let risen = self.risen.clone();
-                let (_, mut uncertain) = self.end_of_step(&step, &walk, None, analog)?;
+                // the instant is the one the step was retaken to: a crossing that rose there has its event, and one that only the retaken
+                // solution makes fires there too, so a param that moves the two apart moves no single instant
+                let (risen, instant) = (self.risen.clone(), self.instant.clone());
+                let (times, mut uncertain) = self.end_of_step(&step, &walk, Some(&instant), analog)?;
                 uncertain.retain(|uncertain| !risen.contains(&uncertain.event));
-                (self.instant.clone(), uncertain)
+                (times, uncertain)
             }
             _ => {
                 self.replace_crossed(&step, analog)?;
@@ -652,6 +661,9 @@ impl ForwardSensitivity {
         };
         let (solution, ambient) = step.end()?;
         let end = self.keep(walk, times, (solution, ambient), analog)?;
+        if solve == TangentSolve::Step {
+            self.passed = end.as_ref().filter(|_| step.jump == JumpPosition::Reads).cloned();
+        }
         self.state.solution = solution.to_vec();
         let end = end.as_ref();
         if self.request.observed.iter().any(|observed| !matches!(observed, ObservedReal::Net { .. })) {
@@ -660,6 +672,23 @@ impl ForwardSensitivity {
         let point = PointMotions { unknowns: self.unknowns_at_fixed_time(end), observed: self.observed_at_fixed_time((solution, ambient), end, analog)? };
         self.show(point, solve);
         Ok(self.motion_of_instant(end, uncertain, analog))
+    }
+
+    /// Has the start of a step retaken on the changes made at its end move as that end does, with what the states go through between the two as the
+    /// step was first solved. The retaken step holds the new values from its start on, and they are there from the end on alone: without this
+    /// the jump of the end would have the derivative of the jump at the start.
+    fn pass_to_the_end(&mut self) -> Result<()> {
+        let ends = EventMotion::of(&self.instant);
+        for (param, direction) in self.state.directions.iter_mut().enumerate() {
+            let longer = ends.times()[param] - self.state.motion.times()[param];
+            if longer != 0.0 {
+                let passed = self.passed.as_ref().ok_or_else(|| Self::internal("a step was retaken to an instant that moves, and its first solve kept no direction of its end"))?;
+                direction.history.add_scaled(&passed.history, longer)?;
+            }
+        }
+        self.state.motion = ends;
+        self.state.instant.clone_from(&self.instant);
+        Ok(())
     }
 
     /// Whether an end of the step moves with some param, or may: `dx/dt` at its end is then needed.
@@ -749,7 +778,8 @@ impl ForwardSensitivity {
     }
 
     /// How the end of `step` moves: with the commits due there and with each crossing that rose in it. Also the crossings that did not
-    /// rise and may at any move of a param. The assembly stands after the last stage, nothing accepted.
+    /// rise and may at any move of a param. A crossing that rose in an earlier solve of the instant has its event already, and is no cause again.
+    /// The assembly stands after the last stage, nothing accepted.
     fn end_of_step(&mut self, step: &SolvedStep, walk: &StepWalk, due: Option<&[Motion]>, analog: &mut Assembly) -> Result<(Vec<Motion>, Vec<UncertainEvent>)> {
         let mut causes = InstantCauses::new(self.params());
         causes.add_due(due);
@@ -758,10 +788,10 @@ impl ForwardSensitivity {
         let (solution, ambient) = step.end()?;
         let rising = analog.rising(solution, ambient)?;
         let crossed = std::mem::take(&mut self.state.crossed);
-        let mut origin = None;
+        let (mut origin, fired) = (None, self.risen.clone());
         for index in 0..self.crossings.len() {
             let (place, event) = self.crossings[index].clone();
-            let rose = rising.iter().find(|rising| (rising.instance, rising.watch) == place.watch);
+            let rose = rising.iter().find(|rising| (rising.instance, rising.watch) == place.watch && !fired.contains(&event));
             self.risen.extend(rose.map(|_| event));
             let known = crossed.get(&place.watch);
             let path = self.crossed_path((&place, known), (step, walk), &mut origin, analog)?;
@@ -796,7 +826,11 @@ impl ForwardSensitivity {
                 };
                 if let Some(rose) = rose {
                     let starts_past = path.as_ref().is_some_and(CrossedPath::starts_past);
-                    let time = self.crossing_time((&place, param), &motion, (step, rose.ttol.unwrap_or(self.ttol), starts_past), analog)?;
+                    let ttol = rose.ttol.unwrap_or(self.ttol);
+                    let time = match path.as_ref().filter(|_| step.jump == JumpPosition::Reads && !starts_past) {
+                        Some(path) => self.unlocated_time((&place, param), path, (step, walk, ttol), analog)?,
+                        None => self.crossing_time((&place, param), &motion, (step, ttol, starts_past), analog)?,
+                    };
                     let time = time.and_then(|time| hidden.map_or(Ok(time), Err));
                     causes.add(param, time, || self.reasons.number(MissingGradient::EventAppears { event: place.path.clone() }));
                     continue;
@@ -960,11 +994,7 @@ impl ForwardSensitivity {
             return Ok(None);
         }
         let event = of.0.path.clone();
-        let mut fixed = [0.0; 2];
-        for ((solved, look), fixed) in step.stages.iter().zip(&walk.looks).zip(&mut fixed) {
-            let at = (solved.solution.as_slice(), step.ambient_of(solved));
-            *fixed = self.crossing_at(of, at, (&look.moved[of.1], &look.rate), None, analog)?.fixed;
-        }
+        let fixed = self.fixed_at_stages(of, (step, walk), analog)?;
         let reach = |at: f64| match before {
             // an extremum stands still in the time, and a value the jump left as it was moves as it did before it
             _ if at > 0.0 => reached(path.fixed_at(at, fixed)),
@@ -977,6 +1007,16 @@ impl ForwardSensitivity {
         }
         let undecided = hides || turns.iter().any(|turn| turn.may_cross(reach(turn.at)));
         Ok(undecided.then(|| self.reasons.number(MissingGradient::EventUndecided { event })))
+    }
+
+    /// The derivative of the expression of a crossing by a param at each stage of a step looked at as a whole, at the fixed time of the stage.
+    fn fixed_at_stages(&self, of: (&CrossingPlace, usize), (step, walk): (&SolvedStep, &StepWalk), analog: &mut Assembly) -> Result<[f64; 2]> {
+        let mut fixed = [0.0; 2];
+        for ((solved, look), fixed) in step.stages.iter().zip(&walk.looks).zip(&mut fixed) {
+            let at = (solved.solution.as_slice(), step.ambient_of(solved));
+            *fixed = self.crossing_at(of, at, (&look.moved[of.1], &look.rate), None, analog)?.fixed;
+        }
+        Ok(fixed)
     }
 
     /// The motion of a crossing with a param at the point `at`, over the derivative of its unknowns with the step moved as a whole and
@@ -1027,6 +1067,29 @@ impl ForwardSensitivity {
         let (Some(rounded), Some(value)) = (self.request.rounded.iter().find(is_it), real.analog()) else { return Ok(None) };
         let (unknowns, slots) = self.reach(param, analog)?;
         Ok(analog.observed_reads(value, &unknowns, &slots)?.then(|| self.reasons.number(rounded.reason())))
+    }
+
+    /// `dt/dp` of a crossing that rose in a step that reads a jump, whose crossings are not located: its event is at the end of the step, and the
+    /// crossing where the interpolant `path` rises. The slope at the end is another one. `within` is the step and the time tolerance.
+    fn unlocated_time(&self, of: (&CrossingPlace, usize), path: &CrossedPath, within: (&SolvedStep, &StepWalk, f64), analog: &mut Assembly) -> Result<Motion> {
+        let (place, (step, walk, ttol)) = (of.0, within);
+        if let Some(reason) = self.lost_crossing(of, analog)? {
+            return Ok(Err(reason));
+        }
+        // a param that does not move the expression leaves the crossing where it is
+        if !self.moves_crossing(of, analog)? {
+            return Ok(Ok(0.0));
+        }
+        let undecided = || self.reasons.number(MissingGradient::EventUndecided { event: place.path.clone() });
+        let Some(rise) = path.rise() else { return Ok(Err(undecided())) };
+        if rise.grazes(ttol) {
+            let time = step.start()? + rise.at * step.time_step;
+            return Ok(Err(self.reasons.number(MissingGradient::Grazing { cross: place.path.clone(), time })));
+        }
+        if !rise.is_sound() {
+            return Ok(Err(undecided()));
+        }
+        Ok(Ok(-path.fixed_at(rise.at, self.fixed_at_stages(of, (step, walk), analog)?) / rise.slope))
     }
 
     /// `dt/dp` of a crossing that rose in the step of `within`, whose time tolerance follows it, and whether the jump the step read made it.
