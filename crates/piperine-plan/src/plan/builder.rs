@@ -13,6 +13,7 @@ use piperine_ir::{ValueAnalysisKind, Body, BranchKind, TypeConstant, DependencyT
 use super::{BodyPlan, FunctionPlan, InterfacePort, PlanMode, PlanPins, PlanShape, ReadSet, PlanReceived, PlanSource, PlanTarget, PlanTerm};
 use crate::digital::{CarrierLayout, PlanDigital, ReactionPlan};
 use crate::error::PlanError;
+use crate::gradient::{BodyGradientReads, GradientPartials};
 use crate::pin::PinLayout;
 use crate::prepared::PreparedValues;
 
@@ -29,12 +30,15 @@ pub(super) struct BodyPlanBuilder<'a> {
     shape: PlanShape,
     received: Vec<PlanReceived>,
     prepared: PreparedValues,
+    /// The partials against the reads of a gradient request; none in a build without one.
+    gradient: GradientPartials<'a>,
 }
 
 impl<'a> BodyPlanBuilder<'a> {
-    /// A builder of `body`'s plan, with an empty shape.
-    pub(super) fn new(body: Body<'a>) -> Self {
-        BodyPlanBuilder { body, shape: PlanShape::new(), received: BodyPlan::received(body), prepared: PreparedValues::of(body) }
+    /// A builder of `body`'s plan, with an empty shape, whose functions are differentiated against `reads`.
+    pub(super) fn new(body: Body<'a>, reads: &'a BodyGradientReads) -> Result<Self, PlanError> {
+        let gradient = GradientPartials::of(body, reads)?;
+        Ok(BodyPlanBuilder { body, shape: PlanShape::new(), received: BodyPlan::received(body), prepared: PreparedValues::of(body, &reads.params)?, gradient })
     }
 
     /// Plans the body, or names what it holds that has no layout.
@@ -333,7 +337,8 @@ impl<'a> BodyPlanBuilder<'a> {
     // ---- terms and inputs ---------------------------------------------------------------------
 
     /// Every term, in the order the shape lists them: the branch terms, the derivative sites'
-    /// rate and state terms, then the delay sites', then the convolution sites', then the last-accepted sites'.
+    /// rate and state terms, then the delay sites', then the convolution sites', then the last-accepted sites', then
+    /// the readouts of the explicit nodes the host reads.
     fn terms(&mut self, pins: &PlanPins) -> Result<Vec<PlanTerm>, PlanError> {
         let mut terms = Vec::new();
         self.branch_terms(pins, &mut terms)?;
@@ -341,6 +346,7 @@ impl<'a> BodyPlanBuilder<'a> {
         BodyPlan::delay_terms(&mut self.shape, self.body, pins, &mut terms);
         BodyPlan::convolution_terms(&mut self.shape, self.body, pins, &mut terms);
         BodyPlan::last_accepted_terms(&mut self.shape, self.body, pins, &mut terms);
+        BodyPlan::signal_terms(&mut self.shape, self.body, &mut terms);
         Ok(terms)
     }
 
@@ -415,7 +421,7 @@ impl<'a> BodyPlanBuilder<'a> {
 
     // ---- functions ----------------------------------------------------------------------------
 
-    /// Functions: one per site, then the terms and the operating-point variables, then one per check, bound step and derivative
+    /// Functions: one per site, then the terms, the operating-point variables and the readouts, then one per check, bound step and derivative
     /// tolerance, then the digital ones and the delay bounds, last the one that computes the prepared values.
     fn functions(&mut self, pins: &PlanPins, terms: &[PlanTerm]) -> Vec<FunctionPlan> {
         let body = self.body;
@@ -423,11 +429,12 @@ impl<'a> BodyPlanBuilder<'a> {
         self.limit_functions(pins, terms, &mut functions);
         self.stimulus_functions(pins, terms, &mut functions);
         BodyPlan::noise_functions(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
-        BodyPlan::terms_function(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
+        BodyPlan::terms_function(&mut self.shape, pins, terms, body, &self.prepared, &self.gradient, &mut functions);
         BodyPlan::operating_point_functions(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
+        BodyPlan::signals_function(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
         self.check_functions(pins, terms, &mut functions);
         self.cap_functions(pins, terms, &mut functions);
-        functions.extend(PlanDigital::functions(&mut self.shape, pins, body));
+        functions.extend(PlanDigital::functions(&mut self.shape, pins, body, &self.gradient));
         self.derivative_abstol_functions(pins, terms, &mut functions);
         BodyPlan::delay_functions(&mut self.shape, pins, terms, body, &mut functions);
         BodyPlan::convolution_functions(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
@@ -448,6 +455,7 @@ impl<'a> BodyPlanBuilder<'a> {
             if !plan.reads.contains(&PlanSource::Static) {
                 plan.reads.push(PlanSource::Static);
             }
+            self.gradient.declare(&mut plan);
             let name = format!("limit:{}", site.name);
             BodyPlan::declare(&mut self.shape, pins, terms, body, &name, &BodyPlan::origin_text(&site.origin), &plan);
             functions.push(plan);

@@ -1,0 +1,68 @@
+//! `gradient_array`: an array of real carriers written by a reaction and read by one element in an `analog` body, by a constant index and by an
+//! index the run chooses. At `start` the reaction writes `bank = [0.25, a b, a^2]`. `Tap` gives `bank[2]`; `Picker` gives `bank[pick]`, `pick` being
+//! 1 and then 0 from 1 ms on, into an RC of `tau = R C`.
+//!
+//! ```text
+//! fixed           = a^2                             d/da = 2 a    d/db = 0    d/dstart = 0
+//! chosen (1 ms-)  = a b                             d/da = b      d/db = a    d/dstart = 0
+//! chosen (1 ms+)  = 0.25                            0 by all three: the element is a number of the source text
+//! cap (1 ms-)     = a b (1 - exp(-(t - start)/tau))
+//!                   d/da = cap / a    d/db = cap / b    d/dstart = -a b exp(-(t - start)/tau) / tau
+//! cap (1 ms+)     = 0.25 + (cap(1 ms) - 0.25) exp(-(t - 1 ms)/tau)
+//!                   its derivatives are those of cap(1 ms) times exp(-(t - 1 ms)/tau)
+//! ```
+//!
+//! at `a = 1.5`, `b = 2`, `start = 0.3 ms`, `tau = 1 ms`. The records are `before` (0.9 ms) and `after` (1.5 ms). No element has the derivatives of
+//! another, so a read of the wrong one is seen.
+
+use crate::{Capacitor, Resistor};
+
+/// An ideal source of the level in the last element.
+pub module Tap(in bank: [Bit<f64>; 3], p: Electrical) {}
+
+analog for Tap {
+    v(p) +> bank[2];
+}
+
+/// An ideal source of the level in the element `pick`.
+pub module Picker(in bank: [Bit<f64>; 3], in pick: Bit<u8>, p: Electrical) {}
+
+analog for Picker {
+    v(p) +> bank[pick as usize];
+}
+
+/// The bank, its two readers and the RC behind the second.
+pub module GradientArray() {
+    /// The first factor of the written levels.
+    a: f64 = 1.5;
+    /// The second.
+    b: f64 = 2.0;
+    /// The instant the bank is written, in seconds.
+    start: f64 = 300u where start > 0.0;
+    signal bank: [Bit<f64>; 3] = [0.0; 3];
+    signal pick: Bit<u8> = 1;
+    signal fixed: Electrical;
+    signal chosen: Electrical;
+    signal cap: Electrical = 0.0;
+    pub let tap = Tap(bank, fixed);
+    pub let picker = Picker(bank, pick, chosen);
+    pub let series = Resistor(chosen, cap) { r: 1k };
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
+}
+
+digital for GradientArray {
+    on at(start) {
+        bank[0] <- 0.25;
+        bank[1] <- a * b;
+        bank[2] <- a * a;
+    }
+    on at(1m) {
+        pick <- 0;
+    }
+    on at(900u) {
+        emit("before", fixed: v(fixed), chosen: v(chosen), cap: v(cap));
+    }
+    on at(1500u) {
+        emit("after", fixed: v(fixed), chosen: v(chosen), cap: v(cap));
+    }
+}

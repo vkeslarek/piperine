@@ -8,6 +8,7 @@ use super::fourier_window::FourierWindow;
 use super::transient::{CallEnd, TransientCall};
 use crate::external_records::{ExternalDelivery, ExternalRecords};
 use crate::failure::Failure;
+use crate::gradients::SharedEntries;
 use crate::held::Held;
 use crate::params::Params;
 use crate::record::Record;
@@ -52,6 +53,8 @@ pub(crate) struct LiveRun {
     pub(super) external: ExternalDelivery,
     /// The records file, which every call appends to; `None` when the run names none.
     pub(super) lines: Option<RecordLines>,
+    /// The derivatives of the records given since the session last took them; `None` for a run with no gradient.
+    pub(super) gradients: Option<SharedEntries>,
     /// The printed params no net holds, whose changes the columns of `recorder` read.
     pub(super) held: Vec<Held>,
     /// The host set a param since `held` was last brought up to date.
@@ -301,6 +304,7 @@ impl Session {
         if let Some((steps, analog)) = run.transient.statistics() {
             self.outcome.statistics = Some(TransientStatistics::new(steps, analog));
         }
+        self.keep_gradients(run.gradients.as_ref());
         let ended = match end {
             CallEnd::Refused(refusal) => {
                 self.stage = RunStage::Live(Box::new(run));

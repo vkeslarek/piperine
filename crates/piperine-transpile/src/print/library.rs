@@ -253,6 +253,7 @@ impl LibraryPrinter {
                 PlanMode::Terms => (analog.terms(k)?, "terms".to_string()),
                 PlanMode::Prepared => (PreparedPrinter::new(&analog).function(k)?, digital.function_name(f)),
                 PlanMode::OperatingPoint => (OperatingPointPrinter::new(&analog).function(k)?, OperatingPointPrinter::new(&analog).name(k)),
+                PlanMode::Signals => (analog.signals(k)?, digital.function_name(f)),
                 PlanMode::Limit(s) => (analog.limit(k)?, format!("{}_limit", Self::site(body.limits(), s))),
                 PlanMode::Stimulus(s) => (analog.stimulus(k)?, format!("{}_stim", Self::site(body.stimuli(), s))),
                 PlanMode::Check(p) => {
@@ -272,10 +273,10 @@ impl LibraryPrinter {
                 PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_) => (ConvolutionPrinter::new(&analog).kernel(k)?, digital.function_name(f)),
                 PlanMode::ConvolutionTolerances(_) => (ConvolutionPrinter::new(&analog).tolerances(k)?, digital.function_name(f)),
             };
-            if matches!(f.mode, PlanMode::Terms | PlanMode::Limit(_) | PlanMode::Cross { .. }) {
+            if matches!(f.mode, PlanMode::Terms | PlanMode::Signals | PlanMode::Limit(_) | PlanMode::Cross { .. }) {
                 uses.insert("runtime::RealDual");
             }
-            if matches!(f.mode, PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Prepared | PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Check(_) | PlanMode::Ttol(_) | PlanMode::Etol(_) | PlanMode::Cap(_) | PlanMode::DerivativeAbstol(_) | PlanMode::DelayMaximum(_) | PlanMode::Noise | PlanMode::Cross { .. }) || matches!(f.mode, PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_) | PlanMode::ConvolutionTolerances(_)) {
+            if matches!(f.mode, PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Signals | PlanMode::Prepared | PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Check(_) | PlanMode::Ttol(_) | PlanMode::Etol(_) | PlanMode::Cap(_) | PlanMode::DerivativeAbstol(_) | PlanMode::DelayMaximum(_) | PlanMode::Noise | PlanMode::Cross { .. }) || matches!(f.mode, PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_) | PlanMode::ConvolutionTolerances(_)) {
                 uses.insert("runtime::RuntimeReal");
             }
             functions.push(text);

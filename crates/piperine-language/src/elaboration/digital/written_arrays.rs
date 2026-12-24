@@ -22,9 +22,10 @@ use crate::pom::{BodyExpressionId, BodyExpressionKind};
 use crate::types::CheckedType;
 
 impl DigitalLowering<'_, '_, '_> {
-    /// Whether `expr` is an array of carriers or of nodes written in place: a literal the checker typed as one, not as the values it reads.
+    /// Whether `expr` is an array of carriers, of nodes or of params written in place: a literal the checker typed as one, not as the
+    /// values it reads.
     pub(super) fn is_written_array(&self, expr: BodyExpressionId) -> bool {
-        matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. }) && matches!(self.typed(expr), Some(ty @ CheckedType::Array(..)) if ty.is_carrier_element())
+        matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. }) && (self.state.types.is_param_array(expr) || matches!(self.typed(expr), Some(ty @ CheckedType::Array(..)) if ty.is_carrier_element()))
     }
 
     /// The elements of the array `array` written in place, in order: of `[x; N]`, `x` as many times as it has elements.

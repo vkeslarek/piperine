@@ -3,6 +3,7 @@
 
 mod aggregates;
 mod closures;
+mod const_arguments;
 mod constants;
 mod control;
 mod diagnostics;

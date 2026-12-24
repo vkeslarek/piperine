@@ -55,11 +55,18 @@ impl Session {
     /// `E0801` when `probe`, which `path` names, is a `let` the run does not print: the design was built to compute the
     /// ones it prints and no other (§21 rule 6).
     pub(crate) fn require_computed(&self, path: &str, probe: &Probe) -> Result<(), Failure> {
-        let Probe::OperatingPointVariable { instance, name, .. } = probe else { return Ok(()) };
+        match probe {
+            Probe::OperatingPointVariable { instance, name, .. } => self.require_printed(path, instance, name),
+            _ => Ok(()),
+        }
+    }
+
+    /// `E0801` when the run does not print the operating-point variable `name` of `instance`, which `path` names.
+    pub(crate) fn require_printed(&self, path: &str, instance: &str, name: &str) -> Result<(), Failure> {
         if self.probes.iter().any(|printed| matches!(printed, Probe::OperatingPointVariable { instance: i, name: n, .. } if i == instance && n == name)) {
             return Ok(());
         }
-        let message = format!("`{path}` is a `let` the run does not print, so its value is not computed: add it to the run's `print`");
+        let message = format!("`{path}` is a `let`, or a signal the solver holds no unknown for, that the run does not print, so its value is not computed: add it to the run's `print`");
         Err(Failure::Host { code: "E0801", message })
     }
 

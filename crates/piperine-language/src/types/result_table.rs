@@ -839,6 +839,11 @@ impl<'d> Types<'d> {
         self.handles.contains_optional(&param)
     }
 
+    /// Whether the array `array` written in place is one of references to params (§3.1.6, §3.7.7), not of the values they hold.
+    pub fn is_param_array(&self, array: BodyExpressionId) -> bool {
+        self.handles.contains_param_array(array)
+    }
+
     /// What the definition of the generic function `item` defers to each instantiation: its
     /// `where`, the lengths it could only accept and its const expressions (Q1 (c)).
     pub fn obligations(&self, item: DeclarationId) -> &[super::Obligation] {

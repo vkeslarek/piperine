@@ -247,6 +247,7 @@ impl QueueEntries {
             made: (DigitalTick(made), 0),
             call: 0,
             due: (DigitalTick(due), 0),
+            tangent: None,
         }
     }
 

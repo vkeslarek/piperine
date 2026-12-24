@@ -5,6 +5,7 @@
 
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BranchKind, InstancePathComponent, Ir, ValueType};
+use piperine_plan::BodyPlan;
 use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, NodeIdentifier};
 
 use crate::composite::{ArrayPart, CellShape};
@@ -95,6 +96,9 @@ pub enum Probe {
         value_type: ValueType,
         /// The shape of a composite value (a tuple, an array, a struct, an enum, an `Option`); `None` for a scalar.
         shape: Option<CellShape>,
+        /// Whether it is the potential of an explicit node (Part II §6 rule 19) and no `let`: the solver holds no unknown for it, and
+        /// a small-signal analysis gives of it what it gives of a node, from its value at the solution.
+        is_signal: bool,
     },
     /// An array declared with no element (`signal none: [Bit<u8>; 0]`): no net holds it, and it reads `[]` at every
     /// row.
@@ -701,6 +705,16 @@ impl Probe {
             .collect()
     }
 
+    /// What a probe that shows whole an array of more carriers than the default table does, with a float in each, shows: its path
+    /// and length. `None` for any other probe.
+    pub(crate) fn long_array_of_reals(&self, ir: &Ir) -> Option<String> {
+        let Probe::Shaped { path, leaf: None, shape, .. } = self else { return None };
+        let net = ir.net_at(path)?;
+        let (_, carrier) = Probe::declaration(&net)?;
+        let long = Probe::is_too_long_for_defaults(carrier) && shape.holds_float();
+        long.then(|| format!("`{path}`, an array of {} elements (more than {}),", carrier.count.unwrap_or_default(), Probe::MOST_DEFAULT_ELEMENTS))
+    }
+
     /// Whether `carrier` is an array of more carriers than the default table shows.
     fn is_too_long_for_defaults(carrier: &piperine_ir::Carrier) -> bool {
         carrier.count.is_some_and(|count| count > Probe::MOST_DEFAULT_ELEMENTS)
@@ -728,6 +742,16 @@ impl Probe {
         matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. } | Probe::OperatingPointVariable { value_type: ValueType::F64, shape: None, .. })
     }
 
+    /// Whether this is an operating-point variable whose value a small-signal analysis holds as it is: any but an explicit node.
+    pub(crate) fn is_held_variable(&self) -> bool {
+        matches!(self, Probe::OperatingPointVariable { is_signal: false, .. })
+    }
+
+    /// Whether this is the potential of an explicit node.
+    pub(crate) fn is_explicit_node(&self) -> bool {
+        matches!(self, Probe::OperatingPointVariable { is_signal: true, .. })
+    }
+
     /// Why an `ac` run prints no column of this probe: a discrete net or a param has no phasor (`E0801`); `None` for
     /// anything it prints.
     pub(crate) fn without_phasor(&self) -> Option<Failure> {
@@ -739,17 +763,17 @@ impl Probe {
     /// Why a `noise` run prints no column of this probe, which `entry` of `print` names: it prints its densities and
     /// operating-point variables only (`P0010`); `None` for an operating-point variable.
     pub(crate) fn outside_noise(&self, entry: &str) -> Option<Failure> {
-        if matches!(self, Probe::OperatingPointVariable { .. }) {
+        if self.is_held_variable() {
             return None;
         }
         let message = format!("`{entry}` is named by `print`, but a `noise` run prints its densities and operating-point variables only: name what to measure as `output`");
         Some(Failure::Host { code: "P0010", message })
     }
 
-    /// Why a `sens` run prints no column of this probe: it differentiates what the solver solves for, a node or a flow (`P0010`);
+    /// Why a `sens` run prints no column of this probe: it differentiates a node, an explicit one included, or a flow (`P0010`);
     /// `None` for one of them.
     pub(crate) fn without_derivative(&self) -> Option<Failure> {
-        if matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. }) {
+        if matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. }) || self.is_explicit_node() {
             return None;
         }
         let path = self.label();
@@ -864,6 +888,15 @@ impl Probe {
     pub(crate) fn flow_outputs(&self, circuit: &CircuitInstance) -> Result<Vec<FlowTerm>, Failure> {
         let Probe::Term { instance, .. } = self else { return Ok(Vec::new()) };
         Ok(self.flow_terms(circuit)?.into_iter().map(|term| FlowTerm { instance: instance.clone(), term }).collect())
+    }
+
+    /// The terms a small-signal analysis is asked for to give the phasor of this probe, which add up to it: [`Probe::flow_outputs`],
+    /// and the readout of an explicit node. Empty for a probe that is an unknown of the solution or that has no phasor.
+    pub(crate) fn phasor_outputs(&self, circuit: &CircuitInstance) -> Result<Vec<FlowTerm>, Failure> {
+        match self {
+            Probe::OperatingPointVariable { instance, name, is_signal: true, .. } => Ok(vec![FlowTerm { instance: instance.clone(), term: BodyPlan::signal_term(name) }]),
+            _ => self.flow_outputs(circuit),
+        }
     }
 
     /// Resolves an analog variable to its circuit unknown column, if present.

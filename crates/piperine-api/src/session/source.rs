@@ -18,6 +18,7 @@ use piperine_ir::{CarrierRole, Ir, NodeRole};
 use piperine_language::elaboration::HostSourceParam;
 
 use crate::failure::Failure;
+use crate::gradients::GradientParams;
 use crate::host_value::HostValue;
 use crate::request::RequestAnalysis;
 use crate::run_control::{At, SessionCall};
@@ -173,13 +174,16 @@ impl Session {
     /// on at every corner. A later call replaces the earlier one. `E0801` for a path that names no
     /// node port, `E0804` for a discrete port, `E0802` for a value that is not finite or corners
     /// that do not increase strictly in time, `E0806` for a corner before the start, `P0010` for
-    /// corners on a run that is not a transient; a session that has run is refused; each refusal
+    /// corners on a run that is not a transient or that has `gradients`; a session that has run is refused; each refusal
     /// leaves the session as it was.
     pub fn source(&mut self, port: &str, source: NodeSource) -> Result<(), Failure> {
         self.admit(SessionCall::Source)?;
         let name = NodeSources::node_port(self.ir(), port)?;
         source.refuse_malformed(port)?;
         let schedule = NodeSources::schedule(&source, port, &self.spec().analysis)?;
+        if schedule.iter().any(|set| set.at > 0.0) {
+            self.gradients.refuse(&format!("the source of `{port}` with corners after the start"), GradientParams::TWO_VALUES)?;
+        }
         let instance = self.source_instance(&name);
         for (param, value) in source.params() {
             self.set(&format!("{instance}.{}", param.name()), HostValue::Real(value), At::Start)?;

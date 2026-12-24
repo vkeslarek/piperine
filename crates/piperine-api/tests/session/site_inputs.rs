@@ -165,13 +165,13 @@ fn a_site_in_a_called_function_reads_its_locals() {
 #[test]
 fn code_an_arm_that_is_off_computes_for_a_site_raises_no_fault() {
     // each arm is off for the whole run, and computes something that ends a run: a division of integers by zero, an index out of range,
-    // an `expect` of nothing, a `panic`
+    // an `unwrap` of nothing, a `panic`
     RampedBlock::assert_gives(
         "fn checked(x: f64) -> f64 { if x < 5.0 { panic(\"below\"); } x }\n",
         &[
             ("let n = if v(a) > 10.0 { 1 } else { 0 }; let h = 0.0; if n > 0 { let m = 10 / n; h = (m as f64) * v(a); } potential(held) +> h; let y = 4.0; if n > 0 { y = ddt(held); }", 4.0),
             ("let table = [1.0, 2.0]; let n: usize = if v(a) > 10.0 { 1 } else { 7 }; let h = 0.0; if n < 2 { let m = table[n]; h = m * v(a); } potential(held) +> h; let y = 4.0; if n < 2 { y = ddt(held); }", 4.0),
-            ("let some: Option<f64> = if v(a) > 10.0 { Some(1.0) } else { None }; let h = 0.0; if v(a) > 10.0 { let m = some.expect(\"none\"); h = m * v(a); } potential(held) +> h; let y = 4.0; if v(a) > 10.0 { y = ddt(held); }", 4.0),
+            ("let some: Option<f64> = if v(a) > 10.0 { Some(1.0) } else { None }; let h = 0.0; if v(a) > 10.0 { let m = some.unwrap(); h = m * v(a); } potential(held) +> h; let y = 4.0; if v(a) > 10.0 { y = ddt(held); }", 4.0),
             ("let h = 0.0; if v(a) > 10.0 { let m = checked(v(a)); h = m * 1.0e-3; } potential(held) +> h; let y = 4.0; if v(a) > 10.0 { y = ddt(held); }", 4.0),
         ],
         1e-9,
@@ -249,8 +249,8 @@ fn a_compound_assignment_a_site_of_its_arm_reads_takes_its_operands_in_order() {
     RampedBlock::assert_gives(
         "",
         &[
-            ("let y = v(a); if v(a) > -1.0 { y += { y *= 3.0; y }; potential(held) +> 1.0e-3 * y; y = ddt(held); }", 4.0),
-            ("let y = v(a); if v(a) > -1.0 { for i in 0..2 { y += { y *= 3.0; y }; } potential(held) +> 1.0e-3 * y; y = ddt(held); }", 16.0),
+            ("let y = v(a); let z = 0.0; if v(a) > -1.0 { y += { y *= 3.0; y }; z = y; y = ddt(held); } potential(held) +> 1.0e-3 * z;", 4.0),
+            ("let y = v(a); let z = 0.0; if v(a) > -1.0 { for i in 0..2 { y += { y *= 3.0; y }; } z = y; y = ddt(held); } potential(held) +> 1.0e-3 * z;", 16.0),
             ("let y = v(a); if v(a) > -1.0 { let h = [v(a), 1.0]; let m = v(a); h[{ m = 2.0 * v(a); 0 }] *= m; y = limit(a, |new, old| new, 0.0) * 0.0 + h[0]; }", 2.0),
         ],
         1e-6,

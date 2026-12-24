@@ -8,6 +8,7 @@ mod adjoint_against_sensitivity;
 mod flow_terms;
 mod cancel;
 mod noise_report;
+mod operating_point_gradients;
 mod pss;
 mod pz_device_fault;
 mod scattering_fault;

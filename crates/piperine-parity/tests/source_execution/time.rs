@@ -59,15 +59,16 @@ fn a_timer_fires_once_for_each_time() {
 #[test]
 fn every_with_a_first_time_before_the_run_fires_at_each_time_not_past() {
     let seen = BuiltDesign::of(&TimeModels::project(), "EarlyTimerBench").run(1.55e-6, 1e-7);
-    let times = |net: &str| -> Vec<i64> { NetChanges::transient(&seen, &format!("EarlyTimerBench.{net}")).into_iter().map(|(at, _)| at).collect() };
+    let hits = |net: &str| NetChanges::transient(&seen, &format!("EarlyTimerBench.{net}"));
     // §22.1.7 rule 1: -0.5 us is past; 0.5 and 1.5 us are not
-    assert_eq!(times("half"), [US / 2, 3 * US / 2]);
-    // a time that is 0 but for the rounding of the quotient is the start of the run, whichever side it rounds to
-    let tenths: Vec<i64> = (0..=15).map(|n| n * US / 10).collect();
-    assert_eq!(times("under"), tenths);
-    assert_eq!(times("over"), tenths);
+    assert_eq!(hits("half"), [(US / 2, vec![1]), (3 * US / 2, vec![2])]);
+    // a time that is 0 but for the rounding of the quotient is the start of the run, whichever side it rounds to: that firing is
+    // part of the start, no change of the transient, so the change at 0.1 us is the second
+    let tenths: Vec<(i64, Vec<u8>)> = (1..=15_u8).map(|n| (i64::from(n) * US / 10, vec![n + 1])).collect();
+    assert_eq!(hits("under"), tenths);
+    assert_eq!(hits("over"), tenths);
     // with a period of 0 every time is the past one
-    assert_eq!(times("still"), [0_i64; 0]);
+    assert_eq!(hits("still"), []);
 }
 
 #[test]

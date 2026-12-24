@@ -269,10 +269,13 @@ impl CircuitInstance {
     //
     // Host writes to the bound device instances, and the per-run temperature.
 
-    /// Sets the bound devices' temperature once before analysis.
+    /// Sets the bound devices' temperature once before analysis: the one `ctx` gives, else the one the host set, else the
+    /// default of `ctx`.
     pub(crate) fn setup_all(&mut self, ctx: &AnalysisContext) -> crate::circuit::result::Result<()> {
         if self.is_set_up { return Ok(()); }
-        self.say_temperature(ctx.tolerances.temperature, ctx.tolerances.temperature_given);
+        if ctx.tolerances.temperature_given || self.recipe.run_temperature.is_none() {
+            self.say_temperature(ctx.tolerances.temperature, ctx.tolerances.temperature_given);
+        }
         self.is_set_up = true;
         Ok(())
     }

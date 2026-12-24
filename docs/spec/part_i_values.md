@@ -2017,7 +2017,9 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
 - **§3.9.2** A **const expression** is an expression evaluated at elaboration. **Const evaluation is the whole value
   language** (P3.5): every form and every method of Appendix H legal in a reaction is legal in a `const`, a param default, a
   `where`, an array length, a const generic argument, a discriminant and a width. The expression reads literals, constants,
-  const generics and the params the position allows ([§8.1](part_iii_structure.md#81-ports-and-params)).
+  const generics and the params the position allows ([§8.1](part_iii_structure.md#81-ports-and-params)). The index of a
+  generation `for` is known at elaboration, as a param is: a const expression written inside the loop may read it, and it is its
+  value in that iteration, `for i in 1..3 { let m = M::<{ i }>(p[i]); }` *(PARA REVISÃO)*.
 - **§3.9.3** A const expression **MUST NOT** read a carrier, a probe or the environment, place an instance or call `emit`;
   what it may not read is the code of its position in T1, row 1 (`E0188`). `include_str` is a const expression, allowed where
   T1 row 6 says. Any function whose call the evaluator finishes is callable: no function needs a declaration to be.

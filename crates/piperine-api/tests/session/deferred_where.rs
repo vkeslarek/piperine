@@ -120,5 +120,5 @@ fn a_denominator_two_params_give_through_functions_is_checked_for_each() {
     let table = ScaleDesign::run(design, &[]).unwrap_or_else(|f| panic!("{f}"));
     assert!((ScaleDesign::output(&table) - 1.5).abs() < 1e-9, "{table:?}");
     let text = ScaleDesign::failure_naming(ScaleDesign::run(design, &[("line.l", "0")]), "line.l");
-    assert!(text.contains("check:laplace_nd$0.den"), "{text}");
+    assert!(text.contains("where condition Top.line.laplace_nd#[0].den is false"), "{text}");
 }
