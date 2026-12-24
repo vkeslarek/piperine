@@ -353,7 +353,7 @@ fn no_equilibrium_there_is_static() {
 }
 
 #[test]
-fn a_continued_run_is_not_static() {
+fn a_continued_transient_is_not_static() {
     // AC 40: the 1 nS of the test above is not there after the old stop, so the node is at 1 V at every step
     let mut b = CircuitBuilder::new("static");
     let gnd = b.ground();
@@ -431,7 +431,7 @@ fn the_largest_step_of_a_continuation_follows_its_stop() {
 }
 
 #[test]
-fn reads_change_nothing() {
+fn reads_of_a_transient_change_nothing() {
     // AC 33: a run read at each stop any number of times is the one that is not read
     let bench = |reads: usize| {
         let mut run = InstantBench::clocked(STOP);
@@ -629,7 +629,7 @@ fn a_small_signal_sweep_reads_the_time_of_the_instant() {
 }
 
 #[test]
-fn noise_of_a_divider_is_the_closed_form() {
+fn noise_at_an_instant_of_a_divider_is_the_closed_form() {
     // AC 53: 1 kOhm over 3 kOhm with 1 nF at the output, S = 4kT*Rp/(1 + (w*Rp*C)^2), Rp = R1*R2/(R1 + R2)
     let mut b = CircuitBuilder::new("divider");
     let gnd = b.ground();

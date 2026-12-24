@@ -535,7 +535,7 @@ T38
 - [ ] no second operating point is solved
 - [ ] `now()` in the sweep is the instant
 
-**Tests**: transient `last_instant::{ac_linearizes_around_the_last_solution, noise_of_a_divider_is_the_closed_form}`
+**Tests**: transient `last_instant::{ac_linearizes_around_the_last_solution, noise_at_an_instant_of_a_divider_is_the_closed_form}`
 **Gate**: lane
 
 **Commit**: `feat(solver): ac and noise at the last instant of a run`

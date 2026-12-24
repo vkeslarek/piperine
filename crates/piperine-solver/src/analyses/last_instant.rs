@@ -7,6 +7,7 @@
 //! solvers of its own.
 
 
+use crate::protocol::StepView;
 use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::device::AnalysisMark;
 use piperine_analog_solver::tolerances::Policy;
@@ -17,7 +18,7 @@ use piperine_digital_solver::net::DigitalNetId;
 use crate::analyses::AnalysisContext;
 use crate::analyses::ac::{AcSolver, AcSweepAnalysisOptions};
 use crate::analyses::adapters::{DigitalSolverAdapter, HostHooks, SinkCell};
-use crate::analyses::dc::{AnalysisGlobals, DcSolver, InstantPoint, PointObserver};
+use crate::analyses::dc::{AnalysisGlobals, DcSolver, InstantPoint};
 use crate::analyses::noise::{NoiseAnalysisOptions, NoiseSolver};
 use crate::analyses::transient::{LiveTransient, RunParts};
 use crate::circuit::bind::{BindBound, Recipe};
@@ -103,8 +104,9 @@ pub(crate) struct InstantRun<'r> {
     pub(crate) point: InstantPoint<'r>,
     /// The host's sink.
     pub(crate) sink: &'r dyn SinkCell,
-    /// The host's observer of solved points.
-    pub(crate) observer: &'r dyn PointObserver,
+    /// Hands the host's observer a solved point. Its observer's own lifetime is not part of this type, as for the sink
+    /// (`SinkCell`).
+    pub(crate) observer: &'r dyn Fn(&StepView<'_>),
 }
 
 impl InstantRun<'_> {

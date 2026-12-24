@@ -80,7 +80,7 @@ impl LiveTransient {
             policy: &self.policy,
             point: InstantPoint { time: at.time, tick: at.tick, solution, globals: analysis.globals() },
             sink: &sink,
-            observer: &observer,
+            observer: &|point| observer.borrow_mut().step(point),
         };
         match analysis {
             InstantAnalysis::OperatingPoint => run.operating_point(false).map(|(solved, _)| InstantResult::OperatingPoint(solved)),

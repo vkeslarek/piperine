@@ -17,7 +17,6 @@ use crate::prelude::DcAnalysisResult;
 use crate::protocol::{StepObserver, StepView, Tick};
 
 use ndarray::ArrayView1;
-use std::cell::RefCell;
 use std::collections::HashMap;
 
 // ── driver ───────────────────────────────────────────────────────────────
@@ -52,25 +51,12 @@ struct SolveStart {
     port_terminations: Vec<PortTermination>,
 }
 
-/// The host's observer of solved points where an analysis at an instant keeps it, behind a cell. Its own lifetime is
-/// not part of the trait, as for the sink (`SinkCell`).
-pub(crate) trait PointObserver {
-    /// Hands the observer a solved point.
-    fn observe(&self, point: &StepView<'_>);
-}
-
-impl PointObserver for RefCell<Box<dyn StepObserver + '_>> {
-    fn observe(&self, point: &StepView<'_>) {
-        self.borrow_mut().step(point);
-    }
-}
-
 /// The observer of an analysis at an instant as one run's protocol owns it.
-struct LentObserver<'p>(&'p dyn PointObserver);
+struct LentObserver<'p>(&'p dyn Fn(&StepView<'_>));
 
 impl StepObserver for LentObserver<'_> {
     fn step(&mut self, step: &StepView<'_>) {
-        self.0.observe(step);
+        (self.0)(step);
     }
 }
 
@@ -312,7 +298,7 @@ pub struct DcSolver<'a> {
     finished: bool,
     /// The tick of the transient's last instant the operating point is solved at, and who sees it solved; `None` for
     /// one that starts from initial values or follows a sweep point.
-    instant: Option<(Tick, &'a dyn PointObserver)>,
+    instant: Option<(Tick, &'a dyn Fn(&StepView<'_>))>,
 }
 
 impl<'a> DcSolver<'a> {
@@ -346,7 +332,7 @@ impl<'a> DcSolver<'a> {
         circuit: &'a mut CircuitInstance,
         context: AnalysisContext,
         point: InstantPoint<'_>,
-        observer: &'a dyn PointObserver,
+        observer: &'a dyn Fn(&StepView<'_>),
     ) -> crate::circuit::result::Result<Self> {
         let start = SolveStart { time: point.time, is_static: false, held: HeldNodes::default(), port_terminations: Vec::new() };
         let mut dc = Self::starting(circuit, context, start)?;
