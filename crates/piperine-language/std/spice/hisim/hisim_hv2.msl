@@ -5979,23 +5979,23 @@ analog for HisimHv2Device {
     } else {
         i(g, s) +> 0.0;
     }
-    i(gate, source) +> type_sign * (igs_out + ddt(qg_state));
+    i(gate, source) +> type_sign * (igs_out + ddt(qg_state - qgext_node));
     if ic[2].is_some() && held {
         v(b, s) +> ic_vbs;
     } else {
         i(b, s) +> 0.0;
     }
-    i(body, source) +> type_sign * (ddt(qb_state) - isubs_node - igisl_node);
+    i(body, source) +> type_sign * (ddt(qb_state - qbext_node) - isubs_node - igisl_node);
     i(drain, body) +> type_sign * (isub_node + igidl_node);
     i(d, body) +> type_sign * isubld_node;
     i(s, body) +> type_sign * isublds_node;
     i(gate, drain) +> type_sign * igd_out;
     i(gate, body) +> type_sign * igb_out;
-    // the fringe charges between the outer drain and source and the inner gate; the extrinsic drain charge `Qdext`
-    // enters the outer drain alone, as the right-hand side of hsmhv2ld.c 2633 stamps it (its balance is not stamped)
-    i(d, gate) +> type_sign * ddt(qfd_node);
-    i(s, gate) +> type_sign * ddt(qfs_node);
-    i(d) +> type_sign * ddt(qdext_node);
+    // the fringe charges and the outer overlap charges, between the outer drain, the outer source, the body and the inner gate:
+    // the four outer charges `Qdext`, `Qsext`, `Qbext` and `Qgext` sum to 0, and the gate takes the last
+    i(d, gate) +> type_sign * ddt(qfd_node + qdext_node);
+    i(s, gate) +> type_sign * ddt(qfs_node + qsext_node);
+    i(body, gate) +> type_sign * ddt(qbext_node);
     // the junctions, from the body nodes to the outer drain and source
     i(dbody, d) +> type_sign * (ibd_out + ddt(qbd_out));
     i(sbody, s) +> type_sign * (ibs_out + ddt(qbs_out));
