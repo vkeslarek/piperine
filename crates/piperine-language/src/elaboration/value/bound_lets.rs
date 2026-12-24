@@ -323,7 +323,7 @@ impl ValueLowering<'_, '_, '_> {
         if bound.iter().all(|value| self.runs_unread(*value)) {
             return Some(read);
         }
-        let Some(call) = bound.iter().find_map(|value| self.analog().first_site_in(*value)) else { return Some(read) };
+        let Some(call) = bound.iter().find_map(|value| self.analog().first_unrolled_site_in(*value)) else { return Some(read) };
         self.analog().refuse_read_in_a_loop(call);
         None
     }

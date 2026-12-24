@@ -65,10 +65,10 @@ impl MarkedSite {
         }
     }
 
-    /// Whether §11 rule 12 asks a constant trip count of a loop around the call. The rule names neither `ac_stim` nor `bound_step`,
-    /// which keep nothing between two solves.
+    /// Whether §11 rule 12 asks a constant trip count of a loop around the call: every site but a `bound_step`, whose calls in the
+    /// passes are one cap, the smallest (`looped_steps.rs`).
     fn unrolls_its_loop(self) -> bool {
-        !matches!(self, MarkedSite::Stimulus(_) | MarkedSite::BoundStep(_))
+        !matches!(self, MarkedSite::BoundStep(_))
     }
 }
 
@@ -254,6 +254,7 @@ impl AnalogLowering<'_, '_, '_> {
         if self.state.analog.marked_sites.is_empty() || !self.state.diagnostics.is_empty() {
             return statements;
         }
+        let statements: Vec<LoweredStmt> = statements.into_iter().flat_map(|statement| self.bound_after_loops(scope, statement)).collect();
         // whether a shadow can fault is read in the functions it calls
         self.functions().flush_functions();
         let mut free = FaultFree::default();
@@ -503,33 +504,29 @@ impl AnalogLowering<'_, '_, '_> {
         inside.iter().filter_map(|at| self.state.analog.marked_sites.get(at)).min_by_key(|call| (call.file, call.span.start)).copied()
     }
 
-    /// Refuses `call`, which a loop that is not unrolled runs once in each pass, where a site has one result per solve: `E0416` for a
-    /// site §11 rule 12 names, `P0001` for an `ac_stim` or a `bound_step`, which it does not.
+    /// The first site called under `id` that asks a constant trip count of a loop around it.
+    pub(in crate::elaboration) fn first_unrolled_site_in(&self, id: LoweredExpr) -> Option<SiteCall> {
+        let inside = SiteUses::expressions_in(&self.state.builder, id);
+        inside.iter().filter_map(|at| self.state.analog.marked_sites.get(at)).filter(|call| call.site.unrolls_its_loop()).min_by_key(|call| (call.file, call.span.start)).copied()
+    }
+
+    /// `E0416` for `call`, which a loop that is not unrolled runs once in each pass, where a site has one result per solve (§11 rule 12).
     pub(in crate::elaboration) fn refuse_repeated(&mut self, call: Option<SiteCall>) {
         let Some(SiteCall { site, file, span }) = call else {
             self.internal_error("a loop that holds a site of an `analog` block holds no call of one");
             return;
         };
         let name = site.name();
-        let diagnostic = if site.unrolls_its_loop() {
-            let message = format!("a `{name}` inside a loop that is not unrolled is refused: a site has one result per solve, and the loop would read it once per iteration; give the loop a constant trip count and nothing a `break` leaves (§11 rule 12)");
-            Diagnostic::new("E0416", message, span, format!("a `{name}` site in a loop that is not unrolled"))
-        } else {
-            Refusal::of(ValueForm::SiteCallInUncountedLoop).with_detail(name).diagnostic(span).with_help("call it once outside the loop, with the value the loop computed")
-        };
-        self.report(file, diagnostic);
+        let message = format!("a `{name}` inside a loop that is not unrolled is refused: a site has one result per solve, and the loop would read it once per iteration; give the loop a constant trip count and nothing a `break` leaves (§11 rule 12)");
+        self.report(file, Diagnostic::new("E0416", message, span, format!("a `{name}` site in a loop that is not unrolled")));
     }
 
-    /// Refuses `call`, which the value of a body `let` holds that a loop of the run reads and that may not be evaluated ahead of the loop,
-    /// under the code [`Self::refuse_repeated`] gives a call written in the loop.
+    /// `E0416` for `call`, which the value of a body `let` holds that a loop of the run reads and that may not be evaluated ahead of the
+    /// loop, as for a call written in the loop ([`Self::refuse_repeated`]).
     pub(in crate::elaboration) fn refuse_read_in_a_loop(&mut self, SiteCall { site, file, span }: SiteCall) {
         let name = site.name();
-        let diagnostic = if site.unrolls_its_loop() {
-            let message = format!("a `let` that holds a call of `{name}` is read inside a loop that is not unrolled, and its value can fault or writes a record, so it is not evaluated ahead of the loop (§11 rule 12)");
-            Diagnostic::new("E0416", message, span, format!("a `{name}` read inside a loop"))
-        } else {
-            Refusal::of(ValueForm::SiteLetReadInUncountedLoop).with_detail(name).diagnostic(span)
-        };
+        let message = format!("a `let` that holds a call of `{name}` is read inside a loop that is not unrolled, and its value can fault or writes a record, so it is not evaluated ahead of the loop (§11 rule 12)");
+        let diagnostic = Diagnostic::new("E0416", message, span, format!("a `{name}` read inside a loop"));
         self.report(file, diagnostic.with_help("bind the call alone to a name, and compute the rest of the value in the loop"));
     }
 

@@ -418,3 +418,38 @@ fn sm23_a_function_that_holds_a_site_is_made_once_and_ends() {
     let recursive = run("fn again(n: f64) -> f64 { let held = (again, 1.0); if n > 0.0 { held.0(n - 1.0) } else { ac_stim(1.0) } }\n", "i(a) +> again(v(a));");
     assert!(recursive.contains("E0126"), "{recursive}");
 }
+
+#[test]
+fn the_passes_of_a_loop_of_the_run_cap_the_step_by_the_smallest_they_ask_for() {
+    // §14.10.2: the steps are 300, 200 and 100 ns, in either order, so the cap is 100 ns; the count of passes is a value of the run
+    // (`v(a)` is 2), so no pass is known at elaboration
+    let helpers = "fn cap(dt: f64) { bound_step(dt); }\nfn capped_until(n: f64) { let k = 0.0; while true { k = k + 1.0; if k > n { return; } bound_step(1.0e-7 * k); } }\n";
+    let free = CalleeRun::steps(helpers, "");
+    for block in [
+        "let k = 0.0; while k < v(a) + 1.0 { bound_step(1.0e-7 * (3.0 - k)); k = k + 1.0; }",
+        "let k = 0.0; while k < v(a) + 1.0 { k = k + 1.0; cap(1.0e-7 * k); }",
+        "for k in 0..(v(a) as i32) { bound_step(1.0e-7 * (1.0 + (k as f64))); }",
+        "let k = 0.0; loop { k = k + 1.0; if k < 2.0 { continue; } bound_step(5.0e-8 * k); if k > v(a) { break; } }",
+        "let k = 0.0; if v(a) > 1.0 { while k < v(a) { k = k + 1.0; bound_step(1.0e-7 * k); } }",
+        "let k = 0.0; while k < v(a) { k = k + 1.0; let j = 0.0; while j < v(a) { j = j + 1.0; bound_step(1.0e-7 * k * j); } }",
+        "capped_until(v(a));",
+    ] {
+        let capped = CalleeRun::steps(helpers, block);
+        assert!((1000..2 * 1000).contains(&capped), "{block}: {capped}");
+    }
+    // no pass makes the call
+    for block in ["let k = 0.0; while k < v(a) { k = k + 1.0; if k > 5.0 { bound_step(1.0e-7); } }", "for k in 0..(v(a) as i32 - 2) { bound_step(1.0e-7); }"] {
+        assert_eq!(CalleeRun::steps(helpers, block), free, "{block}");
+    }
+}
+
+#[test]
+fn a_step_of_a_pass_that_is_no_bound_faults_whatever_the_other_passes_ask_for() {
+    // §14.10: a step that is not finite and positive is `E0509`, the one of the second of three passes included
+    for step in ["0.0", "-1.0e-7", "1.0 / 0.0"] {
+        let design = format!("pub module D(a: Electrical) {{ }}\nanalog for D {{ i(a) +> 1m * v(a); let k = 0.0; while k < v(a) + 1.0 {{ k = k + 1.0; bound_step(if k == 2.0 {{ {step} }} else {{ 1.0e-7 }}); }} }}\nmodule Top() {{ signal a: Electrical; let v1 = Vsource(a, gnd) {{ dc: 2.0 }}; let d = D(a); }}\n");
+        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), print: vec!["a".into()], ..RequestOverrides::default() };
+        let refused = CalleeRun::run(&design, overrides).map(|_| ()).expect_err(step).to_string();
+        assert!(refused.contains("E0509"), "{step}: {refused}");
+    }
+}

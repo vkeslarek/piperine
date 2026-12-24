@@ -18,10 +18,6 @@ pub enum ValueForm {
     ExternModule,
     /// a call of `{}` in a closure that is called through its value: the limiter of a `limit`, the kernel of a `convolve`
     SiteCallInFunctionValue,
-    /// a call of `{}` in a loop whose trip count is not known at elaboration
-    SiteCallInUncountedLoop,
-    /// a `let` that holds a call of `{}`, is read in such a loop and may not be evaluated ahead of it
-    SiteLetReadInUncountedLoop,
     /// a commit at a run-time index that chooses among `{}` elements of a value
     CommitAmongManyElements,
 }
@@ -34,8 +30,6 @@ impl ValueForm {
         ValueForm::ExternFunction,
         ValueForm::ExternModule,
         ValueForm::SiteCallInFunctionValue,
-        ValueForm::SiteCallInUncountedLoop,
-        ValueForm::SiteLetReadInUncountedLoop,
         ValueForm::CommitAmongManyElements,
     ];
 
@@ -46,8 +40,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternFunction), text: "`extern` function", owner: RefusalOwner::Feature("foreign-models") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternModule), text: "`extern {} module`", owner: RefusalOwner::Feature("foreign-models") },
         RefusalRow { form: RefusedForm::Value(ValueForm::SiteCallInFunctionValue), text: "a call of `{}` in a closure that is called through its value", owner: RefusalOwner::Gap("L122") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::SiteCallInUncountedLoop), text: "a call of `{}` in a loop whose trip count is not known at elaboration", owner: RefusalOwner::Gap("L123") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::SiteLetReadInUncountedLoop), text: "a `let` that holds a call of `{}`, whose value can fault or writes a record, read in a loop whose trip count is not known at elaboration", owner: RefusalOwner::Gap("L123") },
         RefusalRow { form: RefusedForm::Value(ValueForm::CommitAmongManyElements), text: "a commit at a run-time index that chooses among {} elements of a value", owner: RefusalOwner::Gap("L121") },
     ];
 

@@ -98,11 +98,16 @@ impl SiteUses {
         let mut pending = vec![id];
         while let Some(at) = pending.pop() {
             inside.push(at);
-            let Some(kind) = builder.expression_kind(at) else { continue };
-            pending.extend(kind.operands());
-            pending.extend(kind.statements().iter().filter_map(|statement| builder.statement_kind(*statement)).flat_map(Statement::operands));
+            pending.extend(builder.expression_kind(at).map(|kind| Self::directly_under(builder, kind)).unwrap_or_default());
         }
         inside
+    }
+
+    /// The expressions `kind` holds directly: its operands and those of its statements.
+    pub(super) fn directly_under(builder: &IrBuilder, kind: &Expression) -> Vec<LoweredExpr> {
+        let mut held = kind.operands();
+        held.extend(kind.statements().iter().filter_map(|statement| builder.statement_kind(*statement)).flat_map(Statement::operands));
+        held
     }
 
     /// Whether `id` can stand outside the block: it reads no local, one it binds itself included, and holds nothing that is
