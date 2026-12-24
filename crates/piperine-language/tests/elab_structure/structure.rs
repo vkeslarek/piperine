@@ -387,6 +387,69 @@ fn an_override_of_a_key_param_lowers_its_variant() {
     assert_eq!(StructureReading::body_names(&Elaborator::new(&design).run("Top").expect("elaborates")), StructureReading::body_names(&plain));
 }
 
+/// A module whose key params are composite: `Mid` places one `Cell` for each of `law.parts[1]`, their `g` twice `law.k`, and one more when
+/// `extra` holds a value.
+struct KeyLeaves;
+
+impl KeyLeaves {
+    const SOURCE: &'static str = "#[derive(Repr)]\nstruct Law { k: f64, parts: [i8; 2] }\n\
+        module Cell(a: Electrical, b: Electrical) { g: f64 = 1.0; }\n\
+        module Mid(a: Electrical, b: Electrical) {\n    law: Law = Law { k: 1.0, parts: [7, 1] };\n    extra: Option<f64>;\n    twice: f64 = 2.0 * law.k;\n    \
+        for n in 0..(if extra.is_some() { 1 } else { 0 }) { let more = Cell(a, b); }\n    \
+        for n in 0..(law.parts[1] as usize) { let cell = Cell(a, b) { g: twice }; }\n}\n\
+        module Top() { signal s: Electrical; let m = Mid(s, gnd); }\n";
+
+    /// The IR of the design with the numbers `numbers` and then the texts `texts` bound before the run, or the codes and messages.
+    fn elaborated(numbers: &[(&str, f64)], texts: &[(&str, &str)]) -> Result<Ir, Vec<(String, String)>> {
+        use piperine_language::elaboration::{Elaborator, StructuralOverrides};
+        let numbers: Vec<(String, f64)> = numbers.iter().map(|(entry, value)| (entry.to_string(), *value)).collect();
+        let texts: Vec<(String, String)> = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
+        let design = SourceElaboration::design(KeyLeaves::SOURCE);
+        let elaborated = Elaborator::new(&design).run_with("Top", &StructuralOverrides::new(&numbers).with_texts(&texts));
+        elaborated.map_err(|found| found.iter().map(|diagnostic| (diagnostic.code.to_string(), diagnostic.message.clone())).collect())
+    }
+
+    /// The `g` of each `Cell` placed, in placement order.
+    fn cells(numbers: &[(&str, f64)], texts: &[(&str, &str)]) -> Vec<piperine_ir::TypeConstant> {
+        let ir = KeyLeaves::elaborated(numbers, texts).unwrap_or_else(|found| panic!("{numbers:?} {texts:?}: {found:?}"));
+        ir.instances().filter(|instance| instance.body().name().starts_with("Cell")).map(|instance| *instance.param(0).expect("g")).collect()
+    }
+}
+
+#[test]
+fn a_leaf_of_a_key_param_is_bound_before_the_body_is_selected() {
+    // §23.1 rules 2 and 3: a host value of a param that selects the body is an elaboration input, one leaf of it as the whole. The
+    // `for` reads `law.parts[1]` and the default of `twice` reads `law.k`; the other leaves keep what the source gave.
+    let cells = |count: usize, g: f64| vec![piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(g)); count];
+    assert_eq!(KeyLeaves::cells(&[], &[]), cells(1, 2.0), "as written");
+    for entry in ["Top.m.law.parts[1]", "m.law.parts[1]"] {
+        assert_eq!(KeyLeaves::cells(&[(entry, 3.0)], &[]), cells(3, 2.0), "{entry}, a number");
+        assert_eq!(KeyLeaves::cells(&[], &[(entry, "3")]), cells(3, 2.0), "{entry}, a text");
+    }
+    assert_eq!(KeyLeaves::cells(&[("Top.m.law.k", 4.0)], &[]), cells(1, 8.0), "a default reads the leaf");
+    assert_eq!(KeyLeaves::cells(&[("Top.m.law.k", 4.0)], &[("Top.m.law.parts[1]", "2")]), cells(2, 8.0), "two leaves");
+    assert_eq!(KeyLeaves::cells(&[("Top.m.law.parts[1]", 2.0), ("Top.m.law.parts[1]", 3.0)], &[]), cells(3, 2.0), "the last value of a leaf is the one");
+    assert_eq!(KeyLeaves::cells(&[("Top.m.law.parts[0]", 3.0)], &[]), cells(1, 2.0), "an element the structure does not read");
+}
+
+#[test]
+fn a_leaf_of_a_key_param_that_cannot_be_read_is_refused_by_name() {
+    // §23.1: a path that names no leaf is `E0801`, a value the leaf's type does not hold is `E0802`, and so is a leaf of the variant an
+    // `Option` holds, which has no value of its own while the design is elaborated. None is dropped.
+    let wrong = [
+        ("Top.m.law.parts[2]", "3", "E0801"),
+        ("Top.m.law.lost", "3", "E0801"),
+        ("Top.m.law.parts[1]", "1.5", "E0802"),
+        ("Top.m.law.parts[1]", "200", "E0802"),
+        ("Top.m.law.k", "much", "E0802"),
+        ("Top.m.extra.value", "3", "E0802"),
+    ];
+    for (entry, text, code) in wrong {
+        let found = KeyLeaves::elaborated(&[], &[(entry, text)]).err().unwrap_or_else(|| panic!("{entry}={text}: accepted"));
+        assert!(found.iter().any(|(given, message)| given == code && message.contains(entry)), "{entry}={text}: {code}, found {found:?}");
+    }
+}
+
 #[test]
 fn the_section_18_diode_type_checks_with_its_option_param() {
     // AS-05 AC 3 and 4 (Q2), params-and-io PI-03 (GAPS L28 closed): the section 18 `Diode` as the spec writes it has
