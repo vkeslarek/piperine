@@ -451,7 +451,10 @@ impl ExpressionTyping<'_, '_> {
             }
             BodyExpressionKind::Assign { op, left: lhs, right: rhs } => self.assignment(expr, *op, *lhs, *rhs),
             BodyExpressionKind::While { condition: cond, body } => self.while_loop(*cond, body),
-            BodyExpressionKind::Loop { body } => self.loop_expression(body, None),
+            BodyExpressionKind::Loop { body } => {
+                self.modules().note_bundle_breaks(expr, body);
+                self.loop_expression(body, None)
+            }
             BodyExpressionKind::For { pattern: pat, iter, body } => self.for_loop(*iter, *pat, body),
             BodyExpressionKind::Break(value) => self.break_expression(expr, *value),
             BodyExpressionKind::Continue => self.continue_expression(expr),

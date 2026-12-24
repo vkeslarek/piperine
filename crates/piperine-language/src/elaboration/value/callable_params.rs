@@ -38,7 +38,7 @@ struct CallableCaller {
 impl ValueLowering<'_, '_, '_> {
     /// The name that holds the function value the call `call` calls: a param, a name a closure captured, or a module-body `let` of
     /// one. `None` for a call of anything else.
-    pub(super) fn called_callable(&self, scope: &ElaboratorScope, call: BodyExpressionId) -> Option<DeclarationId> {
+    pub(in crate::elaboration) fn called_callable(&self, scope: &ElaboratorScope, call: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return None };
         let mut at = *callee;
         for _ in 0..CALLEE_NAMES {
