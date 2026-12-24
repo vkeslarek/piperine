@@ -44,6 +44,7 @@ pub use streams::StreamTable;
 pub use leaf_enums::{DispatchArm, LeafEnum};
 pub(crate) use types::TypeNames;
 pub use types::{AggregateData, TypeConstant, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, TypeReach, ValueType, TypeVariantData, WideData};
+pub(crate) use value::{MethodOperands, MethodResult};
 pub use value::{Addend, ValueAnalysisKind, BinaryOp, ValueEnvironment, Expression, ExpressionData, ValueExtrapolation, PresencePart, MathFn, ValueMethod, Operator, Place, Projection, QuantityRole, Statement, TableControl, TableDegree, UnaryOp};
 
 /// A source position, printed `file:line:column`.

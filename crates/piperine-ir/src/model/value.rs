@@ -1,12 +1,14 @@
 //! The expression and statement node set, its operators and the places a statement writes.
 
 mod fault_forms;
+mod method_facts;
 
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{WideId, ExpressionId, FunctionId, StatementId, IrTypeId};
 use crate::real::IrReal;
 use crate::differentiate::Variable;
+pub(crate) use method_facts::{MethodOperands, MethodResult};
 use crate::model::{CommitTarget, DispatchArm, EmitField, IrOrigin, Terminal, ValueType};
 
 /// An expression together with its value type and source origin.
@@ -964,62 +966,7 @@ pub enum ValueMethod {
 impl ValueMethod {
     /// The MSL name of the method: `sin` for `x.sin()`, `abs` for an integer's `x.abs()`.
     pub fn name(self) -> &'static str {
-        match self {
-            ValueMethod::Min => "min",
-            ValueMethod::Max => "max",
-            ValueMethod::Clamp => "clamp",
-            ValueMethod::Floor => "floor",
-            ValueMethod::Sin => "sin",
-            ValueMethod::Cos => "cos",
-            ValueMethod::Tan => "tan",
-            ValueMethod::Asin => "asin",
-            ValueMethod::Acos => "acos",
-            ValueMethod::Atan => "atan",
-            ValueMethod::Atan2 => "atan2",
-            ValueMethod::Sinh => "sinh",
-            ValueMethod::Cosh => "cosh",
-            ValueMethod::Tanh => "tanh",
-            ValueMethod::Powf => "powf",
-            ValueMethod::Powi => "powi",
-            ValueMethod::Log10 => "log10",
-            ValueMethod::Log2 => "log2",
-            ValueMethod::Ceil => "ceil",
-            ValueMethod::Round => "round",
-            ValueMethod::Trunc => "trunc",
-            ValueMethod::Fract => "fract",
-            ValueMethod::Signum => "signum",
-            ValueMethod::RemEuclid => "rem_euclid",
-            ValueMethod::Hypot => "hypot",
-            ValueMethod::IsNan => "is_nan",
-            ValueMethod::IsFinite => "is_finite",
-            ValueMethod::IsInfinite => "is_infinite",
-            ValueMethod::IntegerAbs => "abs",
-            ValueMethod::Pow => "pow",
-            ValueMethod::SaturatingAdd => "saturating_add",
-            ValueMethod::SaturatingSub => "saturating_sub",
-            ValueMethod::SaturatingMul => "saturating_mul",
-            ValueMethod::AddOverflows => "add_overflows",
-            ValueMethod::SubOverflows => "sub_overflows",
-            ValueMethod::MulOverflows => "mul_overflows",
-            ValueMethod::AbsDiff => "abs_diff",
-            ValueMethod::WrappingAdd => "wrapping_add",
-            ValueMethod::WrappingSub => "wrapping_sub",
-            ValueMethod::WrappingMul => "wrapping_mul",
-            ValueMethod::LeadingZeros => "leading_zeros",
-            ValueMethod::TrailingZeros => "trailing_zeros",
-            ValueMethod::CountOnes => "count_ones",
-            ValueMethod::RotateLeft => "rotate_left",
-            ValueMethod::RotateRight => "rotate_right",
-            ValueMethod::DivEuclid => "div_euclid",
-            ValueMethod::Copysign => "copysign",
-            ValueMethod::MulAdd => "mul_add",
-            ValueMethod::ToDegrees => "to_degrees",
-            ValueMethod::ToRadians => "to_radians",
-            ValueMethod::Cbrt => "cbrt",
-            ValueMethod::ExpM1 => "exp_m1",
-            ValueMethod::Ln1p => "ln_1p",
-            ValueMethod::FiniteOrZero => "finite_or_zero",
-        }
+        self.facts().name
     }
 }
 
