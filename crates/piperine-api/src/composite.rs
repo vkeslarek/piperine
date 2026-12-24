@@ -172,6 +172,15 @@ impl CellShape {
         leaves.iter().any(|(candidate, ty)| candidate == path || (ty.is_none() && column == Some(candidate.as_str())))
     }
 
+    /// The subscripts that name each element of the array at `path` (`[1]` of a nested array), down to the elements that are no array:
+    /// none when there is no array there, and for one whose elements are read by their fields only.
+    pub(crate) fn elements_below(&self, path: &str) -> Vec<String> {
+        let mut leaves = Vec::new();
+        self.collect_leaves("", &mut leaves);
+        let below = leaves.iter().filter_map(|(leaf, _)| leaf.strip_prefix(path));
+        below.filter(|rest| rest.starts_with('[') && !rest.contains('.')).map(str::to_string).collect()
+    }
+
     /// The variants whose tag is the leaf `path` (`tag`, `st.Data.mode.tag`), each as `(discriminant, name)`: what a write of
     /// that leaf may hold. `None` for a path that is no tag.
     pub(crate) fn tag_variants(&self, path: &str) -> Option<Vec<(i128, String)>> {

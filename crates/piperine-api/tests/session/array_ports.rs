@@ -208,6 +208,54 @@ module Top() {
 }
 
 #[test]
+fn a_row_of_a_nested_array_is_one_column_for_each_element() {
+    // §21: a row has no value as a whole, so its name stands for its elements, as the port that is given it does: of a nested
+    // array, of the field of an array of bundles, of an array of nodes (1 mA into 1 kOhm and 1.5 kOhm), of a port three levels deep
+    // and of one the array is handed to whole. A row there is not names nothing.
+    let text = "struct Lane { out bits: [Bit; 2] }
+module Load(p: Electrical) { r: f64 = 1k; }
+analog for Load { i(p, gnd) +> v(p, gnd) / r - 1m; }
+module Whole(in w: [[Bit; 2]; 2], out seen: Bit) { seen = w[1][0]; }
+module Plane(in p: [[Bit; 2]; 2], out seen: Bit) { seen = p[0][1]; }
+module Top() {
+    signal g: [[Bit; 2]; 2] = [[true, false], [false, true]];
+    signal cube: [[[Bit; 2]; 2]; 2] = [[[false; 2]; 2], [[true, false], [true, true]]];
+    signal lanes: [Lane; 2];
+    signal n: [[Electrical; 2]; 2];
+    signal a: Bit;
+    signal b: Bit;
+    for k in 0..2 { lanes[k].bits[0] = k == 1; lanes[k].bits[1] = true; }
+    for i in 0..2 { for j in 0..2 { let load = Load(n[i][j]) { r: 1k + 500.0 * (j as f64) }; } }
+    let whole = Whole(g, a);
+    let plane = Plane(cube[1], b);
+}
+";
+    let flags = [
+        ("Top.g[1]", vec![("Top.g[1][0]", false), ("Top.g[1][1]", true)]),
+        ("Top.cube[1]", vec![("Top.cube[1][0][0]", true), ("Top.cube[1][0][1]", false), ("Top.cube[1][1][0]", true), ("Top.cube[1][1][1]", true)]),
+        ("Top.cube[1][0]", vec![("Top.cube[1][0][0]", true), ("Top.cube[1][0][1]", false)]),
+        ("Top.lanes[1].bits", vec![("Top.lanes[1].bits[0]", true), ("Top.lanes[1].bits[1]", true)]),
+        ("Top.whole.w[0]", vec![("Top.whole.w[0][0]", true), ("Top.whole.w[0][1]", false)]),
+        ("Top.plane.p[0]", vec![("Top.plane.p[0][0]", true), ("Top.plane.p[0][1]", false)]),
+    ];
+    for (entry, expected) in flags {
+        let read: Vec<(String, bool)> = ArrayPorts::rows(text, &[entry]).iter().map(|(name, value)| (name.clone(), ArrayPorts::flag(value))).collect();
+        assert_eq!(read, expected.into_iter().map(|(name, value)| (name.to_string(), value)).collect::<Vec<_>>(), "{entry}");
+    }
+    let nodes = ArrayPorts::rows(text, &["Top.n[1]"]);
+    assert_eq!(nodes.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["Top.n[1][0]", "Top.n[1][1]"]);
+    for ((name, value), expected) in nodes.iter().zip([1.0, 1.5]) {
+        assert!((ArrayPorts::real(value) - expected).abs() < 1e-6, "{name}: {value:?} is not {expected}");
+    }
+    for absent in ["Top.g[2]", "Top.whole.w[2]", "Top.n[2]"] {
+        match ArrayPorts::table(text, &[absent], None) {
+            Err(Failure::Host { code: "E0801", message }) => assert!(message.contains(&format!("`{absent}`")), "{message}"),
+            other => panic!("E0801 for `{absent}`, found {other:?}"),
+        }
+    }
+}
+
+#[test]
 fn the_parent_reads_the_port_of_an_instance_on_an_element() {
     // `one.q` is `x[1]`, `two.inner.q` is `x[2]` two modules down, and `row.r[1]` is `g[1][1]`
     let text = "module Row(out r: [Bit; 2]) { r[0] = false; r[1] = true; }

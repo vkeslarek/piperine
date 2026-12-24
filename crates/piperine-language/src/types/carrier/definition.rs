@@ -65,6 +65,9 @@ impl CarrierTyping<'_, '_> {
     fn written_target(&mut self, place: BodyExpressionId, what: &str) -> Option<DriveTarget> {
         let node = self.state.design.expression_node(place).clone();
         let file = self.file_of_expression(place);
+        if self.names_a_range(place, what) {
+            return None;
+        }
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.written_target(*inner, what),
             // a field of a bundle through the name it is bound to: read-only (§7 rule 13); one of a parameter is reported with the
@@ -120,6 +123,18 @@ impl CarrierTyping<'_, '_> {
                 None
             }
         }
+    }
+
+    /// Whether `place`, the target of a `what`, goes through a range of elements, which is their values and no place (§1.5.9):
+    /// `E0222` then.
+    pub(super) fn names_a_range(&mut self, place: BodyExpressionId, what: &str) -> bool {
+        if !self.state.design.goes_through_a_range(place) {
+            return false;
+        }
+        let (file, span) = (self.file_of_expression(place), self.state.design.expression_node(place).span);
+        let message = format!("the target of a {what} is a range of elements, and a range index is not a place (§1.5.9): write each element it covers");
+        self.coded(file, "E0222", span, message, "not a place");
+        true
     }
 
     /// Refuses the write to `place`, a field of a bundle through the name it is bound to; one through a parameter is reported with
