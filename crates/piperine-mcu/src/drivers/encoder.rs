@@ -1,37 +1,78 @@
 //! The quadrature encoder.
 
-use piperine_embedded::chip::ProvidesEncoder;
+use piperine_embedded::chip::{Chip, ProvidesEncoder};
+use piperine_embedded::configuration::Duration;
 use piperine_embedded::configuration_error::ConfigError;
-use piperine_embedded::description::TimerId;
+use piperine_embedded::description::{PeripheralKind, PinFunction, TimerId};
 use piperine_embedded::encoder::{EncoderConfig, EncoderPins, QuadratureEncoder};
 
-use crate::simulated::Simulated;
+use crate::drivers::DriverHandle;
+use crate::peripheral::PadIndex;
+use crate::peripherals::quadrature_decoder::QuadratureDecoder;
+use crate::simulated::{Claim, Simulated};
+use crate::tick::CallKind;
 
 /// A timer that counts an encoder.
-pub struct SimulatedEncoder;
+pub struct SimulatedEncoder {
+    /// The decoder.
+    handle: DriverHandle<QuadratureDecoder>,
+}
+
+impl SimulatedEncoder {
+    /// The hold on the peripheral, for the other forms of the driver and for a firmware of the simulator alone.
+    pub fn handle(&self) -> &DriverHandle<QuadratureDecoder> {
+        &self.handle
+    }
+
+    /// Asks the decoder at the present instant; the call costs a register access.
+    fn read<R>(&self, act: impl FnOnce(&mut QuadratureDecoder) -> R) -> R {
+        let result = self.handle.ask(act);
+        self.handle.clock().call(CallKind::Register);
+        result
+    }
+}
 
 impl QuadratureEncoder for SimulatedEncoder {
     /// The count, four to a cycle.
     fn count(&self) -> i32 {
-        panic!("not built yet (mcu-toolkit T34): the count of an encoder")
+        self.read(|decoder| decoder.count())
     }
 
     /// Sets the count to 0.
     fn reset(&mut self) {
-        panic!("not built yet (mcu-toolkit T34): the reset of an encoder")
+        self.read(|decoder| decoder.reset());
     }
 
     /// The changes of both inputs at once.
     fn illegal_jumps(&self) -> u32 {
-        panic!("not built yet (mcu-toolkit T34): the illegal jumps of an encoder")
+        self.read(|decoder| decoder.illegal_jumps())
     }
 }
 
 impl ProvidesEncoder for Simulated {
     type Encoder = SimulatedEncoder;
 
-    /// Takes `timer` and the two inputs of `pins`.
-    fn encoder(&mut self, _timer: TimerId, _pins: EncoderPins, _config: &EncoderConfig) -> Result<SimulatedEncoder, ConfigError> {
-        panic!("not built yet (mcu-toolkit T34): an encoder")
+    /// Takes `timer` and the two inputs of `pins`. The firmware first waits for the solver to reach the instant of the call,
+    /// so that the levels the count starts from are the present ones.
+    fn encoder(&mut self, timer: TimerId, pins: EncoderPins, config: &EncoderConfig) -> Result<SimulatedEncoder, ConfigError> {
+        let kind = PeripheralKind::Timer;
+        if timer.kind() != kind {
+            return Err(ConfigError::NoSuchInstance { kind, index: timer.index() });
+        }
+        let description = self.description();
+        description.check_instance(kind, timer.index())?;
+        for pin in [pins.a, pins.b] {
+            description.check(pin, PinFunction::Input)?;
+        }
+        self.claim(Claim::Timer(timer), "an encoder")?;
+        self.claim(Claim::Pin(pins.a, PinFunction::Input), "the input a of an encoder")?;
+        self.claim(Claim::Pin(pins.b, PinFunction::Input), "the input b of an encoder")?;
+        self.meet_solver();
+        let filter = self.clock().ticks(Duration::nanoseconds(u64::from(config.filter_ns)));
+        let decoder = QuadratureDecoder::new(timer, PadIndex::of(pins.a), PadIndex::of(pins.b), filter);
+        let handle = DriverHandle::new(self.clock(), self.clock().attach(decoder));
+        handle.clock().touch();
+        handle.clock().call(CallKind::Register);
+        Ok(SimulatedEncoder { handle })
     }
 }
