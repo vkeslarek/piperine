@@ -10,8 +10,6 @@ One section per finding: the item, the smallest program, what the rule says, wha
 - **B.3.3 item 12 against §8.1.7.** Item 12 says `= expr` on a `port` is allowed only on a carrier the module drives; §8.1.7 also allows it on an `in` port
   (the value used when nothing connects it). The case tests the form both rules refuse (a port of a continuous nature, `E0311`).
 
-## Not provable by a case
-
-- **A.9 rule 2** (a byte order mark at the very start of a file is skipped). The toolchain does skip it (`piperine check` on a file with a BOM answers `ok`), but no
-  test says so, and a case cannot hold one: the BOM would stand before the `//!` header. The row has no proof and the guard will name it. Wanted:
-  a test in `crates/piperine-language/tests/msl/lexer.rs` named `a_byte_order_mark_at_the_start_is_skipped`, then cited by the row.
+- **B.3.7 reading rule 11 against B.3.2 and §12 rule 2.** Rule 11 says `signal` and `on` are items of a module body and of a `digital` block. The production
+  `digital_item ::= reaction | gen<digital_item>` of B.3.2 has no `signal`, a module body takes no `on`, and §12 rule 2 refuses a `signal` in a `digital` block
+  (`E0434`, which the toolchain reports). The case follows B.3.2: `signal` in the module body, `on` in the `digital` block.

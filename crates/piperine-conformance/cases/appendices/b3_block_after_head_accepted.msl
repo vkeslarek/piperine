@@ -1,4 +1,4 @@
-//! items: B.3.3/3, note B.3.5/4
+//! items: B.3.3/3, note B.3.5/4, B.3.7/4
 //! expect: accept
 
 struct P { x: u8 }
