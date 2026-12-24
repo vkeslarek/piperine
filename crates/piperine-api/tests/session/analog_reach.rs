@@ -217,11 +217,11 @@ fn sm29_ac3_a_hoisted_or_fused_child_reads_the_same() {
     let mut fused = bench.open(transient()).unwrap_or_else(|f| panic!("{f}"));
     let mut members = bench.open_with(transient(), |spec| spec.options.fusion = Some(FusionChoice::Members)).unwrap_or_else(|f| panic!("{f}"));
     // the two runs differ in fusion: one holds a domain of the counter and its step, the child read staying out of it
-    let report = fused.fusion_report();
+    let report = &fused.outcome().fusion;
     assert!(report.decision.is_fused(), "{}", report.text());
     assert!(report.plan.domains.iter().any(|domain| domain.members == ["Top.counter", "Top.mix"]), "{}", report.text());
     assert!(report.plan.left.contains(&("Top.src".to_string(), FusionExclusion::AnalogPart)), "{}", report.text());
-    assert!(!members.fusion_report().decision.is_fused(), "{}", members.fusion_report().text());
+    assert!(!members.outcome().fusion.decision.is_fused(), "{}", members.outcome().fusion.text());
     let found = Bench::column(&fused.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}")), "Top.s");
     assert_eq!(found, Bench::column(&members.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}")), "Top.s"));
     for value in found {

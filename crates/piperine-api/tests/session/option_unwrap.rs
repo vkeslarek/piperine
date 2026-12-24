@@ -2,7 +2,7 @@
 //! gives its payload, a `None` fails the run `E0105` naming the instance and the time, for a param and for a local; and an
 //! `Option<Option<f64>>` param, the arena enum `Option` is (C148), set at run time.
 
-use piperine_api::{Project, Failure, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{At, HostValue, Project, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;

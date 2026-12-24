@@ -30,6 +30,13 @@ impl Signals {
         ir.bodies().find(|body| body.name() == name).expect("the body").nodes().iter().map(|node| node.name.clone()).collect()
     }
 
+    /// The bodies and the instances of the design's structural print, without the natures it declares, one of which is that of the signal.
+    fn solved_bodies(ir: &Ir) -> String {
+        let solved = Self::solved(ir);
+        let (_, bodies) = solved.split_once("\nbody ").expect("a body");
+        bodies.to_string()
+    }
+
     /// The design's structural print without its `observable` lines, which name the values and not what the solver holds.
     fn solved(ir: &Ir) -> String {
         ObservableLines::split(&ir.print_structural()).0
@@ -59,18 +66,21 @@ fn hist02_ac2_defined_last_accepted_itself_explicit() {
 #[test]
 fn hist02_ac3_signal_ddt_ir_equals_ddt_expression_main() {
     // the charge of a capacitor: `main` lowers `i(a, o) +> ddt(c * v(a, o))` to one `ddt` addend over the expression and nothing
-    // else, and the signal gives the same rows, the state with the tolerance of its nature (`VSignal`, 1e-6)
+    // else, and the signal gives the same rows, the state with the tolerance of its nature (`VSignal`, 1e-6) and its expression
+    // held by the local of its name, bound once (T777)
     let rows = |ir: &Ir| -> Vec<String> { Signals::solved(ir).lines().map(str::trim).filter(|line| line.contains(".flow +>")).map(str::to_string).collect() };
     let signal = Signals::design("signal q: VSignal;", "v(q) +> c * v(a, o); i(a, o) +> ddt(q);");
-    assert_eq!(rows(&signal), ["b0.flow +> ddt (c * probe(a, o))"], "{}", Signals::solved(&signal));
+    assert_eq!(rows(&signal), ["b0.flow +> ddt q"], "{}", Signals::solved(&signal));
+    assert!(Signals::solved(&signal).contains("let q = (c * probe(a, o))"), "{}", Signals::solved(&signal));
     let body = signal.bodies().find(|body| body.name() == "M").expect("the body M");
     assert!(body.derivatives().is_empty() && body.branches().len() == 1, "one branch and no site");
     // against the reference and reversed, the carrier is the value and its negation
     let reversed = Signals::design("signal q: VSignal;", "v(q, gnd) +> c * v(a, o); i(a, o) +> ddt(gnd, q);");
-    assert_eq!(rows(&reversed), ["b0.flow +> ddt (-(c * probe(a, o)))"], "{}", Signals::solved(&reversed));
-    // over a `let` of the block, read once after the contribution
+    assert_eq!(rows(&reversed), ["b0.flow +> ddt (-q)"], "{}", Signals::solved(&reversed));
+    // over a `let` of the block, bound where it is contributed
     let bound = Signals::design("signal q: VSignal;", "let vd = v(a, o); let k = 2.0 * c; v(q) +> k * vd; i(a, o) +> ddt(q);");
-    assert_eq!(rows(&bound), ["b0.flow +> ddt (k * vd)"], "{}", Signals::solved(&bound));
+    assert_eq!(rows(&bound), ["b0.flow +> ddt q"], "{}", Signals::solved(&bound));
+    assert!(Signals::solved(&bound).contains("let q = (k * vd)"), "{}", Signals::solved(&bound));
 }
 
 #[test]
@@ -78,11 +88,11 @@ fn a_signal_over_a_let_of_its_block_read_twice_is_bound_once() {
     // the local of the name is the one a `let` of the same place gives, so the two designs hold the same IR
     let bound = Signals::design("", "let vd = v(a, o); let q = c * vd; i(a, o) +> q * vd + 1.0 * q;");
     let signal = Signals::design("signal q: VSignal;", "let vd = v(a, o); v(q) +> c * vd; i(a, o) +> v(q) * vd + 1.0 * v(q);");
-    assert_eq!(Signals::solved(&signal), Signals::solved(&bound));
+    assert_eq!(Signals::solved_bodies(&signal), Signals::solved_bodies(&bound));
     // a `let` the block assigns after the contribution leaves the node the value it was contributed
     let assigned = Signals::design("", "let k = v(a, o); let q = c * k; k = 0.0; i(a, o) +> q + k;");
     let contributed = Signals::design("signal q: VSignal;", "let k = v(a, o); v(q) +> c * k; k = 0.0; i(a, o) +> v(q) + k;");
-    assert_eq!(Signals::solved(&contributed), Signals::solved(&assigned));
+    assert_eq!(Signals::solved_bodies(&contributed), Signals::solved_bodies(&assigned));
 }
 
 #[test]
@@ -114,7 +124,9 @@ fn an_element_of_an_array_of_signals_is_explicit_as_a_signal_is() {
     let scalar = Signals::design("signal q: VSignal;", &block("q"));
     let element = Signals::design("signal q: [VSignal; 1];", &block("q[0]"));
     assert_eq!(Signals::nodes(&element), ["a", "o"], "the element is no node of the body");
-    assert_eq!(Signals::solved(&element).replace("q[0]", "q"), Signals::solved(&scalar));
+    // a name that is no word is printed in quotes
+    let named = Signals::solved_bodies(&element).replace("\"dq[0]\"", "dq").replace("\"q[0]\"", "q");
+    assert_eq!(named, Signals::solved_bodies(&scalar));
 }
 
 #[test]
