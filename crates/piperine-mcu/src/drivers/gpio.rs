@@ -136,6 +136,7 @@ impl FlexPin {
     /// Releases the pin, with `pull`.
     pub fn set_as_input(&mut self, pull: Pull) {
         self.require(PinFunction::Input);
+        self.require_pull(pull);
         self.mode = FlexMode::Input;
         self.pad.write(DriveCode::Released, Some(pull), CallKind::Register);
     }
@@ -154,6 +155,13 @@ impl FlexPin {
         self.mode = FlexMode::OpenDrain;
         self.level = Level::High;
         self.pad.write(DriveCode::Released, Some(pull), CallKind::Register);
+    }
+
+    /// A pull the pin has no resistor for is a panic of the firmware naming the pin.
+    fn require_pull(&self, pull: Pull) {
+        if let Err(refused) = self.description.check_pull(self.pin, pull) {
+            panic!("{refused}");
+        }
     }
 
     /// A mode the pin cannot take is a panic of the firmware naming the pin and the function.
@@ -325,6 +333,7 @@ impl ProvidesGpio for Simulated {
 
     /// Takes `pin` as an input with `pull`.
     fn input(&mut self, pin: PinId, pull: Pull) -> Result<SimulatedInput, ConfigError> {
+        self.description().check_pull(pin, pull)?;
         let pad = DigitalPad::claimed(self, pin, PinFunction::Input, "a digital input")?;
         let detector = DriverHandle::new(self.clock(), self.clock().attach(EdgeDetector::new(pin)));
         pad.write(DriveCode::Released, Some(pull), CallKind::Register);
@@ -340,6 +349,7 @@ impl ProvidesGpio for Simulated {
 
     /// Takes `pin` as an open-drain pin, released, with `pull`.
     fn open_drain(&mut self, pin: PinId, pull: Pull) -> Result<SimulatedOpenDrain, ConfigError> {
+        self.description().check_pull(pin, pull)?;
         let pad = DigitalPad::claimed(self, pin, PinFunction::OpenDrain, "an open-drain pin")?;
         pad.write(DriveCode::Released, Some(pull), CallKind::Register);
         Ok(SimulatedOpenDrain { pad, level: Level::High })
