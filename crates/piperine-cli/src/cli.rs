@@ -12,6 +12,7 @@ use clap::{Arg, ArgAction, Command};
 
 use piperine_api::RequestOverrides;
 
+use crate::commands::abi_check::AbiCheckCommand;
 use crate::commands::build::BuildCommand;
 use crate::commands::check::CheckCommand;
 use crate::commands::clean::CleanCommand;
@@ -242,7 +243,10 @@ const PY_INIT: &[ArgumentRow] = &[
     ArgumentRow { id: "force", kind: ArgumentKind::Switch, help: "replace an existing tests/test_piperine.py" },
 ];
 
-/// The flag every command but `new` takes: the package directory, searched nowhere else.
+/// The name of the command that checks a device library.
+const ABI_CHECK: &str = "abi-check";
+
+/// The flag every command but `new` and `abi-check` takes: the package directory, searched nowhere else.
 const PROJECT: &str = "project";
 
 /// What the command line asked for: one command and its arguments. `project` is the directory
@@ -334,6 +338,11 @@ pub enum Invocation {
         /// Run name or source file, when supplied.
         target: Option<String>,
     },
+    /// Hold a device library to the device ABI.
+    AbiCheck {
+        /// The file of the library.
+        library: PathBuf,
+    },
 }
 
 impl Invocation {
@@ -349,6 +358,7 @@ impl Invocation {
             Invocation::Clean { .. } => "clean",
             Invocation::Fmt { .. } => "fmt",
             Invocation::Info { .. } => "info",
+            Invocation::AbiCheck { .. } => ABI_CHECK,
         }
     }
 }
@@ -357,11 +367,11 @@ impl Invocation {
 pub struct Cli;
 
 impl Cli {
-    /// The command tree: `piperine` with the commands of [`COMMANDS`] and `py`.
+    /// The command tree: `piperine` with the commands of [`COMMANDS`], `abi-check` and `py`.
     pub fn command() -> Command {
         let mut root = Command::new("piperine")
             .version(env!("CARGO_PKG_VERSION"))
-            .about("Run MSL projects: check, build, run, test, new, clean, fmt, info and py")
+            .about("Run MSL projects: check, build, run, test, new, clean, fmt, info, abi-check and py")
             .subcommand_required(true)
             .arg_required_else_help(true)
             .disable_help_subcommand(true);
@@ -375,7 +385,15 @@ impl Cli {
             }
             root = root.subcommand(command);
         }
-        root.subcommand(Cli::py_command())
+        root.subcommand(Cli::abi_check_command()).subcommand(Cli::py_command())
+    }
+
+    /// `piperine abi-check`: it takes a file and no project.
+    fn abi_check_command() -> Command {
+        Command::new(ABI_CHECK)
+            .about("Hold a device library to the device ABI, one line per check")
+            .arg(Arg::new("library").required(true).value_name("LIBRARY").value_parser(PathBufValueParser::new()).help("the shared library that exports `piperine_abi_1`"))
+            .after_help("Exit codes:\n  0  no check failed\n  1  a check failed, or the file is no device library\n  2  the command line is wrong\n\nThe checks run the library's code in this process: check only a library you trust.")
     }
 
     /// `piperine py`: the Python setup submenu. With no subcommand it prints its help.
@@ -507,6 +525,9 @@ impl Cli {
         let Some((name, m)) = matches.subcommand() else {
             return Err(Cli::command().error(clap::error::ErrorKind::MissingSubcommand, "a command is required"));
         };
+        if name == ABI_CHECK {
+            return Ok(Invocation::AbiCheck { library: m.get_one::<PathBuf>("library").cloned().unwrap_or_default() });
+        }
         let project = || m.get_one::<PathBuf>(PROJECT).cloned();
         let text = |id: &str| m.get_one::<String>(id).cloned();
         let texts = |id: &str| -> Vec<String> { m.get_many::<String>(id).map(|v| v.cloned().collect()).unwrap_or_default() };
@@ -551,6 +572,7 @@ impl Cli {
             Invocation::Test { project, runs, deny_warnings } => TestCommand { project: project.clone(), runs: runs.clone(), deny_warnings: *deny_warnings }.execute(out, err),
             Invocation::Run { project, target, overrides, refused, deny_warnings } => RunCommand { project: project.clone(), target: target.clone(), overrides: overrides.clone(), refused: refused.clone(), deny_warnings: *deny_warnings }.execute(out, err),
             Invocation::Info { project, target } => InfoCommand { project: project.clone(), target: target.clone() }.execute(out, err),
+            Invocation::AbiCheck { library } => AbiCheckCommand { library: library.clone() }.execute(out, err),
             Invocation::Fmt { project, files, check } => FmtCommand { project: project.clone(), files: files.clone(), check: *check }.execute(out, err),
         }
     }
