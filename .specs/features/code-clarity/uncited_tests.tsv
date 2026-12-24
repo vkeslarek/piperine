@@ -2496,3 +2496,8 @@ piperine-language	elab_structure	the_ports_of_an_operator_are_held_to_the_rules_
 piperine-language	elab_structure	an_out_port_of_no_element_binds_nothing	kept: asserts an `out` port of an array of length 0, written or folded
 piperine-solver	analyses	a_declared_partial_after_a_difference_is_read_at_the_solution	kept: asserts that a declared partial after a difference is read at the solution; its nearest test in the file, analytic_and_fallback_paths_coexist_and_the_fallback_is_named, asserts another case
 piperine-api	session	a_node_merged_with_ground_reads_zero_in_every_table	kept: asserts the printed 0 of a node that is ground and of a port connected to it, in op, transient, gradients, ac and sens; its nearest test in the file, a_merged_node_is_printed_as_the_node_that_survives, asserts what the probe is
+piperine-api	session	a_param_bounds_a_range_of_each_instance	kept: asserts the elements of a range whose bound is a param, for two instances
+piperine-api	session	a_const_parameter_bounds_a_range	kept: asserts the elements of a range whose bound is a const parameter, and the length [T; N] of its first N
+piperine-api	session	a_range_with_a_param_bound_connects_a_port_of_its_length	kept: asserts a range bounded by a param connected to an array port of its length and of another
+piperine-api	session	a_range_outside_its_array_is_refused_where_it_is_instantiated	kept: asserts E0104 for the instance whose bounds leave the array or start after their end
+piperine-api	session	a_bound_the_run_computes_is_refused	kept: asserts E0188 at a bound that reads a parameter of a function
