@@ -8,7 +8,7 @@ use crate::engine::EngineDigital;
 use crate::net::DigitalNetId;
 
 /// What the engine notes of the nets only a variable of the host reads.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(crate) struct ObservedNets {
     /// The nets that changed since the owner took them last. An instant rewound leaves its nets here: they are read as they stand.
     moved: BTreeSet<DigitalNetId>,
