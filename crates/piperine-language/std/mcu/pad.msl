@@ -43,6 +43,12 @@ pub module McuPadCell(
     signal rising: Tracked;
     signal falling: Tracked;
     signal excess: Tracked;
+    /// 1 while the digital input was turned off, the analog mode, and has not been turned on again.
+    signal analog_mode: Bit = false;
+    /// The number of the last time the current passed `imax`.
+    signal episode: Bit<u32> = 0;
+    /// `episode`, `timax` after the current passed `imax`.
+    signal due: Bit<u32> = 0;
 }
 
 analog for McuPadCell {
@@ -61,7 +67,7 @@ analog for McuPadCell {
 
 digital for McuPadCell {
     on above(rising) {
-        if sense == 1 {
+        if sense == 1 && level != 1 {
             level <- 1;
             if watch == 1 {
                 edge <- edge + 1;
@@ -69,16 +75,38 @@ digital for McuPadCell {
         }
     }
     on above(falling) {
-        if sense == 1 {
+        if sense == 1 && level != 0 {
             level <- 0;
             if watch == 1 {
                 edge <- edge + 1;
             }
         }
     }
+    // Analog mode reads unknown (PAD-05); on return the level is the pad's, with no edge counted.
+    on sense.changed() {
+        if sense == 0 {
+            level <- 2;
+            analog_mode <- true;
+        } else if analog_mode {
+            analog_mode <- false;
+            if v(pad, vss) > vih * v(vdd, vss) {
+                level <- 1;
+            } else if v(pad, vss) < vil * v(vdd, vss) {
+                level <- 0;
+            }
+        }
+    }
+    // An excess is reported once it has lasted `timax`: a new one starts a new count, and one that ended is not over
+    // the limit when its time comes.
     on above(excess) {
-        // The wait of `timax` and the `require` are not built yet (mcu-toolkit T21): the record is written at once.
-        emit("overcurrent", amperes: driven, limit: imax);
+        episode <- episode + 1;
+        due <- episode + 1 after timax;
+    }
+    on due.changed() && due != 0 && due == episode {
+        if driven.abs() > imax {
+            require("overcurrent", false);
+            emit("overcurrent", amperes: driven, limit: imax);
+        }
     }
 }
 
