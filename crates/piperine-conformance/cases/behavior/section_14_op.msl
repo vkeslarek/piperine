@@ -1,0 +1,35 @@
+//! items: 14.7.5, 14.7.6, 14.15.5
+//! expect: run op top=Top
+//! checks: 14.7.5, 14.7.6, 14.15.5
+
+// 14.7.6: `f` is given the site's own last result. From the seed 5 V it answers 1, then 1.5, then the potential, and each of
+// these is what it is given next. A previous value taken from the potential of the last iterate would be 0 V at the second
+// evaluation, which `f` answers with a value that is not finite, and the run would fail.
+// 14.7.5: a limit read by an event argument alone gives the potential, 2.1 V, not what its `f` returns, 0.
+fn step(new: f64, old: f64) -> f64 {
+    if old == 5.0 { 1.0 } else if old == 1.0 { 1.5 } else if old == 1.5 { new } else if old == new { new } else { 0.0 / 0.0 }
+}
+
+fn placed(x: Electrical) -> f64 {
+    limit(x, step, 5.0)
+}
+
+module Top() {
+    signal a: Electrical;
+    signal got: Electrical;
+    let unread = limit(a, |new, old| 0.0, 0.0);
+    let past = last_accepted(a);
+}
+analog for Top {
+    v(a) +> 2.1;
+    v(got) +> placed(a);
+}
+digital for Top {
+    on settle() {
+        require("14.7.6", (v(got) - 2.1).abs() < 1.0e-9);
+        require("14.15.5", last_accepted(a).is_none() && past.is_none());
+    }
+    on settle() && unread > 2.0 {
+        require("14.7.5", (unread - 2.1).abs() < 1.0e-9);
+    }
+}

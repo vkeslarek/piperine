@@ -1,0 +1,22 @@
+//! items: 14.15.5
+//! expect: run dc top=Top sweep=drive.level from=0 to=1 step=0.5
+//! checks: 14.15.5
+
+// An analysis without time: `last_accepted` is `None` in every evaluation and at every point of the sweep; a `Some` anywhere
+// makes a contribution that is not finite.
+module Source(a: Electrical) { level: f64 = 1.0; }
+analog for Source { v(a) +> level; }
+
+module Top() {
+    signal a: Electrical;
+    signal guard: Electrical;
+    let drive = Source(a);
+}
+analog for Top {
+    v(guard) +> if last_accepted(a).is_some() { 1.0 / 0.0 } else { 0.0 };
+}
+digital for Top {
+    on settle() {
+        require("14.15.5", last_accepted(a).is_none());
+    }
+}

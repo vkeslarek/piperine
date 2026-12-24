@@ -1,0 +1,26 @@
+//! items: 14.10.2, 14.10.3
+//! expect: run transient top=Top stop=2m max_step=1m
+//! checks: 14.10.2, 14.10.3 no restart
+
+// Three calls are executed at every solution, 0.5 ms, 0.1 ms and 0.5 ms: the smallest wins, so no step is longer than 0.1 ms
+// (the first or the last call winning would allow 0.5 ms). A cap is no jump: the integrator is not restarted with a short step,
+// so away from the stop time every step is the whole 0.1 ms once the run has grown to it.
+module Top() {
+    signal a: Electrical;
+    signal last: Bit<f64> = 0.0;
+}
+analog for Top {
+    v(a) +> 1.0;
+    bound_step(0.5m);
+    bound_step(0.1m);
+    bound_step(0.5m);
+}
+digital for Top {
+    on settle() && !is_static() {
+        require("14.10.2", now() - last <= 0.1m * 1.000001);
+        if now() > 0.5m && now() < 1.8m {
+            require("14.10.3 no restart", now() - last >= 0.1m * 0.999999);
+        }
+        last <- now();
+    }
+}

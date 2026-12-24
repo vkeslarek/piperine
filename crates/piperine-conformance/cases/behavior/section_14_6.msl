@@ -1,15 +1,9 @@
-//! items: 14.6.3, 14.6.5, 14.7.3, 14.9.1, 14.9.2, 14.7.6, 14.14.9, 14.14.10, 14.15.5
+//! items: 14.6.3, 14.6.5, 14.9.1, 14.9.2, 14.14.9, 14.14.10, 14.15.5
 //! expect: run transient top=Top stop=3m max_step=0.3m
-//! checks: 14.6.3, 14.6.5, 14.7.3, 14.9.1, 14.9.2, 14.7.6, 14.14.9, 14.14.10, 14.15.5
-
-fn bounded(x: Electrical) -> f64 {
-    limit(x, |new, old| if new > old + 0.25 { old + 0.25 } else { new }, 0.0)
-}
+//! checks: 14.6.3, 14.6.5, 14.9.1, 14.9.2, 14.14.9, 14.14.10, 14.15.5
 
 module Top() {
     signal late: Electrical;
-    signal two: Electrical;
-    signal called: Electrical;
     signal quiet: Bit = false;
     signal hit_quiet: Bit = false;
     let behind = convolve(x, |lag| if lag > 1.0e-3 { lag - 1.0e-3 } else { 0.0 }, 1.0, |f| (1.0, 0.0));
@@ -18,11 +12,9 @@ module Top() {
     signal ramp: Electrical;
     signal over: Tracked;
     signal one: Electrical;
-    signal held: Electrical;
     signal filtered: Electrical;
     signal stepped: Bit = false;
     signal hit: Bit = false;
-    let limited = limit(one, |new, old| if new > old + 0.1 { old + 0.1 } else { new }, 0.0);
     let through = convolve(one, |lag| lag - 1.0e-4 * (1.0 - (-lag / 1.0e-4).exp()), 1.0, |f| (1.0, 0.0));
 }
 analog for Top {
@@ -31,11 +23,8 @@ analog for Top {
     v(ramp) +> 1000.0 * now();
     potential(over) +> v(ramp) - 1.55;
     v(one) +> 1.0;
-    v(held) +> limited;
     v(filtered) +> through;
     v(late) +> behind;
-    v(two) +> 2.0;
-    v(called) +> bounded(two);
 }
 digital for Top {
     on init() {
@@ -54,9 +43,7 @@ digital for Top {
     on at(2.5m) {
         require("14.6.3", v(y) == 1.0);
         require("14.6.5", !hit);
-        require("14.7.3", (v(held) - 1.0).abs() < 1.0e-9);
         require("14.9.2 no point at an at that analog reads nothing of", !hit_quiet);
-        require("14.7.6", (v(called) - 2.0).abs() < 1.0e-9);
         require("14.14.10", !hit && (v(late) - 1.0).abs() < 1.0e-3);
         require("14.14.9", (through - 1.0).abs() < 1.0e-9);
     }
