@@ -303,3 +303,110 @@ fn the_suite_passes_and_a_missing_jumper_is_named() {
     assert!(without[0].ends_with("(jumper `gpio_loop`)"), "{}", without[0]);
     assert_eq!(without[1..], passes[1..], "the suite goes on");
 }
+
+impl BoardRun {
+    /// The last record of the stream `limits` of the memory `resource`: `(host, estimated, limit, state)`.
+    fn limit(&self, resource: &str) -> (i128, i128, i128, String) {
+        let text = |record: &Record, name: &str| match record.fields.iter().find(|field| field.0 == name) {
+            Some((_, RecordField::Text(text))) => text.clone(),
+            other => panic!("the text `{name}`, not {other:?}"),
+        };
+        let number = |record: &Record, name: &str| match record.fields.iter().find(|field| field.0 == name) {
+            Some((_, RecordField::Integer(number))) => *number,
+            other => panic!("the number `{name}`, not {other:?}"),
+        };
+        let record = self
+            .records
+            .iter()
+            .filter(|record| record.stream == "limits" && text(record, "resource") == resource)
+            .next_back()
+            .unwrap_or_else(|| panic!("a record of the {resource}"));
+        (number(record, "host"), number(record, "estimated"), number(record, "limit"), text(record, "state"))
+    }
+
+    /// The table `piperine-mcu limits` prints for the records of this run.
+    fn table_of_limits(&self) -> String {
+        let directory = tempfile::tempdir().expect("a directory for the records");
+        let file = directory.path().join("records.jsonl");
+        let mut lines = Vec::new();
+        for record in &self.records {
+            piperine_api::JsonRecord::write(record, &mut lines).expect("a line of JSON");
+        }
+        std::fs::write(&file, lines).expect("the records are written");
+        let printed = std::process::Command::new(env!("CARGO"))
+            .args(["run", "--quiet", "--offline", "-p", "piperine-mcu", "--bin", "piperine-mcu", "--target-dir"])
+            .arg(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("piperine-mcu"))
+            .args(["--", "limits"])
+            .arg(&file)
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .expect("cargo runs");
+        assert!(printed.status.success(), "{}", String::from_utf8_lossy(&printed.stderr));
+        String::from_utf8_lossy(&printed.stdout).into_owned()
+    }
+}
+
+#[test]
+fn the_table_of_limits_marks_each_estimate() {
+    let run = ConformanceBoard { strap_39: true, ..ConformanceBoard::new() }.run(3e-3, &[]).unwrap_or_else(|report| panic!("{report}"));
+    // The module's limits: 4 MiB of flash and 520 KiB of RAM; no stack of its own. No factor is fitted for Xtensa.
+    for (resource, limit) in [("flash", 4_194_304), ("static ram", 532_480), ("stack", 0), ("heap", 532_480)] {
+        let (_, estimated, of, state) = run.limit(resource);
+        assert_eq!((estimated, of), (0, limit), "{resource}");
+        assert!(state.starts_with("not calibrated ("), "{resource}: {state}");
+    }
+    assert!(run.limit("flash").0 > 0 && run.limit("stack").0 > 0, "the host's numbers are there");
+    let table = run.table_of_limits();
+    assert!(table.starts_with("Estimates from the host's build"), "{table}");
+    for resource in ["flash", "static ram", "stack", "heap"] {
+        let row = table.lines().find(|line| line.contains(&format!(" {resource} "))).unwrap_or_else(|| panic!("a row of {resource}: {table}"));
+        assert!(row.contains("not calibrated ("), "{row}");
+    }
+}
+
+#[test]
+fn a_constant_of_one_mebibyte_is_in_the_flash_estimate() {
+    let run = ConformanceBoard { strap_39: true, ..ConformanceBoard::new() }.run(1e-3, &[]).unwrap_or_else(|report| panic!("{report}"));
+    // The library's constant table is 1 MiB = 1048576 bytes; its code is far under 3 MiB.
+    let flash = run.limit("flash").0;
+    assert!((1_048_576..4_194_304).contains(&flash), "{flash}");
+}
+
+#[test]
+fn over_the_limit_warns_or_fails_as_asked() {
+    // The firmware holds 1 MiB of heap, over the module's 532480 bytes of RAM.
+    let held = ConformanceBoard { strap_39: true, strap_36: true, ..ConformanceBoard::new() };
+    let run = held.run(3e-3, &[]).unwrap_or_else(|report| panic!("over a limit is a warning: {report}"));
+    let (host, _, limit, _) = run.limit("heap");
+    assert!(host >= 1_048_576 && host > limit, "{host} of {limit}");
+    let enforced = ConformanceBoard { params: "enforce_limits: bool = true;", ..held };
+    let report = match enforced.run(3e-3, &[]) {
+        Ok(_) => panic!("an enforced limit fails the run"),
+        Err(report) => report,
+    };
+    assert!(report.contains("heap: ") && report.contains("over the chip's 532480"), "{report}");
+}
+
+#[test]
+fn a_count_or_a_rate_the_chip_lacks_is_refused() {
+    let asked = ConformanceBoard { strap_36: true, ..ConformanceBoard::new() };
+    let run = asked.run(2e-3, &[]).unwrap_or_else(|report| panic!("{report}"));
+    let said: Vec<String> = run
+        .records
+        .iter()
+        .filter(|record| record.stream == "serial")
+        .map(|record| match record.fields.first() {
+            Some((_, RecordField::Text(text))) => text.clone(),
+            other => panic!("a text, not {other:?}"),
+        })
+        .collect();
+    // The module has two I2C buses, a 12-bit ADC and 2 MS/s.
+    assert_eq!(
+        said,
+        [
+            "the chip has no I2C bus 3",
+            "resolution (bits) 16 is out of range, the limit is 12",
+            "sample rate (conversions/s) 3000000 is out of range, the limit is 2000000",
+        ]
+    );
+}
