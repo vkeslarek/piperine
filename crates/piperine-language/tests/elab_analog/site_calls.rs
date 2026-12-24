@@ -2,6 +2,7 @@
 //! name, `E0416` for a site the rule names and `P0001` for an `ac_stim` or a `bound_step`, which it does not (GAPS L123); one written
 //! in a closure called through its value is `P0001` (GAPS L122), and a body `let` the closure or the loop reads is bound outside it.
 
+use piperine_ir::DependencyTarget;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// The designs of the tests: `M` over the node `a` a source holds.
@@ -51,7 +52,9 @@ fn a_loop_of_known_count_has_a_stimulus_and_a_step_bound_for_each_pass() {
     let ir = SourceElaboration::ir(&source, "Top");
     let body = ir.bodies().find(|body| body.name().starts_with('M')).expect("the body M");
     assert_eq!(body.stimuli().len(), 3, "{ir}");
-    assert_eq!(ir.to_string().matches("bound_step").count(), 3, "{ir}");
+    // the sites themselves: the text of the IR names each one again in its arenas
+    let bounds = body.targets().into_iter().filter(|target| matches!(target, DependencyTarget::BoundStep(_)));
+    assert_eq!(bounds.collect::<Vec<_>>(), [0, 1, 2].map(DependencyTarget::BoundStep), "{ir}");
 }
 
 #[test]

@@ -266,10 +266,11 @@ fn a_type_has_at_most_65536_parts() {
 
 #[test]
 fn the_fields_of_a_structure_are_parts_of_it() {
-    // Appendix C.2: a struct of 2 000 fields is a type of 2 001 parts; structs that each hold two of the one before have 2^k values
+    // Appendix C.2: a struct of 2 000 fields is a type of 2 001 parts; structs that each hold two of the one before have 2^k values. The
+    // top reads each function, for the run of a top reports what the top reaches
     let fields: String = (0..2000).map(|index| format!("f{index}: f64, ")).collect();
-    assert_eq!(GenericCall::found(&format!("struct Wide {{ {fields} }}\nfn first(w: Wide) -> f64 {{ w.f0 + w.f1999 }}"), "v(o) +> 1.0;"), Vec::<(String, String)>::new());
-    let found = GenericCall::found(&format!("{}fn last(s: S60) -> f64 {{ 1.0 }}", DoublingSource::structs(60)), "v(o) +> 1.0;");
+    assert_eq!(GenericCall::found(&format!("struct Wide {{ {fields} }}\nfn first(w: Wide) -> f64 {{ w.f0 + w.f1999 }}"), "let read = first; v(o) +> 1.0;"), Vec::<(String, String)>::new());
+    let found = GenericCall::found(&format!("{}fn last(s: S60) -> f64 {{ 1.0 }}", DoublingSource::structs(60)), "let read = last; v(o) +> 1.0;");
     assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0106"], "{found:?}");
 }
 
