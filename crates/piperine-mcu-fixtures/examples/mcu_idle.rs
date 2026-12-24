@@ -5,7 +5,7 @@
 //! delay over and over in place of the sleep, one meeting with the simulator each. With both high, a PWM.
 
 use piperine_embedded::bus::{I2cConfig, I2cPins, SpiConfig, SpiPins, UartConfig, UartPins};
-use piperine_embedded::chip::{Chip, ProvidesI2c, ProvidesPwm, ProvidesSpi, ProvidesUart};
+use piperine_embedded::chip::{ProvidesI2c, ProvidesPwm, ProvidesSpi, ProvidesUart};
 use piperine_embedded::configuration::{Hertz, PwmConfig};
 use piperine_embedded::description::{ChipDescription, PinId};
 use piperine_embedded::hal::delay::DelayNs;
