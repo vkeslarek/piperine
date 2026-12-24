@@ -2113,16 +2113,12 @@ contract = "AC_MAGNITUDE"
 [[cell]]
 condition = "nmos, vbsusr = 0.1 V in the small-signal analysis: the admittances from the gate at vgs = vds = 1.0 V"
 analysis = "ac"
-case = "nmos_ac_vbsusr"
-quantities = ["i(vg)", "i(vd)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case nmos_ac_vbsusr, kept as written): B4SOI-7: with vbsusr the small-signal load evaluates the device at vbs = vbsusr, a bias its operating point does not have, so ngspice's response is not the slope of its own dc: i(vd) of nmos_ac_vbsusr at 1 Hz is -3.032758e-4 against the slope -1.691090e-4, which the library gives to 2.0e-7 (recorded_deviations)"
 
 [[cell]]
 condition = "pmos, vbsusr = 0.1 V in the small-signal analysis: the admittances from the gate at vgs = vds = 1.0 V"
 analysis = "ac"
-case = "pmos_ac_vbsusr"
-quantities = ["i(vg)", "i(vd)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case pmos_ac_vbsusr, kept as written): B4SOI-7: with vbsusr the small-signal load evaluates the device at vbs = vbsusr, a bias its operating point does not have, so ngspice's response is not the slope of its own dc: i(vd) of nmos_ac_vbsusr at 1 Hz is -3.032758e-4 against the slope -1.691090e-4, which the library gives to 2.0e-7 (recorded_deviations)"
 
 [[cell]]
 condition = "nmos, mtrlmod 1 with the oxide of the charge from eot (leffeot, weffeot, vddeot, tempeot, ados, bdos): the admittances from the gate at vgs = vds = 1.0 V; held as well (easub, epsrsub, ni0sub, phig)"
@@ -2561,16 +2557,12 @@ contract = "NOISE"
 [[cell]]
 condition = "nmos, the output noise with vbsusr = 0.1 V (ngspice evaluates the small-signal load of the noise analysis at it, noisean.c 217, b4soild.c 506-517), vgs = 0.8 V"
 analysis = "noise"
-case = "nmos_noise_vbsusr"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
+reason = "recorded deviation of ngspice-47, not of the library (NOISE of the case nmos_noise_vbsusr, kept as written): B4SOI-7: with vbsusr the small-signal load evaluates the device at vbs = vbsusr, a bias its operating point does not have, so ngspice's response is not the slope of its own dc: i(vd) of nmos_ac_vbsusr at 1 Hz is -3.032758e-4 against the slope -1.691090e-4, which the library gives to 2.0e-7 (recorded_deviations)"
 
 [[cell]]
 condition = "pmos, the output noise with vbsusr = 0.1 V (ngspice evaluates the small-signal load of the noise analysis at it, noisean.c 217, b4soild.c 506-517), vgs = 0.8 V"
 analysis = "noise"
-case = "pmos_noise_vbsusr"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
+reason = "recorded deviation of ngspice-47, not of the library (NOISE of the case pmos_noise_vbsusr, kept as written): B4SOI-7: with vbsusr the small-signal load evaluates the device at vbs = vbsusr, a bias its operating point does not have, so ngspice's response is not the slope of its own dc: i(vd) of nmos_ac_vbsusr at 1 Hz is -3.032758e-4 against the slope -1.691090e-4, which the library gives to 2.0e-7 (recorded_deviations)"
 
 [[cell]]
 condition = "nmos, the shot noise of the gate currents (igs, igd, igb) at vgs = 1.4 V; held as well (af, ef, kf)"

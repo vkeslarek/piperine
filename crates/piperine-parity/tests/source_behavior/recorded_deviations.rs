@@ -9,6 +9,7 @@ use std::rc::Rc;
 use piperine_api::{ApiProject, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
+use piperine_parity::deep_stack::DeepStack;
 use piperine_parity::sinks::Ignore;
 
 /// A twin whose matrix cell records a deviation.
@@ -143,6 +144,10 @@ fn the_gmin_of_the_silicon_on_insulator_models_responds() {
 
 #[test]
 fn a_small_signal_sweep_is_taken_at_the_operating_point_whatever_vbsusr_is() {
+    // B4SOI-7: the elaboration of this model does not fit the 2 MiB of a test thread; the program has 8 MiB
+    DeepStack::run(|| {
+        RecordedSlope { twin: RecordedTwin { file: "soi/bsim4_soi/nmos_ac_vbsusr.msl", top: "NmosAcVbsusr" }, probe: "i(vd)", frequency: 1.0, slope: 1.69108966e-4, ngspice: 3.03275842e-4 }.hold();
+    });
     // SOI-2
     RecordedSlope { twin: RecordedTwin { file: "soi/bsim3_soi_pd/ac_vbsusr.msl", top: "AcVbsusr" }, probe: "d", frequency: 1e-3, slope: 0.0235179542, ngspice: 0.0198882409 }.hold();
 }
