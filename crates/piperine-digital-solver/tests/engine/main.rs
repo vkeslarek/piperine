@@ -6,6 +6,7 @@
 mod advance;
 mod call_plan;
 mod checkpoint;
+mod definition_tangents;
 mod devices;
 mod dirty_order;
 mod engine_binding;

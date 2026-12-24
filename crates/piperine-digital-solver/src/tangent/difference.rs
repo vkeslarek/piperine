@@ -2,12 +2,18 @@
 //! along their tangents, and half the difference of what it gives over the step is the derivative of that. What a call gives must
 //! be the same but for its reals; where it is not, nothing it gives has a derivative.
 //!
+//! A difference over a jump or a corner is a number and no derivative: [`CentralDifference`] tells them from a slope, one real at a
+//! time, by steps that shrink. What a call rounds has none either ([`rounding`](super::rounding)).
+//!
 //! A read with no derivative takes the derivative from what it moves and from nothing else: it is moved alone, by a step of its
 //! own size, and what stays the same keeps the derivative the other reads give it.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::convert::Infallible;
 use std::ops::Range;
 
+use piperine_abi::difference::{CentralDifference, ReadRise};
 use piperine_abi::shape::specification::Aspect;
 
 use crate::error::DigitalError;
@@ -19,7 +25,7 @@ use crate::store::Store;
 
 use super::held::ParamTangents;
 use super::leaves::{RealBytes, RealPlace, RealTable};
-use super::reaction::ReactionDifference;
+use super::rounding::{RoundedCall, RoundedWrite};
 use super::{Tangent, TangentCause};
 
 /// A real a call reads.
@@ -45,9 +51,25 @@ pub(crate) struct CallReads {
     moved: BTreeMap<MovedSource, Tangent>,
     /// Why something else it reads may be another value after any move of the param: a value that is not real, or a change.
     doubt: Option<TangentCause>,
+    /// The positions of the reads that move or may be another value, in order.
+    cells: Vec<u32>,
 }
 
 impl CallReads {
+    /// Adds what the read at `position` says of itself.
+    fn join(&mut self, position: usize, read: CallReads) {
+        if !read.is_still() {
+            self.cells.push(position as u32);
+        }
+        self.moved.extend(read.moved);
+        self.doubt = self.doubt.or(read.doubt);
+    }
+
+    /// The positions of the reads that move or may be another value, in order.
+    pub(crate) fn moving_cells(&self) -> &[u32] {
+        &self.cells
+    }
+
     /// Adds a read of `source`, when it moves.
     fn add(&mut self, source: MovedSource, tangent: Tangent) {
         if !tangent.is_zero() {
@@ -60,10 +82,10 @@ impl CallReads {
         self.moved.is_empty() && self.doubt.is_none()
     }
 
-    /// The reals with a derivative, and how far each moves when the param moves by `change`.
-    fn along(&self, change: f64) -> Vec<(MovedSource, f64)> {
+    /// The reals with a derivative, and it.
+    fn known(&self) -> Vec<(MovedSource, f64)> {
         let known = |(source, tangent): (&MovedSource, &Tangent)| match tangent {
-            Tangent::Known(tangent) => Some((*source, tangent * change)),
+            Tangent::Known(tangent) => Some((*source, *tangent)),
             Tangent::Missing(_) => None,
         };
         self.moved.iter().filter_map(known).collect()
@@ -98,12 +120,14 @@ impl ReadScope<'_> {
     /// How the reads `cells` of `instance` move. Refused when it reads a sample the owner gave no tangent of.
     pub(crate) fn of(&self, instance: usize, cells: &[CellReading]) -> Result<CallReads, DigitalError> {
         let mut reads = CallReads::default();
-        for cell in cells {
+        for (position, cell) in cells.iter().enumerate() {
+            let mut read = CallReads::default();
             match cell.source {
-                CellSource::Pin { pin, aspect } => self.add_pin(&mut reads, instance, self.plan.instances[instance].pins[pin], (aspect, cell))?,
-                CellSource::Ambient(Aspect::Time) => reads.add(MovedSource::Time, self.time),
+                CellSource::Pin { pin, aspect } => self.add_pin(&mut read, instance, self.plan.instances[instance].pins[pin], (aspect, cell))?,
+                CellSource::Ambient(Aspect::Time) => read.add(MovedSource::Time, self.time),
                 CellSource::Ambient(_) | CellSource::Nothing => {}
             }
+            reads.join(position, read);
         }
         Ok(reads)
     }
@@ -179,13 +203,6 @@ impl CallOutput {
         CallOutput { statement: planned.statement, net: planned.net, element: planned.element, offset: planned.offset, bytes: planned.bytes.to_vec(), after: planned.after }
     }
 
-    /// Whether `other` differs from it in reals alone, `reals` saying where they are.
-    fn matches(&self, other: &CallOutput, reals: &RealTable) -> bool {
-        let same_place = (self.statement, self.net, self.element, self.offset) == (other.statement, other.net, other.element, other.offset);
-        let same_bytes = || self.net.is_none_or(|net| reals.leaves(net).same_but_reals(self.offset, &self.bytes, &other.bytes));
-        same_place && self.after.is_infinite() == other.after.is_infinite() && same_bytes()
-    }
-
     /// The reals of it that may have a derivative, by their byte in the value or in the element.
     fn carried(&self, reals: &RealTable) -> Vec<u32> {
         let end = self.offset + self.bytes.len() as u32;
@@ -225,10 +242,10 @@ pub(crate) trait CallPoint {
 
     /// What the call gives with each real of `moves` moved by the number beside it; `None` when it fails.
     fn outputs(&mut self, moves: &[(MovedSource, f64)]) -> Option<Vec<CallOutput>>;
-
-    /// The name of `net`.
-    fn net_name(&self, net: DigitalNetId) -> String;
 }
+
+/// What a call gave with its reads moved ahead, and with them moved behind.
+type MovedOutputs = (Vec<CallOutput>, Vec<CallOutput>);
 
 /// The derivatives of what one call gave.
 pub(crate) struct CallDifference<'c> {
@@ -238,12 +255,11 @@ pub(crate) struct CallDifference<'c> {
     pub(crate) base: &'c [CallOutput],
     /// The scale of the param ([`SampleTangents::scales`](super::SampleTangents)).
     pub(crate) scale: f64,
-    /// Why nothing has a derivative when what the call gives changes.
-    pub(crate) cause: TangentCause,
+    /// The position of the instance, and the call.
+    pub(crate) call: (usize, RoundedCall),
+    /// What it gave from a rounded read that moves.
+    pub(crate) rounded: &'c [RoundedWrite],
 }
-
-/// What a call gave with its reads moved forth, and with them moved back.
-type MovedOutputs = (Vec<CallOutput>, Vec<CallOutput>);
 
 impl CallDifference<'_> {
     /// The derivatives of everything the call gave when its reads move as `reads` says.
@@ -251,9 +267,12 @@ impl CallDifference<'_> {
         if let Some(cause) = reads.doubt {
             return Ok(self.doubted(cause));
         }
-        let mut call = self.along(reads, point)?;
+        let mut call = self.along(reads, &mut *point)?;
         for (source, cause) in reads.missing() {
-            self.probe((source, cause), point, &mut call)?;
+            self.probe((source, cause), &mut *point, &mut call);
+        }
+        for rounded in self.rounded {
+            self.lose_rounded(rounded, &mut call);
         }
         Ok(call)
     }
@@ -269,71 +288,99 @@ impl CallDifference<'_> {
         CallTangents { outputs: self.base.iter().map(of).collect(), doubt }
     }
 
-    /// The derivatives the reads that have one give: by the first step, and by the finer one when the first changes what is given.
+    /// The derivatives the reads that have one give. Nothing the call gives has one when, at every step, it gives another number of
+    /// things or things that differ in more than reals.
     fn along(&self, reads: &CallReads, point: &mut dyn CallPoint) -> Result<CallTangents, DigitalError> {
-        if reads.along(1.0).is_empty() {
+        let motion = reads.known();
+        if motion.is_empty() {
             return Ok(self.all(Tangent::Known(0.0), None));
         }
         if !(self.scale.is_finite() && self.scale > 0.0) {
             return Err(DigitalError::broken_gradients(format!("the owner gave {} as the scale of a param, which is no step", self.scale)));
         }
-        for finer in [false, true] {
-            let change = ReactionDifference { finer }.change(self.scale);
-            if let Some((forth, back)) = self.both(&reads.along(change), point)? {
-                return Ok(self.slopes(&forth, &back, change));
+        let first = CentralDifference::RELATIVE_STEP * self.scale;
+        let steps = RefCell::new(CallSteps { difference: self, motion, point, ends: Vec::new(), alone: None });
+        let mut step = first;
+        for _ in 0..=CentralDifference::PAIRS {
+            let ends = steps.borrow_mut().ends(step).cloned();
+            if let Some(ends) = ends {
+                return Ok(self.slopes(&steps, first, &ends));
             }
+            step /= CentralDifference::SHRINK;
         }
-        Ok(self.doubted(self.cause))
+        Ok(self.doubted(self.changes()))
+    }
+
+    /// The derivative of everything the call gave, from the calls of `steps`, the first of them at the step `first`; `ends` is what it
+    /// gave at the first step that left alike what is not real.
+    fn slopes(&self, steps: &RefCell<CallSteps<'_, '_>>, first: f64, ends: &MovedOutputs) -> CallTangents {
+        let of = |(position, base): (usize, &CallOutput)| OutputTangent {
+            after: self.slope(steps, first, position, &|output| output.after),
+            leaves: base.carried(self.reals).into_iter().map(|leaf| (leaf, self.slope(steps, first, position, &|output| output.real(leaf)))).collect(),
+            doubt: self.in_variant(position, ends),
+        };
+        CallTangents { outputs: self.base.iter().enumerate().map(of).collect(), doubt: None }
+    }
+
+    /// The derivative of the real `of` of what the call gave at `position`.
+    fn slope(&self, steps: &RefCell<CallSteps<'_, '_>>, first: f64, position: usize, of: &dyn Fn(&CallOutput) -> f64) -> Tangent {
+        let middle = of(&self.base[position]);
+        let ends = |step: f64| -> Result<(f64, f64), Infallible> {
+            Ok(steps.borrow_mut().ends(step).map_or((f64::NAN, f64::NAN), |(ahead, behind)| (of(&ahead[position]), of(&behind[position]))))
+        };
+        if !middle.is_finite() {
+            // a delay that never ends, for one: it does not move, or it has no slope
+            let Ok((ahead, behind)) = ends(first);
+            let still = ahead.to_bits() == middle.to_bits() && behind.to_bits() == middle.to_bits();
+            return if still { Tangent::Known(0.0) } else { Tangent::Missing(self.no_slope()) };
+        }
+        let Ok(slope) = CentralDifference { step: first, middle }.slope(ends, |step| Ok(steps.borrow_mut().alone(step, position, of)));
+        slope.map_or(Tangent::Missing(self.no_slope()), Tangent::Known)
     }
 
     /// What the call gives with its reads moved by `moves` and by their opposites; `None` when either fails or is not the same but for
     /// its reals.
-    fn both(&self, moves: &[(MovedSource, f64)], point: &mut dyn CallPoint) -> Result<Option<MovedOutputs>, DigitalError> {
+    fn both(&self, moves: &[(MovedSource, f64)], point: &mut dyn CallPoint) -> Option<MovedOutputs> {
         let opposite: Vec<(MovedSource, f64)> = moves.iter().map(|(source, change)| (*source, -change)).collect();
-        let (Some(forth), Some(back)) = (point.outputs(moves), point.outputs(&opposite)) else { return Ok(None) };
-        let (forth, back) = (self.matched(forth, point)?, self.matched(back, point)?);
-        Ok(forth.zip(back))
+        let (ahead, behind) = (point.outputs(moves)?, point.outputs(&opposite)?);
+        (self.is_alike(&ahead) && self.is_alike(&behind)).then_some((ahead, behind))
     }
 
-    /// `outputs` when they differ from what the call gave in reals alone. A real in a variant of an `enum` that moves is refused
-    /// by name: no layout says when it is there.
-    fn matched(&self, outputs: Vec<CallOutput>, point: &dyn CallPoint) -> Result<Option<Vec<CallOutput>>, DigitalError> {
-        if outputs.len() != self.base.len() || !self.base.iter().zip(&outputs).all(|(base, output)| base.matches(output, self.reals)) {
-            return Ok(None);
-        }
-        for (base, output) in self.base.iter().zip(&outputs) {
-            if let Some(net) = base.net.filter(|net| self.reals.leaves(*net).variant_differs(base.offset, &base.bytes, &output.bytes)) {
-                return Err(DigitalError::gradients(format!("a real in a variant of an enum that `{}` holds moves with a param, and carries no derivative", point.net_name(net))));
-            }
-        }
-        Ok(Some(outputs))
-    }
-
-    /// Half the difference of `forth` and `back` over `change`, for everything the call gave.
-    fn slopes(&self, forth: &[CallOutput], back: &[CallOutput], change: f64) -> CallTangents {
-        let slope = |forth: f64, back: f64| match (forth - back) / (2.0 * change) {
-            _ if forth == back => Tangent::Known(0.0),
-            slope if slope.is_finite() => Tangent::Known(slope),
-            _ => Tangent::Missing(self.cause),
+    /// Whether `outputs` are what the call gave but for its reals, and but for what it rounded.
+    fn is_alike(&self, outputs: &[CallOutput]) -> bool {
+        let place = |output: &CallOutput| (output.statement, output.net, output.element, output.offset, output.bytes.len());
+        let alike = |(base, output): (&CallOutput, &CallOutput)| {
+            let same_delay = self.is_rounded(base, true) || base.after.is_infinite() == output.after.is_infinite();
+            let same_bytes = self.is_rounded(base, false) || base.net.is_none_or(|net| self.reals.leaves(net).same_but_reals(base.offset, &base.bytes, &output.bytes));
+            place(base) == place(output) && same_delay && same_bytes
         };
-        let of = |(forth, back): (&CallOutput, &CallOutput)| OutputTangent {
-            after: slope(forth.after, back.after),
-            leaves: forth.carried(self.reals).into_iter().map(|leaf| (leaf, slope(forth.real(leaf), back.real(leaf)))).collect(),
-            doubt: None,
-        };
-        CallTangents { outputs: forth.iter().zip(back).map(of).collect(), doubt: None }
+        outputs.len() == self.base.len() && self.base.iter().zip(outputs).all(alike)
     }
 
-    /// Takes the derivatives from what `source`, which has none for `cause`, moves.
-    fn probe(&self, (source, cause): (MovedSource, TangentCause), point: &mut dyn CallPoint, call: &mut CallTangents) -> Result<(), DigitalError> {
+    /// Whether `output`, its delay when `delay` says so and else its bytes, comes of a rounded read that moves.
+    fn is_rounded(&self, output: &CallOutput, delay: bool) -> bool {
+        self.rounded.iter().any(|rounded| rounded.write == output.statement && rounded.delay == delay)
+    }
+
+    /// Why the net of what the call gave at `position` is in doubt when a real in a variant of an `enum` differs in `ends`: no layout
+    /// says when it is there, so no derivative names it.
+    fn in_variant(&self, position: usize, (ahead, behind): &MovedOutputs) -> Option<TangentCause> {
+        let base = &self.base[position];
+        let net = base.net.filter(|_| !self.is_rounded(base, false))?;
+        let differs = |moved: &[CallOutput]| self.reals.leaves(net).variant_differs(base.offset, &base.bytes, &moved[position].bytes);
+        (differs(ahead) || differs(behind)).then_some(TangentCause::InVariant { net: net.0 })
+    }
+
+    /// Takes from `call` the derivatives of what `source`, which has none for `cause`, moves.
+    fn probe(&self, (source, cause): (MovedSource, TangentCause), point: &mut dyn CallPoint, call: &mut CallTangents) {
         let size = point.value(source).abs();
-        let step = ReactionDifference { finer: false }.change(if size > 0.0 && size.is_finite() { size } else { 1.0 });
-        let Some((forth, back)) = self.both(&[(source, step)], point)? else {
+        let step = CentralDifference::RELATIVE_STEP * if size > 0.0 && size.is_finite() { size } else { 1.0 };
+        let Some(ends) = self.both(&[(source, step)], point) else {
             *call = self.doubted(cause);
-            return Ok(());
+            return;
         };
-        for ((output, base), (forth, back)) in call.outputs.iter_mut().zip(self.base).zip(forth.iter().zip(&back)) {
-            let moves = |of: &dyn Fn(&CallOutput) -> f64| [forth, back].iter().any(|moved| of(moved).to_bits() != of(base).to_bits());
+        for (position, (output, base)) in call.outputs.iter_mut().zip(self.base).enumerate() {
+            let moves = |of: &dyn Fn(&CallOutput) -> f64| [&ends.0, &ends.1].iter().any(|moved| of(&moved[position]).to_bits() != of(base).to_bits());
             if moves(&|output| output.after) {
                 output.after = Tangent::Missing(cause);
             }
@@ -342,7 +389,86 @@ impl CallDifference<'_> {
                     *tangent = Tangent::Missing(cause);
                 }
             }
+            output.doubt = output.doubt.or(self.in_variant(position, &ends));
         }
-        Ok(())
+    }
+
+    /// Takes from `call` the derivative of what `rounded` names: a delay, or the reals written and the whole net when it holds anything
+    /// else.
+    fn lose_rounded(&self, rounded: &RoundedWrite, call: &mut CallTangents) {
+        let written = call.outputs.iter_mut().zip(self.base).filter(|(_, base)| base.statement == rounded.write);
+        for (output, base) in written {
+            if rounded.delay {
+                output.after = Tangent::Missing(rounded.cause);
+                continue;
+            }
+            output.leaves.iter_mut().for_each(|(_, tangent)| *tangent = Tangent::Missing(rounded.cause));
+            if base.net.is_some_and(|net| self.reals.leaves(net).is_discrete()) {
+                output.doubt = Some(rounded.cause);
+            }
+        }
+    }
+
+    /// The cause of a call that gives another number of things, or things that differ in more than reals.
+    fn changes(&self) -> TangentCause {
+        let instance = self.call.0 as u32;
+        match self.call.1 {
+            RoundedCall::Function(function) => TangentCause::OutputChanges { instance, function },
+            RoundedCall::Reaction(reaction) => TangentCause::CommitsChange { instance, reaction },
+        }
+    }
+
+    /// The cause of a real that jumps, turns a corner, or is steeper than a step tells.
+    fn no_slope(&self) -> TangentCause {
+        TangentCause::NoSlope { instance: self.call.0 as u32, call: self.call.1 }
+    }
+}
+
+/// The calls of one difference, by step: each step is called once, whatever the reals it gives.
+struct CallSteps<'s, 'p> {
+    /// The difference.
+    difference: &'s CallDifference<'s>,
+    /// The reals that move, and their derivatives.
+    motion: Vec<(MovedSource, f64)>,
+    /// The call.
+    point: &'s mut (dyn CallPoint + 'p),
+    /// What the call gave at each step taken; `None` when it was not the same but for its reals.
+    ends: Vec<(f64, Option<MovedOutputs>)>,
+    /// What it gave with each real that moves moved alone, ahead, at the step of the first request; `None` before that.
+    alone: Option<Vec<Option<Vec<CallOutput>>>>,
+}
+
+impl CallSteps<'_, '_> {
+    /// What the call gives `step` ahead and `step` behind; `None` when that is not the same but for its reals.
+    fn ends(&mut self, step: f64) -> Option<&MovedOutputs> {
+        let taken = match self.ends.iter().position(|(taken, _)| taken.to_bits() == step.to_bits()) {
+            Some(taken) => taken,
+            None => {
+                let moves: Vec<(MovedSource, f64)> = self.motion.iter().map(|(source, tangent)| (*source, tangent * step)).collect();
+                let ends = self.difference.both(&moves, &mut *self.point);
+                self.ends.push((step, ends));
+                self.ends.len() - 1
+            }
+        };
+        self.ends[taken].1.as_ref()
+    }
+
+    /// How far each real that moves changes the real `of` of what the call gave at `position`, alone and `step` ahead. The step is the
+    /// same at every request of one difference.
+    fn alone(&mut self, step: f64, position: usize, of: &dyn Fn(&CallOutput) -> f64) -> Vec<ReadRise> {
+        if self.alone.is_none() {
+            let mut calls = Vec::with_capacity(self.motion.len());
+            for (source, tangent) in &self.motion {
+                calls.push(self.point.outputs(&[(*source, tangent * step)]).filter(|given| self.difference.is_alike(given)));
+            }
+            self.alone = Some(calls);
+        }
+        let middle = of(&self.difference.base[position]);
+        let rise = |((source, tangent), given): (&(MovedSource, f64), &Option<Vec<CallOutput>>)| ReadRise {
+            rise: given.as_ref().map_or(f64::NAN, |given| of(&given[position]) - middle),
+            value: self.point.value(*source),
+            change: tangent * step,
+        };
+        self.motion.iter().zip(self.alone.as_deref().unwrap_or(&[])).map(rise).collect()
     }
 }

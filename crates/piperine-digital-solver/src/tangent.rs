@@ -10,8 +10,9 @@
 //!   change; `position`, both at one point of a run, for a checkpoint and a mark; `landing`, what a commit gives and takes away.
 //! - `leaves`: where a value holds reals.
 //! - [`handed`]: the tangents of the values the engine hands the analog side, and of what an event that did not happen would write.
-//! - [`reaction`]: the difference of a reaction along its reads; `difference`, that of any call; `reach`, what moves in a design
-//!   whatever its values, and what is refused for it.
+//! - `definition`: the difference of the definitions and of `resolve`; `lost`, what a call that may happen leaves in doubt.
+//! - `reaction`: the difference of a reaction along its reads; `difference`, that of any call; [`rounding`], what a call
+//!   rounds.
 
 use std::sync::Arc;
 
@@ -22,6 +23,7 @@ use crate::plan::DigitalPlan;
 use crate::queue::Instant;
 
 pub mod commit;
+pub(crate) mod definition;
 pub(crate) mod difference;
 pub mod handed;
 pub(crate) mod held;
@@ -29,13 +31,13 @@ pub(crate) mod landing;
 pub(crate) mod leaves;
 pub(crate) mod lost;
 pub(crate) mod position;
-pub(crate) mod reach;
-pub mod reaction;
+pub(crate) mod reaction;
+pub mod rounding;
 
 use held::ParamTangents;
 use leaves::RealTable;
 use position::{PassingTangents, TangentState};
-use reach::TangentReach;
+use rounding::RoundedCall;
 
 /// Why a value has no derivative.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -57,6 +59,30 @@ pub enum TangentCause {
         /// The function's index in the instance's shape.
         function: u32,
     },
+    /// A reaction that may be called once only (`IRREVERSIBLE`) read what moves, and cannot be called again for the difference.
+    CalledOnce {
+        /// The position of the instance in the plan.
+        instance: u32,
+        /// The reaction's index in the instance's shape.
+        reaction: u32,
+    },
+    /// A real a call gives jumps or turns a corner where the param is, or is steeper than a difference tells.
+    NoSlope {
+        /// The position of the instance in the plan.
+        instance: u32,
+        /// The call.
+        call: RoundedCall,
+    },
+    /// A call whose code nobody described wrote a net with an `f32` from what moves, and an `f32` holds no derivative.
+    Narrow {
+        /// The net.
+        net: u32,
+    },
+    /// A real that moves is in a variant of an `enum`, whose layout does not say when it is there.
+    InVariant {
+        /// The net that holds it.
+        net: u32,
+    },
     /// Commits due at one instant have due times that move apart, so any move of the param puts one before the other.
     OrderChanges {
         /// The position in the plan of the instance that made the later one.
@@ -64,6 +90,22 @@ pub enum TangentCause {
         /// The index in the instance's shape of the reaction that made it.
         reaction: u32,
     },
+}
+
+impl TangentCause {
+    /// Why something of `plan` has no derivative at all, in words; `None` for a cause that is an event of the run (the owner's, a
+    /// change of what is committed or given, commits that lose their order).
+    pub fn no_derivative(&self, plan: &DigitalPlan) -> Option<String> {
+        let net = |net: u32| plan.nets.get(net as usize).map(|spec| spec.name.as_str()).unwrap_or("?");
+        let path = |instance: u32| plan.instances.get(instance as usize).map(|instance| instance.path.as_str()).unwrap_or("?");
+        match *self {
+            TangentCause::CalledOnce { instance, .. } => Some(format!("a reaction of `{}` is IRREVERSIBLE: it cannot be called again to take the derivative of what it writes", path(instance))),
+            TangentCause::NoSlope { instance, .. } => Some(format!("what `{}` writes jumps or turns a corner where the param is: it has no derivative there", path(instance))),
+            TangentCause::Narrow { net: narrow } => Some(format!("`{}` holds an f32, and only an f64 carries a derivative", net(narrow))),
+            TangentCause::InVariant { net: holder } => Some(format!("a real in a variant of an enum that `{}` holds carries no derivative", net(holder))),
+            TangentCause::Given(_) | TangentCause::CommitsChange { .. } | TangentCause::OutputChanges { .. } | TangentCause::OrderChanges { .. } => None,
+        }
+    }
 }
 
 /// A derivative with respect to one param, or its cause to be missing.
@@ -181,6 +223,7 @@ impl CarrierTangents {
         state.due = vec![None; state.seeds.len()];
         state.instant = vec![Tangent::Known(0.0); state.seeds.len()];
         state.stale.clear();
+        state.reseeded.clear();
         self.records.clear();
         self.taken = 0;
     }
@@ -263,17 +306,19 @@ impl CarrierTangents {
 
 impl EngineDigital {
     /// Makes the engine differentiate every reaction, definition and `resolve` that reads what moves in `tangents`, from the
-    /// next instant on, without changing what any of them does. Refused by name where a tangent reaches a device that
-    /// may not be called again (`IRREVERSIBLE`) and writes a real.
-    /// Refused too: a fused unit, a net the host forces, and a tangent that reaches an `f32` carrier.
+    /// next instant on, without changing what any of them does. What has no derivative is missing where it is reached, for a cause that
+    /// names it. Refused by name: a design with a fused unit, and one with a net the host forces.
     /// A commit made before this is a constant, due at a time that does not move.
     pub fn carry_tangents(&mut self, mut tangents: CarrierTangents) -> Result<(), DigitalError> {
         self.drop_tangents();
         if self.store.is_forcing() {
             return Err(DigitalError::gradients("the host forces a net, which cuts what it holds from the params".to_string()));
         }
+        if self.plan.holds_units() {
+            let units: Vec<&str> = self.plan.fused.unit_paths(&self.plan.instances).collect();
+            return Err(DigitalError::gradients(format!("a run with gradients is unfused, and the design holds the units {}", units.join(", "))));
+        }
         tangents.state.reals = Arc::new(RealTable::of(&self.plan));
-        TangentReach::check(&self.plan, &tangents.state.reals, &tangents.state.seeds)?;
         tangents.begin_on(&self.plan);
         self.tangents = Some(tangents);
         self.refresh_tangents();
