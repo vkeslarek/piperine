@@ -239,6 +239,7 @@ fn any_two_outputs_of_dash_are_refused_by_name() {
 
 #[test]
 fn a_csv_or_records_of_dash_is_standard_output_and_holds_nothing_else() {
+    // Book claim held here: cli~e09d67b3
     let project = RawProject::copied();
     for (flag, file) in [("--csv", "steps.csv"), ("--records", "steps.jsonl")] {
         project.stdout(&["run", "steps", flag, file]);
