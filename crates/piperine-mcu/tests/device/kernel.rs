@@ -3,9 +3,10 @@
 use std::fmt::Write;
 use std::rc::Rc;
 
+use piperine_digital_solver::error::DigitalError;
 use piperine_embedded::chip::{Chip, ProvidesPwm};
 use piperine_embedded::configuration::{Hertz, PwmConfig};
-use piperine_embedded::description::{ChipDescription, PinId};
+use piperine_embedded::description::{ChipDescription, CostTable, PinFunction, PinId};
 use piperine_embedded::hal::delay::DelayNs;
 use piperine_embedded::hal::pwm::SetDutyCycle;
 use piperine_mcu::piperine_abi::layout::TextLeaf;
@@ -15,7 +16,8 @@ use piperine_mcu::clock::FirmwareClock;
 use piperine_mcu::firmware::SimulatedFirmware;
 use piperine_mcu::peripheral::{Attention, DriveCode, PadIndex, PadLevel, PadMask, Peripheral, PeripheralBus};
 use piperine_mcu::shape::McuShape;
-use piperine_mcu::simulated::Simulated;
+use piperine_mcu::reaction::McuFault;
+use piperine_mcu::simulated::{Claim, Simulated};
 use piperine_mcu::tick::{CallKind, Tick};
 
 use crate::bench::{Bench, CHIP, Core};
@@ -238,6 +240,60 @@ impl SimulatedFirmware for EdgeAndDeadline {
     }
 }
 
+/// Gives pad 5 to a PWM and to an ADC input.
+struct TwoUsers;
+
+impl SimulatedFirmware for TwoUsers {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        chip.delay_ns(40);
+        for (claim, user) in [(Claim::Pin(PinId(5), PinFunction::Output), "a PWM channel"), (Claim::AdcInput(CHIP.adc_pin(5)), "an ADC input")] {
+            chip.claim(claim, user).expect("the chip has pin 5");
+        }
+        loop {
+            chip.delay_ms(1);
+        }
+    }
+}
+
+/// The chip with a cost of its own for each kind of call.
+const UNEVEN: ChipDescription = ChipDescription { costs: CostTable { pin_write: 7, pin_read: 11, register: 13, poll: 0, loop_pass: 17 }, ..ChipDescription::GENERIC };
+
+/// Makes one call of each kind, printing the instant of each at the end.
+struct EachKind;
+
+impl SimulatedFirmware for EachKind {
+    const DESCRIPTION: &'static ChipDescription = &UNEVEN;
+
+    fn run(mut chip: Simulated) -> ! {
+        let clock = Rc::clone(chip.clock());
+        let kinds = [CallKind::PinWrite, CallKind::PinRead, CallKind::Register, CallKind::Poll, CallKind::LoopPass, CallKind::PinWrite];
+        let instants = kinds.map(|kind| clock.call(kind).0);
+        writeln!(chip.console(), "{instants:?}").expect("a line cannot fail");
+        loop {
+            chip.delay_ms(1);
+        }
+    }
+}
+
+/// Spends 3 µs between two writes of pad 0.
+struct Spender;
+
+impl SimulatedFirmware for Spender {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let clock = Rc::clone(chip.clock());
+        KernelCalls::drive(&clock, 0, DriveCode::High, 0);
+        chip.spend_us(3);
+        KernelCalls::drive(&clock, 0, DriveCode::Low, 0);
+        loop {
+            chip.delay_ms(1);
+        }
+    }
+}
+
 /// Runs of the kernel's firmwares.
 struct KernelRun;
 
@@ -377,4 +433,38 @@ fn an_edge_and_a_wake_of_one_tick_follow_the_microstep() {
     assert_eq!(bench.lines("top.mcu"), KernelRun::lines(&[(200, "0 High 0, 80 Low 1, 80 Low 1, 200 Low 1")]));
     let at_80: Vec<Vec<String>> = bench.firings("top.mcu").into_iter().filter(|(at, ..)| *at == 80).map(|(_, _, events)| events).collect();
     assert_eq!(at_80, [vec!["crossed".to_string(), "wake".to_string()]], "one firing");
+}
+
+#[test]
+fn a_pad_given_to_two_peripherals_names_the_pad_and_both() {
+    let mut bench = Bench::of::<TwoUsers>();
+    bench.start(true).expect("the transient starts");
+    match bench.run_until(1_000) {
+        Err(DigitalError::Fault { code, message, instance, .. }) => {
+            assert_eq!((code, instance.as_str()), (McuFault::FIRMWARE, "top.mcu"));
+            assert_eq!(message, "the firmware panicked at t = 4e-8 s: pin 5 (GPIO5) is given to two users: a PWM channel, then an ADC input");
+        }
+        other => panic!("the firmware's fault, not {other:?}"),
+    }
+}
+
+#[test]
+fn a_call_costs_what_its_kind_costs() {
+    // 7, 11, 13, a poll of 0 that takes one tick, and 17: the instants are the running sums, and the line is at 49 + 7.
+    let bench = KernelRun::of::<EachKind>(1_000);
+    assert_eq!(bench.lines("top.mcu"), KernelRun::lines(&[(56, "[0, 7, 18, 31, 32, 49]")]));
+    // At 10 ns a tick every cost is rounded up to whole ticks: 1, 2, 2, 1 and 2.
+    let mut coarse = Bench::at(10e-9, vec![Core::of::<EachKind>("top.mcu", &[]).expect("the core creates")]);
+    coarse.start(true).expect("the transient starts");
+    coarse.run_until(100).expect("the transient runs");
+    assert_eq!(coarse.lines("top.mcu"), KernelRun::lines(&[(9, "[0, 1, 3, 5, 6, 8]")]));
+}
+
+#[test]
+fn spend_us_advances_the_firmware_time_and_nothing_else() {
+    let bench = KernelRun::of::<Spender>(10_000);
+    assert_eq!(KernelRun::drive(&bench, 0, 10_000), [(0, 1), (3_000, 0)], "3 µs, and no cost of a call beside them");
+    // The start, the end of the 3 µs, and the delays of 1 ms that follow: nothing else is asked of the solver.
+    assert_eq!(bench.wakes("top.mcu"), [(0, 0), (0, 3_000), (3_000, 1_003_000)]);
+    assert_eq!(bench.commits("top.mcu").len(), 5, "two writes and three wakes");
 }
