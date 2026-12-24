@@ -430,7 +430,7 @@ fn a_whole_array_at_an_out_field_of_a_bundle_literal_is_handed_over() {
 fn a_bundle_at_the_input_of_an_fn_bound_has_the_arguments_the_bound_writes() {
     // §7 rule 14 with §8.4.5, of a named bundle, of an element of an array of them and of a literal
     let items = |body: &str| format!("struct Q<T: Repr> {{ out a: Bit<Option<T>>, in b: Bit<Option<T>> }}\nmodule S(p: Q<u8>) {{ }}\nmodule W<K: Fn(Q<u8>)>(in e: Bit) {{ k: K; {body} }}");
-    let placed = "let w = W::<_>(clk) { k: S { } };";
+    let placed = "let placed = W::<_>(clk) { k: S { } };";
     for body in ["signal q: Q<u8>; let s = k(q);", "signal q: [Q<u8>; 2]; let s = k(q[1]);", "signal q: Q<u8>; let s = k(Q { a: q.a, b: q.b });"] {
         assert_eq!(ReferenceArguments::found(&items(body), placed), [], "{body}");
     }
