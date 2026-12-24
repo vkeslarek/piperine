@@ -370,3 +370,35 @@ fn smo11_edge_optimize_with_sweeps_or_plain_mc_is_p0010() {
     assert!(matches!(of(OPTIMIZE), Some(Batch::Optimize(_))));
     assert!(matches!(of(&format!("{YIELD}\n{DRAWS}")), Some(Batch::YieldOptimize { .. })));
 }
+
+impl BatchManifest {
+    /// The message of the `P0010` a transient with the keys `keys` gives when its batch is made.
+    fn no_batch(keys: &str) -> String {
+        let text = format!("{}[run.a]\nanalysis = \"transient\"\nstop = 1e-3\n{keys}\n", BatchManifest::PACKAGE);
+        let mut specs = RunSpec::read(&text, Path::new("Piperine.toml")).unwrap_or_else(|f| panic!("{keys}: {f:?}"));
+        match Batch::of(&specs.remove(0)) {
+            Err(Failure::Host { code: "P0010", message }) => message,
+            other => panic!("{keys}: P0010, found {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn raw_does_not_go_with_a_sweep() {
+    // CLP-07 AC 4: a raw file is one plot and a sweep is many, though a sweep takes `csv` and `plot`
+    let message = BatchManifest::no_batch("sweeps = [{ param = \"r\", values = [1.0, 2.0] }]\nraw = \"a.raw\"");
+    assert!(message.contains("`raw` does not go with `sweeps`"), "{message}");
+}
+
+#[test]
+fn raw_does_not_go_with_mc() {
+    // CLP-07 AC 4: nor with the other batches, alone or over a sweep
+    const DRAWS: &str = "mc = { draws = 2 }\nvary = [{ param = \"r\", dist = \"normal\", rel = 0.1 }]\nraw = \"a.raw\"";
+    const SWEEPS: &str = "sweeps = [{ param = \"r\", values = [1.0] }]";
+    for keys in [DRAWS.to_string(), format!("{SWEEPS}\n{DRAWS}")] {
+        let message = BatchManifest::no_batch(&keys);
+        assert!(message.contains("`raw` does not go with `mc`"), "{message}");
+    }
+    let message = BatchManifest::no_batch("optimize = { vary = [\"r\"], objectives = [\"m\"] }\nraw = \"a.raw\"");
+    assert!(message.contains("`raw` does not go with `optimize`"), "{message}");
+}
