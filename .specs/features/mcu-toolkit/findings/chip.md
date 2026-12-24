@@ -3,23 +3,23 @@
 ## PARA REVISÃO
 
 1. **The approved bench supply firmware changed** (decided by the coordinator for the user: it must build on both
-   sides, DUO-01). It asked `ProvidesTriggeredAdc`, which the ESP32 cannot give. The PWM's mid-period event now raises
-   its interrupt and the handler starts a one-shot conversion. Both texts are at the end of this file. What follows from
-   it, for review:
-   - **The sample is late** by the interrupt latency before the one-shot opens, against a hardware trigger that opens it
-     at the event. In the simulator the latency is at most the call under way (1 us, uncalibrated). On the chip it was
-     not measured and no number is claimed; the one-shot of `esp-hal` (software-started, through the RTC controller) is
-     expected to take longer than the 5 us period, so the sample is nowhere near the centre there. A chip with a
-     hardware trigger uses `ProvidesTriggeredAdc`.
-   - **`unsafe`.** A handler is a plain `fn` and the converter's type is the chip's, so no `static` can hold the driver:
-     `sampler.rs` holds its address. A capability that takes a handler with its driver would remove it. The alternative
-     without `unsafe` is a handler that only sets a flag, the loop then starting the conversion: not what was decided.
-   - **The loop runs about every other period** in the simulator (a conversion, the 3 us of the control and the writes
-     do not fit in 5 us); the handler converts only when the last code was taken.
-   - **The gains changed** from (6, 1, >>4) to (8, 1, >>9). By an averaged model of the stage (22 uH, 47 uF, 5 ohm,
-     resonance 5 kHz, Q 7) the old gains oscillate with full swing even with the triggered sample; the new ones settle
-     to 6.40 V by 10 ms at one update in one, two or three periods. A hand model, not the simulator: T66 decides.
-   - On the chip an interrupt at 200 kHz takes a large part of the core. Whether it keeps up was not measured.
+   sides, DUO-01, and an example a user copies has no `unsafe`). It asked `ProvidesTriggeredAdc`, which the ESP32 cannot
+   give. The handler of the PWM's mid-period interrupt now sets an atomic flag, and the loop starts the one-shot
+   conversion as its first act on seeing it. The styles lane's drivers give no blocking wait for an interrupt that both
+   chips have, so the loop polls the flag with a 100 ns delay. Both firmware texts are at the end of this file.
+   - **The sample is later** than a hardware trigger's by the latency and the loop's reaction. In the simulator, by the
+     code and not run: the loop is waiting when the interrupt comes (it waits for the next centre, never takes one that
+     passed), so the one-shot opens at most 100 ns after the centre, the poll's step. On the chip nothing was measured
+     and no number is claimed. A chip with a hardware trigger uses `ProvidesTriggeredAdc`.
+   - **The loop does not close every period.** In the simulator a conversion, the 3 us of the control and the writes do
+     not fit in 5 us, so it closes every other period. On the chip it closes every few periods: the one-shot of
+     `esp-hal` is slower than 5 us (expected from its being software-started through the RTC controller; not measured).
+     The interrupt itself still comes at 200 kHz; whether the chip keeps up was not measured.
+   - **The gains (8, 1, >>9) are provisional** until T66 simulates them; they replace (6, 1, >>4). By the averaged model
+     `findings/chip_loop_model.py` (22 uH, 47 uF, 5 ohm, resonance 5 kHz, Q 7) the old gains oscillate at full swing
+     even at one update a period, and the new ones hold 6.23 to 6.44 V from 5 ms with one update in one, two or three
+     periods. A hand model, not the simulator.
+   - A report is now every 10 ms of `uptime_us`, not every 2000 periods.
 2. `power_timers` of the module is 2, one per MCPWM unit, not the six timers of the silicon: the crate drives one
    operator per unit, and the simulator must not accept a timer the chip half refuses.
 3. The limit is judged against the estimate, and where no factor is known against the host's raw bytes. So
@@ -69,7 +69,8 @@ pull-up on the chip's RX. On `mcu/chip` alone they do not check (the old `UartEn
 
 `cargo check --lib --bins --tests --examples` of `piperine-embedded`, `piperine-embedded-esp32` (without `chip`),
 `piperine-mcu`, `piperine-mcu-fixtures`, `piperine-api` and the two bench-supply crates, with the manifest rows and the
-two `use` lines and the stub above: no error, no warning. `piperine check` (the trunk binary) on a copy of `std::mcu`, `std::bus` and the
+two `use` lines and the stub above: no error, no warning. After the flag replaced `sampler.rs`, only
+`bench-supply-firmware` was checked again: no error, no warning. `piperine check` (the trunk binary) on a copy of `std::mcu`, `std::bus` and the
 boards: ok (before this round; no MSL changed since).
 
 ## Not compiled, not run
@@ -213,22 +214,29 @@ impl Supply {
 `firmware/src/lib.rs`:
 
 ```rust
-//! The firmware of a bench supply: a voltage loop closed at each period of a synchronous buck, and its telemetry. One
-//! source for the simulator and the ESP32: it names capabilities, never a chip.
+//! The firmware of a bench supply: a voltage loop over a synchronous buck, and its telemetry. One source for the
+//! simulator and the ESP32: it names capabilities, never a chip.
+//!
+//! The loop converts at the centre of a period, far from the switching edges. The timer raises an interrupt there, whose
+//! handler sets a flag, and the loop starts the one-shot conversion as soon as it sees it: what every chip with both has.
+//! The sample is late by the interrupt's latency and the loop's reaction. A chip whose timer starts its converter in
+//! hardware has no such delay: a firmware for it takes `ProvidesTriggeredAdc` and `PowerPwm::trigger`.
 
 #![no_std]
 #![deny(missing_docs)]
+#![forbid(unsafe_code)]
 
 pub mod boards;
 pub mod control;
-mod sampler;
 
-use piperine_embedded::adc::AdcConfig;
+use core::sync::atomic::{AtomicBool, Ordering};
+
+use piperine_embedded::adc::{AdcConfig, OneShot};
 use piperine_embedded::bus::{I2cConfig, UartConfig};
 use piperine_embedded::hal::delay::DelayNs;
 use piperine_embedded::hal::digital::OutputPin;
 use piperine_embedded::hal::pwm::SetDutyCycle;
-use piperine_embedded::interrupt::InterruptSource;
+use piperine_embedded::interrupt::{InterruptSource, InterruptTable};
 use piperine_embedded::io::Write;
 use piperine_embedded::power_pwm::{Alignment, DeadTime, PowerPwm, PowerPwmConfig, PwmEvent, UpdatePoint};
 use piperine_embedded::{Hertz, Level, ProvidesAdc, ProvidesGpio, ProvidesI2c, ProvidesInterrupts, ProvidesPowerPwm, ProvidesUart};
@@ -236,7 +244,12 @@ use sht4x::{Precision, Sht4x};
 
 use crate::boards::Wiring;
 use crate::control::VoltageLoop;
-use crate::sampler::Sampler;
+
+/// Set by the interrupt at the centre of a period.
+static CENTRE: AtomicBool = AtomicBool::new(false);
+
+/// The time between two reports, in microseconds.
+const REPORT_EVERY_US: u64 = 10_000;
 
 /// The supply.
 pub struct Supply;
@@ -254,8 +267,6 @@ impl Supply {
             .with_update(UpdatePoint::PeriodStart);
         let mut pwm = chip.power_pwm(wiring.timer, wiring.gate, &modulator).expect("the timer and the pins of the PWM");
 
-        // The timer raises an interrupt at the centre of each period, far from the switching edges, and its handler starts
-        // the conversion: what every chip with both has. It is late by the interrupt's latency (`sampler`).
         let centre = InterruptSource::Pwm(pwm.trigger(PwmEvent::PeriodCentre));
         let mut sense = chip.adc(wiring.vout, &AdcConfig::default()).expect("the ADC input");
 
@@ -266,23 +277,23 @@ impl Supply {
         let mut sensor = Sht4x::new(bus);
 
         let mut control = VoltageLoop::new(2482, pwm.period_counts());
-        // SAFETY: `sense` lives in this function, which never returns, and is not named again.
-        unsafe { Sampler::start(&mut chip, centre, &mut sense) };
+        chip.interrupts().on(centre, Supply::at_centre);
+        chip.interrupts().enable(centre);
         pwm.enable_outputs();
         let _ = enable.set_high();
 
-        let mut reports = 0_u32;
+        let mut report_at = chip.uptime_us() + REPORT_EVERY_US;
         loop {
-            let Some(code) = Sampler::take() else {
-                delay.delay_ns(500);
-                continue;
-            };
+            // The next centre, not one that passed while the loop was busy: a late conversion would fall anywhere in a period.
+            CENTRE.store(false, Ordering::Release);
+            while !CENTRE.load(Ordering::Acquire) {
+                delay.delay_ns(100);
+            }
+            let code = sense.read().expect("a conversion");
             let duty = control.step(code);
             chip.spend_us(3);
             let _ = pwm.leg(0).set_duty_cycle(duty);
-            // Every 2000 periods, 10 ms.
-            if Sampler::periods() / 2_000 > reports {
-                reports = Sampler::periods() / 2_000;
+            if chip.uptime_us() >= report_at {
                 match sensor.measure(Precision::High, &mut delay) {
                     Ok(reading) => {
                         let millidegrees = reading.temperature_milli_celsius();
@@ -295,84 +306,14 @@ impl Supply {
                         let _ = writeln!(port, "vout={code} t=?");
                     }
                 }
+                report_at = chip.uptime_us() + REPORT_EVERY_US;
             }
         }
     }
-}
-```
 
-`firmware/src/sampler.rs`:
-
-```rust
-//! The sample of the output voltage: the handler of the mid-period interrupt converts, and the loop takes the code.
-//!
-//! A handler is a plain `fn`, and the converter's type is the chip's, so no `static` can hold the driver: one holds its
-//! address, and the handler is the instance of `Sampler::convert` for that type. That is the one `unsafe` of the firmware.
-//!
-//! The sample is late by the interrupt's latency. It opens when the handler has been entered and has asked for it, not at
-//! the centre of the period, so it is nearer a switching edge, by an amount that moves with what the latency was. A chip
-//! whose timer starts its converter in hardware has no such delay: a firmware for it takes `ProvidesTriggeredAdc` and
-//! `PowerPwm::trigger`, and needs none of this file.
-
-use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU16, AtomicU32, Ordering};
-
-use piperine_embedded::adc::OneShot;
-use piperine_embedded::interrupt::{InterruptSource, InterruptTable};
-use piperine_embedded::ProvidesInterrupts;
-
-/// The converter the handler reads.
-static CONVERTER: AtomicPtr<()> = AtomicPtr::new(core::ptr::null_mut());
-/// The last code converted.
-static CODE: AtomicU16 = AtomicU16::new(0);
-/// Whether `CODE` waits to be taken.
-static FRESH: AtomicBool = AtomicBool::new(false);
-/// The interrupts served, one per period while the handler keeps up.
-static PERIODS: AtomicU32 = AtomicU32::new(0);
-
-/// The conversions of the loop.
-pub(crate) struct Sampler;
-
-impl Sampler {
-    /// Converts `converter` at each interrupt of `source`.
-    ///
-    /// # Safety
-    ///
-    /// `converter` stays where it is, and nothing but the handler touches it, for as long as `source` is enabled.
-    pub(crate) unsafe fn start<C: ProvidesInterrupts, A: OneShot>(chip: &mut C, source: InterruptSource, converter: &mut A) {
-        FRESH.store(false, Ordering::Release);
-        PERIODS.store(0, Ordering::Release);
-        CONVERTER.store(core::ptr::from_mut(converter).cast(), Ordering::Release);
-        chip.interrupts().on(source, Sampler::convert::<A>);
-        chip.interrupts().enable(source);
-    }
-
-    /// The handler: converts, unless the loop has not taken the last code, so that a conversion longer than a period still
-    /// leaves the loop its time.
-    fn convert<A: OneShot>(_source: InterruptSource) {
-        PERIODS.fetch_add(1, Ordering::AcqRel);
-        if FRESH.load(Ordering::Acquire) {
-            return;
-        }
-        // SAFETY: `start` stored the address of an `A` with the handler of that `A`, and its caller keeps it there and
-        // leaves it alone. A handler does not interrupt itself.
-        let converter = unsafe { &mut *CONVERTER.load(Ordering::Acquire).cast::<A>() };
-        CODE.store(converter.read().expect("a conversion"), Ordering::Release);
-        FRESH.store(true, Ordering::Release);
-    }
-
-    /// The code not yet taken.
-    pub(crate) fn take() -> Option<u16> {
-        if !FRESH.load(Ordering::Acquire) {
-            return None;
-        }
-        let code = CODE.load(Ordering::Acquire);
-        FRESH.store(false, Ordering::Release);
-        Some(code)
-    }
-
-    /// The periods since `start`.
-    pub(crate) fn periods() -> u32 {
-        PERIODS.load(Ordering::Acquire)
+    /// The handler of the interrupt at the centre of a period.
+    fn at_centre(_source: InterruptSource) {
+        CENTRE.store(true, Ordering::Release);
     }
 }
 ```
