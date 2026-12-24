@@ -61,7 +61,7 @@ impl StatedException {
 }
 
 #[test]
-fn exc01_ac1_spec_state_thirteen_exceptions_design_exception_section() {
+fn exc01_ac1_spec_state_eleven_exceptions_design_exception_section() {
     let stated: Vec<u32> = StatedException::IN_FORCE.iter().map(|exception| exception.number).collect();
     assert_eq!(StatedException::listed(), stated, "the design's list is the complete list");
     for exception in &StatedException::IN_FORCE {

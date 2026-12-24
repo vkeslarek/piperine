@@ -23,7 +23,7 @@ them. `spice-models` is blocked on eighteen of these forms today.
 
 ## Goals
 
-- [ ] The language is stated by five principles, three tables and twelve listed exceptions; the 96 spec and 68 code special cases of the census are each subsumed, kept as grammar or a definition, listed as one of the twelve, or outside (design, "Exceptions").
+- [ ] The language is stated by five principles, three tables and eleven listed exceptions; the 96 spec and 68 code special cases of the census are each subsumed, kept as grammar or a definition, listed as one of the eleven, or outside (design, "Exceptions").
 - [ ] Each of the 179 decisions is implemented as decided, made a spec error with a code, or removed from the language by amendment; none is deferred (Coverage).
 - [ ] The 48 `GAPS.md` rows in scope are closed; the 35 outside rows each carry the roadmap feature that owns them.
 - [ ] `refusal/forms.rs` ends with no `Unswept` row and no row owned by this feature; four rows stay, owned by `foreign-models`; `unswept_count.txt` reads 0.
@@ -1135,10 +1135,12 @@ generated items to be what the tool does.
 3. The system SHALL raise from a source every code the spec lists, except `E0123`, `E0124`, `E0371` to `E0374` (owner `foreign-models`) and `E0807` to `E0809` (owner `gradients`), each a row of `code_owners.tsv` naming that feature.
 4. The spec SHALL reword the rows `E0125`, `E0126`, `E0133`, `E0162`, `E0185`, `E0188`, `E0210`, `E0304`, `E0318`, `E0380`, `E0382`, `E0441`, `E0450`, `E0457`, `E0601` and `E0611` as the design's code map states.
 
-**EXC-01. Twelve exceptions, listed (§4 of the model, with the amendments of 2026-12-11, A4 included).**
+**EXC-01. Eleven exceptions, listed (§4 of the model, with the amendments of 2026-12-11, A4 included, and SM-23).**
+
+*Exceptions 10 (A4.6) and 12 (SM-23) are deleted; their numbers are not given again.*
 
 **Acceptance Criteria**:
-1. The spec SHALL state each of the twelve exceptions of the design as an exception, in the section that owns it, and the design's list SHALL be the complete list of rules that no principle, table or decided fix produces.
+1. The spec SHALL state each of the eleven exceptions of the design as an exception, in the section that owns it, and the design's list SHALL be the complete list of rules that no principle, table or decided fix produces.
 2. The spec SHALL state no rule of its own for `||`, `&&`, `?`, `Option` or an event position: each SHALL be the call of a `std` trait (NAME-11 to NAME-13, CALL-01) or a type rule.
 3. The system SHALL connect two natures that are one type, and two continuous natures that implement `Potential<Q>` for one `Q` and, where both implement `Flow`, `Flow<Q>` for one `Q`.
 
