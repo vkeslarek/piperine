@@ -206,7 +206,7 @@ impl ModuleGrammar {
             let for_ = TokenInput::keyword(Keyword::For)
                 .ignore_then(PatternGrammar::binding(h))
                 .then_ignore(TokenInput::keyword(Keyword::In))
-                .then(h.expression_namespace.clone())
+                .then(ExpressionGrammar::head_value(h))
                 .then(list.clone())
                 .map_with(|((pat, iter), body), e| SyntaxGeneration {
                     kind: GenerationKind::For { pattern: pat, iter, body },
@@ -217,7 +217,7 @@ impl ModuleGrammar {
                 generation.clone().map(GenerationElse::If).boxed(),
             ]));
             let if_ = TokenInput::keyword(Keyword::If)
-                .ignore_then(h.expression_namespace.clone())
+                .ignore_then(ExpressionGrammar::head_value(h))
                 .then(list)
                 .then(else_.or_not())
                 .map_with(|((cond, then), else_), e| SyntaxGeneration {

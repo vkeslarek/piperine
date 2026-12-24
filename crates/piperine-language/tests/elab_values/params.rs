@@ -428,6 +428,40 @@ fn each_placement_gives_a_param_its_own_width() {
 }
 
 #[test]
+fn a_value_of_a_written_width_meets_the_width_of_its_placement() {
+    // §8.1.2: the width of a param is over the params its placement gives, so a value with a width of its own is compared there, as a
+    // length is: one that is equal is accepted however it is written, and one that differs is `E0180` at the value
+    let kid = "module Kid(a: Electrical) { n: usize = 3; w: UInt<{ n }> = 1; k: usize = 4; f: Float<{ k * 16 }> = 1.0; pair: (UInt<{ n }>, f64) = (1, 2.0); }";
+    let placed = |params: &str, block: &str| format!("{kid}\nmodule Top() {{ signal a: Electrical; {params} let kid = Kid {{ {block} }}(a); }}");
+    for (params, block) in [
+        ("m: usize = 6; b: UInt<{ m }> = 40;", "n: m, w: b"),
+        ("b: u3 = 5;", "w: b"),
+        ("b: u3 = 5;", "w: b + 1"),
+        ("b: u3 = 5;", "pair: (b, 1.0)"),
+        ("b: f64 = 5.0;", "f: b"),
+        ("b: f32 = 5.0;", "k: 2, f: b"),
+    ] {
+        SourceElaboration::ir(&placed(params, block), "Top");
+    }
+    for (params, block, wanted, found) in [
+        ("m: usize = 6; b: UInt<{ m }> = 40;", "n: 5, w: b", 5, 6),
+        ("b: u4 = 5;", "w: b", 3, 4),
+        ("b: u4 = 5;", "pair: (b, 1.0)", 3, 4),
+        ("b: f32 = 5.0;", "f: b", 64, 32),
+    ] {
+        let refused = SourceElaboration::run(&placed(params, block), "Top").expect_err("the widths differ");
+        assert_eq!(SourceElaboration::codes(&refused), ["E0180"], "{block}: {refused:?}");
+        assert_eq!(refused[0].diagnostic.message, format!("mismatched types in `Kid`: a number of {wanted} bits is expected, found one of {found}"), "{block}");
+    }
+    // inside one module and inside an instance of a function the two meet the same way
+    assert_eq!(WidthOverParam::refused("module Top() { n: usize = 3; b: u4 = 5; w: UInt<{ n }> = b; }"), ["E0180"]);
+    SourceElaboration::ir("module Top() { n: usize = 3; b: u3 = 5; w: UInt<{ n }> = b; }", "Top");
+    let wider = |width: usize| format!("fn wider<const N: usize>(x: UInt<{{ N + 1 }}>) -> u8 {{ x }}\nmodule Top() {{ signal o: Electrical; }}\nanalog for Top {{ v(o) +> wider::<{width}>(1) as f64; }}");
+    SourceElaboration::ir(&wider(7), "Top");
+    assert_eq!(WidthOverParam::refused(&wider(4)), ["E0180"]);
+}
+
+#[test]
 fn a_param_that_gives_no_width_is_refused() {
     // row 2: `E0103` for a number that is no width of the family, and §8.1.16: a default whose type reads a later param has no value
     for declared in ["n: usize = 0; w: UInt<{ n }> = 0;", "n: usize = 48; w: Float<{ n }> = 1.0;", "n: usize = 48; w: (Float<{ n }>, f64) = (1.0, 1.0);"] {
