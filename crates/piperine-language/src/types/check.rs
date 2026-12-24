@@ -233,12 +233,7 @@ impl<'d> Checker<'d> {
         roots.extend(sites.roots());
         let optional_inputs = sites.optional_inputs();
         let reader = StructuralParams::new(self.state.design, &stages, self.state.analog.bindings());
-        // the default of a param makes structural only the params declared before it (§8.1.2)
-        let (defaults, roots): (Vec<BodyExpressionId>, Vec<BodyExpressionId>) = roots.into_iter().partition(|root| self.state.positions.default_owner(*root).is_some());
-        let mut structural_params = reader.of_every(&roots);
-        for (default, owner) in defaults.into_iter().filter_map(|default| self.state.positions.default_owner(default).map(|owner| (default, owner))) {
-            structural_params.extend(reader.of_every(&[default]).into_iter().filter(|read| self.state.design.declared_before(*read, owner)));
-        }
+        let structural_params = reader.of_every(&roots);
         let needed: Vec<BodyExpressionId> = roots.iter().chain(self.state.positions.bound_values()).copied().collect();
         let instance_reads = reader.instance_reads(&needed);
         let template_params = reader.of_template_heads(self.state.positions.template_heads());
@@ -257,6 +252,9 @@ impl<'d> Checker<'d> {
         // whether an optional input of a core module is given is read by the evaluator over the checked design (row 15 †)
         let deciding = StructuralParams::new(self.state.design, &result.stages, self.state.analog.bindings()).deciding_presence(&result, &optional_inputs);
         result.structural_params.extend(deciding);
+        // every other rule has marked its params: what the default of one fixed at elaboration reads is fixed too (§8.1.2)
+        let read_by_defaults = StructuralParams::new(self.state.design, &result.stages, self.state.analog.bindings()).of_fixed_defaults(&result, self.state.positions.default_owners());
+        result.structural_params.extend(read_by_defaults);
         Ok(result)
     }
 

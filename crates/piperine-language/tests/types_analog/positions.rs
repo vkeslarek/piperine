@@ -355,7 +355,7 @@ mod param_default_row {
 
     #[test]
     fn pos01_ac5_default_param_later_than_const_report_e0321() {
-        // POS-01 AC 5, row 7: the default of a param admits `const` (a param read there is structural): a later read is `E0321`,
+        // POS-01 AC 5, row 7: the default of a param admits a param: a later read is `E0321`,
         // `E0323` for an `analysis`-stage one, written in the default, through a function, a closure or an operand
         let items = "fn clock() -> f64 { now() }\nfn env() -> Option<f64> { temperature() }\n";
         PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = now(); }}"), "E0321", "now()", &[]);

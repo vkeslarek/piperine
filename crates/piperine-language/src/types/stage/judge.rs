@@ -71,8 +71,8 @@ pub(in crate::types) struct PositionSites {
     conditional_sites: Vec<PositionSite>,
     /// The functions that MUST be pure (a `resolve`, §4 rule 8; a `count`, §8.5.6), judged once every declaration is typed (`purity.rs`).
     pure_functions: Vec<PureFunction>,
-    /// The param whose default each row 7 expression is: a param read there is structural only when it is declared before that
-    /// param (§8.1.2, "the default of a later param"), so the default of a param does not make the param itself structural.
+    /// The param whose default each row 7 expression is: a param read there is structural only when that param is fixed at
+    /// elaboration and declared after it (§8.1.2). Kept after the judge has taken the sites.
     default_owners: BTreeMap<BodyExpressionId, DeclarationId>,
     /// The value inputs whose written default was refused (`E0311`): what a position of the callee reads through them is
     /// derived from that fault and not said again at a caller's argument.
@@ -136,9 +136,9 @@ impl PositionSites {
         self.default_owners.insert(default, owner);
     }
 
-    /// The param whose default `expression` is, if it is one.
-    pub(in crate::types) fn default_owner(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
-        self.default_owners.get(&expression).copied()
+    /// The defaults of params, each with the param it belongs to.
+    pub(in crate::types) fn default_owners(&self) -> &BTreeMap<BodyExpressionId, DeclarationId> {
+        &self.default_owners
     }
 
     /// Record that the value input `input` was refused a default.
