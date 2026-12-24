@@ -145,3 +145,75 @@ impl EvalCircuits {
         SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, equilibrium: true, gmin: 1e-12, source_scale: 1.0 }
     }
 }
+
+/// A current source over a resistor and a diode, assembled at each iterate by one assembly, which reuses a function whose reads did not move, or
+/// by a new one, which reuses nothing.
+struct Reusing<'a> {
+    /// The assembly kept between iterates; none builds one for each.
+    kept: Option<Assembly>,
+    /// The recording tags of the source and the resistor.
+    tags: [u64; 2],
+    /// The unknowns.
+    net: &'a piperine_analog_solver::netlist::AnalogNetlist,
+    /// The bits of every iterate the solve assembled at.
+    iterates: Vec<u64>,
+}
+
+impl<'a> Reusing<'a> {
+    /// A solve that reuses, or not, with these recording tags.
+    fn new(net: &'a piperine_analog_solver::netlist::AnalogNetlist, reuse: bool, tags: [u64; 2]) -> Reusing<'a> {
+        let kept = reuse.then(|| Reusing::assembly(net, tags));
+        Reusing { kept, tags, net, iterates: Vec::new() }
+    }
+
+    /// 1 mA out of the ground into the node, 1 kohm and a diode from it to the ground.
+    fn assembly(net: &piperine_analog_solver::netlist::AnalogNetlist, tags: [u64; 2]) -> Assembly {
+        let m = FixtureModules::all();
+        let node = net.all_references().into_iter().find(|reference| reference.index().is_some()).expect("the node");
+        let src = Circuits::tagged("i1", m.source, tags[0], vec![Ground, Circuits::at(&node)], vec![Discrete(0), Discrete(1)]);
+        let res = Circuits::tagged("r1", m.counted, tags[1], vec![Circuits::at(&node), Ground], vec![Discrete(0), Discrete(2)]);
+        let diode = Circuits::instance("d1", m.plain_diode, vec![Circuits::at(&node), Ground], vec![Discrete(3)]);
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![src, res, diode], net).expect("bind"));
+        for (slot, value) in [(1, 1e-3), (2, 1e3), (3, 1e-14)] {
+            assembly.set_discrete(slot, &Circuits::real_bytes(value));
+        }
+        assembly
+    }
+
+    /// The bits of the solution from 0 V under the default tolerances.
+    fn solve(&mut self) -> u64 {
+        let mut solver = piperine_device_fixtures::assembly::Solver::new(self, 1, 4).expect("a pattern");
+        self.iterates.clear();
+        let (tolerances, policy) = (piperine_analog_solver::tolerances::Tolerances::default(), piperine_analog_solver::tolerances::Policy::default());
+        solver.solve_with_strategy(self, &piperine_analog_solver::convergence::NoDamping, &tolerances, &policy).expect("the solve converges")[0].to_bits()
+    }
+}
+
+impl piperine_analog_solver::math::newton_raphson::NonLinearSystem<piperine_analog_solver::netlist::AnalogReference, f64> for Reusing<'_> {
+    fn assemble(&mut self, state: &piperine_analog_solver::math::circular_array::CircularArrayBuffer2<f64>) -> piperine_analog_solver::error::Result<piperine_device_fixtures::assembly::Stamps> {
+        let iterate = piperine_device_fixtures::assembly::AssemblySolves::iterate(state);
+        self.iterates.push(iterate[0].to_bits());
+        match &mut self.kept {
+            Some(assembly) => assembly.assemble_dc(&iterate, EvalCircuits::dc()),
+            None => Reusing::assembly(self.net, self.tags).assemble_dc(&iterate, EvalCircuits::dc()),
+        }
+    }
+
+    fn netlist(&self) -> &piperine_analog_solver::netlist::AnalogNetlist {
+        self.net
+    }
+}
+
+#[test]
+fn reusing_a_function_does_not_change_what_counts_as_converged() {
+    // §17.1 rule 5: a Newton solve that reuses the outputs of a function whose reads did not move goes through the iterates of one that calls every
+    // function every time, stops at the same one and gives the same bits. The source reads its param alone: the one solve calls it once
+    let (net, _) = Circuits::netlist(1, &[]);
+    let (mut reusing, mut calling) = (Reusing::new(&net, true, [301, 302]), Reusing::new(&net, false, [303, 304]));
+    let (kept, fresh) = (reusing.solve(), calling.solve());
+    assert_eq!(kept, fresh);
+    assert_eq!(reusing.iterates, calling.iterates);
+    assert!(reusing.iterates.len() > 4, "the diode takes several iterations: {}", reusing.iterates.len());
+    assert_eq!(RecordedCall::recorded(301).len(), 1, "the outputs of the source are reused");
+    assert!(RecordedCall::recorded(303).len() >= calling.iterates.len(), "and called at every iterate by the other");
+}
