@@ -935,10 +935,10 @@ impl ModuleTyping<'_, '_> {
 
 impl ModuleTyping<'_, '_> {
     /// Brings every hand-written `impl Default` the default of `ty` reads into the check: the `default` function of a struct
-    /// that writes one, and of the structs, tuples and arrays holding such a struct.
+    /// or an enum that writes one, and of the structs, tuples and arrays holding such a type.
     pub(in crate::types) fn reach_written_defaults(&mut self, ty: &CheckedType) {
         match ty {
-            CheckedType::Struct(nominal) => {
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
                 // the impl whose self type takes `ty` (`impl Default for G<f32>` and one for `G<f64>`: a `G<f64>` reaches the second),
                 // never the first of the head; a carrier's type is written, so at most one takes it
                 let table = std::rc::Rc::clone(&self.state.traits);

@@ -190,3 +190,27 @@ impl Default for Gray { fn default() -> Self { Gray::C } }
 ";
     PortStart::assert(items, "signal two: [Bit<Gray>; 2]; signal x: Bit; signal want: Bit = true; x = two[0] == Gray::C && two[1] == Gray::C;", "x");
 }
+
+#[test]
+fn a_signal_starts_at_the_default_of_its_type_however_it_is_written() {
+    // §3.3.4: a variant with fields, by position and by name, a `default` of more than one statement, and a type that holds one of these
+    let items = "#[derive(Repr, PartialEq)] enum Dotted { Empty, Dot(u8) }
+impl Default for Dotted { fn default() -> Self { Dotted::Dot(9) } }
+#[derive(Repr, PartialEq)] enum Boxed { Empty, Box { wide: u8, high: u8 } }
+impl Default for Boxed { fn default() -> Self { Boxed::Box { wide: 2, high: 3 } } }
+#[derive(Repr, PartialEq)] struct Counted { n: u8 }
+impl Default for Counted { fn default() -> Self { let n = 6; Counted { n } } }
+#[derive(Repr, PartialEq, Default)] struct Around { dotted: Dotted, counted: Counted }
+";
+    let cases = [
+        ("Dotted", "Dotted::Dot(9)"),
+        ("Boxed", "Boxed::Box { wide: 2, high: 3 }"),
+        ("Counted", "Counted { n: 6 }"),
+        ("Around", "Around { dotted: Dotted::Dot(9), counted: Counted { n: 6 } }"),
+        ("(Dotted, Counted)", "(Dotted::Dot(9), Counted { n: 6 })"),
+    ];
+    for (value_type, value) in cases {
+        PortStart::assert(items, &format!("signal x: Bit<{value_type}>; signal want: Bit<{value_type}> = {value};"), "x");
+        PortStart::assert(items, &format!("signal x: [Bit<{value_type}>; 2]; signal want: [Bit<{value_type}>; 2] = [{value}; 2];"), "x");
+    }
+}
