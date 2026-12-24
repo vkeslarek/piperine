@@ -253,7 +253,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
     fn held_in_block(&self) -> BTreeSet<ElementName> {
         let search = ExplicitSearch::over(self.elaboration, self.module, NodeUses::none());
         let names_a_block_value = |definition: &ElementDefinition| {
-            search.inside(definition.written.value).into_iter().filter_map(|expression| self.elaboration.declaration_of_path(expression)).any(|named| {
+            search.inside(definition.written.value).into_iter().filter_map(|expression| self.elaboration.state.design.path_declaration(expression)).any(|named| {
                 let counts = definition.pass.binds(named);
                 (!counts && search.is_block_let(named, &definition.written)) || self.signals.iter().any(|signal| signal.declaration == named && signal.holding != Holding::Body)
             })
@@ -308,7 +308,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
                 reach.solved &= self.elaboration.quantity_role(*callee) != Some(ProbeRole::Flow) || self.is_solved_flow(expression, &pass);
             }
             open.extend(BodyWalk::new(design).expression_children(kind).into_iter().map(|expression| Visit { expression, pass: pass.clone(), before }));
-            let Some(named) = self.elaboration.declaration_of_path(expression) else { continue };
+            let Some(named) = self.elaboration.state.design.path_declaration(expression) else { continue };
             if self.arrays.contains(&named) {
                 if !before {
                     reach.read.extend(self.elements_at(named, expression, &pass));
@@ -332,7 +332,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
     fn elements_named(&mut self, value: BodyExpressionId, pass: &LoopPass) -> BTreeSet<ElementName> {
         let mut named = BTreeSet::new();
         for expression in self.elaboration.expressions_in(value) {
-            if let Some(array) = self.elaboration.declaration_of_path(expression).filter(|array| self.arrays.contains(array)) {
+            if let Some(array) = self.elaboration.state.design.path_declaration(expression).filter(|array| self.arrays.contains(array)) {
                 named.extend(self.elements_at(array, expression, pass));
             }
         }
@@ -378,7 +378,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
             return Some(None);
         }
         let (path, indexes) = self.elaboration.array_path(argument);
-        let node = self.elaboration.declaration_of_path(path)?;
+        let node = self.elaboration.state.design.named_by(path)?;
         if self.elaboration.state.types.node_array(node).is_none() {
             return indexes.is_empty().then_some(Some((node, 0)));
         }
@@ -477,11 +477,11 @@ impl Elaboration<'_, '_> {
 
     /// The path under the indexes written on `expression`, and the indexes, outermost first.
     fn array_path(&self, expression: BodyExpressionId) -> (BodyExpressionId, Vec<BodyExpressionId>) {
-        let mut at = self.peel_parentheses(expression);
+        let mut at = self.state.design.inside_parentheses(expression);
         let mut indexes = Vec::new();
         while let BodyExpressionKind::Index { expression, index } = &self.state.design.expression_node(at).kind {
             indexes.push(*index);
-            at = self.peel_parentheses(*expression);
+            at = self.state.design.inside_parentheses(*expression);
         }
         indexes.reverse();
         (at, indexes)
@@ -511,7 +511,7 @@ impl Elaboration<'_, '_> {
 
     /// The statements of the body of `expression` when it is a `for` over a range that nothing leaves early.
     fn statements_of_each_iteration(&self, expression: BodyExpressionId) -> Vec<BodyStatementId> {
-        let expression = self.peel_parentheses(expression);
+        let expression = self.state.design.inside_parentheses(expression);
         let BodyExpressionKind::For { body, .. } = &self.state.design.expression_node(expression).kind else { return Vec::new() };
         let leaves = |expression: &BodyExpressionId| matches!(self.state.design.expression_node(*expression).kind, BodyExpressionKind::Break(_) | BodyExpressionKind::Continue | BodyExpressionKind::Return(_));
         if self.for_range(expression).is_none() || self.body_expressions(body).iter().any(leaves) {

@@ -1,5 +1,5 @@
 //! The state of value lowering (§1.5, §3): [`ExpressionTables`], what a run learns of the IR expressions it adds, and
-//! [`ValueScope`], what the value code being lowered names. Both go to `elab/value/` with the methods that read them.
+//! [`ValueScope`], what the value code being lowered names.
 
 use crate::elaboration::analog::node_choice::ChosenOperand;
 use crate::elaboration::digital::references::ReferenceSelection;

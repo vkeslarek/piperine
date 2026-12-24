@@ -54,7 +54,7 @@ impl DigitalLowering<'_, '_, '_> {
     fn element_at_its_index(&mut self, scope: &ElaboratorScope, indexed: BodyExpressionId) -> Option<BodyExpressionId> {
         let BodyExpressionKind::Index { expression, index } = self.state.design.expression_node(indexed).kind else { return None };
         let base = self.written_element(scope, expression);
-        let array = self.referenced_array(scope, base).map_or(base, |array| self.peel_parentheses(array));
+        let array = self.referenced_array(scope, base).map_or(base, |array| self.state.design.inside_parentheses(array));
         if !self.is_written_array(array) {
             return None;
         }

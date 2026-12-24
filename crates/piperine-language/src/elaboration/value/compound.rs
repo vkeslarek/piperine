@@ -440,14 +440,14 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Whether `let (p, q) = init;` binds a name to each component of a tuple expression.
     pub(super) fn is_component_let(&self, pats: &[PatternId], init: BodyExpressionId) -> bool {
-        matches!(&self.state.design.expression_node(self.peel_parentheses(init)).kind, BodyExpressionKind::Tuple(items) if items.len() == pats.len())
+        matches!(&self.state.design.expression_node(self.state.design.inside_parentheses(init)).kind, BodyExpressionKind::Tuple(items) if items.len() == pats.len())
             && pats.iter().all(|p| matches!(self.state.design.pattern_node(*p).kind, BodyPatternKind::Identifier { sub: None, .. }))
     }
 
     /// `let (a, b) = (x, y);` in the argument of an event: each name stands for the source expression of its component, as
     /// the name of a plain `let` does there, and no local is bound.
     pub(super) fn inline_tuple_let(&mut self, scope: &mut ElaboratorScope, pats: &[PatternId], init: BodyExpressionId) -> bool {
-        let BodyExpressionKind::Tuple(items) = self.state.design.expression_node(self.peel_parentheses(init)).kind.clone() else { return false };
+        let BodyExpressionKind::Tuple(items) = self.state.design.expression_node(self.state.design.inside_parentheses(init)).kind.clone() else { return false };
         for (pat, item) in pats.iter().zip(items) {
             if let BodyPatternKind::Identifier { binding, sub: None, .. } = self.state.design.pattern_node(*pat).kind {
                 self.bind_source(scope, binding, item);
@@ -458,7 +458,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `let (a, b) = (x, y);`: one local per component, in order.
     pub(super) fn lower_tuple_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<StatementId>, pats: &[PatternId], init: BodyExpressionId, file: FileId, span: crate::msl::Span) -> bool {
-        let BodyExpressionKind::Tuple(items) = self.state.design.expression_node(self.peel_parentheses(init)).kind.clone() else {
+        let BodyExpressionKind::Tuple(items) = self.state.design.expression_node(self.state.design.inside_parentheses(init)).kind.clone() else {
             self.broken_invariant(file, span, "a tuple `let` whose value is not a tuple expression reached lowering");
             return false;
         };

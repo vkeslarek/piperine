@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use piperine_ir::{Derives, TypeFieldsForm, FunctionId, Ir, ReprForm, TypeData, IrTypeId, ModelTypeKind, TypeReach, ValueType, TypeVariantData};
+use piperine_ir::{Derives, TagWidth, TypeFieldsForm, FunctionId, Ir, ReprForm, TypeData, IrTypeId, ModelTypeKind, TypeReach, ValueType, TypeVariantData};
 
 use crate::TranspileError;
 use crate::print::{RealLift, Text, ExpressionPrinter};
@@ -131,6 +131,11 @@ impl<'a> TypeItems<'a> {
     /// The Rust name of type `id`.
     pub fn name(&self, id: IrTypeId) -> &str {
         &self.names[id.index()]
+    }
+
+    /// Whether a type of the design prints as `name`: the printer's own items step aside from it.
+    pub fn takes(&self, name: &str) -> bool {
+        self.names.iter().any(|taken| taken == name)
     }
 
     /// Whether a value of `ty` holds an `f64` that is the code's real: directly, in a tuple, an
@@ -421,7 +426,7 @@ impl TypeItems<'_> {
             return Err(unsupported(format!("the type {}, whose hand-written Repr has {width} levels outside 1..=64", data.path)));
         }
         let head = self.head(id);
-        let bytes = Self::tag_bytes(width);
+        let bytes = TagWidth::of(width);
         let call = |function: FunctionId, argument: &str| -> Result<String, TranspileError> {
             let callee = self.ir.function(function);
             if !ExpressionPrinter::environment_reads(self.ir, function).is_empty() {
@@ -530,7 +535,7 @@ impl TypeItems<'_> {
     fn enum_carried(&self, t: &mut Text, printer: &ExpressionPrinter<'_>, id: IrTypeId, tag_levels: u32, variants: &[TypeVariantData]) -> Result<(), TranspileError> {
         let data = self.ir.type_data(id);
         let head = self.head(id);
-        let tag_bytes = Self::tag_bytes(tag_levels);
+        let tag_bytes = TagWidth::of(tag_levels);
         // a tag over 64 levels is a `u128`, the pattern of its levels (§1.3.7); a narrower one is written as its discriminant
         let wide = tag_levels > 64;
         let tag_of = |discriminant: i128| if wide { format!("{}u128", TypeVariantData::pattern_of(discriminant, tag_levels)) } else { discriminant.to_string() };
@@ -584,7 +589,7 @@ impl TypeItems<'_> {
                     let at = if reads.is_empty() { String::new() } else { format!("let mut at = {start}; ") };
                     t.line(&format!("{} => {{ {at}{built} }}", tag_of(variant.discriminant)));
                 }
-                t.line(&format!("_ => <{head} as Default>::default(),"));
+                t.line(&format!("_ => <{head} as std::default::Default>::default(),"));
             });
             t.line("}");
         });
@@ -619,7 +624,7 @@ impl TypeItems<'_> {
                     let at = if reads.is_empty() { String::new() } else { "let mut at = 0; ".to_string() };
                     t.line(&format!("{} => {{ {at}{built} }}", tag_of(variant.discriminant)));
                 }
-                t.line(&format!("_ => <{head} as Default>::default(),"));
+                t.line(&format!("_ => <{head} as std::default::Default>::default(),"));
             });
             t.line("}");
         });
@@ -646,26 +651,13 @@ impl TypeItems<'_> {
         Ok(())
     }
 
-    /// How many bytes the tag of `levels` levels takes in the byte form: none for no levels, else the
-    /// narrowest of 1, 2, 4 and 8 (the width of an integer of that many bits, `runtime::pin`), 16 over 64 levels.
-    fn tag_bytes(levels: u32) -> usize {
-        match levels {
-            0 => 0,
-            1..=8 => 1,
-            9..=16 => 2,
-            17..=32 => 4,
-            33..=64 => 8,
-            _ => 16,
-        }
-    }
-
     /// The default of a field of type `ty`. Rust gives an array a default up to [`Self::LONGEST_DEFAULT_ARRAY`] elements; a longer one is
     /// made of the defaults of its elements.
     fn default_value(ty: &ValueType) -> String {
         match ty {
             ValueType::Array(element, _) if Self::holds_long_array(ty) => format!("std::array::from_fn(|_| {})", Self::default_value(element)),
             ValueType::Tuple(parts) if Self::holds_long_array(ty) => format!("({},)", parts.iter().map(Self::default_value).collect::<Vec<_>>().join(", ")),
-            _ => "Default::default()".to_string(),
+            _ => "std::default::Default::default()".to_string(),
         }
     }
 
@@ -683,7 +675,7 @@ impl TypeItems<'_> {
     fn default_impl(&self, id: IrTypeId, printer: &ExpressionPrinter<'_>) -> Result<String, TranspileError> {
         let data = self.ir.type_data(id);
         let generic = self.holds_real(&Self::as_value(self.ir, id));
-        let (impl_head, ty) = if generic { ("impl<R: Default> Default".to_string(), format!("{}<R>", self.name(id))) } else { ("impl Default".to_string(), self.name(id).to_string()) };
+        let (impl_head, ty) = if generic { ("impl<R: std::default::Default> std::default::Default".to_string(), format!("{}<R>", self.name(id))) } else { ("impl std::default::Default".to_string(), self.name(id).to_string()) };
         let defaults = |fields: &[(String, ValueType)]| fields.iter().map(|(_, field)| Self::default_value(field)).collect::<Vec<_>>();
         let built = match &data.kind {
             ModelTypeKind::Struct { form, fields } => (self.shape(printer, data, self.name(id).to_string(), *form, fields)?.build)(&defaults(fields)),

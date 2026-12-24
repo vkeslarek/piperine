@@ -628,53 +628,17 @@ impl<'a> ExpressionPrinter<'a> {
     /// The expressions `expr` holds, statements included.
     pub(crate) fn children(ir: &Ir, expr: &Expression, out: &mut Vec<ExpressionId>) {
         match expr {
-            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::Table { abscissa: expr, .. } | Expression::TableSlope { abscissa: expr, .. } | Expression::TableDerivative { abscissa: expr, .. } => out.push(*expr),
-            Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => out.push(*index),
-            Expression::Same { first: a, second: b } => out.extend([*a, *b]),
-            Expression::LevelCast { expression: expr, .. } => out.push(*expr),
-            Expression::Method { receiver, arguments: args, .. } => out.extend([*receiver].into_iter().chain(args.iter().copied())),
-            Expression::Binary { left: lhs, right: rhs, .. } => out.extend([*lhs, *rhs]),
-            aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Ddx { .. } | Expression::Default(_)) => out.extend(aggregate.operands()),
-            Expression::If { condition: cond, then, otherwise } => out.extend([*cond, *then, *otherwise]),
-            Expression::Block { statements: stmts, value } => {
-                for s in stmts {
-                    out.extend(ir.statement(*s).operands());
+            // the statements of a block run before its value
+            Expression::Block { statements, value } => {
+                for statement in statements {
+                    out.extend(ir.statement(*statement).operands());
                 }
                 out.extend(value);
             }
-            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => out.extend(args),
-            Expression::Closure { body, .. } => out.push(*body),
-            Expression::Dispatch { .. } => out.extend(expr.operands()),
-            Expression::Limit { unlimited: x, limiter: f, seed, .. } => out.extend([*x, *f].into_iter().chain(*seed)),
-            Expression::Stimulus { magnitude: mag, phase, .. } => out.extend([*mag].into_iter().chain(*phase)),
-            Expression::Real(_)
-            | Expression::Bool(_)
-            | Expression::Unit
-            | Expression::Local(_)
-            | Expression::Param(_)
-            | Expression::Probe { .. }
-            | Expression::Environment(_)
-            | Expression::Integer(_)
-            | Expression::FloatBits(_)
-            | Expression::Wide(_)
-            | Expression::Carrier(_)
-            | Expression::Others(_)
-            | Expression::Resolve { .. }
-            | Expression::Flow { .. }
-            | Expression::Derivative(_)
-            | Expression::Delay(_)
-            | Expression::Convolution(_)
-            | Expression::LastAccepted(_)
-            | Expression::Noise(_)
-            | Expression::SessionParameter { .. }
-            | Expression::ParamPrevious(_)
-            | Expression::Fired(_)
-            | Expression::Previous(_)
-            | Expression::FunctionRef(_) => {}
-            control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. }) => {
-                out.extend(control.operands());
-                for s in control.statements() {
-                    out.extend(ir.statement(*s).operands());
+            form => {
+                out.extend(form.operands());
+                for statement in form.statements() {
+                    out.extend(ir.statement(*statement).operands());
                 }
             }
         }
@@ -944,7 +908,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Ddx { .. } => Err(self.unsupported(e, "a `ddx` the tangent pass did not resolve")),
             Expression::FunctionRef(function) => self.typed_function_value(e, self.function_value(*function)?),
             Expression::CallValue { callee, arguments: args } => self.call_value(e, *callee, args),
-            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_) => self.aggregate(e),
+            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } => self.aggregate(e),
         }
     }
 

@@ -1,5 +1,5 @@
 //! The state of structure lowering (§8): [`StructureTables`], the bodies, their plans and variants, and the frames and
-//! reads of the placed tree. It goes to `elab/structure/` with the methods that read it.
+//! reads of the placed tree.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -70,6 +70,8 @@ pub(in crate::elaboration) struct StructureTables {
     /// The `where` of each param a hoisted placement defers, by the frame of the placement: a condition that does not fold, checked
     /// when the run starts (`hoist.rs`, `PlacementParams::deferred_conditions`).
     pub(in crate::elaboration) deferred_conditions: Vec<(usize, super::deferred_where::DeferredCondition)>,
+    /// Those of the body being lowered as each instance of it judges them (`deferred_where.rs`).
+    pub(super) placed_conditions: Vec<super::deferred_where::PlacedCondition>,
     /// The explicit nodes of each module asked about, found once (`explicit_nodes.rs`).
     pub(in crate::elaboration) explicit_signals: BTreeMap<DeclarationId, std::rc::Rc<Vec<crate::elaboration::analog::explicit_nodes::ExplicitSignal>>>,
     /// The signals each module asked about contributes, found once (`contributed_signals.rs`).
@@ -110,6 +112,7 @@ impl StructureTables {
             structural_choices: BTreeMap::new(),
             written_placements: BTreeMap::new(),
             deferred_conditions: Vec::new(),
+            placed_conditions: Vec::new(),
             explicit_signals: BTreeMap::new(),
             contributed_signals: BTreeMap::new(),
             reached_items: None,

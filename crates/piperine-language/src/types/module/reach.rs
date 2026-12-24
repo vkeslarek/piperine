@@ -108,10 +108,7 @@ impl ModuleTyping<'_, '_> {
         };
         let Some(parent) = self.state.design.declaration_data(binding).parent else { return false };
         let DeclarationKind::Let(data) = &self.state.design.declaration_data(parent).kind else { return false };
-        let mut value = data.value;
-        while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(value).kind {
-            value = *inner;
-        }
+        let value = self.state.design.inside_parentheses(data.value);
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(value).kind else { return false };
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(*callee).kind else { return false };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
@@ -184,10 +181,7 @@ impl ModuleTyping<'_, '_> {
     fn open_placement(&self, receiver: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(receiver).kind else { return None };
         let Some(PomResolution::Declaration(binding)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
-        let mut value = *self.state.modules.lets_open.get(&binding)?;
-        while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(value).kind {
-            value = *inner;
-        }
+        let value = self.state.design.inside_parentheses(*self.state.modules.lets_open.get(&binding)?);
         match self.state.result.callees.get(&value) {
             Some(crate::types::Callee::Module(module)) => Some(*module),
             _ => None,

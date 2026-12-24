@@ -10,6 +10,7 @@ use crate::msl::{Diagnostic, Span};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, FileId, LiteralKind};
 
 use crate::types::CheckedType;
+use super::waiting::OpenLiteralKind;
 use super::ExpressionTyping;
 
 /// The text of a literal that is spelled as an integer and carries a float suffix (`2f32`, `2f64`).
@@ -51,13 +52,17 @@ impl FloatText {
 }
 
 impl ExpressionTyping<'_, '_> {
-    /// Whether `expr` is a float literal with no type suffix (`1.5`, `1e3`): it takes the float type
-    /// its position requires (§1.4.2), `f64` when none.
-    pub(super) fn bare_float_literal(&self, expr: BodyExpressionId) -> bool {
+    /// The kind of the number literal with no type suffix `expr` is, through parentheses: a literal whose type is an inference
+    /// variable, fixed by its uses (§1.4.2, §1.4.4). `None` for any other expression.
+    pub(super) fn open_literal(&self, expr: BodyExpressionId) -> Option<OpenLiteralKind> {
         match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Parenthesized(inner) => self.bare_float_literal(*inner),
-            BodyExpressionKind::Literal(lit) => matches!(&lit.kind, LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix().is_empty()),
-            _ => false,
+            BodyExpressionKind::Parenthesized(inner) => self.open_literal(*inner),
+            BodyExpressionKind::Literal(lit) => match &lit.kind {
+                LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix().is_empty() => Some(OpenLiteralKind::Float),
+                LiteralKind::Integer(text) if !FloatText::is(text) && NumberLiteral::new(text).integer_suffix_text().is_empty() => Some(OpenLiteralKind::Integer),
+                _ => None,
+            },
+            _ => None,
         }
     }
 

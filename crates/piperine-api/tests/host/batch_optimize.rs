@@ -332,3 +332,26 @@ fn smo15_a_yield_and_a_monte_carlo_run_ask_for_each_other() {
         assert!(seen.0.is_empty(), "{seen:?}");
     }
 }
+
+#[test]
+fn a_candidate_with_a_margin_that_is_no_number_has_failed() {
+    // `peak` is `x` up to 1.2 and 0/0 above it: the search goes up from 1 and past the edge, and its best stays at or below it
+    let sizing = Sizing::of("batch_no_number.msl", &[]);
+    for optimize in [Sizing::asked(&["x"], &["peak"], &[]), Sizing::asked(&["x"], &["peak"], &["peak"])] {
+        let (report, seen) = sizing.report(&optimize);
+        assert!(seen.values(0).any(|x| x > 1.2), "{seen:?}");
+        for candidate in &seen.0 {
+            assert_eq!(candidate.ran, if candidate.values[0] > 1.2 { Err("P0010") } else { Ok(()) }, "{candidate:?}");
+        }
+        assert_eq!(report.candidates as usize, seen.ran());
+        assert!(report.best[0].1 > 1.0 && report.best[0].1 <= 1.2, "{report:?}");
+        assert_eq!(report.margins[0], ("peak".to_string(), report.best[0].1));
+    }
+    // 0/0 everywhere: no candidate is the best, and the first one's failure names the margin
+    let (report, seen) = sizing.run(&Sizing::asked(&["x"], &["none"], &[]));
+    match report {
+        Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`none` is no number") && message.contains("NoNumber.x = 1"), "{message}"),
+        other => panic!("every candidate failed, found {other:?}"),
+    }
+    assert_eq!(seen.ran(), 0, "{seen:?}");
+}

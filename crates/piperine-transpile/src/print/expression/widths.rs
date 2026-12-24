@@ -3,9 +3,7 @@
 //! types of the embedded numeric library (`runtime::Float16`, `runtime::Float128`, `runtime::WideUnsignedInteger<N, L>`,
 //! `runtime::WideInteger<N, L>`, with `L = ceil(N/64)` limbs).
 
-use std::collections::BTreeSet;
-
-use piperine_ir::{Expression, ExpressionId, Ir, ModelTypeKind, ValueType};
+use piperine_ir::{Expression, ExpressionId, ValueType};
 
 use crate::print::expression::{ExpressionPrinter, ExpressionPiece, Precedence};
 use crate::error::TranspileError;
@@ -25,42 +23,6 @@ impl NumberTypes {
             ValueType::UnsignedInteger(width) if *width > 64 => format!("runtime::WideUnsignedInteger<{width}, {}>", width.div_ceil(64)),
             ValueType::Integer(width) if *width > 64 => format!("runtime::WideInteger<{width}, {}>", width.div_ceil(64)),
             other => other.to_string(),
-        }
-    }
-}
-
-impl NumberTypes {
-    /// Whether any type the design writes is a number width needing the embedded library: `f32`
-    /// (its bytes on a pin, `Carried`, and its `as`, `Convert`, live in `runtime/widths.rs`), `f16`,
-    /// `f128` or an integer wider than 64 bits, anywhere in a param, local, carrier, stream field,
-    /// function or expression, through aggregates.
-    pub fn used_by(ir: &Ir) -> bool {
-        let mut seen = BTreeSet::new();
-        let mut types: Vec<&ValueType> = ir.expression_types().collect();
-        for body in ir.bodies() {
-            types.extend(body.params().iter().map(|param| &param.value_type));
-            types.extend(body.locals().iter().chain(body.drive_locals()).map(|local| &local.value_type));
-            types.extend(body.carriers().iter().map(|carrier| &carrier.value_type));
-            types.extend(body.streams().iter().flat_map(|stream| stream.fields.iter().map(|field| &field.value_type)));
-            types.extend(body.reactions().iter().flat_map(|reaction| reaction.locals.iter().map(|local| &local.value_type)));
-        }
-        types.into_iter().any(|ty| Self::within(ir, ty, &mut seen))
-    }
-
-    /// Whether `ty` is, or holds through tuples, arrays, options and the fields of arena types
-    /// (each walked once through `seen`), a type that needs the embedded library.
-    fn within(ir: &Ir, ty: &ValueType, seen: &mut BTreeSet<usize>) -> bool {
-        match ty {
-            ValueType::F32 | ValueType::F16 | ValueType::F128 => true,
-            ValueType::UnsignedInteger(width) | ValueType::Integer(width) => *width > 64,
-            ValueType::Tuple(parts) => parts.iter().any(|part| Self::within(ir, part, seen)),
-            ValueType::Array(element, _) => Self::within(ir, element, seen),
-            ValueType::Fn(params, ret) => params.iter().chain(std::iter::once(&**ret)).any(|part| Self::within(ir, part, seen)),
-            ValueType::Struct(id) | ValueType::Enum(id) if seen.insert(id.index()) => match &ir.type_data(*id).kind {
-                ModelTypeKind::Struct { fields, .. } => fields.iter().any(|(_, field)| Self::within(ir, field, seen)),
-                ModelTypeKind::Enum { variants, .. } => variants.iter().any(|variant| variant.fields.iter().any(|(_, field)| Self::within(ir, field, seen))),
-            },
-            ValueType::Struct(_) | ValueType::Enum(_) | ValueType::F64 | ValueType::Bool | ValueType::Unit | ValueType::Text => false,
         }
     }
 }

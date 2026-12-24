@@ -12,9 +12,8 @@ use std::rc::Rc;
 
 use crate::evaluation::StructureUse;
 use crate::msl::Span;
-use crate::pom::{BlockNode, DeclarationId, DeclarationKind, FnData, BodyExpressionId, BodyExpressionKind, BodyStatementId, Design, PomResolution, BodyStatementKind};
+use crate::pom::{DeclarationId, DeclarationKind, FnData, BodyExpressionId, BodyExpressionKind, BodyStatementId, Design, PomResolution, BodyStatementKind};
 
-use super::reference_places::DEEPEST_REFERENCE;
 use super::ModuleTyping;
 use crate::types::check::TypeCheckContext;
 use crate::types::GenericBound;
@@ -108,31 +107,13 @@ impl ModuleTyping<'_, '_> {
         !self.state.result.locals.get(&decl).is_some_and(|ty| matches!(ty.innermost(), CheckedType::Carrier { .. }))
     }
 
-    /// The expression of a handle that `expr` evaluates to: the handle's own path, or the one a block's tail, an
-    /// `if` arm or a `match` arm yields (§3.1.5: storing a handle through a value position is storing it).
+    /// The expression of a handle that `expr` evaluates to: the handle's own path, or the one a source of its value
+    /// is (§3.1.5: storing a handle through a value position is storing it).
     pub(super) fn handle_held(&self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
         if self.handle_named(expr).is_some_and(|decl| self.is_node_handle(decl)) {
             return Some(expr);
         }
-        match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Block(block) => self.handle_in_block(block),
-            BodyExpressionKind::If { then, else_, .. } => self.handle_in_block(then).or_else(|| else_.and_then(|other| self.handle_held(other))),
-            BodyExpressionKind::Match { arms, .. } => arms.iter().find_map(|arm| self.handle_held(arm.body)),
-            _ => None,
-        }
-    }
-
-    /// The handle a block's tail expression yields, if it has a tail.
-    fn handle_in_block(&self, block: &BlockNode) -> Option<BodyExpressionId> {
-        self.handle_held(self.block_tail(block)?)
-    }
-
-    /// The expression `block` gives as its value, if it has one.
-    fn block_tail(&self, block: &BlockNode) -> Option<BodyExpressionId> {
-        match self.state.design.statement_node(*block.statements.last()?).kind {
-            BodyStatementKind::Expression { expression, semi: false } => Some(expression),
-            _ => None,
-        }
+        crate::pom::BodyWalk::new(self.state.design).value_sources(expr).into_iter().find_map(|source| self.handle_held(source))
     }
 
     /// What a read of the handle `decl` is: the value of a discrete carrier (§3.1.6), the array of the values of an array of them
@@ -243,7 +224,7 @@ impl ModuleTyping<'_, '_> {
     /// handle in it.
     fn returned_captures(&self, function: DeclarationId) -> Vec<(BodyExpressionId, BodyExpressionId)> {
         let DeclarationKind::Fn(FnData { body: Some(body), .. }) = &self.state.design.declaration_data(function).kind else { return Vec::new() };
-        let mut open: Vec<BodyExpressionId> = self.returned_values(body).into_iter().chain(self.block_tail(body)).collect();
+        let mut open: Vec<BodyExpressionId> = self.returned_values(body).into_iter().chain(self.state.design.block_tail(body)).collect();
         let mut found = Vec::new();
         while let Some(value) = open.pop() {
             match self.handle_captured(value, 0) {
@@ -254,27 +235,21 @@ impl ModuleTyping<'_, '_> {
         found
     }
 
-    /// The expressions the value of `expr` is one of or is made of: the tail of a block, the arms of a choice, the `break`s of a loop and
-    /// the parts of a tuple, an array or a struct.
+    /// The expressions the value of `expr` is one of or is made of: its sources, or the parts of a tuple, an array or a struct.
     fn parts_of_value(&self, expr: BodyExpressionId) -> Vec<BodyExpressionId> {
         let design = self.state.design;
         match &design.expression_node(expr).kind {
-            BodyExpressionKind::Parenthesized(inner) => vec![*inner],
-            BodyExpressionKind::Block(block) => self.block_tail(block).into_iter().collect(),
-            BodyExpressionKind::If { then, else_, .. } => self.block_tail(then).into_iter().chain(*else_).collect(),
-            BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| arm.body).collect(),
-            BodyExpressionKind::Loop { body } => crate::pom::BodyWalk::new(design).breaks_of_loop(body),
             BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => items.clone(),
             BodyExpressionKind::ArrayRepeat { element, .. } => vec![*element],
             BodyExpressionKind::Struct { fields, .. } => fields.iter().map(|field| field.value).collect(),
-            _ => Vec::new(),
+            _ => crate::pom::BodyWalk::new(design).value_sources(expr),
         }
     }
 
     /// The expression that names a node handle in the closure `expr` is, itself or through the `let`s that name it. `None` for any
     /// other expression and for a closure that captures no node.
     fn handle_captured(&self, expr: BodyExpressionId, depth: usize) -> Option<BodyExpressionId> {
-        if depth >= DEEPEST_REFERENCE {
+        if depth >= Design::DEEPEST_REFERENCE {
             return None;
         }
         let design = self.state.design;
@@ -293,7 +268,7 @@ impl ModuleTyping<'_, '_> {
     fn handle_through_lets(&self, expr: BodyExpressionId, depth: usize) -> Option<BodyExpressionId> {
         match self.handle_named(expr) {
             Some(handle) => self.is_node_handle(handle).then_some(expr),
-            None if depth < DEEPEST_REFERENCE => self.handle_through_lets(self.let_value_named(expr)?, depth + 1),
+            None if depth < Design::DEEPEST_REFERENCE => self.handle_through_lets(self.let_value_named(expr)?, depth + 1),
             None => None,
         }
     }
@@ -478,44 +453,8 @@ impl ModuleTyping<'_, '_> {
         if let Some(read) = self.run_read(write.value, followed) {
             return Some(read);
         }
-        let at = self.state.design.expression_node(write.assignment).clone();
-        let declared = self.state.design.declaration_data(decl).span;
-        let around = |span: Span| span.start <= at.span.start && at.span.end <= span.end && !(span.start <= declared.start && declared.end <= span.end);
-        let mut conditions = Vec::new();
-        for index in 0..self.state.design.expression_count() as u32 {
-            let node = self.state.design.expression_node(BodyExpressionId(index));
-            if node.owner != at.owner || !around(node.span) {
-                continue;
-            }
-            match &node.kind {
-                BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::For { .. } => conditions.extend(self.conditions_within(at.owner, node.span)),
-                _ => conditions.extend(self.conditions_of(&node.kind)),
-            }
-        }
+        let conditions = self.state.design.conditions_around_assignment(decl, write.assignment);
         conditions.into_iter().find_map(|condition| self.run_read(condition, followed)).map(|read| format!("{read} in a condition around an assignment"))
-    }
-
-    /// The conditions an expression of kind `kind` decides by: an `if`'s, a `match`'s scrutinee and guards, a `while`'s, a `for`'s
-    /// range.
-    fn conditions_of(&self, kind: &BodyExpressionKind) -> Vec<BodyExpressionId> {
-        match kind {
-            BodyExpressionKind::If { condition: cond, .. } | BodyExpressionKind::While { condition: cond, .. } => vec![*cond],
-            BodyExpressionKind::For { iter, .. } => vec![*iter],
-            BodyExpressionKind::Match { scrutinee, arms } => std::iter::once(*scrutinee).chain(arms.iter().filter_map(|arm| arm.guard)).collect(),
-            _ => Vec::new(),
-        }
-    }
-
-    /// Every condition of an expression of `owner` written within `span`.
-    fn conditions_within(&self, owner: DeclarationId, span: Span) -> Vec<BodyExpressionId> {
-        (0..self.state.design.expression_count() as u32)
-            .map(BodyExpressionId)
-            .filter(|expr| {
-                let node = self.state.design.expression_node(*expr);
-                node.owner == owner && span.start <= node.span.start && node.span.end <= span.end
-            })
-            .flat_map(|expr| self.conditions_of(&self.state.design.expression_node(expr).kind))
-            .collect()
     }
 }
 

@@ -210,13 +210,13 @@ impl StructureLowering<'_, '_, '_> {
     /// The binding of the module-body `let` whose value is the placement `call` alone, when there is one.
     fn placement_let(&self, call: BodyExpressionId) -> Option<DeclarationId> {
         let written = self.state.design.expression_node(call).owner;
-        self.state.design.declaration_data(written).children.iter().copied().find(|binding| self.body_let_value(*binding).is_some_and(|value| self.peel_parentheses(value) == call))
+        self.state.design.declaration_data(written).children.iter().copied().find(|binding| self.body_let_value(*binding).is_some_and(|value| self.state.design.inside_parentheses(value) == call))
     }
 
     /// A read of a module-body `let`: the result of the placement it binds, else its value
     /// lowered where the read stands (Appendix C.1.1: inlined at each read).
     pub(in crate::elaboration) fn lower_body_let(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId) -> Option<LoweredExpr> {
-        let value = self.peel_parentheses(value);
+        let value = self.state.design.inside_parentheses(value);
         if matches!(self.state.design.expression_node(value).kind, BodyExpressionKind::Call { .. }) && self.result_callee(value).is_some() {
             return self.lower_result(scope, value);
         }
@@ -583,7 +583,7 @@ impl StructureLowering<'_, '_, '_> {
         Some(scope.values.enter_callee(file, node.span))
     }
 
-    /// The `where` of every param a hoisted placement deferred, judged at elaboration over the defaults (`deferred_where.rs`) and
+    /// The `where` of every param a hoisted placement deferred, kept for each instance of the body to judge (`deferred_where.rs`) and
     /// lowered in the frame of its placement (it reads the deferred values in place, over the placer's params): once for each placer
     /// param it reads, whose check holds it, with the index of that param and the name of the param it judges. The run makes the
     /// check when it starts (`E0317`, §8.1.1).
@@ -591,7 +591,8 @@ impl StructureLowering<'_, '_, '_> {
         let conditions = std::mem::take(&mut self.state.structure.deferred_conditions);
         let mut lowered_conditions = Vec::new();
         for (frame, deferred) in conditions {
-            self.judge_deferred_condition(frame, &deferred);
+            let placed = self.placed_condition(frame, &deferred);
+            self.state.structure.placed_conditions.extend(placed);
             let Some(first) = self.lower_in_frame(scope, frame, deferred.condition) else { continue };
             // the check belongs to every placer param that makes the condition true or false: each one it reads
             let mut blamed: Vec<u32> = self.body_params_read(first).into_iter().collect();

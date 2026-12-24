@@ -113,11 +113,6 @@ impl ExpressionTyping<'_, '_> {
         rest.iter().all(|function| function == first).then_some(*first)
     }
 
-    /// Whether `function` is declared in a trait.
-    pub(super) fn is_trait_function(&self, function: DeclarationId) -> bool {
-        self.state.design.declaration_data(function).parent.is_some_and(|parent| matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Trait(_)))
-    }
-
     /// `Tr::f(x, ..)` and `T::f(x, ..)`: a trait's function called by its path (§3.7.8). The first
     /// argument is the `self`; the implementation is the one of its type, or, for a value of a type
     /// parameter, the trait's own function. `E0187` when the type does not implement the trait.

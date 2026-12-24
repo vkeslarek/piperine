@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BlockNode, BodyPatternKind, DeclarationId, DeclarationKind, Design, PatternId, PomResolution};
+use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BlockNode, BodyPatternKind, BodyWalk, DeclarationId, DeclarationKind, Design, PatternId, PomResolution};
 use crate::types::{Callee, Capture, CheckedType, Types};
 
 /// What a leaf is: the kind of the source site that makes the value.
@@ -222,11 +222,6 @@ impl LeafSets {
         self.bindings.get(&binding)
     }
 
-    /// The leaves the function `function` can return.
-    pub fn of_result(&self, function: DeclarationId) -> Option<&LeafSet> {
-        self.results.get(&function)
-    }
-
     /// The elaboration value `expression` evaluates to: its leaves, its selector and each leaf's environment.
     pub fn value(&self, design: &Design, types: &Types<'_>, expression: BodyExpressionId) -> Option<ElaborationValue> {
         let leaves = self.expressions.get(&expression)?.clone();
@@ -314,17 +309,17 @@ impl LeafFlow<'_, '_> {
     /// The leaves that reach `expression` from its operands, the names it reads and the functions it calls.
     fn flows_into(&self, expression: BodyExpressionId) -> LeafSet {
         match &self.design.expression_node(expression).kind {
-            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Try(inner) => self.current(*inner),
+            BodyExpressionKind::Try(inner) => self.current(*inner),
             BodyExpressionKind::Path(path) => self.path(expression, self.design.path_node(*path).segments.last().map(|segment| segment.resolution)),
-            BodyExpressionKind::Block(block) => self.tail(block),
-            BodyExpressionKind::If { then, else_, .. } => self.union([self.tail(then)].into_iter().chain(else_.map(|other| self.current(other)))),
-            BodyExpressionKind::Match { arms, .. } => self.union(arms.iter().map(|arm| self.current(arm.body))),
             BodyExpressionKind::Tuple(parts) | BodyExpressionKind::Array(parts) => self.union(parts.iter().map(|part| self.current(*part))),
             BodyExpressionKind::ArrayRepeat { element, .. } => self.current(*element),
             BodyExpressionKind::Struct { fields, .. } => self.union(fields.iter().map(|field| self.current(field.value))),
             BodyExpressionKind::Field { expression: whole, .. } | BodyExpressionKind::Index { expression: whole, .. } if self.is_elaboration(*whole) => self.current(*whole),
             BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } => self.called(expression),
-            _ => self.own(expression),
+            _ => match BodyWalk::new(self.design).value_sources(expression) {
+                sources if sources.is_empty() => self.own(expression),
+                sources => self.union(sources.into_iter().map(|source| self.current(source))),
+            },
         }
     }
 
@@ -339,10 +334,7 @@ impl LeafFlow<'_, '_> {
 
     /// The leaves of the value of `block`: those of its last expression when it has no `;`.
     fn tail(&self, block: &BlockNode) -> LeafSet {
-        match block.statements.last().map(|last| &self.design.statement_node(*last).kind) {
-            Some(BodyStatementKind::Expression { expression, semi: false }) => self.current(*expression),
-            _ => LeafSet::default(),
-        }
+        self.design.block_tail(block).map_or_else(LeafSet::default, |value| self.current(value))
     }
 
     /// The leaves a path reads: what a binding holds, or the site itself when it names a function, a module or a carrier.

@@ -37,7 +37,7 @@ impl runtime::pin::Carried for OptionGf64E<f64> {
         match runtime::pin::PinTag::get(bytes, 1) {
             0 => { OptionGf64E::None_ }
             1 => { let mut at = 1; OptionGf64E::Some_(runtime::pin::PinField::read(bytes, &mut at)) }
-            _ => <OptionGf64E<f64> as Default>::default(),
+            _ => <OptionGf64E<f64> as std::default::Default>::default(),
         }
     }
     fn to_levels(self) -> runtime::pin::LevelWords {
@@ -52,7 +52,7 @@ impl runtime::pin::Carried for OptionGf64E<f64> {
         match words.slice(0, 1).low() {
             0 => { OptionGf64E::None_ }
             1 => { let mut at = 0; OptionGf64E::Some_(runtime::pin::PinField::levels(&payload, &mut at)) }
-            _ => <OptionGf64E<f64> as Default>::default(),
+            _ => <OptionGf64E<f64> as std::default::Default>::default(),
         }
     }
     fn try_from_levels(words: &runtime::pin::LevelWords) -> Option<OptionGf64E<f64>> {
@@ -66,7 +66,7 @@ impl runtime::pin::Carried for OptionGf64E<f64> {
 }
 
 #[allow(dead_code)]
-impl<R: Default> Default for OptionGf64E<R> {
+impl<R: std::default::Default> std::default::Default for OptionGf64E<R> {
     fn default() -> OptionGf64E<R> {
         OptionGf64E::None_
     }

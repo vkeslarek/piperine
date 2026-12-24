@@ -1,6 +1,5 @@
 //! The state of discrete lowering (§12, §13): [`DigitalTables`], the carriers, drives, events, reactions and resolved
-//! nets of a run, and [`DigitalScope`], the carrier context of the code being lowered. Both go to `elab/digital/` with
-//! the methods that read them.
+//! nets of a run, and [`DigitalScope`], the carrier context of the code being lowered.
 
 use super::emitting_callables::EmittingCallable;
 use super::event_values::{EventPart, EventSourceBinding};

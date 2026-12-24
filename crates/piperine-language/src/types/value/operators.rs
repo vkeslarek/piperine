@@ -201,7 +201,7 @@ impl ExpressionTyping<'_, '_> {
     /// operator is the built-in one, which the caller types.
     pub(super) fn operator_by_trait(&mut self, whole: BodyExpressionId, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId) -> OperatorTyping {
         let Some(operator) = OperatorTrait::of_binary(op) else { return OperatorTyping::Untouched };
-        let (first, _) = self.literal_last(lhs, rhs);
+        let (first, _) = self.in_typing_order(lhs, rhs);
         if first != lhs {
             return OperatorTyping::Untouched;
         }

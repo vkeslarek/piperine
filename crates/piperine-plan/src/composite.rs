@@ -13,7 +13,7 @@
 //! holds them, whatever its fields are.
 
 use piperine_abi::raw::{ShapeField, Str, leaf};
-use piperine_ir::{TypeConstant, Ir, ModelTypeKind, ValueType, TypeVariantData};
+use piperine_ir::{TagWidth, TypeConstant, Ir, ModelTypeKind, ValueType, TypeVariantData};
 
 use crate::widths::NumberLayout;
 
@@ -30,6 +30,13 @@ pub struct CompositeLeaf {
     /// How many elements of the leaf the field holds: 1 for a scalar, 2 for an `f128`,
     /// `ceil(N/64)` for an integer wider than 64 bits.
     pub count: u32,
+}
+
+impl CompositeLeaf {
+    /// The ABI field of the leaf: its value bytes at its offset.
+    pub(crate) fn field(&self) -> ShapeField<'_> {
+        ShapeField { name: Str::from_str(&self.name), leaf: self.leaf, offset: self.offset, count: self.count }
+    }
 }
 
 /// The layout of a composite pin: its leaves and the width of its value bytes.
@@ -61,10 +68,7 @@ impl CompositeLayout {
 
     /// The ABI fields of the layout, one per leaf, each holding its value bytes at `offset`.
     pub fn abi_fields(&self) -> Vec<ShapeField<'_>> {
-        self.leaves
-            .iter()
-            .map(|l| ShapeField { name: Str::from_str(&l.name), leaf: l.leaf, offset: l.offset, count: l.count })
-            .collect()
+        self.leaves.iter().map(CompositeLeaf::field).collect()
     }
 
     /// The bytes of `value` held as `ty` (ABI §4.2): as the runtime's `Carried::encode` writes
@@ -79,24 +83,12 @@ impl CompositeLayout {
     }
 }
 
-/// The byte widths of tags and integers: 0, 1, 2, 4 or 8, and 16 for a tag over 64 levels (the runtime's `Tag` and `Word`).
-struct TagWidth;
+/// The narrowest form that holds an integer: 1, 2, 4 or 8 bytes.
+struct IntegerBytes;
 
-impl TagWidth {
-    /// The width of the tag of an enum of `levels` tag levels.
-    fn of(levels: u32) -> u32 {
-        match levels {
-            0 => 0,
-            1..=8 => 1,
-            9..=16 => 2,
-            17..=32 => 4,
-            33..=64 => 8,
-            _ => 16,
-        }
-    }
-
+impl IntegerBytes {
     /// The width in bytes of an `N`-bit integer: the narrowest of 1, 2, 4 and 8.
-    fn bytes_of_bits(bits: u32) -> u32 {
+    fn of_bits(bits: u32) -> u32 {
         match bits {
             0..=8 => 1,
             9..=16 => 2,
@@ -201,9 +193,9 @@ impl LeafWalk<'_> {
 
     /// An `N`-bit integer: the narrowest of 1, 2, 4 and 8 bytes, signed or not.
     fn integer(&mut self, bits: u32, signed: bool, name: &str) {
-        let width = TagWidth::bytes_of_bits(bits);
+        let width = IntegerBytes::of_bits(bits);
         let leaf = match (signed, width) {
-            (false, w) => TagWidth::leaf(w),
+            (false, w) => IntegerBytes::leaf(w),
             (true, 1) => leaf::I8,
             (true, 2) => leaf::I16,
             (true, 4) => leaf::I32,
@@ -245,7 +237,7 @@ impl LeafWalk<'_> {
     /// 16 bytes of a tag over 64 levels, as a wide integer is laid out (ABI §1.7).
     fn tag_leaf(&mut self, width: u32, name: &str) {
         if width <= 8 {
-            self.scalar(TagWidth::leaf(width), width, name);
+            self.scalar(IntegerBytes::leaf(width), width, name);
             return;
         }
         self.leaves.push(CompositeLeaf { name: name.to_string(), leaf: leaf::U64, offset: self.at, count: width / 8 });
@@ -290,7 +282,7 @@ impl ConstantBytes<'_> {
             if width > 64 || levels < 0 || levels >= 1i128 << width {
                 return None;
             }
-            return self.put(&levels.to_le_bytes()[..TagWidth::bytes_of_bits(width) as usize], at);
+            return self.put(&levels.to_le_bytes()[..IntegerBytes::of_bits(width) as usize], at);
         }
         match (ty, value) {
             (ValueType::Bool, TypeConstant::Bool(b)) => self.put(&[u8::from(b)], at),
@@ -302,7 +294,7 @@ impl ConstantBytes<'_> {
                 if v < low || v > high {
                     return None;
                 }
-                self.put(&v.to_le_bytes()[..TagWidth::bytes_of_bits(*n) as usize], at)
+                self.put(&v.to_le_bytes()[..IntegerBytes::of_bits(*n) as usize], at)
             }
             // a text is held as its index in the table of texts (`leaf::TEXT_INDEX`)
             (ValueType::Text, TypeConstant::Integer(index)) => self.put(&u32::try_from(index).ok()?.to_le_bytes(), at),

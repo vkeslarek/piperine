@@ -4,6 +4,7 @@ use piperine_abi::raw::{ShapeField, ShapeLayout, List, Str, leaf};
 use piperine_abi::shape::specification::{DiscretePinFlag, DiscretePinSpecification, Linkage, TraceSpecification};
 use piperine_ir::{Body, Ir, Stream, ValueType};
 
+use crate::composite::CompositeLeaf;
 use crate::error::PlanError;
 use crate::pin::PinLayout;
 use crate::plan::PlanShape;
@@ -21,20 +22,7 @@ pub struct RecordLayout {
     /// Per value field of the stream: its offset and the layout it is laid out as.
     pub fields: Vec<(u32, PinLayout)>,
     /// Every leaf of the layout as an ABI field.
-    pub(super) leaves: Vec<RecordLeaf>,
-}
-
-/// One ABI field of a record layout: a scalar leaf of a value field, named by the field.
-#[derive(Clone, Debug)]
-pub(super) struct RecordLeaf {
-    /// The path of the leaf in the record.
-    pub(super) name: String,
-    /// The `leaf::*` constant of the scalar.
-    pub(super) leaf: u32,
-    /// Its byte offset in the record.
-    pub(super) offset: u32,
-    /// How many elements of the leaf it holds: 1 for a scalar, more for a number wider than 64 bits.
-    pub(super) count: u32,
+    pub(super) leaves: Vec<CompositeLeaf>,
 }
 
 impl RecordLayout {
@@ -68,17 +56,17 @@ impl RecordLayout {
 
     /// The ABI fields of the value field `name` laid out as `layout` at `offset`: the leaf of a
     /// scalar is named by the field, a composite's leaves by the field and their own path.
-    fn leaves_of(name: &str, offset: u32, layout: &PinLayout) -> Option<Vec<RecordLeaf>> {
+    fn leaves_of(name: &str, offset: u32, layout: &PinLayout) -> Option<Vec<CompositeLeaf>> {
         match layout {
             PinLayout::Scalar(scalar) => {
                 let v = scalar.fields.get(0)?;
-                Some(vec![RecordLeaf { name: name.to_string(), leaf: v.leaf, offset, count: v.count }])
+                Some(vec![CompositeLeaf { name: name.to_string(), leaf: v.leaf, offset, count: v.count }])
             }
             PinLayout::Composite(composite) => Some(
                 composite
                     .leaves()
                     .iter()
-                    .map(|l| RecordLeaf {
+                    .map(|l| CompositeLeaf {
                         name: if l.name.is_empty() { name.to_string() } else if l.name.starts_with('[') { format!("{name}{}", l.name) } else { format!("{name}.{}", l.name) },
                         leaf: l.leaf,
                         offset: offset + l.offset,
@@ -102,10 +90,7 @@ impl RecordLayout {
 
     /// The ABI fields of the layout: each value field's leaves, named after the stream's fields.
     pub(crate) fn abi_fields(&self) -> Vec<ShapeField<'_>> {
-        self.leaves
-            .iter()
-            .map(|l| ShapeField { name: Str::from_str(&l.name), leaf: l.leaf, offset: l.offset, count: l.count })
-            .collect()
+        self.leaves.iter().map(CompositeLeaf::field).collect()
     }
 }
 

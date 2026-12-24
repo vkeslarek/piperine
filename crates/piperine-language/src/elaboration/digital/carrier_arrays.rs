@@ -453,7 +453,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// outside generation does. `None` after a diagnostic.
     pub(super) fn generated_array_initial_value(&mut self, decl: DeclarationId, init: BodyExpressionId, shape: &ArrayShape, element: &ValueType) -> Option<TypeConstant> {
         let iterations = self.state.structure.generated.of(decl)?.clone();
-        let loops = self.generation_loops(decl).len();
+        let loops = self.state.design.generation_loops(decl).len();
         let inner = ArrayShape::dense(shape.dims[loops.min(shape.dims.len())..].to_vec());
         let mut parts = Vec::with_capacity(shape.count() as usize);
         for iteration in &iterations {

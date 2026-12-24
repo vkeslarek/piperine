@@ -6,7 +6,7 @@
 //! (`piperine_plan::CompositeLayout`); `CellShape` is the type read once from the arena, so a
 //! decoder needs no `Ir`.
 
-use piperine_ir::{TypeFieldsForm, Ir, ModelTypeKind, ValueType, TypeVariantData};
+use piperine_ir::{TagWidth, TypeFieldsForm, Ir, ModelTypeKind, ValueType, TypeVariantData};
 
 use crate::leaf_input::LeafInput;
 use crate::failure::Failure;
@@ -108,7 +108,7 @@ impl CellShape {
                     .iter()
                     .map(|v| Some(VariantShape { name: v.name.clone(), discriminant: CompositeTag::shown(v.discriminant, *tag_levels), form: v.form, fields: CellShape::fields(ir, &v.fields)? }))
                     .collect::<Option<Vec<_>>>()?;
-                Some(CellShape::Enum { name: data.name.clone(), tag_width: CompositeTag::width(*tag_levels), apart: ir.lays_variants_apart(*id), variants })
+                Some(CellShape::Enum { name: data.name.clone(), tag_width: TagWidth::of(*tag_levels) as usize, apart: ir.lays_variants_apart(*id), variants })
             }
             ValueType::Fn(..) => None,
         }
@@ -236,7 +236,7 @@ impl CellShape {
             CellShape::Enum { tag_width, variants, apart: true, .. } => tag_width + variants.iter().map(Self::variant_width).sum::<usize>(),
             CellShape::Enum { tag_width, variants, .. } => tag_width + variants.iter().map(Self::variant_width).max().unwrap_or(0),
             CellShape::Option(inner) => 1 + inner.width(),
-            CellShape::Levels(levels) => CompositeTag::width(*levels),
+            CellShape::Levels(levels) => TagWidth::of(*levels) as usize,
         }
     }
 
@@ -295,7 +295,7 @@ impl CellShape {
             }
             CellShape::Levels(levels) => {
                 let start = *at;
-                *at += CompositeTag::width(*levels);
+                *at += TagWidth::of(*levels) as usize;
                 let word = CompositeTag::read(&bytes[start..*at]);
                 Some(CompositeCell::Array((0..*levels).map(|level| CompositeCell::Scalar(TableCell::Bool((word >> level) & 1 == 1))).collect()))
             }
@@ -335,7 +335,7 @@ impl CellShape {
         match ty {
             ValueType::Bool => 1,
             ValueType::F64 => 8,
-            ValueType::UnsignedInteger(n) | ValueType::Integer(n) => CompositeTag::width(*n),
+            ValueType::UnsignedInteger(n) | ValueType::Integer(n) => TagWidth::of(*n) as usize,
             _ => 0,
         }
     }
@@ -467,22 +467,10 @@ impl LogicCell {
     }
 }
 
-/// The widths of a tag or an integer and a tag's value.
+/// A tag's value.
 struct CompositeTag;
 
 impl CompositeTag {
-    /// The bytes of a tag or an integer of `levels` levels: 0, 1, 2, 4 or 8, and 16 for a tag over 64 levels.
-    fn width(levels: u32) -> usize {
-        match levels {
-            0 => 0,
-            1..=8 => 1,
-            9..=16 => 2,
-            17..=32 => 4,
-            33..=64 => 8,
-            _ => 16,
-        }
-    }
-
     /// The tag in `bytes`, little-endian; a 16-byte one is its pattern read as an `i128`, as
     /// [`CompositeTag::shown`] holds a variant's discriminant.
     fn read(bytes: &[u8]) -> i128 {

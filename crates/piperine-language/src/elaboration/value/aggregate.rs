@@ -191,7 +191,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The place an assignment's target names: a local and the fields and elements below it. `None`
     /// after a diagnostic.
     pub(super) fn place_of(&mut self, scope: &mut ElaboratorScope, target: BodyExpressionId) -> Option<Place> {
-        let peeled = self.peel_parentheses(target);
+        let peeled = self.state.design.inside_parentheses(target);
         let node = self.state.design.expression_node(peeled).clone();
         match &node.kind {
             BodyExpressionKind::Field { expression: expr, name, .. } => {
@@ -417,7 +417,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn test_array_pattern(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, pats: &[PatternId], base: &ValueType, origin: IrOrigin) -> Option<PatternTest> {
         let ValueType::Array(element, length) = base else { return None };
         let arity = usize::try_from(*length).ok()?;
-        let rest_at = pats.iter().position(|p| self.is_rest(*p));
+        let rest_at = pats.iter().position(|p| self.state.design.is_rest_pattern(*p));
         let after = rest_at.map_or(0, |at| pats.len() - at - 1);
         let mut test: Option<LoweredExpr> = None;
         let mut bindings = Vec::new();
@@ -454,15 +454,6 @@ impl ValueLowering<'_, '_, '_> {
     fn element_read(&mut self, whole: LoweredExpr, index: u64, element: &ValueType, origin: &IrOrigin) -> LoweredExpr {
         let at = self.emit(Expression::Integer(i128::from(index)), ValueType::UnsignedInteger(64), origin.clone());
         self.emit(Expression::Index { expression: whole, index: at }, element.clone(), origin.clone())
-    }
-
-    /// Whether `pat` is `..` or `name @ ..`.
-    pub(super) fn is_rest(&self, pat: PatternId) -> bool {
-        match &self.state.design.pattern_node(pat).kind {
-            BodyPatternKind::Rest => true,
-            BodyPatternKind::Identifier { sub: Some(sub), .. } => matches!(self.state.design.pattern_node(*sub).kind, BodyPatternKind::Rest),
-            _ => false,
-        }
     }
 
     /// `let pat = init;` of a tuple, tuple-struct or struct pattern: the value is bound once, each

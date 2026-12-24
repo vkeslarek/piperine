@@ -124,17 +124,23 @@ impl LibraryPrinter {
             uses.insert("runtime::RuntimeReal");
         }
 
-        // One module per running body.
+        // One module per running body. A module and its device type are items of the printer beside the author's types and
+        // functions: where one of those prints alike, the printer's item takes a generated name.
+        let types = TypeItems::new(ir);
         let mut modules = Vec::new();
         let mut taken = BTreeSet::new();
         for (body, plan) in &running {
             let snake = Self::snake(body.name());
             let mut module = Text::identifier(&snake);
-            if !taken.insert(module.clone()) {
+            if types.takes(&module) || !taken.insert(module.clone()) {
                 module = Text::generated(&format!("{snake}_{}", body.id().index()));
                 taken.insert(module.clone());
             }
-            let strukt = Text::identifier(&Self::camel(&Text::spelled_cased(body.name())));
+            let camel = Self::camel(&Text::spelled_cased(body.name()));
+            let mut strukt = Text::identifier(&camel);
+            if types.takes(&strukt) || printed_names.contains(&strukt) {
+                strukt = Text::generated(&format!("{camel}Device"));
+            }
             let text = Self::body(body, plan, &module, &strukt, &mut shapes, &mut uses, bound)?;
             modules.push((body.name().to_string(), module, strukt, text));
         }
@@ -164,7 +170,7 @@ impl LibraryPrinter {
         for line in Self::imports(&uses) {
             t.line(&line);
         }
-        for item in TypeItems::new(ir).items()? {
+        for item in types.items()? {
             t.line("");
             t.line(item.trim_end());
         }

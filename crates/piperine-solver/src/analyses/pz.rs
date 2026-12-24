@@ -7,7 +7,7 @@
 //! `C` the reactive (charge/flux) matrix. Its transfer function is
 //! `H(s) = lᵀ(sC + G)⁻¹b`.
 //!
-//! **`G` extraction.** Exactly the `tf.rs::assemble_dc_stamps` recipe: the
+//! **`G` extraction.** `TransferFunctionSolver::assemble_dc_stamps`: the
 //! assembly's DC stamps at the operating point, matrix entries only (dropping
 //! `Rhs`), into a dense `n×n` matrix.
 //!
@@ -36,6 +36,7 @@ use crate::analyses::transfer_input::{ResolvedTransferInput, TransferInput};
 use crate::analyses::AnalysisContext;
 use crate::analyses::adapters::HostHooks;
 use crate::analyses::dc::DcSolver;
+use crate::analyses::tf::TransferFunctionSolver;
 use std::marker::PhantomData;
 
 use crate::circuit::instance::CircuitInstance;
@@ -270,35 +271,16 @@ impl<'a> PoleZeroSolver<'a> {
         Ok(evd.S_a().column_vector().iter().copied().zip(evd.S_b().column_vector().iter().copied()).collect())
     }
 
-    /// `G`: the assembly's DC matrix stamps at the operating point (dropping
-    /// `Rhs`) into a dense matrix — exactly the `tf.rs::assemble_dc_stamps`
-    /// recipe.
+    /// `G`: the DC stamps of `.tf` at the operating point, the matrix entries (dropping `Rhs`) summed into a dense
+    /// matrix.
     fn assemble_conductance_matrix(
         circuit: &mut CircuitInstance,
         dc_point: &DcAnalysisResult,
         context: &AnalysisContext,
         size: usize,
     ) -> crate::circuit::result::Result<Array2<f64>> {
-        let netlist = circuit.netlist();
-        let dc_values_iv = netlist.initial_values(dc_point.values());
-        let mut dc_state_array = ndarray::Array1::zeros(size);
-        for iv in dc_values_iv {
-            if let Some(idx) = iv.reference.index() {
-                dc_state_array[idx] = iv.value;
-            }
-        }
-
         let mut g = Array2::<f64>::zeros((size, size));
-        let bound = &mut circuit.abi;
-        let amb = piperine_analog_solver::device::SolveEnvironment {
-            time: 0.0,
-            frequency: 0.0,
-            is_static: true,
-            equilibrium: true,
-            gmin: context.tolerances.gmin,
-            source_scale: 1.0,
-        };
-        for stamp in bound.analog.assemble_dc(&dc_state_array.to_vec(), amb)? {
+        for stamp in TransferFunctionSolver::assemble_dc_stamps(circuit, dc_point, context)? {
             if let Stamp::Matrix(r, c, val) = stamp
                 && let (Some(ri), Some(ci)) = (r.index(), c.index())
             {

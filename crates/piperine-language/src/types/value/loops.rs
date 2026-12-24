@@ -57,7 +57,7 @@ impl ExpressionTyping<'_, '_> {
         let node = self.state.design.expression_node(iter).clone();
         let file = self.file_of_expression(iter);
         let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), .. } = &node.kind else { return None };
-        let (first, second) = self.literal_last(*lo, *hi);
+        let (first, second) = self.in_typing_order(*lo, *hi);
         match self.infer(first) {
             Some(t) if t.is_integer() => {
                 self.check(second, &t);

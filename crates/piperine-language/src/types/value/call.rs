@@ -247,11 +247,11 @@ impl ExpressionTyping<'_, '_> {
         }
         // the function a path to a trait function reaches is the impl's own, chosen by the receiver (`trait_path_call`), not
         // the trait's, whose signature may name `Self::WIDTH`
-        if !self.is_trait_function(function) {
+        if !self.state.design.is_trait_function(function) {
             self.reach(function);
         }
         self.modules().emitting_call(expr, function);
-        if self.is_trait_function(function) {
+        if self.state.design.is_trait_function(function) {
             return self.trait_path_call(expr, function, args);
         }
         // `emit` is typed as any function with a named variadic, then held to the rules of a record site (§19)
@@ -546,10 +546,7 @@ impl ExpressionTyping<'_, '_> {
     fn full_range_receiver(&mut self, node: &ExpressionNode) -> Option<Option<CheckedType>> {
         let BodyExpressionKind::MethodCall { receiver, method, arguments, .. } = &node.kind else { return None };
         let [sought] = arguments.as_slice() else { return None };
-        let mut range = *receiver;
-        while let BodyExpressionKind::Parenthesized(inner) = self.state.design.expression_node(range).kind {
-            range = inner;
-        }
+        let range = self.state.design.inside_parentheses(*receiver);
         let contains = self.state.design.language_items().declaration(LanguageItem::RangeContains).and_then(|declaration| self.state.design.declaration_data(declaration).name.as_ref());
         if contains.is_none_or(|contains| contains.text != method.text) || !matches!(self.state.design.expression_node(range).kind, BodyExpressionKind::Range { low: None, high: None, .. }) {
             return None;

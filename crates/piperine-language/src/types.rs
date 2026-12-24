@@ -26,6 +26,7 @@ mod folded_lengths;
 
 pub(crate) use self::carrier::coverage::ElementCoverage;
 pub(crate) use self::value::lengths::WrittenNumber;
+pub(crate) use self::module::streams::StreamFieldConflict;
 pub use self::pattern::logic_pattern::{LogicPattern, PatternFault};
 pub use self::{analog::nature::ResolveImpl, traits::impl_table::{BoundOracle, ImplEntry, ImplTable, ImplTarget}, traits::lookup::{AssociatedKind, AssociatedName, MethodLookup, MethodRank, MethodCandidates}, value::aggregate::FieldType, value::enums::EnumTag, value::widths::FloatText, generics::obligations::{LengthMeeting, Obligation}, generics::placed_term::PlacedTerm, generics::fold_values::FoldValues, generics::given_expression::GivenExpression, generics::argument_match::{AnyArgument, ArgumentMatch, MatchContext, MatchVerdict}, generics::substitution::Substitution, module::param_requirement::ParamRequirement, module::record::WrittenStream};
 pub use crate::pom::{CalleeMethod, IntrinsicBinding};

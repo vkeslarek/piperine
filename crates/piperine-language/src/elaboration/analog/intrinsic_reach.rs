@@ -80,7 +80,7 @@ impl AnalogLowering<'_, '_, '_> {
                     }
                     let source = scope.values.let_sources.get(&named).copied().or_else(|| self.body_let_value(named))?;
                     bound_as = Some(named);
-                    current = self.peel_parentheses(source);
+                    current = self.state.design.inside_parentheses(source);
                 }
                 _ => return None,
             }

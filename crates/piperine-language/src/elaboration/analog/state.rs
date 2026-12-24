@@ -1,6 +1,5 @@
 //! The state of analog lowering (§14): [`AnalogSites`], what a run keeps across the analog blocks it lowers, and
-//! [`AnalogScope`], the branch and site context of the analog code being lowered. Both go to `elab/analog/` with the
-//! methods that read them.
+//! [`AnalogScope`], the branch and site context of the analog code being lowered.
 
 use std::collections::{BTreeMap, BTreeSet};
 

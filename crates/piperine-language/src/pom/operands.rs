@@ -1,26 +1,85 @@
 //! The operands of an expression: the subexpressions that run whenever it does, before it gives its value (§1.5.18), and
-//! whether one of them never gives a value (§1.5.16).
+//! whether one of them never gives a value (§1.5.16); and what a name, a pair of parentheses and the tail of a block stand for.
 
 use super::body::{BlockNode, BodyExpressionKind, BodyStatementKind};
-use super::ids::{BodyExpressionId, BodyStatementId};
-use super::{BinaryOperator, BodyWalk};
+use super::ids::{BodyExpressionId, BodyStatementId, DeclarationId, PathId};
+use super::{BinaryOperator, BodyWalk, Design, PomResolution};
 use crate::stack::Stack;
 
+impl Design {
+    /// What `path` names: what its last segment resolved to.
+    pub(crate) fn path_resolution(&self, path: PathId) -> PomResolution {
+        self.path_node(path).segments.last().map_or(PomResolution::Unresolved, |segment| segment.resolution)
+    }
+
+    /// The declaration the path `expression` itself is, `None` for any other expression, a name in parentheses among them: what a
+    /// walk over every expression asks, so a name in parentheses is read once.
+    pub(crate) fn path_declaration(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
+        let BodyExpressionKind::Path(path) = &self.expression_node(expression).kind else { return None };
+        self.path_resolution(*path).declaration()
+    }
+
+    /// The declaration the path or the field read `expression` itself is: [`Design::path_declaration`], or the item of an instance.
+    pub(crate) fn name_or_item(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
+        match &self.expression_node(expression).kind {
+            BodyExpressionKind::Field { resolution, .. } => resolution.declaration(),
+            _ => self.path_declaration(expression),
+        }
+    }
+
+    /// What the name `expression`, in parentheses or not, resolved to; `Unresolved` for an expression that is no name.
+    pub(crate) fn resolution_named_by(&self, expression: BodyExpressionId) -> PomResolution {
+        match &self.expression_node(self.inside_parentheses(expression)).kind {
+            BodyExpressionKind::Path(path) => self.path_resolution(*path),
+            _ => PomResolution::Unresolved,
+        }
+    }
+
+    /// The declaration the name `expression`, in parentheses or not, stands for (`f` and `(f)`); `None` for an expression that is
+    /// no name of one.
+    pub(crate) fn named_by(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
+        self.resolution_named_by(expression).declaration()
+    }
+
+    /// `expression` without the parentheses around it.
+    pub(crate) fn inside_parentheses(&self, mut expression: BodyExpressionId) -> BodyExpressionId {
+        while let BodyExpressionKind::Parenthesized(inner) = self.expression_node(expression).kind {
+            expression = inner;
+        }
+        expression
+    }
+
+    /// The expression `block` gives as its value: its last statement, when no `;` ends it.
+    pub(crate) fn block_tail(&self, block: &BlockNode) -> Option<BodyExpressionId> {
+        match self.statement_node(*block.statements.last()?).kind {
+            BodyStatementKind::Expression { expression, semi: false } => Some(expression),
+            _ => None,
+        }
+    }
+}
+
 impl BodyWalk<'_> {
+    /// The expressions the value of `expression` is one of, one step down: what the parentheses hold, the tail of a block, the arms of
+    /// a choice and the value of each `break` of a `loop` (§1.8.10). None for an expression that makes its value itself, and for an
+    /// `if` with no `else`, whose value is `()`.
+    pub(crate) fn value_sources(&self, expression: BodyExpressionId) -> Vec<BodyExpressionId> {
+        let design = self.design();
+        match &design.expression_node(expression).kind {
+            BodyExpressionKind::Parenthesized(inner) => vec![*inner],
+            BodyExpressionKind::Block(block) => design.block_tail(block).into_iter().collect(),
+            BodyExpressionKind::If { then, else_: Some(otherwise), .. } => design.block_tail(then).into_iter().chain([*otherwise]).collect(),
+            BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| arm.body).collect(),
+            BodyExpressionKind::Loop { body } => self.breaks_of_loop(body),
+            _ => Vec::new(),
+        }
+    }
+
     /// The operands of `expression` in the order they run. The code a choice, a loop, a block or a closure holds is no operand:
     /// it runs when it is chosen, once per pass, as its own statements or when it is called, and the right side of `&&` and `||` is
     /// such a closure (Appendix H.10). An assignment runs its right side before what finds its place. Each is given without the
     /// parentheses around it.
     pub(crate) fn operands(&self, expression: BodyExpressionId) -> Vec<BodyExpressionId> {
-        self.written_operands(expression).into_iter().map(|operand| self.inside_parentheses(operand)).collect()
-    }
-
-    /// `expression` without the parentheses around it.
-    pub(crate) fn inside_parentheses(&self, mut expression: BodyExpressionId) -> BodyExpressionId {
-        while let BodyExpressionKind::Parenthesized(inner) = self.design().expression_node(expression).kind {
-            expression = inner;
-        }
-        expression
+        self.written_operands(expression).into_iter().map(|operand| self.design().inside_parentheses(operand)).collect()
     }
 
     /// [`Self::operands`] as they are written.
@@ -109,7 +168,7 @@ impl BodyWalk<'_> {
     /// What runs once `expression` does, whatever it chooses: its operands, and for a `while` what its condition tests first.
     pub(crate) fn run_first(&self, expression: BodyExpressionId) -> Vec<BodyExpressionId> {
         match self.design().expression_node(expression).kind {
-            BodyExpressionKind::While { condition, .. } => vec![self.inside_parentheses(self.tested(condition))],
+            BodyExpressionKind::While { condition, .. } => vec![self.design().inside_parentheses(self.tested(condition))],
             _ => self.operands(expression),
         }
     }
@@ -144,5 +203,70 @@ impl BodyWalk<'_> {
             BodyStatementKind::Commit { value, after, .. } => std::iter::once(value).chain(after).any(|value| self.always_leaves(value)),
             _ => false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::pom::{BodyExpressionId, BodyWalk, DeclarationId, DeclarationKind, Design};
+
+    /// Reads the value sources of an expression as their texts.
+    struct ValueSources;
+
+    impl ValueSources {
+        /// The value sources of the expression `value`, the tail of a function `f(c: bool, x: f64, y: f64)`, in the order written.
+        fn written(value: &str) -> Vec<String> {
+            let source = format!("fn f(c: bool, x: f64, y: f64) -> f64 {{ {value} }}\n");
+            let design = Design::builder().source("top.msl", source.clone()).build();
+            let mut found = BodyWalk::new(&design).value_sources(Self::tail(&design));
+            found.sort_by_key(|at| design.expression_node(*at).span.start);
+            found.into_iter().map(|at| source[design.expression_node(at).span.range()].to_string()).collect()
+        }
+
+        /// The tail of the body of the function of `design`.
+        fn tail(design: &Design) -> BodyExpressionId {
+            let body = (0..design.declaration_count() as u32).map(DeclarationId).filter(|declaration| !design.is_declared_in_std(*declaration)).find_map(|declaration| match &design.declaration_data(declaration).kind {
+                DeclarationKind::Fn(written) => written.body.clone(),
+                _ => None,
+            });
+            design.block_tail(&body.expect("a function with a body")).expect("a body that ends with its value")
+        }
+    }
+
+    #[test]
+    fn the_value_sources_of_each_form_are_one_step_down() {
+        assert_eq!(ValueSources::written("(x)"), ["x"]);
+        assert_eq!(ValueSources::written("{ y; x }"), ["x"]);
+        assert_eq!(ValueSources::written("if c { y; x } else { y }"), ["x", "{ y }"]);
+        assert_eq!(ValueSources::written("match c { true => (x), false => y }"), ["(x)", "y"]);
+        assert_eq!(ValueSources::written("((x))"), ["(x)"]);
+    }
+
+    #[test]
+    fn the_value_sources_of_a_loop_are_the_values_of_its_own_breaks() {
+        // a `break` of a loop inside it, and the one of a loop in a closure, give their value to that loop
+        assert_eq!(ValueSources::written("loop { if c { break x; } let inner = loop { break 1.0; }; let g = |z: f64| loop { break z; }; break (y); }"), ["x", "(y)"]);
+        assert!(ValueSources::written("loop { }").is_empty());
+    }
+
+    #[test]
+    fn an_expression_that_makes_its_value_has_no_value_source() {
+        for value in ["x", "x + y", "f(c, x, y)", "if c { x }", "{ x; }", "while c { x }"] {
+            assert!(ValueSources::written(value).is_empty(), "{value}");
+        }
+    }
+    #[test]
+    fn a_name_in_parentheses_names_what_the_name_does() {
+        for (value, itself) in [("x", true), ("(x)", false), ("((x))", false)] {
+            let source = format!("fn f(x: f64) -> f64 {{ {value} }}\n");
+            let design = Design::builder().source("top.msl", source).build();
+            let tail = ValueSources::tail(&design);
+            let named = design.named_by(tail).expect("a name");
+            assert_eq!(design.declaration_data(named).name.as_ref().map(|name| name.text.as_str()), Some("x"), "{value}");
+            // a walk over every expression asks the path itself, so a name in parentheses is met once
+            assert_eq!(design.path_declaration(tail), itself.then_some(named), "{value}");
+        }
+        let design = Design::builder().source("top.msl", "fn f(x: f64) -> f64 { x + 1.0 }\n").build();
+        assert_eq!(design.named_by(ValueSources::tail(&design)), None);
     }
 }

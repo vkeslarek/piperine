@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::FunctionLowering;
 use crate::elaboration::analog::core_sites::CoreSite;
 use crate::elaboration::elaborator::{ElaboratorScope, IntrinsicReach};
-use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, LanguageItem, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, LanguageItem};
 use crate::types::{Callee, Substitution};
 
 /// What a call of a function at its generic arguments reaches, itself and through every function it calls.
@@ -159,7 +159,7 @@ impl FunctionLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn expression_emits(&mut self, scope: &ElaboratorScope, expression: BodyExpressionId) -> bool {
         let mut inside = vec![expression];
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expression, &mut inside);
-        if inside.iter().any(|read| self.named_declaration(*read).is_some_and(|name| scope.digital.emitting.contains_key(&name))) {
+        if inside.iter().any(|read| self.state.design.path_declaration(*read).is_some_and(|name| scope.digital.emitting.contains_key(&name))) {
             return true;
         }
         let found = self.found_calls(&inside);
@@ -299,22 +299,13 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// The function the path `expression` names as a value and the generic arguments it names it for; `None` for any other expression.
     pub(in crate::elaboration) fn named_instance(&mut self, expression: BodyExpressionId) -> Option<(DeclarationId, Substitution)> {
-        let named = self.named_declaration(expression)?;
+        let named = self.state.design.path_declaration(expression)?;
         matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Fn(_)).then(|| {
             let reported = self.state.diagnostics.len();
             let instance = self.recorded_instance(expression, named);
             self.state.diagnostics.truncate(reported);
             instance
         })
-    }
-
-    /// The declaration the path `expression` names; `None` for an expression that is no path to one.
-    fn named_declaration(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expression).kind else { return None };
-        match self.state.design.path_node(*path).segments.last()?.resolution {
-            PomResolution::Declaration(named) => Some(named),
-            _ => None,
-        }
     }
 
     /// [`Self::called_instance`], reporting what it meets.

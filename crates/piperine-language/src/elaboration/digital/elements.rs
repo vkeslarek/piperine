@@ -105,7 +105,7 @@ impl DigitalLowering<'_, '_, '_> {
                     at = self.written_element(scope, inner);
                 }
                 _ => match self.referenced_array(scope, at).filter(|_| !indexes.is_empty()) {
-                    Some(array) => at = self.peel_parentheses(array),
+                    Some(array) => at = self.state.design.inside_parentheses(array),
                     None => break,
                 },
             }

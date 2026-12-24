@@ -472,7 +472,7 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn tail_constant(&mut self, function: DeclarationId, substitution: crate::types::Substitution, stored: &ValueType) -> Option<TypeConstant> {
         let DeclarationKind::Fn(data) = &self.state.design.declaration_data(function).kind else { return None };
         let body = data.body.clone()?;
-        let Some(crate::pom::BodyStatementKind::Expression { expression: expr, semi: false }) = body.statements.last().map(|stmt| self.state.design.statement_node(*stmt).kind.clone()) else { return None };
+        let expr = self.state.design.block_tail(&body)?;
         let outer = self.elaboration.state.constants.set_substitution(substitution);
         // the tail is read at the type it is held as: the body of a generic `impl` (`Option<T>`'s `None`) has no type of
         // its own, and an enum is a composite whatever its variant holds

@@ -161,7 +161,7 @@ impl StructureLowering<'_, '_, '_> {
     /// Whether the `let` binding `binding` of a module's body is a placement.
     pub(in crate::elaboration) fn is_placement_binding(&self, binding: DeclarationId) -> bool {
         let Some(value) = self.body_let_value(binding) else { return false };
-        matches!(&self.state.design.expression_node(self.peel_parentheses(value)).kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. })
+        matches!(&self.state.design.expression_node(self.state.design.inside_parentheses(value)).kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. })
     }
 
     /// The item named `name` of `module` (a port, a signal, a param or a `let` name, entering generation).
@@ -223,8 +223,8 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn lower_nested_demands(&mut self, module: DeclarationId, kinds: &[ReachedKind], operators: bool) {
         for demand in self.state.structure.nested_demands.of(module) {
             let Some(value) = self.body_let_value(demand.child) else { continue };
-            let placed = self.placed_module(self.peel_parentheses(value), &self.frame_bindings(0));
-            if placed.is_some_and(|placed| self.is_hoisted(placed) == operators) {
+            let placed = self.placed_module(self.state.design.inside_parentheses(value), &self.frame_bindings(0));
+            if placed.is_some_and(|placed| self.state.design.declares_result(placed) == operators) {
                 self.reach_along(0, demand.child, &demand.path, kinds);
             }
         }
@@ -234,7 +234,7 @@ impl StructureLowering<'_, '_, '_> {
     /// the placement.
     fn reach_along(&mut self, frame: usize, binding: DeclarationId, path: &[String], kinds: &[ReachedKind]) {
         let Some(value) = self.body_let_value(binding) else { return };
-        let call = self.peel_parentheses(value);
+        let call = self.state.design.inside_parentheses(value);
         if self.placed_module(call, &self.frame_bindings(frame)).is_none() {
             return;
         }
@@ -296,7 +296,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The reach frame of the placement bound by `binding` in the module of `parent`, for the iteration `iteration` of its generation
     /// (`None` outside generation).
     pub(in crate::elaboration) fn frame_of_iteration(&mut self, parent: usize, binding: DeclarationId, iteration: Option<&Iteration>) -> Option<usize> {
-        let call = self.peel_parentheses(self.body_let_value(binding)?);
+        let call = self.state.design.inside_parentheses(self.body_let_value(binding)?);
         let file = self.state.design.declaration_data(self.state.design.expression_node(call).owner).file;
         let mut within = ElaboratorScope::new(file);
         within.values.frame = parent;
@@ -336,7 +336,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn ask_for_item(&mut self, frame: usize, item: DeclarationId) {
         let Some((root, below)) = self.reach_chain(frame) else { return };
         let frames = &self.state.structure.frames;
-        if below.iter().all(|step| self.is_hoisted(frames[*step].module)) {
+        if below.iter().all(|step| self.state.design.declares_result(frames[*step].module)) {
             return;
         }
         let name = |decl: DeclarationId| self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |name| name.text.clone());
@@ -353,7 +353,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The ordinals of `iteration` in the generation `for`s around the placement owned by `owner`, outermost first.
     pub(in crate::elaboration) fn iteration_ordinals(&self, owner: DeclarationId, iteration: &Iteration) -> Vec<u64> {
-        self.generation_loops(owner).iter().filter_map(|generation| iteration.ordinals.iter().find(|(held, _)| held == generation).map(|(_, ordinal)| u64::from(*ordinal))).collect()
+        self.state.design.generation_loops(owner).iter().filter_map(|generation| iteration.ordinals.iter().find(|(held, _)| held == generation).map(|(_, ordinal)| u64::from(*ordinal))).collect()
     }
 
     /// The ordinals the index expressions `indexes` fold to in the scope: `None` after a diagnostic.

@@ -99,7 +99,7 @@ impl ConstEval<'_, '_> {
 
     /// Each sub-pattern against the part at its position; `..` skips what lies between.
     pub(super) fn matches_each(&mut self, pats: &[PatternId], parts: &[TypeConstant], at: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
-        let rest = pats.iter().position(|p| self.is_rest(*p));
+        let rest = pats.iter().position(|p| self.design.is_rest_pattern(*p));
         let (before, after): (&[PatternId], &[PatternId]) = match rest {
             Some(at_rest) => (&pats[..at_rest], &pats[at_rest + 1..]),
             None => (pats, &[]),
@@ -123,7 +123,7 @@ impl ConstEval<'_, '_> {
     /// `[a, .., z]`, `[h, rest @ ..]` over an array: with no `..`, the lengths agree.
     pub(super) fn matches_array(&mut self, pats: &[PatternId], value: TypeConstant, at: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
         let (_, parts) = self.parts_of(at, value, "an array pattern over a value")?;
-        let rest = pats.iter().position(|p| self.is_rest(*p));
+        let rest = pats.iter().position(|p| self.design.is_rest_pattern(*p));
         let Some(at_rest) = rest else {
             return if parts.len() == pats.len() { self.matches_each(pats, &parts, at, bindings) } else { Ok(false) };
         };
@@ -147,15 +147,6 @@ impl ConstEval<'_, '_> {
             }
         }
         Ok(true)
-    }
-
-    /// Whether `pat` is `..` or `name @ ..`.
-    pub(super) fn is_rest(&self, pat: PatternId) -> bool {
-        match &self.design.pattern_node(pat).kind {
-            BodyPatternKind::Rest => true,
-            BodyPatternKind::Identifier { sub: Some(sub), .. } => self.is_rest(*sub),
-            _ => false,
-        }
     }
 
     /// `Some(p)` over an `Option`.
