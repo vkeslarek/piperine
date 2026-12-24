@@ -219,7 +219,9 @@ fn a_design_with_no_unknown_writes_its_traces() {
     // §19 rule 3 and Part II §6 rule 19: `a` is explicit and the solver holds nothing for it; the block is evaluated all the same
     let values = Bench::values_of("module Top() { signal a: VSignal; }\nanalog for Top { v(a) +> 3.0; emit(\"t\", v: 2.0 * v(a)); }\n", &["t"]);
     assert!(!values.is_empty() && values.iter().all(|(_, value)| *value == 6.0), "{values:?}");
+}
 
+#[test]
 fn no_record_is_of_an_evaluation_before_the_params_are_known() {
     // §19 rule 3: a record is written at each evaluation of the block, and none has another value of `(k + 1.0).sqrt()`: it is the root of 3
     // in every record, one for each iteration, and the message of the arm not taken is never written
