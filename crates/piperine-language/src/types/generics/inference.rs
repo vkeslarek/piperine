@@ -1190,8 +1190,13 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// The `V` of a bound `Discrete<V>`, `Changes<V>` or `Shared<V>` of the parameter `parameter`, met by the carrier `found`, is what the carrier holds
-    /// (§4 rule 11, §5.3).
+    /// (§4 rule 11, §5.3). A carrier of a nature parameter holds what a bound of that parameter writes (`N: Discrete<u8>`): one that only
+    /// the clause of a supertrait says (`W: Resolve<Driven>`) is no type the use gives, and teaches nothing (§3.8.7).
     fn learn_from_a_carrier(&mut self, inference: &mut Inference<'_>, parameter: DeclarationId, found: &CheckedType) {
+        let found = match found {
+            CheckedType::Carrier { nature, .. } if self.holds_by_a_clause(*nature) => &CheckedType::Param(*nature),
+            other => other,
+        };
         let held = match found {
             CheckedType::Carrier { value, .. } => Some((**value).clone()),
             other => self.carriers().history_of_parameter(other).or_else(|| self.carriers().shared_value(other)),
@@ -1205,6 +1210,11 @@ impl GenericsSolver<'_, '_> {
         if let Some(declared) = declared {
             inference.unify(&declared, &held);
         }
+    }
+
+    /// Whether `nature` is a parameter whose bounds write no `Discrete<V>`: what its carriers hold comes from the clause of a supertrait.
+    fn holds_by_a_clause(&self, nature: DeclarationId) -> bool {
+        matches!(self.state.design.declaration_data(nature).kind, DeclarationKind::GenericParam(_)) && GenericSignature::discrete_bound(self.state.design, nature).is_none()
     }
 
     /// Unifies the arguments `wanted` a bound writes for the trait `declaration` with those the only `impl` of the trait for
