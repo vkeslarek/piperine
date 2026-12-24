@@ -23,7 +23,7 @@ note 10/3	definition	6df59b280216982f	-	-	see 10/8
 11/9	refusable	1c2c73780e8cc4e2	case:behavior/section_11.msl	case:behavior/11_09_node_of_instance_not_pub.msl	
 11/10	refusable	7968986fec27a4ff	case:behavior/section_11.msl;test:piperine-language/elab_analog::analog::a_reversed_pair_negates_its_addends	case:behavior/11_10_branch_to_itself.msl	
 11/11	refusable	61f63dbd505cd36b	case:behavior/section_11.msl	case:behavior/11_11_flow_on_signal_flow.msl	
-11/12	refusable	2f213a08baa7f173	case:behavior/section_11.msl;test:piperine-parity/source_behavior::bound_locals::every_site_in_a_for_with_a_constant_trip_count_is_one_site_per_copy	case:behavior/11_12_contribution_in_variable_loop.msl	
+11/12	refusable	34c5096ccfe12264	case:behavior/section_11.msl;test:piperine-parity/source_behavior::bound_locals::every_site_in_a_for_with_a_constant_trip_count_is_one_site_per_copy;test:piperine-api/session::elaboration_values::a_node_of_an_array_is_named_by_a_let_of_the_iteration_and_a_repeat_nests_in_a_generic_function	case:behavior/11_12_contribution_in_variable_loop.msl;test:piperine-api/session::elaboration_values::a_node_of_an_array_is_named_by_a_let_of_the_iteration_and_a_repeat_nests_in_a_generic_function	
 11/13	value	91d8f93a8343cbb8	case:behavior/section_11.msl	value	that a Logic read directly is refused is not judged: §3.3.6 says E0180 and the error table of §11 says E0417 for it; the text waits for the user, so no code is pinned
 11/14	refusable	76ca42f1ba45c5db	case:behavior/section_11.msl	case:behavior/11_14_indirect_contribution.msl	
 note 11/1	refusable	8af5e47728903784	case:behavior/section_11.msl	case:behavior/11_03_flow_selector_on_a_probe.msl	
@@ -88,7 +88,7 @@ note 13/2	definition	82c5dc57c2fc4a55	-	-	see 13/11
 note 13/3	definition	593d08775258168f	-	-	see 13/14
 note 13/4	definition	9dea6d0aeb2883e8	-	-	see 13/2
 note 13/5	definition	343e13a29c455428	-	-	see 13/21
-13/1	refusable	dc59e98ea3e8bcff	case:behavior/section_13.msl;test:piperine-parity/source_execution::events::settle_combined_with_an_event_fires_by_rule_1;test:piperine-parity/source_values::explicit::a_false_guard_runs_nothing	case:behavior/13_01_not_an_event_outside_guard.msl;case:behavior/13_01_bool_and_event.msl;case:behavior/13_01_bool_as_head.msl	
+13/1	refusable	e5bc9ca6dbdab616	case:behavior/section_13.msl;test:piperine-parity/source_execution::events::settle_combined_with_an_event_fires_by_rule_1;test:piperine-parity/source_values::explicit::a_false_guard_runs_nothing	case:behavior/13_01_not_an_event_outside_guard.msl;case:behavior/13_01_bool_and_event.msl;case:behavior/13_01_bool_as_head.msl	
 13/2	refusable	236fd3490d64a335	case:behavior/section_13.msl;test:piperine-language/types_analog::events::an_event_reads_as_a_bool_in_a_reaction_body;test:piperine-parity/source_execution::events::a_committed_event_read_commits_whether_it_fired	case:behavior/13_02_event_read_as_bool_outside_reaction.msl	
 13/4	refusable	91e4a997b303b2ba	case:behavior/section_13.msl;test:piperine-api/session::waveform_corners::a_waveform_that_began_before_time_0_is_under_way_at_it;case:behavior/12_1_21_a_sweep_has_no_time.msl	case:behavior/13_04_at_outside_tick_range.msl	
 13/5	value	b488a8b3e611909d	case:behavior/section_13.msl;test:piperine-solver/transient::crossing_rules::a_crossing_between_operating_point_rounds_fires_in_the_later_round;case:behavior/12_1_21_a_sweep_has_no_time.msl;case:behavior/14_5_across_a_jump.msl	value	
@@ -134,7 +134,7 @@ note 14.3/1	definition	81f8b6b3dfa42842	-	-	see 14.3.1, 14.3.3
 14.4.4	value	41f5b2b449191f87	case:behavior/section_14.msl;test:piperine-parity/source_behavior::environment::frequency_in_a_reaction_is_zero	value	
 14.4.5	value	11379e2b6ffae77d	test:piperine-api/host::last_instant::an_operating_point_there_is_of_the_time_and_from_the_solution_of_the_transient	value	the periodic linearization of the first sentence is not implemented (GAPS V16)
 14.5.1	refusable	99fd48931a49c29c	case:behavior/section_14.msl	case:behavior/14_5_1_ddt_of_a_value.msl	
-14.5.2	refusable	b3752bb8c3bda1c6	test:piperine-parity/source_behavior::derivative::a_looser_derivative_abstol_takes_fewer_steps	test:piperine-language/types_analog::history::a_tolerance_given_to_ddt_is_refused_by_the_one_argument_rule	
+14.5.2	refusable	bc50353532e06676	test:piperine-parity/source_behavior::derivative::a_looser_derivative_abstol_takes_fewer_steps	test:piperine-language/types_analog::history::a_tolerance_given_to_ddt_is_refused_by_the_one_argument_rule	
 14.5.2a	value	a06cd40767008f2f	case:behavior/section_14.msl	value	
 14.5.3	value	a708ffb2bbb1c120	case:behavior/section_14.msl;case:behavior/14_5_across_a_jump.msl	value	
 14.5.4	value	782d11f53bd5202d	test:piperine-parity/source_behavior::derivative::an_event_reads_the_derivative_of_the_step;case:behavior/14_5_across_a_jump.msl	value	
