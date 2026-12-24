@@ -1,6 +1,6 @@
-//! items: 13/1, 13/2, 13/4, 13/5, 13/6, 13/12, 13/13, 13/14, 13/15, 13/18, 13/19
+//! items: 13/1, 13/2, 13/3, 13/4, 13/5, 13/6, 13/12, 13/13, 13/14, 13/15, 13/18, 13/19
 //! expect: run transient top=Top stop=10n max_step=1n
-//! checks: 13/1, 13/2, 13/4 past, 13/4 rearm, 13/5, 13/6, 13/12, 13/13, 13/14, 13/15, 13/18, 13/19
+//! checks: 13/1, 13/2, 13/3, 13/4 past, 13/4 rearm, 13/4 past time, 13/4 present time, 13/5, 13/6, 13/12, 13/13, 13/14, 13/15, 13/18, 13/19
 
 module Top() {
     signal x: Electrical;
@@ -19,6 +19,16 @@ module Top() {
     signal pair: Bit<u8> = 0;
     signal quiet: Bit<u8> = 0;
     signal poke: Bit = false;
+    // one event under a name, and a second placement with the same argument
+    let tick = at(4.5n);
+    signal named_first: Bit<f64> = 0.0;
+    signal named_second: Bit<f64> = 0.0;
+    signal twin: Bit<f64> = 0.0;
+    // re-armed at 4 ns: to a time already past, and to the present one
+    signal back: Bit<f64> = 8.0n;
+    signal back_fired: Bit<u8> = 0;
+    signal same: Bit<f64> = 7.0n;
+    signal same_at: Bit<f64> = 0.0;
 }
 analog for Top {
     v(x) +> now() * 1.0e9;
@@ -63,7 +73,19 @@ digital for Top {
     on lanes[0].changed() || lanes[1].rise() {
         pair <- pair + 1;
     }
+    on tick { named_first <- now(); }
+    on tick { named_second <- now(); }
+    on at(4.5n) { twin <- now(); }
+    on at(4n) {
+        back <- 1.0n;
+        same <- 4.0n;
+    }
+    on at(back) { back_fired <- back_fired + 1; }
+    on at(same) { same_at <- now(); }
     on at(9n) {
+        require("13/3", (named_first - 4.5n).abs() < 1.0e-18 && named_second == named_first && twin == named_first);
+        require("13/4 past time", back_fired == 0);
+        require("13/4 present time", (same_at - 4.0n).abs() < 1.0e-18);
         require("13/1", gated == 0);
         require("13/2", pair == 2);
         require("13/4 past", fired_at == 2);
