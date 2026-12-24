@@ -253,14 +253,12 @@ impl DigitalLowering<'_, '_, '_> {
         })
     }
 
-    /// Another expression of the value `read`, a constant, a read of a carrier or a part of one: an expression stands in one place.
+    /// Another expression of the value `read`, a constant (a composite one is a tree), a read of a carrier or a part of one: an
+    /// expression stands in one place.
     fn another(&mut self, read: LoweredExpr) -> LoweredExpr {
         let (Some(kind), Some(origin)) = (self.state.builder.expression_kind(read).cloned(), self.state.builder.expression_origin(read).cloned()) else { return read };
-        let kind = match kind {
-            Expression::Field { expression, index } => Expression::Field { expression: self.another(expression), index },
-            Expression::Index { expression, index } => Expression::Index { expression: self.another(expression), index: self.another(index) },
-            leaf => leaf,
-        };
+        let operands: Vec<LoweredExpr> = kind.operands().into_iter().map(|operand| self.another(operand)).collect();
+        let kind = kind.with_operands(&operands).unwrap_or(kind);
         let ty = self.type_of(read);
         self.emit(kind, ty, origin)
     }
