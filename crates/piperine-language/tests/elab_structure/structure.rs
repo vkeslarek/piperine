@@ -406,7 +406,7 @@ impl KeyLeaves {
         let texts: Vec<(String, String)> = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
         let design = SourceElaboration::design(KeyLeaves::SOURCE);
         let elaborated = Elaborator::new(&design).run_with("Top", &StructuralOverrides::new(&numbers).with_texts(&texts));
-        elaborated.map_err(|found| found.iter().map(|diagnostic| (diagnostic.code.to_string(), diagnostic.message.clone())).collect())
+        elaborated.map_err(|found| found.iter().map(|diagnostic| (diagnostic.diagnostic.code.to_string(), diagnostic.diagnostic.message.clone())).collect())
     }
 
     /// The `g` of each `Cell` placed, in placement order.
