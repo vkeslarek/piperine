@@ -1,18 +1,18 @@
 //! The arguments of a call run in the order written, named ones included (§3.2.17): a function, a function inlined for its
 //! `str` parameter, a method, a call that is a statement, an optional parameter named after a field of a named variadic, and a
-//! function evaluated at elaboration. Each argument writes `n`, so the value tells the order they ran in.
+//! function evaluated at elaboration. Each argument writes a local, so the value tells the order they ran in. A function that is
+//! inlined takes its `Option` parameters and does not read them: the local after the call tells the order.
 
 pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }
 digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
 
 fn opts(a: u8, b: Option<u8>, c: Option<u8>) -> u32 { (a as u32) * 10000 + (b.unwrap_or(7) as u32) * 100 + c.unwrap_or(9) as u32 }
-fn pair(b: Option<u8>, c: Option<u8>) -> u32 { (b.unwrap_or(0) as u32) * 100 + c.unwrap_or(0) as u32 }
-fn tagged(tag: str, b: Option<u8>, c: Option<u8>) -> u32 { pair(b, c) }
-fn said(b: Option<u8>, c: Option<u8>) { emit("said", total: pair(b, c)); }
-fn kept<F: RecordFields>(o: Option<u8>, ..fields: F) -> u8 { emit("kept", ..fields); o.unwrap_or(0) }
+fn tagged(tag: str, b: Option<u8>, c: Option<u8>) -> u32 { 7 }
+fn said(b: Option<u8>, c: Option<u8>) { emit("said", total: 7u32); }
+fn kept<F: RecordFields>(o: Option<u8>, ..fields: F) -> u8 { emit("kept", ..fields); 0 }
 
 struct Unit {}
-impl Unit { fn pair(self, b: Option<u8>, c: Option<u8>) -> u32 { pair(b, c) } }
+impl Unit { fn pair(self, b: Option<u8>, c: Option<u8>) -> u32 { (b.unwrap_or(0) as u32) * 100 + c.unwrap_or(0) as u32 } }
 
 fn folded() -> u32 {
     let n = 1u32;
@@ -27,7 +27,8 @@ digital for Rows {
         let n = 1u32;
         called <- opts({ n = n * 2; 1 }, c: { n = n + 1; n as u8 }, b: { n = n * 3; n as u8 }) as f64;
         let i = 1u32;
-        inlined <- tagged("t", c: { i = i + 1; i as u8 }, b: { i = i * 3; i as u8 }) as f64;
+        let t = tagged("t", c: { i = i + 1; i as u8 }, b: { i = i * 3; i as u8 });
+        inlined <- (i * 100 + t) as f64;
         let m = 1u32;
         let u = Unit {};
         method <- u.pair(c: { m = m + 1; m as u8 }, b: { m = m * 3; m as u8 }) as f64;
@@ -35,7 +36,8 @@ digital for Rows {
         said(c: { s = s + 1; s as u8 }, b: { s = s * 3; s as u8 });
         statement <- s as f64;
         let v = 1u32;
-        variadic <- kept(x: { v = v + 1; v as u8 }, o: { v = v * 3; v as u8 }) as f64;
+        let z = kept(x: { v = v + 1; v as u8 }, o: { v = v * 3; v as u8 });
+        variadic <- (v + z as u32) as f64;
         constant <- FOLDED as f64;
     }
 }
