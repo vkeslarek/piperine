@@ -4,10 +4,12 @@
 //! the carriers of a discrete nature hold is the `V` of its `impl Discrete<V>`, and the quantities of a continuous
 //! nature are the types `Q` of its impls of `Potential<Q>` and `Flow<Q>`.
 
+use std::collections::BTreeMap;
+
 use super::Design;
-use super::body::{BodyExpressionKind, BodyStatementKind, BodyTypeKind, ProbeRole};
+use super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind, ProbeRole};
 use super::declaration::{DeclarationKind, FnParamData, GenericParamData};
-use super::ids::{BodyExpressionId, BodyTypeId, DeclarationId, PathId};
+use super::ids::{BodyExpressionId, BodyTypeId, DeclarationId, PathId, PatternId};
 use super::language_items::LanguageItem;
 use super::resolution::PomResolution;
 use super::{GenericArgumentNode, GenericArgumentsNode};
@@ -43,6 +45,35 @@ impl QuantityIdentity {
 }
 
 impl Design {
+    /// The names the pattern `pattern` binds, each with the declaration a read of it resolves to. The alternatives of an
+    /// or-pattern bind the same names (§1.6.8), each with a declaration of its own: a read resolves to that of the last one.
+    pub fn names_read_from(&self, pattern: PatternId) -> BTreeMap<String, DeclarationId> {
+        let mut read = BTreeMap::new();
+        let mut open = vec![pattern];
+        // the last pattern pushed is the first taken, so the first declaration found of a name is the last one written
+        while let Some(at) = open.pop() {
+            match &self.pattern_node(at).kind {
+                BodyPatternKind::Identifier { name, sub, binding, resolution } => {
+                    open.extend(sub);
+                    if matches!(resolution, PomResolution::Unresolved) {
+                        read.entry(name.text.clone()).or_insert(*binding);
+                    }
+                }
+                BodyPatternKind::Tuple(items) | BodyPatternKind::Or(items) | BodyPatternKind::Array(items) | BodyPatternKind::TupleStruct { patterns: items, .. } => open.extend(items),
+                BodyPatternKind::Struct { fields, .. } => {
+                    for field in fields {
+                        if let Some(binding) = field.binding {
+                            read.entry(field.name.text.clone()).or_insert(binding);
+                        }
+                        open.extend(field.pattern);
+                    }
+                }
+                BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => {}
+            }
+        }
+        read
+    }
+
     /// The quantity a call of what `resolution` names reads (§14.1): `potential` and `flow`, and a probe function, whose
     /// body is one call of a probe over its own parameters in order (`fn v<N: Potential<Voltage>>(a: N, b: Option<N>) -> f64
     /// { potential(a, b) }`). `None` for any other name.

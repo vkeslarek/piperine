@@ -1,0 +1,211 @@
+//! The names of an or-pattern (§1.6.8): each takes its value from the first alternative that matches (§1.6.13), read only
+//! once that one does, in digital, analog and `fn` bodies, in constants, in a drive and in every form that takes a pattern.
+//! The values and the slopes are worked out by hand.
+#![cfg(unix)]
+
+use std::cell::RefCell;
+use std::fmt::Write;
+use std::rc::Rc;
+
+use piperine_api::{ApiProject, RequestOverrides, Session, TableCell};
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Ignore;
+
+/// The runs of designs whose values come out of or-patterns.
+struct OrPatterns;
+
+impl OrPatterns {
+    /// The items every digital design holds: an enum with fields, a struct and functions over an or-pattern.
+    const ITEMS: &'static str = "enum P { A(u8, u8), C(u8), S { f: u8, g: u8 }, B }
+struct Pair { l: u8, r: u8 }
+const FIRST: u8 = match (1u8, 2u8) { (x, _) | (_, x) => x };
+const SECOND: u8 = match (1u8, 5u8) { (1, x) | (x, 2) => x, _ => 77 };
+const THIRD: u8 = match (4u8, 2u8) { (1, x) | (x, 2) => x, _ => 77 };
+const PAYLOAD: u8 = match P::A(3, 6) { P::A(3, x) | P::C(x) => x, _ => 77 };
+fn pick(t: (u8, u8)) -> u8 { match t { (1, x) | (x, 2) => x, _ => 77 } }
+fn or_else(t: (u8, u8)) -> u8 { let ((1, x) | (x, 2)) = t else { return 88; }; x }
+fn payload(p: P) -> u8 { if let P::A(3, x) | P::C(x) | P::S { f: _, g: x } = p { x } else { 77 } }
+";
+
+    /// The session of `source` for `overrides`.
+    fn session(source: &str, overrides: &RequestOverrides) -> Session {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("or_patterns.msl");
+        std::fs::write(&file, source).expect("the design is written");
+        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{source}: {failure}"));
+        let spec = project.request(None, overrides).unwrap_or_else(|failure| panic!("{source}: {failure}"));
+        Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{source}: {failure}"))
+    }
+
+    /// Checks the value of the signal `s0`, `s1`, … of a top with the items `body`, each the value `expected` gives in
+    /// order, after 4 ns.
+    fn digital(body: &str, expected: &[u8]) {
+        let source = format!("{}module Top() {{ {body}\n", OrPatterns::ITEMS);
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), print: (0..expected.len()).map(|at| format!("s{at}")).collect(), stop: Some(4e-9), ..RequestOverrides::default() };
+        let mut session = OrPatterns::session(&source, &overrides);
+        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("{source}: {failure}"));
+        let last = table.rows.last().expect("the last row");
+        let found: Vec<TableCell> = last[last.len() - expected.len()..].to_vec();
+        let expected: Vec<TableCell> = expected.iter().map(|value| TableCell::Integer(i128::from(*value))).collect();
+        assert_eq!(found, expected, "{source}");
+    }
+
+    /// Checks each expression of `cases`, committed at the start under `setup`, against its value.
+    fn values(setup: &str, cases: &[(&str, u8)]) {
+        let (mut signals, mut commits) = (String::new(), String::new());
+        for (at, (expression, _)) in cases.iter().enumerate() {
+            write!(signals, "signal s{at}: Bit<u8> = 99; ").expect("a string");
+            writeln!(commits, "s{at} <- {expression};").expect("a string");
+        }
+        let expected: Vec<u8> = cases.iter().map(|(_, value)| *value).collect();
+        OrPatterns::digital(&format!("{signals} }}\ndigital for Top {{ on init() {{ {setup}\n{commits} }} }}"), &expected);
+    }
+
+    /// Checks the operating point and the small-signal gain of `level`, bound by `text` in an `analog` block that reads
+    /// `v(x)`, at `v(x)` = 3 V and with the param `k` given.
+    fn analog(k: u8, text: &str, value: f64, gain: f64) {
+        let source = format!(
+            "fn pick(k: u8, a: f64, b: f64) -> f64 {{ match (k, a, b) {{ (1, y, _) | (_, _, y) => y }} }}
+module Src(p: Electrical, n: Electrical) {{}}
+analog for Src {{ v(p, n) +> 3.0 + ac_stim(1.0, 0.0); }}
+module Stage(o: Electrical, x: Electrical) {{ k: u8 = 1; }}
+analog for Stage {{ {text} i(o, gnd) +> v(o); i(gnd, o) +> level; }}
+module Top() {{ signal x: Electrical; signal o: Electrical; let s = Src(x, gnd); let t = Stage {{ k: {k} }}(o, x); }}
+"
+        );
+        for (analysis, expected) in [("op", value), ("ac", gain)] {
+            let frequency = (analysis == "ac").then_some(10.0);
+            let overrides = RequestOverrides { analysis: Some(analysis.into()), top: Some("Top".into()), print: vec!["o".into()], from: frequency, to: frequency, per_decade: frequency.map(|_| 1), ..RequestOverrides::default() };
+            let table = OrPatterns::session(&source, &overrides).run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("{source}: {failure}"));
+            let TableCell::Real(found) = &table.rows[0][1] else { panic!("no real in {:?}", table.columns) };
+            assert!((found - expected).abs() <= 1e-9 * expected.abs().max(1.0), "{text} with k = {k}: {analysis} gives {found:e}, by hand {expected:e}");
+        }
+    }
+}
+
+#[test]
+fn a_name_takes_its_value_from_the_first_alternative_that_matches() {
+    OrPatterns::values(
+        "let t = (1u8, 5u8); let u = (4u8, 2u8); let both = (1u8, 2u8);",
+        &[
+            ("match (1u8, 5u8) { (1, x) | (x, 2) => x, _ => 77 }", 5),
+            ("match t { (1, x) | (x, 2) => x, _ => 77 }", 5),
+            ("match u { (1, x) | (x, 2) => x, _ => 77 }", 4),
+            ("match both { (1, x) | (x, 2) => x, _ => 77 }", 2),
+            ("match both { (x, 2) | (1, x) => x, _ => 77 }", 1),
+            ("match (3u8, 3u8) { (1, x) | (x, 2) => x, _ => 77 }", 77),
+            ("match (6u8, 7u8, 8u8) { (1, x, _) | (_, 7, x) | (x, _, _) => x }", 8),
+        ],
+    );
+}
+
+#[test]
+fn an_alternative_that_matches_everything_stands_first_or_last() {
+    OrPatterns::values(
+        "let t = (1u8, 5u8); let u = (4u8, 5u8);",
+        &[
+            ("match t { (x, _) | (_, x) => x }", 1),
+            ("match t { (_, x) | (x, _) => x }", 5),
+            ("match t { (1, x) | (x, _) => x }", 5),
+            ("match u { (1, x) | (x, _) => x }", 4),
+            ("match t { (x, _) | (1, x) => x }", 1),
+        ],
+    );
+}
+
+#[test]
+fn two_names_swap_places_between_the_alternatives() {
+    OrPatterns::values(
+        "let t = (1u8, 5u8, 6u8); let u = (2u8, 5u8, 6u8);",
+        &[("match t { (1, x, y) | (_, y, x) => 10 * x + y }", 56), ("match u { (1, x, y) | (_, y, x) => 10 * x + y }", 65)],
+    );
+}
+
+#[test]
+fn nested_alternatives_and_enums_structs_and_options_read_only_what_matched() {
+    OrPatterns::values(
+        "let first: u8? = Some(4u8); let none: u8? = None; let pair = Pair { l: 3, r: 8 };",
+        &[
+            ("match P::A(3, 6) { P::A(3, x) | P::C(x) => x, _ => 77 }", 6),
+            ("match P::C(9) { P::A(3, x) | P::C(x) => x, _ => 77 }", 9),
+            ("match (P::S { f: 1, g: 2 }) { P::S { f: 1, g: x } | P::S { f: x, g: _ } => x, _ => 77 }", 2),
+            ("match P::B { P::A(3, x) | P::C(x) => x, _ => 77 }", 77),
+            ("match pair { Pair { l: 3, r: x } | Pair { l: x, r: _ } => x }", 8),
+            ("match (first, none) { (Some(x), _) | (_, Some(x)) => x, _ => 77 }", 4),
+            ("match (none, first) { (Some(x), _) | (_, Some(x)) => x, _ => 77 }", 4),
+            ("match (none, none) { (Some(x), _) | (_, Some(x)) => x, _ => 77 }", 77),
+            ("match (2u8, (1u8, 5u8)) { (2, (1, x) | (x, 2)) | (x, _) => x }", 5),
+            ("match (2u8, (7u8, 2u8)) { (2, (1, x) | (x, 2)) | (x, _) => x }", 7),
+            ("match (2u8, (7u8, 9u8)) { (2, (1, x) | (x, 2)) | (x, _) => x }", 2),
+        ],
+    );
+}
+
+#[test]
+fn a_guard_if_let_let_else_and_while_let_read_the_name_that_matched() {
+    OrPatterns::values(
+        "let t = (1u8, 5u8); let left = (1u8, 3u8); let passes = 0u8;
+         while let (1, x) | (x, 9) = left { passes += 1; left = if x == 0 { (0, 0) } else { (1, x - 1) }; }",
+        &[
+            ("match t { (1, x) | (x, 2) if x == 5 => x, _ => 77 }", 5),
+            ("match t { (1, x) | (x, 2) if x == 1 => x, _ => 77 }", 77),
+            ("if let (1, x) | (x, 2) = t { x } else { 77 }", 5),
+            ("or_else(t)", 5),
+            ("or_else((6, 2))", 6),
+            ("or_else((6, 3))", 88),
+            ("passes", 4),
+        ],
+    );
+}
+
+#[test]
+fn a_subject_with_an_effect_is_read_once() {
+    OrPatterns::values("let n = 0u8; let x = match { n += 1; (n, 5u8) } { (9, x) | (x, 5) | (_, x) => x };", &[("x", 1), ("n", 1)]);
+}
+
+#[test]
+fn a_function_body_reads_the_name_that_matched() {
+    OrPatterns::values(
+        "",
+        &[("pick((1, 5))", 5), ("pick((4, 2))", 4), ("payload(P::A(3, 6))", 6), ("payload(P::C(9))", 9), ("payload(P::S { f: 1, g: 2 })", 2), ("payload(P::A(1, 6))", 77)],
+    );
+}
+
+#[test]
+fn a_constant_reads_the_name_that_matched() {
+    OrPatterns::digital("signal s0: Bit<u8> = FIRST; signal s1: Bit<u8> = SECOND; signal s2: Bit<u8> = THIRD; signal s3: Bit<u8> = PAYLOAD; signal s4: Bit<u8> = pick((1, 5)); }", &[1, 5, 4, 6, 5]);
+}
+
+#[test]
+fn a_drive_and_a_reaction_over_a_signal_read_the_name_that_matched() {
+    OrPatterns::digital(
+        "signal t: Bit<(u8, u8)> = (1, 5); signal u: Bit<(u8, u8)> = (4, 2); signal s0: Bit<u8>; signal s1: Bit<u8>; signal s2: Bit<u8> = 9;
+         s0 = match t { (1, x) | (x, 2) => x, _ => 77 }; s1 = match u { (1, x) | (x, 2) => x, _ => 77 }; }
+digital for Top { on at(1n) { s2 <- match t { (1, x) | (x, 2) => x, _ => 77 }; } }",
+        &[5, 4, 5],
+    );
+}
+
+#[test]
+fn an_analog_body_reads_the_value_and_the_slope_of_the_alternative_that_matched() {
+    let by_param = "let level = match (k, v(x), v(x) * v(x)) { (1, y, _) | (_, _, y) => y };";
+    OrPatterns::analog(1, by_param, 3.0, 1.0);
+    OrPatterns::analog(2, by_param, 9.0, 6.0);
+    let by_function = "let level = pick(k, v(x), v(x) * v(x));";
+    OrPatterns::analog(1, by_function, 3.0, 1.0);
+    OrPatterns::analog(2, by_function, 9.0, 6.0);
+    // the solve decides the alternative
+    OrPatterns::analog(1, "let level = match (v(x) > 2.0, v(x), 5.0 * v(x)) { (true, y, _) | (_, _, y) => y };", 3.0, 1.0);
+    OrPatterns::analog(1, "let level = match (v(x) > 4.0, v(x), 5.0 * v(x)) { (true, y, _) | (_, _, y) => y };", 15.0, 5.0);
+}
+
+#[test]
+fn ddt_and_ddx_take_the_name_of_the_alternative_that_matched() {
+    let omega = 2.0 * std::f64::consts::PI * 10.0;
+    let charge = "let q = match (k, v(x), v(x) * v(x)) { (1, y, _) | (_, _, y) => y }; let level = ddt(q);";
+    OrPatterns::analog(1, charge, 0.0, omega);
+    OrPatterns::analog(2, charge, 0.0, 6.0 * omega);
+    let slope = "let q = match (k, v(x), v(x) * v(x)) { (1, y, _) | (_, _, y) => y }; let level = ddx(q, v(x));";
+    OrPatterns::analog(1, slope, 1.0, 0.0);
+    OrPatterns::analog(2, slope, 6.0, 2.0);
+}
