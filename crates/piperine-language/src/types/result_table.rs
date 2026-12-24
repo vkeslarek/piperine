@@ -68,6 +68,8 @@ pub struct Types<'d> {
     /// The `if`s that choose, by what the run computes, the node a probe reads: each probe of one is the probe of either arm.
     pub(super) probe_choices: BTreeSet<BodyExpressionId>,
     pub(super) widths: BTreeMap<BodyExpressionId, u32>,
+    /// The type whose level count each `WIDTH` path that reads a parameter gives (`Option::<T>::WIDTH`).
+    pub(super) open_widths: BTreeMap<BodyExpressionId, CheckedType>,
     /// The integer literals whose type has a width of the enclosing generic item (`Int<N>`), by file and span, each with
     /// whether it is the operand of a unary `-`: the check cannot judge their range, each instance does (§1.4.9, `E0909`).
     pub(super) generic_width_literals: std::collections::HashMap<(FileId, Span), bool>,
@@ -242,7 +244,7 @@ pub struct ImplHeader {
 
 impl PartialEq for Types<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.probe_choices == other.probe_choices && self.widths == other.widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.emits == other.emits && self.assigned == other.assigned
+        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.probe_choices == other.probe_choices && self.widths == other.widths && self.open_widths == other.open_widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.emits == other.emits && self.assigned == other.assigned
     }
 }
 
@@ -307,6 +309,7 @@ impl<'d> Types<'d> {
             event_reads: BTreeSet::new(),
             probe_choices: BTreeSet::new(),
             widths: BTreeMap::new(),
+            open_widths: BTreeMap::new(),
             generic_width_literals: std::collections::HashMap::new(),
             layouts: BTreeMap::new(),
             enum_tags: BTreeMap::new(),
@@ -470,6 +473,11 @@ impl<'d> Types<'d> {
     /// for `uN` and `iN`, 64 for `f64`, the tag width of an enum. `None` for any other expression.
     pub fn width(&self, expr: BodyExpressionId) -> Option<u32> {
         self.widths.get(&expr).copied()
+    }
+
+    /// The type the `WIDTH` path `expr` reads the level count of, when that type reads a parameter an instance gives.
+    pub fn open_width(&self, expr: BodyExpressionId) -> Option<&CheckedType> {
+        self.open_widths.get(&expr)
     }
 
     /// The structs and enums the check reached, in declaration order of the design: the types a

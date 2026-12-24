@@ -98,10 +98,8 @@ impl CarrierTyping<'_, '_> {
                 self.coded(file, "E0441", node.span, message, "an `Event` is not carried");
                 None
             }
-            // a type parameter bound by `Repr` is a type with one (`fn f<T: Repr>(a: Bit<T>)`, §3.8.6)
-            v if self.trait_typing().repr_levels(v).is_some() || matches!(v, CheckedType::Param(param) if self.generics().bounds_of(*param).contains(&crate::types::GenericBound::Repr)) => {
-                Some(value)
-            }
+            // a type that reads a parameter has one by the bounds of the parameter (`fn f<T: Repr>(a: Bit<Option<T>>)`, §3.8.6)
+            v if self.trait_typing().has_repr(v) => Some(value),
             other => {
                 let name = other.name(self.state.design);
                 self.no_repr(file, node.span, &name);
@@ -289,9 +287,9 @@ impl CarrierTyping<'_, '_> {
         }
     }
 
-    /// `T::WIDTH` written with a concrete `Repr` type `T` as its first segment: the level count
-    /// of `T`, a const `u32` (§2). `None` when `expr` is not such a path, so the caller
-    /// reports it as it reports any other built-in name.
+    /// `T::WIDTH` written with a `Repr` type `T` as its first segment: the level count
+    /// of `T`, a const `u32` (§2), known at the instantiation when `T` reads a parameter. `None` when `expr` is not such a path, so
+    /// the caller reports it as it reports any other built-in name.
     pub(in crate::types) fn width_read(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Path(path) = &node.kind else { return None };
@@ -305,6 +303,13 @@ impl CarrierTyping<'_, '_> {
         let owner_type = if owner.arguments.is_some() { self.expressions().path_owner_type(expr)? } else { self.path_owner_type(file, node.span, owner.resolution)? };
         if let CheckedType::Param(param) = owner_type {
             return self.generics().parameter_width(param, file, node.span);
+        }
+        if owner_type.has_param() {
+            // `Option::<T>::WIDTH`: known when `T` is
+            return self.trait_typing().has_repr(&owner_type).then(|| {
+                self.state.result.open_widths.insert(expr, owner_type);
+                CheckedType::UnsignedInteger(32)
+            });
         }
         let levels = self.trait_typing().repr_levels(&owner_type)?;
         self.state.result.widths.insert(expr, levels);

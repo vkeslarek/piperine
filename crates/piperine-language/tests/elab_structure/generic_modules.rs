@@ -1,6 +1,7 @@
 //! Scope: the elaborator's generic module instances (part III §8): one body per distinct list of
 //! generic arguments, a false module `where` reported for the instance, a chain of growing arguments bounded, the lengths
-//! over the params of a module compared in each body, and the POM left as written.
+//! over the params of a module compared in each body, the traits an `impl` gives a type built from a parameter, and the POM
+//! left as written.
 
 use piperine_ir::{CarrierRole, Ir};
 use piperine_language::elaboration::Elaborator;
@@ -344,4 +345,116 @@ fn a_const_argument_is_inferred_from_the_length_a_param_declares() {
     let ir = ModuleElaboration::run(&GivenArray::source(&format!("{make}module Top() {{ signal a: Electrical; let c = C(a) {{ n: 3, t: make() }}; }}")), "Top").expect("three elements");
     let Some(piperine_ir::TypeConstant::Aggregate(held)) = ir.instance_at("Top.c").and_then(|child| child.param(1).copied()) else { panic!("`t` is an array") };
     assert_eq!(ir.aggregate(held).parts.len(), 3);
+}
+
+/// The generic items over an open type `T` the tests of its `impl`s place and call.
+struct OpenImplementations;
+
+impl OpenImplementations {
+    /// A type with a layout written by hand over that of its argument, a derived one, and a trait the library does not know.
+    const ITEMS: &str = "struct Hand<T> { v: T }\n\
+        impl<T: Repr> Repr for Hand<T> { const WIDTH: u32 = T::WIDTH + 1; fn encode(self) -> [bool; T::WIDTH + 1] { [true; T::WIDTH + 1] } fn decode(levels: [bool; T::WIDTH + 1]) -> Option<Hand<T>> { None } }\n\
+        #[derive(Repr, PartialEq)]\nstruct Derived<T> { a: T, b: u8 }\n\
+        trait Counted { fn size(self) -> u32; }\nimpl Counted for bool { fn size(self) -> u32 { 1 } }\n\
+        impl<T: Counted> Counted for Option<T> { fn size(self) -> u32 { match self { Some(x) => x.size() + 1, None => 1 } } }\n\
+        impl<A: Counted, B: Counted> Counted for (A, B) { fn size(self) -> u32 { self.0.size() + self.1.size() } }\n\
+        fn sized<T: Counted>(x: T) -> u32 { x.size() }\n\
+        trait Wire: Repr { fn number(self) -> u8; }\nimpl Wire for u8 { fn number(self) -> u8 { self } }\n\
+        trait Compared: PartialEq { fn number(self) -> u8; }\nimpl Compared for u8 { fn number(self) -> u8 { self } }\n";
+
+    /// The codes elaborating the items, `more` and a `Top` that holds `params` gives.
+    fn codes(more: &str, params: &str) -> Vec<String> {
+        let source = format!("{}{more}\nmodule Top() {{ {params} }}\n", Self::ITEMS);
+        let design = Design::builder().source("top.msl", &source).build();
+        let mut codes: Vec<String> = design.diagnostics().iter().map(|found| found.diagnostic.code.to_string()).collect();
+        if codes.is_empty() {
+            codes.extend(Elaborator::new(&design).run("Top").err().into_iter().flatten().map(|found| found.diagnostic.code.to_string()));
+        }
+        codes
+    }
+
+    /// The values of the params of a `Top` that holds `params`, printed.
+    fn values(more: &str, params: &str) -> Vec<String> {
+        let source = format!("{}{more}\nmodule Top() {{ {params} }}\n", Self::ITEMS);
+        let ir = ModuleElaboration::run(&source, "Top").unwrap_or_else(|found| panic!("{more}: {found:?}"));
+        ir.instance_at("Top").expect("the top instance").params().iter().map(|value| value.to_string()).collect()
+    }
+}
+
+#[test]
+fn a_carrier_of_a_type_built_from_a_bounded_parameter_has_a_layout() {
+    // §3.8.7 and §2 rules 1 to 3: the `Repr` of an option, a tuple, an array, a derive and a written `impl` follows from the bound of
+    // `T`; the instance has the carrier with its start value and the width of the type at its argument
+    for (held, start, width) in [("Option<T>", "None", "9"), ("(T, u8)", "(x, 7)", "16"), ("[T; 2]", "[x, x]", "16"), ("Hand<T>", "Hand { v: x }", "9"), ("Derived<T>", "Derived { a: x, b: 2 }", "16"), ("Option<(T, T)>", "None", "17")] {
+        let source = format!("{}module Hold<T: Repr>(in p: Bit<bool>) {{ x: T; signal y: Bit<{held}> = {start}; }}\nmodule Top() {{ signal b: Bit<bool> = false; let h = Hold::<u8>(b) {{ x: 3 }}; }}\n", OpenImplementations::ITEMS);
+        let ir = ModuleElaboration::run(&source, "Top").unwrap_or_else(|found| panic!("{held}: {found:?}"));
+        assert!(ir.check().is_empty(), "{held}: {:?}", ir.check());
+        let hold = ir.bodies().find(|body| body.name().starts_with("Hold::<")).expect("the instance");
+        let carrier = hold.carriers().iter().find(|carrier| carrier.name == "y").expect("the carrier `y`");
+        if start == "None" {
+            let Some(piperine_ir::TypeConstant::Aggregate(none)) = carrier.initial_value else { panic!("{held}: `y` starts at `None`, found {:?}", carrier.initial_value) };
+            assert_eq!((ir.aggregate(none).variant, ir.aggregate(none).parts.len()), (Some(0), 0), "{held}");
+        }
+        let more = format!("fn width_of<T: Repr>(x: T) -> u32 {{ x.encode().len() as u32 }}\nfn levels<T: Repr>(x: T) -> u32 {{ let y: {held} = {start}; width_of(y) }}");
+        assert_eq!(OpenImplementations::values(&more, "w: u32 = levels(3u8);"), [width], "{held}");
+    }
+}
+
+#[test]
+fn a_carrier_of_a_width_a_const_parameter_gives_has_a_layout() {
+    // §2 rule 1: `UInt<N>` has a `Repr` for every `N`, and so has the derived `Logic<N>`
+    for held in ["Logic<N>", "UInt<N>"] {
+        let source = format!("module Hold<const N: usize>(in x: Bit<{held}>) {{ signal y: Bit<{held}>; y = x; }}\nmodule Top(in b: Bit<{}>) {{ let h = Hold::<3>(b); }}\n", held.replace('N', "3"));
+        let ir = ModuleElaboration::run(&source, "Top").unwrap_or_else(|found| panic!("{held}: {found:?}"));
+        assert!(ir.check().is_empty(), "{held}: {:?}", ir.check());
+        assert!(ir.bodies().any(|body| body.name() == "Hold::<3>"), "{held}");
+    }
+}
+
+#[test]
+fn the_levels_of_a_type_built_from_a_parameter_are_read_in_each_instance() {
+    // §2: `x.encode()` of an `Option<T>` has `1 + T::WIDTH` levels, level 0 the tag and the rest false for `None`
+    let more = "fn width<T: Repr>(x: T) -> u32 { Option::<T>::WIDTH }\n\
+                fn length<T: Repr>(x: Option<T>) -> usize { let levels = x.encode(); levels.len() }\n\
+                fn raised<T: Repr>(x: Option<T>) -> usize { let levels = x.encode(); levels.iter().filter(|level: bool| level).count() }\n\
+                fn tag<T: Repr>(x: Option<T>) -> bool { x.encode()[0] }\n\
+                fn pair<T: Repr>(x: T) -> usize { let levels = (x, true).encode(); levels.len() }\n\
+                fn logic<const N: usize>(x: Logic<N>) -> usize { let levels = x.encode(); levels.len() }";
+    let params = "a: u32 = width(3u8); b: u32 = width(true); c: usize = length(Some(3u8)); d: usize = length(Some(true)); \
+                  e: usize = raised(Some(3u8)); f: usize = raised::<u8>(None); g: bool = tag(Some(0u8)); h: bool = tag::<u8>(None); i: usize = logic(Logic::<3>::default()); j: usize = pair(3u8);";
+    assert_eq!(OpenImplementations::values(more, params), ["9", "2", "9", "2", "3", "0", "true", "false", "6", "9"]);
+}
+
+#[test]
+fn a_type_built_from_an_unbounded_parameter_has_no_layout() {
+    // §3.8.9: inside the item, a type parameter offers what its bounds offer, whatever the instance gives it
+    for held in ["T", "Option<T>", "(T, u8)", "[T; 2]", "Hand<T>", "Derived<T>"] {
+        let source = format!("{}module Hold<T>(in p: Bit<bool>) {{ x: T; signal y: Bit<{held}>; }}\nmodule Top() {{ signal b: Bit<bool> = false; let h = Hold::<u8>(b) {{ x: 3 }}; }}\n", OpenImplementations::ITEMS);
+        let found = ModuleElaboration::refused(&source, "Top");
+        assert!(found.iter().any(|(code, message)| code == "E0112" && message.contains("Repr")), "{held}: {found:?}");
+    }
+}
+
+#[test]
+fn an_implementation_gives_its_trait_only_where_its_own_bounds_hold() {
+    // §3.8.7, for a trait the library does not know: `Option<T>` and `(A, B)` have it from the bounds of their parts
+    let bounded = "fn one<T: Counted>(x: T) -> u32 { sized(Some(x)) }\nfn two<T: Counted>(x: T) -> u32 { sized((x, Some((x, x)))) }";
+    assert_eq!(OpenImplementations::values(bounded, "a: u32 = one(true); b: u32 = two(true); c: u32 = sized(Some(Some(true)));"), ["2", "4", "3"]);
+    for (more, params) in [
+        ("fn one<T>(x: T) -> u32 { sized(Some(x)) }", "a: u32 = one(true);"),
+        ("fn two<T: Counted, U>(x: T, y: U) -> u32 { sized((x, y)) }", "a: u32 = two(true, true);"),
+        ("", "a: u32 = sized(Some(1u8));"),
+        ("", "a: u32 = sized(Some((true, 1.5)));"),
+        ("fn need<T: Default>(x: T) -> bool { true }\nimpl<T: Default> Default for Hand<T> { fn default() -> Self { Hand { v: T::default() } } }\nstruct Plain { a: bool }", "a: bool = need(Hand { v: Plain { a: true } });"),
+    ] {
+        assert_eq!(OpenImplementations::codes(more, params), ["E0187"], "{more} {params}");
+    }
+}
+
+#[test]
+fn a_bound_gives_the_library_traits_its_trait_requires() {
+    // §3.7.3: `T: Wire` with `trait Wire: Repr` has a `Repr`, and `T: Compared` with `trait Compared: PartialEq` an `==`
+    let more = "fn width<T: Repr>(x: T) -> u32 { T::WIDTH }\nfn through<T: Wire>(x: T) -> u32 { width(x) + T::WIDTH + width(Some(x)) }\n\
+                fn same<T: PartialEq>(x: T, y: T) -> bool { x == y }\nfn compared<T: Compared>(x: T, y: T) -> bool { same(x, y) && x == y }";
+    assert_eq!(OpenImplementations::values(more, "a: u32 = through(3u8); b: bool = compared(3u8, 3); c: bool = compared(3u8, 4);"), ["25", "true", "false"]);
 }

@@ -124,7 +124,7 @@ impl ModuleTyping<'_, '_> {
     /// `E0112` for each handle the body of `function` hands back, by its tail or a `return`, where its result `ret` is of a type with
     /// `Repr`: a reference is no value of one (§3 rule 7, P2.9). Whether `ret` is such a type.
     fn check_handles_handed_back(&mut self, function: DeclarationId, ret: Option<&CheckedType>) -> bool {
-        let Some(ret) = ret.filter(|ret| self.trait_typing().repr_levels(ret).is_some()) else { return false };
+        let Some(ret) = ret.filter(|ret| self.trait_typing().has_repr(ret)) else { return false };
         let DeclarationKind::Fn(FnData { body: Some(body), .. }) = &self.state.design.declaration_data(function).kind else { return true };
         let values: Vec<BodyExpressionId> = self.returned_values(body).into_iter().chain(self.state.design.block_tail(body)).collect();
         let held: Vec<BodyExpressionId> = values.into_iter().flat_map(|value| self.handles_held(value)).collect();

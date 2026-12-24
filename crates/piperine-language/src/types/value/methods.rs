@@ -994,14 +994,15 @@ impl ExpressionTyping<'_, '_> {
         Some(written.iter().map(|value| solved.apply_value(value)).collect())
     }
 
-    /// `ty` with the length `Self::WIDTH` of the trait `owner` replaced by the levels of the concrete `receiver` (§2): the
-    /// type stays as it is for a receiver that is a type parameter, whose width the instantiation gives.
+    /// `ty` with the length `Self::WIDTH` of the trait `owner` replaced by the levels of `receiver` (§2), and by the `WIDTH` of
+    /// `receiver` where that reads a parameter, which the instantiation gives.
     pub(super) fn settle_repr_width(&mut self, owner: DeclarationId, receiver: &CheckedType, ty: CheckedType) -> CheckedType {
         match ty {
-            CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))) if parameter == owner && !matches!(receiver, CheckedType::Param(_)) => match self.trait_typing().repr_levels(receiver) {
-                Some(levels) => CheckedType::Array(element, Length::Fixed(u64::from(levels))),
-                None => CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))),
-            },
+            CheckedType::Array(element, Length::Generic(ConstTerm::Width(held))) => {
+                let of = if *held == CheckedType::Param(owner) { receiver.clone() } else { *held };
+                let counted = if of.has_param() { None } else { self.trait_typing().repr_levels(&of) };
+                CheckedType::Array(element, counted.map_or_else(|| Length::Generic(ConstTerm::Width(Box::new(of))), |levels| Length::Fixed(u64::from(levels))))
+            }
             CheckedType::Enum(nominal) => {
                 let arguments = nominal.arguments.into_iter().map(|argument| match argument {
                     GenericValue::Type(held) => GenericValue::Type(self.settle_repr_width(owner, receiver, held)),
