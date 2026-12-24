@@ -3529,11 +3529,12 @@ analog for Bsim4V7 {
         let sigrat = channel_capacitance / noise_gd0 * (delta / gamma).sqrt();
         let omega = 2.0 * f64::PI * freq();
         let omega_sigrat = omega * sigrat;
-        let gate_fraction = omega_sigrat * omega_sigrat / (1.0 + omega_sigrat * omega_sigrat);
         i(drain, source) +> white_noise(thermal_density * gamma_gd0 * (1.0 - ctnoi * ctnoi) * current_multiplier, "id");
         let correlated = white_noise(thermal_density * current_multiplier, "corl");
         let drain_path = (gamma_gd0 * ctnoi * ctnoi).sqrt() * correlated;
-        let gate_path = (gamma_gd0 * gate_fraction).sqrt() * ddt(correlated) / omega;
+        // the square root of ngspice's fraction (omega sigrat)^2 / (1 + (omega sigrat)^2), over the omega of the `ddt`: that omega
+        // is divided out, so that the term is finite at the operating point, where the frequency is 0
+        let gate_path = gamma_gd0.sqrt() * sigrat / (1.0 + omega_sigrat * omega_sigrat).sqrt() * ddt(correlated);
         if forward {
             i(drain, source) +> drain_path;
             i(gate, source) +> gate_path;
