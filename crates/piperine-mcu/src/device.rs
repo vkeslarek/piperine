@@ -24,6 +24,7 @@ use crate::firmware::SimulatedFirmware;
 #[cfg(target_os = "linux")]
 use crate::isolated_link::ServedFirmware;
 use crate::isolated_link::IsolatedLink;
+use crate::limits::LimitMarks;
 use crate::link::{FirmwareLink, FirmwarePort, LockstepLink, Resume};
 use crate::reaction::{CoreRun, FirmwareLauncher, McuFault, RunInputs};
 use crate::shape::{DEFAULT_TIMING, McuShape};
@@ -89,9 +90,6 @@ impl CoreSettings {
         if self.isolated {
             IsolatedLink::check_system()?;
         }
-        if self.enforce_limits {
-            return Err(Fault::new(McuFault::FIRMWARE, "not built yet (mcu-toolkit T62): the enforcement of the limits"));
-        }
         Ok(())
     }
 }
@@ -123,7 +121,7 @@ impl<F: SimulatedFirmware> McuDevice<F> {
             })
         };
         // A new process has the `static` values of the library as a chip has them after a reset.
-        Ok(CoreRun::new(launcher, timing, inputs.tick, self.settings.isolated))
+        Ok(CoreRun::new(launcher, timing, inputs.tick, &self.settings))
     }
 
     /// The params of a core and the costs of the firmware's chip, in ticks of `resolution` seconds.
@@ -133,6 +131,8 @@ impl<F: SimulatedFirmware> McuDevice<F> {
 
     /// A thread for the firmware, parked before its first resume; the error names the firmware.
     fn thread(timing: FirmwareTiming) -> Result<FirmwareLink, String> {
+        // Before the thread's first resume, whose answer the watchdog times.
+        LimitMarks::measure_library();
         let name = std::any::type_name::<F>();
         FirmwareLink::spawn(name, timing.watchdog, move |port, first| McuDevice::<F>::firmware_thread(port, timing, first))
             .map_err(|error| format!("the firmware thread of `{name}` cannot start: {error}"))
@@ -141,7 +141,9 @@ impl<F: SimulatedFirmware> McuDevice<F> {
     /// The body of the firmware thread: the firmware on a new chip. It ends only by the unwind of a stop, or by a panic,
     /// which the thread reports.
     pub fn firmware_thread(port: Rc<FirmwarePort>, timing: FirmwareTiming, first: Resume) {
-        F::run(Simulated::new(FirmwareClock::start(port, timing, first), F::DESCRIPTION))
+        let clock = FirmwareClock::start(port, timing, first);
+        clock.watch_limits(F::DESCRIPTION);
+        F::run(Simulated::new(clock, F::DESCRIPTION))
     }
 }
 

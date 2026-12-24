@@ -508,7 +508,9 @@ fn spend_us_advances_the_firmware_time_and_nothing_else() {
     assert_eq!(KernelRun::drive(&bench, 0, 10_000), [(0, 1), (3_000, 0)], "3 µs, and no cost of a call beside them");
     // The start, the end of the 3 µs, and the delays of 1 ms that follow: nothing else is asked of the solver.
     assert_eq!(bench.wakes("top.mcu"), [(0, 0), (0, 3_000), (3_000, 1_003_000)]);
-    assert_eq!(bench.commits("top.mcu").len(), 5, "two writes and three wakes");
+    // The records of the memory the firmware takes are beside the point here.
+    let limits = bench.commits_through("top.mcu", McuShape::get().pins.sites.limits.position()).len();
+    assert_eq!(bench.commits("top.mcu").len() - limits, 5, "two writes and three wakes");
 }
 
 #[test]

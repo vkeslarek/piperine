@@ -15,6 +15,8 @@ use piperine_abi::raw::aspect;
 use piperine_abi::shape::index::ReadPosition;
 
 use crate::description_check::ElectricalSide;
+use crate::device::CoreSettings;
+use crate::limits::{LimitRecord, MemoryResource};
 use crate::link::{ADC_CHANNELS, Cause, Commit, DetachedThreads, LinkFault, LockstepLink, PAD_COUNT, RecordStream, Resume, Site, SiteBytes, Wake, Yield};
 use crate::peripheral::PadMask;
 use crate::reset::{ChipRelease, ResetCause, ResetRecord};
@@ -34,6 +36,8 @@ impl McuFault {
     /// The circuit broke the core's protocol: a conversion that answers no request, a wake out of time, a port that is
     /// not the core's, a chip that is not the firmware's.
     pub const PROTOCOL: u32 = 4;
+    /// The firmware takes more memory than its chip has, and `enforce_limits` is set.
+    pub const LIMITS: u32 = 5;
 
     /// The fault of a link failure, the firmware time in seconds.
     pub fn of_link(fault: LinkFault, resolution: TickLength) -> Fault {
@@ -313,6 +317,34 @@ impl RunningFirmware {
     }
 }
 
+/// What a run does with a number over the chip's limit.
+struct LimitVerdict {
+    /// Whether it fails the run.
+    enforced: bool,
+    /// The memories already warned of.
+    warned: Vec<MemoryResource>,
+}
+
+impl LimitVerdict {
+    /// Judges the records of `limits` among `commits`: the first one over its limit is a fault where the limits are enforced,
+    /// else a warning on the standard error, once for each memory in a run.
+    fn judge(&mut self, commits: &[Commit], resolution: TickLength) -> Result<(), Fault> {
+        for commit in commits {
+            let (Site::Record(RecordStream::Limits), SiteBytes::Record(bytes)) = (commit.site, &commit.bytes) else { continue };
+            let Some((resource, excess)) = LimitRecord::excess_in(bytes) else { continue };
+            let message = format!("the firmware takes more memory than its chip has, at t = {:e} s: {excess}", resolution.seconds_of(commit.at));
+            if self.enforced {
+                return Err(Fault::new(McuFault::LIMITS, message));
+            }
+            if !self.warned.contains(&resource) {
+                self.warned.push(resource);
+                eprintln!("piperine-mcu: warning: {message}");
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Where the core is.
 enum CoreStage {
     /// The firmware starts at the next firing of the wake, one microstep on; the cause is that of a restart.
@@ -346,15 +378,26 @@ pub struct CoreRun {
     stage: CoreStage,
     /// The numbers of the conversions.
     conversions: ConversionNumbers,
+    /// What is done with a number over the chip's limit.
+    limits: LimitVerdict,
     /// The instant of the pending `wake`.
     pending: Option<Tick>,
 }
 
 impl CoreRun {
-    /// A run of the firmware `launcher` starts, of a transient started at `origin`; `cleared` says whether a restart
-    /// initialises the `static` values again.
-    pub fn new(launcher: FirmwareLauncher, timing: FirmwareTiming, origin: i64, cleared: bool) -> CoreRun {
-        CoreRun { launcher, timing, origin, cleared, stage: CoreStage::Starting(None), conversions: ConversionNumbers::default(), pending: None }
+    /// A run of the firmware `launcher` starts, of a transient started at `origin`, with the core's `settings`: a restart
+    /// initialises the `static` values again where the firmware is isolated.
+    pub fn new(launcher: FirmwareLauncher, timing: FirmwareTiming, origin: i64, settings: &CoreSettings) -> CoreRun {
+        CoreRun {
+            launcher,
+            timing,
+            origin,
+            cleared: settings.isolated,
+            stage: CoreStage::Starting(None),
+            conversions: ConversionNumbers::default(),
+            limits: LimitVerdict { enforced: settings.enforce_limits, warned: Vec::new() },
+            pending: None,
+        }
     }
 
     /// The reaction at one firing: lets the firmware run if this firing is one it waits for, stops it when the supply fell,
@@ -433,6 +476,7 @@ impl CoreRun {
         let done = self.conversions.of_run(inputs.done);
         let resume = Resume { now: plan.now, cause, levels: inputs.levels, edges: inputs.edges, done, codes: inputs.codes, horizon };
         let mut answer = firmware.link.resume(resume).map_err(|fault| McuFault::of_link(fault, self.timing.resolution))?;
+        self.limits.judge(&answer.commits, self.timing.resolution)?;
         let restart = ResetRecord::taken_from(&mut answer.commits);
         for commit in &mut answer.commits {
             if let (Site::AdcConvert, SiteBytes::Word(number)) = (commit.site, &mut commit.bytes) {

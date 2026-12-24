@@ -11,6 +11,8 @@
 //! What the host's symbols miss or add: constants the compiler gives no symbol are not counted, pointers are the host's,
 //! and the heap counts what the simulator's own drivers allocate on the firmware's thread.
 
+use std::sync::OnceLock;
+
 use object::{Object, ObjectSection, ObjectSymbol};
 use piperine_abi::layout::TextLeaf;
 use piperine_embedded::description::{Architecture, ChipDescription};
@@ -74,6 +76,9 @@ pub enum MemoryResource {
 }
 
 impl MemoryResource {
+    /// Every memory.
+    pub const ALL: [MemoryResource; 4] = [MemoryResource::Flash, MemoryResource::StaticRam, MemoryResource::Stack, MemoryResource::Heap];
+
     /// The word of the record.
     pub fn name(self) -> &'static str {
         match self {
@@ -137,13 +142,23 @@ impl LimitRecord {
 
     /// What to say when the number is over the chip's limit: the estimate, or the host's bytes where no factor is known.
     pub fn excess(&self) -> Option<String> {
-        let (bytes, kind) = if self.estimated_bytes > 0 {
-            (self.estimated_bytes, "estimated")
-        } else {
-            (self.host_bytes, "on this host, not calibrated")
-        };
-        (self.limit_bytes > 0 && bytes > self.limit_bytes)
-            .then(|| format!("{}: {bytes} bytes ({kind}) over the chip's {}", self.resource.name(), self.limit_bytes))
+        LimitRecord::excess_of(self.resource, [self.host_bytes, self.estimated_bytes, self.limit_bytes])
+    }
+
+    /// `excess` of a record read back from its `bytes`, with its memory; `None` too when they are no record.
+    pub fn excess_in(bytes: &[u8]) -> Option<(MemoryResource, String)> {
+        let (counts, texts) = bytes.split_at_checked(3 * size_of::<u64>())?;
+        let mut read = counts.chunks_exact(size_of::<u64>()).filter_map(|count| count.try_into().ok()).map(u64::from_le_bytes);
+        let counts = [read.next()?, read.next()?, read.next()?];
+        let name = TextLeaf::of(texts.get(..LIMIT_TEXT_BYTES)?).text().ok()?;
+        let resource = MemoryResource::ALL.into_iter().find(|resource| resource.name() == name)?;
+        LimitRecord::excess_of(resource, counts).map(|message| (resource, message))
+    }
+
+    /// The message of `excess` for the bytes of `resource` on the host, estimated and of the limit.
+    fn excess_of(resource: MemoryResource, [host, estimated, limit]: [u64; 3]) -> Option<String> {
+        let (bytes, kind) = if estimated > 0 { (estimated, "estimated") } else { (host, "on this host, not calibrated") };
+        (limit > 0 && bytes > limit).then(|| format!("{}: {bytes} bytes ({kind}) over the chip's {limit}", resource.name()))
     }
 
     /// The record's bytes: `host`, `estimated` and `limit`, then `resource` and `state`.
@@ -194,8 +209,15 @@ struct OwnSymbols {
 }
 
 impl OwnSymbols {
-    /// The symbols of the library this code is part of; `None` when its file cannot be read or has no symbol table.
+    /// The symbols of the library this code is part of, read once in a process; `None` when its file cannot be read or has
+    /// no symbol table.
     fn of_this_library() -> Option<OwnSymbols> {
+        static READ: OnceLock<Option<OwnSymbols>> = OnceLock::new();
+        *READ.get_or_init(OwnSymbols::read_this_library)
+    }
+
+    /// Reads the file this code was mapped from.
+    fn read_this_library() -> Option<OwnSymbols> {
         let maps = std::fs::read_to_string("/proc/self/maps").ok()?;
         let inside = OwnSymbols::of_this_library as fn() -> Option<OwnSymbols> as usize;
         let path = maps.lines().find_map(|line| OwnSymbols::mapped_at(line, inside))?;
@@ -264,6 +286,11 @@ pub struct LimitMarks {
 }
 
 impl LimitMarks {
+    /// Reads the symbols of the library, which `start` then has at once: a large library takes longer than a watchdog.
+    pub fn measure_library() {
+        OwnSymbols::of_this_library();
+    }
+
     /// The marks of a run on `description`, with the records of what the library itself takes. To be called on the
     /// firmware's thread, at its start.
     pub fn start(description: &'static ChipDescription) -> (LimitMarks, Vec<LimitRecord>) {
@@ -327,6 +354,8 @@ mod tests {
             assert!(record.state.starts_with("not calibrated ("), "{architecture:?}: {}", record.state);
             let excess = record.excess().expect("1500 bytes are over 1000");
             assert!(excess.contains("1500 bytes (on this host, not calibrated) over the chip's 1000"), "{excess}");
+            assert_eq!(LimitRecord::excess_in(&record.bytes()), Some((MemoryResource::Heap, excess)), "read back from its bytes");
+            assert_eq!(LimitRecord::excess_in(&LimitRecord::of(MemoryResource::Heap, 1_000, &chip).bytes()), None, "at the limit");
         }
         // The crate a symbol is counted for.
         assert_eq!(OwnSymbols::crate_of("supply::control::Loop::step"), Some("supply"));

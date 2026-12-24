@@ -25,11 +25,13 @@ use std::task::Waker;
 use std::thread;
 
 use piperine_embedded::configuration::Duration;
+use piperine_embedded::description::ChipDescription;
 use piperine_embedded::interrupt::InterruptSource;
 
 use crate::critical_section::SectionLock;
 use crate::interrupts::{InterruptDispatch, InterruptHandler};
-use crate::link::{FirmwarePort, PAD_COUNT, Resume, Wake, Yield};
+use crate::limits::{LimitMarks, LimitRecord};
+use crate::link::{Commit, FirmwarePort, PAD_COUNT, RecordStream, Resume, Site, SiteBytes, Wake, Yield};
 use crate::peripheral::{Attention, BusOutputs, PadMask, Peripheral, PeripheralBus};
 use crate::reset::{ResetCause, ResetRecord};
 use crate::tick::{CallKind, FirmwareTiming, Tick, TimeUnit};
@@ -88,6 +90,8 @@ pub struct FirmwareClock {
     interrupts: RefCell<InterruptDispatch>,
     /// The tasks that wait.
     tasks: RefCell<WaitingTasks>,
+    /// The marks of the memory the firmware takes; `None` where nobody asked for them.
+    limits: RefCell<Option<LimitMarks>>,
 }
 
 impl FirmwareClock {
@@ -103,6 +107,7 @@ impl FirmwareClock {
             peripherals: RefCell::new(Vec::new()),
             interrupts: RefCell::new(InterruptDispatch::default()),
             tasks: RefCell::new(WaitingTasks::default()),
+            limits: RefCell::new(None),
         });
         CURRENT.with(|current| current.replace(Rc::downgrade(&clock)));
         clock
@@ -111,6 +116,31 @@ impl FirmwareClock {
     /// The clock of the firmware this thread runs; `None` on any other thread.
     pub fn current() -> Option<Rc<FirmwareClock>> {
         CURRENT.with(|current| current.borrow().upgrade())
+    }
+
+    /// Records from now on what the firmware takes of the memory of `description`: what its library takes at once, the marks
+    /// of the stack and the heap at each call that raises one.
+    pub fn watch_limits(&self, description: &'static ChipDescription) {
+        let (marks, records) = LimitMarks::start(description);
+        self.limits.replace(Some(marks));
+        self.record_limits(records);
+    }
+
+    /// Records the marks that rose since the last call.
+    fn mark_limits(&self) {
+        let risen = self.limits.borrow_mut().as_mut().map(LimitMarks::risen).unwrap_or_default();
+        self.record_limits(risen);
+    }
+
+    /// Writes `records` at the instant of the last meeting: a memory has no instant of its own, and one ahead of the solver
+    /// would make the core run there for nothing else.
+    fn record_limits(&self, records: Vec<LimitRecord>) {
+        let mut state = self.state.borrow_mut();
+        let at = state.inputs.now;
+        for record in records {
+            let bytes = SiteBytes::Record(record.bytes());
+            state.outputs.commits.push(Commit { site: Site::Record(RecordStream::Limits), element: 0, bytes, at });
+        }
     }
 
     /// The firmware time.
@@ -174,6 +204,7 @@ impl FirmwareClock {
     /// A call of `kind`: gives the instant it acts at, then takes the kind's cost, runs what is due and delivers what is
     /// pending. Past the horizon it meets the solver.
     pub fn call(&self, kind: CallKind) -> Tick {
+        self.mark_limits();
         let at = self.now();
         let end = at.after(self.timing.costs.cost(kind));
         while self.now() < end {
@@ -196,6 +227,7 @@ impl FirmwareClock {
     ///
     /// A firmware the device has stopped returns at once, whether or not `done` holds.
     pub fn block_until(&self, deadline: Option<Tick>, pads: PadMask, done: &mut dyn FnMut(Tick) -> bool) {
+        self.mark_limits();
         self.deliver();
         let now = self.now();
         let deadline = deadline.map(|deadline| deadline.max(now));
