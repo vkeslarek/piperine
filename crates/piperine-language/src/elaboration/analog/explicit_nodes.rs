@@ -775,6 +775,8 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let design = self.state.design;
         let mut reached = ReachedItems::default();
+        // what a reader reaches through a value of a child (`reach/demands.rs`)
+        reached.items.extend(self.state.structure.nested_demands.held_signals());
         let checked = self.checked_modules();
         for expression in (0..design.expression_count() as u32).map(BodyExpressionId) {
             let BodyExpressionKind::Field { expression: receiver, name, resolution } = &design.expression_node(expression).kind else { continue };
