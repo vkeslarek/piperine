@@ -542,12 +542,12 @@ impl<'a> AnalogPrinter<'a> {
         }
     }
 
-    /// The read `s` named `name` at the real `RealDual<slots>`, when it is a composite param that holds
+    /// The read `s` named `name` at the real `RealDual<slots>`, when it is a param of a float of another width or a composite one that holds
     /// a real (or such a carrier a build with gradients differentiates against): it decodes at `f64` and the block takes it at its
     /// own real (`lift.rs`).
     pub(crate) fn lifted(&self, s: PlanSource, name: &str, slots: usize) -> Option<String> {
         let ty = self.generic_value(s)?;
-        if !self.body.ir().is_composite_value(ty) {
+        if !self.body.ir().is_composite_value(ty) && !ty.is_other_float() {
             return None;
         }
         let items = self.type_items();

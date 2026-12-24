@@ -1,20 +1,22 @@
 //! A printed IR function compiled with the runtime and run: the program `rustc` builds from the
 //! function texts and a `main`, written into a temp dir beside the runtime files that need no ABI
-//! (`real.rs`, `int.rs`, `pin.rs`, `control.rs`, and the numbers library `real.rs` calls). Shared by the printer tests of control flow.
+//! (`real.rs`, `integer.rs`, `pin.rs`, `control.rs`, `widths.rs`, `float_width.rs`, and the numbers library they call). Shared by the printer tests of control flow.
 
 use std::path::Path;
 use std::process::Command;
 
 use piperine_transpile::Rustc;
-use piperine_transpile::runtime::{CONTROL, INT, PIN, REAL, Runtime};
+use piperine_transpile::runtime::{CONTROL, FLOAT_WIDTH, INT, PIN, REAL, Runtime, WIDTHS};
 
 /// The `runtime.rs` of a probe: the runtime without `commits.rs`, which needs the ABI crate.
 const ROOT: &str = "\
 pub mod control;
+pub mod float_width;
 pub mod integer;
 pub mod numbers;
 pub mod pin;
 pub mod real;
+pub mod widths;
 
 #[allow(unused_imports)]
 pub use control::{ControlDepth, ControlIndex, Panic, Trips};
@@ -24,6 +26,10 @@ pub use pin::{Carried, LevelWords};
 pub use integer::{Integer, UnsignedInteger};
 #[allow(unused_imports)]
 pub use real::{RealDual, RuntimeReal};
+#[allow(unused_imports)]
+pub use float_width::{FloatFunction, FloatOperation, PlainFloat, WidthDual, WidthReal};
+#[allow(unused_imports)]
+pub use widths::{Convert, FloatRepr, IndexPosition, IntegerRepr};
 ";
 
 /// One program to build and run.
@@ -37,7 +43,7 @@ impl Probe {
         let dir = tempfile::tempdir().expect("a temp dir");
         let root = dir.path();
         std::fs::create_dir_all(root.join("runtime")).expect("runtime dir");
-        for (path, text) in [("runtime.rs", ROOT), ("runtime/real.rs", REAL), ("runtime/integer.rs", INT), ("runtime/pin.rs", PIN), ("runtime/control.rs", CONTROL)] {
+        for (path, text) in [("runtime.rs", ROOT), ("runtime/real.rs", REAL), ("runtime/integer.rs", INT), ("runtime/pin.rs", PIN), ("runtime/control.rs", CONTROL), ("runtime/widths.rs", WIDTHS), ("runtime/float_width.rs", FLOAT_WIDTH)] {
             std::fs::write(root.join(path), text).expect("a runtime file");
         }
         std::fs::create_dir_all(root.join("runtime/numbers")).expect("numbers dir");

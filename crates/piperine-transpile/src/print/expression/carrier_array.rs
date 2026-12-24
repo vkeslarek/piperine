@@ -13,7 +13,7 @@ use piperine_ir::{Body, CarrierRole, Expression, ExpressionId, ValueType};
 
 use crate::TranspileError;
 use crate::print::expression::{ExpressionPiece, Precedence};
-use crate::print::{Text, ExpressionPrinter};
+use crate::print::{ExpressionPrinter, Text, TypeItems};
 
 /// The variables the reads of an array carrier bind, named once for the plan's reads and for the code that uses them.
 pub struct CarrierReadVariables;
@@ -129,6 +129,11 @@ impl ExpressionPrinter<'_> {
         let Some(count) = facts.count else {
             return Err(self.unsupported(e, "a whole read of a carrier that is no array"));
         };
-        Ok(ExpressionPiece::new(format!("*{}.whole::<{count}>()", self.read(&CarrierReadVariables::whole(&facts.name))), Precedence::Unary))
+        let whole = format!("*{}.whole::<{count}>()", self.read(&CarrierReadVariables::whole(&facts.name)));
+        // in the code of a real each float of it is lifted
+        if !self.plain && TypeItems::new(self.ir).holds_real(self.ir.expression_type(e)) {
+            return Ok(self.carrier_value(e, format!("({whole})")));
+        }
+        Ok(ExpressionPiece::new(whole, Precedence::Unary))
     }
 }

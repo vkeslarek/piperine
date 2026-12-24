@@ -1,18 +1,16 @@
-//! `gradient_cast`: what a cast does to a derivative (D23). A tangent does not pass through a cast to another float, and the answer names
-//! the value that has none, never 0:
+//! `gradient_cast`: what a cast does to a derivative. In an `analog` block a tangent passes a cast to another float (§14.2.3). In a reaction
+//! the run differences the code, which reads the rounding, so the answer names the value that has none, never 0 (part VIII, §23.3):
 //!
-//! - `GradientCastBlock`: the resistance is read as `(r as f32) as f64` inside `analog`. A request for `rounded.r` is refused; the true
-//!   derivative, `dv/dr = 1k / (1k + r)^2 = 2.5e-4 V/ohm`, is not 0.
-//! - `GradientCastProbe`: a source follows a divider through `(v(mid) as f32) as f64`. The resistance asked is not cast, and moves the potential that is:
-//!   what follows it has no derivative (`P0010`), the true one being that of the divider, `-1k / (1k + r)^2 = -2.5e-4 V/ohm`. The divider keeps its own.
+//! - `GradientCastBlock`: the resistance is read as `(r as f32) as f64` inside `analog`: `dv/dr = 1k / (1k + r)^2 = 2.5e-4 V/ohm`.
+//! - `GradientCastProbe`: a source follows a divider through `(v(mid) as f32) as f64`. What follows it has the derivative of the divider,
+//!   `-1k / (1k + r)^2 = -2.5e-4 V/ohm`. The record `together` holds both.
 //! - `GradientCastCarrier`: the output of a divider is committed to `narrow`, a carrier of `f32`. The record that holds it has no derivative by
 //!   `upper.r` (`P0010`, naming `narrow`), and the divider itself, which the carrier does not reach, keeps -2.5e-4 V/ohm.
 //! - `GradientCastCallable`: the same cast inside a closure that is called, inside one that is passed as a value and inside a named function passed
-//!   as a value, in a contribution and in a commit. Every one gives out its `level`, so the true derivative is 1. In a contribution the request is
-//!   refused; in a commit the field that follows the cast has none (`P0010`). The source beside them reaches no cast and has the derivative 1.
+//!   as a value, in a contribution and in a commit. Every one gives out its `level`, so the true derivative is 1. A contribution has it; in a commit
+//!   the field that follows the cast has none (`P0010`). The source beside them reaches no cast and has the derivative 1.
 //!
-//! A reaction that reads a value with no derivative loses all it writes (part VIII, §23.3), so each cast value is in a record of its own. The
-//! record `together` holds a sound one beside it, and has neither.
+//! A reaction that reads a value with no derivative loses all it writes, so each value cast in a commit is in a record of its own.
 //!
 //! A cast to an integer is constant almost everywhere, so what goes through it adds a true 0:
 //!

@@ -1,6 +1,6 @@
 //! `RealLift`: a value of a composite type that holds a real, read from a pin at `f64`, as the
 //! same value at the real of generic code (`R`, `RealDual<N>`): each `f64` leaf becomes
-//! `S::constant(leaf)` (`RealDual::<N>::constant(leaf)` at a dual). An `analog` block is generic over its real, and a composite param is the
+//! `S::constant(leaf)` (`RealDual::<N>::constant(leaf)` at a dual), each float of another width `<S as RuntimeReal>::held::<T>(leaf)`. An `analog` block is generic over its real, and a composite param is the
 //! bytes of a pin, which decode at `f64` (a read in every block). The other way, a value an `analog` record holds goes from the real of
 //! the block to `f64`, each leaf its value, to be written as such bytes.
 
@@ -25,6 +25,15 @@ impl RealChange<'_> {
         match self {
             RealChange::Lift(real) => format!("{}::constant({source})", real.replacen('<', "::<", 1)),
             RealChange::Value => format!("({source}).value()"),
+        }
+    }
+
+    /// The leaf `source`, a float of the width `ty` other than `f64`, at the real it goes to.
+    fn width_leaf(self, ty: &ValueType, source: &str) -> String {
+        let width = NumberTypes::spelled(ty);
+        match self {
+            RealChange::Lift(real) => format!("<{real} as runtime::RuntimeReal>::held::<{width}>({source})"),
+            RealChange::Value => format!("runtime::WidthReal::<{width}>::plain({source})"),
         }
     }
 
@@ -91,6 +100,7 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
         }
         match ty {
             ValueType::F64 => change.leaf(source),
+            ValueType::F32 | ValueType::F16 | ValueType::F128 => change.width_leaf(ty, source),
             ValueType::Tuple(parts) => {
                 let items: Vec<String> = parts.iter().enumerate().map(|(k, part)| self.changed(part, &format!("tuple{depth}_.{k}"), change, depth + 1)).collect();
                 let tail = if items.len() == 1 { format!("({},)", items[0]) } else { format!("({})", items.join(", ")) };
@@ -101,7 +111,7 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
                 format!("({source}).map(|element{depth}_| {inner})")
             }
             ValueType::Struct(_) | ValueType::Enum(_) => change.nominal(source),
-            ValueType::Bool | ValueType::Unit | ValueType::Text | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Fn(..) => source.to_string(),
+            ValueType::Bool | ValueType::Unit | ValueType::Text | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::Fn(..) => source.to_string(),
         }
     }
 
