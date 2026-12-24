@@ -5,6 +5,7 @@
 //! changes, so a run says at which tick and in which microstep each thing took place, and `Watch` writes one at every time point.
 
 use piperine_api::{Failure, Record, RecordField, RequestAnalysis, RequestGrid, RequestOverrides, TableCell};
+use piperine_parity::contract::ToleranceContract;
 use piperine_parity::sinks::{Ignore, Kept};
 
 use crate::gallery_bench::GalleryBench;
@@ -183,8 +184,11 @@ module Gallery() {
 }
 "#;
 
+/// The ticks of the `ttol` a `cross` that writes none has, 1 ps.
+const TTOL_TICKS: i64 = 1_000;
+
 /// The table and the records of one run.
-struct WalkthroughRun {
+pub(crate) struct WalkthroughRun {
     /// The names of the columns.
     columns: Vec<String>,
     /// The rows of the table.
@@ -209,7 +213,7 @@ impl WalkthroughRun {
     }
 
     /// The transient of `program` to `stop` seconds, one row for each time point.
-    fn transient(program: &GalleryBench, stop: f64, print: &[&str]) -> WalkthroughRun {
+    pub(crate) fn transient(program: &GalleryBench, stop: f64, print: &[&str]) -> WalkthroughRun {
         WalkthroughRun::of(program, "transient", print, RequestOverrides { stop: Some(stop), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"))
     }
 
@@ -282,17 +286,22 @@ impl WalkthroughRun {
         (series[index].1, series[index + 1])
     }
 
-    /// `signal` follows `expected`, a function of the time in seconds, at every time point after tick `after` up to tick `until`, within `tolerance`.
-    fn follows(&self, signal: &str, (after, until): (i64, i64), tolerance: f64, expected: impl Fn(f64) -> f64) {
+    /// Whether the voltage `found` is `expected`, under the bound of a transient.
+    fn holds(expected: f64, found: f64) -> bool {
+        ToleranceContract::TRAN_VOLTAGE.holds(expected, found)
+    }
+
+    /// `signal` follows `expected`, a function of the time in seconds, at every time point after tick `after` up to tick `until`.
+    fn follows(&self, signal: &str, (after, until): (i64, i64), expected: impl Fn(f64) -> f64) {
         let within: Vec<(f64, f64)> = self.series(signal).into_iter().filter(|(time, _)| (after + 1..=until).contains(&WalkthroughRun::tick(*time))).collect();
         assert!(within.len() > 1, "`{signal}` has {} time points from tick {after} to {until}", within.len());
         for (time, value) in within {
-            assert!((value - expected(time)).abs() <= tolerance, "`{signal}` at {time:e} s is {value}, expected {}", expected(time));
+            assert!(WalkthroughRun::holds(expected(time), value), "`{signal}` at {time:e} s is {value}, expected {}", expected(time));
         }
     }
 
     /// The records `stream` of the instance `Gallery.<instance>`: the tick, the microstep, and the fields as text.
-    fn records(&self, instance: &str, stream: &str) -> Vec<(i64, u32, String)> {
+    pub(crate) fn records(&self, instance: &str, stream: &str) -> Vec<(i64, u32, String)> {
         let path = format!("Gallery.{instance}");
         let of_instance = self.records.iter().filter(|record| record.instance == path && record.stream == stream);
         of_instance.map(|record| (WalkthroughRun::tick(record.time.expect("a time")), record.microstep, WalkthroughRun::fields(record))).collect()
@@ -346,7 +355,7 @@ fn converter_operating_point_holds_the_first_trial_at_half_the_reference() {
     let found = WalkthroughRun::of(&program, "op", &print, RequestOverrides::default()).unwrap_or_else(|failure| panic!("{failure}")).values();
     assert_eq!(found[..3], [TableCell::Integer(128), TableCell::Bool(false), TableCell::Bool(false)]);
     for (cell, (name, expected)) in found[3..].iter().zip([("vh", 0.0), ("src", 0.5), ("core", 0.5), ("vdac", 0.5)]) {
-        assert!((WalkthroughRun::real(cell) - expected).abs() < 1e-9, "`{name}` holds {cell:?}, expected {expected}");
+        assert!(ToleranceContract::DC_VOLTAGE.holds(expected, WalkthroughRun::real(cell)), "`{name}` holds {cell:?}, expected {expected}");
     }
 }
 
@@ -358,7 +367,7 @@ fn converter_dc_sweep_solves_each_point_and_runs_its_reactions() {
     let levels: Vec<&TableCell> = run.rows.iter().map(|row| &row[2]).collect();
     assert_eq!(levels, [&TableCell::Bool(false), &TableCell::Bool(true)]);
     for (vref, vdac) in run.series("adc.vdac") {
-        assert!((vdac - vref / 2.0).abs() < 1e-9, "at vref = {vref} V, `vdac` is {vdac}");
+        assert!(ToleranceContract::DC_VOLTAGE.holds(vref / 2.0, vdac), "at vref = {vref} V, `vdac` is {vdac}");
     }
 }
 
@@ -369,7 +378,7 @@ fn converter_no_small_signal_passes_the_held_sample() {
     let run = WalkthroughRun::of(&program, "ac", &["vin", "adc.vh", "adc.dac.src", "adc.vdac"], WalkthroughRun::frequencies(1.0, 1e9, None)).unwrap_or_else(|failure| panic!("{failure}"));
     for (signal, expected) in [("vin", 1.0), ("adc.vh", 0.0), ("adc.dac.src", 0.0), ("adc.vdac", 0.0)] {
         for (frequency, magnitude) in run.series(&format!("mag(Gallery.{signal})")) {
-            assert!((magnitude - expected).abs() < 1e-12, "`{signal}` at {frequency} Hz is {magnitude}, expected {expected}");
+            assert!(ToleranceContract::AC_MAGNITUDE.holds(expected, magnitude), "`{signal}` at {frequency} Hz is {magnitude}, expected {expected}");
         }
     }
 }
@@ -395,15 +404,18 @@ fn converter_one_conversion_microstep_by_microstep() {
     assert_eq!(run.records("adc.logic", "search"), expected);
     // `vh` is a source with no state: the row of 2 ns holds the old sample and the next one the new
     let (before, (first, after)) = run.around("adc.vh", 2_000_000);
-    assert!(before.abs() < 1e-9 && (after - 0.7).abs() < 1e-9, "`vh` goes from {before} to {after}");
+    assert!(WalkthroughRun::holds(0.0, before) && WalkthroughRun::holds(0.7, after), "`vh` goes from {before} to {after}");
     // that step reads the jump, so the crossing is not located: it fires at its end, at microstep 0 (§15.2 rule 4), and `cmp` follows one microstep later
     let comparator = run.records("adc.comp", "cmp");
     assert_eq!(comparator[..2], [(0, 0, "q=false".to_string()), (WalkthroughRun::tick(first), 1, "q=true".to_string())]);
     assert_eq!(run.records("adc.comp", "rise")[0].0, WalkthroughRun::tick(first));
     assert_eq!(run.records("adc.comp", "rise")[0].1, 0);
+    // at (0, 0) `dn` fires through its `init()` arm, and commits the false `cmp` has
+    let first_fall = &run.records("adc.comp", "fall")[0];
+    assert_eq!((first_fall.0, first_fall.1), (0, 0));
     // no load on `vdac`: no drop over `rsw`
     for (core, output) in run.series("adc.dac.core").iter().zip(run.series("adc.vdac")) {
-        assert!((core.1 - output.1).abs() < 1e-9, "`core` and `vdac` differ at {:e} s: {core:?}, {output:?}", core.0);
+        assert!(WalkthroughRun::holds(core.1, output.1), "`core` and `vdac` differ at {:e} s: {core:?}, {output:?}", core.0);
     }
 }
 
@@ -413,14 +425,14 @@ fn converter_settles_and_its_crossing_is_located() {
     // rout · cpar = 1 kΩ · 50 fF. 1 mV is the relative tolerance of a step at this level.
     let run = WalkthroughRun::transient(&GalleryBench::placed("F.1", CONVERTERS), 16e-9, &["adc.dac.src", "adc.dac.core"]);
     let (before, (_, after)) = run.around("adc.dac.src", 15_000_000);
-    assert!((before - 0.5).abs() < 1e-9 && (after - 0.75).abs() < 1e-9, "`src` goes from {before} to {after}");
+    assert!(WalkthroughRun::holds(0.5, before) && WalkthroughRun::holds(0.75, after), "`src` goes from {before} to {after}");
     let settling = |time: f64| 0.75 - 0.25 * (-(time - 15e-9) / 50e-12).exp();
-    run.follows("adc.dac.core", (15_000_000, 16_000_000), 1e-3, settling);
+    run.follows("adc.dac.core", (15_000_000, 16_000_000), settling);
     // it passes the held 0.7 V at 50 ps · ln(0.25 / 0.05) = 80.47 ps, with a slope of 1 mV/ps: the same 1 mV is 1 ps
     let crossing = 15e-9 + 50e-12 * 5f64.ln();
     let falls = run.records("adc.comp", "fall");
     assert_eq!(falls.len(), 2, "one of the operating point and one of the crossing: {falls:?}");
-    assert!((falls[1].0 as f64 * 1e-15 - crossing).abs() <= 1e-12, "the crossing is at tick {}, expected {crossing:e} s", falls[1].0);
+    assert!((falls[1].0 - WalkthroughRun::tick(crossing)).abs() <= TTOL_TICKS, "the crossing is at tick {}, expected {crossing:e} s", falls[1].0);
     assert_eq!(run.records("adc.comp", "cmp").last(), Some(&(falls[1].0, 1, "q=false".to_string())));
 }
 
@@ -464,7 +476,7 @@ fn loop_start() {
     assert_eq!(run.records("pll.div", "divider")[..2], [(0, 0, "cnt=0 q=false".to_string()), (0, 2, "cnt=1 q=false".to_string())]);
     assert_eq!(run.records("begun", "detector"), [(0, 0, "up=false dn=false".to_string()), (3_000_000, 1, "up=true dn=false".to_string())]);
     for signal in ["pll.vc", "pll.mid"] {
-        run.follows(signal, (-1, 2_749_000), 1e-9, |_| 0.0);
+        run.follows(signal, (-1, 2_749_000), |_| 0.0);
     }
 }
 
@@ -483,9 +495,9 @@ fn loop_detector_edge_by_edge() {
     assert_eq!(run.records("lost", "detector"), lead);
     // the pump of `lead` on 1 kΩ: icp · r = 100 µA · 1 kΩ = 0.1 V while `up` alone is high, and icp - icp = 0 while both are
     let (before, (_, after)) = run.around("load", 1_100_000);
-    assert!(before.abs() < 1e-9 && (after - 0.1).abs() < 1e-9, "`load` goes from {before} to {after}");
-    run.follows("load", (1_100_000, 1_300_000), 1e-9, |_| 0.1);
-    run.follows("load", (1_300_000, 2_000_000), 1e-9, |_| 0.0);
+    assert!(WalkthroughRun::holds(0.0, before) && WalkthroughRun::holds(0.1, after), "`load` goes from {before} to {after}");
+    run.follows("load", (1_100_000, 1_300_000), |_| 0.1);
+    run.follows("load", (1_300_000, 2_000_000), |_| 0.0);
 }
 
 #[test]
@@ -496,7 +508,7 @@ fn loop_time_points_and_frequency() {
     let clock = run.records("pll.vco", "clock");
     let rises: Vec<i64> = clock.iter().filter(|(_, _, fields)| fields == "clk=true").map(|(tick, _, _)| *tick).collect();
     for (found, expected) in rises.iter().zip([0, 750_000, 1_750_000, 2_750_000]) {
-        assert!((found - expected).abs() <= 1000, "the oscillator rises at tick {found}, expected {expected} within 1 ps");
+        assert!((found - expected).abs() <= TTOL_TICKS, "the oscillator rises at tick {found}, expected {expected} within 1 ps");
     }
     let divider = run.records("pll.div", "divider");
     let counts: Vec<&str> = divider[1..].iter().map(|(_, _, fields)| fields.as_str()).collect();
@@ -507,7 +519,7 @@ fn loop_time_points_and_frequency() {
         assert!(run.lands_on(tick), "no time point on tick {tick}");
     }
     // the wrap of the phase, half a cycle after 1 ns
-    assert!(run.records("watch", "point").iter().any(|(tick, _, _)| (tick - 1_500_000).abs() <= 1000), "no time point at the wrap of 1.5 ns");
+    assert!(run.records("watch", "point").iter().any(|(tick, _, _)| (tick - 1_500_000).abs() <= TTOL_TICKS), "no time point at the wrap of 1.5 ns");
     // not the fall of a reference, which nothing hears, nor the reset of `both`, whose outputs no `analog` reads
     for tick in [1_200_000, 1_150_000] {
         assert!(!run.lands_on(tick), "a time point on tick {tick}");
@@ -539,7 +551,7 @@ fn array_operating_point_with_the_switches_on_and_off() {
         let print = ["dram.bl[0]", "dram.bl[1]", "dram.bank.cells[0][0].sn", "dram.bank.cells[1][1].sn"];
         let found = WalkthroughRun::of(&program, "op", &print, RequestOverrides::default()).unwrap_or_else(|failure| panic!("{failure}")).values();
         for (cell, (name, expected)) in found.iter().zip(print.into_iter().zip([0.5, 0.5, 0.0, 0.0])) {
-            assert!((WalkthroughRun::real(cell) - expected).abs() < 1e-6, "`{name}` holds {cell:?}, expected {expected}");
+            assert!(ToleranceContract::DC_VOLTAGE.holds(expected, WalkthroughRun::real(cell)), "`{name}` holds {cell:?}, expected {expected}");
         }
     }
 }
@@ -551,7 +563,7 @@ fn array_dc_sweep_solves_through_the_open_switch() {
     let lines = run.series("dram.bl[0]");
     assert_eq!(lines.len(), 3);
     for ((vpre, line), (_, storage)) in lines.into_iter().zip(run.series("dram.bank.cells[0][0].sn")) {
-        assert!((line - vpre).abs() < 1e-6 && storage.abs() < 1e-6, "at vpre = {vpre} V the bit line holds {line} and the cell {storage}");
+        assert!(ToleranceContract::DC_VOLTAGE.holds(vpre, line) && ToleranceContract::DC_VOLTAGE.holds(0.0, storage), "at vpre = {vpre} V the bit line holds {line} and the cell {storage}");
     }
 }
 
@@ -564,8 +576,13 @@ fn array_small_signal_of_a_cell_is_that_of_its_word_line() {
     let run = WalkthroughRun::of(&program, "ac", &["driven.cells[0][0].sn", "driven.cells[1][0].sn"], WalkthroughRun::frequencies(pole / 1e6, pole, None)).unwrap_or_else(|failure| panic!("{failure}"));
     let columns = [("mag", 0, 1.0, std::f64::consts::FRAC_1_SQRT_2), ("phase", 0, 0.0, -45.0), ("mag", 1, 0.0, 0.0)];
     for (quantity, row, low, high) in columns {
+        // the phase column is in degrees, the bound of a phase in radians
+        let holds = |expected: f64, value: f64| match quantity {
+            "phase" => ToleranceContract::AC_PHASE.holds(expected.to_radians(), value.to_radians()),
+            _ => ToleranceContract::AC_MAGNITUDE.holds(expected, value),
+        };
         let found: Vec<f64> = run.series(&format!("{quantity}(Gallery.driven.cells[{row}][0].sn)")).into_iter().map(|(_, value)| value).collect();
-        assert!((found[0] - low).abs() < 1e-4 && (found[1] - high).abs() < 1e-4, "{quantity} of cell {row}: {found:?}, expected {low} and {high}");
+        assert!(holds(low, found[0]) && holds(high, found[1]), "{quantity} of cell {row}: {found:?}, expected {low} and {high}");
     }
 }
 
@@ -579,16 +596,16 @@ fn array_charge_is_shared_kept_and_shared_again() {
     let sharing = |since: f64, stored: f64| move |time: f64| (0.5 - stored) * (1.0 - (-(time - since) / constant).exp());
     let (first, second) = (sharing(1e-9, 0.0), sharing(7e-9, 0.5 * 10.0 / 13.0));
     let shared = 0.5 * 10.0 / 13.0;
-    run.follows(line, (0, 1_000_000), 1e-6, |_| 0.5);
-    run.follows(line, (1_000_000, 4_000_000), 5e-4, |time| 0.5 - first(time) * 3.0 / 13.0);
-    run.follows(cell, (1_000_000, 4_000_000), 5e-4, |time| first(time) * 10.0 / 13.0);
+    run.follows(line, (0, 1_000_000), |_| 0.5);
+    run.follows(line, (1_000_000, 4_000_000), |time| 0.5 - first(time) * 3.0 / 13.0);
+    run.follows(cell, (1_000_000, 4_000_000), |time| first(time) * 10.0 / 13.0);
     // the word line falls: the cell keeps the shared level, not its 0 V, also while the precharge (ron · cbl = 10 ps) takes the line back to 0.5 V
-    run.follows(cell, (4_000_000, 7_000_000), 5e-4, |_| shared);
-    run.follows(line, (4_000_000, 5_000_000), 5e-4, |_| shared);
-    run.follows(line, (5_000_000, 7_000_000), 5e-4, |time| 0.5 - (0.5 - shared) * (-(time - 5e-9) / 10e-12).exp());
+    run.follows(cell, (4_000_000, 7_000_000), |_| shared);
+    run.follows(line, (4_000_000, 5_000_000), |_| shared);
+    run.follows(line, (5_000_000, 7_000_000), |time| 0.5 - (0.5 - shared) * (-(time - 5e-9) / 10e-12).exp());
     // the second read shares the level the first one left
-    run.follows(line, (7_000_000, 9_000_000), 5e-4, |time| 0.5 - second(time) * 3.0 / 13.0);
-    run.follows(cell, (7_000_000, 9_000_000), 5e-4, |time| shared + second(time) * 10.0 / 13.0);
+    run.follows(line, (7_000_000, 9_000_000), |time| 0.5 - second(time) * 3.0 / 13.0);
+    run.follows(cell, (7_000_000, 9_000_000), |time| shared + second(time) * 10.0 / 13.0);
 }
 
 #[test]
@@ -614,7 +631,7 @@ fn array_behavioral_cell_drives_and_stores() {
     assert_eq!(run.records("behavioral.cells[1][0]", "stored"), [(0, 0, "bit=false".to_string())], "its word line never rose");
     // every row after an edge: the first step after it reads the change of the word line, and with the line low `bit` moves nothing
     for (window, expected) in [((-1, 1_000_000), 0.9), ((1_000_000, 4_000_000), 0.6), ((4_000_000, 7_000_000), 0.9), ((7_000_000, 9_000_000), 14.0 / 15.0)] {
-        run.follows("written[0]", window, 1e-6, |_| expected);
+        run.follows("written[0]", window, |_| expected);
     }
 }
 
@@ -623,17 +640,18 @@ fn switch_shares_the_charge_in_the_first_step_after_it_closes() {
     // The holds give 1 V and 0 V, and nothing moves until 1 ns. The step to 1 ns reads no change; the first one after it holds
     // 1 pF · 1 V / (1 pF + 3 pF) = 0.25 V on both, and there they stay. The charge is 1 pC all along.
     let run = WalkthroughRun::transient(&GalleryBench::harnessed("F.5", "f5"), 2e-9, &["charge.a", "charge.b"]);
-    run.follows("charge.a", (-1, 1_000_000), 1e-9, |_| 1.0);
-    run.follows("charge.b", (-1, 1_000_000), 1e-9, |_| 0.0);
+    run.follows("charge.a", (-1, 1_000_000), |_| 1.0);
+    run.follows("charge.b", (-1, 1_000_000), |_| 0.0);
     let ((a_before, (_, a_after)), (b_before, (_, b_after))) = (run.around("charge.a", 1_000_000), run.around("charge.b", 1_000_000));
-    assert!((a_before - 1.0).abs() < 1e-9 && b_before.abs() < 1e-9, "at 1 ns: {a_before} and {b_before}");
-    assert!((a_after - 0.25).abs() < 1e-6 && (b_after - 0.25).abs() < 1e-6, "after 1 ns: {a_after} and {b_after}");
+    assert!(WalkthroughRun::holds(1.0, a_before) && WalkthroughRun::holds(0.0, b_before), "at 1 ns: {a_before} and {b_before}");
+    assert!(WalkthroughRun::holds(0.25, a_after) && WalkthroughRun::holds(0.25, b_after), "after 1 ns: {a_after} and {b_after}");
     for signal in ["charge.a", "charge.b"] {
-        run.follows(signal, (1_000_000, 2_000_000), 1e-6, |_| 0.25);
+        run.follows(signal, (1_000_000, 2_000_000), |_| 0.25);
     }
     for ((time, a), (_, b)) in run.series("charge.a").into_iter().zip(run.series("charge.b")) {
-        let charge = 1e-12 * a + 3e-12 * b;
-        assert!((charge - 1e-12).abs() < 1e-18, "the charge at {time:e} s is {charge:e} C");
+        // the charge over the 4 pF of the two, as a voltage
+        let shared = (1e-12 * a + 3e-12 * b) / 4e-12;
+        assert!(WalkthroughRun::holds(0.25, shared), "the charge at {time:e} s is that of {shared} V");
     }
 }
 
@@ -652,4 +670,55 @@ fn switch_closed_at_the_start_closes_a_loop_with_the_holds() {
             assert!(text.contains("Gallery.charge.a"), "the failure names the node: {text}");
         }
     }
+}
+
+#[test]
+fn converter_sample_and_hold_draws_no_flow_from_its_input() {
+    // 0.7 V behind 1 kohm: it stays 0.7 V through the sample and the search
+    let harness = "module Stimulus(out clk: Bit = false, out start: Bit = false) {}\n\
+                   digital for Stimulus { on clk.changed() { clk <- !clk after 5n; } on at(2n) { start <- true; } on at(7n) { start <- false; } }\n\
+                   module Behind(p: Electrical) {}\nanalog for Behind { i(p) +> (v(p) - 0.7) / 1000.0; }\n\
+                   module Gallery() {\n    signal clk: Bit;\n    signal start: Bit;\n    signal vin: Electrical;\n    signal code: Bit<u8>;\n    signal done: Bit;\n    let stimulus = Stimulus(clk, start);\n    let behind = Behind(vin);\n    let adc = SarAdc(vin, clk, start, code, done);\n}\n";
+    let run = WalkthroughRun::transient(&GalleryBench::placed("F.1", harness), 20e-9, &["vin"]);
+    run.follows("vin", (-1, 20_000_000), |_| 0.7);
+}
+
+#[test]
+fn loop_filter_states_stay_across_a_jump_of_the_pump() {
+    // at 4 ns `up` rises with `dn` high and the pump goes from icp to 0. The charge c1 v(mid) + c2 v(vc) is
+    // -100 uA x (4 - 2.75) ns = -125 fC on both sides, and each node leaves from its value with dv/dt of the filter alone
+    let run = WalkthroughRun::transient(&GalleryBench::harnessed("F.2", "f2"), 4.02e-9, &["pll.vc", "pll.mid"]);
+    let (vc, (time, vc_after)) = run.around("pll.vc", 4_000_000);
+    let (mid, (_, mid_after)) = run.around("pll.mid", 4_000_000);
+    let step = time - 4e-9;
+    for (node, expected, found) in [("vc", vc - (vc - mid) / (10e3 * 1e-12) * step, vc_after), ("mid", mid + (vc - mid) / (10e3 * 10e-12) * step, mid_after)] {
+        assert!(WalkthroughRun::holds(expected, found), "`{node}` is {found} after the jump, expected {expected}");
+    }
+    for (fast, slow) in [(vc, mid), (vc_after, mid_after)] {
+        // the charge over the 11 pF of the two, as a voltage
+        let shared = (1e-12 * fast + 10e-12 * slow) / 11e-12;
+        assert!(WalkthroughRun::holds(-125e-15 / 11e-12, shared), "the charge is that of {shared} V");
+    }
+}
+
+#[test]
+fn array_storage_node_is_probed_through_public_names_alone() {
+    // the first word line is high: the cell stands at `vref`, 0.5 V, and a model reads it through `bank`, `cells` and `sn`
+    let harness = "analog for Capacitor { i(p, n) +> c * ddt(p, n); }\nmodule Peek(p: Electrical) {}\n\
+                   module Gallery() {\n    signal wl: [Bit; 2];\n    signal pre: Bit = true;\n    signal sense: Bit = false;\n    signal q: [Bit; 2];\n    signal seen: Electrical;\n    wl[0] = true;\n    wl[1] = false;\n    let dram = Dram::<2, 2>(wl, pre, sense, q);\n    let peek = Peek(seen);\n}\n\
+                   analog for Gallery { v(seen) +> v(dram.bank.cells[0][0].sn); }\n";
+    let program = GalleryBench::placed("F.3", harness);
+    let found = WalkthroughRun::of(&program, "op", &["seen"], RequestOverrides::default()).unwrap_or_else(|failure| panic!("{failure}")).values();
+    assert!(ToleranceContract::DC_VOLTAGE.holds(0.5, WalkthroughRun::real(&found[0])), "`seen` holds {found:?}");
+    let hidden = program.replacing("pub let bank", "let bank");
+    let failure = WalkthroughRun::of(&hidden, "op", &["seen"], RequestOverrides::default()).err().expect("`bank` is not `pub`");
+    assert_eq!(failure.code().map(|code| code.as_str()), Some("E0343"), "{failure}");
+}
+
+#[test]
+fn switch_open_leaves_the_second_node_with_no_dc_path_either() {
+    // a resistor on `a` gives it a path: the failure then names `b`
+    let grounded = GalleryBench::harnessed("F.5", "f5").preceded_by("analog for Gallery { i(charge.a) +> v(charge.a) / 1000.0; }\n");
+    let text = WalkthroughRun::singular(&grounded, "op", RequestOverrides::default());
+    assert!(text.contains("Gallery.charge.b"), "the failure names the node: {text}");
 }

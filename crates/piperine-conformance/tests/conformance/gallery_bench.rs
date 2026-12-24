@@ -38,6 +38,12 @@ impl GalleryBench {
         GalleryBench { program }
     }
 
+    /// The program with `source` written before it: a further block or a module its root does not hold.
+    pub(crate) fn preceded_by(mut self, source: &str) -> GalleryBench {
+        self.program.insert_str(0, source);
+        self
+    }
+
     /// The program with `written`, which it holds, replaced by `with`.
     pub(crate) fn replacing(mut self, written: &str, with: &str) -> GalleryBench {
         assert!(self.program.contains(written), "the program writes `{written}`");
