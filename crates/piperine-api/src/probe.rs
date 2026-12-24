@@ -705,6 +705,16 @@ impl Probe {
             .collect()
     }
 
+    /// What a probe that shows whole an array of more carriers than the default table does, with a float in each, shows: its path
+    /// and length. `None` for any other probe.
+    pub(crate) fn long_array_of_reals(&self, ir: &Ir) -> Option<String> {
+        let Probe::Shaped { path, leaf: None, shape, .. } = self else { return None };
+        let net = ir.net_at(path)?;
+        let (_, carrier) = Probe::declaration(&net)?;
+        let long = Probe::is_too_long_for_defaults(carrier) && shape.holds_float();
+        long.then(|| format!("`{path}`, an array of {} elements (more than {}),", carrier.count.unwrap_or_default(), Probe::MOST_DEFAULT_ELEMENTS))
+    }
+
     /// Whether `carrier` is an array of more carriers than the default table shows.
     fn is_too_long_for_defaults(carrier: &piperine_ir::Carrier) -> bool {
         carrier.count.is_some_and(|count| count > Probe::MOST_DEFAULT_ELEMENTS)

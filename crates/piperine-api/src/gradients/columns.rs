@@ -35,10 +35,19 @@ struct PrintedReal {
 }
 
 impl SignalNames {
-    /// The reals `probes` print in `ir`, for a run by `params`.
+    /// The reals `probes` print in `ir`, for a run by `params`; none for a run by no param, whose table has no column of them.
     pub(crate) fn of(ir: &Ir, probes: &[Probe], params: &GradientParams) -> SignalNames {
-        let signals = probes.iter().enumerate().flat_map(|(at, probe)| PrintedReal::of(ir, at, probe)).collect();
+        let asked = if params.is_empty() { &[] } else { probes };
+        let signals = asked.iter().enumerate().flat_map(|(at, probe)| PrintedReal::of(ir, at, probe)).collect();
         SignalNames { signals, params: params.labels() }
+    }
+
+    /// `P0010` for a run by `params` that prints whole an array of reals longer than the default table shows: each element would
+    /// be a column by each param.
+    pub(crate) fn refuse_long(ir: &Ir, probes: &[Probe], params: &GradientParams) -> Result<(), Failure> {
+        let Some(array) = probes.iter().filter(|_| !params.is_empty()).find_map(|probe| probe.long_array_of_reals(ir)) else { return Ok(()) };
+        let message = format!("`gradients` with {array} printed whole: print the elements whose derivatives the run reads");
+        Err(Failure::Host { code: "P0010", message })
     }
 
     /// The names of the columns: each signal in turn by each param.
@@ -69,10 +78,10 @@ impl PrintedReal {
             Probe::Shaped { path, leaf, .. } => {
                 // a composite param is an input, and no net
                 let Some(net) = ir.net_at(path) else { return Vec::new() };
-                let floats = FloatLeaf::of(ir, &Probe::net_type(&net));
+                let held = Probe::net_type(&net);
                 match leaf {
-                    Some(leaf) => floats.iter().find(|float| float.name == *leaf).map(|float| whole(float.offset)).unwrap_or_default(),
-                    None => PrintedReal::parts(at, &probe.label(), floats),
+                    Some(leaf) => FloatLeaf::named(ir, &held, leaf).map(|float| whole(float.offset)).unwrap_or_default(),
+                    None => PrintedReal::parts(at, &probe.label(), FloatLeaf::of(ir, &held)),
                 }
             }
             Probe::OperatingPointVariable { value_type, shape: Some(_), .. } => PrintedReal::parts(at, &probe.label(), FloatLeaf::of(ir, value_type)),
