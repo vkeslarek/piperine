@@ -17,6 +17,7 @@ use crate::math::linear::Stamp;
 use crate::netlist::AnalogReference;
 
 use super::flow::{FlowStamp, Linear};
+use super::history_tangent::SampleTangent;
 use super::plan::TermPlan;
 
 /// The accepted `(t, v)` of one `DELAY` term, in time order.
@@ -24,6 +25,76 @@ use super::plan::TermPlan;
 pub struct Delayed {
     /// The accepted points, oldest first.
     points: Vec<(f64, f64)>,
+}
+
+/// What recording one accepted value does to the points of a `Delayed`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct DelayAdmission {
+    /// It takes the place of the newest point, which is at its time.
+    pub(super) replaces: bool,
+    /// How many of the oldest points go after it.
+    pub(super) dropped: usize,
+}
+
+/// One read of a `Delayed`, as [`Delayed::at`] takes it.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct DelayRead {
+    /// The time read.
+    pub(super) at: f64,
+    /// The time of the solve.
+    pub(super) now: f64,
+    /// How the history is read between accepted points.
+    pub(super) interpolation: DelayInterpolation,
+    /// The present value.
+    pub(super) current: f64,
+}
+
+/// How what a read of a `Delayed` stands on moves.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct DelayMotion<'a> {
+    /// Of the time read.
+    pub(super) read: f64,
+    /// Of the time of the solve and of the present value.
+    pub(super) now: SampleTangent,
+    /// Of each accepted point, oldest first.
+    pub(super) samples: &'a [SampleTangent],
+}
+
+/// One node of an interpolant and how it moves.
+#[derive(Clone, Copy, Debug)]
+struct Node {
+    /// Its time.
+    time: f64,
+    /// Its value.
+    value: f64,
+    /// The motion of both.
+    tangent: SampleTangent,
+}
+
+impl Node {
+    /// The motion at `s`, itself moving by `read`, of the polynomial through `nodes`: two or three, in time order.
+    fn interpolant_motion(nodes: &[Node], s: f64, read: f64) -> f64 {
+        let carried = nodes.iter().enumerate().map(|(k, node)| {
+            Self::weight(nodes, k, s) * (node.tangent.value - Self::slope(nodes, node.time) * node.tangent.time)
+        });
+        Self::slope(nodes, s) * read + carried.sum::<f64>()
+    }
+
+    /// The weight of node `k` in the value at `s` (Lagrange's form).
+    fn weight(nodes: &[Node], k: usize, s: f64) -> f64 {
+        let others = nodes.iter().enumerate().filter(|(other, _)| *other != k);
+        others.map(|(_, other)| (s - other.time) / (nodes[k].time - other.time)).product()
+    }
+
+    /// The slope at `s` of the polynomial through `nodes` (Newton's form).
+    fn slope(nodes: &[Node], s: f64) -> f64 {
+        let secant = |a: &Node, b: &Node| (b.value - a.value) / (b.time - a.time);
+        match nodes {
+            [a, b, c] => secant(a, b) + (secant(b, c) - secant(a, b)) / (c.time - a.time) * (2.0 * s - a.time - b.time),
+            [a, b] => secant(a, b),
+            _ => 0.0,
+        }
+    }
 }
 
 /// The points one read of a `Delayed` stands between: the two neighbours of the time read and the point before them, the
@@ -50,6 +121,19 @@ impl Bracket {
             DelayInterpolation::Mixed => {
                 let quadratic = self.quadratic(before, s);
                 if self.holds(before, quadratic.0 + quadratic.1 * current, current) { quadratic } else { linear }
+            }
+        }
+    }
+
+    /// Whether [`at`](Self::at) reads the quadratic at `s`, and not the line.
+    fn reads_quadratic(&self, s: f64, interpolation: DelayInterpolation, current: f64) -> bool {
+        let Some(before) = self.before else { return false };
+        match interpolation {
+            DelayInterpolation::Linear => false,
+            DelayInterpolation::Quadratic => true,
+            DelayInterpolation::Mixed => {
+                let (history, weight) = self.quadratic(before, s);
+                self.holds(before, history + weight * current, current)
             }
         }
     }
@@ -95,15 +179,56 @@ impl Delayed {
     /// interpolation through three points). A value at the time of the last one (a zero-width solve, which replaces
     /// the solution there) replaces it.
     pub fn push(&mut self, t: f64, v: f64, max: f64) {
+        let admission = self.admission(t, max);
         match self.points.last_mut() {
-            Some(last) if last.0 == t => last.1 = v,
+            Some(last) if admission.replaces => last.1 = v,
             _ => self.points.push((t, v)),
         }
+        self.points.drain(..admission.dropped);
+    }
+
+    /// What recording a value accepted at `t` does to the points, under the bound `max`: [`push`](Self::push) does it to the
+    /// values, and a tangent of the history to its own samples.
+    pub(super) fn admission(&self, t: f64, max: f64) -> DelayAdmission {
+        let replaces = self.points.last().is_some_and(|last| last.0 == t);
         let horizon = t - max;
-        let before = self.points.iter().take_while(|(s, _)| *s < horizon).count();
-        if before > 2 {
-            self.points.drain(..before - 2);
+        let times = self.points.iter().map(|(s, _)| *s).chain((!replaces).then_some(t));
+        let before = times.take_while(|s| *s < horizon).count();
+        DelayAdmission { replaces, dropped: before.saturating_sub(2) }
+    }
+
+    /// The accepted points, oldest first.
+    pub(super) fn points(&self) -> &[(f64, f64)] {
+        &self.points
+    }
+
+    /// The derivative of the value [`at`](Self::at) gives, `h + w * current`, along `motion`. The interpolant is a polynomial
+    /// `P` through its nodes; a node that moves along `P` itself leaves `P` as it is, so
+    /// `dP(s) = P'(s) * ds + sum of l_i(s) * (dv_i - P'(t_i) * dt_i)`, with `l_i` the weights of the nodes. `None` where a read
+    /// of the present value is moved into a past no step leads to: a delay of 0 that moves, in a solve of no width.
+    pub(super) fn motion(&self, read: DelayRead, motion: &DelayMotion<'_>) -> Option<f64> {
+        let DelayRead { at: s, now, interpolation, current } = read;
+        let Some(&(tl, _)) = self.points.last() else { return Some(motion.now.value) };
+        if s >= now && motion.read == motion.now.time {
+            return Some(motion.now.value);
         }
+        let node = |k: usize| Node { time: self.points[k].0, value: self.points[k].1, tangent: motion.samples[k] };
+        let (before, earlier, newer, newer_value) = if s >= tl {
+            if now <= tl {
+                return if s >= now { None } else { motion.samples.last().map(|sample| sample.value) };
+            }
+            let last = self.points.len() - 1;
+            (last.checked_sub(1).map(node), node(last), Node { time: now, value: current, tangent: motion.now }, None)
+        } else if s <= self.points[0].0 {
+            return Some(motion.samples[0].value);
+        } else {
+            let i = self.points.partition_point(|(t, _)| *t <= s);
+            (i.checked_sub(2).map(node), node(i - 1), node(i), Some(self.points[i].1))
+        };
+        let place = |node: &Node| (node.time, node.value);
+        let bracket = Bracket { before: before.as_ref().map(place), earlier: place(&earlier), newer: (newer.time, newer_value) };
+        let nodes: Vec<Node> = before.filter(|_| bracket.reads_quadratic(s, interpolation, current)).into_iter().chain([earlier, newer]).collect();
+        Some(Node::interpolant_motion(&nodes, s, motion.read))
     }
 
     /// The value at `s` as `(h, w)`: the history's part `h` and the weight

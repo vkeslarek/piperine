@@ -9,6 +9,7 @@
 //! An equilibrium solve adds `g·x`.
 
 use super::flow::{FlowStamp, Linear};
+use super::history_tangent::SampleTangent;
 use super::plan::TermPlan;
 use crate::error::AnalogError;
 use crate::math::linear::Stamp;
@@ -46,6 +47,69 @@ pub(crate) struct ConvolutionStep {
     pub past: f64,
     /// `K(h)/h`: the weight of the present value.
     pub weight: f64,
+}
+
+/// What recording one accepted value does to the samples of a `Convolved`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum ConvolutionAdmission {
+    /// The history starts over with it.
+    Restarts,
+    /// It takes the place of the second sample of a jump at its time.
+    ReplacesNewest,
+    /// It joins the newest sample at that one's time, as the value after a jump.
+    JoinsNewest,
+    /// It joins the newest sample at that one's time, and follows at its own: the step read a jump.
+    FollowsJump,
+    /// It follows the newest sample.
+    Follows {
+        /// The newest sample is dropped first.
+        drops_newest: bool,
+        /// The corridor of the samples dropped since the one before it.
+        corridor: (f64, f64),
+    },
+}
+
+/// How what a convolution stands on moves at a transient solve.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ConvolutionMotion<'a> {
+    /// Of the time of the solve and of the present value.
+    pub(super) now: SampleTangent,
+    /// Of the steady gain.
+    pub(super) gain: f64,
+    /// Of each kept sample, oldest first.
+    pub(super) samples: &'a [SampleTangent],
+}
+
+/// The second integral of a kernel at one lag.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct KernelValue {
+    /// `K`.
+    pub(super) value: f64,
+    /// Its derivative against the param with the lag held.
+    pub(super) moved: f64,
+}
+
+/// A kernel read along a motion: the slope of its second integral at a lag, and how both move with the lag and the param.
+struct KernelMotion<F> {
+    /// `K` at a lag.
+    at: F,
+}
+
+impl<F: FnMut(f64) -> Result<KernelValue, AnalogError>> KernelMotion<F> {
+    /// `K(lag)` and its derivative, the lag moving by `motion`.
+    fn value(&mut self, lag: f64, motion: f64) -> Result<KernelValue, AnalogError> {
+        let KernelValue { value, moved } = (self.at)(lag)?;
+        let along = if motion == 0.0 { 0.0 } else { self.slope(lag, 0.0)?.value * motion };
+        Ok(KernelValue { value, moved: moved + along })
+    }
+
+    /// `K'(lag)`, the difference [`Convolved::derivative`] takes, and its derivative, the lag moving by `motion`.
+    fn slope(&mut self, lag: f64, motion: f64) -> Result<KernelValue, AnalogError> {
+        let delta = Convolved::JUMP_DIFFERENCE * lag;
+        let (above, below) = ((self.at)(lag + delta)?, (self.at)(lag - delta)?);
+        let curvature = if motion == 0.0 { 0.0 } else { (above.value - 2.0 * (self.at)(lag)?.value + below.value) / (delta * delta) };
+        Ok(KernelValue { value: (above.value - below.value) / (2.0 * delta), moved: (above.moved - below.moved) / (2.0 * delta) + curvature * motion })
+    }
 }
 
 /// The accepted samples of one `CONVOLUTION` term, in time order, the first at the operating point.
@@ -91,50 +155,72 @@ impl Convolved {
     /// it jumped: the history keeps that jump as a pair of samples at the newest one's time.
     pub fn accept(&mut self, t: f64, x: f64, equilibrium: bool, jump: bool, tolerances: CompactionTolerances) {
         self.step = None;
-        if equilibrium || self.samples.is_empty() {
-            self.samples = vec![(t, x)];
-            self.corridor = Self::OPEN;
-            return;
-        }
-        let count = self.samples.len();
-        if self.samples[count - 1].0 >= t {
-            if count > 1 && self.samples[count - 2].0 >= t {
-                self.samples[count - 1].1 = x;
-            } else {
-                self.samples.push((self.samples[count - 1].0, x));
-                self.corridor = Self::OPEN;
+        let admission = self.admission(t, x, equilibrium, jump, tolerances);
+        match admission {
+            ConvolutionAdmission::Restarts => self.samples = vec![(t, x)],
+            ConvolutionAdmission::ReplacesNewest => {
+                if let Some(newest) = self.samples.last_mut() {
+                    newest.1 = x;
+                }
+                return;
             }
-            return;
+            ConvolutionAdmission::JoinsNewest => self.join_newest(x),
+            ConvolutionAdmission::FollowsJump => {
+                self.join_newest(x);
+                self.samples.push((t, x));
+            }
+            ConvolutionAdmission::Follows { drops_newest, corridor } => {
+                if drops_newest {
+                    self.samples.pop();
+                }
+                self.corridor = corridor;
+                self.samples.push((t, x));
+                return;
+            }
         }
-        if jump {
-            self.samples.push((self.samples[count - 1].0, x));
-            self.corridor = Self::OPEN;
-        } else if count >= 2 {
-            self.compact(t, x, tolerances);
-        }
-        self.samples.push((t, x));
+        self.corridor = Self::OPEN;
     }
 
-    /// Drops the newest sample when the line from the one before it to `(t, x)` stays within the
-    /// corridor narrowed by the newest sample's own tolerance; else that sample becomes the anchor.
-    fn compact(&mut self, t: f64, x: f64, tolerances: CompactionTolerances) {
+    /// Adds `x` as a second sample at the time of the newest one.
+    fn join_newest(&mut self, x: f64) {
+        if let Some(&(newest, _)) = self.samples.last() {
+            self.samples.push((newest, x));
+        }
+    }
+
+    /// What recording the value `x` of a solution accepted at `t` does to the samples: [`accept`](Self::accept) does it to the
+    /// values, and a tangent of the history to its own samples.
+    pub(super) fn admission(&self, t: f64, x: f64, equilibrium: bool, jump: bool, tolerances: CompactionTolerances) -> ConvolutionAdmission {
+        let count = self.samples.len();
+        if equilibrium || count == 0 {
+            ConvolutionAdmission::Restarts
+        } else if self.samples[count - 1].0 >= t {
+            let paired = count > 1 && self.samples[count - 2].0 >= t;
+            if paired { ConvolutionAdmission::ReplacesNewest } else { ConvolutionAdmission::JoinsNewest }
+        } else if jump {
+            ConvolutionAdmission::FollowsJump
+        } else if count >= 2 {
+            self.compacted(t, x, tolerances)
+        } else {
+            ConvolutionAdmission::Follows { drops_newest: false, corridor: self.corridor }
+        }
+    }
+
+    /// Whether the newest sample is dropped, as the line from the one before it to `(t, x)` stays within the corridor
+    /// narrowed by the newest sample's own tolerance; else that sample becomes the anchor.
+    fn compacted(&self, t: f64, x: f64, tolerances: CompactionTolerances) -> ConvolutionAdmission {
         let count = self.samples.len();
         let ((anchor_time, anchor_value), (newest_time, newest_value)) = (self.samples[count - 2], self.samples[count - 1]);
         let allowed = tolerances.allowed(newest_value);
         let span = newest_time - anchor_time;
         if span <= 0.0 {
-            self.corridor = Self::OPEN;
-            return;
+            return ConvolutionAdmission::Follows { drops_newest: false, corridor: Self::OPEN };
         }
         let low = self.corridor.0.max((newest_value - allowed - anchor_value) / span);
         let high = self.corridor.1.min((newest_value + allowed - anchor_value) / span);
         let slope = (x - anchor_value) / (t - anchor_time);
-        if low <= slope && slope <= high {
-            self.samples.pop();
-            self.corridor = (low, high);
-        } else {
-            self.corridor = Self::OPEN;
-        }
+        let drops_newest = low <= slope && slope <= high;
+        ConvolutionAdmission::Follows { drops_newest, corridor: if drops_newest { (low, high) } else { Self::OPEN } }
     }
 
     /// The step computed for a transient solve at `now`, if the last one was.
@@ -183,6 +269,55 @@ impl Convolved {
         let step = ConvolutionStep { time: now, jump, past: past - weight * last_value, weight };
         self.step = Some(step);
         Ok(step)
+    }
+
+    /// The derivative of what a transient solve at `now` adds, `past + weight * x`, along `motion`: of [`step`](Self::step) as it
+    /// is computed, in the samples, in their times and in `kernel`, which gives `K` at a lag. `jump` as there.
+    pub(super) fn motion(
+        &self,
+        now: f64,
+        (gain, x): (f64, f64),
+        jump: bool,
+        motion: &ConvolutionMotion<'_>,
+        kernel: impl FnMut(f64) -> Result<KernelValue, AnalogError>,
+    ) -> Result<f64, AnalogError> {
+        let Some(&(_, origin)) = self.samples.first() else { return Ok(gain * motion.now.value + motion.gain * x) };
+        let mut kernel = KernelMotion { at: kernel };
+        let mut used = self.samples.len();
+        while used > 1 && self.samples[used - 1].0 >= now {
+            used -= 1;
+        }
+        let (last, last_moves) = (self.samples[used - 1], motion.samples[used - 1]);
+        let (h, h_moves) = (now - last.0, motion.now.time - last_moves.time);
+        let newest = if h > 0.0 { kernel.value(h, h_moves)? } else { KernelValue::default() };
+        let mut moved = gain * motion.samples[0].value + motion.gain * origin;
+        let mut later = newest;
+        for j in (1..used).rev() {
+            let ((start, from), (end, to)) = (self.samples[j - 1], self.samples[j]);
+            let (start_moves, end_moves) = (motion.samples[j - 1], motion.samples[j]);
+            let (lag, lag_moves) = (now - start, motion.now.time - start_moves.time);
+            let earlier = kernel.value(lag, lag_moves)?;
+            let width = end - start;
+            let slope = if width > 0.0 {
+                Self::secant_motion((earlier, later), (width, end_moves.time - start_moves.time))
+            } else {
+                kernel.slope(lag, lag_moves)?
+            };
+            moved += slope.moved * (to - from) + slope.value * (end_moves.value - start_moves.value);
+            later = earlier;
+        }
+        let weight = match (h > 0.0, jump) {
+            (false, _) => KernelValue::default(),
+            (true, false) => Self::secant_motion((newest, KernelValue::default()), (h, h_moves)),
+            (true, true) => kernel.slope(h, h_moves)?,
+        };
+        Ok(moved + weight.moved * (x - last.1) + weight.value * (motion.now.value - last_moves.value))
+    }
+
+    /// The secant of the kernel from `later` to `earlier`, `width.0` apart, and its derivative, that width moving by `width.1`.
+    fn secant_motion((earlier, later): (KernelValue, KernelValue), width: (f64, f64)) -> KernelValue {
+        let value = (earlier.value - later.value) / width.0;
+        KernelValue { value, moved: (earlier.moved - later.moved - value * width.1) / width.0 }
     }
 
     /// `K'(lag)` by a central difference of relative width `JUMP_DIFFERENCE`: the slope of `K` over the
