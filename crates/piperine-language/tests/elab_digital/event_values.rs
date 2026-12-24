@@ -186,6 +186,25 @@ fn an_or_pattern_of_a_module_body_let_takes_an_event_from_one_part_of_the_value(
 }
 
 #[test]
+fn every_pattern_of_a_module_body_let_names_the_event_of_its_part() {
+    // §13 rule 8 with §1.6: `e` is the rise wherever the pattern takes it from; a value no name takes places no watched event
+    let items = "struct Q { up: Event, down: Event }\n";
+    let source = |written: &str, head: &str| format!("{items}module Top(in clk: Bit, out q: Bit = false) {{ {written} }}\ndigital for Top {{ on {head} {{ q <- true; }} }}\n");
+    let rise = EventValueSource::printed(&source("", "clk.rise()"));
+    let edges = "Q { up: clk.rise(), down: clk.fall() }";
+    for (written, head) in [
+        (format!("let Q {{ up: e, .. }} = {edges};"), "e"),
+        ("let [e, _] = [clk.rise(), clk.fall()];".to_string(), "e"),
+        ("let whole @ (e, _) = (clk.rise(), clk.fall());".to_string(), "e"),
+        ("let whole @ (e, _) = (clk.rise(), clk.fall());".to_string(), "whole.0"),
+        ("let _ = clk.fall(); let e @ _ = clk.rise();".to_string(), "e"),
+    ] {
+        let printed = EventValueSource::printed(&source(&written, head));
+        assert_eq!(EventValueSource::events(&printed), EventValueSource::events(&rise), "{written} {head}");
+    }
+}
+
+#[test]
 fn an_event_held_in_a_reaction_is_whether_it_fired() {
     // §13 rule 2: in a reaction body an `Event` reads as a `bool`, so one stored in a struct there is that `bool`, read once
     let source = "struct Pair { a: Event, b: Event }\n\

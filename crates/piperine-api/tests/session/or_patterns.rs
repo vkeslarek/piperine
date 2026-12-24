@@ -1,5 +1,6 @@
 //! The names of an or-pattern (§1.6.8): each takes its value from the first alternative that matches (§1.6.13), read only
-//! once that one does, in digital, analog and `fn` bodies, in constants, in a drive and in every form that takes a pattern.
+//! once that one does, in digital, analog and `fn` bodies, in constants, in a drive and in every form that takes a pattern;
+//! and beside them every pattern of a `let` of a module body (§1.6.11).
 //! The values and the slopes are worked out by hand.
 #![cfg(unix)]
 
@@ -193,6 +194,23 @@ fn a_module_body_let_reads_the_name_that_matched() {
 module Child() { pub let ((m, _) | (_, m)) = (6u8, 2u8); }
 digital for Top { on at(1n) { s3 <- b; } on at(2n) { t <- (true, 3, 4); } }",
         &[1, 3, 15, 4, 6, 1],
+    );
+}
+
+#[test]
+fn a_module_body_let_reads_the_parts_every_pattern_takes() {
+    // `Half` of 40 is 20, placed in a struct, in an array and under `_`; the parent reads 6 + 2 and 2 + 3 of the child;
+    // `t` is 40 until 2 ns and 60 after, so its half is 30 at the end
+    OrPatterns::digital(
+        "signal t: Bit<u8> = 40;
+         let Pair { l: half, r } = Pair { l: Half(t), r: 3 }; let [first, .., last] = [Half(t), 5, r + 1]; let whole @ (a, (_, b)) = (7u8, (8u8, 9u8)); let _ = (Half(t), 1u8);
+         let child = Child();
+         signal s0: Bit<u8>; signal s1: Bit<u8>; signal s2: Bit<u8>; signal s3: Bit<u8>; signal s4: Bit<u8>; signal s5: Bit<u8>; signal s6: Bit<u8> = 0;
+         s0 = half; s1 = first + last; s2 = a + b; s3 = whole.0 + whole.1.0; s4 = child.l + child.other; s5 = child.pair[0] + child.z; }
+module Half(in x: Bit<u8>) -> u8 { x / 2 }
+module Child() { pub let Pair { l, r: other } = Pair { l: 6, r: 2 }; pub let pair @ [_, z] = [2u8, 3u8]; }
+digital for Top { on at(1n) { s6 <- half + r; } on at(2n) { t <- 60; } }",
+        &[30, 34, 16, 15, 8, 5, 23],
     );
 }
 
