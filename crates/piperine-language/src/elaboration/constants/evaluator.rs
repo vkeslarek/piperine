@@ -221,6 +221,8 @@ impl<'d, 't> ConstEval<'d, 't> {
             apart.substitution = self.substitution.clone();
             apart.given_levels = self.given_levels.clone();
             apart.frame_params = self.frame_params.clone();
+            // a param wider than 64 bits is an entry of this evaluator
+            apart.wides = self.wides.clone();
             apart.counted(expr)
         })
     }
@@ -249,6 +251,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// as it settled them.
     pub(crate) fn over_numbers(design: &'d Design, types: &'t Types<'d>, values: &FoldValues) -> Self {
         let mut evaluator = ConstEval::new(design, types);
+        evaluator.frame_params = values.params().clone();
         evaluator.substitution = types.settled_literals().clone();
         for (parameter, given) in values.types() {
             evaluator.substitution.bind(parameter, GenericValue::Type(given.clone()));

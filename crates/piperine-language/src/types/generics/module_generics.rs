@@ -66,7 +66,7 @@ impl GenericsSolver<'_, '_> {
         let mut values = GivenValues::default();
         let references = self.learn_from_connections(&mut inference, &mut values, module, &declared, args)?;
         self.given_param_values(&mut values, module, fields);
-        self.learn_from_values(&mut inference, &signature, &values);
+        self.learn_from_values(&mut inference, &signature, &values)?;
         self.learn_from_templates(&mut inference, module, fields)?;
         self.refuse_misfit_connection(&inference, &references)?;
         self.refuse_misfit_argument(&inference, &values.types, &values.arguments)?;
@@ -94,7 +94,7 @@ impl GenericsSolver<'_, '_> {
         }
         let mut values = GivenValues::default();
         self.given_param_values(&mut values, module, fields);
-        self.learn_from_values(&mut inference, &signature, &values);
+        self.learn_from_values(&mut inference, &signature, &values)?;
         self.learn_from_templates(&mut inference, module, fields)?;
         self.refuse_misfit_argument(&inference, &values.types, &values.arguments)?;
         self.record_module_instantiation(expr, module, &signature, inference, &values)
@@ -262,11 +262,13 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// Learns from the `values` a placement or a template gives, as a call learns from its arguments (§1.4.4): the ones with a
-    /// type of their own before those that wait for theirs, then what the bounds of the parameters found say of the others.
-    fn learn_from_values(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, values: &GivenValues) {
+    /// type of their own before those that wait for theirs, then what the bounds of the parameters found say of the others. `None` after
+    /// the refusal of a value.
+    fn learn_from_values(&mut self, inference: &mut Inference<'_>, signature: &GenericSignature, values: &GivenValues) -> Option<()> {
         self.argument_types(inference, &values.types, &values.arguments);
-        self.callable_arguments(inference, &values.types, &values.arguments, &Substitution::new());
+        self.callable_arguments(inference, &values.types, &values.arguments, &Substitution::new())?;
         self.learn_through_bounds(inference, signature);
+        Some(())
     }
 
     /// A connection that names what its port cannot take, while a parameter of the module is still open, is the refusal of

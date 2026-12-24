@@ -23,6 +23,8 @@ pub(in crate::types) struct Inference<'s> {
     signature: &'s GenericSignature,
     /// The arguments found, by parameter.
     found: Substitution,
+    /// The parameters that only the type the position expects of the call gave an argument.
+    required: Vec<DeclarationId>,
     /// A call at a `Lift` position (§3.2.3), learnt once the arguments have spoken (`settle_deferred`).
     deferred: Option<DeferredCall>,
 }
@@ -75,7 +77,30 @@ pub(in crate::types) struct AmbiguousCall {
 impl<'s> Inference<'s> {
     /// An inference with nothing known.
     pub(in crate::types) fn new(signature: &'s GenericSignature) -> Self {
-        Inference { signature, found: Substitution::new(), deferred: None }
+        Inference { signature, found: Substitution::new(), required: Vec::new(), deferred: None }
+    }
+
+    /// Learns from the type `expected` of the position the result `result` of the call meets (`required`).
+    fn require(&mut self, result: &CheckedType, expected: &CheckedType) {
+        let open: Vec<DeclarationId> = self.open().iter().map(|parameter| parameter.declaration).collect();
+        self.unify(result, expected);
+        self.required.extend(open.into_iter().filter(|parameter| self.found.get(*parameter).is_some()));
+    }
+
+    /// This inference as it is without what the position alone gave: what the arguments are then learnt into on their own.
+    fn without_the_position(&self) -> Inference<'s> {
+        let mut found = Substitution::new();
+        for (parameter, value) in self.found.entries().filter(|(parameter, _)| !self.required.contains(parameter)) {
+            found.bind(parameter, value.clone());
+        }
+        Inference { signature: self.signature, found, required: Vec::new(), deferred: None }
+    }
+
+    /// `declared` once what is still open in it is learnt from `given`, which teaches this inference nothing.
+    fn met_by(&self, declared: &CheckedType, given: &CheckedType) -> CheckedType {
+        let mut met = Inference { signature: self.signature, found: self.found.clone(), required: Vec::new(), deferred: None };
+        met.unify(declared, given);
+        met.found.apply(declared)
     }
 
     /// Keeps the call, its `result` and the types its `Lift` position may take, to be learnt after the arguments.
@@ -352,7 +377,7 @@ impl GenericsSolver<'_, '_> {
         // the arguments teach the parameters the one binder gives them (§3.2)
         let (aligned, given) = CallParameters::declared(&mut self.expressions(), function, 0, &params).aligned(&params, args);
         self.argument_types(&mut inference, &aligned, &given);
-        self.callable_arguments(&mut inference, &aligned, &given, &Substitution::new());
+        self.callable_arguments(&mut inference, &aligned, &given, &Substitution::new())?;
         self.learn_from_literal_pattern(&mut inference, &signature, function, args);
         self.learn_through_bounds(&mut inference, &signature);
         self.refuse_misfit_argument(&inference, &aligned, &given)?;
@@ -443,7 +468,7 @@ impl GenericsSolver<'_, '_> {
         // the arguments after `self` teach the parameters the one binder gives them (§3.2)
         let (aligned, given) = CallParameters::declared(&mut self.expressions(), function, 1, params).aligned(params, args);
         self.argument_types(&mut inference, &aligned, &given);
-        self.callable_arguments(&mut inference, &aligned, &given, outer);
+        self.callable_arguments(&mut inference, &aligned, &given, outer)?;
         self.learn_through_bounds(&mut inference, &signature);
         self.refuse_misfit_argument(&inference, &aligned, &given)?;
         let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
@@ -718,8 +743,10 @@ impl GenericsSolver<'_, '_> {
     /// Types the arguments passed for parameters bounded by `Fn(A) -> R` last, against the function
     /// type the bound writes with what is known substituted (§3.8.6), and the parameters of an enclosing item by `outer` (the
     /// `impl` of a generic method): a closure with parameters of no written type takes them from it, a `fn` name or a typed
-    /// closure gives its own, and what it gives is learnt in turn (`F: Fn(T) -> U` finds `U` from the closure's result).
-    pub(super) fn callable_arguments(&mut self, inference: &mut Inference<'_>, params: &[CheckedType], args: &[BodyArgument], outer: &Substitution) {
+    /// closure gives its own, and what it gives is learnt in turn (`F: Fn(T) -> U` finds `U` from the closure's result). `None` after
+    /// the refusal of an argument whose own type is not the one the position gives, or of a function the bound does not hold for.
+    pub(super) fn callable_arguments(&mut self, inference: &mut Inference<'_>, params: &[CheckedType], args: &[BodyArgument], outer: &Substitution) -> Option<()> {
+        self.arguments_meet_the_position(inference, params, args, outer)?;
         for (arg, declared) in args.iter().zip(params) {
             let Some(wanted) = self.callable_bound_of(declared) else { continue };
             let wanted = outer.apply(&wanted);
@@ -752,7 +779,7 @@ impl GenericsSolver<'_, '_> {
                 typed
             } else {
                 let given = self.expressions().infer(arg.value);
-                self.function_parameters_fit(arg.value, (declared, &expected), given.as_ref(), inference);
+                self.function_parameters_fit(arg.value, (declared, &expected), given.as_ref(), inference)?;
                 self.function_value_fixes_literals(&expected, given.as_ref(), inference);
                 given
             };
@@ -763,6 +790,68 @@ impl GenericsSolver<'_, '_> {
                 inference.unify(&wanted, &called);
             }
         }
+        Some(())
+    }
+
+    /// Whether every argument with a type of its own has the one the type expected of the call gives its parameter (§1.4.4): an expected
+    /// type helps an argument that is open, and one that has its type and misses it is the mismatch, `E0180` at that argument, before a
+    /// function is weighed against a bound the expected type wrote (`let given: bool = held.iter().fold(x0, x1);` with a `u16` and an
+    /// `fn(u16, u8) -> u16`). A call with no function among its arguments is judged argument by argument where it is finished.
+    /// `None` after the refusal.
+    fn arguments_meet_the_position(&mut self, inference: &Inference<'_>, params: &[CheckedType], args: &[BodyArgument], outer: &Substitution) -> Option<()> {
+        if inference.required.is_empty() {
+            return Some(());
+        }
+        let bounds: Vec<Option<CheckedType>> = params.iter().map(|declared| self.callable_bound_of(declared).map(|bound| outer.apply(&bound))).collect();
+        if bounds.iter().all(Option::is_none) {
+            return Some(());
+        }
+        let mut own = inference.without_the_position();
+        for ((declared, arg), _) in params.iter().zip(args).zip(&bounds).filter(|(_, bound)| bound.is_none()) {
+            let Some(found) = self.own_type_of_argument(declared, arg.value) else { continue };
+            self.argument_meets_the_position(arg.value, (inference, &own), declared, &found)?;
+            // a literal takes the type the position gives, so it says nothing of its own
+            if !self.state.literals.holds_open_integer(&found) && found.inferred_widths().is_empty() {
+                own.unify(declared, &found);
+            }
+        }
+        for (arg, bound) in args.iter().zip(&bounds) {
+            let Some(bound) = bound else { continue };
+            if self.expressions().generic_function_named(arg.value).is_some() || self.expressions().closure_expression(arg.value).is_some() {
+                continue;
+            }
+            let Some(given @ CheckedType::Fn(..)) = self.expressions().infer(arg.value) else { continue };
+            self.argument_meets_the_position(arg.value, (inference, &own), bound, &given)?;
+            own.unify(bound, &given);
+        }
+        Some(())
+    }
+
+    /// `E0180` at `argument`, of the type `given`, when it is not the type `declared` has in `inference` and is the one it has in `own`,
+    /// where the position gave nothing: only what the position expects refuses it. `None` after the refusal.
+    fn argument_meets_the_position(&mut self, argument: BodyExpressionId, (inference, own): (&Inference<'_>, &Inference<'_>), declared: &CheckedType, given: &CheckedType) -> Option<()> {
+        let (expected, free) = (inference.met_by(declared, given).read_value(), own.met_by(declared, given).read_value());
+        if self.is_taken_as(given, &expected) || !self.is_taken_as(given, &free) {
+            return Some(());
+        }
+        let (file, span) = (self.file_of_expression(argument), self.state.design.expression_node(argument).span);
+        self.expressions().mismatch(file, span, &expected, given);
+        None
+    }
+
+    /// Whether a value of the type `given` is one of the type `wanted`, an open literal of it taking `wanted`.
+    fn is_taken_as(&self, given: &CheckedType, wanted: &CheckedType) -> bool {
+        given.fits(wanted) || self.state.literals.takes_as(given, wanted)
+    }
+
+    /// The type the argument `value`, given for a parameter of the type `declared`, has whatever its position expects; `None` for a value
+    /// that waits for its type or that may be lifted, and for a reference or a value that is never given.
+    fn own_type_of_argument(&mut self, declared: &CheckedType, value: BodyExpressionId) -> Option<CheckedType> {
+        if !declared.has_param() || self.expressions().generic_function_named(value).is_some() || self.expressions().waits_for_its_type(value) || self.argument_stage(declared, value) != ArgumentStage::Own {
+            return None;
+        }
+        let known = self.state.result.expressions[value.index()].clone();
+        known.or_else(|| self.expressions().infer(value)).filter(|found| found.is_value() && *found != CheckedType::Never)
     }
 
     /// A function value of any form (a field read, a tuple part, an `if` that chooses one) fixes the open literals the bound
@@ -813,14 +902,15 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// A function value (a function's name, a closure variable) whose parameters are not the ones the bound writes, with only
-    /// the result of the bound open: `E0187`, as it is where the result is known (§3.8.6, §3.8.7).
-    fn function_parameters_fit(&mut self, argument: BodyExpressionId, (declared, expected): (&CheckedType, &CheckedType), given: Option<&CheckedType>, inference: &mut Inference<'_>) {
-        let (CheckedType::Fn(wanted, ..), Some(given @ CheckedType::Fn(found, ..))) = (expected, given) else { return };
+    /// the result of the bound open: `E0187`, as it is where the result is known (§3.8.6, §3.8.7). `None` after it: the bounds of the
+    /// call would refuse the same function again.
+    fn function_parameters_fit(&mut self, argument: BodyExpressionId, (declared, expected): (&CheckedType, &CheckedType), given: Option<&CheckedType>, inference: &Inference<'_>) -> Option<()> {
+        let (CheckedType::Fn(wanted, ..), Some(given @ CheckedType::Fn(found, ..))) = (expected, given) else { return Some(()) };
         if wanted.len() != found.len() || wanted.iter().any(|parameter| self.mentions_open_parameter(parameter, inference)) || wanted.iter().zip(found).all(|(wanted, found)| found.fits(wanted)) {
-            return;
+            return Some(());
         }
         self.unmet_callable_bound(argument, declared, expected, given);
-        inference.settle_open_parameters(expected, &CheckedType::Unit);
+        None
     }
 
     /// A closure whose body is of another kind of type than the bound's result names (`Option<U>` and a `u8`): `E0180`, as a
@@ -866,7 +956,7 @@ impl GenericsSolver<'_, '_> {
                 self.expressions().mismatch(file, span, &expected, result);
                 return;
             }
-            inference.unify(result, &expected);
+            inference.require(result, &expected);
         }
     }
 
