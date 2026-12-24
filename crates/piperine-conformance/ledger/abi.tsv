@@ -1,75 +1,75 @@
-# skeleton
+# filled
 # item	class	fingerprint	accepts	refuses	note
-1.1		be533dab7896357b			
-1.2		284605f1321df1c3			
-1.3		9133ec942b2c94cf			
-1.4		bfea8c9f7fc69fc3			
-1.5		2b14e1667d0ac583			
-1.6		f26edf2e37b4b387			
-1.7		55f13306bad81ffa			
-2.1		ff45363609286993			
-2.2		c8b316d124a163d0			
-2.3		ca9b4716f9aa52e6			
-2.4		259f248369d75e4f			
-2.5		bb602cb5c9836778			
-3.1		6a671059368c9469			
-3.2		bce50e0a4ddc6ce9			
-3.3		b9361b776a657ecb			
-3.4		a2dea0bac809f1ff			
-4.1		e09d9cc8193f693b			
-4.2		ae14e55329756201			
-4.3		1e9d34a64a8aeec1			
-5.1		d7aa4a0db87c78ed			
-5.2		e16764109e5bdda3			
-5.3		fb737bfd6b60520c			
-5.4		007074e569cb0276			
-6.1		b54eeb1332ce722a			
-6.1.1		ef8d4414bf6b4543			
-6.1.2		5ac2e9b5f7e23d39			
-6.2		b9c124c013dd0428			
-6.3		9b38c95c39dd4697			
-6.4		d162be61d0f53e91			
-6.5		889c60ad4bb979a9			
-6.6		530c12e2d5376e2b			
-7.1		2ece850954339617			
-7.2		4e98746324fed613			
-7.3		51465373ad261b34			
-7.4		7017a4b7a0555397			
-7.5		a59a089c979efa21			
-8.1.1		b85221da1d297783			
-8.1.2		422860bcba9b40cb			
-8.1.3		e3554b5fee9eecde			
-8.1.4		1dbb3e57447a3354			
-8.1.5		82e6a7b1135b2112			
-8.2		c50b881e95d981d7			
-8.3		8c7db8541edd9c30			
-8.4		bd65996ae795ed8a			
-8.5		46f9715e6c861af2			
-8.6		08a9ba43f5614fa0			
-9.1		3d63676a343c915d			
-9.2		2cdb0103d101fa4c			
-9.3		2694c3c5e54a4d58			
-9.4		ee3fef974f1a28a3			
-9.5		2ed8b5f2d5cbb47d			
-V1		f4054b887a22e105			
-V2		a521067d2f5009cd			
-V3		2af9bf6c34871dae			
-V4		4a561666434226c0			
-V5		60ebd749ccf2d520			
-V6		73f18fac5ca037b4			
-V7		984caee3ad689b42			
-V8		ddcc76d829f1d23d			
-V9		cf5a4bcfb16115b3			
-11.1		ced834700c086768			
-11.2		7da7b74708d69acb			
-11.3		e0d0ac1534ff4d78			
-11.4		a3daf8915ab99b9d			
-11.5		f5462a8ff62d2415			
-12.1		12d4abc0edb2f049			
-12.2		715a373e6012594f			
-12.3		c1d3583099ead0af			
-12.4		885cd9166ab28d35			
-12.5		6641c6864565a31a			
-12.6		ab31d8932d6be02d			
-12.7		947a9f99fb0da997			
-12.8		033422cc8eec735a			
+1.1	caller	be533dab7896357b	test:piperine-abi/contract::layout::every_struct_has_the_size_and_offsets_of_the_specification	-	
+1.2	producer	284605f1321df1c3	test:piperine-abi/contract::layout::every_constant_has_the_value_of_the_specification	test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin	V2 plants a constant of 0
+1.3	producer	9133ec942b2c94cf	test:piperine-abi/lib::shape::view::tests::the_tables_iterate_each_row_with_its_index	test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin	
+1.4	producer	bfea8c9f7fc69fc3	test:piperine-abi/lib::shape::view::tests::every_linkage_and_every_field_of_the_three_pin_tables_read_back	test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin	V4(a) and a presence bit past the last
+1.5	caller	2b14e1667d0ac583	test:piperine-abi/contract::layout::every_struct_has_the_size_and_offsets_of_the_specification;test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin	-	a refusal gives the name and the origin of the entry
+1.6	producer	f26edf2e37b4b387	test:piperine-abi/contract::text_leaf::text_leaf_reads_up_to_the_first_zero;test:piperine-abi/contract::layouts::the_shipped_layouts_hold_the_value_only	test:piperine-abi/contract::text_leaf::text_leaf_reads_up_to_the_first_zero;test:piperine-abi/contract::text_leaf::text_leaf_validates_in_a_record_layout	bytes that are no UTF-8 are an error of the reader
+1.7	producer	55f13306bad81ffa	test:piperine-abi/contract::layout::a_record_text_field_is_a_leaf_index;test:piperine-plan/shape::composite_shape::an_enum_without_repr_lays_each_variant_at_its_own_offsets	test:piperine-abi/contract::layout::a_record_text_field_is_a_leaf_index	a text index of `count` 2 is refused
+2.1	producer	ff45363609286993	test:piperine-abi/contract::layout::the_symbol_is_piperine_abi_1_at_major_1_minor_0;test:piperine-transpile/compile::external_library::a_library_is_opened_by_its_path_alone	test:piperine-transpile/compile::load::a_library_without_the_symbol_is_named	
+2.2	producer	c8b316d124a163d0	test:piperine-abi-conformance/lib::shape_checks::tests::a_sound_device_passes_every_shape_check	test:piperine-abi-conformance/lib::shape_checks::tests::a_default_shape_that_breaks_a_rule_is_named_by_the_rule;test:piperine-abi-conformance/lib::shape_checks::tests::a_default_shape_no_instance_has_is_reported	
+2.3	producer	ca9b4716f9aa52e6	test:piperine-abi-conformance/lib::shape_checks::tests::a_sound_device_passes_every_shape_check	test:piperine-abi-conformance/lib::instance::tests::a_null_entry_is_named	
+2.4	caller	259f248369d75e4f	test:piperine-abi/thunks::authored::made_by_carries_the_factory_as_the_data_of_its_device_type	-	
+2.5	producer	bb602cb5c9836778	test:piperine-abi/thunks::thunks::core04_ac2_device_gives_array_parameter_one_value_per;test:piperine-abi-conformance/lib::shape_checks::tests::an_array_parameter_is_given_in_both_forms	test:piperine-abi/thunks::thunks::core04_ac2_device_gives_array_parameter_one_value_per;test:piperine-abi-conformance/lib::shape_checks::tests::a_parameter_that_refuses_its_own_default_is_reported	
+3.1	producer	6a671059368c9469	test:piperine-abi/contract::view::the_frame_lengths_give_one_buffer_per_read_and_write_of_every_fixture_shape	test:piperine-abi/lib::shape::builder::tests::freeze_refuses_a_typed_read_whose_length_is_not_the_aspect_length;test:piperine-abi/lib::shape::builder::tests::freeze_refuses_a_typed_write_whose_length_is_not_the_aspect_length	
+3.2	producer	bce50e0a4ddc6ce9	test:piperine-abi/contract::shape::shape_outlives_its_builder_scope;test:piperine-abi/thunks::thunks::destroy_drops_the_device_and_releases_the_shape	test:piperine-abi-conformance/lib::reaction_checks::tests::a_destroyed_instance_that_changes_another_is_reported	a freed shape cannot be planted in safe code; the check of 8.3 reads the shape of a living instance after others are destroyed
+3.3	producer	b9361b776a657ecb	test:piperine-abi/thunks::caller::a_created_shape_is_validated_and_checked_against_the_default_shape;test:piperine-abi-conformance/lib::shape_checks::tests::a_sound_device_passes_every_shape_check	test:piperine-abi/thunks::caller::a_created_shape_is_validated_and_checked_against_the_default_shape;test:piperine-abi-conformance/lib::shape_checks::tests::a_parameter_lost_by_create_is_reported_once	
+3.4	definition	a2dea0bac809f1ff	-	-	see 4.1, 4.2, 4.3, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 7.2, 8.5; each row of the table is a section of its own
+4.1	caller	e09d9cc8193f693b	test:piperine-solver/abi_devices::abi_tran::a_continuous_initial_value_starts_newton_and_is_held_through_the_operating_point;test:piperine-solver/host::nature_abstol_inheritance::tightened_node_vntol_rejects_the_same_step	-	
+4.2	producer	ae14e55329756201	test:piperine-digital-solver/boundary::store::a_net_starts_as_zero_bytes;test:piperine-digital-solver/boundary::store::changed_reads_one_for_exactly_one_microstep;test:piperine-abi/contract::array_pins::array_pins_validate_their_count_and_initial_value	test:piperine-abi/contract::array_pins::array_pins_validate_their_count_and_initial_value;test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin	
+4.3	caller	1e9d34a64a8aeec1	test:piperine-digital-solver/boundary::store::an_event_net_fires_without_bytes;test:piperine-digital-solver/boundary::bind_refusals::a_loop_through_an_event_net_is_refused;test:piperine-digital-solver/boundary::bind_refusals::one_commit_entry_serves_a_value_an_element_and_an_event	-	
+5.1	producer	d7aa4a0db87c78ed	test:piperine-solver/host::bind::ports_on_one_net_share_one_unknown;test:piperine-solver/transient::array_windows::a_window_binds_a_pin_to_elements_of_an_array_net	test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin;test:piperine-solver/transient::array_windows::a_pin_of_another_count_is_a_bind_error_naming_both_counts	V6(a) for the positions
+5.2	producer	e16764109e5bdda3	test:piperine-abi/thunks::authored::a_parameter_left_out_keeps_its_default_and_a_value_for_no_discrete_pin_is_refused	test:piperine-abi/contract::validate::two_parameters_of_one_name_are_refused	
+5.3	producer	fb737bfd6b60520c	test:piperine-solver/transient::operating_point::globals_hold_the_session_values	test:piperine-solver/host::bind::a_named_global_nobody_set_fails_the_bind_naming_it;test:piperine-abi/contract::validate::a_session_net_linked_from_the_wrong_table_is_refused	
+5.4	caller	007074e569cb0276	test:piperine-digital-solver/plan::bind::an_unbound_global_is_refused_unless_optional;test:piperine-digital-solver/engine::functions::an_absent_optional_pin_reads_zero_bytes	-	
+6.1	caller	b54eeb1332ce722a	test:piperine-analog-solver/assembly::assembly_flow::a_flow_term_stamps_its_norton_form;test:piperine-analog-solver/assembly::assembly_ddt::a_ddt_term_stamps_the_capacitor_companion;test:piperine-analog-solver/assembly::assembly_delay::a_delay_term_reads_its_history_at_time_minus_delay;test:piperine-analog-solver/assembly::assembly_delay::a_delay_beyond_its_max_fails_naming_the_term;test:piperine-analog-solver/boundary::delay::sm25_ac2_quadratic_order_reads_a_quadratic_back;test:piperine-analog-solver/boundary::delay::sm25_ac3_mixed_order_is_linear_where_the_quadratic_leaves_the_range	-	
+6.1.1	producer	ef8d4414bf6b4543	test:piperine-analog-solver/boundary::convolution::an_exponential_kernel_equals_the_rc_filter_it_is_in_a_transient;test:piperine-analog-solver/boundary::convolution::an_exponential_kernel_is_its_steady_gain_in_an_equilibrium;test:piperine-analog-solver/boundary::convolution::an_exponential_kernel_is_its_response_in_a_small_signal_sweep;test:piperine-analog-solver/boundary::convolution::compaction_moves_a_result_by_less_than_its_tolerance	test:piperine-abi/contract::convolution::a_convolution_term_without_one_writer_of_each_kernel_aspect_is_refused_at_the_term;test:piperine-abi/contract::convolution::a_response_written_as_one_real_is_refused_for_its_byte_length	
+6.1.2	caller	5ac2e9b5f7e23d39	test:piperine-solver/transient::last_accepted::sm18_ac2_analysis_has_no_time_op_dc_ac;test:piperine-solver/transient::last_accepted::sm18_ac3_transient_solves_time_point_n_1_last;test:piperine-solver/transient::last_accepted::sm18_ac4_step_rejected_retried_integrator_takes_internal_tr	-	
+6.2	producer	b9c124c013dd0428	test:piperine-analog-solver/assembly::assembly_limit::a_limit_reader_is_linearized_at_the_held_iterate;test:piperine-analog-solver/assembly::assembly_limit::an_active_limit_vetoes_convergence;test:piperine-analog-solver/assembly::assembly_limit::owns_correction_gets_no_correction_and_keeps_the_veto;test:piperine-analog-solver/assembly::assembly_limit::a_limit_that_reads_another_is_linearized_through_both	test:piperine-analog-solver/assembly::assembly_limit::limits_that_read_each_other_are_refused	
+6.3	producer	9b38c95c39dd4697	test:piperine-analog-solver/assembly::assembly_noise::a_noise_input_is_one_column_with_its_psd;test:piperine-analog-solver/assembly::assembly_small_signal::a_stimulus_input_is_the_right_side	test:piperine-analog-solver/boundary::plan::a_strength_written_by_two_functions_is_refused_naming_both	
+6.4	caller	d162be61d0f53e91	test:piperine-solver/protocol::protocol_crossings::an_rc_charge_trips_at_its_threshold;test:piperine-analog-solver/assembly::assembly_watch::a_cross_watch_fires_on_a_rising_sign_change;test:piperine-analog-solver/assembly::assembly_watch::a_nan_cross_watch_is_unknown_and_never_fires	-	
+6.5	caller	889c60ad4bb979a9	test:piperine-analog-solver/assembly::assembly_watch::a_var_watch_is_readable_at_an_accepted_solution	-	
+6.6	caller	530c12e2d5376e2b	test:piperine-analog-solver/assembly::assembly_watch::a_trace_record_survives_a_rejected_step;test:piperine-analog-solver/assembly::assembly_watch::a_function_that_writes_only_traces_is_called_once_for_what_it_reads	-	the iteration in which nothing is written gives no record
+7.1	producer	2ece850954339617	test:piperine-abi/contract::array_pins::a_whole_array_read_holds_an_array_view;test:piperine-analog-solver/assembly::assembly_limit::age_and_last_follow_the_table_of_the_abi;test:piperine-analog-solver/assembly::assembly_eval::ambient_inputs_carry_the_solve_coordinates;test:piperine-analog-solver/assembly::assembly_watch::accept_reports_the_smallest_cap	test:piperine-abi/contract::validate::an_element_on_a_read_that_takes_none_is_refused;test:piperine-analog-solver/boundary::plan::a_step_bound_that_is_not_finite_and_positive_fails_naming_its_function;test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin	
+7.2	producer	4e98746324fed613	test:piperine-abi/lib::function_kind::tests::a_function_is_analog_or_digital_by_what_it_writes;test:piperine-analog-solver/assembly::assembly_eval::a_clean_function_is_not_called;test:piperine-digital-solver/engine::functions::every_function_runs_once_at_the_first_instant	test:piperine-abi/contract::validate::the_conditions_of_the_access_table_and_the_two_kinds_of_function_are_enforced	
+7.3	producer	51465373ad261b34	test:piperine-abi/contract::validate::every_cell_outside_the_access_table_of_the_specification_is_refused	test:piperine-abi/contract::validate::every_cell_outside_the_access_table_of_the_specification_is_refused;test:piperine-abi/contract::validate::the_conditions_of_the_access_table_and_the_two_kinds_of_function_are_enforced;test:piperine-abi/contract::convolution::a_kernel_function_that_reads_what_condition_four_does_not_allow_is_refused	the test holds every cell of the table, allowed and not
+7.4	producer	7017a4b7a0555397	test:piperine-abi/thunks::verify::exact_partials_verify;test:piperine-analog-solver/boundary::plan::the_pattern_is_terms_times_partials	test:piperine-abi-conformance/lib::evaluate_checks::tests::a_wrong_partial_is_reported_with_its_place;test:piperine-abi/thunks::verify::a_wrong_partial_is_reported_with_its_index;test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin	
+7.5	producer	a59a089c979efa21	test:piperine-digital-solver/engine::queue::replace_removes_every_pending_commit_of_the_statement;test:piperine-digital-solver/plan::bind::later_is_dropped_when_its_bound_is_under_one_tick	test:piperine-digital-solver/engine::reactions::a_commit_outside_its_statement_range_is_a_fault;test:piperine-digital-solver/engine::reactions::a_later_commit_below_its_bound_is_a_fault	
+8.1.1	producer	b85221da1d297783	test:piperine-transpile/compile::compiled::a_panic_in_compiled_code_is_a_fault_and_the_instance_survives	test:piperine-abi/thunks::authored::a_panic_in_each_entry_returns_fault_with_its_text	a panic is held back at each entry; one that crossed would end the process, and the kit names the check that had started
+8.1.2	producer	422860bcba9b40cb	test:piperine-abi-conformance/lib::reaction_checks::tests::a_sound_reaction_passes	test:piperine-abi-conformance/lib::frame_rules::tests::a_device_that_keeps_the_address_of_a_frame_is_reported	
+8.1.3	producer	e3554b5fee9eecde	test:piperine-abi/lib::lens::tests::a_value_is_read_and_written_through_an_unaligned_pointer;test:piperine-abi-conformance/lib::reaction_checks::tests::a_sound_reaction_passes	test:piperine-abi-conformance/lib::frame_rules::tests::a_device_that_needs_an_alignment_is_reported;test:piperine-abi-conformance/lib::guarded_call::tests::a_byte_written_beside_a_buffer_is_seen_on_both_sides	
+8.1.4	producer	1dbb3e57447a3354	test:piperine-abi/thunks::thunks::a_fault_carries_its_code_and_a_cut_message	test:piperine-abi-conformance/lib::frame_rules::tests::a_message_that_is_no_text_is_reported	
+8.1.5	definition	82e6a7b1135b2112	-	-	see 11.2; the first row of its table is this rule
+8.2	producer	c50b881e95d981d7	test:piperine-abi-conformance/lib::shape_checks::tests::a_sound_device_passes_every_shape_check	test:piperine-abi/thunks::caller::a_status_the_entry_does_not_allow_is_a_fault_naming_instance_entry_and_status;test:piperine-abi-conformance/lib::shape_checks::tests::a_bad_answer_of_create_is_told_from_other_parameters_and_from_a_fault	
+8.3	producer	8c7db8541edd9c30	test:piperine-abi/thunks::thunks::destroy_drops_the_device_and_releases_the_shape;test:piperine-abi-conformance/lib::reaction_checks::tests::a_sound_reaction_passes	test:piperine-abi-conformance/lib::reaction_checks::tests::a_destroyed_instance_that_changes_another_is_reported	
+8.4	producer	bd65996ae795ed8a	test:piperine-abi-conformance/lib::evaluate_checks::tests::every_function_of_a_sound_device_passes	test:piperine-abi-conformance/lib::evaluate_checks::tests::a_function_that_keeps_state_is_reported;test:piperine-abi-conformance/lib::evaluate_checks::tests::a_partial_that_depends_on_the_others_wanted_is_reported;test:piperine-abi-conformance/lib::evaluate_checks::tests::a_status_the_entry_does_not_allow_is_reported	
+8.5	producer	46f9715e6c861af2	test:piperine-abi-conformance/lib::reaction_checks::tests::a_sound_reaction_passes;test:piperine-digital-solver/engine::reactions::reactions_of_one_microstep_read_one_snapshot;test:piperine-abi-conformance/lib::reaction_checks::tests::an_irreversible_reaction_is_called_once_and_said_so	test:piperine-abi-conformance/lib::reaction_checks::tests::a_reaction_with_memory_is_reported;test:piperine-abi-conformance/lib::reaction_checks::tests::a_commit_outside_its_site_is_reported	
+8.6	producer	08a9ba43f5614fa0	test:piperine-digital-solver/boundary::bind_refusals::one_commit_entry_serves_a_value_an_element_and_an_event;test:piperine-digital-solver/boundary::ticks::a_delay_is_due_at_the_nearest_tick;test:piperine-digital-solver/boundary::ticks::an_infinite_delay_never_comes_due	test:piperine-abi-conformance/lib::reaction_checks::tests::an_element_the_target_does_not_have_is_reported;test:piperine-abi-conformance/lib::reaction_checks::tests::a_commit_earlier_than_its_site_allows_is_reported;test:piperine-digital-solver/boundary::ticks::a_nan_delay_is_e0435	
+9.1	producer	3d63676a343c915d	test:piperine-digital-solver/plan::dag::a_function_runs_after_every_writer_of_its_reads;test:piperine-digital-solver/engine::functions::a_relax_group_settles_within_its_bound	test:piperine-digital-solver/plan::dag::a_cycle_through_no_relax_net_is_refused_naming_its_functions	
+9.2	producer	2cdb0103d101fa4c	test:piperine-digital-solver/engine::queue::commits_apply_in_made_statement_call_order;test:piperine-digital-solver/engine::queue::transport_removes_later_commits_of_the_same_statement_only	test:piperine-digital-solver/plan::bind::two_writers_of_one_net_are_refused_naming_both	
+9.3	producer	2694c3c5e54a4d58	test:piperine-digital-solver/engine::host::reshape_on_the_shadow_names_the_instance_and_changes_nothing;test:piperine-solver/host::host_set::reshape_is_refused_in_a_transient_and_rebinds_between_analyses	test:piperine-digital-solver/boundary::bind_refusals::a_reshape_outside_the_cone_or_off_the_shadow_is_a_fault_naming_the_function;test:piperine-abi-conformance/lib::evaluate_checks::tests::a_status_the_entry_does_not_allow_is_reported	
+9.4	caller	ee3fef974f1a28a3	test:piperine-digital-solver/engine::host::a_false_check_refuses_the_write_and_changes_nothing;test:piperine-solver/host::host_set::a_refused_host_write_names_the_instance_and_the_where_condition	-	
+9.5	caller	2ed8b5f2d5cbb47d	test:piperine-analog-solver/assembly::assembly_eval::a_non_finite_value_names_instance_cell_and_origin;test:piperine-analog-solver/boundary::convolution::a_kernel_value_that_is_not_finite_fails_the_solve_naming_the_term;test:piperine-solver/transient::crossing_rules::diag03_ac4_expression_cross_not_finite_raise_w0501_crossing	-	
+V1	producer	f4054b887a22e105	test:piperine-abi/contract::contract::list_reads_by_the_producers_stride;test:piperine-abi/contract::validate::an_empty_shape_and_the_empty_layout_are_valid;test:piperine-abi/contract::view::the_view_of_each_worked_example_lists_what_its_builder_was_given	test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin;test:piperine-abi/contract::contract::a_list_whose_stride_is_below_its_element_is_refused	
+V2	producer	a521067d2f5009cd	test:piperine-abi/contract::validate::an_empty_shape_and_the_empty_layout_are_valid;test:piperine-abi/contract::view::the_view_of_each_worked_example_lists_what_its_builder_was_given	test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin	
+V3	producer	2af9bf6c34871dae	test:piperine-abi/contract::validate::an_empty_shape_and_the_empty_layout_are_valid;test:piperine-abi/contract::view::the_view_of_each_worked_example_lists_what_its_builder_was_given	test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin	
+V4	producer	4a561666434226c0	test:piperine-abi/contract::validate::an_empty_shape_and_the_empty_layout_are_valid;test:piperine-abi/contract::view::the_view_of_each_worked_example_lists_what_its_builder_was_given	test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin	
+V5	producer	60ebd749ccf2d520	test:piperine-abi/contract::validate::an_empty_shape_and_the_empty_layout_are_valid;test:piperine-abi/contract::view::the_view_of_each_worked_example_lists_what_its_builder_was_given	test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin	
+V6	producer	73f18fac5ca037b4	test:piperine-abi/contract::validate::an_empty_shape_and_the_empty_layout_are_valid;test:piperine-abi/contract::view::the_view_of_each_worked_example_lists_what_its_builder_was_given	test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin	
+V7	producer	984caee3ad689b42	test:piperine-abi/contract::validate::an_empty_shape_and_the_empty_layout_are_valid;test:piperine-abi/contract::view::the_view_of_each_worked_example_lists_what_its_builder_was_given	test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin	
+V8	producer	ddcc76d829f1d23d	test:piperine-abi/contract::validate::every_cell_outside_the_access_table_of_the_specification_is_refused	test:piperine-abi/contract::validate::every_cell_outside_the_access_table_of_the_specification_is_refused;test:piperine-abi/contract::validate::the_conditions_of_the_access_table_and_the_two_kinds_of_function_are_enforced	
+V9	producer	cf5a4bcfb16115b3	test:piperine-abi/contract::validate::an_empty_shape_and_the_empty_layout_are_valid;test:piperine-abi/contract::view::the_view_of_each_worked_example_lists_what_its_builder_was_given	test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin	
+11.1	caller	ced834700c086768	test:piperine-abi/contract::layout::the_symbol_is_piperine_abi_1_at_major_1_minor_0;test:piperine-transpile/compile::load::a_library_whose_bytes_changed_is_not_loaded;test:piperine-transpile/compile::cache::a_library_compiled_before_the_layout_changed_has_another_key	-	
+11.2	producer	7da7b74708d69acb	test:piperine-abi/contract::contract::list_reads_by_the_producers_stride	test:piperine-abi/contract::contract::a_list_whose_stride_is_below_its_element_is_refused;test:piperine-transpile/compile::load::a_library_smaller_than_the_host_reads_is_refused	the `size` of a frame and of a commit queue is checked by the thunk and by no test: finding 1 of the lane `abi-kit`
+11.3	producer	e0d0ac1534ff4d78	test:piperine-transpile/compile::load::a_library_of_a_smaller_size_or_a_newer_minor_is_refused	test:piperine-transpile/compile::load::a_library_of_a_smaller_size_or_a_newer_minor_is_refused;test:piperine-abi/contract::validate::every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin	the test opens a library of the host's own size and minor first
+11.4	definition	a3daf8915ab99b9d	-	-	see 11.2, 11.3; two cases worked from their rules
+11.5	producer	f5462a8ff62d2415	test:piperine-abi/contract::revision::revision_is_held_to_the_abi_sources;test:piperine-abi/contract::revision::revised_build_string_names_the_revision	test:piperine-transpile/compile::external_library::each_open_failure_is_e0372_with_path_and_cause	
+12.1	caller	12d4abc0edb2f049	test:piperine-abi/thunks::call_object::an_unshared_handle_takes_no_lock_and_a_shared_one_one_per_instant	-	
+12.2	producer	715a373e6012594f	test:piperine-abi-conformance/lib::reaction_checks::tests::a_sound_reaction_passes	test:piperine-abi-conformance/lib::reaction_checks::tests::a_device_with_a_global_counter_is_reported	
+12.3	definition	c1d3583099ead0af	-	-	see 8.6; the first of its preconditions is this rule
+12.4	caller	885cd9166ab28d35	test:piperine-abi/contract::contract::smo17_a_library_and_a_device_type_are_sync;test:piperine-abi/contract::shape::shared_shape_is_send_and_sync	-	
+12.5	producer	6641c6864565a31a	test:piperine-abi-conformance/lib::reaction_checks::tests::a_sound_reaction_passes	test:piperine-abi-conformance/lib::reaction_checks::tests::a_device_bound_to_its_thread_is_reported	
+12.6	producer	ab31d8932d6be02d	test:piperine-abi-conformance/lib::reaction_checks::tests::a_sound_reaction_passes;test:piperine-transpile/compile::compiled::smo17_two_threads_instantiate_one_compiled_design	test:piperine-abi-conformance/lib::reaction_checks::tests::a_device_type_created_on_one_thread_alone_is_reported	
+12.7	definition	947a9f99fb0da997	-	-	see 8.4, 8.5, 12.2; it says which state they speak of
+12.8	caller	033422cc8eec735a	test:piperine-mcu/device::lifecycle::a_new_analysis_or_the_end_of_the_session_stops_and_joins_the_earlier_thread	-	the producer must do it, and no test can refuse a device that does not: the kit lists the section as unseen
