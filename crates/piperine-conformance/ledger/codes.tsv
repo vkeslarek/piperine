@@ -13,7 +13,7 @@ E0101	code	a138da2b14809a2a	-	test:piperine-language/msl::errors::every_referenc
 E0103	code	e7be50de40e4ea40	-	test:piperine-language/types_values::integers::a_width_below_one_is_e0103	
 E0104	code	03905e10fda876ee	-	test:piperine-language/elab_values::aggregates::an_index_out_of_range_in_a_const_is_e0104	
 E0105	code	229f67f7b3820c00	-	test:piperine-api/analyses::multiplicity::inst01_ac6_count_not_finite_positive_run_e0105	
-E0106	code	807edde394ba0f46	-	test:piperine-language/elab_structure::generics::an_endless_instantiation_chain_is_e0106	
+E0106	code	a5ddda1c4cda28f5	-	test:piperine-language/elab_structure::generics::an_endless_instantiation_chain_is_e0106	
 E0186	code	fb22e2a9c81baf7f	-	test:piperine-language/types_patterns::aggregates::a_bad_struct_expression_is_e0186_naming_the_field	
 E0180	code	95ded918347089b6	-	test:piperine/book::errors::e0180_is_an_emit_without_a_string_stream	
 E0181	code	af8d76fd6b4ff1b8	-	test:piperine-language/elab_structure::templates::an_unread_let_of_a_template_item_is_e0181_not_an_elaboration_refusal	

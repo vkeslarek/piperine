@@ -4028,3 +4028,6 @@ costly
 receiving
 took
 extends
+learns
+decider
+deciders

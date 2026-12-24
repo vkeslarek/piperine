@@ -399,3 +399,4 @@ poon	the Gummel-Poon bipolar transistor, by the names of its authors
 v0	the release 3.0 of bsim3, as the module `Bsim3V0` names it
 vbsusr	the body voltage a card gives a silicon-on-insulator transistor, as ngspice names it
 zener	a diode held in its breakdown
+bsimsoi	the BSIM transistor on an insulator of ngspice, before its version number

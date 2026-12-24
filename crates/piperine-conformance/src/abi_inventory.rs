@@ -1,7 +1,7 @@
 //! The items of the device ABI: the numbered paragraphs of `docs/abi/`, read into the same `SpecInventory` as the rules of the specification.
 //!
 //! Three forms open an item: a paragraph that starts with its number in bold (`**8.1.3**`, `**2.1 Title.**`), a numbered heading of chapter 8 (`### 8.4`),
-//! where the text of the section carries no number of its own, and a row of the table of chapter 10 (`| V1 |`). A paragraph and a section run to the next
+//! where the text of the section carries no number of its own, and a row of the table of chapter 10 (`| V3 |`). A paragraph and a section run to the next
 //! item or heading, a row to the end of its line. A heading with nothing under it but numbered paragraphs is no item.
 
 use crate::inventory::{ItemId, SpecInventory, SpecItem};
@@ -96,7 +96,7 @@ mod tests {
     use super::*;
 
     /// A text with every form, and with what only looks like one.
-    const TEXT: &str = "## 8. Code\n**1** no\n**2.1 Title.** a\nb\n```\n**2.2** code\n```\n### 8.1 Common\n\n**8.1.1** c\n### 8.2 `create`\nd\n\n| `V1` | no |\n## 10\n| Rule | When |\n| V1 | e |\ntail\n| V10x | no |\n### 9.1 not of chapter 8\nf\n";
+    const TEXT: &str = "## 8. Code\n**1** no\n**2.1 Title.** a\nb\n```\n**2.2** code\n```\n### 8.1 Common\n\n**8.1.1** c\n### 8.2 `create`\nd\n\n| `V3` | no |\n## 10\n| Rule | When |\n| V3 | e |\ntail\n| V10x | no |\n### 9.1 not of chapter 8\nf\n";
 
     #[test]
     fn every_form_opens_an_item() {
@@ -105,8 +105,8 @@ mod tests {
         let expected = [
             ("2.1", 3, "**2.1 Title.** a\nb\n```\n**2.2** code\n```"),
             ("8.1.1", 10, "**8.1.1** c"),
-            ("8.2", 11, "### 8.2 `create`\nd\n\n| `V1` | no |"),
-            ("V1", 17, "| V1 | e |"),
+            ("8.2", 11, "### 8.2 `create`\nd\n\n| `V3` | no |"),
+            ("V3", 17, "| V3 | e |"),
         ];
         assert_eq!(items, expected);
     }

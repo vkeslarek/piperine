@@ -42,7 +42,7 @@ note 8.1/5	definition	60a1cbce45971558	-	-	see 8.1.16, 8.1.19, 8.1.20, 8.1.21
 8.2.11	refusable	bf68074bd76a9ea8	case:structure/pub_item_read_by_the_parent_accept.msl	case:structure/name_declared_twice_refused.msl;case:structure/name_twice_across_generation_arms_refused.msl	
 8.2.12	refusable	599d96645b60ce13	case:structure/pub_item_read_by_the_parent_accept.msl	case:structure/assignment_to_a_body_let_refused.msl	
 8.2.13	value	c48151f0ae42981a	case:structure/definitions_run.msl	value	
-8.2.14	refusable	149a9fdf82ab607d	case:structure/pub_item_read_by_the_parent_accept.msl	case:structure/placement_name_in_a_pattern_refused.msl;case:structure/instance_without_result_used_as_a_value_refused.msl	
+8.2.14	refusable	9b19353b2eb8275e	case:structure/pub_item_read_by_the_parent_accept.msl	case:structure/placement_name_in_a_pattern_refused.msl;case:structure/instance_without_result_used_as_a_value_refused.msl	
 8.2.15	definition	8d8449026b2cfb43	-	-	see 8.3.3
 8.2.16	refusable	d374cc1c3b305238	case:structure/pub_item_read_by_the_parent_accept.msl	case:structure/let_reads_itself_refused.msl	
 8.2.17	refusable	d3b54b00f71cce71	case:structure/continuous_let_in_analog_accept.msl	case:structure/continuous_let_in_a_definition_refused.msl	
