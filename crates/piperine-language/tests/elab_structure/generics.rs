@@ -102,15 +102,41 @@ fn instantiation_errors_name_the_item_and_its_arguments() {
 fn an_instance_whose_array_is_past_the_limit_is_e0104() {
     // Appendix C.2.1: the limit of 2^32 elements holds for a length the arguments or the params of the instance give, of a repeat
     // literal, a field of a generic struct and a carrier array
-    let items = "struct Buffer<const N: usize> { words: [f64; N] }\nfn made<const N: usize>() -> f64 { let a = [0.0; N]; a[0] }\nfn first(b: Buffer<4294967297>?) -> f64 { 1.0 }";
+    let items = "struct Buffer<const N: usize> { words: [f64; N] }\nfn made<const N: usize>() -> f64 { let a = [0.0; N]; a[0] }\nfn first(b: Buffer<4294967297>) -> f64 { 1.0 }";
     let past = |found: &[(String, String)]| found.iter().any(|(code, message)| code == "E0104" && message.contains("an array of 4294967297 elements"));
-    let field = GenericCall::found(items, "v(o) +> first(None);");
+    let field = GenericCall::found(items, "v(o) +> 1.0;");
     assert!(past(&field), "{field:?}");
     let literal = GenericCall::found(&items.replace("Buffer<4294967297>", "Buffer<2>"), "v(o) +> made::<4294967297>();");
     assert!(past(&literal), "{literal:?}");
     // a length a param of the module gives, of a carrier array
     let carriers = SourceElaboration::run("module Top() { n: u64 = 4294967297; signal s: [Bit; n] = [false; n]; }", "Top").expect_err("an array past the limit");
     assert!(carriers.iter().any(|d| d.diagnostic.code == "E0104" && d.diagnostic.message.contains("an array of 4294967297 elements")), "{:?}", SourceElaboration::codes(&carriers));
+}
+
+#[test]
+fn a_generic_instance_past_the_limit_is_one_e0104_wherever_it_is_written() {
+    // Appendix C.2.1: the limit holds for every array type, so for the field of an instance the top reaches (the parameter of a function it
+    // calls) as for one it does not: a parameter, a result, a `let`, an optional or an argument of another instance. Each distinct
+    // instance is judged once, at the field, whose span is reported once
+    let items = "struct Buffer<const N: usize> { words: [f64; N] }\nstruct Pair<const N: usize> { left: Buffer<N> }\nenum Held<const N: usize> { Empty, Full([f64; N]) }\nstruct Bus<const N: usize> { out d: [Bit; N] }\n";
+    let past = [("E0104".to_string(), "an array of 4294967297 elements".to_string())];
+    let found = |written: &str, statement: &str| -> Vec<(String, String)> {
+        GenericCall::found(&format!("{items}{written}"), statement).into_iter().map(|(code, message)| (code, message.chars().take(past[0].1.len()).collect())).collect()
+    };
+    assert_eq!(found("fn first(b: Buffer<4294967297>?) -> f64 { 1.0 }", "v(o) +> first(None);"), past);
+    for written in [
+        "fn first(b: Buffer<4294967297>, c: Buffer<4294967297>) -> f64 { 1.0 }",
+        "fn first(b: Buffer<4294967297>) -> f64 { b.words[0] }",
+        "fn first(b: f64) -> f64 { let c: Buffer<4294967297>? = None; b }",
+        "fn first(b: Pair<4294967297>) -> f64 { 1.0 }",
+        "fn first(b: Buffer<4294967297>?) -> f64 { 1.0 }",
+        "fn first(b: Held<4294967297>) -> f64 { 1.0 }",
+        "fn first(b: Bus<4294967297>) -> bool { true }",
+    ] {
+        assert_eq!(found(written, "v(o) +> 1.0;"), past, "{written}");
+    }
+    // the limit itself is within, and a generic item writes no number of elements
+    assert_eq!(found("fn first(b: Buffer<4294967296>) -> f64 { 1.0 }\nfn any<const N: usize>(b: Buffer<N>) -> f64 { 1.0 }", "v(o) +> 1.0;"), Vec::<(String, String)>::new());
 }
 
 #[test]

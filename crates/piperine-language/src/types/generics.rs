@@ -9,6 +9,7 @@ mod generic_values;
 pub(super) mod given_expression;
 pub(super) mod generics;
 pub(super) mod inference;
+pub(super) mod instance_limit;
 mod length_identity;
 mod module_bounds;
 mod module_generics;

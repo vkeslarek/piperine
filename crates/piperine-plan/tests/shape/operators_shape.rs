@@ -172,16 +172,16 @@ fn a_noise_source_is_an_input_with_its_density_function() {
     assert!(PlanSource::NoiseValue(0).is_differentiable() && !PlanSource::NoiseValue(0).is_pin());
     assert_eq!(function.slots, 1);
     assert_eq!(function.partials, [(0, 0)]);
-    let noise = plan.functions().iter().find(|f| f.mode == PlanMode::Noise(0)).expect("the density function");
+    let noise = plan.functions().iter().find(|f| f.mode == PlanMode::Noise).expect("the density function");
     // the density function always reads the sweep's frequency, so that a fault names it
     assert_eq!(noise.reads, [PlanSource::Frequency]);
     assert_eq!(noise.writes, [PlanTarget::NoiseDensity(0)]);
-    let f = shape.functions.iter().find(|f| f.name.as_str() == "noise:0").expect("noise:0");
+    let f = shape.functions.iter().find(|f| f.name.as_str() == "noise").expect("noise");
     assert_eq!(f.writes.iter().copied().collect::<Vec<_>>(), [RawWrite { aspect: aspect::SMALL_SIGNAL_SOURCE_STRENGTH, index: 0 }]);
     assert_eq!(Validator::check(shape), Ok(()));
     // a density that reads `freq()` reads the ambient `FREQ`, in the density function only
     let plan = Find::plan(&Bodies::noisy(true));
-    let noise = plan.functions().iter().find(|f| f.mode == PlanMode::Noise(0)).expect("the density function");
+    let noise = plan.functions().iter().find(|f| f.mode == PlanMode::Noise).expect("the density function");
     assert_eq!(noise.reads, [PlanSource::Frequency]);
     assert_eq!(Find::terms_plan(&plan).reads, [PlanSource::NoiseValue(0)]);
     assert_eq!(Validator::check(plan.shape()), Ok(()));

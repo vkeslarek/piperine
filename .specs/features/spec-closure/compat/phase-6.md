@@ -247,7 +247,8 @@ rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
   with `N` = 0 is 2^64 - 1, past the limit below, and stays `E0104`. Arithmetic over plain literals alone is exact.
 - PARA REVISAO (Appendix C.2.1, new row): an array holds at most 2^32 elements, `E0104` past it, in every array type and `[x; N]`,
   whether the length is written, wrapped (`[0.0; 0usize - 1usize]`) or given by the arguments or the params of an instance. No bound
-  was stated before.
+  was stated before. An instance of a generic struct or enum is held to it where it is written, so `fn first(b: Buffer<4294967297>)`
+  is refused though nothing calls `first` (T914).
 
 ## T896: a param read through a `let` or an `if` is structural
 
