@@ -1,5 +1,5 @@
 //! items: H.8/2
-//! expect: refuse E0180 at 4:1
+//! expect: refuse E0187 at 4:1
 
 #[derive(Eq)]
 struct Cell { level: u8 }

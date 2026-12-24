@@ -169,7 +169,7 @@ E0601	code	66cd35479e361ef6	-	test:piperine-language/types_analog::events::emit_
 E0602	code	726cfa148b19218a	-	test:piperine/book::errors::e0602_is_an_emit_whose_stream_is_no_text_known_at_elaboration	
 E0603	code	acd8ac01e5de4a8a	-	test:piperine/book::errors::e0603_is_a_check_reached_from_analog	
 E0604	code	7faa7758b493e510	-	test:piperine/book::values::e0604_a_field_name_is_used_twice	
-E0605	code	992a1530bb5e39f8	-	test:piperine-language/types_patterns::aggregates::two_sites_giving_a_field_two_composite_types_is_e0605	
+E0605	code	992a1530bb5e39f8	-	case:appendices/e0605_two_modules_give_one_stream_two_types.msl	
 E0606	code	354f5de2a1446158	-	test:piperine-language/named_variadics::a_field_type_must_implement_record_value	
 E0607	code	9360605de7527b15	-	test:piperine-language/types_values::streams::strm01_ac3_stream_name_identifiers_joined_by_dots_accept	
 E0611	code	29887b16d0502a0b	-	test:piperine/book::packages::e0611_is_raised_for_an_include_str_path_that_reads_the_solve	
@@ -181,7 +181,7 @@ E0703	code	278cb77b3ceaa84f	-	test:piperine-language/elab_structure::files::a_ba
 E0704	code	087a29be3932ebe9	-	test:piperine-language/elab_structure::files::a_one_row_table_under_discrete_control_is_e0704	
 E0705	code	2ba0d64f576f2cc8	-	test:piperine-api/session::project::diag04_ac5_e0705_reported_input_file_message_carry_file	
 E0706	code	6664f006940c3f52	-	test:piperine-language/elab_structure::files::a_token_that_is_not_a_real_is_e0706	
-E0801	code	c1cf7f9a8c0bc615	-	test:piperine-api/analyses::fourier::a_signal_that_is_no_column_is_e0801	
+E0801	code	c1cf7f9a8c0bc615	-	test:piperine-api/host::force::a_path_that_names_nothing_is_e0801	
 E0802	code	264ba770dbfe1dd6	-	test:piperine-api/host::batch_sweep::smo02_ac8_a_point_failing_where_is_skipped_with_e0802	
 E0803	code	a5174b7d11898181	-	test:piperine-api/host::actions_at::a_structural_set_while_suspended_is_e0803	
 E0804	code	a1097dd19f60b3c9	-	test:piperine-api/host::host_actions::driving_a_carrier_that_is_not_a_top_input_is_e0804	
@@ -189,7 +189,7 @@ E0805	code	be2c63089d2f3d57	-	test:piperine-api/host::host_actions::subscribe_af
 E0806	code	d08302348a50c729	-	test:piperine-api/host::host_actions::a_negative_at_is_e0806	
 E0810	code	e26508f0c5698622	-	test:piperine-api/host::host_sources::an_undriven_node_port_is_e0810	
 E0811	code	e2bd34d19da0a2fb	-	test:piperine-language/elab_values::entry_points::a_top_with_a_result_and_no_value_input_is_e0811	
-P0010	code	1a8a87a8da285f5b	-	test:piperine-api/analyses::fourier_runs::a_finish_inside_the_first_period_is_p0010	
+P0010	code	1a8a87a8da285f5b	-	test:piperine-api/host::force::a_release_of_what_is_not_forced_is_p0010	the fourier cause of the implementation is not in the row (question 42 of the amendments)
 P0012	code	25b13d1ca574d6a5	-	test:piperine-api/host::last_instant::an_action_due_at_the_instant_is_p0012	
 P0013	code	daf966560612a83a	-	test:piperine-api/host::force::a_node_not_named_is_p0013	
 P0014	code	7c36ae7c26d083f6	-	test:piperine-api/host::waits::a_carrier_wait_in_a_fused_run_is_p0014	

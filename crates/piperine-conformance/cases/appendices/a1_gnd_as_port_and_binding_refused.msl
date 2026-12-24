@@ -1,0 +1,12 @@
+//! items: A.1/6
+//! expect: refuse E0457 at 7:10
+//! expect: refuse E0457 at 8:21
+//! expect: refuse E0457 at 9:6
+//! expect: refuse E0457 at 11:7
+
+module M(gnd: Electrical) { }
+module N() { signal gnd: Bit = false; }
+fn f(gnd: u8) -> u8 { 1 }
+module Leaf(a: Electrical) { }
+alias gnd = Leaf { };
+module Top() { }

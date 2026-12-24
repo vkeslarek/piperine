@@ -1,0 +1,12 @@
+//! items: B.2.2/3
+//! expect: accept
+
+fn later(t: f64) -> Event { at(t) }
+module Top() {
+    signal q: Bit = false;
+}
+digital for Top {
+    on later(1n) {
+        q <- true;
+    }
+}

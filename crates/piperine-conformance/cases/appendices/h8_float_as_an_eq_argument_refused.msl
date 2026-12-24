@@ -1,0 +1,6 @@
+//! items: note H.8/1
+//! expect: refuse E0187 at 5:16
+
+fn keyed<T: Eq>(t: T) -> T { t }
+const K: f64 = keyed::<f64>(1.0);
+module Top() { }

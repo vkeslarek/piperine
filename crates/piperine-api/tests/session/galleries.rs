@@ -3,6 +3,7 @@
 //! That the fences parse, resolve and type-check is held by `piperine-language`'s `std::galleries`.
 
 use piperine_language_fixtures::spec_corpus::{BlockClass, SpecCorpus};
+use piperine_parity::contract::ToleranceContract;
 
 use crate::gallery_runs::GalleryRun;
 
@@ -182,4 +183,28 @@ fn proof02_ac2_feature_merges_buck_s_s1_3_3() {
     let sharing = GalleryRun::transient(&GalleryRun::program("F.5", 0, "f5"), 2e-9, 0.5e-9, &["charge.a", "charge.b"]);
     sharing.assert_reals("charge.a", &[(0.5e-9, 1.0), (2e-9, 0.25)], 1e-4);
     sharing.assert_reals("charge.b", &[(0.5e-9, 0.0), (2e-9, 0.25)], 1e-4);
+}
+
+/// F.3: a word line that starts low has not fallen at `(0, 0)`, so the behavioural cell keeps `bit = false` although
+/// its bit line is precharged above `vdd / 2`: once selected at 2 ns it drives the line to 0 V, not to `vdd`.
+#[test]
+fn a_bit_line_above_half_the_supply_at_time_zero_stores_nothing_in_the_behavioural_cell() {
+    let program = GalleryRun::program("F.3", 0, "f3");
+    assert!(program.contains("v(p) +> 0.5;"), "the harness precharges the line");
+    let array = GalleryRun::transient(&program.replace("v(p) +> 0.5;", "v(p) +> 0.9;"), 6e-9, 0.5e-9, &["line[0]"]);
+    let bound = ToleranceContract::TRAN_VOLTAGE.abstol() + ToleranceContract::TRAN_VOLTAGE.reltol() * 0.9;
+    array.assert_reals("line[0]", &[(0.5e-9, 0.9), (4.5e-9, 0.0)], bound);
+}
+
+/// F.3: with the declaration of `Dram1T1C` alone, without the block the appendix gives its behaviour in, the storage
+/// nodes float and the operating point fails.
+#[test]
+fn f3_without_the_behaviour_of_its_cell_is_e0503() {
+    let program = GalleryRun::program("F.3", 0, "f3");
+    let start = program.find("/// The analog behavior of the cell").expect("the block of `Dram1T1C`");
+    let end = start + program[start..].find("\n}\n").expect("the block ends") + 3;
+    let bare = format!("{}{}", &program[..start], &program[end..]);
+    let failure = GalleryRun::attempt(&bare, 6e-9, 0.5e-9, &["q[0]"]).expect_err("the storage node floats");
+    assert_eq!(failure.code().map(|code| code.as_str().to_string()), Some("E0503".to_string()), "{failure}");
+    assert!(failure.to_string().contains("cells[0][0].sn"), "{failure}");
 }
