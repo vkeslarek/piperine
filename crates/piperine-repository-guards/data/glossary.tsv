@@ -389,3 +389,13 @@ cir	the extension of a SPICE netlist file
 limvds	the drain-source limiter of ngspice, as SPICE and §22.4 name it
 u	the letter of an unsigned type written with its width, as PROOF-03 AC 1 writes `u10`
 uvlo	the under-voltage lockout, as the buck's SPEC §8.1 names it
+2n2222	the bipolar transistor of the Book's Gummel-Poon chapter, by its part number
+bsim3	version 3 of the bsim transistor of ngspice
+bsimsoi4	version 4 of the bsim transistor on an insulator of ngspice
+cmos	complementary metal-oxide-semiconductor logic
+ebers	the Ebers-Moll bipolar transistor, by the names of its authors
+moll	the Ebers-Moll bipolar transistor, by the names of its authors
+poon	the Gummel-Poon bipolar transistor, by the names of its authors
+v0	the release 3.0 of bsim3, as the module `Bsim3V0` names it
+vbsusr	the body voltage a card gives a silicon-on-insulator transistor, as ngspice names it
+zener	a diode held in its breakdown

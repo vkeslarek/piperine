@@ -780,6 +780,11 @@ Delivered as `Bsim3V32` (`std/spice/bsim/bsim3_v32.msl`, T105): `Bsim3`'s rows w
 | `dwc` | `dwc` | real | `BSIM3v32Wint` | computed default | Delta W for C-V model |
 | `dlc` | `dlc` | real | `BSIM3v32Lint` | given-ness read | Delta L for C-V model |
 
+| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `ic` | `ic` | `[Option<f64>; 3] = [None, None, None]` | V | Drain-source, gate-source and bulk-source initial voltages (`Bsim3V32`, `Bsim3V1`, `Bsim3V0`; Decisions taken). | option | none |
+| `lmlt` | `lmlt` | `f64 = 1.0` | — | Channel length shrink factor: the drawn length is `l lmlt` (`Bsim3V32`). | default | none |
+
 ## `Bsim3V1(d, g, s, b)`
 
 ngspice: level 8 and 49 with `version` 3.1 (`bsim3v1/`). The 3.1 equations, without the 62 params listed: no ACM, no `ijth` diode limiting, no `toxm`, no temperature coefficients of the junction capacitances and potentials (`tcj`, `tpb` and the like), no `voffcv`, `noff`, `acde`, `moin`, no safe-operating-area check (`bsim3v1init.c` 60); `capmod` defaults to 2; 18 states.

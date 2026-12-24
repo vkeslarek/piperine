@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Statement, StatementId as LoweredStmt, ValueType};
 
 use super::AnalogLowering;
-use super::local_versions::{BlockWrites, Places};
+use super::local_versions::{BlockWrites, LocalPlaces};
 use super::record_order::PartNeeds;
 use super::site_uses::SiteUses;
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -37,8 +37,8 @@ impl ValuePlaces {
     }
 
     /// The places as the code written over them needs them.
-    fn places(&self) -> Places {
-        Places { locals: self.current.clone(), sums: BTreeMap::new() }
+    fn places(&self) -> LocalPlaces {
+        LocalPlaces { locals: self.current.clone(), sums: BTreeMap::new() }
     }
 }
 

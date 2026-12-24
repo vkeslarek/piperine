@@ -151,10 +151,9 @@ impl InstanceState {
         ))
     }
 
-    /// A4 over the terms: each value, its delay and the partials it stamps are finite. An iteration of an equilibrium reads
-    /// neither the value nor the partials of a `DDT` term (it stamps 0): they are checked at the solution, which keeps them.
+    /// A4 over the terms the evaluation reads: each value, its delay and the partials it stamps are finite.
     fn check_finite_terms(&self, inst: &DeviceInstancePlan, need: Need) -> Result<(), AnalogError> {
-        for t in inst.terms.iter().filter(|t| need.time_derivatives || t.operator != TermOperator::TimeDerivative) {
+        for t in inst.terms.iter().filter(|t| need.terms.holds(t.operator)) {
             let Some((fi, w)) = t.value else { continue };
             let fs = &self.functions[fi];
             let v = fs.f64(w);
@@ -628,7 +627,7 @@ impl Assembly {
     /// is stamped in every solve, whether it holds the node or not.
     pub fn assemble_dc(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
         let mut out = Vec::new();
-        self.assemble(x, amb, None, &mut out)?;
+        self.assemble(x, amb, None, Need::EQUILIBRIUM, &mut out)?;
         Ok(out)
     }
 
@@ -657,7 +656,7 @@ impl Assembly {
         stage: DdtStage,
         out: &mut Vec<Stamp<AnalogReference, f64>>,
     ) -> Result<(), AnalogError> {
-        self.assemble(x, amb, Some(stage), out)
+        self.assemble(x, amb, Some(stage), Need::NEWTON, out)
     }
 
     /// Fills `out`, emptied first, with the stamps of an equilibrium solve (`stage` `None`) or of
@@ -667,9 +666,10 @@ impl Assembly {
         x: &[f64],
         amb: SolveEnvironment,
         stage: Option<DdtStage>,
+        need: Need,
         out: &mut Vec<Stamp<AnalogReference, f64>>,
     ) -> Result<(), AnalogError> {
-        self.evaluate_for(x, amb, if stage.is_some() { Need::NEWTON } else { Need::EQUILIBRIUM })?;
+        self.evaluate_for(x, amb, need)?;
         self.stage = stage;
         self.jump_read = stage.is_some_and(|stage| stage.jump == JumpPosition::Reads);
         out.clear();
@@ -836,7 +836,7 @@ impl Assembly {
     /// Newton state buffer gains its row (a stage, an operating point, an
     /// initial-condition row), so the two stay aligned.
     pub fn push_stage(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
-        self.evaluate_for(x, amb, Need { small_signal: true, ..Need::NEWTON })?;
+        self.evaluate_for(x, amb, Need { small_signal: true, terms: TermReads::TimeDerivatives, ..Need::NEWTON })?;
         self.iteration = 0;
         let stage = self.stage.take();
         for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
@@ -1136,8 +1136,31 @@ pub(crate) struct Need {
     pub small_signal: bool,
     /// The frequency responses of `CONVOLUTION` terms (a small-signal sweep).
     pub response: bool,
-    /// The values of `DDT` terms: every solve but an iteration of an equilibrium, which stamps 0 for them.
-    pub time_derivatives: bool,
+    /// The terms whose values it reads.
+    pub terms: TermReads,
+}
+
+/// The terms an evaluation reads the values of: only they are checked to be finite (ABI §9.5).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum TermReads {
+    /// Every term.
+    All,
+    /// All but the `DDT` terms: an iteration of an equilibrium stamps 0 for them.
+    Equilibrium,
+    /// The `DDT` terms alone: the row a converged solve leaves in their histories. The solve has checked the others, and the
+    /// row at the start of a transient follows the acceptance of its operating point, where `now() - last_accepted(now())` is 0.
+    TimeDerivatives,
+}
+
+impl TermReads {
+    /// Whether a term of `operator` is read.
+    fn holds(self, operator: TermOperator) -> bool {
+        match self {
+            TermReads::All => true,
+            TermReads::Equilibrium => operator != TermOperator::TimeDerivative,
+            TermReads::TimeDerivatives => operator == TermOperator::TimeDerivative,
+        }
+    }
 }
 
 impl Need {
@@ -1151,11 +1174,11 @@ impl Need {
             || (self.watch && function.watch)
     }
 
-    pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false, time_derivatives: true };
-    pub const EQUILIBRIUM: Need = Need { time_derivatives: false, ..Need::NEWTON };
-    pub const AC: Need = Need { stimulus: true, noise: false, watch: false, small_signal: true, response: true, time_derivatives: true };
-    pub const NOISE: Need = Need { stimulus: false, noise: true, watch: false, small_signal: true, response: true, time_derivatives: true };
-    pub const ACCEPT: Need = Need { stimulus: false, noise: false, watch: true, small_signal: false, response: false, time_derivatives: true };
+    pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false, terms: TermReads::All };
+    pub const EQUILIBRIUM: Need = Need { terms: TermReads::Equilibrium, ..Need::NEWTON };
+    pub const AC: Need = Need { stimulus: true, noise: false, watch: false, small_signal: true, response: true, terms: TermReads::All };
+    pub const NOISE: Need = Need { stimulus: false, noise: true, watch: false, small_signal: true, response: true, terms: TermReads::All };
+    pub const ACCEPT: Need = Need { stimulus: false, noise: false, watch: true, small_signal: false, response: false, terms: TermReads::All };
 }
 
 /// Everything a read cell's bytes come from.

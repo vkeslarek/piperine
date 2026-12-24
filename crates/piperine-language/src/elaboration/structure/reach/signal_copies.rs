@@ -36,7 +36,7 @@ pub(in crate::elaboration) struct SignalCopyCode {
 }
 
 /// The code a copy computes a value by.
-struct CopiedCode {
+struct CopiedSignalCode {
     /// The contributions that give the value, by the block they stand in; none for a block that binds a published `let`.
     blocks: BTreeMap<DeclarationId, BTreeSet<BodyStatementId>>,
     /// The published `let` the value is a part of, and the part.
@@ -51,13 +51,13 @@ impl StructureLowering<'_, '_, '_> {
         let module = self.state.structure.frames[frame].module;
         let part = self.published_part(node);
         let copied = match part {
-            Some((binding, _)) => CopiedCode { blocks: self.state.design.analog_let_block(binding).map(|block| (block, BTreeSet::new())).into_iter().collect(), part },
+            Some((binding, _)) => CopiedSignalCode { blocks: self.state.design.analog_let_block(binding).map(|block| (block, BTreeSet::new())).into_iter().collect(), part },
             None => {
                 let mut blocks: BTreeMap<DeclarationId, BTreeSet<BodyStatementId>> = BTreeMap::new();
                 for source in self.analog().contributed_signals(module).sources.get(&signal).into_iter().flatten() {
                     blocks.entry(source.block).or_default().insert(source.statement);
                 }
-                CopiedCode { blocks, part }
+                CopiedSignalCode { blocks, part }
             }
         };
         let origin = self.state.locator.declaration(signal);
@@ -95,7 +95,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The statements of `code`, of the module of the frame `frame`, which `scope` stands in, and of what they depend on, block by block;
     /// `copy` takes the value. `None` after a diagnostic.
-    fn copy_blocks(&mut self, scope: &mut ElaboratorScope, frame: usize, (code, copy): (CopiedCode, &mut SignalCopy), (calls, in_block): (&[UndifferentiatedCall], bool)) -> Option<Vec<LoweredStmt>> {
+    fn copy_blocks(&mut self, scope: &mut ElaboratorScope, frame: usize, (code, copy): (CopiedSignalCode, &mut SignalCopy), (calls, in_block): (&[UndifferentiatedCall], bool)) -> Option<Vec<LoweredStmt>> {
         let bound = code.part.map(|(binding, _)| binding).into_iter().collect();
         let mut copied = Vec::new();
         for (block, contributions) in code.blocks {

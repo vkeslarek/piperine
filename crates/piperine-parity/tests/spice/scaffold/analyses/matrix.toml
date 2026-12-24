@@ -58,6 +58,14 @@ contract = "PZ_ROOT"
 input = "v1"
 
 [[cell]]
+condition = "pole and zero from a current source"
+analysis = "pz"
+case = "pz_current"
+quantities = ["poles", "zeros"]
+contract = "PZ_ROOT"
+input = "i1"
+
+[[cell]]
 condition = "divider"
 analysis = "sens"
 case = "sens"

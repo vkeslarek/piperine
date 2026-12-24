@@ -11,7 +11,7 @@ use crate::elaboration::structure::StructureLowering;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, PomResolution};
 use crate::types::{CheckedType, Substitution};
 
-use super::placed_lengths::InstanceReading;
+use super::placed_lengths::PlacedInstanceReading;
 
 impl StructureLowering<'_, '_, '_> {
     /// Folds the items `module`, the module of the frame `frame`, whose keys and generation are the active ones, reads of its instances:
@@ -150,7 +150,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The value of the item `item` of `instance`, read at `read`.
-    fn value_of_the_item(&mut self, read: BodyExpressionId, item: DeclarationId, instance: &InstanceReading) -> Result<HeldConstant, ConstFault> {
+    fn value_of_the_item(&mut self, read: BodyExpressionId, item: DeclarationId, instance: &PlacedInstanceReading) -> Result<HeldConstant, ConstFault> {
         let value = match self.state.design.declaration_data(item).kind {
             DeclarationKind::Param(_) => match (instance.params.tree(item), instance.params.get(item)) {
                 (Some(tree), _) => HeldConstant::Composite(tree.clone()),
@@ -172,7 +172,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The params of `instance` with what its module reads of the instances it places itself, found once for the body being lowered.
-    pub(super) fn params_with_instances(&mut self, instance: &InstanceReading) -> Bindings {
+    pub(super) fn params_with_instances(&mut self, instance: &PlacedInstanceReading) -> Bindings {
         if self.state.types.instance_reads(instance.module).is_empty() {
             return instance.params.clone();
         }
@@ -194,7 +194,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The params of `instance`, placed past the instance depth: each read its module makes of an instance is `E0341` (Appendix C.2).
-    fn refused_as_endless(&self, instance: &InstanceReading) -> Bindings {
+    fn refused_as_endless(&self, instance: &PlacedInstanceReading) -> Bindings {
         let mut bindings = instance.params.clone();
         for read in self.state.types.instance_reads(instance.module) {
             bindings.hold_instance_item(*read, InstanceItem::Refused(ConstFault::endless_placement(*read, self.state.constants.limits().instance_depth)));
@@ -217,12 +217,12 @@ pub(in crate::elaboration) struct SettledInstance {
 
 impl SettledInstance {
     /// What was found for `instance`: `bindings`.
-    fn new(instance: &InstanceReading, bindings: Bindings) -> SettledInstance {
+    fn new(instance: &PlacedInstanceReading, bindings: Bindings) -> SettledInstance {
         SettledInstance { module: instance.module, params: instance.params.clone(), substitution: instance.substitution.clone(), bindings }
     }
 
     /// Whether it was found for `instance` as it is now: its params change while the reads they are made of wait.
-    fn is_of(&self, instance: &InstanceReading) -> bool {
+    fn is_of(&self, instance: &PlacedInstanceReading) -> bool {
         self.module == instance.module && self.params == instance.params && self.substitution == instance.substitution
     }
 }

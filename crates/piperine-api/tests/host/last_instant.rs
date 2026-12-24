@@ -1,4 +1,4 @@
-//! An analysis at a transient's last instant (T24): `op`, `dc`, `ac` and `noise` from the state the transient reached,
+//! An analysis at a transient's last instant: `op`, `dc`, `ac` and `noise` from the state the transient reached,
 //! their tables, what they leave untouched and what is refused. Expected values are closed forms of the designs below.
 
 use piperine_api::{At, Failure, HostValue, Project, RequestAnalysis, RequestGrid, RequestOverrides, Session, Table, TableCell};

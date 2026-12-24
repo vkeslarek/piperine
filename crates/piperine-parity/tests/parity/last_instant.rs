@@ -1,4 +1,4 @@
-//! An analysis at the last instant of a transient against ngspice's own analysis of the same circuit (T26).
+//! An analysis at the last instant of a transient against ngspice's own analysis of the same circuit.
 
 use piperine_api::{At, HostValue, Project, RequestAnalysis, RequestGrid, RequestOverrides, Session, SessionState, TableCell};
 use piperine_parity::bench::Bench;

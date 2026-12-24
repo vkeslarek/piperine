@@ -1068,7 +1068,7 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
-    /// `receiver.method(args)`, each row by its MSL name (`Method::name`).
+    /// `receiver.method(args)`, each row by its MSL name (`ValueMethod::name`).
     fn method(&self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
         if let (Some(function), [other]) = (self.native_float_function(method, receiver), args) {
             let call = format!("runtime::numbers::arithmetic::NativeFloats::{function}({}, {})", self.expression(receiver)?, self.expression(*other)?);
