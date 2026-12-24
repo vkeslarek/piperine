@@ -92,8 +92,8 @@ impl GitCheckout {
 
     /// Clones or fetches a repository, then checks out the commit `reference` names.
     /// If `dest` does not exist, it clones `url` to `dest`; the heads and the tags are then fetched.
-    /// A branch is `refs/remotes/origin/<b>`, a tag `refs/tags/<t>`, a revision as given, and none
-    /// the head of the repository's default branch.
+    /// A branch, a tag and the default branch (the repository's `HEAD`) are what the repository lists at this fetch, a
+    /// revision is read as given.
     /// Returns the commit hash checked out.
     pub fn sync_and_checkout(url: &str, dest: &Path, reference: &GitRef) -> Result<String, GitError> {
         use git2::Repository;
@@ -118,17 +118,15 @@ impl GitCheckout {
             Repository::open(dest).map_err(|e| fetch_failed(e.to_string()))?
         };
 
-        {
-            let mut remote = repo.find_remote("origin").or_else(|_| repo.remote("origin", url)).map_err(|e| fetch_failed(e.to_string()))?;
-            remote
-                .fetch(&["+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*"], None, None)
-                .map_err(|e| fetch_failed(e.to_string()))?;
-        }
+        let mut remote = repo.find_remote("origin").or_else(|_| repo.remote("origin", url)).map_err(|e| fetch_failed(e.to_string()))?;
+        remote
+            .fetch(&["+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*"], None, None)
+            .map_err(|e| fetch_failed(e.to_string()))?;
 
         let object = match reference {
-            GitRef::DefaultBranch => repo.revparse_single("refs/remotes/origin/HEAD").or_else(|_| repo.revparse_single("HEAD")),
-            GitRef::Branch(b) => repo.revparse_single(&format!("refs/remotes/origin/{b}")),
-            GitRef::Tag(t) => repo.revparse_single(&format!("refs/tags/{t}")),
+            GitRef::DefaultBranch => GitCheckout::listed(&repo, &remote, "HEAD"),
+            GitRef::Branch(b) => GitCheckout::listed(&repo, &remote, &format!("refs/heads/{b}")),
+            GitRef::Tag(t) => GitCheckout::listed(&repo, &remote, &format!("refs/tags/{t}")),
             GitRef::Rev(r) => repo.revparse_single(r),
         }
         .map_err(|e| checkout_failed(e.to_string()))?;
@@ -139,5 +137,13 @@ impl GitCheckout {
         repo.checkout_tree(commit.as_object(), Some(&mut checkout_builder)).map_err(|e| checkout_failed(e.to_string()))?;
         repo.set_head_detached(commit.id()).map_err(|e| checkout_failed(e.to_string()))?;
         Ok(commit.id().to_string())
+    }
+
+    /// The object `remote`, just fetched into `repo`, lists under `name`. The references of `repo` do not answer this: a
+    /// fetch moves no tag it already has, keeps a branch that is gone, and does not follow a new default branch.
+    fn listed<'r>(repo: &'r git2::Repository, remote: &git2::Remote<'_>, name: &str) -> Result<git2::Object<'r>, git2::Error> {
+        let id = remote.list()?.iter().find(|head| head.name() == name).map(|head| head.oid());
+        let id = id.ok_or_else(|| git2::Error::from_str(&format!("the repository has no `{name}`")))?;
+        repo.find_object(id, None)
     }
 }

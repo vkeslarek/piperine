@@ -457,3 +457,51 @@ fn offline_and_locked_resolve_a_filled_cache() {
     assert!(error.diagnostic.message.contains("`util`") && error.diagnostic.message.contains(&util.first), "{}", error.diagnostic.message);
     assert_eq!(app.lock(), lock);
 }
+
+#[test]
+fn update_follows_a_tag_that_moved() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let util = Upstream::new(&base, "util");
+    let tag = |commit: &str| GitRepository::tag(&util.repository, "v1", git2::Oid::from_str(commit).unwrap());
+    tag(&util.first);
+    let app = Application::new(&base, &[&util.line(", tag = \"v1\"")]);
+    app.resolve(ResolverOptions::default());
+    let second = util.advance("second");
+    tag(&second);
+    // Without an update the recorded commit holds.
+    assert_eq!(Reading::commit(&app.resolve(ResolverOptions::default()), "util"), util.first);
+    let graph = app.resolve(ResolverOptions { update: LockUpdate::All, ..ResolverOptions::default() });
+    assert_eq!((Reading::commit(&graph, "util"), Reading::source(&graph, "util")), (second.clone(), "// second\n".to_string()));
+    assert_eq!(graph.lock_changes, [util.change("?tag=v1", Some(&util.first), Some(&second))]);
+    assert_eq!(app.lock(), Some(format!("version = 1\n{}", util.entry("?tag=v1", &second))));
+}
+
+#[test]
+fn update_follows_a_new_default_branch() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let util = Upstream::new(&base, "util");
+    let app = Application::new(&base, &[&util.line("")]);
+    app.resolve(ResolverOptions::default());
+    // The old default branch stays where it is.
+    GitRepository::branch(&util.repository, "trunk", git2::Oid::from_str(&util.first).unwrap());
+    GitRepository::switch(&util.repository, "trunk");
+    let second = util.advance("second");
+    let graph = app.resolve(ResolverOptions { update: LockUpdate::All, ..ResolverOptions::default() });
+    assert_eq!(Reading::commit(&graph, "util"), second);
+    assert_eq!(graph.lock_changes, [util.change("", Some(&util.first), Some(&second))]);
+}
+
+#[test]
+fn update_refuses_a_branch_that_is_gone() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let util = Upstream::new(&base, "util");
+    GitRepository::branch(&util.repository, "dev", git2::Oid::from_str(&util.first).unwrap());
+    let app = Application::new(&base, &[&util.line(", branch = \"dev\"")]);
+    app.resolve(ResolverOptions::default());
+    let lock = app.lock();
+    util.repository.find_branch("dev", git2::BranchType::Local).unwrap().delete().unwrap();
+    let error = app.refuse(ResolverOptions { update: LockUpdate::All, ..ResolverOptions::default() });
+    assert_eq!((error.code(), Reading::underlined(&error)), ("E0172", "util"));
+    assert!(error.diagnostic.message.contains("dev"), "{}", error.diagnostic.message);
+    assert_eq!(app.lock(), lock);
+}
