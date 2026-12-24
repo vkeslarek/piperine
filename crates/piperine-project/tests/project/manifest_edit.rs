@@ -287,13 +287,41 @@ fn remove_from_a_multi_line_inline_table_takes_the_comments_above_the_entry() {
 }
 
 #[test]
-fn a_dotted_key_inside_an_inline_table_is_refused_and_changes_nothing() {
-    let text = format!("dependencies = {{ a.path = \"a\", b = {{ path = \"b\" }} }}\n{PACKAGE}");
+fn dotted_keys_inside_an_inline_table_are_edited_as_one_dependency() {
+    let a = "a.path = \"a\"";
+    let b = "b = { path = \"b\" }";
+    let version = "a.version = \"1\"";
+    let text = format!("dependencies = {{ {a}, {b}, {version} }}\n{PACKAGE}");
+    assert_eq!(Manifest::removed(&text, "a"), format!("dependencies = {{ {b} }}\n{PACKAGE}"));
+    assert_eq!(Manifest::removed(&text, "b"), format!("dependencies = {{ {a}, {version} }}\n{PACKAGE}"));
+    let added = format!("dependencies = {{ {a}, {b}, {version}, rc = {{ path = \"../rc\" }} }}\n{PACKAGE}");
+    assert_eq!(Manifest::added(&text), added);
+
+    let mut edit = Manifest::of(&text).open();
+    let refused = edit.add("a", &Manifest::path("../other")).unwrap_err();
+    assert_eq!(refused, ManifestEditError::Present { name: "a".to_string() });
+
+    let open = "dependencies = {\n    b = { path = \"b\" },\n";
+    let entries = "    # about a\n    a.path = \"a\",\n    a.version = \"1\",\n";
+    let close = format!("}}\n{PACKAGE}");
+    assert_eq!(Manifest::removed(&format!("{open}{entries}{close}"), "a"), format!("{open}{close}"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_manifest_made_read_only_is_not_replaced() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let text = format!("{PACKAGE}\n[dependencies]\n");
     let manifest = Manifest::of(&text);
     let mut edit = manifest.open();
-    for refused in [edit.remove("a"), edit.add("rc", &Manifest::path("../rc"))] {
-        let Err(ManifestEditError::Package(errors)) = refused else { panic!("{refused:?}") };
-        assert_eq!(errors[0].code(), "P0001");
-    }
-    assert_eq!(edit.text(), text);
+    edit.add("rc", &Manifest::path("../rc")).unwrap();
+    let file = manifest.root.join("Piperine.toml");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o444)).unwrap();
+    let direct = fs::write(&file, "").unwrap_err().to_string();
+    let Err(ManifestEditError::Package(errors)) = edit.write() else { panic!("a read-only manifest was replaced") };
+    assert_eq!(errors[0].code(), "E0170");
+    assert!(errors[0].diagnostic.message.ends_with(&direct), "{}", errors[0].diagnostic.message);
+    assert_eq!(manifest.bytes(), text.as_bytes());
+    assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o444);
 }

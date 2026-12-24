@@ -1,6 +1,6 @@
 # Lane manifest (T9 to T11)
 
-Written without cargo: nothing here was compiled or run. `rustfmt --emit stdout` parses the four files.
+`cargo test -p piperine-project --test project -- manifest_edit tree` ran; the rest of the crate, the guards and clippy did not.
 
 ## PARA REVISÃO
 
@@ -13,17 +13,14 @@ Written without cargo: nothing here was compiled or run. `rustfmt --emit stdout`
    manifest, and the resolution would refuse it anyway. So `remove` cannot take out a faulty entry.
 3. `add` validates the new text with `ProjectManifest::parse` before it keeps it: a name or a source the reader refuses
    is `Package([E0171])` and changes nothing.
-4. These forms are edited: a `[dependencies]` header, `[dependencies.<name>]` tables, dotted keys (the new entry is
-   `dependencies.<name> = { .. }`) and `dependencies = { .. }` (the new entry goes inside the braces). One is refused: a
-   dotted key inside an inline table (`dependencies = { a.path = ".." }`), which has no range of its own.
+4. All the forms the reader accepts are edited: a `[dependencies]` header, `[dependencies.<name>]` tables, dotted keys
+   (the new entry is `dependencies.<name> = { .. }`) and `dependencies = { .. }` (the new entry goes inside the braces),
+   dotted keys inside it included: `remove a` drops every `a.*` entry. `add` of a name present stays refused (CLP-01
+   AC 3), so it never rewrites the dotted keys of one dependency into one entry.
 5. A new `[dependencies]` table goes at the end of the file, after any trailing comment, with one blank line before it.
 6. An entry added to a body goes right after the last entry's line, before any comment that follows it; in an empty body
    it goes right after the header. It takes the newline of the line above it.
 7. `write` and `restore` write a file beside the manifest and rename it over: a failure half way leaves the old one
-   whole. A linked manifest stays a link and the mode is kept. A manifest made read-only is still replaced when its
-   directory is writable.
+   whole. A linked manifest stays a link and the mode is kept. A manifest made read-only is refused as a direct write
+   would refuse it.
 8. `add` and `remove` keep a new text only when `ProjectManifest::parse` accepts it.
-
-## For the owner of `GAPS.md`
-
-- `P0001` of `ManifestEdit` (a dotted key inside an inline `dependencies` table) needs a row: the file is not this lane's.

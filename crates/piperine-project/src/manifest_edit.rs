@@ -118,6 +118,8 @@ impl ManifestEdit {
     fn replace_file(&self, text: &str) -> std::io::Result<()> {
         // A manifest that is a link stays one: the file it names is the one replaced.
         let target = self.file.canonicalize()?;
+        // A rename needs no right on the file: one the user made read-only is refused as a direct write would be.
+        std::fs::OpenOptions::new().write(true).open(&target)?;
         let permissions = std::fs::metadata(&target)?.permissions();
         let partial = target.with_extension(format!("toml.{}.partial", std::process::id()));
         let written = ManifestEdit::write_synced(&partial, text, permissions).and_then(|()| std::fs::rename(&partial, &target));
@@ -144,10 +146,10 @@ impl ManifestEdit {
         })
     }
 
-    /// The refusal of a manifest whose dependencies `toml_edit` gives no place for.
+    /// The fault of a manifest whose dependencies `toml_edit` gives no place for.
     fn unplaced(&self) -> ManifestEditError {
-        let message = "this form of `[dependencies]` cannot be edited: write one inline table per line".to_string();
-        ManifestEdit::fault(&self.file, &self.text, "P0001", message, "not editable")
+        let message = "no place for the edit was found in `[dependencies]`".to_string();
+        ManifestEdit::fault(&self.file, &self.text, "E0171", message, "not editable")
     }
 
     /// One fault of the manifest at `file`.
@@ -219,8 +221,7 @@ impl<'d> DependencySection<'d> {
             }
             DependencyForm::Inline(table) => {
                 let braces = table.span()?;
-                let entries = DependencySection::inline_entries(table)?;
-                Some(match entries.last() {
+                Some(match self.inline_entries(table, braces.start + 1)?.last() {
                     Some((_, last)) => self.lines.replaced(last.end..last.end, &format!(", {entry}")),
                     None => self.lines.replaced(braces, &format!("{{ {entry} }}")),
                 })
@@ -233,28 +234,42 @@ impl<'d> DependencySection<'d> {
         match &self.form {
             DependencyForm::NoTable(table) => self.without_lines((*table)?, name),
             DependencyForm::Header(table) | DependencyForm::Dotted(table) => self.without_lines(table, name),
-            DependencyForm::Inline(table) => {
-                let braces = table.span()?;
-                let entries = DependencySection::inline_entries(table)?;
-                let at = entries.iter().position(|(key, _)| *key == name)?;
-                let entry = entries[at].1.clone();
-                // An entry on lines of its own leaves as a line of a `[dependencies]` table does.
-                if self.lines.owns_its_lines(&entry) {
-                    return Some(self.lines.without(entry));
-                }
+            DependencyForm::Inline(table) => self.without_inline(table, name),
+        }
+    }
+
+    /// The text without the entries of the inline table whose first key is `name`.
+    fn without_inline(&self, table: &InlineTable, name: &str) -> Option<String> {
+        let braces = table.span()?;
+        // The dotted keys of one dependency that follow each other leave as one entry.
+        let mut runs: Vec<(&str, Range<usize>)> = Vec::new();
+        for (key, range) in self.inline_entries(table, braces.start + 1)? {
+            match runs.last_mut() {
+                Some((previous, run)) if *previous == key => run.end = range.end,
+                _ => runs.push((key, range)),
+            }
+        }
+        let mut text = self.lines.0.to_string();
+        // From the last to the first, so that the offsets of the earlier ones still hold.
+        for at in (0..runs.len()).rev().filter(|at| runs[*at].0 == name) {
+            let entry = runs[at].1.clone();
+            let lines = ManifestLines(&text);
+            // An entry on lines of its own leaves as a line of a `[dependencies]` table does.
+            text = if lines.owns_its_lines(&entry) {
+                lines.without(entry)
+            } else {
                 // On a shared line the separator goes with it: the one before the last, the one after any other.
-                let gone = match (at.checked_sub(1).map(|before| &entries[before].1), entries.get(at + 1)) {
+                let gone = match (at.checked_sub(1).map(|before| &runs[before].1), runs.get(at + 1)) {
                     (None, None) => braces.start + 1..braces.end - 1,
                     // A comment before the next entry belongs to that one and stays.
-                    (_, Some((_, next))) if self.lines.0[entry.end..next.start].contains('#') => {
-                        entry.start..self.lines.past_comma(entry.end)
-                    }
+                    (_, Some((_, next))) if lines.0[entry.end..next.start].contains('#') => entry.start..lines.past_comma(entry.end),
                     (_, Some((_, next))) => entry.start..next.start,
                     (Some(before), None) => before.end..entry.end,
                 };
-                Some(self.lines.replaced(gone, ""))
-            }
+                lines.replaced(gone, "")
+            };
         }
+        Some(text)
     }
 
     /// The text without the lines of the entry `name` of `table`.
@@ -304,19 +319,29 @@ impl<'d> DependencySection<'d> {
         Some(found.iter().map(|statement| statement.end).fold(floor, usize::max))
     }
 
-    /// The entries of an inline table as their names and ranges, in the order written. A dotted key has no range of
-    /// its own, so a table holding one gives `None`.
-    fn inline_entries(table: &InlineTable) -> Option<Vec<(&str, Range<usize>)>> {
-        let mut entries = Vec::new();
-        for (name, _) in table.iter() {
-            let (key, item) = table.get_key_value(name)?;
-            if item.as_inline_table().is_some_and(InlineTable::is_dotted) {
-                return None;
+    /// The `key = value` entries of an inline table that opens at `inside`, each with its first key, in the order
+    /// written: `a.path = ..` and `a.rev = ..` are two entries of `a`.
+    fn inline_entries<'t>(&self, table: &'t InlineTable, inside: usize) -> Option<Vec<(&'t str, Range<usize>)>> {
+        let mut ends = Vec::new();
+        for (name, value) in table.iter() {
+            match value.as_inline_table().filter(|dotted| dotted.is_dotted()) {
+                Some(dotted) => {
+                    for (_, value) in dotted.iter() {
+                        ends.push((name, value.span()?.end));
+                    }
+                }
+                None => ends.push((name, value.span()?.end)),
             }
-            entries.push((name, key.span()?.start..item.span()?.end));
         }
-        entries.sort_by_key(|(_, range)| range.start);
-        Some(entries)
+        ends.sort_by_key(|(_, end)| *end);
+        // An entry starts at the first key after the one before it: a dotted key has a span for its last part only.
+        let mut after = inside;
+        let entries = ends.into_iter().map(|(name, end)| {
+            let start = self.lines.next_key(after);
+            after = end;
+            (name, start..end)
+        });
+        Some(entries.collect())
     }
 }
 
@@ -382,6 +407,18 @@ impl ManifestLines<'_> {
         let after = self.0[entry.end..self.end(entry.end)].trim_start();
         let after = after.strip_prefix(',').unwrap_or(after).trim_start();
         before.trim().is_empty() && (after.is_empty() || after.starts_with('#'))
+    }
+
+    /// Where the key that follows `at` starts: past blanks, newlines, commas and comments.
+    fn next_key(&self, at: usize) -> usize {
+        let mut rest = &self.0[at..];
+        loop {
+            rest = rest.trim_start_matches([' ', '\t', '\r', '\n', ',']);
+            if !rest.starts_with('#') {
+                return self.0.len() - rest.len();
+            }
+            rest = rest.find('\n').map_or("", |newline| &rest[newline..]);
+        }
     }
 
     /// Where the comma that follows `at` and the blanks behind it end.
