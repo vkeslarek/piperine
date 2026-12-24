@@ -5,7 +5,9 @@
 //! straps on the pads 40 and 41 choose.
 
 use piperine_api::{Failure, Project, Record, RecordField, RequestOverrides, Session, Table, TableCell};
+use piperine_mcu_fixtures::bench_designs::BenchDesigns;
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
+use piperine_mcu_fixtures::runner_program::McuRunnerProgram;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -126,6 +128,32 @@ analog for Dip { v(p) +> transition(if down { low } else { high }, 0.0, 1u, 1u);
     }
 }
 
+/// The processes of the isolated firmwares this test program started.
+struct FirmwareProcesses;
+
+impl FirmwareProcesses {
+    /// How many processes that this one started, ended and not waited for included, run a library of the bytes of `library`.
+    fn of(library: &str) -> usize {
+        let wanted = std::fs::read(McuFixtureLibrary::path(library)).expect("the library is a file");
+        let own = std::process::id().to_string();
+        let processes = std::fs::read_dir("/proc").expect("the processes of the system");
+        let numbered = processes.filter_map(Result::ok).map(|entry| entry.path()).filter(|path| path.join("stat").is_file());
+        numbered
+            .filter(|process| {
+                // `<id> (<name>) <state> <parent> …`: the name may hold a space or a parenthesis.
+                let stat = std::fs::read_to_string(process.join("stat")).unwrap_or_default();
+                stat.rsplit_once(") ").and_then(|(_, rest)| rest.split(' ').nth(1)) == Some(own.as_str())
+            })
+            .filter(|process| {
+                // A process not waited for has no command line left: it is counted, whichever its library was.
+                let line = std::fs::read_to_string(process.join("cmdline")).unwrap_or_default();
+                let words: Vec<&str> = line.split('\0').collect();
+                line.is_empty() || (words.get(1) == Some(&"runner") && words.get(2).and_then(|file| std::fs::read(file).ok()).as_ref() == Some(&wanted))
+            })
+            .count()
+    }
+}
+
 impl KernelRun {
     /// The run that gave `table` and `records`. An `f64` prints as the shortest text that reads back to its bits.
     fn of(table: &Table, records: Vec<Record>) -> KernelRun {
@@ -239,4 +267,54 @@ fn a_transaction_in_flight_at_the_stop_leaves_no_record_after_it() {
     let expected: Vec<(i64, Vec<String>)> = (0..=10).map(|line| (line * 10_000_000_000, vec![format!("line {line}")])).collect();
     assert_eq!(run.texts("serial"), expected);
     assert_eq!(run.records.len(), expected.len(), "and no record of another stream: {:?}", run.records);
+}
+
+#[test]
+fn an_isolated_firmware_runs_in_a_child_process() {
+    // Each start of the firmware is a new process, whose count of the starts is 1, where a thread's would go on; and the
+    // record of the reset says the `static` values are cleared.
+    McuRunnerProgram::placed();
+    let run = KernelBench::of(KernelCase::Boots, "isolated: true", (1.5e-3, 2.5e-3)).run(4e-3, &["Top.pad[8]"]).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+    let lines: Vec<String> = run.texts("serial").into_iter().map(|(_, text)| text[0].clone()).collect();
+    assert_eq!(lines, ["boot 1 at 0 us", "alive at 1002 us", "boot 1 at 0 us", "alive at 1002 us"]);
+    let resets: Vec<Vec<String>> = run.texts("reset").into_iter().map(|(_, texts)| texts).collect();
+    assert_eq!(resets, [["brown-out", "cleared"]]);
+}
+
+#[test]
+fn an_isolated_spinner_is_killed_and_leaves_no_process() {
+    // `Spinner` makes no call after its first pass begins, at 1 µs. A thread would stay on a core; the process is killed.
+    McuRunnerProgram::placed();
+    let source = format!(
+        "{}#[link(\"{}\")]\nextern \"cosim\" module Core(io: McuIo) {{ watchdog: f64 = 0.2; isolated: bool = true; }}\nmodule Top() {{ signal io: McuIo; let core = Core(io); }}\n",
+        BenchDesigns::INTERFACE,
+        McuFixtureLibrary::path(McuFixtureLibrary::SPIN).display()
+    );
+    let started = std::time::Instant::now();
+    let report = KernelBench::written(source).run(3e-3, &[]).expect_err("the firmware spins").report();
+    let took = started.elapsed();
+    assert!(report.contains("`Top.core`"), "the instance: {report}");
+    let fault = "the firmware made no HAL call for 0.2 s of real time after t = 1e-6 s (a loop with no HAL call?); its process was killed";
+    assert!(report.contains(fault), "the watchdog, the last firmware time and the end: {report}");
+    assert!(took < std::time::Duration::from_secs(60), "the run ends at the watchdog: {took:?}");
+    // The processes of the other tests of this program may be ending: a dead one of theirs is waited for within moments.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while FirmwareProcesses::of(McuFixtureLibrary::SPIN) > 0 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(FirmwareProcesses::of(McuFixtureLibrary::SPIN), 0, "no process of the firmware is left, running or dead");
+}
+
+#[test]
+fn isolation_changes_no_bit() {
+    McuRunnerProgram::placed();
+    for (case, stop, print) in [
+        (KernelCase::Transfer, 300e-6, vec!["Top.vdd"]),
+        (KernelCase::EveryPeripheral, 1e-3, vec!["Top.mcu.io.drive[30]", "Top.mcu.io.dac_code[0]", "Top.pad[20]", "Top.pad[36]", "Top.dac[0]"]),
+    ] {
+        let run = |params: &str| KernelBench::of(case, params, (1.0, 2.0)).run(stop, &print).unwrap_or_else(|f| panic!("`{params}`: {}", f.report()));
+        let thread = run("isolated: false");
+        assert!(thread.records.len() > 10, "a run with something to compare: {:?}", thread.records);
+        assert_eq!(run("isolated: true"), thread, "the same rows and records, to the last bit");
+    }
 }

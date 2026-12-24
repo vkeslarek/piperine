@@ -55,7 +55,7 @@ impl SimulatedFirmware for KernelCases {
     fn run(chip: Simulated) -> ! {
         match chip.clock().on_bus(|bus| [40, 41].map(|pin| bus.level(PadIndex::of(PinId(pin))) == PadLevel::High)) {
             [true, _] => Boots::run(chip),
-            [false, true] => Transfer::run(chip),
+            [false, true] => HeldTransfer::run(chip),
             [false, false] => EveryPeripheral::run(chip),
         }
     }
@@ -124,9 +124,9 @@ impl Peripheral for LongTransfer {
 }
 
 /// The case of a stop: a transfer of 150 µs and a line each 10 µs, both made ahead of the solver.
-struct Transfer;
+struct HeldTransfer;
 
-impl Transfer {
+impl HeldTransfer {
     /// The case.
     fn run(mut chip: Simulated) -> ! {
         let clock = Rc::clone(chip.clock());

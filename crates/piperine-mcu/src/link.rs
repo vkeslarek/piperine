@@ -199,6 +199,29 @@ pub enum LinkFault {
         /// The firmware threads this library has detached so far, this one included.
         detached: usize,
     },
+    /// The process of an isolated firmware answered nothing within the watchdog, and was killed.
+    Killed {
+        /// The watchdog.
+        watchdog: Duration,
+        /// The last firmware time.
+        at: Tick,
+        /// The interrupt whose handler was running, as the text of its source.
+        interrupt: Option<String>,
+    },
+    /// The process of an isolated firmware ended by itself.
+    Died {
+        /// How it ended, as the system says it.
+        status: String,
+        /// The firmware time of the last resume.
+        at: Tick,
+    },
+    /// The process of an isolated firmware sent what is no answer, and was killed.
+    Broken {
+        /// What it sent.
+        reason: String,
+        /// The firmware time of the last resume.
+        at: Tick,
+    },
     /// The firmware thread had already ended or hung: it runs no more.
     Ended,
 }
@@ -226,8 +249,8 @@ impl DetachedThreads {
 
 impl LinkFault {
     /// Where in the firmware a hang was: nothing in its main program, the source when a handler ran.
-    pub fn inside(interrupt: Option<InterruptSource>) -> String {
-        interrupt.map(|source| format!(", inside the handler of the interrupt {source:?}")).unwrap_or_default()
+    pub fn inside(interrupt: Option<&str>) -> String {
+        interrupt.map(|source| format!(", inside the handler of the interrupt {source}")).unwrap_or_default()
     }
 }
 
@@ -241,9 +264,18 @@ impl fmt::Display for LinkFault {
                 "the firmware made no HAL call for {} s of real time after tick {}{} (a loop with no HAL call?); {}",
                 watchdog.as_secs_f64(),
                 at.0,
-                LinkFault::inside(*interrupt),
+                LinkFault::inside(interrupt.map(|source| format!("{source:?}")).as_deref()),
                 DetachedThreads::sentence(*detached)
             ),
+            LinkFault::Killed { watchdog, at, interrupt } => write!(
+                formatter,
+                "the firmware made no HAL call for {} s of real time after tick {}{} (a loop with no HAL call?); its process was killed",
+                watchdog.as_secs_f64(),
+                at.0,
+                LinkFault::inside(interrupt.as_deref())
+            ),
+            LinkFault::Died { status, at } => write!(formatter, "the firmware's process ended by itself after tick {}: {status}", at.0),
+            LinkFault::Broken { reason, at } => write!(formatter, "{reason}, after tick {}; it was killed", at.0),
             LinkFault::Ended => write!(formatter, "the firmware already failed and runs no more"),
         }
     }
@@ -262,6 +294,19 @@ enum ThreadState {
     Spinning,
     /// Ended after a panic.
     Ended,
+}
+
+/// The device's end of a firmware run in lockstep: a thread of this process, or a process of its own.
+pub trait LockstepLink: Send {
+    /// Lets the firmware run to its next yield.
+    fn resume(&mut self, resume: Resume) -> Result<Yield, LinkFault>;
+}
+
+impl LockstepLink for FirmwareLink {
+    /// Resumes the thread.
+    fn resume(&mut self, resume: Resume) -> Result<Yield, LinkFault> {
+        FirmwareLink::resume(self, resume)
+    }
 }
 
 /// The device's end of the link to one firmware thread.

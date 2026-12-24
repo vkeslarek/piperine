@@ -15,7 +15,7 @@ use piperine_abi::raw::aspect;
 use piperine_abi::shape::index::ReadPosition;
 
 use crate::description_check::ElectricalSide;
-use crate::link::{ADC_CHANNELS, Cause, Commit, DetachedThreads, FirmwareLink, LinkFault, PAD_COUNT, RecordStream, Resume, Site, SiteBytes, Wake, Yield};
+use crate::link::{ADC_CHANNELS, Cause, Commit, DetachedThreads, LinkFault, LockstepLink, PAD_COUNT, RecordStream, Resume, Site, SiteBytes, Wake, Yield};
 use crate::peripheral::PadMask;
 use crate::reset::{ChipRelease, ResetCause, ResetRecord};
 use crate::shape::{RunReads, RunSites};
@@ -43,9 +43,17 @@ impl McuFault {
                 "the firmware made no HAL call for {} s of real time after t = {:e} s{} (a loop with no HAL call?); {}",
                 watchdog.as_secs_f64(),
                 resolution.seconds_of(at),
-                LinkFault::inside(interrupt),
+                LinkFault::inside(interrupt.map(|source| format!("{source:?}")).as_deref()),
                 DetachedThreads::sentence(detached)
             ),
+            LinkFault::Killed { watchdog, at, interrupt } => format!(
+                "the firmware made no HAL call for {} s of real time after t = {:e} s{} (a loop with no HAL call?); its process was killed",
+                watchdog.as_secs_f64(),
+                resolution.seconds_of(at),
+                LinkFault::inside(interrupt.as_deref())
+            ),
+            LinkFault::Died { status, at } => format!("the firmware's process ended by itself after t = {:e} s: {status}", resolution.seconds_of(at)),
+            LinkFault::Broken { reason, at } => format!("{reason}, after t = {:e} s; it was killed", resolution.seconds_of(at)),
             LinkFault::Ended => "the firmware already failed and runs no more".to_string(),
         };
         Fault::new(McuFault::FIRMWARE, message)
@@ -223,7 +231,7 @@ impl ConversionNumbers {
 /// One run of the firmware from its entry: its thread, what it waits for and what it gave for later.
 struct RunningFirmware {
     /// The link to the firmware thread.
-    link: FirmwareLink,
+    link: Box<dyn LockstepLink>,
     /// What the firmware waits for.
     waits: Wake,
     /// The pads whose `watch` is 1.
@@ -238,7 +246,7 @@ struct RunningFirmware {
 
 impl RunningFirmware {
     /// The firmware behind `link`, before its first resume.
-    fn behind(link: FirmwareLink) -> RunningFirmware {
+    fn behind(link: Box<dyn LockstepLink>) -> RunningFirmware {
         RunningFirmware { link, waits: Wake::default(), watched: PadMask::NONE, arming: None, records: Vec::new() }
     }
 
@@ -318,7 +326,7 @@ enum CoreStage {
 }
 
 /// Starts a thread of the firmware: at the start and at each restart.
-pub type FirmwareLauncher = Box<dyn Fn() -> Result<FirmwareLink, Fault> + Send>;
+pub type FirmwareLauncher = Box<dyn Fn() -> Result<Box<dyn LockstepLink>, Fault> + Send>;
 
 /// One transient of the core: the firmware, its timing and its time origin, and the instant the core runs at next.
 ///

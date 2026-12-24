@@ -6,6 +6,9 @@
 //! earlier analysis, which stops and joins its thread, holds the chip in MSL against the firmware's description, converts
 //! the params and costs into ticks of the resolution and starts a new thread whose first act is `F::run`. Dropping the
 //! instance (`destroy`) drops the run the same way.
+//!
+//! With `isolated: true` the thread is one of a process of its own (`crate::isolated_link`), whose `create` is this one too:
+//! asked for the link, it runs the firmware and makes no device.
 
 use std::marker::PhantomData;
 use std::rc::Rc;
@@ -18,11 +21,14 @@ use piperine_abi::shape::index::{DiscretePinIndex, FunctionIndex, ReactionIndex,
 
 use crate::clock::FirmwareClock;
 use crate::firmware::SimulatedFirmware;
-use crate::link::{FirmwareLink, FirmwarePort, Resume};
-use crate::reaction::{CoreRun, McuFault, RunInputs};
+#[cfg(target_os = "linux")]
+use crate::isolated_link::ServedFirmware;
+use crate::isolated_link::IsolatedLink;
+use crate::link::{FirmwareLink, FirmwarePort, LockstepLink, Resume};
+use crate::reaction::{CoreRun, FirmwareLauncher, McuFault, RunInputs};
 use crate::shape::{DEFAULT_TIMING, McuShape};
 use crate::simulated::Simulated;
-use crate::tick::{FirmwareTiming, TickLength, TimingParams};
+use crate::tick::{FirmwareTiming, TickLength, TimingError, TimingParams};
 
 /// How the library that holds the core unwinds a panic.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,7 +87,7 @@ impl CoreSettings {
     pub fn check(&self) -> Result<(), Fault> {
         self.timing.check().map_err(|refused| Fault::new(McuFault::TIMING, refused.to_string()))?;
         if self.isolated {
-            return Err(Fault::new(McuFault::FIRMWARE, "not built yet (mcu-toolkit T19): a firmware in a process of its own"));
+            IsolatedLink::check_system()?;
         }
         if self.enforce_limits {
             return Err(Fault::new(McuFault::FIRMWARE, "not built yet (mcu-toolkit T62): the enforcement of the limits"));
@@ -105,15 +111,31 @@ impl<F: SimulatedFirmware> McuDevice<F> {
     /// of the resolution, and what starts a thread of the firmware.
     fn start(&self, inputs: &RunInputs) -> Result<CoreRun, Fault> {
         inputs.electrical.check(F::DESCRIPTION)?;
-        let timing = TickLength::new(inputs.resolution)
-            .and_then(|resolution| FirmwareTiming::of(resolution, self.settings.timing, &F::DESCRIPTION.costs))
-            .map_err(|refused| Fault::new(McuFault::TIMING, format!("the firmware cannot start: {refused}")))?;
-        let launcher = move || {
-            let name = std::any::type_name::<F>();
-            FirmwareLink::spawn(name, timing.watchdog, move |port, first| McuDevice::<F>::firmware_thread(port, timing, first))
-                .map_err(|error| Fault::new(McuFault::FIRMWARE, format!("the firmware thread of `{name}` cannot start: {error}")))
+        let timing = McuDevice::<F>::timing(&self.settings, inputs.resolution).map_err(|refused| Fault::new(McuFault::TIMING, format!("the firmware cannot start: {refused}")))?;
+        let launcher: FirmwareLauncher = if self.settings.isolated {
+            // Any function of this library is an address in it.
+            let address = McuDevice::<F>::thread as fn(FirmwareTiming) -> Result<FirmwareLink, String> as *const () as usize;
+            IsolatedLink::launcher(address, self.settings, inputs.resolution, timing.watchdog)?
+        } else {
+            Box::new(move || match McuDevice::<F>::thread(timing) {
+                Ok(link) => Ok(Box::new(link) as Box<dyn LockstepLink>),
+                Err(reason) => Err(Fault::new(McuFault::FIRMWARE, reason)),
+            })
         };
-        Ok(CoreRun::new(Box::new(launcher), timing, inputs.tick, false))
+        // A new process has the `static` values of the library as a chip has them after a reset.
+        Ok(CoreRun::new(launcher, timing, inputs.tick, self.settings.isolated))
+    }
+
+    /// The params of a core and the costs of the firmware's chip, in ticks of `resolution` seconds.
+    fn timing(settings: &CoreSettings, resolution: f64) -> Result<FirmwareTiming, TimingError> {
+        FirmwareTiming::of(TickLength::new(resolution)?, settings.timing, &F::DESCRIPTION.costs)
+    }
+
+    /// A thread for the firmware, parked before its first resume; the error names the firmware.
+    fn thread(timing: FirmwareTiming) -> Result<FirmwareLink, String> {
+        let name = std::any::type_name::<F>();
+        FirmwareLink::spawn(name, timing.watchdog, move |port, first| McuDevice::<F>::firmware_thread(port, timing, first))
+            .map_err(|error| format!("the firmware thread of `{name}` cannot start: {error}"))
     }
 
     /// The body of the firmware thread: the firmware on a new chip. It ends only by the unwind of a stop, or by a panic,
@@ -131,6 +153,11 @@ impl<F: SimulatedFirmware> DeviceImplementation for McuDevice<F> {
     /// Refuses a `panic = "abort"` build and a timing param that is not finite or not positive, naming it.
     fn create(values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
         PanicStrategy::of_this_build().check()?;
+        // In the process of `piperine-mcu runner` this call is the firmware's whole run.
+        #[cfg(target_os = "linux")]
+        if ServedFirmware::is_asked() {
+            ServedFirmware::serve(|settings, resolution| McuDevice::<F>::timing(&settings, resolution).map_err(|refused| refused.to_string()).and_then(McuDevice::<F>::thread));
+        }
         let settings = CoreSettings::of(values);
         settings.check()?;
         let device = McuDevice { settings, run: Mutex::new(None), firmware: PhantomData };

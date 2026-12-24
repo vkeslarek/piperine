@@ -136,14 +136,14 @@ impl McuFixtureLibrary {
     }
 
     /// The root of the workspace, two directories above this crate.
-    fn workspace_root() -> PathBuf {
+    pub(crate) fn workspace_root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
     /// `<target>/mcu-fixtures`, where `<target>` is `CARGO_TARGET_DIR` when set, else `target` under the workspace
     /// root (cargo's default). The path never derives from the test binary, which cargo may place in a per-crate
     /// directory, so every consumer shares one fixture directory.
-    fn target_directory() -> PathBuf {
+    pub(crate) fn target_directory() -> PathBuf {
         let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| Self::workspace_root().join("target"));
         target.join("mcu-fixtures")
     }

@@ -2441,6 +2441,7 @@ name = "piperine-mcu"
 version = "0.4.0"
 dependencies = [
  "critical-section",
+ "libloading",
  "object 0.39.1",
  "piperine-abi",
  "piperine-device-fixtures",

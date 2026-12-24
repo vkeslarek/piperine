@@ -8,6 +8,7 @@
 //! - `cosim_device`: `CosimDevice`, the one factory type of every device, whose reaction commits one serial record.
 //! - `fixture_libraries`: `FixtureLibraries`, the `Library` each example exports.
 //! - `fixture_library`: `McuFixtureLibrary`, the path of a built library.
+//! - `runner_program`: `McuRunnerProgram`, the program an isolated firmware runs in, placed beside the running test.
 //! - `firmwares`: the test firmwares for the generic chip `FixtureChip` (`Blink`, `InputReport`, `PwmSweep`, `SerialHello`,
 //!   `FlexToggle`, `DacRamp`, `PanicAtPass`, `Spinner`), each exported by an example `mcu_<name>`.
 //! - `heartbeat`: `Heartbeat`, a firmware generic over the `embedded-hal` traits, run against a mock in its tests.
@@ -27,4 +28,5 @@ pub mod firmwares;
 pub mod fixture_library;
 pub mod heartbeat;
 pub mod mcu_io_shape;
+pub mod runner_program;
 pub mod trait_table;
