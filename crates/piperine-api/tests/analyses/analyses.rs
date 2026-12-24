@@ -713,3 +713,23 @@ fn sens_of_a_param_on_the_bound_of_its_where_differences_one_side() {
         assert!(((found - wanted) / wanted).abs() < 1e-5, "row {row}: {found} against {wanted}");
     }
 }
+
+/// Two derivatives of calls that emit, one of which takes a text the run chooses: `ddx(2x^2)` and `ddx(3x^2)` at `x` 0.75.
+const DIFFERENTIATED_RECORDS: &str = "fn seen(x: f64) -> f64 { emit(\"seen\", x: x); 2.0 * x * x }\n\
+fn tagged(tag: str, x: f64) -> f64 { emit(\"seen\", tag: tag, x: x); 3.0 * x * x }\n\
+module S(a: Electrical) { }\n\
+analog for S { v(a) +> 0.75; }\n\
+module D(a: Electrical, b: Electrical, c: Electrical) { }\n\
+analog for D { v(b) +> ddx(seen(v(a)), v(a)); v(c) +> ddx(tagged(if v(a) > 0.5 { \"high\" } else { \"low\" }, v(a)), v(a)); }\n\
+module Top() { signal a: Electrical; signal b: Electrical; signal c: Electrical; let s = S(a); let d = D(a, b, c); }\n";
+
+#[test]
+fn a_call_that_emits_or_takes_a_text_of_the_run_has_its_derivative() {
+    // §14.2, §14.5: `ddx(2 v^2, v)` is `4 v` = 3 and `ddx(3 v^2, v)` is `6 v` = 4.5 at `v` = 0.75
+    let overrides = RequestOverrides { analysis: Some("op".into()), print: vec!["b".into(), "c".into()], ..RequestOverrides::default() };
+    let table = AnalysisRun::run_text(DIFFERENTIATED_RECORDS, overrides).unwrap_or_else(|f| panic!("{f}"));
+    for (row, wanted) in [3.0, 4.5].into_iter().enumerate() {
+        let TableCell::Real(found) = table.rows[row][1] else { panic!("{table:?}") };
+        assert!((found - wanted).abs() < 1e-9, "row {row}: {found} against {wanted}");
+    }
+}
