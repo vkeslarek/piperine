@@ -124,7 +124,7 @@ impl Differentiation<'_> {
         let parts = TangentFunction::of(&original.params, &original.locals, &carrying);
         let pair_type = ValueType::Tuple(vec![original.return_type.clone(), original.return_type.clone()]);
         let placeholder = self.add_expression(Expression::Unit, ValueType::Unit, &original.origin);
-        let spec = BuildFunctionSpec { name: format!("{}$tangent", original.name), origin: original.origin.clone(), params: parts.params.clone(), return_type: pair_type.clone(), locals: parts.locals.clone(), body: placeholder };
+        let spec = BuildFunctionSpec { name: self.builder.tangent_name(function, &original.name), origin: original.origin.clone(), params: parts.params.clone(), return_type: pair_type.clone(), locals: parts.locals.clone(), body: placeholder };
         let tangent = self.builder.begin_tangent(call.clone(), spec);
         match self.write_tangent_function(original.body, parts, &call.1, &pair_type) {
             Ok((locals, body)) => {

@@ -72,7 +72,7 @@ fn a_ddx_of_every_order_goes_through_a_closure_that_wraps_itself_in_the_block() 
 }
 
 #[test]
-fn a_ddx_through_a_captured_function_the_run_chose_is_refused_and_never_zero() {
+fn a_ddx_through_a_choice_of_captured_functions_is_refused_and_never_zero() {
     // §14.2.3, the refusal of a call: two named functions reach the call and no closure is among them, so there is no tangent to call
     let project = ParityProject::new(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/structure/captured_function_derivative.msl"));
     for top in ["RefusedTop", "RefusedWrappedTop"] {

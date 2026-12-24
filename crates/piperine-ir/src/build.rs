@@ -738,6 +738,15 @@ impl IrBuilder {
         self.tangents.get(call).copied()
     }
 
+    /// The name of the next tangent function of `function`, which is named `name`: each set of given functions has one of its own, and the
+    /// name of a function is the function's alone.
+    pub(crate) fn tangent_name(&self, function: FunctionId, name: &str) -> String {
+        match self.tangents.keys().filter(|(made, _)| *made == function).count() {
+            0 => format!("{name}$tangent"),
+            made => format!("{name}$tangent${made}"),
+        }
+    }
+
     /// Begins the tangent function of the function of `call`, for the functions beside it, before its body is written, so
     /// that a call of it inside its own body (a recursive function, or two that call each other) has a function to target:
     /// it is `spec` with a placeholder body, which [`IrBuilder::define_tangent`] replaces. Returns its id.

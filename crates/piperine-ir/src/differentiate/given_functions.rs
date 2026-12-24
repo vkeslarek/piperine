@@ -92,6 +92,9 @@ impl Differentiation<'_> {
                     open.push((held, place, part));
                 }
                 Expression::Local(local) => {
+                    if frame.written_in_part.contains(local) {
+                        return None;
+                    }
                     let given = frame.given.get(local);
                     match given {
                         Some(None) => return None,

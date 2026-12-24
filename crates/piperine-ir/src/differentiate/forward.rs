@@ -655,8 +655,8 @@ impl Differentiation<'_> {
         Ok(())
     }
 
-    /// The arms of a dispatch on `value`, whose tangent is `held`, walked, each after the `let`s of the tangents of what its leaf captured; a `return` of an arm gives
-    /// the arm its value (`exit`).
+    /// The arms of a dispatch on `value`, whose tangent is `held`, walked, each after the `let`s of the tangents of what its leaf
+    /// captured; a `return` of an arm gives the arm its value (`exit`).
     fn dispatch_arms(&mut self, (value, held): (ExpressionId, Tangent), arms: &[DispatchArm], wanted: bool, origin: &IrOrigin) -> Result<Vec<ArmCode>, NotDifferentiable> {
         self.code()?.closure_exits.push(if wanted { ReturnExit::Pair } else { ReturnExit::Plain });
         let mut walked = Vec::with_capacity(arms.len());
@@ -808,8 +808,7 @@ impl Differentiation<'_> {
     /// `callee(arguments)` through a function value, wanted, written where it stands (`dispatch`): a named function's call
     /// is that call; a closure's binds its params to the arguments and runs a copy of its body; a callee chosen at run time
     /// is the same choice over the calls of its leaves, whose arguments may not move where every leaf is a named function (§14.2.3, the
-    /// refusal of a call). A call of a
-    /// value whose leaves the frame cannot name is read as it is (`value_call`).
+    /// refusal of a call). A call of a value whose leaves the frame cannot name is read as it is (`value_call`).
     fn flat_call_value(&mut self, expression: ExpressionId, callee: ExpressionId, arguments: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin) -> Result<Flat, NotDifferentiable> {
         if self.code()?.closure_calls.contains(&expression) {
             return self.flat_closure_call(expression, callee, value_type, origin);
