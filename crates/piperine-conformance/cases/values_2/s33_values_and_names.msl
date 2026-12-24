@@ -1,13 +1,22 @@
-//! items: 3.3.1, 3.3.2, 3.3.3, 3.3.4, 3.3.6, 3.3.8, 3.3.9, 3.4.4, 3.4.5, 3.4.14, 3.4.15, 3.4.16, 3.4.2, 3.4.1
+//! items: 3.5.4, 3.3.1, 3.3.2, 3.3.3, 3.3.4, 3.3.6, 3.3.8, 3.3.9, 3.4.4, 3.4.5, 3.4.14, 3.4.15, 3.4.16, 3.4.2, 3.4.1
 //! expect: run op
-//! checks: 3.3.1 plain read, 3.3.2 unknown is None, 3.3.2 known is Some, 3.3.3 absent whole, 3.3.4 default values, 3.3.4 written value, 3.3.6 analog reads discrete, 3.3.8 untaken path does not fail, 3.3.9 rejected bytes are None, 3.4.1 inline namespace, 3.4.2 prelude name, 3.4.4 items of a namespace, 3.4.5 type and callable, 3.4.14 used before declared, 3.4.15 closure sees, 3.4.16 method from the receiver
+//! checks: 3.3.1 plain read, 3.3.2 unknown is None, 3.3.2 known is Some, 3.3.3 absent whole, 3.3.4 default values, 3.3.4 written value, 3.3.8 untaken path does not fail, 3.3.9 rejected bytes are None, 3.4.1 inline namespace, 3.4.2 prelude name, 3.4.4 items of a namespace, 3.4.4 nature, 3.5.4 generic param first, 3.5.4 block first, 3.4.14 used before declared, 3.4.15 closure sees, 3.4.16 method from the receiver, 3.3.6 analog reads discrete, 3.4.4 bundle, 3.5.4 core name last, 3.4.4 modules, 3.4.5 type and callable
 
 mod shapes {
     pub struct Point { pub x: u8 }
     pub const UNIT: u8 = 1;
     pub fn make(x: u8) -> Point { Point { x: x + UNIT } }
+    pub nature Tick<T: Repr = bool>;
+    impl<T: Repr> Discrete<T> for Tick<T> {}
+    pub struct Pins { pub p: Electrical, pub n: Electrical }
+    pub module Shunt(p: Electrical, n: Electrical) { r: f64 = 1.0; }
+    analog for Shunt { i(p, n) +> v(p, n) / r; }
 }
 use shapes::{make, Point as Spot};
+use shapes::{Pins, Shunt};
+
+const K: usize = 1;
+fn generic<const K: usize>() -> usize { K }
 
 #[derive(Repr)]
 enum Mode { Off, Low, High }
@@ -24,13 +33,25 @@ const T: Load = Load {};
 
 module Top() {
     signal node: Electrical;
+    signal by_path: Electrical;
+    signal by_use: Electrical;
+    signal tick: shapes::Tick = true;
+    signal pins: Pins;
+    let one = shapes::Shunt(by_path, gnd) { r: 2.0 };
+    let two = Shunt(by_use, gnd) { r: 4.0 };
     signal flag: Bit = true;
     signal opt: Bit<Option<u8>>;
     signal bus: Bit<Logic<4>>;
     let load = Load(node, gnd);
 }
 
-analog for Top { i(node, gnd) +> if flag { -3.0 } else { 0.0 }; }
+analog for Top {
+    i(node, gnd) +> if flag { -3.0 } else { 0.0 };
+    i(by_path, gnd) +> -1.0;
+    i(by_use, gnd) +> -1.0;
+    v(pins.p, gnd) +> 5.0;
+    v(pins.n, gnd) +> 2.0;
+}
 
 digital for Top {
     on init() {
@@ -49,6 +70,12 @@ digital for Top {
         require("3.4.2 prelude name", PI > 3.0);
         let spot: Spot = make(2);
         require("3.4.4 items of a namespace", spot.x == 3);
+        require("3.4.4 nature", tick);
+        require("3.5.4 generic param first", generic::<7>() == 7 && K == 1);
+        {
+            const UNIT: u8 = 5;
+            require("3.5.4 block first", UNIT == 5 && shapes::UNIT == 1);
+        }
         require("3.4.14 used before declared", LATE == 5);
         let local = 7u8;
         let see = |a: u8| a + local;
@@ -58,6 +85,9 @@ digital for Top {
     }
     on settle() {
         require("3.3.6 analog reads discrete", (v(node) - 3.0).abs() < 1.0e-6);
+        require("3.4.4 bundle", (v(pins.p, pins.n) - 3.0).abs() < 1.0e-6);
+        require("3.5.4 core name last", v(gnd) == 0.0);
+        require("3.4.4 modules", (v(by_path) - 2.0).abs() < 1.0e-6 && (v(by_use) - 4.0).abs() < 1.0e-6);
         require("3.4.5 type and callable", (v(node) - 3.0).abs() < 1.0e-6);
     }
 }

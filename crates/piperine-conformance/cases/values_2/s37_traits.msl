@@ -1,6 +1,6 @@
 //! items: 3.7.1, 3.7.2, 3.7.3, 3.7.4, 3.7.5, 3.7.6, 3.7.7, 3.7.8, 3.7.9, 3.7.10, 3.7.11, 3.7.12, 3.7.13
 //! expect: run op
-//! checks: 3.7.1 default per impl, 3.7.2 own item first, 3.7.3 supertrait item, 3.7.4 default method, 3.7.5 blanket, 3.7.6 distinct arguments, 3.7.7 own trait for a primitive, 3.7.8 inherent wins, 3.7.8 by path, 3.7.9 associated by type, 3.7.9 type from the position, 3.7.10 bound, 3.7.11 visible with the trait, 3.7.12 language bound, 3.7.13 operator capability
+//! checks: 3.7.1 default per impl, 3.7.2 own item first, 3.7.2 inherent before default, 3.7.3 supertrait item, 3.7.4 default method, 3.7.5 blanket, 3.7.6 distinct arguments, 3.7.7 own trait for a primitive, 3.7.8 inherent wins, 3.7.8 by path, 3.7.9 associated by type, 3.7.9 type from the position, 3.7.10 bound, 3.7.11 visible with the trait, 3.7.12 language bound, 3.7.13 operator capability
 
 trait Sides { const N: u8 = 1; const DOUBLE: u8 = Self::N + Self::N; }
 struct Tri {}
@@ -19,6 +19,11 @@ trait Named { const ID: u8; fn id(self) -> u8 { Self::ID } }
 struct Own {}
 impl Own { const ID: u8 = 2; }
 impl Named for Own { const ID: u8 = 9; }
+
+trait Limit { const TOP: u8 = 1; fn top(self) -> u8; }
+struct Own5 {}
+impl Own5 { const TOP: u8 = 5; }
+impl Limit for Own5 { fn top(self) -> u8 { Self::TOP } }
 
 trait Describe { fn tag(self) -> u8 { 7 } }
 impl<T: Repr> Describe for T {}
@@ -45,6 +50,7 @@ digital for Top {
     on init() {
         require("3.7.1 default per impl", count::<Tri>() == 6 && count::<Line>() == 2 && Tri::DOUBLE == 6);
         require("3.7.2 own item first", Own {}.id() == 9 && Own::ID == 2);
+        require("3.7.2 inherent before default", Own5 {}.top() == 5 && Own5::TOP == 5);
         require("3.7.3 supertrait item", S { k: 4 }.twice() == 8);
         require("3.7.4 default method", Own {}.id() == 9 && S { k: 1 }.twice() == 2);
         require("3.7.5 blanket", 5u8.tag() == 7 && true.tag() == 7);
