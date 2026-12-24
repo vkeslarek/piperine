@@ -183,11 +183,16 @@ impl<'ir> FlowWalk<'ir> {
 
     /// What the input `root` of a site follows, over the site's own table of `locals` when it has one: a value the body writes.
     fn site_value(&mut self, root: ExpressionId, locals: usize) -> ReadFlow {
+        self.site_call(root, locals, &ReadFlow::default())
+    }
+
+    /// [`site_value`](Self::site_value) of a `root` that the solver calls with `argument` when it is a function value: the part of a kernel.
+    fn site_call(&mut self, root: ExpressionId, locals: usize, argument: &ReadFlow) -> ReadFlow {
         if locals == 0 {
-            return self.written(root);
+            return self.written_call(root, argument);
         }
         let block = std::mem::replace(&mut self.scope, FlowScope::new(locals));
-        let value = self.written(root);
+        let value = self.written_call(root, argument);
         self.scope = block;
         value
     }
@@ -204,8 +209,10 @@ impl<'ir> FlowWalk<'ir> {
     /// What the input of `site`, the convolution `index`, follows. Its kernel is a value the body writes too, whose functions declare no partial (ABI
     /// §7.3, condition 4).
     fn convolution_input(&mut self, index: u32, site: &ConvolutionSite) -> ReadFlow {
-        for root in [site.second_integral, site.steady, site.response] {
-            let kernel = self.site_value(root, site.locals.len());
+        // the lag is from a past sample to the present time, so it moves when an event moves either
+        let lag = ReadFlow::read(self.found.sources.index(MovingRead::Time));
+        for (root, argument) in [(site.second_integral, lag), (site.steady, ReadFlow::default()), (site.response, ReadFlow::default())] {
+            let kernel = self.site_call(root, site.locals.len(), &argument);
             self.note_rounded(RoundedWrite::Kernel(index), &kernel);
         }
         self.site_value(site.input, site.locals.len())
@@ -243,12 +250,17 @@ impl<'ir> FlowWalk<'ir> {
 
     // ---- statements ---------------------------------------------------------------------------
 
-    /// What `root` follows, as a value the body writes, under the conditions that hold where it stands. One that is a function value,
-    /// the kernel of a convolution, is called by the solver, with a lag or a frequency.
+    /// What `root` follows, as a value the body writes, under the conditions that hold where it stands.
     fn written(&mut self, root: ExpressionId) -> ReadFlow {
+        self.written_call(root, &ReadFlow::default())
+    }
+
+    /// [`written`](Self::written) of a `root` that may be a function value, a part of the kernel of a convolution: the solver calls it with
+    /// `argument`, a lag or a frequency.
+    fn written_call(&mut self, root: ExpressionId, argument: &ReadFlow) -> ReadFlow {
         let mut value = self.value(root);
         if let ValueType::Fn(params, _) = self.ir.expression_type(root) {
-            value = self.called(&value, self.ir.expression_type(root), &vec![ReadFlow::default(); params.len()]);
+            value = self.called(&value, self.ir.expression_type(root), &vec![argument.clone(); params.len()]);
         }
         value.selecting.join(&self.scope.conditions);
         self.found.written.join(&value);
@@ -445,7 +457,7 @@ impl<'ir> FlowWalk<'ir> {
                 ReadFlow::chosen_by(chosen)
             }
             Expression::Others(carrier) => self.element_read(*carrier),
-            Expression::Resolve { drives, .. } => self.resolved(drives),
+            Expression::Resolve { by_count, drives, .. } => self.resolved(by_count, drives),
             Expression::Block { statements, value } => {
                 self.statements(statements);
                 value.map_or_else(ReadFlow::default, |value| self.value(value))
@@ -496,11 +508,16 @@ impl<'ir> FlowWalk<'ir> {
         if moves { ReadFlow::read(self.found.sources.element(carrier)) } else { ReadFlow::default() }
     }
 
-    /// What the drives `drives` of a net resolve to, by whatever function: each of them may move it.
-    fn resolved(&mut self, drives: &[u32]) -> ReadFlow {
-        let mut value = ReadFlow::default();
+    /// What the drives `drives` of a net resolve to: what any of `by_count`, the author's `resolve` for each count of drives, gives for
+    /// an array that any of them may be in. Which one runs is told by how many drives there are, which is no real.
+    fn resolved(&mut self, by_count: &[FunctionId], drives: &[u32]) -> ReadFlow {
+        let mut driven = ReadFlow::default();
         for drive in drives {
-            value.join(&self.pin_read(MovingRead::Carrier(*drive)));
+            driven.join(&self.pin_read(MovingRead::Carrier(*drive)));
+        }
+        let mut value = ReadFlow::default();
+        for function in by_count {
+            value.join(&self.call(*function, vec![driven.clone()]));
         }
         value
     }
