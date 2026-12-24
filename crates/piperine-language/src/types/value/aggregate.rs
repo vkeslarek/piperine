@@ -223,7 +223,7 @@ impl ExpressionTyping<'_, '_> {
         }
         match self.evaluated_integer(file, len, ConstPosition::ArrayLength) {
             EvaluatedInteger::Value(count) => self.length_within_limit(file, len, count).map(Some),
-            EvaluatedInteger::NotOne | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => Some(None),
+            EvaluatedInteger::NotOne | EvaluatedInteger::Truth(_) | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => Some(None),
             EvaluatedInteger::Reported => None,
         }
     }

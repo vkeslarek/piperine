@@ -87,9 +87,9 @@ impl<'d> ConstantReads<'d> {
         })
     }
 
-    /// Whether it reads the index of a generation, by its name or through a `let` of the module: each iteration gives it a value.
-    pub(in crate::types) fn reads_a_generation_index(&self) -> bool {
-        self.reached().into_iter().any(|declaration| matches!(&self.design.declaration_data(declaration).kind, DeclarationKind::Binding(binding) if binding.origin == BindingOrigin::GenerationFor))
+    /// The names of the indexes of generations it reads, by their names or through a `let` of the module: each iteration gives them a value.
+    pub(in crate::types) fn generation_indexes(&self) -> Vec<DeclarationId> {
+        self.reached().into_iter().filter(|declaration| matches!(&self.design.declaration_data(*declaration).kind, DeclarationKind::Binding(binding) if binding.origin == BindingOrigin::GenerationFor)).collect()
     }
 
     /// Whether it names a port, a signal, a parameter of a function or a binding it does not declare.

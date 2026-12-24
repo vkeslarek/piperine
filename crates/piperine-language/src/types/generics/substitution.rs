@@ -531,7 +531,7 @@ impl GenericsSolver<'_, '_> {
     pub(in crate::types) fn generic_argument(&mut self, parameter: &GenericParameter, node: &GenericArgumentNode, file: FileId) -> Option<GenericValue> {
         let design = self.state.design;
         match (&parameter.kind, design.constant_argument(node), node) {
-            (ParameterKind::Const(_), Some(constant), _) => self.const_term(constant, file).map(GenericValue::Const),
+            (ParameterKind::Const(_), Some(constant), _) => self.const_argument(parameter, constant, file).map(GenericValue::Const),
             (ParameterKind::Type | ParameterKind::Nature, None, GenericArgumentNode::Type(ty)) => self.expressions().lower_type(*ty).map(GenericValue::Type),
             (ParameterKind::Const(_), None, GenericArgumentNode::Type(ty)) => {
                 self.coded(file, "E0187", design.type_node(*ty).span, format!("`{}` takes a constant here, found a type (§3.8.5)", parameter.name), "a constant");
@@ -559,9 +559,48 @@ impl GenericsSolver<'_, '_> {
                 Some(GenericValue::Type(earlier.apply(&lowered)))
             }
             ParameterDefault::Const(expr) => {
-                self.const_term(*expr, file).map(|term| GenericValue::Const(earlier.apply_term(&term)))
+                self.const_argument(parameter, *expr, file).map(|term| GenericValue::Const(earlier.apply_term(&term)))
             }
         }
+    }
+
+    /// The const expression `expr` as an argument of the const parameter `parameter`, of the type the parameter has (§3.8.3): `E0909` for a
+    /// literal the type does not hold, `E0180` for any other value it does not take. An item read through a template has the type its
+    /// module gives it, which the instantiation judges (§8.4.8).
+    fn const_argument(&mut self, parameter: &GenericParameter, expr: BodyExpressionId, file: FileId) -> Option<ConstTerm> {
+        let term = self.const_term(expr, file)?;
+        let refused = parameter.refused_constant(&GenericValue::Const(term.clone())).or_else(|| self.argument_of_the_other_kind(parameter, expr, &term));
+        let Some(message) = refused else { return Some(term) };
+        let written = self.state.design.same_value(expr);
+        let magnitude = match &self.state.design.expression_node(written).kind {
+            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression } => self.state.design.same_value(*expression),
+            _ => written,
+        };
+        let is_integer = matches!(&self.state.design.expression_node(magnitude).kind, BodyExpressionKind::Literal(literal) if matches!(literal.kind, LiteralKind::Integer(_)));
+        let is_out_of_range = is_integer && !matches!(&parameter.kind, ParameterKind::Const(wanted) if wanted.is_bool());
+        let (code, label) = if is_out_of_range { ("E0909", "literal out of range") } else { ("E0180", "a const argument of another type") };
+        let span = self.state.design.expression_node(expr).span;
+        self.coded(file, code, span, message, label);
+        None
+    }
+
+    /// The message of the argument `expr`, the const term `term` whose value an instantiation gives, when its type is not of the kind of the
+    /// type of `parameter`: a `bool` for an integer, an integer for a `bool`, or a type no const parameter has.
+    fn argument_of_the_other_kind(&mut self, parameter: &GenericParameter, expr: BodyExpressionId, term: &ConstTerm) -> Option<String> {
+        let ParameterKind::Const(wanted) = &parameter.kind else { return None };
+        if wanted.is_refused() {
+            return None;
+        }
+        let found = match term {
+            ConstTerm::Param(given) => {
+                let DeclarationKind::GenericParam(GenericParamData::Const { value_type, .. }) = self.state.design.declaration_data(*given).kind else { return None };
+                self.expressions().lower_type(value_type)?
+            }
+            ConstTerm::Expression(_) => self.state.result.value_type(self.state.design.same_value(expr)).map(|found| self.state.literals.resolved(found))?,
+            _ => return None,
+        };
+        let is_taken = if wanted.is_bool() { found == CheckedType::Bool } else { found.is_integer() };
+        (!is_taken && found.is_value()).then(|| parameter.mistyped(&format!("of type `{}`", found.source_name(self.state.design))))
     }
 
     /// The default type of the type parameter `parameter` (`no_waveform` for `W = no_waveform`), `None` when it has none or the
@@ -641,9 +680,11 @@ impl GenericsSolver<'_, '_> {
         match self.expressions().evaluated_integer(file, expr, position) {
             EvaluatedInteger::Value(value) => return i128::try_from(value).ok().map(ConstTerm::Value),
             EvaluatedInteger::Reported => return None,
-            // a negative width was folded: the caller says a width is `>= 1`, not that the checker cannot fold it
-            EvaluatedInteger::Negative(value) if matches!(position, ConstPosition::Width) => return Some(ConstTerm::Value(value)),
-            EvaluatedInteger::NotOne | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => {}
+            // a negative number was folded: the caller says a width is `>= 1`, or what the type of the parameter holds, not that the checker
+            // cannot fold it
+            EvaluatedInteger::Negative(value) if matches!(position, ConstPosition::Width | ConstPosition::ConstArgument) => return Some(ConstTerm::Value(value)),
+            EvaluatedInteger::Truth(flag) if matches!(position, ConstPosition::ConstArgument) => return Some(ConstTerm::Bool(flag)),
+            EvaluatedInteger::NotOne | EvaluatedInteger::Truth(_) | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => {}
         }
         let what = self.expressions().expression_name(expr);
         if let Some(code) = position.row().code() {

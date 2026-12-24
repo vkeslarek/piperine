@@ -414,7 +414,10 @@ impl StructureLowering<'_, '_, '_> {
         for (port, carriers) in &connections.resolved {
             self.digital().adopt_drives(index, *port, carriers.clone());
         }
+        // the types of the module's carriers read its own params
+        let outer_params = self.elaboration.state.constants.set_frame_params(self.frame_bindings(index));
         self.digital().lower_carriers(index, module);
+        self.state.constants.set_frame_params(outer_params);
         for handed in &connections.windows {
             self.drive_window(scope, index, handed);
         }

@@ -123,6 +123,7 @@ impl ValueLowering<'_, '_, '_> {
             self.add_type_entry(data);
         }
         for nominal in &instances {
+            self.refuse_mistyped_constant(nominal);
             self.refuse_fields_past_limit(nominal);
             let data = self.instance_data(nominal);
             self.add_type_entry(data);
@@ -196,10 +197,21 @@ impl ValueLowering<'_, '_, '_> {
             self.state.values.type_arena.instances.insert(nominal.clone(), IrTypeId((first + position) as u32));
         }
         for nominal in &added {
+            self.refuse_mistyped_constant(nominal);
             self.refuse_fields_past_limit(nominal);
             let data = self.instance_data(nominal);
             self.add_type_entry(data);
         }
+    }
+
+    /// `E0180` at the const parameter the instance `nominal` gives a value its type does not take (`W<{ n }>` of `struct W<const N: u8>` with
+    /// `n` 300, §3.8.3): one written over a param has its value here alone.
+    fn refuse_mistyped_constant(&mut self, nominal: &Nominal) {
+        let signature = GenericSignature::of(self.state.design, nominal.declaration);
+        let Some((index, message)) = signature.refused_constant(&nominal.arguments) else { return };
+        let declared = self.state.design.declaration_data(signature.parameters()[index].declaration);
+        let (file, span) = (declared.file, declared.span);
+        self.report(file, crate::msl::Diagnostic::new("E0180", message, span, "a const argument of another type"));
     }
 
     /// `E0104` at each field of the instance `nominal` that holds an array past the limit of Appendix C.2.1 for its arguments
