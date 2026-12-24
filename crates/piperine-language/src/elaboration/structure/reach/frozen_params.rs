@@ -9,6 +9,7 @@ use crate::elaboration::structure::StructureLowering;
 use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, PomResolution};
 
+use super::placed_lengths::InstanceReading;
 
 impl StructureLowering<'_, '_, '_> {
     /// Records the params of the child of the reach frame `frame` that the value of its item `item` depends on and that the
@@ -46,12 +47,29 @@ impl StructureLowering<'_, '_, '_> {
             if !self.state.structure.frames[frame].params.contains_key(&param) {
                 continue;
             }
-            let name = self.state.design.declaration_data(param).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-            let frozen = piperine_ir::FrozenParam { instance: instance.clone(), param: name };
-            if !self.state.digital.structure.frozen_params.contains(&frozen) {
-                self.state.digital.structure.frozen_params.push(frozen);
+            if self.list_frozen_param(&instance, param) {
                 self.refuse_unread_leaves(frame, param);
                 self.freeze_what_gives(frame, param);
+            }
+        }
+    }
+
+    /// Lists the param `param` of the instance at `path` among those the body took; whether it was not there yet.
+    fn list_frozen_param(&mut self, path: &str, param: DeclarationId) -> bool {
+        let name = self.state.design.declaration_data(param).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let frozen = piperine_ir::FrozenParam { instance: path.to_string(), param: name };
+        let is_new = !self.state.digital.structure.frozen_params.contains(&frozen);
+        if is_new {
+            self.state.digital.structure.frozen_params.push(frozen);
+        }
+        is_new
+    }
+
+    /// Lists the params of `instance` the constant its item `item` is was computed from.
+    pub(super) fn freeze_params_of_the_instance(&mut self, instance: &InstanceReading, item: DeclarationId) {
+        for param in self.params_an_item_depends_on(item) {
+            if instance.params.get(param).is_some() {
+                self.list_frozen_param(&instance.path, param);
             }
         }
     }

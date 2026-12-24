@@ -207,7 +207,8 @@ argument, a generation range or condition, an array length, a param default and 
   when every arm gives the same presence: `if k { Some(w) } else { Some(w * 2.0) }` makes `k` structural
   and not `w`. Nothing
   else makes one structural: the class of the conditional `if` reads this classification and does
-  not feed it. One reader is not of this kind and is kept as it is: a param that alone selects the
+  not feed it. A param read through an instance (`g.n`, §8.2.8) in such a position is structural in the
+  module of `g`, as one read there is (PARA REVISÃO, 2026-12-23). One reader is not of this kind and is kept as it is: a param that alone selects the
   kind of a branch is structural (§11 rule 3), which is **exception** 11. A structural param is fixed at elaboration; a host
   `set` of it during a run is refused (§8.1.24).
 - **§8.1.3** Units, param name aliases, Monte Carlo distributions, nodesets and "exclude from gradients" are
@@ -450,7 +451,10 @@ expression" survive only as a reading of that order: a **discrete expression** i
   a public carrier, a public param or a public named expression, probe a public node, and attach its
   own branches to a public node. A parent never writes a child's drive and never contributes to a
   child's branch. Without `pub`, an item is invisible to other models. The host observes everything
-  (§21). The same read goes through the children of a child, at any depth (`p.mid.c0.sn`,
+  (§21). Where a constant is needed (Appendix B.2.1, rows 1 and 8), a param or a named expression of a
+  placed instance is one: it has the value the placement gives it, in any order of the source; items
+  that need one another are `E0332`, and one that reads a value of the run is `E0188` (PARA REVISÃO,
+  2026-12-23). The same read goes through the children of a child, at any depth (`p.mid.c0.sn`,
   `bank.cells[1].c0.q`): each name of the path **MUST** be `pub` in its module, and the item at its
   end reads as it does one level down, a `pub let` in the reader's context. The one item read
   without `pub` is a named `let` at the top level of an `analog` block of the child, at

@@ -4,7 +4,8 @@
 //! order its dependences ask for: a statement that adds to a flow runs before every statement that reads it, and each
 //! statement is kept once. Where the order of the records closes a cycle with it, each statement that writes records is taken apart from
 //! them (`record_order.rs`), and where the values of a local assigned twice do, each takes a local of its own (`local_versions.rs`).
-//! A statement that still closes one is taken apart by what it writes, the condition of an `if` evaluated once (`statement_parts.rs`).
+//! A statement that still closes one is taken apart by what it writes, the condition of an `if` evaluated once (`statement_parts.rs`),
+//! and where that is not enough the locals written inside the statements take places of their own first (`nested_versions.rs`).
 //! Only a true cycle of dependences is `E0353`.
 
 use std::collections::BTreeSet;
@@ -213,10 +214,23 @@ impl AnalogLowering<'_, '_, '_> {
         for statement in statements {
             inside.push(self.order_inside(scope, flows, *statement, span)?);
         }
-        let facts = self.facts_of(flows, &inside);
-        if facts.iter().all(|fact| fact.adds.is_empty()) {
+        if self.facts_of(flows, &inside).iter().all(|fact| fact.adds.is_empty()) {
             return Some(inside);
         }
+        if let Some(ordered) = self.settle_block(scope, flows, inside.clone()) {
+            return Some(ordered);
+        }
+        let ordered = self.version_nested(scope, flows, &inside).and_then(|versions| self.settle_block(scope, flows, versions));
+        if ordered.is_none() {
+            self.report_flow_cycle(scope, span);
+        }
+        ordered
+    }
+
+    /// The statements `inside` of one block in the order of their dependences, taken apart only where that closes a cycle; `None` when it
+    /// closes one still.
+    fn settle_block(&mut self, scope: &mut ElaboratorScope, flows: &[u32], inside: Vec<LoweredStmt>) -> Option<Vec<LoweredStmt>> {
+        let facts = self.facts_of(flows, &inside);
         if let Some(order) = BlockEdges::settled(&facts) {
             return Some(order.into_iter().map(|k| inside[k]).collect());
         }
@@ -235,15 +249,11 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(order.into_iter().map(|k| versions[k]).collect());
         }
         // a statement that reads a flow and writes what a contribution to it reads: each value it writes becomes a part of its own
-        if let Some(parts) = self.take_writes_apart(scope, flows, &apart) {
-            let facts = self.facts_of(flows, &parts);
-            let versions = self.version_locals(scope, &parts, &facts);
-            if let Some(order) = BlockEdges::settled(&self.facts_of(flows, &versions)) {
-                return Some(order.into_iter().map(|k| versions[k]).collect());
-            }
-        }
-        self.report_flow_cycle(scope, span);
-        None
+        let parts = self.take_writes_apart(scope, flows, &apart)?;
+        let facts = self.facts_of(flows, &parts);
+        let versions = self.version_locals(scope, &parts, &facts);
+        let order = BlockEdges::settled(&self.facts_of(flows, &versions))?;
+        Some(order.into_iter().map(|k| versions[k]).collect())
     }
 
     /// `statement` with the blocks nested in it ordered; itself when it adds to no flow.

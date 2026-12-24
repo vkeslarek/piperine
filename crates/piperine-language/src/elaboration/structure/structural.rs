@@ -623,7 +623,8 @@ impl StructureLowering<'_, '_, '_> {
         }
         // A param of a child that the parent reads through `inst.name` is fixed by the placement.
         for (module, param) in self.params_read_through_reaches() {
-            if modules.contains(&module) {
+            // an instance of a generic module is a body too, whose param a constant of the reader took
+            if modules.contains(&module) || (with_generic.contains(&module) && self.state.types.is_read_through_an_instance(param)) {
                 let order = self.params_of(module);
                 self.state.structure.keys.add(module, param, &order);
             }

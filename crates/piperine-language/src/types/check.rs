@@ -239,6 +239,8 @@ impl<'d> Checker<'d> {
         for (default, owner) in defaults.into_iter().filter_map(|default| self.state.positions.default_owner(default).map(|owner| (default, owner))) {
             structural_params.extend(reader.of_every(&[default]).into_iter().filter(|read| self.state.design.declared_before(*read, owner)));
         }
+        let needed: Vec<BodyExpressionId> = roots.iter().chain(self.state.positions.bound_values()).copied().collect();
+        let instance_reads = reader.instance_reads(&needed);
         let emits = self.state.modules.emitting();
         let mut warnings = self.state.diagnostics.warnings;
         Self::in_source_order(&mut warnings);
@@ -247,6 +249,7 @@ impl<'d> Checker<'d> {
         result.folded_lengths = super::folded_lengths::FoldedLengths::of_a_settled_check();
         result.stages = stages;
         result.structural_params = structural_params;
+        result.instance_reads = instance_reads;
         result.emits = emits;
         result.assigned = self.state.values.into_assigned();
         // whether an optional input of a core module is given is read by the evaluator over the checked design (row 15 †)

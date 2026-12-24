@@ -9,7 +9,8 @@ use piperine_parity::sinks::Ignore;
 
 /// `Cell` contributes `2e-3 · u` to `q` over a `let` of its block and `q²` to `squared`, which it reads twice; `Top` holds `a` at
 /// 1.5 V and contributes `2 · v(a)` to `twice`, which nothing in the design reads. `Row` holds an array whose elements 0 and 2 are
-/// explicit nodes and whose element 1 reads itself, an unknown of the solve: `0.5 · q + 1.5 = q` gives 3.
+/// explicit nodes and whose element 1 reads itself, an unknown of the solve: `0.5 · q + 1.5 = q` gives 3. `Alone` has no unknown at
+/// all: `2 · k`, its square, and a carrier that goes from 1 to 3 at half a microsecond.
 const SOURCE: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Vsource { v(p, n) +> dc; }
 pub module Cell(p: Electrical) { signal q: VSignal; signal squared: VSignal; }
@@ -32,6 +33,9 @@ module Row() {
     let v1 = Vsource(a, gnd) { dc: 1.5 };
 }
 analog for Row { v(q[0]) +> v(a, gnd); v(q[1]) +> 0.5 * v(q[1]) + v(a, gnd); v(q[2]) +> 3.0 * v(a, gnd); }
+module Alone() { k: f64 = 1.5; signal n: Bit<u8> = 1; signal a: VSignal; signal b: VSignal; signal c: VSignal; }
+analog for Alone { v(a) +> 2.0 * k; v(b) +> v(a) * v(a); v(c) +> n as f64; }
+digital for Alone { on at(0.5u) { n <- 3; } }
 ";
 
 /// The runs of `SOURCE`.
@@ -126,4 +130,31 @@ fn an_array_with_explicit_elements_is_read_whole_and_by_element() {
     assert_eq!(labels(&row(&["q[2]", "Row.q[1]"])), named(&["Row.q[2]", "Row.q[1]"]));
     // the default table lists them in the order of their indexes
     assert_eq!(labels(&row(&[])), named(&["Row.a", "Row.q[0]", "Row.q[1]", "Row.q[2]"]));
+}
+
+#[test]
+fn a_design_of_explicit_nodes_alone_has_their_values() {
+    // §6 rule 19: an explicit node is read by the host as any named node is, in a design where the solver holds no unknown too
+    let run = |analysis: RequestOverrides| {
+        let print = ["a", "b", "c"].map(String::from).to_vec();
+        Nodes::table(RequestOverrides { top: Some("Alone".into()), print, ..analysis }).unwrap_or_else(|f| panic!("{f}"))
+    };
+    let point = run(RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() });
+    assert_eq!(point.rows.len(), 3);
+    for (row, expected) in point.rows.iter().zip([3.0, 9.0, 1.0]) {
+        assert!(Nodes::holds(&row[1], expected), "{row:?}");
+    }
+    let sweep = run(RequestOverrides { analysis: Some("dc".into()), sweep: Some("k".into()), from: Some(0.5), to: Some(1.5), step: Some(0.5), ..RequestOverrides::default() });
+    assert_eq!(sweep.rows.len(), 3);
+    for row in &sweep.rows {
+        let TableCell::Real(k) = row[0] else { panic!("{row:?}") };
+        assert!(Nodes::holds(&row[1], 2.0 * k) && Nodes::holds(&row[2], 4.0 * k * k), "{row:?}");
+    }
+    let transient = run(RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), ..RequestOverrides::default() });
+    assert!(transient.rows.len() > 1, "{transient:?}");
+    for row in &transient.rows {
+        assert!(Nodes::holds(&row[1], 3.0) && Nodes::holds(&row[2], 9.0), "{row:?}");
+    }
+    let (first, last) = (&transient.rows[0], &transient.rows[transient.rows.len() - 1]);
+    assert!(Nodes::holds(&first[3], 1.0) && Nodes::holds(&last[3], 3.0), "{first:?} {last:?}");
 }

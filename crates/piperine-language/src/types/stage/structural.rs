@@ -10,10 +10,32 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, Design, PomResolution};
 
 use super::inference::StageTable;
+use super::instance_item_read::InstanceItemRead;
 use crate::elaboration::GivenInput;
 use super::structural_sites::OptionalInputs;
 use crate::elaboration::ConstFault;
 use crate::evaluation::InputTags;
+
+/// What expressions read, through every `let` that holds a value.
+#[derive(Default)]
+struct PositionReads {
+    /// The params, of whatever module.
+    params: BTreeSet<DeclarationId>,
+    /// The reads of an item of an instance.
+    instance_items: Vec<BodyExpressionId>,
+    /// The items those reads name, where the check knows them.
+    items: BTreeSet<DeclarationId>,
+}
+
+/// What the positions that need a constant read of the instances a module places (§8.2.8): elaboration gives each its value before
+/// it lowers the body.
+#[derive(Debug, Clone, Default)]
+pub(in crate::types) struct InstanceReads {
+    /// The params read through an instance, by name or through a `let` of its module.
+    pub(in crate::types) params: BTreeSet<DeclarationId>,
+    /// The reads written in each module.
+    pub(in crate::types) reads: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
+}
 
 /// The params the † rows of T1 make structural.
 pub(in crate::types) struct StructuralParams<'a, 'd> {
@@ -34,16 +56,47 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
 
     /// The params read by `roots`, each an expression standing at a † row.
     pub(in crate::types) fn of_every(&self, roots: &[BodyExpressionId]) -> BTreeSet<DeclarationId> {
-        let mut found = BTreeSet::new();
+        self.walk(roots.to_vec()).params
+    }
+
+    /// What `roots` read of the instances their modules place.
+    pub(in crate::types) fn instance_reads(&self, roots: &[BodyExpressionId]) -> InstanceReads {
+        let direct = self.walk(roots.to_vec());
+        let (mut params, mut values) = (BTreeSet::new(), Vec::new());
+        for item in &direct.items {
+            self.take(*item, &mut params, &mut values);
+        }
+        params.extend(self.walk(values).params);
+        let mut reads: BTreeMap<DeclarationId, Vec<BodyExpressionId>> = BTreeMap::new();
+        for read in direct.instance_items {
+            if let Some(module) = self.module_around(self.design.expression_node(read).owner) {
+                reads.entry(module).or_default().push(read);
+            }
+        }
+        InstanceReads { params, reads }
+    }
+
+    /// Reads `pending` and every value of a `let` they name.
+    fn walk(&self, mut pending: Vec<BodyExpressionId>) -> PositionReads {
+        let mut found = PositionReads::default();
         let mut visited = BTreeSet::new();
-        let mut pending: Vec<BodyExpressionId> = roots.to_vec();
         while let Some(at) = pending.pop() {
             if !visited.insert(at) {
                 continue;
             }
+            // `g.n` reads the param `n` of the instance `g`, and nothing else its placement gives
+            if let Some(read) = InstanceItemRead::of(self.design, at) {
+                found.instance_items.push(at);
+                pending.extend(read.indexes);
+                if let Some(item) = read.item {
+                    found.items.insert(item);
+                    self.take(item, &mut found.params, &mut pending);
+                    continue;
+                }
+            }
             let kind = &self.design.expression_node(at).kind;
             if let Some(declaration) = self.read_declaration(kind) {
-                self.take(declaration, &mut found, &mut pending);
+                self.take(declaration, &mut found.params, &mut pending);
             }
             // the block of a template literal (`M { g: gain }`) is row 8, which carries no †: a param it reads is not structural
             if !matches!(kind, BodyExpressionKind::Struct { class: crate::pom::StructClass::Template(_), .. }) {
@@ -51,6 +104,19 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
             }
         }
         found
+    }
+
+    /// The module `declaration` is written in, its blocks beside it included.
+    fn module_around(&self, declaration: DeclarationId) -> Option<DeclarationId> {
+        let mut at = Some(declaration);
+        while let Some(current) = at {
+            match &self.design.declaration_data(current).kind {
+                DeclarationKind::Module(_) => return Some(current),
+                DeclarationKind::Behavior(behavior) => return behavior.module,
+                _ => at = self.design.declaration_data(current).parent,
+            }
+        }
+        None
     }
 
     /// The declaration a path expression names.

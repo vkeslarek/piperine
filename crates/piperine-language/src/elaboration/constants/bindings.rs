@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use piperine_ir::TypeConstant;
 
-use super::ConstTree;
+use super::{ConstTree, InstanceItem, InstanceItems};
 use crate::pom::{BodyExpressionId, DeclarationId};
 use crate::types::PlacedTerm;
 
@@ -43,6 +43,8 @@ pub struct Bindings {
     /// The lengths read through the instances of the body (`structure/reach/placed_lengths.rs`).
     /// Every binding of the body has them, so the copies share one table.
     placed: std::rc::Rc<PlacedLengths>,
+    /// The items read of the instances of the body (`structure/reach/instance_items.rs`), shared as the lengths are.
+    instance_items: std::rc::Rc<InstanceItems>,
     /// Whether a name of a node is the node it names (`evaluator/nodes.rs`), else what no fold reads.
     names_nodes: bool,
 }
@@ -105,7 +107,38 @@ impl Bindings {
         } else if !other.placed.is_empty() && !std::rc::Rc::ptr_eq(&merged.placed, &other.placed) {
             std::rc::Rc::make_mut(&mut merged.placed).extend(other.placed.iter().map(|(placed, length)| (placed.clone(), *length)));
         }
+        merged.share_instance_items(&other.instance_items);
         merged
+    }
+
+    /// These bindings with the items `reader` reads of the instances it places.
+    pub(in crate::elaboration) fn reading_the_instances_of(mut self, reader: &Bindings) -> Bindings {
+        self.share_instance_items(&reader.instance_items);
+        self
+    }
+
+    /// Adds `items` to those read of instances.
+    fn share_instance_items(&mut self, items: &std::rc::Rc<InstanceItems>) {
+        if self.instance_items.is_empty() {
+            self.instance_items = std::rc::Rc::clone(items);
+        } else if !items.is_empty() && !std::rc::Rc::ptr_eq(&self.instance_items, items) {
+            std::rc::Rc::make_mut(&mut self.instance_items).extend(items.iter().map(|(read, item)| (*read, item.clone())));
+        }
+    }
+
+    /// The read `read` of an item of an instance is `item`.
+    pub(in crate::elaboration) fn hold_instance_item(&mut self, read: BodyExpressionId, item: InstanceItem) {
+        std::rc::Rc::make_mut(&mut self.instance_items).insert(read, item);
+    }
+
+    /// Nothing is known of the read `read` of an item of an instance.
+    pub(in crate::elaboration) fn forget_instance_item(&mut self, read: BodyExpressionId) {
+        std::rc::Rc::make_mut(&mut self.instance_items).remove(&read);
+    }
+
+    /// What the read `read` of an item of an instance is, when the body knows it.
+    pub(in crate::elaboration) fn instance_item(&self, read: BodyExpressionId) -> Option<&InstanceItem> {
+        self.instance_items.get(&read)
     }
 
     /// These bindings for an evaluation that names nodes.

@@ -118,6 +118,13 @@ impl CircuitInstance {
     /// The analog netlist underlying this circuit.
     pub fn netlist(&self) -> &AnalogNetlist { &self.netlist }
 
+    /// Whether a run evaluates the analog functions: there is an unknown to solve for or, in a circuit whose every node is explicit
+    /// (Part II §6 rule 19), something they write that the run is told: a trace, a crossing, a step bound, or an operating-point
+    /// variable where the host reads one (`reads_variables`).
+    pub(crate) fn evaluates_analog(&self, reads_variables: bool) -> bool {
+        reads_variables || self.netlist.max_index().is_some() || self.abi.analog.reports()
+    }
+
     /// The bound device instances, which `build` binds.
     pub fn bound(&self) -> &crate::circuit::bind::BindBound { &self.abi }
     /// A run error with its unknowns named by the pins and branches of this

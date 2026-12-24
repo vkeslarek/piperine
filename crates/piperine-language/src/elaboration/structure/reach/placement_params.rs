@@ -48,6 +48,8 @@ pub(in crate::elaboration) struct PlacementParams {
     pub(in crate::elaboration) values: BTreeMap<DeclarationId, TypeConstant>,
     /// The params that do not fold, each to the expression it is read as.
     pub(in crate::elaboration) deferred: BTreeMap<DeclarationId, DeferredParam>,
+    /// Why each of them does not.
+    pub(in crate::elaboration) unfolded: BTreeMap<DeclarationId, ConstFault>,
     /// The `where` of each param whose condition reads a param that does not fold: it cannot be judged here, and a hoisted placement
     /// checks it when the run starts (`StructureLowering::lower_deferred_conditions`).
     pub(in crate::elaboration) deferred_conditions: Vec<DeferredCondition>,
@@ -117,6 +119,7 @@ impl StructureLowering<'_, '_, '_> {
                         Err(fault) => {
                             let deferred = if given.is_some() { DeferredParam::Given(expr) } else { DeferredParam::Default(expr) };
                             folded.deferred.insert(*param, deferred);
+                            folded.unfolded.insert(*param, fault.clone());
                             folded.faults.push(ParamFault::NotFolded(fault, "a param value of a placed module"));
                             continue;
                         }

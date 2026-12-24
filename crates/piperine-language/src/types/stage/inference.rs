@@ -35,6 +35,7 @@ use crate::types::{Callee, CheckedType, Substitution, Types};
 use super::environments::{EnvironmentId, InstanceEnvironments};
 use super::fixed_point::{Propagation, StageNode, ValueDefinition};
 use super::held::{FunctionFlow, HeldFunction, HeldValues, PartPath, PartPaths, PartStep};
+use super::instance_item_read::InstanceItemRead;
 use super::{BindingValues, Stage, StageContract};
 
 /// Why an expression has its stage: the one part, declaration or value that set it. The first part of the latest stage is
@@ -480,6 +481,9 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// The latest stage of what `expr` names or calls and of its parts, and the function values it holds.
     fn decide(&mut self, expr: BodyExpressionId) -> Staged {
         self.table.decisions += 1;
+        if let Some(param) = self.param_of_an_instance(expr) {
+            return param;
+        }
         let design = self.design;
         let mut staged = self.own(expr);
         let limited = self.limited_inputs(expr);
@@ -501,6 +505,19 @@ impl<'a, 'd> StageInference<'a, 'd> {
             staged.held.join(&self.break_values(body));
         }
         staged
+    }
+
+    /// What the read `expr` of a param of an instance (`g.n`, §8.2.8) carries: the param and the indexes that name the instance, and
+    /// nothing else its placement gives. `None` for any other expression.
+    fn param_of_an_instance(&mut self, expr: BodyExpressionId) -> Option<Staged> {
+        let read = InstanceItemRead::of(self.design, expr)?;
+        let param = read.item.filter(|item| matches!(self.design.declaration_data(*item).kind, DeclarationKind::Param(_)))?;
+        let mut staged = self.carried(param);
+        for index in read.indexes {
+            let part = self.staged(index).as_part(index);
+            staged = staged.latest(part);
+        }
+        Some(staged)
     }
 
     /// The function values the `break`s of the `loop` whose body is `body` give it: a `loop` yields the join of the values of
