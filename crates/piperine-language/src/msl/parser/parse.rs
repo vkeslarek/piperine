@@ -27,7 +27,7 @@ enum Count {
 
 /// The counts of one open delimiter level since its last boundary.
 #[derive(Default)]
-struct Level {
+struct DelimiterLevel {
     nest: usize,
     link: usize,
     /// Of `nest`, the tentative levels opened by a `<` not yet closed.
@@ -39,9 +39,9 @@ struct Level {
 /// The two E0910 counts along the path to the current token.
 struct EntryDepth {
     /// The level being read.
-    current: Level,
+    current: DelimiterLevel,
     /// The enclosing levels, outermost first: the open delimiters.
-    outer: Vec<Level>,
+    outer: Vec<DelimiterLevel>,
     nest: usize,
     link: usize,
 }
@@ -49,11 +49,11 @@ struct EntryDepth {
 impl EntryDepth {
     /// Starts depth accounting with no open delimiters or chain links.
     fn new() -> EntryDepth {
-        EntryDepth { current: Level::default(), outer: Vec::new(), nest: 0, link: 0 }
+        EntryDepth { current: DelimiterLevel::default(), outer: Vec::new(), nest: 0, link: 0 }
     }
 
     /// The level being read.
-    fn top(&mut self) -> &mut Level {
+    fn top(&mut self) -> &mut DelimiterLevel {
         &mut self.current
     }
 
