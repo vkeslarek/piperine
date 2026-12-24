@@ -172,6 +172,7 @@ impl ReadFlow {
         ParamWay {
             reaches: given.reaches && (self.carried.contains(index) || self.lost.contains(index)),
             selects: (used && self.selecting.contains(index)) || (given.selects && self.all().contains(index)),
+            starts: given.starts && self.all().contains(index),
         }
     }
 }

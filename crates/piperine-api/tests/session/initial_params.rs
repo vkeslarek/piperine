@@ -22,6 +22,11 @@ const CHILD: &str = "module Cell(o: Electrical, k: Electrical) { q: f64 = 7.0; s
                      module Top() { p: f64 = 1.0; signal n: Electrical; signal o: Electrical; signal k: Electrical; let c = Cell(o, k) { q: p }; }\n\
                      analog for Top { v(n) +> p; }\n";
 
+/// An operator whose param gives the initial value of its signal and is read beside it, given as `p + 10`.
+const OPERATOR: &str = "module Keep(x: f64) -> f64 { start: f64 = 0.0; signal s: Bit<f64> = start; s + start + 0.0 * x }\n\
+                        module Top() { p: f64 = 1.0; signal n: Electrical; signal o: Electrical; signal k: Electrical; }\n\
+                        analog for Top { v(n) +> p; v(k) +> 1.0; v(o) +> Keep(v(n)) { start: p + 10.0 }; }\n";
+
 /// The runs of a design whose param `p` an initial value reads.
 struct InitialParam;
 
@@ -106,10 +111,7 @@ fn a_request_value_of_a_param_an_initial_value_reads_is_in_the_initial_value() {
 #[test]
 fn an_operator_reads_its_param_in_place_beside_the_initial_value_it_gives() {
     // `Keep` starts its signal at `start` = p + 10 = 11 and gives it plus `start` as it is at the point: 11 + 11, 11 + 12, 11 + 13
-    let source = "module Keep(x: f64) -> f64 { start: f64 = 0.0; signal s: Bit<f64> = start; s + start + 0.0 * x }\n\
-                  module Top() { p: f64 = 1.0; signal n: Electrical; signal o: Electrical; signal k: Electrical; }\n\
-                  analog for Top { v(n) +> p; v(k) +> 1.0; v(o) +> Keep(v(n)) { start: p + 10.0 }; }\n";
-    let table = InitialParam::run(source, InitialParam::sweep(1.0, 3.0));
+    let table = InitialParam::run(OPERATOR, InitialParam::sweep(1.0, 3.0));
     InitialParam::assert_points(&table, &[[1.0, 22.0, 1.0], [2.0, 23.0, 1.0], [3.0, 24.0, 1.0]]);
 }
 
@@ -117,15 +119,54 @@ fn an_operator_reads_its_param_in_place_beside_the_initial_value_it_gives() {
 fn a_set_during_the_run_keeps_the_initial_value_and_one_before_the_start_is_refused() {
     // at 0.5 us p goes from 1 to 3: at the stop n = 3 and o = 11 + 100, `a` having changed once
     let transient = || RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), max_step: Some(1e-7), ..RequestOverrides::default() };
-    let mut session = InitialParam::open(TOP, transient()).unwrap_or_else(|f| panic!("{f}"));
-    let (code, message) = InitialParam::refusal(session.set("p", HostValue::Real(3.0), At::Start).expect_err("a write the initial value would miss"));
-    assert_eq!(code, "E0803", "{message}");
-    assert!(message.contains("an initial value reads `Top.p`"), "{message}");
-    session.set("p", HostValue::Real(3.0), At::Time(5e-7)).unwrap_or_else(|f| panic!("{f}"));
-    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
-    let last = InitialParam::reals(table.rows.iter().last().expect("a row"));
-    for (value, wanted) in last[1..].iter().zip([3.0, 111.0, 1.0]) {
-        assert!((value - wanted).abs() < 1e-9, "n = 3, o = 111, k = 1 at the stop, found {last:?}");
+    for source in [TOP, CHILD] {
+        let mut session = InitialParam::open(source, transient()).unwrap_or_else(|f| panic!("{f}"));
+        let (code, message) = InitialParam::refusal(session.set("p", HostValue::Real(3.0), At::Start).expect_err("a write the initial value would miss"));
+        assert_eq!(code, "E0803", "{message}");
+        assert!(message.contains("an initial value reads `Top.p`"), "{message}");
+        session.set("p", HostValue::Real(3.0), At::Time(5e-7)).unwrap_or_else(|f| panic!("{f}"));
+        let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        let last = InitialParam::reals(table.rows.iter().last().expect("a row"));
+        for (value, wanted) in last[1..].iter().zip([3.0, 111.0, 1.0]) {
+            assert!((value - wanted).abs() < 1e-9, "n = 3, o = 111, k = 1 at the stop, found {last:?}");
+        }
+    }
+}
+
+#[test]
+fn a_derivative_by_a_param_an_initial_value_reads_is_refused_and_never_given_without_its_share() {
+    // §23.3 rule 6: a capacitor of 1 uF discharges into `r` = 1k from `v0`, so d v(1 ms)/d v0 = exp(-1), which a run without the share
+    // of the initial value gives as 0 where `v0` is read elsewhere too; `o` = 2 s + 3 p of `BOTH` moves by 5, without it by 3
+    const DISCHARGE: &str = "module Top() { v0: f64 = 2.0; r: f64 = 1000.0; signal n: Electrical = v0; signal o: Electrical; signal k: Electrical; }\n\
+                             analog for Top { i(n) +> v(n) / r + 1e-6 * ddt(n); v(o) +> v(n) + 0.0 * v0; v(k) +> r; }\n";
+    const BOTH: &str = "module Top() { v0: f64 = 1.0; r: f64 = 1.0; signal s: Bit<f64> = v0; signal n: Electrical; signal o: Electrical; signal k: Electrical; }\n\
+                        analog for Top { v(n) +> r; v(o) +> 2.0 * s + 3.0 * v0; v(k) +> r; }\n";
+    let analysis = |name: &str| RequestOverrides { analysis: Some(name.into()), ..RequestOverrides::default() };
+    let transient = RequestOverrides { stop: Some(1e-3), max_step: Some(1e-5), ..analysis("transient") };
+    let sweep = RequestOverrides { sweep: Some("r".into()), from: Some(1.0), to: Some(2.0), step: Some(1.0), ..analysis("dc") };
+    let own = RequestOverrides { sweep: Some("v0".into()), ..sweep.clone() };
+    for source in [DISCHARGE, BOTH] {
+        for request in [analysis("op"), transient.clone(), sweep.clone(), own.clone()] {
+            let asked = |param: &str| InitialParam::open(source, RequestOverrides { gradients: vec![param.into()], ..request.clone() });
+            let (code, message) = InitialParam::refusal(asked("v0").map(drop).expect_err("a derivative that leaves out a share"));
+            assert_eq!(code, "E0809", "{message}");
+            assert!(message.contains("`Top.v0` has no gradient: an initial value reads it"), "{message}");
+            // `r`, which no initial value reads, is differentiated by
+            asked("r").unwrap_or_else(|f| panic!("{f}"));
+        }
+        let request = RequestOverrides { with_respect_to: vec!["v0".into()], ..analysis("sens") };
+        let (code, message) = InitialParam::refusal(InitialParam::open(source, request).map(drop).expect_err("a sensitivity that leaves out a share"));
+        assert_eq!(code, "P0010", "{message}");
+        assert!(message.contains("`wrt` names `Top.v0`, which an initial value reads"), "{message}");
+    }
+    // through a param a child or an operator derives from it
+    for source in [CHILD, OPERATOR] {
+        let session = InitialParam::open(source, analysis("op")).unwrap_or_else(|f| panic!("{f}"));
+        let params = session.metadata().params;
+        assert!(params.iter().any(|param| param.path == "Top.p"), "{source}");
+        for param in params {
+            assert_eq!(param.gradient.to_string(), "initial value", "{}", param.path);
+        }
     }
 }
 
