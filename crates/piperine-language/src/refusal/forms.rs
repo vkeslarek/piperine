@@ -16,10 +16,6 @@ pub enum ValueForm {
     /// an `extern` module whose ABI string does not run: `extern "osdi" module` (owner `foreign-models`, GAPS L33), and an
     /// `extern "intrinsic"` module of `std` that is no core module
     ExternModule,
-    /// a node a function may be left without (`H?`, a parameter of it), read in its body
-    OptionalNodeHeldByFunction,
-    /// a reference bound to a value whose carriers are not known where it is bound
-    ReferenceOfUnknownCarriers,
 }
 
 impl ValueForm {
@@ -29,8 +25,6 @@ impl ValueForm {
         ValueForm::CallOfGenericExternFunction,
         ValueForm::ExternFunction,
         ValueForm::ExternModule,
-        ValueForm::OptionalNodeHeldByFunction,
-        ValueForm::ReferenceOfUnknownCarriers,
     ];
 
     /// The rows of the family, one per form in declaration order.
@@ -39,8 +33,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfGenericExternFunction), text: "a call of the generic `extern` function `{}`", owner: RefusalOwner::Feature("foreign-models") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternFunction), text: "`extern` function", owner: RefusalOwner::Feature("foreign-models") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternModule), text: "`extern {} module`", owner: RefusalOwner::Feature("foreign-models") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OptionalNodeHeldByFunction), text: "a node a function may be left without (`H?`, a parameter of it), read in its body", owner: RefusalOwner::Gap("L119") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ReferenceOfUnknownCarriers), text: "a reference bound to a value whose carriers are not known where it is bound", owner: RefusalOwner::Task("T279") },
     ];
 
     /// The row of the form: its words and its owner.
@@ -52,35 +44,5 @@ impl ValueForm {
 impl From<ValueForm> for RefusedForm {
     fn from(form: ValueForm) -> RefusedForm {
         RefusedForm::Value(form)
-    }
-}
-
-/// The analog forms the front end refuses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AnalogForm {
-    /// a trace that reads the flow of a branch that a later trace's statement adds to
-    FlowContributionMovesAheadOfEffect,
-}
-
-impl AnalogForm {
-    /// Every form of the family, in declaration order.
-    pub const ALL: &[AnalogForm] = &[
-        AnalogForm::FlowContributionMovesAheadOfEffect,
-    ];
-
-    /// The rows of the family, one per form in declaration order.
-    const ROWS: &[RefusalRow] = &[
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowContributionMovesAheadOfEffect), text: "a trace that reads the flow of a branch without a potential contribution, before a later trace whose statement adds to it", owner: RefusalOwner::Gap("L107") },
-    ];
-
-    /// The row of the form: its words and its owner.
-    pub fn row(self) -> &'static RefusalRow {
-        &Self::ROWS[self as usize]
-    }
-}
-
-impl From<AnalogForm> for RefusedForm {
-    fn from(form: AnalogForm) -> RefusedForm {
-        RefusedForm::Analog(form)
     }
 }

@@ -360,6 +360,10 @@ impl ValueLowering<'_, '_, '_> {
                 scope.digital.handles.insert(binding, target);
                 true
             }
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.holds_optional_node(self.typed_local(binding).as_ref()) => {
+                self.analog().optional_argument(scope, binding, arg).bind(scope);
+                true
+            }
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.analog().intrinsic_callable(scope, arg).is_some() => {
                 let (source, environment) = self.analog().held_callable(scope, arg);
                 AnalogLowering::name_callable(scope, binding, source, environment);

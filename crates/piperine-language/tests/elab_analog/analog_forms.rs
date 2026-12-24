@@ -48,10 +48,10 @@ fn a_phase_is_any_option_and_none_is_zero() {
 fn ref05_ac1_row_analog_family_names_form_spec_makes() {
     // REF-05 AC 1: what the specification accepts elaborates
     for src in [
-        // a node is chosen by any expression that gives one, and `None` is ground (§1.4.7, §9.1)
+        // a node is chosen by any expression that gives one, and a node left out is ground (§1.4.7, §9.1, §3.2.8)
         AnalogRows::analog("let z = v({ a });"),
         AnalogRows::analog("let z = v(match 1 { 1 => a, _ => gnd });"),
-        AnalogRows::analog("let z = v(a, None);"),
+        AnalogRows::analog("let z = v(a);"),
         // a name of a noise source is any `str?` of stage `const` (§14.3)
         AnalogRows::analog("i(a, gnd) +> white_noise(1.0, None); i(a, gnd) +> white_noise(1.0, Some(\"x\"));"),
         // `bound_step` runs in a closure given to a method (§14.3)

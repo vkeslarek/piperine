@@ -527,7 +527,7 @@ impl DeclaredNames {
         "nature_decl", "nature_field", "struct_field", "impl_block", "impl_item", "fn_decl", "fn_param", "method_call", "module_decl", "module_item", "signal_decl",
         "behavior_block", "digital_item", "attr_derivative", "attr_derive", "attr_link", "sigtype", "gen", "every_construct_is_mapped", "UInt", "Int", "Float",
         "Front", "Electrical", "Bit", "Dc", "Analysis", "Repr", "Mode", "Known", "is_static", "fn", "Data", "Transient",
-        "Voltage", "Current", "Target", "Point", "Stream", "Cell", "Tr", "Piperine", "Kept", "Some",
+        "Voltage", "Current", "Target", "Point", "Stream", "Cell", "Tr", "Piperine", "Kept", "Some", "Tracked",
     ];
 
     /// Names of Rust's standard library, `serde` and `piperine-ir`, which the docs use but `piperine-language` does not declare.

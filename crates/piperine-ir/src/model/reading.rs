@@ -486,6 +486,12 @@ impl<'a> Body<'a> {
         &self.data().traces
     }
 
+    /// Whether one evaluation may write the record of a trace site more than once: a trace stands in a loop of the
+    /// `analog` block.
+    pub fn repeats_traces(&self) -> bool {
+        !self.data().traces.is_empty() && Statements::repeat_a_trace(self.ir, self.data().analog.as_deref().unwrap_or(&[]))
+    }
+
     /// The authored placements, in source order.
     pub fn children(&self) -> &'a [Child] {
         &self.data().children

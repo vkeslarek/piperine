@@ -342,7 +342,7 @@ fn a_bundle_bound_by_a_name_connects_as_the_bundle() {
     // T883 (§7 rules 9 and 14): a connection takes the bundle a name, a choice made at elaboration or a call stands for
     let items = "struct Stream { out valid: Bit }\nconst FIRST: bool = true;\nfn same(s: Stream) -> Stream { s }\n\
                  module Source(tx: Stream) { tx.valid = true; }\n";
-    let elaborated = |bound: &str, given: &str| SourceElaboration::ir(&format!("{items}module Top() {{ signal a: Stream; signal b: Stream; {bound} let u = Source({given}); }}"), "Top").print_structural();
+    let elaborated = |bound: &str, given: &str| SourceElaboration::ir(&format!("{items}module Top() {{ signal a: Stream; {bound} let u = Source({given}); }}"), "Top").print_structural();
     let direct = elaborated("", "a");
     for (bound, given) in [("let c = a;", "c"), ("", "same(a)")] {
         assert_eq!(elaborated(bound, given), direct, "{bound} {given}");

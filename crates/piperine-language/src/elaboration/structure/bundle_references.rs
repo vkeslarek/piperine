@@ -16,7 +16,6 @@ use crate::elaboration::digital::references::ReferenceSelection;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BundlePlace, DeclarationId, PomResolution};
-use crate::refusal::forms::ValueForm;
 use crate::types::CheckedType;
 
 /// What names a bundle: a declared name, or a choice or a call read where it is written.
@@ -75,7 +74,7 @@ impl StructureLowering<'_, '_, '_> {
                     other => other,
                 }
             }
-            BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if self.is_bundle(self.typed(expr).as_ref()) => self.chosen_start(scope, expr),
+            BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if self.is_bundle(self.typed(expr).as_ref()) => self.chosen_start(scope, expr),
             _ => BundleStart::NoBundle,
         }
     }
@@ -177,7 +176,7 @@ impl StructureLowering<'_, '_, '_> {
                 BoundBundle::Chosen(ChosenBundle { initializer: init, selection, places })
             }
             (None, BundleStart::NoBundle) => {
-                self.unknown_bundle(scope, init);
+                self.digital().unknown_reference(scope, init);
                 return None;
             }
         };
@@ -199,12 +198,6 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         true
-    }
-
-    /// The refusal of a bundle not known where it is named.
-    fn unknown_bundle(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) {
-        let span = self.state.design.expression_node(expr).span;
-        self.refuse(scope.values.file, span, ValueForm::ReferenceOfUnknownCarriers);
     }
 
     /// `E0133`: the bundle `expr` names makes structure, and the run chooses it.

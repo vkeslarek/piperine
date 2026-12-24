@@ -1,7 +1,7 @@
 //! The array lengths a module writes over its own params (`[f64; n]`, `Tail<{ n }>`, §8.1.2), compared where the params have their
 //! values: a pair that met inside the module in each body it is lowered to, and a value given to one of its params or ports where
 //! it is placed, the length wanted over the params of the module placed and the one found over those of the body that places it.
-//! Two lengths that differ are `E0180`. A length with no value is refused where its type is lowered.
+//! Two lengths that differ are `E0180`, or `E0210` for an initial value. A length with no value is refused where its type is lowered.
 
 use piperine_ir::TypeConstant;
 
@@ -45,7 +45,7 @@ impl FunctionLowering<'_, '_, '_> {
         let reading = self.reading_of_the_body();
         for obligation in obligations {
             let fault = match &obligation {
-                Obligation::SameLength { file, span, expected, found, under } => {
+                Obligation::SameLength { file, span, expected, found, under, meeting } => {
                     if self.is_read_through_different_instances(expected) || self.is_read_through_different_instances(found) {
                         let message = format!("mismatched types in `{name}`: a length read here is not the same in every instance of the generation it names");
                         self.report(*file, Diagnostic::new("E0180", message, *span, "array lengths that differ"));
@@ -53,7 +53,7 @@ impl FunctionLowering<'_, '_, '_> {
                     }
                     let wanted = LengthReading { params: reading.params.clone(), values: self.values_under(under, &reading.values) };
                     let lengths = self.length_read(expected, &wanted).zip(self.length_read(found, &reading));
-                    lengths.filter(|(wanted, given)| wanted != given).map(|(wanted, given)| (*file, Self::lengths_differ(&name, wanted, given, *span)))
+                    lengths.filter(|(wanted, given)| wanted != given).map(|(wanted, given)| (*file, Self::lengths_differ_in(*meeting, &name, (wanted, given), *span)))
                 }
                 Obligation::Where { .. } | Obligation::Constant { .. } => self.length_fault(&name, &obligation, &reading.values),
             };

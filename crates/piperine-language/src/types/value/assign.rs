@@ -112,7 +112,7 @@ impl ExpressionTyping<'_, '_> {
             }
             (None, None) => {
                 // `let x;` takes the type of its first assignment, where the values assigned to it meet (§1.2.11).
-                if let (Some(found), Some(root)) = (self.infer(rhs), &target) {
+                if let (Some(found), Some(root)) = (self.infer_held(rhs), &target) {
                     if matches!(found.innermost(), CheckedType::Node(_) | CheckedType::AnyNode) {
                         let span = self.state.design.expression_node(lhs).span;
                         self.coded(file, "E0133", span, "a `let` of a reference type binds its reference where it is declared".to_string(), "a reference with no initializer");
@@ -149,7 +149,7 @@ impl ExpressionTyping<'_, '_> {
     fn place_type(&mut self, lhs: BodyExpressionId, target: Option<&Root>) -> Option<CheckedType> {
         match target {
             Some(Root { local, projected: false }) => self.state.result.locals.get(local).cloned(),
-            Some(_) => self.infer(lhs),
+            Some(_) => self.infer_held(lhs),
             None => None,
         }
     }

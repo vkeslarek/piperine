@@ -13,6 +13,7 @@ use super::references::BoundReference;
 use super::DigitalLowering;
 use crate::elaboration::analog::expansion::Environment;
 use crate::elaboration::analog::AnalogLowering;
+use crate::elaboration::constants::ConstTree;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::bundle_references::{BoundBundle, BundleName};
 use crate::elaboration::structure::callables::CallableBody;
@@ -64,6 +65,13 @@ pub(in crate::elaboration) enum InlinedArgument {
         parameter: DeclarationId,
         /// What it stands for.
         target: BodyExpressionId,
+    },
+    /// A node that may be left out, or a value with one in a part (`analog/optional_nodes.rs`).
+    HeldNodes {
+        /// The parameter.
+        parameter: DeclarationId,
+        /// What it is.
+        value: ConstTree,
     },
     /// A reference to one of several carriers, which the run chose where the call stands.
     Reference {
@@ -130,6 +138,7 @@ impl InlinedArgument {
     pub(in crate::elaboration) fn parameter(&self) -> DeclarationId {
         match self {
             InlinedArgument::Handle { parameter, .. }
+            | InlinedArgument::HeldNodes { parameter, .. }
             | InlinedArgument::Reference { parameter, .. }
             | InlinedArgument::Bundle { parameter, .. }
             | InlinedArgument::Sequence { parameter, .. }
@@ -160,6 +169,7 @@ impl InlinedArgument {
             InlinedArgument::Handle { parameter, target } => {
                 scope.digital.handles.insert(parameter, target);
             }
+            InlinedArgument::HeldNodes { parameter, value } => scope.values.unrolled.bind_nodes(parameter, value),
             InlinedArgument::Reference { parameter, reference } => {
                 scope.digital.references.insert(parameter, reference);
             }
@@ -474,6 +484,9 @@ impl DigitalLowering<'_, '_, '_> {
     pub(super) fn inlined_argument(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, body_name: &str, (parameter, taken): (DeclarationId, Option<CheckedType>), argument: BodyExpressionId) -> Option<InlinedArgument> {
         if let Some(instance) = self.analog().instance_receiver(scope, argument) {
             return Some(InlinedArgument::Instance { parameter, instance });
+        }
+        if self.holds_optional_node(taken.as_ref()) {
+            return Some(self.analog().optional_argument(scope, parameter, argument));
         }
         // a parameter the body assigns holds a value of the run, never one source
         let is_assigned = self.state.types.is_assigned(parameter);

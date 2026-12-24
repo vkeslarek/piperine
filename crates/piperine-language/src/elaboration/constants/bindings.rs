@@ -43,6 +43,8 @@ pub struct Bindings {
     /// The lengths read through the instances of the body (`structure/reach/placed_lengths.rs`).
     /// Every binding of the body has them, so the copies share one table.
     placed: std::rc::Rc<PlacedLengths>,
+    /// Whether a name of a node is the node it names (`evaluator/nodes.rs`), else what no fold reads.
+    names_nodes: bool,
 }
 
 impl Bindings {
@@ -94,6 +96,7 @@ impl Bindings {
     /// These bindings with those of `other` added: `other` wins where both bind a name.
     pub(in crate::elaboration) fn overlaid(&self, other: &Bindings) -> Bindings {
         let mut merged = self.clone();
+        merged.names_nodes |= other.names_nodes;
         merged.values.extend(other.values.iter().map(|(decl, value)| (*decl, *value)));
         merged.trees.extend(other.trees.iter().map(|(decl, tree)| (*decl, tree.clone())));
         merged.held.extend(other.held.iter().map(|(operand, held)| (*operand, held.clone())));
@@ -103,6 +106,17 @@ impl Bindings {
             std::rc::Rc::make_mut(&mut merged.placed).extend(other.placed.iter().map(|(placed, length)| (placed.clone(), *length)));
         }
         merged
+    }
+
+    /// These bindings for an evaluation that names nodes.
+    pub(in crate::elaboration) fn naming_nodes(mut self) -> Bindings {
+        self.names_nodes = true;
+        self
+    }
+
+    /// Whether the evaluation names nodes.
+    pub(in crate::elaboration) fn names_nodes(&self) -> bool {
+        self.names_nodes
     }
 
     /// Each length of `lengths`, read through an instance, has the value it gives.

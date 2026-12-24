@@ -8,13 +8,22 @@ use piperine_language_fixtures::elaboration::SourceElaboration;
 struct GroundReader;
 
 impl GroundReader {
-    /// The IR text of the design.
-    fn ir(items: &str, read: &str) -> String {
-        let source = format!(
+    /// The source of the design.
+    fn source(items: &str, read: &str) -> String {
+        format!(
             "{items}\nmodule Reader(a: Electrical, o: VSignal) {{ }}\nanalog for Reader {{ potential(o) +> {read}; }}\n\
              module Top() {{ signal a: Electrical; signal o: VSignal; let r = Reader(a, o); }}\n"
-        );
-        SourceElaboration::ir(&source, "Top").to_string()
+        )
+    }
+
+    /// The IR text of the design.
+    fn ir(items: &str, read: &str) -> String {
+        SourceElaboration::ir(&Self::source(items, read), "Top").to_string()
+    }
+
+    /// The codes the design is refused with; empty when it elaborates.
+    fn codes(items: &str, read: &str) -> Vec<String> {
+        SourceElaboration::run(&Self::source(items, read), "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default()
     }
 }
 
@@ -42,17 +51,15 @@ fn name05_ac4_model_writes_v_gnd_give_negated_potential() {
 }
 
 #[test]
-fn a_none_second_node_in_parentheses_or_a_block_is_the_reference() {
-    // §14.1: `None` in the place of a probe's second node is the reference, however it is spelt. `v(a, (None))` and
-    // `v(a, { None })`, in place or in a `fn`, were `E0181` before spec-closure phase 5 (lane 5e, F2) and now check clean and
-    // elaborate to the probe of the branch `(a, gnd)`, the same IR as `v(a, None)`
-    let reference = GroundReader::ir("", "v(a, None)");
-    assert!(reference.contains("e0: f64 = probe n0 gnd"), "{reference}");
-    for spelling in ["(None)", "{ None }"] {
-        let in_place = GroundReader::ir("", &format!("v(a, {spelling})"));
-        assert_eq!(in_place, reference, "in place, {spelling}");
+fn a_none_second_node_is_refused_however_it_is_spelt() {
+    // §3.2.8 (exception 1): the second node of a branch is an optional reference, which is named or left out; `None` written for it is
+    // `E0180`, in place or in a `fn`. Left out, it is the reference (§14.1): the branch `(a, gnd)`
+    let left_out = GroundReader::ir("", "v(a)");
+    assert!(left_out.contains("e0: f64 = probe n0 gnd"), "{left_out}");
+    assert_eq!(GroundReader::ir("", "v(a, gnd)"), left_out);
+    for spelling in ["None", "(None)", "{ None }"] {
+        assert_eq!(GroundReader::codes("", &format!("v(a, {spelling})")), ["E0180"], "in place, {spelling}");
         let helper = format!("fn grounded<N: Potential<Voltage>>(a: N) -> f64 {{ potential(a, {spelling}) }}");
-        let through_function = GroundReader::ir(&helper, "grounded(a)");
-        assert!(through_function.contains("e0: f64 = probe n0 gnd"), "in a `fn`, {spelling}: {through_function}");
+        assert_eq!(GroundReader::codes(&helper, "grounded(a)"), ["E0180"], "in a `fn`, {spelling}");
     }
 }

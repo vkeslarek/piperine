@@ -352,6 +352,8 @@ impl FunctionLowering<'_, '_, '_> {
     /// forks the run per arm, the event of arm `k` guarded by the tests that select it: no earlier arm matched and this one did, its
     /// guard included. The names a pattern binds are read as the values they are bound to. `None` after a diagnostic.
     fn run_event_match(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm], target: SymbolicTarget, steps: &mut Vec<SymbolicStep>) -> Option<EventFlow> {
+        let reachable = self.analog().reachable_arms(scope, scrutinee, arms)?;
+        let arms = reachable.as_slice();
         if let Some(selected) = self.selected_arm(scope, scrutinee, arms)? {
             let arm = &arms[selected];
             self.analog().bind_pattern(scope, arm.pattern, scrutinee)?;
@@ -402,7 +404,7 @@ impl FunctionLowering<'_, '_, '_> {
             let Some(guard) = arm.guard else { return Some(Some(position)) };
             let before = Environment::of(scope);
             self.analog().bind_pattern(scope, arm.pattern, scrutinee)?;
-            let held = self.analog().folded_decision(scope, guard);
+            let held = self.analog().folded_choice(scope, guard);
             before.restore(scope);
             match held {
                 Some(true) => return Some(Some(position)),

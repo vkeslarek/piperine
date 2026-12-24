@@ -14,6 +14,7 @@ mod generated;
 mod given_lengths;
 mod methods;
 mod names;
+mod nodes;
 mod numbers;
 pub(in crate::elaboration) mod operator_plan;
 mod options;
@@ -507,6 +508,8 @@ impl<'d, 't> ConstEval<'d, 't> {
             // `Alias { .. }`: the chain's bindings, then the fields written (§8.6.9)
             BodyExpressionKind::Struct { class: StructClass::Template(module), fields, .. } => self.template_literal(expr, *module, &self.design.fields_through_alias(self.design.alias_named_by(expr), fields), bindings),
             BodyExpressionKind::Struct { path, fields, .. } => self.struct_value(expr, *path, fields, bindings),
+            // a node of a bundle or of an array of nodes
+            BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. } if let Some(node) = self.named_node(expr, bindings) => Ok(node),
             BodyExpressionKind::Field { expression: recv, name, .. } => self.field_value(expr, *recv, &name.text, bindings),
             BodyExpressionKind::Index { expression: base, index } => self.index_value(expr, *base, *index, bindings),
             BodyExpressionKind::Range { low: lo, high: hi, inclusive } => self.range_value(*lo, *hi, *inclusive, bindings),

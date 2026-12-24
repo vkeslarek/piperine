@@ -12,9 +12,10 @@ use crate::elaboration::constants::Bindings;
 use crate::elaboration::digital::event_values::EventSourceBinding;
 use crate::elaboration::digital::references::BoundReference;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::digital::emitting_callables::{CapturedNames, EmittingCallable};
+use crate::elaboration::digital::emitting_callables::{CapturedNames, EmittingCallable, InlinedArgument};
 use crate::elaboration::structure::bundle_references::{BoundBundle, BundleName};
 use crate::elaboration::value::operand_exits::HeldOperand;
+use super::optional_nodes::OptionalNode;
 use super::unroll::DEPTH;
 use crate::msl::Span;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
@@ -112,6 +113,8 @@ pub(in crate::elaboration) enum ExpansionArgument {
     Text { param: DeclarationId, text: String },
     /// A handle: the caller's node.
     Handle { param: DeclarationId, target: BodyExpressionId },
+    /// A node that may be left out, or a value with one in a part: what it is, or the choice of the run it is.
+    HeldNodes(InlinedArgument),
     /// A bundle: what the caller's name of it stands for.
     Bundle { param: DeclarationId, bound: BoundBundle },
     /// A function or a closure that holds a site: the parameter stands for the caller's expression, which each call of it
@@ -142,6 +145,7 @@ impl ExpansionArgument {
                 scope.digital.references.remove(&param);
                 scope.digital.handles.insert(param, target);
             }
+            ExpansionArgument::HeldNodes(argument) => argument.bind(scope),
             ExpansionArgument::Bundle { param, bound } => {
                 scope.digital.handles.remove(&param);
                 scope.digital.bundles.insert(BundleName::Declared(param), bound);
@@ -177,6 +181,8 @@ impl AnalogLowering<'_, '_, '_> {
         for (index, (param, slot)) in params.iter().zip(slots).enumerate() {
             let local = self.typed_local(*param);
             let argument = match (local.as_ref(), *slot) {
+                (held, Some(arg)) if self.holds_optional_node(held) => ExpansionArgument::HeldNodes(self.optional_argument(scope, *param, arg)),
+                (held, None) if self.is_optional_node(held) => ExpansionArgument::HeldNodes(OptionalNode::left_out(*param)),
                 // a parameter left out is `Omittable::omitted()` of its type (§3.2.2)
                 (_, None) => ExpansionArgument::Value { param: *param, value: self.values().lower_omitted(scope, call, index)?, folded: None },
                 (Some(held), Some(arg)) if self.digital().holds_event(held) => ExpansionArgument::Event { param: *param, binding: EventSourceBinding::here(scope, arg) },

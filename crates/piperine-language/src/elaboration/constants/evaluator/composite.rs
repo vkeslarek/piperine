@@ -41,6 +41,8 @@ pub enum CompositeKind {
     /// reads them reads the text here (`parsed.rs`), and a value of the IR that holds a `str` holds the index of its text in the
     /// design's table (`imported.rs`).
     Text(u32),
+    /// A node: the expression that names it where the evaluation began, no part. It is a value of the elaboration alone (`nodes.rs`).
+    Node(BodyExpressionId),
     /// A range: the bounds it has (low, then high), whether `hi` is included.
     Range {
         /// Whether the range has a low bound.

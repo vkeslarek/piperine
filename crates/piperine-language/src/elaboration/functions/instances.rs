@@ -12,7 +12,7 @@ use crate::elaboration::constants::Bindings;
 use crate::evaluation::{ConstPosition, Evaluator};
 use crate::elaboration::elaborator::Elaboration;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericParamData};
-use crate::types::{ConstTerm, FoldValues, GenericSignature, GenericValue, Length, Obligation, CheckedType};
+use crate::types::{ConstTerm, FoldValues, GenericSignature, GenericValue, Length, LengthMeeting, Obligation, CheckedType};
 use crate::msl::{Diagnostic, Span};
 
 /// One argument of an instance, with nothing left to fold.
@@ -325,7 +325,7 @@ impl FunctionLowering<'_, '_, '_> {
     pub(super) fn length_fault(&self, name: &str, obligation: &Obligation, values: &FoldValues) -> Option<(FileId, Diagnostic)> {
         match obligation {
             Obligation::Where { .. } => None,
-            Obligation::SameLength { file, span, expected, found, under } => {
+            Obligation::SameLength { file, span, expected, found, under, meeting } => {
                 if [expected, found].into_iter().any(|length| self.is_length_given_what_does_not_fold(length, values)) {
                     let message = format!("an array length in `{name}` does not fold: it is negative, divides by zero or panics for these arguments");
                     return Some((*file, Diagnostic::new("E0104", message, *span, "panics")));
@@ -336,7 +336,7 @@ impl FunctionLowering<'_, '_, '_> {
                     _ => self.length_value(expected, &self.values_under(under, values)),
                 };
                 let (wanted, given) = (wanted?, self.length_value(found, values)?);
-                (wanted != given).then(|| (*file, Self::lengths_differ(name, wanted, given, *span)))
+                (wanted != given).then(|| (*file, Self::lengths_differ_in(*meeting, name, (wanted, given), *span)))
             }
             Obligation::Constant { expression, file, span, under } => {
                 let message = match self.state.types.fold_with(*expression, self.values_under(under, values)) {
@@ -347,6 +347,14 @@ impl FunctionLowering<'_, '_, '_> {
                 };
                 Some((*file, Diagnostic::new("E0104", message, *span, "panics")))
             }
+        }
+    }
+
+    /// The diagnostic of an array of `given` elements where `name` wants one of `wanted`, by the rule of their `meeting`.
+    pub(super) fn lengths_differ_in(meeting: LengthMeeting, name: &str, (wanted, given): (i128, i128), span: Span) -> Diagnostic {
+        match meeting {
+            LengthMeeting::Value => Self::lengths_differ(name, wanted, given, span),
+            LengthMeeting::InitialValue => Diagnostic::new("E0210", format!("an initial value of [{given}] for an array of [{wanted}]: the lengths differ (§5.1.5)"), span, "another length"),
         }
     }
 

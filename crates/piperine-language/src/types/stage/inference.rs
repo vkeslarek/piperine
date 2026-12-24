@@ -507,7 +507,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// its `break`s, as a block yields its tail.
     fn break_values(&mut self, body: &crate::pom::BlockNode) -> HeldValues {
         let mut held = HeldValues::default();
-        for value in FunctionFlow::breaks_of_loop(self.design, body) {
+        for value in BodyWalk::new(self.design).breaks_of_loop(body) {
             let root_held = self.staged(value).held;
             held.join(&self.kept(value, &root_held, None));
         }
