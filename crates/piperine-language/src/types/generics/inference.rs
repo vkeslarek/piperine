@@ -1055,7 +1055,12 @@ impl GenericsSolver<'_, '_> {
             let CheckedType::Param(parameter) = declared.innermost() else { continue };
             let history = self.history_of_a_param(declared, argument.value);
             let is_met = history.is_some_and(|(wanted, held)| self.substitute(call.substitution, &wanted) == held);
-            if is_met { met.insert(*parameter) } else { others.insert(*parameter) };
+            if is_met {
+                self.modules().note_param_arrays(argument.value);
+                met.insert(*parameter);
+            } else {
+                others.insert(*parameter);
+            }
         }
         met.retain(|parameter| !others.contains(parameter));
         let changes = self.carriers().trait_of_method(LanguageItem::ChangesChanged)?;
@@ -1125,7 +1130,8 @@ impl GenericsSolver<'_, '_> {
 
     /// An argument that cannot be the type its parameter declares, while a parameter of the call is still open, is the mismatch
     /// of that argument (`matches_bits(x, "1")` with `x: u8` is `E0180`, not an `N` nothing gives): the open parameter is the
-    /// consequence. `None` after the diagnostic.
+    /// consequence. What is no carrier, given for one of a nature the bound writes (`N: Discrete<f64>`), is the unsatisfied bound, `E0187`.
+    /// `None` after the diagnostic.
     pub(in crate::types) fn refuse_misfit_argument(&mut self, inference: &Inference<'_>, params: &[CheckedType], args: &[BodyArgument]) -> Option<()> {
         if inference.open().is_empty() {
             return Some(());
@@ -1138,6 +1144,12 @@ impl GenericsSolver<'_, '_> {
             let Some(found) = self.argument_type(declared, arg.value) else { continue };
             if !inference.agrees(declared, &found) {
                 let (file, span) = (self.file_of_expression(arg.value), self.state.design.expression_node(arg.value).span);
+                // `N: Discrete<f64>` is the nature of a carrier: what is none does not satisfy the bound (§5.3.12, §3.8.7)
+                if matches!(declared.innermost(), CheckedType::Carrier { nature, .. } if inference.owns(*nature)) && !matches!(found.innermost(), CheckedType::Carrier { .. }) {
+                    let message = format!("`{}` does not satisfy the bound of `{}`, which only a discrete carrier does (§3.8.7)", found.name(self.state.design), declared.innermost().name(self.state.design));
+                    self.coded(file, "E0187", span, message, "no carrier");
+                    return None;
+                }
                 let message = format!("mismatched types: expected `{}`, found `{}`", declared.name(self.state.design), found.name(self.state.design));
                 self.coded(file, "E0180", span, message, "the argument does not fit the parameter");
                 return None;

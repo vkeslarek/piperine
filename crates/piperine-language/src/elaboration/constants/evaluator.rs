@@ -183,6 +183,8 @@ impl<'d, 't> ConstEval<'d, 't> {
                 GenericArgumentNode::Const(expression) => match self.value(*expression, params) {
                     Ok(TypeConstant::Integer(number)) => Some(GenericValue::Const(ConstTerm::Value(number))),
                     Ok(TypeConstant::Bool(flag)) => Some(GenericValue::Const(ConstTerm::Bool(flag))),
+                    // a literal the check left without a width is held as wide as an integer may be
+                    Ok(wide @ TypeConstant::Wide(_)) => self.wide_argument(*expression, wide).map(|number| GenericValue::Const(ConstTerm::Value(number))),
                     _ => None,
                 },
             };
@@ -191,6 +193,14 @@ impl<'d, 't> ConstEval<'d, 't> {
             }
         }
         outer
+    }
+
+    /// The number the const argument `expression` is when `wide`, its value, is held as a wide integer; `None` out of the range of one.
+    fn wide_argument(&self, expression: BodyExpressionId, wide: TypeConstant) -> Option<i128> {
+        match self.wide_value(&self.typed(expression)?, wide)? {
+            Ok(number) => i128::try_from(number).ok(),
+            Err(negative) => Some(negative),
+        }
     }
 
     /// `ty` under the substitution of the instance being lowered, an array length written as an expression over the

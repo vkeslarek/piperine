@@ -224,12 +224,13 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// Whether the initial value `init` of `decl` is that of a field of a bundle and reads a type parameter of its `struct`
-    /// (`in a: Bit<T> = T::default()`, §7 rule 10): it is then of the type the field writes whatever the parameter is given, and is
-    /// judged over the parameter, once. What the default of the type `ty` of `decl` reads is reached from here.
+    /// Whether the initial value `init` of `decl` is that of a field of a bundle and reads a parameter of its `struct`
+    /// (`in a: Bit<T> = T::default()`, `in a: [Bit<u8>; N] = [1; N]`, §7 rule 10): it is then of the type the field writes whatever the
+    /// parameter is given, and is judged over the parameter. A length of it the arguments decide is compared where they have their values
+    /// (`carrier_arrays.rs`). What the default of the type `ty` of `decl` reads is reached from here.
     fn judged_over_its_bundle(&mut self, decl: DeclarationId, ty: Option<&CheckedType>, init: BodyExpressionId) -> bool {
         let Some(field) = self.state.design.field_of_leaf(decl) else { return false };
-        if !ConstantReads::of(self.state.design, init).reads_a_type_parameter() {
+        if !ConstantReads::of(self.state.design, init).reads_a_generic_parameter() {
             return false;
         }
         if let Some(CheckedType::Carrier { value, .. }) = ty.map(CheckedType::innermost) {
