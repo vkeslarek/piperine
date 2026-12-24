@@ -1,14 +1,12 @@
 # Findings of the lane `abi-kit`
 
-One section per finding: the item, the smallest program, what the rule says, what happens. The case stays as the rule says. No finding is a silent wrong value. Findings 1 to 4 were read in the code and the text; none was seen in a run.
+One section per finding: the item, the smallest program, what the rule says, what happens. The case stays as the rule says. No finding is a silent wrong value. Findings 1 to 5 were read in the code and the text; none was seen in a run.
 
-## 1. No test holds the size checks of a frame (§8.1.5, §11.2) — low
+## 1. No test held the size checks of a frame (§8.1.5, §11.2) — closed
 
 - Rule: a reader does not read a field at or beyond `size`; a frame too small for the reader is answered `FAULT` (chapter 10, the paragraph after the table).
-- Code: `crates/piperine-abi/src/thunk.rs` checks `size` of a function frame, of a reaction frame and of a commit queue (lines 330, 377 and 401).
-- Seen: no test of the workspace gives one of the three a smaller `size`. The checks may be right; nothing would fail if they were taken out.
-- Ledger: 8.1.5 cites 11.2, whose row proves the list and the library alone and says so in its note.
-- Wants: a test in `crates/piperine-abi/tests/thunks/` that builds the three frames short. It needs `unsafe`, and the lane does not own that folder.
+- Code: `crates/piperine-abi/src/thunk.rs` checks `size` of a function frame, of a reaction frame and of a commit queue. No test gave one of the three a smaller `size`.
+- Closed by `crates/piperine-abi/tests/thunks/frame_size.rs`: three tests, one per struct, each with the whole size, four or three short ones and a longer one. A short frame is a `FAULT` with no message, a short queue one that names its size, and the device never runs. Rows 8.1.5 and 11.2 cite them.
 
 ## 2. Who refuses a parameter value of another size (§2.5, §8.2) — text
 
@@ -29,3 +27,10 @@ One section per finding: the item, the smallest program, what the rule says, wha
 - The text does not say whether a function may leave a buffer untouched. If it may, its result is what the caller left there, which it did not read.
 - The kit gives every call zeroed write buffers, so a function that leaves one untouched passes and is not reported.
 - Wants: one sentence in the text.
+
+## 5. Parts of two rules that no test shows (§9.4, V7) — low
+
+- §9.4: before a host write is accepted, **every where condition of every instance** is read. The tests write a parameter of the very instance whose condition fails. The code reads all of them (`first_false_check` in `crates/piperine-digital-solver/src/engine.rs`); nothing would fail if it read one instance's alone.
+- V7(b): a tolerance or bound of a term, or of a crossing, that names a pin without a real at byte 0 is refused. The planted cases are a term's `state_tolerance` and `compaction_absolute_tolerance`; `maximum_delay`, `compaction_relative_tolerance` and the two tolerances of a crossing have none.
+- Ledger: the rows 9.4 and V7 say so in their notes.
+- Wants: one test in `crates/piperine-digital-solver/tests/engine/host.rs` with a net shared by two instances, and four more planted cases in `crates/piperine-abi/tests/contract/validate.rs`. The lane owns neither file.
