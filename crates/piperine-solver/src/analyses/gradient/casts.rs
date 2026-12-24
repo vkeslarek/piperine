@@ -2,6 +2,8 @@
 //! and the partials of the code say nothing of the read, so what such an instance does is told from its reads alone: whatever moves one of
 //! them moves all it writes.
 
+use std::collections::BTreeSet;
+
 use piperine_analog_solver::device::{Assembly, CrossingPlace, ObservedValue};
 
 use super::missing::MatrixBlocks;
@@ -74,6 +76,12 @@ impl CastInstances {
     /// Whether some instance rounds a potential, a flow, the output of a site or the time.
     pub(super) fn round_the_solution(&self) -> bool {
         self.0.iter().any(|cast| cast.entry().is_some())
+    }
+
+    /// The equations of the instances of `analog` that round a potential, a flow or the output of a site, in order.
+    pub(super) fn rounding_equations(&self, analog: &Assembly) -> Vec<usize> {
+        let rounding = self.0.iter().filter(|cast| cast.probes.is_some());
+        rounding.flat_map(|cast| analog.instance_equations(cast.index)).collect::<BTreeSet<_>>().into_iter().collect()
     }
 
     /// Whether the instance `index` is one of them and reads what is marked.

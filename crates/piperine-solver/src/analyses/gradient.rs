@@ -304,9 +304,9 @@ impl ForwardSensitivity {
         let casts = CastInstances::of(&request.rounded, &bound.analog)?;
         let mut sensitivity = ForwardSensitivity {
             rounded_slots,
-            casts,
             reasons: MissingReasons::default(),
-            linear: TangentLinear::new(size),
+            linear: TangentLinear::new(size, casts.rounding_equations(&bound.analog)),
+            casts,
             nodes,
             slots: bound.names.slot_nets.len(),
             crossings,
