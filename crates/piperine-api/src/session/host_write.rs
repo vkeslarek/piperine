@@ -2,6 +2,7 @@
 //! entries, one manifest's run params, one `set` with all it derives and forwards: every value is put in place, each
 //! `where` they reach is judged once over the final values, and a false one writes none of them.
 
+use piperine_plan::DeriveSource;
 use piperine_solver::prelude::{ParamWrite, WriteRefusal};
 
 use crate::failure::Failure;
@@ -128,7 +129,7 @@ impl HostWrite {
                 let name = condition.as_ref().map_or_else(|| check.clone(), |(name, _, _)| name.clone());
                 let mut reaching: Vec<&Given> = condition
                     .as_ref()
-                    .map(|(_, instance, reads)| given.iter().filter(|entry| reads.iter().any(|read| HostWrite::reaches(table, &entry.2, instance, read))).collect())
+                    .map(|(_, instance, reads)| given.iter().filter(|entry| reads.iter().any(|read| HostWrite::reaches(table, given, &entry.2, instance, read))).collect())
                     .unwrap_or_default();
                 if reaching.is_empty() {
                     reaching = given.iter().collect();
@@ -159,9 +160,87 @@ impl HostWrite {
     }
 
     /// Whether writing `from` moves the param `param` of `instance`: it is that param, or the param is derived from
-    /// one that it moves.
-    fn reaches(table: &Params, from: &Changed, instance: &str, param: &str) -> bool {
-        (from.instance == instance && from.param == param)
-            || table.plan().giving(instance, param).is_some_and(|binding| binding.reads.iter().any(|read| HostWrite::reaches(table, from, &binding.parent, read)))
+    /// one that it moves. A param that holds its default is moved only while the host has not given it, before the write
+    /// (`table`) or in it (`given`).
+    fn reaches(table: &Params, given: &[Given], from: &Changed, instance: &str, param: &str) -> bool {
+        if from.instance == instance && from.param == param {
+            return true;
+        }
+        let Some(binding) = table.plan().deriving(instance, param) else { return false };
+        if binding.source == DeriveSource::Default && (!table.holds_default(instance, param) || given.iter().any(|(_, _, held)| held.instance == instance && held.param == param)) {
+            return false;
+        }
+        binding.reads.iter().any(|read| HostWrite::reaches(table, given, from, &binding.parent, read))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use piperine_ir::{BinaryOp, BodyParam, BodySpec, Child, Expression, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, LiveDefault, TypeConstant, ValueType};
+
+    use super::*;
+
+    /// The divider of the spec's first example, `R { r = 2.0, g = 1.0 / r where g < 10.0 }` placed as `Top.both`,
+    /// which holds its default.
+    struct DefaultedDivider;
+
+    impl DefaultedDivider {
+        fn origin() -> IrOrigin {
+            IrOrigin { file: "host_write.rs".into(), line: 1, column: 1 }
+        }
+
+        fn param(name: &str, value: f64) -> BodyParam {
+            BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(value))), check: None, check_label: None, structural: false, origin: DefaultedDivider::origin() }
+        }
+
+        fn ir() -> Ir {
+            let mut b = IrBuilder::new();
+            let one = b.expression(Expression::Real(IrReal::new(1.0)), ValueType::F64, DefaultedDivider::origin());
+            let r = b.expression(Expression::Param(0), ValueType::F64, DefaultedDivider::origin());
+            let quotient = b.expression(Expression::Binary { operator: BinaryOp::Div, left: one, right: r }, ValueType::F64, DefaultedDivider::origin());
+            let g = b.expression(Expression::Param(1), ValueType::F64, DefaultedDivider::origin());
+            let ten = b.expression(Expression::Real(IrReal::new(10.0)), ValueType::F64, DefaultedDivider::origin());
+            let below = b.expression(Expression::Binary { operator: BinaryOp::LessThan, left: g, right: ten }, ValueType::Bool, DefaultedDivider::origin());
+            let guarded = BodyParam { check: Some(below), ..DefaultedDivider::param("g", 0.5) };
+            let spec = |name: &str, params: Vec<BodyParam>, children: Vec<Child>| BodySpec { name: name.into(), origin: DefaultedDivider::origin(), params, nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children };
+            let leaf = b.body(spec("R", vec![DefaultedDivider::param("r", 2.0), guarded], vec![]));
+            b.live_default(leaf, LiveDefault { param: 1, expression: quotient }).expect("a body this builder handed out");
+            let top = b.body(spec("Top", vec![], vec![Child { name: "both".into(), body: leaf, nodes: vec![], params: vec![], origin: DefaultedDivider::origin() }]));
+            let parent = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body: top, parent: None, nodes: vec![], params: vec![], origin: DefaultedDivider::origin() });
+            let values = [2.0, 0.5].map(|v| TypeConstant::Real(IrReal::new(v))).to_vec();
+            let both = b.instance(InstanceSpec { path: "Top.both".into(), name: "both".into(), body: leaf, parent: Some(parent), nodes: vec![], params: values, origin: DefaultedDivider::origin() });
+            b.set_live_defaults(both, vec![1]).expect("an instance this builder handed out");
+            b.finish(parent)
+        }
+
+        /// The message of the `E0802` of the false `where` of `g`, the host having given `given`.
+        fn refusal(table: &Params, given: &[(&str, f64)]) -> String {
+            let given: Vec<Given> = given
+                .iter()
+                .map(|(param, value)| (format!("Top.both.{param}"), value.to_string(), table.given_number("Top.both", param, *value).expect("a param of the table")))
+                .collect();
+            let written: Vec<Changed> = given.iter().map(|(_, _, change)| change.clone()).collect();
+            let ir = DefaultedDivider::ir();
+            let pin = ir.instance_at("Top.both").and_then(|i| i.body().params().iter().find(|p| p.name == "g").map(BodyParam::check_name)).expect("g has a where");
+            match HostWrite::refused(WriteRefusal::Where { check: format!("Top.both.{pin}") }, &written, &given, table) {
+                Failure::Host { code: "E0802", message } => message,
+                other => panic!("E0802, found {other}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_refused_where_is_traced_through_a_default() {
+        // LPD-09 AC 1: `r = 0.05` gives `g = 1 / 0.05 = 20`, and `g < 10.0` is false: the set is named with its value and
+        // the `where` of `g`
+        let table = Params::of(&DefaultedDivider::ir());
+        assert_eq!(DefaultedDivider::refusal(&table, &[("r", 0.05)]), "`Top.both.r` refuses the value 0.05: where condition Top.both.g is false");
+    }
+
+    #[test]
+    fn a_default_the_host_gave_is_not_traced() {
+        // a `g` given in the same write is the host's, so `r` does not reach the `where` of `g`
+        let table = Params::of(&DefaultedDivider::ir());
+        assert_eq!(DefaultedDivider::refusal(&table, &[("r", 0.05), ("g", 20.0)]), "`Top.both.g` refuses the value 20: where condition Top.both.g is false");
     }
 }
