@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::rc::Rc;
 
-use piperine_ir::{IrOrigin, TypeConstant};
+use piperine_ir::IrOrigin;
 
 use super::AnalogLowering;
 use super::core_sites::CoreSite;
@@ -409,7 +409,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
         let bindings = pass.over(&self.params);
         let mut flat: u64 = 0;
         for (index, length) in indexes.iter().zip(&shape.dims) {
-            let Ok(TypeConstant::Integer(at)) = self.elaboration.state.constants.value(*index, &bindings) else { return Indexed::Unknown };
+            let Some(at) = self.elaboration.folded_index(*index, &bindings) else { return Indexed::Unknown };
             let Some(at) = u64::try_from(at).ok().filter(|at| at < length) else { return Indexed::Outside };
             flat = flat * length + at;
         }

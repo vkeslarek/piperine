@@ -845,3 +845,30 @@ fn the_elements_of_an_array_written_in_place_are_references_of_every_form() {
     assert_eq!(fields(first), expected.map(|(name, value)| (name.to_string(), value)));
     assert_eq!(fields(second), [("x", 21.0), ("y", 22.0)].map(|(name, value)| (name.to_string(), value)));
 }
+
+#[test]
+fn a_node_of_an_array_is_named_by_a_let_of_the_iteration_and_a_repeat_nests_in_a_generic_function() {
+    // §1.4.7, §11 rule 12: `other` is 1 and then 0, a constant of each iteration. `x[e][m]` is 1 + 10 e + m, so with 100 times the second
+    // the row 1 gives 11 + 100 * 12 = 1211 and the row 0 gives 1 + 100 * 2 = 201; at the operating point `delay` gives the value it reads.
+    // §1.2.3: `sums` adds the diagonal of the 2 by 2 matrix through a repeat of a repeat over `N`, 1 + 4 = 5.
+    for read in ["v(x[other][k])", "delay(x[other][k], 1n, None)", "v(x[again][k])", "delay(w[other][k], 1n, None)"] {
+        let design = format!(
+            "fn sums<const N: usize>(m: [[f64; N]; N]) -> f64 {{ let a = [[0.0; N]; N]; for i in 0..N {{ a[i][i] = 1.0; }} let t = 0.0; for i in 0..N {{ for j in 0..N {{ t += a[i][j] * m[i][j]; }} }} t }}\n\
+             module Rows<const N: usize>(y: [Electrical; 2], z: Electrical) {{ m: [[f64; N]; N]; let s = sums(m); signal x: [[Electrical; 2]; 2]; signal w: [[VSignal; 2]; 2]; }}\n\
+             analog<N> for Rows<N> {{\nv(z) +> s;\n\
+             for e in 0..2 {{ for k in 0..2 {{ let value = 1.0 + 10.0 * (e as f64) + (k as f64); v(x[e][k]) +> value; potential(w[e][k]) +> value; }} }}\n\
+             for end in 0..2 {{ let other = 1 - end; let again = other; let row = [0.0; 2]; for k in 0..2 {{ row[k] = {read}; }} v(y[end]) +> row[0] + 100.0 * row[1]; }}\n}}\n\
+             module Top() {{ signal y: [Electrical; 2]; signal z: Electrical; let rows = Rows::<2> {{ m: [[1.0, 2.0], [3.0, 4.0]] }}(y, z); }}\n"
+        );
+        ValueDesign::assert_operating_point(&design, &[("Top.y[0]", 1211.0), ("Top.y[1]", 201.0), ("Top.z", 5.0)]);
+    }
+    // one the run gives, or that a statement assigns, names no node
+    for named in ["let other = if v(y) > 0.5 { 1 } else { 0 };", "let other = 0; if v(y) > 0.5 { other = 1; }"] {
+        let design = format!("module Top() {{ signal x: [Electrical; 2]; signal y: Electrical; }}\nanalog for Top {{ v(x[0]) +> 1.0; v(x[1]) +> 2.0; {named} v(y) +> v(x[other]); }}\n");
+        let (_directory, project) = ValueDesign::project(&design);
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["y".into()], ..RequestOverrides::default() };
+        let refused = project.request(None, &overrides).and_then(|spec| Session::open(&project, &spec, &CompileCache::shared().settings()).map(drop));
+        let Err(failure) = refused else { panic!("{named}: the design elaborated") };
+        assert!(failure.to_string().contains("E0188"), "{named}: {failure}");
+    }
+}
