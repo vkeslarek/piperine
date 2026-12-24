@@ -203,6 +203,7 @@ impl Session {
     /// `request` as the solver takes it at the instant the run is at; every name is resolved and every refusal of the request
     /// made before the solver is called.
     fn instant_job(&self, request: &RequestAnalysis, print: &[String]) -> Result<InstantJob, Failure> {
+        Session::refuse_ends(request)?;
         let table = self.params_there().clone();
         let probes = self.instant_probes(request, print)?;
         Ok(match request {
@@ -236,6 +237,27 @@ impl Session {
                 return Err(Failure::Host { code: "P0010", message });
             }
         })
+    }
+
+    /// `P0010` for an end of the sweep `request` that a run of it alone refuses: one that is not finite, and for a sweep over
+    /// frequency a `from` that is not greater than 0 or a `to` under it.
+    fn refuse_ends(request: &RequestAnalysis) -> Result<(), Failure> {
+        let (from, to, over_frequency) = match request {
+            RequestAnalysis::Dc { from, to, .. } => (*from, *to, false),
+            RequestAnalysis::Ac { from, to, .. } | RequestAnalysis::Noise { from, to, .. } => (*from, *to, true),
+            _ => return Ok(()),
+        };
+        let refused = |message: String| Err(Failure::Host { code: "P0010", message: format!("a `{}` analysis at the last instant: {message}", request.name()) });
+        if let Some((key, value)) = [("from", from), ("to", to)].into_iter().find(|(_, value)| !value.is_finite()) {
+            return refused(format!("`{key}` must be a finite number, found {value}"));
+        }
+        if over_frequency && !(from > 0.0) {
+            return refused(format!("`from` must be greater than 0, found {from}"));
+        }
+        if over_frequency && to < from {
+            return refused(format!("`to` ({to}) is less than `from` ({from})"));
+        }
+        Ok(())
     }
 
     /// The terms of each signal of `probes` that is a branch with no potential contribution, in their order.
