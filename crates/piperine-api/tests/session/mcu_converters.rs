@@ -1,1 +1,250 @@
 //! The ADC and the DAC of `std::mcu` through `Session`.
+
+use piperine_api::{Project, Record, RecordField, RequestOverrides, Session, Table, TableCell, Verdict};
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Kept;
+
+/// A design over the converters' cells, written to a directory of its own.
+struct ConverterBench {
+    /// The directory the source is written to, removed when the test ends.
+    directory: tempfile::TempDir,
+}
+
+impl ConverterBench {
+    /// The parts every bench may use: a source to ground, a resistor and a capacitor.
+    const PARTS: &'static str = "\
+module Supply(p: Electrical) { volts: f64; }
+analog for Supply { v(p) +> volts; }
+module Resistor(p: Electrical, n: Electrical) { r: f64; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Capacitor(p: Electrical, n: Electrical) { c: f64; }
+analog for Capacitor { i(p, n) +> c * ddt(p, n); }
+";
+
+    /// The bench of `source`, after the parts.
+    fn of(source: &str) -> ConverterBench {
+        let directory = tempfile::tempdir().expect("a directory for the design");
+        std::fs::write(directory.path().join("top.msl"), format!("{source}\n{}", ConverterBench::PARTS)).expect("the design is written");
+        ConverterBench { directory }
+    }
+
+    /// A transient to `stop` with steps of at most `stop / 400`, printing `print`: its table and its records.
+    fn run(&self, stop: f64, print: &[&str]) -> (ConverterTable, Vec<Record>) {
+        let project = Project::file(&self.directory.path().join("top.msl")).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides {
+            top: Some("Top".into()),
+            analysis: Some("transient".into()),
+            stop: Some(stop),
+            max_step: Some(stop / 400.0),
+            print: print.iter().map(|probe| probe.to_string()).collect(),
+            ..RequestOverrides::default()
+        };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{}", f.report()));
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+        (ConverterTable(table), kept.0)
+    }
+}
+
+/// The table of a bench's run, read by column name.
+struct ConverterTable(Table);
+
+impl ConverterTable {
+    /// The integer of the column `name` in the last row at or before `time` seconds.
+    fn integer_at(&self, name: &str, time: f64) -> i128 {
+        let column = self.0.columns.iter().position(|column| column == name).unwrap_or_else(|| panic!("no column {name} in {:?}", self.0.columns));
+        let row = self
+            .0
+            .rows
+            .iter()
+            .take_while(|row| matches!(row[0], TableCell::Real(at) if at <= time + 1e-15))
+            .last()
+            .expect("a row at or before the time");
+        match row[column] {
+            TableCell::Integer(value) => value,
+            ref other => panic!("{name} is an integer: {other:?}"),
+        }
+    }
+
+    /// The integer of the column `name` at the end of the run.
+    fn last(&self, name: &str) -> i128 {
+        self.integer_at(name, f64::MAX)
+    }
+}
+
+#[test]
+fn a_high_impedance_source_reads_low_by_its_settling_error() {
+    // 100 kOhm over 100 kOhm from 3.3 V is 1.65 V behind 50 kOhm. The capacitor of 10 pF, empty, is connected through
+    // 500 Ohm for 1 us: tau = 50500 * 10p = 505 ns, so it reaches 1 - exp(-1000 / 505) = 0.861958 of 1.65 V, and the code is
+    // round(0.861958 * 0.5 * 4095) = round(1764.86) = 1765, where the settled one would be 2048.
+    //
+    // With 100 nF at the pin the pin gives its charge: the capacitor takes 10p / (100n + 10p) of the 1.65 V, and the divider
+    // gives back under 1 part in 5000 of that in 1 us: 0.5 * (100000 / 100010) * 4095 = 2047.30, the code 2047.
+    let bench = ConverterBench::of(
+        "use std::mcu::McuAdcInput;
+module Top() {
+    signal v3: Electrical;
+    signal bare: Electrical;
+    signal held_up: Electrical;
+    signal sample: Bit<u8> = 0;
+    signal convert: Bit<u32> = 0;
+    signal done_bare: Bit<u32>;
+    signal done_held: Bit<u32>;
+    signal code_bare: Bit<u32>;
+    signal code_held: Bit<u32>;
+    let rail = Supply(v3) { volts: 3.3 };
+    let top_bare = Resistor(v3, bare) { r: 100k };
+    let bottom_bare = Resistor(bare, gnd) { r: 100k };
+    let top_held = Resistor(v3, held_up) { r: 100k };
+    let bottom_held = Resistor(held_up, gnd) { r: 100k };
+    let at_pin = Capacitor(held_up, gnd) { c: 100n };
+    let high_impedance = McuAdcInput(sample, convert, done_bare, code_bare, bare, v3, gnd);
+    let with_capacitor = McuAdcInput(sample, convert, done_held, code_held, held_up, v3, gnd);
+}
+digital for Top {
+    on at(1u) { sample <- 1; }
+    on at(2u) { sample <- 0; convert <- 1; }
+}",
+    );
+    let (table, _) = bench.run(3e-6, &["code_bare", "code_held"]);
+    assert_eq!(table.last("code_bare"), 1765, "the source did not settle");
+    assert_eq!(table.last("code_held"), 2047, "the capacitor at the pin supplies the charge");
+}
+
+#[test]
+fn the_code_follows_the_formula_over_each_reference() {
+    // Every input is an ideal source (tau = 500 * 10p = 5 ns, settled in 1 us). The code is
+    // round(clamp((gain * v + offset) / vref, 0, 1) * 4095, bent by the INL):
+    // - 1.0 V over an internal 1.25 V: 0.8 * 4095 = 3276; over the supply of 3.3 V: 1240.91 -> 1241; over a pin at 2.5 V:
+    //   0.4 * 4095 = 1638.
+    // - 1.5 V over 1.25 V is over the scale: 4095. -0.5 V is under it: 0.
+    // - gain 1.1 and offset 0.1 V on 1.0 V over 3.3 V: 1.2 V, 1489.09 -> 1489.
+    // - INL [4, 8, 2] codes at 1/4, 1/2, 3/4, straight between and 0 at the ends:
+    //   1/8 of the scale (0.4125 V): 511.875 + 2 = 513.875 -> 514;
+    //   3/8 (1.2375 V): 1535.625 + 6 = 1541.625 -> 1542;
+    //   5/8 (2.0625 V): 2559.375 + 5 = 2564.375 -> 2564;
+    //   7/8 (2.8875 V): 3583.125 + 1 = 3584.125 -> 3584.
+    let inputs = [
+        ("internal", "1.0", "internal_reference", "", 3276),
+        ("supply", "1.0", "rail", "", 1241),
+        ("pin", "1.0", "pin_reference", "", 1638),
+        ("over", "1.5", "internal_reference", "", 4095),
+        ("under", "-0.5", "rail", "", 0),
+        ("trimmed", "1.0", "rail", "gain: 1.1, offset: 0.1", 1489),
+        ("first", "0.4125", "rail", "inl: [4.0, 8.0, 2.0]", 514),
+        ("second", "1.2375", "rail", "inl: [4.0, 8.0, 2.0]", 1542),
+        ("third", "2.0625", "rail", "inl: [4.0, 8.0, 2.0]", 2564),
+        ("fourth", "2.8875", "rail", "inl: [4.0, 8.0, 2.0]", 3584),
+    ];
+    let channels: String = inputs
+        .iter()
+        .map(|(name, volts, reference, params, _)| {
+            format!(
+                "    signal in_{name}: Electrical;\n    signal done_{name}: Bit<u32>;\n    signal code_{name}: Bit<u32>;\n    \
+                 let source_{name} = Supply(in_{name}) {{ volts: {volts} }};\n    \
+                 let channel_{name} = McuAdcInput(sample, convert, done_{name}, code_{name}, in_{name}, {reference}, gnd) {{ {params} }};\n"
+            )
+        })
+        .collect();
+    let bench = ConverterBench::of(&format!(
+        "use std::mcu::McuAdcInput;
+module Top() {{
+    signal rail: Electrical;
+    signal internal_reference: Electrical;
+    signal pin_reference: Electrical;
+    signal sample: Bit<u8> = 0;
+    signal convert: Bit<u32> = 0;
+    let supply = Supply(rail) {{ volts: 3.3 }};
+    let internal = Supply(internal_reference) {{ volts: 1.25 }};
+    let at_pin = Supply(pin_reference) {{ volts: 2.5 }};
+{channels}}}
+digital for Top {{
+    on at(1u) {{ sample <- 1; }}
+    on at(2u) {{ sample <- 0; convert <- 1; }}
+}}"
+    ));
+    let columns: Vec<String> = inputs.iter().map(|(name, ..)| format!("code_{name}")).collect();
+    let print: Vec<&str> = columns.iter().map(String::as_str).collect();
+    let (table, _) = bench.run(3e-6, &print);
+    for ((name, _, _, _, code), column) in inputs.iter().zip(&columns) {
+        assert_eq!(table.last(column), *code, "the channel `{name}`");
+    }
+}
+
+#[test]
+fn the_noise_is_the_seeds_and_each_channels_own() {
+    // 1.65 V over 3.3 V with 10 mV of noise, one standard deviation: 12.4 codes. The draws are those of the generator, so
+    // the test holds the relations: one seed gives one sequence of codes, in the same run and in the next; another seed
+    // (the chip gives channel `k` the seed `seed + k`) gives another; and the conversions of one channel differ.
+    let bench = ConverterBench::of(
+        "use std::mcu::McuAdcInput;
+module Top() {
+    signal middle: Electrical;
+    signal rail: Electrical;
+    signal sample: Bit<u8> = 0;
+    signal convert: Bit<u32> = 0;
+    signal done_one: Bit<u32>;
+    signal done_again: Bit<u32>;
+    signal done_other: Bit<u32>;
+    signal one: Bit<u32>;
+    signal again: Bit<u32>;
+    signal other: Bit<u32>;
+    let supply = Supply(rail) { volts: 3.3 };
+    let source = Supply(middle) { volts: 1.65 };
+    let first = McuAdcInput(sample, convert, done_one, one, middle, rail, gnd) { noise: 0.01, seed: 1 };
+    let second = McuAdcInput(sample, convert, done_again, again, middle, rail, gnd) { noise: 0.01, seed: 1 };
+    let third = McuAdcInput(sample, convert, done_other, other, middle, rail, gnd) { noise: 0.01, seed: 2 };
+}
+digital for Top {
+    on at(1u) { sample <- 1; }
+    on at(2u) { convert <- 1; }
+    on at(3u) { convert <- 2; }
+    on at(4u) { convert <- 3; }
+    on at(5u) { convert <- 4; }
+}",
+    );
+    let sequence = |table: &ConverterTable, name: &str| -> Vec<i128> { [2.5e-6, 3.5e-6, 4.5e-6, 5.5e-6].iter().map(|time| table.integer_at(name, *time)).collect() };
+    let (table, _) = bench.run(6e-6, &["one", "again", "other"]);
+    let one = sequence(&table, "one");
+    assert_eq!(sequence(&table, "again"), one, "one seed, one sequence");
+    assert_ne!(sequence(&table, "other"), one, "another seed, another sequence");
+    assert!(one.iter().any(|code| *code != one[0]), "a draw for each conversion: {one:?}");
+    let (repeated, _) = bench.run(6e-6, &["one", "again", "other"]);
+    assert_eq!(sequence(&repeated, "one"), one, "the next run draws the same");
+}
+
+#[test]
+fn a_reference_of_zero_volts_fails_the_run_by_name() {
+    // The reference is a source of 0 V: the conversion at 2 us fails the run. The record of the volts and the `fatal` are
+    // of the instance `channel`, the converter.
+    let bench = ConverterBench::of(
+        "use std::mcu::McuAdcInput;
+module Top() {
+    signal middle: Electrical;
+    signal dead: Electrical;
+    signal sample: Bit<u8> = 0;
+    signal convert: Bit<u32> = 0;
+    signal done: Bit<u32>;
+    signal code: Bit<u32>;
+    let source = Supply(middle) { volts: 1.0 };
+    let reference = Supply(dead) { volts: 0.0 };
+    let channel = McuAdcInput(sample, convert, done, code, middle, dead, gnd);
+}
+digital for Top {
+    on at(1u) { sample <- 1; }
+    on at(2u) { sample <- 0; convert <- 1; }
+}",
+    );
+    let (_, records) = bench.run(3e-6, &["code"]);
+    let verdict = Verdict::judge(&records);
+    let fatal = verdict.fatal().expect("the run fails");
+    assert!(fatal.instance.ends_with("channel"), "the converter is named: {}", fatal.instance);
+    assert_eq!(
+        fatal.fields.last(),
+        Some(&("msg".to_string(), RecordField::Text("the reference of an ADC is at 0 V or less: see the record `adc_reference` of this converter".into())))
+    );
+    let volts = records.iter().find(|record| record.stream == "adc_reference").expect("the volts are recorded");
+    assert_eq!(volts.instance, fatal.instance);
+    assert_eq!(volts.fields, vec![("volts".to_string(), RecordField::Real(0.0))]);
+}
