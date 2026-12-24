@@ -695,7 +695,7 @@ mod tests {
 
         /// The derivative `value` with respect to `Top.r` of the margin of a check of `instance`.
         fn entry(instance: &str, value: Result<f64, NoGradient>) -> GradientEntry {
-            GradientEntry { stream: "checks".into(), instance: instance.into(), time: 1e-6, field: "margin".into(), param: "Top.r".into(), value }
+            GradientEntry { stream: "checks".into(), instance: instance.into(), time: Some(1e-6), point: None, field: "margin".into(), param: "Top.r".into(), value }
         }
 
         /// The constraint and the margin the end at `candidate` names.
