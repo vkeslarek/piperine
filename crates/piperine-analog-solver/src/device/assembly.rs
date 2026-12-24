@@ -659,7 +659,7 @@ impl Assembly {
 
     /// The value at the solution `x` of the term at `term`, the positions of its instance and of itself (`term_index`), with
     /// nothing accepted. A term with no value is an error naming it.
-    pub fn readout(&mut self, (instance, term): (usize, usize), x: &[f64], ambient: SolveEnvironment) -> Result<f64, AnalogError> {
+    pub fn term_value_at(&mut self, (instance, term): (usize, usize), x: &[f64], ambient: SolveEnvironment) -> Result<f64, AnalogError> {
         self.evaluate_for(x, ambient, Need::ACCEPT.with_term(&self.plan.instances[instance].terms[term]))?;
         let plan = &self.plan.instances[instance];
         let (function, write) = plan.terms[term].value.ok_or_else(|| AnalogError::device(format!("term `{}` of instance `{}` has no value", plan.terms[term].name, plan.path)))?;

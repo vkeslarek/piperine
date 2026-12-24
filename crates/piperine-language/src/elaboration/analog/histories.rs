@@ -30,7 +30,7 @@ pub(in crate::elaboration) struct CarrierHistories {
     /// printed keeps no state of the model awake (`idle_rates.rs`).
     pub(in crate::elaboration) observed_derivatives: BTreeMap<HistoryBranch, u32>,
     /// Whether what is lowered now is what the host observes.
-    pub(in crate::elaboration) observing: bool,
+    pub(in crate::elaboration) is_observed: bool,
     /// The derivative sites code outside the `analog` blocks reads (`idle_rates.rs`).
     pub(in crate::elaboration) rates_read_outside: BTreeSet<u32>,
     /// The last-accepted site of each branch read by a `last_accepted`.

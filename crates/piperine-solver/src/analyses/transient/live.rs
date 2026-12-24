@@ -506,7 +506,7 @@ impl LiveTransient {
                 CrossingSide::Unknown(unknown) if last.is_none_or(|last| unknown > last) => {
                     return Err(LiveTransient::refused(format!("a wait on a crossing names unknown {unknown}, which the circuit does not have")));
                 }
-                CrossingSide::Readout(instance, term) if !self.circuit.abi.analog.has_term((instance, term)) => {
+                CrossingSide::Term(instance, term) if !self.circuit.abi.analog.has_term((instance, term)) => {
                     return Err(LiveTransient::refused(format!("a wait on a crossing names term {term} of instance {instance}, which the circuit does not have")));
                 }
                 _ => {}

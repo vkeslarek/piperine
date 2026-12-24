@@ -47,7 +47,7 @@ impl AnalogSide for TransientSide<'_, '_> {
     }
 
     fn only_observes(&self) -> bool {
-        self.tran.device_only_observes() && !self.run.waits_on_a_readout()
+        self.tran.device_only_observes() && !self.run.waits_on_a_term()
     }
 
     fn bounds_steps(&self) -> bool {

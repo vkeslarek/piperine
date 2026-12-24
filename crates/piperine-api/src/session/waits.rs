@@ -105,7 +105,7 @@ impl FoundWait {
         let side = match node {
             None => return Ok(None),
             Some(WaitedNode::Solved(node)) => circuit.netlist().reference_for(&AnalogVariable::Node(node)).and_then(|reference| reference.index()).map(CrossingSide::Unknown),
-            Some(WaitedNode::Explicit { instance, term }) => circuit.readout(&instance, &term),
+            Some(WaitedNode::Explicit { instance, term }) => circuit.term_side(&instance, &term),
         };
         side.map(Some).ok_or_else(|| Failure::Backend("a node waited on is no unknown of the circuit and no term of it".into()))
     }

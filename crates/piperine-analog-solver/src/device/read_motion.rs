@@ -206,7 +206,7 @@ impl<'a> InstanceMotion<'a> {
     }
 
     /// Tells how the output of term `term` moves, before any function that reads it is asked.
-    pub(super) fn tell_output(&mut self, term: usize, moved: f64) {
+    pub(super) fn note_output(&mut self, term: usize, moved: f64) {
         self.outputs[term] = Some(moved);
     }
 

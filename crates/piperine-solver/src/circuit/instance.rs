@@ -121,8 +121,8 @@ impl CircuitInstance {
 
     /// The value of term `term` of instance `instance` as a side of a crossing the host waits for; `None` for a term the circuit
     /// does not have.
-    pub fn readout(&self, instance: &str, term: &str) -> Option<CrossingSide> {
-        self.abi.analog.term_index(instance, term).ok().map(|(instance, term)| CrossingSide::Readout(instance, term))
+    pub fn term_side(&self, instance: &str, term: &str) -> Option<CrossingSide> {
+        self.abi.analog.term_index(instance, term).ok().map(|(instance, term)| CrossingSide::Term(instance, term))
     }
 
     /// Whether a run evaluates the analog functions: there is an unknown to solve for or, in a circuit whose every node is explicit

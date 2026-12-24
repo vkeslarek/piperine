@@ -150,7 +150,7 @@ analog for Top { v(square) +> 2.0 * v(a) * v(a); }
 ";
 
 /// Signals that only the host reads, each over the past of a node of a filter that a ramp of `k` volts per second drives.
-const DEFINED_PASTS: &str = "\
+const DEFINED_HISTORIES: &str = "\
 module Ramp(p: Electrical) { k: f64 = 1M; }
 analog for Ramp { v(p) +> k * now(); }
 module Top() {
@@ -772,7 +772,7 @@ fn a_printed_signal_with_no_unknown_has_its_derivative() {
 #[test]
 fn a_printed_past_only_the_host_reads_has_its_derivative() {
     // every signal is linear in the slope `k` of the ramp, so in every row its derivative is its value over `k`
-    let design = WrittenDesign::of(DEFINED_PASTS);
+    let design = WrittenDesign::of(DEFINED_HISTORIES);
     let names = ["rate", "before", "smooth", "last"];
     let request = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), print: Written::list(&names), gradients: Written::list(&["source.k"]), ..RequestOverrides::default() };
     let run = GradientRun::of(Session::open(&design.project, &design.spec(request), &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));

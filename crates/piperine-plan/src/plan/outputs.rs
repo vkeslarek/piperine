@@ -20,7 +20,7 @@ pub struct OutputSites {
 impl OutputSites {
     /// The sites of `body` that nothing a solve or an event runs reads, itself or through another site.
     pub(crate) fn of(body: Body<'_>) -> OutputSites {
-        let mut waiting: Vec<Query> = Self::solving(body);
+        let mut waiting: Vec<Query> = Self::solve_reads(body);
         let mut solved = BTreeSet::new();
         while let Some(query) = waiting.pop() {
             for site in Self::read_by(body, query) {
@@ -52,7 +52,7 @@ impl OutputSites {
     }
 
     /// What a solve, an event or a reaction of `body` runs: all but what the host observes and the densities of the noise sources.
-    fn solving(body: Body<'_>) -> Vec<Query> {
+    fn solve_reads(body: Body<'_>) -> Vec<Query> {
         let numbered = |count: usize, query: fn(u32) -> Query| (0..count as u32).map(query);
         let events = [Query::Guard, Query::Cross, Query::At, Query::Ttol, Query::Etol];
         numbered(body.branches().len(), Query::Flow)

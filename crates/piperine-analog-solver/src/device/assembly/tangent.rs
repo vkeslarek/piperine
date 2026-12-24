@@ -92,7 +92,7 @@ impl Assembly {
             let mut kept = self.instance_motion(index, solve, at.reads.along(unknowns.kept, time))?;
             let outputs = self.output_motions(index, &mut computed, Some(&StageMotion { stage: at.stage, now: at.ambient.time, time, length, history }))?;
             for (term, moved) in &outputs {
-                kept.tell_output(*term, *moved);
+                kept.note_output(*term, *moved);
             }
             for (position, (function, write)) in charges {
                 let value = self.state[index].functions[function].f64(write);
@@ -164,7 +164,7 @@ impl Assembly {
             }
             self.refuse_moving_delays(index, at, unknowns, at.kept_outputs(history))?;
             let mut moved = self.instance_motion(index, (at.solution, at.ambient), at.reads.along(unknowns, at.time))?;
-            self.tell_outputs(index, &mut moved, at.kept_outputs(history))?;
+            self.note_outputs(index, &mut moved, at.kept_outputs(history))?;
             let (state, slots) = (&self.state[index], self.slot_view());
             for (position, (function, write)) in terms {
                 let term = &instance.terms[position];
@@ -259,7 +259,7 @@ impl Assembly {
                 let index = self.instance_index(instance)?;
                 let (function, write) = self.variable_real(index, name, byte as usize)?;
                 let mut moved = self.instance_motion(index, (at.solution, at.ambient), motion)?;
-                self.tell_outputs(index, &mut moved, at.kept_outputs(history))?;
+                self.note_outputs(index, &mut moved, at.kept_outputs(history))?;
                 moved.derivative(function, write, byte as usize)
             }
         }
@@ -320,7 +320,7 @@ impl Assembly {
                 Some(motion) => self.stage_flow((index, term), moved, motion)?,
                 None => self.equilibrium_flow((index, term), moved)?,
             };
-            moved.tell_output(term, flow);
+            moved.note_output(term, flow);
             outputs.push((term, flow));
         }
         Ok(outputs)
@@ -328,10 +328,10 @@ impl Assembly {
 
     /// Tells `moved`, the motion of instance `index` at a point, how its outputs move there: as `history` keeps them from the last
     /// stage, or worked out at an equilibrium, which gives none.
-    fn tell_outputs(&self, index: usize, moved: &mut InstanceMotion<'_>, history: Option<&HistoryTangents>) -> Result<(), AnalogError> {
+    fn note_outputs(&self, index: usize, moved: &mut InstanceMotion<'_>, history: Option<&HistoryTangents>) -> Result<(), AnalogError> {
         let Some(history) = history else { return self.output_motions(index, moved, None).map(drop) };
         for &term in &self.plan.instances[index].output_order {
-            moved.tell_output(term, history.term(index, term).output);
+            moved.note_output(term, history.term(index, term).output);
         }
         Ok(())
     }
@@ -444,7 +444,7 @@ impl Assembly {
         }
         let alone = ReadTangents { slots: &[], scale: at.reads.scale };
         let mut moved = self.instance_motion(index, (at.solution, at.ambient), alone.along(unknowns, 0.0))?;
-        self.tell_outputs(index, &mut moved, history)?;
+        self.note_outputs(index, &mut moved, history)?;
         for term in &instance.terms {
             let Some((function, write)) = term.delay else { continue };
             if moved.derivative(function, write, 0)? != 0.0 {

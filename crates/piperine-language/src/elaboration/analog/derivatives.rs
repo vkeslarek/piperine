@@ -100,12 +100,12 @@ impl AnalogLowering<'_, '_, '_> {
     /// The derivative sites by branch: those of the model, or those of what the host observes while that is lowered.
     fn derivative_sites(&mut self) -> &mut BTreeMap<HistoryBranch, u32> {
         let histories = &mut self.state.digital.structure.histories;
-        if histories.observing { &mut histories.observed_derivatives } else { &mut histories.derivatives }
+        if histories.is_observed { &mut histories.observed_derivatives } else { &mut histories.derivatives }
     }
 
     /// Notes a read of the derivative site `site` in code of the model outside the `analog` blocks.
     fn note_rate_read(&mut self, scope: &ElaboratorScope, site: u32) {
-        if !scope.analog.in_analog_block && !self.state.digital.structure.histories.observing {
+        if !scope.analog.in_analog_block && !self.state.digital.structure.histories.is_observed {
             self.state.digital.structure.histories.rates_read_outside.insert(site);
         }
     }

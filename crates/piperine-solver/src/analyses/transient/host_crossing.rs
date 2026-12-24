@@ -53,8 +53,8 @@ impl HostCrossings {
     }
 
     /// Whether a side of one is the value of a signal that has no unknown, which moves with no solve.
-    pub(super) fn reads_a_readout(&self) -> bool {
-        self.0.iter().any(|armed| [armed.crossing.plus, armed.crossing.minus].into_iter().flatten().any(|side| matches!(side, CrossingSide::Readout(..))))
+    pub(super) fn reads_a_term(&self) -> bool {
+        self.0.iter().any(|armed| [armed.crossing.plus, armed.crossing.minus].into_iter().flatten().any(|side| matches!(side, CrossingSide::Term(..))))
     }
 
     /// The solution where the crossings have `values` is accepted: the next step's are counted from it.
@@ -112,7 +112,7 @@ impl TransientSolver<'_> {
         let mut side = |side: Option<CrossingSide>| match side {
             None => Ok(0.0),
             Some(CrossingSide::Unknown(unknown)) => Ok(x[unknown]),
-            Some(CrossingSide::Readout(instance, term)) => analog.readout((instance, term), x, ambient),
+            Some(CrossingSide::Term(instance, term)) => analog.term_value_at((instance, term), x, ambient),
         };
         crossings.0.iter().map(|armed| Ok(side(armed.crossing.plus)? - side(armed.crossing.minus)? - armed.crossing.level)).collect()
     }

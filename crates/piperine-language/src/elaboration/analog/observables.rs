@@ -96,7 +96,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// They are one root, whose statements run after the `analog` block (`Body::observation`): a `let` the block holds is read
     /// from its local, any other is bound there once, however many read it.
     pub(in crate::elaboration) fn body_observables(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) -> BodyLets {
-        self.state.digital.structure.histories.observing = true;
+        self.state.digital.structure.histories.is_observed = true;
         let mut solution = Self::solution_scope(scope);
         // a variable stands in the body: a local its value binds is one of the body's
         solution.values.locals = std::mem::take(&mut scope.values.locals);
@@ -117,7 +117,7 @@ impl AnalogLowering<'_, '_, '_> {
         lets.observation = solution.values.named.close();
         lets.observation.append(&mut solution.values.pending);
         scope.values.locals = std::mem::take(&mut solution.values.locals);
-        self.state.digital.structure.histories.observing = false;
+        self.state.digital.structure.histories.is_observed = false;
         lets
     }
 

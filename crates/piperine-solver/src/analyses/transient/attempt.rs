@@ -862,8 +862,8 @@ impl DeviceRun {
     }
 
     /// Whether the host waits on a crossing of a signal that has no unknown.
-    pub(crate) fn waits_on_a_readout(&self) -> bool {
-        self.host_crossings.reads_a_readout()
+    pub(crate) fn waits_on_a_term(&self) -> bool {
+        self.host_crossings.reads_a_term()
     }
 
     /// The tick a crossing estimated at `estimate` is landed on (§17.3 rule 3, §15): the

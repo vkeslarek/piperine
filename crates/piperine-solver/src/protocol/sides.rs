@@ -167,7 +167,7 @@ pub enum CrossingSide {
     /// An unknown of the circuit, by its index.
     Unknown(usize),
     /// A term in no equation, by the positions of its instance and of itself: the value of a signal that has no unknown.
-    Readout(usize, usize),
+    Term(usize, usize),
 }
 
 /// A crossing the host waits for: `v(plus) - v(minus)` through `level`.
