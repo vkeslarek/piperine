@@ -295,6 +295,35 @@ fn the_memory_of_a_long_run_is_that_of_a_short_one() {
 }
 
 #[test]
+fn a_source_dropped_at_the_crossing_carries_the_saltation() {
+    let error = |parts: f64| {
+        let mut bench = Bench::new();
+        let (charged, _) = bench.dropped_source("back");
+        let run = bench.run(STOP, STOP / parts, &[Bench::param("r", "r", RESISTANCE)]);
+        run.gradient(run.points.len() - 1, 0, &charged) / Dropped::falling(STOP) - 1.0
+    };
+    // the closed form of reference/saltation.py
+    assert!((Dropped::falling(STOP) / 4.060058497e-4 - 1.0).abs() < 1.0e-9);
+    let errors = [50.0, 100.0, 200.0].map(|parts| error(parts).abs());
+    // the integration is of second order: 2.3e-4, 6.3e-5 and 1.8e-5 with these steps
+    assert!(errors[0] < 1.0e-3, "{errors:?}");
+    assert!(errors[0] >= 3.0 * errors[1] && errors[1] >= 3.0 * errors[2], "the error falls by at least 3 at each halving: {errors:?}");
+}
+
+#[test]
+fn the_row_at_the_crossing_is_that_of_the_solution_before_it() {
+    let mut bench = Bench::new();
+    let (charged, drive) = bench.dropped_source("back");
+    let run = bench.run(STOP, STOP / 200.0, &[Bench::param("r", "r", RESISTANCE)]);
+    let at = run.first_dropped(&drive) - 1;
+    assert!((run.points[at].time - Dropped::edge()).abs() < 1.0e-7, "the step ends at the crossing: {}", run.points[at].time);
+    // at the fixed time of the crossing the solution before it moves by -(V u / R) exp(-u), with exp(-u) = 1 - LEVEL
+    let expected = -SUPPLY * Dropped::edge() / TAU * (1.0 - LEVEL / SUPPLY) / RESISTANCE;
+    let given = run.gradient(at, 0, &charged);
+    assert!((given / expected - 1.0).abs() < 1.0e-3, "{given} against {expected}");
+}
+
+#[test]
 fn the_rows_after_a_jump_have_no_first_order_error() {
     let mut bench = Bench::new();
     let (charged, drive) = bench.dropped_source("back");
@@ -340,5 +369,23 @@ fn a_step_taken_again_starts_from_the_derivatives_before_it() {
         let u = run.points[point].time / TAU;
         let (given, expected) = (run.gradient(point, 0, &charged), -SUPPLY * u * (-u).exp() / RESISTANCE);
         assert!((given - expected).abs() < 1.0e-3 / RESISTANCE, "t = {}: {given} against {expected}", run.points[point].time);
+    }
+}
+
+#[test]
+fn two_crossings_of_one_instant_that_move_apart_have_no_order() {
+    // A ramp of 1 V/ms crosses two levels of half a volt at once; either level moves one crossing and not the other.
+    let mut bench = Bench::new();
+    let (ground, ramp) = (bench.builder.ground(), bench.builder.node("ramp"));
+    bench.builder.device(RampSource::module(), "wave", &[], &[BindPort::Node(ramp.clone()), BindPort::Node(ground)]);
+    let (first, second) = (bench.held("first", 0.5), bench.held("second", 0.5));
+    bench.latch("one", 1.0e-12, [&ramp, &first], "m1");
+    bench.latch("two", 1.0e-12, [&ramp, &second], "m2");
+    let drive = bench.gate(1.0, ["off", "m1", "m2"]);
+    let charged = bench.rc("", &drive);
+    let run = bench.run(1.0e-3, 1.0e-5, &[Bench::param("first", "dc", 0.5), Bench::param("second", "dc", 0.5)]);
+    for param in 0..2 {
+        let reason = run.missing(run.points.len() - 1, param, &charged);
+        assert!(matches!(&reason, Err(MissingGradient::EventAppears { event }) if event == "one.rise" || event == "two.rise"), "{reason:?}");
     }
 }
