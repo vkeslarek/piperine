@@ -1,0 +1,202 @@
+//! items: 15/3, 15/S2
+//! expect: run transient stop=50n max_step=1n
+//! checks: 15/3 two reactions, 15/3 two events, 15/3 three reactions, 15/3 a condition, 15/3 a block each, 15/3 beside another, 15/3 a later microstep, 15/3 a settle commit, 15/3 generated, 15/3 a later statement of the first, 15/3 statements of a loop, 15/3 a settle loop, 15/3 two settle reactions, 15/S2 a settle loop, 15/S2 two settle reactions
+// Commits to one level made at one instant are ordered by source order over the module's blocks: reaction order in the blocks, then statement order.
+// The last one is the value, whatever the size of each reaction (step 3.1, §12.1.2).
+
+/// Two reactions on one event.
+module TwoReactions(in power: Bit) { signal level: Bit<u8> = 0; }
+digital for TwoReactions {
+    on at(10n) { level <- 1; }
+    on at(10n) { level <- 2; }
+    on at(11n) { require("15/3 two reactions", level == 2); }
+}
+
+/// Two reactions on two events of one microstep, the one written last on the event that is declared first.
+module TwoEvents(in power: Bit) {
+    signal first: Bit = false;
+    signal second: Bit = false;
+    signal level: Bit<u8> = 0;
+}
+digital for TwoEvents {
+    on at(10n) { first <- true; second <- true; }
+    on second.rise() { level <- 1; }
+    on first.rise() { level <- 2; }
+    on at(11n) { require("15/3 two events", level == 2); }
+}
+
+/// Three reactions, the middle one the longest.
+module ThreeReactions(in power: Bit) {
+    signal go: Bit = false;
+    signal level: Bit<u8> = 0;
+    signal other: Bit<u8> = 0;
+}
+digital for ThreeReactions {
+    on at(10n) { go <- true; }
+    on go.changed() && now() > 1n { level <- 1; }
+    on go.rise() {
+        let sum: u8 = 0;
+        for k in 0u8..5 { sum += k; }
+        other <- sum;
+        level <- sum;
+    }
+    on go.rise() { level <- 3; }
+    on at(11n) { require("15/3 three reactions", level == 3 && other == 10); }
+}
+
+/// The reaction written last commits only under a condition that is false: the one before it stands.
+module Condition(in power: Bit) {
+    signal go: Bit = false;
+    signal hold: Bit = true;
+    signal level: Bit<u8> = 0;
+}
+digital for Condition {
+    on at(10n) { go <- true; }
+    on go.rise() { level <- 1; }
+    on go.rise() { level <- 2; }
+    on go.rise() { if !hold { level <- 3; } }
+    on at(11n) { require("15/3 a condition", level == 2); }
+}
+
+/// The two reactions stand in two blocks of the module.
+module TwoBlocks(in power: Bit) {
+    signal go: Bit = false;
+    signal level: Bit<u8> = 0;
+}
+digital for TwoBlocks {
+    on at(10n) { go <- true; }
+    on go.rise() { level <- 1; }
+}
+digital for TwoBlocks {
+    on go.rise() { level <- 2; }
+    on at(11n) { require("15/3 a block each", level == 2); }
+}
+
+/// A clocked register beside a reset that is written last, both on one edge: the form a fused unit runs.
+module Register(in clk: Bit, in clear: Bit, out q: Bit<u8> = 0) {}
+digital for Register {
+    on clk.rise() { q <- q + 1; }
+    on clk.rise() { if clear { q <- 0; } }
+}
+module Beside(in power: Bit) {
+    signal clk: Bit = false;
+    signal clear: Bit = false;
+    signal q: Bit<u8>;
+    let register = Register(clk, clear, q);
+}
+digital for Beside {
+    on at(10n) { clk <- true; }
+    on at(15n) { clk <- false; }
+    on at(18n) { clear <- true; }
+    on at(20n) { clk <- true; }
+    on at(12n) { require("15/3 beside another", q == 1); }
+    on at(21n) { require("15/3 beside another", q == 0); }
+}
+
+/// Two delayed commits made at one time in two microsteps: the later microstep is the later instant, though its reaction is written first.
+module LaterMicrostep(in power: Bit) {
+    signal go: Bit = false;
+    signal level: Bit<u8> = 0;
+}
+digital for LaterMicrostep {
+    on go.rise() { level <- 2 after 5n; }
+    on at(20n) { go <- true; level <- 1 after 5n; }
+    on at(26n) { require("15/3 a later microstep", level == 2); }
+}
+
+/// A settle commit and a delayed commit due at one instant: the settle commit is made at the time point before 30 ns, the delayed one at 25 ns.
+module SettleCommit(a: Electrical) { signal level: Bit<u8> = 0; }
+digital for SettleCommit {
+    on at(25n) { level <- 7 after 5n; }
+    on settle() { level <- 1; }
+    on at(30n) { if v(a) > 0.5 { require("15/3 a settle commit", level == 1); } }
+}
+
+/// Generated reactions are written in the order of the iterations, and the one after the loop is the last.
+module Generated(in power: Bit) {
+    signal go: Bit = false;
+    signal last_iteration: Bit<u8> = 0;
+    signal after_loop: Bit<u8> = 0;
+}
+digital for Generated {
+    on at(10n) { go <- true; }
+    for k in 1u8..=3 {
+        on go.rise() { last_iteration <- k; after_loop <- k; }
+    }
+    on go.rise() { after_loop <- 9; }
+    on at(11n) { require("15/3 generated", last_iteration == 3 && after_loop == 9); }
+}
+
+/// 1 V.
+module Rail(a: Electrical) {}
+analog for Rail { v(a) +> 1.0; }
+
+/// The first reaction commits `level` through its second statement and the second one through its first: the reaction counts before the statement.
+module LaterStatement(in power: Bit) {
+    signal go: Bit = false;
+    signal level: Bit<u8> = 0;
+    signal other: Bit<u8> = 0;
+}
+digital for LaterStatement {
+    on at(10n) { go <- true; }
+    on go.rise() { other <- 5; level <- 1; }
+    on go.rise() { level <- 2; }
+    on at(11n) { require("15/3 a later statement of the first", level == 2 && other == 5); }
+}
+
+/// The statement written later wins over the one that runs later (§12.1.2: source order, then execution order of one statement).
+module StatementsOfALoop(in power: Bit) {
+    signal level: Bit<u8> = 0;
+    signal repeated: Bit<u8> = 0;
+}
+digital for StatementsOfALoop {
+    on at(10n) {
+        for k in 0u8..2 {
+            if k == 1 { level <- 1; } else { level <- 2; }
+            repeated <- k + 3;
+        }
+    }
+    on at(11n) { require("15/3 statements of a loop", level == 2 && repeated == 4); }
+}
+
+/// The same order for commits of the settle phase, read by the solve of the next time point and by the reactions there.
+module SettleLoop(a: Electrical, b: Electrical) {
+    signal level: Bit<u8> = 0;
+    signal shared: Bit<u8> = 0;
+    signal other: Bit<u8> = 0;
+}
+analog for SettleLoop { v(a) +> level as f64; v(b) +> shared as f64; }
+digital for SettleLoop {
+    on settle() {
+        for k in 0u8..2 { if k == 1 { level <- 1; } else { level <- 2; } }
+        other <- 5;
+        shared <- 1;
+    }
+    on settle() { shared <- 2; }
+    on at(20n) {
+        require("15/3 a settle loop", level == 2);
+        require("15/3 two settle reactions", shared == 2);
+        require("15/S2 a settle loop", (v(a) - 2.0).abs() < 1e-9);
+        require("15/S2 two settle reactions", (v(b) - 2.0).abs() < 1e-9);
+    }
+}
+
+module Top() {
+    signal looped: Electrical;
+    signal shared: Electrical;
+    let later_statement = LaterStatement(power);
+    let statements_of_a_loop = StatementsOfALoop(power);
+    let settle_loop = SettleLoop(looped, shared);
+    signal rail: Electrical;
+    let rail_source = Rail(rail);
+    let later_microstep = LaterMicrostep(power);
+    let settle_commit = SettleCommit(rail);
+    let generated = Generated(power);
+    signal power: Bit = true;
+    let two_reactions = TwoReactions(power);
+    let two_events = TwoEvents(power);
+    let three_reactions = ThreeReactions(power);
+    let condition = Condition(power);
+    let two_blocks = TwoBlocks(power);
+    let beside = Beside(power);
+}

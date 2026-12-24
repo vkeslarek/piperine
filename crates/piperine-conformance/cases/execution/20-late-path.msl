@@ -1,0 +1,12 @@
+//! items: 20/1
+//! expect: refuse E0611 at 10:28
+// The path is chosen by the time, so it is known only in the run.
+
+module Top() {
+    signal a: Electrical;
+}
+analog for Top {
+    let name = if now() > 0.0 { "a.txt" } else { "b.txt" };
+    let text = include_str(name);
+    v(a) +> if text == "" { 0.0 } else { 1.0 };
+}

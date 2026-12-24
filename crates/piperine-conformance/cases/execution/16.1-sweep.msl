@@ -1,0 +1,53 @@
+//! items: 16.1/1, 16.1/2, 16.1/3, 16/H3, 16/O3
+//! expect: run dc sweep=k from=0 to=6 step=1
+//! checks: 16.1/1 settle, 16.1/1 loop, 16.1/2 start, 16.1/2 hysteresis, 16.1/2 crossing, 16.1/3 at, 16.1/3 every, 16.1/3 after, 16.1/3 definition, 16/H3, 16/O3
+// Seven points of a sweep of `k`. The input climbs to 3 and comes back to 0, so a Schmitt trigger traces its loop.
+
+module Top() {
+    /// The swept value, the index of the point.
+    k: f64 = 0.0;
+    signal input: Electrical;
+    signal held: Electrical = 1.0;
+    signal answer: Electrical;
+    signal upper: Tracked;
+    signal lower: Tracked;
+    signal points: Bit<u8> = 0;
+    signal starts: Bit<u8> = 0;
+    signal high: Bit = false;
+    signal early: Bit = true;
+    signal fired: Bit = false;
+    signal repeated: Bit = false;
+    signal delayed: Bit = false;
+    signal follower: Bit = false;
+    follower = high after 1n;
+}
+analog for Top {
+    v(input) +> if k <= 3.0 { k } else { 6.0 - k };
+    i(held) +> v(held) / 1k;
+    potential(upper) +> v(input) - 2.5;
+    potential(lower) +> 0.5 - v(input);
+    v(answer) +> if high { 1.0 } else { 0.0 };
+}
+digital for Top {
+    on init() { starts <- starts + 1; delayed <- true after 1n; }
+    on at(0.0) { fired <- true; }
+    on every(0.0, 1n) { repeated <- true; }
+    on cross(upper) { high <- true; early <- early && potential(upper) > 0.0 && v(answer) == 0.0; }
+    on cross(lower) { high <- false; early <- early && v(answer) == 1.0; }
+    on settle() {
+        points <- points + 1;
+        // one settle phase for each point before this one
+        require("16.1/1 settle", points as f64 == k);
+        // the equilibrium is solved again after the reaction that changed `high`
+        require("16.1/1 loop", v(answer) == if high { 1.0 } else { 0.0 });
+        require("16.1/2 start", starts == 1);
+        require("16.1/2 hysteresis", high == (k > 2.5 && k < 5.5));
+        require("16.1/2 crossing", early);
+        require("16.1/3 at", !fired);
+        require("16.1/3 every", !repeated);
+        require("16.1/3 after", !delayed);
+        require("16.1/3 definition", !follower);
+        require("16/H3", v(held).abs() < 1e-9);
+        require("16/O3", now() == 0.0 && is_static());
+    }
+}

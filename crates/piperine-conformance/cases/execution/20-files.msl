@@ -1,0 +1,21 @@
+//! items: 20/2, 20/6, note 20/1
+//! expect: run op
+//! checks: 20/2, 20/6, note 20/1
+// The file read is this one: its name alone is enough, whatever directory the run starts in. An absolute path is read as it is: `/dev/null` is empty.
+
+const TEXT: str = include_str("20-files.msl");
+/// A length stands only where a constant does, so the text of a file is one.
+const LENGTH: usize = if TEXT == "" { 1 } else { 3 };
+
+module Top() {
+    signal word: [Bit; LENGTH] = [true; LENGTH];
+    signal bits: Bit<u8>;
+    bits = { let total = 0u8; for k in 0..LENGTH { if word[k] { total = total + 1; } } total };
+}
+digital for Top {
+    on init() {
+        require("20/2", TEXT != "");
+        require("20/6", bits == 3);
+        require("note 20/1", include_str("/dev/null") == "");
+    }
+}

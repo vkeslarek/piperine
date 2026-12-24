@@ -1,0 +1,40 @@
+//! items: 15/3
+//! expect: run transient stop=20n max_step=10n
+//! checks: 15/3 clocked modules, 15/3 kept inside
+// The commit order of step 3.1 in modules that hold nothing but a clock. The design has no `settle`, which would keep the simulator from
+// running the clocked modules as one unit; the rule is the same either way.
+
+/// Two reactions on one edge: the first commits `level` through its second statement, the second one through its first.
+module First(in clk: Bit, out level: Bit<u8> = 0, out other: Bit<u8> = 0) {}
+digital for First {
+    on clk.rise() { other <- 5; level <- 1; }
+    on clk.rise() { level <- 2; }
+}
+module Second(in clk: Bit, in level: Bit<u8>, out sum: Bit<u8> = 0) { signal kept: Bit<u8> = 0; }
+digital for Second {
+    on clk.rise() { sum <- sum + 1; kept <- 100; }
+    on clk.rise() { kept <- level; }
+    on clk.fall() { sum <- 3; kept <- kept + 1; sum <- sum + kept; }
+}
+module Clocked(in power: Bit) {
+    signal clk: Bit = false;
+    signal level: Bit<u8>;
+    signal other: Bit<u8>;
+    signal sum: Bit<u8>;
+    let first = First(clk, level, other);
+    let second = Second(clk, level, sum);
+}
+digital for Clocked {
+    on at(10n) { clk <- true; }
+    on at(12n) { clk <- false; }
+    on at(14n) { clk <- true; }
+    on at(16n) { clk <- false; }
+    on at(11n) { require("15/3 clocked modules", level == 2 && other == 5 && sum == 1); }
+    on at(17n) { require("15/3 clocked modules", level == 2 && sum == 4); }
+    on at(13n) { require("15/3 kept inside", sum == 1); }
+}
+
+module Top() {
+    signal power: Bit = true;
+    let clocked = Clocked(power);
+}

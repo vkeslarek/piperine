@@ -1,0 +1,131 @@
+//! items: 16/1, 16/2, 16/4, 16/O1, 16/O2, 16/O3, 16/O5, 16/H1, 16/H2, 16/H7
+//! expect: run transient stop=20n max_step=100p
+//! checks: 16/1, 16/2 settled first, 16/2 no crossing, 16/4, 16/O1 above, 16/O1 cross, 16/O2, 16/O3 at zero, 16/O3 negative, 16/O3 delayed, 16/O5, 16/H1, 16/H2 state, 16/H2 free, 16/H7 start, 16/H7 later
+// The operating point of a transient, one module for each rule.
+
+/// A carrier with no written initial value has the `Default` of its type.
+module Defaults(in power: Bit) {
+    signal nothing: Bit<Option<u8>>;
+    signal word: Bit<Logic<2>>;
+    signal written: Bit<u8> = 7;
+}
+digital for Defaults { on init() { require("16/1", nothing.is_none() && word.is_x() && written == 7); } }
+
+/// The definitions settle before the first solve: `inverted` is true in it. Were it still false, `x` would start at -1 V and cross to 1 V.
+module SettledFirst(in power: Bit) {
+    signal zero: Bit = false;
+    signal inverted: Bit;
+    signal one: Electrical;
+    signal x: Tracked;
+    signal crossed: Bit = false;
+    inverted = !zero;
+}
+analog for SettledFirst { v(one) +> 1.0; potential(x) +> if inverted { v(one) } else { -v(one) }; }
+digital for SettledFirst {
+    on init() { require("16/2 settled first", potential(x) == 1.0); }
+    on cross(x) { crossed <- true; }
+    on at(5n) { require("16/2 no crossing", !crossed); }
+}
+
+/// A reaction of the operating point changes what `analog` reads: the equilibrium is solved again, so the settle phase of time 0 reads the new one. The
+/// crossing between the two rounds fires within the instant, after the reaction that caused the second round.
+module Rounds(in power: Bit) {
+    signal one: Electrical;
+    signal x: Tracked;
+    signal high: Bit = false;
+    signal order: Bit<u8> = 0;
+}
+analog for Rounds { v(one) +> 1.0; potential(x) +> if high { v(one) } else { -v(one) }; }
+digital for Rounds {
+    on init() { high <- true; order <- 1; }
+    on cross(x) { order <- order * 2 + 1; }
+    on settle() && is_static() {
+        require("16/4", potential(x) == 1.0);
+        require("16/O2", order == 3);
+    }
+}
+
+/// A potential that is positive from the start: `above` fires at time 0 and `cross` never does.
+module Start(in power: Bit) {
+    signal a: Electrical;
+    signal x: Tracked;
+    signal over: Bit = false;
+    signal crossed: Bit = false;
+}
+analog for Start { v(a) +> 1.0; potential(x) +> v(a); }
+digital for Start {
+    on above(x) { over <- true; require("16/O1 above", is_static()); }
+    on cross(x) { crossed <- true; }
+    on at(5n) { require("16/O1 cross", over && !crossed); }
+}
+
+/// `at(0.0)` fires at microstep 1 of time 0, after the reactions of microstep 0; a negative time never fires; a delayed commit of time 0 is due at its time.
+module Timers(in power: Bit) {
+    signal started: Bit = false;
+    signal zero: Bit = false;
+    signal negative: Bit = false;
+    signal delayed: Bit = false;
+}
+digital for Timers {
+    on init() { started <- true; delayed <- true after 5n; }
+    on at(0.0) { require("16/O3 at zero", started && now() == 0.0 && is_static()); zero <- true; }
+    on at(-1n) { negative <- true; }
+    on at(4.999n) { require("16/O3 delayed", !delayed); }
+    on at(5n) { require("16/O3 delayed", delayed); }
+    on at(6n) { require("16/O3 at zero", zero); require("16/O3 negative", !negative); }
+}
+
+/// A `transition` whose input starts at 3 starts at 3: it has no edge from 0.
+module Seeded(in power: Bit) {
+    signal level: Bit<f64> = 3.0;
+    signal result: Electrical;
+}
+analog for Seeded { v(result) +> transition(level, 1n, 2n, 2n); }
+digital for Seeded { on settle() { require("16/O5", (v(result) - 3.0).abs() < 1e-9); } }
+
+/// A node held at 1 V through the operating point, over a resistor that would pull it to 0 V. The first step starts from there: 1 ns into a decay of
+/// 10 ns, `exp(-0.1)`.
+module Held(in power: Bit) { signal top: Electrical = 1.0; signal q: Charge; }
+analog for Held {
+    charge(q) +> 10p * v(top);
+    i(top) +> v(top) / 1k + ddt(q);
+}
+digital for Held {
+    on settle() && is_static() { require("16/H1", (v(top) - 1.0).abs() < 1e-9); }
+    on at(1n) { require("16/H2 state", (v(top) - 0.904837418).abs() < 1e-3); }
+}
+
+/// The same node with no `ddt` on it goes where the resistor pulls it in the first step.
+module HeldFree(in power: Bit) { signal top: Electrical = 1.0; }
+analog for HeldFree { i(top) +> v(top) / 1k; }
+digital for HeldFree { on settle() { require("16/H2 free", if is_static() { (v(top) - 1.0).abs() < 1e-9 } else { v(top).abs() < 1e-9 }); } }
+
+/// The capacitor of §16 that starts charged, discharged by 1 kΩ: 10 ns after 1 V, `exp(-1)`.
+module CapIc(p: Electrical, n: Electrical) { c: f64; ic: f64; signal q: Charge; }
+analog for CapIc {
+    charge(q) +> c * v(p, n);
+    if analysis(Analysis::Transient) && is_static() { v(p, n) +> ic; }
+    else { i(p, n) +> ddt(q); }
+}
+module Branch(in power: Bit) {
+    signal top: Electrical;
+    let store = CapIc(top, gnd) { c: 10p, ic: 1.0 };
+}
+analog for Branch { i(top) +> v(top) / 1k; }
+digital for Branch {
+    on init() { require("16/H7 start", (v(top) - 1.0).abs() < 1e-9); }
+    on at(10n) { require("16/H7 later", (v(top) - 0.367879441).abs() < 1e-3); }
+}
+
+module Top() {
+    signal power: Bit = true;
+    let defaults = Defaults(power);
+    let settled_first = SettledFirst(power);
+    let rounds = Rounds(power);
+    let start = Start(power);
+    let timers = Timers(power);
+    let seeded = Seeded(power);
+    let held = Held(power);
+    let held_free = HeldFree(power);
+    let branch = Branch(power);
+}
