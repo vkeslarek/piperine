@@ -314,8 +314,8 @@ A pulse train: `v1` before `td` and between pulses, a linear rise to `v2` over `
 | `td` | `f64` | `0.0` | — | Delay [s] (ngspice: `td`). |
 | `tr` | `f64` | required | `tr > 0.0` | Rise time [s] (ngspice: `tr`; the print step when 0 or left out). |
 | `tf` | `f64` | required | `tf > 0.0` | Fall time [s] (ngspice: `tf`; the print step when 0 or left out). |
-| `pw` | `Option<f64>` | required | — | Pulse width [s] (ngspice: `pw`); left out, the pulse does not fall. |
-| `per` | `Option<f64>` | required | — | Period [s] (ngspice: `per`); left out, the pulse does not repeat. |
+| `pw` | `Option<f64>` | required | `pw.is_none() \|\| pw.unwrap_or(0.0) >= 0.0` | Pulse width [s] (ngspice: `pw`); left out, the pulse does not fall. |
+| `per` | `Option<f64>` | required | `per.is_none() \|\| per.unwrap_or(1.0) > 0.0` | Period [s] (ngspice: `per`); left out, the pulse does not repeat. |
 | `np` | `Option<u32>` | required | — | Number of pulses (ngspice: `np`, its seventh position); after them the value is `v1`. |
 
 ### `sine`
@@ -352,7 +352,7 @@ A rise and a fall by exponentials: `v1` until `td1`, `v1 + (v2 - v1)(1 - e^(-(t 
 
 ### `piecewise_linear<const N: usize>`
 
-A piecewise-linear waveform: the first value up to the first time, straight lines between the corners, the last value after the last. Given `r`, it repeats from the corner at time `r` of the list; `td` delays the whole. Every corner is a time point. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+A piecewise-linear waveform: the first value up to the first time, straight lines between the corners, the last value after the last. Given `r`, it repeats from the corner at time `r` of the list; `td` delays the whole. Every corner is a time point: `corner` counts the corners passed, which chooses the line, and the next is scheduled with `at`. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
@@ -401,7 +401,7 @@ A carrier modulated in amplitude: `vo + (vmo + vma sin(2 pi fm (t - td) + phasem
 
 ### `transient_random`
 
-A value held for `ts` and redrawn from a distribution at each step of `ts`, after the delay `td`; before the first draw it is `param2`. A run is reproducible: the generator starts from `seed` (ngspice seeds from the clock). Every draw is a time point. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
+A value held for `ts` and redrawn from a distribution at each step of `ts`, after the delay `td`; before the first draw it is `param2`. A run is reproducible: the generator starts from `seed` (ngspice seeds from the clock). Every draw that changes the value is a time point. From ngspice-47 `src/frontend/trannoise/1-f-code.c, src/include/ngspice/1-f-code.h, src/maths/misc/randnumb.c, src/spicelib/devices/vsrc/vsrcacct.c, src/spicelib/devices/vsrc/vsrcload.c`; see `std/spice/NOTICE`.
 
 | Port | Type |
 | --- | --- |
