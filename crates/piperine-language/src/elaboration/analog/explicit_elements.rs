@@ -459,7 +459,7 @@ impl Elaboration<'_, '_> {
     }
 
     /// Whether the node argument `argument` is the reference.
-    fn is_reference(&self, argument: BodyExpressionId) -> bool {
+    pub(super) fn is_reference(&self, argument: BodyExpressionId) -> bool {
         ExplicitSearch::over(self, self.state.design.expression_node(argument).owner, NodeUses::none()).is_ground(argument)
     }
 

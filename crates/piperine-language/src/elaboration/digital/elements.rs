@@ -509,6 +509,11 @@ impl DigitalLowering<'_, '_, '_> {
             }
             _ => return Some(None),
         };
+        // the code of a child reads its own arrays of nodes by name, and its frame holds each once it is reached
+        let is_elaborated = !self.state.structure.generated.of(decl).is_some_and(Vec::is_empty);
+        if frame == scope.values.frame && is_elaborated && self.state.structure.frames.get(frame).is_some_and(|held| held.is_reached()) && self.state.types.node_array(decl).is_some() {
+            self.structure().reach_node_array(frame, decl);
+        }
         let Some(shape) = self.state.structure.frames.get(frame).and_then(|f| f.node_shapes.get(&decl)).cloned() else {
             // a node of an arm that was not elaborated (§8.2.24)
             if self.state.structure.generated.of(decl).is_some_and(Vec::is_empty) {

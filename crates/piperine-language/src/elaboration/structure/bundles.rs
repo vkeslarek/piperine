@@ -106,11 +106,37 @@ impl StructureLowering<'_, '_, '_> {
     /// array-of-nodes field, or those of the element of an array of bundles (`lanes[k]` of `lanes.p: [Electrical; N]`), one
     /// terminal each, in order. `None` after a diagnostic.
     pub(super) fn leaf_node_run(&mut self, scope: &ElaboratorScope, from: &BundlePlace, span: Span) -> Option<Vec<Terminal>> {
-        let terminal = self.frame_node(scope.values.frame, from.declaration)?;
-        let Some(shape) = self.state.structure.frames.get(scope.values.frame).and_then(|frame| frame.node_shapes.get(&from.declaration)).cloned() else { return Some(vec![terminal]) };
-        let Terminal::Node(first) = terminal else { return None };
+        let frame = scope.values.frame;
+        if self.state.structure.frames.get(frame)?.is_reached() && self.state.types.node_array(from.declaration).is_some() && !self.reach_node_array(frame, from.declaration) {
+            return None;
+        }
+        let Some(shape) = self.state.structure.frames.get(frame)?.node_shapes.get(&from.declaration).cloned() else { return self.frame_node(frame, from.declaration).map(|terminal| vec![terminal]) };
         let (offset, length) = self.digital().element_run(scope, &shape, &from.elements, span)?;
+        if let Some(elements) = self.state.structure.frames[frame].node_elements.get(&from.declaration) {
+            return elements.get(offset as usize..(offset + length) as usize).map(<[Terminal]>::to_vec);
+        }
+        let Terminal::Node(first) = self.frame_node(frame, from.declaration)? else { return None };
         Some((0..length as u32).map(|k| Terminal::Node(first + offset as u32 + k)).collect())
+    }
+
+    /// The terminals `source` gives the node leaf `port` of a bundle port, written at `span`: the nodes of an array of nodes in order,
+    /// from the leaf of the placer or the nodes a literal names, else the one node of the field. `None` after a diagnostic.
+    fn leaf_terminals(&mut self, scope: &ElaboratorScope, port: DeclarationId, source: &LeafSource, span: Span) -> Option<Vec<Terminal>> {
+        match source {
+            LeafSource::Leaf(from) => self.leaf_node_run(scope, from, span),
+            LeafSource::Expression(expr) if self.state.types.node_array(port).is_some() => self.array_port_terminals(scope, *expr),
+            LeafSource::Expression(expr) => self.analog().lower_terminal(scope, *expr).map(|terminal| vec![terminal]),
+        }
+    }
+
+    /// The terminals the argument `argument` at the bundle port `port` gives the node leaf `leaf` of it. `None` after a diagnostic.
+    pub(super) fn bundle_leaf_terminals(&mut self, scope: &ElaboratorScope, (port, leaf): (DeclarationId, DeclarationId), argument: BodyExpressionId) -> Option<Vec<Terminal>> {
+        let mut sources = Vec::new();
+        self.leaf_sources(scope, argument, port, "", &mut sources);
+        let path = self.state.design.bundle_leaves(port).iter().find(|held| held.declaration == leaf)?.path.clone();
+        let (_, source) = sources.into_iter().find(|(given, _)| *given == path)?;
+        let span = self.state.design.expression_node(argument).span;
+        self.leaf_terminals(scope, leaf, &source, span)
     }
 
     /// The window of the array carrier of the leaf `from` its element indexes name: the whole leaf with none, one element when
@@ -158,13 +184,8 @@ impl StructureLowering<'_, '_, '_> {
     /// One field of a bundle port: the carrier or terminal `source` gives the leaf `port`.
     fn bind_leaf(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, source: LeafSource, arg: BodyExpressionId, bound: &mut PortBindings) -> bool {
         let span = self.state.design.expression_node(arg).span;
-        // an array of nodes as a field: its nodes in order, from the carrier of the parent or the nodes a literal names
         if self.state.types.node_array(port).is_some() {
-            let nodes = match &source {
-                LeafSource::Expression(expr) => self.array_port_terminals(scope, *expr),
-                LeafSource::Leaf(from) => self.leaf_node_run(scope, from, span),
-            };
-            let Some(nodes) = nodes else { return false };
+            let Some(nodes) = self.leaf_terminals(scope, port, &source, span) else { return false };
             bound.terminals.extend(nodes);
             return true;
         }
@@ -173,12 +194,7 @@ impl StructureLowering<'_, '_, '_> {
             return true;
         }
         if self.state.types.carrier(port).is_none() {
-            let terminal = match &source {
-                LeafSource::Expression(expr) => self.analog().lower_terminal(scope, *expr),
-                // a node field, or the node of the element of an array of bundles the argument names
-                LeafSource::Leaf(from) => self.leaf_node_run(scope, from, span).and_then(|nodes| nodes.first().copied()),
-            };
-            let Some(terminal) = terminal else {
+            let Some(terminal) = self.leaf_terminals(scope, port, &source, span).and_then(|nodes| nodes.first().copied()) else {
                 self.unexplained("a node field of a bundle was given no node");
                 return false;
             };
