@@ -72,6 +72,12 @@ impl<'a> PartNeeds<'a> {
         PartNeeds { builder, flows, records: false, kept: BTreeSet::new(), locals: BTreeSet::from([local]), flow_reads: BTreeSet::new() }.closed(id)
     }
 
+    /// Whether the statement `id` may leave the loop whose body it stands in.
+    pub(super) fn exits(builder: &IrBuilder, id: LoweredStmt) -> bool {
+        let needs = PartNeeds { builder, flows: &[], records: false, kept: BTreeSet::new(), locals: BTreeSet::new(), flow_reads: BTreeSet::new() };
+        needs.held_by_statement(id).exit
+    }
+
     /// These needs with all of the statement `id` they ask for: a local read asks for its writes, which read more.
     fn closed(mut self, id: LoweredStmt) -> PartNeeds<'a> {
         loop {

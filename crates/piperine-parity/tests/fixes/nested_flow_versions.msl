@@ -1,0 +1,97 @@
+//! Values of a local inside an `if` beside the flow of a branch (Part III §11 rule 1): what a statement writes to a local reaches the
+//! contributions that read that value and no other. Each branch has a 1 ohm load that takes `v - 1`, so its node stands at 1 less the
+//! sum of the contributions to it.
+
+/// Takes `v(p) - 1`.
+module Load(p: Electrical) {}
+
+analog for Load {
+    i(p, gnd) +> v(p, gnd) - 1.0;
+}
+
+/// An inner `if` closes the arm: 2 through `a`, and 1 through `o` since 2 is above 1.
+module Closing(a: Electrical, o: Electrical) {
+    k: f64 = 2.0;
+}
+
+analog for Closing {
+    let n = 0.0;
+    if k > 1.0 {
+        n = 2.0;
+        if i(a, gnd) > 1.0 {
+            i(o, gnd) +> 1.0;
+        }
+    }
+    i(a, gnd) +> n;
+}
+
+/// The arm reads `n` and then gives it the flow: `c` is 2 * 2 and `n` that 4.
+module Reads(a: Electrical, o: Electrical) {
+    k: f64 = 2.0;
+}
+
+analog for Reads {
+    let n = 2.0;
+    let c = 0.0;
+    if k > 1.0 {
+        c = 2.0 * n;
+        n = i(a, gnd);
+    }
+    i(a, gnd) +> c;
+    i(o, gnd) +> n;
+}
+
+/// The same in the arm not taken by `k > 5`: `c` is 2 + 1 and `n` twice that 3.
+module Otherwise(a: Electrical, o: Electrical) {
+    k: f64 = 2.0;
+}
+
+analog for Otherwise {
+    let n = 2.0;
+    let c = 0.0;
+    if k > 5.0 {
+        n = 7.0;
+    } else {
+        c = n + 1.0;
+        n = i(a, gnd) * 2.0;
+    }
+    i(a, gnd) +> c;
+    i(o, gnd) +> n;
+}
+
+/// The condition assigns `n` and then reads the flow: 2 through `a`, which is not below 2, so 5 through `o`.
+module Condition(a: Electrical, o: Electrical) {}
+
+analog for Condition {
+    let n = 1.0;
+    if {
+        n += 1.0;
+        i(a, gnd) >= n
+    } {
+        i(o, gnd) +> 5.0;
+    }
+    i(a, gnd) +> n;
+}
+
+module Bench() {
+    signal a1: Electrical;
+    signal o1: Electrical;
+    signal a2: Electrical;
+    signal o2: Electrical;
+    signal a3: Electrical;
+    signal o3: Electrical;
+    signal a4: Electrical;
+    signal o4: Electrical;
+    let closing = Closing(a1, o1);
+    let reads = Reads(a2, o2);
+    let otherwise = Otherwise(a3, o3);
+    let condition = Condition(a4, o4);
+    let load_a1 = Load(a1);
+    let load_o1 = Load(o1);
+    let load_a2 = Load(a2);
+    let load_o2 = Load(o2);
+    let load_a3 = Load(a3);
+    let load_o3 = Load(o3);
+    let load_a4 = Load(a4);
+    let load_o4 = Load(o4);
+}

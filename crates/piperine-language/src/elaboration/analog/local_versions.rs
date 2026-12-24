@@ -40,7 +40,7 @@ pub(super) struct Places {
 }
 
 /// What a block writes, as its versions need it.
-struct BlockWrites<'a> {
+pub(super) struct BlockWrites<'a> {
     /// The builder that holds the lowered code.
     builder: &'a IrBuilder,
     /// The sites of the body.
@@ -49,7 +49,19 @@ struct BlockWrites<'a> {
     statements: &'a [LoweredStmt],
 }
 
-impl BlockWrites<'_> {
+impl<'a> BlockWrites<'a> {
+    /// The writes of `statements`, a block of a body whose sites are `sites`.
+    pub(super) fn of(builder: &'a IrBuilder, sites: &'a Structure, statements: &'a [LoweredStmt]) -> BlockWrites<'a> {
+        BlockWrites { builder, sites, statements }
+    }
+
+    /// The locals the inputs of the sites the block reads depend on: a site stands outside the block, where a local has one place.
+    pub(super) fn site_locals(&self) -> BTreeSet<u32> {
+        let mut locals = BTreeSet::new();
+        self.statements.iter().for_each(|id| self.keep_site_inputs(*id, &mut locals));
+        locals
+    }
+
     /// The locals with more than one value in the block, whose facts are `facts`: written twice, or written once and held from before
     /// it. A local the input of a site reads is none, for the site stands outside the block, nor is one a statement binds inside it.
     fn versioned(&self, facts: &[StatementFacts]) -> BTreeMap<u32, LocalVersions> {
@@ -111,7 +123,7 @@ impl BlockWrites<'_> {
 impl AnalogLowering<'_, '_, '_> {
     /// `statements`, one block, whose facts are `facts`, with every value of a local but the last in a local of its own.
     pub(super) fn version_locals(&mut self, scope: &mut ElaboratorScope, statements: &[LoweredStmt], facts: &[StatementFacts]) -> Vec<LoweredStmt> {
-        let mut versions = BlockWrites { builder: &self.state.builder, sites: &self.state.digital.structure, statements }.versioned(facts);
+        let mut versions = BlockWrites::of(&self.state.builder, &self.state.digital.structure, statements).versioned(facts);
         let mut out = Vec::with_capacity(statements.len());
         for (local, version) in versions.iter_mut().filter(|(_, version)| !version.bound) {
             let Some(held) = self.held_by(scope, *local, statements) else { continue };
@@ -184,7 +196,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The expression `id` with each local of `places` in its place there; itself when it touches none.
-    fn placed_expression(&mut self, places: &Places, id: LoweredExpr) -> LoweredExpr {
+    pub(super) fn placed_expression(&mut self, places: &Places, id: LoweredExpr) -> LoweredExpr {
         Stack::deep(|| {
             let Some(kind) = self.state.builder.expression_kind(id).cloned() else { return id };
             if let Expression::Local(local) = kind {

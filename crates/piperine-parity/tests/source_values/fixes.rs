@@ -1422,3 +1422,12 @@ fn a_length_is_any_const_expression_and_its_whole_meaning() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("const_lengths.msl", "Bench", node));
     }
 }
+
+#[test]
+fn a_local_written_beside_a_flow_reaches_the_contributions_that_read_it() {
+    // §11 rule 1: every node stands at 1 less the sum of the contributions to it. An inner `if` that closes the arm: 2 and 1; an arm that
+    // reads `n` and then gives it the flow: 4 and 4; the same in the `else`: 3 and 6; a condition that assigns: 2 and 5
+    for (node, value) in [("a1", -1.0), ("o1", 0.0), ("a2", -3.0), ("o2", -3.0), ("a3", -2.0), ("o3", -5.0), ("a4", -1.0), ("o4", -4.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("nested_flow_versions.msl", "Bench", node));
+    }
+}

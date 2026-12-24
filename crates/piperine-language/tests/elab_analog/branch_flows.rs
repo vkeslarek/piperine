@@ -204,3 +204,26 @@ fn a_statement_taken_apart_evaluates_its_condition_once_and_a_true_cycle_in_it_i
         assert_eq!(SourceElaboration::codes(&found), ["E0353"], "`{body}`");
     }
 }
+
+#[test]
+fn a_value_written_inside_a_statement_has_a_place_of_its_own() {
+    // §11 rule 1: an arm an inner `if` closes, an arm that reads a local and then gives it the flow, a condition and a field that assign
+    for body in [
+        "let n = 0.0; if k > 1.0 { n = 2.0; if i(a, gnd) > 1.0 { i(o, gnd) +> 1.0; } } i(a, gnd) +> n;",
+        "let n = 2.0; let c = 0.0; if k > 1.0 { c = 2.0 * n; n = i(a, gnd); } i(a, gnd) +> c; i(o, gnd) +> n;",
+        "let n = 1.0; if { n += 1.0; i(a, gnd) > n } { i(o, gnd) +> 1.0; } i(a, gnd) +> n;",
+        "let n = 1.0; emit(\"t\", v: { n += 1.0; n + i(a, gnd) }); i(a, gnd) +> n;",
+    ] {
+        let found = SourceElaboration::run(&Sources::design(body), "Top");
+        assert!(found.is_ok(), "{body}: {:?}", found.err().map(|found| found.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>()));
+    }
+    // a value that waits for the flow and reaches a contribution to it is a cycle, whatever its place
+    for body in [
+        "let n = 2.0; let c = 0.0; if k > 1.0 { n = i(a, gnd); c = 2.0 * n; } i(a, gnd) +> c;",
+        "let n = 0.0; if k > 1.0 { n = 2.0; if i(a, gnd) > 1.0 { n = 3.0; } } i(a, gnd) +> n;",
+        "let n = 1.0; if { n += i(a, gnd); n > 1.0 } { i(o, gnd) +> 1.0; } i(a, gnd) +> n;",
+    ] {
+        let found = SourceElaboration::run(&Sources::design(body), "Top").expect_err("a cycle");
+        assert_eq!(SourceElaboration::codes(&found), ["E0353"], "{body}");
+    }
+}

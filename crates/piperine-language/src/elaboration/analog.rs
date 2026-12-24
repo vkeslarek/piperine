@@ -26,6 +26,7 @@ mod loop_passes;
 mod loop_rule;
 mod multiplicity;
 mod nature;
+mod nested_versions;
 pub(super) mod node_choice;
 pub(crate) mod probe_choices;
 pub(super) mod observables;
