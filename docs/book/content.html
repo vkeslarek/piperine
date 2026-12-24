@@ -8582,7 +8582,7 @@ site  fields</pre>
 
 <p>The top of <code>lowpass.msl</code> has no ports, and the design writes no records, places nothing through an alias and has no <code>pub</code> item, so those five tables are empty. The <code>origin</code> column says where each value came from: <code>default</code> is the module's default, <code>placement</code> is the block of the placement, <code>alias &lt;path&gt;</code> is the block of an alias, and <code>host</code> is a <code>set</code> made since the design was built.</p>
 
-<p>The last table is the one to look at when a model has more to tell than its voltages. <code>opvars</code> lists the <strong>operating-point variables</strong>: every <code>let</code> with a name at the top level of an <code>analog</code> block. The model computes it on the way to its currents, and a run prints it by its path, like any signal. Here is the <code>power</code> of the two resistors:</p>
+<p>The last table is the one to look at when a model has more to tell than its voltages. <code>opvars</code> lists the <strong>operating-point variables</strong>: every <code>let</code> with a name at the top level of an <code>analog</code> block, and every signal that the block gives its value to and that carries no current, such as a stored charge. The model computes them on the way to its currents, and a run prints each by its path, like any signal. Here is the <code>power</code> of the two resistors:</p>
 
 <pre data-lang="sh">piperine run lowpass.msl --analysis op --print r1.power --print r2.power</pre>
 
