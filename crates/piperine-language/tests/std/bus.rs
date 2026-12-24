@@ -138,3 +138,11 @@ fn each_monitor_has_its_ports_and_params() {
     assert_eq!(BusModule::ports("monitor", "UartMonitor"), BusModule::owned(&wanted));
     assert_eq!(BusModule::params("monitor", "UartMonitor"), BusModule::owned(&[("baud", "115200.0"), ("data_bits", "8"), ("parity", "0")]));
 }
+
+#[test]
+fn the_can_transceiver_has_its_ports_and_params() {
+    let wanted = [("txd", "Bit"), ("rxd", "Bit"), ("can_high", "Electrical"), ("can_low", "Electrical"), ("vdd", "Electrical"), ("vss", "Electrical")];
+    assert_eq!(BusModule::ports("can", "CanTransceiver"), BusModule::owned(&wanted));
+    let wanted = [("rdominant", "30.0"), ("roff", "1e9"), ("threshold", "0.7"), ("hysteresis", "0.2"), ("tr", "20n")];
+    assert_eq!(BusModule::params("can", "CanTransceiver"), BusModule::owned(&wanted));
+}

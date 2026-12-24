@@ -436,6 +436,56 @@ module Top(in value: Bit<u8> = 0, in count: Bit<u32> = 0) {
 }
 "##;
 
+/// A pair with two terminators and one with one, each with a sender and a listener; and a receiver alone on a pair a triangle drives.
+const CAN_BENCH: &str = r##"module Sends(out txd: Bit = true) {}
+digital for Sends { on at(10u) { txd <- false; } on at(30u) { txd <- true; } }
+
+module Watch(in rxd: Bit) {}
+digital for Watch { on rxd.changed() && now() > 1u { emit("rxd", level: rxd); } }
+
+module Pair(vdd: Electrical, in txd: Bit) {
+    terminators: bool = false;
+    signal high: Electrical;
+    signal low: Electrical;
+    signal rxd: Bit;
+    signal listener_txd: Bit = true;
+    signal listener_rxd: Bit;
+    let sender = CanTransceiver(txd, rxd, high, low, vdd, gnd);
+    let listener = CanTransceiver(listener_txd, listener_rxd, high, low, vdd, gnd);
+    let near = Resistor(high, low) { r: 120.0 };
+    let line = Capacitor(high, low) { c: 10n };
+    if terminators {
+        let far = Resistor(high, low) { r: 120.0 };
+    }
+    let watch = Watch(listener_rxd);
+}
+
+// A receiver alone, its pair driven by a triangle from 0 to 1 V at 100 us and back.
+module Triangle(p: Electrical, n: Electrical) {}
+analog for Triangle { v(p, n) +> 1.0 - (now() / 100u - 1.0).abs(); }
+
+module Listens(vdd: Electrical) {
+    signal high: Electrical;
+    signal low: Electrical;
+    signal rxd: Bit;
+    signal quiet: Bit = true;
+    let receiver = CanTransceiver(quiet, rxd, high, low, vdd, gnd);
+    let source = Triangle(high, low);
+    let bias = Resistor(low, gnd) { r: 1k };
+    let watch = Watch(rxd);
+}
+
+module Top() {
+    signal v3: Electrical;
+    signal txd: Bit;
+    let rail = Supply(v3) { volts: 3.3 };
+    let sends = Sends(txd);
+    let both = Pair(v3, txd) { terminators: true };
+    let one = Pair(v3, txd);
+    let alone = Listens(v3);
+}
+"##;
+
 #[test]
 fn a_target_acknowledges_its_address_and_stretches_the_clock() {
     let bench = WireBench::of("I2cMonitor, I2cTarget, LineReceiver, OpenDrain", &format!("{I2C_CONTROLLER}\n{I2C_BENCH}"));
@@ -574,4 +624,24 @@ fn each_monitor_records_what_went_by() {
     assert!(WireRecords::at_instants(&uart.times("Top.monitor", "uart.byte"), &[205.0], 0.1), "{:?}", uart.times("Top.monitor", "uart.byte"));
     // read as odd parity the same frame is at fault
     assert_eq!(uart.field("Top.odd", "uart.byte", "parity_ok"), [json!(false)]);
+}
+
+#[test]
+fn a_can_pair_is_dominant_or_recessive() {
+    let records = WireBench::of("CanTransceiver", CAN_BENCH).records(200e-6);
+    // TXD is low from 10 to 30 us. The dominant drive is 3.3 V behind 30 Ohm on each wire: across two terminators
+    // (60 Ohm) 1.65 V, across one (120 Ohm) 2.2 V. Released, the pair discharges its 10 nF through the terminators and
+    // RXD rises at 0.7 - 0.2/2 = 0.6 V: after RC*ln(v/0.6), 606.96 ns with two (RC 600 ns) and 1559.1 ns with one
+    // (RC 1200 ns), counted from the start or the end of the 20 ns release
+    for (pair, recessive) in [("both", 0.60696), ("one", 1.55910)] {
+        let watch = format!("Top.{pair}.watch");
+        assert_eq!(records.field(&watch, "rxd", "level"), [false, true].map(Value::from), "{pair}");
+        let times = records.times(&watch, "rxd");
+        assert!((10.0..10.3).contains(&(times[0] * 1e6)), "{pair} is dominant: {times:?}");
+        assert!((recessive..=recessive + 0.020).contains(&(times[1] * 1e6 - 30.0)), "{pair} is recessive: {times:?}");
+    }
+    // the hysteresis: a pair driven from 0 to 1 V at 100 us and back reads dominant as it passes 0.8 V (80 us) and
+    // recessive as it passes 0.6 V on the way down (140 us)
+    assert_eq!(records.field("Top.alone.watch", "rxd", "level"), [false, true].map(Value::from));
+    assert!(WireRecords::at_instants(&records.times("Top.alone.watch", "rxd"), &[79.999, 139.999], 0.002), "{:?}", records.times("Top.alone.watch", "rxd"));
 }
