@@ -36,6 +36,10 @@ name = "cosim_newer_minor"
 crate-type = ["cdylib"]
 
 [[example]]
+name = "cosim_level"
+crate-type = ["cdylib"]
+
+[[example]]
 name = "mcu_blink"
 crate-type = ["cdylib"]
 

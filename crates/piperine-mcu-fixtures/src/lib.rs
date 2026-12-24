@@ -6,6 +6,7 @@
 //! - `mcu_io_shape`: the hand-written shape of `McuIo`'s interface and `McuIoDifference`, the one way each mismatch
 //!   device differs from it (one per `E0373` cause).
 //! - `cosim_device`: `CosimDevice`, the one factory type of every device, whose reaction commits one serial record.
+//! - `doubled_level`: `DoubledLevel`, the device with real ports, whose reaction may be called once only.
 //! - `fixture_libraries`: `FixtureLibraries`, the `Library` each example exports.
 //! - `fixture_library`: `McuFixtureLibrary`, the path of a built library.
 //! - `firmwares`: the test firmwares for the generic MCU (`Blink`, `InputReport`, `PwmSweep`, `SerialHello`,
@@ -21,6 +22,7 @@
 
 pub mod bench_designs;
 pub mod cosim_device;
+pub mod doubled_level;
 pub mod fixture_libraries;
 pub mod firmwares;
 pub mod fixture_library;

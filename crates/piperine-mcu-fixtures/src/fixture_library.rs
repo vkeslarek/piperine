@@ -33,6 +33,8 @@ impl McuFixtureLibrary {
     pub const SMALL_SIZE: &'static str = "cosim_small_size";
     /// The library `cosim_newer_minor`: a `Library.minor` newer than this crate's.
     pub const NEWER_MINOR: &'static str = "cosim_newer_minor";
+    /// The library `cosim_level`: the device with real ports, which doubles a level.
+    pub const LEVEL: &'static str = "cosim_level";
     /// The firmware library `mcu_blink`: toggles GPIO 0 every 1 ms.
     pub const BLINK: &'static str = "mcu_blink";
     /// The firmware library `mcu_reader`: toggles GPIO 0, reads GPIO 1 and ADC 0 and prints both.
