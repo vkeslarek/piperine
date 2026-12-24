@@ -2,7 +2,9 @@
 
 use crate::bus::line::{LineReceiver};
 
-/// An SPI target, mode 0, eight bits: `reply` is shifted out on MISO while `select` is low; each byte received is committed.
+/// An SPI target of eight bits, most significant first, in one of the four modes: `reply` is shifted out on MISO while
+/// `select` is low, and each byte received is committed at its eighth sampling edge. `reply` is read again at the first
+/// edge of each further byte. A deselected target leaves MISO free.
 pub module SpiTarget(
     sck: Electrical,
     mosi: Electrical,
@@ -14,8 +16,12 @@ pub module SpiTarget(
     out received: Bit<u8> = 0,
     out count: Bit<u32> = 0,
 ) {
+    /// The clock's polarity and phase, 0 to 3.
+    mode: u8 = 0 where mode <= 3;
     rout: f64 = 40.0 where rout > 0.0;
     tr: f64 = 5n where tr > 0.0;
+    /// Whether the sampling edge is the rising one: modes 0 and 3.
+    let sample_on_rise = mode == 0 || mode == 3;
     signal sck_high: Bit;
     signal mosi_high: Bit;
     signal selected_high: Bit;
@@ -51,24 +57,27 @@ digital for SpiTarget {
             shift_out <- reply;
         }
     }
+    // One edge samples, the other shifts; the shift at the start of a byte loads `reply` instead.
     on sck_high.changed() {
         if !selected_high {
-            if sck_high {
-                shift_in <- (shift_in << 1) | (if mosi_high {
+            if sck_high == sample_on_rise {
+                let value: u8 = (shift_in << 1) | (if mosi_high {
                     1
                 } else {
                     0
                 });
-                bits <- bits + 1;
-            } else {
-                if bits == 8 {
-                    received <- shift_in;
+                shift_in <- value;
+                if bits == 7 {
+                    received <- value;
                     count <- count + 1;
                     bits <- 0;
-                    shift_out <- reply;
                 } else {
-                    shift_out <- shift_out << 1;
+                    bits <- bits + 1;
                 }
+            } else if bits == 0 {
+                shift_out <- reply;
+            } else {
+                shift_out <- shift_out << 1;
             }
         }
     }

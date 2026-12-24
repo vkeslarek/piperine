@@ -2,7 +2,21 @@
 
 use crate::bus::line::{LineReceiver, OpenDrain};
 
-/// An I2C target at one address: the wire protocol; the part behind it gives the bytes.
+/// Where an I2C target is in a transaction: not addressed, at the address byte after a start, at the low byte of a
+/// ten-bit address, taking the controller's bytes, or giving its own.
+#[derive(Repr, PartialEq)]
+enum I2cTargetPhase {
+    Idle,
+    Address,
+    AddressLow,
+    Write,
+    Read,
+}
+
+/// An I2C target at one address: the wire protocol; the part behind it gives the bytes. It acknowledges its address and
+/// each byte written to it, gives `reply[0]`, `reply[1]`, ... of a read until the controller does not acknowledge
+/// (`0xFF` past the last one), and holds SCL low for `stretch` seconds after the acknowledge of each byte of a
+/// transaction that is its own. A read while `ready` is low is not acknowledged.
 pub module I2cTarget<const N: usize>(
     sda: Electrical,
     scl: Electrical,
@@ -13,54 +27,129 @@ pub module I2cTarget<const N: usize>(
     out received: Bit<u8> = 0,
     out written: Bit<u32> = 0,
 ) {
-    address: u8 = 0x44;
+    /// Seven bits, or ten with `ten_bit`.
+    address: u16 = 0x44 where address <= 0x3FF;
+    /// Whether the address is a ten-bit one.
+    ten_bit: bool = false;
     ron: f64 = 40.0 where ron > 0.0;
+    /// How long SCL is held low after each acknowledge, in seconds; 0 holds it not at all.
+    stretch: f64 = 0.0 where stretch >= 0.0;
     signal sda_high: Bit;
     signal scl_high: Bit;
     signal pull_sda: Bit = false;
+    signal pull_scl: Bit = false;
     signal shift: Bit<u8> = 0;
+    signal sending: Bit<u8> = 0;
     signal count: Bit<u8> = 0;
-    signal addressed: Bit = false;
+    signal index: Bit<u32> = 0;
+    signal phase: Bit<I2cTargetPhase> = I2cTargetPhase::Idle;
+    /// Whether the ten-bit address was written since the last stop: a read after a repeated start is then this target's.
+    signal selected: Bit = false;
     let data_in = LineReceiver(sda, vdd, vss, sda_high);
     let clock_in = LineReceiver(scl, vdd, vss, scl_high);
     let data_out = OpenDrain(pull_sda, sda, vss) { ron: ron };
+    let clock_out = OpenDrain(pull_scl, scl, vss) { ron: ron };
 }
 
 digital<N> for I2cTarget<N> {
-    // A start: SDA falls while SCL is high.
+    // A start: SDA falls while SCL is high. A stop: it rises.
     on sda_high.changed() {
         if scl_high && !sda_high {
+            phase <- I2cTargetPhase::Address;
             count <- 0;
             shift <- 0;
-            addressed <- false;
+        }
+        if scl_high && sda_high {
+            phase <- I2cTargetPhase::Idle;
+            count <- 0;
+            selected <- false;
         }
     }
-    // A bit: sampled at the rising edge of SCL; the ninth bit is the acknowledge this target drives.
+    // A bit is sampled at the rising edge of SCL; SDA changes only at its falling edge. The ninth clock is the
+    // acknowledge: this target's after a byte it takes, the controller's after a byte it gives.
     on scl_high.changed() {
-        if scl_high {
-            if count < 8 {
-                shift <- (shift << 1) | (if sda_high {
-                    1
-                } else {
-                    0
-                });
-                count <- count + 1;
-            }
-        } else {
-            if count == 8 {
-                if !addressed {
-                    addressed <- (shift >> 1) == address;
-                    pull_sda <- (shift >> 1) == address && (ready || (shift & 1) == 0);
-                } else {
+        if phase != I2cTargetPhase::Idle {
+            if scl_high {
+                if count < 8 {
+                    shift <- (shift << 1) | (if sda_high {
+                        1
+                    } else {
+                        0
+                    });
+                    count <- count + 1;
+                } else if count == 9 && phase == I2cTargetPhase::Read && sda_high {
+                    phase <- I2cTargetPhase::Idle;
+                }
+            } else if count == 8 {
+                count <- 9;
+                if phase == I2cTargetPhase::Address {
+                    let read = (shift & 1) == 1;
+                    if ten_bit {
+                        if (shift >> 3) == 0x1E && ((shift >> 1) & 3) as u16 == (address >> 8) {
+                            if !read {
+                                phase <- I2cTargetPhase::AddressLow;
+                                pull_sda <- true;
+                            } else if selected && ready {
+                                phase <- I2cTargetPhase::Read;
+                                index <- 0;
+                                pull_sda <- true;
+                            } else {
+                                phase <- I2cTargetPhase::Idle;
+                            }
+                        } else {
+                            phase <- I2cTargetPhase::Idle;
+                            selected <- false;
+                        }
+                    } else if (shift >> 1) as u16 == address && (ready || !read) {
+                        phase <- if read {
+                            I2cTargetPhase::Read
+                        } else {
+                            I2cTargetPhase::Write
+                        };
+                        index <- 0;
+                        pull_sda <- true;
+                    } else {
+                        phase <- I2cTargetPhase::Idle;
+                    }
+                } else if phase == I2cTargetPhase::AddressLow {
+                    if shift as u16 == (address & 0xFF) {
+                        phase <- I2cTargetPhase::Write;
+                        selected <- true;
+                        pull_sda <- true;
+                    } else {
+                        phase <- I2cTargetPhase::Idle;
+                        selected <- false;
+                    }
+                } else if phase == I2cTargetPhase::Write {
                     received <- shift;
                     written <- written + 1;
                     pull_sda <- true;
+                } else {
+                    pull_sda <- false;
                 }
-                count <- 9;
             } else if count == 9 {
-                pull_sda <- false;
+                // The acknowledge is over: the next byte begins.
+                if phase == I2cTargetPhase::Read {
+                    let byte: u8 = if index < N as u32 {
+                        reply[index]
+                    } else {
+                        0xFF
+                    };
+                    pull_sda <- (byte & 0x80) == 0;
+                    sending <- byte << 1;
+                    index <- index + 1;
+                } else {
+                    pull_sda <- false;
+                }
                 count <- 0;
                 shift <- 0;
+                if stretch > 0.0 {
+                    pull_scl <- true;
+                    pull_scl <- false after stretch;
+                }
+            } else if phase == I2cTargetPhase::Read && count > 0 {
+                pull_sda <- (sending & 0x80) == 0;
+                sending <- sending << 1;
             }
         }
     }
