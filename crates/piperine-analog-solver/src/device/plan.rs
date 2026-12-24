@@ -241,6 +241,37 @@ pub(crate) struct LimitPlan {
     /// `(partial, column)`: partials of the proposed value against a continuous pin, in the function that writes
     /// it.
     pub partial: Vec<(usize, AnalogReference)>,
+    /// The partials of the proposed value against the value of another limit: a limit whose input reads a limited value.
+    pub chain: Vec<LimitChain>,
+    /// `(partial, source)`: partials of the proposed value against the value of a small-signal source, in the function that
+    /// writes it.
+    pub sources: Vec<(usize, usize)>,
+    /// The unknowns the unlimited input moves with: the column of each `partial`, in order, then those reached through
+    /// `chain` alone, each once.
+    pub columns: Vec<AnalogReference>,
+}
+
+/// One partial of a limit's proposed value against the value of another limit.
+#[derive(Debug)]
+pub(crate) struct LimitChain {
+    /// The partial, in the function that writes the proposed value.
+    pub partial: usize,
+    /// The limit whose value it differentiates against.
+    pub limit: usize,
+    /// For each column of that limit, its position among the columns of the limit that reads it.
+    pub columns: Vec<usize>,
+}
+
+impl LimitPlan {
+    /// Whether function `function` writes this limit's proposed value or its held value.
+    pub fn is_written_by(&self, function: usize) -> bool {
+        self.writers().any(|writer| writer == function)
+    }
+
+    /// The functions that write this limit: of its proposed value and of its held value.
+    pub fn writers(&self) -> impl Iterator<Item = usize> + use<> {
+        self.proposed.into_iter().chain(self.limited).map(|(function, _)| function)
+    }
 }
 
 /// One small-signal source (ABI §6.3), by its index in the small-signal source table.
@@ -310,6 +341,8 @@ pub(crate) struct DeviceInstancePlan {
     pub terms: Vec<TermPlan>,
     /// One plan per limit, by limit index.
     pub limits: Vec<LimitPlan>,
+    /// The functions that write limits, each after those whose limits it reads.
+    pub limit_order: Vec<usize>,
     /// One plan per small-signal source, by source index.
     pub sources: Vec<SourcePlan>,
     /// One plan per crossing, by crossing index.
@@ -357,7 +390,7 @@ impl AnalogPlan {
                     HeldRead::Limit(limit) => Some(&inst.limits[*limit]),
                     HeldRead::Source(_) => None,
                 });
-                let cols = t.direct.iter().map(|(_, c)| c).chain(limits.flat_map(|limit| limit.partial.iter().map(|(_, c)| c)));
+                let cols = t.direct.iter().map(|(_, c)| c).chain(limits.flat_map(|limit| &limit.columns));
                 for col in cols {
                     for row in [&t.plus, &t.minus].into_iter().flatten() {
                         if seen.insert((row.index(), col.index())) {
@@ -632,12 +665,13 @@ impl AnalogPlan {
             function_names: Vec::new(),
         };
         let functions = Self::bind_functions(&mut tables, &reading)?;
+        let limit_order = tables.order_limits(&reading, &functions)?;
         if functions.is_empty() {
             tables = InstanceTables::default();
         }
         let InstanceTables { terms, limits, sources, crossings, step_bounds, variables, traces, .. } = tables;
         let AnalogInstance { path, handle, .. } = inst;
-        Ok(DeviceInstancePlan { path, handle, functions, terms, limits, sources, crossings, step_bounds, variables, traces })
+        Ok(DeviceInstancePlan { path, handle, functions, limit_order, terms, limits, sources, crossings, step_bounds, variables, traces })
     }
 
     /// The terminals: one plan per term of the shape, its two targets resolved to rows.
@@ -784,7 +818,7 @@ impl AnalogPlan {
 
     /// The limits: one plan per limit of the shape, by limit index, its writes filled in by the functions.
     fn bind_limits(reading: &ShapeReading<'_, '_>) -> Vec<LimitPlan> {
-        let plan = |l: &LimitSpecification<'_>| LimitPlan { name: l.name.into(), origin: l.origin.into(), proposed: None, limited: None, partial: Vec::new() };
+        let plan = |l: &LimitSpecification<'_>| LimitPlan { name: l.name.into(), origin: l.origin.into(), proposed: None, limited: None, partial: Vec::new(), chain: Vec::new(), sources: Vec::new(), columns: Vec::new() };
         reading.view.limits().map(|(_, l)| plan(l)).collect()
     }
 
@@ -903,6 +937,54 @@ struct InstanceTables {
 }
 
 impl InstanceTables {
+    /// The functions that write limits, each after the ones that write a limit it reads, so that it reads the values of the
+    /// same iteration (ABI §6.2); fills the columns of each limit in that order. Functions that read each other's limits, or
+    /// one that reads a limit it writes, are refused by name.
+    fn order_limits(&mut self, reading: &ShapeReading<'_, '_>, functions: &[FnPlan]) -> Result<Vec<usize>, AnalogError> {
+        let mut waiting: Vec<usize> = functions.iter().enumerate().filter(|(_, function)| function.limits).map(|(position, _)| position).collect();
+        let mut order = Vec::with_capacity(waiting.len());
+        while !waiting.is_empty() {
+            let is_ready = |function: &usize| {
+                functions[*function].reads.iter().all(|(source, _)| match source {
+                    DevicePlanSource::LimitValue(limit) => self.limits[*limit].writers().all(|writer| !waiting.contains(&writer)),
+                    _ => true,
+                })
+            };
+            let Some(next) = waiting.iter().position(is_ready) else {
+                let function = &functions[waiting[0]];
+                let detail = "reads the value of a limit that is written only after it: its own, or one of a function that reads its limits (ABI §6.2)";
+                return Err(AnalogError::device_entry(reading.path, "function", &function.name, &function.origin, detail.into()));
+            };
+            let function = waiting.remove(next);
+            self.link_columns(function);
+            order.push(function);
+        }
+        Ok(order)
+    }
+
+    /// Fills the columns of the limits that `function` writes; those of every limit they read are filled.
+    fn link_columns(&mut self, function: usize) {
+        for limit in 0..self.limits.len() {
+            if !self.limits[limit].is_written_by(function) {
+                continue;
+            }
+            let mut columns: Vec<AnalogReference> = self.limits[limit].partial.iter().map(|(_, column)| column.clone()).collect();
+            let mut chain = std::mem::take(&mut self.limits[limit].chain);
+            for link in &mut chain {
+                link.columns.clear();
+                for column in &self.limits[link.limit].columns {
+                    let known = columns.iter().position(|listed| listed.index() == column.index());
+                    link.columns.push(known.unwrap_or(columns.len()));
+                    if known.is_none() {
+                        columns.push(column.clone());
+                    }
+                }
+            }
+            self.limits[limit].chain = chain;
+            self.limits[limit].columns = columns;
+        }
+    }
+
     /// Records that function `function` (the `fi`th analog one) writes what `specification` lists: each write, by
     /// its position, fills the row of the table it names; a term's value written by two functions is an error.
     fn claim_writes(&mut self, reading: &ShapeReading<'_, '_>, function: FunctionIndex, specification: &FunctionSpecification<'_>, fi: usize) -> Result<(), AnalogError> {
@@ -956,7 +1038,8 @@ impl InstanceTables {
 
     /// Records the partials of a function: a partial of a term's value against a continuous pin is a direct column,
     /// against a limit's or a small-signal source's value a `via`; a partial of a limit's proposed value is one of
-    /// its columns. A partial is addressed by its position.
+    /// its columns, a link of its chain when it is against another limit's value, or one of its sources. A partial is
+    /// addressed by its position.
     fn link_partials(&mut self, reading: &ShapeReading<'_, '_>, specification: &FunctionSpecification<'_>) -> Result<(), AnalogError> {
         for (seed, partial) in specification.partials.iter().enumerate() {
             let missing = || reading.outside("partial of function", seed as u32);
@@ -974,8 +1057,15 @@ impl InstanceTables {
                     }
                 }
                 Aspect::LimitProposed => {
+                    let limit = &mut self.limits[reading.limit(write.index())?];
                     if let Some(column) = column {
-                        self.limits[reading.limit(write.index())?].partial.push((seed, column));
+                        limit.partial.push((seed, column));
+                    } else {
+                        match held {
+                            Some(HeldRead::Limit(read)) => limit.chain.push(LimitChain { partial: seed, limit: read, columns: Vec::new() }),
+                            Some(HeldRead::Source(source)) => limit.sources.push((seed, source)),
+                            None => {}
+                        }
                     }
                 }
                 _ => {}

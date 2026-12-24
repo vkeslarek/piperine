@@ -792,7 +792,8 @@ module with a result (§14); each use is an instance.
 2. While the instance still holds its seed and the limited value would fall below it, the
    seed is kept. A junction opens near its turn-on point (ngspice `MODEINITJCT`).
 3. `x̂_k` replaces `x` in the rest of the expression. For differentiation `limit` is
-   transparent: `∂x̂/∂x = 1`.
+   transparent: `∂x̂/∂x = 1`. An `x` that reads other limits is computed at their limited values of the same iteration, and
+   its derivative goes through them.
 4. The right-hand side is corrected to linearize around `x̂_k` (OSDI `lim_rhs`).
 5. An instance is **active** while its limited value differs from its input beyond a
    tolerance. An active instance vetoes convergence (§17.1.3). At convergence the model
