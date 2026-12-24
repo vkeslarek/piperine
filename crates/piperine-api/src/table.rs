@@ -242,7 +242,7 @@ impl Table {
             .enumerate()
             .map(|(at, probe)| {
                 let value = match probe {
-                    Probe::Node { id, .. } => result.get_node(id).map(TableCell::Real),
+                    Probe::Node { id, .. } => Probe::potential_at(id, result.get_node(id)).map(TableCell::Real),
                     Probe::Flow { branch, .. } => result.get_branch(branch.clone()).map(TableCell::Real),
                     Probe::Net { path, value_type: ty, .. } => net(path, None).map(|bytes| TableCell::decode(ty, &bytes)).transpose()?,
                     Probe::Param { path, value_type: ty } => net(path, None).map(|bytes| TableCell::of_param(path, ty, &bytes)).transpose()?,
@@ -287,7 +287,7 @@ impl Table {
     /// The sensitivities: the column `param` (the full path), then `d(<label>)` per probe; one row
     /// per `wrt` entry in order. `outputs[i]` is the key the result holds the derivative of
     /// `probes[i]` under: the label of the net the solver differentiated, or of a flow term's instance. A derivative the result lacks is
-    /// a `Failure`, never a zero.
+    /// a `Failure`, never a zero; that of a node that is ground is the zero it is.
     pub fn sensitivities(probes: &[Probe], outputs: &[String], wrt: &[ParamPath], result: &SensitivityResult) -> Result<Table, Failure> {
         let mut columns = vec!["param".to_string()];
         columns.extend(probes.iter().map(|probe| format!("d({})", probe.label())));
@@ -296,7 +296,7 @@ impl Table {
             .map(|param| {
                 let mut row = vec![TableCell::Text(param.label())];
                 for (probe, output) in probes.iter().zip(outputs) {
-                    let derivative = result.get(output, &param.instance, &param.param);
+                    let derivative = if probe.is_ground() { Some(0.0) } else { result.get(output, &param.instance, &param.param) };
                     let missing = || Failure::Backend(format!("the sensitivity holds no derivative of `{}` by `{}`", probe.label(), param.label()));
                     row.push(TableCell::Real(derivative.ok_or_else(missing)?));
                 }
@@ -353,7 +353,7 @@ impl Table {
                         continue;
                     }
                     let phasor = match probe {
-                        Probe::Node { id, .. } => step.get_node(id).copied(),
+                        Probe::Node { id, .. } => Probe::potential_at(id, step.get_node(id).copied()),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()).copied(),
                         Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_phasor(term)).sum(),
                         Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Empty { .. } | Probe::Constant { .. } | Probe::OperatingPointVariable { .. } => None,
@@ -442,7 +442,7 @@ impl Table {
                 let mut row = vec![TableCell::Real(step.time())];
                 for (at, probe) in probes.iter().enumerate() {
                     let value = match probe {
-                        Probe::Node { id, .. } => step.get_node(id).map(TableCell::Real),
+                        Probe::Node { id, .. } => Probe::potential_at(id, step.get_node(id)).map(TableCell::Real),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()).map(TableCell::Real),
                         Probe::Net { path, value_type: ty, .. } => step.digital_named(path).map(|bytes| TableCell::decode(ty, bytes)).transpose()?,
                         // a composite param is the host's own value; any other shaped probe reads its net

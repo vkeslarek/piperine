@@ -18,11 +18,12 @@ use crate::session::paths::PrunedPlacement;
 /// A column's signal, with its full path and what the solver knows it by.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Probe {
-    /// The potential of the node at `path`.
+    /// The potential of the node at `path`. A node the design merges with ground is probed as any other (§21): its
+    /// potential is 0, and no solution holds it (`Probe::is_ground`).
     Node {
         /// Full node path.
         path: String,
-        /// Node identifier used by the solver.
+        /// Node identifier used by the solver, ground for a node that is ground.
         id: NodeIdentifier,
     },
     /// The value of the discrete net at `path`, of type `ty`.
@@ -253,7 +254,7 @@ impl Probe {
                 return Ok(Probe::of_net(ir, &ty, net.path().to_string(), Some(leaf)));
             }
             if ir.is_ground_alias(&path) {
-                return Err(Probe::merged_with_ground(entry));
+                return Ok(Probe::Node { id: NodeIdentifier::Gnd, path });
             }
         }
         // a field of an element of an array of bundles is the element of the field's array (struct of arrays): `Top.lanes[1].a`
@@ -303,17 +304,22 @@ impl Probe {
         Err(Probe::missing(ir, top, entry, "no node, net, param, operating-point variable or `i(<instance>)` of that path"))
     }
 
-    /// The refusal of `entry`, a node that is ground.
-    fn merged_with_ground(entry: &str) -> Failure {
-        let why = "a fixed zero-potential branch joins it to ground, so it has no unknown of its own: its potential is 0";
-        Failure::Host { code: "E0801", message: format!("`{entry}` is a node the design merges with ground: {why}") }
+    /// Whether this is a node that is ground, by a merge or by the connection of its port: its potential is 0 at every solution,
+    /// and it is no unknown of one.
+    pub(crate) fn is_ground(&self) -> bool {
+        matches!(self, Probe::Node { id, .. } if id.is_ground())
+    }
+
+    /// What a solution holds for the node `id`: the zero of `T` for ground, which no solution holds, else `held`.
+    pub(crate) fn potential_at<T: Default>(id: &NodeIdentifier, held: Option<T>) -> Option<T> {
+        if id.is_ground() { Some(T::default()) } else { held }
     }
 
     /// The probe of the port at `path` that `entry` names, which stands for `target`: its column is named by the port.
     fn of_port(ir: &Ir, top: &str, (entry, path): (&str, String), target: PortTarget) -> Result<Probe, Failure> {
         match target {
             PortTarget::Node(id) => Ok(Probe::Node { id: NodeIdentifier::Anonymous(id), path }),
-            PortTarget::Ground => Err(Failure::Host { code: "E0801", message: format!("`{entry}` is a port connected to ground: its potential is 0, and it has no unknown of its own") }),
+            PortTarget::Ground => Ok(Probe::Node { id: NodeIdentifier::Gnd, path }),
             PortTarget::Net(net) => match Probe::resolve(ir, top, &net) {
                 Ok(Probe::Net { path: net, value_type, .. }) => Ok(Probe::Net { path: net, value_type, written: Some(path) }),
                 Ok(found) => Ok(found.written_as(path)),
@@ -807,6 +813,7 @@ impl Probe {
     pub(crate) fn column_in(&self, circuit: &CircuitInstance, plan: &DigitalPlan) -> Result<Column, Failure> {
         let none = |why: &str| Failure::Backend(format!("`{}` has no value in the circuit: {why}", self.label()));
         match self {
+            Probe::Node { id, .. } if id.is_ground() => Ok(Column::Constant { cell: TableCell::Real(0.0) }),
             Probe::Node { id, .. } => Probe::unknown(circuit, AnalogVariable::Node(id.clone())).ok_or_else(|| none("no unknown of the solution is that node")),
             Probe::Flow { branch, .. } => Probe::unknown(circuit, AnalogVariable::Branch(branch.clone())).ok_or_else(|| none("no unknown of the solution is that branch current")),
             Probe::Term { instance, .. } => Ok(Column::Term { instance: instance.clone(), terms: self.flow_terms(circuit)? }),

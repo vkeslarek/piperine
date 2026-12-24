@@ -28,7 +28,10 @@ impl<'s> SensitivityRunner<'s> {
         let mut outputs: Vec<CircuitNet> = Vec::new();
         let mut keys = Vec::with_capacity(session.probes.len());
         for (probe, terms) in session.probes.iter().zip(&flows) {
-            if terms.is_empty() {
+            // the potential of ground is 0 whatever the params are: there is nothing to differentiate
+            if probe.is_ground() {
+                keys.push(probe.label());
+            } else if terms.is_empty() {
                 let net = Session::net_of(&nets, probe)?;
                 keys.push(net.label().to_string());
                 outputs.push(net);

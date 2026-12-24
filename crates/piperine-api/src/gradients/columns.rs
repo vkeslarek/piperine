@@ -122,6 +122,8 @@ enum SignalRead {
         /// How many there are.
         count: usize,
     },
+    /// Nowhere: the signal is 0 whatever the params are, a node that is ground.
+    Zero,
     /// Nowhere: no run carries it.
     NotCarried,
 }
@@ -148,6 +150,8 @@ impl GradientColumns {
         if let Some(leaf) = signal.offset {
             match column {
                 Column::Unknown { index } => read = SignalRead::Unknown(index),
+                // a constant of the design has no derivative asked (`PrintedReal::of`): this one is the potential of ground
+                Column::Constant { .. } => read = SignalRead::Zero,
                 Column::Term { instance, terms } => self.observed.extend(terms.into_iter().map(|term| ObservedReal::Flow(FlowTerm { instance: instance.clone(), term }))),
                 Column::Net { id, .. } | Column::Shaped { id, .. } => {
                     rule = ColumnRule::Held;
@@ -163,7 +167,7 @@ impl GradientColumns {
                     }
                     self.observed.push(ObservedReal::Variable { instance, name, leaf });
                 }
-                Column::Param { .. } | Column::Held { .. } | Column::Empty | Column::Constant { .. } => return Err(Failure::Backend(format!("`{}` has a derivative and no place in the solution", signal.label))),
+                Column::Param { .. } | Column::Held { .. } | Column::Empty => return Err(Failure::Backend(format!("`{}` has a derivative and no place in the solution", signal.label))),
             }
         }
         let count = self.observed.len() - first;
@@ -237,6 +241,7 @@ impl SignalRead {
         let found = match self {
             SignalRead::Unknown(index) => view.unknown(param, *index),
             SignalRead::Observed { first, count } => SignalRead::sum((*first..first + count).map(|position| view.observed(param, position))),
+            SignalRead::Zero => Some(Ok(0.0)),
             SignalRead::NotCarried => None,
         };
         match found {

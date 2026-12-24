@@ -1810,8 +1810,7 @@ fn part(p: P) -> u8 { match p { P { a: 1, b } => b, P { .. } => 0 } }"#;
         ("(match \"on\" { \"on\" => 1u8, _ => 0 }) as f64", 1.0),
         ("(match U { U => 1u8 }) as f64", 1.0),
         ("part(P { a: 1, b: 5 }) as f64", 5.0),
-        // read one above its 0: a node whose contribution is the constant 0 is merged with ground, and has no row
-        ("(part(P { a: 2, b: 5 }) + 1) as f64", 1.0),
+        ("part(P { a: 2, b: 5 }) as f64", 0.0),
         ("(match W(6, 2) { W(first, _) => first }) as f64", 6.0),
         ("(match [1u8, 2, 3, 4] { [first, .., last] => first + last }) as f64", 5.0),
     ]);
