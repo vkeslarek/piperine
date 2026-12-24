@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use piperine_ir::{Body, BodyId, Broken, Ir};
-use piperine_plan::{BodyGradientReads, BodyPlan, DerivePlan, FusionPlan, GradientReads};
+use piperine_plan::{BodyPlan, DerivePlan, FusionPlan, GradientReads};
 
 use crate::abi_source::AbiSource;
 use crate::cache::{Cache, CacheEntry, Key};
@@ -64,21 +64,21 @@ impl Transpiler {
             return Err(TranspileError::Rejected(entries));
         }
         let planning = Instant::now();
-        let plans = ir.bodies().map(|body| Transpiler::plan_of(body, &reads.body(body.id()))).collect::<Result<Vec<Option<BodyPlan>>, TranspileError>>()?;
+        let plans = ir.bodies().map(|body| Transpiler::plan_of(body, &reads)).collect::<Result<Vec<Option<BodyPlan>>, TranspileError>>()?;
         let units = FusedUnits::of(&ir, &plans);
         let derived = DerivePlan::of(&ir);
         Ok(Transpiler { ir, plans, units, derived, reads, planned: planning.elapsed(), printed: OnceLock::new(), prints: AtomicUsize::new(0), block_bound: BlockChunks::BOUND })
     }
 
     /// The plan of `body`: the interface of an external body (its code is the library it links), the full plan of a
-    /// body that runs, differentiated against `reads`, none for any other.
-    fn plan_of(body: Body<'_>, reads: &BodyGradientReads) -> Result<Option<BodyPlan>, TranspileError> {
+    /// body that runs, differentiated against what `reads` has of it, none for any other.
+    fn plan_of(body: Body<'_>, reads: &GradientReads) -> Result<Option<BodyPlan>, TranspileError> {
         let observed = !BodyPlan::carried_observables(body).is_empty();
         let checked = body.params().iter().any(|param| param.check.is_some());
         let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some()) || Transpiler::has_digital_form(body) || observed || checked;
         let planned = match body.external() {
             Some(_) => BodyPlan::interface(body),
-            None if runs => BodyPlan::differentiated(body, reads),
+            None if runs => reads.refuse_rounding(body).and_then(|()| BodyPlan::differentiated(body, &reads.body(body.id()))),
             None => return Ok(None),
         };
         planned.map(Some).map_err(|refused| {

@@ -476,7 +476,10 @@ diagnostic stands in the place of the number, and it is never 0.
   gradient would cross: it cannot be called again to be differenced.
 - A real carrier of type `f16`, `f32` or `f128` that a sensitivity reaches, and a moving read
   that reaches a written value through a cast to one of them. A cast to an integer, a logic value
-  or a condition is a true 0.
+  or a condition is a true 0. A build with gradients looks for these casts in the code before the
+  run, so one that nothing moves in that run is refused as well.
+- A delay whose `td` moves with the unknowns of the circuit, or that is 0 and moves at a jump; and
+  a param derived from the one asked that jumps, or has a corner, at the value it has.
 - A real field of a `trace`, which no reaction commits: the diagnostic stands in its place.
 - A `set` or a `replace` of a param, a `force`, a `release`, and an analysis at the transient's
   last instant that asks for gradients (§23.1): a param with two values in one run has no single

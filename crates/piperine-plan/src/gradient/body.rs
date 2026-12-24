@@ -31,6 +31,9 @@ pub(super) struct BodyFlow {
     pub(super) crossings: Vec<ReadFlow>,
     /// Everything that reaches a contribution, a commit, a definition, a record or the time of an event.
     pub(super) written: ReadFlow,
+    /// Each value differenced by a run, not the write of a partial, that some read reaches through a cast to a float of another width, by its
+    /// name in words, with those reads.
+    pub(super) rounded: Vec<(String, SourceBits)>,
     /// The reads that stand in one expression with a probe, whatever becomes of its value.
     pub(super) beside_a_probe: SourceBits,
 }
@@ -58,6 +61,15 @@ pub(super) enum ReadReach {
 }
 
 impl BodyFlow {
+    /// The first value of `body` that a read in `moving` reaches through a cast to a float of another width, by its name, with the place of
+    /// the read in `moving`: the write of a partial, or a value a run differences.
+    pub(super) fn first_rounded(&self, targets: &[(String, PlanTarget)], moving: &[usize]) -> Option<(String, usize)> {
+        let reached = |rounded: &SourceBits| moving.iter().position(|read| rounded.contains(*read));
+        let written = targets.iter().filter_map(|(name, target)| Some((name, &self.value(*target)?.rounded)));
+        let differenced = self.rounded.iter().map(|(name, rounded)| (name, rounded));
+        written.chain(differenced).find_map(|(name, rounded)| Some((name.clone(), reached(rounded)?)))
+    }
+
     /// What the reads of `body` reach.
     pub(super) fn of(body: Body<'_>) -> BodyFlow {
         FlowWalk::of(body)

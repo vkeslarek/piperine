@@ -75,6 +75,9 @@ pub(super) struct ReadFlow {
     /// The reads that reach the value through a float of another width, through the levels of one or by the value they had
     /// before: they move it, and nothing carries how much.
     pub(super) lost: SourceBits,
+    /// Those of `lost` that a cast to a float of another width took: the value moves with them in steps, so not even a difference of the
+    /// code says by how much.
+    pub(super) rounded: SourceBits,
     /// The reads that reach it through an integer or a logic value.
     pub(super) discrete: SourceBits,
     /// The reads that only choose it: a condition, an index, the count of a loop.
@@ -94,7 +97,7 @@ impl ReadFlow {
 
     /// Adds what `other` follows; whether that added anything.
     pub(super) fn join(&mut self, other: &ReadFlow) -> bool {
-        let grew = [self.carried.join(&other.carried), self.lost.join(&other.lost), self.discrete.join(&other.discrete), self.selecting.join(&other.selecting)];
+        let grew = [self.carried.join(&other.carried), self.lost.join(&other.lost), self.rounded.join(&other.rounded), self.discrete.join(&other.discrete), self.selecting.join(&other.selecting)];
         grew.contains(&true)
     }
 
@@ -119,10 +122,12 @@ impl ReadFlow {
             CarriedKind::Real => {}
             CarriedKind::OtherFloat => {
                 self.lost.join(&std::mem::take(&mut self.carried));
+                self.rounded.join(&self.lost);
             }
             CarriedKind::Discrete => {
                 self.discrete.join(&std::mem::take(&mut self.carried));
                 self.discrete.join(&std::mem::take(&mut self.lost));
+                self.rounded = SourceBits::default();
             }
         }
         self

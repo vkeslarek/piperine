@@ -394,6 +394,8 @@ Written while the contract was read against the tree of the day. **PARA REVISAO*
 | D48 | new: `Assembly::crossing_reads` and `observed_reads` | what is missing is told from the reads of a function: a mask of numbers is 0 where a partial is 0, where two unknowns cancel, and for the current of a charge (found by lane B) |
 | D49 | new: `HistoryTangents::add_scaled` | every quantity of a step is linear in the length of the step, so a step whose end moves needs no second walk |
 | D50 | new: `CarrierTangents::reseed` | at a point of `dc` a derived param moves by another number than at the point before, and the carriers go on |
+| D51 | PARA REVISAO: with a request, the planner refuses before the run (`P0010`, naming the read and the value written) every cast to `f16`, `f32` or `f128` on the way from what may move (a probe, the time, a carrier with an `f64`, an element of an array, `others()`, a param of the request) to a value the design writes (**a user of the API sees it**: a cast that nothing moves in that run is refused too). An empty request refuses nothing | the ABI holds an `f16` as `U16` and an `f128` as two `U64`, so the digital side cannot tell them from integers, and a difference of a rounded value is 0 or the step of the rounding |
+| D52 | PARA REVISAO: every refusal of a derivative begins its text with `P0010: ` (the planner's is `TranspileError::WithoutGradient`), and an "internal error" has no code | the host reads the code of a solver's fault at the head of its text, as for the run codes |
 
 The reading of T8 was made by the lane that wrote T2 to T7, not by another Opus as the task asks, and nothing was compiled. T35 is the first proof that these signatures build.
 

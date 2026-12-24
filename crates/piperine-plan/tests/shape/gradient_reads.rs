@@ -218,6 +218,49 @@ fn a_param_that_passes_through_a_narrower_float_is_refused_by_name() {
     }
 }
 
+/// A module `M` with a param `r`, whose casts a build against `r` may refuse.
+struct RoundedModule;
+
+impl RoundedModule {
+    /// The refusal of `M`, whose code after its param is `source`; nothing when it is not refused.
+    fn refusal(source: &str) -> Option<String> {
+        let design = ModulePlan::of(&format!("pub module M(p: Electrical) {{ r: f64 = 2.0; {source}"));
+        let instance = design.ir.instance_at("Top.m").expect("the instance of M").id();
+        assert!(GradientReads::default().refuse_rounding(design.body()).is_ok(), "without a request the cast is no matter");
+        GradientReads::of(&design.ir, &[(instance, 0)]).refuse_rounding(design.body()).err().map(|refused| refused.to_string())
+    }
+}
+
+#[test]
+fn a_cast_on_the_way_of_what_a_run_differences_is_refused_by_name() {
+    let load = "analog for M { i(p) +> v(p) / r; }";
+    for (float, read, moved) in [("f16", "v(p)", "a potential"), ("f32", "now()", "the time"), ("f128", "r", "param `r`"), ("f32", "held", "carrier `held`"), ("f16", "bank[1]", "an element of an array")] {
+        let carriers = "signal held: Bit<f64> = 0.0; signal bank: [Bit<f64>; 2] = [0.0; 2];";
+        // a carrier of the other float, and a real one the cast is on the way to
+        let narrow = format!("{carriers} signal narrow: Bit<{float}> = 0.0; }}\n{load}\ndigital for M {{ on at(1u) {{ narrow <- {read} as {float}; }} }}");
+        let wide = format!("{carriers} signal wide: Bit<f64> = 0.0; }}\n{load}\ndigital for M {{ on at(1u) {{ wide <- ({read} as {float}) as f64; }} }}");
+        for (source, carrier) in [(narrow, "narrow"), (wide, "wide")] {
+            let refused = RoundedModule::refusal(&source).unwrap_or_else(|| panic!("a refusal of {source}"));
+            assert!(refused.starts_with("body M: no gradient: ") && refused.contains(moved) && refused.contains(&format!("the commit to `{carrier}`")), "{refused}");
+        }
+    }
+    // a probe has no partial of the request, and its cast is refused in a contribution too
+    let refused = RoundedModule::refusal("}\nanalog for M { i(p) +> ((v(p) as f32) as f64) / r; }").expect("a refusal");
+    assert!(refused.contains("a potential") && refused.contains("the contributions of branch 0"), "{refused}");
+}
+
+#[test]
+fn a_cast_of_what_does_not_move_is_no_refusal() {
+    // a datapath of narrow floats that no real reaches, a cast that ends in an integer or a condition, and `prev()` with no cast
+    let load = "analog for M { i(p) +> v(p) / r; }";
+    let narrow = format!("signal weight: Bit<f16> = 1.0; signal sum: Bit<f16> = 0.0; }}\n{load}\ndigital for M {{ on at(1u) {{ sum <- sum + weight; }} }}");
+    let ended = format!("signal code: Bit<u8> = 0; }}\n{load}\ndigital for M {{ on at(1u) {{ code <- if (v(p) as f32) > 1.0 {{ 1 }} else {{ 0 }}; }} }}");
+    let previous = format!("signal held: Bit<f64> = 0.0; signal before: Bit<f64> = 0.0; }}\n{load}\ndigital for M {{ on at(1u) {{ before <- held.prev(); }} }}");
+    for source in [narrow, ended, previous] {
+        assert_eq!(RoundedModule::refusal(&source), None, "{source}");
+    }
+}
+
 #[test]
 fn a_param_that_becomes_an_integer_or_a_choice_declares_nothing() {
     let design = ModulePlan::of("pub module M(p: Electrical) { r: f64 = 2.0; }\nanalog for M { let n = (r as u8) as f64; i(p) +> if r > 1.0 { n * v(p) } else { v(p) }; }");

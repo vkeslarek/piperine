@@ -13,7 +13,8 @@ use super::body::{BodyFlow, MovingRead};
 use super::flow::{CarriedKind, ReadFlow, SourceBits};
 use super::kinds::{HeldFloats, TypeKinds};
 
-/// The number of each read of a body: its params, its carriers, the time, then every probe as one.
+/// The number of each read of a body: its params, its carriers, the time, then every probe as one and every read of a carrier no
+/// partial can be against as one.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct SourceTable {
     /// How many params the body has.
@@ -33,8 +34,13 @@ impl SourceTable {
     }
 
     /// The number of the probes: a potential, a flow or the output of a site, which no param is.
-    fn probe(self) -> usize {
+    pub(super) fn probe(self) -> usize {
         self.params + self.carriers + 1
+    }
+
+    /// The number of the reads of a carrier that are no pin of it: an element of an array, what `others()` or a net's drives resolve to.
+    pub(super) fn resolved(self) -> usize {
+        self.probe() + 1
     }
 }
 
@@ -130,6 +136,21 @@ impl<'ir> FlowWalk<'ir> {
         for source in body.noise_sources() {
             self.site_value(source.density, 0);
         }
+        self.observed(body);
+    }
+
+    /// Notes the reads the operating-point variables a host asked for round: a run differences them. They are no value of the circuit, so
+    /// what else reaches them is not kept.
+    fn observed(&mut self, body: Body<'ir>) {
+        let kept = (self.found.written.clone(), self.found.beside_a_probe.clone());
+        self.statements(body.observation());
+        for observable in body.observables().iter().filter(|observable| observable.observed) {
+            let value = self.value(observable.expression);
+            if self.kinds.floats(self.ir.expression_type(observable.expression)).real {
+                self.note_rounded(&value, || format!("the value `{}`", observable.name));
+            }
+        }
+        (self.found.written, self.found.beside_a_probe) = kept;
     }
 
     /// What the input `root` of a site follows, over the site's own table of `locals` when it has one: a value the body writes.
@@ -156,7 +177,8 @@ impl<'ir> FlowWalk<'ir> {
     /// §7.3, condition 4).
     fn convolution_input(&mut self, site: &ConvolutionSite) -> ReadFlow {
         for root in [site.second_integral, site.steady, site.response] {
-            self.site_value(root, site.locals.len());
+            let kernel = self.site_value(root, site.locals.len());
+            self.note_rounded(&kernel, || "the kernel of a convolution".to_string());
         }
         self.site_value(site.input, site.locals.len())
     }
@@ -164,9 +186,10 @@ impl<'ir> FlowWalk<'ir> {
     /// The definitions, the events and the reactions, each in a scope of its own.
     fn digital(&mut self, body: Body<'ir>) {
         for drive in body.drives() {
-            for root in [Some(drive.value), drive.after].into_iter().flatten() {
+            for (root, what) in [(Some(drive.value), "the definition"), (drive.after, "the delay of the definition")] {
+                let Some(root) = root else { continue };
                 self.scope = FlowScope::new(body.drive_locals().len());
-                self.written(root);
+                self.differenced(root, || format!("{what} of `{}`", Self::carrier_name(body, drive.carrier)));
             }
         }
         for (index, event) in body.events().iter().enumerate() {
@@ -174,7 +197,7 @@ impl<'ir> FlowWalk<'ir> {
             match event.source {
                 EventSource::Cross { expression, .. } => self.found.crossings[index] = self.written(expression),
                 EventSource::At(time) => {
-                    self.written(time);
+                    self.differenced(time, || format!("the time of event {index}"));
                 }
                 EventSource::Changed(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => {}
             }
@@ -198,6 +221,25 @@ impl<'ir> FlowWalk<'ir> {
         value.selecting.join(&self.scope.conditions);
         self.found.written.join(&value);
         value
+    }
+
+    /// [`written`](Self::written) of a value the digital side writes, `what` its name: its derivative is the difference of the code that
+    /// computes it, so a read it rounds is noted.
+    fn differenced(&mut self, root: ExpressionId, what: impl FnOnce() -> String) {
+        let value = self.written(root);
+        self.note_rounded(&value, what);
+    }
+
+    /// Notes that `value`, named `what`, follows some read through a cast to a float of another width, when it does.
+    fn note_rounded(&mut self, value: &ReadFlow, what: impl FnOnce() -> String) {
+        if value.rounded != SourceBits::default() {
+            self.found.rounded.push((what(), value.rounded.clone()));
+        }
+    }
+
+    /// The name of the carrier `carrier` of `body`.
+    fn carrier_name(body: Body<'ir>, carrier: u32) -> &'ir str {
+        body.carriers().get(carrier as usize).map_or("", |carrier| carrier.name.as_str())
     }
 
     /// Adds to what the body writes a choice `index` makes: an element, a field of an array.
@@ -239,16 +281,18 @@ impl<'ir> FlowWalk<'ir> {
                 self.value(*expression);
             }
             Statement::Contribute { branch, addends, .. } => self.contribute(*branch, addends),
-            Statement::Commit { value, after, target, .. } => {
-                self.written(*value);
+            Statement::Commit { carrier, value, after, target } => {
+                let name = Self::carrier_name(self.body, *carrier);
+                self.differenced(*value, || format!("the commit to `{name}`"));
                 if let Some(after) = after {
-                    self.written(*after);
+                    self.differenced(*after, || format!("the delay of a commit to `{name}`"));
                 }
                 for index in target.iter().flat_map(CommitTarget::index_operands) {
                     self.choose(index);
                 }
             }
-            Statement::Emit { fields, .. } | Statement::Trace { fields, .. } => {
+            Statement::Emit { stream, fields } => self.emit(*stream, fields),
+            Statement::Trace { fields, .. } => {
                 for field in fields {
                     if let EmitField::Value { value, .. } = field {
                         self.written(*value);
@@ -257,6 +301,18 @@ impl<'ir> FlowWalk<'ir> {
             }
             // the cap of a step is no value of the circuit
             Statement::BoundStep { .. } => {}
+        }
+    }
+
+    /// The record of the stream `stream` a reaction makes. A field that is itself a float of another width has no derivative to be wrong.
+    fn emit(&mut self, stream: u32, fields: &[EmitField]) {
+        for field in fields {
+            let EmitField::Value { value, .. } = field else { continue };
+            let flow = self.written(*value);
+            if self.kinds.floats(self.ir.expression_type(*value)).real {
+                let name = self.body.streams().get(stream as usize).map_or("", |stream| stream.name.as_str());
+                self.note_rounded(&flow, || format!("a field of the record `{name}`"));
+            }
         }
     }
 
@@ -336,10 +392,23 @@ impl<'ir> FlowWalk<'ir> {
                 value.selecting.join(&self.value(*index).all());
                 value
             }
-            Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => {
+            Expression::CarrierElement { carrier, index } => {
+                let mut value = self.resolved_read(&[*carrier]);
+                value.selecting.join(&self.value(*index).all());
+                value
+            }
+            Expression::ElementPrevious { carrier, index } => {
+                let element = self.resolved_read(&[*carrier]);
+                let mut value = ReadFlow { lost: element.carried, ..ReadFlow::default() };
+                value.selecting.join(&self.value(*index).all());
+                value
+            }
+            Expression::ElementChanged { index, .. } => {
                 let chosen = self.value(*index).all();
                 ReadFlow::chosen_by(chosen)
             }
+            Expression::Others(carrier) => self.resolved_read(&[*carrier]),
+            Expression::Resolve { drives, .. } => self.resolved_read(drives),
             Expression::Block { statements, value } => {
                 self.statements(statements);
                 value.map_or_else(ReadFlow::default, |value| self.value(value))
@@ -369,6 +438,12 @@ impl<'ir> FlowWalk<'ir> {
             value.lost.join(&SourceBits::one(index));
         }
         value
+    }
+
+    /// A read of `carriers` that is of no pin of theirs; nothing when none holds an `f64`, for then none moves.
+    fn resolved_read(&mut self, carriers: &[u32]) -> ReadFlow {
+        let moves = carriers.iter().any(|carrier| self.pin_floats(MovingRead::Carrier(*carrier)).real);
+        if moves { ReadFlow::read(self.found.sources.resolved()) } else { ReadFlow::default() }
     }
 
     /// The read of the value `read` had before its last change: it may move, and its tangent is not carried.

@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::{Body, BodyId, ExpressionId, InstanceId, Ir, ValueType};
 
 use crate::derive::Derivation;
+use crate::error::PlanError;
 
 mod body;
 mod flow;
@@ -27,6 +28,7 @@ use body::{BodyFlow, MovingRead};
 use flow::ReadFlow;
 use kinds::TypeKinds;
 pub(crate) use partials::GradientPartials;
+use partials::RoundedReads;
 use walk::FlowWalk;
 
 /// Why a param has no gradient (§21 rule 7).
@@ -253,6 +255,13 @@ impl GradientReads {
     /// The reads of `body`: empty for one that reads nothing that may move, and for every one with the empty request.
     pub fn body(&self, body: BodyId) -> BodyGradientReads {
         self.bodies.get(&body).cloned().unwrap_or_default()
+    }
+
+    /// Refuses `body`, by name, when something of it that may move in the run of this request reaches a value it writes through a cast to
+    /// `f16`, `f32` or `f128`. Whether it does move is not asked: a cast that nothing moves in the run is refused too. The empty request
+    /// refuses nothing.
+    pub fn refuse_rounding(&self, body: Body<'_>) -> Result<(), PlanError> {
+        if self.is_empty() { Ok(()) } else { RoundedReads::of(body, &self.body(body.id()).params).refuse() }
     }
 
     /// Whether the build is that of a run with no gradient.
