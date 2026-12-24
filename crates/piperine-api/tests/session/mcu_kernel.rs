@@ -393,6 +393,41 @@ impl OwnProcess {
     }
 }
 
+/// The firmware `mcu_idle`: one beat of a pad, with what its straps add beside it.
+struct IdleBeat;
+
+impl IdleBeat {
+    /// The steps a run of `stop` seconds accepts, with the straps `first` and `second` at these levels. Both straps are there in
+    /// every run, and the pull-ups of the I2C bus too, so that the circuit is the same.
+    fn steps(stop: f64, [first, second]: [bool; 2]) -> u64 {
+        let strap = |on: bool| if on { "vdd" } else { "gnd" };
+        let source = format!(
+            "use std::mcu::{{Mcu, McuIo}};\n{board}#[link(\"{library}\")]\nextern \"cosim\" module Firmware(io: McuIo) {{ watchdog: f64 = 60.0; }}\n\
+             module Top() {{\n    signal pad: [Electrical; 64];\n    signal adc: [Electrical; 16];\n    signal dac: [Electrical; 4];\n    signal vdd: Electrical;\n    \
+             let supply = Source(vdd) {{ volts: 3.3 }};\n    let mcu = Mcu(pad, adc, dac, vdd, vdd, gnd) {{ firmware: Firmware }};\n    \
+             let first = Resistor({first}, pad[40]) {{ r: 1k }};\n    let second = Resistor({second}, pad[41]) {{ r: 1k }};\n    \
+             let data = Resistor(vdd, pad[27]) {{ r: 4.7k }};\n    let clock = Resistor(vdd, pad[28]) {{ r: 4.7k }};\n}}\n",
+            board = KernelBench::BOARD,
+            library = McuFixtureLibrary::path(McuFixtureLibrary::IDLE).display(),
+            first = strap(first),
+            second = strap(second),
+        );
+        let bench = KernelBench::written(source);
+        let project = Project::file(&bench.directory.path().join("top.msl")).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides {
+            top: Some("Top".into()),
+            analysis: Some("transient".into()),
+            stop: Some(stop),
+            print: vec!["Top.pad[8]".into()],
+            ..RequestOverrides::default()
+        };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        session.run(&mut Kept::default()).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+        session.outcome().statistics.clone().expect("a transient leaves its statistics").steps().accepted()
+    }
+}
+
 /// The smallest firmware, started again at each of many dips of its supply.
 struct ManyStarts;
 
@@ -499,4 +534,16 @@ fn two_firmware_libraries_in_one_design_each_have_their_copies() {
         of_chip.map(|record| record.fields[0].1.clone()).collect::<Vec<_>>()
     });
     assert_eq!(lines, ["boot 1 at 0 us", "start 1"].map(|line| vec![RecordField::Text(line.into())]));
+}
+
+#[test]
+fn three_idle_buses_add_no_accepted_step() {
+    let alone = IdleBeat::steps(1.0, [false, false]);
+    let taken = IdleBeat::steps(1.0, [true, false]);
+    // The beat has 100 edges in 1 s, so the count is not of an empty run.
+    assert!(alone > 100, "the beat takes steps: {alone}");
+    assert!(taken <= alone, "a UART, an I2C and an SPI bus, taken and idle, take {taken} steps where the beat alone takes {alone}");
+    // The count tells a firmware that meets the simulator from one that does not: 1,000 short delays in 10 ms.
+    let short = IdleBeat::steps(10e-3, [false, true]);
+    assert!(short >= 1_000, "each meeting is a step: {short}");
 }

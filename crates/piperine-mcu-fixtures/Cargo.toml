@@ -56,6 +56,10 @@ name = "mcu_starts"
 crate-type = ["cdylib"]
 
 [[example]]
+name = "mcu_idle"
+crate-type = ["cdylib"]
+
+[[example]]
 name = "cosim_level"
 crate-type = ["cdylib"]
 

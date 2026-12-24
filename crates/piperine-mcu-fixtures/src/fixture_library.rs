@@ -35,6 +35,8 @@ impl McuFixtureLibrary {
     pub const NEWER_MINOR: &'static str = "cosim_newer_minor";
     /// The firmware library `mcu_starts`: the smallest firmware that counts its starts, alone, with a thread or with `thread::current`.
     pub const STARTS: &'static str = "mcu_starts";
+    /// The firmware library `mcu_idle`: one beat, with idle buses, a short delay or a PWM beside it by the levels of two pads.
+    pub const IDLE: &'static str = "mcu_idle";
     /// The library `cosim_level`: the device with real ports, which doubles a level.
     pub const LEVEL: &'static str = "cosim_level";
     /// The firmware library `mcu_blink`: toggles GPIO 0 every 1 ms.
@@ -92,12 +94,12 @@ impl McuFixtureLibrary {
     /// The firmware library `mcu_converters`: the cases of the converters, chosen by the levels of the pads at the start.
     pub const CONVERTERS: &'static str = "mcu_converters";
     /// Every firmware library.
-    pub const FIRMWARES: [&'static str; 27] = [
+    pub const FIRMWARES: [&'static str; 29] = [
         Self::BLINK, Self::READER, Self::PWM, Self::SERIAL, Self::FLEX, Self::DAC,
         Self::PANIC, Self::SPIN, Self::ABORT, Self::HEARTBEAT, Self::LIVE, Self::BUCK,
         Self::SHARED_BUS, Self::SENSOR, Self::SHT4X, Self::INA219, Self::W25Q32, Self::DS18B20,
         Self::PMSX003, Self::LEGACY, Self::ECHO_INTERRUPT, Self::ECHO_POLLED, Self::ECHO_ASYNC, Self::CONFORMANCE,
-        Self::ALL, Self::PINS, Self::CONVERTERS,
+        Self::ALL, Self::PINS, Self::CONVERTERS, Self::STARTS, Self::IDLE,
     ];
 
     /// The built file of the library `name` (an example of this package), built once per process. A build that fails
