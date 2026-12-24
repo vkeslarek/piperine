@@ -62,5 +62,4 @@ No run showed a silent wrong value. Each case below is written as the rule says,
 
 ## The harness
 
-A case header holds a place in the case file alone. A refusal reported inside a `std` file (`idt` with a `reset` that probes: `E0414` at
-`analog.msl:264`) cannot be written as a case; row 22.2.8/2 cites the test of the front end instead.
+A refusal reported inside a `std` file is written `refuse <CODE> in <file>` (`idt` with a `reset` that probes: `E0414` in `analog.msl`).

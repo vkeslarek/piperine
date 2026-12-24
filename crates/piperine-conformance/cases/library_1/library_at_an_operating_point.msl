@@ -1,0 +1,157 @@
+//! items: 22.1.7/4, 22.2.8/7, 22.1.6/6, 22/3, 22.1.1/2, 22.1.1/3, 22.1.3/1, 22.1.9/1, 22.2.1/1, 22.2.2/1, 22.2.2/2, 22.2.9/2, 22.2.12/7, 22.2.14/5, 22.2.16/1, note 22.2.16/1, 22.2.16/2, 22.2.18/3, 22.2.4/1, note 22.2.4/1, 22.2.1/2, 22.2.15/2, 22.2.15/3, 22.2.13/1, 22.2.13/4
+//! expect: run op top=Top
+//! checks: 22.1.7/4, 22.2.8/7, 22.1.6/6, 22/3, 22.1.1/2 default, 22.1.1/2 constants, 22.1.1/2 carrier, 22.1.1/3, 22.1.3/1, 22.1.9/1, 22.2.1/1, 22.2.2/1, 22.2.2/2, 22.2.9/2, 22.2.12/7, 22.2.14/5, 22.2.16/1, note 22.2.16/1, 22.2.16/2, 22.2.18/3, 22.2.4/1 limvds, 22.2.4/1 fetlim, note 22.2.4/1, 22.2.4/1 closure, 22.2.1/2, 22.2.15/2 samples, 22.2.15/2 smooth, 22.2.15/3 one, 22.2.15/3 two, 22.2.15/3 none, 22.2.13/1, 22.2.13/4
+// What one operating point shows of the library, a module for each subject. They are one design, so the suite compiles it once.
+
+module AtRest() {
+    signal o: Electrical;
+    // no `ic`: the row is `2 - y = 0`, inside a feedback loop
+    let y = idt(2.0 - y);
+}
+analog for AtRest { v(o) +> y; }
+digital for AtRest {
+    // a timer never fires where time does not advance
+    on every(0.0, 1n) { require("22.1.7/4 never", false); }
+    // restricted to an analysis by a guard: an operating point is `Dc`
+    on init() && analysis(Analysis::Transient) { require("22.1.6/6 never", false); }
+    on init() && analysis(Analysis::Dc) { require("22.1.6/6", true); }
+    on init() {
+        require("22.1.7/4", true);
+        require("22.2.8/7", (v(o) - 2.0).abs() < 1u);
+    }
+}
+
+// A project item named like a `std` one replaces it (§22 rule 3).
+fn db10(x: f64) -> f64 { x + 1.0 }
+
+#[repr(u2)]
+#[derive(Repr, PartialEq)]
+enum Three { A, B, C }
+
+/// A nature of the model's own, kept over time as `std`'s are (§22.2.18 rule 3).
+nature Heat0;
+impl Potential<Coulomb> for Heat0 { const ABSTOL: f64 = 1e-14; }
+
+module AtStart() {
+    signal own: Heat0;
+    signal held: Bit<Logic<4>>;
+    signal fixed: Bit<SFix<16, 4>> = SFix::<16, 4>::from(2.5);
+    signal a: State;
+    signal b: State;
+    signal filtered: Electrical;
+    signal sampled: Electrical;
+    signal wrapped: Electrical;
+    signal thermal: Bit<f64>;
+    thermal = vt(300.0);
+    let wrap = idtmod(0.0, Some(2.25), 1.0, Some(-0.5));
+    let flat = laplace_nd::<1, 1>(3.0) { num: [2.0], den: [4.0] };
+    // H(1) = 1 / (1 - 0.5) = 2
+    let zi = zi_nd::<1, 1>(2.0, 1u) { num: [1.0], den: [-0.5] };
+}
+analog for AtStart {
+    potential(a) +> 2.0;
+    potential(b) +> 3.0;
+    v(filtered) +> flat;
+    v(sampled) +> zi;
+    v(wrapped) +> wrap;
+    charge(own) +> 4.0;
+}
+
+fn nearAtStart(x: f64, y: f64) -> bool { (x - y).abs() < 1e-9 }
+
+digital for AtStart {
+    on init() {
+        require("22/3", db10(5.0) == 6.0);
+        require("22.1.1/2 default", same(Logic::<4>::default(), logic("xxxx")));
+        require("22.1.1/2 constants", same(Logic::X, logic("x")) && same(Logic::Z, logic("z")) && same(Logic::L, logic("0")) && same(Logic::H, logic("1")));
+        require("22.1.1/2 carrier", same(held, logic("xxxx")));
+        require("22.1.1/3", logic("1010").at(4) == LogicState::X && logic("1010").at(9) == LogicState::X);
+        require("22.1.3/1", cast::<u2, Three>(3u2).is_none() && cast::<u2, Three>(2u2) == Some(Three::C));
+        require("22.1.9/1", fixed == SFix::<16, 4>::from(2.5) && fixed.to_f64() == 2.5);
+        require("22.2.1/1", nearAtStart(pos(a), 2.0) && nearAtStart(pos(a, b), -1.0));
+        require("22.2.2/1", nearAtStart(vt(300.0), BOLTZMANN_CONSTANT * 300.0 / ELEMENTARY_CHARGE));
+        require("22.2.2/2", thermal == vt(300.0));
+        require("22.2.9/2", nearAtStart(v(wrapped), 0.25));
+        require("22.2.12/7", nearAtStart(v(sampled), 4.0));
+        require("22.2.14/5", nearAtStart(v(filtered), 1.5));
+        require("22.2.16/2", !db20(0.0).is_finite() && !std::analog::db10(-1.0).is_finite());
+        require("22.2.18/3", nearAtStart(charge(own), 4.0));
+        require("22.2.16/1", nearAtStart(std::analog::db10(100.0), 20.0) && nearAtStart(db20(10.0), 20.0));
+        require("note 22.2.16/1", nearAtStart(db20(-10.0), 20.0));
+    }
+}
+
+// The expected values are worked from the text of §22.2.4, a branch of each function at a time.
+
+module Limiting() {
+    signal a: Electrical;
+    signal x: Tracked;
+    signal o: Electrical;
+}
+analog for Limiting {
+    v(a) +> 2.0;
+    potential(x) +> v(a);
+    // a pure `fn(new, old)` in a closure: the solution is that of the unlimited one
+    v(o) +> limit(x, |new, old| fetlim(new, old, 0.5), 0.0);
+}
+digital for Limiting {
+    on init() {
+        require("22.2.4/1 limvds", limvds(20.0, 5.0) == 17.0 && limvds(1.0, 5.0) == 2.0 && limvds(3.0, 5.0) == 3.0 && limvds(10.0, 1.0) == 4.0 && limvds(-2.0, 1.0) == -0.5);
+        // vth = 1: vtox is 4.5
+        require("22.2.4/1 fetlim", fetlim(20.0, 6.0, 1.0) == 18.0 && fetlim(4.6, 6.0, 1.0) == 4.6 && fetlim(1.0, 6.0, 1.0) == 3.0 && fetlim(-1.0, 2.0, 1.0) == 0.5 && fetlim(9.0, 2.0, 1.0) == 5.0);
+        require("note 22.2.4/1", fetlim(-9.0, 0.0, 1.0) == -4.0 && fetlim(1.2, 0.0, 1.0) == 1.2 && fetlim(5.0, 0.0, 1.0) == 1.5);
+        require("22.2.4/1 closure", (v(o) - 2.0).abs() < 1u);
+    }
+}
+
+// The row of `y` has no root: it is off by 0.4 n wherever it is evaluated near zero. §22.2.1 rule 2 (tested against
+// 1 n) and §17.1 rule 2 (a node's row against the potential `abstol`, 1 u) both accept it; which of the two holds
+// waits for the user.
+
+module StateRow() { signal y: State; }
+analog for StateRow { rate(y) +> pos(y) + if pos(y) > 0.0 { 0.4n } else { -0.4n }; }
+digital for StateRow { on init() { require("22.2.1/2", pos(y).abs() < 1n); } }
+
+const T: [(f64, f64); 4] = [(0.0, 0.0), (1.0, 1.0), (2.0, 0.0), (3.0, 1.0)];
+
+fn nearTableForms(x: f64, y: f64) -> bool { (x - y).abs() < 1e-9 }
+
+module TableForms() {}
+digital for TableForms {
+    on init() {
+        // a quadratic spline passes the samples and its slope does not jump at them
+        require("22.2.15/2 samples", nearTableForms(table_model(1.0, T, "2"), 1.0) && nearTableForms(table_model(2.0, T, "2"), 0.0));
+        let h = 1e-6;
+        let below = (table_model(1.0, T, "2") - table_model(1.0 - h, T, "2")) / h;
+        let above_it = (table_model(1.0 + h, T, "2") - table_model(1.0, T, "2")) / h;
+        require("22.2.15/2 smooth", (below - above_it).abs() < 1e-2);
+        // one character for both ends
+        require("22.2.15/3 one", nearTableForms(table_model(-1.0, T, "1C"), 0.0) && nearTableForms(table_model(4.0, T, "1C"), 1.0) && nearTableForms(table_model(-1.0, T, "1L"), -1.0) && nearTableForms(table_model(4.0, T, "1L"), 2.0));
+        // two: the low end, then the high end
+        require("22.2.15/3 two", nearTableForms(table_model(-1.0, T, "1CL"), 0.0) && nearTableForms(table_model(4.0, T, "1CL"), 2.0) && nearTableForms(table_model(-1.0, T, "1LC"), -1.0) && nearTableForms(table_model(4.0, T, "1LC"), 1.0));
+        require("22.2.15/3 none", nearTableForms(table_model(-1.0, T, "1"), -1.0) && nearTableForms(table_model(4.0, T, "1"), 2.0));
+    }
+}
+
+module SampledRoots() {
+    signal o: Electrical;
+    // the pair 0.5 +- 0.5j: (1 - p z^-1)(1 - p* z^-1) = 1 - z^-1 + 0.5 z^-2, so H(1) = 1 / 0.5
+    let y = zi_zp::<0, 2>(3.0, 1u) { zeros: [], poles: [(0.5, 0.5), (0.5, -0.5)] };
+}
+analog for SampledRoots { v(o) +> y; }
+digital for SampledRoots {
+    on init() {
+        require("22.2.13/1", (v(o) - 6.0).abs() < 1e-9);
+        // an equilibrium solve is that of the `zi_nd` placed: H(1) x
+        require("22.2.13/4", (v(o) - 6.0).abs() < 1e-9);
+    }
+}
+
+module Top() {
+    let at_rest = AtRest();
+    let at_start = AtStart();
+    let limiting = Limiting();
+    let state_row = StateRow();
+    let table_forms = TableForms();
+    let sampled_roots = SampledRoots();
+}

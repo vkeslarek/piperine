@@ -30,33 +30,33 @@ note 1/6	definition	0d6d893278b71928	-	-	see 1/2; E0102 is retired
 1.1.8	value	00ae7765dd80d294	case:values_1/1.1-scalars.msl	value	
 1.1.9	value	b421689d98d60997	case:values_1/1.1-scalars.msl	value	
 note 1.1/1	refusable	7e83fe6a3891a0d5	case:values_1/1.1-scalars.msl	case:values_1/1.1-no-such-constant.msl	
-1.2.1	value	a1921562b42b71d5	case:values_1/1.2-composites.msl	value	
-1.2.2	value	79abac53845824c0	case:values_1/1.2-composites.msl	value	
+1.2.1	value	a1921562b42b71d5	case:values_1/1.2-1.3-composites-and-structs.msl	value	
+1.2.2	value	79abac53845824c0	case:values_1/1.2-1.3-composites-and-structs.msl	value	
 1.2.3	refusable	b03ac94d1d22e850	case:values_1/1.2-lengths-and-slices.msl	case:values_1/1.2-length-depends-on-itself.msl;case:values_1/1.2-length-in-type.msl;case:values_1/1.2-length-other-tokens.msl;case:values_1/1.2-length-plus-zero.msl	
-1.2.4	refusable	ccfbb6c8afe49aa9	case:values_1/1.2-composites.msl	case:values_1/1.2-one-element-type.msl	
+1.2.4	refusable	ccfbb6c8afe49aa9	case:values_1/1.2-1.3-composites-and-structs.msl	case:values_1/1.2-one-element-type.msl	
 1.2.5	refusable	ea489c2ebe0fa84e	case:values_1/1.2-lengths-and-slices.msl	case:values_1/1.2-no-slice.msl	E0900: no production of §1.2 `type` derives `[T]`; the E0900 row of A.6 takes a syntax error no other row names
-1.2.6	refusable	17bf3c80d342d4a9	case:values_1/1.2-composites.msl	case:values_1/1.2-no-reference-type.msl	
-1.2.7	value	aa80a0c90726f1bf	case:values_1/1.2-composites.msl	value	
-1.2.8	value	1d4c248081bcf67b	case:values_1/1.2-composites.msl	value	
-1.2.9	value	7126c393ed89b6a1	case:values_1/1.2-composites.msl	value	
-1.2.10	refusable	b3bc28035dc6ebfa	case:values_1/1.2-composites.msl	case:values_1/1.2-capturing-pointer.msl;case:values_1/1.2-pointer-equality.msl	
-1.2.11	refusable	7f1015c4d5513148	case:values_1/1.2-composites.msl	case:values_1/1.2-capturing-pointer.msl	
+1.2.6	refusable	17bf3c80d342d4a9	case:values_1/1.2-1.3-composites-and-structs.msl	case:values_1/1.2-no-reference-type.msl	
+1.2.7	value	aa80a0c90726f1bf	case:values_1/1.2-1.3-composites-and-structs.msl	value	
+1.2.8	value	1d4c248081bcf67b	case:values_1/1.2-1.3-composites-and-structs.msl	value	
+1.2.9	value	7126c393ed89b6a1	case:values_1/1.2-1.3-composites-and-structs.msl	value	
+1.2.10	refusable	b3bc28035dc6ebfa	case:values_1/1.2-1.3-composites-and-structs.msl	case:values_1/1.2-capturing-pointer.msl;case:values_1/1.2-pointer-equality.msl	
+1.2.11	refusable	7f1015c4d5513148	case:values_1/1.2-1.3-composites-and-structs.msl	case:values_1/1.2-capturing-pointer.msl	
 1.2.12	refusable	abc4c1fb13bc20b1	case:values_1/1.2-lengths-and-slices.msl	case:values_1/1.2-underscore-signature.msl	
-1.2.13	value	f65bab6d739deb57	case:values_1/1.2-composites.msl	value	
+1.2.13	value	f65bab6d739deb57	case:values_1/1.2-1.3-composites-and-structs.msl	value	
 note 1.2/1	definition	131c96123b2d681d	-	-	see 1.2.6, 1.4.6
-1.2.14	value	c9729ee828f4de7c	case:values_1/1.2-composites.msl	value	
-1.2.15	refusable	5c7359f5e1ba19f9	case:values_1/1.2-composites.msl	case:values_1/1.2-optional-cast.msl	refuses: `x as T?` is `(x as T)?` (§1.2.15), and `u8` has no `Try`, E0180 (§1.5.15)
-1.3.1	refusable	ef3f954b5b86a23e	case:values_1/1.3-structs.msl	case:values_1/1.3-nominal.msl	
-1.3.2	refusable	c2feeb3863436f77	case:values_1/1.3-structs.msl	case:values_1/1.3-field-twice.msl	
-1.3.3	refusable	c32f1d4364da3fb9	case:values_1/1.3-structs.msl	case:values_1/1.3-field-left-out.msl	
-1.3.4	value	610374d993c922a0	case:values_1/1.3-structs.msl	value	
-1.3.5	value	f5ed8a36aa7312bf	case:values_1/1.3-structs.msl	value	
-1.3.6	refusable	87e5a9d70be1fe45	case:values_1/1.3-structs.msl	case:values_1/1.3-bare-variant.msl	
-1.3.7	refusable	07763772905b920a	case:values_1/1.3-structs.msl	case:values_1/1.3-equal-discriminants.msl	
-1.3.8	refusable	a5c2a2438b0baec7	case:values_1/1.3-structs.msl	case:values_1/1.3-self-containing.msl	
-1.3.9	value	2746691518f46465	case:values_1/1.3-structs.msl	value	
-1.3.10	refusable	0b40bf20034585d5	case:values_1/1.3-structs.msl	case:values_1/1.3-no-partialeq.msl	
-1.3.11	value	1cb44e6572593e66	case:values_1/1.3-structs.msl	value	
+1.2.14	value	c9729ee828f4de7c	case:values_1/1.2-1.3-composites-and-structs.msl	value	
+1.2.15	refusable	5c7359f5e1ba19f9	case:values_1/1.2-1.3-composites-and-structs.msl	case:values_1/1.2-optional-cast.msl	refuses: `x as T?` is `(x as T)?` (§1.2.15), and `u8` has no `Try`, E0180 (§1.5.15)
+1.3.1	refusable	ef3f954b5b86a23e	case:values_1/1.2-1.3-composites-and-structs.msl	case:values_1/1.3-nominal.msl	
+1.3.2	refusable	c2feeb3863436f77	case:values_1/1.2-1.3-composites-and-structs.msl	case:values_1/1.3-field-twice.msl	
+1.3.3	refusable	c32f1d4364da3fb9	case:values_1/1.2-1.3-composites-and-structs.msl	case:values_1/1.3-field-left-out.msl	
+1.3.4	value	610374d993c922a0	case:values_1/1.2-1.3-composites-and-structs.msl	value	
+1.3.5	value	f5ed8a36aa7312bf	case:values_1/1.2-1.3-composites-and-structs.msl	value	
+1.3.6	refusable	87e5a9d70be1fe45	case:values_1/1.2-1.3-composites-and-structs.msl	case:values_1/1.3-bare-variant.msl	
+1.3.7	refusable	07763772905b920a	case:values_1/1.2-1.3-composites-and-structs.msl	case:values_1/1.3-equal-discriminants.msl	
+1.3.8	refusable	a5c2a2438b0baec7	case:values_1/1.2-1.3-composites-and-structs.msl	case:values_1/1.3-self-containing.msl	
+1.3.9	value	2746691518f46465	case:values_1/1.2-1.3-composites-and-structs.msl	value	
+1.3.10	refusable	0b40bf20034585d5	case:values_1/1.2-1.3-composites-and-structs.msl	case:values_1/1.3-no-partialeq.msl	
+1.3.11	value	1cb44e6572593e66	case:values_1/1.2-1.3-composites-and-structs.msl	value	
 1.4.1	refusable	ff87b65554f7b153	case:values_1/1.4-typing.msl	case:values_1/1.4-unwritten-const.msl	E0900: `const_item` of §3.9 requires `:` and a type; A.6 row E0900
 1.4.2	refusable	cc0fa5bc3b0efcdb	case:values_1/1.4-typing.msl	case:values_1/1.4-settled-float.msl	
 1.4.3	refusable	9fafd92dea30a6c6	case:values_1/1.4-typing.msl	case:values_1/1.1-no-implicit.msl	
@@ -96,47 +96,47 @@ note 1.4/2	definition	df28b36c5b26d3fc	-	-	see 1.4.6, 1.4.7
 1.5.26	value	ed97354cae3d63f6	case:values_1/1.5-expressions.msl	value	
 1.5.27	value	1557c78bd3c6820d	case:values_1/1.5-expressions.msl	value	
 note 1.5/1	definition	7141f6e98620f192	-	-	see 1.5.18, 1.5.20, 1.5.21
-1.6.1	value	b0c642fd2283c828	case:values_1/1.6-patterns.msl	value	
-1.6.2	value	c5b2b4025e9a4548	case:values_1/1.6-patterns.msl	value	
-1.6.3	value	803cd885e22c3b29	case:values_1/1.6-patterns.msl	value	
-1.6.4	refusable	9230131391fb67cf	case:values_1/1.6-patterns.msl	case:values_1/1.6-empty-range.msl	
-1.6.5	value	92aea0a33503d4f3	case:values_1/1.6-patterns.msl	value	
-1.6.6	refusable	561f2f21228c0d5b	case:values_1/1.6-patterns.msl	case:values_1/1.6-field-left-out.msl	
-1.6.7	refusable	3dfc36af9aa3a641	case:values_1/1.6-patterns.msl	case:values_1/1.6-array-count.msl	
-1.6.8	refusable	402a4205b4a8150b	case:values_1/1.6-or-patterns-enum.msl;case:values_1/1.6-or-patterns.msl;case:values_1/1.6-patterns.msl	case:values_1/1.6-or-names.msl	the two 1.6-or-patterns cases are red until the or-pattern fault is fixed
-1.6.9	value	ec6cf41b4d0b39fc	case:values_1/1.6-patterns.msl	value	
-1.6.10	refusable	80d256c5a6207eaf	case:values_1/1.6-patterns.msl	case:values_1/1.6-name-twice.msl	
-1.6.11	refusable	c95631ea7416da03	case:values_1/1.6-patterns.msl	case:values_1/1.6-refutable-let.msl	
-1.6.12	refusable	e8ec89a1460295cb	case:values_1/1.6-patterns.msl	case:values_1/1.6-other-type.msl	
-1.6.13	value	9fbb439f14862dba	case:values_1/1.6-or-patterns.msl;case:values_1/1.6-patterns.msl	value	
-1.6.14	value	ccdfd3a3d197e219	case:values_1/1.6-patterns.msl	value	
-1.7.1	value	f54432d204537029	case:values_1/1.7-statements.msl	value	
-1.7.2	refusable	fa613f1f4a43e958	case:values_1/1.7-statements.msl	case:values_1/1.7-scope.msl	
-1.7.3	value	ddca95513eabc529	case:values_1/1.7-statements.msl	value	
-1.7.4	refusable	e9a791820b7de1f7	case:values_1/1.7-statements.msl	case:values_1/1.7-annotation.msl	
-1.7.5	refusable	864a0b4ad25c796f	case:values_1/1.7-statements.msl	case:values_1/1.7-unassigned.msl	
-1.7.6	refusable	39bb07418347516a	case:values_1/1.7-statements.msl	case:values_1/1.7-else-completes.msl	
-1.7.7	refusable	718efcb25bb76c48	case:values_1/1.7-statements.msl	case:values_1/1.7-assign-other-type.msl	
-1.7.8	value	a21f2f9c855bb125	case:values_1/1.7-statements.msl	value	
-1.7.9	refusable	5c9dc737230da1c9	case:values_1/1.7-statements.msl	case:values_1/1.7-item-sees-no-local.msl	
-1.7.10	refusable	0a1c5ee4c0b51b5d	case:values_1/1.7-statements.msl	case:values_1/1.7-commit-in-fn.msl	
-1.7.11	value	c5137d6eae80950d	case:values_1/1.7-statements.msl	value	
-1.8.1	refusable	b204a545700876f3	case:values_1/1.8-control.msl	case:values_1/1.8-condition-bool.msl	
-1.8.2	refusable	a6840f1307343804	case:values_1/1.8-control.msl	case:values_1/1.8-let-and.msl	E0180: `cond` is `let pat = expr`, so `a && c` is the whole scrutinee, and §1.5 makes an operator with no impl E0180
-1.8.3	value	47affbd438c1fc4d	case:values_1/1.8-control.msl	value	
-1.8.4	refusable	3c2ac9559de18d0b	case:values_1/1.8-control.msl	case:values_1/1.8-arm-types.msl	
-1.8.5	refusable	3a25d8b953386bcb	case:values_1/1.8-control.msl	case:values_1/1.8-arm-comma.msl	E0900: `match_arm` of §1.8 requires the `,` after a non-block arm that is not last; A.6 row E0900
-1.8.6	refusable	80e7529c656f462f	case:values_1/1.8-control.msl	case:values_1/1.8-not-exhaustive.msl	
-1.8.7	refusable	e55e99d76f13456d	case:values_1/1.8-control.msl	case:values_1/1.8-while-bool.msl	
-1.8.8	value	8df81fca3e44562d	case:values_1/1.8-control.msl	value	
-1.8.9	refusable	33a55e69fbcad8a4	case:values_1/1.8-control.msl	case:values_1/1.8-for-over-integer.msl	
-1.8.10	refusable	4c0d09c6845a8544	case:values_1/1.8-control.msl	case:values_1/1.8-break-value-in-while.msl	
-1.8.11	value	9af3c53966e75303	case:values_1/1.8-control.msl	value	
-1.8.12	refusable	19bb1cf14f98cffb	case:values_1/1.8-control.msl	case:values_1/1.8-break-across-closure.msl	
+1.6.1	value	b0c642fd2283c828	case:values_1/1.6-1.8-control.msl	value	
+1.6.2	value	c5b2b4025e9a4548	case:values_1/1.6-1.8-control.msl	value	
+1.6.3	value	803cd885e22c3b29	case:values_1/1.6-1.8-control.msl	value	
+1.6.4	refusable	9230131391fb67cf	case:values_1/1.6-1.8-control.msl	case:values_1/1.6-empty-range.msl	
+1.6.5	value	92aea0a33503d4f3	case:values_1/1.6-1.8-control.msl	value	
+1.6.6	refusable	561f2f21228c0d5b	case:values_1/1.6-1.8-control.msl	case:values_1/1.6-field-left-out.msl	
+1.6.7	refusable	3dfc36af9aa3a641	case:values_1/1.6-1.8-control.msl	case:values_1/1.6-array-count.msl	
+1.6.8	refusable	402a4205b4a8150b	case:values_1/1.6-or-patterns-bind.msl;case:values_1/1.6-1.8-control.msl	case:values_1/1.6-or-names.msl	the two 1.6-or-patterns cases are red until the or-pattern fault is fixed
+1.6.9	value	ec6cf41b4d0b39fc	case:values_1/1.6-1.8-control.msl	value	
+1.6.10	refusable	80d256c5a6207eaf	case:values_1/1.6-1.8-control.msl	case:values_1/1.6-name-twice.msl	
+1.6.11	refusable	c95631ea7416da03	case:values_1/1.6-1.8-control.msl	case:values_1/1.6-refutable-let.msl	
+1.6.12	refusable	e8ec89a1460295cb	case:values_1/1.6-1.8-control.msl	case:values_1/1.6-other-type.msl	
+1.6.13	value	9fbb439f14862dba	case:values_1/1.6-or-patterns-bind.msl;case:values_1/1.6-1.8-control.msl	value	
+1.6.14	value	ccdfd3a3d197e219	case:values_1/1.6-1.8-control.msl	value	
+1.7.1	value	f54432d204537029	case:values_1/1.6-1.8-control.msl	value	
+1.7.2	refusable	fa613f1f4a43e958	case:values_1/1.6-1.8-control.msl	case:values_1/1.7-scope.msl	
+1.7.3	value	ddca95513eabc529	case:values_1/1.6-1.8-control.msl	value	
+1.7.4	refusable	e9a791820b7de1f7	case:values_1/1.6-1.8-control.msl	case:values_1/1.7-annotation.msl	
+1.7.5	refusable	864a0b4ad25c796f	case:values_1/1.6-1.8-control.msl	case:values_1/1.7-unassigned.msl	
+1.7.6	refusable	39bb07418347516a	case:values_1/1.6-1.8-control.msl	case:values_1/1.7-else-completes.msl	
+1.7.7	refusable	718efcb25bb76c48	case:values_1/1.6-1.8-control.msl	case:values_1/1.7-assign-other-type.msl	
+1.7.8	value	a21f2f9c855bb125	case:values_1/1.6-1.8-control.msl	value	
+1.7.9	refusable	5c9dc737230da1c9	case:values_1/1.6-1.8-control.msl	case:values_1/1.7-item-sees-no-local.msl	
+1.7.10	refusable	0a1c5ee4c0b51b5d	case:values_1/1.6-1.8-control.msl	case:values_1/1.7-commit-in-fn.msl	
+1.7.11	value	c5137d6eae80950d	case:values_1/1.6-1.8-control.msl	value	
+1.8.1	refusable	b204a545700876f3	case:values_1/1.6-1.8-control.msl	case:values_1/1.8-condition-bool.msl	
+1.8.2	refusable	a6840f1307343804	case:values_1/1.6-1.8-control.msl	case:values_1/1.8-let-and.msl	E0180: `cond` is `let pat = expr`, so `a && c` is the whole scrutinee, and §1.5 makes an operator with no impl E0180
+1.8.3	value	47affbd438c1fc4d	case:values_1/1.6-1.8-control.msl	value	
+1.8.4	refusable	3c2ac9559de18d0b	case:values_1/1.6-1.8-control.msl	case:values_1/1.8-arm-types.msl	
+1.8.5	refusable	3a25d8b953386bcb	case:values_1/1.6-1.8-control.msl	case:values_1/1.8-arm-comma.msl	E0900: `match_arm` of §1.8 requires the `,` after a non-block arm that is not last; A.6 row E0900
+1.8.6	refusable	80e7529c656f462f	case:values_1/1.6-1.8-control.msl	case:values_1/1.8-not-exhaustive.msl	
+1.8.7	refusable	e55e99d76f13456d	case:values_1/1.6-1.8-control.msl	case:values_1/1.8-while-bool.msl	
+1.8.8	value	8df81fca3e44562d	case:values_1/1.6-1.8-control.msl	value	
+1.8.9	refusable	33a55e69fbcad8a4	case:values_1/1.6-1.8-control.msl	case:values_1/1.8-for-over-integer.msl	
+1.8.10	refusable	4c0d09c6845a8544	case:values_1/1.6-1.8-control.msl	case:values_1/1.8-break-value-in-while.msl	
+1.8.11	value	9af3c53966e75303	case:values_1/1.6-1.8-control.msl	value	
+1.8.12	refusable	19bb1cf14f98cffb	case:values_1/1.6-1.8-control.msl	case:values_1/1.8-break-across-closure.msl	
 1.8.13	definition	d46fbdd95bbf7abf	-	-	see 8.3.4, 12.1.11; the block decides, by the rules cited
-1.8.14	value	a750d6a420f546ec	case:values_1/1.8-control.msl	value	
-1.8.15	value	77e19cc18b354209	case:values_1/1.8-control.msl	value	
-1.8.16	value	f21526bbd67ab04a	case:values_1/1.8-control.msl	value	
+1.8.14	value	a750d6a420f546ec	case:values_1/1.6-1.8-control.msl	value	
+1.8.15	value	77e19cc18b354209	case:values_1/1.6-1.8-control.msl	value	
+1.8.16	value	f21526bbd67ab04a	case:values_1/1.6-1.8-control.msl	value	
 2/1	value	8b4ad1e3e91fe88d	case:values_1/2-arrays.msl;case:values_1/2-repr.msl	value	
 2/2	value	60cd03f7005c167f	case:values_1/2-repr.msl	value	
 2/3	refusable	d9e3d560de66330c	case:values_1/2-repr.msl	case:values_1/2-derive-needs-repr.msl	

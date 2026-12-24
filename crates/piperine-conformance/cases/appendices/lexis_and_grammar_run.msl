@@ -1,6 +1,8 @@
-//! items: A.2/1, A.2/2, A.2/3, A.2/6, A.2/7, note A.2/2, A.7/4, A.7/5, A.8/3, A.8/4, A.8/5, A.8/8, A.8/10, A.8/11, A.8/12, A.8/13, A.8/14, A.8/16, note A.8/1, A.9/1, A.9/3, A.9/6, A.10/2
+//! items: A.2/1, A.2/2, A.2/3, A.2/6, A.2/7, note A.2/2, A.7/4, A.7/5, A.8/3, A.8/4, A.8/5, A.8/8, A.8/10, A.8/11, A.8/12, A.8/13, A.8/14, A.8/16, note A.8/1, A.9/1, A.9/3, A.9/6, A.10/2, B.2.2/4, B.3.7/1, B.3.7/5, B.3.7/6, B.3.7/7, B.3.7/9
 //! expect: run op top=Top
-//! checks: A.2/1, A.2/2, A.2/3, A.2/6, A.2/7, note A.2/2, A.7/4, A.7/5, A.8/3, A.8/4, A.8/5, A.8/8, A.8/10, A.8/11 escapes, A.8/12, A.8/13, A.8/14, A.8/16, note A.8/1, A.9/1, A.9/3, A.9/6, A.10/2
+//! checks: A.2/1, A.2/2, A.2/3, A.2/6, A.2/7, note A.2/2, A.7/4, A.7/5, A.8/3, A.8/4, A.8/5, A.8/8, A.8/10, A.8/11 escapes, A.8/12, A.8/13, A.8/14, A.8/16, note A.8/1, A.9/1, A.9/3, A.9/6, A.10/2, B.2.2/4, B.3.7/1, B.3.7/1 assignment, B.3.7/5, B.3.7/6, B.3.7/7, B.3.7/9
+// The values of the lexical rules and the grammar, a module for each section. They are one design, so the suite compiles it once.
+
 // The values of the lexical rules, one module for each section of Appendix A: they are one design, so the suite compiles it once.
 
 module Suffixes() {
@@ -77,9 +79,49 @@ digital for Layout {
     }
 }
 
+module Cell(out q: Bit<u8>) {
+    k: u8 = 0;
+    q = k;
+}
+
+const N: usize = 3;
+
+fn returned(a: u8) -> u8 { return a + 1u8 * 2u8; }
+fn broken(a: u8) -> u8 { loop { break a + 1u8 * 2u8; } }
+
+module Grammar() {
+    signal y: [Bit<u8>; 3];
+    signal z: Bit<u8>;
+    for i in 0..N {
+        let c = Cell(y[i]) { k: i as u8 + 1u8 };
+    }
+    if N == 3 {
+        z = 7u8;
+    }
+}
+
+digital for Grammar {
+    on settle() {
+        let f = |x: u8| x + 1u8 * 2u8;
+        let t = (1u8, (2u8,));
+        let v = 16u8 >> 2u8 >= 4u8;
+        require("B.2.2/4", y[0] == 1u8 && y[1] == 2u8 && y[2] == 3u8 && z == 7u8);
+        require("B.3.7/1", 1u8 + 2u8 * 3u8 == 7u8 && 10u8 - 3u8 - 2u8 == 5u8 && (1u8 < 2u8) && !false && 1u8 | 2u8 & 3u8 == 3u8);
+        require("B.3.7/5", { 1i8 } == 1i8);
+        require("B.3.7/6", f(3u8) == 5u8 && returned(3u8) == 5u8 && broken(3u8) == 5u8);
+        let y = 0u8;
+        let done = ();
+        done = y = 5u8;
+        require("B.3.7/1 assignment", y == 5u8 && done == ());
+        require("B.3.7/7", v && t.1.0 == 2u8);
+        require("B.3.7/9", (1u8) == 1u8 && (1u8,).0 == 1u8);
+    }
+}
+
 module Top() {
     let suffixes = Suffixes();
     let identifiers = Identifiers();
     let literals = Literals();
     let layout = Layout();
+    let grammar = Grammar();
 }

@@ -1,0 +1,271 @@
+//! items: 8.2.25, 8.2.28, 8.2.20, 8.2.21, note 8.2/5, 8.6.4, 8.6.14, 8.3.14, 8.2.10, 8.2.8, note 8.2/3, 8.4.6, 8.6.6, 8.6.8, 8.6.9, 8.6.10, 8.6.15, 8.6.5, 8.1.2, 8.1.6, 8.1.7, 8.1.8, 8.1.9, 8.1.12, 8.1.16, 8.1.17, 8.1.18, 8.1.19, 8.2.9
+//! expect: run op top=Top
+//! checks: 8.2.25, 8.2.28, 8.2.20, 8.2.21, note 8.2/5, 8.6.4, 8.6.14 bound, 8.6.14 items, 8.3.14, 8.2.10, 8.2.8, note 8.2/3, 8.4.6, 8.6.5, 8.6.6, 8.6.8, 8.6.9, 8.6.10, 8.6.15, 8.1.2, 8.1.6, 8.1.7, 8.1.8, 8.1.9, 8.1.12, 8.1.16, 8.1.17 default, 8.1.17 alias block, 8.1.17 placement block, 8.1.17 omitted option, 8.1.18, 8.1.19, 8.2.9
+// Rules that one operating point shows, a module for each. They are one design, so the suite compiles it once.
+
+// Rules that one operating point shows, a module for each: they are one design, so the suite compiles it once.
+
+module Differentiated() {
+    signal a: Electrical;
+    signal d: Electrical;
+    let square = v(a) * v(a);
+}
+analog for Differentiated {
+    v(a) +> 3.0;
+    // d(square)/d(v(a)) = 2 v(a) = 6
+    v(d) +> ddx(square, v(a));
+}
+digital for Differentiated {
+    on settle() { require("8.2.25", (v(d) - 6.0).abs() < 1e-9 && (square - 9.0).abs() < 1e-9); }
+}
+
+module LetOfACarrier() {
+    signal n: Electrical;
+    signal c: Bit<f64> = 2.0;
+    let g = c * 1.5;
+}
+analog for LetOfACarrier { v(n) +> g; }
+digital for LetOfACarrier {
+    on settle() { require("8.2.28", v(n) == 3.0); }
+}
+
+module ElementsLeft() {
+    signal q: [Bit<u8>; 2] = [4, 5];
+    signal p: [Bit<u8>; 2] = [6, 7];
+    q[0] = 1;
+    p[1] = 2;
+}
+digital for ElementsLeft {
+    on settle() {
+        require("8.2.20", q[0] == 1 && q[1] == 5);
+        require("8.2.21", p[0] == 6 && p[1] == 2);
+        require("note 8.2/5", q[1] == 5);
+    }
+}
+
+module OptionalCell(out y: Bit<u32>) {
+    o: Option<u32>;
+    y = o.unwrap_or(7);
+}
+alias Five = OptionalCell { o: 5 };
+alias Absent = Five { o: None };
+module BoundToAbsent() {
+    signal p: Bit<u32>;
+    signal q: Bit<u32>;
+    let a = Five(p);
+    let b = Absent(q);
+}
+digital for BoundToAbsent {
+    on settle() { require("8.6.4", p == 5 && q == 7); }
+}
+
+trait Kind { }
+module CurrentCell(p: Electrical) {
+    n: u32 = 1;
+    pub signal bits: [Bit; n] = [true; n];
+}
+// n milliamperes into the node
+analog for CurrentCell { i(p, gnd) +> -1m * (n as f64); }
+impl Kind for CurrentCell { }
+alias Three = CurrentCell { n: 3 };
+module Holder<C: Kind + Fn(Electrical)>(p: Electrical) {
+    cell: C;
+    let c = cell(p);
+}
+module ThroughAnAlias() {
+    signal direct: Electrical;
+    signal held: Electrical;
+    let a = Three(direct);
+    let h = Holder(held) { cell: Three };
+}
+analog for ThroughAnAlias {
+    i(direct, gnd) +> v(direct) / 1k;
+    i(held, gnd) +> v(held) / 1k;
+}
+digital for ThroughAnAlias {
+    on settle() {
+        require("8.6.14 bound", (v(direct) - 3.0).abs() < 1e-9 && (v(held) - 3.0).abs() < 1e-9);
+        require("8.6.14 items", a.bits[2] == true);
+    }
+}
+
+const CHOSEN: Option<u32> = Some(7);
+module ConstantTag(x: u32) -> u32 { x }
+module TakenArm() {
+    let y = match CHOSEN { Some(v) => ConstantTag(v), None => ConstantTag(0) };
+}
+digital for TakenArm {
+    on settle() { require("8.3.14", y == 7); }
+}
+
+nature AndWire; impl Discrete<bool> for AndWire {}
+impl Resolve<bool> for AndWire {
+    fn resolve<const N: usize>(d: [bool; N]) -> bool {
+        d.iter().fold(true, |acc, x| acc && x)
+    }
+}
+module WiredCell(in a: Bit) {
+    pub signal w: AndWire;
+    w = true;
+}
+module ParentDrives() {
+    signal n: Bit = false;
+    let c = WiredCell(n);
+    c.w = false;
+}
+digital for ParentDrives {
+    on settle() {
+        // the wired AND of the child's true and the parent's false
+        require("8.2.10", c.w == false);
+        require("8.2.8", c.w == false);
+        require("note 8.2/3", c.w == false);
+    }
+}
+
+module PortTag(out y: Bit<u32>) {
+    k: u32 = 0;
+    y = k;
+}
+module SelectedTemplate() {
+    wide: bool = true;
+    signal first: Bit<u32>;
+    signal second: Bit<u32>;
+    let a = if wide { PortTag { k: 7 } } else { PortTag { k: 9 } };
+    let b = if !wide { PortTag { k: 7 } } else { PortTag { k: 9 } };
+    let x = a(first);
+    let z = b(second);
+}
+digital for SelectedTemplate {
+    on settle() { require("8.4.6", first == 7 && second == 9); }
+}
+
+module Cell(out y: Bit<u32>) {
+    a: u32 = 1 where a > 0;
+    b: u32 = 2;
+    c: u32 = 3;
+    y = a * 100 + b * 10 + c;
+}
+alias Base = Cell { a: 4, b: 5 };
+alias Over = Base { b: 6 };
+fn chosen() -> Cell { Base { c: 7 } }
+module Aliases() {
+    signal chain: Bit<u32>;
+    signal placed: Bit<u32>;
+    signal templated: Bit<u32>;
+    signal bound_further: Bit<u32>;
+    signal written: Bit<u32>;
+    k: u32 = 9;
+    let d = Over(chain);
+    let e = Over(placed) { c: k };
+    let t = Over { c: 8 };
+    let f = t(templated);
+    let g = chosen()(bound_further) { c: 2 };
+    let w = Cell(written) { a: 4, b: 6, c: 3 };
+}
+digital for Aliases {
+    on settle() {
+        require("8.6.5", chain == 463);
+        require("8.6.6", placed == 469);
+        require("8.6.8", chain == 463);
+        require("8.6.9", templated == 468);
+        require("8.6.10", bound_further == 452);
+        require("8.6.15", written == chain);
+    }
+}
+
+module Drive(in a: Bit, out y: Bit, out z: Bit) {
+    y = a;
+    z = !y;
+}
+module Reset(out q: Bit<u8> = reset) {
+    reset: u8 = 9;
+}
+module Offset(x: f64, k: Option<f64>) -> f64 { x + k.unwrap_or(1.0) }
+module Mix(x: f64, a: Option<f64>, b: Option<f64>) -> f64 { x + 10.0 * a.unwrap_or(0.0) + 100.0 * b.unwrap_or(0.0) }
+module Buf(in a: Bit, out y: Bit) { y = a; }
+module Scaled(out y: Bit<u32>) {
+    a: u32 = 2;
+    b: u32 = a * 10;
+    y = b;
+}
+module Layered(out y: Bit<u32>, out z: Bit<u32>) {
+    a: u32 = 1;
+    o: Option<u32>;
+    y = a;
+    z = o.unwrap_or(7);
+}
+alias Twos = Layered { a: 2 };
+module Lifted(out y: Bit<u32>) {
+    o: Option<u32>;
+    y = o.unwrap_or(7);
+}
+module PortsAndParams() {
+    n: u32 = 3;
+    signal bits: [Bit; n] = [true; n];
+
+    signal a: Bit = true;
+    signal y: Bit;
+    signal z: Bit;
+    let drive = Drive(a, y, z);
+
+    signal q: Bit<u8>;
+    let reset = Reset(q);
+
+    signal left: Bit<f64> = 0.0;
+    let offset = Offset(2.0);
+    let mix = Mix(1.0, b: 2.0);
+
+    signal s: Bit = true;
+    signal t: Bit = true;
+    signal anonymous: Bit;
+    let buf = Buf(s | !t, anonymous);
+
+    signal default_scaled: Bit<u32>;
+    signal bound_scaled: Bit<u32>;
+    let c = Scaled(default_scaled);
+    let d = Scaled(bound_scaled) { a: n + 2 };
+
+    signal p1: Bit<u32>;
+    signal p2: Bit<u32>;
+    signal p3: Bit<u32>;
+    signal o1: Bit<u32>;
+    signal o2: Bit<u32>;
+    signal o3: Bit<u32>;
+    let l1 = Layered(p1, o1);
+    let l2 = Twos(p2, o2);
+    let l3 = Twos(p3, o3) { a: 3 };
+
+    signal lifted: Bit<u32>;
+    let lift = Lifted(lifted) { o: 4 };
+}
+digital for PortsAndParams {
+    on settle() {
+        require("8.1.2", bits.len() as u32 == 3);
+        require("8.1.6", y == true && z == false);
+        require("8.1.7", q == 9);
+        require("8.1.8", offset == 3.0);
+        require("8.1.9", mix == 201.0);
+        require("8.1.12", anonymous == true);
+        require("8.2.9", anonymous == true);
+        require("8.1.16", default_scaled == 20);
+        require("8.1.19", bound_scaled == 50);
+        require("8.1.17 default", p1 == 1);
+        require("8.1.17 alias block", p2 == 2);
+        require("8.1.17 placement block", p3 == 3);
+        require("8.1.17 omitted option", o1 == 7);
+        require("8.1.18", lifted == 4);
+    }
+}
+
+module Top() {
+    let differentiated = Differentiated();
+    let let_of_a_carrier = LetOfACarrier();
+    let elements_left = ElementsLeft();
+    let bound_to_absent = BoundToAbsent();
+    let through_an_alias = ThroughAnAlias();
+    let taken_arm = TakenArm();
+    let parent_drives = ParentDrives();
+    let selected_template = SelectedTemplate();
+    let aliases = Aliases();
+    let ports_and_params = PortsAndParams();
+}

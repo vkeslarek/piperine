@@ -1,0 +1,87 @@
+//! items: 22.2.5/4, 22.2.6/2, 22.2.6/3, 22.1.7/5, 22.2.8/6
+//! expect: run transient top=Top stop=40n max_step=0.1n
+//! checks: 22.2.5/4 time, 22.2.5/4, 22.2.6/2 time, 22.2.6/2, 22.2.6/3, 22.1.7/5 zero start, 22.1.7/5 past start, 22.1.7/5 negative period, 22.2.8/6 equilibrium, 22.2.8/6 step, 22.2.8/6 jump, 22.2.8/6 reset, 22.2.8/6 release
+// What one transient shows of the library, a module for each subject. They are one design, so the suite compiles it once.
+
+module Falling() {
+    signal e: Electrical;
+    signal negated: Electrical;
+    signal crossed: Bit<u8> = 0;
+    signal fired: Bit<u8> = 0;
+}
+analog for Falling {
+    // e falls from 2 V by 0.1 V each nanosecond, through 0 at 20 ns
+    v(e) +> 2.0 - now() * 100M;
+    // a falling crossing is `above` of a signal that holds -e
+    v(negated) +> -v(e);
+}
+digital for Falling {
+    on above(negated) {
+        crossed <- crossed + 1;
+        require("22.2.5/4 time", (now() - 20n).abs() < 10p);
+    }
+    // down by 0.75 V each time: at 0, then every 7.5 ns
+    on absdelta(e, 0.75) {
+        fired <- fired + 1;
+        require("22.2.6/2 time", (now() - fired as f64 * 7.5n).abs() < 10p);
+    }
+    on at(39n) {
+        require("22.2.5/4", crossed == 1);
+        require("22.2.6/2", fired == 6);
+        require("22.2.6/3", fired == 6);
+    }
+}
+
+// The table under §22.1.7 rule 5, which follows from §13 rule 4.
+
+module EveryArguments() {
+    signal from_zero: Bit<u8> = 0;
+    signal from_past: Bit<u8> = 0;
+    signal negative: Bit<u8> = 0;
+    signal first: Bit<f64> = -1.0;
+}
+digital for EveryArguments {
+    on every(0.0, 5n) {
+        if from_zero == 0 { first <- now(); }
+        from_zero <- from_zero + 1;
+    }
+    on every(-1n, 5n) { from_past <- from_past + 1; }
+    on every(3n, -1n) { negative <- negative + 1; }
+    on at(19n) {
+        require("22.1.7/5 zero start", from_zero == 4 && first == 0.0);
+        require("22.1.7/5 past start", from_past == 0);
+        require("22.1.7/5 negative period", negative == 1);
+    }
+}
+
+// The columns of the table of §22.2.8 a run can read: the small-signal one is not here.
+
+module IntegralColumns() {
+    signal o: Electrical;
+    signal j: Electrical;
+    signal clear: Bit = false;
+    signal other: Bit = false;
+    let y = idt(1G, Some(2.0), reset: clear);
+}
+analog for IntegralColumns {
+    v(o) +> y;
+    v(j) +> if other { 1.0 } else { 0.0 };
+}
+digital for IntegralColumns {
+    on init() { require("22.2.8/6 equilibrium", v(o) == 2.0); }
+    on at(3n) { require("22.2.8/6 step", (v(o) - 5.0).abs() < 1m); }
+    // a jump elsewhere keeps the integral
+    on at(4n) { other <- true; }
+    on settle() && (now() - 4n).abs() < 1f && other { require("22.2.8/6 jump", (v(o) - 6.0).abs() < 1m); }
+    // `reset` forces `ic`; when it falls the integral goes on from there
+    on at(5n) { clear <- true; }
+    on at(6n) { require("22.2.8/6 reset", (v(o) - 2.0).abs() < 1m); }
+    on at(7n) { clear <- false; }
+    on at(9n) { require("22.2.8/6 release", (v(o) - 4.0).abs() < 1m); }
+}
+
+module Top() {
+    let falling = Falling();
+    let every_arguments = EveryArguments();
+    let integral_columns = IntegralColumns();
+}
