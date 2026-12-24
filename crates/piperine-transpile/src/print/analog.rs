@@ -244,9 +244,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::Watch(k) => format!("cross:{k}"),
             PlanTarget::Timer(k) => format!("at:{k}"),
             PlanTarget::Reached(k) => format!("at:{k}:reached"),
-            PlanTarget::Rearm { event, carrier } => {
-                format!("at:{event}.{}", self.body.carriers().get(carrier as usize).map_or_else(|| carrier.to_string(), |x| x.name.clone()))
-            }
+            PlanTarget::Rearm { event, cause } => format!("at:{event}.{}", cause.name(self.body)),
             PlanTarget::Record(r) => self.body.streams().get(r as usize).map_or_else(|| format!("stream {r}"), |x| x.name.clone()),
             PlanTarget::Cap(site) => format!("cap:{site}"),
             PlanTarget::Ttol(k) => format!("ttol:{k}"),

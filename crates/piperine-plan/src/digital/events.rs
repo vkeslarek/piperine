@@ -2,10 +2,10 @@
 
 use piperine_abi::layout::F64;
 use piperine_abi::shape::specification::{CrossingSpecification, DiscretePinSpecification, EventPinSpecification, Linkage, ToleranceSource};
-use piperine_ir::{Body, CarrierRole, EventSource, ExpressionId, DependencyTarget as Query};
+use piperine_ir::{Body, CarrierRole, EventSource, ExpressionId};
 
 use crate::pin::PinLayout;
-use crate::digital::PlanDigital;
+use crate::digital::{PlanDigital, TimerCause};
 use crate::plan::{BodyPlan, DelayedPins, PlanShape};
 use crate::resolved::DriveLayout;
 
@@ -163,9 +163,9 @@ impl PlanDigital {
         })
     }
 
-    /// Whether something re-arms `at` event `k` of `body`: its time reads a carrier.
+    /// Whether something re-arms `at` event `k` of `body`: its time reads a carrier or a param.
     pub(crate) fn is_rearmed(body: Body<'_>, k: u32) -> bool {
-        body.events().get(k as usize).is_some_and(|e| matches!(e.source, EventSource::At(_))) && !body.carrier_reads(Query::At(k)).is_empty()
+        !TimerCause::of_event(body, k).is_empty()
     }
 
     /// Adds the private pin `at:<k>:reached` of each `at` event something re-arms, before every instant until its timer fires;
@@ -191,18 +191,17 @@ impl PlanDigital {
             .then(|| s.discrete_pin(DiscretePinSpecification::new("at:resolution", &F64, Linkage::resolution()).origin(&Self::at(body.origin()))))
     }
 
-    /// Adds, per `at` event, one event pin `at:<k>.<carrier>` per carrier its time reads.
-    pub(crate) fn rearm_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<Vec<(u32, u32)>> {
+    /// Adds, per `at` event, one event pin `at:<k>.<name>` per carrier, element and param its time reads.
+    pub(crate) fn rearm_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<Vec<(TimerCause, u32)>> {
         body.events()
             .iter()
             .enumerate()
             .map(|(k, e)| {
-                let EventSource::At(_) = e.source else { return Vec::new() };
-                body.carrier_reads(Query::At(k as u32))
+                TimerCause::of_event(body, k as u32)
                     .into_iter()
-                    .map(|c| {
-                        let name = format!("at:{k}.{}", Self::carrier_name(body, c));
-                        (c, s.event_pin(EventPinSpecification::new(&name, Linkage::private()).origin(&Self::at(&e.origin))))
+                    .map(|cause| {
+                        let name = format!("at:{k}.{}", cause.name(body));
+                        (cause, s.event_pin(EventPinSpecification::new(&name, Linkage::private()).origin(&Self::at(&e.origin))))
                     })
                     .collect()
             })

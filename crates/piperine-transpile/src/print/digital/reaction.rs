@@ -14,7 +14,7 @@
 //! pin holds to the carrier after the delay.
 //! The arming reaction of an `at(t)` event (msl-digital A3) evaluates `t` and hands it to
 //! `Commits::arm` with the instant's `TIME`: one `REPLACE` firing of the timer's pin, `t - now`
-//! later, at the next microstep when `t` is now, never when `t` is past. One whose time reads a carrier goes to
+//! later, at the next microstep when `t` is now, never when `t` is past. One whose time reads a carrier or a param goes to
 //! `Commits::rearm` instead, which arms no time its timer fired for already and keeps the time it fires for.
 
 use piperine_ir::{ValueEnvironment, EventSource};
@@ -144,7 +144,7 @@ impl<'a> DigitalPrinter<'a> {
         let at = values.expression(time)?;
         // the time is compared with the instant's own `TIME` (ABI §7.1)
         let now = self.names.read_name(PlanSource::Time);
-        // a time a carrier moves is armed once for each value (§13 rule 4): the timer's own pin holds the one it fired for
+        // a time a carrier or a param moves is armed once for each value (§13 rule 4): the timer's own pin holds the one it fired for
         let line = if self.is_rearmed(e) {
             let (reached, resolution) = (self.names.read_name(PlanSource::Reached(e)), self.names.read_name(PlanSource::Resolution));
             format!("commits_.rearm({at}, runtime::TimerClock {{ now: {now}, resolution: {resolution}, reached: {reached} }});")
