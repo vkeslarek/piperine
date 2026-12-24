@@ -47,6 +47,47 @@ module Top() {
 }
 ";
 
+/// Two instances of one module that each write the stream `target` twice, on a ramp of `k` volts per second.
+const ORDER: &str = "\
+module Ramp(p: Electrical) { k: f64 = 1k; }
+analog for Ramp { v(p) +> k * now(); }
+module Judge(a: Electrical) {
+    limit: f64 = 2.0;
+    gain: f64 = 1.0;
+    signal due: Bit = false;
+}
+digital for Judge {
+    on at(100u) {
+        emit(\"target\", margin: limit - gain * v(a), scale: gain);
+        due <- true after 100u;
+    }
+    on due.rise() { emit(\"target\", margin: limit - gain * v(a), scale: gain); }
+}
+module Top() {
+    signal a: Electrical;
+    let source = Ramp(a);
+    let first = Judge(a) { gain: 1.0 };
+    let second = Judge(a) { gain: 3.0 };
+}
+";
+
+/// A record of a struct, an `Option` that holds a real, one that holds nothing and an integer, and a trace of a real.
+const SHAPES: &str = "\
+struct Point { x: f64, name: u8 }
+module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; emit(\"seen\", level: 2.0 * v(p)); }
+module Top() {
+    k: f64 = 2.0;
+    signal a: Electrical;
+    let source = Vdc(a);
+}
+digital for Top {
+    on settle() {
+        emit(\"mixed\", at: Point { x: k * v(a), name: 3 }, held: Some(k * k), gone: if k > 100.0 { Some(k) } else { None }, count: 7);
+    }
+}
+";
+
 /// A design written to a directory of its own, and a request of it.
 struct WrittenDesign {
     /// The directory, removed when the test ends.
@@ -306,6 +347,161 @@ fn a_run_without_the_key_builds_the_design_of_today() {
     let asked = build(&["r1.r"], &[]);
     assert!(matches!(asked.built(), SessionBuilt::Compiled { .. }), "partials by a param are another source");
     assert_eq!(asked.outcome().fusion.decision.reasons(), &[FusionOff::SettleEvent, FusionOff::Gradients]);
+}
+
+#[test]
+fn an_entry_per_record_field_and_param() {
+    // GRD-06 on `gradient_divider`: v = dc r2 / (r1 + r2) at dc = 1 V, r1 = 1k, r2 = 3k, so dv/dr1 = -dc r2 / (r1 + r2)^2,
+    // dv/dr2 = dc r1 / (r1 + r2)^2 and dv/ddc = r2 / (r1 + r2); the entries in the order of the key
+    let run = GradientRun::by("divider", &["r1.r", "GradientDivider.r2.r", "source.dc"]);
+    let want = [("GradientDivider.r1.r", -1.875e-4), ("GradientDivider.r2.r", 6.25e-5), ("GradientDivider.source.dc", 0.75)];
+    assert_eq!(run.records.len(), 1, "{:?}", run.records);
+    assert_eq!(run.entries().len(), want.len(), "{:?}", run.entries());
+    for (entry, (param, expected)) in run.entries().iter().zip(want) {
+        // a param relative to the top is given by its full path, and a record of the top by the top's name
+        assert_eq!((entry.instance.as_str(), entry.stream.as_str(), entry.field.as_str(), entry.param.as_str()), ("GradientDivider", "ratio", "value", param));
+        assert_eq!((entry.time, &entry.point), (run.records[0].time, &run.records[0].point));
+        GradientRun::entry_holds(entry, expected);
+    }
+    // the row of the printed node has the same three
+    let names: Vec<String> = want.iter().map(|(param, _)| format!("d(value)/d({param})")).collect();
+    assert_eq!(run.table.columns[2..], names[..], "{:?}", run.table.columns);
+    assert_eq!(run.gradients().signal_columns, names);
+    for (name, (_, expected)) in names.iter().zip(want) {
+        GradientRun::holds(expected, run.column(name)[0], name);
+    }
+}
+
+#[test]
+fn a_param_that_reaches_the_output_through_another_has_its_gradient() {
+    // GRD-04 on `gradient_derived`: `half.unit` gives `half.upper.r = 2 unit`, so dv/d(unit) = -2k / (2 unit + 1k)^2 at 1k
+    let run = GradientRun::by("derived", &["half.unit"]);
+    GradientRun::holds(-2e3 / 9e6, run.column("d(value)/d(GradientDerived.half.unit)")[0], "half.unit");
+}
+
+#[test]
+fn the_param_a_request_gives_is_the_value_differentiated_at() {
+    // D24 refuses a `set` during the run alone: a `param` of the request and a `set` before the run are the value the run starts
+    // with. dv/dr1 = -dc r2 / (r1 + r2)^2 at r1 = 3k and dc = 2 V is -2 * 3k / (6k)^2
+    let overrides = RequestOverrides { gradients: Written::list(&["r1.r"]), params: vec![("r1.r".into(), 3e3)], ..RequestOverrides::default() };
+    let mut session = GradientRun::open("divider", overrides);
+    session.set("source.dc", HostValue::Real(2.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    let run = GradientRun::of(session);
+    GradientRun::entry_holds(&run.entries()[0], -6e3 / 3.6e7);
+}
+
+#[test]
+fn each_point_of_a_sweep_has_the_gradient_at_its_own_value() {
+    // D40: the swept param may be one of `gradients`. dv/ddc = 0.75 and dv/dr1 = -1.875e-4 dc at each `dc`
+    let overrides = RequestOverrides {
+        analysis: Some("dc".into()),
+        sweep: Some("source.dc".into()),
+        from: Some(1.0),
+        to: Some(3.0),
+        step: Some(1.0),
+        gradients: Written::list(&["source.dc", "r1.r"]),
+        ..RequestOverrides::default()
+    };
+    let run = GradientRun::of(GradientRun::open("divider", overrides));
+    let (by_source, by_resistor) = (run.column("d(GradientDivider.mid)/d(GradientDivider.source.dc)"), run.column("d(GradientDivider.mid)/d(GradientDivider.r1.r)"));
+    assert_eq!(run.table.rows.len(), 3);
+    assert_eq!(run.entries().len(), 6, "a record per point, by two params: {:?}", run.entries());
+    for (point, volts) in [1.0, 2.0, 3.0].into_iter().enumerate() {
+        GradientRun::holds(0.75, by_source[point], "by the swept param");
+        GradientRun::holds(-1.875e-4 * volts, by_resistor[point], "by r1");
+        let entries = &run.entries()[2 * point..2 * point + 2];
+        for (entry, expected) in entries.iter().zip([0.75, -1.875e-4 * volts]) {
+            assert_eq!((entry.time, entry.point.as_ref().map(|point| point.value)), (None, Some(volts)), "stamped with its point");
+            GradientRun::entry_holds(entry, expected);
+        }
+    }
+}
+
+#[test]
+fn each_margin_pairs_with_its_slope_by_position() {
+    // the guarantee a search stands on: one entry per real field of each record and param, records first, then fields, then
+    // params. margin = 2 - gain k t, so d(margin)/dk = -gain t = (margin - 2) / k, which only the record's own entry holds
+    let design = WrittenDesign::of(ORDER);
+    let params = ["source.k", "first.limit"];
+    let overrides = RequestOverrides {
+        analysis: Some("transient".into()),
+        stop: Some(3e-4),
+        max_step: Some(1.5e-6),
+        print: Written::list(&["a"]),
+        streams: Written::list(&["target"]),
+        gradients: Written::list(&params),
+        ..RequestOverrides::default()
+    };
+    let run = GradientRun::of(Session::open(&design.project, &design.spec(overrides), &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));
+    assert_eq!(run.records.len(), 4, "a target written twice, by two instances: {:?}", run.records);
+    assert_eq!(run.entries().len(), 4 * 2 * params.len());
+    for (record, entries) in run.records.iter().zip(run.entries().chunks(4)) {
+        let Some((_, RecordField::Real(margin))) = record.fields.iter().find(|(name, _)| name == "margin") else { panic!("a margin in {record:?}") };
+        let by_limit = if record.instance == "Top.first" { 1.0 } else { 0.0 };
+        let want = [("margin", "Top.source.k", (margin - 2.0) / 1e3), ("margin", "Top.first.limit", by_limit), ("scale", "Top.source.k", 0.0), ("scale", "Top.first.limit", 0.0)];
+        for (entry, (field, param, expected)) in entries.iter().zip(want) {
+            assert_eq!((entry.instance.as_str(), entry.stream.as_str(), entry.time), (record.instance.as_str(), record.stream.as_str(), record.time));
+            assert_eq!((entry.field.as_str(), entry.param.as_str()), (field, param));
+            GradientRun::entry_holds(entry, expected);
+        }
+    }
+}
+
+#[test]
+fn a_part_of_a_field_has_its_own_entry_and_a_none_has_none() {
+    // at.x = k v(a) and held = k^2 at k = 2, v(a) = 1: d/dk is v = 1 and 2 k = 4; `gone` holds nothing, `name` and `count` no float
+    let design = WrittenDesign::of(SHAPES);
+    let run = GradientRun::of(Session::open(&design.project, &design.point(&["k"], &[]), &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));
+    let fields: Vec<&str> = run.entries().iter().map(|entry| entry.field.as_str()).collect();
+    assert_eq!(fields, ["at.x", "held.Some.0"]);
+    GradientRun::entry_holds(&run.entries()[0], 1.0);
+    GradientRun::entry_holds(&run.entries()[1], 4.0);
+}
+
+#[test]
+fn a_real_of_a_trace_is_not_carried() {
+    // GRD-06: no reaction commits a trace, so its derivative (2, here) is not known: said with its code, never 0 and never left out
+    let design = WrittenDesign::of(SHAPES);
+    let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), streams: Written::list(&["seen"]), gradients: Written::list(&["source.dc"]), ..RequestOverrides::default() };
+    let run = GradientRun::of(Session::open(&design.project, &design.spec(overrides), &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));
+    let traces = run.records.iter().filter(|record| record.stream == "seen").count();
+    assert!(traces > 0, "the stream the request names is traced");
+    assert_eq!(run.entries().len(), traces, "one for the one real of each");
+    for entry in run.entries() {
+        assert_eq!(entry.value, Err(NoGradient::NotCarried { what: "Top.source.seen.level".into() }));
+        assert_eq!(entry.value.as_ref().err().map(NoGradient::code), Some("P0010"));
+    }
+}
+
+#[test]
+fn a_transient_gains_columns_and_no_rows() {
+    // GRD-12 on `gradient_edge`, whose printed node is v = k t: dv/dk = t, and the threshold of the detector moves nothing of it
+    let directory = tempfile::tempdir().expect("tmp");
+    let file = directory.path().join("edge.csv");
+    let plain = GradientRun::by("edge", &[]);
+    let session = GradientRun::open("edge", RequestOverrides { gradients: Written::list(&["source.k", "comparator.vth"]), table_file: Some(file.clone()), ..RequestOverrides::default() });
+    let columns = ["time", "GradientEdge.rail", "d(GradientEdge.rail)/d(GradientEdge.source.k)", "d(GradientEdge.rail)/d(GradientEdge.comparator.vth)"];
+    assert_eq!(session.table().columns, columns, "the header is known before the run");
+    let run = GradientRun::by("edge", &["source.k", "comparator.vth"]);
+    assert_eq!(run.table.columns, columns);
+    assert_eq!(run.gradients().signal_columns, columns[2..]);
+    // the rows of the run without the key, each with two cells more
+    assert_eq!(plain.session.outcome().gradients, None);
+    assert_eq!(plain.table.columns, columns[..2]);
+    assert_eq!(run.table.rows.iter().map(|row| row[..2].to_vec()).collect::<Vec<_>>(), plain.table.rows.to_vec());
+    assert_eq!(run.records, plain.records);
+    for row in run.table.rows.iter() {
+        let time = GradientRun::real(&row[0]);
+        GradientRun::holds(time, GradientRun::real(&row[2]), "dv/dk = t");
+        GradientRun::holds(0.0, GradientRun::real(&row[3]), "dv/dvth = 0");
+    }
+    // and the file of the table has them
+    GradientRun::of(session);
+    let text = std::fs::read_to_string(&file).expect("the file");
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 1 + plain.table.rows.len());
+    assert_eq!(lines[0].split(',').collect::<Vec<_>>(), columns);
+    assert!(lines[1..].iter().all(|line| line.split(',').count() == columns.len()), "{text}");
 }
 
 #[test]

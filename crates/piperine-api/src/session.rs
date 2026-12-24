@@ -74,7 +74,7 @@ use crate::cancel::CancelToken;
 use crate::compiled_design::CompiledDesign;
 use crate::composite::OptionType;
 use crate::failure::Failure;
-use crate::gradients::GradientParams;
+use crate::gradients::{GradientParams, SignalNames};
 use crate::fusion::{FusionDecision, FusionRunReport};
 use crate::noise::NoiseProbe;
 use crate::held::Held;
@@ -561,7 +561,7 @@ impl Session {
         let compile_timing = design.compile_timing().with_bind(binding.elapsed());
         // the columns of a transient are its probes; every other table names its own
         let columns = match &spec.analysis {
-            RequestAnalysis::Transient { .. } => std::iter::once("time".to_string()).chain(probes.iter().map(Probe::label)).collect(),
+            RequestAnalysis::Transient { .. } => std::iter::once("time".to_string()).chain(probes.iter().map(Probe::label)).chain(SignalNames::of(ir, &probes, &gradients).columns()).collect(),
             _ => Vec::new(),
         };
         let rows = Table { columns, rows: Default::default() };
@@ -1005,20 +1005,24 @@ impl Session {
     fn analysis_table(&mut self, circuit: CircuitInstance, sink: &mut dyn RunSink) -> Result<Table, Failure> {
         let failure = Rc::new(RefCell::new(None));
         let seconds_per_tick = circuit.bound().digital.plan().resolution.seconds_per_tick;
+        let gradients = self.gradient_entries();
         let table = match self.spec.options.record_file.clone() {
             Some(path) => {
                 let mut file = RecordFile::create(&path, sink)?;
-                let delivery = self.delivery(seconds_per_tick, &mut file, &failure);
+                let mut delivery = self.delivery(seconds_per_tick, &mut file, &failure);
+                delivery.gradients = gradients.clone();
                 let table = self.analysis(circuit, delivery);
                 let written = file.finish();
                 // a run that failed keeps its own failure
                 table.and_then(|table| written.map(|()| table))
             }
             None => {
-                let delivery = self.delivery(seconds_per_tick, sink, &failure);
+                let mut delivery = self.delivery(seconds_per_tick, sink, &failure);
+                delivery.gradients = gradients.clone();
                 self.analysis(circuit, delivery)
             }
         };
+        self.keep_gradients(gradients.as_ref());
         if let (Ok(table), Some(path)) = (&table, &self.spec.options.table_file) {
             self.table_rows = Some(TableFile::write_table(path, table)?);
         }
@@ -1033,7 +1037,7 @@ impl Session {
     /// device's records are stamped with.
     fn delivery<'k>(&self, seconds_per_tick: f64, sink: &'k mut dyn RunSink, failure: &Rc<RefCell<Option<Failure>>>) -> Box<RecordDelivery<'k>> {
         let external = ExternalDelivery::new(self.streams.external_read(), seconds_per_tick);
-        Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), point: Rc::new(RefCell::new(None)), decoded: Record::empty(), deny_warnings: self.design.denies_warnings(), external, verdict: self.verdict.clone() })
+        Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), point: Rc::new(RefCell::new(None)), decoded: Record::empty(), deny_warnings: self.design.denies_warnings(), external, verdict: self.verdict.clone(), gradients: None })
     }
 
     /// How many rows the run wrote to the `table_file` of its options; `None` before the run or when the options name none.
@@ -1200,12 +1204,16 @@ impl Session {
 
     /// The plot of the run that has completed, drawn from the rows of its table: every accepted
     /// step without `print_step`, the grid's rows with it; `P0010` for an operating point, and a
-    /// `Failure` before the run and while it is suspended.
+    /// `Failure` before the run and while it is suspended. It draws the signals: the derivatives of a run with `gradients`,
+    /// each on a scale of its own, are in the table alone.
     pub fn plot(&self) -> Result<Plot, Failure> {
         if self.spec.plot.is_none() || !matches!(self.state(), SessionState::Finished(_)) {
             return Err(Failure::Backend("no plot: the request has no `plot`, or the session has not run".into()));
         }
-        Plot::of(self.table(), &self.spec.analysis)
+        match self.outcome.gradients.as_ref().filter(|gradients| !gradients.signal_columns.is_empty()) {
+            Some(gradients) => Plot::of(&self.table().without_last(gradients.signal_columns.len()), &self.spec.analysis),
+            None => Plot::of(self.table(), &self.spec.analysis),
+        }
     }
 
     /// The `top` key, else the one module without ports of the root crate (`P0011` when there

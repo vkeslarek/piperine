@@ -2,6 +2,7 @@
 //! ([`NoGradient`]), and which params have one ([`GradientAvailability`]).
 
 mod columns;
+mod entries;
 mod float_leaves;
 mod params;
 mod seeds;
@@ -14,6 +15,7 @@ use piperine_solver::prelude::MissingGradient;
 use crate::record::{Record, SweptPoint};
 
 pub(crate) use columns::{GradientColumns, GradientRows, NetTangent, RowPlace, SignalNames};
+pub(crate) use entries::{GradientEntries, RealField};
 pub(crate) use float_leaves::FloatLeaf;
 pub(crate) use params::GradientParams;
 pub(crate) use seeds::GradientSeeds;
