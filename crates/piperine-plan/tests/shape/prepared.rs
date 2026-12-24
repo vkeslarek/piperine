@@ -53,7 +53,7 @@ fn through(r: f64) -> f64 { summed(r as u32) * 2.0 }
             .iter()
             .map(|step| match step.code {
                 PreparedCode::Item(_) => "value".to_string(),
-                PreparedCode::Statement(_) => step.given.iter().map(name).collect::<Vec<_>>().join(" "),
+                PreparedCode::Statement(_) | PreparedCode::Same { .. } => step.given.iter().map(name).collect::<Vec<_>>().join(" "),
             })
             .collect()
     }

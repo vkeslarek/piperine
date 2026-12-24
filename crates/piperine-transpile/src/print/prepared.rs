@@ -147,6 +147,7 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
                     self.name_plain(step, &mut printed.names)?;
                     vec![self.printer.direct.statement(statement)?]
                 }
+                (_, PreparedCode::Same { local, value }) => vec![self.same_line(step, local, value, &mut printed.names)?],
                 (None, PreparedCode::Item(k)) => vec![self.item_line(k, step, &mut printed.names)?],
                 (Some(slot), PreparedCode::Item(k)) => {
                     let mut lines = vec![self.item_line(k, step, &mut printed.names)?, Self::fault_line(slot, &Self::item_name(k), &mut printed.names)];
@@ -158,6 +159,14 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
             printed.units.push(BlockUnit::Lines(lines));
         }
         Ok(printed)
+    }
+
+    /// The `let` of `local` with the value of the local `value`, or with the attempt at it.
+    fn same_line(&self, step: &PreparedStep, local: u32, value: u32, names: &mut StepNames) -> Result<String, TranspileError> {
+        let ty = self.printer.direct.type_of(self.local(local)?.1)?;
+        let (name, from, ty) = if step.attempted.is_empty() { (self.local(local)?.0, self.local(value)?.0, ty) } else { (Self::attempt_name(local), Self::attempt_name(value), format!("runtime::Attempt<{ty}>")) };
+        names.add_shared(name.clone(), ty.clone());
+        Ok(format!("let {name}: {ty} = {from}.clone();"))
     }
 
     /// Adds to `names` the local the plain `step` binds, under its own name.
@@ -242,7 +251,7 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
     /// gives as an attempt of its own.
     fn attempted_statement(&self, step: &PreparedStep, slot: u32, names: &mut StepNames) -> Result<Vec<String>, TranspileError> {
         let PreparedCode::Statement(statement) = step.code else {
-            return Err(self.printer.unsupported("a prepared value as a statement"));
+            return Err(self.printer.unsupported("a step that is no statement as one"));
         };
         let given = step.given.iter().map(|local| self.local(*local)).collect::<Result<Vec<_>, _>>()?;
         let outputs: Vec<String> = given.iter().map(|(name, _, _)| format!("{name}.clone()")).collect();

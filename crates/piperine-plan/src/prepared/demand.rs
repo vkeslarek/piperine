@@ -12,8 +12,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{BinaryOp, Body, Expression, ExpressionId, Ir, Statement, StatementId};
 
-use super::StorableType;
+use super::{PreparedCode, StorableType};
 use super::constancy::Constancy;
+use super::equal_values::EqualValues;
+use super::integer_ranges::IntegerRanges;
 use super::length::CodeLength;
 
 /// A place in the source order of a body: the path of indices from the block down, an outer one before those under it.
@@ -54,6 +56,8 @@ pub(super) struct StepConditions {
 struct StandingTest {
     /// The test.
     expression: ExpressionId,
+    /// The first expression written as the test is, the test where its form does not tell.
+    first: ExpressionId,
     /// The outcome under which the code runs.
     outcome: bool,
     /// Where the test is made.
@@ -90,6 +94,33 @@ struct PlaceValue {
     path: Vec<u32>,
 }
 
+/// A `let` written as one before it is: its local holds the value of the other's.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct SameLet {
+    /// The local it binds.
+    local: u32,
+    /// The local of the other.
+    pub(super) value: u32,
+    /// The other `let`.
+    computed: StatementId,
+}
+
+impl SameLet {
+    /// The step that binds its local.
+    pub(super) fn code(self) -> PreparedCode {
+        PreparedCode::Same { local: self.local, value: self.value }
+    }
+}
+
+/// A value computed ahead, and where: code under the same constant tests may read it.
+#[derive(Clone, Debug)]
+struct ComputedValue<T> {
+    /// The constant tests around the code that asked for it.
+    tests: Vec<StandingTest>,
+    /// What holds it.
+    holder: T,
+}
+
 /// What the functions of a body read of its constant code.
 #[derive(Debug, Default)]
 pub(super) struct Demand {
@@ -101,6 +132,8 @@ pub(super) struct Demand {
     positions: BTreeMap<StatementId, SourcePosition>,
     /// The constant statements among them, each with how the step that runs it runs.
     constant: BTreeMap<StatementId, StepConditions>,
+    /// The constant `let`s among them written as another.
+    same: BTreeMap<StatementId, SameLet>,
     /// The constant statements the functions still run.
     kept: BTreeSet<StatementId>,
     /// The statements that read constants alone and may run long where a constant does not decide whether they run: the
@@ -110,8 +143,8 @@ pub(super) struct Demand {
 
 impl Demand {
     /// What the functions of `body` read of what `constancy` finds constant.
-    pub(super) fn of(body: Body<'_>, constancy: &Constancy<'_>) -> Demand {
-        let mut walk = DemandWalk::new(body.ir(), constancy);
+    pub(super) fn of<'ir>(body: Body<'ir>, constancy: &Constancy<'ir>) -> Demand {
+        let mut walk = DemandWalk::new(body, constancy);
         let (analog, observation) = constancy.block().split_at(body.analog().map_or(0, <[StatementId]>::len));
         walk.list(analog);
         // which function evaluates an observation or an input, and when, is no matter of the block
@@ -140,6 +173,16 @@ impl Demand {
         &self.left
     }
 
+    /// The `let` that `statement` is written as, if it is one written as another.
+    pub(super) fn same(&self, statement: StatementId) -> Option<SameLet> {
+        self.same.get(&statement).copied()
+    }
+
+    /// The statement whose step computes what `statement` gives: itself, or the `let` it is written as.
+    pub(super) fn computed_by(&self, statement: StatementId) -> StatementId {
+        self.same(statement).map_or(statement, |same| same.computed)
+    }
+
     /// The constant statements the functions leave out.
     pub(super) fn omitted(&self) -> Vec<StatementId> {
         self.constant().filter(|statement| !self.kept.contains(statement)).collect()
@@ -158,7 +201,7 @@ impl Demand {
         let last = long.chain(self.items.iter().filter(|item| item.conditions.long).map(|item| &item.position)).max();
         let is_item = |statement: StatementId| matches!(ir.statement(statement), Statement::Let { initial_value, .. } if self.expressions.contains_key(initial_value));
         let is_known = |statement: StatementId| !self.kept.contains(&statement) || (last.is_some_and(|last| self.position(statement) < last) && !is_item(statement));
-        self.constant().filter(|statement| ir.statement_can_fault(*statement) && is_known(*statement)).collect()
+        self.constant().filter(|statement| ir.statement_can_fault(*statement) && is_known(*statement)).map(|statement| self.computed_by(statement)).collect()
     }
 
     /// How the step that runs the constant `statement` runs.
@@ -203,6 +246,14 @@ struct DemandWalk<'c, 'ir> {
     settled: BTreeSet<u32>,
     /// How long code may run.
     lengths: CodeLength<'ir>,
+    /// Which constants are written alike.
+    equal: EqualValues<'c, 'ir>,
+    /// Between which bounds the integers lie.
+    ranges: IntegerRanges<'ir>,
+    /// The items of each value, by the first expression written so.
+    stored: BTreeMap<ExpressionId, Vec<ComputedValue<u32>>>,
+    /// The constant `let`s of each value, by the first expression written so.
+    bound: BTreeMap<ExpressionId, Vec<ComputedValue<(StatementId, u32)>>>,
     /// How the code the walk is at comes to run.
     standing: Standing,
     /// How each constant statement comes to run.
@@ -218,7 +269,8 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
     const TEST_WIDTH: u32 = 1;
 
     /// A walk at the start of the block.
-    fn new(ir: &'ir Ir, constancy: &'c Constancy<'ir>) -> Self {
+    fn new(body: Body<'ir>, constancy: &'c Constancy<'ir>) -> Self {
+        let ir = body.ir();
         DemandWalk {
             ir,
             constancy,
@@ -229,6 +281,10 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
             read: Vec::new(),
             settled: BTreeSet::new(),
             lengths: CodeLength::new(ir),
+            equal: EqualValues::new(ir, constancy),
+            ranges: IntegerRanges::new(ir, body.locals()),
+            stored: BTreeMap::new(),
+            bound: BTreeMap::new(),
             standing: Standing::default(),
             standings: BTreeMap::new(),
             unsure: false,
@@ -245,12 +301,17 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
         for statement in statements {
             let position = self.here.advance();
             self.demand.positions.insert(*statement, position);
+            self.ranges.note(*statement);
+            if self.is_same_let(*statement) {
+                continue;
+            }
             if self.constancy.is_constant_statement(*statement) {
                 let long = self.lengths.is_long_statement(*statement);
                 if !long || self.is_sure() {
                     self.standings.insert(*statement, Standing { varying: !self.is_sure(), ..self.standing.clone() });
                     let conditions = self.conditions(self.ir.moved_statement_can_fault(*statement), long);
                     self.demand.constant.insert(*statement, conditions);
+                    self.note_let(*statement);
                     continue;
                 }
                 // one that gives no local gives nothing to take back
@@ -267,7 +328,53 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
             for operand in kind.operands() {
                 self.expression(operand);
             }
-            self.unsure |= self.ir.write_can_fault(*statement);
+            self.unsure |= self.write_can_fault(*statement);
+        }
+    }
+
+    /// The local and the value of `statement`, a constant `let` whose local no statement writes and whose value costs more than one
+    /// operation; with the first expression written as its value is.
+    fn costly_let(&mut self, statement: StatementId) -> Option<(u32, ExpressionId)> {
+        let Statement::Let { local, initial_value } = self.ir.statement(statement) else { return None };
+        if !self.constancy.is_constant_statement(statement) || self.equal.bound_value(*local).is_none() || self.effort(*initial_value) < 2 {
+            return None;
+        }
+        self.equal.first(*initial_value).map(|first| (*local, first))
+    }
+
+    /// Notes what the constant `let` `statement` computes, for those written as it is.
+    fn note_let(&mut self, statement: StatementId) {
+        if let Some((local, first)) = self.costly_let(statement) {
+            let tests = self.standing.tests.clone();
+            self.bound.entry(first).or_default().push(ComputedValue { tests, holder: (statement, local) });
+        }
+    }
+
+    /// Whether `statement` is a constant `let` written as one that was computed ahead wherever this one runs; it is then noted as
+    /// that one's value, and runs nothing: how long the value takes was asked where it is computed.
+    fn is_same_let(&mut self, statement: StatementId) -> bool {
+        let Some((local, first)) = self.costly_let(statement) else { return false };
+        let here = self.demand.position(statement);
+        let computed = self.bound.get(&first).and_then(|lets| lets.iter().find(|value| self.stands_under(&value.tests) && self.demand.runs_before(value.holder.0, here)));
+        let Some(ComputedValue { holder: (computed, value), .. }) = computed.cloned() else { return false };
+        self.standings.insert(statement, Standing { varying: !self.is_sure(), ..self.standing.clone() });
+        self.demand.constant.insert(statement, StepConditions::default());
+        self.demand.same.insert(statement, SameLet { local, value, computed });
+        true
+    }
+
+    /// Whether the code here stands under each of `tests` too, by the way they are written.
+    fn stands_under(&self, tests: &[StandingTest]) -> bool {
+        tests.iter().all(|test| self.standing.tests.iter().any(|around| around.outcome == test.outcome && around.first == test.first))
+    }
+
+    /// Whether the write `statement` makes can fault: not when every index of its place lies within its array and its operator raises
+    /// nothing.
+    fn write_can_fault(&self, statement: StatementId) -> bool {
+        let raises = |operator: BinaryOp| matches!(operator, BinaryOp::Div | BinaryOp::Rem | BinaryOp::Shl | BinaryOp::Shr);
+        match self.ir.statement(statement) {
+            Statement::Assign { place, operator, .. } if !operator.is_some_and(raises) && self.ranges.holds_place(place) => false,
+            _ => self.ir.write_can_fault(statement),
         }
     }
 
@@ -301,7 +408,8 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
     fn under(&mut self, test: ExpressionId, position: &SourcePosition, outcome: bool, e: ExpressionId) {
         let around = self.standing.clone();
         if self.constancy.is_constant_value(test) {
-            self.standing.tests.push(StandingTest { expression: test, outcome, position: position.clone() });
+            let first = self.equal.first(test).unwrap_or(test);
+            self.standing.tests.push(StandingTest { expression: test, first, outcome, position: position.clone() });
         } else {
             self.standing.varying = true;
         }
@@ -379,6 +487,7 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
                     self.expression(operand);
                 }
                 // a loop may run its body no time, or leave it anywhere
+                self.ranges.note_loop(e);
                 let around = self.standing.clone();
                 self.standing.varying |= !kind.statements().is_empty();
                 self.list(kind.statements());
@@ -388,14 +497,15 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
     }
 
     /// Whether the functions, once they have evaluated `e`, may not go on to the code after it: `e` can fault by itself, or returns. The
-    /// field of a variant stands under its test, and a loop of a few passes written in the source ends.
+    /// field of a variant stands under its test, an index within its array reads an element, and a loop of a few passes ends.
     fn may_end(&self, e: ExpressionId) -> bool {
         let ir = self.ir;
         let kind = ir.expression(e);
         match kind {
             Expression::Return(_) => true,
             Expression::VariantField { .. } => false,
-            Expression::ForRange { low, high, .. } => !matches!((ir.expression(*low), ir.expression(*high)), (Expression::Integer(low), Expression::Integer(high)) if high.saturating_sub(*low) < Self::FEW_PASSES),
+            Expression::ForRange { low, high, .. } => self.ranges.passes(*low, *high).is_none_or(|passes| passes > Self::FEW_PASSES),
+            Expression::Index { expression, index } => !self.ranges.within(*index, ir.expression_type(*expression)),
             Expression::Call { .. } => ir.expression_can_fault(e),
             Expression::Dispatch { arms, .. } => arms.iter().any(|arm| ir.expression_can_fault(arm.body)),
             Expression::Binary { left, .. } => kind.can_fault_itself(ir.expression_type(e), Some(ir.expression_type(*left))),
@@ -414,6 +524,10 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
         let Some(width) = StorableType::width(self.ir, self.ir.expression_type(e)) else { return false };
         if self.effort(e) < 2 {
             return false;
+        }
+        if let Some(index) = self.stored_item(e) {
+            self.demand.expressions.insert(e, index);
+            return true;
         }
         let long = self.lengths.is_long(e);
         if long && !self.is_sure() {
@@ -438,8 +552,18 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
             }
         };
         self.places.extend(place.map(|place| (place, index)));
+        if let Some(first) = self.equal.first(e) {
+            let tests = self.standing.tests.clone();
+            self.stored.entry(first).or_default().push(ComputedValue { tests, holder: index });
+        }
         self.demand.expressions.insert(e, index);
         index
+    }
+
+    /// The item that holds the value of `e` already: one of an expression written as `e` is, computed wherever `e` is read.
+    fn stored_item(&mut self, e: ExpressionId) -> Option<u32> {
+        let first = self.equal.first(e)?;
+        self.stored.get(&first)?.iter().find(|value| self.stands_under(&value.tests)).map(|value| value.holder)
     }
 
     /// The value the place `e` names when it is read at `position`; `None` for an expression that is no local nor a field of one.
