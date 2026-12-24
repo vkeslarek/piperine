@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{IdCheck, IrReader};
 use crate::ids::{ExpressionId, StatementId};
-use crate::model::{BodyData, BranchKind, CarrierRole, Child, ChildValue, EmitField, Expression, NodeRef, NodeRole, IrOrigin, ReachedItem, Statement, Terminal};
+use crate::model::{BodyData, BranchKind, CarrierRole, Child, ChildValue, EmitField, Expression, InstanceData, NodeRef, NodeRole, IrOrigin, ReachedItem, Statement, Terminal};
 
 impl IdCheck<'_> {
     /// Runs the reference passes in their order.
@@ -124,6 +124,7 @@ impl IdCheck<'_> {
         for &statement in body.analog.iter().flatten().chain(&body.observation) {
             self.statement_id(&item, &origin, statement);
         }
+        self.live_default_references(&item, body);
         self.observable_references(&item, body);
         self.site_references(&item, body);
         self.carrier_arrays(&item, body);
@@ -135,6 +136,24 @@ impl IdCheck<'_> {
         }
         for child in &body.children {
             self.child_references(&item, body, child);
+        }
+    }
+
+    /// The live defaults of a body: each names a param of it that is not structural, once, and an expression of the arena.
+    fn live_default_references(&mut self, item: &str, body: &BodyData) {
+        let mut seen: BTreeSet<u32> = BTreeSet::new();
+        for default in &body.live_defaults {
+            let Some(param) = body.params.get(default.param as usize) else {
+                self.findings.report(item.to_string(), body.origin.clone(), format!("live default of param {}, out of range ({} params)", default.param, body.params.len()));
+                continue;
+            };
+            if !seen.insert(default.param) {
+                self.findings.report(item.to_string(), param.origin.clone(), format!("param {} has two live defaults", param.name));
+            }
+            if param.structural {
+                self.findings.report(item.to_string(), param.origin.clone(), format!("param {} is structural and has a live default", param.name));
+            }
+            self.expression_id(item, &param.origin, default.expression);
         }
     }
 
@@ -470,7 +489,23 @@ impl IdCheck<'_> {
                     }
                 }
             }
+            self.held_defaults(&item, instance, body);
             self.instance_family(i, &item, &listed);
+        }
+    }
+
+    /// The params `instance` holds the default of: each has a live default in `body`, and they are listed in ascending order.
+    fn held_defaults(&mut self, item: &str, instance: &InstanceData, body: &BodyData) {
+        let name = |param: u32| body.params.get(param as usize).map_or_else(|| param.to_string(), |held| held.name.clone());
+        for &param in &instance.live_defaults {
+            if !body.live_defaults.iter().any(|default| default.param == param) {
+                self.findings.report(item.to_string(), instance.origin.clone(), format!("holds the default of param {}, of which body {} has no live default", name(param), body.name));
+            }
+        }
+        for pair in instance.live_defaults.windows(2) {
+            if pair[0] >= pair[1] {
+                self.findings.report(item.to_string(), instance.origin.clone(), format!("lists the default of param {} after that of param {}: they are held in ascending order, each once", name(pair[1]), name(pair[0])));
+            }
         }
     }
 
