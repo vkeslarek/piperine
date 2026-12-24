@@ -119,7 +119,7 @@ fn the_quasi_saturation_responds_and_so_does_its_temperature() {
 
 #[test]
 fn the_thermionic_gate_current_responds_to_every_voltage() {
-    // HFET-2
+    // HFET-3
     let twin = || RecordedTwin { file: "mesfet/hfet1/ac_nhfet_thermionic.msl", top: "AcNhfetThermionic" };
     RecordedSlope { twin: twin(), probe: "g", frequency: 1.0, slope: 0.998831147, ngspice: 0.999961803 }.hold();
     RecordedSlope { twin: twin(), probe: "d", frequency: 1.0, slope: 1.95461395, ngspice: 1.9569288 }.hold();
