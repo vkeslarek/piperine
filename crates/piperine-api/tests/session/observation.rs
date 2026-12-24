@@ -1,8 +1,9 @@
 //! What the host prints never changes what the model computes (docs/spec §15, §17.2 rule 2): the same design run with and without a
 //! printed value has the same records at the same times, in the order they were made, and what a reaction reads of a potential is
 //! the left value whether the solver holds an unknown for it or not. Beside it, the crossings nothing hears: a `cross` under a guard
-//! that is false makes no time point (§13 rule 5), and one of a potential no node moves is compiled as any other. A potential read
-//! at the instant of a host `set` holds the value the solve gave it before the `set`.
+//! that is false makes no time point (§13 rule 5), and one of a potential no node moves is compiled as any other. A contribution is
+//! evaluated in every solve (§10 rule 10), so the panic of one nothing reads fails the run, printed or not; and a potential read at the
+//! instant of a host `set` holds the value the solve gave it before the `set`.
 //!
 //! A potential stands in a module `Top` places: the default table of a run prints those of the top.
 //!
@@ -87,6 +88,13 @@ digital for Top {
     on cross(x) { emit(\"constant\", t: now()); }
     on cross(y) { emit(\"carrier\", t: now()); }
 }
+";
+
+/// `a` passes 0.1 V at 10 ns, where the value contributed to `level`, which nothing reads, panics.
+const UNREAD_PANIC: &str = "fn check(x: f64) -> f64 { if x > 0.1 { panic(\"too high\") } else { x } }
+module Inner() { signal a: Electrical; signal level: Tracked; }
+analog for Inner { v(a) +> 1e7 * now(); potential(level) +> check(v(a)); }
+module Top() { let inner = Inner(); }
 ";
 
 /// `level` is `gain` times a node held at 1 V, and a reaction reads both at 10 ns and at 20 ns.
@@ -263,6 +271,17 @@ fn a_crossing_no_node_moves_is_compiled_and_fires_where_its_carrier_takes_it() {
     // the solve at 10 ns reads the carrier before its change; the step after it, the shorter one of a jump, reads 0.5 V
     let crossed = run.field("carrier", "t");
     assert!(crossed.len() == 1 && crossed[0] > 10e-9 && crossed[0] < 12e-9, "{crossed:?}");
+}
+
+#[test]
+fn a_panic_in_a_contribution_nothing_reads_fails_the_run() {
+    for print in [&[][..], &["inner.level"][..]] {
+        match Observation::attempt(UNREAD_PANIC, print, &[]) {
+            Err(Failure::Host { code: "E0105", message }) => assert!(message.contains("too high") && message.contains("Top.inner"), "{message}"),
+            Err(other) => panic!("expected E0105 with {print:?} printed, found {other}"),
+            Ok(run) => panic!("expected E0105 with {print:?} printed, found {:?}", run.table.rows),
+        }
+    }
 }
 
 #[test]

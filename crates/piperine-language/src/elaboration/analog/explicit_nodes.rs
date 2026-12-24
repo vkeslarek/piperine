@@ -16,6 +16,9 @@
 //! An explicit node stands in the tables of a frame as a terminal numbered from [`ExplicitNodes::FIRST`], where no node of a
 //! body reaches. Every read of a potential goes through `probe_read`, which replaces it; one that reached the IR would be
 //! refused by the builder as a node the body does not have.
+//!
+//! The contribution of a node nothing reads is still evaluated in every solve, for the fault its value may raise
+//! (`bind_unread_explicit_nodes`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -842,6 +845,22 @@ impl AnalogLowering<'_, '_, '_> {
         let expression = self.emit(Expression::Local(local), ValueType::F64, origin);
         self.note_explicit_node(scope, &node, expression);
         Some(true)
+    }
+
+    /// Binds the value of each explicit node of the frame that no `analog` block read. Its contribution stands in a block, which is
+    /// evaluated in every solve (Part IV §10 rule 10) whether or not anything reads the node, so a panic in the value fails the run
+    /// as one in a `let` of the block does; a value that cannot fault costs the solve nothing.
+    pub(super) fn bind_unread_explicit_nodes(&mut self, scope: &mut ElaboratorScope) {
+        let nodes: Vec<ExplicitNode> = self.state.digital.structure.explicit_nodes.of_frame(scope.values.frame).cloned().collect();
+        let outer = (std::mem::replace(&mut scope.analog.in_analog_code, true), std::mem::replace(&mut scope.analog.in_analog_block, true));
+        let position = std::mem::replace(&mut scope.values.position, crate::types::PositionRow::numbered(23));
+        for node in nodes {
+            let origin = self.expression_origin(node.signal.value);
+            // a value that is held already is found by its name, and one with no value has said why
+            let _bound = self.lower_explicit_value(scope, node, origin);
+        }
+        scope.values.position = position;
+        (scope.analog.in_analog_code, scope.analog.in_analog_block) = outer;
     }
 
     /// The potential between `plus` and `minus` when one of them is an explicit node: the difference of the two values. `None` when

@@ -306,3 +306,15 @@ fn a_signal_over_a_param_the_host_may_set_keeps_its_unknown_for_a_reader_outside
     let elements = design("signal q: [VSignal; 2];", "v(q[0]) +> gain * v(a, gnd); v(q[1]) +> gain * v(a, gnd);", "on at(2n) { if v(q[1]) > 0.5 { seen <- 1; } }");
     assert_eq!(elements, ["a", "o", "q[1]"]);
 }
+
+#[test]
+fn a_contribution_that_can_panic_is_evaluated_by_the_block_whether_or_not_anything_reads_it() {
+    // §10 rule 10: an `analog` block is evaluated in every solve, the contribution to an explicit node with it
+    let faults = |value: &str| {
+        let ir = Signals::design("signal q: VSignal;", &format!("v(q) +> {value};"));
+        assert_eq!(Signals::nodes(&ir), ["a", "o"], "`{value}` is explicit");
+        ir.bodies().find(|body| body.name() == "M").expect("the body M").can_fault()
+    };
+    assert!(faults("if v(a, gnd) > 1.0 { panic(\"too high\") } else { 0.0 }"));
+    assert!(!faults("2.0 * v(a, gnd)"), "a value that cannot fault adds nothing to a solve");
+}
