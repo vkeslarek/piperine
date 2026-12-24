@@ -4,13 +4,14 @@
 use std::collections::BTreeMap;
 
 use piperine_abi::raw::RawDeviceType;
-use piperine_ir::{BodyId, CarrierRole, InstanceHandle, InstanceId, TypeConstant, Holder, Ir, NodeRef, ValueType};
+use piperine_ir::{BodyId, CarrierRole, InstanceHandle, InstanceId, TypeConstant, Holder, Ir, NodeRef, StartItem, ValueType};
 use piperine_solver::device_authoring::{AnalogError, FusedMemberPlace, SolverDomain};
-use piperine_solver::prelude::{AnalogReference, CircuitBuilder, CircuitInstance, ParamValue, BindPort, Result, TimePointRule};
+use piperine_solver::prelude::{StartItem as SolverStart, AnalogReference, CircuitBuilder, CircuitInstance, ParamValue, BindPort, Result, TimePointRule};
 
 use crate::BodyPlan;
 use crate::bind_index::BindIndex;
 use crate::array::ArrayPin;
+use crate::fusion::FusedNet;
 use crate::fusion::{FusedUnitPlan, FusionMode, FusionModeRequest, FusionPlan};
 use crate::pin::PinLayout;
 use crate::placement::FusedPlacement;
@@ -129,7 +130,8 @@ impl<'a> PlanNetlist<'a> {
     /// children (part II §5; `ir-rust` F-B1). A carrier's initial value is its pin's
     /// `HAS_INIT`, in the shape: it reaches the solver with the pin, and a net's own `init` is
     /// the initial value of the carrier that declares it, so it reaches the
-    /// solver the same way (F-B2).
+    /// solver the same way (F-B2). One that starts at a param has none: the circuit starts its net at the param of the instance
+    /// (`declare_starts`).
     ///
     /// Refused by name, as an IR the elaborator never gives: a net whose `init` no carrier of
     /// its declaring instance bound to it holds (dropping it would start the net unknown), and
@@ -179,7 +181,33 @@ impl<'a> PlanNetlist<'a> {
             let values = self.instance_values(instance)?;
             builder.device(module, instance.path(), &values, &ports);
         }
+        for instance in ir.instances().filter(|instance| unit_of.contains_key(&instance.id()) || modules.module(instance.body().id()).is_some()) {
+            self.declare_starts(&mut builder, instance, &nodes, &index);
+        }
         builder.build()
+    }
+
+    /// Starts each carrier and node of `instance` whose initial value a param of it holds at that param (`CircuitBuilder::start`):
+    /// the net it is bound to, the elements of the array net its parent gives it, or its design node among `nodes`. A node bound to
+    /// ground starts nothing.
+    fn declare_starts(&self, builder: &mut CircuitBuilder, instance: InstanceHandle<'_>, nodes: &[AnalogReference], index: &BindIndex) {
+        let body = instance.body();
+        for start in body.live_starts() {
+            let item = match start.item {
+                StartItem::Carrier(carrier) => {
+                    let net = FusedNet::of(instance, carrier).path(self.ir);
+                    match Self::window_of(instance, carrier as usize, index) {
+                        Some(window) => SolverStart::Elements { net, first: window.first, length: window.length.unwrap_or(1) },
+                        None => SolverStart::Net(net),
+                    }
+                }
+                StartItem::Node(node) => match instance.bindings().get(node as usize) {
+                    Some(NodeRef::Node(id)) => SolverStart::Node(nodes[id.index()].clone()),
+                    Some(NodeRef::Ground) | None => continue,
+                },
+            };
+            builder.start(item, instance.path(), &body.params()[start.param as usize].name);
+        }
     }
 
     /// Where each member of the `units` placed units stands among the devices when nothing is fused: the netlist

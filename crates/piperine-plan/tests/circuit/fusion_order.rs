@@ -5,7 +5,7 @@
 use piperine_abi::device::{DeviceFactory, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::shape::index::{FunctionIndex, ReactionIndex};
-use piperine_abi::raw::RawDeviceType;
+use piperine_abi::raw::{RawDeviceType, linkage_kind};
 use piperine_abi::shape::builder::SharedShape;
 use piperine_ir::BodyId;
 use piperine_plan::{FusedOrder, FusedSchedule, FusedSites, Modules, PlanNetlist};
@@ -169,4 +169,21 @@ fn each_emit_has_a_site_naming_its_member() {
         let record = design.ir.record_at(&site.record_pin, site.reaction, site.member_statement);
         assert!(record.is_some(), "{}: the IR finds the emit at reaction {} statement {}", site.record_pin, site.reaction, site.member_statement);
     }
+}
+
+#[test]
+fn each_instance_of_one_body_starts_its_net_at_its_own_param() {
+    let design = FusionSource::planned(piperine_ir_fixtures::live_starts::LiveStarts::ir());
+    let circuit = PlanNetlist::new(&design.ir).circuit(&ShapeOnlyModules::of(&design)).unwrap_or_else(|e| panic!("circuit: {e}"));
+    let plan = circuit.bound().digital.plan();
+    let start = |name: &str| {
+        let net = plan.net_by_name(name).unwrap_or_else(|| panic!("no net {name}"));
+        f64::from_le_bytes(plan.nets[net.0 as usize].initial_value.as_slice().try_into().expect("a real"))
+    };
+    // seed 1 and 2; `tripled` starts at 3 * seed
+    assert_eq!(["Top.a.held", "Top.a.tripled", "Top.b.held", "Top.b.tripled"].map(start), [1.0, 3.0, 2.0, 6.0]);
+    // the shape both instances share says none of these values
+    let shape = design.plans[design.ir.instance(design.instance("Top.a")).body().id().index()].as_ref().expect("a plan").shape();
+    let started: Vec<&str> = shape.discrete_pins.iter().filter(|pin| pin.linkage.linkage_kind != linkage_kind::PARAMETER && !pin.initial_value.is_empty()).map(|pin| pin.name.as_str()).collect();
+    assert_eq!(started, Vec::<&str>::new());
 }

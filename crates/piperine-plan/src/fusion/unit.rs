@@ -297,7 +297,7 @@ impl FusedUnitPlan {
     }
 
     /// The binding, layout and initial value of the net or param `source`; `seeds` holds each design net's initial value.
-    fn input_value(inputs: &FusionInputs<'_>, seeds: &BTreeMap<FusedNet, TypeConstant>, source: BoundarySource) -> Result<(UnitPinBinding, PinLayout, Option<Vec<u8>>), PlanError> {
+    fn input_value(inputs: &FusionInputs<'_>, seeds: &BTreeMap<FusedNet, Option<TypeConstant>>, source: BoundarySource) -> Result<(UnitPinBinding, PinLayout, Option<Vec<u8>>), PlanError> {
         let ir = inputs.ir;
         let (binding, value_type, initial) = match source {
             BoundarySource::Net(net) => {

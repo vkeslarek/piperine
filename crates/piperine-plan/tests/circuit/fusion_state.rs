@@ -117,3 +117,21 @@ fn a_members_param_is_a_boundary_input() {
     assert_eq!(param.name, "Top.add.step");
     assert!(param.aspects.value && !param.aspects.changed);
 }
+
+#[test]
+fn a_net_that_starts_at_a_param_crosses_the_edge_with_that_param() {
+    // `q` of each counter would be a register slot, whose start is bytes of the unit's shape; it starts at a param of the member
+    let source = format!(
+        "{CLOCK}module Count(in clk: Bit, in d: Bit<u32>, out q: Bit<u32> = first) {{\n    first: u32 = 0;\n}}\n\
+         digital for Count {{\n    on clk.rise() {{\n        q <- d + 1;\n    }}\n}}\n\
+         module Top() {{\n    signal clk: Bit;\n    signal a: Bit<u32>;\n    signal b: Bit<u32>;\n    let osc = Osc(clk);\n\
+         \x20   let one = Count(clk, b, a) {{ first: 5 }};\n    let two = Count(clk, a, b) {{ first: 9 }};\n}}\n"
+    );
+    let design = FusionSource::of(&source, "Top");
+    let (_, boundary, state) = design.only_domain();
+    assert_eq!(Slots::names(&state.registers), Vec::<&str>::new());
+    let outputs: Vec<&str> = boundary.outputs.iter().map(|output| output.name.as_str()).collect();
+    assert_eq!(outputs, ["Top.a", "Top.b"]);
+    let params: Vec<&str> = boundary.inputs.iter().filter(|input| matches!(input.source, BoundarySource::Param { .. })).map(|input| input.name.as_str()).collect();
+    assert_eq!(params, ["Top.one.first", "Top.two.first"]);
+}

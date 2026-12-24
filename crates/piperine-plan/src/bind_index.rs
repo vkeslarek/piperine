@@ -5,12 +5,13 @@
 
 use std::collections::{HashMap, HashSet};
 
-use piperine_ir::{BodyId, CarrierRole, InstanceId, Ir, IrNetId};
+use piperine_ir::{BodyId, CarrierRole, InstanceId, Ir, IrNetId, StartItem};
 
 /// The tables of one design the bind reads in place of a scan per instance.
 #[derive(Debug)]
 pub(crate) struct BindIndex {
-    /// The nets with an initial value that a carrier of the instance that declares them holds, bound to them.
+    /// The nets with an initial value that a carrier of the instance that declares them holds, bound to them: its constant, or a
+    /// param it starts at.
     carried: HashSet<IrNetId>,
     /// Per net, the first two instances (in pre-order) wired to it through an `in` or `out` carrier of their body.
     wired: Vec<[Option<InstanceId>; 2]>,
@@ -31,7 +32,8 @@ impl BindIndex {
             let body = instance.body();
             for (c, carrier) in body.carriers().iter().enumerate() {
                 let Some(net) = instance.net(c) else { continue };
-                if net.declared_by().id() == instance.id() && carrier.initial_value.is_some() && carrier.initial_value == net.initial_value() {
+                let started = carrier.initial_value.is_some() && carrier.initial_value == net.initial_value() || body.start_param(StartItem::Carrier(c as u32)).is_some();
+                if net.declared_by().id() == instance.id() && started {
                     index.carried.insert(net.id());
                 }
                 if matches!(carrier.role, CarrierRole::In | CarrierRole::Out) {
