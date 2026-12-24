@@ -199,7 +199,8 @@ before its end and can go on from there. A **wait** is what the host asks it to 
   REVISAO).
 - **W8.** The host **MAY** ask a running transient to suspend without naming an instant. It is
   suspended after the step it is taking; a design with no analog
-  unknown is suspended after the next instant that runs. Asked inside the operating point the
+  unknown is suspended after the first instant that runs after the request: the instant the request was made in is not that one
+  (question 40, decided 2026-12-24 by delegation) *(PARA REVISÃO)*. Asked inside the operating point the
   transient begins with, that solve ends: nothing of the transient has happened, no record was
   written, and it is as if it had never been run, with everything the host said before it kept
   (PARA REVISAO). An analysis at the transient's last instant

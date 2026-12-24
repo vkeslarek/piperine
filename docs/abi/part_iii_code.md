@@ -245,7 +245,7 @@ the number of bytes it wrote.
 shape and has the byte length of 2.5.
 
 *Postconditions.* On `OK`, `instance` is non-null and `shape` is a valid shape that obeys 3.3. The
-device has kept no pointer into the values.
+device has kept no pointer into the values. On `FAULT` the caller reads neither field and destroys nothing.
 
 *Statuses.* `OK`, `FAULT`. A device type that cannot build an instance for these values returns
 `FAULT`. `create` never returns `RESHAPE`: it returns the shape that fits the values.
@@ -270,7 +270,8 @@ with one entry per entry of the function's `partials`. A write buffer holds the 
 call left in it, or the present state of the facet for a pin. There is one exception: the buffer of a
 `TRACE_RECORD` is all zero at every call (6.6).
 
-*Postconditions.* On `OK`, every write buffer holds the function's output, and `partials[p]` holds the
+*Postconditions.* On `OK` the function has written every write buffer in full, but for a pin it does not change, which keeps
+the present state of the facet, and `partials[p]` holds the
 exact derivative for every `p` with `wanted[p] = 1`; an unwanted entry MAY be left zero.
 
 *Purity.* The writes and the partials MUST depend only on the bytes read. An instance MAY keep scratch

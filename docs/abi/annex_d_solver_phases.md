@@ -40,7 +40,8 @@ periodic steady state.
 and runs the digital functions once. The analog solver solves the equilibrium; while it does, every
 continuous pin that has a hold is tied to its hold potential. Crossings that fired are committed
 to their events; the digital solver runs the instant; changed discrete pins that analog functions
-read are delivered, and the round repeats, at most 20 times. The rounds are one instant: each goes on
+read for more than an operating-point variable (the pins of a landing, below) are delivered, and the round repeats, at most 20
+times. The rounds are one instant: each goes on
 at the microstep after the last one run, and the settle phase that follows them runs at the last. What
 the settle phase changes is delivered only when a time point or a sweep point follows, so an analysis
 that linearizes the operating point reads the state its last round was solved with.
@@ -48,8 +49,14 @@ that linearizes the operating point reads the state its last round was solved wi
 **A transient step.** The owner takes a checkpoint of both sub-solvers and of the observation buffer.
 The analog solver proposes the end of the step (step control, step bounds, the stop time, the next due
 commit). The digital solver runs the instants due before it, and stops before a **landing**: an instant
-that changes a discrete pin an analog function reads, or fires a reaction that reads a continuous
-pin, or fires an `IRREVERSIBLE` reaction or a host waiter. The analog solver attempts the step on
+that changes a discrete pin that an analog function reads for a term, a limit, a small-signal source, a crossing, a step
+bound, a trace or its own fault, or that gives a tolerance or the maximum delay of a term or a crossing, or fires a reaction
+that reads a continuous pin, or fires an `IRREVERSIBLE` reaction or a host waiter. A function whose only writes are
+`OPERATING_POINT_VARIABLE_VALUE` is evaluated for the host: a pin that only such functions read makes no landing and no restart
+when it changes, and the variable takes its value at the next accepted solution. In a circuit with no unknown and nothing else
+to report, a step ends where such a pin changes, so that the host can read the variable; that instant is no time point. A
+crossing heard only under a guard over the values of discrete pins is not located when the guard is false at the instant it
+lies in. The analog solver attempts the step on
 the values from before the instant. A rejection restores the checkpoint. On acceptance the instant
 runs, its changes are delivered with a restart mode, and the observations are flushed. The device is
 called by the two sub-solvers only, and is never told of a checkpoint, a rejection or a restore.
@@ -79,7 +86,7 @@ tick through which nothing that triggers it or that it reads can change. When an
 comes due earlier, the digital solver lowers the horizon and calls the reaction again; only the last
 call's commits stand. An `IRREVERSIBLE` reaction is never run ahead and receives an exact horizon.
 
-**The zero-width solve and the retake.** When a discrete pin that an analog function reads held a
+**The zero-width solve and the retake.** When a discrete pin whose change makes a landing held a
 value at the end of one microstep and lost it later in the same instant, the owner delivers those
 passing values and asks for a solve of zero width at the instant's time. When the step that arrived
 read a jump and a crossing it produced changed what analog functions read, the owner retakes the step.
