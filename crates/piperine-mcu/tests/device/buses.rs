@@ -2,16 +2,20 @@
 
 use std::fmt::Write;
 
-use piperine_embedded::bus::{I2cConfig, I2cPins};
-use piperine_embedded::chip::ProvidesI2c;
+use piperine_embedded::bus::{BitOrder, I2cConfig, I2cPins, SpiConfig, SpiPins};
+use piperine_embedded::chip::{ProvidesI2c, ProvidesSpi};
+use piperine_embedded::configuration::Hertz;
 use piperine_embedded::description::{ChipDescription, PinId};
 use piperine_embedded::hal::delay::DelayNs;
 use piperine_embedded::hal::i2c::{I2c, Operation};
+use piperine_embedded::hal::spi::{MODE_0, MODE_1, MODE_2, MODE_3, SpiBus};
 use piperine_mcu::drivers::i2c::SimulatedI2c;
+use piperine_mcu::drivers::spi::SimulatedSpi;
 use piperine_mcu::firmware::SimulatedFirmware;
+use piperine_mcu::shape::McuShape;
 use piperine_mcu::simulated::Simulated;
 
-use crate::bench::{Bench, CHIP};
+use crate::bench::{Bench, CHIP, Core};
 
 /// The data pad of every I2C bench.
 const SDA: u64 = 0;
@@ -222,4 +226,147 @@ fn a_missing_acknowledge_names_the_address_or_the_data() {
     bench.run_until(600_000).expect("the firmware runs");
     assert_eq!(TwoWire::decoded(&bench), ["S", "A0-", "P", "S", "A0-", "11-", "P"]);
     assert_eq!(TwoWire::lines(&bench), ["Err(NoAcknowledge(Address))", "Err(NoAcknowledge(Data))"]);
+}
+
+/// The clock pad of every SPI bench.
+const SCK: u64 = 2;
+/// The controller's data pad.
+const MOSI: u64 = 3;
+/// The target's data pad.
+const MISO: u64 = 4;
+
+/// The SPI bus 0 on pads 2, 3 and 4.
+struct FourWire;
+
+impl FourWire {
+    /// The controller with `config`.
+    fn controller(chip: &mut Simulated, config: &SpiConfig) -> SimulatedSpi {
+        let pins = SpiPins { bus: CHIP.spi_bus(0), sck: PinId(SCK as u8), mosi: Some(PinId(MOSI as u8)), miso: Some(PinId(MISO as u8)) };
+        chip.spi(pins, config).expect("the bus is free")
+    }
+}
+
+/// Exchanges `C5` in mode `MODE` at 1 MHz at 10 µs, `LSB` first or not, and prints what came back.
+struct OneByte<const MODE: u8, const LSB: bool>;
+
+impl<const MODE: u8, const LSB: bool> SimulatedFirmware for OneByte<MODE, LSB> {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let mode = [MODE_0, MODE_1, MODE_2, MODE_3][usize::from(MODE)];
+        let order = if LSB { BitOrder::LeastSignificantFirst } else { BitOrder::MostSignificantFirst };
+        let mut spi = FourWire::controller(&mut chip, &SpiConfig::default().with_mode(mode).with_bit_order(order));
+        chip.delay_us(10);
+        let mut word = [0xC5u8];
+        let result = spi.transfer_in_place(&mut word);
+        writeln!(chip.console(), "{result:?} {:02x}", word[0]).expect("a line cannot fail");
+        loop {
+            chip.delay_ms(1);
+        }
+    }
+}
+
+/// What one mode puts on the wires and reads.
+struct ModeTable {
+    /// The clock's idle level.
+    idle: u8,
+    /// Whether data is captured on the second transition.
+    second: bool,
+    /// The changes of MOSI.
+    mosi: &'static [(u64, u8)],
+    /// What the firmware prints.
+    line: &'static str,
+}
+
+impl ModeTable {
+    /// Runs `F` with the target sending 0011 1010, each bit held only around the instant the mode samples it (its
+    /// inverse the other half), and compares the clock, MOSI and the line.
+    fn check<F: SimulatedFirmware>(&self) {
+        let mut bench = Bench::of::<F>();
+        bench.start(true).expect("the transient starts");
+        for (k, bit) in [0u8, 0, 1, 1, 1, 0, 1, 0].into_iter().enumerate() {
+            let start = 10_000 + 1_000 * k as u64;
+            let (early, late) = if self.second { (1 - bit, bit) } else { (bit, 1 - bit) };
+            bench.set_level("top.mcu", MISO, early, start + 100);
+            bench.set_level("top.mcu", MISO, late, start + 600);
+        }
+        bench.run_until(40_000).expect("the firmware runs");
+        let mut clock = vec![(0, self.idle)];
+        clock.extend((0..8u64).flat_map(|k| [(10_500 + 1_000 * k, 1 - self.idle), (11_000 + 1_000 * k, self.idle)]));
+        assert_eq!(bench.drive("top.mcu", SCK), clock, "the clock");
+        assert_eq!(bench.drive("top.mcu", MOSI), self.mosi, "MOSI");
+        let lines: Vec<String> = bench.lines("top.mcu").into_iter().map(|(_, text)| text).collect();
+        assert_eq!(lines, [self.line]);
+    }
+}
+
+#[test]
+fn each_spi_mode_clocks_and_samples_at_its_edges() {
+    // 1 MHz at 1 ns: a period of 1000, the leading edge 500 into the bit, the trailing one at its end, bit k from
+    // 10000 + 1000 k. C5 is 1100 0101: MOSI changes where the bit does, at the bit's start when the first transition
+    // captures, at the leading edge when the second does. The reply 0011 1010 is 3A, read the most significant first.
+    // The least significant first, C5 goes as 1010 0011 and the reply is 0101 1100 = 5C.
+    const AT_START: &[(u64, u8)] = &[(0, 0), (10_000, 1), (12_000, 0), (15_000, 1), (16_000, 0), (17_000, 1)];
+    const AT_LEADING: &[(u64, u8)] = &[(0, 0), (10_500, 1), (12_500, 0), (15_500, 1), (16_500, 0), (17_500, 1)];
+    ModeTable { idle: 0, second: false, mosi: AT_START, line: "Ok(()) 3a" }.check::<OneByte<0, false>>();
+    ModeTable { idle: 0, second: true, mosi: AT_LEADING, line: "Ok(()) 3a" }.check::<OneByte<1, false>>();
+    ModeTable { idle: 1, second: false, mosi: AT_START, line: "Ok(()) 3a" }.check::<OneByte<2, false>>();
+    ModeTable { idle: 1, second: true, mosi: AT_LEADING, line: "Ok(()) 3a" }.check::<OneByte<3, false>>();
+    const LSB_FIRST: &[(u64, u8)] = &[(0, 0), (10_000, 1), (11_000, 0), (12_000, 1), (13_000, 0), (16_000, 1)];
+    ModeTable { idle: 0, second: false, mosi: LSB_FIRST, line: "Ok(()) 5c" }.check::<OneByte<0, true>>();
+}
+
+/// Writes `C5 3A` at 1 MHz at 10 µs.
+struct WriteOnly;
+
+impl SimulatedFirmware for WriteOnly {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let mut spi = FourWire::controller(&mut chip, &SpiConfig::default());
+        chip.delay_us(10);
+        spi.write(&[0xC5u8, 0x3A]).expect("a write cannot fail");
+        loop {
+            chip.delay_ms(1);
+        }
+    }
+}
+
+#[test]
+fn a_write_wakes_for_nothing() {
+    // 16 bits of 1000 ticks from 10000, done 500 after the last: 26500. With a lookahead of 1 ms (a million ticks) every
+    // edge is committed at once, and the first wake the core asks for is past the whole transfer. MISO is never set: a
+    // write that read it would read a level that never decided.
+    let mut bench = Bench::with(vec![Core::of::<WriteOnly>("top.mcu", &[("lookahead", 1e-3)]).expect("the core creates")]);
+    bench.start(true).expect("the transient starts");
+    bench.run_until(2_000_000).expect("the firmware runs");
+    let wake = McuShape::get().pins.sites.wake.position();
+    let wakes = bench.commits_through("top.mcu", wake);
+    assert!(!wakes.is_empty(), "the firmware asks for wakes once it idles");
+    assert!(wakes.iter().all(|(_, due)| *due > 26_500), "no wake during the write: {wakes:?}");
+    assert_eq!(bench.drive("top.mcu", SCK).len(), 33, "the idle level and 16 pulses");
+}
+
+/// Asks for a bus of 600 MHz, a period under two ticks of 1 ns.
+struct TooFast;
+
+impl SimulatedFirmware for TooFast {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let _spi = FourWire::controller(&mut chip, &SpiConfig::default().with_frequency(Hertz::mega(600)));
+        loop {
+            chip.delay_ms(1);
+        }
+    }
+}
+
+#[test]
+fn a_bus_that_cannot_be_made_names_value_and_resolution() {
+    let mut bench = Bench::of::<TooFast>();
+    let failure = bench.start(true).and_then(|()| bench.run_until(100)).expect_err("600 MHz is under two ticks a period");
+    let text = failure.to_string();
+    for part in ["SPI controller of bus 0", "600000000 Hz", "1e-9 s"] {
+        assert!(text.contains(part), "`{part}` is missing from: {text}");
+    }
 }
