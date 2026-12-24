@@ -127,11 +127,13 @@ pub enum Column {
         /// Selected leaf, or none for the whole value.
         leaf: Option<String>,
     },
-    /// A net of an array of carriers, by its id in the digital plan: read at every step as the bytes of its elements one after
-    /// another, since a change of one element names no element to a recorder.
+    /// A net of an array of carriers, by its id in the digital plan and its path: a step reads it as the bytes of its elements
+    /// one after another, and a change of it is a change of one element, named `path[element]`.
     Array {
         /// Net identifier in the digital plan.
         id: u32,
+        /// Full path of the net of the array.
+        path: String,
         /// Shape used to decode the array.
         shape: CellShape,
         /// Selected leaf, or none for the whole array.
@@ -658,7 +660,7 @@ impl Probe {
             Probe::Shaped { path, shape, leaf, .. } => {
                 let at = plan.net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
                 if plan.nets[at as usize].count > 0 {
-                    return Ok(Column::Array { id: at, shape: shape.clone(), leaf: leaf.clone() });
+                    return Ok(Column::Array { id: at, path: path.clone(), shape: shape.clone(), leaf: leaf.clone() });
                 }
                 Ok(Column::Shaped { id: at, path: path.clone(), shape: shape.clone(), leaf: leaf.clone() })
             }
