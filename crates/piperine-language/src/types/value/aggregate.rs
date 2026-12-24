@@ -522,6 +522,8 @@ impl ExpressionTyping<'_, '_> {
             self.mismatch_text(file, span, "a constant array length", &what);
             return None;
         };
+        // the count of a repeat is an array length, so a param it reads is structural (Appendix B.2.1, row 1 †)
+        self.state.positions.note_structural_read(len);
         let ty = ty?;
         Some(CheckedType::Array(Box::new(ty), length))
     }
