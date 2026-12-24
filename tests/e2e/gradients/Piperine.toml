@@ -3,8 +3,8 @@ name = "gradients"
 version = "0.1.0"
 description = "The designs of the gradient tests: small circuits whose derivatives are known"
 
-# Each run is the design of src/gradient_<run>.msl, whose header states its derivatives (`divider_sweep`, `rc_rows`, `previous_block` and the five
-# `cast_*` are further runs of `gradient_divider`, `gradient_rc`, `gradient_previous` and `gradient_cast`). A test adds the key `gradients`. The largest
+# Each run is the design of src/gradient_<run>.msl, whose header states its derivatives (`divider_sweep`, `rc_rows`, `previous_block`, `pwm_reversed` and the five
+# `cast_*` are further runs of `gradient_divider`, `gradient_rc`, `gradient_previous`, `gradient_pwm` and `gradient_cast`). A test adds the key `gradients`. The largest
 # step is the stop over 200 or finer, the step ToleranceContract::GRADIENT is stated for.
 
 [run.divider]
@@ -200,6 +200,25 @@ stop = 5.1e-4
 max_step = 5e-6
 print = ["GradientTouches.wave"]
 streams = ["seen"]
+
+# The largest step is a fiftieth of a period: the first record is inside the first one.
+[run.pwm]
+top = "GradientPwm"
+analysis = "transient"
+stop = 1e-4
+max_step = 4e-8
+print_step = 1e-6
+print = ["GradientPwm.cap"]
+streams = ["period_1", "period_5", "period_25", "period_50"]
+
+[run.pwm_reversed]
+top = "GradientPwmReversed"
+analysis = "transient"
+stop = 1e-4
+max_step = 4e-8
+print_step = 1e-6
+print = ["GradientPwmReversed.cap"]
+streams = ["period_1", "period_5", "period_25", "period_50"]
 
 [run.zero]
 top = "GradientZero"

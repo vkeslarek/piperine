@@ -29,6 +29,8 @@ pub mod gradient_parabola;
 
 pub mod gradient_previous;
 
+pub mod gradient_pwm;
+
 pub mod gradient_rc;
 
 pub mod gradient_sample;
@@ -74,6 +76,8 @@ pub use crate::gradient_others::GradientOthers;
 pub use crate::gradient_parabola::GradientParabola;
 
 pub use crate::gradient_previous::{GradientPrevious, GradientPreviousBlock};
+
+pub use crate::gradient_pwm::{GradientPwm, GradientPwmReversed};
 
 pub use crate::gradient_rc::GradientRc;
 

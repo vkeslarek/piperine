@@ -525,8 +525,8 @@ impl TwoTouches {
 #[test]
 fn two_touches_in_the_step_that_reads_a_jump_are_each_e0808() {
     // `miss` is how far the level is outside the wave, over the peak or under the valley. 5e-7 V is within the 1e-6 of it `vth` moves by (1.2e-6 and 6.7e-7 V),
-    // so a crossing would appear. 3.5 V is not: the carrier stays 0, and its derivative is a true 0 though the wave turns twice in the step. Nearer than
-    // about 3 V the run may give `E0808` in its place, since two stages cannot tell a cubic from a wave of higher order (D55)
+    // so a crossing would appear. 1 mV is not: the carrier stays 0, and its derivative is a true 0 though the wave turns
+    // twice in the step
     let levels = |miss: f64| [(TwoTouches::peak() + miss, 0.0), (TwoTouches::lowest() - miss, 2.0)];
     for (vth, before) in levels(5e-7) {
         let near = TwoTouches::at(vth, before);
@@ -534,7 +534,63 @@ fn two_touches_in_the_step_that_reads_a_jump_are_each_e0808() {
         assert_eq!(reason.code(), "E0808", "{vth}: {reason}");
         assert!(reason.to_string().contains("GradientTouches"), "{vth}: it names the instance: {reason}");
     }
-    for (vth, before) in levels(3.5) {
+    for (vth, before) in levels(1e-3) {
         assert_eq!(TwoTouches::at(vth, before).derivative(TwoTouches::SEEN, TwoTouches::THRESHOLD), 0.0, "{vth}");
     }
+}
+
+/// `gradient_pwm.msl`: a pulse of `vdd` from the start of each period to the crossing of a ramp of `vpk` with `vc`, into an RC of 20 us.
+struct PulsedCapacitor;
+
+impl PulsedCapacitor {
+    /// The period, seconds.
+    const PERIOD: f64 = 2e-6;
+    /// The voltage the ramp ends at.
+    const RAMP: f64 = 1.0;
+    /// The voltage that ends the pulse.
+    const LEVEL: f64 = 0.4;
+    /// The voltage of the pulse.
+    const SUPPLY: f64 = 5.0;
+    /// The time constant, seconds.
+    const TIME_CONSTANT: f64 = 20e-6;
+    /// The records: the period each is in, counted from 1, and its stream.
+    const RECORDS: [(u32, &'static str); 4] = [(1, "period_1"), (5, "period_5"), (25, "period_25"), (50, "period_50")];
+
+    /// The voltage at 0.9 of the period `period`, and its derivative by the level: `vdd sum [exp(-(t - (k + D) T)/tau) - exp(-(t - k T)/tau)]` and
+    /// `vdd T/(vpk tau) sum exp(-(t - (k + D) T)/tau)`, over `k = 0 .. period - 1`.
+    fn at(period: u32) -> [f64; 2] {
+        let left = |since: f64| (-since * PulsedCapacitor::PERIOD / PulsedCapacitor::TIME_CONSTANT).exp();
+        // in periods since the end and since the start of each pulse
+        let elapsed = (0..period).map(|earlier| f64::from(earlier) + 0.9);
+        let (ends, starts) = elapsed.fold((0.0, 0.0), |(ends, starts), age| (ends + left(age - PulsedCapacitor::LEVEL / PulsedCapacitor::RAMP), starts + left(age)));
+        [PulsedCapacitor::SUPPLY * (ends - starts), PulsedCapacitor::SUPPLY * PulsedCapacitor::PERIOD / (PulsedCapacitor::RAMP * PulsedCapacitor::TIME_CONSTANT) * ends]
+    }
+
+    /// Holds the run `run` of the module `top`, whose level is the param `level`, at each record by the level, the supply and the end of the ramp.
+    fn holds(run: &'static str, top: &'static str, level: &str) {
+        let [supply, ramp] = [format!("{top}.source.vdd"), format!("{top}.modulator.vpk")];
+        let result = GradientRun::new(run).by(&[level, &supply, &ramp]).finish();
+        let records: &'static str = if top == "GradientPwm" { "GradientPwm.records" } else { "GradientPwmReversed.records" };
+        for (period, stream) in PulsedCapacitor::RECORDS {
+            let field = RealField::new(records, stream, "cap");
+            let [voltage, by_level] = PulsedCapacitor::at(period);
+            result.holds(field, level, by_level);
+            result.holds(field, &supply, voltage / PulsedCapacitor::SUPPLY);
+            result.holds(field, &ramp, -PulsedCapacitor::LEVEL / PulsedCapacitor::RAMP * by_level);
+        }
+    }
+}
+
+#[test]
+fn a_comparator_on_a_ramp_keeps_every_derivative_over_many_periods() {
+    // by the level: 4.7561471e-1, 1.9665272, 4.5876632 and 4.9642416 in the four records; by the supply: 3.7298239e-2, 1.5421727e-1, 3.5976970e-1 and
+    // 3.8930139e-1; by the end of the ramp -0.4 of the first. Every pulse begun by then is in each, 1 to 50 crossings, so a derivative lost or given up at one
+    // crossing shows from there on
+    PulsedCapacitor::holds("pwm", "GradientPwm", "GradientPwm.modulator.vc");
+}
+
+#[test]
+fn a_second_watch_that_gives_the_circuit_nothing_changes_no_derivative() {
+    // `vc - v(ramp)` crosses where the ramp starts again, a jump, and is near no level in between; its reaction counts, and the RC reads no count
+    PulsedCapacitor::holds("pwm_reversed", "GradientPwmReversed", "GradientPwmReversed.vc");
 }
