@@ -49,13 +49,16 @@ impl ConstEval<'_, '_> {
         }
         // a method of the project, or the `impl` a bound picks for the concrete receiver: the function's body over the receiver,
         // then the arguments (generics T35, `dispatch.rs`)
-        if let Some(function) = self.called_method(expr, recv) {
+        let row = self.called_row(expr);
+        if row.is_none()
+            && let Some(function) = self.called_method(expr, recv)
+        {
             return self.in_method_instance(expr, function, recv, |this| {
                 let operands: Vec<BodyExpressionId> = std::iter::once(recv).chain(args.iter().copied()).collect();
                 this.bound_arguments(expr, &operands, bindings).and_then(|arguments| this.apply_value(expr, FnValue::Named(function), arguments, bindings))
             });
         }
-        if let Some(method) = self.types.method(expr) {
+        if let Some(method) = row {
             // the rows over arrays, ranges, iterators and `Option`s take closures and composites (`composite.rs`)
             if let Some(result) = self.sequence_row(expr, method, recv, args, bindings) {
                 return result;
@@ -78,7 +81,7 @@ impl ConstEval<'_, '_> {
         if self.types.builtin(expr).is_some() {
             return Err(ConstFault::without_row(expr, "this method in a const expression"));
         }
-        let Some(method) = self.types.method(expr) else {
+        let Some(method) = row else {
             return Err(ConstFault::internal(expr, "a method outside the catalogue reached lowering"));
         };
         let (receiver, values) = (receiver?, values.into_iter().collect::<Result<Vec<_>, _>>()?);

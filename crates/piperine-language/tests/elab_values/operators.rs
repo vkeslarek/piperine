@@ -94,3 +94,49 @@ fn an_operator_with_another_out_meets_the_expected_type_with_its_result() {
     let mismatched = SourceElaboration::run(&ElaborationForms::with_params(items, "a: u16 = -G { count: 2u8 };"), "Top").expect_err("`Out` is `u8`");
     assert_eq!(SourceElaboration::codes(&mismatched), ["E0180"], "{mismatched:?}");
 }
+
+/// The items of the derived comparisons: a struct, an enum with a payload, a generic struct and one whose field writes its own `eq`.
+const DERIVED: &str = "#[derive(PartialEq, PartialOrd)] struct S { a: u8, b: u8 }\n#[derive(PartialEq)] enum E { A, B(u8) }\n\
+                       #[derive(PartialEq)] struct W<T> { v: T }\n#[derive(PartialEq)] struct Plain { a: u8 }\nstruct Bare { a: u8 }\n\
+                       struct Low { a: u8 }\nimpl PartialEq for Low { fn eq(self, other: Low) -> bool { self.a % 4 == other.a % 4 } fn ne(self, other: Low) -> bool { self.a % 4 != other.a % 4 } }\n\
+                       #[derive(PartialEq)] struct Holds { low: Low }\nfn s(a: u8, b: u8) -> S { S { a: a, b: b } }\nfn holds(a: u8) -> Holds { Holds { low: Low { a: a } } }\n";
+
+/// A comparison a type has by its derive or by its parts is called by its name as one an `impl` writes is (H.8 rules 2, 3 and 7,
+/// H.10 rule 5): each form lowers to the IR of the symbol.
+#[test]
+fn a_derived_comparison_called_by_its_name_lowers_as_its_operator() {
+    let printed = |value: &str| SourceElaboration::ir(&ElaborationForms::reacting(DERIVED, &format!("let n = 5u8; let p = s(n, 1); let r = s(1, n); let t = (n, true); let l = [n, 2]; q <- ({value}) as u8;")), "Top").print_structural();
+    for (symbol, forms) in [
+        ("p == r", &["p.eq(r)", "PartialEq::eq(p, r)", "S::eq(p, r)"][..]),
+        ("p != r", &["p.ne(r)", "PartialEq::ne(p, r)"]),
+        ("p < r", &["p.lt(r)", "PartialOrd::lt(p, r)", "S::lt(p, r)"]),
+        ("t == (3u8, true)", &["t.eq((3u8, true))", "PartialEq::eq(t, (3u8, true))"]),
+        ("l != [1u8, 2]", &["l.ne([1u8, 2])", "PartialEq::ne(l, [1u8, 2])"]),
+    ] {
+        let expected = printed(symbol);
+        for form in forms {
+            assert_eq!(printed(form), expected, "{form}");
+        }
+    }
+}
+
+/// The same calls in a const context: on an enum, an `Option`, a generic struct in a generic function and `()`, and through a field
+/// that writes its own `eq`. A type without the trait has no such method, and its path is `E0187`.
+#[test]
+fn a_derived_comparison_called_by_its_name_folds_as_its_operator() {
+    let items = format!("{DERIVED}fn wrapped<T: PartialEq>(a: T, b: T) -> bool {{ W::<T> {{ v: a }}.eq(W::<T> {{ v: b }}) }}\n");
+    let params = "a: bool = s(1, 2).eq(s(1, 2)); b: bool = PartialOrd::ge(s(1, 2), s(1, 3)); c: bool = E::B(2).eq(E::B(3)); d: bool = PartialEq::ne(E::A, E::B(0));\n\
+                  e: bool = Some(1u8).eq(None); f: bool = wrapped(4u8, 4u8); g: bool = ().eq(()); h: bool = holds(1).eq(holds(5)); i: bool = Holds::ne(holds(1), holds(5));";
+    let values = IrReading::param_values(&ElaborationForms::with_params(&items, params));
+    assert_eq!(values, ["true", "false", "false", "true", "false", "true", "true", "true", "false"]);
+    for (value, code) in [
+        ("Plain { a: 1 }.lt(Plain { a: 2 })", "E0161"),
+        ("PartialOrd::lt(Plain { a: 1 }, Plain { a: 2 })", "E0187"),
+        ("Plain::lt(Plain { a: 1 }, Plain { a: 2 })", "E0187"),
+        ("(Bare { a: 1 }, 1u8).eq((Bare { a: 1 }, 1u8))", "E0161"),
+        ("s(1, 2).eq(3u8)", "E0180"),
+    ] {
+        let found = SourceElaboration::run(&ElaborationForms::with_params(&items, &format!("x: bool = {value};")), "Top").expect_err(value);
+        assert_eq!(SourceElaboration::codes(&found), [code], "{value}: {found:?}");
+    }
+}

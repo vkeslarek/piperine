@@ -4,7 +4,7 @@
 
 use super::ConstEval;
 use super::dispatch::AssociatedItem;
-use crate::pom::{BinaryOperator, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, LanguageItem, SyntaxUnaryOperator};
+use crate::pom::{BinaryOperator, BodyExpressionId, DeclarationId, DeclarationKind, LanguageItem, SyntaxUnaryOperator};
 use crate::types::{Callee, CheckedType};
 
 /// What the instance runs for the operator at one expression.
@@ -99,11 +99,10 @@ impl ConstEval<'_, '_> {
     /// The operator the call `expr` writes by its trait's function (`Add::add(a, b)`, `a.add(b)`) when the instance runs the engine's own
     /// for it, whose function has no body to call: an `extern "intrinsic"` one of `std`, or a derive. `None` for any other expression.
     pub(in crate::elaboration) fn called_operator(&mut self, expr: BodyExpressionId) -> Option<CalledOperator> {
-        let written: Vec<BodyExpressionId> = match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Call { arguments, .. } => arguments.iter().map(|argument| argument.value).collect(),
-            BodyExpressionKind::MethodCall { receiver, arguments, .. } => std::iter::once(*receiver).chain(arguments.iter().map(|argument| argument.value)).collect(),
-            _ => return None,
-        };
+        let written = self.design.called_operands(expr);
+        if written.is_empty() {
+            return None;
+        }
         let (Callee::Method(function) | Callee::Bound { item: function }) = self.types.callee(expr)? else { return None };
         let item = self.design.language_items().item(self.trait_function(function)?)?;
         // the operands in the order of the function's parameters, as the call binds them (§3.2)

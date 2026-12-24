@@ -187,7 +187,7 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
                 let BodyStatementKind::Expression { expression, semi: false } = &self.design.statement_node(*only).kind else { return false };
                 self.collect(*condition, depth, params) && self.collect(*expression, depth, params) && self.collect(*other, depth, params)
             }
-            BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } if self.types.method(expr).is_some() => self.collect(*recv, depth, params) && args.iter().all(|a| self.collect(a.value, depth, params)),
+            BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::Call { .. } if self.types.method(expr).is_some() => self.design.called_operands(expr).into_iter().all(|operand| self.collect(operand, depth, params)),
             // a call of a function whose body reads nothing but its arguments is a value of what they read (§11 rule 3):
             // `rsw.is_some()` runs `std`'s `Option::is_some`, a function like any other (C148)
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } if self.calls_a_pure_function(expr) => self.collect(*recv, depth, params) && args.iter().all(|a| self.collect(a.value, depth, params)),

@@ -538,6 +538,16 @@ impl CheckedType {
         }
     }
 
+    /// Whether the engine's row `row` applies to this receiver: `rev` to a reversible source alone (H.7 rule 3), and no method of an
+    /// iterator to a range without both bounds (H.6 rule 3). `Iterator<T>` and `Range<T>` do not write either condition.
+    pub fn admits_row(&self, row: CalleeMethod) -> bool {
+        match self {
+            CheckedType::Iterator { reversible, .. } => *reversible || row != CalleeMethod::IteratorRev,
+            CheckedType::Range { iterable, .. } => *iterable || !row.is_iterator_row(),
+            _ => true,
+        }
+    }
+
     /// Whether this is a source `rev` applies to (H.7 rule 3): an iterator known to be reversible, or an integer range with both bounds.
     pub fn is_reversible_source(&self) -> bool {
         matches!(self, CheckedType::Iterator { reversible: true, .. } | CheckedType::Range { iterable: true, .. })

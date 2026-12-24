@@ -888,6 +888,27 @@ fn a_fault_of_a_declaration_nothing_uses_is_reported() {
 }
 
 #[test]
+fn a_trait_function_by_path_needs_the_bound_the_dot_needs() {
+    // §3.7.8, §3 rule 9: `Tick::tick(a)` on a value of a type parameter is `a.tick()`: only a bound gives it, `E0161` without one,
+    // even where some `impl` takes every type; with the bound, or a bound that requires the trait, both forms check
+    let items = "trait Tick { fn tick(self) -> u8; }\ntrait Clocked: Tick {}\nimpl Tick for u8 { fn tick(self) -> u8 { self } }\n";
+    for call in ["Tick::tick(a)", "a.tick()"] {
+        for bounds in [": Tick", ": Clocked"] {
+            let found = GenericSources::standard_found(&format!("{items}fn reads<T{bounds}>(a: T) -> u8 {{ {call} }}\n"));
+            assert!(found.is_empty(), "{call} with {bounds}: {found:?}");
+        }
+        let found = GenericSources::standard_found(&format!("{items}fn reads<T>(a: T) -> u8 {{ {call} }}\n"));
+        assert_eq!(GenericSources::codes_of(&found), ["E0161"], "{call}: {found:?}");
+        let unrelated = GenericSources::standard_found(&format!("{items}fn reads<T: Zero>(a: T) -> u8 {{ {call} }}\n"));
+        assert_eq!(GenericSources::codes_of(&unrelated), ["E0161"], "{call}: {unrelated:?}");
+    }
+    let blanket = "trait Sized { fn size(self) -> u8; }\nimpl<T> Sized for T { fn size(self) -> u8 { 1 } }\n";
+    let found = GenericSources::standard_found(&format!("{blanket}fn reads<T>(a: T) -> u8 {{ Sized::size(a) }}\n"));
+    assert_eq!(GenericSources::codes_of(&found), ["E0161"], "{found:?}");
+    assert!(found[0].diagnostic.message.contains("add `T: Sized`"), "{}", found[0].diagnostic.message);
+}
+
+#[test]
 fn a_method_no_bound_gives_says_so_once() {
     // §3 rule 9: the message names the parameter and what its bounds are, with one reason
     let found = GenericSources::model_errors("fn f<T>(x: T) -> f64 { x.nothing() }\nmodule Top() { }");

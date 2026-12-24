@@ -17,7 +17,7 @@ use crate::types::module::tables::OpenPlacement;
 use crate::types::stage::{ConstArguments, FunctionBodyPositions};
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
-use crate::types::{Builtin, Callee, Capture, IntrinsicBinding, CheckedType, Instantiation, MethodCandidates};
+use crate::types::{Builtin, Callee, Capture, CheckedType, Instantiation, MethodCandidates};
 
 impl ExpressionTyping<'_, '_> {
     /// What a callee path names, if the callee is a plain path.
@@ -234,6 +234,9 @@ impl ExpressionTyping<'_, '_> {
         };
         self.require_visible_at(callee, function);
         self.function_arguments_fit(callee, function)?;
+        if let Some(typed) = self.engine_method_by_path(expr, callee, function, args) {
+            return typed;
+        }
         // `include_str` is typed by its own rules, not as a call of its declaration (§20)
         if self.state.design.language_items().item(function) == Some(LanguageItem::IncludeStr) {
             return self.include_str(expr, args);
@@ -252,7 +255,7 @@ impl ExpressionTyping<'_, '_> {
         }
         self.modules().emitting_call(expr, function);
         if self.state.design.is_trait_function(function) {
-            return self.trait_path_call(expr, function, args);
+            return self.trait_path_call(expr, callee, function, args);
         }
         // `emit` is typed as any function with a named variadic, then held to the rules of a record site (§19)
         if self.state.design.language_items().item(function) == Some(LanguageItem::Emit) {
@@ -515,7 +518,7 @@ impl ExpressionTyping<'_, '_> {
         if self.modules().untyped_template_receiver(*recv, args) {
             return None;
         }
-        let builtin = match self.method_builtin(expr, &node, file, carrier_method) {
+        let builtin = match self.method_builtin(expr, &node, carrier_method) {
             ControlFlow::Continue(builtin) => builtin,
             ControlFlow::Break(ty) => return ty,
         };
@@ -706,6 +709,12 @@ impl ExpressionTyping<'_, '_> {
         };
         let found = self.method_of(expr, &declared, name);
         let Some((function, receiver)) = found else {
+            // a type that has the trait by its derive or its parts, with no `impl` to look up (H.8)
+            if let Some(function) = self.structural_function(name)
+                && let Some(called) = self.structural_method_call(expr, (*recv, &declared), function, args)
+            {
+                return called;
+            }
             // a method the receiver's `let`-defaulted width keeps out is a later use that needs another float type
             if self.refused_by_a_let_default(*recv, &as_found, |this| this.method_taking(expr, &as_found, name)) {
                 for arg in args {
@@ -713,17 +722,14 @@ impl ExpressionTyping<'_, '_> {
                 }
                 return None;
             }
-            return self.method_not_found(node, &declared, file);
+            return self.method_not_found(expr, &declared);
         };
         // an `Event` whose method `bool` gave is read as that `bool` (§13 rule 2)
         if declared == CheckedType::Event && receiver == CheckedType::Bool {
             let read = self.carriers().event_read_as_bool(*recv);
             self.state.result.expressions[recv.index()] = Some(read);
         }
-        match self.state.design.language_items().item(function).and_then(IntrinsicBinding::method) {
-            Some(row) => self.intrinsic_method_call(expr, *recv, &receiver, function, row, args),
-            None => self.method_call_of(expr, *recv, &receiver, function, args),
-        }
+        self.found_method_call(expr, (*recv, &receiver), function, args)
     }
 
     /// The type of the receiver `recv` of a method call. An `Event` where events are read (a guard, a reaction body) stays
@@ -766,7 +772,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The built-in a stdlib item resolved to, or the built-in row of the language: `Continue` with it (`None` for a method
     /// typed from a signature or from the catalogue), or `Break` with the type of a call that is read or refused here.
-    fn method_builtin(&mut self, expr: BodyExpressionId, node: &ExpressionNode, file: FileId, carrier_method: Option<Builtin>) -> ControlFlow<Option<CheckedType>, Option<Builtin>> {
+    fn method_builtin(&mut self, expr: BodyExpressionId, node: &ExpressionNode, carrier_method: Option<Builtin>) -> ControlFlow<Option<CheckedType>, Option<Builtin>> {
         let BodyExpressionKind::MethodCall { receiver: recv, arguments: args, resolution: res, .. } = &node.kind else { return ControlFlow::Continue(None) };
         let recv = *recv;
         let builtin = match res {
@@ -783,7 +789,7 @@ impl ExpressionTyping<'_, '_> {
             // what the name resolved to is no method
             PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Ground | PomResolution::Deferred(_) => {
                 if let Some(receiver) = self.infer(recv) {
-                    self.method_not_found(node, &receiver, file);
+                    self.method_not_found(expr, &receiver);
                 }
                 return ControlFlow::Break(None);
             }
@@ -811,16 +817,16 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// A method no rank of the lookup (§3.7.8) gives the type of its receiver, whatever the type: `E0161` naming it, with the
-    /// arguments typed all the same.
-    pub(super) fn method_not_found(&mut self, node: &ExpressionNode, recv_ty: &CheckedType, file: FileId) -> Option<CheckedType> {
-        let BodyExpressionKind::MethodCall { method, arguments: args, .. } = &node.kind else { return None };
-        let name = method.text.as_str();
+    /// arguments typed all the same. The call `expr` is written by the dot or by the method's path.
+    pub(super) fn method_not_found(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType) -> Option<CheckedType> {
+        let (name, span, args) = self.called_name(expr)?;
+        let (name, file) = (name.as_str(), self.file_of_expression(expr));
         // the type as its source writes it (`P`, `G<f32>`), quoted once
         let type_name = recv_ty.source_name(self.state.design);
         // a method the language took out (§1.4.6, §3.3) is no method of any type: the help names what replaced it
         let removed_help = if self.state.lookup.project_defines(name) { None } else { crate::msl::diagnostic::RemovedNames::method_help(name) };
         let message = format!("no method `{name}` on `{type_name}`");
-        let diagnostic = crate::msl::Diagnostic::new("E0161", message, method.span, format!("`{type_name}` has no such method (Appendix H)"));
+        let diagnostic = crate::msl::Diagnostic::new("E0161", message, span, format!("`{type_name}` has no such method (Appendix H)"));
         self.report(file, removed_help.map_or(diagnostic.clone(), |help| diagnostic.with_help(help)));
         for arg in args {
             self.infer_refused_argument(arg.value);

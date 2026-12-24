@@ -1,6 +1,6 @@
 //! The handle over a crate of the design: its name, root namespace and files.
 
-use super::super::Design;
+use super::super::{DeclarationKind, Design};
 use super::super::ids::{CrateId, FileId};
 use super::{Declaration, Impl, ReflectedModule, Namespace, Reflect, SourceFile};
 
@@ -81,6 +81,18 @@ impl<'d> Crate<'d> {
         let inherent = namespace.children().into_iter().filter_map(Declaration::as_impl).filter(|implementation| implementation.trait_path().is_none());
         let written_for = inherent.filter(|implementation| implementation.self_value_type().text().split('<').next().map(str::trim) == Some(receiver));
         written_for.flat_map(Impl::items).find(|item| item.name() == Some(method))
+    }
+
+    /// The methods the trait `impl`s of `namespace::Type` write under the name of the inherent one at `namespace::Type::method`, their
+    /// bodies given by the core as its body is (`extern "intrinsic"`): the `rev` of `impl<T> Reversible<T> for Range<T>` for
+    /// `sequences::Range::rev`.
+    pub(crate) fn intrinsic_trait_methods(self, path: &str) -> Vec<Declaration<'d>> {
+        let Some((owner, method)) = path.rsplit_once("::") else { return Vec::new() };
+        let Some((namespace, receiver)) = owner.rsplit_once("::") else { return Vec::new() };
+        let Some(namespace) = self.find(namespace) else { return Vec::new() };
+        let of_a_trait = namespace.children().into_iter().filter_map(Declaration::as_impl).filter(|implementation| implementation.trait_path().is_some());
+        let written_for = of_a_trait.filter(|implementation| implementation.self_value_type().text().split('<').next().map(str::trim) == Some(receiver));
+        written_for.flat_map(Impl::items).filter(|item| item.name() == Some(method) && matches!(item.kind(), DeclarationKind::Fn(function) if function.is_intrinsic())).collect()
     }
 
     /// Is this the crate the design was built from: the first of the graph?
