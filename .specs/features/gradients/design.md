@@ -241,7 +241,7 @@ impl Assembly {
     pub fn start_tangent(&mut self, at: &PointTangent<'_>, unknowns: &[f64]) -> Result<HistoryTangents, AnalogError>;
     pub fn equilibrium_tangent(&mut self, at: &PointTangent<'_>, right_side: &mut [f64]) -> Result<SensitivityEngine, AnalogError>;
     pub fn observed_tangent(&mut self, observed: ObservedValue<'_>, at: &PointTangent<'_>, unknowns: &[f64], history: &HistoryTangents) -> Result<f64, AnalogError>;
-    pub fn equations_reading(&self, slots: &[u32]) -> Result<Vec<usize>, AnalogError>;
+    pub fn equations_reached(&self, unknowns: &[bool], slots: &[u32]) -> Result<Vec<usize>, AnalogError>;   // `unknowns`: one entry each
 }
 #[derive(Clone)] pub struct HistoryTangents { /* derivative, delay, convolution, last-accepted; one direction */ }
 impl HistoryTangents { pub fn still(assembly: &Assembly) -> HistoryTangents; pub fn is_still(&self) -> bool; }
@@ -349,7 +349,7 @@ Written while the contract was read against the tree of the day. **PARA REVISAO*
 | D3 | `StageTangent` and `PointTangent` carry the solution and the environment, and the stage is walked again: `ForwardSensitivity` sets the assembly aside (`AnalysisMark`, of `host-iii`), puts back the mark from before the step, assembles, differentiates and pushes each stage, and puts the assembly back | after an acceptance the rings of charges have moved: the trapezoidal stage reads a row the ring no longer has |
 | D4 | new: `keep_accepted_tangent`, `start_tangent`, `HistoryTangents::still` | delays, convolutions and `last_accepted` record at an acceptance, not at a stage; a run starts from tangents; the time direction starts from none |
 | D5 | new: `observed_tangent`; the request lists the flows, variables and nets the host prints (`ObservedReal`), and `GradientView::observed` gives them by position | `i(r1)`, an operating-point variable and a net are printed and none is an unknown; what no one prints is not computed; the view is plain numbers, because the protocol may name no item of a sub-solver |
-| D6 | new: `equations_reading` | the owner has to know which equations a missing carrier reaches |
+| D6 | new: `equations_reached` (at first `equations_reading`, of slots alone) | the owner has to know which equations a missing carrier reaches |
 | D7 | `crossing_motion` takes the point and the slope before it (`CrossingSlope`); in a circuit with a watch the time direction is solved in every step | a curvature takes two slopes, and `E0808` is judged at every accepted point |
 | D8 | `SampleTangents` is a value the owner gives before each instant, not a trait; the cause of a missing tangent travels in it (`TangentCause`), and `DigitalCause` is gone | nothing carried the trait to an instant, and a trait with one implementor needs a reason to exist |
 | D9 | `carry_tangents(&mut self)` with a result, and `drop_tangents`, in place of `with_tangents(self)` | an `IRREVERSIBLE` reaction is refused there, and the engine lives inside a bound circuit |
@@ -394,6 +394,11 @@ Written while the contract was read against the tree of the day. **PARA REVISAO*
 | D48 | new: `Assembly::crossing_reads` and `observed_reads` | what is missing is told from the reads of a function: a mask of numbers is 0 where a partial is 0, where two unknowns cancel, and for the current of a charge (found by lane B) |
 | D49 | new: `HistoryTangents::add_scaled` | every quantity of a step is linear in the length of the step, so a step whose end moves needs no second walk |
 | D50 | new: `CarrierTangents::reseed` | at a point of `dc` a derived param moves by another number than at the point before, and the carriers go on |
+| D53 | `equations_reached` takes marked unknowns as well as slots, and the owner closes over it and over the blocks of the matrix | the matrix has no entry for a value a term keeps for a later solve (the argument of a delay or a convolution, a last accepted value): a missing derivative at the input of a delay line did not reach its output |
+| D54 | PARA REVISAO: a crossing that grazes its level, or does so for a small move of a param, has no derivative with respect to the params that may move it, and one of 0 with respect to the others. Whether a param may move it is told from the reads: the crossed expression reads a discrete value that moved with the param, or an unknown one reaches (**a user of the API sees it**) | the graze makes nothing uncertain for a param that leaves the expression as it is: the crossing stays at its time. A derivative of 0 at the graze is no proof of that, since a param that moves the curvature alone has it there; so a param that reaches the expression and happens not to move it is refused too |
+| D55 | in a step that reads a jump, and in the first of a run, the curvature of a crossed expression is told from its values at the last two stages. A near miss whose extremum lies before the middle of those two, and two touches inside one step, are not looked for | no slope before such a step says anything of it: the curvature was 0 there, and a graze gave a finite number (found by the review) |
+| D56 | the reasons of a run hold one entry for each event and diagnostic, a graze with the time of the first | a long run does not grow with the number of its grazes |
+| D57 | `AdjointOptions::new` takes `AdjointParam`, which is `moving` with what derives from the param or `alone`; `ParamStampCollector::collect` takes the moves | the circuit cannot tell that a param derives from another, so whoever asks must say it: an optional field left empty gave a silent 0 |
 
 The reading of T8 was made by the lane that wrote T2 to T7, not by another Opus as the task asks, and nothing was compiled. T35 is the first proof that these signatures build.
 
