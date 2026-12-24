@@ -7,7 +7,7 @@ use piperine_repository_guards::SourceTree;
 /// Each crate and the in-tree crates its `[dependencies]` table names. The leaves (`piperine-abi`,
 /// `piperine-ir`, `piperine-numbers`) name none; the sub-solvers name only `piperine-abi`; the owner
 /// names both sub-solvers; the guards crate names nothing, and no `[dependencies]` table names it (a crate's tests may, through `[dev-dependencies]`).
-const DOCUMENTED_ARROWS: [(&str, &[&str]); 24] = [
+const DOCUMENTED_ARROWS: [(&str, &[&str]); 27] = [
     ("piperine", &["piperine-api"]),
     ("piperine-abi", &[]),
     ("piperine-abi-macros", &[]),
@@ -16,13 +16,16 @@ const DOCUMENTED_ARROWS: [(&str, &[&str]); 24] = [
     ("piperine-cli", &["piperine-api", "piperine-language", "piperine-transpile"]),
     ("piperine-device-fixtures", &["piperine-abi", "piperine-analog-solver", "piperine-digital-solver", "piperine-solver"]),
     ("piperine-digital-solver", &["piperine-abi"]),
+    ("piperine-embedded", &[]),
+    ("piperine-embedded-esp32", &["piperine-embedded"]),
     ("piperine-heap-fixtures", &[]),
     ("piperine-ir", &[]),
     ("piperine-ir-fixtures", &["piperine-ir"]),
     ("piperine-language-fixtures", &["piperine-ir", "piperine-language"]),
     ("piperine-language", &["piperine-ir", "piperine-numbers"]),
-    ("piperine-mcu", &["piperine-abi"]),
-    ("piperine-mcu-fixtures", &["piperine-abi", "piperine-mcu"]),
+    ("piperine-mcu", &["piperine-abi", "piperine-embedded"]),
+    ("piperine-mcu-embassy", &["piperine-mcu"]),
+    ("piperine-mcu-fixtures", &["piperine-abi", "piperine-embedded", "piperine-mcu"]),
     ("piperine-numbers", &[]),
     ("piperine-numbers-fixtures", &["piperine-numbers"]),
     ("piperine-parity", &["piperine-abi", "piperine-api", "piperine-ir", "piperine-language", "piperine-plan", "piperine-solver", "piperine-transpile"]),
@@ -74,7 +77,7 @@ fn every_crate_of_the_tree_has_a_documented_row() {
 
 #[test]
 fn the_leaves_and_the_sub_solvers_keep_their_development_dependencies_out_of_the_tree() {
-    for name in ["piperine-abi", "piperine-ir", "piperine-numbers", "piperine-analog-solver", "piperine-digital-solver", "piperine-repository-guards"] {
+    for name in ["piperine-abi", "piperine-embedded", "piperine-ir", "piperine-numbers", "piperine-analog-solver", "piperine-digital-solver", "piperine-repository-guards"] {
         let dev = SourceTree::manifest_section(&ManifestArrows::manifest_of(name), "dev-dependencies");
         let own_fixtures = format!("{name}-fixtures");
         let held = dev.lines().filter(|line| line.trim().starts_with("piperine-") && !line.trim().starts_with("piperine-device-fixtures") && !line.trim().starts_with(own_fixtures.as_str()));

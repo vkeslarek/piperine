@@ -325,7 +325,7 @@ sn	the negative end `sn` of a sensed branch, read `i(sp, sn)`, as SM-19 AC 2 wri
 temper	the temperature variable of a behavioural source of ngspice, as SM-19 AC 4 writes it
 cosim	the co-simulation interface of an extern module (`extern "cosim"`, §8.5.8): a foreign device in the microstep loop
 osdi	the Open Source Device Interface of compact models, the ABI an `extern "osdi"` module names (§8.5.8)
-mcu	a microcontroller unit: the generic MCU of `std::mcu`, whose firmware runs as an `extern "cosim"` module, and the crate `piperine-mcu`
+mcu	a microcontroller unit: the chip of `std::mcu`, whose firmware runs as an `extern "cosim"` module, and the crate `piperine-mcu`
 anew	once more, from the start: a library rebuilt on disk is mapped anew (`rebuilt_file_loads_anew`)
 descriptor	the `Library` a device library returns from `piperine_abi_1` and the default shapes it holds (ABI §2): what an external module's interface is checked against
 gpio	a general-purpose input/output pad of a microcontroller
@@ -335,11 +335,11 @@ millis	the milliseconds since the start, as Arduino's `millis()` names them
 micros	the microseconds since the start, as Arduino's `micros()` names them
 writeln	the line-writing macro of `core::fmt`, `writeln!`
 dev	a development-only dependency, Cargo's `[dev-dependencies]` table (mcu-cosim)
-vdd	the positive supply node of a model, a port of `std::mcu::GenericMcu` and of the converters of §22.4 (mcu-cosim)
-vss	the reference node of `std::mcu::GenericMcu`: its ADC, DACs and pull-downs (mcu-cosim)
-ron	the on resistance of a driving pad, a param of `std::mcu::GenericMcu` (mcu-cosim)
-rpull	the resistance of a pull-up or pull-down, a param of `std::mcu::GenericMcu` (mcu-cosim)
-rdac	the output resistance of a DAC, a param of `std::mcu::GenericMcu` (mcu-cosim)
+vdd	the positive supply node of a model, a port of `std::mcu::Mcu` and of the converters of §22.4 (mcu-cosim)
+vss	the reference node of `std::mcu::Mcu`: its ADC, DACs and pull-downs (mcu-cosim)
+ron	the on resistance of a driving pad, a param of `std::mcu::Mcu` (mcu-cosim)
+rpull	the resistance of a pull-up or pull-down, a param of `std::mcu::Mcu` (mcu-cosim)
+rdac	the output resistance of a DAC, a param of `std::mcu::Mcu` (mcu-cosim)
 disto	the distortion analysis of ngspice, its `.disto`, as a request that names it is refused (host-analyses)
 hd	a harmonic distortion: `hd2` and `hd3` are those of the second and the third harmonic, in percent (host-analyses)
 hi	the upper bound of a uniform distribution, the run key `hi` (sweeps-montecarlo-optimization)
@@ -399,3 +399,83 @@ poon	the Gummel-Poon bipolar transistor, by the names of its authors
 v0	the release 3.0 of bsim3, as the module `Bsim3V0` names it
 vbsusr	the body voltage a card gives a silicon-on-insulator transistor, as ngspice names it
 zener	a diode held in its breakdown
+alloc	to take a block of memory, a method of Rust's `GlobalAlloc`
+asynch	the async forms, spelled so because `async` is a keyword of Rust
+attention	when a peripheral of the simulated chip must run next
+avr	the eight-bit processor family of Atmel
+awaited	that a future waits for
+baud	the bits a second of a serial line
+boards	the boards a firmware is wired for
+brown	of `brown-out`: a supply too low for a chip to run
+buf	of `fill_buf`, a method of `embedded-io`'s `BufRead`
+buses	the plural of bus: I2C, SPI, CAN
+calendar	the clock of a chip that counts seconds of the date
+chip	a microcontroller as a firmware sees it
+cleared	set to its start value again
+config	a configuration, in the names of the types of `piperine-embedded`, as the HALs of chips spell it
+configure	to set how a peripheral works
+conformance	that a chip keeps the contract of `piperine-embedded`
+console	the lines a firmware prints to the simulator, on no pin
+converted	turned from volts into a code, or an event of it
+critical	of `critical-section`, the crate whose sections no interrupt enters
+dealloc	to give a block of memory back, a method of Rust's `GlobalAlloc`
+dlc	the data length code of a CAN frame, a method of `embedded-can`'s `Frame`
+dust	the particles the sensor PMSx003 counts
+elapsed	whether a period has ended
+elf	the file format of a program for a chip
+embassy	the async framework for microcontrollers
+enforce	to fail the run at a limit
+err	the variant of Rust's `Result`
+esp	the ESP32 of Espressif
+executor	what polls the tasks of a firmware
+flash	the memory a chip runs its program from
+handler	the function an interrupt calls
+illegal	that the order of an encoder's edges does not allow
+immediate	at once, not at the next period
+ina	the INA219, a current sensor
+interrupts	the calls a chip makes at an event
+isolated	in a process of its own
+jig	what the conformance suite is wired with
+kilo	a thousand
+leg	a pair of switches of a power stage
+legacy	of the line 0.2 of `embedded-hal`
+legs	the pairs of switches of a power stage
+listener	what is told of an event of a PWM
+mega	a million
+miso	the SPI line to the controller
+modulators	the PWM timers
+mosi	the SPI line from the controller
+overrun	codes or bytes lost because a buffer was full
+pads	the plural of pad: the contacts of a chip
+pend	to mark an interrupt as waiting
+pender	the function Embassy calls when a task is ready
+peripheral	a hardware function of a chip
+peripherals	the hardware functions of a chip
+polled	asked again and again, never waited for
+prescale	the division of a timer's clock
+provides	the first word of the capabilities of a chip, as `ProvidesGpio`
+quadrature	of an encoder with two outputs a quarter of a cycle apart
+resource	a memory of a chip that has a limit
+risc	of RISC-V, the open instruction set
+rx	the receiving line of a serial port
+sck	the clock line of SPI
+scl	the clock line of I2C
+sensor	a chip that measures
+sht	the SHT4x, a sensor of temperature and humidity
+sketch	a firmware written as a setup and a loop
+spend	to let the firmware time pass
+spi	the serial peripheral interface
+styles	how a firmware waits: blocking, by interrupts, polled or async
+supplied	an event of the core: its supply crossed the brown-out level
+tasks	the futures an executor polls
+tie	to wire one pad to another in a test
+timeout	the longest wait
+transaction	the operations of a bus between its start and its stop
+tx	the sending line of a serial port
+tying	wiring one pad to another in a test
+uart	the asynchronous serial port
+unmask	to let interrupts in again
+uptime	the time since the firmware started
+wires	the lines between a chip and what is beside it
+wiring	which pin of a chip goes where on a board
+xtensa	the processor of the ESP32

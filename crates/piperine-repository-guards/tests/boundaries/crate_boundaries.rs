@@ -213,8 +213,14 @@ fn the_function_kind_is_decided_in_the_abi_crate() {
     assert_eq!(SolverCrates::pin_write_tests(planted).len(), 2, "a planted test of a pin write and a planted trace test are found");
 }
 
-/// The generic MCU crate, whose dependencies a firmware for a real chip takes on.
+/// What a firmware depends on: the traits and the descriptions, on every chip.
+const EMBEDDED: &str = "piperine-embedded";
+/// The support crate of the ESP32.
+const EMBEDDED_ESP32: &str = "piperine-embedded-esp32";
+/// The simulated chip.
 const MCU: &str = "piperine-mcu";
+/// Embassy on the simulated chip.
+const MCU_EMBASSY: &str = "piperine-mcu-embassy";
 /// The dev-only crate of the MCU's fixture libraries and test firmwares.
 const MCU_FIXTURES: &str = "piperine-mcu-fixtures";
 
@@ -337,12 +343,19 @@ impl ProductDependencies {
 }
 
 #[test]
-fn piperine_mcu_depends_on_the_abi_and_embedded_hal_only() {
+fn piperine_embedded_depends_on_the_embedded_hal_family_only() {
+    let manifest = SourceTree::crate_manifest(EMBEDDED);
+    let family = ["embedded-can", "embedded-hal", "embedded-hal-async", "embedded-hal-nb", "embedded-io", "embedded-io-06", "embedded-io-async", "embedded-io-async-06", "nb"];
+    assert_eq!(ProductDependencies::names(&manifest), family, "{EMBEDDED} names other dependencies");
+    let library = std::fs::read_to_string(SourceTree::crate_directory(EMBEDDED).join("src/lib.rs")).expect("read the library root");
+    assert!(library.lines().any(|line| line == "#![no_std]"), "{EMBEDDED} is no_std");
+}
+
+#[test]
+fn piperine_mcu_depends_on_the_embedded_crate_and_the_abi_in_the_tree() {
     let manifest = SourceTree::crate_manifest(MCU);
-    assert_eq!(ProductDependencies::names(&manifest), vec!["embedded-hal".to_string(), ABI.to_string()], "{MCU} names other dependencies");
-    assert_eq!(ProductDependencies::optional_switches(&manifest), vec![("simulator".to_string(), ABI.to_string())], "{ABI} is optional and only `simulator` turns it on");
-    let defaults = ProductDependencies::features(&manifest).into_iter().find(|(name, _)| name == "default").map(|(_, entries)| entries);
-    assert_eq!(defaults, Some(vec!["simulator".to_string()]), "`simulator` is the default");
+    let named = ["critical-section", "object", ABI, EMBEDDED, "rustc-demangle"];
+    assert_eq!(ProductDependencies::names(&manifest), named, "{MCU} names other dependencies");
     // The reader catches a dependency added in any product table form, and leaves dev-dependencies out.
     let planted = "[dependencies]\nembedded-hal = \"1\"\n[dev-dependencies]\npiperine-solver = { path = \"../piperine-solver\" }\n[target.'cfg(unix)'.dependencies.piperine-ir]\npath = \"../piperine-ir\"\n[build-dependencies]\ncc = \"1\"\n";
     assert_eq!(ProductDependencies::names(planted), vec!["cc".to_string(), "embedded-hal".to_string(), "piperine-ir".to_string()]);
@@ -353,13 +366,12 @@ fn piperine_mcu_depends_on_the_abi_and_embedded_hal_only() {
 }
 
 #[test]
-fn piperine_mcu_without_simulator_depends_on_embedded_hal_alone() {
-    let manifest = SourceTree::crate_manifest(MCU);
-    assert_eq!(ProductDependencies::always(&manifest), vec!["embedded-hal".to_string()], "without features {MCU} links embedded-hal alone");
-    let std_feature = ProductDependencies::features(&manifest).into_iter().find(|(name, _)| name == "std").map(|(_, entries)| entries);
-    assert_eq!(std_feature, Some(Vec::new()), "`std` turns on no dependency");
-    let library = std::fs::read_to_string(SourceTree::crate_directory(MCU).join("src/lib.rs")).expect("read the library root");
-    assert!(library.contains("#![cfg_attr(not(feature = \"std\"), no_std)]"), "{MCU} is no_std without `std`");
+fn the_chip_hal_is_behind_the_feature_chip_alone() {
+    let manifest = SourceTree::crate_manifest(EMBEDDED_ESP32);
+    assert_eq!(ProductDependencies::always(&manifest), vec![EMBEDDED.to_string()], "without features {EMBEDDED_ESP32} links {EMBEDDED} alone");
+    assert_eq!(ProductDependencies::optional_switches(&manifest), vec![("chip".to_string(), "esp-hal".to_string())], "only `chip` turns the HAL on");
+    let defaults = ProductDependencies::features(&manifest).into_iter().find(|(name, _)| name == "default").map(|(_, entries)| entries);
+    assert_eq!(defaults, Some(Vec::new()), "no feature is on by default");
     // An optional dependency in a dotted table is read as optional.
     let planted = "[dependencies]\nembedded-hal = \"1\"\n[dependencies.piperine-abi]\npath = \"../piperine-abi\"\noptional = true\n[features]\nsimulator = [\"dep:piperine-abi\"]\n";
     assert_eq!(ProductDependencies::always(planted), vec!["embedded-hal".to_string()]);
@@ -367,9 +379,68 @@ fn piperine_mcu_without_simulator_depends_on_embedded_hal_alone() {
 }
 
 #[test]
-fn no_core_crate_depends_on_piperine_mcu() {
-    let dependents = ProductDependencies::dependents_of(MCU, &[MCU_FIXTURES]);
-    assert!(dependents.is_empty(), "only {MCU_FIXTURES} may depend on {MCU}: {dependents:?}");
+fn no_core_crate_depends_on_the_simulated_chip_or_the_embedded_crates() {
+    let allowed: [(&str, &[&str]); 4] =
+        [(MCU, &[MCU_FIXTURES, MCU_EMBASSY]), (EMBEDDED, &[MCU, MCU_FIXTURES, EMBEDDED_ESP32]), (EMBEDDED_ESP32, &[]), (MCU_EMBASSY, &[])];
+    for (name, dependents) in allowed {
+        let others = ProductDependencies::dependents_of(name, dependents);
+        assert!(others.is_empty(), "only {dependents:?} may depend on {name}: {others:?}");
+    }
+}
+
+/// The macros of the standard library a crate of a firmware may call.
+const STANDARD_MACROS: [&str; 18] = [
+    "assert", "assert_eq", "assert_ne", "cfg", "debug_assert", "eprintln", "format", "matches", "panic", "print", "println", "thread_local", "todo",
+    "unimplemented", "unreachable", "vec", "write", "writeln",
+];
+
+/// Collects the macros a source defines or calls that are not of the standard library.
+#[derive(Default)]
+struct ForeignMacros {
+    /// The names.
+    found: Vec<String>,
+}
+
+impl ForeignMacros {
+    /// The names in `text`, a Rust source.
+    fn in_source(text: &str) -> Vec<String> {
+        let file = syn::parse_file(text).expect("the source parses");
+        let mut macros = ForeignMacros::default();
+        syn::visit::visit_file(&mut macros, &file);
+        macros.found
+    }
+
+    /// `file: name` for each in the sources of the crate `name`.
+    fn in_crate(name: &str) -> Vec<String> {
+        let mut found = Vec::new();
+        for file in SourceTree::rust_files_under(&SourceTree::crate_directory(name).join("src")) {
+            let text = std::fs::read_to_string(&file).expect("read source");
+            found.extend(ForeignMacros::in_source(&text).into_iter().map(|called| format!("{}: {called}", file.display())));
+        }
+        found
+    }
+}
+
+impl<'ast> syn::visit::Visit<'ast> for ForeignMacros {
+    /// Keeps a macro whose name is not one of the standard library's; `macro_rules` is none of them.
+    fn visit_macro(&mut self, called: &'ast syn::Macro) {
+        let path: Vec<String> = called.path.segments.iter().map(|segment| segment.ident.to_string()).collect();
+        let standard = matches!(path.as_slice(), [name] if STANDARD_MACROS.contains(&name.as_str()));
+        if !standard {
+            self.found.push(path.join("::"));
+        }
+        syn::visit::visit_macro(self, called);
+    }
+}
+
+#[test]
+fn the_embedded_crates_define_and_call_no_macro() {
+    for name in [EMBEDDED, EMBEDDED_ESP32, MCU, MCU_EMBASSY] {
+        let found = ForeignMacros::in_crate(name);
+        assert!(found.is_empty(), "{name} defines or calls a macro that is not of the standard library:\n{}", found.join("\n"));
+    }
+    let planted = "macro_rules! twice { () => {}; }\nfn run() { nb::block!(poll()); panic!(\"no\"); critical_section::with!(); }\n";
+    assert_eq!(ForeignMacros::in_source(planted), ["macro_rules", "nb::block", "critical_section::with"]);
 }
 
 #[test]

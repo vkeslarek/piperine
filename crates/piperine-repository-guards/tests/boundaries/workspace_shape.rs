@@ -20,6 +20,7 @@ const DEFAULT_MEMBERS: &[&str] = &[
     "crates/piperine-cli",
     "crates/piperine-device-fixtures",
     "crates/piperine-digital-solver",
+    "crates/piperine-embedded",
     "crates/piperine-heap-fixtures",
     "crates/piperine-ir",
     "crates/piperine-ir-fixtures",
