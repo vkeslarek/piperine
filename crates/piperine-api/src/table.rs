@@ -224,7 +224,7 @@ impl Table {
                 let value = match probe {
                     Probe::Node { id, .. } => result.get_node(id).map(TableCell::Real),
                     Probe::Flow { branch, .. } => result.get_branch(branch.clone()).map(TableCell::Real),
-                    Probe::Net { path, value_type: ty } => net(path, None).map(|bytes| TableCell::decode(ty, &bytes)).transpose()?,
+                    Probe::Net { path, value_type: ty, .. } => net(path, None).map(|bytes| TableCell::decode(ty, &bytes)).transpose()?,
                     Probe::Param { path, value_type: ty } => net(path, None).map(|bytes| TableCell::decode_param(ty, &bytes)).transpose()?,
                     Probe::Shaped { path, shape, leaf, .. } => {
                         // of an array, the bytes of an element asked for and no other
@@ -424,7 +424,7 @@ impl Table {
                     let value = match probe {
                         Probe::Node { id, .. } => step.get_node(id).map(TableCell::Real),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()).map(TableCell::Real),
-                        Probe::Net { path, value_type: ty } => step.digital_named(path).map(|bytes| TableCell::decode(ty, bytes)).transpose()?,
+                        Probe::Net { path, value_type: ty, .. } => step.digital_named(path).map(|bytes| TableCell::decode(ty, bytes)).transpose()?,
                         // a composite param is the host's own value; any other shaped probe reads its net
                         Probe::Shaped { path, shape, leaf, .. } => match held.iter().find(|h| h.shows(path, leaf.as_deref())) {
                             Some(found) => Some(found.cell_at(step.time())),

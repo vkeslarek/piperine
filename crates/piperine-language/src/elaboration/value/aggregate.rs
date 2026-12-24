@@ -307,8 +307,8 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `base[lo..hi]` as `[base[lo], .., base[hi - 1]]`: bounds are constants, a missing one is the
-    /// array's own end, and a range outside the array is a panic at elaboration (§1 rule 11). `base` is computed once, held in a
-    /// local where the value may have one; a value that stands alone without locals computes it at each element.
+    /// array's own end, and a range outside the array is a panic at elaboration (§1 rule 11).
+    /// The array is computed once, in a local; where a scope holds none, each element is taken from it where it is written.
     fn lower_range_index(&mut self, scope: &mut ElaboratorScope, span: crate::msl::Span, whole: LoweredExpr, element: ValueType, length: u64, range: (Option<BodyExpressionId>, Option<BodyExpressionId>, bool), origin: IrOrigin) -> Option<LoweredExpr> {
         let (lo, hi, inclusive) = range;
         let low = match lo {
@@ -326,16 +326,20 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         }
         let mut statements = Vec::new();
-        let whole = if scope.digital.no_locals { whole } else { self.read_once(scope, &mut statements, "sliced$", whole, &origin) };
-        let mut parts = Vec::new();
-        for k in low..high {
-            // an expression has one parent: each element after the first reads a copy
-            let source = if k == low { whole } else { self.read_again(whole) };
-            let at = self.emit(Expression::Integer(i128::from(k)), ValueType::UnsignedInteger(64), origin.clone());
-            parts.push(self.emit(Expression::Index { expression: source, index: at }, element.clone(), origin.clone()));
-        }
-        let slice = self.emit(Expression::Array(parts), ValueType::Array(Box::new(element), high - low), origin.clone());
-        Some(self.after(statements, slice, &origin))
+        let taken_apart = scope.digital.no_locals;
+        let whole = if taken_apart || high - low < 2 { whole } else { self.read_once(scope, &mut statements, "ranged", whole, &origin) };
+        let parts: Vec<LoweredExpr> = (low..high)
+            .map(|k| {
+                if taken_apart {
+                    return self.digital().array_part(whole, k, &origin);
+                }
+                let at = self.emit(Expression::Integer(i128::from(k)), ValueType::UnsignedInteger(64), origin.clone());
+                let whole = self.own_copy(whole);
+                self.emit(Expression::Index { expression: whole, index: at }, element.clone(), origin.clone())
+            })
+            .collect();
+        let range = self.emit(Expression::Array(parts), ValueType::Array(Box::new(element), high - low), origin.clone());
+        Some(self.after(statements, range, &origin))
     }
 
     /// The tests of a tuple, tuple-struct or struct pattern over `subject` of the aggregate type

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use piperine_abi::raw::RawDeviceType;
-use piperine_ir::{BodyId, CarrierRole, InstanceHandle, InstanceId, TypeConstant, Holder, Ir, NodeRef, ValueType};
+use piperine_ir::{BodyId, CarrierRole, InstanceHandle, InstanceId, TypeConstant, Holder, Ir, NetWindows, NodeRef, ValueType};
 use piperine_solver::device_authoring::{AnalogError, FusedMemberPlace, SolverDomain};
 use piperine_solver::prelude::{AnalogReference, CircuitBuilder, CircuitInstance, ParamValue, BindPort, Result, TimePointRule};
 
@@ -138,6 +138,7 @@ impl<'a> PlanNetlist<'a> {
     pub fn circuit(&self, modules: &impl Modules) -> Result<CircuitInstance> {
         let index = BindIndex::of(self.ir);
         self.refuse_unbound_forms(&index)?;
+        let windows = NetWindows::of(self.ir);
         let ir = self.ir;
         let mut builder = CircuitBuilder::new(ir.top().path());
         let nodes: Vec<_> = ir.nodes().map(|n| builder.node(n.path())).collect();
@@ -171,7 +172,7 @@ impl<'a> PlanNetlist<'a> {
             }
             let Some(module) = modules.module(instance.body().id()) else { continue };
             // a port on a unit's internal net is no reader of it (the fusion plan saw none): it is given a net of its own
-            let ports = self.instance_ports(instance, (&nodes, &ground), &index).into_iter().map(|port| match port {
+            let ports = self.instance_ports(instance, (&nodes, &ground), &windows).into_iter().map(|port| match port {
                 BindPort::Net(net) if detached.contains_key(&net) => BindPort::Net(detached[&net].clone()),
                 port => port,
             });
@@ -226,7 +227,7 @@ impl<'a> PlanNetlist<'a> {
 
     /// The ports of `instance`: its nodes by position (`ground` for the reference), then each carrier that is a port,
     /// each element drive's window and each resolved carrier's drive and others pins.
-    fn instance_ports(&self, instance: InstanceHandle<'_>, (nodes, ground): (&[AnalogReference], &AnalogReference), index: &BindIndex) -> Vec<BindPort> {
+    fn instance_ports(&self, instance: InstanceHandle<'_>, (nodes, ground): (&[AnalogReference], &AnalogReference), windows: &NetWindows) -> Vec<BindPort> {
         let body = instance.body();
         let mut ports: Vec<BindPort> = instance
             .bindings()
@@ -240,7 +241,7 @@ impl<'a> PlanNetlist<'a> {
             if !BodyPlan::carrier_is_port(body, c as u32) {
                 continue;
             }
-            ports.push(match (instance.net(c), Self::window_of(instance, c, index)) {
+            ports.push(match (instance.net(c), windows.window(instance, c)) {
                 (Some(net), Some(window)) => BindPort::Window { net: net.path().to_string(), first: window.first, length: window.length.unwrap_or(1) },
                 (Some(net), None) => BindPort::Net(net.path().to_string()),
                 (None, _) => BindPort::Open,
@@ -251,8 +252,8 @@ impl<'a> PlanNetlist<'a> {
             let window = match (instance.net(drive.carrier as usize), drive.element) {
                 (Some(net), Some(element)) => {
                     // the element counts from the first one the parent gives the carrier
-                    let start = Self::window_of(instance, drive.carrier as usize, index).map_or(0, |window| window.first);
-                    BindPort::Window { net: net.path().to_string(), first: start + element, length: 1 }
+                    let first = windows.element(instance, drive.carrier as usize, element).first;
+                    BindPort::Window { net: net.path().to_string(), first, length: 1 }
                 }
                 _ => BindPort::Open,
             };
@@ -330,25 +331,6 @@ impl<'a> PlanNetlist<'a> {
             });
         }
         ports
-    }
-
-    /// The window of its array net carrier `c` of `instance` stands for (an `in` or `out` port), `None` when it is the whole
-    /// net, or `c` is no port the parent binds. The parent gives it a window of a carrier of its own, which may itself stand for
-    /// a window its parent gives: the elements count from the start of that one.
-    fn window_of(instance: piperine_ir::InstanceHandle<'_>, c: usize, index: &BindIndex) -> Option<piperine_ir::CarrierWindow> {
-        let parent = instance.parent()?;
-        let child = index.child_position(instance.id())?;
-        if !matches!(instance.body().carriers().get(c)?.role, CarrierRole::In | CarrierRole::Out) {
-            return None;
-        }
-        let slot = index.port_slot(instance.body().id(), c)?;
-        let given = parent.body().child_windows(child).get(slot).copied().flatten();
-        let carrier = parent.body().child_carriers(child).get(slot).copied().flatten();
-        let outer = carrier.and_then(|carrier| Self::window_of(parent, carrier as usize, index));
-        match (outer, given) {
-            (Some(outer), Some(given)) => Some(piperine_ir::CarrierWindow { first: outer.first + given.first, length: given.length }),
-            (outer, given) => given.or(outer),
-        }
     }
 
     /// The wiring this netlist cannot give the solver, as an error naming it (see `circuit`).

@@ -7,48 +7,64 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::IrNetId;
 
-/// For each net, the nets its undelayed drives read, each with a label for the drive that reads.
-#[derive(Default)]
-pub(in crate::elaboration) struct ReadGraph {
+/// For each net, the nets its undelayed drives read, each with a label for the drive that reads. A net is told by a `Net`: its
+/// id, or the part of it a graph keeps apart.
+pub(in crate::elaboration) struct ReadGraph<Net = IrNetId> {
     /// The reads of each net that has an undelayed drive.
-    reads: BTreeMap<IrNetId, Vec<(IrNetId, String)>>,
+    reads: BTreeMap<Net, Vec<(Net, String)>>,
     /// The nets the last search visited (see [`ReadGraph::net_visits`]).
     visits: Cell<usize>,
 }
 
 /// One net of the depth-first search: its place in the order of discovery, the lowest place it reaches, and the next of
 /// its reads to follow.
-struct SearchFrame {
+struct SearchFrame<Net> {
     /// The net.
-    net: IrNetId,
+    net: Net,
     /// The next read of the net to follow.
     next: usize,
 }
 
 /// What the search knows of the nets it found: the order of discovery, the lowest reached, the stack of open nets.
-#[derive(Default)]
-struct SearchState {
+struct SearchState<Net> {
     /// The place of each net found, in the order of discovery.
-    index: BTreeMap<IrNetId, usize>,
+    index: BTreeMap<Net, usize>,
     /// The lowest place each open net reaches.
-    lowest: BTreeMap<IrNetId, usize>,
+    lowest: BTreeMap<Net, usize>,
     /// The nets found whose component is not closed yet, in order.
-    open: Vec<IrNetId>,
+    open: Vec<Net>,
     /// Whether a net is on `open`.
-    on_open: BTreeSet<IrNetId>,
+    on_open: BTreeSet<Net>,
     /// The components closed so far, each in the order its nets left `open`.
-    components: Vec<Vec<IrNetId>>,
+    components: Vec<Vec<Net>>,
 }
 
-impl ReadGraph {
+impl<Net> Default for SearchState<Net> {
+    fn default() -> SearchState<Net> {
+        SearchState { index: BTreeMap::new(), lowest: BTreeMap::new(), open: Vec::new(), on_open: BTreeSet::new(), components: Vec::new() }
+    }
+}
+
+impl<Net> Default for ReadGraph<Net> {
+    fn default() -> ReadGraph<Net> {
+        ReadGraph { reads: BTreeMap::new(), visits: Cell::new(0) }
+    }
+}
+
+impl<Net: Copy + Ord> ReadGraph<Net> {
     /// Record that the undelayed drive `label` of `target` reads each of `sources`.
-    pub(in crate::elaboration) fn add(&mut self, target: IrNetId, sources: impl IntoIterator<Item = IrNetId>, label: &str) {
+    pub(in crate::elaboration) fn add(&mut self, target: Net, sources: impl IntoIterator<Item = Net>, label: &str) {
         self.reads.entry(target).or_default().extend(sources.into_iter().map(|source| (source, label.to_string())));
     }
 
     /// The reads of `net`, each with the label of its drive.
-    pub(in crate::elaboration) fn reads_of(&self, net: IrNetId) -> &[(IrNetId, String)] {
+    pub(in crate::elaboration) fn reads_of(&self, net: Net) -> &[(Net, String)] {
         self.reads.get(&net).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether `net` has reads recorded.
+    pub(in crate::elaboration) fn holds(&self, net: Net) -> bool {
+        self.reads.contains_key(&net)
     }
 
     /// The count of nets the last call of [`ReadGraph::loops`] visited: each net is entered once and left once, whatever
@@ -59,9 +75,9 @@ impl ReadGraph {
 
     /// The components that hold a loop (more than one net, or a net that reads itself), each as its nets in order, the
     /// components in the order of their first net.
-    pub(in crate::elaboration) fn loops(&self) -> Vec<Vec<IrNetId>> {
+    pub(in crate::elaboration) fn loops(&self) -> Vec<Vec<Net>> {
         self.visits.set(0);
-        let mut discovery = SearchState::default();
+        let mut discovery = SearchState::<Net>::default();
         for start in self.reads.keys().copied() {
             if !discovery.index.contains_key(&start) {
                 self.search(start, &mut discovery);
@@ -69,7 +85,7 @@ impl ReadGraph {
         }
         // each net is entered once and closed once: the search is linear in the nets
         debug_assert!(self.net_visits() <= 2 * discovery.index.len(), "a net was searched twice");
-        let mut loops: Vec<Vec<IrNetId>> = discovery
+        let mut loops: Vec<Vec<Net>> = discovery
             .components
             .into_iter()
             .map(|mut component| {
@@ -84,7 +100,7 @@ impl ReadGraph {
 
     /// The depth-first search from `start`, without recursion: Tarjan's rule closes a component when a net's lowest
     /// reached place is its own.
-    fn search(&self, start: IrNetId, discovery: &mut SearchState) {
+    fn search(&self, start: Net, discovery: &mut SearchState<Net>) {
         let mut stack = vec![self.enter(start, discovery)];
         while let Some(frame) = stack.last_mut() {
             let net = frame.net;
@@ -111,7 +127,7 @@ impl ReadGraph {
     }
 
     /// Enter `net`: give it the next place, open it and count the visit.
-    fn enter(&self, net: IrNetId, discovery: &mut SearchState) -> SearchFrame {
+    fn enter(&self, net: Net, discovery: &mut SearchState<Net>) -> SearchFrame<Net> {
         self.visits.set(self.visits.get() + 1);
         let place = discovery.index.len();
         discovery.index.insert(net, place);
@@ -122,7 +138,7 @@ impl ReadGraph {
     }
 
     /// Close the component whose first net found is `root`: the open nets down to it.
-    fn close(&self, root: IrNetId, discovery: &mut SearchState) {
+    fn close(&self, root: Net, discovery: &mut SearchState<Net>) {
         let mut component = Vec::new();
         while let Some(net) = discovery.open.pop() {
             discovery.on_open.remove(&net);

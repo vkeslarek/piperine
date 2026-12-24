@@ -648,6 +648,8 @@ impl ModuleTyping<'_, '_> {
                 let message = "an expression is connected to an `out` port: it takes only a carrier the parent may hand to one driver (§8.1.11)".to_string();
                 self.coded(file, "E0314", span, message, "expression at an `out` port");
             }
+            // the port joins what drives it with the others' drives, and an expression is no drive
+            (None, _) if self.is_resolved(port) => self.expression_at_a_combined_port(file, span),
             (None, _) => {
                 let CheckedType::Carrier { value, .. } = port else { return };
                 self.state.positions.note(arg, 13, "an argument of an `in` port");
@@ -732,11 +734,20 @@ impl ModuleTyping<'_, '_> {
                         let message = format!("an array of `{}` is connected to a port of `{}`", found.name(self.state.design), port.name(self.state.design));
                         self.coded(file, "E0251", span, message, "array of another type");
                     }
+                } else if self.is_resolved(port) {
+                    self.expression_at_a_combined_port(file, span);
                 } else {
                     self.expressions().check_as(arg, &port.read_value(), "E0337");
                 }
             }
         }
+    }
+
+    /// `E0315`: an expression at a port of a resolved nature, which takes no direction: it joins a carrier whose drives combine
+    /// (§8.1.5), and an expression is none.
+    fn expression_at_a_combined_port(&mut self, file: FileId, span: Span) {
+        let message = "an expression is connected to a port of a resolved nature: only an `in` port takes an expression (§8.1.12)".to_string();
+        self.coded(file, "E0315", span, message, "expression at a port that is no `in` port");
     }
 
     /// Whether `found` and `port` are arrays of the same lengths at every level (a generic length agrees until the
