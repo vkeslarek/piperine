@@ -237,10 +237,12 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
     }
 
     /// Hands the observer the sides as they stand at `time`: after each flush, and for the start
-    /// of a transient (called by its driver).
+    /// of a transient (called by its driver). The row of the step is at the time the analog side keeps, or at `time` where it
+    /// keeps none; that of the stop is at the stop itself (§15).
     pub(crate) fn observe_step(&mut self, time: f64) {
         let gradients = self.gradients.as_ref().map(RunGradients::view);
-        StepView::observe(&mut self.observer, time, &self.discrete, &self.analog, gradients);
+        let row = self.analog.step_time().unwrap_or_else(|| self.delivery.told_time(time));
+        StepView::observe(&mut self.observer, (row, time), &self.discrete, &self.analog, gradients);
     }
 
     /// Ends a transient with `AnalogError::Cancelled` after the first accepted step at which a flag of `flags` is
@@ -436,6 +438,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
         self.in_transient = true;
         let ended = self.stop_tick(stop).and_then(|stop_tick| {
             self.jump = JumpRetake::new(self.settle_delivered);
+            self.delivery.end_at(self.time(stop_tick), stop);
             self.transient_loop(stop_tick)
         });
         self.drop_settle_commits_at_stop();

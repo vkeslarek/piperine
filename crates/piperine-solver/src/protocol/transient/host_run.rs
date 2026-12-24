@@ -219,7 +219,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         }
         self.deliver_held_settle()?;
         self.in_transient = true;
-        let ended = self.transient_loop(self.tick(stop));
+        let stop_tick = self.tick(stop);
+        self.delivery.end_at(self.time(stop_tick), stop);
+        let ended = self.transient_loop(stop_tick);
         self.in_transient = false;
         if !matches!(ended, Ok(Ended::Paused(_))) {
             self.delivery.flush_all();

@@ -2536,3 +2536,4 @@ piperine-api	session	a_const_parameter_bounds_a_range	kept: asserts the elements
 piperine-api	session	a_range_with_a_param_bound_connects_a_port_of_its_length	kept: asserts a range bounded by a param connected to an array port of its length and of another
 piperine-api	session	a_range_outside_its_array_is_refused_where_it_is_instantiated	kept: asserts E0104 for the instance whose bounds leave the array or start after their end
 piperine-api	session	a_bound_the_run_computes_is_refused	kept: asserts E0188 at a bound that reads a parameter of a function
+piperine-api	records	the_last_row_and_the_records_of_the_stop_are_at_the_stop_itself	kept: asserts that the last row and a record made at the stop have the time of the stop bit for bit, with and without an unknown; its nearest test in the file, a_digital_only_transient_reaches_its_stop, asserts a stop whose tick gives it back exactly
