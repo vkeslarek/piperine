@@ -855,19 +855,6 @@ impl<'d> Types<'d> {
         signature.parameters().iter().map(|parameter| inference.found().get(parameter.declaration).cloned()).collect()
     }
 
-    /// The arguments of the generic `impl` that declares `function` when its `Self` is `own` (a call through a bound with no
-    /// receiver, `T::default()`): what the type the `impl` is written for gives each parameter when it meets `own`. `None` for a
-    /// function of no generic `impl`, or when `own` leaves a parameter open.
-    pub fn impl_arguments_of_self(&self, function: DeclarationId, own: &CheckedType) -> Option<Vec<GenericValue>> {
-        let owner = self.design.declaration_data(function).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some())?;
-        let crate::pom::DeclarationKind::Impl(data) = &self.design.declaration_data(owner).kind else { return None };
-        let written = self.written(data.self_value_type)?;
-        let signature = super::GenericSignature::of(self.design, owner);
-        let mut inference = super::generics::inference::Inference::new(&signature);
-        inference.unify(written, own);
-        signature.parameters().iter().map(|parameter| inference.found().get(parameter.declaration).cloned()).collect()
-    }
-
     /// The modules, functions and constants checked, in first-reach order.
     pub fn reached(&self) -> &[DeclarationId] {
         &self.reached

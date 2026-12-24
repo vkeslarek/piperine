@@ -48,11 +48,6 @@ impl TableWriter {
         TableWriter::default()
     }
 
-    /// How many sections the table holds.
-    pub fn section_count(&self) -> usize {
-        self.sections.len()
-    }
-
     /// The reference of `run` in the byte area, written there the first time it is asked for.
     pub fn bytes(&mut self, run: &[u8]) -> u32 {
         if let Some(&at) = self.runs.get(run) {

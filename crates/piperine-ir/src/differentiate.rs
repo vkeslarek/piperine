@@ -120,12 +120,6 @@ pub struct Differentiation<'b> {
 }
 
 impl<'b> Differentiation<'b> {
-    /// Whether a value of `value_type` has a tangent: it holds an `f64` part, in a field, an element or the payload of an `Option`
-    /// (§14.2.3).
-    pub fn has_tangent(builder: &IrBuilder, value_type: &ValueType) -> bool {
-        TangentShape::carries(builder, value_type)
-    }
-
     /// `result`, unless a tangent it needed could not be written: [`Differentiation::RECURSIVE_CAPTURE`].
     pub(crate) fn written<T>(&mut self, result: Result<T, NotDifferentiable>) -> Result<T, NotDifferentiable> {
         match self.unwritable.take() {
