@@ -964,6 +964,8 @@ pub trait Repr {
 - **§2 rule 3.** `#[derive(Repr)]` requires every field of the type to implement `Repr`.
 - **§2 rule 4.** A hand-written `encode` and `decode` are ordinary functions. For every value
   `x`, `decode(encode(x))` **MUST** be `Some(x)`.
+  The levels are the ones `encode` gives the whole value: a field of such a value has no levels of its own, so a commit or a
+  definition whose place names one is `E0112`. *(PARA REVISÃO, pending user review)*
 
 | Type | `WIDTH` | Layout |
 | --- | --- | --- |
@@ -1005,7 +1007,7 @@ pub trait Repr {
 | --- | --- | --- |
 | `E0110` | `#[derive(Repr)]` on a type with a field that does not implement `Repr` | elaboration |
 | `E0111` | `#[repr(uN)]` with a discriminant that does not fit `N` levels; two equal discriminants (modulo `2^N` under `#[repr(uN)]`); a sparse or a negative discriminant without `#[repr(uN)]` | elaboration |
-| `E0112` | a type without `Repr` where a carried type is required | elaboration |
+| `E0112` | a type without `Repr` where a carried type is required; a commit or a definition of one field of a value whose `Repr` is written by hand | elaboration |
 
 **Examples**
 

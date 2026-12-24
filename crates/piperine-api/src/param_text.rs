@@ -98,6 +98,7 @@ impl ParamText {
             number if NumberCell::is_number_width(number) => reading.exact(number).map(|bytes| ParamText::Exact { bytes }),
             ValueType::Text => Err(crate::params::Params::fixed_text(&reading.label)),
             option if OptionType::variants(ir, option).is_some() => reading.option(option, "").map(|leaves| ParamText::Option { leaves }),
+            other if ir.hand_written_levels(other).is_some() => Err(reading.refused(CellShape::HAND_WRITTEN.to_string())),
             other if CellShape::of(ir, other).and_then(|shape| shape.logic_planes()).is_some() => reading.pattern(other),
             other if ir.is_composite_value(other) => Err(reading.refused("a composite param, an enum with fields included, is set by its leaves, `<param>.<leaf>`".to_string())),
             other => reading.scalar(other).map(ParamText::Whole),
@@ -155,6 +156,8 @@ impl ParamTextReading<'_> {
                 _ => Err(self.refused("a `bool` is `true` or `false`".to_string())),
             },
             integer if integer.is_integer() => self.integer(integer).map(ParamTextScalar::Integer),
+            // the payload of an `Option`
+            other if self.ir.hand_written_levels(other).is_some() => Err(self.refused(CellShape::HAND_WRITTEN.to_string())),
             ValueType::Enum(_) => self.variant(ty).map(ParamTextScalar::Integer),
             other => Err(self.refused(format!("a value of type {other} cannot be given as text"))),
         }
@@ -201,7 +204,7 @@ impl ParamTextReading<'_> {
             leaves.extend(reading.option(&variants.payload, &format!("{leaf}."))?);
             return Ok(leaves);
         }
-        if self.ir.is_composite_value(&variants.payload) {
+        if self.ir.hand_written_levels(&variants.payload).is_none() && self.ir.is_composite_value(&variants.payload) {
             return Err(self.refused(format!("the payload is a composite: set `{prefix}tag` and the leaves of `{leaf}`")));
         }
         let payload = match reading.scalar(&variants.payload)? {

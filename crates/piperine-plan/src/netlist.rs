@@ -271,9 +271,10 @@ impl<'a> PlanNetlist<'a> {
         let mut values: Vec<(&'a str, ParamValue)> = Vec::new();
         for (param, given) in body.params().iter().zip(instance.params()).filter(|(param, given)| every || param.default.as_ref() != Some(*given)) {
             let value = match given {
-                // a `str` param's `TEXT_INDEX` leaf is no integer leaf: its index is written as the pin's own bytes
-                TypeConstant::Integer(_) if param.value_type == ValueType::Text => ParamValue::Bytes(PinLayout::bytes_in(self.ir, &param.value_type, *given).ok_or_else(|| {
-                    AnalogError::simple(SolverDomain::Device, format!("instance `{}`: param `{}` holds a constant that is no index of a text", instance.path(), param.name))
+                // a `str` param's `TEXT_INDEX` leaf is no integer leaf: its index is written as the pin's own bytes; so are the levels
+                // of a struct or an enum whose `Repr` the author wrote
+                TypeConstant::Integer(_) if matches!(param.value_type, ValueType::Text | ValueType::Struct(_) | ValueType::Enum(_)) => ParamValue::Bytes(PinLayout::bytes_in(self.ir, &param.value_type, *given).ok_or_else(|| {
+                    AnalogError::simple(SolverDomain::Device, format!("instance `{}`: param `{}` holds a constant that is no value of {}", instance.path(), param.name, param.value_type))
                 })?),
                 TypeConstant::Real(r) => ParamValue::Real(r.get()),
                 TypeConstant::Bool(b) => ParamValue::Bool(*b),

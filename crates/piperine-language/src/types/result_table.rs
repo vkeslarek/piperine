@@ -345,7 +345,7 @@ impl<'d> Types<'d> {
         check::Checker::new(design).run(module.declaration().id())
     }
 
-    /// Check every module, function, `const` and `impl` function of every crate but `std`, reached
+    /// Check every module, function, `const` and `impl` function of every crate, `std` included, reached
     /// from a top or not, and give back only the diagnostics (S3): the table of a top is
     /// [`Types::check`]'s. A design that already holds diagnostics gives them back.
     pub fn check_model(design: &Design) -> Result<(), Vec<DesignDiagnostic>> {

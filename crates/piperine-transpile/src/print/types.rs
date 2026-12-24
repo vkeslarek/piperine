@@ -65,6 +65,10 @@ impl<'a> TypeItems<'a> {
                 Self::collect_aggregates(ir, ir.expression_type(body.observables()[k as usize].expression), &mut pinned);
             }
         }
+        // the `Carried` form of a type whose `Repr` the author wrote is printed whether or not a pin holds the type (`text`)
+        for (index, _) in ir.types().iter().enumerate().filter(|(_, data)| !data.repr.is_derived()) {
+            Self::collect_aggregates(ir, &Self::as_value(ir, IrTypeId(index as u32)), &mut pinned);
+        }
         // a carrier read in generic code decodes at `f64` and is lifted to the code's real as well (`analog/carriers.rs`)
         for body in ir.bodies() {
             for carrier in body.carriers().iter().filter(|carrier| ir.is_composite_value(&carrier.value_type)) {
@@ -218,7 +222,7 @@ impl<'a> TypeItems<'a> {
         Ok(text)
     }
 
-    /// The derives type `id` is printed with: its own, and `Clone, Copy, PartialEq` when a param pin holds it (a type needs no `Repr`
+    /// The derives type `id` is printed with: its own, and `Clone, Copy, PartialEq` when a param pin holds it or its `Repr` is written by hand (a type needs no `Repr`
     /// to be a param, §8.1.15, so the derives its pin needs do not come from the source).
     fn derives_of(&self, id: IrTypeId) -> Derives {
         let mut derives = self.ir.type_data(id).derives;

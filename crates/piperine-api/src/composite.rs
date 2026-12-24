@@ -49,6 +49,9 @@ pub enum CellShape {
     },
     /// An `Option`: a presence byte, then the payload.
     Option(Box<CellShape>),
+    /// A struct or an enum whose `Repr` the author wrote (part I §2 rule 2): the number of its levels. The bytes are what `encode`
+    /// gave, and a host runs no `decode`, so the value reads as those levels, `[bool; WIDTH]`, level 0 first.
+    Levels(u32),
 }
 
 /// One variant of an enum shape.
@@ -65,6 +68,9 @@ pub struct VariantShape {
 }
 
 impl CellShape {
+    /// Why a host writes no value of a type whose `Repr` is written by hand.
+    pub(crate) const HAND_WRITTEN: &str = "its `Repr` is written by hand, which a host reads as levels and does not write";
+
     /// The shape of a pin holding `ty` in `ir`; `None` for a type no pin holds, and for one of a number width (`f16`, `f32`, `f128`), which
     /// the host reads as an exact number cell of its own.
     pub fn of(ir: &Ir, ty: &ValueType) -> Option<CellShape> {
@@ -77,6 +83,10 @@ impl CellShape {
     /// The shape of a part of a composite value: [`CellShape::of`], and a number width is a scalar leaf of the value (`struct K { v: f32 }`
     /// holds the four bytes of an `f32`, which `CellShape::scalar` reads as the exact number).
     fn part(ir: &Ir, ty: &ValueType) -> Option<CellShape> {
+        if let Some(levels) = ir.hand_written_levels(ty) {
+            // no pin holds more than 64 levels of one (`piperine_plan::CompositeLayout`)
+            return (levels <= 64).then_some(CellShape::Levels(levels));
+        }
         match ty {
             ValueType::Bool | ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::UnsignedInteger(_) | ValueType::Integer(_) => Some(CellShape::Scalar(ty.clone())),
             ValueType::Text => Some(CellShape::Text(ir.texts().to_vec())),
@@ -167,7 +177,7 @@ impl CellShape {
     fn variants_at(&self, column: &str, prefix: &str) -> Option<Vec<(i128, String)>> {
         let join = |part: &str| LeafPath::join(prefix, part);
         match self {
-            CellShape::Scalar(_) | CellShape::Text(_) => None,
+            CellShape::Scalar(_) | CellShape::Text(_) | CellShape::Levels(_) => None,
             CellShape::Struct { fields, .. } => fields.iter().find_map(|(name, shape)| shape.variants_at(column, &join(name))),
             CellShape::Tuple(parts) => parts.iter().enumerate().find_map(|(k, shape)| shape.variants_at(column, &join(&k.to_string()))),
             CellShape::Array(element, length) => (0..*length).find_map(|k| element.variants_at(column, &format!("{prefix}[{k}]"))),
@@ -206,6 +216,7 @@ impl CellShape {
                 found.push((prefix.to_string(), None));
                 inner.collect_leaves(&join("Some.0"), found);
             }
+            CellShape::Levels(levels) => (0..*levels).for_each(|level| found.push((format!("{prefix}[{level}]"), Some(ValueType::Bool)))),
         }
     }
 
@@ -225,6 +236,7 @@ impl CellShape {
             CellShape::Enum { tag_width, variants, apart: true, .. } => tag_width + variants.iter().map(Self::variant_width).sum::<usize>(),
             CellShape::Enum { tag_width, variants, .. } => tag_width + variants.iter().map(Self::variant_width).max().unwrap_or(0),
             CellShape::Option(inner) => 1 + inner.width(),
+            CellShape::Levels(levels) => CompositeTag::width(*levels),
         }
     }
 
@@ -280,6 +292,12 @@ impl CellShape {
                 let payload = inner.read(bytes, at);
                 *at = start + 1 + inner.width();
                 Some(CompositeCell::Option(if present { Some(Box::new(payload?)) } else { None }))
+            }
+            CellShape::Levels(levels) => {
+                let start = *at;
+                *at += CompositeTag::width(*levels);
+                let word = CompositeTag::read(&bytes[start..*at]);
+                Some(CompositeCell::Array((0..*levels).map(|level| CompositeCell::Scalar(TableCell::Bool((word >> level) & 1 == 1))).collect()))
             }
             CellShape::Enum { name, tag_width, apart, variants } => {
                 let start = *at;
@@ -731,6 +749,17 @@ mod tests {
         assert_eq!(shape.width(), 3);
         let TableCell::Composite(value) = shape.decode(&[1, 0, 7]).expect("decodes") else { panic!("a composite") };
         assert_eq!(value.leaves().iter().map(|(n, c)| format!("{n}={}", Shapes::text(c))).collect::<Vec<_>>(), ["=B", "B.m=7"]);
+    }
+
+    #[test]
+    fn a_hand_written_layout_reads_as_the_levels_of_its_encode() {
+        // Part VIII, the hand-written `Repr`: a one-hot of ten levels is two bytes, 0x0204 is levels 2 and 9, in a tuple after a byte
+        let shape = CellShape::Tuple(vec![CellShape::Scalar(ValueType::UnsignedInteger(8)), CellShape::Levels(10)]);
+        assert_eq!(shape.width(), 3);
+        let TableCell::Composite(value) = shape.decode(&[7, 0x04, 0x02]).expect("decodes") else { panic!("a composite") };
+        assert_eq!(value.literal(&Shapes::text), "(7, [false, false, true, false, false, false, false, false, false, true])");
+        assert_eq!(value.leaf("1[9]"), Some(TableCell::Bool(true)));
+        assert!(shape.can_hold_leaf("1[0]") && !shape.can_hold_leaf("1[10]") && !shape.can_hold_leaf("1.a"));
     }
 
     #[test]
