@@ -31,6 +31,8 @@ pub(in crate::types) struct ModuleTables {
     pub(super) open_template_reads: BTreeMap<BodyExpressionId, DeclarationId>,
     /// The `let`s with no type bound to a read through a template, by binding: the first use that wants a value types them.
     pub(super) template_locals: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The components of the tuples a `let` takes apart name by name, each with the tuple and its place in it.
+    pub(super) template_components: BTreeMap<BodyExpressionId, (BodyExpressionId, usize)>,
     /// The `if`s, `match`es and blocks refused for choosing a node (`E0133`, `handles.rs`): an operand that is one is no second
     /// diagnostic.
     pub(super) chosen_nodes: BTreeSet<BodyExpressionId>,

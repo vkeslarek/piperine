@@ -13,7 +13,7 @@ mod reference_places;
 pub(super) mod record;
 mod result;
 pub(super) mod streams;
-mod template_items;
+pub(super) mod template_items;
 mod templates;
 pub(super) mod tables;
 
