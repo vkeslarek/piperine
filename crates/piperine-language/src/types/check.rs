@@ -261,8 +261,13 @@ impl<'d> Checker<'d> {
     /// Check the worklist until it is empty, then the conflicts between definitions and the coercions of a closure that captures to a
     /// function pointer, which wait for every value of the check.
     fn drain(&mut self) {
-        while let Some(decl) = self.worklist.queue.pop_front() {
-            self.declaration(decl);
+        loop {
+            while let Some(decl) = self.worklist.queue.pop_front() {
+                self.declaration(decl);
+            }
+            if !self.modules().reach_instance_defaults() {
+                break;
+            }
         }
         self.modules().record_conflicts();
         self.expressions().refuse_capturing_pointers();

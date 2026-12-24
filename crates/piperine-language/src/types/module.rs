@@ -5,6 +5,7 @@ mod bundle;
 mod bundle_handles;
 mod generation;
 mod handles;
+mod instance_defaults;
 mod module;
 pub(super) mod param_requirement;
 mod port_list;
