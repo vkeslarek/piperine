@@ -148,6 +148,25 @@ pub struct ChangeList { pub net: String, pub changes: Vec<(i64, String)> }
 
 A record file `oracle/verilog/<twin>.changes` begins with `# verilator <version>` and `# sha256 <of the .v>` and has one line `net<TAB>tick<TAB>value` per change. `PIPERINE_RECORD_VERILATOR=1` makes the same test write instead of compare, as `PIPERINE_WRITE_APPENDIX_I=1` does for Appendix I.
 
+### As built (phase 1)
+
+What the lanes need and the sketches above leave open. The sources are the record: `ledger.rs`, `case_file.rs`, `case_runner.rs` and `change_list.rs` open with their format.
+
+- **A table's first line** is `# skeleton` or `# filled`. A lane changes it when every row is judged; the guard then holds the rows and not only the coverage.
+- **A row of class `definition`** has a note that starts with `see <item>` (several separated by `,`; free text after a `;`). The cited row must itself have a proof.
+- **`proposed:` in a note** is the skeleton's guess, made by searching the tests for the item's number: it says that a test mentions the item, not that it proves it. A filled
+  table keeps none.
+- **A case stands on one side.** A case that is accepted or run proves `accepts`; one that is refused, warned of or fails proves `refuses`, and for a `code` row it must expect that code.
+- **Two more headers than the sketch**: `//! expect: warn W0101 at 5:25` (accepted, with exactly that warning) and `set:<path>=<value>` among the keys of a run. `accept` allows no
+  warning. A check may be named `<item> <words>`; every item of a run case has a check. Any remark is a `//` comment: every `//!` line is an entry.
+- **Classes of the galleries**: `value`, `refusable`, `structure`, `explanation`; the last two have `-` on both sides and say why in the note. Items are `D.1/w1`, in the order of the
+  rows of every table of the walkthrough.
+- **Classes of the ABI**: `producer` (both sides), `caller` (`accepts`; `refuses` is `-`), `definition`.
+- **`generated:<section>/<row>`**: the row is the text of its first cell without backticks, or its number from 1.
+- **`ExpressionSet::DESIGNS`** is read by the count of compiled designs: the lane keeps the constant and its meaning.
+- **A Verilog twin** is `oracle/verilog/<twin>.v` with a module `testbench` that prints `<net> <time> <binary digits>` on each change; `VerilogTwin::new("<twin>", <ticks per unit>).record()`
+  gives its record and `ChangeList::of_run` the MSL side, from `BuiltDesign::run`.
+
 ### The ABI kit
 
 ```rust

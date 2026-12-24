@@ -1,0 +1,14 @@
+//! items: 1.1, 1.2
+//! expect: run op
+//! checks: 1.1, 1.2
+
+module Top() {
+    signal a: Bit<u8> = 3;
+}
+
+digital for Top {
+    on init() {
+        require("1.1", a == 3);
+        require("1.2", a == 4);
+    }
+}
