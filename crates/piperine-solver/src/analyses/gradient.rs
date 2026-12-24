@@ -15,6 +15,7 @@ use piperine_analog_solver::math::faer::FactoredMatrix;
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::netlist::AnalogReference;
 
+use crate::circuit::bind::{BoundNet, NameMap};
 use crate::circuit::instance::CircuitInstance;
 use crate::circuit::result::{FlowTerm, Result};
 use crate::protocol::{
@@ -79,6 +80,56 @@ pub enum ObservedReal {
     },
 }
 
+/// Where a value is read that reaches another through a cast to `f16`, `f32` or `f128`, on a way the run follows by a difference: it
+/// would read the rounding in place of the slope. The derivative by a param is refused where the value read moves with it, and nowhere
+/// else.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoundedRead {
+    /// The path of the instance.
+    pub label: String,
+    /// The place in it.
+    pub place: RoundedPlace,
+    /// What is read, in words: what the reason of a missing derivative names.
+    pub read: String,
+    /// What is written from it, in words.
+    pub written: String,
+}
+
+impl RoundedRead {
+    /// The reason of a derivative that is missing for it.
+    pub(crate) fn reason(&self) -> MissingGradient {
+        MissingGradient::Rounded { read: self.read.clone(), written: self.written.clone() }
+    }
+}
+
+/// The place of a [`RoundedRead`] in its instance, by the tables of the instance's shape.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RoundedPlace {
+    /// A read of a reaction, by its position in the reaction's reads, that reaches a write, by its position in the writes.
+    Reaction {
+        /// The reaction's index.
+        reaction: u32,
+        /// The position of the read.
+        read: u32,
+        /// The position of the write.
+        write: u32,
+    },
+    /// The same of a function of the discrete side.
+    Definition {
+        /// The function's index.
+        function: u32,
+        /// The position of the read.
+        read: u32,
+        /// The position of the write.
+        write: u32,
+    },
+    /// The value of a discrete pin that an analog function takes with no partial declared against it: an element of an array, the
+    /// drives of a net, the bits of a float.
+    Pin(u32),
+    /// An operating-point variable, whatever it reads.
+    Variable(String),
+}
+
 /// The derivatives a host asks a run for.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GradientRequest {
@@ -87,6 +138,8 @@ pub struct GradientRequest {
     /// The reals read beside the unknowns, in the order [`GradientView::observed`] takes them. The records of a run need no
     /// entry: each brings its own derivatives (`Sink::record_gradient`).
     pub observed: Vec<ObservedReal>,
+    /// The reads of the design that a cast to another float rounds; the host finds them in the code.
+    pub rounded: Vec<RoundedRead>,
 }
 
 /// How everything the next solve reads moves with one param, at the last accepted point.
@@ -152,6 +205,8 @@ pub struct ForwardSensitivity {
     crossings: Vec<(CrossingPlace, EventNetId)>,
     /// What the solver adds to every stage of a transient.
     shunts: Vec<Stamp<AnalogReference, f64>>,
+    /// The slots whose value a cast rounds, each with the position of its entry in the request.
+    rounded_slots: Vec<(u32, usize)>,
     /// The time tolerance of a crossing that gives none, seconds.
     ttol: f64,
     /// The step solved last, until it is differentiated.
@@ -194,7 +249,9 @@ impl ForwardSensitivity {
         let bound = &circuit.abi;
         let placed = bound.analog.crossings().into_iter().map(|place| Ok((bound.names.event_net(place.watch.0, place.event)?, place)));
         let crossings = placed.map(|placed| placed.map(|(net, place)| (place, net))).collect::<Result<Vec<_>>>()?;
+        let rounded_slots = Self::rounded_slots(&request, &bound.names)?;
         let mut sensitivity = ForwardSensitivity {
+            rounded_slots,
             reasons: MissingReasons::default(),
             linear: TangentLinear::new(size),
             nodes,
@@ -232,6 +289,23 @@ impl ForwardSensitivity {
     /// The linear solves so far.
     pub fn counts(&self) -> TangentCounts {
         self.linear.counts()
+    }
+
+    /// The slots that hold the net of the discrete pin each [`RoundedPlace::Pin`] of `request` names, with the entry's position. A pin the circuit
+    /// does not have is an error; one that is no net of the engine never moves.
+    fn rounded_slots(request: &GradientRequest, names: &NameMap) -> Result<Vec<(u32, usize)>> {
+        let mut slots = Vec::new();
+        for (position, rounded) in request.rounded.iter().enumerate() {
+            let RoundedPlace::Pin(pin) = rounded.place else { continue };
+            let instance = names.instances.iter().position(|path| *path == rounded.label);
+            let Some(site) = instance.and_then(|instance| names.pins[instance].discrete.iter().nth(pin as usize)) else {
+                return Err(Self::internal(format!("`{}` has no discrete pin {pin}, whose read a cast rounds", rounded.label)));
+            };
+            if let BoundNet::Net(net) | BoundNet::ArrayElement { net, .. } = site {
+                slots.extend((0u32..).zip(&names.slot_nets).filter(|(_, slot_net)| *slot_net == net).map(|(slot, _)| (slot, position)));
+            }
+        }
+        Ok(slots)
     }
 
     /// The derivatives at the last accepted point.
@@ -329,6 +403,10 @@ impl ForwardSensitivity {
                 };
                 match motion.value {
                     Ok(value) => {
+                        let rounded = self.rounded_slots.iter().find(|(slot, _)| *slot == motion.slot.0 && value != 0.0);
+                        if let Some((slot, position)) = rounded {
+                            direction.losses.lose_slot(*slot, self.reasons.number(self.request.rounded[*position].reason()));
+                        }
                         leaves.push(LeafTangent { byte: motion.leaf, value });
                         direction.moved.insert(motion.slot.0);
                     }
@@ -618,10 +696,24 @@ impl ForwardSensitivity {
     /// Whether the expression of a crossing may move with a param: it reads a slot that moved with it, or an unknown some such slot
     /// reaches. Told from the reads, since a derivative can be 0 at one point.
     fn moves_crossing(&self, of: (&CrossingPlace, usize), analog: &Assembly) -> Result<bool> {
-        let (place, param) = of;
+        let (unknowns, slots) = self.reach(of.1, analog)?;
+        analog.crossing_reads(of.0.watch, &unknowns, &slots)
+    }
+
+    /// What may move with a param: the unknowns, marked, and the slots.
+    fn reach(&self, param: usize, analog: &Assembly) -> Result<(Vec<bool>, Vec<u32>)> {
         let slots: Vec<u32> = self.state.directions[param].moved.iter().copied().collect();
         let unknowns = self.linear.blocks().reached(vec![false; self.linear.size()], &slots, |unknowns, slots| analog.equations_reached(unknowns, slots))?;
-        analog.crossing_reads(place.watch, &unknowns, &slots)
+        Ok((unknowns, slots))
+    }
+
+    /// Why the observed `real` has no derivative with respect to a param for a cast it reads through; `None` when it has one.
+    fn rounded_variable(&self, real: &ObservedReal, param: usize, analog: &Assembly) -> Result<Option<u32>> {
+        let ObservedReal::Variable { instance, name, .. } = real else { return Ok(None) };
+        let is_it = |rounded: &&RoundedRead| rounded.label == *instance && matches!(&rounded.place, RoundedPlace::Variable(variable) if variable == name);
+        let (Some(rounded), Some(value)) = (self.request.rounded.iter().find(is_it), real.analog()) else { return Ok(None) };
+        let (unknowns, slots) = self.reach(param, analog)?;
+        Ok(analog.observed_reads(value, &unknowns, &slots)?.then(|| self.reasons.number(rounded.reason())))
     }
 
     /// `dt/dp` of a crossing that rose in the step of `within`, whose time tolerance follows it.
@@ -699,6 +791,10 @@ impl ForwardSensitivity {
                     continue;
                 };
                 if let Some(reason) = direction.losses.reached(|unknowns, slots| analog.observed_reads(value, unknowns, slots))? {
+                    reals.push(Err(reason));
+                    continue;
+                }
+                if let Some(reason) = self.rounded_variable(real, param, analog)? {
                     reals.push(Err(reason));
                     continue;
                 }
