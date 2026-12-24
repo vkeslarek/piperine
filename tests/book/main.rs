@@ -58,6 +58,7 @@ mod spice_bipolar;
 mod spice_bsim;
 mod spice_library;
 mod spice_passive;
+mod spice_sources;
 mod structure;
 mod types;
 mod values;

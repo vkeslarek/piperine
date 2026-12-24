@@ -1355,6 +1355,39 @@ claim	spice-passive~33e6fd23	33e6fd23c716f688	holds	piperine/book::spice_passive
 claim	spice-passive~e84e951b	e84e951b4d5d9a20	holds	piperine/book::spice_passive::a_transformer_passes_its_turns_ratio_between_its_two_corners	-	Below about 100 Hz the output falls, because the primary's own inductance, the magnetizing inductance, is by then a small impedance beside the 1 &Omega; that feeds it.
 claim	spice-passive~6ecb865a	6ecb865af1d1c7b6	holds	piperine/book::spice_passive::a_transformer_passes_its_turns_ratio_between_its_two_corners	-	Above about 1 MHz it falls again: the leakage inductance, the 1 % of the flux that is not shared, stands in series with the load.
 claim	spice-passive~f1a3396c	f1a3396cfd7f2650	prose	-	-	An inductor reports inductance, and its current is i(l1).
+block	spice-sources#1	749ffccd7d887ad8	run	piperine/book::spice_sources::the_waveforms_take_the_values_their_parameters_say	-	-
+block	spice-sources#2	983b4ba2595a2180	shown	-	-	-
+block	spice-sources#3	a6387883ea834720	shown	-	-	-
+block	spice-sources#4	fa709ce32a1a360a	run	piperine/book::spice_sources::a_constant_power_load_draws_more_current_from_a_lower_voltage	-	-
+block	spice-sources#5	45ec516fa4fdfbab	shown	-	-	-
+block	spice-sources#6	250a063b1afc96c6	shown	-	-	-
+block	spice-sources#7	4aec1a8bf6d06f65	run	piperine/book::spice_sources::a_transresistance_and_an_ideal_amplifier_scale_the_load_current	-	-
+block	spice-sources#8	3704fe3121e14d47	shown	-	-	-
+block	spice-sources#9	a4a7ffa4b92c3b7c	shown	-	-	-
+block	spice-sources#10	dc13f805eb16d29b	run	piperine/book::spice_sources::a_switch_with_hysteresis_makes_a_relaxation_oscillator	-	-
+block	spice-sources#11	3e4d08564ffa587c	shown	-	-	-
+block	spice-sources#12	806af49d7e1f92e8	shown	-	-	-
+block	spice-sources#13	e83ca4b3e580e737	run	piperine/book::spice_sources::a_current_switch_flags_an_over_current	-	-
+block	spice-sources#14	ba36acc901cf10d3	shown	-	-	-
+block	spice-sources#15	0e0527678ed7e488	shown	-	-	-
+claim	spice-sources~f2a826c1	f2a826c12df64f36	prose	-	-	Noise in the time domain: white noise of deviation na sampled every nt, an optional 1/f part, and an optional random telegraph signal.
+claim	spice-sources~291bef2d	291bef2db38a3808	holds	piperine/book::spice_sources::the_waveforms_take_the_values_their_parameters_say	-	The pulse is at 1 V from 150 µs to 350 µs: its delay plus its rise time, then its width.
+claim	spice-sources~b213e065	b213e065343c5ac7	holds	piperine/book::spice_sources::the_waveforms_take_the_values_their_parameters_say	-	The sine waits at its offset, 0.5 V, for the 100 µs of its delay.
+claim	spice-sources~ee0e16bf	ee0e16bf66ed2971	holds	piperine/book::spice_sources::the_waveforms_take_the_values_their_parameters_say	-	The piecewise-linear source is halfway up its first line, at 0.625 V, in the row at 125 µs.
+claim	spice-sources~4282c026	4282c026a08d6772	prose	-	-	The same seed gives the same sequence in every run, on every machine, so a result with noise in it can be repeated; change the seed for another draw. ngspice seeds its generator from the clock, so its sequences are not these, and only their statistics can be compared.
+claim	spice-sources~3ae7c3f8	3ae7c3f843444bfd	prose	-	-	Sweep the supply from 12 V to 24 V:
+claim	spice-sources~ad3931b9	ad3931b9f08da94f	holds	piperine/book::spice_sources::a_constant_power_load_draws_more_current_from_a_lower_voltage	-	At 12 V the load draws 1.802 A and the bus is at 11.10 V.
+claim	spice-sources~36919426	36919426583da635	holds	piperine/book::spice_sources::a_constant_power_load_draws_more_current_from_a_lower_voltage	-	At 24 V it draws less than half of that.
+claim	spice-sources~0cd6f082	0cd6f08293998b57	prose	-	-	The transresistance h1 sits in the wire from the supply to the load, between vin and load, and gives 0.1 V per ampere.
+claim	spice-sources~da3dd883	da3dd8830c8e74bc	prose	-	-	The amplifier e1 is an operational amplifier reduced to its gain: it forces its output to 100 000 times the difference between sensed and minus, and the two resistors feed a tenth of the output back.
+claim	spice-sources~2552b951	2552b9513e22bae3	holds	piperine/book::spice_sources::a_transresistance_and_an_ideal_amplifier_scale_the_load_current	-	The load is at the full 12 V: the sensing branch drops nothing.
+claim	spice-sources~a5d59f36	a5d59f36f127b0c8	holds	piperine/book::spice_sources::a_transresistance_and_an_ideal_amplifier_scale_the_load_current	-	It carries 3 A, so sensed is at 0.3 V, and the amplifier gives 2.9997 V, ten times that less one part in ten thousand, the error of a loop gain of 10 000.
+claim	spice-sources~2025361f	2025361f461bea63	prose	-	-	Its threshold is 2 V and its hysteresis 1 V, so it closes at 3 V and opens at 1 V.
+claim	spice-sources~304d37b2	304d37b231b377db	holds	piperine/book::spice_sources::a_switch_with_hysteresis_makes_a_relaxation_oscillator	-	The capacitor charges toward 5 V through the 10 k&Omega; and is at 2.97 V in the row at 0.9 ms.
+claim	spice-sources~4232987e	4232987eadc5fad5	holds	piperine/book::spice_sources::a_switch_with_hysteresis_makes_a_relaxation_oscillator	-	Before the next row the switch has closed and emptied it through its 100 &Omega;, and at 1 V the switch has opened and the charge has begun again.
+claim	spice-sources~5c41ffe0	5c41ffe082ec5928	holds	piperine/book::spice_sources::a_switch_with_hysteresis_makes_a_relaxation_oscillator	-	Each later charge, from 1 V to 3 V, takes 0.69 ms: the time constant of 1 ms times the natural logarithm of 2.
+claim	spice-sources~1f79df06	1f79df0664134b84	prose	-	-	Its sensing branch is in series with the load; it closes when the load current passes 2.2 A on the way up and opens below 1.8 A on the way down.
+claim	spice-sources~8853c771	8853c771f14b238a	holds	piperine/book::spice_sources::a_current_switch_flags_an_over_current	-	The flag is high from the row at 0.8 ms, where the load is at 12 V and carries 2.4 A, to the row at 1.6 ms, where the current has come back down to 1.8 A and the switch is about to open.
 block	bipolar#1	3b4ff09e4bf07a9f	run	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	-
 block	bipolar#2	a417ad4aad894d21	shown	-	-	-
 block	bipolar#3	52a39e2c851f50c1	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
