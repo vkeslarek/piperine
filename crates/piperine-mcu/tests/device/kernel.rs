@@ -17,6 +17,7 @@ use piperine_mcu::firmware::SimulatedFirmware;
 use piperine_mcu::peripheral::{Attention, DriveCode, PadIndex, PadLevel, PadMask, Peripheral, PeripheralBus};
 use piperine_mcu::shape::McuShape;
 use piperine_mcu::reaction::McuFault;
+use piperine_mcu::reset::ResetCause;
 use piperine_mcu::simulated::{Claim, Simulated};
 use piperine_mcu::tick::{CallKind, Tick};
 
@@ -294,6 +295,44 @@ impl SimulatedFirmware for Spender {
     }
 }
 
+/// Restarts the firmware at an instant.
+struct Restarter {
+    /// The instant.
+    at: Tick,
+}
+
+impl Peripheral for Restarter {
+    /// Asks for the instant, and restarts the firmware there.
+    fn advance(&mut self, bus: &mut PeripheralBus<'_>) -> Attention {
+        if bus.now() < self.at {
+            return Attention::at(self.at);
+        }
+        bus.reset(ResetCause::Watchdog);
+        Attention::IDLE
+    }
+}
+
+/// Prints, holds pad 0 high, drives a wave on pad 5 from 7 ticks after its start, asks for a conversion, and is restarted
+/// 250 ticks after its start.
+struct Rebooter;
+
+impl SimulatedFirmware for Rebooter {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let clock = Rc::clone(chip.clock());
+        let start = clock.now();
+        KernelCalls::drive(&clock, 0, DriveCode::High, 0);
+        clock.attach(SquareWave::on(5, start.0 + 7, 20));
+        clock.attach(Restarter { at: start.after(Tick(250)) });
+        clock.on_bus(|bus| bus.convert(2, bus.now()));
+        writeln!(chip.console(), "start at {} us", chip.uptime_us()).expect("a line cannot fail");
+        loop {
+            chip.delay_ms(1);
+        }
+    }
+}
+
 /// Runs of the kernel's firmwares.
 struct KernelRun;
 
@@ -467,4 +506,43 @@ fn spend_us_advances_the_firmware_time_and_nothing_else() {
     // The start, the end of the 3 µs, and the delays of 1 ms that follow: nothing else is asked of the solver.
     assert_eq!(bench.wakes("top.mcu"), [(0, 0), (0, 3_000), (3_000, 1_003_000)]);
     assert_eq!(bench.commits("top.mcu").len(), 5, "two writes and three wakes");
+}
+
+#[test]
+fn a_restart_releases_every_pad_and_drops_what_was_to_come() {
+    let bench = KernelRun::of::<Rebooter>(400);
+    assert_eq!(bench.resets("top.mcu"), [(250, "watchdog".to_string(), "kept".to_string())]);
+    // The question of the time takes 10; the second run asks it at 250.
+    assert_eq!(bench.lines("top.mcu"), KernelRun::lines(&[(10, "start at 0 us"), (260, "start at 0 us")]));
+    assert_eq!(KernelRun::drive(&bench, 0, 400), [(0, 1), (250, 2), (250, 1)], "released, and driven again by the new run");
+    // The first wave has its edges at 7 + 20·k: those after 250, committed ahead, never land. The second starts at 257.
+    let mut wave = SquareWave::edges(7, 20, 250);
+    wave.push((250, 2));
+    wave.extend(SquareWave::edges(257, 20, 400));
+    assert_eq!(KernelRun::drive(&bench, 5, 400), wave);
+    // The conversion of the second run is the second on the wire.
+    assert_eq!(bench.element("top.mcu.adc_convert", 2), 2_u32.to_le_bytes());
+}
+
+#[test]
+fn a_supply_under_its_level_holds_the_firmware_until_it_returns() {
+    let mut bench = Bench::of::<Rebooter>();
+    bench.start(true).expect("the transient starts");
+    bench.set_supply_down("top.mcu", true, 130);
+    bench.set_supply_down("top.mcu", false, 330);
+    bench.run_until(500).expect("the transient runs");
+    assert_eq!(bench.resets("top.mcu"), [(330, "brown-out".to_string(), "kept".to_string())]);
+    assert_eq!(bench.lines("top.mcu"), KernelRun::lines(&[(10, "start at 0 us"), (340, "start at 0 us")]));
+    assert_eq!(KernelRun::drive(&bench, 0, 500), [(0, 1), (130, 2), (330, 1)], "released while the supply is down");
+    let mut wave = SquareWave::edges(7, 20, 130);
+    wave.push((130, 2));
+    wave.extend(SquareWave::edges(337, 20, 500));
+    assert_eq!(KernelRun::drive(&bench, 5, 500), wave);
+    // A supply that rises late at power-on starts the firmware once, and nothing was restarted.
+    let mut late = Bench::of::<Rebooter>();
+    late.hold_supply_down("top.mcu");
+    late.start(true).expect("the transient starts");
+    late.set_supply_down("top.mcu", false, 90);
+    late.run_until(300).expect("the transient runs");
+    assert_eq!((late.resets("top.mcu"), late.lines("top.mcu")), (Vec::new(), KernelRun::lines(&[(100, "start at 0 us")])));
 }

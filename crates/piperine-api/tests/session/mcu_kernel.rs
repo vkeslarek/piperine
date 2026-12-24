@@ -164,3 +164,34 @@ fn two_runs_with_every_peripheral_are_bit_identical() {
     }
     assert_eq!(run(), first, "the same rows and records, to the last bit");
 }
+
+#[test]
+fn a_brown_out_holds_the_firmware_and_its_return_starts_it_again() {
+    // The supply leaves 3.3 V at 1.5 ms for 1 V, in 1 µs, and comes back at 2.5 ms. It passes the brown-out level, 2.4 V, a
+    // fraction 0.9/2.3 of the way down, at 1.500391 ms; and 2.5 V, the level with its hysteresis, 1.5/2.3 of the way up, at
+    // 2.500652 ms.
+    let bench = KernelBench::of(KernelCase::Boots, "", (1.5e-3, 2.5e-3));
+    let print = ["Top.mcu.io.drive[8]", "Top.mcu.io.drive[9]", "Top.pad[8]"];
+    let run = bench.run(4e-3, &print).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+    let near = |tick: i64, wanted: f64| (tick as f64 * 1e-15 - wanted).abs() < 20e-9;
+    let resets = run.texts("reset");
+    assert_eq!(resets.len(), 1, "{resets:?}");
+    assert_eq!(resets[0].1, ["brown-out", "kept"]);
+    assert!(near(resets[0].0, 2.5e-3 + 1.5 / 2.3 * 1e-6), "{resets:?}");
+    // The firmware starts from its entry with a time of its own, and the count in its `static` value goes on. The library is
+    // one in the process, so the first count is whatever an earlier test left.
+    let lines: Vec<String> = run.texts("serial").into_iter().map(|(_, text)| text[0].clone()).collect();
+    let first: u32 = lines[0].strip_prefix("boot ").and_then(|rest| rest.split(' ').next()).and_then(|count| count.parse().ok()).expect("the first line counts the start");
+    assert_eq!(lines, [format!("boot {first} at 0 us"), "alive at 1002 us".to_string(), format!("boot {} at 0 us", first + 1), "alive at 1002 us".to_string()]);
+    // While it is held every pad is released, and no edge of the wave committed ahead lands.
+    let (down, up) = (1.5e-3 + 0.9 / 2.3 * 1e-6, resets[0].0);
+    let mut held = run.changes("Top.mcu.io.drive[8]");
+    // A row of the start may still have the pad released.
+    held.retain(|(tick, code)| *tick > 0 || *code != KernelRun::byte(2));
+    assert_eq!(held.iter().map(|(_, code)| code.clone()).collect::<Vec<_>>(), [1, 2, 1].map(KernelRun::byte), "driven, released, driven: {held:?}");
+    let released = held[1].0;
+    assert!(near(released, down), "released at {released}");
+    let wave = run.changes("Top.mcu.io.drive[9]");
+    assert!(wave.iter().all(|(tick, _)| *tick <= released || *tick >= up), "no edge between {released} and {up}: {wave:?}");
+    assert!(wave.iter().any(|(tick, code)| *tick == released && *code == KernelRun::byte(2)), "the wave's pad is released with it: {wave:?}");
+}

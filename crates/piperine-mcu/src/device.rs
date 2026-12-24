@@ -102,16 +102,18 @@ pub struct McuDevice<F> {
 
 impl<F: SimulatedFirmware> McuDevice<F> {
     /// The run of a transient that starts at the instant `inputs` reads: the chip checked, the params and costs in ticks
-    /// of the resolution, and a new firmware thread.
+    /// of the resolution, and what starts a thread of the firmware.
     fn start(&self, inputs: &RunInputs) -> Result<CoreRun, Fault> {
         inputs.electrical.check(F::DESCRIPTION)?;
         let timing = TickLength::new(inputs.resolution)
             .and_then(|resolution| FirmwareTiming::of(resolution, self.settings.timing, &F::DESCRIPTION.costs))
             .map_err(|refused| Fault::new(McuFault::TIMING, format!("the firmware cannot start: {refused}")))?;
-        let name = std::any::type_name::<F>();
-        let link = FirmwareLink::spawn(name, timing.watchdog, move |port, first| McuDevice::<F>::firmware_thread(port, timing, first))
-            .map_err(|error| Fault::new(McuFault::FIRMWARE, format!("the firmware thread of `{name}` cannot start: {error}")))?;
-        Ok(CoreRun::new(link, timing, inputs.tick))
+        let launcher = move || {
+            let name = std::any::type_name::<F>();
+            FirmwareLink::spawn(name, timing.watchdog, move |port, first| McuDevice::<F>::firmware_thread(port, timing, first))
+                .map_err(|error| Fault::new(McuFault::FIRMWARE, format!("the firmware thread of `{name}` cannot start: {error}")))
+        };
+        Ok(CoreRun::new(Box::new(launcher), timing, inputs.tick, false))
     }
 
     /// The body of the firmware thread: the firmware on a new chip. It ends only by the unwind of a stop, or by a panic,

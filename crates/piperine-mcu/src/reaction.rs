@@ -6,7 +6,8 @@
 //! (ABI §9.2).
 //!
 //! A firing answers the firmware when it is one the firmware waits for; any other changes nothing. The state it leaves on
-//! the ports is read at the next resume.
+//! the ports is read at the next resume. A firmware that asks to start again, or whose supply falls, is stopped here
+//! (`crate::reset`).
 
 use piperine_abi::device::Fault;
 use piperine_abi::lens::ReactionFrameLens;
@@ -14,8 +15,9 @@ use piperine_abi::raw::aspect;
 use piperine_abi::shape::index::ReadPosition;
 
 use crate::description_check::ElectricalSide;
-use crate::link::{ADC_CHANNELS, Cause, Commit, DetachedThreads, FirmwareLink, LinkFault, PAD_COUNT, Resume, Site, SiteBytes, Wake, Yield};
+use crate::link::{ADC_CHANNELS, Cause, Commit, DetachedThreads, FirmwareLink, LinkFault, PAD_COUNT, RecordStream, Resume, Site, SiteBytes, Wake, Yield};
 use crate::peripheral::PadMask;
+use crate::reset::{ChipRelease, ResetCause, ResetRecord};
 use crate::shape::{RunReads, RunSites};
 use crate::tick::{FirmwareTiming, Tick, TickLength};
 
@@ -174,20 +176,56 @@ impl CommitPlan {
     }
 }
 
-/// One transient of the core: its firmware thread, its timing and its time origin, what the firmware waits for and what
-/// is still to be committed.
-///
-/// The firmware starts one microstep after the event `start`: the thresholds the operating point crossed have then settled,
-/// and the first level it reads is the circuit's.
-pub struct CoreRun {
+/// The numbers of the conversions, the same for every run of the firmware in one transient. Each run counts from 1, and the
+/// converters keep the number of the last conversion of the run before: a number of the run is moved past those already
+/// asked, so an old conversion never answers a new one.
+#[derive(Clone, Copy, Default)]
+struct ConversionNumbers {
+    /// For each channel, the last number asked by the runs before this one.
+    base: [u32; ADC_CHANNELS],
+    /// For each channel, the last number asked.
+    asked: [u32; ADC_CHANNELS],
+}
+
+impl ConversionNumbers {
+    /// The numbers before they start again: 1 to `u32::MAX`, as `PeripheralBus::convert` counts.
+    const CYCLE: u64 = u32::MAX as u64;
+
+    /// The run that follows counts from 1 again.
+    fn start_run(&mut self) {
+        self.base = self.asked;
+    }
+
+    /// The number on the wire of `number`, which the run asked for on `channel`.
+    fn ask(&mut self, channel: usize, number: u32) -> u32 {
+        let moved = ConversionNumbers::moved(number, u64::from(self.base[channel]));
+        self.asked[channel] = moved;
+        moved
+    }
+
+    /// The run's own numbers of the conversions `done` on the wire.
+    fn of_run(&self, mut done: [u32; ADC_CHANNELS]) -> [u32; ADC_CHANNELS] {
+        for (number, base) in done.iter_mut().zip(self.base) {
+            *number = ConversionNumbers::moved(*number, ConversionNumbers::CYCLE - u64::from(base));
+        }
+        done
+    }
+
+    /// `number` moved `by` steps on in the cycle; 0, no conversion, stays 0.
+    fn moved(number: u32, by: u64) -> u32 {
+        match number.checked_sub(1) {
+            Some(from_zero) => ((u64::from(from_zero) + by) % ConversionNumbers::CYCLE + 1) as u32,
+            None => 0,
+        }
+    }
+}
+
+/// One run of the firmware from its entry: its thread, what it waits for and what it gave for later.
+struct RunningFirmware {
     /// The link to the firmware thread.
     link: FirmwareLink,
-    /// The costs, the lookahead and the resolution.
-    timing: FirmwareTiming,
-    /// The tick the transient started at: firmware time 0.
-    origin: i64,
-    /// What the firmware waits for; `None` before its first resume.
-    waits: Option<Wake>,
+    /// What the firmware waits for.
+    waits: Wake,
     /// The pads whose `watch` is 1.
     watched: PadMask,
     /// The levels in the microstep the last pads began to be watched in, until the firing after it: a crossing in that very
@@ -196,42 +234,12 @@ pub struct CoreRun {
     /// The records due after the present instant, in increasing instants. A record cannot be taken back once it is
     /// committed, so it waits here for its instant.
     records: Vec<Commit>,
-    /// The instant of the pending `wake`.
-    pending: Option<Tick>,
 }
 
-impl CoreRun {
-    /// A run of the firmware behind `link`, started at `origin`, before its first resume.
-    pub fn new(link: FirmwareLink, timing: FirmwareTiming, origin: i64) -> CoreRun {
-        CoreRun { link, timing, origin, waits: None, watched: PadMask::NONE, arming: None, records: Vec::new(), pending: None }
-    }
-
-    /// The reaction at one firing: lets the firmware run if this firing is one it waits for, and commits its outputs and
-    /// its wake.
-    pub fn react(&mut self, inputs: &RunInputs, frame: &ReactionFrameLens<'_>, sites: &RunSites) -> Result<(), Fault> {
-        let now = self.firmware_time(inputs.tick)?;
-        if inputs.cause.wake {
-            self.take_wake(now)?;
-        }
-        let mut plan = CommitPlan { now, commits: Vec::new() };
-        self.take_records(&mut plan);
-        if let Some(cause) = self.answered(inputs, now) {
-            let resume = self.resume_of(inputs, cause, now);
-            let horizon = resume.horizon;
-            let answer = self.link.resume(resume).map_err(|fault| McuFault::of_link(fault, self.timing.resolution))?;
-            self.accept(answer, horizon, inputs, &mut plan)?;
-        }
-        plan.commit(frame, sites, self.timing.resolution)?;
-        self.schedule(now, frame, sites)
-    }
-
-    /// The pending wake has fired: at the instant it was committed for, or the circuit broke the protocol.
-    fn take_wake(&mut self, now: Tick) -> Result<(), Fault> {
-        match self.pending.take() {
-            Some(at) if at == now => Ok(()),
-            Some(at) => Err(McuFault::protocol(format!("the wake of firmware tick {} fired at firmware tick {}", at.0, now.0))),
-            None => Err(McuFault::protocol(format!("a wake nobody asked for fired at firmware tick {}", now.0))),
-        }
+impl RunningFirmware {
+    /// The firmware behind `link`, before its first resume.
+    fn behind(link: FirmwareLink) -> RunningFirmware {
+        RunningFirmware { link, waits: Wake::default(), watched: PadMask::NONE, arming: None, records: Vec::new() }
     }
 
     /// Plans the records whose instant has come.
@@ -240,11 +248,11 @@ impl CoreRun {
         plan.commits.extend(self.records.drain(..due));
     }
 
-    /// Why this firing answers the firmware, if it does: its start, the instant it waits for, a crossing of a pad it
-    /// watches, or the end of a conversion it waits for. Any other firing (a crossing of a pad it has just let go) is left
-    /// for the firmware to find in the inputs of its next resume.
+    /// Why this firing answers the firmware, if it does: the instant it waits for, a crossing of a pad it watches, or the end
+    /// of a conversion it waits for. Any other firing (a crossing of a pad it has just let go) is left for the firmware to
+    /// find in the inputs of its next resume.
     fn answered(&mut self, inputs: &RunInputs, now: Tick) -> Option<Cause> {
-        let Some(waits) = self.waits else { return inputs.cause.wake.then_some(Cause { start: true, ..Cause::default() }) };
+        let waits = self.waits;
         let missed = match self.arming.take_if(|_| inputs.cause.wake) {
             Some(levels) => waits.pads.pads().any(|pad| levels[pad.index()] != inputs.levels[pad.index()]),
             None => false,
@@ -283,18 +291,164 @@ impl CoreRun {
         self.arming = (!pads.without(self.watched).is_empty()).then_some(inputs.levels);
         plan.watch(self.watched, pads);
         self.watched = pads;
-        self.waits = Some(answer.wake);
+        self.waits = answer.wake;
         Ok(())
     }
 
-    /// The next instant the core must run at: at once before the firmware's first resume and after a pad began to be
-    /// watched, else the first of the instant the firmware waits for and the next record's; `None` when neither is there.
+    /// The next instant the core must run at for this firmware: at once after a pad began to be watched, else the first of
+    /// the instant it waits for and the next record's; `None` when neither is there.
     fn next_wake(&self, now: Tick) -> Option<Tick> {
         if self.arming.is_some() {
             return Some(now);
         }
-        let Some(waits) = self.waits else { return Some(now) };
-        let next = waits.at.into_iter().chain(self.records.first().map(|record| record.at)).min()?;
+        self.waits.at.into_iter().chain(self.records.first().map(|record| record.at)).min()
+    }
+}
+
+/// Where the core is.
+enum CoreStage {
+    /// The firmware starts at the next firing of the wake, one microstep on; the cause is that of a restart.
+    Starting(Option<ResetCause>),
+    /// The supply is under its brown-out level: no firmware, every pad released. The cause is that of the start that follows.
+    Held(Option<ResetCause>),
+    /// The firmware runs.
+    Running(Box<RunningFirmware>),
+    /// The firmware failed, and the run with it.
+    Failed,
+}
+
+/// Starts a thread of the firmware: at the start and at each restart.
+pub type FirmwareLauncher = Box<dyn Fn() -> Result<FirmwareLink, Fault> + Send>;
+
+/// One transient of the core: the firmware, its timing and its time origin, and the instant the core runs at next.
+///
+/// The firmware starts one microstep after the event `start`: the thresholds the operating point crossed have then settled,
+/// and the first level it reads is the circuit's. A restart (`crate::reset`) is one microstep too, so a firmware that
+/// restarts for ever at one instant fails the run at the engine's limit of microsteps.
+pub struct CoreRun {
+    /// Starts the firmware.
+    launcher: FirmwareLauncher,
+    /// The costs, the lookahead and the resolution.
+    timing: FirmwareTiming,
+    /// The tick the transient started at: firmware time 0.
+    origin: i64,
+    /// Whether each start of the firmware finds its `static` values as the library sets them.
+    cleared: bool,
+    /// Where the core is.
+    stage: CoreStage,
+    /// The numbers of the conversions.
+    conversions: ConversionNumbers,
+    /// The instant of the pending `wake`.
+    pending: Option<Tick>,
+}
+
+impl CoreRun {
+    /// A run of the firmware `launcher` starts, of a transient started at `origin`; `cleared` says whether a restart
+    /// initialises the `static` values again.
+    pub fn new(launcher: FirmwareLauncher, timing: FirmwareTiming, origin: i64, cleared: bool) -> CoreRun {
+        CoreRun { launcher, timing, origin, cleared, stage: CoreStage::Starting(None), conversions: ConversionNumbers::default(), pending: None }
+    }
+
+    /// The reaction at one firing: lets the firmware run if this firing is one it waits for, stops it when the supply fell,
+    /// and commits the outputs and the wake.
+    pub fn react(&mut self, inputs: &RunInputs, frame: &ReactionFrameLens<'_>, sites: &RunSites) -> Result<(), Fault> {
+        let now = self.firmware_time(inputs.tick)?;
+        if inputs.cause.wake {
+            self.take_wake(now)?;
+        }
+        let mut plan = CommitPlan { now, commits: Vec::new() };
+        self.stage = match std::mem::replace(&mut self.stage, CoreStage::Failed) {
+            CoreStage::Failed => return Err(McuFault::of_link(LinkFault::Ended, self.timing.resolution)),
+            stage if inputs.brown_out => CoreRun::hold(stage, &mut plan),
+            CoreStage::Held(cause) => CoreStage::Starting(cause),
+            CoreStage::Starting(cause) if inputs.cause.wake => self.launch(cause, inputs, &mut plan)?,
+            CoreStage::Starting(cause) => CoreStage::Starting(cause),
+            CoreStage::Running(firmware) => self.go_on(firmware, inputs, &mut plan)?,
+        };
+        plan.commit(frame, sites, self.timing.resolution)?;
+        self.schedule(now, frame, sites)
+    }
+
+    /// The pending wake has fired: at the instant it was committed for, or the circuit broke the protocol.
+    fn take_wake(&mut self, now: Tick) -> Result<(), Fault> {
+        match self.pending.take() {
+            Some(at) if at == now => Ok(()),
+            Some(at) => Err(McuFault::protocol(format!("the wake of firmware tick {} fired at firmware tick {}", at.0, now.0))),
+            None => Err(McuFault::protocol(format!("a wake nobody asked for fired at firmware tick {}", now.0))),
+        }
+    }
+
+    /// The core with the supply under its brown-out level: a firmware that ran is stopped and its pads released.
+    fn hold(stage: CoreStage, plan: &mut CommitPlan) -> CoreStage {
+        match stage {
+            CoreStage::Running(mut firmware) => {
+                firmware.take_records(plan);
+                CoreRun::stop(firmware, plan);
+                CoreStage::Held(Some(ResetCause::BrownOut))
+            }
+            CoreStage::Starting(cause) => CoreStage::Held(cause.map(|_| ResetCause::BrownOut)),
+            held => held,
+        }
+    }
+
+    /// Stops the firmware and joins its thread, and plans the release of the chip in place of all it gave for later.
+    fn stop(firmware: Box<RunningFirmware>, plan: &mut CommitPlan) {
+        drop(firmware);
+        let now = plan.now;
+        plan.commits.retain(|commit| commit.at <= now);
+        plan.commits.extend(ChipRelease::commits(now));
+    }
+
+    /// Starts the firmware, with the record of a restart, and lets it run to its first yield.
+    fn launch(&mut self, cause: Option<ResetCause>, inputs: &RunInputs, plan: &mut CommitPlan) -> Result<CoreStage, Fault> {
+        self.conversions.start_run();
+        if let Some(cause) = cause {
+            let bytes = SiteBytes::Record(ResetRecord { cause, cleared: self.cleared }.bytes());
+            plan.commits.push(Commit { site: Site::Record(RecordStream::Reset), element: 0, bytes, at: plan.now });
+        }
+        let firmware = Box::new(RunningFirmware::behind((self.launcher)()?));
+        self.resume(firmware, Cause { start: true, ..Cause::default() }, inputs, plan)
+    }
+
+    /// The firmware at one firing: resumed when it is one it waits for.
+    fn go_on(&mut self, mut firmware: Box<RunningFirmware>, inputs: &RunInputs, plan: &mut CommitPlan) -> Result<CoreStage, Fault> {
+        firmware.take_records(plan);
+        match firmware.answered(inputs, plan.now) {
+            Some(cause) => self.resume(firmware, cause, inputs, plan),
+            None => Ok(CoreStage::Running(firmware)),
+        }
+    }
+
+    /// Lets the firmware run from this instant to its next yield, and stops it when it asks to start again.
+    fn resume(&mut self, mut firmware: Box<RunningFirmware>, cause: Cause, inputs: &RunInputs, plan: &mut CommitPlan) -> Result<CoreStage, Fault> {
+        let horizon = plan.now.after(self.timing.lookahead);
+        let done = self.conversions.of_run(inputs.done);
+        let resume = Resume { now: plan.now, cause, levels: inputs.levels, edges: inputs.edges, done, codes: inputs.codes, horizon };
+        let mut answer = firmware.link.resume(resume).map_err(|fault| McuFault::of_link(fault, self.timing.resolution))?;
+        let restart = ResetRecord::taken_from(&mut answer.commits);
+        for commit in &mut answer.commits {
+            if let (Site::AdcConvert, SiteBytes::Word(number)) = (commit.site, &mut commit.bytes) {
+                *number = self.conversions.ask(usize::from(commit.element), *number);
+            }
+        }
+        firmware.accept(answer, horizon, inputs, plan)?;
+        match restart {
+            Some(cause) => {
+                CoreRun::stop(firmware, plan);
+                Ok(CoreStage::Starting(Some(cause)))
+            }
+            None => Ok(CoreStage::Running(firmware)),
+        }
+    }
+
+    /// The next instant the core must run at: at once before a start, at none while the supply holds the firmware, else when
+    /// the firmware asks.
+    fn next_wake(&self, now: Tick) -> Option<Tick> {
+        let next = match &self.stage {
+            CoreStage::Starting(_) => now,
+            CoreStage::Running(firmware) => firmware.next_wake(now)?,
+            CoreStage::Held(_) | CoreStage::Failed => return None,
+        };
         Some(if next.since(now) > LONGEST_WAIT { now.after(LONGEST_WAIT) } else { next })
     }
 
@@ -310,16 +464,38 @@ impl CoreRun {
         frame.commit_site(sites.wake).fire(after)
     }
 
-    /// The resume of the instant `now` with the inputs read.
-    fn resume_of(&self, inputs: &RunInputs, cause: Cause, now: Tick) -> Resume {
-        let horizon = now.after(self.timing.lookahead);
-        Resume { now, cause, levels: inputs.levels, edges: inputs.edges, done: inputs.done, codes: inputs.codes, horizon }
-    }
-
     /// The firmware time of the instant `tick`.
     fn firmware_time(&self, tick: i64) -> Result<Tick, Fault> {
         u64::try_from(tick - self.origin)
             .map(Tick)
             .map_err(|_| McuFault::protocol(format!("the core runs at tick {tick}, before its start at tick {}", self.origin)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ConversionNumbers;
+    use crate::link::ADC_CHANNELS;
+
+    #[test]
+    fn a_conversion_of_an_earlier_run_answers_no_later_one() {
+        let mut numbers = ConversionNumbers::default();
+        // The first run asks three on channel 2: its numbers are those on the wire.
+        assert_eq!([1, 2, 3].map(|number| numbers.ask(2, number)), [1, 2, 3]);
+        numbers.start_run();
+        // The second counts from 1 again: 4 and 5 on the wire. The third conversion of the first run, or its second still on
+        // the converter, is none of its own.
+        let done = |number: u32| std::array::from_fn::<u32, ADC_CHANNELS, _>(|channel| if channel == 2 { number } else { 0 });
+        assert_eq!(numbers.of_run(done(3))[2], u32::MAX, "the last of the run before");
+        assert_eq!(numbers.of_run(done(2))[2], u32::MAX - 1);
+        assert_eq!([1, 2].map(|number| numbers.ask(2, number)), [4, 5]);
+        assert_eq!(numbers.of_run(done(4)), done(1));
+        assert_eq!(numbers.of_run(done(5)), done(2));
+        assert_eq!(numbers.of_run(done(0)), done(0), "no conversion is none");
+        // The cycle has no 0: after u32::MAX comes 1.
+        numbers.asked[2] = u32::MAX - 1;
+        numbers.start_run();
+        assert_eq!([1, 2, 3].map(|number| numbers.ask(2, number)), [u32::MAX, 1, 2]);
+        assert_eq!([u32::MAX, 1, 2].map(|wire| numbers.of_run(done(wire))[2]), [1, 2, 3]);
     }
 }

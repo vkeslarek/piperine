@@ -29,7 +29,7 @@ use piperine_embedded::interrupt::InterruptSource;
 
 use crate::critical_section::SectionLock;
 use crate::interrupts::{InterruptDispatch, InterruptHandler};
-use crate::link::{Commit, FirmwarePort, PAD_COUNT, RecordStream, Resume, Site, SiteBytes, Wake, Yield};
+use crate::link::{FirmwarePort, PAD_COUNT, Resume, Wake, Yield};
 use crate::peripheral::{Attention, BusOutputs, PadMask, Peripheral, PeripheralBus};
 use crate::reset::{ResetCause, ResetRecord};
 use crate::tick::{CallKind, FirmwareTiming, Tick, TimeUnit};
@@ -352,7 +352,13 @@ impl FirmwareClock {
         }
     }
 
-    /// The one yield of the firmware: hands the outputs and `wake` to the device, blocks until it resumes the firmware, then
+    /// The one place the firmware's thread yields: hands `answer` to the device and blocks, the lock of the critical sections
+    /// lent, until it is resumed; `None` when the port is released.
+    fn hand_over(&self, answer: Yield) -> Option<Resume> {
+        SectionLock::lent(|| self.port.yield_until_resumed(answer))
+    }
+
+    /// The meeting with the solver: hands the outputs and `wake` to the device, blocks until it resumes the firmware, then
     /// runs the peripherals at that instant. A resume before the firmware time (a conversion that ended while the firmware
     /// ran ahead) is not told to anyone: the firmware waits on to its own time, where the inputs show the same. A resume
     /// after the instant waited for is a panic of the firmware naming both.
@@ -362,7 +368,7 @@ impl FirmwareClock {
         let mut commits = std::mem::take(&mut self.state.borrow_mut().outputs.commits);
         loop {
             let answer = Yield { commits: std::mem::take(&mut commits), wake };
-            let Some(resume) = SectionLock::lent(|| self.port.yield_until_resumed(answer)) else {
+            let Some(resume) = self.hand_over(answer) else {
                 return self.pass_to(wake.at);
             };
             let instant = resume.now;
@@ -388,15 +394,18 @@ impl FirmwareClock {
         state.inputs = resume;
     }
 
-    /// Asks the core to start the firmware again: a record on `reset`, which the core reads, and a yield it never answers.
-    /// The stop unwinds the firmware from here.
+    /// Asks the core to start the firmware again: a request on `reset`, which the core reads, and a yield it never answers.
+    /// The stop unwinds the firmware from here. A firmware ahead of the solver meets it first, so what it did before the
+    /// restart is done.
     fn restart(&self, cause: ResetCause) {
         let now = self.now();
-        let bytes = SiteBytes::Record(ResetRecord { cause, cleared: false }.bytes());
-        self.state.borrow_mut().outputs.commits.push(Commit { site: Site::Record(RecordStream::Reset), element: 0, bytes, at: now });
-        let commits = std::mem::take(&mut self.state.borrow_mut().outputs.commits);
+        if self.state.borrow().inputs.now < now {
+            self.meet(Wake { at: Some(now), pads: PadMask::NONE, conversions: false });
+        }
+        let mut commits = std::mem::take(&mut self.state.borrow_mut().outputs.commits);
+        commits.push(ResetRecord::request(cause, now));
         let answer = Yield { commits, wake: Wake::default() };
-        if SectionLock::lent(|| self.port.yield_until_resumed(answer)).is_some() {
+        if self.hand_over(answer).is_some() {
             self.fail(format!("the firmware asked to start again at tick {} and was resumed", now.0));
         }
     }
@@ -461,10 +470,10 @@ mod tests {
     use super::FirmwareClock;
     use crate::link::{Commit, LinkFault, PAD_COUNT, Site, SiteBytes, Wake, Yield};
     use crate::peripheral::{Attention, DriveCode, PadIndex, PadLevel, PadMask, Peripheral, PeripheralBus};
+    use crate::reset::{ResetCause, ResetRecord};
     use crate::scripted::ScriptedSolver;
     use crate::simulated::Simulated;
     use crate::tick::{CallKind, FirmwareTiming, Tick, TickLength, TimingParams};
-    use piperine_embedded::chip::Chip;
     use piperine_embedded::description::{CostTable, PinId};
     use piperine_embedded::hal::delay::DelayNs;
     use piperine_embedded::interrupt::InterruptSource;
@@ -821,6 +830,34 @@ mod tests {
         assert!(runs[0].iter().any(converts), "the script asks for conversions");
         assert_eq!(runs[0], runs[1]);
         assert_eq!(runs[1], runs[2]);
+    }
+
+    /// A peripheral that restarts the firmware as soon as it runs.
+    struct RestartingAtOnce;
+
+    impl Peripheral for RestartingAtOnce {
+        /// Restarts the firmware.
+        fn advance(&mut self, bus: &mut PeripheralBus<'_>) -> Attention {
+            bus.reset(ResetCause::Watchdog);
+            Attention::IDLE
+        }
+    }
+
+    #[test]
+    fn a_restart_is_asked_at_the_instant_of_the_solver() {
+        let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |chip: &mut Simulated| {
+            let clock = Rc::clone(chip.clock());
+            PlainCalls::write(&clock, 0, DriveCode::High);
+            clock.attach(RestartingAtOnce);
+            PlainCalls::write(&clock, 0, DriveCode::Low);
+        });
+        // The firmware is at 10 and the solver at 0: what came before is given first, and the request at 10 waits for nothing.
+        assert_eq!(solver.resume(solver.resume_at(0)), Ok(Expected::until(vec![Expected::drive(0, 1, 0)], 10)));
+        let request = Yield { commits: vec![ResetRecord::request(ResetCause::Watchdog, Tick(10))], wake: Wake::default() };
+        assert_eq!(solver.resume(solver.resume_at(10)), Ok(request));
+        // A core that resumes it all the same is told so.
+        let message = "the firmware asked to start again at tick 10 and was resumed".to_string();
+        assert_eq!(solver.resume(solver.resume_at(12)), Err(LinkFault::Panicked { message, at: Tick(10) }));
     }
 
     #[test]

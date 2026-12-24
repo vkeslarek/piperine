@@ -17,6 +17,7 @@ use piperine_digital_solver::tick::{DigitalTick, TickResolution};
 use piperine_embedded::description::{ChipDescription, CostTable};
 use piperine_mcu::firmware::{McuLibraries, SimulatedFirmware};
 use piperine_mcu::piperine_abi;
+use piperine_mcu::reset::CAUSE_BYTES;
 use piperine_mcu::shape::McuShape;
 
 use std::fmt::Write;
@@ -103,8 +104,8 @@ pub(crate) struct Bench {
     engine: EngineDigital,
     /// The observations of the present analysis.
     observed: Vec<ObserveObservation>,
-    /// The levels of the pads at the start of every analysis: net, pad and level.
-    held: Vec<(DigitalNetId, u64, u8)>,
+    /// What the circuit gives at the start of every analysis: a net, its element in an array net, and the byte.
+    held: Vec<(DigitalNetId, Option<u64>, u8)>,
 }
 
 impl Bench {
@@ -182,8 +183,11 @@ impl Bench {
         self.engine.start()?;
         let flag = self.net("global:8");
         self.engine.host_commit(flag, 0, &[u8::from(transient)], DigitalTick(0))?;
-        for (net, pin, level) in &self.held {
-            self.engine.host_commit_element(*net, *pin, 0, &[*level], DigitalTick(0))?;
+        for (net, element, byte) in &self.held {
+            match element {
+                Some(element) => self.engine.host_commit_element(*net, *element, 0, &[*byte], DigitalTick(0))?,
+                None => self.engine.host_commit(*net, 0, &[*byte], DigitalTick(0))?,
+            }
         }
         self.engine.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(0)), EngineMode::default())?;
         self.observed.extend(self.engine.drain_observations());
@@ -208,7 +212,35 @@ impl Bench {
     /// Holds pad `pin` of the core at `path` at `level` from the start of every analysis on.
     pub(crate) fn hold_level(&mut self, path: &str, pin: u64, level: u8) {
         let net = self.net(&format!("{path}.level"));
-        self.held.push((net, pin, level));
+        self.held.push((net, Some(pin), level));
+    }
+
+    /// Holds the supply of the core at `path` under its brown-out level from the start of every analysis on.
+    pub(crate) fn hold_supply_down(&mut self, path: &str) {
+        let net = self.net(&format!("{path}.brown_out"));
+        self.held.push((net, None, 1));
+    }
+
+    /// Takes the supply of the core at `path` under its brown-out level, or back over it, at tick `at`.
+    pub(crate) fn set_supply_down(&mut self, path: &str, down: bool, at: u64) {
+        let net = self.net(&format!("{path}.brown_out"));
+        self.engine.host_commit(net, 0, &[u8::from(down)], DigitalTick(at as i64)).expect("the flag is one byte");
+    }
+
+    /// The records of the core at `path` on `reset`: the tick of each, its cause and what became of the `static` values.
+    pub(crate) fn resets(&self, path: &str) -> Vec<(u64, String, String)> {
+        let stream = format!("{path}.reset");
+        let text = |bytes: &[u8]| TextLeaf::of(bytes).text().expect("a record is UTF-8").to_string();
+        self.observed
+            .iter()
+            .filter_map(|observation| match observation {
+                ObserveObservation::Record { stream: name, at, bytes, .. } if *name == stream => {
+                    let (cause, statics) = bytes.split_at(CAUSE_BYTES);
+                    Some((at.0.0 as u64, text(cause), text(statics)))
+                }
+                _ => None,
+            })
+            .collect()
     }
 
     /// Sets the level of pad `pin` of the core at `path` to `level` from tick `at` of the present analysis, as the circuit
