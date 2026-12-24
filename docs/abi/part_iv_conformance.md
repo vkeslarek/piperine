@@ -110,7 +110,8 @@ same time, so it is held to 12.2 and 12.4 as the device type is.
 another call can find in its result. A library MAY keep the following, when access to it from several threads is
 synchronized: a value built once and never changed; a cache whose entries depend on their key alone; and a count that no
 result depends on beyond the text of a failure message. Code linked into a library, such as a firmware, is part of the library: its
-static variables are shared by every instance, those of circuits that run at the same time included. State that
+static variables are shared by every instance, those of circuits that run at the same time included. The library of a
+firmware is loaded once for each start (Part III §8.5.18), so those of a firmware belong to one start. State that
 belongs to one instance is kept by the instance.
 *(PARA REVISÃO, pending user review)*
 

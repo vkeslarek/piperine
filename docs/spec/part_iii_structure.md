@@ -1082,7 +1082,10 @@ multiplicity, and a model reads them. A module that implements `InstanceMultipli
   none, and neither do two runs. Heap memory that a firmware leaks, or holds in a `static` value, is lost to the process
   at the end of that start. Where the library's file cannot be found, one instance runs once in a process and any other
   is refused by name. The record of a reset says `cleared` when the values were set again, and `kept` when they were not:
-  a firmware linked into the running program itself keeps them. *(PARA REVISÃO, pending user review)*
+  a firmware linked into the running program itself keeps them. Two limits come with it. A firmware that uses threads, channels or `std::thread::current` takes
+  a thread-local key of the process at each start and does not give it back, so a process can start it about 1,000 times;
+  the start after that is refused by name. A firmware that leaves a thread running at the end of a start keeps the
+  memory of that start until the process ends. *(PARA REVISÃO, pending user review)*
 
 > **Resolution.** §8.5.16 is stated here. The C interface of `"cosim"` (the step function, its
 > descriptor, how it returns the next time it wants to run) is the device ABI of §8.5.8 (G.65).
