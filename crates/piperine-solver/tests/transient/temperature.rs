@@ -122,6 +122,21 @@ fn a_swept_temperature_reaches_a_pin_a_function_writes() {
 }
 
 #[test]
+fn a_temperature_set_before_the_first_analysis_is_the_one_it_runs_at() {
+    // the default of the context is no temperature a run gives; one the context gives is
+    let (mut circuit, load) = PreparedCircuit::circuit(0.0);
+    circuit.set_temperature(400.0);
+    PreparedCircuit::assert_load(&mut circuit, &load, 0.7, 400.0);
+    let (mut circuit, load) = PreparedCircuit::circuit(0.0);
+    circuit.set_temperature(400.0);
+    let mut context = AnalysisContext::default();
+    context.tolerances.set_temperature(323.15);
+    let given = circuit.dc(context).expect("dc").solve().expect("solve");
+    let voltage = given.get_node(&CircuitBuilding::node_id(&load)).expect("load");
+    assert!((voltage - PreparedCircuit::expected(0.7, 323.15)).abs() < 1e-9, "v(load) = {voltage}");
+}
+
+#[test]
 fn a_written_param_reaches_a_pin_a_function_writes() {
     // the device draws k mA more: v = (0.7 - k) / (1 + 1 / T). At k = 0 the pin that holds it is zero in every byte, as a pin
     // nothing wrote is
