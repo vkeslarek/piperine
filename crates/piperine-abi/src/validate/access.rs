@@ -171,7 +171,7 @@ impl<'s> AccessCheck<'s> {
         AccessCheck { shape }
     }
 
-    /// V8: every read, write and commit target is in the table of ABI §7.3 and meets its five conditions, no
+    /// V8: every read, write and commit target is in the table of ABI §7.3 and meets its six conditions, no
     /// function writes both a pin and an analog table, and none writes or commits to a parameter.
     pub(super) fn run(&self) -> Result<(), ValidationRefusal> {
         for entry in Entry::all(self.shape) {
