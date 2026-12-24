@@ -39,25 +39,25 @@ struct LastInstantBench;
 
 impl LastInstantBench {
     /// A divider of 1 kOhm over a conductance that reads 1/1000 when static and 1/3000 when not.
-    const CONDITIONAL: &'static str = "module Top() {\n signal a: Electrical;\n signal out: Electrical;\n let v1 = Source(a, gnd) { dc: 1.0 };\n let r1 = Resistor(a, out) { r: 1k };\n let m = Choosy(out, gnd);\n}\n";
+    const CONDITIONAL: &'static str = "module Top() {\n signal a: Electrical;\n signal r#out: Electrical;\n let v1 = Source(a, gnd) { dc: 1.0 };\n let r1 = Resistor(a, r#out) { r: 1k };\n let m = Choosy(r#out, gnd);\n}\n";
 
     /// A divider of two noisy resistors, 1 kOhm over 3 kOhm: 750 Ohm seen at `out`.
-    const DIVIDER: &'static str = "module Top() {\n signal a: Electrical;\n signal out: Electrical;\n let v1 = Source(a, gnd) { dc: 1.0 };\n let r1 = Resistor(a, out) { r: 1k };\n let r2 = Resistor(out, gnd) { r: 3k };\n}\n";
+    const DIVIDER: &'static str = "module Top() {\n signal a: Electrical;\n signal r#out: Electrical;\n let v1 = Source(a, gnd) { dc: 1.0 };\n let r1 = Resistor(a, r#out) { r: 1k };\n let r2 = Resistor(r#out, gnd) { r: 3k };\n}\n";
 
     /// A diode behind 1 kOhm, fed by a ramp that reaches 1 V at 1 us.
-    const DIODE: &'static str = "module Top() {\n signal a: Electrical;\n signal out: Electrical;\n let v1 = Ramp(a, gnd);\n let r1 = Resistor(a, out) { r: 1k };\n let d = Diode(out, gnd);\n}\n";
+    const DIODE: &'static str = "module Top() {\n signal a: Electrical;\n signal r#out: Electrical;\n let v1 = Ramp(a, gnd);\n let r1 = Resistor(a, r#out) { r: 1k };\n let d = Diode(r#out, gnd);\n}\n";
 
     /// A source whose value doubles once the clock raised `armed`, at 0.5 us, over 1 kOhm.
-    const ARMED: &'static str = "module Top() {\n signal out: Electrical;\n signal armed: Bit = false;\n let clock = Arm(armed);\n let s = Scaled(out, gnd, armed);\n let r1 = Resistor(out, gnd) { r: 1k };\n}\n";
+    const ARMED: &'static str = "module Top() {\n signal r#out: Electrical;\n signal armed: Bit = false;\n let clock = Arm(armed);\n let s = Scaled(r#out, gnd, armed);\n let r1 = Resistor(r#out, gnd) { r: 1k };\n}\n";
 
     /// A node with the three equilibria -1, 0 and 1 V, on 1 nF, and a current the host sets.
-    const LATCH: &'static str = "module Top() {\n signal out: Electrical;\n let k1 = Kick(out, gnd);\n let g1 = Cubic(out, gnd);\n let c1 = Capacitor(out, gnd);\n}\n";
+    const LATCH: &'static str = "module Top() {\n signal r#out: Electrical;\n let k1 = Kick(r#out, gnd);\n let g1 = Cubic(r#out, gnd);\n let c1 = Capacitor(r#out, gnd);\n}\n";
 
     /// An RC low-pass, 1 kOhm and 1 nF, charging from 0 toward 1 V.
-    const RC: &'static str = "module Top() {\n signal a: Electrical;\n signal out: Electrical;\n let v1 = Step(a, gnd);\n let r1 = Resistor(a, out) { r: 1k };\n let c1 = Capacitor(out, gnd);\n}\n";
+    const RC: &'static str = "module Top() {\n signal a: Electrical;\n signal r#out: Electrical;\n let v1 = Step(a, gnd);\n let r1 = Resistor(a, r#out) { r: 1k };\n let c1 = Capacitor(r#out, gnd);\n}\n";
 
     /// A mixed design: a source over 1 kOhm, beside a flag the clock raises at 0.5 us.
-    const MIXED: &'static str = "module Top() {\n signal out: Electrical;\n signal armed: Bit = false;\n let clock = Arm(armed);\n let v1 = Source(out, gnd) { dc: 1.0 };\n let r1 = Resistor(out, gnd) { r: 1k };\n}\n";
+    const MIXED: &'static str = "module Top() {\n signal r#out: Electrical;\n signal armed: Bit = false;\n let clock = Arm(armed);\n let v1 = Source(r#out, gnd) { dc: 1.0 };\n let r1 = Resistor(r#out, gnd) { r: 1k };\n}\n";
 
     /// A session over `top` with the request of `analysis`.
     fn open(top: &str, analysis: &str, extra: RequestOverrides) -> Session {

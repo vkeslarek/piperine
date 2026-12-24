@@ -14,7 +14,7 @@ const CLOCK: &str = "module ClockGen(out clk: Bit = false) {\n    period: f64 wh
 
 /// A flag the settle phase raises once the host armed it, beside 1 us of RC: a commit of `on settle()` waits for the next time
 /// point.
-const SETTLED: &str = "pub module Source(p: Electrical, n: Electrical) {}\nanalog for Source { v(p, n) +> 1.0; }\npub module Resistor(p: Electrical, n: Electrical) { r: f64 = 1k where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { c: f64 = 1n; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\nmodule Top(in armed: Bit = false) {\n    signal late: Bit = false;\n    signal a: Electrical;\n    signal out: Electrical;\n    let v1 = Source(a, gnd);\n    let r1 = Resistor(a, out);\n    let c1 = Capacitor(out, gnd);\n}\ndigital for Top { on settle() { if armed && !late { late <- true; } } }\n";
+const SETTLED: &str = "pub module Source(p: Electrical, n: Electrical) {}\nanalog for Source { v(p, n) +> 1.0; }\npub module Resistor(p: Electrical, n: Electrical) { r: f64 = 1k where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { c: f64 = 1n; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\nmodule Top(in armed: Bit = false) {\n    signal late: Bit = false;\n    signal a: Electrical;\n    signal r#out: Electrical;\n    let v1 = Source(a, gnd);\n    let r1 = Resistor(a, r#out);\n    let c1 = Capacitor(r#out, gnd);\n}\ndigital for Top { on settle() { if armed && !late { late <- true; } } }\n";
 
 /// The time of each accepted step of a call.
 #[derive(Default)]

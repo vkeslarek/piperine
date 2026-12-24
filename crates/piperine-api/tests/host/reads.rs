@@ -17,8 +17,8 @@ module Clock(out clk: Bit = false) {}\n\
 digital for Clock { on clk.changed() { clk <- !clk after 100n; } }\n\
 module Counter(in clk: Bit, out count: Bit<u8> = 0) {}\n\
 digital for Counter { on clk.rise() { count <- count + 1; } }\n\
-module Top(in level: Bit<u8> = 0) {\n signal a: Electrical;\n signal out: Electrical;\n signal clk: Bit;\n signal count: Bit<u8>;\n\
- let v1 = Source(a, gnd) { dc: 1.0 };\n let r1 = Resistor(a, out) { r: 1k };\n let c1 = Capacitor(out, gnd);\n\
+module Top(in level: Bit<u8> = 0) {\n signal a: Electrical;\n signal r#out: Electrical;\n signal clk: Bit;\n signal count: Bit<u8>;\n\
+ let v1 = Source(a, gnd) { dc: 1.0 };\n let r1 = Resistor(a, r#out) { r: 1k };\n let c1 = Capacitor(r#out, gnd);\n\
  let osc = Clock(clk);\n let ctr = Counter(clk, count);\n}\n";
 
 /// A stage whose param no device holds, only the resistor inside it does.
