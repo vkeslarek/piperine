@@ -1,0 +1,13 @@
+//! A target that is no number: `peak` is `x` up to 1.2 and 0/0 above it, so the largest `peak` is just below that edge;
+//! `none` is 0/0 everywhere.
+
+module NoNumber() {
+    x: f64 = 1.0 where x >= 0.0 && x <= 2.0;
+}
+digital for NoNumber {
+    on at(1u) {
+        let zero = x - x;
+        target("peak", if x > 1.2 { zero / zero } else { x });
+        target("none", zero / zero);
+    }
+}
