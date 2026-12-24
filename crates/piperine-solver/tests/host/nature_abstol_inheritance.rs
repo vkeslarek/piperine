@@ -29,7 +29,7 @@
 //! once that one node's `vntol` is tightened, observably changing
 //! whether the Newton loop would accept the step.
 
-use piperine_solver::prelude::{NodeIdentifier, AnalogNetlist, Tolerances};
+use piperine_solver::prelude::{BranchIdentifier, NodeIdentifier, AnalogNetlist, Tolerances};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -88,6 +88,23 @@ fn an_unrelated_node_is_unaffected_by_another_nodes_override() {
         tol.residual_test(&netlist, &residual, &scale),
         "node 1 (no override) must still pass residual_test under the flat default vntol"
     );
+}
+
+/// The rate of a `ddt` state is not tested by the update test (§17.1 rule 1), and a wrong rate is still caught: the row that gives
+/// it, `u = ddt(x)`, does not balance. Any other branch unknown keeps the update test.
+#[test]
+fn a_rate_is_held_by_its_row_and_not_by_the_update_test() {
+    let mut netlist = AnalogNetlist::new();
+    let _rate = netlist.connect_branch(BranchIdentifier::new("x", "d0.rate"));
+    let (old, new) = (ndarray::Array1::from(vec![2.5]), ndarray::Array1::from(vec![6.1]));
+    let flow = Tolerances::default();
+    assert!(!flow.has_converged(Some(old.view()), &new.view(), &netlist), "the flow of a branch moved by 3.6 A");
+    let rate = Tolerances { rates: Rc::new([0].into()), ..Tolerances::default() };
+    assert!(rate.has_converged(Some(old.view()), &new.view(), &netlist), "a rate follows from its state");
+    // the row at a rate of 2.5 where the state gives 6.1, then at the rate the state gives up to a rounding
+    assert!(!rate.residual_test(&netlist, &[2.5 - 6.1], &[2.5 + 6.1]), "a wrong rate leaves its row unbalanced");
+    assert!(rate.residual_test(&netlist, &[1e-15], &[12.2]));
+    assert_eq!(rate.failing(old.view(), &new.view(), &netlist, &[2.5 - 6.1], &[2.5 + 6.1]), vec![0], "and the failure names it");
 }
 
 /// A one-node circuit stepped under an inherited abstol.

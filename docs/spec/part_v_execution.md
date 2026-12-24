@@ -619,7 +619,8 @@ three hold:
    smallest potential `abstol` of the natures meeting there; for a branch unknown, the session
    `abstol` and its flow `abstol`. A nature can only tighten the session's value: `--vntol` and
    `--abstol` always take effect, and a looser nature (a potential `abstol` of 1 mV) does not
-   loosen the default.
+   loosen the default. The rate of a `ddt` state is no unknown of this rule: it follows from its
+   state, whose unknowns are tested here, and rule 2 holds the row that gives it. *(PARA REVISÃO)*
 2. **Residual.** Every row's imbalance is at most `abstol + reltol · scale`, with the `abstol`
    of rule 1. A node's row is tested against the smaller of the session `vntol` and the
    smallest potential `abstol` of the natures meeting there (default 1 µV). A branch row is
@@ -634,6 +635,11 @@ three hold:
 > **Resolution.** In rule 2, `scale` is the largest magnitude among the terms summed in the
 > row. Where several natures meet at a node (§4 rule 5), the row uses the smallest of their
 > potential `abstol`s, as rule 1 does.
+
+> **Resolution** (the rate of a `ddt`). A step of size `h` gives the rate as `(x − x₀)·c` with
+> `c` near `1/h`, so at the step a jump forces, 1 fs, the rounding of the unknowns alone moves it
+> by more than any `abstol`: no iteration would settle it. A rate that does not fit its state
+> leaves its own row unbalanced, which rule 2 refuses. *(PARA REVISÃO)*
 
 > **Resolution.** A node of a nature without `flow` has no row of its own. Its potential is
 > set by the row of its one potential driver (§6 rule 2).

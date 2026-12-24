@@ -6,7 +6,8 @@
 //! through a `LIMIT` input's `PROPOSED` partials (`g·p`, ABI §6.2). The
 //! pattern depends on no value, so it is the same in every solve (C13).
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
+use std::rc::Rc;
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::RawShape;
@@ -369,6 +370,8 @@ pub struct AnalogPlan {
     pattern: Vec<(AnalogReference, AnalogReference)>,
     /// The chain of derivatives a transient refuses (§17.2 Resolution "a derivative of a derivative"), if any.
     pub(crate) chain: Option<ChainRefusal>,
+    /// The unknowns that are the rate of a `ddt` state, which the update test leaves out (§17.1 rule 1).
+    rates: Rc<BTreeSet<usize>>,
 }
 
 
@@ -383,6 +386,7 @@ impl AnalogPlan {
             bound.push(Self::bind_instance(inst, netlist, &mut slots, &mut samples)?);
         }
         let chain = DerivativeClassification::chain(&bound);
+        let rates = Rc::new(DerivativeClassification::rates(&bound));
         let mut seen = HashSet::new();
         let mut pattern = Vec::new();
         for inst in &bound {
@@ -402,7 +406,7 @@ impl AnalogPlan {
             }
         }
         let slots = slots.into_iter().map(|s| s.unwrap_or(0)).collect();
-        Ok(AnalogPlan { instances: bound, slots, samples, pattern, chain })
+        Ok(AnalogPlan { instances: bound, slots, samples, pattern, chain, rates })
     }
 
     /// Refuses a function that writes a `CONVOLUTION` term's kernel value, steady gain or response and
@@ -430,6 +434,11 @@ impl AnalogPlan {
     /// The matrix positions the declared terms and partials can reach, each once.
     pub fn pattern(&self) -> Vec<(AnalogReference, AnalogReference)> {
         self.pattern.clone()
+    }
+
+    /// The unknowns that are the rate of a `ddt` state (§17.1 rule 1).
+    pub fn rates(&self) -> Rc<BTreeSet<usize>> {
+        Rc::clone(&self.rates)
     }
 
     /// The number of bound instances, in the order `bind` received them.

@@ -9,6 +9,8 @@
 //! block it reads, a row another differentiating term adds its derivative to is a **chain**: it would differentiate a
 //! derivative, which a transient refuses before its first step. Every term keeps TR-BDF2's companion.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use piperine_abi::shape::specification::TermOperator;
 
 use super::plan::{DeviceInstancePlan, HeldRead, TermPlan};
@@ -191,6 +193,34 @@ pub(crate) struct ChainRefusal {
     pub source: (usize, usize),
 }
 
+/// What the row of a branch unknown holds, as far as it tells whether the unknown is the rate of a `ddt` state.
+#[derive(Debug, Default)]
+struct RateRow {
+    /// A `TIME_DERIVATIVE` term is in the row.
+    has_state: bool,
+    /// A `DIRECT` term that reads the unknown is in the row.
+    has_own_term: bool,
+    /// The row reads what the row of a rate does not.
+    reads_more: bool,
+}
+
+impl RateRow {
+    /// Adds a term of the row of `unknown` that applies `operator` to a value that reads `columns`.
+    fn add(&mut self, operator: TermOperator, unknown: usize, columns: &[usize]) {
+        match operator {
+            TermOperator::TimeDerivative => {
+                self.has_state = true;
+                self.reads_more |= columns.contains(&unknown);
+            }
+            TermOperator::Direct => {
+                self.has_own_term |= columns.contains(&unknown);
+                self.reads_more |= columns.iter().any(|column| *column != unknown);
+            }
+            _ => self.reads_more = true,
+        }
+    }
+}
+
 /// The classification of a circuit's `TIME_DERIVATIVE` terms.
 pub(crate) struct DerivativeClassification;
 
@@ -204,6 +234,26 @@ impl DerivativeClassification {
         }
         let (adjacency, unknowns) = Self::adjacency(instances);
         Self::first_chain(&derivatives, &adjacency, unknowns).map(|(reader, source)| ChainRefusal { reader: derivatives[reader].at, source: derivatives[source].at })
+    }
+
+    /// The unknowns of `instances` that are the rate of a `ddt` state (§17.1 rule 1, Resolution "the rate of a `ddt`"), sorted:
+    /// each branch unknown `u` whose row is `u = ddt(x)`. Its `DIRECT` terms read `u` alone, it has a `TIME_DERIVATIVE` term,
+    /// and no state of the row reads `u`. The flow of a branch is none: its row reads the potential of the branch.
+    pub fn rates(instances: &[DeviceInstancePlan]) -> BTreeSet<usize> {
+        let mut rows: BTreeMap<usize, RateRow> = BTreeMap::new();
+        for inst in instances {
+            for term in &inst.terms {
+                let ends = || [&term.plus, &term.minus].into_iter().flatten().filter(|end| end.is_branch()).filter_map(|end| end.index());
+                if ends().next().is_none() {
+                    continue;
+                }
+                let columns = Self::columns(inst, term);
+                for unknown in ends() {
+                    rows.entry(unknown).or_default().add(term.operator, unknown, &columns);
+                }
+            }
+        }
+        rows.into_iter().filter(|(_, row)| row.has_state && row.has_own_term && !row.reads_more).map(|(unknown, _)| unknown).collect()
     }
 
     /// The first `(reader, source)` among `derivatives` in the pattern `adjacency` (the columns of each row) over
@@ -363,6 +413,23 @@ mod tests {
                 derivatives.iter().enumerate().map(|(k, (rows, columns))| DerivativeTerm { at: (0, k), rows: rows.to_vec(), columns: columns.to_vec() }).collect();
             DerivativeClassification::first_chain(&derivatives, &adjacency, rows.len())
         }
+    }
+
+    #[test]
+    fn a_row_that_gives_its_unknown_as_a_derivative_is_a_rate_and_a_branch_row_is_not() {
+        // whether unknown 0 is a rate in a row of the terms (operator, columns)
+        let is_rate = |terms: &[(TermOperator, &[usize])]| {
+            let mut row = RateRow::default();
+            terms.iter().for_each(|(operator, columns)| row.add(*operator, 0, columns));
+            row.has_state && row.has_own_term && !row.reads_more
+        };
+        let (direct, state) = (TermOperator::Direct, TermOperator::TimeDerivative);
+        assert!(is_rate(&[(direct, &[0]), (state, &[1, 2])]), "u = ddt(x)");
+        assert!(!is_rate(&[(direct, &[1]), (state, &[0])]), "an inductor: v = ddt(l i)");
+        assert!(!is_rate(&[(direct, &[0, 1]), (state, &[2])]), "a branch: v = r i + ddt(x)");
+        assert!(!is_rate(&[(direct, &[0]), (state, &[0])]), "a shorted inductor with resistance: r i + ddt(l i) = 0");
+        assert!(!is_rate(&[(direct, &[1])]), "a source: v = e");
+        assert!(!is_rate(&[(direct, &[0]), (state, &[1]), (TermOperator::Delay, &[2])]), "a row with a delayed term");
     }
 
     #[test]
