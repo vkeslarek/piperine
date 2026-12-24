@@ -465,7 +465,7 @@ impl Assembly {
         let read = DelayRead { at: motion.now - delay, now: motion.now, interpolation: term.interpolation, current: value };
         let samples = &motion.history.term(index, position).samples;
         let moves = DelayMotion { read: motion.time - delay_moves, now: SampleTangent { time: motion.time, value: flow }, samples };
-        state.delay[position].motion(read, &moves).ok_or_else(|| self.refusal(instance, term, "has a delay of 0 that moves at a jump: it has no derivative there"))
+        state.delay[position].motion(read, &moves).ok_or_else(|| self.without_gradient(instance, term, "has a delay of 0 that moves at a jump: it has no derivative there"))
     }
 
     /// [`stage_flow`](Self::stage_flow) of a `CONVOLUTION` term whose present value is `value` and moves by `flow`.
@@ -474,7 +474,7 @@ impl Assembly {
         let instance = &self.plan.instances[index];
         let term = &instance.terms[position];
         let (gain, gain_moves) = self.steady_gain_motion(place, moved)?;
-        let kernel = term.kernel.second_integral.ok_or_else(|| self.refusal(instance, term, "has no function that writes its kernel value (ABI §7.3, condition 5)"))?;
+        let kernel = term.kernel.second_integral.ok_or_else(|| self.without_gradient(instance, term, "has no function that writes its kernel value (ABI §7.3, condition 5)"))?;
         let samples = &motion.history.term(index, position).samples;
         let moves = ConvolutionMotion { now: SampleTangent { time: motion.time, value: flow }, gain: gain_moves, samples };
         let jump = motion.stage.jump == JumpPosition::Reads;
@@ -485,7 +485,7 @@ impl Assembly {
     fn steady_gain_motion(&self, (index, position): (usize, usize), moved: &mut InstanceMotion<'_>) -> Result<(f64, f64), AnalogError> {
         let instance = &self.plan.instances[index];
         let term = &instance.terms[position];
-        let (function, write) = term.kernel.steady_gain.ok_or_else(|| self.refusal(instance, term, "has no function that writes its steady gain (ABI §7.3, condition 5)"))?;
+        let (function, write) = term.kernel.steady_gain.ok_or_else(|| self.without_gradient(instance, term, "has no function that writes its steady gain (ABI §7.3, condition 5)"))?;
         Ok((self.state[index].functions[function].f64(write), moved.derivative(function, write, 0)?))
     }
 
@@ -525,7 +525,7 @@ impl Assembly {
         for term in &instance.terms {
             let Some((function, write)) = term.delay else { continue };
             if moved.derivative(function, write, 0)? != 0.0 {
-                return Err(self.refusal(instance, term, "has a delay that moves with the unknowns of the circuit, which has no gradient"));
+                return Err(self.without_gradient(instance, term, "has a delay that moves with the unknowns of the circuit, which has no gradient"));
             }
         }
         Ok(())
@@ -549,7 +549,12 @@ impl Assembly {
         SlotView { bytes: &self.slots, written: &self.written }
     }
 
-    /// The refusal of a derivative of `term` of `instance`.
+    /// The refusal of a derivative of `term` of `instance`, which has none.
+    fn without_gradient(&self, instance: &DeviceInstancePlan, term: &TermPlan, detail: &str) -> AnalogError {
+        AnalogError::without_gradient(format!("instance `{}`: term `{}` ({}) {detail}", instance.path, term.name, term.origin))
+    }
+
+    /// The error of tangents that do not fit `term` of `instance`.
     fn refusal(&self, instance: &DeviceInstancePlan, term: &TermPlan, detail: &str) -> AnalogError {
         AnalogError::simple(SolverDomain::Sensitivity, format!("instance `{}`: term `{}` ({}) {detail}", instance.path, term.name, term.origin))
     }

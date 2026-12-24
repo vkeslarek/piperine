@@ -27,11 +27,11 @@ impl Code {
     }
 
     /// The codes a fault of a run begins its text with, which no field of the solver's error holds: those of the phase `run` of the
-    /// specification, and `E0317`, judged again when a run starts. A unit test holds it to the specification and to the texts of
-    /// the engines, so a new code is a row here.
-    const WRITTEN: [&'static str; 20] = [
+    /// specification, `E0317`, judged again when a run starts, and the `P0010` of a derivative a solver refuses (§23.3). A
+    /// unit test holds it to the specification and to the texts of the engines, so a new code is a row here.
+    const WRITTEN: [&'static str; 21] = [
         "E0105", "E0231", "E0317", "E0418", "E0435", "E0453", "E0454", "E0501", "E0502", "E0503", "E0504", "E0505", "E0506", "E0507", "E0508", "E0509",
-        "E0510", "E0511", "E0512", "E0705",
+        "E0510", "E0511", "E0512", "E0705", "P0010",
     ];
 
     /// The code `text` begins with (`E0506: the operating point ..`); one written further in is part of a message.
@@ -485,6 +485,7 @@ mod tests {
             ("fault 453 in `Top.d` at tick 7: E0453: delay site 0 reads a negative td", Some("E0453")),
             ("instance `Top.r`: function `f` (top.msl:3:1): fault (status 1, code 418): E0418: branch b0 receives both", Some("E0418")),
             ("instance `Top.r`: function `f` (top.msl:3:1): fault (status 1, code 1): the model says E0418: no", None),
+            ("P0010: instance `Top.t`: term `tline` (top.msl:3:1) has a delay that moves with the unknowns", Some("P0010")),
             ("the text quotes E0506: and is not that fault", None),
             ("E0506 with no message", None),
         ];

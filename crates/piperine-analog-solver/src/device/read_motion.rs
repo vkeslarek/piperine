@@ -329,7 +329,7 @@ impl<'a> InstanceMotion<'a> {
 
     /// The refusal of a derivative of `plan`.
     fn refusal(&self, plan: &FnPlan, detail: &str) -> AnalogError {
-        AnalogError::simple(SolverDomain::Sensitivity, format!("instance `{}`: function `{}` ({}) {detail}", self.instance.path, plan.name, plan.origin))
+        AnalogError::without_gradient(format!("instance `{}`: function `{}` ({}) {detail}", self.instance.path, plan.name, plan.origin))
     }
 
     /// What read `read` of `plan` is, for an error.
