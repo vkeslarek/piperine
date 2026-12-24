@@ -755,7 +755,7 @@ impl ForwardSensitivity {
             let unsloped = hiding.map(|entry| self.reasons.number(self.request.rounded[entry].reason()));
             for param in 0..self.params() {
                 let motion = self.crossing_at((&place, param), (solution, ambient), (&walk.params[param].unknowns, &end.unknowns), before, analog)?;
-                let rises_to_it = self.keep_crossed(param, ambient.time, &motion);
+                let heads_for_it = self.keep_crossed(param, ambient.time, &motion);
                 if let Some(reason) = unsloped {
                     let is_near = rose.is_some() || Self::may_have_risen(known.map(|known| known.value), path.as_ref(), motion.value);
                     if is_near && self.moves_crossing((&place, param), analog)? {
@@ -770,8 +770,7 @@ impl ForwardSensitivity {
                 }
                 let hidden = match &path {
                     Some(path) => {
-                        let cornered = path.falls() && known.is_some_and(|known| known.is_near(param, self.state.motion.times()[param], Self::REACH * self.scale(param)));
-                        self.hidden_event((&place, param), (path, rose.is_some(), cornered), (step, walk), analog)?
+                        self.hidden_event((&place, param), (path, known, rose.is_some()), (step, walk), analog)?
                     }
                     None => None,
                 };
@@ -786,7 +785,7 @@ impl ForwardSensitivity {
                 let turns = path.is_none() && before.is_some_and(|before| before.slope * motion.slope <= 0.0);
                 let hidden = if turns { self.near_miss((&place, param), &motion, analog)? } else { hidden };
                 uncertain.extend(hidden.map(|reason| UncertainEvent { event, param, reason }));
-                if path.is_none() && !turns && !rises_to_it {
+                if path.is_none() && !turns && !heads_for_it {
                     break;
                 }
             }
@@ -803,13 +802,13 @@ impl ForwardSensitivity {
     }
 
     /// Keeps the crossed expression that moves by `motion` with the param `param` at the time `time`, the end of a step, for the step after it.
-    /// Whether it rose to there and stands under its level.
+    /// Whether it heads for its level there.
     fn keep_crossed(&mut self, param: usize, time: f64, motion: &CrossingMotion) -> bool {
         let params = self.params();
         let slope = CrossingSlope { time, slope: motion.slope };
         let point = self.state.crossed.entry(motion.watch).or_insert_with(|| CrossedPoint { slope, value: motion.value, fixed: vec![0.0; params] });
         point.fixed[param] = motion.fixed;
-        motion.value <= 0.0 && motion.slope >= 0.0
+        point.heads_for_its_level()
     }
 
     /// Why a crossing that did not rise in a step may do so for a small move of a param, from an extremum between the point `motion` is of and
@@ -918,30 +917,39 @@ impl ForwardSensitivity {
 
     /// Why an event of a crossing that the run did not see, or saw once, may appear or vanish with a param inside a step looked at as a whole:
     /// `path` turns at the level for a small move of the param, or so near it that the interpolant cannot tell, or passes it unseen.
-    /// `rose` is whether the crossing rose in the step, and `cornered` whether it falls from a near miss at its start. `None` when none does.
+    /// `rose` is whether the crossing rose in the step, and `known` what its expression was at the point before it. `None` when none does.
     fn hidden_event(
         &self,
         of: (&CrossingPlace, usize),
-        (path, rose, cornered): (&CrossedPath, bool, bool),
+        (path, known, rose): (&CrossedPath, Option<&CrossedPoint>, bool),
         (step, walk): (&SolvedStep, &StepWalk),
         analog: &mut Assembly,
     ) -> Result<Option<u32>> {
         if path.stays_apart() {
             return Ok(None);
         }
+        let (small, start) = (Self::REACH * self.scale(of.1), self.state.motion.times()[of.1]);
+        // what a derivative of 0 leaves of its rounding is no reach
+        let reached = |moves_by: f64| Some((moves_by * small).abs()).filter(|reach| *reach > path.nothing()).unwrap_or(0.0);
+        let before = known.map(|known| reached(known.moves_by(of.1, start)));
+        let cornered = path.falls() && known.zip(before).is_some_and(|(known, reach)| known.is_near(reach));
         let (turns, hides) = (path.turns(rose), path.hides_a_crossing(rose));
         if (turns.is_empty() && !hides && !cornered) || !self.moves_crossing(of, analog)? {
             return Ok(None);
         }
-        let (event, small, start) = (of.0.path.clone(), Self::REACH * self.scale(of.1), self.state.motion.times()[of.1]);
-        let mut fixed = Vec::with_capacity(walk.looks.len());
-        for (solved, look) in step.stages.iter().zip(&walk.looks) {
+        let event = of.0.path.clone();
+        let mut fixed = [0.0; 2];
+        for ((solved, look), fixed) in step.stages.iter().zip(&walk.looks).zip(&mut fixed) {
             let at = (solved.solution.as_slice(), step.ambient_of(solved));
-            fixed.push(self.crossing_at(of, at, (&look.moved[of.1], &look.rate), None, analog)?.fixed.abs());
+            *fixed = self.crossing_at(of, at, (&look.moved[of.1], &look.rate), None, analog)?.fixed;
         }
-        let largest = fixed.into_iter().fold(0.0, f64::max);
-        // the start of the step moves with the jump: so does a turn there
-        let reach = |at: f64| (largest + (path.slope(at) * start).abs()) * small;
+        let reach = |at: f64| match before {
+            // an extremum stands still in the time, and a value the jump left as it was moves as it did before it
+            _ if at > 0.0 => reached(path.fixed_at(at, fixed)),
+            Some(before) if path.starts_as_it_was() => before,
+            // one that jumped moves with the jump, and no stage is there to tell its derivative: the largest stands for it
+            _ => reached(fixed[0].abs().max(fixed[1].abs()) + (path.slope(at) * start).abs()),
+        };
         if cornered || turns.iter().any(|turn| turn.value.abs() <= reach(turn.at) && turn.may_cross(reach(turn.at))) {
             return Ok(Some(self.reasons.number(MissingGradient::EventAppears { event })));
         }

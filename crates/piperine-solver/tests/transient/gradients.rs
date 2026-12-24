@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine_device_fixtures::analog::FixtureModules;
-use piperine_device_fixtures::circuit::{RampSource, SineSource};
+use piperine_device_fixtures::circuit::{Inductor, RampSource, SineSource};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::digital::Setter;
 use piperine_device_fixtures::mixed_design::Delay;
@@ -548,6 +548,61 @@ fn a_time_a_cast_rounds_takes_the_derivative_of_the_event_it_feeds_and_of_nothin
     let u = run.points[last].time / TAU;
     let (given, expected) = (run.gradient(last, 1, &apart), -SUPPLY * u * (-u).exp() / RESISTANCE);
     assert!((given / expected - 1.0).abs() < 1.0e-3, "{given} against {expected}");
+}
+
+/// A coil with a resistor to the ground, switched to 1 V, then to -1 V until its current is back at 0 and goes on below: a detector of the
+/// zero of the current whose expression, the current turned round, starts at exactly 0 and falls from there.
+struct ZeroCurrent;
+
+impl ZeroCurrent {
+    /// The inductance, in henries: a time constant of 100 us.
+    const INDUCTANCE: f64 = 0.1;
+    /// The times the coil is switched on and back at, in seconds.
+    const SWITCHED: [f64; 2] = [1.0e-4, 2.0e-4];
+
+    /// The run, with the derivatives by the inductance and by the level of the detector, and the node behind the detector.
+    fn run() -> (Run, AnalogReference) {
+        let mut bench = Bench::new();
+        for (name, at) in ["on", "back"].into_iter().zip(Self::SWITCHED) {
+            let due = format!("due_{name}");
+            bench.builder.device(Delay::module(), &format!("timer_{name}"), &[("at", ParamValue::Real(at))], &[Bench::net(&due)]);
+            bench.builder.device(Setter::module(), &format!("set_{name}"), &[], &[Bench::net(&due), Bench::net(name)]);
+        }
+        let drive = bench.gate(-2.0, ["back", "on", "off"]);
+        let (ground, sense) = (bench.builder.ground(), bench.builder.node("sense"));
+        let ends = [BindPort::Node(drive), BindPort::Node(sense.clone())];
+        bench.builder.device(Inductor::module(), "coil", &[("l", ParamValue::Real(Self::INDUCTANCE))], &ends);
+        CircuitBuilding::add_resistor(&mut bench.builder, "shunt", RESISTANCE, &sense, &ground);
+        let level = bench.held("level", 0.0);
+        bench.latch("cmp", 1.0e-12, [&level, &sense], "empty");
+        let switched = bench.builder.node("switched");
+        let ports = [Bench::net("empty"), Bench::net("off"), Bench::net("off"), Bench::net("never"), BindPort::Node(switched.clone())];
+        bench.builder.device(Gate::module(), "behind", &[("vref", ParamValue::Real(SUPPLY))], &ports);
+        let behind = bench.rc("behind", &switched);
+        (bench.run(5.0e-4, 1.0e-6, &[Bench::param("coil", "l", Self::INDUCTANCE), Bench::param("level", "dc", 0.0)]), behind)
+    }
+
+    /// The derivative by the inductance of the capacitor behind the detector at `time`. The current reaches `x = 1 - exp(-T/c)` of its final
+    /// value, `c = l / r`, and is back at 0 a time `c ln(1 + x)` after the second switch, which charges the capacitor from there.
+    fn by_the_inductance(time: f64) -> f64 {
+        let [on, back] = Self::SWITCHED;
+        let constant = Self::INDUCTANCE / RESISTANCE;
+        let left = (-(back - on) / constant).exp();
+        let reached = 1.0 - left;
+        let empty = back + constant * (1.0 + reached).ln();
+        let moves = ((1.0 + reached).ln() - left * (back - on) / constant / (1.0 + reached)) / RESISTANCE;
+        -SUPPLY * (-(time - empty) / TAU).exp() / TAU * moves
+    }
+}
+
+#[test]
+fn a_detector_that_starts_at_its_level_has_no_derivative_by_the_level_alone() {
+    let (run, behind) = ZeroCurrent::run();
+    let last = run.points.len() - 1;
+    let (given, expected) = (run.gradient(last, 0, &behind), ZeroCurrent::by_the_inductance(run.points[last].time));
+    assert!((given / expected - 1.0).abs() < 5.0e-3, "{given} against {expected}");
+    let by_level = run.missing(last, 1, &behind);
+    assert!(matches!(&by_level, Err(MissingGradient::EventAppears { event }) if event == "cmp.rise"), "a lower level is passed at the start: {by_level:?}");
 }
 
 #[test]
