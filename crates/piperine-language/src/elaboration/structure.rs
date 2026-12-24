@@ -15,6 +15,7 @@ mod external;
 pub(super) mod generation;
 mod generic_bodies;
 pub(super) mod hoist;
+mod hoisted_ports;
 pub(super) mod multipliers;
 mod operators;
 pub(super) mod override_text;

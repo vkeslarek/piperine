@@ -2205,6 +2205,13 @@ piperine-language	elab_structure	the_name_of_a_param_has_the_methods_of_an_impl_
 piperine-language	elab_structure	a_bundle_literal_is_of_the_bundle_the_port_takes	kept: asserts the head of a bundle literal, and of a nested one, that disagrees with the port is `E0251`
 piperine-language	elab_structure	a_field_of_a_bundle_literal_takes_an_array_of_carriers_written_in_place	kept: asserts a field of a bundle literal takes `[b, c]` of carriers or nodes, and no array with a value in it
 piperine-language	elab_structure	a_bundle_literal_is_written_only_as_a_connection	kept: asserts a bundle literal in an array or in an arm of a choice is `E0264`
+piperine-language	elab_structure	a_bundle_port_of_an_operator_is_a_port_for_each_field	kept: asserts a named bundle, a literal and an element of an array of bundles at an operator make the IR of a port for each field
+piperine-language	elab_structure	a_nested_bundle_and_an_array_of_bundles_are_ports_of_an_operator	kept: asserts nested bundles, their literals and an array of bundles at an operator
+piperine-language	elab_structure	a_flipped_bundle_port_of_an_operator_drives_the_other_fields	kept: asserts the directions of a `flip` bundle port of an operator
+piperine-language	elab_structure	the_nodes_of_a_bundle_port_of_an_operator_are_the_caller_s	kept: asserts the nodes and arrays of nodes of a bundle port of an operator
+piperine-language	elab_structure	a_resolved_field_of_a_bundle_port_of_an_operator_is_the_caller_s_net	kept: asserts the resolved fields of a bundle port of an operator
+piperine-language	elab_structure	the_ports_of_an_operator_are_held_to_the_rules_of_every_placement	kept: asserts E0313 and E0314 at the ports of an operator and of an array of bundles
+piperine-language	elab_structure	an_out_port_of_no_element_binds_nothing	kept: asserts an `out` port of an array of length 0, written or folded
 piperine-language	elab_structure	an_implementation_gives_its_trait_only_where_its_own_bounds_hold	kept: asserts §3.8.7 for a project trait and for `Default`: an `impl<T: A> A for Option<T>` gives nothing to an `Option<U>` whose `U` has no `A`
 piperine-language	elab_structure	a_bound_gives_the_library_traits_its_trait_requires	kept: asserts §3.7.3: `T: Wire` with `trait Wire: Repr`, or `: PartialEq`, meets the bound the supertrait names
 piperine-api	host	a_param_of_parts_of_a_child_prints_its_value	kept: asserts that a param of parts of a child prints its value; its nearest test in the file, a_host_sets_a_composite_param_by_leaf_and_checks_its_where, asserts another case

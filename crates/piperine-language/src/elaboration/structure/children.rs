@@ -11,7 +11,7 @@ use piperine_ir::{BuildFunctionSpec, Child, ChildValue, Expression, ExpressionId
 
 use super::anonymous::WrittenPlacements;
 use super::body::ParamPlan;
-use super::bundles::{PlacedModule, PortBindings};
+use super::bundles::{LeafSource, PlacedModule, PortBindings};
 use super::frame_params::FrameParams;
 use super::hoist::PlacementKey;
 use super::multipliers::{Multiplier, MultiplierSource};
@@ -567,7 +567,7 @@ impl StructureLowering<'_, '_, '_> {
                 continue;
             }
             // a port of an array of length 0 has no carrier in the child, so it binds nothing (§1.2.3)
-            if self.state.types.carrier_array(*port).is_some_and(CheckedType::has_fixed_zero_length) {
+            if self.state.types.carrier_array(*port).is_some_and(|array| array.has_fixed_zero_length() || self.gives_no_element(scope, &LeafSource::Expression(arg.value))) {
                 continue;
             }
             // each element of an array of resolved carriers is a carrier of the child and of this body
@@ -622,7 +622,7 @@ impl StructureLowering<'_, '_, '_> {
     /// port's direction is known here only, so the rules the checker holds a named module to are held here. An `in` port is the
     /// placer's to drive (`E0314`, §8.1.11), a signal with a `where` is its own module's (`E0318`, §5.1.11), and a field named by a handle
     /// of its bundle is read-only (`E0133`, §7 rule 13).
-    fn may_hand_over(&mut self, scope: &ElaboratorScope, carrier: u32, arg: BodyExpressionId) -> bool {
+    pub(super) fn may_hand_over(&mut self, scope: &ElaboratorScope, carrier: u32, arg: BodyExpressionId) -> bool {
         let span = self.state.design.expression_node(arg).span;
         if self.state.types.is_given_through_a_bundle_handle(arg) {
             let message = "a field of a bundle handle is connected to an `out` port of the module the template names: every field is read-only through a handle, whatever the view (§7 rule 13)";
@@ -683,7 +683,7 @@ impl StructureLowering<'_, '_, '_> {
     fn port_shapes_agree(&mut self, scope: &ElaboratorScope, (ports, substitution): (&[DeclarationId], &Substitution), args: &[crate::pom::BodyArgument], key_values: &Bindings) -> bool {
         let mut shapes_agree = true;
         for (port, arg) in ports.iter().zip(args) {
-            shapes_agree &= self.digital().check_array_argument(scope, (*port, substitution), arg.value, key_values);
+            shapes_agree &= self.argument_shape_agrees(scope, (*port, substitution), arg.value, key_values);
         }
         shapes_agree
     }
