@@ -967,7 +967,7 @@ impl ValueLowering<'_, '_, '_> {
             let file = self.state.design.declaration_data(node.owner).file;
             let carried = std::mem::replace(&mut ok, true);
             // the operands before an exit of an unrolled loop run first, and the statement only where it did not leave (`operand_exits.rs`)
-            let binds_an_exit = self.binds_an_exit(&node);
+            let binds_an_exit = self.binds_an_exit(&node) || self.leaves_by_a_node_here(scope, &node);
             let settled = if binds_an_exit { Some(true) } else { self.settle_statement(scope, &mut out, &mut arms, &node) };
             let start = out.len();
             ok &= match settled {
@@ -1010,6 +1010,11 @@ impl ValueLowering<'_, '_, '_> {
         let (i, count) = position;
         let mut ok = true;
         match &node.kind {
+            // an optional node left out takes the exit of its `?` or of its `else`
+            _ if self.leaves_by_a_node_here(scope, node) => match self.lower_node_exit_of(scope, node) {
+                Some(exit) => out.push(self.statement(Statement::Expression(exit))),
+                None => ok = false,
+            },
             // the initializer never gives the value the names would hold: the statement is the exit it is
             BodyStatementKind::Let { initial_value: Some(init), .. } if self.binds_an_exit(node) => match self.lower_expression(scope, *init) {
                 Some(exit) => out.push(self.statement(Statement::Expression(exit))),
@@ -1034,6 +1039,8 @@ impl ValueLowering<'_, '_, '_> {
             BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.analog().lower_bound_step(scope, out, *expr) => ok &= lowered,
             // A `cross` or an `at` that stands alone in an `analog` block is watched by no reaction: it holds no value (§13 rule 10)
             BodyStatementKind::Expression { expression: expr, .. } if scope.analog.in_analog_block && matches!(self.typed(*expr), Some(CheckedType::Event)) => ok &= self.digital().judge_unwatched_event(scope, *expr),
+            // `b?;` of an optional node given: the statement leaves nothing to run
+            BodyStatementKind::Expression { expression: expr, semi: true } if self.tries_a_node(*expr) => {}
             BodyStatementKind::Expression { expression: expr, semi } => match self.lower_expression(scope, *expr) {
                 Some(lowered) if i + 1 == count && !semi => *value = Some(lowered),
                 Some(lowered) => out.push(self.statement(Statement::Expression(lowered))),
@@ -1087,10 +1094,21 @@ impl ValueLowering<'_, '_, '_> {
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Array(..))) => self.digital().lower_array_reference(scope, binding, init),
             // A `let` bound to a node holds no value: the name stands for the node, as a handle does (`let y = x; v(y)`, §6 rule 4)
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Node(_) | CheckedType::AnyNode)) => {
-                let node = self.digital().returned_argument(init).unwrap_or(init);
+                let Some(node) = self.analog().node_bound_to(scope, init) else { return false };
                 scope.digital.handles.insert(binding, node);
                 true
             }
+            // A `let` of an optional node stands for the node given, or for none (`analog/optional_nodes.rs`): no run assigns it another
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.holds_optional_node(self.typed_local(binding).as_ref()) => {
+                if self.state.types.is_assigned(binding) {
+                    let held = self.typed_local(binding);
+                    self.refuse_type_with_no_value(file, span, held.as_ref());
+                    return false;
+                }
+                self.analog().optional_argument(scope, binding, init).bind(scope);
+                true
+            }
+            _ if self.holds_optional_node(self.typed(init).as_ref()) => self.analog().bind_matched(scope, pat, init).is_some(),
             // In the argument of an event a `let` stands for its source expression: nothing binds a local (SM-15)
             BodyPatternKind::Identifier { binding, sub: None, .. } if scope.values.inline_lets => {
                 self.bind_source(scope, binding, init);

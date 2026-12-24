@@ -16,8 +16,6 @@ pub enum ValueForm {
     /// an `extern` module whose ABI string does not run: `extern "osdi" module` (owner `foreign-models`, GAPS L33), and an
     /// `extern "intrinsic"` module of `std` that is no core module
     ExternModule,
-    /// a node a function may be left without (`H?`, a parameter of it), read in its body
-    OptionalNodeHeldByFunction,
     /// a reference bound to a value whose carriers are not known where it is bound
     ReferenceOfUnknownCarriers,
 }
@@ -29,7 +27,6 @@ impl ValueForm {
         ValueForm::CallOfGenericExternFunction,
         ValueForm::ExternFunction,
         ValueForm::ExternModule,
-        ValueForm::OptionalNodeHeldByFunction,
         ValueForm::ReferenceOfUnknownCarriers,
     ];
 
@@ -39,7 +36,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfGenericExternFunction), text: "a call of the generic `extern` function `{}`", owner: RefusalOwner::Feature("foreign-models") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternFunction), text: "`extern` function", owner: RefusalOwner::Feature("foreign-models") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternModule), text: "`extern {} module`", owner: RefusalOwner::Feature("foreign-models") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OptionalNodeHeldByFunction), text: "a node a function may be left without (`H?`, a parameter of it), read in its body", owner: RefusalOwner::Gap("L119") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ReferenceOfUnknownCarriers), text: "a reference bound to a value whose carriers are not known where it is bound", owner: RefusalOwner::Task("T279") },
     ];
 

@@ -28,6 +28,7 @@ mod nature;
 pub(super) mod node_choice;
 pub(crate) mod probe_choices;
 pub(super) mod observables;
+pub(super) mod optional_nodes;
 mod noise;
 mod partial;
 mod placement_inputs;

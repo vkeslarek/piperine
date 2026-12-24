@@ -97,10 +97,12 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `match scrutinee { arms }`, whose value has the base type `base`.
     pub(super) fn lower_match(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm], base: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        // of a `match` an optional node decides, the arms that may be taken alone are lowered
+        let arms = self.analog().reachable_arms(scope, scrutinee, arms)?;
         // the scrutinee is evaluated once (§1.7), so the tests after a guard that assigns read what it was
         let guard_assigns = arms.iter().filter_map(|arm| arm.guard).any(|guard| self.assigns(guard));
-        let (subject, binding) = if guard_assigns && !scope.digital.no_locals { self.held_subject(scope, scrutinee)? } else { self.subject_of(scope, scrutinee)? };
-        let chain = self.arms_chain(scope, &subject, arms, &base, &origin)?;
+        let (subject, binding) = if guard_assigns && !scope.digital.no_locals && !self.holds_optional_node(self.typed(scrutinee).as_ref()) { self.held_subject(scope, scrutinee)? } else { self.subject_of(scope, scrutinee)? };
+        let chain = self.arms_chain(scope, &subject, &arms, &base, &origin)?;
         if binding.is_empty() {
             return Some(chain);
         }
@@ -398,6 +400,11 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_unwrap(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let message = "called `Option::unwrap()` on a `None` value".to_string();
         let variant = self.option_variant(LanguageItem::OptionSome)?;
+        // the value read through a reference that may be left out
+        if self.is_optional_node(self.typed(recv).as_ref()) {
+            let node = self.analog().unwrapped_node(scope, recv)?;
+            return self.lower_expression(scope, node);
+        }
         let option = self.lower_expression(scope, recv)?;
         Some(self.emit(Expression::Unwrap { expression: option, variant, field: 0, message }, ty, origin))
     }

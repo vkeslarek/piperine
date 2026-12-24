@@ -130,7 +130,7 @@ impl AnalogLowering<'_, '_, '_> {
             SymbolicSelector::Condition(condition) => self.folded_decision(scope, condition),
             SymbolicSelector::Pattern { pattern, .. } if self.takes_every_value(pattern) => Some(true),
             SymbolicSelector::Pattern { subject, pattern } => {
-                let bindings = self.scope_bindings(scope);
+                let bindings = self.scope_bindings(scope).naming_nodes();
                 self.state.constants.matched_names(pattern, subject, &bindings).ok().map(|matched| matched.is_some())
             }
         };
@@ -185,6 +185,9 @@ impl AnalogLowering<'_, '_, '_> {
             _ => {}
         }
         let whole = self.typed(source);
+        if self.holds_optional_node(whole.as_ref()) {
+            return self.bind_matched(scope, pattern, source).map(|_| ());
+        }
         // a value no name takes is read for what it computes, unless it is an event, which nothing reads
         if matches!(self.state.design.pattern_node(pattern).kind, BodyPatternKind::Wild) {
             let is_event = whole.is_some_and(|whole| self.digital().holds_event(&whole));
@@ -249,6 +252,11 @@ impl AnalogLowering<'_, '_, '_> {
                 scope.analog.values.remove(&name);
                 scope.digital.texts.insert(name, text);
             }
+            Some(CheckedType::Node(_) | CheckedType::AnyNode) => {
+                let node = self.node_bound_to(scope, source)?;
+                scope.digital.handles.insert(name, node);
+            }
+            Some(held) if self.holds_optional_node(Some(&held)) => self.optional_argument(scope, name, source).bind(scope),
             // a function or a closure that reaches a site stands for its source
             _ if self.intrinsic_callable(scope, source).is_some() => {
                 let (source, environment) = self.held_callable(scope, source);

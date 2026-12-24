@@ -325,7 +325,6 @@ impl DigitalLowering<'_, '_, '_> {
             self.refuse(data.file, data.span, ValueForm::CallOfFunctionWithNoBodyExtern);
             return None;
         };
-        self.refuse_optional_references(member.function)?;
         self.functions().register_function_types(member.function);
         let mut scope = ElaboratorScope::new(data.file);
         scope.values.position = crate::types::PositionRow::numbered(24);

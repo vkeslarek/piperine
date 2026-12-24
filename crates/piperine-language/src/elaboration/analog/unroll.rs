@@ -394,8 +394,8 @@ impl AnalogLowering<'_, '_, '_> {
         for (argument, constant) in arguments.into_iter().zip(folded) {
             let parameter = argument.parameter();
             let constant = constant.filter(|_| matches!(argument, InlinedArgument::Value { .. }));
+            // what the parameter stood for at the level around is gone with this (`InlinedArgument::bind`)
             argument.bind(scope);
-            scope.values.unrolled.unbind(parameter);
             if let Some(value) = constant {
                 scope.values.unrolled.bind(parameter, value);
             }
