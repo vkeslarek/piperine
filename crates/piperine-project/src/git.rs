@@ -102,7 +102,7 @@ impl GitCheckout {
 
     /// Clones or fetches a repository, then checks out the commit `reference` names.
     /// If `dest` does not exist, it clones `url` to `dest`; the heads and the tags are then fetched.
-    /// A branch, a tag and the default branch (the repository's `HEAD`) are what the repository lists at this fetch, a
+    /// A branch, a tag and the default branch (the repository's `HEAD`) are what the repository has at this fetch, a
     /// revision is read as given.
     /// Returns the commit hash checked out.
     pub fn sync_and_checkout(url: &str, dest: &Path, reference: &GitRef) -> Result<String, GitError> {
@@ -128,16 +128,16 @@ impl GitCheckout {
             Repository::open(dest).map_err(|e| fetch_failed(e.to_string()))?
         };
 
-        let mut remote = repo.find_remote("origin").or_else(|_| repo.remote("origin", url)).map_err(|e| fetch_failed(e.to_string()))?;
-        remote
-            .fetch(&["+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*"], None, None)
-            .map_err(|e| fetch_failed(e.to_string()))?;
-
-        let object = match reference {
-            GitRef::DefaultBranch => GitCheckout::listed(&repo, &remote, "HEAD"),
-            GitRef::Branch(b) => GitCheckout::listed(&repo, &remote, &format!("refs/heads/{b}")),
-            GitRef::Tag(t) => GitCheckout::listed(&repo, &remote, &format!("refs/tags/{t}")),
-            GitRef::Rev(r) => repo.revparse_single(r),
+        let asked = match reference {
+            GitRef::DefaultBranch => Some("HEAD".to_string()),
+            GitRef::Branch(b) => Some(format!("refs/heads/{b}")),
+            GitRef::Tag(t) => Some(format!("refs/tags/{t}")),
+            GitRef::Rev(_) => None,
+        };
+        GitCheckout::fetch(&repo, url, asked.as_deref()).map_err(|e| fetch_failed(e.to_string()))?;
+        let object = match (reference, &asked) {
+            (GitRef::Rev(r), _) => repo.revparse_single(r),
+            (_, name) => repo.revparse_single(GitCheckout::ASKED).map_err(|_| git2::Error::from_str(&format!("the repository has no `{}`", name.as_deref().unwrap_or("HEAD")))),
         }
         .map_err(|e| checkout_failed(e.to_string()))?;
         let commit = object.peel_to_commit().map_err(|e| checkout_failed(e.to_string()))?;
@@ -149,11 +149,21 @@ impl GitCheckout {
         Ok(commit.id().to_string())
     }
 
-    /// The object `remote`, just fetched into `repo`, lists under `name`. The references of `repo` do not answer this: a
-    /// fetch moves no tag it already has, keeps a branch that is gone, and does not follow a new default branch.
-    fn listed<'r>(repo: &'r git2::Repository, remote: &git2::Remote<'_>, name: &str) -> Result<git2::Object<'r>, git2::Error> {
-        let id = remote.list()?.iter().find(|head| head.name() == name).map(|head| head.oid());
-        let id = id.ok_or_else(|| git2::Error::from_str(&format!("the repository has no `{name}`")))?;
-        repo.find_object(id, None)
+    /// The reference of a cached repository that holds what the last fetch was asked for.
+    const ASKED: &'static str = "refs/piperine/asked";
+
+    /// Fetches the heads and the tags of `origin` into `repo`, and the reference `asked` into `ASKED`, which is left
+    /// absent when the repository has no such reference. The other references of `repo` do not tell what the repository
+    /// has now: a fetch keeps a branch that is gone and does not follow a new default branch.
+    fn fetch(repo: &git2::Repository, url: &str, asked: Option<&str>) -> Result<(), git2::Error> {
+        if let Ok(mut last) = repo.find_reference(GitCheckout::ASKED) {
+            last.delete()?;
+        }
+        let mut refspecs = vec!["+refs/heads/*:refs/remotes/origin/*".to_string(), "+refs/tags/*:refs/tags/*".to_string()];
+        refspecs.extend(asked.map(|name| format!("+{name}:{}", GitCheckout::ASKED)));
+        // The automatic mode would pass over the refspecs for every tag, and move none that `repo` has.
+        let mut options = git2::FetchOptions::new();
+        options.download_tags(git2::AutotagOption::None);
+        repo.find_remote("origin").or_else(|_| repo.remote("origin", url))?.fetch(&refspecs, Some(&mut options), None)
     }
 }

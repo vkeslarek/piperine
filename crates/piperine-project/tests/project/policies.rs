@@ -650,3 +650,43 @@ fn two_repositories_of_like_paths_are_resolved_apart() {
     assert_eq!(read, [(inner_commit, "// inner\n".to_string()), (flat_commit, "// flat\n".to_string())]);
     assert_eq!(app.fetched().len(), 2);
 }
+
+#[test]
+fn a_reference_name_that_is_not_utf8_is_passed_over() {
+    use std::os::unix::ffi::OsStrExt;
+    let (_tmp, base) = PackageDirectory::workspace();
+    let util = Upstream::new(&base, "util");
+    GitRepository::tag(&util.repository, "v1", git2::Oid::from_str(&util.first).unwrap());
+    GitRepository::branch(&util.repository, "dev", git2::Oid::from_str(&util.first).unwrap());
+    // Sorted before every other branch and tag. git takes the name: only Rust's text does not.
+    for kind in ["heads", "tags"] {
+        let name = std::ffi::OsStr::from_bytes(b"a\xff");
+        fs::write(util.repository.path().join("refs").join(kind).join(name), format!("{}\n", util.first)).unwrap();
+    }
+    for reference in ["", ", branch = \"dev\"", ", tag = \"v1\""] {
+        let app = Application::new(&base, &[&util.line(reference)]);
+        for options in [Policy::update(), Policy::update()] {
+            assert_eq!(Reading::commit(&app.resolve(options), "util"), util.first, "{reference}");
+        }
+        fs::remove_dir_all(&app.directory).unwrap();
+    }
+    // An absent branch is still refused, and named.
+    let app = Application::new(&base, &[&util.line(", branch = \"nope\"")]);
+    let error = app.refuse(ResolverOptions::default());
+    assert_eq!((error.code(), Reading::underlined(&error)), ("E0172", "util"));
+    assert!(error.diagnostic.message.contains("the repository has no `refs/heads/nope`"), "{}", error.diagnostic.message);
+}
+
+#[test]
+fn a_default_branch_whose_name_is_not_utf8_is_followed() {
+    use std::os::unix::ffi::OsStrExt;
+    let (_tmp, base) = PackageDirectory::workspace();
+    let util = Upstream::new(&base, "util");
+    let app = Application::new(&base, &[&util.line("")]);
+    app.resolve(ResolverOptions::default());
+    let second = util.advance("second");
+    let git = util.repository.path();
+    fs::write(git.join("refs/heads").join(std::ffi::OsStr::from_bytes(b"a\xff")), format!("{second}\n")).unwrap();
+    fs::write(git.join("HEAD"), b"ref: refs/heads/a\xff\n").unwrap();
+    assert_eq!(Reading::commit(&app.resolve(Policy::update()), "util"), second);
+}
