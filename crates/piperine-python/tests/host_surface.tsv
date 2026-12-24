@@ -557,9 +557,9 @@ RawPlot	-	exception	the ngspice raw file is written by the command line; the Pyt
 RawPlot::of	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
 RawPlot::of_table	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
 RawPlot::write	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
-RawTarget	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
-RawTarget::read	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
-RunSpec::raw_target	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
+OutputTarget	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
+OutputTarget::read	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
+RunSpec::data_on_standard_output	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
 RawVariable	-	exception	the ngspice raw file is written by the command line; the Python host exports with `Table.to_csv` and the data frames
 Project::at_with	-	exception	the command line's --locked and --offline flags; the Python host resolves with the defaults
 Project::discover_with	-	exception	the command line's --locked and --offline flags; the Python host resolves with the defaults

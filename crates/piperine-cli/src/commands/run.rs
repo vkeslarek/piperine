@@ -9,13 +9,14 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use piperine_api::{Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, RawDate, RawPlot, RawTarget, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
+use piperine_api::{Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputTarget, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
 use crate::commands::batch::BatchCommand;
 use crate::exit::CliExit;
 use crate::render::diagnostic::DiagnosticReport;
+use crate::render::delivery::Delivery;
 use crate::render::record::RecordLine;
 use crate::render::plot_output::PlotOutput;
 use crate::render::table::TextTable;
@@ -66,8 +67,8 @@ impl From<io::Error> for CommandRunStop {
 enum Destination {
     /// Standard output, as text lines.
     Terminal { out: Out, all_checks: bool },
-    /// A file, as JSON Lines; `path` is the name the user gave it.
-    File { file: io::BufWriter<std::fs::File>, path: PathBuf },
+    /// A file or standard output, as JSON Lines; `path` is the name the user gave it.
+    Lines { to: Box<dyn Write>, path: PathBuf },
 }
 
 /// The records of a run, written as the solver delivers them. A write that fails is kept, for
@@ -95,7 +96,7 @@ impl RunSink for LiveRecords {
                 let mut out = out.borrow_mut();
                 RecordLine::write(record, &mut *out).and_then(|()| out.flush())
             }
-            Destination::File { file, .. } => JsonRecord::write(record, file),
+            Destination::Lines { to, .. } => JsonRecord::write(record, to),
         };
         if let Err(error) = written {
             self.closed = Some(error);
@@ -107,14 +108,15 @@ impl LiveRecords {
     /// Writes out what a file has buffered; the error of a failed write, whenever it happened,
     /// is the command's to report.
     fn finish(&mut self) -> Result<(), CommandRunStop> {
-        if let Destination::File { file, path } = &mut self.to {
-            if let Err(error) = file.flush() {
+        if let Destination::Lines { to, path } = &mut self.to {
+            if let Err(error) = to.flush() {
                 self.closed.get_or_insert(error);
             }
-            if let Some(error) = self.closed.take() {
+            if let OutputTarget::File(_) = OutputTarget::read(path)
+                && let Some(error) = self.closed.take()
+            {
                 return Err(CommandRunStop::Failed(Failure::Io { path: path.clone(), error }));
             }
-            return Ok(());
         }
         match self.closed.take() {
             Some(error) => Err(error.into()),
@@ -169,18 +171,22 @@ impl RunCommand {
         let name = if self.lone().is_some() { None } else { self.target.as_deref() };
         let (mut spec, settings) = self.selected(&project, name)?;
         let base = self.base(&project)?;
+        // standard output is the data's when an output asks for it, and the report then goes to standard error
+        let report = Self::report_stream(&spec, out);
         if let Some(batch) = Batch::of(&spec)? {
-            return Ok(BatchCommand { project: &project, spec: &spec, batch: &batch, settings: &settings, base: &base, judge: false }.run(out, err));
+            return Ok(BatchCommand { project: &project, spec: &spec, batch: &batch, settings: &settings, base: &base, judge: false, standard: out }.run(&report, err));
         }
         // DP-38: `--csv` is written as the run goes, a row at a time, unless a plot or a raw file needs the rows kept
-        if let (Some(file), None, None) = (&spec.csv, &spec.plot, &spec.raw) {
+        if let (Some(file), None, None) = (&spec.csv, &spec.plot, &spec.raw)
+            && let OutputTarget::File(file) = OutputTarget::read(file)
+        {
             spec.options.table_file = Some(base.join(file));
         }
         // CLI-07 AC 8: said before `rustc` runs, while the user waits for it
         let mut session = Session::open_announced(&project, &spec, &settings, &mut |top| Self::announce(err, &spec.name, top))?;
         Warnings::write(session.warnings(), err);
-        let report = Self::report_stream(&spec, out);
-        let to = Self::destination(&spec, &base, &report)?;
+        let delivery = Delivery { base: &base, standard: out };
+        let to = Self::destination(&spec, &delivery, &report)?;
         {
             let mut out = report.borrow_mut();
             writeln!(out, "run {}: {}, top {}", spec.name, spec.analysis.name(), session.top())?;
@@ -191,13 +197,7 @@ impl RunCommand {
         live.finish()?;
         let table = table?;
         let fatal = live.fatal.clone();
-        Self::write_result(&spec, &session, &table, &base, &report)?;
-        if spec.raw_target() == Some(RawTarget::StandardOutput) {
-            let bytes = Self::raw_bytes(&spec, &session, Path::new("-"))?;
-            let mut out = out.borrow_mut();
-            out.write_all(&bytes)?;
-            out.flush()?;
-        }
+        Self::write_result(&spec, &session, &table, &delivery, &report)?;
         let Some(fatal) = fatal else { return Ok(CliExit::Done) };
         // a closed standard error leaves nothing to tell; the command fails either way
         let _ = writeln!(err, "{}", Self::fatal_line(&fatal));
@@ -205,12 +205,9 @@ impl RunCommand {
     }
 
     /// Where the report of the run goes (its header, records, table and `wrote` lines): `out`, but standard error
-    /// when the raw file takes standard output, which holds nothing else.
+    /// when an output takes standard output, which holds nothing else.
     fn report_stream(spec: &RunSpec, out: &Out) -> Out {
-        match spec.raw_target() {
-            Some(RawTarget::StandardOutput) => Rc::new(RefCell::new(io::stderr())),
-            _ => out.clone(),
-        }
+        if spec.data_on_standard_output() { Rc::new(RefCell::new(io::stderr())) } else { out.clone() }
     }
 
     /// The raw file of the run; `file` is what a refusal to write it names.
@@ -221,45 +218,43 @@ impl RunCommand {
         Ok(bytes)
     }
 
-    /// Where the records of the run go: the file `--records` names, else the terminal.
-    fn destination(spec: &RunSpec, base: &Path, out: &Out) -> Result<Destination, CommandRunStop> {
+    /// Where the records of the run go: what `--records` names, else the terminal of the report.
+    fn destination(spec: &RunSpec, delivery: &Delivery, report: &Out) -> Result<Destination, CommandRunStop> {
         Ok(match &spec.records {
-            Some(path) => {
-                let file = std::fs::File::create(base.join(path)).map_err(|error| Failure::Io { path: path.clone(), error })?;
-                Destination::File { file: io::BufWriter::new(file), path: path.clone() }
-            }
-            None => Destination::Terminal { out: out.clone(), all_checks: spec.all_checks },
+            Some(path) => Destination::Lines { to: delivery.stream(path)?, path: path.clone() },
+            None => Destination::Terminal { out: report.clone(), all_checks: spec.all_checks },
         })
     }
 
-    /// The table of the run as the request asks: the CSV file (already written as the run went when the options named it), else
-    /// the text table, then the plot, then the raw file when it is a file.
-    fn write_result(spec: &RunSpec, session: &Session, table: &Table, base: &Path, out: &Out) -> Result<(), CommandRunStop> {
-        let mut out = out.borrow_mut();
+    /// The table of the run as the request asks: the CSV table (already written as the run went when the options named a
+    /// file for it), else the text table, then the plot, then the raw file.
+    fn write_result(spec: &RunSpec, session: &Session, table: &Table, delivery: &Delivery, report: &Out) -> Result<(), CommandRunStop> {
+        let mut out = report.borrow_mut();
         writeln!(out)?;
         match (&spec.csv, session.table_file_rows()) {
             (Some(file), Some(rows)) => writeln!(out, "wrote {} ({rows} rows)", file.display())?,
             (Some(file), None) => {
                 let mut text = Vec::new();
                 CsvTable::write(table, &mut text)?;
-                Self::replace(base, file, &text)?;
-                writeln!(out, "wrote {} ({} rows)", file.display(), table.rows.len())?;
+                if delivery.whole(file, &text)? {
+                    writeln!(out, "wrote {} ({} rows)", file.display(), table.rows.len())?;
+                }
             }
             (None, _) => {
                 TextTable::write(table, &mut *out)?;
-                if let Some(report) = session.outcome().noise.as_ref() {
-                    TextTable::write_summary(&Table::summary(report), &mut *out)?;
+                if let Some(noise) = session.outcome().noise.as_ref() {
+                    TextTable::write_summary(&Table::summary(noise), &mut *out)?;
                 }
             }
         }
         // after the table or the `wrote` line: the Fourier tables are part of the report, never of the CSV
         Self::write_fourier(&session.outcome().fourier, &mut *out)?;
         if let Some(target) = spec.plot_target() {
-            PlotOutput::write(&session.plot()?, &target, base, &mut *out)?;
+            PlotOutput::write(&session.plot()?, &target, delivery.base, &mut *out)?;
         }
-        if let Some(RawTarget::File(file)) = spec.raw_target() {
-            let bytes = Self::raw_bytes(spec, session, &file)?;
-            Self::replace(base, &file, &bytes)?;
+        if let Some(file) = &spec.raw
+            && delivery.whole(file, &Self::raw_bytes(spec, session, file)?)?
+        {
             writeln!(out, "wrote {}", file.display())?;
         }
         out.flush()?;

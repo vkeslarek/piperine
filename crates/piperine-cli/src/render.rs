@@ -3,6 +3,7 @@
 //! text of a cell, which a run also writes to a file as it goes, are `piperine-api`'s too.
 //!
 //! - [`batch`]: the lines of a batch.
+//! - [`delivery`]: an output sent to the file its key names, or to standard output.
 //! - [`plot_output`]: a plot written where the run says, as SVG, PNG or text.
 //! - [`svg`]: a plot as an SVG document.
 //! - [`png`]: a plot as an image; [`raster`]: its canvas; [`bitmap_font`]: the glyphs drawn on it.
@@ -13,6 +14,7 @@
 
 pub mod batch;
 pub mod bitmap_font;
+pub mod delivery;
 pub mod diagnostic;
 pub mod plot_output;
 pub mod png;

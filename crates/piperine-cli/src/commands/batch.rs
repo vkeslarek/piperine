@@ -5,7 +5,6 @@
 //! to the file `records` names; a sweep's `plot` is the family of its points (`Plot::family`).
 
 use std::collections::BTreeSet;
-use std::fs::File;
 use std::io::{self, Write};
 use std::path::Path;
 
@@ -19,6 +18,7 @@ use crate::commands::Warnings;
 use crate::commands::run::{CommandRunStop, RunCommand};
 use crate::exit::CliExit;
 use crate::render::batch::{BatchLines, CandidateState};
+use crate::render::delivery::Delivery;
 use crate::render::diagnostic::DiagnosticReport;
 use crate::render::record::RecordLine;
 use crate::render::plot_output::PlotOutput;
@@ -38,6 +38,8 @@ pub struct BatchCommand<'a> {
     pub base: &'a Path,
     /// Whether the run is judged (`piperine test`) and not shown (`piperine run`).
     pub judge: bool,
+    /// Standard output, where an output of `-` goes; the report is written where `run` is given.
+    pub standard: &'a Out,
 }
 
 impl BatchCommand<'_> {
@@ -78,8 +80,7 @@ impl BatchCommand<'_> {
         printer.all_checks = self.spec.all_checks;
         if !self.judge {
             if let Some(path) = &self.spec.records {
-                let file = File::create(self.base.join(path)).map_err(|error| Failure::Io { path: path.clone(), error })?;
-                printer.file = Some(io::BufWriter::new(file));
+                printer.file = Some(self.delivery().stream(path)?);
             }
             // the rows of each point are kept for the plot alone
             printer.family = self.spec.plot.as_ref().map(|_| Vec::new());
@@ -108,6 +109,11 @@ impl BatchCommand<'_> {
             BatchReport::SweptMonteCarlo(reports) => self.swept_monte_carlo(&reports, &printer, out),
             BatchReport::Optimize(report) => self.optimization(&report, out),
         }
+    }
+
+    /// Where the outputs of the batch go.
+    fn delivery(&self) -> Delivery<'_> {
+        Delivery { base: self.base, standard: self.standard }
     }
 
     /// Writes out what the records file has buffered; the error of a failed write, whenever it happened, is the command's.
@@ -164,8 +170,11 @@ impl BatchCommand<'_> {
         } else if let Some(file) = &self.spec.csv {
             let mut csv = Vec::new();
             CsvTable::write(table, &mut csv)?;
-            RunCommand::replace(self.base, file, &csv)?;
-            format!("{}wrote {} ({} rows)\n", printer.held_text(), file.display(), table.rows.len())
+            if self.delivery().whole(file, &csv)? {
+                format!("{}wrote {} ({} rows)\n", printer.held_text(), file.display(), table.rows.len())
+            } else {
+                printer.held_text()
+            }
         } else {
             BatchLines::placed(&Self::laid_out(table)?, &printer.held)
         };
@@ -323,7 +332,7 @@ struct BatchPrinter {
     /// Whether the terminal shows the passing checks too.
     all_checks: bool,
     /// Where the records go in place of the terminal.
-    file: Option<io::BufWriter<File>>,
+    file: Option<Box<dyn Write>>,
     /// The first write to that file that failed.
     file_error: Option<io::Error>,
     /// Whether the summary of a noise point is written, as `run` writes a run's under its text table.
