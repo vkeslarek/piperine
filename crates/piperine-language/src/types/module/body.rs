@@ -58,7 +58,7 @@ impl ModuleTyping<'_, '_> {
             // module that holds the closure, typed with it, not module items (design D9).
             (DeclarationKind::Binding(_), _) => {}
             (DeclarationKind::Generation(_), _) => self.modules().generation(child, phase == ItemPhase::Declarations, |this, inner| this.module_item(inner, phase)),
-            (other, ItemPhase::Declarations) => self.refuse_with(item.file, item.span, ValueForm::InsideModule, [other.label().to_lowercase().to_string()]),
+            (other, ItemPhase::Declarations) => self.broken_invariant(item.file, item.span, &format!("a {} inside a module passed the parser", other.label().to_lowercase())),
             (_, _) => {}
         }
     }

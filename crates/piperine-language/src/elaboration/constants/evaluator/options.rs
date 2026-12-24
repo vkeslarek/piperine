@@ -3,7 +3,7 @@
 
 use piperine_ir::{TypeConstant};
 use piperine_numbers::dynamic::DynamicInteger;
-use super::{CompositeKind, Bindings, ConstEval, ConstFault, FaultExit};
+use super::{Bindings, ConstEval, ConstFault, FaultExit};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
 use crate::types::CalleeMethod;
 
@@ -11,11 +11,11 @@ impl ConstEval<'_, '_> {
     /// `Some(x)` or `None` named as a value; `None` for any other call or name.
     pub(super) fn option_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
         match &self.design.expression_node(expr).kind.clone() {
-            BodyExpressionKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.make(CompositeKind::Option, Vec::new()))),
+            BodyExpressionKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.optional(None))),
             BodyExpressionKind::Call { callee, arguments: args, .. } if self.callee_names_item(*callee, LanguageItem::OptionSome) && args.len() == 1 => {
                 // the payload: a probe does not need it (`presence.rs`)
                 let inner = self.payload_of(|this| this.carried(args[0].value, bindings));
-                Some(inner.map(|inner| self.make(CompositeKind::Option, vec![inner])))
+                Some(inner.map(|inner| self.optional(Some(inner))))
             }
             _ => None,
         }
@@ -28,7 +28,7 @@ impl ConstEval<'_, '_> {
         match parts.first().copied() {
             Some(payload) => Ok(payload),
             None => {
-                self.leaving = Some(self.make(CompositeKind::Option, Vec::new()));
+                self.leaving = Some(self.optional(None));
                 Err(ConstFault::Leaves { expression: expr, exit: FaultExit::Return })
             }
         }
@@ -81,10 +81,10 @@ impl ConstEval<'_, '_> {
         };
         let result: DynamicInteger = exact.convert(width, signed);
         if result.convert(exact_width, true) != exact {
-            return Ok(self.make(CompositeKind::Option, Vec::new()));
+            return Ok(self.optional(None));
         }
         let value = self.integer_constant(&result);
-        Ok(self.make(CompositeKind::Option, vec![value]))
+        Ok(self.optional(Some(value)))
     }
 
     /// `c.then(f)` and `c.then_some(v)` of a `bool` (H.3): `Some` of what `f` gives, or of `v`, when `c` is true, `None`
@@ -103,6 +103,6 @@ impl ConstEval<'_, '_> {
             }
             _ => None,
         };
-        Ok(self.make(CompositeKind::Option, held.into_iter().collect()))
+        Ok(self.optional(held))
     }
 }

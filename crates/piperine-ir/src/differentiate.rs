@@ -330,10 +330,10 @@ impl<'b> Differentiation<'b> {
     /// The probe rule: 1 for the variable's own probe, −1 for its reverse, and for any other what the value contributed to an explicit
     /// signal gives (`signals`), 0 where neither end is one.
     fn probe(&mut self, plus: Terminal, minus: Terminal, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
-        match self.variable {
-            Variable::Potential { plus: p, minus: m } if (plus, minus) == (p, m) => Ok(Tangent::Of(self.one(origin))),
-            Variable::Potential { plus: p, minus: m } if (plus, minus) == (m, p) => Ok(Tangent::Of(self.constant(-1.0, origin))),
-            _ => self.signal_tangent(plus, minus, origin),
+        match self.signals.reverses(self.variable, plus, minus) {
+            Some(false) => Ok(Tangent::Of(self.one(origin))),
+            Some(true) => Ok(Tangent::Of(self.constant(-1.0, origin))),
+            None => self.signal_tangent(plus, minus, origin),
         }
     }
 

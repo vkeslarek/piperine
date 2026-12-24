@@ -361,6 +361,8 @@ impl FunctionLowering<'_, '_, '_> {
         self.open_decision(scope, scrutinee)?;
         let before = Environment::of(scope);
         let mut all = Vec::new();
+        // the arms with no guard cover every value (§1.8.6): the last of them takes what no other did
+        let last_unguarded = arms.iter().rposition(|arm| arm.guard.is_none());
         for (position, arm) in arms.iter().enumerate() {
             let mut rest = steps.clone();
             rest.push(SymbolicStep::Expression { expression: arm.body, target });
@@ -368,17 +370,17 @@ impl FunctionLowering<'_, '_, '_> {
             let found = self.analog().bind_pattern(scope, arm.pattern, scrutinee).and_then(|()| Stack::deep(|| self.run_event_steps(scope, rest)));
             scope.values.decisions -= 1;
             before.clone().restore(scope);
-            // the last arm takes what no other did, and so does one that tests nothing: no arm after it is reached
-            let takes_the_rest = position + 1 == arms.len() || self.analog().takes_every_value(arm.pattern);
+            // and so does one that tests nothing: no arm after it is reached
+            let takes_the_rest = arm.guard.is_none() && (last_unguarded == Some(position) || self.analog().takes_every_value(arm.pattern));
             let earlier: Vec<ArmSelector> = arms[..position].iter().map(ArmSelector::of).collect();
             for mut disjunct in found? {
                 let locals = scope.values.locals.len();
-                let tested = (!takes_the_rest || arm.guard.is_some()).then(|| ArmSelector::of(arm));
+                let tested = (!takes_the_rest).then(|| ArmSelector::of(arm));
                 let tests = self.arm_tests(scope, scrutinee, &earlier, tested)?;
                 self.guard_by_tests(scope, tests, locals, &mut disjunct);
                 all.push(disjunct);
             }
-            if takes_the_rest && arm.guard.is_none() {
+            if takes_the_rest {
                 break;
             }
         }

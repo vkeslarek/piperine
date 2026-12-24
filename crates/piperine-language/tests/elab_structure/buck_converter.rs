@@ -134,10 +134,17 @@ fn dpwm_and_analog_to_digital_differ_only_as_listed() {
     // each, numbered after the cross, so the second cross is E2 where the fixture has E1. Each
     // `above` is one reaction on both its events (FIX-13: `cross(e) || (init() && e > 0.0)` is a
     // head split per disjunct), its body under the `fired` guard, where the fixture has one
-    // reaction per cross and no `init`. The two values the crossings watch are explicit nodes the host reads by name.
+    // reaction per cross and no `init`. The two values the crossings watch are explicit nodes the host reads by name,
+    // each bound once in the observation (T777).
     let a2d_extras = [
-        Extra("  observable \"rising\" Signal = ((probe(a, gnd) - vth) - (hyst / 2.0))"),
-        Extra("  observable \"falling\" Signal = ((vth - (hyst / 2.0)) - probe(a, gnd))"),
+        Extra("  observable \"rising\" Signal = rising"),
+        Extra("  observable \"falling\" Signal = falling"),
+        Extra("  local falling: f64"),
+        Extra("  local rising: f64"),
+        Extra("  analog"),
+        Extra("  observation"),
+        Extra("    let rising = ((probe(a, gnd) - vth) - (hyst / 2.0))"),
+        Extra("    let falling = ((vth - (hyst / 2.0)) - probe(a, gnd))"),
         Extra("  carrier above#[0].init#[0].up: bool signal init true"),
         Extra("  carrier above#[1].init#[0].up: bool signal init true"),
         Extra("  hoisted above#[0]: above"),

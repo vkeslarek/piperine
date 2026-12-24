@@ -5,7 +5,6 @@
 //! An identifier pattern that resolves to a unit variant or a constant is a path and binds
 //! nothing (§1 rule 14); one that resolves to nothing binds, at any depth (§1.6.2).
 
-use crate::refusal::forms::ValueForm;
 use crate::pom::{BodyArm, BodyExpressionId, BodyExpressionKind};
 
 use super::ExpressionTyping;
@@ -23,12 +22,11 @@ impl ExpressionTyping<'_, '_> {
         // each name a pattern binds is a place where the values assigned to it meet (§1.2.11)
         let scrut = self.infer(*scrutinee).map(|found| self.opened(&found));
         if let Some(t) = &scrut
-            && !t.is_float()
-            && !t.is_open_integer()
-            && !matches!(t, CheckedType::Enum(_) | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::Tuple(_) | CheckedType::Struct(_) | CheckedType::Array(..) | CheckedType::Str)
+            && matches!(t.innermost(), CheckedType::Node(_) | CheckedType::AnyNode)
         {
+            // any other type is matched, by a `_` or a binding at the least (§1.8.6)
             let span = self.state.design.expression_node(*scrutinee).span;
-            self.checker.refuse_with(file, span, ValueForm::MatchExpressionOver, [t.name(self.checker.state.design).to_string()]);
+            self.checker.mismatch_text(file, span, "a value to match", &format!("`{}`, a reference that holds none", t.source_name(self.checker.state.design)));
         }
         let mut covered = Vec::new();
         // A refused pattern is its own diagnostic: the coverage is then not judged.

@@ -10,7 +10,8 @@
 //!   `PreludeDesign`, a design over the embedded standard library and the reads of its diagnostics; `refusals`:
 //!   `ElaborationRefusals`, the codes and messages a source's elaboration refuses with.
 //! - `observable_lines`: `ObservableLines`, the `observable` lines of a structural print set apart; `arena_paths`:
-//!   `ArenaPaths`, a structural print with its references to the type arena named by their paths.
+//!   `ArenaPaths`, a structural print with its references to the type arena named by their paths; `charge_locals`:
+//!   `ChargeLocals`, a hand-built golden of a device with its charge held by the local its signal names.
 //! - `implementations`: `ImplementationScan`, the scan of every declaration the impl index of a design replaces.
 //! - `std_crate`: `StdCrate`, a standard library written in a test and a root crate over it.
 //! - `twin`: `TwinSource`, a twin of `tests/e2e/twins/` loaded from disk.
@@ -23,6 +24,7 @@
 
 pub mod arena_paths;
 pub mod buck;
+pub mod charge_locals;
 pub mod checked;
 pub mod elaboration;
 pub mod elaboration_forms;

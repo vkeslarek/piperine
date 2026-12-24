@@ -161,10 +161,9 @@ fn a_non_function_item_in_an_impl_on_a_nature_is_e0132() {
 #[test]
 fn impl_trait_for_a_bundle_is_e0134() {
     // §3.1.9: `E0134` is retired (the name of this test is what the proof ledger cites): `impl Trait for` a bundle is an `impl`
-    // like any, so the `impl` is no `E0134`; the bundle used as a type is still refused by name (`P0001`)
+    // like any
     let found = GenericSources::standard_found("trait Tr { fn f(self) -> f64; }\nstruct Bn { out a: Bit }\nimpl Tr for Bn { fn f(self) -> f64 { 1.0 } }\n");
-    assert_eq!(GenericSources::codes_of(&found), ["P0001"], "{found:?}");
-    assert!(found[0].diagnostic.message.contains("a bundle is not supported yet"), "{found:?}");
+    assert_eq!(GenericSources::codes_of(&found), Vec::<String>::new(), "{found:?}");
 }
 
 #[test]

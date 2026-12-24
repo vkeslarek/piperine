@@ -36,6 +36,16 @@ impl ElaboratorScope {
         sub
     }
 
+    /// Exchanges with `other` the tables a body has one of: its locals, its `limit` and `ac_stim` sites, its branches and the sums of its
+    /// flows. Code of a block lowered in a scope of its own adds to them while it has them, and gives them back by the same exchange.
+    pub(in crate::elaboration) fn lend_block_tables(&mut self, other: &mut ElaboratorScope) {
+        std::mem::swap(&mut self.values.locals, &mut other.values.locals);
+        std::mem::swap(&mut self.analog.limits, &mut other.analog.limits);
+        std::mem::swap(&mut self.analog.stimuli, &mut other.analog.stimuli);
+        std::mem::swap(&mut self.analog.branches, &mut other.analog.branches);
+        std::mem::swap(&mut self.analog.flow_sums, &mut other.analog.flow_sums);
+    }
+
     /// The scope of code written in `file`: no param, no local, frame 0, outside every analog block, loop and function.
     pub(in crate::elaboration) fn new(file: FileId) -> Self {
         ElaboratorScope { values: ValueScope::new(file), analog: AnalogScope::default(), digital: DigitalScope::default() }

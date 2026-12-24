@@ -77,7 +77,7 @@ impl ConstEval<'_, '_> {
             let mut tree = self.export(value);
             // a bare `T` bound to an `Option<T>` param is `Some` of it (§3.2.3), as `StructureLowering::fold_param_value` holds it
             if self.types.implicit_some(field.value) {
-                tree = ConstTree::Composite { kind: CompositeKind::Option, parts: vec![tree] };
+                tree = ConstTree::optional(Some(tree));
             }
             folded.push((param, tree, field.value));
         }

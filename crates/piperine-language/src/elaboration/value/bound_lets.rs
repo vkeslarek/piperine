@@ -89,6 +89,19 @@ impl NamedValues {
         }
     }
 
+    /// Whether a root is being lowered.
+    pub(in crate::elaboration) fn is_open(&self) -> bool {
+        !self.blocks.is_empty()
+    }
+
+    /// Places `declaration`, the `let` of `local`, at the top of the root: every block of it reads the local.
+    pub(in crate::elaboration) fn declare_at_the_top(&mut self, local: u32, declaration: LoweredStmt) {
+        if let Some(outermost) = self.blocks.first_mut() {
+            outermost.statements.push(declaration);
+            self.holders.insert(local, 0);
+        }
+    }
+
     /// Opens a block of the root being lowered. Code of no root (a param, the guard of an event) binds nothing: a body `let` it reads
     /// is lowered at the read.
     pub(in crate::elaboration) fn open(&mut self, locals: usize) {

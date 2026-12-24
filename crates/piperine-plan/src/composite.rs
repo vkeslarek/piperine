@@ -318,6 +318,8 @@ impl ConstantBytes<'_> {
                 }
                 self.put(&v.to_le_bytes()[..TagWidth::bytes_of_bits(*n) as usize], at)
             }
+            // a text is held as its index in the table of texts (`leaf::TEXT_INDEX`)
+            (ValueType::Text, TypeConstant::Integer(index)) => self.put(&u32::try_from(index).ok()?.to_le_bytes(), at),
             (ValueType::Tuple(items), TypeConstant::Aggregate(id)) => self.parts(items.iter(), id, at),
             // `()` has no bytes: its constant is the aggregate of no parts
             (ValueType::Unit, TypeConstant::Aggregate(id)) => self.parts(std::iter::empty(), id, at),

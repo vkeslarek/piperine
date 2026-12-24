@@ -16,7 +16,6 @@ use super::multipliers::{Multiplier, MultiplierSource};
 use crate::elaboration::constants::{Bindings, ConstTree};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, PatternId};
-use crate::refusal::forms::ValueForm;
 use crate::types::Substitution;
 
 /// What a call of a function value runs.
@@ -196,12 +195,13 @@ impl StructureLowering<'_, '_, '_> {
     /// The IR type of the captured value `entry`; `None` after a diagnostic.
     fn environment_type(&mut self, entry: &EnvironmentEntry) -> Option<ValueType> {
         let outer = self.state.constants.set_substitution(entry.substitution.clone());
-        let value_type = self.typed(entry.read).and_then(|ty| self.value_type(&ty));
+        let held = self.typed(entry.read);
+        let value_type = held.as_ref().and_then(|ty| self.value_type(ty));
         self.state.constants.set_substitution(outer);
         if value_type.is_none() {
             let node = self.state.design.expression_node(entry.read);
             let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
-            self.refuse(file, span, ValueForm::TypeThatHasNoValueInIr);
+            self.refuse_type_with_no_value(file, span, held.as_ref());
         }
         value_type
     }

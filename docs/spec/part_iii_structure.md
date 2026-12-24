@@ -458,14 +458,17 @@ expression" survive only as a reading of that order: a **discrete expression** i
   rule 5), a placement under a generation `if` or in an array reads as any item does, and the
   value is the one the child's block computes, in every analysis and at the iterate of the solve,
   with its derivatives. A parent's own `analog` block reads it too. The reader computes it from
-  the part of the child's block the `let` depends on, so the read is refused by name, `P0001`
-  (`GAPS.md` L116), where that part reads a branch flow or `inflow()`, places a module, a noise
-  source or an `ac_stim`, holds no value, binds a local where the reading code stands alone (a
-  `ddt` state, a `ddx` value, an operating-point variable), or the child was placed through a
-  callable param. A name that is no top-level `let` of an `analog` block is `E0343`. A read
-  takes a literal or a default param of the child at its value at elaboration, so a host write
-  of such a param after the session opened is `E0803` naming the reader, and a run param of it
-  reaches a read by the top (PARA REVISÃO, SM-29).
+  the part of the child's block the `let` depends on, or the child computes it and the reader takes
+  each `f64` of it from a potential the child contributes; the two give one value. The child
+  computes it where the reader cannot: the value reads a branch flow or `inflow()`, which is the
+  flow of the child's branch, it places a module, a noise source or an `ac_stim`, of which there is
+  one, it needs a local where the reading code binds none, or a run param of the host gives a
+  value to what it is made from and the reader is below the top. Such a `let` with a part that is no `f64` (a
+  `bool`, an integer, an enum, a `str`) has no potential to be read from: `E0460` at the read. A name that is
+  no top-level `let` of an `analog` block is `E0343`, or `E0161` where the child was placed through a
+  callable param and its module lacks it. A value the reader computes takes a literal or a default param of the
+  child at its value at elaboration, so a host write of such a param after the session opened is
+  `E0803` naming the reader; a run param of it reaches every reader (PARA REVISÃO, SM-29).
 
 > **Resolution.** §8.2.23 indexes generated arrays by iteration ordinal, not by the loop value:
 > `for k in 2..5` makes elements 0 to 2. F.3 reads `bank.cells[3][5]` this way.
@@ -555,6 +558,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
 | `E0341` | a nesting of instances beyond the instance-depth limit of Appendix C.2 (§8.2.7) | elaboration |
 | `E0342` | a reference to an item whose generation arm was not elaborated (§8.2.24), a gap of a generated array, a use of one with a gap as a whole, or an index outside one known at elaboration (§8.2.7) | elaboration |
 | `E0343` | `inst.name` or a path `a.b[i].c` names an item that is not `pub` (§8.2.8); a path that names no item is `E0161` (§3.4) | elaboration |
+| `E0460` | a read of `inst.analog.name` whose value the instance alone computes and which has a part that is no `f64` (§8.2.8) *(PARA REVISÃO)* | elaboration |
 | §3 rule 12 | a recursion whose body makes structure (places, contributes, declares) and whose depth is not `const` (`E0126`, §8.2.7) | elaboration |
 | §5.2 | a definition target this module may not drive (§8.2.10): a second drive of a one-driver carrier (`E0220`), any other target (`E0222`); a carrier with both a definition and commits in one module (`E0221`) | elaboration |
 | `E0511` | a loop of resolved drives that still moves after its bounded passes; the diagnostic names the loop's drives (§8.2.3) | run |
@@ -735,7 +739,7 @@ host gives it a new value through the param of the placer its block reads *(PARA
 | `E0350` | a placement in a `fn`, a method, a closure or a reaction body, an event source (`at`) included (§8.3.4) | elaboration |
 | `E0352` | a placement in a const context or a bound param value (§8.3.4) | elaboration |
 | §1.4.7 | a condition that selects which template is placed, or which node a placement connects, chosen by a value later than `const` (`E0133`, §8.3.4, P2.4) | elaboration |
-| `E0353` | a feedback cycle with no unknown in it (§8.3.5), or a contribution that reads the flow of the branch it contributes to when the branch has no potential contribution (§11 rule 1) | elaboration |
+| `E0353` | a feedback cycle with no unknown in it (§8.3.5), or a contribution that reads the flow of the branch it contributes to when the branch has no potential contribution (§11 rule 1), or a `ddx` through a signal whose value is made from a flow the statement of the `ddx` contributes to (§14.2.3) | elaboration |
 | `E0354` | an `Event` result read outside an event position (§8.3.10); a continuous result read where probes are refused is the code of that position's row | elaboration |
 | §3.2 | a missing non-optional argument (`E0141`); a named argument that is not a trailing `Option` (`E0140`) | elaboration |
 | §15.2 | an equilibrium solve that leaves an `idt` without `ic` undetermined (`E0503`) | run |

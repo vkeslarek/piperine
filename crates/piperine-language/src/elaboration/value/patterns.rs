@@ -61,6 +61,8 @@ impl ValueLowering<'_, '_, '_> {
         }
         match &node.kind {
             BodyPatternKind::Wild | BodyPatternKind::Rest => Some(PatternTest::everything()),
+            // `()` has one value
+            BodyPatternKind::Tuple(parts) if parts.is_empty() => Some(PatternTest::everything()),
             // A name binds the subject; `name @ p` binds it when `p` matches.
             BodyPatternKind::Identifier { resolution: PomResolution::Unresolved, binding, sub, .. } => {
                 let mut found = match sub {
@@ -255,7 +257,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A local for each name of `bindings`, holding the type of its value: the pairs of (local,
     /// value) that `binding_lets` writes where the names are read. `None` after a diagnostic.
-    pub(super) fn bind_names(&mut self, scope: &mut ElaboratorScope, bindings: &[(DeclarationId, LoweredExpr)]) -> Option<Vec<(u32, LoweredExpr)>> {
+    pub(in crate::elaboration) fn bind_names(&mut self, scope: &mut ElaboratorScope, bindings: &[(DeclarationId, LoweredExpr)]) -> Option<Vec<(u32, LoweredExpr)>> {
         if scope.digital.no_locals && !bindings.is_empty() {
             // a scope that holds no locals reads each name as the value it is bound to
             scope.analog.values.extend(bindings.iter().copied());
@@ -271,7 +273,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `let name = value;` for each name: a fresh statement each time, so a guard and an arm's body (two blocks) both bind them.
-    pub(super) fn binding_lets(&mut self, names: &[(u32, LoweredExpr)]) -> Vec<LoweredStmt> {
+    pub(in crate::elaboration) fn binding_lets(&mut self, names: &[(u32, LoweredExpr)]) -> Vec<LoweredStmt> {
         let mut lets = Vec::with_capacity(names.len());
         for (local, init) in names {
             self.bind_let(&mut lets, *local, *init);

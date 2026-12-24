@@ -6,26 +6,33 @@
 //! turn, and the pass takes the tangent of that local where a derivative meets the probe. The statements that compute the value
 //! run ahead of the statements that read the signal, which gives what the source order gives: a contribution has no order (§11 rule 1).
 //!
-//! A parent's read of a child's `analog` `let` computes the value in the reader's block, where the child contributes nothing: there the
-//! signal is read as the local that holds its value ([`AnalogLowering::hold_signal_value`], `reach/analog_reads.rs`).
+//! Where no local of the code can hold the value - the code stands outside the `analog` blocks, the signal is one of a child, or the
+//! statement that contributes it reads it itself - the part of the block that computes it is lowered once more, for this code alone
+//! (`reach/signal_copies.rs`). A copy contributes nothing: what is read of it is its tangent.
 //!
 //! A signal whose contribution depends on its own potential within the solve is an unknown of its own, constant to any other
-//! derivative. A value that cannot be named where a derivative reads it is refused, never taken as 0.
+//! derivative, and so is one with several contributions. What the code reads of a signal of an instance itself (`v(inst.w)`) is the
+//! result of that instance, constant too (`instance_results.rs`).
+//!
+//! A `let` of an instance the reader takes from potentials (`reach/published_lets.rs`) is a value of the reader's code, so it is followed as a
+//! signal is: the part of the block of the instance that computes it is what is lowered again.
 //!
 //! The pass is told what each `ddt` and `delay` of the body reads too: a `delay` by zero moves as its operand, and a `ddt`, a site or a
 //! term of a signal, of a value that moves with the probe is refused (§14.2.3).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Addend, BinaryOp, DelayedValue, Expression, ExpressionId as LoweredExpr, IrBuilder, Local, Operator, Place, QuantityRole, SignalValues, Statement, StatementId as LoweredStmt, Terminal, UnaryOp, ValueType};
+use piperine_ir::{Addend, BinaryOp, DelayedValue, Expression, ExpressionId as LoweredExpr, IrBuilder, Local, Operator, Place, QuantityRole, SignalValues, Statement, StatementId as LoweredStmt, Terminal, UnaryOp, ValueType, Variable};
 
 use super::AnalogLowering;
 use super::branches::BranchTable;
 use super::flow_order::{FactsWalk, StatementFacts};
 use super::site_uses::SiteUses;
+use super::state::UndifferentiatedCall;
 use crate::elaboration::digital::carriers::Structure;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{BodyExpressionId, DeclarationKind};
+use crate::msl::Diagnostic;
+use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind};
 use crate::stack::Stack;
 
 /// A contribution to a branch of a node, in the lowered code.
@@ -61,8 +68,8 @@ struct SignalReads {
     contributions: BTreeMap<u32, Vec<NodeContribution>>,
     /// The expressions each local is given a value by, or that decide whether it is, each with the position of its statement.
     writes: BTreeMap<u32, Vec<(usize, LoweredExpr)>>,
-    /// The values the `ddx` calls differentiate.
-    differentiated: Vec<LoweredExpr>,
+    /// The values the `ddx` calls differentiate, each with the variable.
+    differentiated: Vec<(LoweredExpr, Variable)>,
     /// The nodes the probes of the statement at each position read.
     probed: BTreeMap<usize, BTreeSet<u32>>,
     /// The nodes the sites whose results the statement at each position reads take their inputs from.
@@ -126,7 +133,7 @@ impl SignalWalk<'_> {
         Stack::deep(|| {
             let Some(kind) = self.builder.expression_kind(id) else { return };
             match kind {
-                Expression::Ddx { value, .. } => self.reads.differentiated.push(*value),
+                Expression::Ddx { value, variable } => self.reads.differentiated.push((*value, *variable)),
                 Expression::Probe { plus, minus } => self.reads.probed.entry(at).or_default().extend(SignalReads::nodes_of([*plus, *minus])),
                 Expression::Derivative(_) | Expression::Delay(_) => {
                     let inputs = FactsWalk::inputs_read_by(self.sites, kind);
@@ -184,21 +191,29 @@ impl SignalReads {
         })
     }
 
-    /// The nodes of `signals` a derivative of the code reads, through locals, through each other and through what a `ddt` or a `delay`
-    /// reads.
-    fn differentiated_through(&self, (builder, sites): (&IrBuilder, &Structure), signals: &BTreeMap<u32, NodeContribution>) -> BTreeSet<u32> {
+    /// The nodes a derivative of the code reads, through locals, through the values of `signals` and through what a `ddt` or a `delay`
+    /// reads. A derivative reads its own variable as the variable.
+    fn differentiated_through(&self, code: (&IrBuilder, &Structure), signals: &BTreeMap<u32, NodeContribution>) -> BTreeSet<u32> {
+        let mut roots: Vec<(Variable, Vec<LoweredExpr>)> = Vec::new();
+        for (value, variable) in &self.differentiated {
+            match roots.iter_mut().find(|(of, _)| of == variable) {
+                Some((_, values)) => values.push(*value),
+                None => roots.push((*variable, vec![*value])),
+            }
+        }
+        roots.into_iter().flat_map(|(variable, values)| self.moved_with(code, signals, variable, values)).collect()
+    }
+
+    /// The nodes the values `open` read that are no part of `variable`.
+    fn moved_with(&self, (builder, sites): (&IrBuilder, &Structure), signals: &BTreeMap<u32, NodeContribution>, variable: Variable, mut open: Vec<LoweredExpr>) -> BTreeSet<u32> {
         let (mut nodes, mut locals) = (BTreeSet::new(), BTreeSet::new());
-        let mut open = self.differentiated.clone();
         while let Some(value) = open.pop() {
             for kind in SiteUses::expressions_in(builder, value).into_iter().filter_map(|at| builder.expression_kind(at)) {
                 match kind {
                     Expression::Local(local) if locals.insert(*local) => open.extend(self.writes.get(local).into_iter().flatten().map(|(_, value)| *value)),
-                    Expression::Probe { plus, minus } => {
-                        for node in Self::nodes_of([*plus, *minus]) {
-                            if let Some(signal) = signals.get(&node).filter(|_| !nodes.contains(&node)) {
-                                nodes.insert(node);
-                                open.extend(signal.addends.iter().map(|addend| addend.value));
-                            }
+                    Expression::Probe { plus, minus } if !Self::is_variable(variable, *plus, *minus) => {
+                        for node in Self::nodes_of([*plus, *minus]).filter(|node| nodes.insert(*node)) {
+                            open.extend(signals.get(&node).into_iter().flat_map(|signal| &signal.addends).map(|addend| addend.value));
                         }
                     }
                     Expression::Derivative(_) | Expression::Delay(_) => open.extend(FactsWalk::inputs_read_by(sites, kind)),
@@ -207,6 +222,11 @@ impl SignalReads {
             }
         }
         nodes
+    }
+
+    /// Whether the potential between `plus` and `minus` is `variable`, named either way round.
+    fn is_variable(variable: Variable, plus: Terminal, minus: Terminal) -> bool {
+        matches!(variable, Variable::Potential { plus: above, minus: below } if (plus, minus) == (above, below) || (plus, minus) == (below, above))
     }
 
     /// Whether the value contributed to the node `signal`, one of `signals`, depends on the potential of the node within the solve: through
@@ -282,45 +302,201 @@ impl OrderedStatement {
 }
 
 impl AnalogLowering<'_, '_, '_> {
-    /// `statements`, the code of a body, where the value of every explicit signal a `ddx` of it reads the unknown of is held by a
-    /// local bound ahead of the reads, and the locals, by node.
-    pub(super) fn bind_signal_values(&mut self, scope: &mut ElaboratorScope, statements: Vec<LoweredStmt>) -> (Vec<LoweredStmt>, SignalValues) {
-        let mut values = self.values_of_sites(scope.analog.out_of_reach.clone());
-        let flows: Vec<u32> = scope.analog.flow_sums.iter().map(|sum| sum.local).collect();
-        let reads = SignalReads::of((&self.state.builder, &self.state.digital.structure), (&scope.analog.branches, &flows), &statements);
-        let signals = self.whole_potentials(&scope.analog.branches, &reads);
-        let differentiated = reads.differentiated_through((&self.state.builder, &self.state.digital.structure), &signals);
-        let sites = &self.state.digital.structure;
-        let explicit: Vec<u32> = differentiated.into_iter().filter(|node| !reads.depends_on_itself((&self.state.builder, sites), &signals, *node)).collect();
-        if explicit.is_empty() {
-            return (statements, values);
+    /// `statements`, the code the `ddx` calls `calls` stand in, where the value of every explicit signal a derivative reads the unknown of
+    /// is held by a local bound ahead of the reads, and what the pass is told. `in_block` for the code of the `analog` blocks of the body,
+    /// which holds their contributions. `None` after a diagnostic.
+    pub(super) fn bind_signal_values(&mut self, scope: &mut ElaboratorScope, statements: Vec<LoweredStmt>, calls: &[UndifferentiatedCall], in_block: bool) -> Option<(Vec<LoweredStmt>, SignalValues)> {
+        let mut values = SignalValues::default();
+        let mut statements = self.learn_sites(scope, statements, &mut values);
+        let reads = self.signal_reads(scope, &statements);
+        if !reads.probed.values().chain(reads.sampled.values()).flatten().any(|node| self.holds_a_value(*node)) {
+            return Some((statements, values));
         }
+        let signals = self.whole_potentials(&scope.analog.branches, &reads);
+        let constant = reads.contributions.keys().copied().filter(|node| !signals.contains_key(node)).collect();
+        let mut followed = FollowedSignals { calls, in_block, values, signals, places: self.contributed_nodes(), constant, apart: BTreeSet::new(), judged: BTreeSet::new(), copies: BTreeMap::new() };
+        while let Some(next) = self.follow_signals(scope, &mut statements, &mut followed) {
+            next?;
+        }
+        // each signal is judged with every other one it reads: one that comes back to itself keeps its unknown
+        let reads = self.signal_reads(scope, &statements);
+        let code = (&self.state.builder, &self.state.digital.structure);
+        let held: BTreeSet<u32> = followed.values.held.keys().chain(followed.values.rates.keys()).copied().collect();
+        for node in held.into_iter().filter(|node| reads.depends_on_itself(code, &followed.signals, *node)) {
+            followed.values.held.remove(&node);
+            followed.values.rates.remove(&node);
+            let dropped = followed.copies.remove(&node).unwrap_or_default();
+            statements.retain(|statement| !dropped.contains(statement));
+        }
+        Some((statements, followed.values))
+    }
+
+    /// `statements`, with `values` told of every site of the body it does not know yet, of the signals of instances they read as results and of
+    /// the operands of `delay`s that run code, which locals of `statements` hold.
+    fn learn_sites(&mut self, scope: &mut ElaboratorScope, statements: Vec<LoweredStmt>, values: &mut SignalValues) -> Vec<LoweredStmt> {
+        let sites = &self.state.digital.structure;
+        values.states.extend(sites.derivatives.iter().skip(values.states.len()).map(|site| site.state));
+        values.delays.extend(sites.delays.iter().skip(values.delays.len()).map(|site| DelayedValue { input: site.input, time: site.time }));
+        let mut read = self.expressions_of_statements(&statements);
+        read.extend(values.delays.iter().flat_map(|delayed| SiteUses::expressions_in(&self.state.builder, delayed.input)));
+        values.results.extend(self.name_results(&read));
+        if values.delays.is_empty() { statements } else { self.hold_delayed_code(scope, statements, values) }
+    }
+
+    /// What the walk over `statements` finds.
+    fn signal_reads(&self, scope: &ElaboratorScope, statements: &[LoweredStmt]) -> SignalReads {
+        let flows: Vec<u32> = scope.analog.flow_sums.iter().map(|sum| sum.local).collect();
+        SignalReads::of((&self.state.builder, &self.state.digital.structure), (&scope.analog.branches, &flows), statements)
+    }
+
+    /// One step towards a local for the value of every signal a derivative in `statements` reads, bound ahead of the reads: the values of the
+    /// contributions `statements` hold, then a copy for one signal whose value they cannot name there. `None` when nothing is left,
+    /// `Some(None)` after a diagnostic.
+    fn follow_signals(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, followed: &mut FollowedSignals) -> Option<Option<()>> {
+        let (ordered, late) = self.order_signal_reads(scope, std::mem::take(statements), &[&followed.values.held, &followed.values.rates]);
+        *statements = ordered;
+        if self.leave_to_copies(&late, followed).is_none() {
+            return Some(None);
+        }
+        let reads = self.signal_reads(scope, statements);
+        let mut signals = self.whole_potentials(&scope.analog.branches, &reads);
+        signals.retain(|node, _| !followed.apart.contains(node));
+        signals.extend(followed.signals.iter().filter(|(node, _)| followed.copies.contains_key(node)).map(|(node, copy)| (*node, copy.clone())));
+        followed.signals = signals;
+        let code = (&self.state.builder, &self.state.digital.structure);
+        let met = reads.differentiated_through(code, &followed.signals);
+        let new: Vec<u32> = met.iter().copied().filter(|node| followed.signals.contains_key(node) && !followed.copies.contains_key(node) && followed.judged.insert(*node)).collect();
+        let explicit: Vec<u32> = new.iter().copied().filter(|node| !reads.depends_on_itself(code, &followed.signals, *node)).collect();
+        if !new.is_empty() {
+            self.hold_contributions(scope, statements, (&reads, &explicit), followed);
+            return Some(Some(()));
+        }
+        let is_unnamed = |node: &u32| !followed.signals.contains_key(node) && !followed.constant.contains(node) && (followed.places.contains_key(node) || followed.apart.contains(node));
+        let node = met.into_iter().find(is_unnamed)?;
+        Some(self.add_copy(scope, statements, node, followed))
+    }
+
+    /// Adds to `statements` a copy of the code that computes the value of the signal `node`; the order of the reads moves it where it is read.
+    /// `None` after a diagnostic.
+    fn add_copy(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, node: u32, followed: &mut FollowedSignals) -> Option<()> {
+        let Some((frame, signal)) = followed.places.get(&node).copied() else {
+            self.internal_error("a derivative reads a signal whose contribution is not found in the source of its module");
+            return None;
+        };
+        let Some(mut copy) = self.structure().copy_signal(scope, (frame, signal, node), (followed.calls, followed.in_block))? else {
+            followed.constant.insert(node);
+            return Some(());
+        };
+        if followed.in_block {
+            copy.statements = self.hoist_sites(scope, copy.statements);
+        }
+        let added = self.learn_sites(scope, copy.statements, &mut followed.values);
+        let value = Addend { operator: Operator::Direct, negated: false, value: copy.value };
+        followed.signals.insert(node, NodeContribution { branch: 0, statement: copy.bound, at: usize::MAX, within: None, addends: vec![value], is_whole_potential: true });
+        followed.values.held.insert(node, copy.local);
+        statements.extend(&added);
+        followed.copies.insert(node, added);
+        // the copy may read signals of instances the code did not
+        followed.places = self.contributed_nodes();
+        Some(())
+    }
+
+    /// Makes a local hold the value contributed to each signal of `explicit`, at its contribution in `statements`. A signal the statement of
+    /// its contribution reads itself has no place there that is known to come after: it is left to a copy.
+    fn hold_contributions(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, (reads, explicit): (&SignalReads, &[u32]), followed: &mut FollowedSignals) {
         let mut ahead: BTreeMap<usize, Vec<LoweredStmt>> = BTreeMap::new();
-        let mut statements = statements;
         for node in explicit {
-            let contribution = &signals[&node];
+            let contribution = &followed.signals[node];
             let before = ahead.entry(contribution.at).or_default();
+            let read_there = [&reads.probed, &reads.sampled].into_iter().filter_map(|nodes| nodes.get(&contribution.at)).any(|nodes| nodes.contains(node));
             let held = match contribution.within {
                 None => {
                     let (held, contribute) = self.hold_contribution(scope, before, contribution);
                     statements[contribution.at] = contribute;
                     held
                 }
-                // the statement that holds the contribution reads the signal itself: no place in it is known to come after
-                Some(_) if reads.probed.get(&contribution.at).is_some_and(|probed| probed.contains(&node)) => HeldTerms::default(),
+                Some(_) if read_there => HeldTerms::default(),
                 Some(block) => self.hold_nested_contribution(scope, before, contribution, block),
             };
             if held == HeldTerms::default() {
-                values.out_of_reach.insert(node);
+                followed.apart.insert(*node);
                 continue;
             }
-            // an operator of the body has a node a reader of its `analog` `let`s may have noted (`reach/analog_reads.rs`)
-            values.out_of_reach.remove(&node);
-            values.held.extend(held.value.map(|local| (node, local)));
-            values.rates.extend(held.rate.map(|local| (node, local)));
+            followed.values.held.extend(held.value.map(|local| (*node, local)));
+            followed.values.rates.extend(held.rate.map(|local| (*node, local)));
         }
-        let bound = statements.into_iter().enumerate().flat_map(|(at, statement)| ahead.remove(&at).unwrap_or_default().into_iter().chain([statement])).collect();
-        (self.order_signal_reads(scope, bound, &[&values.held, &values.rates]), values)
+        let bound = std::mem::take(statements).into_iter().enumerate();
+        *statements = bound.flat_map(|(at, statement)| ahead.remove(&at).unwrap_or_default().into_iter().chain([statement])).collect();
+    }
+
+    /// Leaves to copies the signals held by the locals `late`, whose values the code computes after a statement that reads them: for a copy that
+    /// comes late, the signals of the code it reads. One that reads none waits for a flow that statement contributes to: `E0353`.
+    fn leave_to_copies(&mut self, late: &BTreeSet<u32>, followed: &mut FollowedSignals) -> Option<()> {
+        let tables = followed.values.held.iter().chain(&followed.values.rates);
+        let nodes: BTreeSet<u32> = tables.filter(|(_, local)| late.contains(local)).map(|(node, _)| *node).collect();
+        for node in nodes {
+            let left = self.held_by_the_code(node, followed);
+            if left.is_empty() {
+                let call = followed.calls.first()?;
+                let message = "a `ddx` reads a signal whose value is made from the flow of a branch the statement of the `ddx` contributes to: the flow waits for the statement and the statement for the flow (§11 rule 1)".to_string();
+                self.report(call.file, Diagnostic::new("E0353", message, call.span, "a cycle with no unknown in it"));
+                return None;
+            }
+            for node in left {
+                followed.values.held.remove(&node);
+                followed.values.rates.remove(&node);
+                followed.apart.insert(node);
+            }
+        }
+        Some(())
+    }
+
+    /// The signals whose values the code itself holds that the value of `node` waits for: `node`, or where a copy computes it, those the copy reads,
+    /// through other copies too. One left to a copy already is among them.
+    fn held_by_the_code(&self, node: u32, followed: &FollowedSignals) -> BTreeSet<u32> {
+        let (mut found, mut met, mut open) = (BTreeSet::new(), BTreeSet::from([node]), vec![node]);
+        while let Some(node) = open.pop() {
+            let Some(copy) = followed.copies.get(&node) else {
+                let is_held = followed.values.held.contains_key(&node) || followed.values.rates.contains_key(&node);
+                if is_held || (followed.apart.contains(&node) && !followed.constant.contains(&node)) {
+                    found.insert(node);
+                }
+                continue;
+            };
+            for at in self.expressions_of_statements(copy) {
+                if let Some(Expression::Probe { plus, minus }) = self.state.builder.expression_kind(at) {
+                    open.extend(SignalReads::nodes_of([*plus, *minus]).filter(|node| met.insert(*node)));
+                }
+            }
+        }
+        found
+    }
+
+    /// `statements` where the operand of each `delay` they read that runs code of its own, as one that reads the result of a call does, is held by
+    /// a local ahead of the first read: the pass walks no statement of the table of a site (`SignalValues::delays`).
+    fn hold_delayed_code(&mut self, scope: &mut ElaboratorScope, statements: Vec<LoweredStmt>, values: &mut SignalValues) -> Vec<LoweredStmt> {
+        let mut held = BTreeSet::new();
+        let mut found = Vec::with_capacity(statements.len());
+        for statement in statements {
+            for at in self.expressions_of_statements(&[statement]) {
+                let Some(Expression::Delay(site)) = self.state.builder.expression_kind(at).cloned() else { continue };
+                let Some(delayed) = values.delays.get(site as usize).copied().filter(|delayed| self.runs_code(delayed.input)) else { continue };
+                if held.insert(site) {
+                    let again = self.read_again(delayed.input);
+                    let local = self.digital().store_local(scope, &mut found, "delayed".to_string(), again);
+                    let origin = self.state.values.expression_origins[delayed.input.index()].clone();
+                    values.delays[site as usize].input = self.emit(Expression::Local(local), ValueType::F64, origin);
+                }
+            }
+            found.push(statement);
+        }
+        found
+    }
+
+    /// Whether `value` calls a function or runs a statement.
+    fn runs_code(&self, value: LoweredExpr) -> bool {
+        let mut kinds = SiteUses::expressions_in(&self.state.builder, value).into_iter().filter_map(|at| self.state.builder.expression_kind(at));
+        kinds.any(|kind| matches!(kind, Expression::Call { .. } | Expression::CallValue { .. }) || !kind.statements().is_empty())
     }
 
     /// The nodes of the signals the body declares whose potential one contribution of the module that declares them gives, each with that
@@ -330,15 +506,20 @@ impl AnalogLowering<'_, '_, '_> {
         for (node, contributions) in &reads.contributions {
             let [contribution] = &contributions[..] else { continue };
             let declares = branches.owner(contribution.branch).is_some_and(|frame| self.declares_signal(frame, *node));
-            if contribution.is_whole_potential && declares && self.is_signal_flow_node(*node) {
+            if contribution.is_whole_potential && (self.published_part(*node).is_some() || (declares && self.is_signal_flow_node(*node))) {
                 found.insert(*node, contribution.clone());
             }
         }
         found
     }
 
+    /// Whether the potential of the node `node` may be a value the code of a module contributes: a signal, or a part of a published `let`.
+    fn holds_a_value(&self, node: u32) -> bool {
+        self.is_signal_flow_node(node) || self.published_part(node).is_some()
+    }
+
     /// Whether the node `node` is a `signal` of the module of the frame `frame`, or an element or a field of one.
-    fn declares_signal(&self, frame: usize, node: u32) -> bool {
+    pub(super) fn declares_signal(&self, frame: usize, node: u32) -> bool {
         let Some(frame) = self.state.structure.frames.get(frame) else { return false };
         let is_signal = |declaration| matches!(self.state.design.declaration_data(declaration).kind, DeclarationKind::Signal(_));
         let single = frame.nodes.iter().any(|(declaration, terminal)| {
@@ -346,15 +527,6 @@ impl AnalogLowering<'_, '_, '_> {
             matches!(terminal, Terminal::Node(first) if (u64::from(*first)..u64::from(*first) + count).contains(&u64::from(node))) && is_signal(*declaration)
         });
         single || frame.node_elements.iter().any(|(declaration, elements)| elements.contains(&Terminal::Node(node)) && is_signal(*declaration))
-    }
-
-    /// The values of the body the pass over it is told beside those of its signals: what each `ddt` and `delay` reads, and the signals
-    /// `out_of_reach`.
-    fn values_of_sites(&self, out_of_reach: BTreeSet<u32>) -> SignalValues {
-        let sites = &self.state.digital.structure;
-        let states = sites.derivatives.iter().map(|site| site.state).collect();
-        let delays = sites.delays.iter().map(|site| DelayedValue { input: site.input, time: site.time }).collect();
-        SignalValues { out_of_reach, states, delays, ..SignalValues::default() }
     }
 
     /// Binds in `before` the terms of `contribution` and their sums: the locals that hold the sums, and the contribution that reads the
@@ -430,10 +602,13 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// `statements` with the value of each signal of the tables `held` computed ahead of the first statement that reads the signal, where the value
-    /// does not depend on that statement.
-    fn order_signal_reads(&mut self, scope: &ElaboratorScope, statements: Vec<LoweredStmt>, held: &[&BTreeMap<u32, u32>]) -> Vec<LoweredStmt> {
+    /// does not depend on that statement, and the locals of `held` where it does.
+    fn order_signal_reads(&mut self, scope: &ElaboratorScope, statements: Vec<LoweredStmt>, held: &[&BTreeMap<u32, u32>]) -> (Vec<LoweredStmt>, BTreeSet<u32>) {
+        if held.iter().all(|table| table.is_empty()) {
+            return (statements, BTreeSet::new());
+        }
         let flows: Vec<u32> = scope.analog.flow_sums.iter().map(|sum| sum.local).collect();
-        let SignalReads { probed, sampled, .. } = SignalReads::of((&self.state.builder, &self.state.digital.structure), (&scope.analog.branches, &flows), &statements);
+        let SignalReads { probed, sampled, .. } = self.signal_reads(scope, &statements);
         let locals: BTreeSet<u32> = held.iter().flat_map(|table| table.values().copied()).collect();
         let mut ordered: Vec<OrderedStatement> = statements.into_iter().enumerate().map(|(at, statement)| {
             let signals = [&probed, &sampled].into_iter().filter_map(|nodes| nodes.get(&at)).flatten().flat_map(|node| held.iter().filter_map(|table| table.get(node).copied())).collect();
@@ -449,90 +624,52 @@ impl AnalogLowering<'_, '_, '_> {
             });
             let Some((local, first, last)) = early else { break };
             if !OrderedStatement::move_ahead(&mut ordered, first, last) {
-                // a derivative that reads it there is refused by the pass
+                // what it is made from comes after: the caller computes the value again
                 settled.insert(local);
             }
         }
-        ordered.into_iter().map(|statement| statement.statement).collect()
+        (ordered.into_iter().map(|statement| statement.statement).collect(), settled)
     }
 
-    /// `statements`, the part of a child's block a reader computes, where every read of a signal of `followed`, each with the local that
-    /// holds its value, reads that local: one written before the contribution too, which has no order.
-    pub(in crate::elaboration) fn read_followed_signals(&mut self, scope: &ElaboratorScope, statements: Vec<LoweredStmt>, followed: &BTreeMap<u32, u32>) -> Vec<LoweredStmt> {
-        if followed.is_empty() {
-            return statements;
-        }
-        let statements = self.order_signal_reads(scope, statements, &[followed]);
-        let mut bound: BTreeMap<u32, u32> = BTreeMap::new();
-        for statement in &statements {
-            let Some(kind) = self.state.builder.statement_kind(*statement).cloned() else { continue };
-            let reads: Vec<LoweredExpr> = kind.operands().into_iter().flat_map(|operand| SiteUses::expressions_in(&self.state.builder, operand)).collect();
-            for at in reads {
-                self.read_bound_signal(at, &bound);
-            }
-            if let Statement::Let { local, .. } = kind {
-                bound.extend(followed.iter().filter(|(_, held)| **held == local).map(|(node, held)| (*node, *held)));
-            }
-        }
-        statements
-    }
-
-    /// Makes the probe `at` of a signal of `bound` a read of the local that holds the value of the signal.
-    fn read_bound_signal(&mut self, at: LoweredExpr, bound: &BTreeMap<u32, u32>) {
-        let Some(Expression::Probe { plus, minus }) = self.state.builder.expression_kind(at).cloned() else { return };
-        let held = |end: Terminal| match end {
-            Terminal::Node(node) => bound.get(&node).map(|local| Expression::Local(*local)),
-            _ => None,
-        };
-        let (above, below) = (held(plus), held(minus));
-        let read = match (above, below, minus) {
-            (None, None, _) => return,
-            (Some(above), None, Terminal::Ground) => above,
-            (above, below, _) => {
-                let origin = self.state.values.expression_origins[at.index()].clone();
-                let [left, right] = [(above, plus), (below, minus)].map(|(held, end)| {
-                    let kind = held.unwrap_or(Expression::Probe { plus: end, minus: Terminal::Ground });
-                    self.emit(kind, ValueType::F64, origin.clone())
-                });
-                Expression::Binary { operator: BinaryOp::Sub, left, right }
-            }
-        };
-        self.state.builder.replace_expression(at, read);
-    }
-
-    /// The signals `expressions`, code that is no part of the `analog` code of the body, read the unknown of: where that code stands the
-    /// value contributed to one has no name.
-    pub(super) fn signals_out_of_reach(&mut self, scope: &ElaboratorScope, expressions: &[LoweredExpr]) -> SignalValues {
-        let mut out_of_reach = scope.analog.out_of_reach.clone();
-        let mut read: BTreeSet<u32> = BTreeSet::new();
-        for at in expressions {
-            if let Some(Expression::Probe { plus, minus }) = self.state.builder.expression_kind(*at) {
-                read.extend(SignalReads::nodes_of([*plus, *minus]));
-            }
-        }
-        read.retain(|node| self.is_signal_flow_node(*node));
-        if !read.is_empty() {
-            for frame in 0..self.state.structure.frames.len() {
-                if !self.state.structure.frames[frame].is_reached() {
-                    let module = self.state.structure.frames[frame].module;
-                    let signals = self.contributed_signals(module);
-                    out_of_reach.extend(self.nodes_of_contributed(frame, &signals).intersection(&read));
-                }
-            }
-        }
-        self.values_of_sites(out_of_reach)
-    }
-
-    /// The contribution `target +> value` of a child whose `analog` `let`s a reader computes: the local that holds the value, read in the
-    /// place of the potential from here on, and no contribution. `false` after a diagnostic.
-    pub(super) fn hold_signal_value(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, target: BodyExpressionId, value: BodyExpressionId) -> bool {
-        let Some((_, Terminal::Node(node), Terminal::Ground)) = self.contribution_target(scope, target) else {
-            self.internal_error("a reader follows a contribution that is no potential of one node");
+    /// The contribution `target +> value` in a copy of the part of a block that computes the value of one signal: the local of the copy
+    /// takes the value, and nothing is contributed. A contribution to anything else is none of the copy's. `false` after a diagnostic.
+    pub(super) fn assign_signal_copy(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, target: BodyExpressionId, value: BodyExpressionId) -> bool {
+        let Some((role, plus, minus)) = self.contribution_target(scope, target) else { return false };
+        let Some(copy) = &mut scope.analog.copy else {
+            self.internal_error("a reader of a `let` runs a contribution");
             return false;
         };
+        let node = Terminal::Node(copy.node);
+        if role != QuantityRole::Potential || (plus != node && minus != node) {
+            return true;
+        }
+        copy.contributions += 1;
+        copy.is_whole_potential &= plus == node && minus == Terminal::Ground;
+        let local = copy.local;
         let Some(value) = self.values().lower_expression(scope, value) else { return false };
-        let local = self.digital().store_local(scope, out, "signal".to_string(), value);
-        scope.analog.followed.insert(node, local);
+        out.push(self.statement(Statement::Assign { place: Place { local, path: Vec::new() }, operator: None, value }));
         true
     }
+}
+
+/// The signals a pass over some code is told the values of, as they are found.
+struct FollowedSignals<'c> {
+    /// The `ddx` calls of the code.
+    calls: &'c [UndifferentiatedCall],
+    /// Whether the code is that of the body's `analog` blocks.
+    in_block: bool,
+    /// What the pass is told.
+    values: SignalValues,
+    /// The one contribution that gives each signal its value: of the code, or of a copy.
+    signals: BTreeMap<u32, NodeContribution>,
+    /// The nodes of the signals the code names, or may name through a copy.
+    places: BTreeMap<u32, (usize, DeclarationId)>,
+    /// The signals that are unknowns of their own.
+    constant: BTreeSet<u32>,
+    /// The signals of the code whose contribution stands where no local bound ahead of a read can hold its value.
+    apart: BTreeSet<u32>,
+    /// The signals of the code met so far: each is held once, or depends on itself.
+    judged: BTreeSet<u32>,
+    /// The statements of each copy.
+    copies: BTreeMap<u32, Vec<LoweredStmt>>,
 }

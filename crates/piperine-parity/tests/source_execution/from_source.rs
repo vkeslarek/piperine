@@ -27,7 +27,7 @@ impl SourceOutcome {
         let mut kept = Kept::default();
         let table = session.run(&mut kept)?;
         let records = kept.0;
-        Ok(SourceOutcome { table, records, statistics: session.statistics().cloned() })
+        Ok(SourceOutcome { table, records, statistics: session.outcome().statistics.clone() })
     }
 
     /// A transient of `source` to `stop` seconds.

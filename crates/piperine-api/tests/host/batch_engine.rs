@@ -17,6 +17,8 @@ struct EngineRun {
     spec: RunSpec,
     /// The design it was built into.
     design: CompiledDesign,
+    /// The directory of a design written for the test: a point of another structure reads its file again.
+    _written: Option<tempfile::TempDir>,
 }
 
 impl EngineRun {
@@ -30,7 +32,7 @@ impl EngineRun {
         let project = Project::file(file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, overrides).unwrap_or_else(|f| panic!("{f}"));
         let design = CompiledDesign::build(&project, &spec, settings).unwrap_or_else(|f| panic!("{f}"));
-        EngineRun { spec, design }
+        EngineRun { spec, design, _written: None }
     }
 
     /// [`EngineRun::built`] in the tests' one cache.
@@ -121,7 +123,8 @@ module Bare() { signal io: McuIo; let core = Core(io); }
         let library = McuFixtureLibrary::path(McuFixtureLibrary::LIVE);
         std::fs::write(&file, FirmwareBatch::SOURCE.replace("{library}", &library.display().to_string())).expect("the design is written");
         let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("transient".into()), stop: Some(0.2), ..RequestOverrides::default() };
-        EngineRun::of_file(&file, &overrides, &CompileCache::shared().settings())
+        let run = EngineRun::of_file(&file, &overrides, &CompileCache::shared().settings());
+        EngineRun { _written: Some(directory), ..run }
     }
 
     /// The sweep of `axis` on `run`, no number of threads given.

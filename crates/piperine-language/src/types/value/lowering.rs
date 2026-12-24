@@ -1,6 +1,5 @@
 //! Types as written: the type a type node names, lowered to a [`CheckedType`] (§1, §3.8).
 
-use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::Keyword;
 use crate::msl::{Diagnostic, Span};
@@ -30,15 +29,14 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// Whether the path of a struct or enum type writes no generic argument where the declaration `decl`
-    /// has no generic parameter: `Pair<4>` over a plain `struct Pair` is `P0001` (it would be read as `Pair`,
-    /// silently ignoring `4`). A generic declaration is read by `generic_nominal`.
+    /// has no generic parameter: `Pair<4>` over a plain `struct Pair` is `E0187` (§3.8.5). A generic declaration is read by `generic_nominal`.
     fn writes_no_arguments_to_a_plain_type(&mut self, path: PathId, decl: DeclarationId, file: FileId, span: Span) -> bool {
         let written = self.state.design.path_node(path).segments.last().is_some_and(|segment| segment.arguments.is_some());
         if !written || self.state.design.declaration_data(decl).generics_span.is_some() {
             return true;
         }
         let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        self.refuse_with(file, span, ValueForm::GenericArgumentsOnWhichHasNoGeneric, [name.to_string()]);
+        self.coded(file, "E0187", span, format!("`{name}` has no generic parameter, so it takes no generic argument (§3.8.5)"), "arguments of no parameter");
         false
     }
 
@@ -128,11 +126,17 @@ impl ExpressionTyping<'_, '_> {
                 }
                 PomResolution::Declaration(d) => {
                     let what = RefusedForm::declaration_name(&self.state.design.declaration_data(d).kind);
-                    self.refuse_with(file, node.span, ValueForm::UsedAsType, [what.to_string()]);
+                    let name = self.state.design.declaration_data(d).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+                    self.coded(file, "E0161", node.span, format!("`{name}` names no type: it is a {what} (§3.4.1)"), "names no type");
                     None
                 }
-                _ => {
-                    self.refuse(file, node.span, ValueForm::ThisType);
+                PomResolution::Unresolved => {
+                    self.broken_invariant(file, node.span, "a type the resolver left unresolved reached the checker with no diagnostic");
+                    None
+                }
+                PomResolution::Ground | PomResolution::PreludeFamily { .. } | PomResolution::Deferred(_) => {
+                    let written = self.state.design.path_node(*path).segments.iter().map(|segment| segment.name.text.as_str()).collect::<Vec<_>>().join("::");
+                    self.coded(file, "E0161", node.span, format!("`{written}` names no type (§3.4.1)"), "names no type");
                     None
                 }
             },
@@ -152,7 +156,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// Type node `ty`, a `flip` or a `_`, has no type here: `_` in the signature of an item is `E0181` (§1.2.12), so is a `_`
-    /// no initializer, closure call or position gives a type (§1.4.4), and a `flip` here is refused by name.
+    /// no initializer, closure call or position gives a type (§1.4.4), and a `flip`, which is the view of a bundle port, is `E0180` here (§7 rule 3).
     fn refuse_type(&mut self, file: FileId, ty: BodyTypeId) {
         let node = self.state.design.type_node(ty).clone();
         if matches!(node.kind, BodyTypeKind::Infer) && self.stands_in_item_signature(ty) {
@@ -160,7 +164,7 @@ impl ExpressionTyping<'_, '_> {
         } else if matches!(node.kind, BodyTypeKind::Infer) {
             self.coded(file, "E0181", node.span, "`_` stands where nothing gives it a type: an initializer or a position that has the type fills it (§1.2.12, §1.4.4)".to_string(), "type unknown");
         } else {
-            self.refuse(file, node.span, RefusedForm::type_form(&node.kind));
+            self.mismatch_text(file, node.span, "a type", "`flip`, the view of a bundle port");
         }
     }
 

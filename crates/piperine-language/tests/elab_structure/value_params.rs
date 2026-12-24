@@ -41,3 +41,35 @@ fn elab09_ac1_param_has_type_str_template_type_closure() {
     assert_eq!(body("Top.c2"), body("Top.m.c"));
     assert_eq!(ir.instance_at("Top.t").and_then(|instance| instance.param(0)), Some(&TypeConstant::Real(piperine_ir::IrReal::new(3.0))));
 }
+
+#[test]
+fn elab09_ac2_value_bound_such_param_has_content_stage() {
+    // ELAB-09 AC 2: a text, a template and a closure whose content is later than `param` are no param values, whatever part of them
+    // reads it: the selector of the choice, the block of the template, or the body of the closure
+    const LAWS: &str = "module Plain(a: Electrical) { g: f64 = 1.0; }\nanalog for Plain { i(a, gnd) +> v(a, gnd) * g; }\n\
+                        module Holder(a: Electrical) { cell: Plain = Plain; let c = cell(a); }\n\
+                        module Law<F: Fn(f64) -> f64>(a: Electrical) { f: F; }\nanalog<F> for Law<F> { i(a, gnd) +> f(v(a, gnd)); }\n\
+                        module Sense<H: Fn(Electrical) -> f64>(a: Electrical, b: Electrical) { h: H; }\nanalog<H> for Sense<H> { i(a, gnd) +> h(b); }";
+    let placed = |placement: &str| format!("{DEVICES}{LAWS}\nmodule Top() {{ k: f64 = 2.0; signal x: Electrical; signal y: Electrical; let s = {placement}; }}\n");
+    for (placement, code) in [
+        ("Cell(x) { label: if v(y) > 0.0 { \"fast\" } else { \"slow\" } }", "E0321"),
+        ("Holder(x) { cell: Plain { g: v(y) } }", "E0321"),
+        ("Holder(x) { cell: if v(y) > 0.0 { Plain } else { Plain { g: 2.0 } } }", "E0321"),
+        ("Law(x) { f: |u: f64| u * v(y) }", "E0321"),
+        ("Law(x) { f: |u: f64| u * now() }", "E0321"),
+        ("Law(x) { f: |u: f64| u * temperature().unwrap_or(1.0) }", "E0323"),
+        ("Sense(x, y) { h: |n: Electrical| v(n) * v(y) }", "E0321"),
+    ] {
+        let found = SourceElaboration::run(&placed(placement), "Top").expect_err(placement);
+        assert_eq!(SourceElaboration::codes(&found), [code], "{placement}");
+    }
+    // what reads params alone is one, and so is a closure that probes its own parameters
+    for placement in [
+        "Cell(x) { label: if k > 1.0 { \"fast\" } else { \"slow\" } }",
+        "Holder(x) { cell: Plain { g: k } }",
+        "Law(x) { f: |u: f64| u * k }",
+        "Sense(x, y) { h: |n: Electrical| v(n) * k }",
+    ] {
+        SourceElaboration::ir(&placed(placement), "Top");
+    }
+}

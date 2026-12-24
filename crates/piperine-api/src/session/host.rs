@@ -17,7 +17,6 @@ use piperine_digital_solver::plan::DigitalPlan;
 use piperine_solver::prelude::{ActAt, LiveAction, LiveTransient, ParamValue, SetOutcome};
 
 use crate::composite::CellShape;
-use crate::leaf_input::LeafInput;
 use crate::params::{Changed, Derive, Params};
 use crate::pins::{CheckedPins, PinPins};
 

@@ -37,6 +37,10 @@ impl PatternTyping<'_, '_> {
     /// `(a, b)`, `(a, .., z)` (§1.6.5): one pattern per field of a tuple, `..` standing for the
     /// fields between.
     pub(super) fn tuple_pattern(&mut self, file: FileId, span: Span, pats: &[PatternId], scrut: &CheckedType) -> Option<Matched> {
+        // `()` is the tuple of no part, and has one value (§1.2.4)
+        if pats.is_empty() && *scrut == CheckedType::Unit {
+            return Some(Matched::covering(Covers::All));
+        }
         let CheckedType::Tuple(items) = scrut else {
             self.checker.mismatch_text(file, span, &scrut.name(self.checker.state.design), "a tuple pattern");
             return None;

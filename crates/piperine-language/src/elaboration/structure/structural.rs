@@ -1341,6 +1341,11 @@ impl StructuralOverrides {
         self.observed.iter().any(|path| path.match_indices(prefix).any(|(at, _)| at == 0 || path[..at].ends_with('.')))
     }
 
+    /// Whether the host may have given a value to a param named `param` of some instance, or to a leaf of it; with `leaf`, to a leaf only.
+    pub(in crate::elaboration) fn may_give(&self, param: &str, leaf: bool) -> bool {
+        self.entries.iter().any(|(entry, _)| entry.split(['.', '[']).any(|name| name == param) && !(leaf && entry.rsplit('.').next() == Some(param)))
+    }
+
     /// The value bound to `param` of the instance at `instance`, written in full or relative to
     /// `top` (the first segment of every instance path); a name with no dot is a param of `top` itself.
     fn value(&self, top: &str, instance: &str, param: &str) -> Option<&StructuralGiven> {

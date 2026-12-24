@@ -55,7 +55,7 @@ pub(in crate::elaboration) struct ElaborationState<'d, 't> {
 impl<'d, 't> ElaborationState<'d, 't> {
     /// The state of a run over `design`, typed as `types`, with the params the host bound (`overrides`) and the reads
     /// through a child of a child the runs before it found (`demands`).
-    pub(in crate::elaboration) fn new(design: &'d Design, types: &'t Types<'d>, overrides: StructuralOverrides, demands: Vec<crate::elaboration::structure::reach::demands::NestedDemand>) -> Self {
+    pub(in crate::elaboration) fn new(design: &'d Design, types: &'t Types<'d>, overrides: StructuralOverrides, demands: crate::elaboration::structure::reach::demands::NestedDemands) -> Self {
         ElaborationState {
             design,
             types,

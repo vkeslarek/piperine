@@ -172,11 +172,13 @@ fn a_bundle_the_run_chooses_makes_no_structure() {
 
 #[test]
 fn a_trait_is_not_implemented_for_a_bundle() {
-    // §3.1.9: `E0134` is retired (the name of this test is what the proof ledger cites); a trait `impl` for a bundle is no
-    // refusal of its own, and the bundle named as a type of the `impl` is refused by name (`P0001`)
+    // §3.1.9: `E0134` is retired (the name of this test is what the proof ledger cites); a trait `impl` for a bundle is an
+    // `impl` like any, and its function is called on a carrier of the bundle
     let source = "struct Diff { p: Electrical, n: Electrical }\ntrait Gap { fn gap(self) -> f64; }\nimpl Gap for Diff { fn gap(self) -> f64 { v(self.p, self.n) } }\nmodule Top(d: Diff) { }\nanalog for Top { i(d.p, d.n) +> d.gap(); }";
-    let refused = BundleSource::refused(source);
-    assert_eq!(refused.first().map(|(code, _)| code.as_str()), Some("P0001"), "{refused:?}");
+    BundleSource::accepted(source);
+    // it leaves out no item the trait asks, as any `impl` (§3.7.4)
+    let refused = BundleSource::refused(&source.replace("fn gap(self) -> f64 { v(self.p, self.n) }", ""));
+    assert_eq!(refused.first().map(|(code, _)| code.as_str()), Some("E0187"), "{refused:?}");
 }
 
 #[test]

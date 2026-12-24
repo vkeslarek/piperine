@@ -170,15 +170,16 @@ fn sm08_ac1_input_x_steady_convolve_calls_closure_binds() {
 #[test]
 fn a_convolve_input_that_needs_a_local_binds_it_in_the_block() {
     // a loop (`iter().sum()`) and a closure passed as a value each bind a local where the call stands: the block computes the
-    // input and the site reads it, with no local of its own (§14.14). An `Option` compared binds none, and its input stays at the site
-    for (form, reads_a_local) in [("if Some(v(a, gnd)) == None { 1.0 } else { v(a, gnd) }", false), ("[1.0, 2.0].iter().sum()", true), ("Some(v(a, gnd)).map(|x: f64| x * 2.0).unwrap_or(0.0)", true)] {
+    // input and the site reads it, with no local of its own (§14.14). An `Option` compared binds none, and the signal over it is
+    // bound by the block all the same (T777)
+    for form in ["if Some(v(a, gnd)) == None { 1.0 } else { v(a, gnd) }", "[1.0, 2.0].iter().sum()", "Some(v(a, gnd)).map(|x: f64| x * 2.0).unwrap_or(0.0)"] {
         let src = ConvolveDesign::design_over(form, &format!("v(o, gnd) +> convolve(held, {KERNEL}, 1.0, {RESPONSE});"));
         let ir = SourceElaboration::ir(&src, "Top");
         let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
         assert_eq!(body.convolutions().len(), 1, "{form}");
         let site = &body.convolutions()[0];
         assert!(site.locals.is_empty(), "{form}: {ir}");
-        assert_eq!(matches!(ir.expression(site.input), piperine_ir::Expression::Local(_)), reads_a_local, "{form}: the site reads what the block computed: {ir}");
+        assert!(matches!(ir.expression(site.input), piperine_ir::Expression::Local(_)), "{form}: the site reads what the block computed: {ir}");
     }
 }
 

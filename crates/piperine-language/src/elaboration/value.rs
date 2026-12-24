@@ -18,6 +18,8 @@ pub(super) mod leaf_values;
 mod levels;
 mod logical_impls;
 mod methods;
+pub(super) mod numbered_functions;
+pub(super) mod numbered_types;
 pub(super) mod optional_inputs;
 pub(super) mod operand_exits;
 pub(super) mod bound_lets;

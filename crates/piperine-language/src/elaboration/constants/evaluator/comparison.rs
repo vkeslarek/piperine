@@ -137,7 +137,6 @@ impl ConstEval<'_, '_> {
         };
         let by_kind = match (first.kind, second.kind) {
             (CompositeKind::Variant(p), CompositeKind::Variant(q)) => p.cmp(&q),
-            (CompositeKind::Option, CompositeKind::Option) => first.parts.len().cmp(&second.parts.len()),
             _ => Ordering::Equal,
         };
         if by_kind != Ordering::Equal {

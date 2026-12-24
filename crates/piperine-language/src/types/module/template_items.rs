@@ -23,7 +23,8 @@ impl ModuleTyping<'_, '_> {
                 _ => None,
             },
             BodyExpressionKind::Field { expression: receiver, resolution: res, .. } if !matches!(res, PomResolution::Declaration(_)) => {
-                let read = self.state.modules.template_reads.contains(&expr) || self.placed_through_callable(receiver);
+                let instance = self.instance_read_through_template(receiver);
+                let read = self.state.modules.template_reads.contains(&expr) || self.placed_through_callable(instance);
                 read.then_some(expr)
             }
             _ => None,

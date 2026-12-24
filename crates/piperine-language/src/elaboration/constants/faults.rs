@@ -1,14 +1,13 @@
 //! Why an expression has no constant value: [`ConstFault`] and the [`FaultExit`] it can carry.
 
 use super::super::value::files::FileFault;
-use crate::refusal::{Refusal, RefusedForm};
 use crate::pom::{DeclarationId, BodyExpressionId};
 
 /// Why an expression has no constant value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConstFault {
-    /// A read of a param with no binding: the caller says whether it is a param of the parent
-    /// (`P0001`) or a param no value was given to (`E0321`).
+    /// A read of a param with no binding: the caller says what it is there, a param read in place or a param no value was given
+    /// to.
     UnboundParam {
         /// The parameter read.
         expression: BodyExpressionId,
@@ -21,13 +20,6 @@ pub enum ConstFault {
         expression: BodyExpressionId,
         /// A description of the run-time value.
         what: String,
-    },
-    /// A form of the subset the evaluator does not fold: `P0001` naming `refusal`.
-    Refused {
-        /// The expression the evaluator cannot fold.
-        expression: BodyExpressionId,
-        /// The refused form and its details.
-        refusal: Box<Refusal>,
     },
     /// A `const` item with no value (a declaration in a trait): nothing to fold.
     NoValue {
@@ -118,21 +110,9 @@ pub enum FaultExit {
 }
 
 impl ConstFault {
-    /// The fault of a form the evaluator does not fold: `P0001` naming `form` at `expr`. The refusal is boxed so the fault stays
-    /// small: a fault travels in every `Result` of the recursive evaluator.
-    pub fn refused(expr: BodyExpressionId, form: impl Into<RefusedForm>) -> ConstFault {
-        ConstFault::refused_with(expr, form, [])
-    }
-
-    /// [`refused`](Self::refused) with `details` for the `{}` of the form's words.
-    pub fn refused_with(expr: BodyExpressionId, form: impl Into<RefusedForm>, details: impl IntoIterator<Item = String>) -> ConstFault {
-        ConstFault::Refused { expression: expr, refusal: Box::new(details.into_iter().fold(Refusal::of(form), Refusal::with_detail)) }
-    }
-
     /// The fault of a value of a type its position does not take, reached at `expr` (`what`): the program is wrong, the check let
     /// it through, and the evaluation says it as the type error it is, `E0180`. A form the evaluator cannot do is never this
-    /// fault: it is [`refused`](Self::refused) by name, or [`internal`](Self::internal) when the evaluator lacks what the check
-    /// should have given it.
+    /// fault: it is [`internal`](Self::internal), for the check accepts what the evaluator has a row for.
     pub fn mistyped(expr: BodyExpressionId, what: &str) -> ConstFault {
         let message = format!("{what}: a value of a type its position does not take reaches the evaluation (§1.5)");
         ConstFault::Coded { expression: expr, code: "E0180", message, label: "a value of the wrong type" }
@@ -163,7 +143,7 @@ impl ConstFault {
     /// The expression the fault sits on; none for a `const` item without a value.
     pub fn expression(&self) -> Option<BodyExpressionId> {
         match self {
-            ConstFault::UnboundParam { expression: expr, .. } | ConstFault::Dynamic { expression: expr, .. } | ConstFault::Refused { expression: expr, .. } | ConstFault::Panic { expression: expr, .. } | ConstFault::Cyclic { expression: expr, .. } | ConstFault::NotConstant { expression: expr, .. } | ConstFault::File { expression: expr, .. } | ConstFault::Coded { expression: expr, .. } | ConstFault::Ungenerated { expression: expr, .. } | ConstFault::Leaves { expression: expr, .. } | ConstFault::Internal { expression: expr, .. } => Some(*expr),
+            ConstFault::UnboundParam { expression: expr, .. } | ConstFault::Dynamic { expression: expr, .. } | ConstFault::Panic { expression: expr, .. } | ConstFault::Cyclic { expression: expr, .. } | ConstFault::NotConstant { expression: expr, .. } | ConstFault::File { expression: expr, .. } | ConstFault::Coded { expression: expr, .. } | ConstFault::Ungenerated { expression: expr, .. } | ConstFault::Leaves { expression: expr, .. } | ConstFault::Internal { expression: expr, .. } => Some(*expr),
             ConstFault::NoValue { .. } => None,
         }
     }

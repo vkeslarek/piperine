@@ -607,7 +607,8 @@ impl GenericsSolver<'_, '_> {
                 if self.modules().is_bundle_type(declared) {
                     self.modules().note_bundle_position(*value);
                 }
-                let found = if self.modules().takes_reference(declared) { self.modules().infer_carrier(*value) } else { self.expressions().infer(*value) };
+                let array_of_carriers = matches!(declared, CheckedType::Array(..)) && (declared.is_carrier_element() || self.modules().takes_reference(declared.innermost()));
+                let found = if array_of_carriers || self.modules().takes_reference(declared) { self.modules().infer_carrier(*value) } else { self.expressions().infer(*value) };
                 if let Some(found) = found {
                     inference.unify(declared, &found);
                     if stage == ArgumentStage::Lifted {

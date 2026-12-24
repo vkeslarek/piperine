@@ -137,17 +137,39 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The value or the delay `part` of a drive, lowered in `scope` as a root value of its own. `None` after a diagnostic.
     pub(super) fn lower_drive_part(&mut self, scope: &mut ElaboratorScope, part: BodyExpressionId) -> Option<LoweredExpr> {
-        // a loop runs over its locals; elsewhere a `let` is its source at each read, as in every value that stands alone
-        scope.digital.no_locals = !self.holds_a_loop(part);
+        // a loop and an assignment run over their locals; elsewhere a `let` is its source at each read, as in every value that stands alone
+        scope.digital.no_locals = !self.runs_over_locals(scope, part);
         scope.values.inline_lets = scope.digital.no_locals;
         self.analog().lower_differentiated_root(scope, |values, scope| values.lower_expression(scope, part))
     }
 
-    /// Whether `expression` holds a loop, at any depth.
-    fn holds_a_loop(&self, expression: BodyExpressionId) -> bool {
+    /// Whether `expression` holds a loop or an assignment, at any depth, in it or in what a name it reads stands for: a `let` its
+    /// source, a value input what the caller gave.
+    pub(super) fn runs_over_locals(&mut self, scope: &mut ElaboratorScope, expression: BodyExpressionId) -> bool {
         let mut inside = vec![expression];
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expression, &mut inside);
-        inside.into_iter().any(|at| matches!(self.state.design.expression_node(at).kind, BodyExpressionKind::For { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. }))
+        let runs = |at: &BodyExpressionId| matches!(self.state.design.expression_node(*at).kind, BodyExpressionKind::For { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Assign { .. });
+        if inside.iter().any(runs) {
+            return true;
+        }
+        for input in self.state.design.inputs_read_in(expression) {
+            let Some(Some(given)) = self.structure().input_of(scope, input) else { continue };
+            if self.structure().in_caller(scope, |this, scope| Some(this.digital().runs_over_locals(scope, given))) == Some(true) {
+                return true;
+            }
+        }
+        let values = self.values();
+        let names: Vec<DeclarationId> = inside.into_iter().filter_map(|at| values.named_declaration(at)).collect();
+        for name in names {
+            // out of the map while its source is read: a source that reads a name of the same `let` reads the outer one
+            let Some(source) = scope.values.let_sources.remove(&name) else { continue };
+            let runs = self.runs_over_locals(scope, source);
+            scope.values.let_sources.insert(name, source);
+            if runs {
+                return true;
+            }
+        }
+        false
     }
 
     /// An expression at the `in` carrier port `port` of the placement named `instance`: the

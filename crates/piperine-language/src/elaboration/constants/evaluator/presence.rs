@@ -110,7 +110,7 @@ impl ConstEval<'_, '_> {
     /// The tag of the `Option` `expr`, or the fault that leaves it unsettled, and its payload (`known_payload`).
     fn option_of(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> (Result<bool, ConstFault>, Option<Result<TypeConstant, ConstFault>>) {
         match self.fold(expr, bindings) {
-            Ok(value) => match self.composite_of(value).filter(|composite| composite.kind == CompositeKind::Option).map(|composite| composite.parts.first().copied()) {
+            Ok(value) => match self.composite_of(value).filter(|composite| matches!(composite.kind, CompositeKind::Variant(_))).map(|composite| composite.parts.first().copied()) {
                 Some(part) => (Ok(part.is_some()), part.and_then(|part| self.known_payload(part))),
                 None => (Err(ConstFault::internal(expr, "a presence probe of a value that is no `Option`")), None),
             },
@@ -154,9 +154,9 @@ impl ConstEval<'_, '_> {
                     Some(Err(fault)) => self.unknown_from(fault),
                     None => self.unknown_from(caller_gives),
                 };
-                self.make(CompositeKind::Option, vec![payload])
+                self.optional(Some(payload))
             }
-            Ok(false) => self.make(CompositeKind::Option, Vec::new()),
+            Ok(false) => self.optional(None),
             Err(fault) => self.unknown_from(fault),
         }
     }

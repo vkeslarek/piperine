@@ -545,8 +545,8 @@ impl<'a> Body<'a> {
         &self.data().drives
     }
 
-    /// The table of locals the value and the delay of a drive index: the drives' own, or the body's when no drive binds
-    /// a local.
+    /// The table of locals the value and the delay of a drive, and the argument, the tolerances and the guard of an event,
+    /// index: their own, or the body's when none of them binds a local.
     pub fn drive_locals(&self) -> &'a [Local] {
         self.data().locals_of_drives()
     }

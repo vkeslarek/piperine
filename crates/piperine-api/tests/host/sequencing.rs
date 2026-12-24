@@ -27,20 +27,20 @@ pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Vsource { v(p, n) +> (if is_static() { 0.0 } else { dc }) + ac_stim(1.0); }
 pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
-pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 module Top(in level: Bit<u8> = 0) {
     signal clk: Bit;
     signal enable: Bit = true;
     signal count: Bit<u8>;
     signal a: Electrical;
-    signal out: Electrical;
+    signal r#out: Electrical;
     let osc = Osc(clk);
     let ctr = Counter(clk, enable, count);
     let ear = Listener(level);
     let v1 = Vsource(a, gnd);
-    let r1 = Resistor(a, out) { r: 1k };
-    let c1 = Capacitor(out, gnd) { c: 1n };
+    let r1 = Resistor(a, r#out) { r: 1k };
+    let c1 = Capacitor(r#out, gnd) { c: 1n };
 }
 ";
 
@@ -50,14 +50,14 @@ pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Vsource { v(p, n) +> dc + ac_stim(1.0); }
 pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
-pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 module Top() {
     signal a: Electrical;
-    signal out: Electrical;
+    signal r#out: Electrical;
     let v1 = Vsource(a, gnd);
-    let r1 = Resistor(a, out) { r: 1k };
-    let c1 = Capacitor(out, gnd) { c: 1n };
+    let r1 = Resistor(a, r#out) { r: 1k };
+    let c1 = Capacitor(r#out, gnd) { c: 1n };
 }
 ";
 
@@ -408,7 +408,7 @@ fn a_verdict_lent_to_every_piece_judges_the_whole_run() {
     assert_eq!((verdict.checks(), verdict.passed()), (2, false), "the check that passes later forgives nothing");
     assert_eq!(verdict.requires(), [("low".to_string(), false), ("high".to_string(), true)]);
     let [failed] = verdict.failed() else { panic!("one failed check, found {:?}", verdict.failed()) };
-    assert!(Pieces::is_at(failed.time, 1e-6), "{failed:?}");
+    assert!(Pieces::is_at(failed.time.expect("a time"), 1e-6), "{failed:?}");
 }
 
 #[test]
@@ -441,7 +441,7 @@ fn an_action_after_a_finish_is_p0012_before_the_host_was_told_too() {
     Pieces::assert_not_taken(actions(&mut session), "`finish`");
     assert_eq!(session.read("level").unwrap_or_else(|f| panic!("{f}")), TableCell::Integer(0));
     let end = Pieces::until(&mut session, &[], None, &mut Ignore);
-    assert!(matches!(&end.reason, StopReason::Finished { record } if record.time == 0.0), "{end:?}");
+    assert!(matches!(&end.reason, StopReason::Finished { record } if record.time == Some(0.0)), "{end:?}");
     assert_eq!(session.state(), SessionState::Finished(end.at));
     Pieces::assert_not_taken(actions(&mut session), "`finish`");
 }
@@ -517,7 +517,7 @@ fn an_action_between_two_runs_is_a_commit() {
     let table = Pieces::run(&mut session, &mut records);
     let heard = Pieces::on(&records.0, "heard");
     let [heard] = heard.as_slice() else { panic!("one record, found {heard:?}") };
-    assert!(Pieces::is_at(heard.time, 1.03e-6), "{heard:?}");
+    assert!(Pieces::is_at(heard.time.expect("a time"), 1.03e-6), "{heard:?}");
     assert_eq!(heard.fields, [("level".to_string(), RecordField::Integer(7))]);
     assert!(table.rows.iter().take(first.rows.len()).eq(&first.rows));
     // seven time constants after the source went to 2 V

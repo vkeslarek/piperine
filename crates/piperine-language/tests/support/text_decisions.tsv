@@ -1,6 +1,6 @@
 # decision	file	heading	sentence	forbidden (`;;` between): the sentence is under the heading in docs/spec/<file>; no forbidden sentence is anywhere in the file
 SC-5	appendix_g_scope.md	## Summary	| G.21 | Lossy lines and measured responses | Closed |	| G.21 | Lossy lines and measured responses | Open |
-SC-5	appendix_g_scope.md	### Closed in this specification	`Tran`, a module of `std::nets`, written as its argument is a type error, `E0180`		T303
+SC-5	appendix_g_scope.md	### Closed in this specification	`Tran`, a module of `std::nets`, written as its argument is a type error, `E0180`	| G.68 | `Tran` passed to `analysis` names a module | Open |
 SC-5	appendix_g_scope.md	## Summary	the implementation meets it in every layer	which `resolved-nets` brings
 SC-5	appendix_g_scope.md	### G.38 What runs: the library, the galleries and the conformance set	**Per item, what runs.**	nothing is type-checked, elaborated or executed
 SC-6	index.md	### 0.2 Notation	Appendices are lettered A–I;	Appendices are lettered A–H

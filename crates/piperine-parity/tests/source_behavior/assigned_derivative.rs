@@ -42,3 +42,14 @@ fn a_ddx_through_a_chosen_closure_takes_the_tangent_of_what_it_captured() {
         }
     }
 }
+
+#[test]
+fn a_ddx_in_the_body_of_a_closure_held_as_a_value_takes_the_tangent_of_what_it_captured() {
+    // `k = 2 v(a)` at 0.7 V, and every closure is `|x| ddx(k * x, v(a))`, called with 3, where it is `2 * 3` = 6: stored, returned by a
+    // function, chosen (the other arm is `ddx(k * k, ..)` = 8 v), assigned, and handed to a function that stores it. The last is called
+    // with `v(a)`, which moves too: `d(2 v^2)/dv` = 4 v = 2.8
+    let seen = RUN.operating_point("held_closure_derivative.msl", "Top", &["o1", "o2", "o3", "o4", "o5", "o6"]);
+    for ((name, wanted), actual) in [("stored", 6.0), ("returned", 6.0), ("chosen", 6.0), ("assigned", 6.0), ("handed on", 6.0), ("moving argument", 2.8)].into_iter().zip(seen) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("held closure derivative", name, Coordinate::OperatingPoint), wanted, actual);
+    }
+}

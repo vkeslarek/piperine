@@ -102,7 +102,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The declaration the path `expr` names; `None` for any other expression.
-    fn named_declaration(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+    pub(in crate::elaboration) fn named_declaration(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return None };
         match self.state.design.path_node(*path).segments.last()?.resolution {
             PomResolution::Declaration(name) => Some(name),

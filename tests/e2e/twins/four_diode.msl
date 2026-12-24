@@ -7,9 +7,9 @@ use std::spice::diode::Diode;
 use std::spice::source::{VoltageSource, sine};
 
 module FourDiode() {
-    signal r#in: Electrical;
+    signal input: Electrical;
     signal r#out: Electrical;
-    let vin = VoltageSource(r#in, gnd) { dc: Some(0.3), waveform: sine { vo: 0.3, va: 0.3, freq: 1M } };
-    let r1 = Resistor { r: 1000.0 }(r#in, r#out);
+    let vin = VoltageSource(input, gnd) { dc: Some(0.3), waveform: sine { vo: 0.3, va: 0.3, freq: 1M } };
+    let r1 = Resistor { r: 1000.0 }(input, r#out);
     let d1 = Diode(r#out, gnd);
 }
