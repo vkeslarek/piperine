@@ -3148,8 +3148,9 @@ analog for Bsim4V7 {
     let partition_exponent = -pigcd_value * vdseff;
     let partition_denominator = partition_exponent * partition_exponent + 2.0e-4;
     let partition_exponential = clamped_exp(partition_exponent);
-    let igcs_mode = igc * (partition_exponential - 1.0 + 1.0e-4 - partition_exponent) / partition_denominator;
-    let igcd_mode = igc * (partition_exponent * partition_exponential - (partition_exponential - 1.0 - 1.0e-4)) / partition_denominator;
+    // with igcmod 0 ngspice skips the block: the partition is not finite in deep cutoff, and 0 times it is no 0
+    let igcs_mode = if gate_channel_model != 0 { igc * (partition_exponential - 1.0 + 1.0e-4 - partition_exponent) / partition_denominator } else { 0.0 };
+    let igcd_mode = if gate_channel_model != 0 { igc * (partition_exponent * partition_exponential - (partition_exponential - 1.0 - 1.0e-4)) / partition_denominator } else { 0.0 };
     let edge_offset = vfbsd + vfbsdoff_t;
     let vgs_edge = ((vgs - edge_offset) * (vgs - edge_offset) + 1.0e-4).sqrt();
     let vgd_edge = ((vgd - edge_offset) * (vgd - edge_offset) + 1.0e-4).sqrt();
