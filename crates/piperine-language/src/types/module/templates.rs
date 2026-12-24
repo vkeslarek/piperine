@@ -42,7 +42,7 @@ impl ModuleTyping<'_, '_> {
             None => Vec::new(),
         };
         if let Some(substitution) = &substitution {
-            self.reach_given_defaults(substitution);
+            self.note_instance(module, substitution.clone());
         }
         // the template's module is placed at elaboration, through a callable param whose module the checker never names
         self.reach(module);
