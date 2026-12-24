@@ -81,8 +81,10 @@ impl DescriptorPencil {
     /// The finite roots, a complex one with its conjugate, unsorted. A pencil whose determinant is 0 for every `s` has none
     /// to give and is refused.
     pub(crate) fn finite_roots(mut self) -> crate::circuit::result::Result<Vec<Complex<f64>>> {
+        self.drop_instantaneous();
         while let Some(fixed_rows) = self.separate() {
             self.remove_unknown(&fixed_rows)?;
+            self.drop_instantaneous();
         }
         if self.rows.is_empty() {
             return Ok(Vec::new());
@@ -90,6 +92,33 @@ impl DescriptorPencil {
         let regular = RegularPencil::of(&self);
         let roots = regular.roots()?;
         Ok(regular.corrected(&roots))
+    }
+
+    /// The time constant, in seconds, under which a derivative is no state of a circuit. A junction that is off has a charge whose
+    /// slope is 1e-60 F: its root of 1e60 rad/s would leave no digit of the others.
+    const INSTANTANEOUS: f64 = 1e-30;
+
+    /// Takes out each entry of `C` that is under [`INSTANTANEOUS`](Self::INSTANTANEOUS) beside the static part of its row and of
+    /// its column. A row or a column with no static part says no time constant and keeps its entries.
+    fn drop_instantaneous(&mut self) {
+        let (mut row_scale, mut column_scale) = (vec![1.0f64; self.rows.len()], vec![1.0f64; self.columns.len()]);
+        for _ in 0..3 {
+            for (position, &row) in self.rows.iter().enumerate() {
+                row_scale[position] = self.columns.iter().zip(&column_scale).map(|(&column, scale)| self.fixed.entries[[row, column]].abs() / scale).fold(0.0, f64::max);
+            }
+            for (position, &column) in self.columns.iter().enumerate() {
+                let sized = self.rows.iter().zip(&row_scale).filter(|(_, scale)| **scale > 0.0);
+                let height = sized.map(|(&row, scale)| self.fixed.entries[[row, column]].abs() / scale).fold(0.0, f64::max);
+                column_scale[position] = if height > 0.0 { height } else { 1.0 };
+            }
+        }
+        for (&row, row_scale) in self.rows.iter().zip(&row_scale) {
+            for (&column, column_scale) in self.columns.iter().zip(&column_scale) {
+                if self.derivative.entries[[row, column]].abs() / column_scale < Self::INSTANTANEOUS * row_scale {
+                    self.derivative.entries[[row, column]] = 0.0;
+                }
+            }
+        }
     }
 
     /// Combines rows until the rows that hold a derivative are independent in it. The rows that hold none, or `None` when each
@@ -285,6 +314,21 @@ mod tests {
         let fixed = arr2(&[[-1e-3, 0.0], [0.0, -1e-3]]);
         let derivative = arr2(&[[3e-12, -3e-12], [-3e-12, 3e-12]]);
         SortedRoots::assert_real(&SortedRoots::of(&fixed, &derivative), &[-5e-4 / 3e-12]);
+    }
+
+    #[test]
+    fn a_charge_that_is_off_is_no_state() {
+        // the two stages above and a third node of 1e-3 S and 1e-60 F, driven by the second and seen by the first
+        let fixed = arr2(&[[-1e-3, 0.0, 1e-9], [5e-2, -1e-1, 0.0], [0.0, 2e-3, -1e-3]]);
+        let derivative = arr2(&[[1e-7, 0.0, 0.0], [0.0, 1e-13, 0.0], [0.0, 0.0, 1e-60]]);
+        // the third node is twice the second, so the first two rows are [-1e-3, 2e-9] and [5e-2, -1e-1]
+        let determinant = |s: f64| (1e-7 * s + 1e-3) * (1e-13 * s + 1e-1) - 5e-2 * 2e-9;
+        let found = SortedRoots::of(&fixed, &derivative);
+        assert_eq!(found.len(), 2, "{found:?}");
+        for root in &found {
+            let (below, above) = (root.re * (1.0 + 1e-10), root.re * (1.0 - 1e-10));
+            assert!(root.im == 0.0 && determinant(below) * determinant(above) < 0.0, "{found:?}");
+        }
     }
 
     #[test]
