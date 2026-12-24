@@ -2,6 +2,14 @@
 
 No silent wrong value was seen. Each program below is a case of `crates/piperine-conformance/cases/values_1/`, written as the rule says.
 
+## 0. SILENT WRONG VALUE: an or-pattern binds the names of its last alternative (§1.6.8, §1.6.13)
+
+Found by the review of the ledger. Fix in progress.
+
+- **Program:** `1.6-or-patterns.msl`, `match (1u8, 5u8) { (1, x) | (x, 2) => x, _ => 77 }`.
+- **Rule:** the pattern matches when one alternative matches, and the name holds the part that alternative matched: 5. With `(x, _) | (_, x)` on `(1, 2)` the left alternative is tried first: 1.
+- **Seen:** 1 where only the first alternative matches. Over an `Option` (same file) and an enum (`1.6-or-patterns-enum.msl`) the run stops with `E0105`, "the value is not the variant".
+
 ## 1. `i1::MIN` and `i1::MAX` do not elaborate (§1.1.2, §1.1.9)
 
 - **Program:** `1.1-narrowest.msl`, `require("1.1.2", i1::MIN == -1i1 && i1::MAX == 0i1)`.
@@ -31,8 +39,8 @@ No silent wrong value was seen. Each program below is a case of `crates/piperine
 
 ## Minor: one mistake, two diagnostics
 
-`!a` on an `f64` gives `E0180` at 5:23 and 5:24 (`1.5-not-on-float.msl`); `"a" + "b"` gives two `E0180` (`1-new-string.msl`); a struct expression in the head of an `if` gives two `E0900` (`1.5-struct-in-head.msl`). The cases list both.
+`!a` on an `f64` gives `E0180` at 5:23 and 5:24 (`1.5-not-on-float.msl`); `"a" + "b"` gives two `E0180` (`1-new-string.msl`); a struct expression in the head of an `if` gives two `E0900` (`1.5-struct-in-head.msl`). Each case expects the one diagnostic of its one mistake, so the three are red.
 
 ## Diagnostic positions: left open by the specification
 
-§0.3 rule 4 says a diagnostic **MUST** identify the source location; no rule says which token. Where the reference implementation points at another reasonable token than the lane first marked, the case's `line:column` is the implementation's: the type argument of `Bit<str>` and `Bit<Analysis>` (not `Bit`), the start of `[u8]`, the field type of a self-containing struct, the end of the generic list read after `as u8`, the pattern that binds a name twice, the field type of a derive over `str`, the operand of `as` in `W0101`, and the argument of `need` in the closure bound. These columns are not derived from a rule.
+§0.3 rule 4 says a diagnostic **MUST** identify the source location; no rule says which token. Where the reference implementation points at another reasonable token than the lane first marked, the case's `line:column` is the implementation's: the type argument of `Bit<str>` and `Bit<Analysis>` (not `Bit`), the start of `[u8]`, the field type of a self-containing struct, the end of the generic list read after `as u8`, the pattern that binds a name twice, the field type of a derive over `str`, the operand of `as` in `W0101`, the argument of `need` in the closure bound, the two refused array lengths and the constant of a self-dependent length. These columns are not derived from a rule.

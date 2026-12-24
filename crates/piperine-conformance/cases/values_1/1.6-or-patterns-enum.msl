@@ -1,0 +1,17 @@
+//! items: 1.6.8
+//! expect: run op
+//! checks: 1.6.8
+
+enum P { A(u8, u8), C(u8) }
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}
+
+digital for Top {
+    on init() {
+        let k: u8 = one;
+        let got = match P::A(3, 5u8 * k) { P::A(3, x) | P::C(x) => x, _ => 77 };
+        require("1.6.8", got == 5);
+    }
+}

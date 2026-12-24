@@ -1,8 +1,9 @@
-//! items: 1/1, 1/3, 1/6, 1/10, 1/12, 1/13, 1/14, note 1/4, note 1/1, 1/2, 1/4, 1/5, 1/7, 1/8, 1/9, 1/11, note 1/2
+//! items: note 1/3, 1/1, 1/3, 1/6, 1/10, 1/12, 1/13, 1/14, note 1/4, note 1/1, 1/2, 1/4, 1/5, 1/7, 1/8, 1/9, 1/11, note 1/2
 //! expect: run op
-//! checks: 1/10 analog, 1/10 iterate, 1/1, 1/1 checked, 1/1 saturating, 1/3, 1/3 si, 1/3 codata, 1/3 other, 1/6, 1/10, 1/12, 1/13, 1/14, note 1/4, note 1/1, 1/2, 1/4, 1/5, 1/7, 1/8, 1/9, 1/11, note 1/2
+//! checks: 1/10 analog, 1/10 iterate, 1/1, 1/1 checked, 1/1 saturating, 1/3, 1/3 si, 1/3 codata, 1/3 other, 1/6, 1/10, 1/12, 1/13, 1/14, note 1/4, note 1/1, 1/2, 1/4, 1/5, 1/7, 1/8, 1/9, 1/11, note 1/2, note 1/3
 
 const ZERO: u8 = 0;
+fn twice(x: u8) -> u8 { x + x }
 const DOUBLED: u8 = 200u8 + 100u8;
 
 module Top() {
@@ -40,17 +41,38 @@ digital for Top {
         let zero: u8 = high - 200u8;
         let guarded = if zero == 0 { 7u8 } else { 1u8 / zero };
         require("1/13", guarded == 7);
-        let hit = match zero {
+        let other = match high {
             ZERO => 1u8,
             _ => 2u8,
         };
-        require("1/14", hit == 1);
-        let o: Option<u8> = None;
+        let same = match zero {
+            ZERO => 1u8,
+            _ => 2u8,
+        };
+        require("1/14", other == 2 && same == 1);
+        let o: Option<u8> = Some(5u8);
         let seen = match o {
             None => 1u8,
             Some(x) => x,
         };
-        require("note 1/4", seen == 1);
+        let empty: Option<u8> = None;
+        let none = match empty {
+            None => 1u8,
+            Some(x) => x,
+        };
+        let taken = match high {
+            v => v,
+        };
+        let called = match high {
+            twice => twice,
+        };
+        let inner = {
+            let ZERO_LOCAL = 3u8;
+            match high {
+                ZERO_LOCAL => ZERO_LOCAL,
+            }
+        };
+        require("note 1/4", seen == 5 && none == 1 && taken == 200 && called == 200 && inner == 200);
         require("note 1/1", usize::BITS == 64 && isize::BITS == 64 && usize::MAX == u64::MAX);
         require("1/2", (high & 15u8) == 8 && high * 1u8 == 200);
         let w: UInt<{4 + 4}> = high;
@@ -63,5 +85,6 @@ digital for Top {
         require("1/9", idn(high) == 200);
         require("1/11", [1u8, 2u8][high as usize - 199] == 2);
         require("note 1/2", "text" != "other");
+        require("note 1/3", ELEMENTARY_CHARGE > 0.0 && BOLTZMANN_CONSTANT > 0.0 && ELECTRIC_CONSTANT > 0.0 && EULER_NUMBER > 2.0);
     }
 }

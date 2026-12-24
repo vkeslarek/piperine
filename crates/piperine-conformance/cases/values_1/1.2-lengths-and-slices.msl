@@ -8,6 +8,8 @@ fn sum<const N: usize>(xs: [u8; N]) -> u8 {
 }
 fn tail(xs: [u8; 4]) -> [u8; 3 - 1] { xs[2..4] }
 
+fn keep<const N: usize>(a: [u8; N + N]) -> [u8; N + N] { a }
+
 module Top() {
     signal one: Bit<u8> = 1;
 }
@@ -16,6 +18,7 @@ digital for Top {
     on init() {
         let a: [_; 2] = [one, 2u8];
         let t = tail([1u8, 2u8, 3u8, 4u8]);
+        require("keep", keep::<1>([1u8, 2u8]) == [1u8, 2u8]);
         require("sum", sum(a) == 3 && sum(t) == 7);
     }
 }

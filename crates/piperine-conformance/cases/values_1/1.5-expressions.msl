@@ -29,6 +29,8 @@ fn never(k: u8) -> u8 {
     y
 }
 
+impl V { fn plus(self, k: u8) -> u8 { self.x * 10 + k } }
+
 module Top() {
     signal one: Bit<u8> = 1;
     k: u8 = 3;
@@ -39,7 +41,16 @@ digital for Top {
         let z: u8 = one;
         let z1 = z - 1;
         let fp: fn(u8) -> u8 = id;
-        require("1.5.16", never(z) == 3 && never(z1) == 9);
+        let ran = 0u8;
+        loop {
+            let three = [{ ran += 1; 1u8 }, break, { ran += 10; 2u8 }];
+        }
+        let passes = 0u8;
+        let later = 0u8;
+        for i in 0u8..2 {
+            let two = ({ passes += 1; 1u8 }, continue, { later += 1; 2u8 });
+        }
+        require("1.5.16", never(z) == 3 && never(z1) == 9 && ran == 1 && passes == 2 && later == 0);
         require("1.5.8", k + SEVEN + fp(z) + u8::MAX + one == 11);
         let s = 0u8;
         for i in 1u8..=3 { s += i; }
@@ -53,7 +64,11 @@ digital for Top {
         let xs = [0u8, 0u8];
         let at = 0u8;
         xs[at] = { at = 1; 5u8 };
-        require("1.5.18", order == 12 && xs == [0u8, 5u8]);
+        let before = 0u8;
+        let recv = { before = before * 10 + 1; V { x: 1 } }.plus({ before = before * 10 + 2; 3u8 });
+        let idx = 0u8;
+        let picked = { idx = idx * 10 + 1; [1u8, 2u8] }[{ idx = idx * 10 + 2; 1usize }];
+        require("1.5.18", order == 12 && xs == [0u8, 5u8] && before == 12 && recv == 13 && idx == 12 && picked == 2);
         let minus: i8 = -7;
         require("1.5.19 wrap", 255u8 + z == 0 && 0u8 - z == 255 && 200u8 * 2u8 == 144);
         require("1.5.19 division", minus / 2i8 == -3i8 && minus % 2i8 == -1i8 && 7u8 / 2u8 == 3 && 7u8 % 2u8 == 1);
