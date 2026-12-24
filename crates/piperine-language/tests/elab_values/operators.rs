@@ -77,3 +77,20 @@ fn a_trait_function_on_a_number_folds_as_its_operator() {
     let values = IrReading::param_values(&ElaborationForms::with_params(items, params));
     assert_eq!(values, ["3.5", "4", "-3", "true", "10", "true", "false", "8"]);
 }
+
+/// An operator whose `Out` is another type meets the type expected of it with its result, never with its operand (H.10 rules 1 and 5):
+/// a unary and a binary operator, a shift, a struct on the right of a number, an operand in parentheses, and one through a bound.
+#[test]
+fn an_operator_with_another_out_meets_the_expected_type_with_its_result() {
+    let items = "struct G { count: u8 }\n\
+                 impl Neg<u8> for G { fn neg(self) -> u8 { self.count + 1 } }\nimpl Not<u8> for G { fn not(self) -> u8 { self.count + 2 } }\n\
+                 impl Add<G, u8> for G { fn add(self, rhs: G) -> u8 { self.count + rhs.count } }\n\
+                 impl Shl<usize, u8> for G { fn shl(self, rhs: usize) -> u8 { self.count << rhs } }\n\
+                 impl Mul<G, u8> for u8 { fn mul(self, rhs: G) -> u8 { self * rhs.count } }\n\
+                 fn negated<T: Neg<u8>>(x: T) -> u8 { -x }\nfn g(count: u8) -> G { G { count: count } }";
+    let params = "a: u8 = -G { count: 2u8 }; b: u8 = !g(2); c: u8 = g(2) + g(3); d: u8 = g(3) << 2; e: u8 = 4u8 * g(3); f: u8 = -(g(6)) + 1; h: u8 = negated(g(8));";
+    let values = IrReading::param_values(&ElaborationForms::with_params(items, params));
+    assert_eq!(values, ["3", "4", "5", "12", "12", "8", "9"]);
+    let mismatched = SourceElaboration::run(&ElaborationForms::with_params(items, "a: u16 = -G { count: 2u8 };"), "Top").expect_err("`Out` is `u8`");
+    assert_eq!(SourceElaboration::codes(&mismatched), ["E0180"], "{mismatched:?}");
+}
