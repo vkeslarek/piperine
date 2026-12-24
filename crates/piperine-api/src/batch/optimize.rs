@@ -2,21 +2,24 @@
 //!
 //! Data path: the varied params and their `where`s give a [`SearchSpace`], whose coordinates the search moves in; each list of
 //! candidates it asks is a list of points of the batch engine (or a Monte Carlo run each, for a yield); what each run judged is
-//! its [`CandidateRank`], kept with its margins in [`Candidates`] for the report.
+//! its [`CandidateRank`], kept with its margins in [`Candidates`] for the report. With `method = "gradient"` each candidate runs on
+//! the design of the same request with every varied param among its `gradients`, and [`TargetSlopes`] ties each margin to its slope.
 
-use piperine_ir::{Ir, ValueType};
+use piperine_ir::{Ir, ReservedField, ReservedStream, ValueType};
 
 use super::bounds::WhereBox;
 use super::design_cache::DesignCache;
-use super::gradient_search::GradientSearch;
+use super::gradient_search::{AskedMargin, GradientSearch, MarginLine, Slopes};
 use super::point::{BatchPoint, PointOutcome};
 use super::runner::BatchRunner;
 use super::search::{CandidateRank, SearchEnd, SimplexSearch};
 use super::{BatchOptions, BatchSink, Combine, Method, MonteCarlo, Objective, Optimize, OptimizeReport, PointResult, Unwatched};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
+use crate::gradients::{GradientEntry, Gradients, NoGradient};
 use crate::host_value::HostValue;
-use crate::request::RunSpec;
+use crate::record::{Record, RecordField};
+use crate::request::{RequestAnalysis, RunSpec};
 use crate::session::{ParamPath, ParamTrial};
 use crate::verdict::{TargetMargin, Verdict};
 
@@ -25,11 +28,14 @@ impl Optimize {
     /// `require` passes, searched from the values `spec` gives inside the box each `where` gives. Every candidate reaches `sink`,
     /// in order, the ones that did not run too.
     ///
-    /// `P0010` for a method, an objective or a list of params the search cannot take, before anything runs; `E0801` for a name of
+    /// `P0010` for an objective or a list of params the search cannot take, before anything runs; `E0801` for a name of
     /// `objectives` or `constraints` the first candidate that ran writes no target of; `Failure::Infeasible` when no candidate
     /// meets every constraint. When no candidate ran at all, the failure is the first one's own.
+    ///
+    /// With [`Method::Gradient`] also, before anything runs, `E0809` for a varied param that has no gradient and `P0010` for an
+    /// analysis whose records have none; and `E0807` or `E0808` when the search comes to where a gradient does not exist.
     pub fn run(&self, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<OptimizeReport, Failure> {
-        self.refuse_method()?;
+        self.refuse_yield_gradient()?;
         if self.objective != Objective::Targets {
             return Err(Optimize::refused("`objective = \"yield\"` asks the yield of a Monte Carlo run: give `mc` and `vary` too"));
         }
@@ -37,8 +43,23 @@ impl Optimize {
             return Err(Optimize::refused("`objectives` is empty: an optimization makes at least one target large"));
         }
         let space = self.space(design, spec)?;
+        if self.method == Method::Gradient {
+            return self.run_gradient(&space, BatchCall { design, spec, options }, sink);
+        }
         let mut candidates = Candidates::new(BatchCall { design, spec, options }, &space, sink);
         let end = self.search(&space).run(&space.start(), &mut |points| candidates.judge_targets(self, points))?;
+        candidates.report(&end)
+    }
+
+    /// The search along the gradients over `space`. The design is built once more, with what it is differentiated by: that build
+    /// refuses a param with no gradient, before any candidate runs.
+    fn run_gradient(&self, space: &SearchSpace, call: BatchCall<'_>, sink: &mut dyn BatchSink) -> Result<OptimizeReport, Failure> {
+        let spec = space.differentiated(call.design.ir(), call.spec)?;
+        let design = call.design.variant(&spec)?;
+        let mut candidates = Candidates::new(BatchCall { design: &design, spec: &spec, options: call.options }, space, sink);
+        let limits = space.limits();
+        let search = GradientSearch { combine: self.combine, max_iterations: self.iterations(limits.len()), limits };
+        let end = search.run(&space.start(), &mut |point| candidates.judge_slopes(self, point))?;
         candidates.report(&end)
     }
 
@@ -48,7 +69,7 @@ impl Optimize {
     ///
     /// The constraints of a yield are those of `monte_carlo`: `objectives` and `constraints` here are `P0010`.
     pub fn run_yield(&self, monte_carlo: &MonteCarlo, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<OptimizeReport, Failure> {
-        self.refuse_method()?;
+        self.refuse_yield_gradient()?;
         if self.objective != Objective::Yield {
             return Err(Optimize::refused("`optimize` and `mc` go together only with `objective = \"yield\"`"));
         }
@@ -63,21 +84,15 @@ impl Optimize {
 
     /// The one score of the margins of the objectives, by `combine`: the smallest, or the sum. No number when a margin is none.
     pub(crate) fn combined(&self, margins: &[f64]) -> f64 {
-        if margins.iter().any(|margin| margin.is_nan()) {
-            return f64::NAN;
-        }
-        match self.combine {
-            Combine::WorstMargin => margins.iter().copied().fold(f64::INFINITY, f64::min),
-            Combine::Sum => margins.iter().sum(),
-        }
+        self.combine.score(margins)
     }
 
-    /// `P0010` for the method this build has none of.
-    fn refuse_method(&self) -> Result<(), Failure> {
-        match self.method {
-            Method::NelderMead => Ok(()),
-            Method::Gradient => Err(GradientSearch::not_written()),
+    /// `P0010` for the gradient of a yield: a yield counts draws, and a count has no slope.
+    fn refuse_yield_gradient(&self) -> Result<(), Failure> {
+        if self.method == Method::Gradient && self.objective == Objective::Yield {
+            return Err(Optimize::refused("`objective = \"yield\"` counts the draws that pass, which has no gradient: `method = \"gradient\"` cannot search it, and `nelder-mead` can"));
         }
+        Ok(())
     }
 
     /// The space of `vary`. `P0010` when it is empty, names a param twice or one that is no `f64`.
@@ -91,16 +106,33 @@ impl Optimize {
     /// The search over `space`.
     fn search(&self, space: &SearchSpace) -> SimplexSearch {
         let limits = space.limits();
-        let max_iterations = match self.max_iterations {
-            0 => Optimize::default_iterations(limits.len()),
+        SimplexSearch { max_iterations: self.iterations(limits.len()), limits }
+    }
+
+    /// The bound on the iterations of a search over `params` params: the one asked, else the default.
+    fn iterations(&self, params: usize) -> u32 {
+        match self.max_iterations {
+            0 => Optimize::default_iterations(params),
             asked => asked,
-        };
-        SimplexSearch { limits, max_iterations }
+        }
     }
 
     /// `P0010` for a request an optimization cannot take.
     fn refused(message: &str) -> Failure {
         Failure::Host { code: "P0010", message: message.to_string() }
+    }
+}
+
+impl Combine {
+    /// The one score of `margins`: the smallest, or the sum. No number when a margin is none.
+    pub(crate) fn score(self, margins: &[f64]) -> f64 {
+        if margins.iter().any(|margin| margin.is_nan()) {
+            return f64::NAN;
+        }
+        match self {
+            Combine::WorstMargin => margins.iter().copied().fold(f64::INFINITY, f64::min),
+            Combine::Sum => margins.iter().sum(),
+        }
     }
 }
 
@@ -143,6 +175,26 @@ impl SearchSpace {
         Ok(paths)
     }
 
+    /// `spec` as each candidate of the gradient search runs it: no batch key, and every varied param among its `gradients`, by full
+    /// path, after the ones it asks itself. The stream `checks` is among the ones it keeps, whatever it asks: the margins are read
+    /// from its records, and a candidate's sink sees them too. `P0010` for an analysis whose records have no gradient.
+    fn differentiated(&self, ir: &Ir, spec: &RunSpec) -> Result<RunSpec, Failure> {
+        if !matches!(spec.analysis, RequestAnalysis::Op | RequestAnalysis::Dc { .. } | RequestAnalysis::Transient { .. }) {
+            let name = spec.analysis.name();
+            return Err(Optimize::refused(&format!("`method = \"gradient\"` cannot search a `{name}` run: only the records of `op`, `dc` and `transient` have a gradient")));
+        }
+        let asked = spec.gradients.iter().map(|entry| Ok(ParamPath::resolve(ir, ir.top().path(), entry)?.label())).collect::<Result<Vec<String>, Failure>>()?;
+        let mut request = spec.point();
+        let added = self.coordinates.iter().map(|coordinate| &coordinate.label).filter(|label| !asked.contains(label));
+        request.gradients.extend(added.cloned());
+        let checks = ReservedStream::Checks.name();
+        // no stream named is every stream kept
+        if !request.streams.is_empty() && !request.streams.iter().any(|stream| stream == checks) {
+            request.streams.push(checks.to_string());
+        }
+        Ok(request)
+    }
+
     /// The candidate the search starts from.
     fn start(&self) -> Vec<f64> {
         self.coordinates.iter().map(|coordinate| coordinate.origin).collect()
@@ -179,6 +231,11 @@ struct VariedParam {
 }
 
 impl VariedParam {
+    /// The slope along the coordinate of a margin whose derivative with respect to the param is `derivative`.
+    fn slope(&self, derivative: f64) -> f64 {
+        derivative * self.span().map_or(self.scale(), |(_, width)| width)
+    }
+
     /// The coordinate of the param `label`, from the value `start`.
     fn new(label: String, start: f64, limits: WhereBox) -> VariedParam {
         let mut coordinate = VariedParam { label, start, origin: 0.0, limits };
@@ -326,28 +383,49 @@ impl<'a> Candidates<'a> {
 
     /// Runs the candidates at `points` as one batch and ranks each by the targets of `optimize`.
     fn judge_targets(&mut self, optimize: &Optimize, points: &[Vec<f64>]) -> Result<Vec<CandidateRank>, Failure> {
+        self.run_targets(optimize, points, &mut |_| {})
+    }
+
+    /// Runs the candidate at `point` and gives its rank with the slope of each margin of `optimize`, or why one of them has none.
+    fn judge_slopes(&mut self, optimize: &Optimize, point: &[f64]) -> Result<Result<Slopes, NoGradient>, Failure> {
+        let mut ran = None;
+        let ranks = self.run_targets(optimize, &[point.to_vec()], &mut |result| ran = Some(result))?;
+        let rank = ranks.first().copied().ok_or_else(|| Failure::Backend("a candidate of the gradient search was not ranked".into()))?;
+        let Some(result) = ran else { return Ok(Ok(Slopes { rank, objectives: Vec::new(), constraints: Vec::new() })) };
+        let given = result.outcome.gradients.as_ref().ok_or_else(|| Failure::Backend("a candidate of the gradient search ran with no gradients".into()))?;
+        Ok(TargetSlopes::of(&result.records, given, self.space)?.asked(optimize, rank))
+    }
+
+    /// Runs the candidates at `points` as one batch, ranks each by the targets of `optimize` and hands what each that ran gave to
+    /// `ran`, in order, once the sink had it.
+    fn run_targets(&mut self, optimize: &Optimize, points: &[Vec<f64>], ran: &mut dyn FnMut(PointResult)) -> Result<Vec<CandidateRank>, Failure> {
         let first = self.judged.len();
         let values: Vec<Vec<(String, f64)>> = points.iter().map(|point| self.space.values(point)).collect();
         // the engine counts the points of one batch from 0; the sink sees one count over the whole search
         let mut batch = values.iter().enumerate().map(|(index, values)| BatchPoint { index: index as u32, values: Candidates::given(values) });
         let runner = BatchRunner::new(self.call.design, self.call.spec, self.call.options);
         let mut unknown = None;
-        let ran = runner.run(&mut batch, &mut |outcome| {
+        let ended = runner.run(&mut batch, &mut |outcome| {
             if unknown.is_none() {
                 let values = values[outcome.index as usize].clone();
-                unknown = self.take(optimize, values, outcome).err();
+                match self.take(optimize, values, outcome) {
+                    Ok(Some(result)) => ran(result),
+                    Ok(None) => {}
+                    Err(failure) => unknown = Some(failure),
+                }
             }
         });
         match unknown {
             Some(failure) => Err(failure),
-            None => ran.map(|()| self.ranks_from(first)),
+            None => ended.map(|()| self.ranks_from(first)),
         }
     }
 
-    /// Hands one outcome to the sink and keeps what it was judged. `E0801` when it is the first that ran and writes no target of a
+    /// Hands one outcome to the sink, keeps what it was judged and gives back what its run gave, if it ran. `E0801` when it is the first that ran and writes no target of a
     /// name `optimize` gives.
-    fn take(&mut self, optimize: &Optimize, values: Vec<(String, f64)>, outcome: PointOutcome) -> Result<(), Failure> {
-        let candidate = match self.hand_over(&outcome.values, outcome.result) {
+    fn take(&mut self, optimize: &Optimize, values: Vec<(String, f64)>, outcome: PointOutcome) -> Result<Option<PointResult>, Failure> {
+        let result = self.hand_over(&outcome.values, outcome.result);
+        let candidate = match &result {
             Some(point) => {
                 if self.ran == 1 {
                     Candidates::refuse_unknown(optimize, &point.verdict)?;
@@ -357,7 +435,7 @@ impl<'a> Candidates<'a> {
             None => JudgedCandidate::failed(values),
         };
         self.judged.push(candidate);
-        Ok(())
+        Ok(result)
     }
 
     /// Takes the Monte Carlo run of each candidate at `points`, one after the other, and ranks each by its yield.
@@ -451,13 +529,117 @@ impl<'a> Candidates<'a> {
     }
 }
 
+/// The last margin of each target of a run with its slope along each coordinate of a search.
+#[derive(Debug, Clone, PartialEq)]
+struct TargetSlopes {
+    /// Each target of each instance, in the order of its first record, with its slopes or why one of them does not exist. The slopes
+    /// of a margin that is no number are none.
+    targets: Vec<(TargetMargin, Result<Vec<f64>, NoGradient>)>,
+}
+
+impl TargetSlopes {
+    /// The targets among `records`, what the run of a candidate gave, with `given`, its gradients with respect to every param of
+    /// `space`.
+    ///
+    /// A gradient names its record by stream, instance and field and not by the name of the target, so the two are read together:
+    /// for each param, the entries of the margins are in the order of the records that hold one. A run whose entries and records do
+    /// not pair is a failure, never a slope of 0.
+    fn of(records: &[Record], given: &Gradients, space: &SearchSpace) -> Result<TargetSlopes, Failure> {
+        let of_param = |coordinate: &VariedParam| given.entries.iter().filter(|entry| TargetSlopes::is_of_a_margin(entry) && entry.param == coordinate.label).collect::<Vec<_>>();
+        let entries: Vec<Vec<&GradientEntry>> = space.coordinates.iter().map(of_param).collect();
+        let mut slopes = TargetSlopes { targets: Vec::new() };
+        let mut held = 0;
+        for record in records.iter().filter(|record| ReservedStream::Checks.is(&record.stream)) {
+            let margin = TargetSlopes::margin_of(record);
+            let along = match margin {
+                Some(_) => TargetSlopes::along(&entries, held, record, space)?,
+                None => Ok(Vec::new()),
+            };
+            held += usize::from(margin.is_some());
+            slopes.keep(record, margin.unwrap_or(f64::NAN), along);
+        }
+        match entries.iter().position(|of_param| of_param.len() != held) {
+            Some(place) => Err(TargetSlopes::unpaired(&space.coordinates[place].label)),
+            None => Ok(slopes),
+        }
+    }
+
+    /// Whether `entry` is the derivative of the margin of a check.
+    fn is_of_a_margin(entry: &GradientEntry) -> bool {
+        ReservedStream::Checks.is(&entry.stream) && ReservedField::Margin.is(&entry.field)
+    }
+
+    /// The real margin `record` holds.
+    fn margin_of(record: &Record) -> Option<f64> {
+        record.fields.iter().find_map(|(name, field)| match field {
+            RecordField::Real(margin) if ReservedField::Margin.is(name) => Some(*margin),
+            _ => None,
+        })
+    }
+
+    /// The text `record` holds in the field `asked`.
+    fn text_of<'r>(record: &'r Record, asked: &str) -> Option<&'r str> {
+        record.fields.iter().find_map(|(name, field)| match field {
+            RecordField::Text(text) if name == asked => Some(text.as_str()),
+            _ => None,
+        })
+    }
+
+    /// The slopes of the margin of `record`, the one numbered `held` among those of its run, along each coordinate of `space`.
+    fn along(entries: &[Vec<&GradientEntry>], held: usize, record: &Record, space: &SearchSpace) -> Result<Result<Vec<f64>, NoGradient>, Failure> {
+        let mut slopes = Vec::with_capacity(entries.len());
+        for (of_param, coordinate) in entries.iter().zip(&space.coordinates) {
+            let entry = of_param.get(held).filter(|entry| entry.instance == record.instance).ok_or_else(|| TargetSlopes::unpaired(&coordinate.label))?;
+            match &entry.value {
+                Ok(derivative) => slopes.push(coordinate.slope(*derivative)),
+                Err(missing) => return Ok(Err(missing.clone())),
+            }
+        }
+        Ok(Ok(slopes))
+    }
+
+    /// Keeps `margin` and its slopes as the last of the target `record` writes; a check that is no target is passed over.
+    fn keep(&mut self, record: &Record, margin: f64, along: Result<Vec<f64>, NoGradient>) {
+        let (Some("target"), Some(name)) = (TargetSlopes::text_of(record, "kind"), TargetSlopes::text_of(record, "name")) else { return };
+        match self.targets.iter_mut().find(|(kept, _)| kept.instance == record.instance && kept.name == name) {
+            Some((kept, slopes)) => {
+                kept.margin = margin;
+                *slopes = along;
+            }
+            None => self.targets.push((TargetMargin { instance: record.instance.clone(), name: name.to_string(), margin }, along)),
+        }
+    }
+
+    /// The slopes of the margins `optimize` asks, for a candidate of rank `rank`; why one of them does not exist, when it does not.
+    fn asked(&self, optimize: &Optimize, rank: CandidateRank) -> Result<Slopes, NoGradient> {
+        let margins = |names: &[String]| names.iter().map(|name| self.margin(name)).collect::<Result<Vec<AskedMargin>, NoGradient>>();
+        Ok(Slopes { rank, objectives: margins(&optimize.objectives)?, constraints: margins(&optimize.constraints)? })
+    }
+
+    /// The margin asked as `name`: a line for each instance that writes it. One no instance wrote in this run is a line of no number.
+    fn margin(&self, name: &str) -> Result<AskedMargin, NoGradient> {
+        let meant = self.targets.iter().filter(|(target, _)| TargetMargin::worst(std::slice::from_ref(target), name).is_some());
+        let mut lines = meant.map(|(target, slopes)| Ok(MarginLine { value: target.margin, slopes: slopes.clone()? })).collect::<Result<Vec<MarginLine>, NoGradient>>()?;
+        if lines.is_empty() {
+            lines.push(MarginLine { value: f64::NAN, slopes: Vec::new() });
+        }
+        Ok(AskedMargin { lines })
+    }
+
+    /// The failure of a run whose gradients with respect to `param` are not those of its margins.
+    fn unpaired(param: &str) -> Failure {
+        Failure::Backend(format!("the gradients with respect to `{param}` do not pair with the margins of the run"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{JudgedCandidate, VariedParam};
+    use super::{JudgedCandidate, SearchSpace, TargetSlopes, VariedParam};
     use crate::batch::bounds::WhereBox;
     use crate::batch::search::CandidateRank;
     use crate::batch::{Combine, Method, Objective, Optimize};
     use crate::failure::Failure;
+    use crate::gradients::{GradientEntry, Gradients, NoGradient};
     use crate::record::{Record, RecordField};
     use crate::verdict::Verdict;
 
@@ -501,6 +683,21 @@ mod tests {
             JudgedCandidate::of_targets(&Judging::optimize(Combine::WorstMargin), vec![("Top.r".into(), 1.0)], &Verdict::judge(&records))
         }
 
+        /// `record` as the instance `instance` writes it.
+        fn of_instance(instance: &str, record: Record) -> Record {
+            Record { instance: instance.into(), ..record }
+        }
+
+        /// The space of the one param `Top.r`, from 0 to 10 and so ten times as steep in its coordinate.
+        fn space() -> SearchSpace {
+            SearchSpace { coordinates: vec![VariedParam::new("Top.r".into(), 5.0, WhereBox { lo: Some(0.0), hi: Some(10.0) })] }
+        }
+
+        /// The derivative `value` with respect to `Top.r` of the margin of a check of `instance`.
+        fn entry(instance: &str, value: Result<f64, NoGradient>) -> GradientEntry {
+            GradientEntry { stream: "checks".into(), instance: instance.into(), time: 1e-6, field: "margin".into(), param: "Top.r".into(), value }
+        }
+
         /// The constraint and the margin the end at `candidate` names.
         fn missed(candidate: &JudgedCandidate) -> Option<(String, f64)> {
             match candidate.infeasible() {
@@ -518,6 +715,55 @@ mod tests {
         for combine in [Combine::WorstMargin, Combine::Sum] {
             assert!(Judging::optimize(combine).combined(&[f64::NAN, 0.5]).is_nan(), "{combine:?}");
         }
+    }
+
+    #[test]
+    fn each_target_has_the_slope_of_its_last_record() {
+        // `gain` of two instances, a `require` with no margin between them, and `speed`; then `gain` of the first again
+        let written = [
+            Judging::of_instance("Top.a", Judging::target("gain", 0.5)),
+            Judging::of_instance("Top.a", Judging::failed_require("window")),
+            Judging::of_instance("Top.b", Judging::target("gain", 0.25)),
+            Judging::of_instance("Top.b", Judging::target("speed", 1.0)),
+            Judging::of_instance("Top.a", Judging::target("gain", 0.75)),
+        ];
+        let touch = NoGradient::EventAppears { event: "Top.b.over".into() };
+        // entries of another field, stream or param are no slope of a margin
+        let others = [
+            GradientEntry { field: "peak".into(), ..Judging::entry("Top.a", Ok(9.0)) },
+            GradientEntry { stream: "trip".into(), ..Judging::entry("Top.a", Ok(9.0)) },
+            GradientEntry { param: "Top.c".into(), ..Judging::entry("Top.a", Ok(9.0)) },
+        ];
+        let margins = [Judging::entry("Top.a", Ok(1.0)), Judging::entry("Top.b", Ok(2.0)), Judging::entry("Top.b", Err(touch.clone())), Judging::entry("Top.a", Ok(3.0))];
+        let given = Gradients { entries: others.into_iter().chain(margins).collect(), signal_columns: Vec::new() };
+        let slopes = TargetSlopes::of(&written, &given, &Judging::space()).unwrap_or_else(|f| panic!("{f}"));
+
+        let lines = |name: &str| slopes.margin(name).map(|margin| margin.lines.into_iter().map(|line| (line.value, line.slopes)).collect::<Vec<_>>());
+        assert_eq!(lines("gain"), Ok(vec![(0.75, vec![30.0]), (0.25, vec![20.0])]));
+        assert_eq!(lines("b.gain"), Ok(vec![(0.25, vec![20.0])]));
+        // the missing one is the answer to its own name alone
+        assert_eq!(lines("speed"), Err(touch));
+        assert!(lines("power").is_ok_and(|lines| lines.len() == 1 && lines[0].0.is_nan()), "a target no instance wrote is no number");
+    }
+
+    #[test]
+    fn entries_that_do_not_pair_with_the_margins_are_a_failure() {
+        let written = [Judging::of_instance("Top.a", Judging::target("gain", 0.5)), Judging::of_instance("Top.b", Judging::target("gain", 0.25))];
+        let (first, second) = (Judging::entry("Top.a", Ok(1.0)), Judging::entry("Top.b", Ok(2.0)));
+        let cases = [vec![], vec![first.clone()], vec![second.clone(), first.clone()], vec![first.clone(), second.clone(), second]];
+        for entries in cases {
+            let given = Gradients { entries, signal_columns: Vec::new() };
+            let paired = TargetSlopes::of(&written, &given, &Judging::space());
+            assert!(matches!(&paired, Err(Failure::Backend(message)) if message.contains("`Top.r`")), "{paired:?}");
+        }
+    }
+
+    #[test]
+    fn a_slope_is_measured_in_the_unit_of_its_coordinate() {
+        // a box of 0 to 10 is one unit long; with one bound the unit is the magnitude of the start, and 1 for a start at 0
+        assert_eq!(Judging::space().coordinates[0].slope(3.0), 30.0);
+        assert_eq!(VariedParam::new("Top.r".into(), -4.0, WhereBox { lo: Some(-6.0), hi: None }).slope(3.0), 12.0);
+        assert_eq!(VariedParam::new("Top.r".into(), 0.0, WhereBox::default()).slope(3.0), 3.0);
     }
 
     #[test]
