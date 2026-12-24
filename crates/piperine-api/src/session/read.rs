@@ -4,6 +4,7 @@
 
 use std::ops::Range;
 
+use piperine_plan::PinLayout;
 use piperine_solver::prelude::{CircuitInstance, LiveTransient};
 
 use super::Session;
@@ -89,7 +90,10 @@ impl Session {
         };
         let circuit = self.circuit.as_ref().ok_or_else(unknown)?;
         match probe {
-            Probe::Net { path, value_type, .. } => TableCell::decode(value_type, &Session::bytes_before_run(circuit, path, None).ok_or_else(unknown)?),
+            Probe::Net { path, value_type, .. } => {
+                let bytes = Session::bytes_before_run(circuit, path, None).or_else(|| self.declared_bytes(path)).ok_or_else(unknown)?;
+                TableCell::decode(value_type, &bytes)
+            }
             Probe::Shaped { path, shape, leaf, .. } => {
                 let part = ArrayPart::of(shape, leaf.as_deref());
                 let bytes = Session::bytes_before_run(circuit, path, Some(part.range())).ok_or_else(unknown)?;
@@ -113,6 +117,23 @@ impl Session {
             return None;
         }
         Session::discrete(circuit, path, range)
+    }
+
+    /// The initial value the design declares for the single carrier at `path`, in its pin's bytes: a fused unit keeps a
+    /// carrier only it reads in its own block, so the net of the circuit holds none before the run (§5.3.8). `None` for a
+    /// resolved net, whose value comes from its drives, and for a carrier no instance starts.
+    fn declared_bytes(&self, path: &str) -> Option<Vec<u8>> {
+        let ir = self.ir();
+        let net = ir.net_at(path).filter(|net| net.resolution().is_none())?;
+        for instance in ir.instances() {
+            for (place, carrier) in instance.body().carriers().iter().enumerate() {
+                let holds = carrier.count.is_none() && instance.net(place).is_some_and(|held| held.id() == net.id());
+                if let Some(value) = carrier.initial_value.filter(|_| holds) {
+                    return PinLayout::bytes_in(ir, &carrier.value_type, value);
+                }
+            }
+        }
+        None
     }
 
     /// The value `table` gives `probe` when it is a param or part of one, and the value of one fixed at elaboration; `None` for anything else.
