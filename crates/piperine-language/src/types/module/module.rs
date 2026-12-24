@@ -16,6 +16,7 @@ use crate::types::analog::nature_rules::NatureRules;
 use crate::types::{Callee, Substitution, CheckedType};
 use crate::types::value::call::CallParameters;
 use crate::types::generics::bounds::BoundCheck;
+use crate::types::generics::constant_reads::ConstantReads;
 
 impl ModuleTyping<'_, '_> {
     /// Whether `ty` is what a port or a signal records as its carrier type: a carrier, or an array of carriers, of nodes, or of a
@@ -38,7 +39,7 @@ impl ModuleTyping<'_, '_> {
         }
         let span = self.state.design.type_node(port.value_type).span;
         self.carriers().port_direction(ty.as_ref(), port.direction, file, span);
-        let Some(default) = port.default else { return };
+        let Some(default) = port.default.filter(|default| !self.judged_over_its_bundle(decl, ty.as_ref(), *default)) else { return };
         match (&ty, port.direction) {
             // the initial value of a resolved port is the module's first drive of it, of the driven type (§5.2.3), and that of an
             // array of them the first drive of each element
@@ -216,8 +217,34 @@ impl ModuleTyping<'_, '_> {
             let generated = !self.state.design.generation_loops(decl).is_empty();
             self.carriers().signal_where(decl, ty.as_ref(), generated, condition);
         }
-        if let (Some(ty), Some(init)) = (ty, signal.initial_value) {
+        if let (Some(ty), Some(init)) = (ty, signal.initial_value)
+            && !self.judged_over_its_bundle(decl, Some(&ty), init)
+        {
             self.signal_initial_value(decl, &ty, init);
+        }
+    }
+
+    /// Whether the initial value `init` of `decl` is that of a field of a bundle and reads a type parameter of its `struct`
+    /// (`in a: Bit<T> = T::default()`, §7 rule 10): it is then of the type the field writes whatever the parameter is given, and is
+    /// judged over the parameter, once. What the default of the type `ty` of `decl` reads is reached from here.
+    fn judged_over_its_bundle(&mut self, decl: DeclarationId, ty: Option<&CheckedType>, init: BodyExpressionId) -> bool {
+        let Some(field) = self.state.design.field_of_leaf(decl) else { return false };
+        if !ConstantReads::of(self.state.design, init).reads_a_type_parameter() {
+            return false;
+        }
+        if let Some(CheckedType::Carrier { value, .. }) = ty.map(CheckedType::innermost) {
+            self.reach_written_defaults(value);
+        }
+        self.field_initial_value(field);
+        true
+    }
+
+    /// The initial value the field `field` of a bundle writes, against the type the field writes, over the parameters of its `struct`.
+    pub(in crate::types) fn field_initial_value(&mut self, field: DeclarationId) {
+        let DeclarationKind::Field(written) = &self.state.design.declaration_data(field).kind else { return };
+        let (ty, Some(init)) = (written.value_type, written.initial_value) else { return };
+        if let Some(carrier) = self.carriers().port_type(ty) {
+            self.signal_initial_value(field, &carrier, init);
         }
     }
 

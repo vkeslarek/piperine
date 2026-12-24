@@ -25,6 +25,7 @@ type ParameterArguments = BTreeMap<DeclarationId, GenericArgumentNode>;
 /// A leaf the stage will add: its data and where it sits in its owner's bundle.
 struct PlannedLeaf {
     data: DeclarationData,
+    field: DeclarationId,
     path: String,
     nested: bool,
     arguments: Vec<(DeclarationId, GenericArgumentNode)>,
@@ -55,14 +56,15 @@ impl<'design> LeafResolution<'design> {
         LeafResolution { design }
     }
 
-    /// Adds the leaves of every bundle port and signal to the design.
+    /// Adds the leaves of every bundle port and signal to the design, whose arguments are read with every constant named first.
     pub(super) fn run(&mut self) {
+        self.design.name_constants();
         let plan = self.plan();
         for (owner, planned, levels) in plan {
             let mut leaves = Vec::new();
             for leaf in planned {
                 let decl = self.design.push_declaration(leaf.data);
-                leaves.push(BundleLeaf { declaration: decl, path: leaf.path, nested: leaf.nested, arguments: leaf.arguments });
+                leaves.push(BundleLeaf { declaration: decl, field: leaf.field, path: leaf.path, nested: leaf.nested, arguments: leaf.arguments });
             }
             self.design.add_bundle_leaves(owner, leaves, levels);
         }
@@ -174,24 +176,11 @@ impl<'design> LeafResolution<'design> {
         arguments
     }
 
-    /// The arguments of the bundle type `ty` of the struct `bundle`, a field of bundles whose initial values read `around`. A const
-    /// parameter given by a lone name, which the parser reads as a type (`P<n>`), is given the expression of that name.
-    fn given_arguments(&mut self, ty: BodyTypeId, bundle: DeclarationId, around: &[(DeclarationId, GenericArgumentNode)]) -> GivenArguments {
+    /// The arguments of the bundle type `ty` of the struct `bundle`, a field of bundles whose initial values read `around`.
+    fn given_arguments(&self, ty: BodyTypeId, bundle: DeclarationId, around: &[(DeclarationId, GenericArgumentNode)]) -> GivenArguments {
         let own = self.arguments_of(ty, bundle);
         let mut read = around.to_vec();
-        for (parameter, given) in &own {
-            let named = match given {
-                GenericArgumentNode::Type(named) if matches!(self.design.declaration_data(*parameter).kind, DeclarationKind::GenericParam(GenericParamData::Const { .. })) => self.design.type_node(*named).clone(),
-                _ => {
-                    read.push((*parameter, given.clone()));
-                    continue;
-                }
-            };
-            if let BodyTypeKind::Path(path) = named.kind {
-                let expression = self.design.push_expression(ExpressionNode { kind: BodyExpressionKind::Path(path), span: named.span, owner: named.owner });
-                read.push((*parameter, GenericArgumentNode::Const(expression)));
-            }
-        }
+        read.extend(own.iter().map(|(parameter, given)| (*parameter, self.design.constant_argument(given).map_or_else(|| given.clone(), GenericArgumentNode::Const))));
         GivenArguments { own, read }
     }
 
@@ -239,7 +228,7 @@ impl<'design> LeafResolution<'design> {
                 meta: PomMetadata::default(),
             };
             let read = if initial.is_some() { arguments.read.clone() } else { Vec::new() };
-            out.push(PlannedLeaf { data, path: path.clone(), nested: nested.is_some(), arguments: read });
+            out.push(PlannedLeaf { data, field, path: path.clone(), nested: nested.is_some(), arguments: read });
             if let Some(inner) = nested {
                 let inner_view = if matches!(self.design.type_node(written.value_type).kind, BodyTypeKind::Flip(_)) { view.flipped() } else { view };
                 let inner_arguments = self.given_arguments(field_ty, inner, &arguments.read);
@@ -318,7 +307,7 @@ impl<'design> TypeSubstitution<'design> {
     fn of_length(&mut self, expr: BodyExpressionId) -> BodyExpressionId {
         let node = self.design.expression_node(expr).clone();
         let kind = match &node.kind {
-            BodyExpressionKind::Path(path) => return self.length_named_by_path(*path, &node).unwrap_or(expr),
+            BodyExpressionKind::Path(path) => return self.length_named_by_path(*path).unwrap_or(expr),
             BodyExpressionKind::Parenthesized(inner) => match self.of_length(*inner) {
                 replaced if replaced == *inner => return expr,
                 replaced => BodyExpressionKind::Parenthesized(replaced),
@@ -345,16 +334,10 @@ impl<'design> TypeSubstitution<'design> {
         self.design.push_expression(ExpressionNode { kind, span: node.span, owner: node.owner })
     }
 
-    /// What the parameter a one-segment path `path` names is given, as an expression: the constant written, or the name written
-    /// as a type (`Word<W>` where `W` is a parameter of the module) read as the name of a constant. `None` for any other path.
-    fn length_named_by_path(&mut self, path: crate::pom::PathId, written: &ExpressionNode) -> Option<BodyExpressionId> {
-        match self.parameter_named_by_path(self.design.path_node(path))? {
-            GenericArgumentNode::Const(given) => Some(given),
-            GenericArgumentNode::Type(given) => match self.design.type_node(given).kind.clone() {
-                BodyTypeKind::Path(named) => Some(self.design.push_expression(ExpressionNode { kind: BodyExpressionKind::Path(named), span: written.span, owner: written.owner })),
-                _ => None,
-            },
-        }
+    /// The constant the parameter a one-segment path `path` names is given, as an expression. `None` for any other path, and for a
+    /// parameter given a type.
+    fn length_named_by_path(&self, path: crate::pom::PathId) -> Option<BodyExpressionId> {
+        self.design.constant_argument(&self.parameter_named_by_path(self.design.path_node(path))?)
     }
 
     /// The argument of the generic parameter a lone name `ty` is, if it is one.

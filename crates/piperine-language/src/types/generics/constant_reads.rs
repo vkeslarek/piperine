@@ -4,7 +4,7 @@
 
 use super::associated_length::AssociatedConstants;
 use crate::elaboration::ConstEval;
-use crate::pom::{BindingOrigin, BodyExpressionId, BodyWalk, DeclarationId, DeclarationKind, Design, PathId, PomResolution};
+use crate::pom::{BindingOrigin, BodyExpressionId, BodyWalk, DeclarationId, DeclarationKind, Design, GenericParamData, PathId, PomResolution};
 
 /// The declarations the paths of one const expression name.
 pub(in crate::types) struct ConstantReads<'d> {
@@ -49,6 +49,11 @@ impl<'d> ConstantReads<'d> {
         let constants = AssociatedConstants::of(self.design);
         let owners = self.paths.iter().filter_map(|path| constants.owner(self.design.path_node(*path)));
         self.declarations().filter(|declaration| matches!(self.design.declaration_data(*declaration).kind, DeclarationKind::GenericParam(_))).chain(owners).collect()
+    }
+
+    /// Whether it reads a type parameter: a value of a type, or by a function, that only an instantiation gives.
+    pub(in crate::types) fn reads_a_type_parameter(&self) -> bool {
+        self.declarations().any(|declaration| matches!(self.design.declaration_data(declaration).kind, DeclarationKind::GenericParam(GenericParamData::Type { .. })))
     }
 
     /// Whether its value waits for an instantiation of the item.

@@ -169,6 +169,13 @@ impl ValueLowering<'_, '_, '_> {
         self.state.builder.type_data(data)
     }
 
+    /// [`Self::value_type`] of the type `ty` of what a body declares, whose instances of generic types that only the arguments and the
+    /// params of its module name (`S<n>`, `A<N>` under `M<2>`) are entered in the IR's types first.
+    pub(in crate::elaboration) fn held_value_type(&mut self, ty: &CheckedType) -> Option<ValueType> {
+        self.register_instances(ty);
+        self.value_type(ty)
+    }
+
     /// The arena entry of every instance of a generic struct or enum the type `ty` holds, and of every one the fields of
     /// those hold (`Outer<2>` holds an `Inner<2>`). A type that still mentions a parameter has none. Every new instance has
     /// its number before any entry is built, as in [`ValueLowering::build_type_arena`], so a field finds the entry of its type.

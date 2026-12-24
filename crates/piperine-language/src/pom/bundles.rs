@@ -70,6 +70,8 @@ impl BundleView {
 pub(crate) struct BundleLeaf {
     /// The port or signal declaration standing for the field.
     pub(crate) declaration: DeclarationId,
+    /// The field of the `struct` it stands for.
+    pub(crate) field: DeclarationId,
     /// The field's path under the bundle: `valid`, `inner.x`.
     pub(crate) path: String,
     /// Whether the field is a nested bundle (a group of leaves) and not a carrier or a node itself.
@@ -181,6 +183,12 @@ impl Design {
     pub(crate) fn leaf_arguments(&self, leaf: DeclarationId) -> &[(DeclarationId, GenericArgumentNode)] {
         let leaves = self.leaf_owner(leaf).map_or(&[][..], |owner| self.bundle_leaves(owner));
         leaves.iter().find(|held| held.declaration == leaf).map_or(&[], |held| held.arguments.as_slice())
+    }
+
+    /// The field of a `struct` the leaf `leaf` stands for; `None` for any other declaration.
+    pub(crate) fn field_of_leaf(&self, leaf: DeclarationId) -> Option<DeclarationId> {
+        let owner = self.leaf_owner(leaf)?;
+        self.bundle_leaves(owner).iter().find(|held| held.declaration == leaf).map(|held| held.field)
     }
 
     /// The number of element levels of the bundle port or signal `decl` is, or is a leaf of: 0 for a single bundle and for any

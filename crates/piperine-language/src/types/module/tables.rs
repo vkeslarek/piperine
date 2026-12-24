@@ -45,6 +45,8 @@ pub(in crate::types) struct ModuleTables {
     pub(super) owned_nodes: Option<Rc<OwnedNodes>>,
     /// Whether a bundle `struct` is being named as the type of a handle (`references.rs`), where it is no refusal.
     pub(super) naming_bundle: bool,
+    /// The bundle ports and signals whose type is refused: their fields are typed by nothing.
+    pub(super) refused_bundles: BTreeSet<DeclarationId>,
     /// The instances of generic modules written so far, whose carriers' `Default`s are reached (`instance_defaults.rs`).
     pub(super) instances: Vec<super::instance_defaults::PlacedInstance>,
     /// The `emit` sites seen so far.

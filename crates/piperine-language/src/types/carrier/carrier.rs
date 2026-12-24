@@ -39,8 +39,8 @@ impl CarrierTyping<'_, '_> {
             Some(parameter) if parameters.contains(&parameter) => {
                 let position = parameters.iter().position(|p| *p == parameter)?;
                 match arguments.get(position) {
-                    Some(GenericArgumentNode::Type(t)) => *t,
-                    Some(GenericArgumentNode::Const(_)) => {
+                    Some(argument @ GenericArgumentNode::Type(t)) if self.state.design.constant_argument(argument).is_none() => *t,
+                    Some(_) => {
                         self.coded(file, "E0187", span, format!("`{name}` takes a type here, found a constant (§3.8.5)"), "a type");
                         return None;
                     }

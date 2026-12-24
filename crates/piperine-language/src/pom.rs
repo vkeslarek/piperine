@@ -29,7 +29,7 @@
 //! [`guide`].
 
 pub mod guide;
-mod body; mod body_walk; mod bundles;
+mod body; mod body_walk; mod bundles; mod constant_names;
 mod aliases;
 mod analog_lets;
 mod assignments;
@@ -91,6 +91,9 @@ pub struct Design {
     /// `children` stay as written.
     #[serde(default)]
     bundle_leaves: bundles::BundleLeaves,
+    /// The expression of each constant written as a lone name where a type may stand (`pom/constant_names.rs`): a side table too.
+    #[serde(default)]
+    constant_names: constant_names::ConstantNames,
     /// The by-name lookup tables, built on first use and never serialized.
     #[serde(skip)]
     names: NameTables,

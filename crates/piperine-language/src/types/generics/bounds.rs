@@ -553,13 +553,13 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
     /// name of a const parameter or a `const` item, §3.8.5), else a type ([`BoundCheck::bound_argument`]); either is read
     /// under the arguments the check is made under.
     fn bound_value(&mut self, argument: &GenericArgumentNode) -> Option<GenericValue> {
-        let term = match argument {
-            GenericArgumentNode::Type(ty) if GenericSignature::constant_named_by(self.checker.state.design, *ty).is_some() => self.checker.generics().constant_term_named_by(*ty)?,
-            GenericArgumentNode::Type(ty) => return self.bound_argument(*ty).map(GenericValue::Type),
-            GenericArgumentNode::Const(expression) => {
-                let file = self.checker.file_of_expression(*expression);
-                self.checker.generics().const_term(*expression, file)?
+        let term = match (self.checker.state.design.constant_argument(argument), argument) {
+            (Some(expression), _) => {
+                let file = self.checker.file_of_expression(expression);
+                self.checker.generics().const_term(expression, file)?
             }
+            (None, GenericArgumentNode::Type(ty)) => return self.bound_argument(*ty).map(GenericValue::Type),
+            (None, GenericArgumentNode::Const(_)) => return None,
         };
         Some(GenericValue::Const(self.under.folded_term(&self.checker.state.result, &term)))
     }
