@@ -51,7 +51,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
 | `piperine` | 4 | 567 | 0 | 1 | 20389 | 135 |
-| `piperine-abi` | 2 | 101 | 103 | 0 | 4885 | 0 |
+| `piperine-abi` | 2 | 101 | 104 | 0 | 4885 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 77 | 0 | 2817 | 0 |
 | `piperine-analog-solver` | 3 | 91 | 63 | 0 | 2926 | 0 |
 | `piperine-api` | 6 | 1079 | 210 | 0 | 31000 | 172 |
@@ -75,7 +75,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-solver` | 7 | 444 | 48 | 1 | 14553 | 1 |
 | `piperine-transpile` | 6 | 243 | 97 | 1 | 14099 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **84** | **7307** | **904** | **5** | **222021** | **1377** |
+| **total** | **84** | **7307** | **905** | **5** | **222021** | **1377** |
 
 ## Difference
 

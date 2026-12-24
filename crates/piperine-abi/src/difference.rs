@@ -167,10 +167,11 @@ impl StepPair {
         if rise == 0.0 { bend > 0.0 && bend >= Self::FALLS * self.rounding(0.0) } else { rise >= CentralDifference::RESOLVED * self.unit() }
     }
 
-    /// Whether every one of `pairs` shows a jump of one height, to an eighth of it: rounding shows another height at each.
-    fn jump(pairs: &[StepPair]) -> bool {
+    /// Whether every one of `pairs` shows a jump of one height, to an eighth of it, above what rounding makes of a value: it
+    /// mostly shows another height at each, and by chance the same, of one rounding or two.
+    fn jump(pairs: &[StepPair], reads: f64) -> bool {
         let height = pairs.last().map_or(0.0, StepPair::height);
-        height != 0.0 && pairs.iter().all(|pair| (pair.height() - height).abs() <= 0.125 * height.abs())
+        pairs.last().is_some_and(|pair| height.abs() > pair.rounding(reads)) && pairs.iter().all(|pair| (pair.height() - height).abs() <= 0.125 * height.abs())
     }
 
     /// The part of the rises that does not change with the step: the height of a jump in the middle, 0 of a slope.
@@ -278,7 +279,7 @@ impl<E, F: FnMut(f64) -> Result<(f64, f64), E>> StepSearch<F> {
         if let Some(slope) = self.slope_beside_a_cube()? {
             return Ok(ShorterSteps::Slope(slope));
         }
-        Ok(if StepPair::jump(&pairs) { ShorterSteps::NoSlope } else { ShorterSteps::Unresolved })
+        Ok(if StepPair::jump(&pairs, self.reads) { ShorterSteps::NoSlope } else { ShorterSteps::Unresolved })
     }
 
     /// Whether the slope of the pair at `position` may be the derivative: the slopes of `pairs` came together from each to the next up to
@@ -693,5 +694,19 @@ mod tests {
         for scale in [1.0, 1e3, 1e6, 6.2e7, 1e9, 1e12] {
             assert_eq!(Written::moved(duty, [0.0, 0.0, 1.854438e-3], [1.0, 0.0, 0.0], scale), None, "over {scale:e}");
         }
+    }
+    #[test]
+    fn a_value_beside_a_small_param_does_not_jump_by_a_rounding() {
+        // the value a controller keeps of an output that a param of 1e-6 moves by -m: over the shortest steps it moves by none, one or two
+        // of its roundings, which at these values are the same over all of them
+        for (value, motion) in [(0.903589482001783, -0.32490224124962225), (0.4652806719047098, -0.8445713798611112), (0.35136399733432944, -0.3053253908133885)] {
+            for scale in [1e-6, 1e-5] {
+                let found = Written::moved(|[x]: [f64; 1]| x, [value], [motion], scale).unwrap_or_else(|| panic!("no slope at {value} over {scale:e}"));
+                assert!((found - motion).abs() <= CentralDifference::SHRINK * CentralDifference::AGREES * motion.abs(), "{found:e} is not {motion:e}");
+            }
+        }
+        // a jump of 1e-9 of it is told
+        let jumps = |[x]: [f64; 1]| if x > 0.903589482001783 { x + 1e-9 } else { x };
+        assert_eq!(Written::moved(jumps, [0.903589482001783], [-0.32490224124962225], 1e-6), None);
     }
 }
