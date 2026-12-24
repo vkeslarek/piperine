@@ -9,7 +9,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::model::{BinaryOp, Expression, ExpressionId, IrOrigin, Statement, Terminal, ValueType};
+use crate::ids::ExpressionId;
+use crate::model::{BinaryOp, Expression, IrOrigin, Statement, Terminal, ValueType};
 
 use super::shape::Tangent;
 use super::{Differentiation, NotDifferentiable, Variable};

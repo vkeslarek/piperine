@@ -19,7 +19,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::ValueType;
 use piperine_plan::PlanSource;
 
 use crate::TranspileError;
