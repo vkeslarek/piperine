@@ -26,7 +26,7 @@ not closed and not on `main`; its `verification-phase-*.md` go up to phase 3.
 
 ## 3. The items
 
-Counted by the forms of design.md; `SpecInventory` holds the same numbers in its test. Appendices G and I have no item of these forms. Duplicates:
+Counted by the forms of design.md; `SpecInventory` holds the same numbers in its test. The walkthrough tables of Appendices D, E and F have 95, 63 and 83 rows. Appendices G and I have no item of these forms. Duplicates:
 `B.3.7/10`, `H.10/1`, `H.10/2` and `H.10/3` appear twice; the second is `#2`.
 
 | File | Rules | Notes | Codes |
@@ -49,7 +49,7 @@ Counted by the forms of design.md; `SpecInventory` holds the same numbers in its
 | `part_viii_host.md` | 44 | 10 | 15 |
 | **Total** | **1336** | **191** | **196** |
 
-`docs/abi/`: 59 bold numbered paragraphs, 6 numbered headings of chapter 8 and the rows V1 to V9 in Parts I to IV: 74 items. The numbered lists inside a paragraph
+`docs/abi/`: 59 bold numbered paragraphs, 5 sections of chapter 8 (8.2 to 8.6) and the rows V1 to V9 in Parts I to IV: 73 items. The numbered lists inside a paragraph
 are part of it.
 
 ### How an id is written

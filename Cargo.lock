@@ -1393,6 +1393,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "piperine-abi-conformance"
+version = "0.4.0"
+dependencies = [
+ "piperine-abi",
+ "piperine-transpile",
+ "tempfile",
+]
+
+[[package]]
 name = "piperine-abi-macros"
 version = "0.4.0"
 dependencies = [
@@ -1448,11 +1457,25 @@ name = "piperine-cli"
 version = "0.4.0"
 dependencies = [
  "clap",
+ "piperine-abi-conformance",
  "piperine-api",
  "piperine-language",
  "piperine-mcu-fixtures",
  "piperine-parity",
  "piperine-transpile",
+ "tempfile",
+]
+
+[[package]]
+name = "piperine-conformance"
+version = "0.4.0"
+dependencies = [
+ "piperine-api",
+ "piperine-language",
+ "piperine-language-fixtures",
+ "piperine-parity",
+ "piperine-repository-guards",
+ "sha2",
  "tempfile",
 ]
 
