@@ -1516,8 +1516,11 @@ fn an_option_of_a_written_equality_compares_in_every_position() {
 fn a_recursion_through_a_function_value_in_analog_is_refused_by_code() {
     let items = "fn rf(n: f64) -> f64 { fact(rf, n) }\nfn fact(f: fn(f64) -> f64, n: f64) -> f64 { if n <= 1.0 { 1.0 } else { n * f(n - 1.0) } }\n\
                  fn app(f: fn(f64) -> f64, n: f64) -> f64 { f(n) }\nfn down(n: f64) -> f64 { if n <= 0.0 { 7.0 } else { app(down, n - 1.0) } }";
-    BoundDispatchDesign::assert_in_every_position(items, "rf(5.0)", 120.0);
-    BoundDispatchDesign::assert_in_every_position(items, "down(3.0)", 7.0);
+    let reversed = items.lines().rev().collect::<Vec<_>>().join("\n");
+    for items in [items, reversed.as_str()] {
+        BoundDispatchDesign::assert_in_every_position(items, "rf(5.0)", 120.0);
+        BoundDispatchDesign::assert_in_every_position(items, "down(3.0)", 7.0);
+    }
 }
 
 /// §1 rule 11: `panic` fails the path that runs with its text, `E0104` in a param value and `E0105` in an analog body
