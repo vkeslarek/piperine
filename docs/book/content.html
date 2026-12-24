@@ -19,7 +19,7 @@
 
 <p>This book is for people who want to write models and read other people's models. It teaches the language through complete examples and stands on its own. Each chapter of the language builds one or two small circuits, explains every new construct the first time it appears, shows how to run the example, with the <code>piperine</code> command and from a program of your own, lists the mistakes you are most likely to make with the error code you will see, and ends with something to try.</p>
 
-<p>The book has four parts. <strong>Part 1, Fundamentals</strong>, is what you need to write models and run them: the rules of the language, analog and digital behavior and how they meet, what a simulation does with your model, projects and packages, the library, errors, and the command line. <strong>Part 2, In depth</strong>, opens the machine: the object model tools read, the device interface, the solver with every option of a run, the compiler, how the crates fit together, and the library your own programs drive Piperine with. Most designs are written without Part 2; it is there for the day you want to know why, or want to build on Piperine itself. <strong>Part 3, The SPICE model library</strong>, is the manual of the device models of <code>std::spice</code>, one chapter per kind of device, each complete on its own: read the chapter of the device you place. <strong>Part 4, From a model to a design</strong>, is the path from a model that runs to values you can trust: it takes an amplifier and a converter through sweeps, slopes, a search and parts that are not exact.</p>
+<p>The book has five parts. <strong>Part 1, Fundamentals</strong>, is what you need to write models and run them: the rules of the language, analog and digital behavior and how they meet, what a simulation does with your model, projects and packages, the library, errors, and the command line. <strong>Part 2, In depth</strong>, opens the machine: the object model tools read, the device interface, the solver with every option of a run, the compiler, how the crates fit together, and the library your own programs drive Piperine with. Most designs are written without Part 2; it is there for the day you want to know why, or want to build on Piperine itself. <strong>Part 3, The SPICE model library</strong>, is the manual of the device models of <code>std::spice</code>, one chapter per kind of device, each complete on its own: read the chapter of the device you place. <strong>Part 4, From a model to a design</strong>, is the path from a model that runs to values you can trust: it takes an amplifier and a converter through sweeps, slopes, a search and parts that are not exact. <strong>Part 5, A firmware in the circuit</strong>, is for boards with a microcontroller: it runs the real firmware, written in Rust, beside the circuit it controls, from a blinking pin to a bench supply built for the simulator and for the chip.</p>
 
 <h3>A first look: one resistor</h3>
 
@@ -31597,5 +31597,1260 @@ error: no candidate meets every constraint: `overshoot` is -0.003779981418211342
 <div class="callout try">
   <p class="callout-label">Try it</p>
   <p>The supply has only been judged at two corners, and a real one has four: add the two missing instances to <code>Startup</code>, 9&nbsp;V with 1&nbsp;A and 15&nbsp;V with 3&nbsp;A, and run <code>wide</code> again. Do the gains move, and which corner holds the tight margins now? Then give the boards a third part that is not exact, the load of each corner within 10&nbsp;%, and decide: does it take <code>per = "global"</code> or <code>per = "instance"</code>, and why?</p>
+</div>
+</section>
+
+<div class="part" id="part-firmware" data-part="5" data-title="A firmware in the circuit">
+<div class="part-num">Part 5</div>
+<div class="part-title">A firmware in the circuit</div>
+<div class="part-lead">A board with a microcontroller is a circuit and a program that depend on each other. This part runs the two together: a first firmware that moves a pin, a loop that measures and acts, a driver that talks to a sensor, what happens when time runs out or something fails, and one firmware built for the simulator and for the chip.</div>
+</div>
+
+<!-- ===================================================== mcu-first -->
+<section id="mcu-first" class="chapter">
+<p class="ch-num">Chapter 40</p>
+<h2>A first firmware</h2>
+
+<div class="callout status">
+  <p class="callout-label">Draft: outputs come later</p>
+  <p>This part is a draft, written from the design of the toolkit and from its source, before the toolkit's tests ran together. The listings are the real code. No output in this part comes from a run yet: where a chapter shows what a run prints, the block is marked <strong>Expected, not run yet</strong> and holds values worked out by hand, rounded. They will be replaced by the output of real runs, and the text corrected where a run disagrees.</p>
+</div>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you can write a small firmware in Rust, place it in an MSL circuit as the program of a microcontroller, and run the two together. You know what a pin of the chip is on the circuit's side: a net with a driver, two thresholds and a current limit.</p>
+</div>
+
+<p>Until now every model in this book was written in MSL. Many boards have a part that is not like that: a <strong>microcontroller</strong>, a small computer on one chip, with pins that the circuit is soldered to. What the chip does is decided by its <strong>firmware</strong>, the program stored in it. The circuit cannot be understood without the program, and the program cannot be tested without the circuit: a control loop is only stable or unstable with the inductor and the capacitor it drives.</p>
+
+<p>So the question of this part is: <em>how do you simulate a board whose behavior is a program?</em> You could rewrite the program as an MSL model. Then you would test the copy and ship the original. Piperine does the other thing: it runs the <strong>real firmware</strong>, the same Rust source you will flash into the chip, beside the circuit. The firmware is compiled for your computer, and each time it touches a pin, the simulator makes that happen on a net of the circuit, at the right simulated time.</p>
+
+<p>The five chapters of this part are one path. This one makes a pin blink and looks at what a pin is. Chapter 41 measures a voltage and drives a power stage. Chapter 42 talks to a sensor over a bus, with a driver taken from the Rust community. Chapter 43 is about time and about what goes wrong. Chapter 44 takes one firmware, a bench supply, to two targets: the simulator and an ESP32.</p>
+
+<h3>Three pieces</h3>
+
+<p>A simulated board has three pieces, and it helps to see them apart before reading any code:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Piece</th><th>Written in</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td>The firmware</td><td>Rust</td><td>A library with one function that never returns. It names what it needs of a chip (pins, an ADC, a bus), never a chip.</td></tr>
+<tr><td>The simulator's target</td><td>Rust, a few lines</td><td>A small library that hands the firmware to the simulated chip. Chapter 44 adds a second target beside it, for the real chip.</td></tr>
+<tr><td>The board</td><td>MSL</td><td>The circuit: the chip's package, and everything soldered to its pins.</td></tr>
+</tbody></table></div>
+
+<p>The firmware is written against <strong><code>embedded-hal</code></strong>, the set of Rust traits the embedded community agreed on. A trait there says what a thing can do: an <code>OutputPin</code> can be set high and low, a <code>DelayNs</code> can wait. Drivers for sensors and displays are written against those traits, so they work on any chip that implements them. The simulated chip implements them too. That is the whole trick of this part: to the firmware, the simulator is one more chip.</p>
+
+<h3>The firmware</h3>
+
+<p>The first firmware toggles one pin every millisecond. It lives in a crate of its own, <code>blink-firmware</code>:</p>
+
+<pre data-lang="rust">//! Toggles one pin every millisecond.
+
+#![no_std]
+#![forbid(unsafe_code)]
+
+use piperine_embedded::hal::delay::DelayNs;
+use piperine_embedded::hal::digital::StatefulOutputPin;
+use piperine_embedded::{Level, PinId, ProvidesGpio};
+
+/// The blinking firmware.
+pub struct Blink;
+
+impl Blink {
+    /// Blinks `led` on `chip`, for ever.
+    pub fn run<C: ProvidesGpio>(mut chip: C, led: PinId) -> ! {
+        let mut led = chip.output(led, Level::Low).expect("the pin is an output");
+        let mut delay = chip.delay();
+        loop {
+            led.toggle().expect("a toggle cannot fail");
+            delay.delay_ms(1);
+        }
+    }
+}</pre>
+
+<p>Read it from the top. <code>#![no_std]</code> says the crate uses no operating system, which is what a chip offers. The crate <code>piperine_embedded</code> holds what a firmware depends on: it re-exports <code>embedded-hal</code> as <code>hal</code>, and adds the few things that family leaves out, such as how to <em>ask a chip</em> for a pin.</p>
+
+<p>That asking is the line <code>C: ProvidesGpio</code>. The function is <strong>generic over the chip</strong>: <code>C</code> is any type that provides general-purpose pins (GPIO). Each kind of hardware has such a trait, a <strong>capability</strong>: <code>ProvidesGpio</code>, <code>ProvidesAdc</code>, <code>ProvidesI2c</code> and so on. A firmware lists the capabilities it uses, and a chip that lacks one does not compile with it. You find out at build time, not on the bench.</p>
+
+<p><code>chip.output(led, Level::Low)</code> asks for the pin as an output that starts low. It returns a <code>Result</code>: a pin that does not exist, or that is already taken, is an error that names the pin. What comes back implements <code>embedded-hal</code>'s output pin, so <code>toggle</code> is the community's method, not ours. The function returns <code>!</code>, Rust's way of saying <em>never</em>: a firmware has nowhere to return to.</p>
+
+<h3>The simulator's target</h3>
+
+<p>The second crate, <code>blink-sim</code>, is the glue. It is built as a <strong>dynamic library</strong>, a file the simulator loads while it runs (<code>crate-type = ["cdylib"]</code> in its <code>Cargo.toml</code>):</p>
+
+<pre data-lang="rust">//! The simulator's target: the blink on the generic chip.
+
+use blink_firmware::Blink;
+use piperine_embedded::{ChipDescription, PinId};
+use piperine_mcu::firmware::SimulatedFirmware;
+use piperine_mcu::piperine_abi::raw::RawLibrary;
+use piperine_mcu::simulated::Simulated;
+
+/// The blink bound to its chip.
+pub struct BlinkOnGeneric;
+
+impl SimulatedFirmware for BlinkOnGeneric {
+    const DESCRIPTION: &'static ChipDescription = &ChipDescription::GENERIC;
+
+    fn run(chip: Simulated) -> ! {
+        Blink::run(chip, PinId(0))
+    }
+}
+
+/// The library's one entry.
+#[unsafe(no_mangle)]
+pub extern "C" fn piperine_abi_1() -> *const RawLibrary {
+    Simulated::export::<BlinkOnGeneric>()
+}</pre>
+
+<p><code>Simulated</code> is the simulated chip: the type that takes the place of <code>C</code>. A <strong>chip description</strong> is the chip as plain data: how many pins, which of them can do what, how many converters and timers, how much memory. <code>ChipDescription::GENERIC</code> is a made-up chip with 64 pins that can all do everything, good for learning. Chapter 44 uses the description of a real module.</p>
+
+<p>The last function is how the simulator finds the firmware. Every device library that Piperine loads has one entry with that name (chapter 18), and <code>Simulated::export</code> writes everything behind it. The attribute is spelled <code>unsafe(no_mangle)</code> because Rust asks for that word on any exported name. It is the only place in this part where the word appears, and no firmware has it: the firmware crate forbids unsafe code in its second line.</p>
+
+<h3>The board</h3>
+
+<p>The third piece is MSL, and most of it you can already read:</p>
+
+<pre data-lang="msl">//! A generic chip whose pin 0 drives a resistor.
+
+use std::mcu::{GenericPackage, GenericPins, McuIo};
+
+#[link("../../target/debug/libblink_sim.so")]
+extern "cosim" module Blink(io: McuIo) {}
+
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}
+
+module Supply(p: Electrical, n: Electrical) {
+    volts: f64 = 3.3;
+}
+
+analog for Supply {
+    v(p, n) +> volts;
+}
+
+module Board() {
+    signal chip: GenericPins;
+    signal vdd: Electrical;
+    let supply = Supply(vdd, gnd);
+    let mcu = GenericPackage(chip, vdd, gnd) { firmware: Blink };
+    let load = Resistor(chip.gpio0, gnd) { r: 1k };
+}</pre>
+
+<p>Three things are new.</p>
+
+<p><strong>The firmware as a module.</strong> <code>extern "cosim" module Blink(io: McuIo) {}</code> declares a module whose behavior is not written in MSL: it is in the library that <code>#[link]</code> names, by a path relative to this file. <em>Cosim</em> is short for co-simulation: two simulators, the circuit's and the program's, advancing together. The one port, <code>io</code>, is a bundle of digital signals between the program and the electrical side of the chip: what to drive on each pin, what each pin reads. You never touch its fields. The package does.</p>
+
+<p><strong>The package.</strong> <code>GenericPackage</code> is the chip as a part you can place: it takes the firmware as a param, and builds one electrical <strong>pad</strong> per pin. A pad is the circuit on the chip's side of a pin: the driver, the input, the pull resistors. The section after next opens one.</p>
+
+<p><strong>The pins by name.</strong> Connections in MSL are by position, and nobody wants to count to the 34th port. So the pins of a package are the fields of a struct of nets: <code>GenericPins</code> has <code>gpio0</code> to <code>gpio63</code>. The board declares one signal of that type, hands it to the package, and wires parts to <code>chip.gpio0</code>, as a schematic does.</p>
+
+<h3>Run it</h3>
+
+<p>Build the firmware's library with Cargo, then run the board as any other project. The run <code>blink</code> is a transient of 5&nbsp;ms that prints <code>chip.gpio0</code>:</p>
+
+<pre data-lang="sh">cargo build -p blink-sim
+piperine run blink</pre>
+
+<p><strong>Expected, not run yet.</strong> The values are worked out by hand from the model of the pad:</p>
+
+<pre data-lang="text" data-expected="not-run">time      Board.chip.gpio0
+0 ms      about 3.22 V      the first toggle, right after the start
+1 ms      about 0 V
+2 ms      about 3.22 V
+3 ms      about 0 V
+4 ms      about 3.22 V</pre>
+
+<p>The pin is a square wave with a period of 2&nbsp;ms. Note the high level: 3.22&nbsp;V, not the 3.3&nbsp;V of the supply. A real pin has a real driver, and the next section says where the 80&nbsp;mV went.</p>
+
+<p>If you change the firmware, build again before you run. Piperine does not call Cargo for you: the board names a library file, and it loads the file that is there.</p>
+
+<h3>What a pad is</h3>
+
+<p>In a digital simulator a pin is a 0 or a 1. Here a pin is a <strong>net</strong> of the circuit, with a voltage and a current like any other, and the pad model in <code>std::mcu</code> decides how the chip drives it and reads it. It has four parts:</p>
+
+<figure class="fig" id="fig-pad">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 250" role="img" aria-labelledby="fig-pad-t">
+<title id="fig-pad-t">One pad of the chip: driver, pulls, input thresholds and the current check</title>
+<rect x="20" y="20" width="470" height="210" rx="6" class="box"/>
+<text x="34" y="42" class="hd">inside the chip: one pad</text>
+<line x1="60" y1="60" x2="470" y2="60" class="ln s-mu"/>
+<text x="476" y="52" class="mu sm" text-anchor="end">vdd</text>
+<line x1="60" y1="210" x2="470" y2="210" class="ln s-mu"/>
+<text x="476" y="226" class="mu sm" text-anchor="end">vss</text>
+<rect x="60" y="112" width="110" height="46" rx="4" class="box-dig"/>
+<text x="115" y="132" text-anchor="middle" class="t-dig">driver</text>
+<text x="115" y="148" text-anchor="middle" class="mu sm">low, high, released</text>
+<line x1="170" y1="135" x2="200" y2="135" class="ln"/>
+<rect x="200" y="124" width="70" height="22" rx="3" class="ln f-bg"/>
+<text x="235" y="116" text-anchor="middle" class="mono">ron 25 &#937;</text>
+<line x1="270" y1="135" x2="560" y2="135" class="ln"/>
+<line x1="330" y1="60" x2="330" y2="78" class="ln"/>
+<rect x="319" y="78" width="22" height="40" rx="3" class="ln f-bg"/>
+<line x1="330" y1="118" x2="330" y2="135" class="ln da"/>
+<text x="348" y="96" class="mono">rpull 45 k&#937;</text>
+<text x="348" y="111" class="mu sm">up, down or none</text>
+<line x1="420" y1="135" x2="420" y2="165" class="ln"/>
+<rect x="372" y="165" width="96" height="34" rx="4" class="box-ana"/>
+<text x="420" y="180" text-anchor="middle" class="t-ana sm">input: low under 0.3,</text>
+<text x="420" y="193" text-anchor="middle" class="t-ana sm">high over 0.7 of vdd</text>
+<circle cx="560" cy="135" r="5" class="f-ana"/>
+<text x="560" y="118" text-anchor="middle" class="t-ana">the pin</text>
+<text x="560" y="158" text-anchor="middle" class="mu sm">a net of your circuit</text>
+<rect x="600" y="118" width="24" height="60" rx="3" class="ln f-bg"/>
+<line x1="565" y1="135" x2="612" y2="135" class="ln"/>
+<line x1="612" y1="135" x2="612" y2="118" class="ln"/>
+<line x1="612" y1="178" x2="612" y2="210" class="ln"/>
+<line x1="598" y1="210" x2="626" y2="210" class="ln"/>
+<text x="634" y="152" class="mono">load</text>
+<text x="235" y="176" text-anchor="middle" class="t-er sm">over imax (20 mA) for 1 &#181;s:</text>
+<text x="235" y="190" text-anchor="middle" class="t-er sm">the run fails</text>
+</svg>
+<figcaption>One pad. The firmware chooses what the driver does and which pull is connected; the circuit decides the voltage of the pin; the input turns that voltage back into a level the firmware can read.</figcaption>
+</figure>
+
+<ul>
+<li><strong>The driver.</strong> When the firmware sets the pin high, the pad pulls the net towards the chip's own supply through a resistance, <code>ron</code>, 25&nbsp;Ω by default. Low pulls it to the chip's ground through the same resistance. An input is a pad that is <strong>released</strong>: the driver is off and the net is free. The level changes with a slope, <code>tr</code>, 10&nbsp;ns by default, not in zero time.</li>
+<li><strong>The pulls.</strong> A weak resistor, <code>rpull</code>, 45&nbsp;kΩ by default, from the pin to the supply (pull-up) or to ground (pull-down), when the firmware asks for one. It gives an open pin a level.</li>
+<li><strong>The input.</strong> The pad compares the pin's voltage with two <strong>thresholds</strong>, which are fractions of the supply: under 0.3 of it the pin reads low, over 0.7 of it the pin reads high. With a 3.3&nbsp;V supply that is 0.99&nbsp;V and 2.31&nbsp;V. Between the two the pin keeps what it last read, and a pin that never crossed either has no level yet: reading it is an error, not a guess.</li>
+<li><strong>The leak.</strong> A very large resistance to ground, so that a released pin with nothing on it is still a solvable node.</li>
+</ul>
+
+<p>Now the 3.22&nbsp;V. The driver's 25&nbsp;Ω and the board's 1&nbsp;kΩ are a voltage divider: 3.3&nbsp;V&nbsp;×&nbsp;1000&nbsp;/&nbsp;1025 is 3.22&nbsp;V, and 3.2&nbsp;mA flow out of the pin. Nothing was configured to get this. It follows from the pin being a net.</p>
+
+<p>The thresholds follow the supply because they do in silicon. If the board's 3.3&nbsp;V rail sags to 3.0&nbsp;V, the high threshold moves to 2.1&nbsp;V with it. A model with fixed thresholds would not show that.</p>
+
+<h3>Too much current</h3>
+
+<p>Change the load of the blink to 100&nbsp;Ω and the board is wrong in a way a logic simulator cannot see. The driver now sees 125&nbsp;Ω in all: 3.3&nbsp;V&nbsp;/&nbsp;125&nbsp;Ω is 26&nbsp;mA, and the pad allows 20&nbsp;mA (<code>imax</code>). The pad watches its own driver's current. When the current has stayed over the limit for 1&nbsp;µs (<code>timax</code>), the pad fails the run with a <code>require</code> named <code>overcurrent</code>, and writes a record with the current and the limit.</p>
+
+<p><strong>Expected, not run yet.</strong> By the pad model, about 1&nbsp;µs after the first rise of the pin the run stops with a failed check named <code>overcurrent</code>, and its record holds a current of about 26&nbsp;mA against a limit of 20&nbsp;mA.</p>
+
+<p>Why wait 1&nbsp;µs? Because short peaks are normal. Every time a pin charges the capacitance of a trace, or pulls a bus line down, the current is high for some nanoseconds. A check with no delay would fail every healthy board. One microsecond lets the edges through and catches the load that is simply too heavy.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistake</p>
+  <p>Driving an LED or a relay straight from a pin "because it worked on the dev board". The simulated pad has the same limit as the datasheet's absolute maximum, and it fails the run by name. Put the transistor in the circuit, as you would on the real board.</p>
+</div>
+
+<h3>Reading a pin</h3>
+
+<p>Inputs use the same pad. This firmware lights the LED while a button is pressed. The button connects the pin to ground, and the pad's pull-up holds it high otherwise:</p>
+
+<pre data-lang="rust">use piperine_embedded::hal::digital::{InputPin, OutputPin};
+use piperine_embedded::{Level, PinId, ProvidesGpio, Pull};
+
+/// Lights a LED while a button is held.
+pub struct Follow;
+
+impl Follow {
+    /// Follows `button` with `led`, for ever.
+    pub fn run<C: ProvidesGpio>(mut chip: C, button: PinId, led: PinId) -> ! {
+        let mut button = chip.input(button, Pull::Up).expect("the pin is an input");
+        let mut led = chip.output(led, Level::Low).expect("the pin is an output");
+        loop {
+            let pressed = button.is_low().expect("the pin has a level");
+            let _ = if pressed { led.set_high() } else { led.set_low() };
+        }
+    }
+}</pre>
+
+<p>On the board, the button is whatever you model it as: a resistor to ground switched by a source, for example. What matters is that <code>is_low</code> reads the <em>voltage of the net</em> through the thresholds. A button with 50&nbsp;kΩ of dirt on its contacts, against the 45&nbsp;kΩ pull-up, leaves the pin at 1.7&nbsp;V: between the thresholds, never low. The firmware does not see the press, and the simulation shows you why.</p>
+
+<p>This loop has no delay, and it still does not freeze the simulation. Each call to the chip takes a little simulated time, so the loop moves forward. Chapter 43 says how much, and how little that number claims.</p>
+
+<h3>The chip and its numbers</h3>
+
+<p>The firmware carries a description of its chip, and the board places a package. The two must be the same chip. When the run starts, the simulator compares what the electrical side has (how many pads, how many converter channels, how many bits) with the description inside the firmware, and refuses the run on the first difference, naming it. A firmware built for a chip with 12-bit converters does not quietly run on a package with 10.</p>
+
+<p>The numbers of the pad are params, with the defaults you read above:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Param</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>ron</code></td><td>25&nbsp;Ω</td><td>The resistance of the driver, high or low.</td></tr>
+<tr><td><code>rpull</code></td><td>45&nbsp;kΩ</td><td>The pull-up or pull-down resistor.</td></tr>
+<tr><td><code>vil</code>, <code>vih</code></td><td>0.3, 0.7</td><td>The thresholds, as fractions of the supply.</td></tr>
+<tr><td><code>tr</code></td><td>10&nbsp;ns</td><td>The time of an edge of the driver.</td></tr>
+<tr><td><code>imax</code></td><td>20&nbsp;mA</td><td>The most current the driver may carry.</td></tr>
+<tr><td><code>timax</code></td><td>1&nbsp;µs</td><td>How long the current may stay over <code>imax</code> before the run fails.</td></tr>
+<tr><td><code>rleak</code></td><td>1&nbsp;TΩ</td><td>The leak of the pin to ground.</td></tr>
+</tbody></table></div>
+
+<p><code>GenericPackage</code> uses these defaults. A real chip is a package module of its own with the numbers of its datasheet: <code>std::mcu::esp32</code> has the first one, and chapter 44 places it. To try other numbers on the generic chip, place the module underneath it, <code>std::mcu::Mcu</code>, which takes every one of them as a param.</p>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Put a 10&nbsp;nF capacitor from <code>chip.gpio0</code> to ground, next to the 1&nbsp;kΩ load, and plot the pin. The square wave now has rounded edges: the driver's 25&nbsp;Ω charges the capacitor with a time constant of about 0.25&nbsp;µs. Then ask yourself what the current of the pin is in the first nanoseconds of an edge, and why the run does not fail.</p>
+</div>
+</section>
+
+<!-- ===================================================== mcu-measure -->
+<section id="mcu-measure" class="chapter">
+<p class="ch-num">Chapter 41</p>
+<h2>Measure and act</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you can read a voltage with the chip's converter and know what the number means, drive the two switches of a power stage with a pulse-width modulator that never turns both on, close a voltage loop in firmware around a simulated converter, and say how the stage is switched off when something goes wrong.</p>
+</div>
+
+<p>A blinking pin proves that the pieces fit. The reason to simulate firmware with a circuit is a loop: the program measures something, decides, and acts on the circuit, which changes what it measures next. The question of this chapter is the one every digital power supply asks: <em>will my loop hold the output where I want it?</em> It is answered in three steps: measure, act, then both.</p>
+
+<h3>Measure: the converter</h3>
+
+<p>An <strong>ADC</strong>, analog-to-digital converter, turns a voltage on a pin into a number, the <strong>code</strong>. Start small: a firmware that reads one pin and prints the code.</p>
+
+<pre data-lang="rust">use core::fmt::Write;
+
+use piperine_embedded::adc::{AdcConfig, OneShot};
+use piperine_embedded::hal::delay::DelayNs;
+use piperine_embedded::{AdcPin, ProvidesAdc};
+
+/// Prints the code of one input, every millisecond.
+pub struct Meter;
+
+impl Meter {
+    /// Reads `input` on `chip` and writes each code to `console`.
+    pub fn run<C: ProvidesAdc>(mut chip: C, input: AdcPin, mut console: impl Write) -> ! {
+        let mut sense = chip.adc(input, &AdcConfig::default()).expect("the pin is an ADC input");
+        let mut delay = chip.delay();
+        loop {
+            let code = sense.read().expect("a conversion");
+            let _ = writeln!(console, "code={code}");
+            delay.delay_ms(1);
+        }
+    }
+}</pre>
+
+<p><code>OneShot</code> is the simplest way to use a converter: one call, one conversion, one code. <code>embedded-hal</code> has no ADC trait (each chip family does it its own way), so this one is in <code>piperine_embedded</code>, and each chip's support crate implements it. The <code>console</code> is anything that takes text. In the simulator's target it is <code>chip.console()</code>, a debug output that only the simulated chip has: each line becomes a record of the stream <code>serial</code>, with the time it was written.</p>
+
+<p>On the board, the pin looks at a 6.4&nbsp;V rail through a divider, since a pin of a 3.3&nbsp;V chip must never see 6.4&nbsp;V:</p>
+
+<pre data-lang="msl">    let rail = Supply(vout, gnd) { volts: 6.4 };
+    let upper = Resistor(vout, chip.gpio2) { r: 22k };
+    let lower = Resistor(chip.gpio2, gnd) { r: 10k };</pre>
+
+<p>The divider gives 6.4&nbsp;V&nbsp;×&nbsp;10&nbsp;/&nbsp;32, which is 2.0&nbsp;V. The converter has 12 bits, so its codes go from 0 to 4095, and full scale is its <strong>reference</strong>, here the chip's supply of 3.3&nbsp;V. The code of 2.0&nbsp;V is 2.0&nbsp;/&nbsp;3.3&nbsp;×&nbsp;4095.</p>
+
+<p><strong>Expected, not run yet.</strong> One record of the stream <code>serial</code> each millisecond, each with the text <code>code=2482</code>, give or take one count for the rounding of the quantizer.</p>
+
+<p>Because the reference is the supply, the reading is <strong>ratiometric</strong>: if the 3.3&nbsp;V rail drops by 3&nbsp;%, every code rises by 3&nbsp;% although the measured voltage did not move. In the simulation that happens by itself, since the reference is a node of the circuit. On the bench it is a bug that takes a day to find.</p>
+
+<h3>What the converter does to the pin</h3>
+
+<p>A converter does not look at the pin for free. Its input is a small <strong>sampling capacitor</strong> behind a switch:</p>
+
+<ol>
+<li>The switch closes for the <strong>acquisition time</strong>, and the capacitor (<code>csample</code>, 10&nbsp;pF by default) charges from the pin through the switch's resistance (<code>rsample</code>, 500&nbsp;Ω).</li>
+<li>The switch opens. The capacitor holds the voltage it reached.</li>
+<li>The held voltage is turned into the code, which the firmware gets one <strong>conversion time</strong> later.</li>
+</ol>
+
+<p>Step 1 is where boards go wrong. Seen from the pin, the divider above is a source of 6.9&nbsp;kΩ (22&nbsp;kΩ and 10&nbsp;kΩ in parallel). With the switch that is 7.4&nbsp;kΩ charging 10&nbsp;pF: a time constant of 74&nbsp;ns. If the acquisition time is a few hundred nanoseconds, the capacitor gets there. Make the divider 2.2&nbsp;MΩ and 1&nbsp;MΩ to save power, and the time constant is 7&nbsp;µs: the converter reads low, by an amount that depends on what it sampled before. The usual cure is a capacitor at the pin, large against <code>csample</code>, that lends the charge at once. The simulated input has the capacitor and the switch, so all of this shows in a run, including the small kick each sample gives the pin.</p>
+
+<p>The model also has an offset, a gain error and noise, all zero by default. The noise comes from a generator with a seed, so two runs give the same numbers.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Way to convert</th><th>Capability</th><th>For</th></tr></thead>
+<tbody>
+<tr><td>One shot</td><td><code>ProvidesAdc</code></td><td>One code when the firmware asks.</td></tr>
+<tr><td>A sequence</td><td><code>ProvidesAdcSequence</code></td><td>Several inputs, one after another, in one call.</td></tr>
+<tr><td>Triggered</td><td><code>ProvidesTriggeredAdc</code></td><td>A conversion started by a timer, at an exact instant of its period, with no firmware in between.</td></tr>
+<tr><td>A stream</td><td><code>ProvidesAdcStream</code></td><td>Conversions at a fixed rate into a buffer.</td></tr>
+</tbody></table></div>
+
+<p>Not every chip has all four. A firmware names the one it uses, and only chips that have it build.</p>
+
+<h3>Act: the power PWM</h3>
+
+<p>The firmware's hand on a power stage is a <strong>PWM</strong>, pulse-width modulation: a pin that is high for a part of each period, the <strong>duty</strong>, and low for the rest. A plain PWM pin dims an LED. A power stage needs more, and to see why, here is the one this chapter drives: a <strong>synchronous buck</strong>, the step-down converter of chapter 39 with two switches instead of a switch and a diode.</p>
+
+<pre data-lang="msl">/// A synchronous buck stage with its gate driver: `high` and `low` are logic-level gate commands,
+/// `enable` gates both; each switch is a resistance that follows its command smoothly.
+pub module SynchronousBuck(
+    input: Electrical,
+    output: Electrical,
+    high: Electrical,
+    low: Electrical,
+    enable: Electrical,
+    vss: Electrical,
+) {
+    l: f64 where l > 0.0;
+    c: f64 where c > 0.0;
+    ron: f64 = 20m where ron > 0.0;
+    roff: f64 = 1e7 where roff > 0.0;
+    vth: f64 = 1.65;
+    signal switch_node: Electrical;
+    signal linkage: Flux;
+    let enabled = 0.5 + 0.5 * ((v(enable, vss) - vth) * 20.0).tanh();
+    let upper = enabled * (0.5 + 0.5 * ((v(high, vss) - vth) * 20.0).tanh());
+    let lower = enabled * (0.5 + 0.5 * ((v(low, vss) - vth) * 20.0).tanh());
+}
+
+analog for SynchronousBuck {
+    i(input, switch_node) +> v(input, switch_node) * (upper / ron + (1.0 - upper) / roff);
+    i(switch_node, vss) +> v(switch_node, vss) * (lower / ron + (1.0 - lower) / roff);
+    flux(linkage) +> l * i(switch_node, output);
+    v(switch_node, output) +> ddt(linkage);
+    i(output, vss) +> c * ddt(output, vss);
+}</pre>
+
+<p>The upper switch connects the inductor to the input, the lower one to ground. The two gate commands, <code>high</code> and <code>low</code>, are pins of the chip. One rule matters above all: <strong>the two switches must never conduct together</strong>. If they do, even for 20&nbsp;ns, the input is shorted to ground through 40&nbsp;mΩ. That is called shoot-through, and it is how power stages die.</p>
+
+<p>So the two commands are not two independent PWM pins. They are one <strong>leg</strong>: a complementary pair, where one command falls, both stay off for a short <strong>dead time</strong>, and only then the other rises. A <strong>power PWM</strong> is a timer that drives legs. Asking for one looks like this:</p>
+
+<pre data-lang="rust">let modulator = PowerPwmConfig::default()
+    .with_frequency(Hertz::kilo(200))
+    .with_alignment(Alignment::Centre)
+    .with_dead_time(DeadTime::symmetric_ns(50))
+    .with_update(UpdatePoint::PeriodStart);
+let mut pwm = chip.power_pwm(wiring.timer, wiring.gate, &modulator).expect("the timer and the pins of the PWM");</pre>
+
+<p>Each line is a decision a power designer makes:</p>
+
+<ul>
+<li><strong>The frequency</strong>, 200&nbsp;kHz: a period of 5&nbsp;µs.</li>
+<li><strong>The alignment.</strong> Centre-aligned means the on-time sits in the middle of the period, so the middle of the period is far from both switching edges. That is the quiet instant to measure at.</li>
+<li><strong>The dead time</strong>, 50&nbsp;ns on each edge.</li>
+<li><strong>The update point.</strong> A new duty written by the firmware takes effect at the start of the next period, never in the middle of one. A duty that changed mid-period would make one pulse of a wrong width.</li>
+</ul>
+
+<p>The duty is set in <strong>counts</strong> of the timer. <code>pwm.period_counts()</code> says how many counts one period has: the timer's clock divided by the frequency. A timer clocked at 80&nbsp;MHz has 400 counts in a 200&nbsp;kHz period, so the duty moves in steps of a quarter of a percent. That resolution is a property of the chip, and it limits how finely the loop can adjust. <code>pwm.leg(0)</code> is the first leg, and it implements <code>embedded-hal</code>'s <code>SetDutyCycle</code>, like any PWM pin.</p>
+
+<p>In the simulation the two gate pins are pads like any other. Plot them and you see the pair, with both low for 50&nbsp;ns around each edge. The simulator schedules those edges ahead of time, so a 200&nbsp;kHz PWM does not make the firmware and the circuit stop to meet at every edge.</p>
+
+<h3>Both: closing the loop</h3>
+
+<p>Now the loop. Its arithmetic has nothing to do with hardware, so it lives alone, where a plain unit test can reach it:</p>
+
+<pre data-lang="rust">/// A PI controller in integers, over the code of the ADC.
+pub struct VoltageLoop {
+    /// The code to hold.
+    target: u16,
+    /// The largest duty, in counts.
+    maximum: i32,
+    /// The sum of the errors, bounded.
+    integral: i32,
+}
+
+impl VoltageLoop {
+    /// The gain of the error, over `1 << SHIFT`.
+    const PROPORTIONAL: i32 = 8;
+    /// The gain of the sum of the errors, over `1 << SHIFT`.
+    const INTEGRAL: i32 = 1;
+    /// The binary point of the gains.
+    const SHIFT: u32 = 9;
+
+    /// A loop to `target`, its duty at most nine tenths of a period of `period_counts`.
+    pub fn new(target: u16, period_counts: u32) -> VoltageLoop {
+        VoltageLoop { target, maximum: (period_counts * 9 / 10) as i32, integral: 0 }
+    }
+
+    /// The duty of the next period, in counts of the timer.
+    pub fn step(&mut self, code: u16) -> u16 {
+        let error = i32::from(self.target) - i32::from(code);
+        let bound = self.maximum << VoltageLoop::SHIFT;
+        self.integral = (self.integral + error).clamp(-bound, bound);
+        let duty = (VoltageLoop::PROPORTIONAL * error + VoltageLoop::INTEGRAL * self.integral) >> VoltageLoop::SHIFT;
+        duty.clamp(0, self.maximum) as u16
+    }
+}</pre>
+
+<p>This is a <strong>PI controller</strong>: the duty is a gain times the error (the proportional part) plus a gain times the sum of all past errors (the integral part). The error is in codes: the target, 2482, minus what the converter read. Small chips have no fast floating point, so the gains are integers and the result is shifted right by 9 bits, which divides by 512. The sum is bounded, so that a long start-up does not let it grow without limit.</p>
+
+<p>The firmware has to call <code>step</code> once per measurement, and to measure at the quiet instant. The timer raises an <strong>interrupt</strong> at the centre of each period: the chip stops what it is doing and calls a function of the firmware, the handler. Here the handler only sets a flag, and the main loop does the work:</p>
+
+<pre data-lang="rust">/// Set by the interrupt at the centre of a period.
+static CENTRE: AtomicBool = AtomicBool::new(false);
+
+// ... inside the firmware, after the PWM, the ADC input and the loop are made:
+let centre = InterruptSource::Pwm(pwm.trigger(PwmEvent::PeriodCentre));
+chip.interrupts().on(centre, Supply::at_centre);
+chip.interrupts().enable(centre);
+pwm.enable_outputs();
+
+loop {
+    // The next centre, not one that passed while the loop was busy.
+    CENTRE.store(false, Ordering::Release);
+    while !CENTRE.load(Ordering::Acquire) {
+        delay.delay_ns(100);
+    }
+    let code = sense.read().expect("a conversion");
+    let duty = control.step(code);
+    chip.spend_us(3);
+    let _ = pwm.leg(0).set_duty_cycle(duty);
+}</pre>
+
+<p>The handler, <code>Supply::at_centre</code>, is one line: it stores <code>true</code> in <code>CENTRE</code>. The loop waits for the flag, converts, computes, and writes the duty, which the PWM applies at the next period start. <code>chip.spend_us(3)</code> tells the simulator that the arithmetic takes about 3&nbsp;µs on the real chip. On a real chip that call does nothing. Chapter 43 explains why the firmware has to say it.</p>
+
+<p>On the board, the pieces of this chapter meet: the stage with a 22&nbsp;µH inductor and a 47&nbsp;µF capacitor, 12&nbsp;V in, a 5&nbsp;Ω load, and the divider back to the converter's pin. The whole board and the whole firmware are in chapter 44. Here, look only at what the loop should do.</p>
+
+<p>The target code 2482 is 2.0&nbsp;V at the pin, and the divider makes that 6.4&nbsp;V at the output. So the loop should bring the output from 0 to 6.4&nbsp;V and hold it there.</p>
+
+<h3>Will it hold? Two sets of gains</h3>
+
+<p>The gains in the listing are low on purpose. The inductor and the capacitor of the stage resonate near 5&nbsp;kHz, and with a 5&nbsp;Ω load they are barely damped: once excited, they ring for many cycles. A loop that reacts strongly near that frequency pushes the ringing instead of calming it.</p>
+
+<p>The firmware of this example was first written with gains of 6 and 1 and a shift of 4, which is thirty-two times stronger. Both sets were put through a hand model of the stage, an averaged one (the switching replaced by its mean), before any simulation:</p>
+
+<p><strong>Expected, not run yet.</strong> These numbers are from the hand model, not from Piperine:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Gains</th><th>Output after 5&nbsp;ms, hand model</th><th>Reading</th></tr></thead>
+<tbody>
+<tr><td>6 and 1, shift 4</td><td>swings over the whole range, far beyond 0 and 12&nbsp;V</td><td>Unstable: the loop drives the resonance.</td></tr>
+<tr><td>8 and 1, shift 9</td><td>between 6.36 and 6.44&nbsp;V</td><td>Holds 6.4&nbsp;V with the ripple of the integer steps.</td></tr>
+</tbody></table></div>
+
+<p>The averaged model has no clamps of a real stage, which is why its unstable case swings beyond the supply. The simulated board has the real switches, and its answer may differ in size. This comparison is exactly what the part is for, and it will be shown here with both runs, as plots of the output, once they exist. Until then, read the table as the reason the gains in the listing are what they are, and not as a result.</p>
+
+<p>One more thing the hand model says. In the simulator the loop cannot finish in one period: the conversion, the 3&nbsp;µs of arithmetic and the writes do not fit in 5&nbsp;µs. So it updates the duty every second period. The low gains hold with one update in one, two or three periods (6.23 to 6.44&nbsp;V in the worst of the three). A loop that only works when the firmware is fast enough is a loop that fails on a busy day.</p>
+
+<h3>Switching off: the trip</h3>
+
+<p>A loop is the slow way to react. When the current through a switch runs away, waiting for the next measurement is too late. Power PWM timers therefore have a <strong>break input</strong>: a pin wired to a comparator on the board. When that pin goes to its active level, the timer itself puts every leg in its idle state (both switches off), at once, with no firmware involved. This is called a <strong>trip</strong>.</p>
+
+<pre data-lang="rust">let trip = BreakConfig::at(wiring.overcurrent).with_active(Level::High).with_filter_ns(200);
+chip.break_input(&mut pwm, &trip).expect("the break pin");
+
+// ... later, in the loop:
+if pwm.tripped() {
+    let _ = writeln!(port, "tripped");
+    pwm.clear();
+}</pre>
+
+<p>The filter ignores pulses shorter than 200&nbsp;ns, so a switching spike does not trip the stage. After a trip the outputs stay off until the firmware calls <code>clear</code>.</p>
+
+<p>In the simulation the trip happens at the instant the comparator's output crosses the pad's threshold, in the circuit's time, not at the firmware's next call. To make that exact, the simulator keeps the firmware and the circuit in step for as long as a break input is enabled. Chapter 43 says what that costs.</p>
+
+<p>The capability is <code>ProvidesBreakInput</code>, and it is a good example of a chip that lacks one. The support crate of the ESP32 does not give it, because the library under it does not implement the chip's fault input yet. A firmware that asks for a break input therefore does not build for that chip, and the bench supply of chapter 44 does not use one: it turns its outputs off from the loop, when the sensor reads too hot. That is slower than a trip, and the text there says so.</p>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Before any simulation, test <code>VoltageLoop</code> alone, on your computer: feed <code>step</code> a code of 0 again and again and check that the duty rises and then stays at nine tenths of the period. Then feed it 4095 and check that it comes back down to 0 and that the sum stopped at its bound. The part of a firmware that is plain arithmetic needs no chip and no simulator to be tested.</p>
+</div>
+</section>
+
+<!-- ===================================================== mcu-buses -->
+<section id="mcu-buses" class="chapter">
+<p class="ch-num">Chapter 42</p>
+<h2>Talk to other parts</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you can put a sensor on a bus of the simulated chip, read it with an unmodified driver from the Rust community, watch the bus with an analyser, and see two board mistakes as the bench would show them: a pull-up that is too weak, and a driver that gives up.</p>
+</div>
+
+<p>Few chips work alone. They read sensors, write to memories, report to a computer. The wires they do it over are <strong>buses</strong>, and each bus has a protocol: who talks when, and what each edge means. The question of this chapter is the one you ask when a new board arrives: <em>does my driver talk to the part that is on this board?</em> The answer depends on the driver, the part, and the two wires between them, so all three are in the simulation.</p>
+
+<h3>A sensor on I2C</h3>
+
+<p><strong>I2C</strong> is a bus of two wires: a clock, <strong>SCL</strong>, and data, <strong>SDA</strong>. One side, the <strong>controller</strong> (here the chip), makes the clock and starts every exchange. Each other part, a <strong>target</strong>, has an address and answers when it hears it. Nobody on the bus ever drives a wire high. A part can only pull a wire low or let go of it, which is called <strong>open drain</strong>, and a resistor to the supply, the <strong>pull-up</strong>, brings the wire high when everyone lets go. Keep that in mind: on I2C a high level is made by a resistor.</p>
+
+<p>The sensor is an SHT4x, which measures temperature and humidity. The Rust community has a driver for it, the crate <code>sht4x</code>, written against <code>embedded-hal</code>. The firmware uses it as it is published:</p>
+
+<pre data-lang="rust">use core::fmt::Write;
+
+use piperine_embedded::bus::{I2cConfig, I2cPins};
+use piperine_embedded::hal::delay::DelayNs;
+use piperine_embedded::{Hertz, ProvidesI2c};
+use sht4x::{Precision, Sht4x};
+
+/// Prints the temperature, every 10 ms.
+pub struct Thermometer;
+
+impl Thermometer {
+    /// Reads the sensor on `bus` and writes each reading to `console`.
+    pub fn run<C: ProvidesI2c>(mut chip: C, bus: I2cPins, mut console: impl Write) -> ! {
+        let bus = chip.i2c(bus, &I2cConfig::default().with_frequency(Hertz::kilo(400))).expect("the I2C bus");
+        let mut delay = chip.delay();
+        let mut sensor = Sht4x::new(bus);
+        loop {
+            match sensor.measure(Precision::High, &mut delay) {
+                Ok(reading) => {
+                    let _ = writeln!(console, "t={}", reading.temperature_milli_celsius());
+                }
+                Err(_) => {
+                    let _ = writeln!(console, "t=?");
+                }
+            }
+            delay.delay_ms(10);
+        }
+    }
+}</pre>
+
+<p><code>chip.i2c</code> gives a controller on two pins at 400&nbsp;kHz. It implements <code>embedded-hal</code>'s <code>I2c</code> trait, which is all <code>Sht4x::new</code> asks for. The driver does not know it runs in a simulator, and nothing in it was changed. When it calls <code>measure</code>, the simulated controller moves the two pads edge by edge, as a chip's would.</p>
+
+<h3>The other end of the wires</h3>
+
+<p>The firmware is real. The sensor is not: it has to be a model, and it is written in MSL, beside the circuit. The library <code>std::bus</code> does the hard part. Its <code>I2cTarget</code> speaks the wire protocol: it recognises a start, compares the address, acknowledges, shifts bytes in and out. A sensor model places one and writes only what makes this sensor itself:</p>
+
+<pre data-lang="msl">use std::bus::I2cTarget;
+
+/// An SHT4x at address 0x44. The command 0xFD asks for a measurement of high precision, ready 8.3 ms later; a read gives the
+/// temperature, its CRC, the humidity and its CRC.
+pub module Sht4xModel(sda: Electrical, scl: Electrical, vdd: Electrical, vss: Electrical) {
+    celsius: f64 = 25.0;
+    humidity: f64 = 50.0;
+    signal ready: Bit = false;
+    signal frame: [Bit<u8>; 6] = [0; 6];
+    signal received: Bit<u8>; // the last byte the controller wrote
+    signal written: Bit<u32>; // how many it wrote
+    // While `ready` is false the sensor does not acknowledge its address for a read.
+    let port = I2cTarget(sda, scl, vdd, vss, ready, frame, received, written) { address: 0x44, ron: 40.0 };
+}
+
+digital for Sht4xModel {
+    on written.changed() {
+        if received == 0xFD {
+            ready <- false;
+            ready <- true after 8.3m;
+            let bytes = Sht4xFrame::of(celsius, humidity);
+            for k in 0..6 {
+                frame[k] <- bytes[k];
+            }
+        }
+    }
+}</pre>
+
+<p>The temperature is a param: the bench decides what the sensor feels. When the controller writes the command <code>0xFD</code>, the model prepares six bytes and becomes ready 8.3&nbsp;ms later, which is what the real part's datasheet says a precise measurement takes. Until then it does not answer a read, as the real part does not. <code>Sht4xFrame::of</code> is a plain MSL function that packs the two values and their checksums the way the datasheet describes. A driver that mishandles the checksum fails against this model as it would against the part.</p>
+
+<p>The board wires it up, with what a real bus has: two pull-ups, and the capacitance of the traces, which every real wire has and which matters in a moment:</p>
+
+<pre data-lang="msl">    let pull_sda = Resistor(v3, chip.gpio21) { r: 4.7k };
+    let pull_scl = Resistor(v3, chip.gpio22) { r: 4.7k };
+    let trace_sda = Capacitor(chip.gpio21, gnd) { c: 100p };
+    let trace_scl = Capacitor(chip.gpio22, gnd) { c: 100p };
+    let heatsink = Sht4xModel(chip.gpio21, chip.gpio22, v3, gnd) { celsius: 41.5, humidity: 38.0 };
+    let analyzer = I2cMonitor(chip.gpio21, chip.gpio22, v3, gnd);</pre>
+
+<p>The last line is a <strong>bus analyser</strong>, the instrument you would clip on the two wires. <code>I2cMonitor</code> drives nothing. It listens, and writes one record per exchange on the stream <code>i2c.transaction</code>: the address, the direction, whether the address was acknowledged, the bytes.</p>
+
+<p><strong>Expected, not run yet.</strong> In words, with times rounded, since the exact text of the records is not taken from a run:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>About when</th><th>Who writes</th><th>What</th></tr></thead>
+<tbody>
+<tr><td>right after the start</td><td>the analyser</td><td>A write to address 0x44 of one byte, 0xFD, acknowledged.</td></tr>
+<tr><td>some 10&nbsp;ms later</td><td>the analyser</td><td>A read from 0x44 of six bytes, acknowledged. The first two are 0x7E and 0x89: the temperature.</td></tr>
+<tr><td>right after it</td><td>the firmware's console</td><td>A line close to <code>t=41500</code>: 41.5&nbsp;°C in thousandths of a degree.</td></tr>
+</tbody></table></div>
+
+<p>The two bytes are worth checking by hand once. The sensor codes a temperature as a 16-bit number: (41.5&nbsp;+&nbsp;45)&nbsp;/&nbsp;175&nbsp;×&nbsp;65535 is 32393, which is 0x7E89. The driver turns it back. The number went from a param of the bench, through an MSL model, over two simulated wires with real rise times, through a community driver, into your firmware.</p>
+
+<h3>A pull-up that is too weak</h3>
+
+<p>Now the mistake. Someone changes the pull-ups from 4.7&nbsp;kΩ to 100&nbsp;kΩ, to save current. Remember that a high level on this bus is made by the resistor. It has to charge the 100&nbsp;pF of the trace, and the pin reads high only above 0.7 of the supply, which takes 1.2 time constants:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Pull-up</th><th>Time constant with 100&nbsp;pF</th><th>Time to read high</th><th>At 400&nbsp;kHz, half a period is 1.25&nbsp;µs</th></tr></thead>
+<tbody>
+<tr><td>4.7&nbsp;kΩ</td><td>0.47&nbsp;µs</td><td>0.57&nbsp;µs</td><td>In time.</td></tr>
+<tr><td>100&nbsp;kΩ</td><td>10&nbsp;µs</td><td>12&nbsp;µs</td><td>Ten times too slow.</td></tr>
+</tbody></table></div>
+
+<p>What happens next depends on the controller, and this is where a model of the wires earns its place. An I2C controller does not blindly count time. After it lets go of the clock it <em>reads the clock back</em> and waits until the wire is really high, because a target is allowed to hold the clock low to ask for time. So with the weak pull-up the bus does not fail. It <strong>slows down</strong>: each clock pulse waits 12&nbsp;µs for its own rise, and a bus configured for 400&nbsp;kHz runs at a tenth of that. The readings still arrive, and they are right. The firmware just spends ten times longer on the bus, and nobody notices until the control loop that shares the processor starts to miss its periods.</p>
+
+<p><strong>Expected, not run yet.</strong> With 100&nbsp;kΩ pull-ups the analyser's records hold the same bytes, and each exchange takes about ten times longer than with 4.7&nbsp;kΩ.</p>
+
+<h3>A timeout that gives up</h3>
+
+<p>A careful firmware does not wait for ever on a wire. The controller's configuration has a <strong>timeout</strong>: how long it waits for the clock to come up before it reports a fault.</p>
+
+<pre data-lang="rust">let config = I2cConfig::default().with_frequency(Hertz::kilo(400)).with_timeout_us(10);</pre>
+
+<p>With 4.7&nbsp;kΩ the clock is up in 0.57&nbsp;µs and nothing changes. With 100&nbsp;kΩ it takes 12&nbsp;µs, the 10&nbsp;µs run out first, and the controller gives the driver a bus error. The driver passes it up as its own error, and the firmware of this chapter prints <code>t=?</code>.</p>
+
+<p><strong>Expected, not run yet.</strong> With 100&nbsp;kΩ pull-ups and the 10&nbsp;µs timeout, the console lines are <code>t=?</code>, and the analyser shows exchanges that were cut short.</p>
+
+<p>So the same wrong resistor gives two different symptoms, a slow bus or a failed read, depending on one line of configuration. Both are what the bench shows. Neither exists in a simulation where a bus is a function call.</p>
+
+<h3>The other buses</h3>
+
+<p>The same pattern holds for every bus: a capability in the firmware, pads on the wires, and a far end in <code>std::bus</code>.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Bus</th><th>Capability</th><th>Far end in <code>std::bus</code></th><th>Analyser</th></tr></thead>
+<tbody>
+<tr><td>I2C</td><td><code>ProvidesI2c</code></td><td><code>I2cTarget</code>: the wire protocol of a target at one address.</td><td><code>I2cMonitor</code></td></tr>
+<tr><td>SPI</td><td><code>ProvidesSpi</code></td><td><code>SpiTarget</code>: shifts a reply out while it is selected, and gives each byte it received.</td><td><code>SpiMonitor</code></td></tr>
+<tr><td>UART</td><td><code>ProvidesUart</code></td><td><code>UartEnd</code>: a terminal. What the chip sends becomes records, byte by byte, and the bench can send bytes back.</td><td><code>UartMonitor</code></td></tr>
+<tr><td>CAN</td><td><code>ProvidesCan</code></td><td><code>CanTransceiver</code>: the part between the chip's two logic pins and the bus pair.</td><td></td></tr>
+</tbody></table></div>
+
+<p><strong>SPI</strong> has a clock, a data wire in each direction, and a <strong>select</strong> wire per part. <code>embedded-hal</code> splits it in two: the chip gives the bus, and the select pin is handled by a small community crate, <code>embedded-hal-bus</code>. So a memory chip is reached like this, with nothing of ours between the bus and its driver:</p>
+
+<pre data-lang="rust">let bus = chip.spi(wiring.flash, &SpiConfig::default().with_mode(MODE_0).with_frequency(Hertz::mega(8))).expect("the SPI bus");
+let select = chip.output(wiring.flash_select, Level::High).expect("the select pin");
+let device = ExclusiveDevice::new(bus, select, chip.delay()).expect("the select pin goes high");</pre>
+
+<p><strong>UART</strong> is the serial port: two wires, no clock, and both ends must agree on the speed, the <strong>baud rate</strong>. If they do not, the far end samples the bits at the wrong instants, and the <code>UartEnd</code> reports each byte whose frame was wrong instead of handing over a silent wrong value. The bench supply of chapter 44 reports its state over one.</p>
+
+<p><strong>CAN</strong> is the bus of cars and machines: a pair of wires driven by a transceiver. The chip has a controller with two logic pins, and <code>CanTransceiver</code> turns them into the pair and back.</p>
+
+<p>When a part is too complex for a <code>digital</code> block, there is another way to model it: write its behavior in Rust, as a firmware on a second small simulated chip, in <strong>target mode</strong>. The simulated chip can answer on I2C and SPI as well as ask, so your model of a complicated peripheral can be a program too.</p>
+
+<p>The toolkit's own tests are written to run a handful of community drivers unmodified: <code>sht4x</code> on I2C, <code>ina219</code> (a current monitor) on I2C, <code>w25q32jv</code> (a flash memory) on SPI, and others on a serial line and on a one-wire bus. Which of them pass is part of what this draft still waits for.</p>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Work out, with the table of this chapter, the largest pull-up that still lets a 400&nbsp;kHz bus with 100&nbsp;pF run at full speed. Then do it again for a long cable with 400&nbsp;pF. You will find why fast buses on long wires use small resistors, and why those resistors then have to be checked against the 20&nbsp;mA of chapter 40: a pad that pulls a 3.3&nbsp;V line low through 150&nbsp;Ω carries 22&nbsp;mA.</p>
+</div>
+</section>
+
+<!-- ===================================================== mcu-time -->
+<section id="mcu-time" class="chapter">
+<p class="ch-num">Chapter 43</p>
+<h2>Time and faults</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you know how the firmware's time and the circuit's time are kept together and what that time does not claim, you can write the same wait in three styles and with tasks, and you know what the simulator does when a firmware hangs, when the supply dips, and when the program may not fit in the chip.</p>
+</div>
+
+<p>The last three chapters showed firmware that works. This one is about the edges: <em>when does the firmware's code run, in the circuit's time, and what happens when it stops behaving?</em> It starts with the question the earlier chapters stepped around.</p>
+
+<h3>Whose time is it?</h3>
+
+<p>The firmware runs on your computer, at your computer's speed. The circuit runs in simulated time, step by step. Something has to say that this line of the firmware happens at 1.2034&nbsp;ms of the circuit. The rule is simple:</p>
+
+<ul>
+<li>The firmware has a clock of its own, the <strong>firmware time</strong>, in simulated seconds.</li>
+<li>Only the chip moves it. A delay of 1&nbsp;ms moves it by 1&nbsp;ms. A bus exchange or a conversion moves it by as long as that exchange takes on the wires. Any other call to the chip (set a pin, read a pin, write a register) moves it by a small fixed <strong>cost</strong>.</li>
+<li>Code that does not touch the chip takes no time at all. A hundred lines of arithmetic between two pin writes happen in the same instant.</li>
+</ul>
+
+<p>The last point is why the control loop of chapter 41 calls <code>chip.spend_us(3)</code>: it is the firmware telling the simulator "the computation I just did takes about 3&nbsp;µs on the real chip". On a real chip that function is empty.</p>
+
+<div class="callout status">
+  <p class="callout-label">Not claimed: cycle times</p>
+  <p>The simulator does not execute the chip's instructions and does not count its clock cycles. The cost of a call is a coarse number from the chip's description, and for the chips described so far it is a placeholder, 1&nbsp;µs for every call, that nobody measured. So a simulated run tells you the <em>order</em> of events and the time taken by delays, buses, conversions and the circuit. It does not tell you how long your code takes to execute, or whether an interrupt handler meets a deadline of a few microseconds. Measure those on the chip.</p>
+</div>
+
+<p>Because code between calls takes no time, the firmware can run <strong>ahead</strong> of the circuit. While it only writes, it may compute its next millisecond of pin changes in one go, and the simulator plays them out at their instants. The two sides have to meet only when the firmware needs something from the circuit: the level of a pin, the code of a conversion. This is why a blinking pin costs the simulation almost nothing. How far ahead the firmware may run is a param of the firmware's module, <code>lookahead</code>, 1&nbsp;ms by default.</p>
+
+<h3>Three styles of waiting</h3>
+
+<p>Firmware spends most of its life waiting: for a byte, for an edge, for a timer. Embedded Rust has three styles of doing that, and <code>embedded-hal</code> has traits for each. The simulated chip implements all three over one simulated piece of hardware, so a firmware runs in the style it was written in. Take the smallest useful example, a serial port that echoes every byte it receives.</p>
+
+<p><strong>Blocking.</strong> The call returns when there is something:</p>
+
+<pre data-lang="rust">let mut port = chip.uart(pins, &UartConfig::default().with_baud(115_200)).expect("the port is free");
+let mut buffer = [0_u8; 8];
+loop {
+    let count = port.read(&mut buffer).expect("a byte with no fault");
+    port.write_all(&buffer[..count]).expect("a write cannot fail");
+}</pre>
+
+<p>Simple, and the firmware can do nothing else while it waits. In the simulation a blocked firmware costs nothing: the circuit runs on until the start bit arrives.</p>
+
+<p><strong>Polled.</strong> The call returns at once, with a byte or with "nothing yet" (<code>WouldBlock</code>), and the firmware comes back later. This is the <code>nb</code> style:</p>
+
+<pre data-lang="rust">loop {
+    match serial::Read::read(&mut receiver) {
+        Ok(byte) => serial::Write::write(&mut sender, byte).expect("the sender has room"),
+        Err(nb::Error::WouldBlock) => blink.step(),          // do something else
+        Err(nb::Error::Other(fault)) => panic!("a fault of the line: {fault:?}"),
+    }
+}</pre>
+
+<p>Each attempt costs one call, so the loop moves forward in time even when nothing arrives.</p>
+
+<p><strong>Interrupts.</strong> The firmware registers a handler, and the chip calls it when the byte is there:</p>
+
+<pre data-lang="rust">let received = InterruptSource::Received(pins.port);
+chip.interrupts().on(received, Echo::on_byte);
+chip.interrupts().enable(received);
+loop {
+    delay.delay_ms(1);       // the main code sleeps; the handler does the work
+}</pre>
+
+<p>In the simulation a handler runs on the firmware's own stack, between two calls of the main code or in the middle of a wait, as it does on a chip. Its calls cost time like any others. A handler that never returns is caught by the simulator, and the failure names the interrupt.</p>
+
+<h3>Tasks: async</h3>
+
+<p>The fourth way is the one newer firmware is written in. With <strong>async</strong>, a wait is written with <code>.await</code>, and several <strong>tasks</strong> take turns on one stack: when one waits, another runs.</p>
+
+<pre data-lang="rust">let echo = async move {
+    let mut buffer = [0; 8];
+    loop {
+        let count = io_async::Read::read(&mut uart, &mut buffer).await.expect("a byte with no fault");
+        io_async::Write::write(&mut uart, &buffer[..count]).await.expect("a write cannot fail");
+    }
+};
+let blink = async move {
+    loop {
+        DelayNs::delay_us(&mut delay, 100).await;
+        led.toggle().expect("a write cannot fail");
+    }
+};
+chip.run_tasks(TaskSet::new().with(echo).with(blink))</pre>
+
+<p>Something has to run the tasks: an <strong>executor</strong>. On a chip that is your project's choice. The simulated chip has a small one, <code>run_tasks</code>, for firmware that brings none. A firmware written for <strong>Embassy</strong>, the most used async framework for embedded Rust, runs on the crate <code>piperine-mcu-embassy</code>, where Embassy's timers follow the firmware time. When every task is waiting, the firmware sleeps and the circuit runs on, which is what a chip does when it has nothing to do.</p>
+
+<h3>An edge is special</h3>
+
+<p>One kind of wait makes the simulation slower, and it is worth knowing which. A timer's interrupt, the end of a conversion, the end of a bus frame: all of these have an instant the simulator knows in advance, so the firmware can still run ahead and be interrupted at the right point.</p>
+
+<p>An <strong>edge on a pin</strong> has no instant known in advance. It comes from the circuit: a comparator trips, a button bounces. If the firmware ran ahead by a millisecond and the comparator tripped in the middle, the handler should already have run, and code that ran natively cannot be un-run. So the rule is: <strong>while the firmware is waiting on an edge, it does not run ahead.</strong> Every call to the chip then meets the circuit first. That covers an enabled edge interrupt, a task awaiting an edge, an enabled serial receiver and the break input of chapter 41.</p>
+
+<p>The result is right: the handler runs at the instant of the edge. The price is speed, one meeting per call for as long as the edge is armed. If a simulation with firmware is slow, look first for an edge interrupt that is enabled and not needed.</p>
+
+<h3>A firmware that hangs</h3>
+
+<p>Firmware hangs: a loop waits for a flag that never comes. Chips have a <strong>watchdog</strong> for this, a timer that resets the chip unless the firmware restarts it in time, which is called feeding it:</p>
+
+<pre data-lang="rust">let mut watchdog = chip.watchdog(Duration::milliseconds(50)).expect("the chip has a watchdog");
+loop {
+    control.run_once();
+    watchdog.feed();
+}</pre>
+
+<p>In the simulation an expiry does what it does on a chip. Every pad is released, so the board sees every pin let go. The peripherals stop. The firmware starts again from its entry. And a record is written on the stream <code>reset</code>, with the cause.</p>
+
+<p><strong>Expected, not run yet.</strong> If the loop above stops feeding, a record of the stream <code>reset</code> appears 50&nbsp;ms after the last feed, with <code>cause</code> "watchdog" and <code>statics</code> "kept", and the pins of the chip go back to released at that instant.</p>
+
+<p>The board's behavior during that moment is the reason to simulate it. With every pin released, what holds the gate of the power switch low? If the answer is "nothing", the simulation shows the stage doing whatever its floating input allows, and the fix is a pull-down resistor on the board.</p>
+
+<div class="callout status">
+  <p class="callout-label">Not claimed: statics after a reset</p>
+  <p>That field <code>statics</code> is a warning. A real chip that resets starts clean: every <code>static</code> variable of the program has its initial value again. In the simulator the firmware is a library inside the simulator's process, and restarting it runs the entry again <em>without</em> reloading the library, so its <code>static</code> variables <strong>keep what they held</strong>. A firmware that relies on a counter being zero after a watchdog reset will behave differently here and on the chip. The record says <code>kept</code> each time so that you cannot miss it. The next section has the way out.</p>
+</div>
+
+<p>There is a second, different guard with a similar name. A firmware can hang in a loop that never calls the chip at all. Then its time never advances and the simulation would wait for ever. The param <code>watchdog</code> of the firmware's module is a limit in seconds of <em>your</em> clock, 10 by default: if the firmware does not come back to the simulator within that time, the run fails and says so. This one is about the simulation not freezing. It has nothing to do with the chip's watchdog.</p>
+
+<h3>A firmware in its own process</h3>
+
+<p>Both problems, statics that survive and a hang that cannot be stopped cleanly, have one cure. The params of the firmware's module are written in its declaration:</p>
+
+<pre data-lang="msl">#[link("../../target/debug/libbench_supply_sim.so")]
+extern "cosim" module BenchSupply(io: McuIo) {
+    isolated: bool = true;
+}</pre>
+
+<p>With <code>isolated</code>, the firmware runs in a <strong>process of its own</strong>, started by the simulator, and the two talk over a private channel. A reset then ends that process and starts a new one, so statics are cleared, as on a chip, and the record says <code>cleared</code>. A firmware that hangs is simply ended. The results of a run are meant to be the same either way, to the last bit. The price is speed: every meeting between firmware and circuit is now a message between two processes. Isolation works on Unix systems (Linux, macOS), and elsewhere the run is refused with a message that says so.</p>
+
+<h3>The supply dips</h3>
+
+<p>The chip's supply is a net too. The package has a <strong>supervisor</strong>: when the supply falls under the brown-out level (2.4&nbsp;V by default), it holds the firmware in reset, and it lets go when the supply is back above the level plus a small hysteresis, 0.1&nbsp;V. The firmware starts again from its entry, with a record of cause "brown-out".</p>
+
+<p>That makes a whole class of board bugs visible. A motor starts, the 3.3&nbsp;V rail dips to 2.3&nbsp;V for a millisecond, the chip resets, the motor stops, the rail recovers, the chip starts the motor again. In a simulation with an ideal supply none of that exists. Here it needs only that the regulator and the load are in the circuit.</p>
+
+<p>And recall the fault of chapter 40: a pad that carries more than its limit for 1&nbsp;µs fails the run. That one is not a reset, because a chip does not survive it gracefully. It is a design error, so it stops the run and names the pin.</p>
+
+<h3>Will it fit? Limits as an estimate</h3>
+
+<p>The last question before you order boards: is the chip big enough? The chip's description holds its limits: so much flash for the program, so much RAM. During a run the simulator watches what the firmware uses and writes it to a record stream, <code>limits</code>. A small program prints the table. Save the records of a run, then ask for it:</p>
+
+<pre data-lang="sh">piperine run board --records run.jsonl
+piperine-mcu limits run.jsonl</pre>
+
+<p><strong>Expected, not run yet.</strong> The form of the table, from the program's source. The numbers are left out on purpose:</p>
+
+<pre data-lang="text" data-expected="not-run">Estimates from the host's build of the firmware, not measurements of the chip. Bytes.
+instance             memory           host   estimate      limit      margin  state
+<the firmware>       flash             ...          -    4194304         ...  not calibrated (debug)
+<the firmware>       static ram        ...          -        ...         ...  not calibrated (debug)
+<the firmware>       stack             ...          -        ...         ...  not calibrated (debug)
+<the firmware>       heap              ...          -        ...         ...  not calibrated (debug)</pre>
+
+<p>Read the first line of that table twice. These are <strong>estimates</strong>, and rough ones:</p>
+
+<ul>
+<li><strong>Flash</strong> is the size of the firmware's own code and constants <em>as compiled for your computer</em>. Your computer's instructions are not the chip's.</li>
+<li><strong>RAM</strong> is three rows: the firmware's static data, the deepest its stack was seen in <em>this</em> run, and the heap, the most it had allocated at once. Pointers are 8 bytes on your computer and 4 on most chips, and the deepest stack of one run is not the worst case.</li>
+<li>To turn host bytes into chip bytes takes a factor per processor family, fitted on firmware built for both. <strong>No factor has been fitted yet.</strong> So the column <code>estimate</code> is empty, the state says <code>not calibrated</code>, and the margin is judged on the host's raw bytes. The state also says whether the library was built with optimisation, <code>(debug)</code> or <code>(release)</code>: a debug build is several times larger.</li>
+</ul>
+
+<p>What the table is good for today: a firmware that takes 3&nbsp;MB of a 4&nbsp;MB flash on the host is worth worrying about, and one that takes 40&nbsp;kB is not. Over a limit is a warning. To make it a failure of the run, say so in the firmware's module, <code>enforce_limits: bool = true</code>.</p>
+
+<p>Some limits are not estimates. The number of timers, converters and buses, the pins each can use, the fastest conversion: the description knows these exactly, and asking for one that is not there is an error at the call, with the name of what is missing.</p>
+
+<p>The exact answer for memory comes from the real build, which chapter 44 makes. <code>piperine-mcu size</code> reads the file built for the chip and holds its sections against the same limits.</p>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Take the blink of chapter 40 and add a <code>static</code> counter that the firmware increments once at its entry and prints. Give the chip a watchdog and never feed it. Before you run, write down what the second print should say on a real chip, and what it will say in the simulator without <code>isolated</code>. Then say what changes with <code>isolated: bool = true</code>.</p>
+</div>
+</section>
+
+<!-- ===================================================== mcu-targets -->
+<section id="mcu-targets" class="chapter">
+<p class="ch-num">Chapter 44</p>
+<h2>One firmware, two targets</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you know how to lay out a project whose one firmware is built for the simulator and for a real chip, you have read a complete example, a bench supply on an ESP32, from its wiring to its two command lines, and you know exactly which half of it has been tried and which has not.</p>
+</div>
+
+<p>Everything so far ran on the simulated chip. The point of writing firmware against capabilities, and not against the simulator, is the last step: <em>can the firmware I simulated be the firmware I flash?</em> This chapter builds one project that answers yes by construction: there is one firmware crate, and both targets compile it.</p>
+
+<div class="callout status">
+  <p class="callout-label">Not claimed: the chip half</p>
+  <p>Say it before the code. The simulator's half of this example is written and type-checked, and its runs are what this draft waits for. <strong>The ESP32 half has never been compiled or run here</strong>: nothing in this repository has the chip's toolchain. It was written from the published sources of the ESP32's Rust library, and it is in this book as the shape of the solution, not as something tested. The versions and the command lines of the chip's tools are the ones the code was written for. Nobody has tried them yet.</p>
+</div>
+
+<h3>The project</h3>
+
+<p>The example is a <strong>bench supply</strong>: 12&nbsp;V in, 6.4&nbsp;V out through the synchronous buck of chapter 41, regulated by the loop of that chapter, with the temperature sensor of chapter 42 on its heatsink and a serial line that reports. It is laid out as four directories:</p>
+
+<pre data-lang="text">bench_supply/
+├── firmware/        a library, no_std: ALL the firmware. Generic over the chip. The same for both targets.
+│   └── src/
+│       ├── lib.rs       the supply: set up, loop, report
+│       ├── control.rs   the arithmetic of the loop (chapter 41)
+│       └── boards.rs    the wiring: which pin does what
+├── sim/             a dynamic library, a few lines: the firmware on the simulated chip
+├── esp32/           a program, a few lines: the firmware on the real chip
+└── board/           MSL: the chip's package, the power stage, the sensor, the terminal</pre>
+
+<p>Why separate packages for the two targets, and not one with a switch? Because the two builds have nothing in common but the firmware: different compilers, different processor, and the chip's program needs a toolchain that the simulator's users may not have installed. Keeping them apart means that building for the simulator never asks for the chip's tools.</p>
+
+<h3>The wiring, as data</h3>
+
+<p>A firmware should not have pin numbers scattered through it. Here they are in one constant, built from the description of the module that is on the board:</p>
+
+<pre data-lang="rust">//! The wiring of the boards, as data: each line is held to the chip's description when the crate is built.
+
+use piperine_embedded::bus::{I2cPins, UartPins};
+use piperine_embedded::power_pwm::LegPins;
+use piperine_embedded::{AdcPin, PinId, TimerId};
+use piperine_embedded_esp32::description::ESP32_WROOM_32E as CHIP;
+
+/// What of the chip the supply uses, and where.
+pub struct Wiring {
+    /// The timer of the stage.
+    pub timer: TimerId,
+    /// The gate commands.
+    pub gate: LegPins,
+    /// The divider of the output voltage.
+    pub vout: AdcPin,
+    /// The enable of the gate driver.
+    pub enable: PinId,
+    /// The bus of the sensor.
+    pub i2c: I2cPins,
+    /// The port of the telemetry.
+    pub uart: UartPins,
+}
+
+impl Wiring {
+    /// The board of the bench supply, with a module ESP32-WROOM-32E.
+    pub const BENCH_SUPPLY: Wiring = Wiring {
+        timer: CHIP.power_timer(0),
+        gate: LegPins { high: CHIP.output_pin(18), low: CHIP.output_pin(19) },
+        vout: CHIP.adc_pin(34),
+        enable: CHIP.output_pin(23),
+        i2c: I2cPins { bus: CHIP.i2c_bus(0), sda: CHIP.open_drain_pin(21), scl: CHIP.open_drain_pin(22) },
+        uart: UartPins { port: CHIP.uart_port(2), tx: CHIP.output_pin(17), rx: CHIP.input_pin(16) },
+    };
+}</pre>
+
+<p>The interesting part is what you cannot see. <code>CHIP.adc_pin(34)</code> is evaluated <strong>while the crate is compiled</strong>, and it checks the description: is pin 34 a converter input on this module? If you write <code>CHIP.adc_pin(18)</code>, the build fails, because pin 18 is not. A wrong pin is the most common mistake on a new board, and here the compiler finds it. The description is plain data, so the firmware crate can read it without any of the chip's tools.</p>
+
+<h3>The firmware</h3>
+
+<p>You have seen its parts. Here they are together, complete:</p>
+
+<pre data-lang="rust">//! The firmware of a bench supply: a voltage loop over a synchronous buck, and its telemetry. One source for the
+//! simulator and the ESP32: it names capabilities, never a chip.
+
+#![no_std]
+#![deny(missing_docs)]
+#![forbid(unsafe_code)]
+
+pub mod boards;
+pub mod control;
+
+use core::sync::atomic::{AtomicBool, Ordering};
+
+use piperine_embedded::adc::{AdcConfig, OneShot};
+use piperine_embedded::bus::{I2cConfig, UartConfig};
+use piperine_embedded::hal::delay::DelayNs;
+use piperine_embedded::hal::digital::OutputPin;
+use piperine_embedded::hal::pwm::SetDutyCycle;
+use piperine_embedded::interrupt::{InterruptSource, InterruptTable};
+use piperine_embedded::io::Write;
+use piperine_embedded::power_pwm::{Alignment, DeadTime, PowerPwm, PowerPwmConfig, PwmEvent, UpdatePoint};
+use piperine_embedded::{Hertz, Level, ProvidesAdc, ProvidesGpio, ProvidesI2c, ProvidesInterrupts, ProvidesPowerPwm, ProvidesUart};
+use sht4x::{Precision, Sht4x};
+
+use crate::boards::Wiring;
+use crate::control::VoltageLoop;
+
+/// Set by the interrupt at the centre of a period.
+static CENTRE: AtomicBool = AtomicBool::new(false);
+
+/// The time between two reports, in microseconds.
+const REPORT_EVERY_US: u64 = 10_000;
+
+/// The supply.
+pub struct Supply;
+
+impl Supply {
+    /// Runs the supply on `chip`, wired as `wiring` says. A chip without one of the capabilities does not build.
+    pub fn run<C>(mut chip: C, wiring: &Wiring) -> !
+    where
+        C: ProvidesGpio + ProvidesPowerPwm + ProvidesAdc + ProvidesInterrupts + ProvidesI2c + ProvidesUart,
+    {
+        let modulator = PowerPwmConfig::default()
+            .with_frequency(Hertz::kilo(200))
+            .with_alignment(Alignment::Centre)
+            .with_dead_time(DeadTime::symmetric_ns(50))
+            .with_update(UpdatePoint::PeriodStart);
+        let mut pwm = chip.power_pwm(wiring.timer, wiring.gate, &modulator).expect("the timer and the pins of the PWM");
+
+        let centre = InterruptSource::Pwm(pwm.trigger(PwmEvent::PeriodCentre));
+        let mut sense = chip.adc(wiring.vout, &AdcConfig::default()).expect("the ADC input");
+
+        let mut enable = chip.output(wiring.enable, Level::Low).expect("the enable of the driver");
+        let bus = chip.i2c(wiring.i2c, &I2cConfig::default().with_frequency(Hertz::kilo(400))).expect("the I2C bus");
+        let mut port = chip.uart(wiring.uart, &UartConfig::default()).expect("the serial port");
+        let mut delay = chip.delay();
+        let mut sensor = Sht4x::new(bus);
+
+        let mut control = VoltageLoop::new(2482, pwm.period_counts());
+        chip.interrupts().on(centre, Supply::at_centre);
+        chip.interrupts().enable(centre);
+        pwm.enable_outputs();
+        let _ = enable.set_high();
+
+        let mut report_at = chip.uptime_us() + REPORT_EVERY_US;
+        loop {
+            // The next centre, not one that passed while the loop was busy: a late conversion would fall anywhere in a period.
+            CENTRE.store(false, Ordering::Release);
+            while !CENTRE.load(Ordering::Acquire) {
+                delay.delay_ns(100);
+            }
+            let code = sense.read().expect("a conversion");
+            let duty = control.step(code);
+            chip.spend_us(3);
+            let _ = pwm.leg(0).set_duty_cycle(duty);
+            if chip.uptime_us() >= report_at {
+                match sensor.measure(Precision::High, &mut delay) {
+                    Ok(reading) => {
+                        let millidegrees = reading.temperature_milli_celsius();
+                        let _ = writeln!(port, "vout={code} t={millidegrees}");
+                        if millidegrees > 85_000 {
+                            pwm.disable_outputs();
+                        }
+                    }
+                    Err(_) => {
+                        let _ = writeln!(port, "vout={code} t=?");
+                    }
+                }
+                report_at = chip.uptime_us() + REPORT_EVERY_US;
+            }
+        }
+    }
+
+    /// The handler of the interrupt at the centre of a period.
+    fn at_centre(_source: InterruptSource) {
+        CENTRE.store(true, Ordering::Release);
+    }
+}</pre>
+
+<p>The <code>where</code> clause is the contract: six capabilities. It is the complete list of what this firmware needs from a chip, and it is checked by the compiler for every chip it is built for.</p>
+
+<p>Three honest remarks about this firmware, since it is an example people copy.</p>
+
+<p><strong>The measurement is good, not ideal.</strong> The loop waits for the interrupt at the centre of the period and starts the conversion itself. So the sample is late by the time the chip needs to enter the handler and come back. A chip whose timer can start the converter directly, in hardware, has no such delay, and a firmware for it would ask for <code>ProvidesTriggeredAdc</code>. The ESP32 cannot, and a firmware that must build for it cannot ask.</p>
+
+<p><strong>While it reads the sensor, it does not regulate.</strong> Every 10&nbsp;ms the loop stops to talk to the sensor, which takes more than 8&nbsp;ms of waiting for the measurement. During that time the duty stays where it was. For a bench supply with a steady load that is acceptable. A better firmware would run the two as tasks (chapter 43). The simulation shows the output during those pauses, which is how you would decide.</p>
+
+<p><strong>Too hot is handled by the loop.</strong> Above 85&nbsp;°C the outputs are turned off, at the next report. That is tens of milliseconds, not the instant reaction of the trip of chapter 41, which this chip does not offer here.</p>
+
+<h3>The two targets</h3>
+
+<p>Each target is the same few lines: make the chip, hand it to the firmware. The simulator's:</p>
+
+<pre data-lang="rust">//! The simulator's target: the bench supply on a simulated ESP32-WROOM-32E.
+
+use bench_supply_firmware::Supply;
+use bench_supply_firmware::boards::Wiring;
+use piperine_embedded::ChipDescription;
+use piperine_embedded_esp32::description::ESP32_WROOM_32E;
+use piperine_mcu::firmware::SimulatedFirmware;
+use piperine_mcu::piperine_abi::raw::RawLibrary;
+use piperine_mcu::simulated::Simulated;
+
+/// The supply bound to its chip.
+pub struct BenchSupply;
+
+impl SimulatedFirmware for BenchSupply {
+    const DESCRIPTION: &'static ChipDescription = &ESP32_WROOM_32E;
+
+    fn run(chip: Simulated) -> ! {
+        Supply::run(chip, &Wiring::BENCH_SUPPLY)
+    }
+}
+
+/// The library's one entry: the firmware's library.
+#[unsafe(no_mangle)]
+pub extern "C" fn piperine_abi_1() -> *const RawLibrary {
+    Simulated::export::<BenchSupply>()
+}</pre>
+
+<p>The simulated chip takes the description of the real module. So it has that module's pins and converters, and refuses what the module refuses: ask it for a third power timer and the call fails, as it would on the chip.</p>
+
+<p>The chip's:</p>
+
+<pre data-lang="rust">//! The chip's target: the bench supply on an ESP32-WROOM-32E.
+
+#![no_std]
+#![no_main]
+
+use bench_supply_firmware::Supply;
+use bench_supply_firmware::boards::Wiring;
+use piperine_embedded_esp32::Esp32;
+
+#[esp_hal::main]
+fn main() -> ! {
+    let chip = Esp32::take(esp_hal::init(esp_hal::Config::default()));
+    Supply::run(chip, &Wiring::BENCH_SUPPLY)
+}</pre>
+
+<p><code>Esp32</code> is the other type that takes the place of <code>C</code>. It comes from a <strong>support crate</strong>, <code>piperine-embedded-esp32</code>, which implements the capabilities over <code>esp-hal</code>, the community's library for this chip family. As the box at the top says, this file and that half of the support crate have not been compiled here. Two things are known to be missing from the program as it stands: a panic handler and the application descriptor the chip's bootloader looks for. Both are a few lines, to be added when the program first meets its toolchain.</p>
+
+<p>The line <code>Supply::run(chip, &amp;Wiring::BENCH_SUPPLY)</code> is the same in both files, letter for letter. That is the claim of this chapter, made in code.</p>
+
+<h3>The board</h3>
+
+<p>The MSL side gathers the pieces of the earlier chapters around the package of the real module:</p>
+
+<pre data-lang="msl">//! The board: the module, the power stage, the bus with its sensor and a monitor, and a terminal.
+
+use std::bus::{I2cMonitor, UartEnd};
+
+use std::mcu::McuIo;
+
+use std::mcu::esp32::{Esp32Wroom32E, Esp32Wroom32EPins};
+
+use bench_supply::power::{Capacitor, Load, Resistor, Supply, SynchronousBuck};
+
+use bench_supply::sensors::Sht4xModel;
+
+#[link("../../../../target/debug/libbench_supply_sim.so")]
+extern "cosim" module BenchSupply(io: McuIo) {}
+
+module Board() {
+    signal chip: Esp32Wroom32EPins;
+    signal v3: Electrical;
+    signal vin: Electrical;
+    signal vout: Electrical;
+    // What the host sends the supply, and what the terminal receives back: the supply listens to nothing yet.
+    signal host_tx: Bit<u8> = 0;
+    signal host_count: Bit<u32> = 0;
+    signal received: Bit<u8>;
+    signal count: Bit<u32>;
+    let rail = Supply(v3, gnd) { volts: 3.3 };
+    let input = Supply(vin, gnd) { volts: 12.0 };
+    let mcu = Esp32Wroom32E(chip, v3, gnd) { firmware: BenchSupply };
+    // GPIO18 commands the upper switch, GPIO19 the lower one, GPIO23 enables the driver.
+    let stage = SynchronousBuck(vin, vout, chip.gpio18, chip.gpio19, chip.gpio23, gnd) { l: 22u, c: 47u };
+    let load = Load(vout, gnd) { r: 5.0 };
+    // GPIO34 reads the output through a divider.
+    let upper = Resistor(vout, chip.gpio34) { r: 22k };
+    let lower = Resistor(chip.gpio34, gnd) { r: 10k };
+    let filter = Capacitor(chip.gpio34, gnd) { c: 1n };
+    // The bus: two pull-ups, the capacitance of its traces, the sensor and a monitor.
+    let pull_sda = Resistor(v3, chip.gpio21) { r: 4.7k };
+    let pull_scl = Resistor(v3, chip.gpio22) { r: 4.7k };
+    let trace_sda = Capacitor(chip.gpio21, gnd) { c: 100p };
+    let trace_scl = Capacitor(chip.gpio22, gnd) { c: 100p };
+    let heatsink = Sht4xModel(chip.gpio21, chip.gpio22, v3, gnd) { celsius: 41.5, humidity: 38.0 };
+    let analyzer = I2cMonitor(chip.gpio21, chip.gpio22, v3, gnd);
+    // The supply's RX is only pulled low by the terminal.
+    let pull_rx = Resistor(v3, chip.gpio16) { r: 10k };
+    let terminal = UartEnd(chip.gpio17, chip.gpio16, v3, gnd, host_tx, host_count, received, count) { baud: 115200.0 };
+}</pre>
+
+<p>The pin names of the board, <code>chip.gpio18</code>, and the pin numbers of the wiring, <code>CHIP.output_pin(18)</code>, are the two halves of one schematic. The package <code>Esp32Wroom32E</code> carries the module's numbers: a 12-bit converter on the pins that have one, the driver's resistance, the brown-out level. Some of them are from the datasheet and some are provisional, and the source of the package says which.</p>
+
+<p>The 1&nbsp;nF at the divider is the capacitor of chapter 41, the one that lends the sampling capacitor its charge. The terminal is the far end of the serial line: each byte the firmware writes becomes a record of the stream <code>rx</code>.</p>
+
+<h3>The simulator's command line</h3>
+
+<p>From the directory of the example:</p>
+
+<pre data-lang="sh">cargo build -p bench-supply-sim
+cd board
+piperine run board</pre>
+
+<p>The first line builds the firmware and the simulator's target into one library. The run <code>board</code> is a transient of 50&nbsp;ms.</p>
+
+<p><strong>Expected, not run yet.</strong> By the hand model of chapter 41 and the sensor of chapter 42, with times rounded:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>What</th><th>Expected</th></tr></thead>
+<tbody>
+<tr><td><code>Board.vout</code></td><td>Rises from 0 and holds about 6.4&nbsp;V within a few milliseconds, with a ripple of some tens of millivolts.</td></tr>
+<tr><td><code>Board.chip.gpio18</code> and <code>gpio19</code></td><td>A complementary pair at 200&nbsp;kHz, never both high, with a duty near 6.4&nbsp;/&nbsp;12.</td></tr>
+<tr><td>The analyser</td><td>Every 10&nbsp;ms or so: a write of 0xFD to 0x44, and some 9&nbsp;ms later a read of six bytes.</td></tr>
+<tr><td>The terminal</td><td>The bytes of lines such as <code>vout=2482 t=41500</code>, one line after each read.</td></tr>
+</tbody></table></div>
+
+<p>This is the run the whole part was written towards, and its real output, as a plot of the output voltage with the two sets of gains of chapter 41, belongs here.</p>
+
+<h3>The chip's command line</h3>
+
+<p>The second target is built with the chip's own tools, from its own directory:</p>
+
+<pre data-lang="sh">cd esp32
+cargo +esp build --release
+espflash flash --monitor target/xtensa-esp32-none-elf/release/bench-supply-esp32</pre>
+
+<p><code>+esp</code> selects the Rust toolchain for this processor family, which you install once with the community's installer. <code>espflash</code> writes the program into the module over USB and then shows what it prints on its serial port: the same <code>vout=… t=…</code> lines the simulated terminal received. Once more: these three lines are what the code was written for, and they were not run here.</p>
+
+<p>With the real program built, the question of chapter 43, will it fit, has an exact answer:</p>
+
+<pre data-lang="sh">piperine-mcu size esp32/target/xtensa-esp32-none-elf/release/bench-supply-esp32 --chip ESP32-WROOM-32E</pre>
+
+<p>It reads the sections of the program as built for the chip and holds them against the limits of the module: 4&nbsp;MB of flash and 520&nbsp;kB of RAM. Piperine never runs the chip's compiler itself. It only reads what that compiler made.</p>
+
+<h3>When a chip lacks something</h3>
+
+<p>Suppose the firmware grows a feature that needs a DAC, and someone builds it for a chip family that has none. The capability is a trait, the chip's type does not implement it, and the build stops at the line that hands the chip to the firmware. The compiler's message names the missing trait, in words close to these:</p>
+
+<pre data-lang="text" data-expected="not-run">error[E0277]: the trait bound `Esp32C3: ProvidesDac` is not satisfied
+   |
+   |     Supply::run(chip, &amp;Wiring::BENCH_SUPPLY)
+   |     ^^^^^^^^^^^ the trait `ProvidesDac` is not implemented for `Esp32C3`</pre>
+
+<p><strong>Expected, not run yet:</strong> the block shows the kind of message Rust gives for a missing trait. It is not copied from a build, and the chip in it has no support crate yet.</p>
+
+<p>Compare that with finding out on the bench. And when a chip has something the capabilities do not cover, the door is not closed: <code>chip.native()</code> gives the firmware the chip's own library, for the one line that needs it. That line then builds for that chip only, and the simulator cannot follow it, so keep such lines few and in one place.</p>
+
+<h3>Is the support crate right?</h3>
+
+<p>One question is left. The simulated chip and the real one both claim to implement the same capabilities. Who checks that a PWM asked for at 200&nbsp;kHz with 50&nbsp;ns of dead time is that, on both?</p>
+
+<p>The answer is a <strong>conformance suite</strong>: itself a firmware, generic over the chip like any other, that tries each capability and prints one line per check, <code>PASS</code> or <code>FAIL</code> with a reason, on a serial port. It needs a few jumper wires, called the <strong>jig</strong>: an output to an input, the DAC to a converter input, a PWM leg to a capture pin, the serial port's output to its input. In the simulator the jig is an MSL board and the suite runs as a test. On a real board you place the same jumpers and read the same lines. A check that fails names its jumper, so a wire that fell off is told apart from a fault of the chip.</p>
+
+<p>The suite is how a new support crate, for the next chip, proves itself against the simulator. Here too, the simulated half is written and the board half waits for a bench.</p>
+
+<h3>What this part does not claim</h3>
+
+<p>One list, so that nothing in the five chapters reads as more than it is:</p>
+
+<ul>
+<li><strong>Cycle times.</strong> The cost of a call is a coarse placeholder. Order and bus timing are simulated. How long your code takes to execute is not.</li>
+<li><strong>Statics after a reset.</strong> Without <code>isolated</code>, a reset in the simulator keeps the firmware's <code>static</code> values, and a chip clears them. The record of each reset says which happened.</li>
+<li><strong>Memory.</strong> The table of limits is an estimate from your computer's build, not calibrated for any chip. The exact number comes from <code>piperine-mcu size</code> on the real build.</li>
+<li><strong>The ESP32 half.</strong> The support crate's chip side, the chip's target of the bench supply and the suite's program for the board have never been compiled or run here.</li>
+<li><strong>The numbers of the module.</strong> Some params of the ESP32 package are from its datasheet and some are provisional, among them its clocks, the timing of its converter and the cost of its calls.</li>
+<li><strong>Every output of this draft.</strong> As the first box of the part says: each block marked <em>Expected, not run yet</em> is a hand value that a real run will replace.</li>
+</ul>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Read the firmware of this chapter once more and find the place where it would hang if the sensor's wire broke while the driver was waiting. Then decide what should catch it: a timeout on the bus (chapter 42), the chip's watchdog (chapter 43), or both. Say what the power stage does during the time your choice takes to react, and whether the board needs a resistor because of it.</p>
 </div>
 </section>
