@@ -20,7 +20,7 @@ This annex is informative. The sentence "the device has no memory" can only be c
 | Function results | the last read bytes, writes and partials of each analog function. It is the memo, and it is also where the solver reads term values and the strengths of small-signal sources from | analog solver | the analog `functions` | each call | no: recomputed from the restored reads, because a function is pure |
 | Observation buffer | observations of the digital side since the last accepted step | owner | — | the digital solver | truncated |
 | Trace records | the records that evaluations wrote and no acceptance has reached yet | owner | `traces` | every evaluation that writes one | **no: a restore keeps them** |
-| Passing values | the first value each analog-read net lost within the instant | digital solver | — | the microstep loop | within the instant |
+| Passing values | the first value lost within the instant by each net whose change makes a landing (Annex D) | digital solver | — | the microstep loop | within the instant |
 | Protocol statistics | what ended each step | owner | — | the protocol | no |
 | **Instance** | nothing observable | the device | — | the device | no, and it must not need to be |
 

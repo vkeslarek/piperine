@@ -94,6 +94,8 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 
 ### C.2.1 Defaults in one place
 
+> **Amendment.** (question 57, decided 2026-12-24 by delegation) C.2: two forms are limits of the reference implementation: a call of `delay`, `convolve`, `limit`, `ac_stim` or `bound_step` in a closure that is called through its value is `P0001` (question 57, L122; bound outside the closure and read in it, it runs); and a parent reading an operand of a module that a child places, where the operand reads a flow the child contributes to, is `E0353` (question 59, L125; bound to a `pub let` of the child, it runs). *(PARA REVISÃO)*
+
 | Quantity | Default | Guarantee it serves |
 | --- | --- | --- |
 | time resolution (tick) | 1 fs | §15 |
@@ -138,6 +140,8 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | points of a sweep, draws or candidates run at once | one for each core, and one alone for a design that places a firmware; the run key is `jobs`, a whole number of at least 1, of which at most 256 are used. The results do not depend on it | §23.1 |
 | the params a run is differentiated by | none; the run key is `gradients`, a list of param paths, read by `op`, `dc` and `transient` | §23.3 |
 | the params with no gradient in this run | none; the run key is `exclude_gradients`, a list of param paths | §23.3 rule 6 |
+
+> **Amendment.** (question 81, decided 2026-12-24 by delegation) C.2.1: a commit at run-time indexes that choose among more than 4 096 elements of one value is refused (`P0001`, L121), and an analysis holds at most 10 000 000 points or rows. *(PARA REVISÃO)*
 
 ### C.2.2 What the defaults may not change
 

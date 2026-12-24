@@ -197,6 +197,8 @@ The scalar types are `bool`, the integer types and the float types.
 - **§1.1.9** The associated constants of the integer types are `MIN`, `MAX` and `BITS`; those of the float types are `EPSILON`,
   `MIN_POSITIVE`, `MAX`, `MIN`, `INFINITY`, `NEG_INFINITY` and `NAN`. Each is declared in the `impl` of the type in `std`.
 
+> **Amendment.** (question 36, decided 2026-12-24 by delegation) §1.1.8: within one session, elaboration and a run give the same bits, the sign and payload of a NaN included, for the same operation (P3.10). *(PARA REVISÃO)*
+
 > **Resolution.** `u8::MAX` and `f64::EPSILON` resolve: `u8` is a name the prelude answers for `UInt<8>` (a family of
 > names `uN`, `iN`, `fN`, `usize` and `isize`, exception 7; P1.3), and `MAX` is an associated constant of that type's
 > `impl` ([§3.9](#39-constants)). A path `T::NAME` where `T` has no such constant is `E0161`. Rule 1.1.8 leaves one
@@ -622,8 +624,8 @@ floats have no `Eq`, `Ord`, `Hash`; `bool` has no `PartialOrd`; `bool`, the inte
   method none of whose candidates the call check leaves.
 - **§1.5.11** A range expression is `a..b` (from `a`, below `b`), `a..=b` (from `a` through
   `b`), `a..`, `..b`, `..=b` or `..`. Both bounds have one integer or float type `T`. A range is a value of the type `Range<T>`, an `extern "intrinsic"` struct of `std` with no `Repr`, so it is an
-  elaboration value (P2.1) wherever it stands, a `let` included. It implements `IntoIterator<T>`, and over an integer type
-  with both bounds its inherent `impl` in `std` declares the methods of `Iterator<T>` (H.6), each
+  elaboration value (P2.1) wherever it stands, a `let` included. Over an integer type with both bounds it implements
+  `IntoIterator<T>`, and its inherent `impl` in `std` declares the methods of `Iterator<T>` (H.6), each
   `extern "intrinsic"`: `(0..n).map(f)` is found by the ordinary lookup (§3.7.8), with no rule of its own.
 - **§1.5.12** An assignment `place = value` has the type `()`. A **place** is a local, a field
   of a place, or an element of a place, **an element of a local array included** (`buf[k] = x;` with `buf` a local array is an
@@ -656,6 +658,10 @@ floats have no `Eq`, `Ord`, `Hash`; `bool` has no `PartialOrd`; `bool`, the inte
   operands never produces a value: the operands before that one are evaluated, and nothing after it.
 - **§1.5.17** In the head of `if`, `while`, `match`, `for` and `on`, a struct expression is
   written in parentheses ([Appendix B.3.3](appendix_b_grammar.md) item 3).
+
+> **Amendment.** (question 7, decided 2026-12-24 by delegation) §1.5.12: `place op= value` evaluates, in this order, the indices of `place`, the old value of `place` and `value`, and then writes `old op value` to `place`, for the operators of level 15; each index is evaluated once. *(PARA REVISÃO)*
+
+> **Amendment.** (question 49, decided 2026-12-24 by delegation) §1.5.11: only a range over an integer type with both bounds implements `IntoIterator<T>` (H.6). A range with a bound left out has the same type, `Range<T>`, and is passed as any range is; where the missing bound is needed it is `E0180`, at that use. *(PARA REVISÃO)*
 
 **Dynamic semantics**
 
@@ -762,6 +768,8 @@ pat_bound      ::= '-'? ( INT_LITERAL | FLOAT_LITERAL ) | STRING | 'true' | 'fal
   irrefutable pattern.
 - **§1.6.12** The type of every pattern is fixed by the value it is matched against; a
   pattern of another type is `E0180`.
+
+> **Amendment.** (question 78, decided 2026-12-24 by delegation) §1.6.2: the pattern of a `let` in the body of a module is read as any pattern is: a name of a constant in scope, `inf` among them, is that constant and no new name, and a float constant as a pattern is refused (`E0180`). *(PARA REVISÃO)*
 
 **Dynamic semantics**
 
@@ -979,6 +987,8 @@ pub trait Repr {
 | `Option<T>` | `1 + T::WIDTH` | level 0 is the tag, true for `Some`; then `T` |
 | derived struct | sum of the fields | fields concatenated, first field lowest |
 | derived enum | tag width + widest payload | the tag lowest, then the payload of the variant |
+
+> **Amendment.** (question 10, decided 2026-12-24 by delegation) §2: an array and a tuple implement `Repr` when every part does: `encode` gives the levels of this table and `decode` reads them, `None` when a part's `decode` gives `None`. *(PARA REVISÃO)*
 
 - **§2 rule 5.** The tag of a derived enum without `#[repr(uN)]` has the levels its largest
   discriminant needs, `ceil(log2(D + 1))` for the largest `D`: `ceil(log2(V))` levels for `V`
@@ -1239,6 +1249,8 @@ A **reference** is described by [§3 rule 7](#3-functions): a parameter of a nat
   caller assigns it: `s = s.step(x);`. There is no other receiver form and no shorthand for
   that assignment.
 
+> **Amendment.** (question 25, decided 2026-12-24 by delegation) §3.1.5: an array of references held in a local is one reference for each element. An index into an array of nodes is `const` (`E0188`), one into an array of references to discrete carriers follows §3.1.6, and an array chosen by a value of the run is `E0133`. A tuple or a struct holds no reference, and none is carried or committed (`E0112`). *(PARA REVISÃO)*
+
 > **Resolution.** Rules 5–9 define the handle and the lookup order, which the design uses
 > (`clk.rise()`, `ipk.max(x)`, `w.s`) without stating.
 
@@ -1441,6 +1453,10 @@ the error of the rule that applies (`E0161`, `E0180`, `E0187`).
   generation, a const generic, an array length, a `where` condition) is a `bool` or an
   integer, so it is determined by its type. A `const` of type `Logic` takes part in one only
   through `is_high()`, `same` or a `match`.
+
+> **Amendment.** (question 22, decided 2026-12-24 by delegation) §3.3.6: a position with a code of its own keeps it: a `Logic` on the right of `+>` is `E0417`. *(PARA REVISÃO)*
+
+> **Amendment.** (question 77, decided 2026-12-24 by delegation) §3.3.4: a `Default::default()` that has to stand as an initial value and panics when it is evaluated is an error at elaboration (`E0104`), never a zero. *(PARA REVISÃO)*
 
 > **Resolution.** An earlier revision gave every level of every value a hidden record of
 > whether it was established, and merged the effects of a branch that such a value decided.
@@ -1940,7 +1956,7 @@ generic_arg    ::= type | literal | '-' literal | block
   ([§8.4.5](part_iii_structure.md#84-templates-and-swappable-modules)).
 - **§3.8.7** An argument **MUST** satisfy every bound of its parameter. An argument that is
   left out takes the parameter's default; in an expression, one with no default is inferred
-  from the arguments and the required type of the call
+  from the arguments, the values of the param block of a placement and the required type of the call
   ([§1.4.4](#14-typing-inference-and-conversion)). The bounds choose an `impl` only after the receiver and every argument
   have met their parameters, by the one call check of §3.2.18.
 - **§3.8.8** Bounds are written in the parameter list. `where` holds a boolean const
@@ -1957,6 +1973,12 @@ generic_arg    ::= type | literal | '-' literal | block
   argument at every place it is written; a constant expression over such a parameter (`W<{ N + 1 }>` against `W<K>`) fits
   once the parameter has its argument, and until then is undecided: §3.7.6 counts an undecided pair as an overlap, and no
   choice is made by one.
+
+> **Amendment.** (question 62, decided 2026-12-24 by delegation) §3.8.5: a constant where a type parameter stands, and a type where a const parameter stands, are `E0187`; a const argument that reads a value of the run is `E0188` (Appendix B.2.1, row 1). *(PARA REVISÃO)*
+
+> **Amendment.** (question 80, decided 2026-12-24 by delegation) §3.8.5: a single name as a const argument is the constant it resolves to, a `const`, a const parameter or a param, so `P<n>` is `P<{ n }>` and `Bit<UInt<n>>` is `Bit<UInt<{ n }>>`. A param read there is structural (§8.1.2, Appendix B.2.1, rows 1 and 2). *(PARA REVISÃO)*
+
+> **Amendment.** (question 9, decided 2026-12-24 by delegation) §3.8.7: the values of the param block of a placement are arguments for the inference: `zi_nd(x, p) { num: [0.5, 0.5], den: [] }` infers `N` and `D` from the two arrays. *(PARA REVISÃO)*
 
 **Errors**
 

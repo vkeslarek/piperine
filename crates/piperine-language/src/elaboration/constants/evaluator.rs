@@ -114,7 +114,7 @@ pub struct ConstEval<'d, 't> {
 use std::sync::Arc;
 
 use crate::pom::{ConstData, DeclarationKind, GenericArgumentNode, GenericParamData, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass, BodyTypeId};
-use crate::types::{CheckedType, ConstTerm, FoldValues, GenericValue, WrittenNumber};
+use crate::types::{CheckedType, ConstTerm, FoldValues, GenericValue, RangeLength, WrittenNumber};
 
 /// The most nested calls an evaluation follows: a call past it is a panic (§1 rule 11, Q5).
 const CALL_DEPTH: usize = 1024;
@@ -252,14 +252,31 @@ impl<'d, 't> ConstEval<'d, 't> {
         }
     }
 
-    /// The value of the const expression `expr` over the params of the frame, when it is a non-negative integer of up to 128 bits.
+    /// The value of the const expression `expr` over the params of the frame, when it is a non-negative integer of up to 128 bits. The
+    /// range of an array, which stands where its length is asked (`GenericsSolver::canonical_range_length`), is its count of elements.
     pub(crate) fn counted(&mut self, expr: BodyExpressionId) -> Option<u128> {
+        if let Some(range) = RangeLength::of(self.design, expr) {
+            return self.range_count(&range);
+        }
         let params = self.frame_params.clone();
         match self.value(expr, &params) {
             Ok(TypeConstant::Integer(value)) => u128::try_from(value).ok(),
             Ok(wide @ TypeConstant::Wide(_)) => self.wide_value(&self.typed(expr)?, wide)?.ok(),
             _ => None,
         }
+    }
+
+    /// The number of elements of `range`; `None` when a bound has no value here, or when it starts after its end.
+    fn range_count(&self, range: &RangeLength) -> Option<u128> {
+        let low = range.low.map_or(Some(0), |low| self.integer(low))?;
+        let high = match range.high {
+            Some(high) => self.integer(high)?.checked_add(u128::from(range.inclusive))?,
+            None => match self.typed(range.array)? {
+                CheckedType::Array(_, length) => u128::from(length.fixed()?),
+                _ => return None,
+            },
+        };
+        high.checked_sub(low)
     }
 
     /// An evaluator that knows only `values`: the number of each const parameter and each param of a module, and the type of each
