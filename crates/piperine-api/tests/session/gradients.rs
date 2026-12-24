@@ -731,7 +731,7 @@ fn a_param_defaults_follow_has_the_derivative_through_them() {
         GradientRun::entry_holds(&run.entries()[0], slope);
     }
     // the host's `g` follows `r` no more: the same value of `v(x)`, and nothing of it moves with `r`
-    let given = design.spec(RequestOverrides { gradients: Written::list(&["both.r"]), params: vec![("both.g".into(), 0.5)], ..RequestOverrides::default() });
+    let given = design.spec(RequestOverrides { analysis: Some("op".into()), gradients: Written::list(&["both.r"]), params: vec![("both.g".into(), 0.5)], ..RequestOverrides::default() });
     let run = GradientRun::of(open(&given));
     GradientRun::entry_holds(&run.entries()[0], 0.0);
 }
