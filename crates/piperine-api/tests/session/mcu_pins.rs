@@ -351,6 +351,32 @@ digital for Top {
 }
 
 #[test]
+fn a_pad_taken_over_at_its_own_level_does_not_move() {
+    // One pad is held at 3.3 V by its pull-up and one at 0 V by its pull-down, both released. At 1 µs each is driven at the
+    // level it has: the driver starts from the pad's level and not from 0 V, so neither moves. A line that idles high, the
+    // TXD of a CAN controller, would else show a start of frame. The leak of 1e12 Ω takes 0.15 µV off the pull-up of 45 kΩ.
+    let items = "\
+module Top() {
+    signal high: Electrical; signal low: Electrical; signal vdd: Electrical;
+    signal up: Bit<u8> = 1; signal down: Bit<u8> = 2; signal sense: Bit<u8> = 1; signal watch: Bit<u8> = 1;
+    signal first: Bit<u8> = 2; signal second: Bit<u8> = 2;
+    signal la: Bit<u8>; signal ea: Bit<u32>; signal lb: Bit<u8>; signal eb: Bit<u32>;
+    let rail = Supply(vdd) { volts: 3.3 };
+    let upper = McuPadCell(first, up, sense, watch, la, ea, high, vdd, gnd);
+    let lower = McuPadCell(second, down, sense, watch, lb, eb, low, vdd, gnd);
+}
+digital for Top { on at(1u) { first <- 1; second <- 0; } }
+";
+    let table = PinBench::of("McuPadCell", items).run(2e-6, &["Top.high", "Top.low", "Top.ea", "Top.eb"]);
+    for (name, volts) in [("Top.high", 3.3), ("Top.low", 0.0)] {
+        let column = table.column(name);
+        let seen: Vec<f64> = table.0.rows.iter().map(|row| PinTable::real(&row[column])).collect();
+        assert!(seen.iter().all(|seen| (seen - volts).abs() < 1e-6), "{name} stays at {volts} V: {seen:?}");
+    }
+    assert_eq!([table.at("Top.ea", 2e-6), table.at("Top.eb", 2e-6)], [table.at("Top.ea", 0.5e-6), table.at("Top.eb", 0.5e-6)], "no edge is counted");
+}
+
+#[test]
 fn an_analog_pad_has_no_digital_input() {
     // the pad is held at 3 V, read 1. At 1 µs the digital input is turned off: unknown (2). At 2 µs the source falls to
     // 0 V, a crossing that counts nothing and leaves the level 2. At 3 µs the input is turned on again: the pad's own

@@ -21,9 +21,10 @@ pub module McuPadCell(
     imax: f64 = 20m where imax > 0.0;
     /// How long the current must stay over `imax` before it is reported, in seconds.
     timax: f64 = 1u where timax > 0.0;
-    /// The driver's target as a fraction of the supply, with its slew.
+    /// The driver's target as a fraction of the supply, with its slew. While the pad is released it is the pad's own level, so
+    /// that a pad a pull-up holds high does not dip when the driver takes it over at the same level.
     let ramp = transition(
-        if drive == 1 {
+        if drive == 1 || (drive == 2 && level == 1) {
             1.0
         } else {
             0.0
