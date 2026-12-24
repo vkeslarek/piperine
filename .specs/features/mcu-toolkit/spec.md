@@ -278,8 +278,9 @@ talk to from the host, so that a driver has something real to read.
 9. The system SHALL provide target-mode peripherals in `piperine-mcu` (I2C target, SPI target), so that a part written in Rust is a firmware on its own `Mcu` wired to the same nets (D6).  <!-- TGT-05 -->
 10. The system SHALL run, in tests of the repository, the unmodified driver crates of `design.md` §2.6 against targets in the circuit, each test asserting a value the driver decoded from the target's registers.  <!-- DRV-01 -->
 
-**Independent Test**: An unmodified I2C temperature driver reads the MSL target's register; changing the pull-up
-from 4.7 kΩ to 100 kΩ at 400 kHz turns the read into the driver's error.
+**Independent Test**: An unmodified I2C temperature driver reads the MSL target's register at 400 kHz; with a pull-up
+of 100 kΩ the read is still right and SCL runs far under the rate asked for, and with a `timeout_us` under the rise
+time it is the driver's timeout error.
 
 ---
 
@@ -691,8 +692,10 @@ one consistent story.
       binary builds and runs on the user's board with the documented command line.
 - [ ] The conformance suite passes on the simulated chip in `cargo test`.
 - [ ] The limits table prints after a run, each estimate marked as one.
-- [ ] The I2C pull-up test fails the driver at 100 kΩ and passes at 4.7 kΩ, with the 30 % to 70 % rise time within the
-      transient's tolerance of 0.8473·R·C.
+- [ ] The I2C pull-up test, at 400 kHz and 100 pF: at 100 kΩ without `timeout_us` the driver reads right with SCL far
+      under the rate asked for, and with a `timeout_us` under the rise to 70 % (12 µs) it returns its timeout error;
+      at 2.2 kΩ both pass, SCL slowed by its rise alone; the 30 % to 70 % rise time is within the transient's
+      tolerance of 0.8473·R·C.
 - [ ] A design with an enabled UART, an I2C bus and an SPI bus, all idle for 1 s of simulated time, takes no more
       accepted steps than the same design with the three peripherals not taken.
 - [ ] No **PARA REVISÃO** mark of `mcu-cosim` remains.
