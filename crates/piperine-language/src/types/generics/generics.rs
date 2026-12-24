@@ -231,18 +231,6 @@ impl GenericSignature {
         }
     }
 
-    /// The constant a type node spells when it is a single name (§3.8.5): `M` of `A<M, u8>` naming a const parameter, or
-    /// `K` naming a `const` item. The parser reads a lone name as a type; it is a const argument all the same.
-    pub fn constant_named_by(design: &Design, ty: BodyTypeId) -> Option<DeclarationId> {
-        let crate::pom::BodyTypeKind::Path(path) = &design.type_node(ty).kind else { return None };
-        let segment = design.path_node(*path).segments.last()?;
-        if segment.arguments.is_some() {
-            return None;
-        }
-        let PomResolution::Declaration(decl) = segment.resolution else { return None };
-        matches!(design.declaration_data(decl).kind, DeclarationKind::GenericParam(GenericParamData::Const { .. }) | DeclarationKind::Const(_)).then_some(decl)
-    }
-
     /// The type of a const parameter, `None` when it is neither an integer type nor `bool`.
     fn const_type(design: &Design, ty: BodyTypeId) -> Option<ConstType> {
         let resolution = design.type_resolution(ty);

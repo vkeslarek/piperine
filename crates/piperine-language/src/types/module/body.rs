@@ -3,7 +3,7 @@
 use crate::msl::Span;
 use crate::msl::ast::Literal;
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BehaviorKind, DeclarationData, DeclarationId, DeclarationKind, FileId, LanguageItem, PortKind};
+use crate::pom::{BehaviorKind, DeclarationData, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, LanguageItem, PortKind};
 use crate::types::analog::nature_rules::NatureRules;
 
 use super::ModuleTyping;
@@ -44,6 +44,13 @@ impl ModuleTyping<'_, '_> {
             {
                 self.carriers().where_on_another_signal(condition, "a `where` stands on a signal of one carrier, not on a bundle (§5.1.11)");
             }
+            if phase == ItemPhase::Declarations {
+                self.bundle_item(child);
+            }
+            return;
+        }
+        // nothing more is said of the fields of a bundle whose own type is refused
+        if self.state.design.leaf_owner(child).is_some_and(|owner| self.state.modules.refused_bundles.contains(&owner)) {
             return;
         }
         match (&item.kind, phase) {
@@ -60,6 +67,37 @@ impl ModuleTyping<'_, '_> {
             (DeclarationKind::Generation(_), _) => self.modules().generation(child, phase == ItemPhase::Declarations, |this, inner| this.module_item(inner, phase)),
             (other, ItemPhase::Declarations) => self.broken_invariant(item.file, item.span, &format!("a {} inside a module passed the parser", other.label().to_lowercase())),
             (_, _) => {}
+        }
+    }
+
+    /// The type the bundle port or signal `bundle` is declared with (§3.8.7), and the arguments the initial values of its fields read.
+    fn bundle_item(&mut self, bundle: DeclarationId) {
+        if self.state.design.is_bundle_owner(bundle) && self.declared_bundle_type(bundle).is_none() {
+            self.state.modules.refused_bundles.insert(bundle);
+            return;
+        }
+        self.arguments_of_initial_values(bundle);
+    }
+
+    /// The arguments of the bundle port or signal `bundle` that the initial values of its fields read (§7 rule 10): a const one is a
+    /// const generic argument where it is written, so a param it reads fixes structure (§8.1.2).
+    fn arguments_of_initial_values(&mut self, bundle: DeclarationId) {
+        let mut typed = Vec::new();
+        for (_, argument) in self.state.design.bundle_leaves(bundle).iter().flat_map(|leaf| leaf.arguments.iter()) {
+            if typed.contains(&argument) {
+                continue;
+            }
+            typed.push(argument);
+            // a refusal is reported where the argument is written
+            match argument {
+                GenericArgumentNode::Const(expression) => {
+                    let file = self.state.design.declaration_data(self.state.design.expression_node(*expression).owner).file;
+                    let _ = self.generics().const_term(*expression, file);
+                }
+                GenericArgumentNode::Type(ty) => {
+                    let _ = self.expressions().lower_type(*ty);
+                }
+            }
         }
     }
 

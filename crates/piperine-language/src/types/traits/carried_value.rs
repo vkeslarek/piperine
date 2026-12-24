@@ -59,7 +59,11 @@ impl CarriedShape {
     fn of_path(design: &Design, path: crate::pom::PathId) -> CarriedShape {
         let Some(segment) = design.path_node(path).segments.last() else { return CarriedShape::Open };
         let arguments: Vec<BodyTypeId> = match &segment.arguments {
-            Some(GenericArgumentsNode::Angle { arguments, .. }) => arguments.iter().filter_map(|argument| if let GenericArgumentNode::Type(ty) = argument { Some(*ty) } else { None }).collect(),
+            Some(GenericArgumentsNode::Angle { arguments, .. }) => arguments.iter().filter_map(|argument| match argument {
+                // a constant is no part of the shape, a lone name of one as `{ n }` is
+                GenericArgumentNode::Type(ty) if design.constant_argument(argument).is_none() => Some(*ty),
+                _ => None,
+            }).collect(),
             _ => Vec::new(),
         };
         if let Some(primitive) = design.language_items().primitive(segment.resolution) {
