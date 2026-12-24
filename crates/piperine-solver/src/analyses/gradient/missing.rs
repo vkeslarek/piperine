@@ -9,15 +9,15 @@ use crate::protocol::{DeliveredChange, Motion};
 
 /// The blocks of a matrix no entry connects: a tangent of one never reaches another.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Blocks {
+pub(super) struct MatrixBlocks {
     /// By row, which is by unknown: the least row of its block.
     first: Vec<usize>,
 }
 
-impl Blocks {
+impl MatrixBlocks {
     /// The blocks of a matrix of order `size` with an entry at each of `positions`.
-    pub(super) fn of(size: usize, positions: &[(usize, usize)]) -> Blocks {
-        let mut blocks = Blocks { first: (0..size).collect() };
+    pub(super) fn of(size: usize, positions: &[(usize, usize)]) -> MatrixBlocks {
+        let mut blocks = MatrixBlocks { first: (0..size).collect() };
         for (row, column) in positions {
             let (row, column) = (blocks.root(*row), blocks.root(*column));
             blocks.first[row.max(column)] = row.min(column);
@@ -110,7 +110,7 @@ impl Losses {
 
     /// Takes the derivative of the unknowns in the blocks of `blocks` that read a value without one; `reading` tells the
     /// equations that read an unknown or a slot. The reason an unknown lost it for first stays.
-    pub(super) fn spread(&mut self, blocks: &Blocks, reading: impl Fn(&[bool], &[u32]) -> Result<Vec<usize>>) -> Result<()> {
+    pub(super) fn spread(&mut self, blocks: &MatrixBlocks, reading: impl Fn(&[bool], &[u32]) -> Result<Vec<usize>>) -> Result<()> {
         for (reason, slots) in self.by_reason() {
             let from = self.unknowns.iter().map(|lost| *lost == Some(reason)).collect();
             let reached = blocks.reached(from, &slots, &reading)?;
@@ -155,13 +155,13 @@ mod tests {
     #[test]
     fn rows_an_entry_connects_are_one_block() {
         // 0-1 and 3-1 connect 0, 1 and 3; 2 and 4 stand alone
-        let blocks = Blocks::of(5, &[(0, 0), (0, 1), (2, 2), (3, 1), (4, 4)]);
+        let blocks = MatrixBlocks::of(5, &[(0, 0), (0, 1), (2, 2), (3, 1), (4, 4)]);
         assert_eq!(blocks.first, [0, 0, 2, 0, 4]);
     }
 
     #[test]
     fn a_slot_takes_the_derivatives_of_its_block_and_of_no_other() {
-        let blocks = Blocks::of(4, &[(0, 1), (2, 2), (3, 3)]);
+        let blocks = MatrixBlocks::of(4, &[(0, 1), (2, 2), (3, 3)]);
         let mut losses = Losses::new(4);
         losses.changed(&[DeliveredChange { slot: AnalogCopySlot(7), bytes: vec![1] }], Err(5));
         losses.spread(&blocks, |_, slots| Ok(if slots.contains(&7) { vec![1] } else { vec![] })).unwrap();
@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn what_a_term_keeps_of_an_unknown_goes_on_to_another_block() {
         // slot 7 is read by equation 0; a delay of unknown 1 is read by equation 2, and one of unknown 2 by equation 3
-        let blocks = Blocks::of(5, &[(0, 1), (2, 2), (3, 3), (4, 4)]);
+        let blocks = MatrixBlocks::of(5, &[(0, 1), (2, 2), (3, 3), (4, 4)]);
         let reading = |unknowns: &[bool], slots: &[u32]| {
             let read = [(slots.contains(&7), 0), (unknowns[1], 2), (unknowns[2], 3)];
             Ok(read.into_iter().filter(|(is_read, _)| *is_read).map(|(_, equation)| equation).collect())

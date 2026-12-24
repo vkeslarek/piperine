@@ -155,7 +155,7 @@ pub struct GradientRequest {
 
 /// How everything the next solve reads moves with one param, at the last accepted point.
 #[derive(Clone, Debug, Default)]
-struct Direction {
+struct ParamDirection {
     /// The derivative of each unknown along the motion of the point; 0 where it is missing.
     unknowns: Vec<f64>,
     /// The histories of the integrator.
@@ -176,7 +176,7 @@ struct Direction {
 #[derive(Clone, Debug, Default)]
 pub struct PointState {
     /// By param.
-    directions: Vec<Direction>,
+    directions: Vec<ParamDirection>,
     /// How the time of the point moves.
     instant: Vec<Motion>,
     /// The same as the ends of a step read it.
@@ -188,7 +188,7 @@ pub struct PointState {
 }
 
 /// One direction through the stages of a step.
-struct Walked {
+struct WalkedStages {
     /// The derivative of the unknowns at the last stage, that of the solution.
     unknowns: Vec<f64>,
     /// The histories after it.
@@ -198,9 +198,9 @@ struct Walked {
 /// Every direction through the stages of a step: each param with the step moved as a whole, and the end of the step alone.
 struct StepWalk {
     /// By param, with both ends of the step moved as its start does.
-    params: Vec<Walked>,
+    params: Vec<WalkedStages>,
     /// The end alone, moved by 1; its unknowns are then `dx/dt` at the end. `None` in a step whose ends all stay.
-    end: Option<Walked>,
+    end: Option<WalkedStages>,
     /// Its stages, in a step whose crossed expressions are looked at as a whole; empty in any other.
     looks: Vec<StageLook>,
 }
@@ -385,7 +385,7 @@ impl ForwardSensitivity {
     /// Before the first solve: nothing of the analog side moves.
     fn start(&mut self) {
         let (params, size) = (self.params(), self.linear.size());
-        let direction = Direction { unknowns: vec![0.0; size], slots: vec![Vec::new(); self.slots], losses: Losses::new(size), ..Direction::default() };
+        let direction = ParamDirection { unknowns: vec![0.0; size], slots: vec![Vec::new(); self.slots], losses: Losses::new(size), ..ParamDirection::default() };
         self.instant = vec![Ok(0.0); params];
         self.state = PointState { directions: vec![direction; params], instant: self.instant.clone(), motion: EventMotion::still(params), solution: vec![0.0; size], crossed: BTreeMap::new() };
         self.point = PointMotions::default();
@@ -604,8 +604,8 @@ impl ForwardSensitivity {
     fn walk(&mut self, step: &SolvedStep, ends_move: bool, analog: &mut Assembly) -> Result<StepWalk> {
         let size = self.linear.size();
         let mut walk = StepWalk {
-            params: self.state.directions.iter().map(|direction| Walked { unknowns: vec![0.0; size], history: direction.history.clone() }).collect(),
-            end: ends_move.then(|| Walked { unknowns: vec![0.0; size], history: HistoryTangents::still(analog) }),
+            params: self.state.directions.iter().map(|direction| WalkedStages { unknowns: vec![0.0; size], history: direction.history.clone() }).collect(),
+            end: ends_move.then(|| WalkedStages { unknowns: vec![0.0; size], history: HistoryTangents::still(analog) }),
             looks: Vec::new(),
         };
         let looked_at = step.holds_backward_euler() && !self.crossings.is_empty();
@@ -858,7 +858,7 @@ impl ForwardSensitivity {
 
     /// Keeps the derivatives of `walk`, whose step ends at an instant that moves by `times`. Everything in a step is linear in its
     /// length, so what its end moves by adds the end's own direction. Gives that direction back.
-    fn keep(&mut self, walk: StepWalk, times: Vec<Motion>, at: (&[f64], SolveEnvironment), analog: &mut Assembly) -> Result<Option<Walked>> {
+    fn keep(&mut self, walk: StepWalk, times: Vec<Motion>, at: (&[f64], SolveEnvironment), analog: &mut Assembly) -> Result<Option<WalkedStages>> {
         let StepWalk { params, end } = walk;
         let starts = self.state.motion.clone();
         self.arrive(times);
@@ -881,8 +881,8 @@ impl ForwardSensitivity {
     }
 
     /// The derivative of each unknown at the fixed time of the point, by param; `end` holds `dx/dt` there.
-    fn unknowns_at_fixed_time(&self, end: Option<&Walked>) -> Vec<Vec<Motion>> {
-        let of_param = |(param, direction): (usize, &Direction)| {
+    fn unknowns_at_fixed_time(&self, end: Option<&WalkedStages>) -> Vec<Vec<Motion>> {
+        let of_param = |(param, direction): (usize, &ParamDirection)| {
             let value = |(unknown, moving): (usize, &f64)| match direction.losses.unknown(unknown) {
                 Some(reason) => Err(reason),
                 None => Ok(end.map_or(*moving, |end| self.state.motion.at_fixed_time(param, *moving, end.unknowns[unknown]))),
@@ -893,7 +893,7 @@ impl ForwardSensitivity {
     }
 
     /// The same of each observed flow and variable; a net's place holds 0 until the owner puts the discrete side's there.
-    fn observed_at_fixed_time(&self, at: (&[f64], SolveEnvironment), end: Option<&Walked>, analog: &mut Assembly) -> Result<Vec<Vec<Motion>>> {
+    fn observed_at_fixed_time(&self, at: (&[f64], SolveEnvironment), end: Option<&WalkedStages>, analog: &mut Assembly) -> Result<Vec<Vec<Motion>>> {
         let rates = self.observed_rates(at, end, analog)?;
         let (solution, ambient) = at;
         let mut observed = Vec::with_capacity(self.params());
@@ -923,7 +923,7 @@ impl ForwardSensitivity {
     }
 
     /// `d/dt` of each observed flow and variable at the end of a step, by position; empty where no time moves, so that nothing reads it.
-    fn observed_rates(&self, at: (&[f64], SolveEnvironment), end: Option<&Walked>, analog: &mut Assembly) -> Result<Vec<f64>> {
+    fn observed_rates(&self, at: (&[f64], SolveEnvironment), end: Option<&WalkedStages>, analog: &mut Assembly) -> Result<Vec<f64>> {
         let Some(end) = end.filter(|_| self.state.motion.times().iter().any(|time| *time != 0.0)) else { return Ok(Vec::new()) };
         let (solution, ambient) = at;
         let scale = (Self::TIME_SCALE * ambient.time.abs()).max(f64::MIN_POSITIVE);
@@ -951,7 +951,7 @@ impl ForwardSensitivity {
     }
 
     /// How the instant at the last point, and the samples its reactions read there, move; `end` holds `dx/dt`.
-    fn motion_of_instant(&self, end: Option<&Walked>, uncertain: Vec<UncertainEvent>, analog: &Assembly) -> InstantMotion {
+    fn motion_of_instant(&self, end: Option<&WalkedStages>, uncertain: Vec<UncertainEvent>, analog: &Assembly) -> InstantMotion {
         let size = self.linear.size();
         // which unknown each sample is, counted from 1: ground, which never moves, is 0
         let numbered: Vec<f64> = (1..=size).map(|unknown| unknown as f64).collect();

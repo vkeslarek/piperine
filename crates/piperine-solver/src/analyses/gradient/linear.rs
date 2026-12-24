@@ -5,7 +5,7 @@ use piperine_analog_solver::math::faer::{FaerSparseLinearSystem, FaerSymbolicMat
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::netlist::AnalogReference;
 
-use super::missing::Blocks;
+use super::missing::MatrixBlocks;
 use crate::circuit::result::Result;
 
 /// How many linear solves the derivatives of a run took.
@@ -26,7 +26,7 @@ struct Pattern {
     /// Its symbolic analysis.
     symbolic: FaerSymbolicMatrix,
     /// Its blocks.
-    blocks: Blocks,
+    blocks: MatrixBlocks,
 }
 
 /// The linear systems of the derivatives of a run.
@@ -36,7 +36,7 @@ pub(super) struct TangentLinear {
     /// The pattern of the last matrix; `None` before the first.
     pattern: Option<Pattern>,
     /// The blocks before the first matrix: each unknown alone.
-    alone: Blocks,
+    alone: MatrixBlocks,
     /// The solves so far.
     counts: TangentCounts,
 }
@@ -44,7 +44,7 @@ pub(super) struct TangentLinear {
 impl TangentLinear {
     /// The systems of a circuit of `size` unknowns.
     pub(super) fn new(size: usize) -> TangentLinear {
-        TangentLinear { size, pattern: None, alone: Blocks::of(size, &[]), counts: TangentCounts::default() }
+        TangentLinear { size, pattern: None, alone: MatrixBlocks::of(size, &[]), counts: TangentCounts::default() }
     }
 
     /// The number of unknowns.
@@ -58,7 +58,7 @@ impl TangentLinear {
     }
 
     /// The blocks of the last matrix.
-    pub(super) fn blocks(&self) -> &Blocks {
+    pub(super) fn blocks(&self) -> &MatrixBlocks {
         self.pattern.as_ref().map_or(&self.alone, |pattern| &pattern.blocks)
     }
 
@@ -69,7 +69,7 @@ impl TangentLinear {
         let positions: Vec<(usize, usize)> = system.triplets.iter().map(|entry| (entry.row, entry.col)).collect();
         let pattern = match self.pattern.take().filter(|pattern| pattern.positions == positions) {
             Some(pattern) => pattern,
-            None => Pattern { symbolic: FaerSymbolicMatrix::new(self.size, stamps.to_vec())?, blocks: Blocks::of(self.size, &positions), positions },
+            None => Pattern { symbolic: FaerSymbolicMatrix::new(self.size, stamps.to_vec())?, blocks: MatrixBlocks::of(self.size, &positions), positions },
         };
         let factored = system.factor(&pattern.symbolic);
         self.pattern = Some(pattern);
