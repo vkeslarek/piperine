@@ -19,7 +19,7 @@ pub struct AbiCheckCommand {
 
 impl AbiCheckCommand {
     /// Exit 0 when no check failed; exit 1 when one did, when the file cannot be opened as a device library (the file and the cause on standard error), and
-    /// when it holds no device type, so that nothing was checked. The file is named before it is opened, because opening it already runs its code.
+    /// when nothing was checked: a library with no device type, or one no section of which could be seen. The file is named before it is opened, because opening it already runs its code.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         match self.attempt(&mut *out.borrow_mut()) {
             Ok(true) => CliExit::Done,
@@ -45,6 +45,9 @@ impl AbiCheckCommand {
         let kept = LibraryConformance::of(device_types).run(&mut report);
         let counts = report.counts;
         writeln!(out, "{counts}").and_then(|()| out.flush()).map_err(unwritten)?;
+        if !counts.judged_something() {
+            return Err(format!("{}: no section of the device ABI could be seen, so nothing was checked", self.library.display()));
+        }
         Ok(kept)
     }
 
@@ -79,6 +82,11 @@ impl OutcomeCounts {
             CheckOutcome::NotExercised(_) => &mut self.not_exercised,
         };
         *counted += 1;
+    }
+
+    /// Whether some section was seen to be kept or to be broken.
+    fn judged_something(&self) -> bool {
+        self.passed + self.failed > 0
     }
 }
 
@@ -182,5 +190,16 @@ mod tests {
         }
         counts.count(&CheckOutcome::Passed);
         assert_eq!(counts.to_string(), "2 passed, 1 failed, 1 not applicable, 1 not exercised");
+    }
+
+    #[test]
+    fn a_check_that_saw_no_section_judged_nothing() {
+        // CONF-17 AC 6: what was not seen is never said to have passed
+        for (outcome, _) in EveryOutcome::with_text() {
+            let mut counts = OutcomeCounts::default();
+            assert!(!counts.judged_something(), "a run with no check");
+            counts.count(&outcome);
+            assert_eq!(counts.judged_something(), matches!(outcome, CheckOutcome::Passed | CheckOutcome::Failed(_)), "{outcome:?}");
+        }
     }
 }
