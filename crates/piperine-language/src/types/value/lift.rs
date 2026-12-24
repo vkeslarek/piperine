@@ -161,7 +161,7 @@ impl ExpressionTyping<'_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let found = match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.typed_at_lift_site(*inner, alternatives.clone()),
-            BodyExpressionKind::Block(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Tuple(_) | BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. } => return self.parts_at_lift_site(expr, &node.kind, &alternatives),
+            BodyExpressionKind::Block(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Tuple(_) | BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. } => return self.parts_at_lift_site(expr, &alternatives),
             BodyExpressionKind::Loop { .. } | BodyExpressionKind::Closure { .. } | BodyExpressionKind::Literal(_) => {
                 let found = self.infer(expr);
                 return self.narrowed_by_part(found, &alternatives);
