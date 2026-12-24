@@ -129,9 +129,11 @@ fn a_value_of_the_run_beside_a_node_is_e0112_and_no_contribution_leaves_by_a_nod
     // §3.1.5: whether the enum holds the node and what stands beside it are known together at elaboration, and `v(q)` is known to the run
     let settled = "enum Result<T, E> { Ok(T), Err(E) }\nfn settled(a: Electrical, w: Result<Electrical, f64>) -> f64 { match w { Result::Ok(n) => v(a, n), Result::Err(x) => x } }";
     assert_eq!(BranchReader::codes(settled, "settled(p, Result::Err(v(q)))"), ["E0112"]);
-    // a closure the run chooses is a value and takes values: whether its argument holds a node is no value of the run
+    // a function the run chooses takes a node as any other does, one that may be left out too: each call names it (§3 rule 7; re-pinned
+    // from `E0112`, which only a body that held no site had; its values are in the `session` tests of `piperine-api`)
     let chosen = "fn chosen(a: Electrical, b: Electrical?) -> f64 { let g = |m: Electrical?| 1.0; if v(a) > 0.5 { g = |m: Electrical?| 2.0; } g(b) }";
-    assert_eq!(BranchReader::codes(chosen, "chosen(p, q)"), ["E0112"]);
+    assert_eq!(BranchReader::codes(chosen, "chosen(p, q)"), Vec::<String>::new());
+    assert_eq!(BranchReader::codes(chosen, "chosen(p)"), Vec::<String>::new());
     // `None` and `Some(..)` are not written for a reference that may be left out (§3.2.8), the parameter of `or` included
     let either = "fn either(a: Electrical, c: Electrical, b: Electrical?) -> f64 { v(a, b.or(Some(c))) }";
     assert_eq!(BranchReader::codes(either, "either(p, q)"), ["E0180"]);

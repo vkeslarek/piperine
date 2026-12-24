@@ -12,6 +12,9 @@
 //! place, once ([`ReferenceSelection`]): each expression that names a carrier gives the pair `(which, element)`, the place it is
 //! among those the choice can name and the element the run computed, so a guard, a `let`, an early `return` and a loop on the way
 //! run as they do for a value. A read or a commit through the name dispatches on the pair.
+//!
+//! A name of an array of carriers stands for the array its initializer names. An index the run computes on the way (`let r: [Bit; 2] =
+//! w[n];`) is evaluated once, where the name is bound, and `r[k]` is then `w[n][k]` at that index (`held_array_reference`).
 
 use std::collections::BTreeSet;
 
@@ -169,47 +172,113 @@ impl DigitalLowering<'_, '_, '_> {
         true
     }
 
-    /// [`Self::lower_array_reference`] of a `let`: the elements of an array written in place that the run chooses are evaluated there,
-    /// each held by a local whose `let` is appended to `out`. `false` after a diagnostic.
+    /// [`Self::lower_array_reference`] of a `let`: what the run chooses in `init` is evaluated there (`held_array_reference`). `false`
+    /// after a diagnostic.
     pub(in crate::elaboration) fn lower_array_reference_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, binding: DeclarationId, init: BodyExpressionId) -> bool {
-        self.lower_array_reference(scope, binding, init) && scope.digital.handles.get(&binding).copied().is_some_and(|array| self.hold_chosen_elements(scope, out, array).is_some())
+        let Some(array) = self.held_array_reference(scope, out, init) else { return false };
+        scope.digital.handles.insert(binding, array);
+        true
     }
 
     /// The array of carriers or of nodes `init` names, the one a choice made at elaboration takes. `None` after a diagnostic: an
     /// array of carriers has no value that says which one it is, so a choice the run makes is `E0133` (P2.4), and an index on the
-    /// way that does not fold `E0188`.
+    /// way that neither folds nor is held already `E0188`.
     pub(in crate::elaboration) fn array_reference(&mut self, scope: &ElaboratorScope, init: BodyExpressionId) -> Option<BodyExpressionId> {
-        let span = self.state.design.expression_node(init).span;
-        let peeled = self.written_element(scope, init);
-        let named = match self.analog().folded_node(scope, peeled) {
-            None => peeled,
-            Some(Some(array)) => array.expression,
-            Some(None) => {
-                let message = "a reference to an array of carriers chooses its array by a condition that does not fold at elaboration: an array of carriers is hardware, chosen at elaboration or named (§1.4.7)".to_string();
-                self.report(scope.values.file, Diagnostic::new("E0133", message, span, "an array of carriers chosen at run time"));
-                return None;
-            }
-        };
-        if !self.indexes_fold(scope, named) {
-            return None;
-        }
-        let array = self.referenced_array(scope, named).unwrap_or(named);
-        Some(self.peel_parentheses(array))
+        let named = self.chosen_array(scope, init)?;
+        self.indexes_fold(scope, named).then(|| self.array_of_name(scope, named))
     }
 
-    /// Whether every index of `named` (`g[k]`) folds at elaboration; one that does not is `E0188` naming it.
-    fn indexes_fold(&mut self, scope: &ElaboratorScope, named: BodyExpressionId) -> bool {
+    /// [`Self::array_reference`] where code runs: an index the run computes on the way (`w[n]`) and the elements the run chooses of an
+    /// array written in `init` are evaluated once, there, each held by a local whose `let` is appended to `out`. An array of nodes is
+    /// hardware, so its index folds.
+    pub(super) fn held_array_reference(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, init: BodyExpressionId) -> Option<BodyExpressionId> {
+        let named = self.chosen_array(scope, init)?;
+        if self.typed(init).is_some_and(|ty| matches!(ty.innermost(), CheckedType::Node(_) | CheckedType::AnyNode)) {
+            if !self.indexes_fold(scope, named) {
+                return None;
+            }
+        } else {
+            self.hold_indexes(scope, out, named)?;
+        }
+        let array = self.array_of_name(scope, named);
+        // what the run chose in an array a name stands for was evaluated where that name was bound
+        if !self.starts_at_a_name(scope, init) && !self.starts_at_a_name(scope, named) {
+            self.hold_chosen_elements(scope, out, array)?;
+        }
+        Some(array)
+    }
+
+    /// Whether `expr` is a name, or an element of one at any depth.
+    fn starts_at_a_name(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
+        let mut at = self.named_place(scope, expr);
+        while let BodyExpressionKind::Index { expression, .. } = self.state.design.expression_node(at).kind {
+            at = self.named_place(scope, expression);
+        }
+        matches!(self.state.design.expression_node(at).kind, BodyExpressionKind::Path(_))
+    }
+
+    /// The array `init` names once the choices in it are made at elaboration. `None` after `E0133` for one the run makes.
+    fn chosen_array(&mut self, scope: &ElaboratorScope, init: BodyExpressionId) -> Option<BodyExpressionId> {
+        let peeled = self.written_element(scope, init);
+        match self.analog().folded_node(scope, peeled) {
+            None => Some(peeled),
+            Some(Some(array)) => Some(array.expression),
+            Some(None) => {
+                let span = self.state.design.expression_node(init).span;
+                let message = "a reference to an array of carriers chooses its array by a condition that does not fold at elaboration: an array of carriers is hardware, chosen at elaboration or named (§1.4.7)".to_string();
+                self.report(scope.values.file, Diagnostic::new("E0133", message, span, "an array of carriers chosen at run time"));
+                None
+            }
+        }
+    }
+
+    /// The array `named` is: the one it stands for when it is the name of a `let` or a parameter.
+    fn array_of_name(&self, scope: &ElaboratorScope, named: BodyExpressionId) -> BodyExpressionId {
+        self.peel_parentheses(self.referenced_array(scope, named).unwrap_or(named))
+    }
+
+    /// The indexes of `named` (`g[r][c]`) that do not fold at elaboration, the innermost level first.
+    fn indexes_of_the_run(&mut self, scope: &ElaboratorScope, named: BodyExpressionId) -> Vec<BodyExpressionId> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
-        let mut at = named;
+        let (mut found, mut at) = (Vec::new(), named);
         while let BodyExpressionKind::Index { expression, index } = self.state.design.expression_node(at).kind {
             if self.state.constants.value(index, &bindings).is_err() {
-                let span = self.state.design.expression_node(index).span;
-                self.not_folded(scope, span, "the element of a reference to an array of carriers");
-                return false;
+                found.push(index);
             }
             at = self.named_place(scope, expression);
         }
-        true
+        found
+    }
+
+    /// Whether every index of `named` (`g[k]`) folds at elaboration or is held already; one that does not is `E0188` naming it.
+    fn indexes_fold(&mut self, scope: &ElaboratorScope, named: BodyExpressionId) -> bool {
+        let unknown = self.indexes_of_the_run(scope, named).into_iter().find(|index| !scope.digital.array_indexes.contains_key(index));
+        if let Some(index) = unknown {
+            let span = self.state.design.expression_node(index).span;
+            self.not_folded(scope, span, "the element of a reference to an array of carriers");
+        }
+        unknown.is_none()
+    }
+
+    /// Evaluates each index of `named` that does not fold, the outermost level first, and holds it by a local whose `let` is appended to
+    /// `out`: every read of the index through the name bound to `named`, and by the commit to it, is that value. `None` after a
+    /// diagnostic, which a range is: the carriers it names are known at elaboration.
+    pub(super) fn hold_indexes(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, named: BodyExpressionId) -> Option<()> {
+        for index in self.indexes_of_the_run(scope, named).into_iter().rev() {
+            if matches!(self.state.design.expression_node(index).kind, BodyExpressionKind::Range { .. }) {
+                let span = self.state.design.expression_node(index).span;
+                self.not_folded(scope, span, "the element of a reference to an array of carriers");
+                return None;
+            }
+            // what the index was where the name was bound before, in the iteration before of an unrolled loop, is gone
+            scope.digital.array_indexes.remove(&index);
+            let value = self.values().lower_before_its_lift(scope, index)?;
+            let origin = self.expression_origin(index);
+            let read = self.held(scope, out, "reference.index", value, &origin);
+            self.state.values.expression_continuous[read.index()] = self.continuous(value);
+            scope.digital.array_indexes.insert(index, read);
+        }
+        Some(())
     }
 
     /// The array the name `name`, a `let` or a parameter of an array of carriers or of nodes, stands for.

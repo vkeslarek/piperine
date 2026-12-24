@@ -1,6 +1,6 @@
-//! Which function values are held as a number (§1.5.14, §14.2.1). A closure or a function that holds a site (`ac_stim`, `bound_step`,
-//! `limit`, a function over a carrier), writes a record in `analog` code or differentiates belongs to the code that calls it, so it is
-//! no function of the IR. Where a name the elaboration follows stands for it, its body is written out at the call
+//! Which function values are held as a number (§1.5.14, §14.2.1). A closure or a function that takes a node (§3 rule 7), holds a site
+//! (`ac_stim`, `bound_step`, `limit`, a function over a carrier), writes a record in `analog` code or differentiates belongs to the code
+//! that calls it, so it is no function of the IR. Where a name the elaboration follows stands for it, its body is written out at the call
 //! (`analog/intrinsic_reach.rs`, `digital/emitting_callables.rs`). Where it is a value of the run instead (chosen, assigned, stored,
 //! returned), every value of its function type is held as the number of the function it is (`numbered_functions.rs`), and a call
 //! runs the body that number names. The types are found once, before any type of the IR is built.
@@ -98,8 +98,9 @@ impl ValueLowering<'_, '_, '_> {
         self.state.values.numbered_types = found;
     }
 
-    /// Whether `expression` is a closure or the name of a function that is no function of the IR: it holds a site, it writes a record
-    /// in code where a closure writes none, or it is a closure that differentiates, whose tangents are those of its caller.
+    /// Whether `expression` is a closure or the name of a function that is no function of the IR: it takes a node, which only the call
+    /// names (§3 rule 7), it holds a site, it writes a record in code where a closure writes none, or it is a closure that
+    /// differentiates, whose tangents are those of its caller.
     fn belongs_to_its_caller(&mut self, expression: BodyExpressionId, in_analog: &OnceCell<BTreeSet<DeclarationId>>) -> bool {
         let is_closure = matches!(self.state.design.expression_node(expression).kind, BodyExpressionKind::Closure { .. });
         let reach = match self.function_named(expression) {
@@ -107,7 +108,14 @@ impl ValueLowering<'_, '_, '_> {
             None if is_closure => self.expression_reach(expression),
             None => return false,
         };
-        reach.holds_site() || is_closure && reach.differentiates || self.writes_records_of_its_caller(expression, in_analog)
+        self.runs_where_a_node_is_named(expression) || reach.holds_site() || is_closure && reach.differentiates || self.writes_records_of_its_caller(expression, in_analog)
+    }
+
+    /// Whether the function value `expression` takes a node and gives a value of the run: one that gives hardware is chosen at elaboration
+    /// (§1.4.7).
+    fn runs_where_a_node_is_named(&mut self, expression: BodyExpressionId) -> bool {
+        let Some(CheckedType::Fn(_, result, _)) = self.typed(expression) else { return false };
+        !matches!(result.innermost(), CheckedType::Module(_)) && !self.analog().is_no_value_of_a_run(&result) && self.analog().takes_a_node(expression)
     }
 
     /// The function the path `expression` names.

@@ -58,6 +58,9 @@ pub(in crate::elaboration) struct DigitalScope {
     /// The `let`s of a discrete reference type whose carrier the run chooses (`references.rs`), and the elements of an array of
     /// carriers written in place that are such a choice (`written_arrays.rs`).
     pub(in crate::elaboration) references: BTreeMap<ReferenceName, BoundReference>,
+    /// The value of each index the run computed on the way to an array of carriers a name was bound to or a commit writes: a read of
+    /// the index through that name is this one (`references.rs`).
+    pub(in crate::elaboration) array_indexes: BTreeMap<BodyExpressionId, LoweredExpr>,
     /// The parameters and the `let`s of a bundle type, each with the place it stands for or the one the run chose
     /// (`structure/bundle_references.rs`).
     pub(in crate::elaboration) bundles: BTreeMap<BundleName, BoundBundle>,

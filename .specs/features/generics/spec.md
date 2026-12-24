@@ -178,7 +178,7 @@ Order inside the two features: CV-A, CV-B, GN-A, GN-B, CV-C, GN-C, GN-D, GN-E (`
 **Acceptance Criteria** (GN-11, handle parameters):
 
 1. WHEN a function parameter has a nature type THEN the system SHALL bind it at elaboration to the carrier passed, and the body SHALL read it, probe it (`v(a)`, `temp(self)`), pass it on, and call carrier methods on it.
-2. IF a handle is returned, stored in a value, written through, or committed to THEN the system SHALL refuse it with `E0133`.
+2. IF a handle is returned, by itself or in a closure that captures it, stored in a struct field or in a tuple or array element, written through, or committed to THEN the system SHALL refuse it with `E0133`. A closure called inside the call it was made in MAY capture it (§1.5.14). (PARA REVISAO 2026-12-23, spec-closure: decided under the user's delegation, not approved by them. Old text: "IF a handle is returned, stored in a value, written through, or committed to THEN the system SHALL refuse it with `E0133`.")
 3. WHEN a handle of a discrete carrier is read THEN the system SHALL give the carrier's value with its flags (§3.1.6).
 4. WHEN a function parameter is generic over a nature (`fn f<N: Nature>(a: N)`) THEN the system SHALL instantiate it per nature.
 

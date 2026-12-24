@@ -5,11 +5,17 @@
 //! node takes that one ([`DigitalLowering::written_element`]). An element the run picks (`r[n]`) is a reference the run chooses as
 //! any other is (`references.rs`): the pair `(which, element)` of the element at the position `n`. An element that is itself such a
 //! choice (`[if c { x } else { y }, m[n]]`) is evaluated once, where the array is bound, and held as a reference of its own.
+//!
+//! An inner array the run picks whole (`w[n]` of `[[x, y], m]`) is that array element by element: read, it is the array of their
+//! values; committed to, it is one commit of each inner array under the test of its position; bound to a name, the index is held where
+//! the name is bound (`references.rs`).
 
 use super::DigitalLowering;
+use super::drive_overlaps::DriveWay;
+use super::element_commits::ElementCommitStep;
 use super::reactions::{CommitOperand, CommitOperands};
 use super::references::{BoundReference, GivenReference, ReferenceName, ReferenceSelection};
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, StatementId as LoweredStmt, TypeConstant, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, TypeConstant, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::{BodyExpressionId, BodyExpressionKind};
@@ -82,7 +88,7 @@ impl DigitalLowering<'_, '_, '_> {
             } else if matches!(self.typed(element), Some(CheckedType::Node(_) | CheckedType::AnyNode)) {
                 // a node is no value of the run: what chooses it is judged where it is probed
             } else if matches!(self.element_type(array), Some(CheckedType::Array(..))) {
-                self.array_reference(scope, element)?;
+                self.held_array_reference(scope, out, element)?;
             } else if let GivenReference::Chosen(reference) = self.given_reference(scope, out, element)? {
                 scope.digital.references.insert(ReferenceName::Element(element), reference);
             }
@@ -218,5 +224,73 @@ impl DigitalLowering<'_, '_, '_> {
             }
         }
         true
+    }
+
+    /// The array written in place and the indexes of the inner array of it `place` names whole (`w[n]` of `[[x, y], m]`), the first of
+    /// them one the run computes: no one carrier, so a commit to it is that of each element. `None` for any other place.
+    pub(super) fn picked_array(&mut self, scope: &ElaboratorScope, place: BodyExpressionId) -> Option<(BodyExpressionId, Vec<BodyExpressionId>)> {
+        let (array, indexes) = self.indexed_name(scope, place);
+        let is_picked = !indexes.is_empty() && self.is_written_array(array) && self.typed(array)?.array_levels() > indexes.len();
+        is_picked.then_some((array, indexes))
+    }
+
+    /// The commit of the array `operands` give to the inner array the indexes `indexes` name in the array `array` written in place, for
+    /// the commit written at `place`: that of each element of it (§5.1.8), the value and the delay evaluated once, the indexes before. `false`
+    /// after a diagnostic.
+    pub(super) fn commit_picked_array(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, (place, array, indexes): (BodyExpressionId, BodyExpressionId, &[BodyExpressionId]), operands: CommitOperands) -> bool {
+        let origin = self.expression_origin(place);
+        let Some(given) = self.held_operands(scope, out, operands, &origin) else { return false };
+        self.commit_picked(scope, out, (place, array, indexes), given, &origin).is_some()
+    }
+
+    /// [`Self::commit_picked_array`] of the value and the delay `given`: the commit to each element of `array` under the test of its
+    /// position, appended to `out`. `None` after a diagnostic.
+    fn commit_picked(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, (place, array, indexes): (BodyExpressionId, BodyExpressionId, &[BodyExpressionId]), given: (LoweredExpr, Option<LoweredExpr>), origin: &IrOrigin) -> Option<()> {
+        let (index, below) = indexes.split_first()?;
+        let items = self.written_items(array);
+        if items.is_empty() {
+            let fault = self.fault_of_no_element(&ValueType::Unit, origin);
+            out.push(self.statement(Statement::Expression(fault)));
+            return Some(());
+        }
+        let index = self.values().lower_expression(scope, *index)?;
+        let position = self.checked_position(index, items.len() as u64, origin);
+        let position = self.held(scope, out, "reference.position", position, origin);
+        let mut commits = Vec::with_capacity(items.len());
+        for item in items {
+            commits.push(self.values().lower_in_block(scope, |values, scope| {
+                let mut statements = Vec::new();
+                values.digital().commit_picked_item(scope, &mut statements, (place, item, below), given, origin)?;
+                Some(values.emit(Expression::Block { statements, value: None }, ValueType::Unit, origin.clone()))
+            })?);
+        }
+        let mut chosen = commits.pop()?;
+        for (at, commit) in commits.into_iter().enumerate().rev() {
+            let wanted = self.wide_integer(at as u64, origin);
+            let condition = self.emit(Expression::Binary { operator: BinaryOp::Eq, left: position, right: wanted }, ValueType::Bool, origin.clone());
+            chosen = self.emit(Expression::If { condition, then: commit, otherwise: chosen }, ValueType::Unit, origin.clone());
+        }
+        out.push(self.statement(Statement::Expression(chosen)));
+        Some(())
+    }
+
+    /// The commit of `given` to the array the indexes `below` name in the element `item` of an array written in place, `item` itself with
+    /// none, for the commit written at `place`. `None` after a diagnostic.
+    fn commit_picked_item(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, (place, item, below): (BodyExpressionId, BodyExpressionId, &[BodyExpressionId]), given: (LoweredExpr, Option<LoweredExpr>), origin: &IrOrigin) -> Option<()> {
+        let item = self.item_named(scope, item);
+        if below.is_empty() {
+            let operands = CommitOperands { value: CommitOperand::Lowered(given.0), after: given.1.map(CommitOperand::Lowered) };
+            return self.commit_operands(scope, out, item, operands).then_some(());
+        }
+        let array = self.array_reference(scope, item)?;
+        let (root, mut indexes) = self.indexed_name(scope, array);
+        indexes.extend(below);
+        if self.is_written_array(root) {
+            return self.commit_picked(scope, out, (place, root, &indexes), given, origin);
+        }
+        let steps = indexes.into_iter().map(ElementCommitStep::Index).collect();
+        let target = self.target_of_steps(scope, item, (root, steps))?;
+        self.record_drive_site(&target, DriveWay::Commit, scope.values.file, self.state.design.expression_node(place).span);
+        self.commit_target(scope, out, (place, &target), given).then_some(())
     }
 }

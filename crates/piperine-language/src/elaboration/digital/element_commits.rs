@@ -89,7 +89,13 @@ impl DigitalLowering<'_, '_, '_> {
         if let Some(reached) = self.structure().reached_place_target(scope, place) {
             return reached;
         }
-        let (root, steps) = self.place_steps(scope, place);
+        let named = self.place_steps(scope, place);
+        self.target_of_steps(scope, place, named)
+    }
+
+    /// The place the steps `steps` name from the carrier `root`, for the commit or the definition written at `place`. `None` after a
+    /// diagnostic.
+    pub(super) fn target_of_steps(&mut self, scope: &mut ElaboratorScope, place: BodyExpressionId, (root, steps): (BodyExpressionId, Vec<ElementCommitStep>)) -> Option<PlaceTarget> {
         if let Some(decl) = self.root_declaration(scope, root).filter(|decl| self.state.structure.frames.get(scope.values.frame).is_some_and(|frame| frame.empty_arrays.contains(decl))) {
             let indexes: Vec<BodyExpressionId> = steps
                 .iter()

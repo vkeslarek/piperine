@@ -614,6 +614,81 @@ fn the_methods_and_the_closures_over_a_node_a_function_may_be_left_without_run_f
 }
 
 #[test]
+fn a_closure_of_a_function_reads_the_node_its_call_was_given() {
+    // §1.5.14, §3 rule 7: `p` is at 5 V, `q` at 2 V and `r` at 1 V. `summed(p)` is (1 + 5) + (2 + 5) = 13 and `summed(q)` 3 + 4 = 7;
+    // `passed(p)` is 2 * 5 and, at the operating point, where `ddt` is 0, 1: 11. `chosen(p, q)` takes the closure that captures, 3 * 5,
+    // for v(q) is above 1.5, and `chosen(p, r)` the first, 3. `across` is 2 * v(p, q) = 6, and `nested(p, q)` 2 + summed(p) - 2 = 13
+    let design = "module Source(p: Electrical) { volts: f64; }\nanalog for Source { v(p) +> volts; }\n\
+                  fn apply<F: Fn(f64) -> f64>(g: F, x: f64) -> f64 { g(x) }\n\
+                  fn summed(a: Electrical) -> f64 { let f = |x: f64| x + v(a); f(1.0) + f(2.0) }\n\
+                  fn passed(a: Electrical) -> f64 { apply(|x: f64| x * v(a), 2.0) + apply(|x: f64| ddt(a) + x, 1.0) }\n\
+                  fn chosen(a: Electrical, b: Electrical) -> f64 { let f = |x: f64| x; if v(b) > 1.5 { f = |x: f64| x * v(a); } f(3.0) }\n\
+                  fn across(n: [Electrical; 2]) -> f64 { let m = n; let d = |s: f64| s * v(m[0], n[1]); d(2.0) }\n\
+                  fn nested(a: Electrical, b: Electrical) -> f64 { let f = |x: f64| x + summed(a); let g = |m: Electrical| f(v(m)) - v(b); g(b) }\n\
+                  module Reads(p: Electrical, q: Electrical, r: Electrical, o: [VSignal; 7]) { }\n\
+                  analog for Reads {\n\
+                  potential(o[0]) +> summed(p); potential(o[1]) +> summed(q); potential(o[2]) +> passed(p); potential(o[3]) +> chosen(p, q);\n\
+                  potential(o[4]) +> chosen(p, r); potential(o[5]) +> across([p, q]); potential(o[6]) +> nested(p, q);\n}\n\
+                  module Top() { signal p: Electrical; signal q: Electrical; signal r: Electrical; signal o: [VSignal; 7];\n\
+                  let sp = Source(p) { volts: 5.0 }; let sq = Source(q) { volts: 2.0 }; let sr = Source(r) { volts: 1.0 }; let reads = Reads(p, q, r, o); }\n";
+    let wanted = [13.0, 7.0, 11.0, 15.0, 3.0, 6.0, 13.0];
+    let names: Vec<String> = (0..wanted.len()).map(|at| format!("Top.o[{at}]")).collect();
+    ValueDesign::assert_operating_point(design, &names.iter().map(String::as_str).zip(wanted).collect::<Vec<_>>());
+}
+
+#[test]
+fn an_inner_array_the_run_picks_whole_is_read_and_committed_element_by_element() {
+    // §3.1.6, §5.1.8. `n` is 1 at 1 us, so `w[n]` is `k` = [5, 6] and `g[n]` is [9, 10]. Read: 5 + 10 * 6 = 65 and, through `total`, 11 and
+    // 19; `r` keeps the `k` it was bound to while `at` goes to 0, so its elements are 5 and 6. Then `w[n]` takes [21, 22], `g[n]` through `s`
+    // [31, 32]. At 1200n `t` is `w[0]`, whose first element is `x`: 41, and `y` stays 2. `c[n][at]`, `at` 0, is `m`: [51, 52]. `v[at - 1]`,
+    // `at` 1, is the `w[n]` that `v` was bound with, `k`: [61, 62]
+    let design = "fn total(r: [Bit<u8>; 2]) -> u8 { r[0] + r[1] }\n\
+                  module Top() { signal n: Bit<usize> = 1; signal x: Bit<u8> = 1; signal y: Bit<u8> = 2; signal k: [Bit<u8>; 2] = [5, 6]; signal m: [Bit<u8>; 2] = [3, 4];\n\
+                  signal g: [[Bit<u8>; 2]; 2] = [[7, 8], [9, 10]]; signal o: [Bit<u8>; 5] = [0; 5]; }\n\
+                  digital for Top {\n\
+                  on at(1u) { let w: [[Bit<u8>; 2]; 2] = [[x, y], k]; let whole = w[n]; let at: usize = n; let r: [Bit<u8>; 2] = w[at]; let s: [Bit<u8>; 2] = g[at]; at = 0;\n\
+                  o[0] <- whole[0] + 10 * whole[1]; o[1] <- total(w[n]); o[2] <- total(g[n]); o[3] <- r[0]; o[4] <- r[1 - at]; w[n] <- [21, 22]; s <- [31, 32]; }\n\
+                  on at(1200n) { emit(\"r\", a: x as f64, b: y as f64, c: k[0] as f64, d: k[1] as f64, e: g[0][0] as f64, f: g[1][0] as f64, g: g[1][1] as f64);\n\
+                  emit(\"r\", a: o[0] as f64, b: o[1] as f64, c: o[2] as f64, d: o[3] as f64, e: o[4] as f64);\n\
+                  let w: [[Bit<u8>; 2]; 2] = [[x, y], k]; let at: usize = 0; let t: [Bit<u8>; 2] = w[at]; t[at] <- 41;\n\
+                  let c: [[[Bit<u8>; 2]; 2]; 2] = [w, [m, k]]; c[n][at] <- [51, 52]; let v: [[Bit<u8>; 2]; 2] = [w[n], m]; at = 1; v[at - 1] <- [61, 62]; }\n\
+                  on at(1500n) { emit(\"r\", a: x as f64, b: y as f64, c: m[0] as f64, d: m[1] as f64, e: k[0] as f64, f: k[1] as f64); }\n}\n";
+    let wanted: [&[f64]; 3] = [&[1.0, 2.0, 21.0, 22.0, 7.0, 31.0, 32.0], &[65.0, 11.0, 19.0, 5.0, 6.0], &[41.0, 2.0, 51.0, 52.0, 61.0, 62.0]];
+    let records = ValueDesign::records(design);
+    assert_eq!(records.len(), wanted.len(), "{records:?}");
+    for (record, wanted) in records.iter().zip(wanted) {
+        let found: Vec<f64> = record.fields.iter().map(|(name, field)| match field {
+            RecordField::Real(value) => *value,
+            other => panic!("a real `{name}`, found {other:?}"),
+        }).collect();
+        assert_eq!(found, wanted);
+    }
+}
+
+#[test]
+fn a_closure_over_a_node_that_the_run_chooses_reads_the_node_of_each_call() {
+    // §3 rule 7, §14.2.1: `p` rises 1 V a microsecond, so the arm changes at 1 us. `through` gives v(p) = 0.5, then 2e-6 * ddt(p) =
+    // 2e-6 * 1e6 = 2. `h` is 100 * 0.5 = 50, then 10 * 1.5 = 15. `chosen` gives 1, then v(q), the 15 of `h`, or 7 with the node left
+    // out. `named` is 0.5, then `twice`, 2 * 1.5 = 3
+    let design = "fn twice(n: Electrical) -> f64 { 2.0 * v(n) }\n\
+                  fn through(m: Electrical, c: f64) -> f64 { let g = |n: Electrical| v(n); if c > 1.0 { g = |n: Electrical| 2.0e-6 * ddt(n); } g(m) }\n\
+                  fn chosen(a: Electrical, b: Electrical?) -> f64 { let g = |m: Electrical?| 1.0; if v(a) > 1.0 { g = |m: Electrical?| match m { Some(n) => v(n), None => 7.0 }; } g(b) }\n\
+                  fn named(m: Electrical) -> f64 { let g = |n: Electrical| v(n); if v(m) > 1.0 { g = twice; } g(m) }\n\
+                  module Top() { signal p: Electrical; signal o: Electrical; signal q: Electrical; signal r: Electrical; signal s: Electrical; signal t: Electrical; }\n\
+                  analog for Top { v(p) +> 1.0e6 * now(); let h = if v(p) > 1.0 { |n: Electrical| 10.0 * v(n) } else { |n: Electrical| 100.0 * v(n) };\n\
+                  v(o) +> through(p, v(p)); v(q) +> h(p); v(r) +> chosen(p, q); v(s) +> chosen(p); v(t) +> named(p); }\n\
+                  digital for Top { on at(500n) { emit(\"r\", o: v(o), q: v(q), r: v(r), s: v(s), t: v(t)); } on at(1500n) { emit(\"r\", o: v(o), q: v(q), r: v(r), s: v(s), t: v(t)); } }\n";
+    let records = ValueDesign::records(design);
+    assert_eq!(records.len(), 2, "{records:?}");
+    for (record, (time, wanted)) in records.iter().zip([(0.5e-6, [0.5, 50.0, 1.0, 1.0, 0.5]), (1.5e-6, [2.0, 15.0, 15.0, 7.0, 3.0])]) {
+        for ((name, field), wanted) in record.fields.iter().zip(wanted) {
+            let RecordField::Real(found) = field else { panic!("a real `{name}`, found {field:?}") };
+            ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("elaboration values", name, Coordinate::Time(time)), wanted, *found);
+        }
+    }
+}
+
+#[test]
 fn a_reference_to_a_carrier_that_is_left_out_is_none() {
     // §3.2.8: given `b`, the function adds what it holds, 10 + 20 = 30; left out, `b` is `None` and `unwrap_or` gives 1: 10 + 1 = 11
     let design = "fn sum(x: Bit<u8>, y: Bit<u8>?) -> u8 { x + y.unwrap_or(1) }\n\

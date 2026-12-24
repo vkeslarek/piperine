@@ -9,7 +9,7 @@ use crate::pom::{BlockNode, BodyPatternKind, BodyStatementId, BodyStatementKind,
 use crate::types::{Callee, CheckedType, GenericBound};
 
 /// The deepest chain of references followed to the carriers it names (`let s = r;`, a function returning its argument).
-const DEEPEST_REFERENCE: usize = 32;
+pub(super) const DEEPEST_REFERENCE: usize = 32;
 
 /// What the parameters of a function stand for in one call of it: each the expression the call gave it, read where the call is
 /// written.
@@ -110,7 +110,7 @@ impl ModuleTyping<'_, '_> {
 
     /// The value the `let` `binding` was written with: the one recorded where it was checked, or the one its statement writes, in a
     /// function not checked yet.
-    fn reference_initializer(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
+    pub(super) fn reference_initializer(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
         let design = self.state.design;
         let body = design.declaration_data(binding).parent.and_then(|parent| match &design.declaration_data(parent).kind {
             DeclarationKind::Let(data) if matches!(design.pattern_node(data.pattern).kind, BodyPatternKind::Identifier { .. }) => Some(data.value),
@@ -171,7 +171,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The value of each `return` of `body` that leaves the function: one inside a closure leaves the closure.
-    fn returned_values(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
+    pub(super) fn returned_values(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
         let walk = BodyWalk::new(self.state.design);
         let (mut open, mut found) = (walk.block_expressions(body), Vec::new());
         while let Some(at) = open.pop() {

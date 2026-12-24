@@ -87,6 +87,15 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
+    /// Whether `expression` is a closure or the name of a function that takes a node: the value it is runs where a call names one.
+    pub(in crate::elaboration) fn takes_a_node(&self, expression: BodyExpressionId) -> bool {
+        match &self.state.design.expression_node(expression).kind {
+            BodyExpressionKind::Closure { .. } => self.closure_takes_a_node(expression),
+            BodyExpressionKind::Path(path) => matches!(self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Declaration(named)) if matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Fn(_)) && self.function_takes_a_node(named)),
+            _ => false,
+        }
+    }
+
     /// Whether the closure `closure` takes a node: by the type a call gives a parameter, or by a name of its patterns.
     fn closure_takes_a_node(&self, closure: BodyExpressionId) -> bool {
         let BodyExpressionKind::Closure { params, .. } = &self.state.design.expression_node(closure).kind else { return false };
@@ -108,7 +117,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// Whether `ty` is the type of a node, an array of them, a value with an optional node in a part, or a bundle.
-    fn is_no_value_of_a_run(&self, ty: &CheckedType) -> bool {
+    pub(in crate::elaboration) fn is_no_value_of_a_run(&self, ty: &CheckedType) -> bool {
         matches!(ty.innermost(), CheckedType::Node(_) | CheckedType::AnyNode) || self.holds_optional_node(Some(ty)) || self.is_bundle(Some(ty))
     }
 

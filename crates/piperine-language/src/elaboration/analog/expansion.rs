@@ -34,6 +34,8 @@ pub(in crate::elaboration) struct Environment {
     handles: BTreeMap<DeclarationId, BodyExpressionId>,
     /// A name of a carrier the run chose: the places it chose among.
     references: BTreeMap<ReferenceName, BoundReference>,
+    /// The value of each index the run computed on the way to an array of carriers.
+    array_indexes: BTreeMap<BodyExpressionId, LoweredExpr>,
     /// A name of a bundle: the place it stands for, or the one the run chose.
     bundles: BTreeMap<BundleName, BoundBundle>,
     /// A name that folds to a constant here: a loop variable, a parameter whose argument folds.
@@ -61,6 +63,7 @@ impl Environment {
             texts: scope.digital.texts.clone(),
             handles: scope.digital.handles.clone(),
             references: scope.digital.references.clone(),
+            array_indexes: scope.digital.array_indexes.clone(),
             bundles: scope.digital.bundles.clone(),
             unrolled: scope.values.unrolled.clone(),
             sources: scope.values.let_sources.clone(),
@@ -94,6 +97,7 @@ impl Environment {
         scope.digital.texts = self.texts;
         scope.digital.handles = self.handles;
         scope.digital.references = self.references;
+        scope.digital.array_indexes = self.array_indexes;
         scope.digital.bundles = self.bundles;
         scope.values.unrolled = self.unrolled;
         scope.values.let_sources = self.sources;
