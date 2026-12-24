@@ -1,7 +1,7 @@
 """A number given to an ``Option<f64>`` param is ``Some(number)`` and ``None`` is ``none``.
 
 The doors of a Python host: the ``params`` keyword, ``set`` before a run and on a live one, and
-the values of a sweep's axis. A source of ``dc.unwrap_or(1.0)`` volts shows what the param holds.
+the values of a sweep's axis, and the centre a Monte Carlo run draws around. A source of ``dc.unwrap_or(1.0)`` volts shows what the param holds.
 """
 
 from __future__ import annotations
@@ -77,3 +77,12 @@ def test_a_sweep_takes_numbers_and_none(tmp_path: Path) -> None:
     table = opened(tmp_path).sweep("main", axes=[piperine.Axis.values("v1.dc", [None, 2.0, 3])])
     measured = [value for signal, value in zip(table["signal"].tolist(), table["value"].tolist()) if signal == "Top.a"]
     assert measured == pytest.approx([1.0, 2.0, 3.0], abs=1e-9)
+
+
+def test_a_draw_is_centred_on_the_value_of_the_option(tmp_path: Path) -> None:
+    project = opened(tmp_path)
+    vary = {"v1.dc": piperine.normal(sigma=0.0)}
+    report = project.monte_carlo("main", draws=2, seed=1, vary=vary, params={"v1.dc": 2.0})
+    assert [draw.values for draw in report.draws] == [{"Top.v1.dc": 2.0}] * 2
+    with pytest.raises(piperine.Failure, match="has no value to draw around"):
+        project.monte_carlo("main", draws=2, seed=1, vary=vary)

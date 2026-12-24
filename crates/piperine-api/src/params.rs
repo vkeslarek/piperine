@@ -327,6 +327,13 @@ impl Params {
         self.slot(instance)?.params.iter().find(|(n, ty, _)| n == param && !ty.is_composite() && *ty != ValueType::Text).map(|(_, _, v)| *v).filter(|_| self.held_bytes(instance, param).is_none())
     }
 
+    /// The `f64` the leaf `leaf` of the composite param `param` of `instance` holds.
+    pub(crate) fn leaf_real(&self, instance: &str, param: &str, leaf: &str) -> Option<f64> {
+        let composite = self.slot(instance)?.composites.iter().find(|c| c.name == param)?;
+        let offset = composite.layout.leaves().iter().find(|found| found.name == leaf)?.offset as usize;
+        composite.bytes.get(offset..offset + 8)?.try_into().ok().map(f64::from_le_bytes)
+    }
+
     /// The bytes of the composite param `param` of `instance`: its value.
     pub fn composite_bytes(&self, instance: &str, param: &str) -> Option<&[u8]> {
         self.slot(instance)?.composites.iter().find(|c| c.name == param).map(|c| c.bytes.as_slice())
@@ -432,16 +439,20 @@ impl Params {
     /// `E0802` for a number a param of an integer or enum type cannot take: an integer param takes a whole number
     /// in its range, an enum takes a variant name as text, never a number. A real or a flag param takes any number.
     pub fn refuse_unfit(&self, instance: &str, param: &str, value: f64) -> Result<(), Failure> {
-        let label = format!("{instance}.{param}");
-        let refuse = |message: String| Failure::Host { code: "E0802", message };
         let Some(ty) = self.slot(instance).and_then(|s| s.params.iter().find(|(n, _, _)| n == param)).map(|(_, t, _)| t.clone()) else { return Ok(()) };
+        Params::refuse_number(&format!("{instance}.{param}"), &ty, value)
+    }
+
+    /// [`Params::refuse_unfit`] for a value of the type `ty`, given to what `label` names.
+    pub(crate) fn refuse_number(label: &str, ty: &ValueType, value: f64) -> Result<(), Failure> {
+        let refuse = |message: String| Failure::Host { code: "E0802", message };
         if let Some((low, high)) = ty.integer_range()
             && (value.fract() != 0.0 || !(low as f64..=high as f64).contains(&value))
         {
             return Err(refuse(format!("`{label}` refuses the value {value}: the param is {ty}, a whole number from {low} to {high}")));
         }
-        if ty == ValueType::Text {
-            return Err(Params::fixed_text(&label));
+        if *ty == ValueType::Text {
+            return Err(Params::fixed_text(label));
         }
         if matches!(ty, ValueType::Enum(_)) {
             return Err(refuse(format!("`{label}` is an enum: give a variant name as text, `--param {label}=<Variant>`")));

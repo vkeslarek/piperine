@@ -3,7 +3,7 @@
 //! An entry is the path of one param, or `<Module>::<param>`: that param of every instance of the module. Each param an entry
 //! reaches is a [`DrawTarget`]: the column its values fill, the label the generator reads and the mean it is drawn around.
 
-use piperine_ir::{InstanceHandle, Ir, ValueType};
+use piperine_ir::{InstanceHandle, Ir};
 
 use super::generator::DrawGenerator;
 use super::{Distribution, DrawScope, Spread, Vary};
@@ -54,7 +54,7 @@ pub(crate) struct VaryTargets {
 impl VaryTargets {
     /// Each entry of `vary` resolved on `ir`, whose top is `top`, with the mean of each param read from `params`. `E0801` for no
     /// param or no instance; `P0010` for a param two entries reach, a `global` scope on a path, a negative spread, `lo` over
-    /// `hi` and a param that is not an `f64`.
+    /// `hi`, a param that is neither an `f64` nor an `Option` of one, and one that is `none`.
     pub(crate) fn of(vary: &[Vary], ir: &Ir, top: &str, params: &Params) -> Result<VaryTargets, Failure> {
         let mut targets: Vec<DrawTarget> = Vec::new();
         for entry in vary {
@@ -115,13 +115,15 @@ impl VaryTargets {
         }
     }
 
-    /// The value of the param `path`, which must be an `f64` that holds one.
+    /// The value of the param `path`, which must be an `f64`, or an `Option` of one, that holds one.
     fn mean(path: &ParamPath, ir: &Ir, params: &Params) -> Result<f64, Failure> {
-        let declared = ir.instance_at(&path.instance).and_then(|instance| instance.body().params().iter().find(|declared| declared.name == path.param).map(|declared| &declared.value_type));
-        if declared != Some(&ValueType::F64) {
+        if !path.is_real(ir) {
             return Err(VaryTargets::refused(format!("`vary` draws an `f64`, and `{}` is not one", path.label())));
         }
-        params.get(&path.instance, &path.param).ok_or_else(|| VaryTargets::refused(format!("`{}` holds no value to draw around", path.label())))
+        if path.is_none(ir, params) {
+            return Err(VaryTargets::refused(format!("`{}` is `none` and has no value to draw around", path.label())));
+        }
+        path.real_in(ir, params).ok_or_else(|| VaryTargets::refused(format!("`{}` holds no value to draw around", path.label())))
     }
 
     /// `P0010` for the numbers of `entry`'s distribution that draw nothing.

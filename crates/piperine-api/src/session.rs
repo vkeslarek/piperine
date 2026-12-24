@@ -243,19 +243,62 @@ impl ParamPath {
         self.selects_body(ir) || ir.instance_at(&self.instance).is_some_and(|instance| external.marks(instance.body().id(), &self.param))
     }
 
-    /// Whether this param is an `Option<T>` of a `T` of one value, through every `Option` it nests: a number given to it is
-    /// `Some(number)`, read by the type as the same value given as text is. An `Option` of a composite is no such param.
-    fn is_option_of_one_value(&self, ir: &Ir) -> bool {
-        let declared = ir.instance_at(&self.instance).and_then(|instance| instance.body().params().iter().find(|param| param.name == self.param));
-        declared.is_some_and(|param| OptionType::some_leaves(ir, &param.value_type, "", LeafInput::Number(0.0)).is_some())
+    /// The type this param is declared with.
+    fn declared_type<'ir>(&self, ir: &'ir Ir) -> Option<&'ir piperine_ir::ValueType> {
+        ir.instance_at(&self.instance).and_then(|instance| instance.body().params().iter().find(|param| param.name == self.param)).map(|param| &param.value_type)
     }
 
-    /// `E0802` for the number `value` when the type of this param cannot take it.
-    pub(crate) fn refuse_unfit_number(&self, ir: &Ir, params: &Params, value: f64) -> Result<(), Failure> {
-        if self.is_option_of_one_value(ir) {
-            return ParamText::read(ir, self, &HostValue::Real(value).shown()).map(drop);
+    /// The type of the value this param holds: its own, or for an `Option<T>` that of `T`, through every `Option` it nests.
+    fn held_type(&self, ir: &Ir) -> Option<piperine_ir::ValueType> {
+        let mut ty = self.declared_type(ir)?.clone();
+        while let Some(option) = OptionType::variants(ir, &ty) {
+            ty = option.payload;
         }
-        params.refuse_unfit(&self.instance, &self.param, value)
+        Some(ty)
+    }
+
+    /// Whether this param is an `Option<T>` of a `T` of one value, through every `Option` it nests: a number given to it is
+    /// `Some(number)`, under the rule a param of type `T` takes it by. An `Option` of a composite is no such param.
+    fn is_option_of_one_value(&self, ir: &Ir) -> bool {
+        self.declared_type(ir).is_some_and(|ty| OptionType::some_leaves(ir, ty, "", LeafInput::Number(0.0)).is_some())
+    }
+
+    /// `E0802` for the number `value` when the type this param holds cannot take it.
+    pub(crate) fn refuse_unfit_number(&self, ir: &Ir, params: &Params, value: f64) -> Result<(), Failure> {
+        match self.held_type(ir).filter(|_| self.is_option_of_one_value(ir)) {
+            Some(held) => Params::refuse_number(&self.label(), &held, value),
+            None => params.refuse_unfit(&self.instance, &self.param, value),
+        }
+    }
+
+    /// Whether this param holds a real a distribution or a search can move: an `f64`, or an `Option` of one.
+    pub(crate) fn is_real(&self, ir: &Ir) -> bool {
+        self.held_type(ir) == Some(piperine_ir::ValueType::F64)
+    }
+
+    /// Whether this param is an `Option` that holds no value in `params`: `None`, at any level it nests.
+    pub(crate) fn is_none(&self, ir: &Ir, params: &Params) -> bool {
+        self.is_real(ir) && self.is_option_of_one_value(ir) && self.real_in(ir, params).is_none()
+    }
+
+    /// The real this param holds in `params`, the value of its `Some` for an `Option`; `None` when it holds none.
+    pub(crate) fn real_in(&self, ir: &Ir, params: &Params) -> Option<f64> {
+        let mut ty = self.declared_type(ir)?.clone();
+        let mut leaf = String::new();
+        while let Some(option) = OptionType::variants(ir, &ty) {
+            let tag = if leaf.is_empty() { "tag".to_string() } else { format!("{leaf}.tag") };
+            // the tag is `Some`'s when writing it changes nothing
+            let some = params.leaf_change(&self.instance, &self.param, &tag, &LeafInput::Number(option.some as f64)).ok()?;
+            if some.bytes != some.old {
+                return None;
+            }
+            leaf = if leaf.is_empty() { option.payload_leaf } else { format!("{leaf}.{}", option.payload_leaf) };
+            ty = option.payload;
+        }
+        if leaf.is_empty() {
+            return params.get(&self.instance, &self.param);
+        }
+        params.leaf_real(&self.instance, &self.param, &leaf)
     }
 
     /// Whether this param is a `str`, whose value is fixed at elaboration.
@@ -483,7 +526,9 @@ impl Session {
 
     /// Gives the number `value` to the param `path` names: a real param holds it, an `Option` param holds `Some` of it
     /// (§3.2.3: a value of `T` given where an `Option<T>` is expected is `Some` of it), at every door and in a sweep (§8.3).
+    /// `E0802`, alike for both, for a number the type does not take.
     pub(crate) fn give_number(write: &mut HostWrite, ir: &Ir, path: &ParamPath, value: f64) -> Result<(), Failure> {
+        path.refuse_unfit_number(ir, write.table(), value)?;
         let leaves = Session::param_type(ir, path).and_then(|ty| OptionType::some_leaves(ir, &ty, "", LeafInput::Number(value)));
         if let Some(leaves) = leaves {
             return Session::give_option(write, path, &leaves, format!("Some({value})"));

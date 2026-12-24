@@ -2533,3 +2533,8 @@ piperine-api	params	a_value_of_a_compiled_design_and_of_a_set_is_some	kept: a va
 piperine-api	params	a_set_of_a_live_run_takes_a_number_now_and_later	kept: a `set` of a suspended transient, now or later, takes a number for an `Option`
 piperine-api	params	a_sweep_takes_numbers_and_none	kept: an axis of a sweep mixes numbers and `None` on an `Option` param
 piperine-api	params	a_number_given_to_an_option_of_a_composite_is_refused	kept: an `Option` of a composite takes no number
+piperine-api	params	an_option_takes_the_numbers_its_value_type_takes	kept: an `Option` of a flag or a count takes and refuses the numbers the plain type does
+piperine-api	params	a_draw_is_centred_on_the_value_of_the_option	kept: a distribution draws around the `Some` of an `Option`
+piperine-api	params	a_search_moves_the_value_of_the_option	kept: a search moves the `Some` of an `Option`
+piperine-api	params	an_option_that_holds_no_value_is_neither_drawn_nor_searched	kept: `none` is refused by name as a centre and as a start
+piperine-api	params	an_option_has_no_gradient	kept: a gradient with respect to an `Option` is `E0809`
