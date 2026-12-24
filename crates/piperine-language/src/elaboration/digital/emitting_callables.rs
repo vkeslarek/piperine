@@ -473,9 +473,9 @@ impl DigitalLowering<'_, '_, '_> {
         Some(())
     }
 
-    /// Whether `argument` has no value to run: a function value called alone, a node, an array of them.
+    /// Whether `argument` has no value to run: a function value called alone, a node, one that may be left out, an array of them.
     fn has_no_value(&mut self, scope: &ElaboratorScope, argument: BodyExpressionId) -> bool {
-        self.is_emitting_callable(scope, argument) || self.analog().holds_site_callable(scope, argument) || self.typed(argument).is_some_and(|ty| self.values().value_type(&ty).is_none())
+        self.is_emitting_callable(scope, argument) || self.analog().holds_site_callable(scope, argument) || self.typed(argument).is_some_and(|ty| self.analog().is_no_value_of_a_run(&ty) || self.values().value_type(&ty).is_none())
     }
 
     /// The parameter `parameter`, of the type `taken`, of the inlined body named `body_name` with the argument `argument`: a function

@@ -316,6 +316,27 @@ module Top() {
 }
 
 #[test]
+fn a_closure_over_a_node_that_the_run_chooses_has_the_slope_of_the_arm_in_force() {
+    // §3 rule 7, §14.2.3: `a` stands at 2 V under a stimulus of 1. The closure in force is 3 v(n), of slope 3, where the control is above
+    // 1, and 0.5 v(n)^2 elsewhere, of slope v(n) = 2. `o3` is the one a function chooses and assigns, with the node it captured: v(a) v(n)
+    // has the slope v(a) + v(n) = 4
+    let design = "fn chosen(b: Electrical, c: f64) -> f64 { let g = if c > 1.0 { |n: Electrical| 3.0 * v(n) } else { |n: Electrical| 0.5 * v(n) * v(n) }; g(b) }
+fn captured(b: Electrical, c: f64) -> f64 { let g = |n: Electrical| v(n); if c > 1.0 { g = |n: Electrical| v(b) * v(n); } g(b) }
+pub module D(a: Electrical, c: Electrical, o1: Electrical, o2: Electrical, o3: Electrical) { }
+analog for D { v(a) +> 2.0 + ac_stim(1.0); v(c) +> 5.0; v(o1) +> chosen(a, v(c)); v(o2) +> chosen(a, v(c) - 5.0); v(o3) +> captured(a, v(c)); }
+module Top() { signal a: Electrical; signal c: Electrical; signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; let d = D(a, c, o1, o2, o3); }
+";
+    let overrides = RequestOverrides { analysis: Some("ac".into()), print: vec!["o1".into(), "o2".into(), "o3".into()], from: Some(1.0), to: Some(10.0), per_decade: Some(1), ..RequestOverrides::default() };
+    let table = CalleeRun::run(design, overrides).unwrap_or_else(|f| panic!("{f}"));
+    assert!(!table.rows.is_empty());
+    for row in &table.rows {
+        for (output, magnitude) in [3.0, 2.0, 4.0].into_iter().enumerate() {
+            assert!((CalleeRun::real(&row[1 + 2 * output]) - magnitude).abs() < 1e-12, "o{}: {row:?}", output + 1);
+        }
+    }
+}
+
+#[test]
 fn sm23_a_function_value_that_holds_a_site_wraps_the_one_it_replaces() {
     // §14.2.1: `wrapped` captures the function `f` held before, so the stimulus is 1 + 2 = 3 of the magnitude given
     let design = "pub module D(o1: Electrical) { }

@@ -623,6 +623,29 @@ fn a_closure_of_a_function_reads_the_node_its_call_was_given() {
 }
 
 #[test]
+fn a_closure_over_a_node_that_the_run_chooses_reads_the_node_of_each_call() {
+    // §3 rule 7, §14.2.1: `p` rises 1 V a microsecond, so the arm changes at 1 us. `through` gives v(p) = 0.5, then 2e-6 * ddt(p) =
+    // 2e-6 * 1e6 = 2. `h` is 100 * 0.5 = 50, then 10 * 1.5 = 15. `chosen` gives 1, then v(q), the 15 of `h`, or 7 with the node left
+    // out. `named` is 0.5, then `twice`, 2 * 1.5 = 3
+    let design = "fn twice(n: Electrical) -> f64 { 2.0 * v(n) }\n\
+                  fn through(m: Electrical, c: f64) -> f64 { let g = |n: Electrical| v(n); if c > 1.0 { g = |n: Electrical| 2.0e-6 * ddt(n); } g(m) }\n\
+                  fn chosen(a: Electrical, b: Electrical?) -> f64 { let g = |m: Electrical?| 1.0; if v(a) > 1.0 { g = |m: Electrical?| match m { Some(n) => v(n), None => 7.0 }; } g(b) }\n\
+                  fn named(m: Electrical) -> f64 { let g = |n: Electrical| v(n); if v(m) > 1.0 { g = twice; } g(m) }\n\
+                  module Top() { signal p: Electrical; signal o: Electrical; signal q: Electrical; signal r: Electrical; signal s: Electrical; signal t: Electrical; }\n\
+                  analog for Top { v(p) +> 1.0e6 * now(); let h = if v(p) > 1.0 { |n: Electrical| 10.0 * v(n) } else { |n: Electrical| 100.0 * v(n) };\n\
+                  v(o) +> through(p, v(p)); v(q) +> h(p); v(r) +> chosen(p, q); v(s) +> chosen(p); v(t) +> named(p); }\n\
+                  digital for Top { on at(500n) { emit(\"r\", o: v(o), q: v(q), r: v(r), s: v(s), t: v(t)); } on at(1500n) { emit(\"r\", o: v(o), q: v(q), r: v(r), s: v(s), t: v(t)); } }\n";
+    let records = ValueDesign::records(design);
+    assert_eq!(records.len(), 2, "{records:?}");
+    for (record, (time, wanted)) in records.iter().zip([(0.5e-6, [0.5, 50.0, 1.0, 1.0, 0.5]), (1.5e-6, [2.0, 15.0, 15.0, 7.0, 3.0])]) {
+        for ((name, field), wanted) in record.fields.iter().zip(wanted) {
+            let RecordField::Real(found) = field else { panic!("a real `{name}`, found {field:?}") };
+            ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("elaboration values", name, Coordinate::Time(time)), wanted, *found);
+        }
+    }
+}
+
+#[test]
 fn a_reference_to_a_carrier_that_is_left_out_is_none() {
     // §3.2.8: given `b`, the function adds what it holds, 10 + 20 = 30; left out, `b` is `None` and `unwrap_or` gives 1: 10 + 1 = 11
     let design = "fn sum(x: Bit<u8>, y: Bit<u8>?) -> u8 { x + y.unwrap_or(1) }\n\
