@@ -118,7 +118,7 @@ impl<'a> AdjointSolver<'a> {
             gmin: ctx.tolerances.gmin,
             source_scale: 1.0,
         };
-        bound.analog.assemble_dc(op, amb)
+        bound.analog.linearize_dc(op, amb)
     }
 
     /// Materialize the converged DC solution into the index-addressed vector

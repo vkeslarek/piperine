@@ -216,7 +216,7 @@ impl<'a> TransferFunctionSolver<'a> {
             gmin: context.tolerances.gmin,
             source_scale: 1.0,
         };
-        bound.analog.assemble_dc(&dc_state_array.to_vec(), amb)
+        bound.analog.linearize_dc(&dc_state_array.to_vec(), amb)
     }
 
     /// Determines the type of transfer function based on input/output variables.

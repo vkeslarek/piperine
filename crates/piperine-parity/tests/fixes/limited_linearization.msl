@@ -1,0 +1,43 @@
+//! A junction whose limit starts each solve from a seed far from the solution, behind a resistance and beside a capacitance.
+module Source(p: Electrical) {
+    dc: f64 = 5.0;
+}
+
+analog for Source {
+    v(p) +> dc;
+}
+
+module Resistance(a: Electrical, b: Electrical) {
+    r: f64 = 1e3;
+}
+
+analog for Resistance {
+    i(a, b) +> v(a, b) / r;
+}
+
+module Capacitance(a: Electrical) {
+    c: f64 = 1e-6;
+}
+
+analog for Capacitance {
+    i(a) +> ddt(c * v(a));
+}
+
+module Junction(a: Electrical) {
+    saturation: f64 = 1e-14;
+    emission: f64 = 1.0;
+}
+
+analog for Junction {
+    let exponent = limit(v(a) / (emission * 0.02585), |new, old| deltalim(new, old, 2.0), 23.0);
+    i(a) +> saturation * (exponent.exp() - 1.0);
+}
+
+module LimitedJunctionBench() {
+    signal a: Electrical;
+    signal k: Electrical;
+    let v1 = Source(a);
+    let r1 = Resistance(a, k);
+    let c1 = Capacitance(k);
+    let d1 = Junction(k);
+}

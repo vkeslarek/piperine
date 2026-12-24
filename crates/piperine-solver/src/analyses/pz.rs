@@ -271,7 +271,7 @@ impl<'a> PoleZeroSolver<'a> {
             gmin: context.tolerances.gmin,
             source_scale: 1.0,
         };
-        for stamp in bound.analog.assemble_dc(&dc_state_array.to_vec(), amb)? {
+        for stamp in bound.analog.linearize_dc(&dc_state_array.to_vec(), amb)? {
             if let Stamp::Matrix(r, c, val) = stamp
                 && let (Some(ri), Some(ci)) = (r.index(), c.index())
             {
