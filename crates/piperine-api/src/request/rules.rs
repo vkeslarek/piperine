@@ -3,7 +3,7 @@
 
 use piperine_language::msl::Span;
 
-use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
+use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, PointLimit, RequestOptions, RunSpec, RequestSource};
 use crate::failure::Failure;
 
 /// The rules of one run: its keys, its name, and the manifest a fault points into.
@@ -228,6 +228,10 @@ impl Rules<'_> {
             let message = format!("run `{}`: `step` {} points away from `to` ({} to {})", self.name, step.value, from.value, to.value);
             return Err(self.fault(step.at, message, "points away from `to`"));
         }
+        if PointLimit::sweep(from.value, to.value, step.value).is_none() {
+            let message = format!("run `{}`: `step` {:e} from {} to {} gives more than {} points", self.name, step.value, from.value, to.value, PointLimit::MOST);
+            return Err(self.fault(step.at, message, "too many points"));
+        }
         Ok(RequestAnalysis::Dc { sweep: sweep.value.clone(), from: from.value, to: to.value, step: step.value })
     }
 
@@ -253,6 +257,19 @@ impl Rules<'_> {
         }
     }
 
+    /// The grid of the run may not give more frequencies from `from` to `to` than the limit.
+    fn counted(&self, grid: RequestGrid, from: f64, to: f64) -> Result<(), Failure> {
+        if PointLimit::frequencies(grid, from, to).is_some() {
+            return Ok(());
+        }
+        let (key, n, at) = match grid {
+            RequestGrid::PerDecade(n) => ("per_decade", n, self.keys.per_decade.as_ref().and_then(|g| g.at)),
+            RequestGrid::Points(n) => ("points", n, self.keys.points.as_ref().and_then(|g| g.at)),
+        };
+        let message = format!("run `{}`: `{key}` {n} from {from} to {to} hertz gives more than {} frequencies", self.name, PointLimit::MOST);
+        Err(self.fault(at, message, "too many frequencies"))
+    }
+
     /// An `ac` or a `noise` run: a grid, and a range from above 0 up.
     fn frequency(&self, analysis: &RequestGiven<String>) -> Result<RequestAnalysis, Failure> {
         let keys = self.keys;
@@ -267,6 +284,7 @@ impl Rules<'_> {
             let message = format!("run `{}`: `to` ({}) is less than `from` ({})", self.name, to.value, from.value);
             return Err(self.fault(to.at, message, "less than `from`"));
         }
+        self.counted(grid, from.value, to.value)?;
         if analysis.value == "ac" {
             return Ok(RequestAnalysis::Ac { from: from.value, to: to.value, grid });
         }

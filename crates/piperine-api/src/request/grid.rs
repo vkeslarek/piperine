@@ -14,7 +14,7 @@ impl RequestGrid {
     /// decade, `n` in all (AC 6).
     pub fn steps(&self, from: f64, to: f64) -> usize {
         match self {
-            RequestGrid::PerDecade(n) => (f64::from(*n) * (to / from).log10()).round() as usize + 1,
+            RequestGrid::PerDecade(n) => ((f64::from(*n) * (to / from).log10()).round() as usize).saturating_add(1),
             RequestGrid::Points(n) => *n as usize,
         }
     }
