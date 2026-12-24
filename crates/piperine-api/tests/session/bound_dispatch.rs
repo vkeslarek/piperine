@@ -1543,7 +1543,7 @@ fn a_panic_fails_the_run_from_every_body() {
     BoundDispatchDesign::assert_run_fails_naming(reaction, "transient", "in a reaction");
 }
 
-/// COMPAT-01 (CD-70): a literal index past the end of a commit target is legal: the commit panics when it runs, and a path
+/// COMPAT-01: a literal index past the end of a commit target is legal: the commit panics when it runs, and a path
 /// that does not run it goes on.
 #[test]
 fn a_literal_index_past_the_end_of_a_commit_target_panics_only_if_reached() {

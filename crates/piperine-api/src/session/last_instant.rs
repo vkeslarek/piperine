@@ -12,7 +12,7 @@ use piperine_solver::prelude::{CircuitInstance, FlowTerm, HostHands, InstantAnal
 use super::live::RunStage;
 use super::{HostWrite, ParamPath, Session};
 use crate::failure::Failure;
-use crate::noise::{NoiseProbe, NoiseReport};
+use crate::noise::{NoiseOutput, NoiseProbe, NoiseReport};
 use crate::params::Params;
 use crate::pins::PinPins;
 use crate::probe::{Column, Probe};
@@ -210,8 +210,9 @@ impl Session {
             RequestAnalysis::Dc { sweep, from, to, step } => self.instant_sweep(probes, table, sweep, (*from, *to, *step))?,
             RequestAnalysis::Ac { from, to, grid } => {
                 let options = grid.sweep(*from, *to);
-                // the terms of each printed branch that is no potential branch, whose phasors the sweep has to be asked for
-                let terms = Session::flows(&probes, self.suspended()?.circuit())?.concat();
+                // the terms of each printed branch that is no potential branch and of each explicit node, whose phasors the sweep has
+                // to be asked for
+                let terms = Session::phasor_terms(&probes, self.suspended()?.circuit())?.concat();
                 let analysis = match terms.is_empty() {
                     true => InstantAnalysis::Ac(options),
                     false => InstantAnalysis::AcWithTerms { options, terms },
@@ -220,6 +221,10 @@ impl Session {
             }
             RequestAnalysis::Noise { output, input, from, to, grid } => {
                 let probe = NoiseProbe::resolve(self.ir(), self.ir().top().path(), output, input.as_deref())?;
+                // the design was built for the transient: it has the readout of an explicit node the transient prints, and no other
+                if let NoiseOutput::Signal { instance, name } = &probe.output {
+                    self.require_printed(output, instance, name)?;
+                }
                 let analysis = InstantAnalysis::Noise(probe.options(grid.sweep(*from, *to)));
                 InstantJob { analysis, shape: InstantShape::Noise(probe), probes, points: Vec::new() }
             }
@@ -262,9 +267,9 @@ impl Session {
         Ok(())
     }
 
-    /// The terms of each signal of `probes` that is a branch with no potential contribution, in their order.
-    fn flows(probes: &[Probe], circuit: &CircuitInstance) -> Result<Vec<Vec<FlowTerm>>, Failure> {
-        probes.iter().map(|probe| probe.flow_outputs(circuit)).collect()
+    /// The terms of each signal of `probes` that is a branch with no potential contribution or an explicit node, in their order.
+    fn phasor_terms(probes: &[Probe], circuit: &CircuitInstance) -> Result<Vec<Vec<FlowTerm>>, Failure> {
+        probes.iter().map(|probe| probe.phasor_outputs(circuit)).collect()
     }
 
     /// Where each signal of `probes` sits in a solved point, the params no net holds read from `table`.
@@ -318,7 +323,7 @@ impl Session {
             (InstantShape::Sweep { label, values }, InstantResult::Dc(solved)) if solved.len() == points.len() => {
                 Ok(Table::sweep(&label, probes, values.into_iter().zip(points).collect()))
             }
-            (InstantShape::Frequency, InstantResult::Ac(result)) => Table::frequency(probes, &result, &Session::flows(probes, transient.circuit())?, &variable),
+            (InstantShape::Frequency, InstantResult::Ac(result)) => Table::frequency(probes, &result, &Session::phasor_terms(probes, transient.circuit())?, &variable),
             (InstantShape::Noise(probe), InstantResult::Noise(result)) => {
                 let report = NoiseReport::of(&result, probe.unit());
                 Table::noise(&report).with_operating_point_variables(probes, &variable)

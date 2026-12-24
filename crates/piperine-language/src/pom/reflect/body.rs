@@ -9,7 +9,7 @@ use super::super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer,
 use super::super::Design;
 use super::super::ids::{BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::super::resolution::PomResolution;
-use super::Declaration;
+use super::{Declaration, ReflectedAttribute};
 use crate::pom::meta::PomDoc;
 use crate::msl::{Span, ast};
 
@@ -367,6 +367,11 @@ impl<'d> ReflectedStatement<'d> {
     /// The doc comments written before the statement, one per comment.
     pub fn docs(self) -> &'d [PomDoc] {
         &self.node().meta.docs
+    }
+
+    /// The attributes written before the statement.
+    pub(crate) fn attributes(self) -> Vec<ReflectedAttribute<'d>> {
+        self.node().meta.attributes.iter().map(|node| ReflectedAttribute::new(self.enclosing(), node)).collect()
     }
 
     /// The expressions this statement holds with no expression above them, in

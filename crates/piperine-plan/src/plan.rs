@@ -108,6 +108,9 @@ pub enum PlanTerm {
     /// A last-accepted site's `LAST_ACCEPTED {u, GROUND}` term of value `-x`, `x` being the site's input
     /// (ABI §6.1.2).
     LastAcceptedHistory(u32),
+    /// The readout of observable `k` of the body, an explicit node the host reads (`BodyPlan::signal_term`): a `FLOW {GROUND, GROUND}`
+    /// term, which adds to no row, of the value of the node.
+    Signal(u32),
 }
 
 /// What a function computes: one walk of the `analog` block in one mode.
@@ -122,6 +125,9 @@ pub enum PlanMode {
     /// Every operating-point variable of the body (§21 rule 5, ABI §6.5): the value of each observable `let`, which the
     /// solver evaluates at an accepted solution only (ABI Annex D), never in a Newton iteration.
     OperatingPoint,
+    /// The readout of every explicit node the host reads (`PlanTerm::Signal`), with the partials a small-signal analysis takes its
+    /// phasor and its noise from: no term of it has a row, so no solve needs it (ABI §7.2).
+    Signals,
     /// The `where` of param `p`: its check pin.
     Check(u32),
     /// Drive `k`: the value of its carrier, or of its undelayed pin when it has an `after`.
@@ -176,7 +182,13 @@ impl PlanMode {
     /// Whether a function of this mode is evaluated at a solution alone, never in a Newton iteration: a `limit` read there
     /// is its input (§14.7.4, §18), so the function reads no `limit` site and evaluates the input in its place.
     pub fn is_at_solution(self) -> bool {
-        matches!(self, PlanMode::Noise | PlanMode::OperatingPoint)
+        matches!(self, PlanMode::Noise | PlanMode::OperatingPoint | PlanMode::Signals)
+    }
+
+    /// Whether a function of this mode reads the values the host observes, which the statements of `Body::observation` bind after
+    /// those of the `analog` block.
+    pub fn is_observation(self) -> bool {
+        matches!(self, PlanMode::OperatingPoint | PlanMode::Signals)
     }
 
     /// Whether a function of this mode reads the prepared values of its body: the analog functions an analysis evaluates at a
@@ -185,7 +197,7 @@ impl PlanMode {
     pub fn reads_prepared(self) -> bool {
         matches!(
             self,
-            PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Cap(_) | PlanMode::Noise | PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_)
+            PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Signals | PlanMode::Cap(_) | PlanMode::Noise | PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_)
         )
     }
 }
@@ -887,13 +899,15 @@ impl BodyPlan {
     /// The one function that writes every term, the delay times and the trace records, when the body has any, and that
     /// runs the statements that can fault.
     fn terms_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, gradient: &GradientPartials<'_>, functions: &mut Vec<FunctionPlan>) {
-        if terms.is_empty() && body.traces().is_empty() && !body.can_fault() {
+        // the readouts of the explicit nodes the host reads are the business of `signals`
+        let solved: Vec<PlanTerm> = terms.iter().copied().filter(|term| !matches!(term, PlanTerm::Signal(_))).collect();
+        if solved.is_empty() && body.traces().is_empty() && !body.can_fault() {
             return;
         }
         // a term takes partials against what flows into it, and the function reads all it runs (`ReadSet::partials`)
-        let sets: Vec<ReadSet> = terms.iter().map(|t| Self::term_set(body, *t, ReadSet::partials)).collect();
+        let sets: Vec<ReadSet> = solved.iter().map(|t| Self::term_set(body, *t, ReadSet::partials)).collect();
         let mut all = ReadSet::default();
-        for term in terms {
+        for term in &solved {
             all.union(&Self::term_set(body, *term, ReadSet::target));
         }
         // `terms` also writes the `TIME` of each delay, `min(td, max)`: it reads what `td` and
@@ -919,11 +933,11 @@ impl BodyPlan {
         // a term affine in the pins is computed with every pin read as 0, where a statement that faults by what a pin holds would
         // answer for a point the circuit is not at: such a body is evaluated at the iterate alone
         let faults_by_pins = faults.0.iter().any(|source| source.is_pin());
-        let mut writes: Vec<(PlanTarget, Option<&ReadSet>)> = terms.iter().zip(&sets).map(|(t, set)| (PlanTarget::Term(*t), Some(set))).collect();
+        let mut writes: Vec<(PlanTarget, Option<&ReadSet>)> = solved.iter().zip(&sets).map(|(t, set)| (PlanTarget::Term(*t), Some(set))).collect();
         writes.extend((0..times.len() as u32).map(|k| (PlanTarget::DelayTime(k), None)));
         writes.extend((0..pins.traces.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
         let mut plan = Self::function(PlanMode::Terms, &prepared.read_by(PlanMode::Terms, all), writes);
-        plan.affine = terms
+        plan.affine = solved
             .iter()
             .map(|t| match t {
                 _ if faults_by_pins => false,
@@ -931,7 +945,7 @@ impl BodyPlan {
                 // which kind a switch branch's equation takes is decided per solve (§11 rule 2)
                 PlanTerm::Eq(b) => body.branches()[*b as usize].kind != BranchKind::Switch && body.is_affine(*b),
                 PlanTerm::Current(_) | PlanTerm::DerivativeRate(_) | PlanTerm::DelayOutput(_) | PlanTerm::ConvolutionOutput(_) | PlanTerm::LastAcceptedOutput(_) => true,
-                PlanTerm::Charge(_) | PlanTerm::DerivativeState(_) | PlanTerm::DelayHistory(_) | PlanTerm::ConvolutionHistory(_) | PlanTerm::LastAcceptedHistory(_) => false,
+                PlanTerm::Charge(_) | PlanTerm::DerivativeState(_) | PlanTerm::DelayHistory(_) | PlanTerm::ConvolutionHistory(_) | PlanTerm::LastAcceptedHistory(_) | PlanTerm::Signal(_) => false,
             })
             .chain(std::iter::repeat_n(false, times.len() + pins.traces.len()))
             .collect();
@@ -969,6 +983,7 @@ impl BodyPlan {
             PlanTerm::ConvolutionHistory(k) => reads(body, Query::ConvolutionInput(k)),
             PlanTerm::LastAcceptedOutput(k) => ReadSet([PlanSource::LastAccepted(k)].into_iter().collect()),
             PlanTerm::LastAcceptedHistory(k) => reads(body, Query::LastAcceptedInput(k)),
+            PlanTerm::Signal(k) => reads(body, Query::Observable(k)),
             PlanTerm::Eq(b) => {
                 let mut set = reads(body, Query::Flow(b));
                 let branch = &body.branches()[b as usize];

@@ -1,5 +1,5 @@
-//! [`TermsFunction`]: the ABI `terms` function printed over its block: the reads, the evaluation of the block, the terms and their
-//! partials.
+//! [`TermsFunction`]: an ABI function that writes terms, `terms` or `signals`, printed over its block: the reads, the evaluation of
+//! the block, the terms and their partials.
 //!
 //! A real of the block carries one derivative per differentiable read. A body of more reads than [`TermsFunction::GROUP`] would make
 //! each of its reals kilobytes, and the frames of the block more than the stack of a thread, so its block is evaluated once per group of that many reads,
@@ -13,7 +13,7 @@ use crate::TranspileError;
 use crate::print::frame::FrameAccess;
 use crate::print::{DelayPrinter, RecordPrinter, Text, TracePrinter};
 
-/// The `terms` function of a body as it is printed.
+/// The `terms` or the `signals` function of a body as it is printed.
 pub(super) struct TermsFunction<'p, 'a> {
     /// The printer of the body.
     printer: &'p AnalogPrinter<'a>,
@@ -28,6 +28,12 @@ pub(super) struct TermsFunction<'p, 'a> {
     /// Whether code of the body can fault: it then runs at the iterate alone, for a run with every pin read as 0 would judge a value
     /// the solve never had.
     faults: bool,
+    /// The name of the function; its block is `<name>_block`.
+    name: &'static str,
+    /// Whether the block returns a `Result`.
+    refuses: bool,
+    /// Whether the block writes the records of the trace sites.
+    traced: bool,
 }
 
 impl<'p, 'a> TermsFunction<'p, 'a> {
@@ -36,19 +42,26 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
     /// narrow group repeats the values more often and moves less memory: of six transistor models none ran slower at 4 than at 32.
     const GROUP: usize = 4;
 
-    /// The function `function` of the body of `printer`, whose block takes `reads`.
+    /// The function `terms` of the body of `printer`, planned as `function`, whose block takes `reads`.
     pub(super) fn new(printer: &'p AnalogPrinter<'a>, function: &'p FunctionPlan, reads: &'p [(usize, PlanSource)]) -> Self {
+        let traced = !printer.body.traces().is_empty();
+        TermsFunction { refuses: printer.block_faults(), traced, ..TermsFunction::of_signals(printer, function, reads, "terms") }
+    }
+
+    /// The function `name` that writes the readouts of the body of `printer`, planned as `function`, whose block takes `reads` and
+    /// holds no contribution and no trace.
+    pub(super) fn of_signals(printer: &'p AnalogPrinter<'a>, function: &'p FunctionPlan, reads: &'p [(usize, PlanSource)], name: &'static str) -> Self {
         let names = function.reads.iter().map(|read| printer.read_name(*read)).collect();
         let writes = function.writes.iter().map(|write| printer.write_name(*write)).collect();
-        TermsFunction { printer, function, reads, names, writes, faults: printer.body.can_fault() }
+        TermsFunction { printer, function, reads, names, writes, faults: printer.body.can_fault(), name, refuses: false, traced: false }
     }
 
     /// Writes the function, the function `k` of the body.
     pub(super) fn print(&self, t: &mut Text, k: usize) -> Result<(), TranspileError> {
         let binds = self.printer.bind_reads(self.function, self.reads)?;
         let tangents = ReadTangent::new(self.printer, self.function, self.reads).lines(&self.printer.terms_tangent())?;
-        t.line(&format!("// function {k} `terms`: reads {}; writes {} @ {}", self.names.join(", "), self.writes.join(", "), self.printer.function_origin(k)));
-        t.line("fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
+        t.line(&format!("// function {k} `{}`: reads {}; writes {} @ {}", self.name, self.names.join(", "), self.writes.join(", "), self.printer.function_origin(k)));
+        t.line(&format!("fn {}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{", self.name));
         t.indented(|t| {
             for line in &binds {
                 t.line(line);
@@ -100,17 +113,16 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
         let mut arguments: Vec<String> = self.reads.iter().map(|(i, read)| self.argument(*i, *read, zero)).collect();
         let named = !arguments.iter().any(|argument| argument.starts_with("RealDual::"));
         // E0418 is checked at the iterate, not in the evaluation at 0 (see `terms_block`)
-        let fallible = printer.block_faults();
-        if fallible {
+        if self.refuses {
             arguments.push((!zero).to_string());
         }
         // the trace buffer: the evaluation at the iterate fills it, the one at 0 only gives the slopes and its records are dropped
-        if !printer.body.traces().is_empty() {
+        if self.traced {
             arguments.push(if zero { format!("&mut {}", TracePrinter::empty(printer.body)) } else { format!("&mut {}", RecordPrinter::TRACES) });
         }
         // where no argument carries the block's number type, the call names it
         let real = if named { format!("::<RealDual<{width}>>") } else { String::new() };
-        format!("Self::terms_block{real}({}){}", arguments.join(", "), if fallible { "?" } else { "" })
+        format!("Self::{}_block{real}({}){}", self.name, arguments.join(", "), if self.refuses { "?" } else { "" })
     }
 
     /// The argument of the block for the read `read`, the read `i` of the plan.
@@ -129,7 +141,7 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
 
     /// Writes the evaluations of the block.
     fn evaluations(&self, t: &mut Text) {
-        if !self.printer.body.traces().is_empty() {
+        if self.traced {
             t.line(&TracePrinter::declaration(self.printer.body));
         }
         if self.runs_at_iterate() {

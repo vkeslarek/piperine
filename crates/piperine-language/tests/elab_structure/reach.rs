@@ -1,5 +1,6 @@
 //! Scope: what a parent's read of `inst.analog.name` costs (§8.2.8, part IV §11 rule 6): one def-use table for each `analog`
-//! block read and slices whose work is the statements they keep, counted by `RunStatistics`.
+//! block read and slices whose work is the statements they keep; and what the search for explicit nodes costs (part II §6 rule 19).
+//! Both are counted by `RunStatistics`.
 
 use piperine_language::elaboration::{Elaborator, RunStatistics, StructuralOverrides};
 use piperine_language_fixtures::elaboration::SourceElaboration;
@@ -49,6 +50,33 @@ fn a_slice_costs_the_statements_it_keeps() {
     for length in [100, 200, 400] {
         let cost = ReachedChain::cost(&ReachedChain::source(length, &[length - 1]));
         assert_eq!((cost.dependency_tables, cost.slice_steps), (1, 2 * length), "a chain of {length}");
+    }
+}
+
+/// A module whose charge is given the end of a chain of `let`s of its `analog` block.
+struct ChargedChain;
+
+impl ChargedChain {
+    /// How many expressions the search for explicit nodes reads where the chain has `length` `let`s, each over the one before it, inside
+    /// an `if` where `nested`.
+    fn steps(length: usize, nested: bool) -> usize {
+        let link = |i: usize| if nested { format!("if v(a) > {i}.0 {{ x = x * 1.1 + 1.0; }} ") } else { "let x = x * 1.1 + 1.0; ".to_string() };
+        let chain: String = (1..length).map(link).collect();
+        let source = format!(
+            "module Top() {{ signal a: Electrical; signal o: Electrical; signal q: Charge; }}\n\
+             analog for Top {{ potential(a) +> 1.0; let x = v(a) * 0.1; {chain}charge(q) +> 1e-12 * x; i(o, gnd) +> v(o) + ddt(q); }}\n"
+        );
+        ReachedChain::cost(&source).explicit_steps
+    }
+}
+
+#[test]
+fn the_search_for_an_explicit_node_reads_each_expression_once() {
+    // each link more adds what it writes and nothing of the links before it, so the cost is a line in the length
+    for nested in [false, true] {
+        let [short, middle, long] = [100, 200, 300].map(|length| ChargedChain::steps(length, nested));
+        assert!(short > 100, "the search goes through the chain: {short}");
+        assert_eq!(long - middle, middle - short, "nested: {nested}");
     }
 }
 
