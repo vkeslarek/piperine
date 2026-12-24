@@ -1,4 +1,4 @@
-# skeleton
+# filled
 # item	class	fingerprint	accepts	refuses	note
 15/T1	value	7b29e832d6f749ec	test:piperine-digital-solver/boundary::ticks::the_default_tick_is_one_femtosecond;case:execution/15-instant.msl	value	
 15/T2	refusable	514576988a94b554	test:piperine-parity/source_execution::part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule;test:piperine-api/session::session::a_transient_ends_at_the_tick_of_a_stop_off_the_grid	test:piperine-solver/transient::landing_rule::core01_ac7_e0502_reported_name_instance_statement_commit_instant;test:piperine-api/session::session::e0502_says_whether_an_at_or_a_commit_scheduled_the_time	
@@ -130,43 +130,43 @@ note 17.3/4	code	3495b98f9771387a	-	test:piperine-solver/transient::crossing_rul
 18/8	refusable	67e17d280b16793d	test:piperine-parity/parity::spice::diode::the_logarithmic_limit_leaves_a_value_that_has_not_moved_where_it_is	case:execution/18-never-settles.msl	
 18/9	value	db3f3ec43d3e331b	gap:L33	value	
 note 18/1	definition	2e2d364a0c7aedba	-	-	see 18/6, 18/7, 18/8; it only says where the three are stated
-note 19/1		86fbca6a906af18b			
-19/10		37bab9a9b1cc91d3			proposed: test:piperine-parity/source_io::traces::a_trace_written_through_a_fn_is_the_trace_of_its_call;test:piperine-parity/source_values::explicit::an_emitting_function_runs_in_a_value_position_of_a_reaction;test:piperine-api/session::a_record_written_through_a_bound_or_a_method_is_delivered;test:piperine-language/types_analog::events::an_emit_reached_from_analog_through_a_fn_checks
-19/11		75da41980f2dfe1b			proposed: test:piperine-cli/commands::run::an_option_cell_prints_none_or_the_value;test:piperine-parity/source_values::explicit::maybe_is_an_ordinary_field_of_a_record;test:piperine-language/types_analog::events::a_repeated_field_is_e0604_and_an_event_field_is_a_bool;test:piperine-language/types_values::explicit::maybe_is_an_ordinary_field_name
-19/12		4ec3a12854802279			proposed: test:piperine-api/records::streams::strm01_ac6_model_writes_emit_log_accept_log_not;test:piperine-language/elab_analog::operators::a_field_type_conflict_across_trace_sites_is_e0605;test:piperine-language/types_analog::events::a_field_type_conflict_is_e0605;test:piperine-language/types_patterns::aggregates::two_sites_giving_a_field_two_composite_types_is_e0605
-19/13		fcfea312934ba4eb			
-19/14		ef41fecbb62bd20d			
-19/15		1aaf5440d80736f9			proposed: test:piperine-api/records::records::diag03_ac3_warning_raised_run_write_record_sim
-19/16		85b5c69a982130c1			proposed: test:piperine-cli/commands::run::strm01_ac4_stream_name_names_stream_also_name_signal;test:piperine-language/types_values::streams::strm01_ac3_stream_name_identifiers_joined_by_dots_accept
-note 19/2		266c1e83032cd209			
-19/1		d708fdc2b08a5067			proposed: test:piperine-api/records::records::strm02_ac1_write_record_time_t_time_point_microstep;test:piperine-digital-solver/engine::instant::a_host_that_answers_with_nothing_leaves_the_microsteps_as_they_were;test:piperine-digital-solver/engine::instant::a_reopened_instant_with_nothing_due_keeps_its_last_microstep;test:piperine-plan/shape::digital_shape::every_record_layout_holds_its_declared_fields_only
-19/2		e7a92402af9d875b			proposed: test:piperine-api/records::records::a_design_with_no_finish_has_the_reserved_stream_of_the_simulator;test:piperine-parity/source_values::aggregates::two_sites_giving_a_field_different_composite_types_are_refused
-19/3		3f63d8ee065e11ff			proposed: test:piperine-api/records::traces::a_recursion_in_analog_writes_every_record;test:piperine-api/records::traces::a_trace_in_a_loop_writes_every_record_in_the_order_of_the_block;test:piperine-api/records::traces::no_record_is_of_an_evaluation_before_the_params_are_known;test:piperine-api/records::traces::a_design_with_no_unknown_writes_its_traces
-19/4		53785c7dfccb4a6d			proposed: test:piperine-api/records::records::a_false_finish_field_does_not_end_the_run;test:piperine-language/elab_analog::operators::an_emit_in_analog_lowers_to_a_trace_site;test:piperine-parity/source_io::records::finish_and_check_are_the_writers_of_the_reserved_streams;test:piperine-language/types_analog::events::an_emit_to_a_reserved_stream_is_e0603
-19/5		436b5ac6690fe7ed			proposed: test:piperine-api/records::operating_points::a_finish_in_an_operating_point_lets_the_point_complete;test:piperine-api/records::operating_points::a_finish_in_an_operating_point_performs_no_sweep;test:piperine-solver/protocol::protocol_operating_point::a_finish_lets_the_rounds_and_the_settle_phase_complete
-19/6		c45c794498952384			
-19/7		ba719cd6fd0c3dd5			proposed: test:piperine-parity/source_io::traces::traces_of_a_rejected_step_stay
-19/8		8b9940eaa679aa0f			proposed: test:piperine-api/records::streams::strm01_ac1_identify_stream_name_alone_across_design_records;test:piperine-api/records::streams::strm01_ac1_records_of_one_microstep_come_in_the_order_of_paths
-19/9		acae3ea5644caf4e			
-note 19/3		c982e28fea26becd			
-note 19/4		b52d515a30d1605b			
-20/1		4dd8f58ba8c59cdf			proposed: test:piperine-api/session::a_const_path_is_read_by_include_str;test:piperine-api/session::a_literal_include_str_reads_the_file_anywhere;test:piperine-language/types_analog::events::emit_is_typed_in_a_reaction;test:piperine-language/types_values::values::include_str_outside_a_const_is_e0610
-20/2		e991c1d81bfb5e81			proposed: test:piperine-language/elab_structure::files::include_str_reads_the_file_beside_the_source
-20/3		f207b9c5d9c353d0			proposed: test:piperine-language/elab_structure::files::a_changed_file_needs_a_new_elaboration;test:piperine-language/elab_structure::files::one_file_named_twice_is_read_once
-20/4		4df087b9c23ff118			proposed: test:piperine-language/elab_structure::files::a_file_that_is_not_utf8_is_e0613_with_the_offset
-20/5		aa9386339507c1d5			
-20/6		6361e13c73c82106			
-note 20/1		0da937aea515667c			
-21/1		cdf85963c05616e2			
-21/2		63de1c0055c7ae42			proposed: test:piperine-api/host::carrier_arrays::a_generated_array_with_a_gap_is_named_by_its_iterations;test:piperine-api/host::carrier_arrays::an_absent_element_of_a_generated_array_is_no_name
-21/3		0428602746da6fc7			proposed: test:piperine-cli/commands::run::gen03_ac5_run_prints_default_table_hide_items_anonymous;test:piperine-language/elab_structure::instances::an_unnamed_placement_is_module_hash_index;test:piperine-language/elab_values::control::an_analog_loop_that_contributes_or_places_is_unrolled
-21/4		c2bffc950c5ee1ed			
-21/5		1cff02641fa85c94			proposed: test:piperine-api/session::elaboration_values::a_parent_reads_the_last_binding_of_a_let_bound_twice;test:piperine-api/session::operating_point_lets::sm03_ac1_a_body_let_that_places_a_delay_is_read_at_the_solution;test:piperine-api/session::operating_point_lets::sm03_ac1_a_body_let_that_places_a_module_with_a_result_is_read_by_path;test:piperine-language/elab_structure::reach::a_let_bound_twice_is_read_as_its_last_binding_over_the_first
-21/6		b9ab9e02cd4726c7			proposed: test:piperine-api/session::operating_point_lets::sm03_ac1_ac_noise_and_pss_give_the_variable_its_operating_point_value;test:piperine-api/session::operating_point_lets::sm03_ac2_path_names_let_nested_block_let_elaboration
-21/7		13f5894f8fcc514e			
-21/8		3fac830aa77699d3			
-21/9		7a1479e6509961d6			
-21/10		b7509d0a8a197786			
-21/11		58e0a0705fafb8ba			
-21/12		9ebc7d6df67eb3f8			
-note 21/1		49f2cbd5e661f95e			
+note 19/1	refusable	86fbca6a906af18b	test:piperine-api/records::streams::strm01_ac1_identify_stream_name_alone_across_design_records	test:piperine-language/types_values::streams::pos01_ac3_stream_name_emit_later_than_const_report	
+19/10	refusable	37bab9a9b1cc91d3	test:piperine-language/types_analog::events::emit_is_typed_in_a_reaction;test:piperine-language/types_analog::events::an_emit_reached_from_analog_through_a_fn_checks	test:piperine-language/types_analog::events::emit_where_it_is_not_allowed_is_e0601	
+19/11	refusable	75da41980f2dfe1b	test:piperine-language/named_variadics::a_field_type_must_implement_record_value	test:piperine-language/types_analog::events::a_repeated_field_is_e0604_and_an_event_field_is_a_bool;test:piperine-language/named_variadics::a_field_type_must_implement_record_value	
+19/12	refusable	4ec3a12854802279	test:piperine-language/types_values::streams::strm01_ac2_two_sites_anywhere_design_write_one_stream;test:piperine-api/records::streams::strm01_ac6_model_writes_emit_log_accept_log_not	test:piperine-language/types_values::streams::strm01_ac2_two_sites_anywhere_design_write_one_stream	
+19/13	value	fcfea312934ba4eb	test:piperine-api/session::metadata::metadata_lists_ports_and_streams	value	
+19/14	refusable	ef41fecbb62bd20d	test:piperine-language/types_analog::events::a_check_reached_from_analog_is_e0603	test:piperine-language/types_analog::events::a_check_reached_from_analog_is_e0603;test:piperine-language/types_analog::events::an_emit_to_a_reserved_stream_is_e0603;test:piperine-parity/source_io::records::an_emit_given_a_reserved_stream_is_refused_at_elaboration	
+19/15	value	1aaf5440d80736f9	test:piperine-api/records::records::diag03_ac3_warning_raised_run_write_record_sim;test:piperine-api/records::streams::strm01_ac5_simulator_writes_record_own_force_record_run	value	
+19/16	refusable	85b5c69a982130c1	test:piperine-language/types_values::streams::strm01_ac3_stream_name_identifiers_joined_by_dots_accept	test:piperine-language/types_values::streams::strm01_ac3_stream_name_identifiers_joined_by_dots_accept	
+note 19/2	definition	266c1e83032cd209	-	-	see 19/12, 19/15; it only says where the two are stated
+19/1	value	d708fdc2b08a5067	test:piperine-api/records::records::strm02_ac1_write_record_time_t_time_point_microstep;test:piperine-api/records::grid::a_record_of_a_dc_sweep_is_stamped_with_its_point;test:piperine-api/records::traces::traces_are_recorded_only_for_a_named_stream	value	
+19/2	value	e7a92402af9d875b	test:piperine-api/records::streams::strm01_ac1_identify_stream_name_alone_across_design_records	value	
+19/3	refusable	3f63d8ee065e11ff	test:piperine-api/records::traces::a_trace_in_a_loop_writes_every_record_in_the_order_of_the_block;test:piperine-api/records::traces::a_recursion_in_analog_writes_every_record	test:piperine-api/records::traces::an_evaluation_past_its_records_is_refused_by_name	
+19/4	refusable	53785c7dfccb4a6d	test:piperine-parity/source_io::traces::a_trace_changes_no_solution	test:piperine-language/types_analog::events::a_check_reached_from_analog_is_e0603	
+19/5	value	436b5ac6690fe7ed	test:piperine-api/records::operating_points::a_finish_in_an_operating_point_lets_the_point_complete;test:piperine-api/host::last_instant::a_finish_ends_a_sweep_there_and_its_records_carry_the_point;test:piperine-parity/source_execution::events::settle_runs_at_the_operating_point_each_dc_point_and_the_last_instant	value	
+19/6	value	c45c794498952384	test:piperine-parity/source_io::traces::an_ac_or_noise_sweep_writes_no_trace_beyond_its_operating_point	value	
+19/7	value	ba719cd6fd0c3dd5	test:piperine-parity/source_execution::part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule;test:piperine-parity/source_io::traces::traces_of_a_rejected_step_stay	value	
+19/8	value	8b9940eaa679aa0f	test:piperine-parity/source_execution::part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule;test:piperine-api/records::streams::strm01_ac1_records_of_one_microstep_come_in_the_order_of_paths;test:piperine-parity/source_execution::events::settle_records_follow_every_microstep_of_their_time_point	value	
+19/9	value	acae3ea5644caf4e	test:piperine-parity/source_io::traces::a_trace_changes_no_solution	value	
+note 19/3	value	c982e28fea26becd	test:piperine-solver/protocol::protocol_operating_point::a_finish_lets_the_rounds_and_the_settle_phase_complete;test:piperine-api/records::operating_points::a_finish_in_an_operating_point_performs_no_sweep;test:piperine-api/host::last_instant::a_finish_ends_a_sweep_there_and_its_records_carry_the_point	value	
+note 19/4	value	b52d515a30d1605b	test:piperine-digital-solver/engine::instant::a_record_from_the_settle_phase_is_stamped_with_the_last_microstep;test:piperine-parity/source_execution::events::settle_records_follow_every_microstep_of_their_time_point	value	
+20/1	refusable	4dd8f58ba8c59cdf	test:piperine-api/session::bound_dispatch::a_const_path_is_read_by_include_str;test:piperine-api/session::bound_dispatch::a_literal_include_str_reads_the_file_anywhere	case:execution/20-late-path.msl;test:piperine-language/std_declarations::include_str_is_a_std_function	
+20/2	refusable	e991c1d81bfb5e81	case:execution/20-files.msl;test:piperine-language/elab_structure::files::include_str_reads_the_file_beside_the_source	test:piperine-language/elab_structure::files::an_unreadable_file_is_e0612_naming_the_path	
+20/3	value	f207b9c5d9c353d0	test:piperine-language/elab_structure::files::a_changed_file_needs_a_new_elaboration;test:piperine-language/elab_structure::files::one_file_named_twice_is_read_once	value	
+20/4	refusable	4df087b9c23ff118	test:piperine-language/elab_structure::files::include_str_reads_the_file_beside_the_source	test:piperine-language/elab_structure::files::a_file_that_is_not_utf8_is_e0613_with_the_offset	
+20/5	refusable	aa9386339507c1d5	test:piperine-language/elab_structure::files::parse_table_reads_64_rows_in_order	test:piperine-language/elab_structure::files::a_table_of_the_wrong_shape_is_e0614_naming_file_and_row	
+20/6	value	6361e13c73c82106	case:execution/20-files.msl	value	
+note 20/1	value	0da937aea515667c	case:execution/20-files.msl	value	
+21/1	value	cdf85963c05616e2	test:piperine-language/elab_structure::instances::paths_start_at_the_top_module	value	
+21/2	refusable	63de1c0055c7ae42	test:piperine-api/host::carrier_arrays::a_generated_array_with_a_gap_is_named_by_its_iterations	test:piperine-api/host::carrier_arrays::an_absent_element_of_a_generated_array_is_no_name	
+21/3	refusable	0428602746da6fc7	test:piperine-language/elab_structure::anonymous::gen03_ac1_placement_has_no_let_own_path_component;test:piperine-language/elab_structure::anonymous::gen03_ac2_head_anonymous_placement_no_path_mk_x;test:piperine-language/elab_structure::anonymous::gen03_ac3_enclosing_loop_unrolled_component_append_index_outermost;test:piperine-cli/commands::run::gen03_ac5_run_prints_default_table_hide_items_anonymous	test:piperine-api/session::anonymous_paths::gen03_ac4_placement_pruned_eval_06_k_stay_gap	
+21/4	refusable	c2bffc950c5ee1ed	test:piperine-api/session::bindings::a_before_run_binding_of_a_structural_param_selects_its_variant	test:piperine-api/host::actions_at::a_structural_set_while_suspended_is_e0803	
+21/5	refusable	1cff02641fa85c94	test:piperine-api/session::operating_point_lets::sm03_ac1_host_names_top_g_id_id_named;test:piperine-api/session::operating_point_lets::sm03_ac1_a_let_of_every_type_with_repr_is_read_by_path;test:piperine-api/session::operating_point_lets::sm03_ac1_a_body_let_that_places_a_delay_is_read_at_the_solution;test:piperine-api/session::operating_point_lets::sm24_ac1_shadowing_analog_let_is_read_under_analog;test:piperine-api/session::elaboration_values::a_parent_reads_the_last_binding_of_a_let_bound_twice	test:piperine-api/session::operating_point_lets::sm03_ac2_path_names_let_nested_block_let_elaboration;test:piperine-api/session::operating_point_lets::sm24_ac3_analog_path_with_no_let_is_e0801	
+21/6	value	b9ab9e02cd4726c7	test:piperine-api/session::operating_point_lets::sm03_ac1_host_names_top_g_id_id_named;test:piperine-api/session::operating_point_lets::sm03_ac1_ac_noise_and_pss_give_the_variable_its_operating_point_value	value	
+21/7	value	13f5894f8fcc514e	gap:H8	value	
+21/8	value	3fac830aa77699d3	test:piperine-api/session::metadata::metadata_lists_ports_and_streams;test:piperine-api/params::multiplicity::inst01_ac5_count_reads_param_host_sets_next_analysis	value	
+21/9	value	7a1479e6509961d6	gap:L33	value	
+21/10	value	b7509d0a8a197786	gap:H8	value	
+21/11	value	58e0a0705fafb8ba	test:piperine-api/session::aliases::the_metadata_shows_the_origin_of_every_param_of_an_instance_placed_through_a_two_level_alias;test:piperine-api/session::aliases::a_set_of_an_alias_bound_param_is_checked_and_moves_its_origin_to_the_host;test:piperine-api/session::aliases::a_dc_sweep_and_a_sensitivity_of_an_alias_bound_param_equal_those_of_the_design_written_out	value	
+21/12	value	9ebc7d6df67eb3f8	test:piperine-api/session::aliases::the_alias_list_names_every_instance_in_generation_loops_too	value	
+note 21/1	definition	49f2cbd5e661f95e	-	-	see 21/3, 21/6, 21/8; the reason for the spelling of rule 3, and where the other two are stated
