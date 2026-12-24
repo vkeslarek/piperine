@@ -1314,6 +1314,7 @@ claim	spice~6e5903a6	6e5903a66b387fb6	holds	piperine/book::spice_library::four_i
 claim	spice~5979fda4	5979fda4b47cda32	prose	-	-	Here every model reports the same quantities under the same names, as values of the instance, and you read one by its path: d1.gd.
 claim	spice~06cc4945	06cc49458419026e	prose	-	-	On the three diodes at 1 A, ask the first for its current, its small-signal conductance and the power it dissipates:
 claim	spice~8fae942c	8fae942cd4ab2344	holds	piperine/book::spice_library::a_card_of_a_card_and_a_placement_replace_what_they_bind	-	The conductance is 36.8 S, the slope of the junction's current at this point: 1 A over the emission coefficient times the thermal voltage, 1.05 times 25.86 mV.
+claim	spice~acb09fe1	acb09fe18104e747	prose	-	-	For the other devices, read the value the model reports: r1.i, d1.id.
 claim	spice~46455da9	46455da9d159972e	prose	-	-	The small-signal values a model reports, such as gm or a capacitance, are in this library the derivatives of the model's own currents and charges, taken by the compiler. ngspice writes those derivatives by hand, and in some regions of some models the hand-written one is not the derivative of the current it sits beside.
 claim	spice~c2895872	c28958725f49bc4e	prose	-	-	Writing 1M for a milliohm.
 claim	spice~bcaae164	bcaae164622e12fc	prose	-	-	In MSL 1M is a megohm.
@@ -1388,6 +1389,47 @@ claim	spice-sources~4232987e	4232987eadc5fad5	holds	piperine/book::spice_sources
 claim	spice-sources~5c41ffe0	5c41ffe082ec5928	holds	piperine/book::spice_sources::a_switch_with_hysteresis_makes_a_relaxation_oscillator	-	Each later charge, from 1 V to 3 V, takes 0.69 ms: the time constant of 1 ms times the natural logarithm of 2.
 claim	spice-sources~1f79df06	1f79df0664134b84	prose	-	-	Its sensing branch is in series with the load; it closes when the load current passes 2.2 A on the way up and opens below 1.8 A on the way down.
 claim	spice-sources~8853c771	8853c771f14b238a	holds	piperine/book::spice_sources::a_current_switch_flags_an_over_current	-	The flag is high from the row at 0.8 ms, where the load is at 12 V and carries 2.4 A, to the row at 1.6 ms, where the current has come back down to 1.8 A and the switch is about to open.
+block	spice-diode#1	ac253eb7584ea49c	run	piperine/book::spice_diode::a_junction_carries_more_current_at_the_same_voltage_when_hot	-	-
+block	spice-diode#2	6c1935600019f0a3	shown	-	-	-
+block	spice-diode#3	913708a735389e59	shown	-	-	-
+block	spice-diode#4	99b74e05b209e0e3	run	piperine/book::spice_diode::a_zener_diode_holds_its_breakdown_voltage_while_the_supply_moves	-	-
+block	spice-diode#5	498dd7edd2dda4e1	shown	-	-	-
+block	spice-diode#6	863ba8c01e54adb8	shown	-	-	-
+block	spice-diode#7	b97c6054fb6d5659	run	piperine/book::spice_diode::a_junction_capacitance_falls_with_the_reverse_voltage	-	-
+block	spice-diode#8	70d65f419acbc4cc	shown	-	-	-
+block	spice-diode#9	f9bb16fabdfdec36	shown	-	-	-
+block	spice-diode#10	67c4e0a613d641c1	run	piperine/book::spice_diode::a_stored_charge_keeps_a_diode_conducting_in_reverse	-	-
+block	spice-diode#11	9e7c215d4147c6bd	shown	-	-	-
+block	spice-diode#12	179dda174f4a61c0	shown	-	-	-
+block	spice-diode#13	c8182ec936f710bd	run	piperine/book::spice_diode::a_diode_warms_by_its_power_times_its_thermal_resistance	-	-
+block	spice-diode#14	1c76b008f5130cf4	shown	-	-	-
+block	spice-diode#15	daff7708505dc2c9	shown	-	-	-
+claim	spice-diode~ed90b62f	ed90b62febb3e4fb	prose	-	-	The listing places the diode three times across the same 0.7 V: at −40 °C, at the run's temperature and at 125 °C.
+claim	spice-diode~ade638fe	ade638feb09b0695	holds	piperine/book::spice_diode::a_junction_carries_more_current_at_the_same_voltage_when_hot	-	At 0.7 V the diode carries 11.2 mA at 27 °C, 0.61 mA at −40 °C and 86 mA at 125 °C.
+claim	spice-diode~45216000	45216000155c631a	prose	-	-	The model has some sixty params, and a card usually gives fewer than ten.
+claim	spice-diode~9cbef655	9cbef65593f401fc	prose	-	-	The current of an ideal junction is is · (exp(v / (n · vt)) − 1), where vt is the thermal voltage, k·T/q, 25.86 mV at 27 °C.
+claim	spice-diode~c6ee130c	c6ee130c1691d986	prose	-	-	A silicon signal diode has nanoamperes or less; a Schottky diode has microamperes, which is why it drops 0.3 V where silicon drops 0.7 V.
+claim	spice-diode~081705cc	081705cc2dcbee8b	prose	-	-	n, the emission coefficient, sets the slope: the current grows tenfold for every n times 59.5 mV.
+claim	spice-diode~75555458	7555545873e08794	prose	-	-	Sweep the supply from 6 V to 24 V:
+claim	spice-diode~0e5aa2ba	0e5aa2ba00becf9c	holds	piperine/book::spice_diode::a_zener_diode_holds_its_breakdown_voltage_while_the_supply_moves	-	At 6 V the divider gives 4.51 V, below the breakdown, and the diode carries nothing.
+claim	spice-diode~8c4489b2	8c4489b2e890289b	holds	piperine/book::spice_diode::a_zener_diode_holds_its_breakdown_voltage_while_the_supply_moves	-	From 9 V up the diode conducts and the load stays near 5.1 V: it moves from 5.160 V at 12 V to 5.263 V at 24 V, while the diode's current grows from 15.6 mA to 51.5 mA.
+claim	spice-diode~1b4bd01c	1b4bd01c6312f867	prose	-	-	Each diode reports its capacitance as cd.
+claim	spice-diode~c99de59d	c99de59d4992511a	holds	piperine/book::spice_diode::a_junction_capacitance_falls_with_the_reverse_voltage	-	At 20 V the abrupt junction is down to 55.2 pF and the graded one to 98.1 pF.
+claim	spice-diode~16243ce2	16243ce28c262874	prose	-	-	A source drives 2 A forward through the diode and 10 &Omega;, then turns to −20 V in 10 ns.
+claim	spice-diode~82360ab4	82360ab43fd20a51	holds	piperine/book::spice_diode::a_stored_charge_keeps_a_diode_conducting_in_reverse	-	The diode without stored charge blocks as soon as the source reverses: it carries its leakage, a nanoampere, from the row at 120 ns.
+claim	spice-diode~98ac0dfa	98ac0dfa8fc824ec	holds	piperine/book::spice_diode::a_stored_charge_keeps_a_diode_conducting_in_reverse	-	The diode with tt of 100 ns does not.
+claim	spice-diode~a216e799	a216e7994c2eb792	holds	piperine/book::spice_diode::a_stored_charge_keeps_a_diode_conducting_in_reverse	-	It carries 2.09 A in reverse, the full −20 V over the 10 &Omega;, for about 70 ns, while its stored charge is taken out; then it blocks within a nanosecond.
+claim	spice-diode~92bc777c	92bc777ca10b9d2c	holds	piperine/book::spice_diode::a_stored_charge_keeps_a_diode_conducting_in_reverse	-	That time is the storage time, and the model gives it the textbook value: tt · ln(1 + If / Ir), here 100 ns times the logarithm of 2.
+claim	spice-diode~2d3a6956	2d3a6956c449f6ad	holds	piperine/book::spice_diode::a_stored_charge_keeps_a_diode_conducting_in_reverse	-	With it, the stored charge no longer follows the current at once but with a delay of vp · tt, and the recovery ends in a tail: the reverse current is 1.50 A at 120 ns and decays from there with a time constant of 50 ns.
+claim	spice-diode~74ef33eb	74ef33eb4043061f	prose	-	-	When a snappy diode stops conducting, the current in that inductance has nowhere to go but into the diode's own small capacitance, and the voltage across the diode overshoots and rings.
+claim	spice-diode~e159c583	e159c5837f5070ce	prose	-	-	The charge the diode gives back is the integral of the reverse current, here about tt · If, 200 nC, and in a hard-switched converter the supply pays for it, through the switch, once every cycle.
+claim	spice-diode~2881b46d	2881b46ddaa74cd8	prose	-	-	The card gives a thermal resistance rth0, in K/W, and a thermal capacitance cth0, in J/K, from the junction to ambient.
+claim	spice-diode~2b44f05e	2b44f05e58677cad	holds	piperine/book::spice_diode::a_diode_warms_by_its_power_times_its_thermal_resistance	-	The diode carries about 4.07 A and drops 0.927 V at the end, so it dissipates 3.77 W, and its junction settles 75.5 K above ambient: the power times the 20 K/W.
+claim	spice-diode~9803d5ec	9803d5ec07c905ec	holds	piperine/book::spice_diode::a_diode_warms_by_its_power_times_its_thermal_resistance	-	It gets there with a time constant of rth0 · cth0, 0.1 s.
+claim	spice-diode~3becd037	3becd037d83840ab	holds	piperine/book::spice_diode::a_diode_warms_by_its_power_times_its_thermal_resistance	-	The forward drop falls as the junction warms, from 0.972 V at 50 ms to 0.927 V, by the same law that separated the three diodes of the first listing.
+claim	spice-diode~c1fd2636	c1fd263657cc733d	prose	-	-	In a noise analysis a diode has three sources: id, the shot noise of its current; rs, the thermal noise of its series resistance; and 1overf, flicker noise, when the card gives kf.
+claim	spice-diode~c6b5c6fd	c6b5c6fde63b0e50	prose	-	-	A diode with tt above zero, rs above zero and no vp, in series with an inductor, can stop a transient at the end of its recovery with E0508: the step shrinks to its smallest and the solver does not converge.
+claim	spice-diode~3bdfee92	3bdfee92c73ca36c	prose	-	-	The power p of a diode without rs is its current times its voltage. ngspice 47 prints infinity there.
 block	bipolar#1	3b4ff09e4bf07a9f	run	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	-
 block	bipolar#2	a417ad4aad894d21	shown	-	-	-
 block	bipolar#3	52a39e2c851f50c1	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
