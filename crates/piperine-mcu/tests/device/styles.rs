@@ -5,7 +5,10 @@
 
 use std::cell::RefCell;
 use std::fmt::Write;
+use std::future::Future;
+use std::pin::Pin;
 use std::rc::Rc;
+use std::task::{Context, Poll, Waker};
 
 use piperine_embedded::chip::ProvidesInterrupts;
 use piperine_embedded::configuration::Edge;
@@ -13,8 +16,10 @@ use piperine_embedded::description::{ChipDescription, PinId};
 use piperine_embedded::hal::delay::DelayNs;
 use piperine_embedded::interrupt::{InterruptSource, InterruptTable};
 use piperine_mcu::clock::FirmwareClock;
+use piperine_mcu::executor::TaskSet;
 use piperine_mcu::firmware::SimulatedFirmware;
 use piperine_mcu::peripheral::{Attention, DriveCode, PadIndex, Peripheral, PeripheralBus};
+use piperine_mcu::serial::Console;
 use piperine_mcu::shape::McuShape;
 use piperine_mcu::simulated::Simulated;
 use piperine_mcu::tick::{CallKind, Tick};
@@ -101,12 +106,16 @@ impl Diary {
         }
     }
 
-    /// Prints the lines, and idles.
-    fn close(self, chip: &mut Simulated) -> ! {
-        let mut console = chip.console();
+    /// Prints the lines.
+    fn print(&self, console: &mut Console) {
         for line in self.lines.take() {
             writeln!(console, "{line}").expect("a line cannot fail");
         }
+    }
+
+    /// Prints the lines, and idles.
+    fn close(self, chip: &mut Simulated) -> ! {
+        self.print(&mut chip.console());
         loop {
             chip.delay_ms(1);
         }
@@ -350,4 +359,142 @@ fn a_section_off_a_firmware_is_a_lock() {
         thread.join().expect("a step cannot fail");
     }
     assert_eq!(critical_section::with(|section| *STEPPED.borrow_ref(section)), 2_000);
+}
+
+/// A future that is pending until the source it waits for was raised, and notes each poll.
+struct Raised {
+    /// Where the polls are noted.
+    diary: Diary,
+    /// The name in the notes.
+    name: &'static str,
+    /// The source.
+    source: InterruptSource,
+    /// The instant from which the future is ready.
+    from: u64,
+}
+
+impl Future for Raised {
+    type Output = ();
+
+    fn poll(self: Pin<&mut Raised>, context: &mut Context<'_>) -> Poll<()> {
+        self.diary.note(self.name);
+        if self.diary.clock.now() >= Tick(self.from) {
+            return Poll::Ready(());
+        }
+        self.diary.clock.wake_on(self.source, context.waker().clone());
+        Poll::Pending
+    }
+}
+
+/// Awaits one source, asleep until it comes.
+struct Asleep;
+
+impl SimulatedFirmware for Asleep {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let diary = Diary::of(&chip);
+        TimedSources::attach(chip.clock(), &[(5_000, SOURCES[0]), (8_000, SOURCES[1]), (9_000, SOURCES[0])]);
+        chip.block_on(Raised { diary: diary.clone(), name: "poll", source: SOURCES[0], from: 9_000 });
+        diary.close(&mut chip)
+    }
+}
+
+#[test]
+fn an_idle_executor_is_in_the_one_wait() {
+    // a poll costs 10 ticks and runs at its end: the first at 10, then one after each raise of the source, at 5000 and 9000.
+    // Between them the core asks to be woken only for the instants of the test's peripheral, far past the lookahead of 100;
+    // the source raised at 8000 wakes no task
+    let bench = Diary::run::<Asleep>();
+    assert_eq!(Diary::texts(&bench), ["poll at 10", "poll at 5010", "poll at 9010"]);
+    let wakes: Vec<u64> = bench.commits_through("top.mcu", McuShape::get().pins.sites.wake.position()).into_iter().map(|(_, due)| due).filter(|due| (100..9_000).contains(due)).collect();
+    assert_eq!(wakes, [5_000, 8_000], "no wake but those of the causes");
+}
+
+/// Runs two tasks, one of which ends and leaves its waker behind.
+struct SideBySide;
+
+impl SimulatedFirmware for SideBySide {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let diary = Diary::of(&chip);
+        TimedSources::attach(chip.clock(), &[(100, SOURCES[0]), (200, SOURCES[1]), (300, SOURCES[0]), (400, SOURCES[2])]);
+        let wait = |name, source, from| Raised { diary: diary.clone(), name, source, from };
+        let kept = RefCell::new(None);
+        let mut console = chip.console();
+        let ends = async {
+            std::future::poll_fn(|context| {
+                *kept.borrow_mut() = Some(context.waker().clone());
+                Poll::Ready(())
+            })
+            .await;
+            wait("left", SOURCES[0], 100).await;
+            diary.note("left ends");
+        };
+        let goes_on = async {
+            wait("right", SOURCES[1], 200).await;
+            // the waker of the task that ended wakes nobody: no poll follows it
+            kept.borrow().as_ref().expect("the other task ran first").wake_by_ref();
+            wait("right again", SOURCES[2], 400).await;
+            diary.print(&mut console);
+        };
+        chip.run_tasks(TaskSet::new().with(ends).with(goes_on))
+    }
+}
+
+#[test]
+fn two_tasks_run_side_by_side() {
+    // polls of 10 ticks, the first task first: at 10 and 20. The source at 100 wakes the first, polled at 110, which ends;
+    // the one at 200 wakes the second, polled at 210; the raise at 300 and the waker of the ended task wake nobody; the
+    // second is polled last at 410
+    let expected = ["left at 10", "right at 20", "left at 110", "left ends at 110", "right at 210", "right again at 210", "right again at 410"];
+    assert_eq!(Diary::printed::<SideBySide>(), expected);
+}
+
+/// Wakes its own task from inside a poll, then from a handler that runs in the cost of the next one.
+struct WokenInPoll;
+
+impl SimulatedFirmware for WokenInPoll {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let diary = Diary::of(&chip);
+        let waker: Rc<RefCell<Option<Waker>>> = Rc::default();
+        let handler = Rc::clone(&waker);
+        chip.interrupts().on_closure(SOURCES[0], move |_| {
+            if let Some(waker) = handler.borrow_mut().take() {
+                waker.wake();
+            }
+        });
+        chip.interrupts().enable(SOURCES[0]);
+        TimedSources::attach(chip.clock(), &[(45, SOURCES[0])]);
+        let mut polls = 0;
+        let task = std::future::poll_fn(|context| {
+            diary.note("poll");
+            polls += 1;
+            match polls {
+                // woken inside its own poll, before it says it is pending
+                1 => context.waker().wake_by_ref(),
+                // the handler runs inside this poll, at the end of the call from 40 to 50
+                2 => {
+                    *waker.borrow_mut() = Some(context.waker().clone());
+                    diary.clock.call(CallKind::Register);
+                    diary.clock.call(CallKind::Register);
+                    diary.clock.call(CallKind::Register);
+                }
+                _ => return Poll::Ready(()),
+            }
+            Poll::Pending
+        });
+        chip.block_on(task);
+        diary.close(&mut chip)
+    }
+}
+
+#[test]
+fn a_wake_during_a_poll_is_not_lost() {
+    // the polls run at 10 and 20; the second makes three calls, to 50, in the last of which the cause at 45 is served; so
+    // the third poll runs at 60, with no wait between
+    assert_eq!(Diary::printed::<WokenInPoll>(), ["poll at 10", "poll at 20", "poll at 60"]);
 }
