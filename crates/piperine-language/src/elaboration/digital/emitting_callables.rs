@@ -9,7 +9,7 @@ use std::rc::Rc;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, StatementId as LoweredStmt, ValueType};
 
 use super::records::InlinedCall;
-use super::references::BoundReference;
+use super::references::{BoundReference, ReferenceName};
 use super::DigitalLowering;
 use crate::elaboration::analog::expansion::Environment;
 use crate::elaboration::analog::AnalogLowering;
@@ -155,7 +155,7 @@ impl InlinedArgument {
     pub(in crate::elaboration) fn bind(self, scope: &mut ElaboratorScope) {
         let parameter = self.parameter();
         scope.digital.handles.remove(&parameter);
-        scope.digital.references.remove(&parameter);
+        scope.digital.references.remove(&ReferenceName::Declared(parameter));
         scope.digital.bundles.remove(&BundleName::Declared(parameter));
         scope.digital.texts.remove(&parameter);
         scope.digital.emitting.remove(&parameter);
@@ -171,7 +171,7 @@ impl InlinedArgument {
             }
             InlinedArgument::HeldNodes { parameter, value } => scope.values.unrolled.bind_nodes(parameter, value),
             InlinedArgument::Reference { parameter, reference } => {
-                scope.digital.references.insert(parameter, reference);
+                scope.digital.references.insert(ReferenceName::Declared(parameter), reference);
             }
             InlinedArgument::Bundle { parameter, bundle } => {
                 scope.digital.bundles.insert(BundleName::Declared(parameter), bundle);
@@ -498,7 +498,9 @@ impl DigitalLowering<'_, '_, '_> {
             return Some(InlinedArgument::Intrinsic { parameter, source, environment });
         }
         if self.state.types.handle(parameter) && matches!(taken, Some(CheckedType::Array(..))) {
-            return Some(InlinedArgument::Handle { parameter, target: self.array_reference(scope, argument)? });
+            let target = self.array_reference(scope, argument)?;
+            self.hold_chosen_elements(scope, out, target)?;
+            return Some(InlinedArgument::Handle { parameter, target });
         }
         if self.state.types.handle(parameter) {
             let target = self.functions().handle_argument_target(scope, argument);

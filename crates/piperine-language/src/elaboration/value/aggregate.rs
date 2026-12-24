@@ -277,6 +277,11 @@ impl ValueLowering<'_, '_, '_> {
     /// elements in range.
     pub(super) fn lower_index(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, base: BodyExpressionId, index: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
+        // an element of an array of carriers written in place is the carrier written there (`written_arrays.rs`)
+        let element = self.digital().written_element(scope, expr);
+        if element != self.named_place(scope, expr) {
+            return self.digital().read_written_element(scope, element, &origin);
+        }
         // one element of an array of carriers is read through the element, never through the array (`elements.rs`)
         match self.digital().element_lookup(scope, expr) {
             ElementLookup::Found(element) => return Some(self.digital().carrier_element_read(scope, element, origin)),

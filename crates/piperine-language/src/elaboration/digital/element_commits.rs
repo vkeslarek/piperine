@@ -70,7 +70,7 @@ impl PlaceTarget {
 }
 
 /// One step of a place from its root carrier outward.
-enum ElementCommitStep {
+pub(super) enum ElementCommitStep {
     /// `[index]`.
     Index(BodyExpressionId),
     /// `.name` of the value `inner` evaluates to.
@@ -107,16 +107,6 @@ impl DigitalLowering<'_, '_, '_> {
             None => self.drive_target(scope, root)?,
         };
         let carried = self.state.digital.structure.carriers[carrier as usize].clone();
-        // a resolved carrier is written with the type of its drive, not the one it reads (§5.2.15)
-        let mut ty = match &carried.role {
-            piperine_ir::CarrierRole::Resolved { driven: Some(driven), .. } => driven.clone(),
-            // a drive of a resolved carrier picked its `impl` (§5.2.15), so the carrier has a driven type
-            piperine_ir::CarrierRole::Resolved { driven: None, .. } => {
-                self.internal_error("a drive of a resolved carrier whose module picked no `impl Resolve`");
-                return None;
-            }
-            _ => carried.value_type.clone(),
-        };
         let mut steps = steps.into_iter().peekable();
         let (mut element, mut constant, mut run) = (None, None, None);
         let array = match (apart, carried.count) {
@@ -150,31 +140,77 @@ impl DigitalLowering<'_, '_, '_> {
             };
             (element, constant) = (Some(first.index), first.constant);
         }
+        let below: Vec<ElementCommitStep> = steps.collect();
+        let path = self.path_into(scope, carrier, &below)?;
+        Some(PlaceTarget { carrier, element, constant, path, run, separate })
+    }
+
+    /// The steps `below` into the value of the carrier `carrier`, or of an element of it, lowered. `None` after a diagnostic.
+    pub(super) fn path_into(&mut self, scope: &mut ElaboratorScope, carrier: u32, below: &[ElementCommitStep]) -> Option<Vec<Projection>> {
+        let carried = &self.state.digital.structure.carriers[carrier as usize];
+        // a resolved carrier is written with the type of its drive, not the one it reads (§5.2.15)
+        let mut ty = match &carried.role {
+            piperine_ir::CarrierRole::Resolved { driven: Some(driven), .. } => driven.clone(),
+            // a drive of a resolved carrier picked its `impl` (§5.2.15), so the carrier has a driven type
+            piperine_ir::CarrierRole::Resolved { driven: None, .. } => {
+                self.internal_error("a drive of a resolved carrier whose module picked no `impl Resolve`");
+                return None;
+            }
+            _ => carried.value_type.clone(),
+        };
         let mut path = Vec::new();
-        for step in steps {
+        for step in below {
             match step {
                 ElementCommitStep::Index(index) => {
-                    path.push(Projection::Index(self.values().lower_expression(scope, index)?));
+                    path.push(Projection::Index(self.values().lower_expression(scope, *index)?));
                     ty = match ty {
                         ValueType::Array(element, _) => *element,
-                        _ => return self.untyped_place("an element of a value that is no array"),
+                        _ => {
+                            self.untyped_place("an element of a value that is no array");
+                            return None;
+                        }
                     };
                 }
                 ElementCommitStep::Field { inner, name } => {
-                    let Some(index) = self.typed(inner).and_then(|inner_ty| self.values().field_index(&inner_ty, &name)) else {
-                        return self.untyped_place("a field of a type that has none");
+                    let Some(index) = self.typed(*inner).and_then(|inner_ty| self.values().field_index(&inner_ty, name)) else {
+                        self.untyped_place("a field of a type that has none");
+                        return None;
                     };
                     self.field_has_levels(scope, place, (inner, &name))?;
                     path.push(Projection::Field(index));
                     ty = match ty {
                         ValueType::Tuple(parts) => parts.get(index as usize)?.clone(),
                         ValueType::Struct(id) => self.state.values.type_arena.field_types(id).get(index as usize)?.clone(),
-                        _ => return self.untyped_place("a field of a value that is no tuple or struct"),
+                        _ => {
+                            self.untyped_place("a field of a value that is no tuple or struct");
+                            return None;
+                        }
                     };
                 }
             }
         }
-        Some(PlaceTarget { carrier, element, constant, path, run, separate })
+        Some(path)
+    }
+
+    /// The part of the commit's place `place` that names a carrier the run chooses, and the steps below it into that carrier's value:
+    /// an element of an array written in place it picks (`written_arrays.rs`), or a name of one it chose before. `None` where `place`
+    /// names its carrier itself.
+    pub(super) fn place_through_a_reference(&mut self, scope: &ElaboratorScope, place: BodyExpressionId) -> Option<(BodyExpressionId, Vec<ElementCommitStep>)> {
+        let (root, mut steps) = self.place_steps(scope, place);
+        let levels = match self.is_written_array(root) {
+            true => self.typed(root)?.array_levels(),
+            false => {
+                self.chosen_reference(scope, root)?;
+                0
+            }
+        };
+        let below = steps.split_off(levels.min(steps.len()));
+        let mut carrier = self.written_element(scope, place);
+        for _ in &below {
+            let (BodyExpressionKind::Index { expression, .. } | BodyExpressionKind::Field { expression, .. }) = self.state.design.expression_node(carrier).kind.clone() else { break };
+            carrier = self.written_element(scope, expression);
+        }
+        Some((carrier, below))
     }
 
     /// `None` after the `E0112` of the place `place` when it names the field `name` of a value `inner` whose `Repr` is written by
@@ -191,14 +227,14 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The root expression of a place written in `scope` and the steps from it, outermost last.
-    fn place_steps(&self, scope: &ElaboratorScope, place: BodyExpressionId) -> (BodyExpressionId, Vec<ElementCommitStep>) {
+    fn place_steps(&mut self, scope: &ElaboratorScope, place: BodyExpressionId) -> (BodyExpressionId, Vec<ElementCommitStep>) {
         let mut steps = Vec::new();
-        let mut at = self.peel_parentheses(place);
+        let mut at = self.written_element(scope, place);
         loop {
             match self.state.design.expression_node(at).kind.clone() {
                 BodyExpressionKind::Index { expression: expr, index } => {
                     steps.push(ElementCommitStep::Index(index));
-                    at = self.peel_parentheses(expr);
+                    at = self.written_element(scope, expr);
                 }
                 // a field of a bundle port or signal is the carrier its leaf stands for: the root of the place (`bundles.rs`), and
                 // the element of an array of bundles it is in names the first levels of that leaf (`tx[k].a`, struct of arrays)
@@ -210,10 +246,10 @@ impl DigitalLowering<'_, '_, '_> {
                 BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } if matches!(self.state.design.declaration_data(item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => break,
                 BodyExpressionKind::Field { expression: expr, name, .. } => {
                     steps.push(ElementCommitStep::Field { inner: expr, name: name.text });
-                    at = self.peel_parentheses(expr);
+                    at = self.written_element(scope, expr);
                 }
-                // an element of a `let` of an array of carriers is that element of the array it stands for (`references.rs`)
-                _ if !steps.is_empty() && let Some(array) = self.referenced_array(scope, at) => at = self.peel_parentheses(array),
+                // a part of what a `let` of a reference type names is that part of what it stands for (`references.rs`)
+                _ if !steps.is_empty() && let Some(bound) = self.bound_name(scope, at) => at = self.written_element(scope, bound),
                 _ => break,
             }
         }
@@ -233,9 +269,8 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
-    /// `P0004` for the step `step` of a place, which the checker gives no type, `None`.
-    fn untyped_place(&mut self, step: &str) -> Option<PlaceTarget> {
+    /// `P0004` for the step `step` of a place, which the checker gives no type.
+    fn untyped_place(&mut self, step: &str) {
         self.internal_error(&format!("the place of a definition or a commit is {step}, which the checker gives no type"));
-        None
     }
 }

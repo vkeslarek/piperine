@@ -531,7 +531,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The carrier of the body a receiver names, in the frame of `scope`.
     pub(super) fn carrier_of(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<u32> {
-        let expr = self.named_place(scope, expr);
+        let expr = self.written_element(scope, expr);
         let node = self.state.design.expression_node(expr).clone();
         // a call that returns the reference it was given is that carrier
         if let BodyExpressionKind::Call { .. } = &node.kind
@@ -581,7 +581,7 @@ impl DigitalLowering<'_, '_, '_> {
         let span = self.state.design.expression_node(expr).span;
         match builtin {
             Builtin::Prev if let Some(param) = self.param_of(scope, recv) => Some(self.emit(Expression::ParamPrevious(param), base, origin)),
-            Builtin::Prev if let Some(reference) = self.chosen_reference(scope, recv) => self.previous_of_reference(scope, &reference, origin),
+            Builtin::Prev if let Some(read) = self.read_through_reference(scope, recv, origin.clone(), Self::previous_of_reference) => read,
             Builtin::Prev => match self.element_lookup(scope, recv) {
                 ElementLookup::Found(element) => Some(self.element_previous(scope, element, origin)),
                 ElementLookup::Failed => None,

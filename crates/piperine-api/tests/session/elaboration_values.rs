@@ -584,3 +584,39 @@ fn a_reference_a_loop_gives_and_one_of_a_resolved_net_are_committed() {
                   on at(1500n) { emit(\"r\", a: a as f64, b: b as f64, s: s as f64, x: if x { 1.0 } else { 0.0 }, y: if y { 1.0 } else { 0.0 }); }\n}\n";
     assert_eq!(ValueDesign::emitted(design), [("a", 10.0), ("b", 7.0), ("s", 20.0), ("x", 0.0), ("y", 1.0)].map(|(name, value)| (name.to_string(), value)));
 }
+
+#[test]
+fn a_commit_through_an_array_of_carriers_written_in_place_writes_the_carrier_it_names() {
+    // §3.1.6: `r` stands for `[x, y]` and `n` is 1. At 1 us `r[1]` is `y`, read as 6; `r[n]` is `y` too, and `r[n - 1]` is `x`, read as
+    // 5. The commits of that instant write `x` 7 and `y` 8, so at 1.5 us they are read back; `prev` of `r[n]` is then the 6 before.
+    let design = "module Top() { signal n: Bit<usize> = 1; signal x: Bit<u8> = 5; signal y: Bit<u8> = 6; signal s: Bit<u8> = 0; signal t: Bit<u8> = 0; }\n\
+                  digital for Top {\n\
+                  on at(1u) { let r: [Bit<u8>; 2] = [x, y]; s <- r[1]; t <- r[n] + r[n - 1]; r[0] <- 7; r[n] <- 8; }\n\
+                  on at(1500n) { let r: [Bit<u8>; 2] = [x, y]; emit(\"r\", x: x as f64, y: y as f64, s: s as f64, t: t as f64, before: r[n].prev() as f64); }\n}\n";
+    assert_eq!(ValueDesign::emitted(design), [("x", 7.0), ("y", 8.0), ("s", 6.0), ("t", 11.0), ("before", 6.0)].map(|(name, value)| (name.to_string(), value)));
+}
+
+#[test]
+fn the_elements_of_an_array_written_in_place_are_references_of_every_form() {
+    // §3.1.6, §5.1.8, with `n` 1. `q` holds an element of `m` and a choice, both made where `q` is bound: `q[0]` is `m[1]` and `q[n]` is
+    // `x`, for `n` is above 0. `w` nests two arrays: `w[n][0]` is `k[0]`. The whole array `[x, y]` takes its two values at once, and
+    // `f[n].b` is the field `b` of `d` alone, whose `a` stays 3.
+    let design = "#[derive(Repr)] struct Pair { a: u8, b: u8 }\n\
+                  module Top() { signal n: Bit<usize> = 1; signal x: Bit<u8> = 0; signal y: Bit<u8> = 0; signal m: [Bit<u8>; 2] = [0, 0]; signal k: [Bit<u8>; 2] = [0, 0];\n\
+                  signal c: Bit<Pair> = Pair { a: 1, b: 2 }; signal d: Bit<Pair> = Pair { a: 3, b: 4 }; }\n\
+                  digital for Top {\n\
+                  on at(1u) { let q: [Bit<u8>; 2] = [m[n], if n > 0 { x } else { y }]; q[0] <- 11; q[n] <- 12;\n\
+                  let w: [[Bit<u8>; 2]; 2] = [m, k]; w[n][0] <- 13; w[1][n] <- 14; let f: [Bit<Pair>; 2] = [c, d]; f[n].b <- 9; }\n\
+                  on at(1200n) { emit(\"first\", m0: m[0] as f64, m1: m[1] as f64, x: x as f64, y: y as f64, k0: k[0] as f64, k1: k[1] as f64, cb: c.b as f64, da: d.a as f64, db: d.b as f64);\n\
+                  let r: [Bit<u8>; 2] = [x, y]; r <- [21, 22]; }\n\
+                  on at(1500n) { emit(\"second\", x: x as f64, y: y as f64); }\n}\n";
+    let fields = |record: &Record| record.fields.iter().map(|(name, field)| match field {
+        RecordField::Real(value) => (name.clone(), *value),
+        other => panic!("a real `{name}`, found {other:?}"),
+    }).collect::<Vec<_>>();
+    let records = ValueDesign::records(design);
+    let [first, second] = records.as_slice() else { panic!("two records, found {records:?}") };
+    let expected = [("m0", 0.0), ("m1", 11.0), ("x", 12.0), ("y", 0.0), ("k0", 13.0), ("k1", 14.0), ("cb", 2.0), ("da", 3.0), ("db", 9.0)];
+    assert_eq!(fields(first), expected.map(|(name, value)| (name.to_string(), value)));
+    assert_eq!(fields(second), [("x", 21.0), ("y", 22.0)].map(|(name, value)| (name.to_string(), value)));
+}

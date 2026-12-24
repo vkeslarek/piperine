@@ -4,7 +4,7 @@
 
 use super::emitting_callables::EmittingCallable;
 use super::event_values::{EventPart, EventSourceBinding};
-use super::references::BoundReference;
+use super::references::{BoundReference, ReferenceName};
 use crate::elaboration::structure::bundle_references::{BoundBundle, BundleName};
 use std::collections::BTreeMap;
 
@@ -55,8 +55,9 @@ pub(in crate::elaboration) struct DigitalScope {
     /// The reference parameters of the functions inlined at a call (`references.rs`), each bound to the caller's argument: the
     /// name of a port or a signal of the frame, or `gnd`; and the `let`s bound to one carrier or node, each to its initializer.
     pub(in crate::elaboration) handles: BTreeMap<DeclarationId, BodyExpressionId>,
-    /// The `let`s of a discrete reference type whose carrier the run chooses (`references.rs`).
-    pub(in crate::elaboration) references: BTreeMap<DeclarationId, BoundReference>,
+    /// The `let`s of a discrete reference type whose carrier the run chooses (`references.rs`), and the elements of an array of
+    /// carriers written in place that are such a choice (`written_arrays.rs`).
+    pub(in crate::elaboration) references: BTreeMap<ReferenceName, BoundReference>,
     /// The parameters and the `let`s of a bundle type, each with the place it stands for or the one the run chose
     /// (`structure/bundle_references.rs`).
     pub(in crate::elaboration) bundles: BTreeMap<BundleName, BoundBundle>,
