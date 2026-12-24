@@ -1,4 +1,4 @@
-# skeleton
+# filled
 # item	class	fingerprint	accepts	refuses	note
 8/1	refusable	209e84ef2e9c7fa4	case:structure/module_in_inline_mod_accept.msl	case:structure/module_in_body_refused.msl	
 8/2	refusable	ffe834f39688b150	case:structure/module_name_is_a_type_accept.msl	case:structure/module_and_type_one_name_refused.msl	
@@ -39,8 +39,8 @@ note 8.1/5	definition	60a1cbce45971558	-	-	see 8.1.16, 8.1.19, 8.1.20, 8.1.21
 8.1.23	refusable	292ec52bc39b9bf2	test:piperine-api/session::session::params_passed_through_a_wrappers_placement_run	test:piperine-cli/commands::options::a_param_is_checked_at_equality_and_against_the_others	
 8.1.24	refusable	cd398506dfb13c09	test:piperine-api/session::session::a_structural_param_overrides_before_the_run_and_is_refused_during_it	test:piperine-api/session::session::a_structural_param_overrides_before_the_run_and_is_refused_during_it	
 8.1.25	definition	63ddc5a2970f5308	-	-	see 8.3.1, 8.3.12
-8.2.11	refusable	bf68074bd76a9ea8	case:structure/definitions_run.msl	case:structure/name_declared_twice_refused.msl;case:structure/name_twice_across_generation_arms_refused.msl	
-8.2.12	refusable	599d96645b60ce13	case:structure/definitions_run.msl	case:structure/assignment_to_a_body_let_refused.msl	
+8.2.11	refusable	bf68074bd76a9ea8	case:structure/pub_item_read_by_the_parent_accept.msl	case:structure/name_declared_twice_refused.msl;case:structure/name_twice_across_generation_arms_refused.msl	
+8.2.12	refusable	599d96645b60ce13	case:structure/pub_item_read_by_the_parent_accept.msl	case:structure/assignment_to_a_body_let_refused.msl	
 8.2.13	value	c48151f0ae42981a	case:structure/definitions_run.msl	value	
 8.2.14	refusable	149a9fdf82ab607d	case:structure/pub_item_read_by_the_parent_accept.msl	case:structure/placement_name_in_a_pattern_refused.msl;case:structure/instance_without_result_used_as_a_value_refused.msl	
 8.2.15	definition	8d8449026b2cfb43	-	-	see 8.3.3
@@ -53,7 +53,7 @@ note 8.2/2	definition	6b522ce3ce5df510	-	-	see 8.2.14, 8.2.8
 8.2.6	refusable	83322fde6682d64f	case:structure/definition_through_cast_accept.msl	case:structure/definition_between_types_needs_a_cast_refused.msl	
 8.2.9	refusable	95af1e46c2396082	case:structure/ports_and_params_run.msl	case:structure/in_port_given_a_continuous_expression_refused.msl	
 8.2.10	refusable	a2f1a98c70187316	case:structure/definitions_of_disjoint_elements_accept.msl	case:structure/commit_to_a_param_refused.msl;case:structure/definition_of_a_childs_carrier_refused.msl;case:structure/definition_and_commit_of_one_carrier_refused.msl;case:structure/second_drive_of_a_handed_carrier_refused.msl	
-8.2.19	refusable	40a5e5e50c597cef	case:structure/definitions_run.msl	case:structure/definition_between_types_needs_a_cast_refused.msl;case:structure/definition_of_another_width_refused.msl	
+8.2.19	refusable	40a5e5e50c597cef	case:structure/definitions_of_disjoint_elements_accept.msl	case:structure/definition_between_types_needs_a_cast_refused.msl;case:structure/definition_of_another_width_refused.msl	
 8.2.20	refusable	8c503b8443dc9824	case:structure/definitions_of_disjoint_elements_accept.msl	case:structure/two_definitions_of_one_level_refused.msl;case:structure/definition_and_commit_of_one_carrier_refused.msl	
 8.2.21	refusable	3fcc134254e3a06e	case:structure/initial_value_under_a_delayed_definition_accept.msl	case:structure/initial_value_under_an_undelayed_definition_refused.msl	
 8.2.22	refusable	e52bbbdc3771cb59	case:structure/definitions_run.msl	case:structure/delay_of_another_type_refused.msl;case:structure/continuous_delay_refused.msl	
@@ -86,7 +86,7 @@ note 8.2/12	definition	8afd4be0c349424c	-	-	see 8.2.10
 8.3.1	value	e0937b0c0faee88a	case:structure/instances_run.msl	value	
 8.3.2	value	52e82e7344c99942	case:structure/instances_run.msl	value	
 8.3.3	value	e566a9f7d051a009	case:structure/instances_run.msl	value	
-8.3.4	refusable	36bbfc8eb76f61f9	case:structure/instances_run.msl;case:structure/parenthesized_placement_with_a_param_block_accept.msl	case:structure/placement_in_a_function_refused.msl;case:structure/placement_in_a_reaction_refused.msl;case:structure/placement_in_a_const_refused.msl;case:structure/placement_in_a_bound_param_value_refused.msl;case:structure/placement_in_a_runtime_loop_refused.msl	
+8.3.4	refusable	36bbfc8eb76f61f9	case:structure/parenthesized_placement_with_a_param_block_accept.msl	case:structure/placement_in_a_function_refused.msl;case:structure/placement_in_a_reaction_refused.msl;case:structure/placement_in_a_const_refused.msl;case:structure/placement_in_a_bound_param_value_refused.msl;case:structure/placement_in_a_runtime_loop_refused.msl	
 8.3.5	refusable	479dba1ba2062374	case:structure/feedback_through_an_unknown_accept.msl	case:structure/feedback_without_an_unknown_refused.msl	
 8.3.6	refusable	b536b4db9a967bf0	test:piperine-language/elab_analog::last_accepted::a_signal_reads_its_own_accepted_past_and_a_module_cycle_stays_e0353	case:structure/noise_fed_back_on_itself_refused.msl	
 8.3.7	refusable	a9bfd31550442243	case:structure/operands_by_position_and_name_accept.msl	case:structure/missing_operand_refused.msl	
@@ -118,46 +118,46 @@ note 8.4/2	definition	45fc85a539bc7e1d	-	-	see 8.4.5
 note 8.4/3	definition	88b41683a4d3452f	-	-	see 8.4.8
 note 8.4/4	definition	be116ce75d7c2d0b	-	-	see 8.4.8
 8.4.9	value	19f7cfc1292a6bc1	case:structure/instances_run.msl	value	
-8.5.1		fed607d3c67e1adc			proposed: test:piperine-language/types_modules::implicit::multiplicity_and_dtemp_are_ordinary_names
-8.5.2		b9a24cdedea1b632			proposed: test:piperine-language/elab_values::implicit::multiplicity_lowers_to_the_session_parameter;test:piperine-language/elab_values::implicit::a_function_that_reaches_the_session_parameter_at_any_depth_reads_it_in_the_body;test:piperine-language/elab_values::implicit::the_temperature_call_lowers_to_the_run_read_and_nothing_is_scaled;test:piperine-language/types_modules::implicit::multiplicity_is_a_standard_library_function_over_simparam
-8.5.3		b3177eb2798140c5			proposed: test:piperine-language/elab_values::implicit::the_temperature_call_lowers_to_the_run_read_and_nothing_is_scaled
-8.5.4		997195df9691fc97			
-8.5.5		baa69b110bf0cc7c			proposed: test:piperine-parity/source_host::implicit::an_instance_param_combined_with_the_run_multiplicity_is_four_in_parallel;test:piperine-parity/source_host::implicit::multiplicity_in_a_param_default_is_e0323
-8.5.6		164089f0b5c0ca8c			proposed: test:piperine-language/pom::name01_ac4_std_item_named_short_name_full_path;test:piperine-language/types_analog::analog::frequency_analysis_kinds_and_bound_step_type
-note 8.5/1		36ae4b92f5a8fc75			
-8.5.7		6b6a0d190c6647b8			
-8.5.8		ae0f0bd4b917a04f			
-8.5.9		41055eac34072c00			proposed: test:piperine-language/elab_structure::extern_cosim::link_path_resolves_against_the_declaring_directory;test:piperine-language/elab_structure::extern_cosim::missing_link_is_e0372
-8.5.10		6b5f982ec74e0acf			proposed: test:piperine-language/elab_structure::extern_cosim::listed_params_are_lowered_with_their_defaults;test:piperine-api/session::cosim::an_unlisted_descriptor_param_names_no_param;test:piperine-api/session::cosim::every_write_of_a_core_param_is_e0803_by_one_rule
-8.5.11		5cac4c3790c3ab5b			proposed: test:piperine-language/elab_structure::extern_cosim::bundle_port_flattens_in_field_order;test:piperine-language/types_modules::extern_cosim::port_kind_outside_the_abi_is_e0374
-8.5.12		b57c327895e7e366			
-note 8.5/2		cde2a473462e1911			
-8.5.13		658fd8be24c69fc4			
-8.5.14		21501f45b7a87ed5			
-8.5.15		031e1db03e6ed13a			
-8.5.16		9f0c675fe68ddd6b			
-8.5.17		71052c1659b53c5e			proposed: test:piperine-language/std::every_item_but_the_intrinsics_has_a_body;test:piperine-language/std_declarations::an_extern_intrinsic_module_places_when_it_is_a_core_module
-note 8.5/3		61b18acaa64d9cf6			
-8.6.1		fb9e54899a08ba98			
-8.6.2		07abe3b7d0ba1ffa			proposed: test:piperine-language/types_modules::alias::call05_ac5_target_alias_intrinsic_module_function_type_nature;test:piperine-language/types_modules::alias::call05_ac2_impl_attribute_written_alias_accept_module
-8.6.3		9322f10c8a20e75e			
-8.6.4		703264f84ec72906			proposed: test:piperine-language/types_modules::alias::call05_ac4_alias_declared_check_block_where_declared_under
-8.6.5		22c5efcf4e86826a			proposed: test:piperine-language/pom::alias::call05_ac6_store_pom_only_bindings_alias_wrote_chain
-8.6.6		e318671209e16771			
-8.6.7		aac07bcec0bb4c4e			
-8.6.8		f13c7d46dae49d01			
-8.6.9		ae32b428ca703a1f			
-8.6.10		1d444efe6a71f098			
-8.6.11		460cb98a808c2b6f			proposed: test:piperine-language/types_generics::traits::vis02_ac2_crate_implements_trait_another_crate_own_module;test:piperine-language/types_modules::alias::an_impl_on_an_alias_is_one_for_the_type_with_the_arguments_it_fixes;test:piperine-language/types_modules::alias::call05_ac2_impl_attribute_written_alias_accept_module
-8.6.12		2009c2758c06d0f1			
-8.6.13		754b3cccf320ae0d			
-8.6.14		f5691973348973de			
-note 8.6/1		8b5fb9f63cc4d1be			
-note 8.6/2		abc276d03455a020			
-8.6.15		62f42c07337d1360			
-9/1		3632dcf07370a861			
-9/2		c53d95b6eb5f79bd			
-9/5		b63aa2ff028edbce			
-9/3		86562ac8ceef1ae2			
-9/4		81aeb9db39064b6e			
-9/6		db5a77412a2b0c9e			
+8.5.1	refusable	fed607d3c67e1adc	test:piperine-language/types_modules::implicit::multiplicity_and_dtemp_are_ordinary_names	test:piperine-language/elab_structure::refused_placements::multiplicity_or_dtemp_at_a_placement_is_e0320;test:piperine-language/types_modules::implicit::multiplicity_and_dtemp_are_ordinary_names	
+8.5.2	value	b9a24cdedea1b632	test:piperine-api/params::options::temp_is_celsius_read_by_temperature;test:piperine-parity/source_host::implicit::an_instance_param_combined_with_the_run_multiplicity_is_four_in_parallel	value	
+8.5.3	value	b3177eb2798140c5	test:piperine-language/elab_values::implicit::the_temperature_call_lowers_to_the_run_read_and_nothing_is_scaled;test:piperine-parity/source_host::implicit::a_model_chooses_how_to_use_its_temperature	value	
+8.5.4	refusable	997195df9691fc97	test:piperine-parity/source_host::implicit::a_model_chooses_how_to_use_its_temperature	test:piperine-language/elab_structure::refused_placements::multiplicity_or_dtemp_at_a_placement_is_e0320	
+8.5.5	refusable	baa69b110bf0cc7c	test:piperine-parity/source_host::implicit::an_instance_param_combined_with_the_run_multiplicity_is_four_in_parallel	case:structure/multiplicity_in_a_param_default_refused.msl	
+8.5.6	refusable	164089f0b5c0ca8c	test:piperine-api/session::multiplicity::inst01_ac3_host_reads_flow_port_instance_total;test:piperine-language/elab_analog::multiplicity::inst01_ac1_module_implements_instancemultiplicity_multiply_m_flow_noise	test:piperine-api/analyses::multiplicity::inst01_ac6_count_not_finite_positive_run_e0105;test:piperine-language/elab_analog::multiplicity::a_count_that_reads_the_solution_is_e0321	
+note 8.5/1	definition	36ae4b92f5a8fc75	-	-	see 8.5.1
+8.5.7	refusable	6b6a0d190c6647b8	case:structure/extern_module_templated_and_bound_accept.msl	case:structure/extern_module_with_a_signal_refused.msl;test:piperine-language/pom::classify::extern_module_shape_is_e0370;test:piperine-language/pom::classify::behavior_for_extern_module_is_e0402	
+8.5.8	refusable	ae0f0bd4b917a04f	test:piperine-language/pom::extern_abi::unknown_abi_string_is_e0371	test:piperine-language/pom::extern_abi::unknown_abi_string_is_e0371;test:piperine-language/pom::resolve::name01_ac3_extern_intrinsic_stage_written_outside_std_report	
+8.5.9	refusable	41055eac34072c00	test:piperine-language/elab_structure::extern_cosim::link_path_resolves_against_the_declaring_directory	test:piperine-language/elab_structure::extern_cosim::missing_link_is_e0372	
+8.5.10	refusable	6b5f982ec74e0acf	test:piperine-language/elab_structure::extern_cosim::listed_params_are_lowered_with_their_defaults;test:piperine-api/session::cosim::an_unlisted_descriptor_param_names_no_param	test:piperine-api/session::cosim::open_failure_is_a_coded_failure_at_the_extern_line;test:piperine-api/session::cosim::every_write_of_a_core_param_is_e0803_by_one_rule	
+8.5.11	refusable	5cac4c3790c3ab5b	test:piperine-language/elab_structure::extern_cosim::bundle_port_flattens_in_field_order	test:piperine-language/types_modules::extern_cosim::port_kind_outside_the_abi_is_e0374	
+8.5.12	value	b57c327895e7e366	case:structure/extern_module_templated_and_bound_accept.msl	value	
+note 8.5/2	definition	cde2a473462e1911	-	-	see 8.5.9, 8.5.10
+8.5.13	value	658fd8be24c69fc4	gap:L33	value	
+8.5.14	value	21501f45b7a87ed5	test:piperine-api/session::generic_mcu::firmware_library_binds_as_mcu_io	value	
+8.5.15	definition	031e1db03e6ed13a	-	-	see 8.5.11
+8.5.16	value	9f0c675fe68ddd6b	test:piperine-api/session::generic_mcu::firmware_library_binds_as_mcu_io	value	
+8.5.17	refusable	71052c1659b53c5e	test:piperine-language/std_declarations::an_extern_intrinsic_module_places_when_it_is_a_core_module	case:structure/intrinsic_module_outside_std_refused.msl	
+note 8.5/3	definition	61b18acaa64d9cf6	-	-	see 8.5.8, 8.5.16
+8.6.1	refusable	fb9e54899a08ba98	case:structure/alias_in_a_namespace_accept.msl	case:structure/alias_in_a_module_body_refused.msl;case:structure/alias_and_module_of_one_name_refused.msl	
+8.6.2	refusable	07abe3b7d0ba1ffa	case:structure/impl_on_an_alias_accept.msl	case:structure/alias_of_a_core_primitive_refused.msl;case:structure/alias_of_a_function_refused.msl	
+8.6.3	refusable	9322f10c8a20e75e	case:structure/alias_value_over_a_const_generic_accept.msl	case:structure/alias_block_names_no_param_refused.msl;case:structure/alias_block_names_a_param_twice_refused.msl	
+8.6.4	refusable	703264f84ec72906	case:structure/alias_value_over_a_const_generic_accept.msl	case:structure/alias_value_from_the_solve_refused.msl	
+8.6.5	refusable	22c5efcf4e86826a	case:structure/aliases_run.msl	case:structure/generic_arguments_on_an_alias_without_a_list_refused.msl;case:structure/alias_that_depends_on_itself_refused.msl	
+8.6.6	value	e318671209e16771	case:structure/aliases_run.msl	value	
+8.6.7	refusable	aac07bcec0bb4c4e	case:structure/alias_value_over_a_const_generic_accept.msl	case:structure/alias_leaves_a_required_param_refused.msl	
+8.6.8	refusable	f13c7d46dae49d01	case:structure/aliases_run.msl	case:structure/where_false_through_an_alias_refused.msl	
+8.6.9	value	ae32b428ca703a1f	case:structure/aliases_run.msl	value	
+8.6.10	value	1d444efe6a71f098	case:structure/aliases_run.msl	value	
+8.6.11	refusable	460cb98a808c2b6f	case:structure/impl_on_an_alias_accept.msl	case:structure/alias_in_a_type_position_refused.msl;case:structure/impl_on_an_alias_and_on_its_type_refused.msl	
+8.6.12	value	2009c2758c06d0f1	case:structure/alias_value_over_a_const_generic_accept.msl	value	
+8.6.13	value	754b3cccf320ae0d	case:structure/alias_in_a_namespace_accept.msl	value	
+8.6.14	value	f5691973348973de	test:piperine-api/session::aliases::the_metadata_shows_the_origin_of_every_param_of_an_instance_placed_through_a_two_level_alias	value	
+note 8.6/1	definition	8b5fb9f63cc4d1be	-	-	see 8.6.1, 8.6.11
+note 8.6/2	definition	abc276d03455a020	-	-	see 8.6.10
+8.6.15	value	62f42c07337d1360	case:structure/aliases_run.msl	value	
+9/1	definition	3632dcf07370a861	-	-	see 8.3.16
+9/2	refusable	c53d95b6eb5f79bd	case:structure/analog_reads_a_param_accept.msl	case:structure/commit_to_a_param_refused.msl;case:structure/contribution_to_a_param_refused.msl	
+9/5	value	b63aa2ff028edbce	gap:H8	value	
+9/3	value	86562ac8ceef1ae2	case:structure/discrete_change_is_a_jump_run.msl	value	
+9/4	value	81aeb9db39064b6e	test:piperine-api/host::derived::a_timed_set_recomputes_at_the_same_instant	value	
+9/6	value	db5a77412a2b0c9e	case:structure/discrete_change_is_a_jump_run.msl	value	

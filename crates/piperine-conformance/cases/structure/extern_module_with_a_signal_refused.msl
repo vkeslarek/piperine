@@ -1,0 +1,6 @@
+//! items: 8.5.7
+//! expect: refuse E0370 at 5:50
+
+#[link("libcore.so")]
+extern "cosim" module Core(out b: Bit<u8> = 0) { signal s: Bit; }
+module Top() { signal x: Bit<u8>; let c = Core(x); }

@@ -19,3 +19,9 @@ No silent wrong value was seen.
 ## Rules that may move with `live-param-defaults`
 
 §8.1.2, §8.1.16, §8.1.17, §8.1.23, §8.2.8.
+
+## Rows whose proof covers part of the rule
+
+- **9/4**: no test shows that `p.changed()` fires on a host `set` of a param (step 3 of the rule); the cited test proves the recomputation. A case cannot do a host `set` during a run.
+- **8.5.13**: `extern "osdi"` is not implemented; the row is behind `L33`. **9/5**: gradients are not implemented; the row is behind `H8`.
+- **8.5.2**: the run's `multiplicity` comes through the two cited tests; a case has no `simparam` key.

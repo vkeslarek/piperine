@@ -1,4 +1,4 @@
-//! items: 8.1.12
+//! items: 8.1.12, 8.2.9
 //! expect: refuse E0316 at 8:17
 
 module Buf(in a: Bit<f64>) { }

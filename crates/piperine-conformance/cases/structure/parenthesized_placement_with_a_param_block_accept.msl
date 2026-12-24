@@ -1,4 +1,4 @@
-//! items: 8.3.11
+//! items: 8.3.11, 8.3.4
 //! expect: accept
 
 module Gain(x: f64) -> f64 { k: f64 = 1.0; k * x }
