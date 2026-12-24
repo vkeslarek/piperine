@@ -386,10 +386,10 @@ impl ExpressionGrammar {
             .delimited_by(TokenInput::punctuation(Punctuation::LeftParenthesis), TokenInput::punctuation(Punctuation::RightParenthesis))
     }
 
-    /// `(args)`, followed by an instance's `{ .. }` param block where `allow_struct` admits one.
+    /// `(args)`, followed by an instance's `{ .. }` param block; where `allow_struct` admits none, one is refused.
     fn call<'a, I: In<'a>>(handles: &Handles<'a, I>, allow_struct: bool) -> impl Parser<'a, I, Postfix, Extra<'a>> + Clone + use<'a, I> {
-        let params = if allow_struct { Self::field_values(handles).or_not().boxed() } else { empty().to(None).boxed() };
-        Self::arguments(handles).then(params).map(|(a, p)| Postfix::Call(a, p))
+        let params = if allow_struct { Self::field_values(handles).boxed() } else { Self::refused_field_values(handles) };
+        Self::arguments(handles).then(params.or_not()).map(|(a, p)| Postfix::Call(a, p))
     }
 
     /// `.name`, `.name(args)`, `.0` or `.0.1`.
@@ -550,19 +550,35 @@ impl ExpressionGrammar {
             .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace))
     }
 
-    /// A path, or a struct literal `Path { .. }` where `allow_struct` admits one.
+    /// `{ name: value, .. }` after the head of `on`, `if`, `match`, `while` or `for`, where a `{` opens the block (§8.3.11):
+    /// `E0900` at the first `:`, once, and the head goes on as if the block had been parenthesized. It is read only when the
+    /// head goes on after its `}` (an operator or the real body): anything else is a block with a fault of its own.
+    fn refused_field_values<'a, I: In<'a>>(handles: &Handles<'a, I>) -> P<'a, I, Vec<SyntaxFieldInitializer>> {
+        let colon = TokenInput::punctuation(Punctuation::LeftBrace)
+            .ignore_then(TokenInput::identifier())
+            .ignore_then(TokenInput::punctuation(Punctuation::Colon).map_with(|_, e| e.span()))
+            .rewind();
+        let head_goes_on = any().filter(|t: &Token| TokenInput::is_left_brace(t) || ParseDiagnostics::is_operator(t)).rewind();
+        colon
+            .then(Self::field_values(handles))
+            .then_ignore(head_goes_on)
+            .validate(|(at, fields), _, emitter| {
+                emitter.emit(Rich::custom(at, ParseDiagnostics::param_block_after_head()));
+                fields
+            })
+            .boxed()
+    }
+
+    /// A path, or a struct literal `Path { .. }`; where `allow_struct` admits none, one is refused.
     fn path_expression<'a, I: In<'a>>(handles: &Handles<'a, I>, allow_struct: bool) -> P<'a, I, SyntaxExpression> {
-        let path = TypeGrammar::path(handles, true);
-        if allow_struct {
-            path.then(Self::field_values(handles).or_not())
-                .map_with(|(path, fields), e| match fields {
-                    Some(fields) => Self::node(SyntaxExpressionKind::Struct { path, fields }, e.span()),
-                    None => Self::node(SyntaxExpressionKind::Path(path), e.span()),
-                })
-                .boxed()
-        } else {
-            path.map_with(|path, e| Self::node(SyntaxExpressionKind::Path(path), e.span())).boxed()
-        }
+        let fields = if allow_struct { Self::field_values(handles).boxed() } else { Self::refused_field_values(handles) };
+        TypeGrammar::path(handles, true)
+            .then(fields.or_not())
+            .map_with(|(path, fields), e| match fields {
+                Some(fields) => Self::node(SyntaxExpressionKind::Struct { path, fields }, e.span()),
+                None => Self::node(SyntaxExpressionKind::Path(path), e.span()),
+            })
+            .boxed()
     }
 
     /// Any `name!(..)` is a macro: E0901, then the group is skipped; the help of `emit!(` and `include_str!(` names

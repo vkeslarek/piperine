@@ -29,6 +29,15 @@ impl ParseDiagnostics {
         Custom { code: "E0900", message: "`..=` takes an upper bound".into(), help: Some("write `a..=b`, or `a..` for a range with no end".into()) }
     }
 
+    /// The diagnostic of a param block or a struct literal after a head whose `{` opens the block (§8.3.11).
+    pub(crate) fn param_block_after_head() -> Custom {
+        Custom {
+            code: "E0900",
+            message: "a `{` after the head opens the block, so `name: value` is not read there".into(),
+            help: Some("put the placement or the struct literal in parentheses: `(Gain(x) { k: 2.0 })`".into()),
+        }
+    }
+
     /// The diagnostic of a left side that is not a `place`.
     pub(crate) fn not_a_place() -> Custom {
         Custom {

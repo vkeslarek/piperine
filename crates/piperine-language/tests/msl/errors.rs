@@ -1604,3 +1604,37 @@ fn diag04_ac1_a_function_expanded_for_ddx_labels_the_call() {
     let top = "mod helpers;\nuse helpers::bad;\nmodule Top(a: Electrical) {}\nanalog for Top { i(a) +> ddx(bad(v(a)), v(a)); }";
     FaultInAnotherFile::assert_labelled(&helpers, top, "i(a) +> ddx(bad(v(a)), v(a));");
 }
+
+#[test]
+fn a_param_block_after_a_head_is_one_e0900_and_the_rest_is_read() {
+    // §8.3.11: "A `{` after the head of `on`, `if`, `match`, `while` or `for` opens the block": the block of `Gain(x) { k: 2.0 }` there
+    // is one fault, at its `:`, whatever follows it in the head; the statements after it are read, their own faults included
+    let analog = |text: &str| format!("module Line(a: Electrical) {{ }}\nanalog for Line {{ {text} i(a) +> v(a); }}\n");
+    let digital = |text: &str| format!("module Line(a: Electrical) {{ }}\ndigital for Line {{ {text} }}\n");
+    for source in [
+        analog("if Gain(v(a)) { k: 2.0 } > 0.0 { i(a) +> 1.0; }"),
+        analog("if v(a) > 1.0 { } else if Gain(v(a)) { k: 2.0 } > 0.0 { i(a) +> 1.0; } else { i(a) +> 2.0; }"),
+        analog("if v(a) > 0.0 && Gain(v(a)) { k: 2.0, m: 1.0 } > 0.0 { i(a) +> 1.0; }"),
+        analog("if let x = Gain(v(a)) { k: 2.0 } { i(a) +> x; }"),
+        analog("let y = if Gain(v(a)) { k: 2.0 } > 0.0 { 1.0 } else { 2.0 };"),
+        analog("while Gain(v(a)) { k: 2.0 } > 0.0 { i(a) +> 1.0; }"),
+        analog("for x in Gain(v(a)) { k: 2.0 }..3 { i(a) +> 1.0; }"),
+        analog("match Gain(v(a)) { k: 2.0 } { _ => 1.0 };"),
+        digital("on above(v(a)) { etol: 1.0 } { let x = 1; }"),
+        digital("on above(v(a)) { etol: 1.0 }.rise() { let x = 1; }"),
+        "module Line(a: Electrical) { if Gain(1.0) { k: 2.0 } > 0.0 { signal q: Electrical; } }\n".to_string(),
+        "module Line(a: Electrical) { for j in Gain(1.0) { k: 2.0 }..3 { signal q: Electrical; } }\n".to_string(),
+        "fn f() -> f64 { if Point { x: 1.0 }.x > 0.0 { 1.0 } else { 2.0 } }\n".to_string(),
+    ] {
+        let found = ParsedFaults::faults(&source);
+        assert_eq!(found.iter().map(|(code, at, _)| (code.as_str(), at.as_str())).collect::<Vec<_>>(), [("E0900", ":")], "{source}: {found:?}");
+        assert!(ParsedFaults::only(&source).2, "the help says to parenthesize: {source}");
+    }
+    // a fault of the statement after it is still told, and the parenthesized form has none
+    let two = ParsedFaults::faults(&analog("if Gain(v(a)) { k: 2.0 } > 0.0 { i(a) +> 1.0; } let = 3.0;"));
+    assert_eq!(two.iter().map(|(_, at, _)| at.as_str()).collect::<Vec<_>>(), [":", "="], "{two:?}");
+    assert_eq!(ParsedFaults::faults(&analog("if (Gain(v(a)) { k: 2.0 }) > 0.0 { i(a) +> 1.0; }")), []);
+    // a body whose own item lacks its `;` is no param block: nothing of the head follows it
+    let body = ParsedFaults::faults("module Line<const N: u32>(a: Electrical) where M { k: f64 }\n");
+    assert!(body.iter().all(|(_, _, message)| !message.contains("after the head")), "{body:?}");
+}
