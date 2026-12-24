@@ -101,6 +101,25 @@ fn model_names_the_device_type() {
 }
 
 #[test]
+fn a_library_is_opened_by_its_path_alone() {
+    let directory = tempfile::tempdir().expect("a cache directory");
+    let cache = piperine_transpile::Cache::at(directory.path()).unwrap_or_else(|e| panic!("{e}"));
+    let path = McuFixtureLibrary::path(McuFixtureLibrary::GOOD);
+    let library = ExternalLibrary::at(&path, &cache).unwrap_or_else(|cause| panic!("{cause}"));
+    assert_eq!(library.source(), path);
+    assert_eq!(library.device_types().iter().map(|device_type| device_type.name().as_str()).collect::<Vec<_>>(), ["mcu_io"]);
+    // a file that does not exist, one that is no library, and a library with no entry: the cause alone, as `open` words it after its `E0372`
+    let missing = directory.path().join("libmissing.so");
+    let text = directory.path().join("libtext.so");
+    std::fs::write(&text, "not a library").expect("the scratch file writes");
+    let refused = [(missing, "the file cannot be read: "), (text, "cannot be opened: "), (McuFixtureLibrary::path(McuFixtureLibrary::NO_ENTRY), "has no symbol `piperine_abi_1`")];
+    for (path, expected) in refused {
+        let cause = ExternalLibrary::at(&path, &cache).expect_err("no device library");
+        assert!(cause.starts_with(expected), "{}: {cause}", path.display());
+    }
+}
+
+#[test]
 fn each_open_failure_is_e0372_with_path_and_cause() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     // a file that does not exist
