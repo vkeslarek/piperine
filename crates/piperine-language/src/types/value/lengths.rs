@@ -306,6 +306,11 @@ impl RangeLength {
         let BodyExpressionKind::Range { low, high, inclusive } = design.expression_node(index).kind else { return None };
         Some(RangeLength { array, low, high, inclusive })
     }
+
+    /// The bounds written.
+    pub(crate) fn bounds(&self) -> impl Iterator<Item = BodyExpressionId> {
+        self.low.into_iter().chain(self.high)
+    }
 }
 
 /// What the checker learns when it demands the value of a const expression it cannot fold (`evaluated_integer`).
