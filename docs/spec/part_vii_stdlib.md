@@ -5714,7 +5714,7 @@ digital for McuLogicPin {
 
 #### 22.15.8 The ESP32-WROOM-32E
 
-1. `Esp32Wroom32E` is `Mcu` with the numbers of the module's data sheets, each with its source in its doc comment; a number marked provisional is in none of them and was not measured.
+1. `Esp32Wroom32E` is `Mcu` with the numbers of the module's data sheets, each with its source in its doc comment; a number marked provisional is in none of them and was not measured. The edge of a pad, `tr` = 5 ns, is an assumption that no data sheet gives.
 
 ```rust
 use crate::mcu::chip::Mcu;
@@ -5764,7 +5764,7 @@ pub struct Esp32Wroom32EPins {
 /// - `imax` 20 mA: the default drive strength (chip datasheet, appendix, notes on the pin lists).
 /// - `ron` 33 Ω, an estimate: table 15 gives 40 mA with 2.64 V out of 3.3 V at the strongest setting (16.5 Ω), and the
 ///   default setting has half that strength.
-/// - `tr` 5 ns, provisional.
+/// - `tr` 5 ns, an assumption: no data sheet gives the rise and fall time of a pad.
 /// - Provisional too, and left at the generic chip's defaults: the sampling capacitor and switch of the ADC, its offset,
 ///   gain and noise, the output resistance of the DAC, and the brown-out level.
 /// - The full scale of both converters is the supply. The DAC's reference is the supply (chip datasheet, section 4.9.2);
