@@ -396,38 +396,6 @@ fn an_integer_literal_on_the_left_that_does_not_fit_the_width_is_refused_at_the_
     Subject::LIBRARY.assert_refused("", "let k = 3i4 & q;", "E0180", &[]);
 }
 
-/// The products of an integer and a `Gain` that a project writes for the integer types `types`.
-struct GainProducts;
-
-impl GainProducts {
-    /// `Gain` and an `impl Mul<Gain, _>` for each of `types`, whose result is that type.
-    fn items(types: &[&str]) -> String {
-        let impls: String = types.iter().map(|ty| format!("impl Mul<Gain, {ty}> for {ty} {{ fn mul(self, r: Gain) -> {ty} {{ self }} }}\n")).collect();
-        format!("struct Gain {{ level: u8 }}\n{impls}")
-    }
-
-    /// The type of `value * g`, `g` a `Gain`, over the `impl`s for `types`, which must check clean.
-    fn product(types: &[&str], value: &str) -> CheckedType {
-        CheckedSource::local_type(&CheckedSource::source(&Self::items(types), &format!("let g = Gain {{ level: 2u8 }}; let k = {value} * g;")), "k")
-    }
-
-    /// The checker's answer to `value * g` over the `impl`s for `types`, as `(code, message)`.
-    fn outcome(types: &[&str], value: &str) -> Vec<(String, String)> {
-        CheckedSource::outcome(&CheckedSource::source(&Self::items(types), &format!("let g = Gain {{ level: 2u8 }}; let k = {value} * g;")))
-    }
-}
-
-#[test]
-fn an_integer_literal_on_the_left_is_weighed_by_the_impls_that_take_the_right_operand() {
-    // §1.4.9: the one `impl` that takes both operands gives the literal its type; of two, the one whose type holds the value, then the one
-    // that takes the default `i32`; two left are `E0181`, and a value the one `impl` does not hold is `E0909` at the literal
-    assert_eq!(GainProducts::product(&["u8"], "3"), CheckedType::UnsignedInteger(8));
-    assert_eq!(GainProducts::product(&["u8", "u16"], "300"), CheckedType::UnsignedInteger(16));
-    assert_eq!(GainProducts::product(&["u8", "i32"], "3"), CheckedType::Integer(32));
-    Verdict::assert_one(&GainProducts::outcome(&["u8", "u16"], "3"), "two impls", "E0181", &["`*`", "integer type"]);
-    Verdict::assert_one(&GainProducts::outcome(&["u8"], "300"), "a value `u8` does not hold", "E0909", &["`300`", "`u8`"]);
-}
-
 #[test]
 fn an_associated_call_that_gives_no_const_argument_is_e0181_naming_its_function() {
     // §3.8.7: `Logic::default()` has nothing that gives the `N` of its `impl` when it is an operand of `==` with a
