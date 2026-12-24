@@ -4,6 +4,7 @@
 //! `toml_edit` is read for the spans of the keys and values; the change is a splice of the text. Printing its document
 //! again would not keep the bytes: it writes a CRLF line as LF and ends a file that has no final newline with one.
 
+use std::io::Write;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -68,11 +69,7 @@ impl ManifestEdit {
         let entry = format!("{} = {}", Key::new(name), ManifestEdit::inline_table(source));
         let text = DependencySection::of(&self.text, &self.document()?).with(&entry).ok_or_else(|| self.unplaced())?;
         // A name or a source the reader refuses leaves the text as it was.
-        ProjectManifest::parse(&text).map_err(|errors| {
-            ManifestEditError::Package(errors.into_iter().map(|error| PackageError { file: self.file.clone(), ..error }).collect())
-        })?;
-        self.text = text;
-        Ok(())
+        self.keep(text)
     }
 
     /// Removes the entry `name` with the comment lines directly above it; the table's header stays (A16).
@@ -82,8 +79,7 @@ impl ManifestEdit {
             return Err(ManifestEditError::Absent { name: name.to_string(), dependencies });
         }
         let text = DependencySection::of(&self.text, &self.document()?).without(name).ok_or_else(|| self.unplaced())?;
-        self.text = text;
-        Ok(())
+        self.keep(text)
     }
 
     /// The document as text.
@@ -101,12 +97,43 @@ impl ManifestEdit {
         self.put(&self.original)
     }
 
+    /// Takes `text` as the edited manifest when the reader accepts it.
+    fn keep(&mut self, text: String) -> Result<(), ManifestEditError> {
+        ProjectManifest::parse(&text).map_err(|errors| {
+            ManifestEditError::Package(errors.into_iter().map(|error| PackageError { file: self.file.clone(), ..error }).collect())
+        })?;
+        self.text = text;
+        Ok(())
+    }
+
     /// Writes `text` over the manifest.
     fn put(&self, text: &str) -> Result<(), ManifestEditError> {
-        std::fs::write(&self.file, text).map_err(|e| {
+        self.replace_file(text).map_err(|e| {
             let message = format!("cannot write the manifest `{}`: {e}", self.file.display());
             ManifestEdit::fault(&self.file, text, "E0170", message, "unwritable")
         })
+    }
+
+    /// Writes `text` beside the manifest and renames it over, so that a failure half way leaves the old file whole.
+    fn replace_file(&self, text: &str) -> std::io::Result<()> {
+        // A manifest that is a link stays one: the file it names is the one replaced.
+        let target = self.file.canonicalize()?;
+        let permissions = std::fs::metadata(&target)?.permissions();
+        let partial = target.with_extension(format!("toml.{}.partial", std::process::id()));
+        let written = ManifestEdit::write_synced(&partial, text, permissions).and_then(|()| std::fs::rename(&partial, &target));
+        if written.is_err() {
+            // The first failure is the one reported; there may be no partial file to remove.
+            let _ = std::fs::remove_file(&partial);
+        }
+        written
+    }
+
+    /// Writes `text` to the file at `path` with `permissions`, on the disk before it returns.
+    fn write_synced(path: &Path, text: &str, permissions: std::fs::Permissions) -> std::io::Result<()> {
+        let mut file = std::fs::File::create(path)?;
+        file.write_all(text.as_bytes())?;
+        file.set_permissions(permissions)?;
+        file.sync_all()
     }
 
     /// The text as `toml_edit` reads it, with the span of every key and value.
@@ -210,11 +237,20 @@ impl<'d> DependencySection<'d> {
                 let braces = table.span()?;
                 let entries = DependencySection::inline_entries(table)?;
                 let at = entries.iter().position(|(key, _)| *key == name)?;
-                // The separator goes with the entry: the one before the last, the one after any other.
+                let entry = entries[at].1.clone();
+                // An entry on lines of its own leaves as a line of a `[dependencies]` table does.
+                if self.lines.owns_its_lines(&entry) {
+                    return Some(self.lines.without(entry));
+                }
+                // On a shared line the separator goes with it: the one before the last, the one after any other.
                 let gone = match (at.checked_sub(1).map(|before| &entries[before].1), entries.get(at + 1)) {
                     (None, None) => braces.start + 1..braces.end - 1,
-                    (_, Some((_, next))) => entries[at].1.start..next.start,
-                    (Some(before), None) => before.end..entries[at].1.end,
+                    // A comment before the next entry belongs to that one and stays.
+                    (_, Some((_, next))) if self.lines.0[entry.end..next.start].contains('#') => {
+                        entry.start..self.lines.past_comma(entry.end)
+                    }
+                    (_, Some((_, next))) => entry.start..next.start,
+                    (Some(before), None) => before.end..entry.end,
                 };
                 Some(self.lines.replaced(gone, ""))
             }
@@ -268,11 +304,15 @@ impl<'d> DependencySection<'d> {
         Some(found.iter().map(|statement| statement.end).fold(floor, usize::max))
     }
 
-    /// The entries of an inline table as their names and ranges, in the order written.
+    /// The entries of an inline table as their names and ranges, in the order written. A dotted key has no range of
+    /// its own, so a table holding one gives `None`.
     fn inline_entries(table: &InlineTable) -> Option<Vec<(&str, Range<usize>)>> {
         let mut entries = Vec::new();
         for (name, _) in table.iter() {
             let (key, item) = table.get_key_value(name)?;
+            if item.as_inline_table().is_some_and(InlineTable::is_dotted) {
+                return None;
+            }
             entries.push((name, key.span()?.start..item.span()?.end));
         }
         entries.sort_by_key(|(_, range)| range.start);
@@ -334,6 +374,21 @@ impl ManifestLines<'_> {
             text.push_str(newline);
         }
         format!("{text}[dependencies]{newline}{entry}{newline}")
+    }
+
+    /// Whether `entry` has its lines to itself: blanks alone before it, and a comma and a comment at most after it.
+    fn owns_its_lines(&self, entry: &Range<usize>) -> bool {
+        let before = &self.0[self.start(entry.start)..entry.start];
+        let after = self.0[entry.end..self.end(entry.end)].trim_start();
+        let after = after.strip_prefix(',').unwrap_or(after).trim_start();
+        before.trim().is_empty() && (after.is_empty() || after.starts_with('#'))
+    }
+
+    /// Where the comma that follows `at` and the blanks behind it end.
+    fn past_comma(&self, at: usize) -> usize {
+        let rest = self.0[at..].trim_start_matches([' ', '\t']);
+        let rest = rest.strip_prefix(',').unwrap_or(rest).trim_start_matches([' ', '\t']);
+        self.0.len() - rest.len()
     }
 
     /// The text without the lines of `statement` and the comment lines directly above them.

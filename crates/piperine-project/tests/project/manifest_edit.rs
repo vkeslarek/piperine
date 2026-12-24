@@ -15,6 +15,7 @@ const PACKAGE: &str = "[package]\nname = \"app\"\nversion = \"1.0.0\"\n";
 struct Manifest {
     /// Kept so that the directory lives as long as the test.
     _directory: tempfile::TempDir,
+    /// The package directory, canonical.
     root: PathBuf,
 }
 
@@ -232,4 +233,67 @@ fn remove_takes_a_dependency_written_as_a_table() {
         "{PACKAGE}\n[dependencies]\nrc.path = \"../rc\"\nbase = {{ path = \"../base\" }}\nrc.version = \"1\"\n"
     );
     assert_eq!(Manifest::removed(&text, "rc"), format!("{PACKAGE}\n[dependencies]\nbase = {{ path = \"../base\" }}\n"));
+}
+
+#[test]
+fn open_of_a_missing_file_or_of_no_toml_is_e0170() {
+    let (_directory, root) = PackageDirectory::workspace();
+    let code = |root: &std::path::Path| match ManifestEdit::open(root) {
+        Err(ManifestEditError::Package(errors)) => errors.iter().map(|e| e.code().to_string()).collect::<Vec<_>>(),
+        Err(other) => panic!("{other:?}"),
+        Ok(_) => panic!("a manifest was opened"),
+    };
+    assert_eq!(code(&root), ["E0170"]);
+    PackageDirectory::write(&root.join("Piperine.toml"), "[package\nname = ");
+    assert_eq!(code(&root), ["E0170"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_write_that_fails_leaves_the_old_file_whole() {
+    use std::os::unix::fs::PermissionsExt;
+
+    // The manifest itself stays writable: writing into it in place would succeed here.
+    let text = format!("{PACKAGE}\n[dependencies]\n");
+    let manifest = Manifest::of(&text);
+    let mut edit = manifest.open();
+    edit.add("rc", &Manifest::path("../rc")).unwrap();
+    let mode = |mode| fs::set_permissions(&manifest.root, fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o555);
+    let written = edit.write();
+    mode(0o755);
+    let Err(ManifestEditError::Package(errors)) = written else { panic!("{written:?}") };
+    assert_eq!(errors[0].code(), "E0170");
+    assert_eq!(manifest.bytes(), text.as_bytes());
+    assert_eq!(fs::read_dir(&manifest.root).unwrap().count(), 1);
+}
+
+#[test]
+fn remove_from_a_multi_line_inline_table_takes_the_comments_above_the_entry() {
+    let open = "dependencies = {\n";
+    let a = "    a = { path = \"a\" },\n";
+    let b = "    # about b\n    # and more\n    b = { path = \"b\" }, # trailing\n";
+    let c = "    # about c\n    c = { path = \"c\" }\n";
+    let close = format!("}}\n{PACKAGE}");
+    let text = format!("{open}{a}{b}{c}{close}");
+    assert_eq!(Manifest::removed(&text, "a"), format!("{open}{b}{c}{close}"));
+    assert_eq!(Manifest::removed(&text, "b"), format!("{open}{a}{c}{close}"));
+    assert_eq!(Manifest::removed(&text, "c"), format!("{open}{a}{b}{close}"));
+
+    // On a shared line, the comment before the next entry stays with that entry.
+    let text = format!("dependencies = {{ a = {{ path = \"a\" }}, b = {{ path = \"b\" }},\n# about c\nc = {{ path = \"c\" }} }}\n{PACKAGE}");
+    let expected = format!("dependencies = {{ a = {{ path = \"a\" }}, \n# about c\nc = {{ path = \"c\" }} }}\n{PACKAGE}");
+    assert_eq!(Manifest::removed(&text, "b"), expected);
+}
+
+#[test]
+fn a_dotted_key_inside_an_inline_table_is_refused_and_changes_nothing() {
+    let text = format!("dependencies = {{ a.path = \"a\", b = {{ path = \"b\" }} }}\n{PACKAGE}");
+    let manifest = Manifest::of(&text);
+    let mut edit = manifest.open();
+    for refused in [edit.remove("a"), edit.add("rc", &Manifest::path("../rc"))] {
+        let Err(ManifestEditError::Package(errors)) = refused else { panic!("{refused:?}") };
+        assert_eq!(errors[0].code(), "P0001");
+    }
+    assert_eq!(edit.text(), text);
 }
