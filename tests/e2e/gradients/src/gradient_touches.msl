@@ -6,12 +6,13 @@
 //! w(b)  = 1 + k (a b^2/2 - b^3/6)                      the valley, 0.666666667 V
 //! ```
 //!
-//! at `a = 0.05 us`, `b = 0.2 us`, `k = 1e21 V/s^3`. The step ends 0.25 us after the jump, a tenth of the way to the next timer, and the wave stays from there on at
-//! the 0.896 V it has, so nothing crosses later. Before the jump it is `before`: 0 V to meet a level from below, 2 V to meet one from above.
+//! at `a = 0.05 us`, `b = 0.2 us`, `k = 1e21 V/s^3`. The step ends 0.25 us after the jump, a tenth of the way to the next timer, and the wave stays from
+//! 0.26 us on at the 1.0087 V it has, so nothing crosses later and its corner is no part of the step. Before the jump it is `before`: 0 V to meet a level from below, 2 V to meet one from above.
 //!
 //! - `vth` 5e-7 V over the peak, `before = 0`: `E0808`.
 //! - `vth` 5e-7 V under the valley, `before = 2`: `E0808`.
-//! - `vth` 1 mV over the peak or under the valley: a true 0.
+//! - `vth` 3.5 V over the peak or under the valley: a true 0. Nearer than about 3 V the run may say `E0808` where the true answer is 0: it bounds the error of
+//!   its two stages by the cubic term, 3.05 V at the jump (design D55).
 //!
 //! The record `seen`, at 502.5 us, holds the carrier the crossing writes, which is 0 in each.
 
@@ -26,7 +27,7 @@ pub module GatedCubic(in gate: Bit, p: Electrical) {
     /// Three times the coefficient of the cube, in volts per cubic second.
     k: f64 = 1e21;
     /// The time since the jump the wave stops at, in seconds.
-    span: f64 = 250n;
+    span: f64 = 260n;
 }
 
 analog for GatedCubic {

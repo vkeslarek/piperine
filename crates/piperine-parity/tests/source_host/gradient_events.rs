@@ -525,7 +525,8 @@ impl TwoTouches {
 #[test]
 fn two_touches_in_the_step_that_reads_a_jump_are_each_e0808() {
     // `miss` is how far the level is outside the wave, over the peak or under the valley. 5e-7 V is within the 1e-6 of it `vth` moves by (1.2e-6 and 6.7e-7 V),
-    // so a crossing would appear; 1 mV is not, and the carrier stays 0
+    // so a crossing would appear. 3.5 V is not: the carrier stays 0, and its derivative is a true 0 though the wave turns twice in the step. Nearer than
+    // about 3 V the run may give `E0808` in its place, since two stages cannot tell a cubic from a wave of higher order (D55)
     let levels = |miss: f64| [(TwoTouches::peak() + miss, 0.0), (TwoTouches::lowest() - miss, 2.0)];
     for (vth, before) in levels(5e-7) {
         let near = TwoTouches::at(vth, before);
@@ -533,7 +534,7 @@ fn two_touches_in_the_step_that_reads_a_jump_are_each_e0808() {
         assert_eq!(reason.code(), "E0808", "{vth}: {reason}");
         assert!(reason.to_string().contains("GradientTouches"), "{vth}: it names the instance: {reason}");
     }
-    for (vth, before) in levels(1e-3) {
+    for (vth, before) in levels(3.5) {
         assert_eq!(TwoTouches::at(vth, before).derivative(TwoTouches::SEEN, TwoTouches::THRESHOLD), 0.0, "{vth}");
     }
 }
