@@ -95,10 +95,11 @@ fn elaboration_values_forms_run_or_have_their_codes() {
     ValueRows::refused(&ValueRows::analog("fn f(x: f64) -> f64 where x > 0.0 { x }", "let z = f(1.0);"), "E0188", &["`where`"]);
     // §8.4.1: a template is held by a field or a part, and placed from there
     let holders = "module Cell(p: Electrical) { n: usize = 1; }\nstruct Kit { cell: Cell, gain: f64 }\n\
-        module Fielded(q: Electrical) { kit: Kit; let c = (kit.cell)(q); }\nmodule Paired(q: Electrical) { pair: (Cell, f64); let c = (pair.0)(q); }\n";
-    let placed = format!("{holders}module Top() {{ signal x: Electrical; let f = Fielded(x) {{ kit: Kit {{ cell: Cell {{ n: 7 }}, gain: 1.0 }} }}; let p = Paired(x) {{ pair: (Cell {{ n: 9 }}, 1.0) }}; }}");
+        module Fielded(q: Electrical) { kit: Kit; let c = (kit.cell)(q); }\nmodule Paired(q: Electrical) { pair: (Cell, f64); let c = (pair.0)(q); }\n\
+        module Named(q: Electrical) { kit: Kit; let t = kit.cell; let c = t(q); }\n";
+    let placed = format!("{holders}module Top() {{ signal x: Electrical; let f = Fielded(x) {{ kit: Kit {{ cell: Cell {{ n: 7 }}, gain: 1.0 }} }}; let p = Paired(x) {{ pair: (Cell {{ n: 9 }}, 1.0) }}; let g = Named(x) {{ kit: Kit {{ cell: Cell {{ n: 5 }}, gain: 1.0 }} }}; }}");
     let ir = SourceElaboration::ir(&placed, "Top");
-    for (path, value) in [("Top.f.c", "7"), ("Top.p.c", "9")] {
+    for (path, value) in [("Top.f.c", "7"), ("Top.p.c", "9"), ("Top.g.c", "5")] {
         let instance = ir.instance_at(path).unwrap_or_else(|| panic!("no instance `{path}`"));
         assert_eq!(instance.params().first().map(|held| held.to_string()).as_deref(), Some(value), "{path}");
     }
