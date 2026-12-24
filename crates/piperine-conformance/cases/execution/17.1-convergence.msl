@@ -1,0 +1,43 @@
+//! items: 17.1/4, 17.1/5
+//! expect: run transient stop=100n max_step=20n
+//! checks: 17.1/4 a smaller step, 17.1/5 a small change is read
+
+/// From 50 ns on, `x` falls from 1 V to 10 mV with a time constant under 1 ns. Newton at the first step tried passes below zero, where the root is no
+/// number: that attempt fails, and the run goes on with a smaller step to the value the equation gives.
+module Falling(in power: Bit) {
+    signal x: Electrical;
+    signal q: Charge;
+    signal released: Bit = false;
+}
+analog for Falling {
+    charge(q) +> 1p * v(x);
+    emit("attempt", below: v(x) < 0.0);
+    i(x) +> if is_static() { v(x) - 1.0 } else { ddt(q) + if released { 10m * (v(x).sqrt() - 0.1) } else { 0.0 } };
+}
+digital for Falling {
+    on at(50n) { released <- true; }
+    on at(90n) { require("17.1/4 a smaller step", (v(x) - 0.01).abs() < 1e-5); }
+}
+
+/// `small` moves by 1e-5 V in 10 ns, a relative change of 1e-5: far under `reltol`. A device whose stamp were kept for so small a change would hold the
+/// amplified potential where it was.
+module Slow(in power: Bit) {
+    signal small: Electrical;
+    signal large: Electrical;
+}
+analog for Slow {
+    v(small) +> 1.0 + 1e3 * now();
+    i(large) +> v(large) - (v(small) * v(small) - 1.0) * 1e5;
+}
+digital for Slow {
+    on settle() {
+        let d = 1e3 * now();
+        require("17.1/5 a small change is read", (v(large) - (2.0 * d + d * d) * 1e5).abs() < 1e-3);
+    }
+}
+
+module Top() {
+    signal power: Bit = true;
+    let falling = Falling(power);
+    let slow = Slow(power);
+}

@@ -1,0 +1,34 @@
+//! items: 17.2/A5, 15/I3
+//! expect: run transient stop=40n max_step=40n
+//! checks: 17.2/A5 in order, 17.2/A5 at their times, 17.2/A5 before the point
+// Nothing analog reads these events, so none of 3, 5, 7 and 9 ns is a time point; the probing reaction at 20 ns is the next one.
+
+/// Four reactions written out of the order of their times. Each folds its own digit into `order` and adds up the instants that read their own time.
+module Between(in power: Bit) {
+    pub signal order: Bit<u32> = 0;
+    pub signal on_time: Bit<u8> = 0;
+}
+digital for Between {
+    on at(7n) { order <- order * 10 + 3; if (now() - 7n).abs() < 1e-18 { on_time <- on_time + 1; } }
+    on at(3n) { order <- order * 10 + 1; if (now() - 3n).abs() < 1e-18 { on_time <- on_time + 1; } }
+    on at(9n) { order <- order * 10 + 4; if (now() - 9n).abs() < 1e-18 { on_time <- on_time + 1; } }
+    on at(5n) { order <- order * 10 + 2; if (now() - 5n).abs() < 1e-18 { on_time <- on_time + 1; } }
+}
+
+/// A ramp of 1 V per 100 ns, read at 20 ns together with what the four instants before it committed.
+module Point(a: Electrical, in order: Bit<u32>, in on_time: Bit<u8>) {}
+analog for Point { v(a) +> 1e7 * now(); }
+digital for Point {
+    on at(20n) {
+        require("17.2/A5 before the point", (v(a) - 0.2).abs() < 1e-9 && order > 0);
+        require("17.2/A5 in order", order == 1234);
+        require("17.2/A5 at their times", on_time == 4);
+    }
+}
+
+module Top() {
+    signal power: Bit = true;
+    signal ramp: Electrical;
+    let between = Between(power);
+    let point = Point(ramp, between.order, between.on_time);
+}

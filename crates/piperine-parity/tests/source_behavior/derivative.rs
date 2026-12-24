@@ -465,3 +465,21 @@ fn a_flux_of_two_states_runs_as_the_flux_of_one() {
         ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("flux states", "v(a)", Coordinate::Time(20e-9)), one[0], volts[volts.len() - 1]);
     }
 }
+
+#[test]
+fn the_states_of_one_branch_are_measured_with_their_smallest_tolerance() {
+    // §17.2, where rule 1 is measured: a branch with a `ddt` of a charge of `ABSTOL` 1e-3 and one of a charge of `ABSTOL` 1e-18 that holds a part
+    // in 1e12 of the other takes the steps of the capacitor whose one charge has 1e-18; measured each on its own, it would take those of 1e-3
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/structure/branch_states.msl");
+    let steps = |top: &str| {
+        let built = BuiltDesign::of(&ParityProject::new(&path), top);
+        let mut options = TransientAnalysisOptions::new(10e-6, 10e-6);
+        options.max_time_step = 10e-6;
+        let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
+        let mut solver = Solver::new(circuit).with_tran_opts(options).build();
+        solver.tran().unwrap_or_else(|e| panic!("{e}")).solve().unwrap_or_else(|e| panic!("{e}")).iter().count()
+    };
+    let (fine, loose, mixed) = (steps("FineBench"), steps("LooseBench"), steps("MixedBench"));
+    assert!(loose < fine, "1e-3 takes {loose} steps, 1e-18 takes {fine}");
+    assert_eq!(mixed, fine, "1e-3 alone takes {loose}");
+}

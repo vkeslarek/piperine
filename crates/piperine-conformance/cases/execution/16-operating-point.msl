@@ -83,6 +83,18 @@ module Seeded(in power: Bit) {
 analog for Seeded { v(result) +> transition(level, 1n, 2n, 2n); }
 digital for Seeded { on settle() { require("16/O5", (v(result) - 3.0).abs() < 1e-9); } }
 
+/// An `inertial` whose input starts at 3 starts at 3, not at the `None` its type begins with, and a `zi_nd` of steady gain 2 whose input is 1 V from the
+/// start gives 2 V in every step: its samples start as those of that input.
+module SeededHistory(in power: Bit) {
+    signal level: Bit<Option<u8>> = Some(3);
+    signal steady: Electrical;
+    signal filtered: Electrical;
+    let held = inertial(level, 2n);
+    let z = zi_nd::<1, 1>(v(steady), 3n) { num: [1.0], den: [-0.5] };
+}
+analog for SeededHistory { v(steady) +> 1.0; v(filtered) +> z; }
+digital for SeededHistory { on settle() { require("16/O5", held == Some(3) && (v(filtered) - 2.0).abs() < 1e-6); } }
+
 /// A node held at 1 V through the operating point, over a resistor that would pull it to 0 V. The first step starts from there: 1 ns into a decay of
 /// 10 ns, `exp(-0.1)`.
 module Held(in power: Bit) { signal top: Electrical = 1.0; signal q: Charge; }
@@ -125,6 +137,7 @@ module Top() {
     let start = Start(power);
     let timers = Timers(power);
     let seeded = Seeded(power);
+    let seeded_history = SeededHistory(power);
     let held = Held(power);
     let held_free = HeldFree(power);
     let branch = Branch(power);

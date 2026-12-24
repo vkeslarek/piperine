@@ -353,3 +353,117 @@ fn a_finish_ends_a_sweep_there_and_its_records_carry_the_point() {
     let stamps: Vec<_> = kept.0.iter().filter(|record| record.stream == "seen").map(|record| (record.time, record.point.as_ref().map(|point| point.value))).collect();
     assert_eq!(stamps, [(None, Some(1.0)), (None, Some(2.0)), (None, Some(3.0))]);
 }
+
+/// The designs whose operators keep a history (§16.4, the consequences of `is_static()` false), each a top over `PARTS`.
+impl LastInstantBench {
+    /// The integral of 1 V times 1e6 from an `ic` of 0.25: 1.25 V after 1 us, and no loop that feeds it back.
+    const INTEGRAL: &'static str = "module Top() {\n signal a: Electrical;\n signal mid: Electrical;\n let v1 = Source(a, gnd) { dc: 1.0 };\n let y = idt(1000000.0 * v(a), 0.25);\n}\nanalog for Top { v(mid) +> y; }\n";
+
+    /// A `transition` of 1 us and an `inertial` of 10 ns, over a type with a `Default`, whose inputs follow the clock's flag, which rises at 0.5 us, and the param `level`.
+    /// `mid` is the input of the `transition`; the input of the `inertial` is false from `level` 2.5 on.
+    const EDGES: &'static str = "module Edges(input: Electrical, ramped: Electrical, late: Electrical, in hi: Bit) {\n level: f64 = 1.0;\n let ramp = transition(if hi { level } else { 0.0 }, 0.0, 1u, 1u);\n \
+        let held = inertial::<Option<bool>>(Some(hi && level < 2.5), 10n);\n}\nanalog for Edges { v(input) +> if hi { level } else { 0.0 }; v(ramped) +> ramp; v(late) +> if held.unwrap_or(false) { 1.0 } else { 0.0 }; }\n\
+        module Top() {\n signal mid: Electrical;\n signal ramped: Electrical;\n signal late: Electrical;\n signal armed: Bit;\n let clock = Arm(armed);\n let e = Edges(mid, ramped, late, armed);\n}\n";
+
+    /// `y[n] = x[n] + y[n-1] / 2` every 300 ns, whose steady gain is 2, over a source that goes from 1 V to 2 V at 0.5 us: the samples are 2, 3 and
+    /// 3.5 V at 300, 600 and 900 ns.
+    const FILTER: &'static str = "module Top() {\n signal a: Electrical;\n signal mid: Electrical;\n signal armed: Bit;\n let clock = Arm(armed);\n let s = Scaled(a, gnd, armed);\n \
+        let z = zi_nd::<1, 1>(v(a), 300n) { num: [1.0], den: [-0.5] };\n}\nanalog for Top { v(mid) +> z; }\n";
+
+    /// A counter of the changes of `level` that records each one a microstep after it counts.
+    const HOPS: &'static str = "module Hops(in armed: Bit) { level: f64 = 1.0; signal x: Bit<f64>; signal count: Bit<u8> = 0; x = level; }\n\
+        digital for Hops { on x.changed() && now() > 1n { count <- count + 1; } on count.changed() && now() > 1n { emit(\"hop\", level: x); } }\n\
+        module Top() {\n signal mid: Electrical;\n signal armed: Bit;\n let clock = Arm(armed);\n let v1 = Source(mid, gnd) { dc: 1.0 };\n let r1 = Resistor(mid, gnd) { r: 1k };\n let h = Hops(armed);\n}\n";
+}
+
+#[test]
+fn an_integral_with_an_initial_value_is_not_held_there() {
+    // §16.4, the consequences of rule 2: `idt` with an `ic` is held at it only where `is_static()` is true, so its row there is `x = 0` and the
+    // solve is singular; an `op` alone holds it at 0.25 V, and the transient is at 1.25 V before and after the refused analysis
+    let (mut session, transient) = LastInstantBench::finished(LastInstantBench::INTEGRAL);
+    let point = Point::new("idt", "v(mid)", Coordinate::Time(1e-6));
+    ToleranceContract::TRAN_VOLTAGE.assert(&point, 1.25, LastInstantOutput::real(&transient, transient.rows.len() - 1, 1));
+    match session.analyze_here(RequestAnalysis::Op, &[], &mut Ignore) {
+        Err(failure) => assert!(failure.to_string().contains("E0503"), "{failure}"),
+        Ok(table) => panic!("a singular solve, found {table:?}"),
+    }
+    assert_eq!(format!("{:?}", session.table()), format!("{transient:?}"));
+    let alone = LastInstantBench::open(LastInstantBench::INTEGRAL, "op", RequestOverrides::default()).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("idt alone", "v(mid)", Coordinate::OperatingPoint), 0.25, LastInstantOutput::real(&alone, 0, 1));
+}
+
+#[test]
+fn a_transition_and_an_inertial_keep_their_value_there() {
+    // §16.4, the consequences of rule 2: half of the 1 us ramp is over at 1 us, so `transition` is at 0.5 V there and `inertial` is true since 510 ns.
+    // The sweep changes both inputs, which `mid` shows, and neither output follows: not at once, as in an operating point, nor by its delay
+    let (mut session, _) = LastInstantBench::finished(LastInstantBench::EDGES);
+    let print = ["mid", "ramped", "late"].map(String::from);
+    let sweep = RequestAnalysis::Dc { sweep: "e.level".into(), from: 1.0, to: 4.0, step: 1.0 };
+    let table = session.analyze_here(sweep, &print, &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows.len(), 4, "{table:?}");
+    for (row, level) in [1.0, 2.0, 3.0, 4.0].into_iter().enumerate() {
+        let wanted = [("the input", level), ("transition", 0.5), ("inertial", 1.0)];
+        for (column, (quantity, value)) in wanted.into_iter().enumerate() {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new("edges", quantity, Coordinate::Sweep(level)), value, LastInstantOutput::real(&table, row, column + 1));
+        }
+    }
+}
+
+#[test]
+fn a_filter_gives_its_steady_gain_there_and_keeps_its_samples() {
+    // §16.4, the consequences of rule 2: `zi_nd` gives `H(1) x`, 2 times 2 V, where the transient holds its last sample, 3.5 V. Its samples stay: the
+    // next ones, 3.75, 3.875 and 3.9375 V at 1.2, 1.5 and 1.8 us, go on from 3.5 V; from 4 V they would all be 4 V
+    let (mut session, transient) = LastInstantBench::finished(LastInstantBench::FILTER);
+    let sampled = |time| Point::new("zi_nd", "v(mid)", Coordinate::Time(time));
+    ToleranceContract::TRAN_VOLTAGE.assert(&sampled(1e-6), 3.5, LastInstantOutput::real(&transient, transient.rows.len() - 1, 1));
+    let op = LastInstantOutput::here(&mut session, RequestAnalysis::Op);
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("zi_nd there", "v(mid)", Coordinate::OperatingPoint), 4.0, LastInstantOutput::real(&op, 0, 1));
+    session.continue_to(2e-6).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    ToleranceContract::TRAN_VOLTAGE.assert(&sampled(2e-6), 3.9375, LastInstantOutput::real(&table, table.rows.len() - 1, 1));
+}
+
+#[test]
+fn the_microsteps_start_again_at_each_point_there() {
+    // §16.4 rule 2: each point past the first changes `level`, which takes the same microsteps at each; counted on from the point before, or from
+    // the transient's last instant, they would grow
+    let (mut session, _) = LastInstantBench::finished(LastInstantBench::HOPS);
+    let sweep = RequestAnalysis::Dc { sweep: "h.level".into(), from: 1.0, to: 4.0, step: 1.0 };
+    let mut kept = Kept::default();
+    session.analyze_here(sweep, &[], &mut kept).unwrap_or_else(|f| panic!("{f}"));
+    let hops: Vec<_> = kept.0.iter().filter(|record| record.stream == "hop").map(|record| (record.point.as_ref().map(|point| point.value), record.microstep)).collect();
+    let points: Vec<_> = hops.iter().map(|(point, _)| *point).collect();
+    assert_eq!(points, [Some(2.0), Some(3.0), Some(4.0)], "{hops:?}");
+    assert!(hops.iter().all(|(_, microstep)| *microstep == hops[0].1), "{hops:?}");
+}
+
+impl LastInstantBench {
+    /// The guard of `GUARDED` over a ramp of 1 V per us, which it ends past 2.5 V.
+    const RAMPED: &'static str = "module Guard(a: Electrical) {}\ndigital for Guard { on settle() { if v(a) > 2.5 { finish(); } } }\n\
+        module Top() {\n signal mid: Electrical;\n let v1 = Ramp(mid, gnd);\n let r1 = Resistor(mid, gnd) { r: 1k };\n let guard = Guard(mid);\n}\n";
+
+    /// A carrier that changes without end from 0.5 us on, over a source on 1 kOhm.
+    const ENDLESS: &'static str = "module Toggle(in armed: Bit) { signal x: Bit = false; }\ndigital for Toggle { on armed.rise() || (x.changed() && armed) { x <- !x; } }\n\
+        module Top() {\n signal mid: Electrical;\n signal armed: Bit;\n let clock = Arm(armed);\n let v1 = Source(mid, gnd) { dc: 1.0 };\n let r1 = Resistor(mid, gnd) { r: 1k };\n let toggle = Toggle(armed);\n}\n";
+}
+
+#[test]
+fn an_analysis_runs_where_a_finish_ended_the_run_and_not_after_a_failure() {
+    // §16.4 rule 5: the instant of a `finish` record is a last instant, whose ramp an `op` reads at that time; a run that failed has none
+    let transient = || RequestOverrides { stop: Some(1e-5), max_step: Some(1e-7), ..RequestOverrides::default() };
+    let mut session = LastInstantBench::open(LastInstantBench::RAMPED, "transient", transient());
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let last = table.rows.len() - 1;
+    let (time, reached) = (LastInstantOutput::real(&table, last, 0), LastInstantOutput::real(&table, last, 1));
+    assert!(time < 3e-6 && reached > 2.5, "the guard ended the run: {time} s, {reached} V");
+    let op = LastInstantOutput::here(&mut session, RequestAnalysis::Op);
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("finished", "v(mid)", Coordinate::Time(time)), reached, LastInstantOutput::real(&op, 0, 1));
+
+    let mut failed = LastInstantBench::open(LastInstantBench::ENDLESS, "transient", transient());
+    let failure = failed.run(&mut Ignore).expect_err("the instant does not go quiet").to_string();
+    assert!(failure.contains("E0501"), "{failure}");
+    for analysis in [RequestAnalysis::Op, LastInstantOutput::ac(), LastInstantOutput::noise()] {
+        let (code, text) = LastInstantOutput::refusal(failed.analyze_here(analysis, &[], &mut Ignore));
+        assert_eq!(code, "P0012", "{text}");
+    }
+}
