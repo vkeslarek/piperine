@@ -64,7 +64,7 @@ impl StructureLowering<'_, '_, '_> {
         Some(instance)
     }
 
-    /// The `where` of `module` evaluated for `instance`: false is `E0304` naming the instance.
+    /// The `where` of `module` evaluated for `instance`: false is `E0317` naming the instance, as for the `where` of a param (§8.1.1).
     fn discharge_module_where(&mut self, module: DeclarationId, instance: &FunctionInstance, file: FileId, span: Span) -> Option<()> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Some(()) };
         let Some(condition) = data.where_ else { return Some(()) };
@@ -75,7 +75,7 @@ impl StructureLowering<'_, '_, '_> {
         match value {
             Ok(TypeConstant::Bool(false)) => {
                 let message = format!("the `where` of module `{}` is false for the instance", instance.name(self));
-                self.report(file, Diagnostic::new("E0304", message, span, "a module `where` that is false"));
+                self.report(file, Diagnostic::new("E0317", message, span, "a module `where` that is false"));
                 None
             }
             Ok(_) => Some(()),

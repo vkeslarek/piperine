@@ -81,7 +81,7 @@ alias_decl     ::= attrs 'pub'? 'alias' IDENT generics? '=' path generic_args? (
 | `E0301` | module declared with `-> T` has no result expression, or the result is not of type `T` | elaboration |
 | `E0302` | module declared without `-> T` ends its body with an expression | parse |
 | `E0303` | module declaration nested in a module body, a block or a function | parse |
-| `E0304` | the `where` after the port list is false, or is not a `bool` expression over const generics and params | elaboration |
+| `E0304` | the `where` after the port list is not a `bool` expression over const generics and params; one that is false is `E0317` (§8.1.1) | elaboration |
 
 **Examples**
 
@@ -171,6 +171,8 @@ argument, a generation range or condition, an array length, a param default and 
   stimulus and a piecewise-linear waveform (`E0810` when a run has none). A top module with no result takes no operand
   (`E0324`); `E0811` is said of an **operator** named as the top, that is, a module with a result, whose operands the host
   cannot drive as a source.
+
+> **Amendment.** (question 12, decided 2026-12-24 by delegation) §8.1.1: a `where` that is false is always `E0317`, that of a module as that of a param; `E0304` is only the `where` of a module that is no `bool` expression over const generics and params. *(PARA REVISÃO)*
 
 > **Amendment.** (question 39, decided 2026-12-24 by delegation) §8.1.11: a range of an array (§1.5.9) is a value: it connects to an `in` port, is `E0314` at an `out` port and is `E0315` at a port of nodes. *(PARA REVISÃO)*
 
@@ -281,7 +283,7 @@ argument, a generation range or condition, an array length, a param default and 
 | `E0314` | an expression, or a carrier the parent cannot hand over, connected to an `out` port (§8.1.11) | elaboration |
 | `E0315` | an expression connected to a carrier port that is not an `in` port | elaboration |
 | `E0316` | a continuous expression connected to an `in` port (§8.1.12) | elaboration |
-| `E0317` | `where` is false at elaboration: for the values the placement gives, or, when a value reads a param of the placer, for the defaults of the placer's params; judged again when the run starts, if a `--param` or a host `set` changed one | elaboration |
+| `E0317` | `where`, of a param or of a module, is false at elaboration: for the values the placement gives, or, when a value reads a param of the placer, for the defaults of the placer's params; judged again when the run starts, if a `--param` or a host `set` changed one | elaboration |
 | `E0318` | `where` is not `bool`, or reads a later param or anything later than `param`; the `where` of a signal is included | elaboration |
 | `E0319` | a required param is not bound (§8.1.17) | elaboration |
 | `E0320` | a param block names no param of the module, or names one twice | elaboration |

@@ -562,7 +562,7 @@ claim	modules~80317e1d	80317e1de450c3f6	holds	piperine/book::modules::e0903_a_bo
 claim	modules~4bd9131d	4bd9131dc68f4ea5	holds	piperine/book::modules::e0340_a_generation_range_read_from_a_signal	-	E0340
 claim	modules~4bcf211d	4bcf211dc68711ea	holds	piperine/book::modules::e0330_one_name_is_declared_once_in_a_module	-	E0330
 claim	modules~54e1b71d	54e1b71dcbc8277f	holds	piperine/book::modules::e0401_a_module_and_its_behavior_live_in_one_file	-	E0401
-claim	modules~4bcb9f1d	4bcb9f1dc683ff2d	holds	piperine/book::modules::e0304_a_generic_ladder_of_zero_sections	-	E0304
+claim	modules~4bc81c1d	4bc81c1dc680eabd	holds	piperine/book::modules::e0304_a_generic_ladder_of_zero_sections	-	E0317
 claim	modules~d3ff187c	d3ff187cb9877521	prose	-	-	For the ladder with a 1 V step, estimate when each tap passes 0.5 V before you look at the half stream.
 claim	modules~1a89f2ad	1a89f2adc283d8ec	holds	piperine/book::modules::the_rule_of_thumb_for_the_ladder_gives_the_three_times_the_book_lists	-	A rough rule for an RC ladder is 0.69 times the Elmore delay, which here is 3, 5 and 6 times r · c for the three taps: about 2.1, 3.5 and 4.1 µs after the step.
 claim	modules~ffc45e3f	ffc45e3fa45cb714	prose	-	-	A design places the same module with the same params many times: every resistor of a bank is 1 k&Omega;, every capacitor of a process has one cj.

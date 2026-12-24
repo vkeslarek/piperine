@@ -2766,7 +2766,7 @@ analog for Resistor { i(p, n) +> v(p, n) / r; }      // one copy</pre>
   <tr><td>E0340</td><td><code>for k in 0..count { … }</code> with <code>count</code> a signal</td><td>Generation runs at elaboration, so its range is a constant expression: a param or a const generic.</td></tr>
   <tr><td>E0330</td><td>a param <code>c</code> and <code>let c = Capacitor(…)</code></td><td>One name, declared twice in one module. Rename the instance: <code>c1</code>.</td></tr>
   <tr><td>E0401</td><td><code>analog for RcSection { … }</code> in another file</td><td>A module and all its behavior blocks live in the same file.</td></tr>
-  <tr><td>E0304</td><td><code>Ladder::&lt;0&gt;(vin, vout)</code></td><td>The module's <code>where N &gt;= 1</code> is false. Ask for at least one section.</td></tr>
+  <tr><td>E0317</td><td><code>Ladder::&lt;0&gt;(vin, vout)</code></td><td>The module's <code>where N &gt;= 1</code> is false. Ask for at least one section.</td></tr>
   </tbody></table></div>
 </div>
 

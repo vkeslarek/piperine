@@ -371,16 +371,16 @@ fn e0401_a_module_and_its_behavior_live_in_one_file() {
 
 #[test]
 fn e0304_a_generic_ladder_of_zero_sections() {
-    // modules~4bcb9f1d: "E0304 Ladder::<0>(vin, vout): the module's where N >= 1 is false". The instance is refused before its
-    // body is lowered, naming it
+    // modules~4bc81c1d: "E0317 Ladder::<0>(vin, vout): the module's where N >= 1 is false". The instance is refused before its
+    // body is lowered, naming it. Re-pinned from `E0304`: a false `where` is `E0317` whatever writes it (question 12, §8.1.1)
     let chapter = Chapter::read();
     let zero = "module Empty() { signal vin: Electrical; pub signal vout: Electrical; pub let lad = Ladder::<0>(vin, vout) { r: 1k, c: 1n }; }\n";
     let block = chapter.text("modules#1");
     let (listing, _) = block.split_once("module LadderTop()").expect("modules#1 ends with LadderTop");
     let model = Model::written("empty.msl", &format!("{listing}\n{zero}"));
-    let given = Refusal::of(model.run(Faulty::operating_point_of("Empty")), "modules~4bcb9f1d");
+    let given = Refusal::of(model.run(Faulty::operating_point_of("Empty")), "modules~4bc81c1d");
     assert_eq!(given.len(), 1, "{given:?}");
-    assert_eq!(given[0].0, "E0304");
+    assert_eq!(given[0].0, "E0317");
     assert!(given[0].1.contains("Ladder::<0>"), "the message names the instance: {given:?}");
 }
 
