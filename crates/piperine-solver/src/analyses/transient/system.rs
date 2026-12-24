@@ -87,6 +87,13 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for TransientSystem<'a> {
         Ok(stamps)
     }
 
+    fn pattern(&mut self, state: &CircularArrayBuffer2<f64>) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, f64>>> {
+        let (amb, stage) = (self.ambient(), self.stage());
+        let mut stamps = self.circuit.abi.analog.pattern(&vec![0.0; state.size()], amb, Some(stage))?;
+        self.push_solver_stamps(&mut stamps);
+        Ok(stamps)
+    }
+
     fn assemble_into(
         &mut self,
         state: &CircularArrayBuffer2<f64>,
@@ -156,13 +163,24 @@ impl TransientSystem<'_> {
                 &owned
             }
         };
-        let stage = DdtStage { phase: self.phase, time_step: self.time_step, prev_time_step: self.prev_time_step, jump: self.jump };
+        let stage = self.stage();
         let amb = self.ambient();
         let bound = &mut self.circuit.abi;
         bound.analog.assemble_tran_into(x, amb, stage, out)?;
         if let Some(err) = piperine_analog_solver::stamp_validation::StampValidation::non_finite_error("devices", out) {
             return Err(err);
         }
+        self.push_solver_stamps(out);
+        Ok(())
+    }
+
+    /// The stage the present solve integrates.
+    fn stage(&self) -> DdtStage {
+        DdtStage { phase: self.phase, time_step: self.time_step, prev_time_step: self.prev_time_step, jump: self.jump }
+    }
+
+    /// Adds the solver's own stamps: the shunt of every node and the clamps of a held start.
+    fn push_solver_stamps(&self, out: &mut Vec<Stamp<AnalogReference, f64>>) {
         let gshunt = self.context.tolerances.gshunt;
         if gshunt > 0.0 {
             for r in self.circuit.netlist().all_references() {
@@ -176,7 +194,6 @@ impl TransientSystem<'_> {
                 clamp.stamp(out);
             }
         }
-        Ok(())
     }
 
     /// The error a callback met during the solve just run, if any.

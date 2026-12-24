@@ -22,6 +22,15 @@ pub trait NonLinearSystem<A: AsIndex, E: NumberScalar> {
         state: &CircularArrayBuffer2<E>,
     ) -> crate::error::Result<Vec<Stamp<A, E>>>;
 
+    /// The stamps the solver's matrix takes its pattern from, before any solve: their positions are read and their values are not.
+    /// A system whose `assemble` refuses a value that is not finite overrides this.
+    fn pattern(
+        &mut self,
+        state: &CircularArrayBuffer2<E>,
+    ) -> crate::error::Result<Vec<Stamp<A, E>>> {
+        self.assemble(state)
+    }
+
     /// [`assemble`](Self::assemble) into `out`, which the Newton solver keeps between iterations.
     /// A system that can fill a buffer without allocating overrides this; the default takes the
     /// stamps `assemble` returns.
@@ -198,7 +207,7 @@ where
         history_depth: usize,
     ) -> crate::error::Result<Self> {
         let state = CircularArrayBuffer2::new(history_depth, size);
-        let dry_run_stamps = system.assemble(&state)?;
+        let dry_run_stamps = system.pattern(&state)?;
         let entries: Vec<Stamp<usize, E>> = dry_run_stamps
             .iter()
             .filter_map(|stamp| match stamp {
