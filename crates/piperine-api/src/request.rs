@@ -14,7 +14,7 @@ mod grid;
 mod options;
 mod overrides;
 mod plot_target;
-mod raw_target;
+mod output_target;
 mod point_limit;
 mod raw_format;
 mod rules;
@@ -24,7 +24,7 @@ pub use grid::RequestGrid;
 pub use options::RequestOptions;
 pub use overrides::RequestOverrides;
 pub use plot_target::PlotTarget;
-pub use raw_target::RawTarget;
+pub use output_target::OutputTarget;
 pub(crate) use point_limit::PointLimit;
 pub use raw_format::RawFormat;
 
@@ -422,9 +422,10 @@ impl RunSpec {
         self.plot.as_ref().and_then(|path| PlotTarget::read(path).ok())
     }
 
-    /// Where the raw file goes; `None` without the key.
-    pub fn raw_target(&self) -> Option<RawTarget> {
-        self.raw.as_deref().map(RawTarget::read)
+    /// Whether an output of the run takes standard output (a `csv`, a `records` or a `raw` of `-`), which then holds
+    /// it alone: the rest of the report goes elsewhere. A text plot is part of the report.
+    pub fn data_on_standard_output(&self) -> bool {
+        [&self.csv, &self.records, &self.raw].into_iter().flatten().any(|path| OutputTarget::read(path) == OutputTarget::StandardOutput)
     }
 
     /// This request without its batch keys: what one point runs.
@@ -586,7 +587,7 @@ points = 5
 
     #[test]
     fn a_run_key_named_backend_is_an_unknown_key() {
-        // IR-P2 AC 4: a design is always compiled, so `backend` is a key no run takes: P0010 at the key, listing the 48 keys
+        // IR-P2 AC 4: a design is always compiled, so `backend` is a key no run takes: P0010 at the key, listing the 50 keys
         let f = RunManifest::fault("[run.x]\nanalysis = \"op\"\nbackend = \"rust\"\n");
         let (code, message, at) = RunManifest::located(&f);
         assert_eq!((code, at), ("P0010", "backend"));

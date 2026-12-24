@@ -5,7 +5,7 @@ use piperine_language::msl::Span;
 use piperine_digital_solver::tick::TickResolution;
 use piperine_solver::prelude::TransientAnalysisOptions;
 
-use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, FourierRequest, PlotTarget, PointLimit, RawFormat, RawTarget, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
+use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, FourierRequest, OutputTarget, PlotTarget, PointLimit, RawFormat, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
 use crate::failure::Failure;
 use crate::fourier::Fourier;
 
@@ -76,6 +76,7 @@ impl Keys {
         rules.refuse_foreign_keys(analysis, reads)?;
         rules.check_options()?;
         rules.check_plot()?;
+        rules.check_standard_output()?;
         let raw_format = rules.raw_format(analysis)?;
         let parsed = match analysis.value.as_str() {
             "op" => RequestAnalysis::Op,
@@ -258,6 +259,17 @@ impl Rules<'_> {
         }
     }
 
+    /// One key at most may be `-`: standard output holds one output.
+    fn check_standard_output(&self) -> Result<(), Failure> {
+        let keys = self.keys;
+        let mut dashed = [("raw", &keys.raw), ("csv", &keys.csv), ("records", &keys.records), ("plot", &keys.plot)]
+            .into_iter()
+            .filter_map(|(key, given)| given.as_ref().filter(|given| OutputTarget::read(&given.value) == OutputTarget::StandardOutput).map(|given| (key, given.at)));
+        let (Some((first, _)), Some((second, at))) = (dashed.next(), dashed.next()) else { return Ok(()) };
+        let message = format!("run `{}`: `{first}` and `{second}` cannot both be `-`: standard output holds one of them", self.name);
+        Err(self.fault(at, message, &format!("standard output is `{first}`'s")))
+    }
+
     /// The form of the raw file of the run: `raw` belongs to the analyses whose result is a vector over a scale, and
     /// `raw_format` to a run that gives `raw`.
     fn raw_format(&self, analysis: &RequestGiven<String>) -> Result<RawFormat, Failure> {
@@ -267,13 +279,6 @@ impl Rules<'_> {
         {
             let message = format!("run `{}`: `raw` is not read by a `{}` run: its result is no vector over a scale", self.name, analysis.value);
             return Err(self.fault(raw.at, message, &format!("not a key of `{}`", analysis.value)));
-        }
-        if let (Some(raw), Some(plot)) = (&keys.raw, &keys.plot)
-            && RawTarget::read(&raw.value) == RawTarget::StandardOutput
-            && PlotTarget::read(&plot.value) == Ok(PlotTarget::Terminal)
-        {
-            let message = format!("run `{}`: `raw` and `plot` cannot both be `-`: standard output holds one of them", self.name);
-            return Err(self.fault(raw.at, message, "standard output is the plot's"));
         }
         let Some(given) = &keys.raw_format else { return Ok(RawFormat::default()) };
         if keys.raw.is_none() {

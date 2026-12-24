@@ -226,3 +226,41 @@ fn a_raw_and_a_plot_cannot_both_be_standard_output() {
     let message = RawProject::refused_before_the_compile(&project.directory, &["steps", "--raw", "-", "--plot", "-"]);
     assert!(message.contains("P0010") && message.contains("`raw` and `plot` cannot both be `-`"), "{message}");
 }
+
+#[test]
+fn any_two_outputs_of_dash_are_refused_by_name() {
+    let project = RawProject::copied();
+    for [first, second] in [["raw", "csv"], ["raw", "records"], ["csv", "records"], ["csv", "plot"], ["records", "plot"]] {
+        let flags = [format!("--{first}"), format!("--{second}")];
+        let message = RawProject::refused_before_the_compile(&project.directory, &["steps", &flags[0], "-", &flags[1], "-"]);
+        assert!(message.contains("P0010") && message.contains(&format!("`{first}` and `{second}` cannot both be `-`")), "{message}");
+    }
+}
+
+#[test]
+fn a_csv_or_records_of_dash_is_standard_output_and_holds_nothing_else() {
+    let project = RawProject::copied();
+    for (flag, file) in [("--csv", "steps.csv"), ("--records", "steps.jsonl")] {
+        project.stdout(&["run", "steps", flag, file]);
+        let out = PiperineProcess::piperine_in(&project.directory, &["run", "steps", flag, "-"]);
+        let report = PiperineProcess::text(&out.stderr);
+        assert_eq!(out.status.code(), Some(0), "{report}");
+        let written = std::fs::read_to_string(project.directory.join(file)).expect("the file");
+        assert_eq!(PiperineProcess::text(&out.stdout), written, "{flag}");
+        assert!(report.lines().any(|line| line == "run steps: transient, top Top") && !report.contains("wrote "), "{report}");
+    }
+    assert!(!project.directory.join("-").exists());
+}
+
+#[test]
+fn a_sweep_writes_a_csv_of_dash_to_standard_output_alone() {
+    // a batch takes the same rule: the points' header and lines are the report
+    let (_held, directory) = ProjectDirectory::copy_of(&ProjectDirectory::fixture("batches"), "batches");
+    PiperineProcess::stdout_of(&PiperineProcess::piperine_in(&directory, &["run", "family", "--csv", "family.csv"]));
+    let out = PiperineProcess::piperine_in(&directory, &["run", "family", "--csv", "-"]);
+    let report = PiperineProcess::text(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{report}");
+    assert_eq!(PiperineProcess::text(&out.stdout), std::fs::read_to_string(directory.join("family.csv")).expect("the file"));
+    assert!(report.contains("run family: ac, top Rc") && !report.contains("wrote "), "{report}");
+    assert!(!directory.join("-").exists());
+}

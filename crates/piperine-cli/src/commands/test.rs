@@ -50,7 +50,7 @@ impl TestCommand {
             let spec = &Self::without_outputs(spec);
             // a run whose batch keys or settings are at fault is reported below, as a run that did not run
             if let (Ok(Some(batch)), Ok(settings)) = (Batch::of(spec), &settings) {
-                let command = BatchCommand { project: &project, spec, batch: &batch, settings, base: project.directory(), judge: true };
+                let command = BatchCommand { project: &project, spec, batch: &batch, settings, base: project.directory(), judge: true, standard: out };
                 if command.run(out, err) == CliExit::Done {
                     passed += 1;
                 } else {

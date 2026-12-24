@@ -632,7 +632,7 @@ mod tests {
 
     #[test]
     fn an_operating_point_variable_in_an_ac_table_is_real() {
-        let variable = Probe::OperatingPointVariable { path: "Top.m1.gm".into(), instance: "Top.m1".into(), name: "gm".into(), value_type: ValueType::F64, shape: None };
+        let variable = Probe::OperatingPointVariable { path: "Top.m1.gm".into(), instance: "Top.m1".into(), name: "gm".into(), value_type: ValueType::F64, shape: None, is_signal: false };
         let columns = ["freq", "Top.m1.gm", "mag(Top.a)", "phase(Top.a)"];
         let rows = vec![vec![TableCell::Real(1.0), TableCell::Real(0.02), TableCell::Real(5.0), TableCell::Real(0.0)]];
         let plot = RawPlot::of_table("t", &Written::ac(), &[variable, Written::node("Top.a")], &Written::table(&columns, rows)).unwrap_or_else(|f| panic!("{f}"));
