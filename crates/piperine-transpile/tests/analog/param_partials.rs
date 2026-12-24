@@ -360,6 +360,23 @@ fn a_partial_no_one_wants_is_not_computed() {
     assert!(partials.iter().all(|(_, value)| *value == 0.0), "{partials:?}");
 }
 
+#[test]
+fn a_crossing_has_the_partials_of_its_threshold_and_of_the_time() {
+    let source = "
+pub module M(p: Electrical, out over: Bit = false) { threshold: f64 = 0.5; rate: f64 = 128.0; signal past: Tracked; }
+analog for M { potential(past) +> v(p) - threshold - rate * now(); }
+digital for M { on cross(past) { over <- true; } }
+module Top() { signal a: Electrical; signal over: Bit; let m = M(a, over); }
+";
+    let device = DifferentiatedDevice::of(source, &["Top.m.threshold", "Top.m.rate"]);
+    let cross = device.function("cross:");
+    let point = [("p", Bytes::real(0.75)), ("threshold", Bytes::real(0.5)), ("rate", Bytes::real(128.0)), ("time", Bytes::real(0.0009765625))];
+    // e = v(p) - th - k t: -1 for th, -t for k and -k for t, each exact in binary
+    assert_eq!(device.against(cross, &point, "threshold"), [(0, -1.0)]);
+    assert_eq!(device.against(cross, &point, "rate"), [(0, -0.0009765625)]);
+    assert_eq!(device.against(cross, &point, "time"), [(0, -128.0)]);
+}
+
 /// The hand-built resistor and diode, whose printed sources are pinned files.
 struct PinnedBodies;
 

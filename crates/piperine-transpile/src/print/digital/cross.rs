@@ -4,11 +4,13 @@
 //! the block over `RealDual<N>` at the iterate (`N` the function's differentiable reads, the
 //! continuous pins), writes the watch's value, and writes each partial the plan declares from
 //! the dual's tangent. A param is a constant of the dual and a carrier read is passed as it is
-//! (a plain `T`, not differentiable, like every read of `terms` that is no pin).
+//! (a plain `T`, not differentiable, like every read of `terms` that is no pin). The partials a build with gradients declares
+//! against a param, a real carrier or the time come from `ReadTangent`, as those of `terms` do.
 
 use piperine_ir::EventSource;
 use piperine_plan::PlanMode;
 
+use crate::print::analog::read_tangent::{ReadTangent, TangentCall};
 use crate::print::frame::FrameAccess;
 use crate::TranspileError;
 use crate::print::{DigitalPrinter, Text, ExpressionPrinter};
@@ -34,7 +36,7 @@ impl<'a> DigitalPrinter<'a> {
             return Err(unsupported(format!("event {e} as a cross watch")));
         };
         // the expression is code over reals: generic, like an `analog` block
-        let values = ExpressionPrinter::of_body(self.ir, self.body).with_reads(self.reads());
+        let values = ExpressionPrinter::of_body(self.ir, self.body).with_reads(self.reads()).with_differentiated(self.plan.differentiated_carriers());
         let expr = values.expression(crossed)?;
         let reads: Vec<(usize, _)> =
             f.reads.iter().copied().enumerate().filter(|(_, s)| values.uses(&self.names.read_name(*s))).collect();
@@ -63,6 +65,9 @@ impl<'a> DigitalPrinter<'a> {
             })
             .collect();
 
+        let tangent = TangentCall { block: format!("{name}_block"), trailing: Vec::new(), fallible: false, binding: "tangent_".to_string(), indexed: false };
+        let tangents = ReadTangent::new(&self.names, f, &reads).lines(&tangent)?;
+
         let mut t = Text::new();
         t.comment(&format!("{}.cross {e}: the value the watch crosses zero on", self.body.name()), &event.origin);
                 t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> R {{", params.join(", ")));
@@ -82,6 +87,9 @@ impl<'a> DigitalPrinter<'a> {
             for (p, (_, slot)) in f.partials.iter().enumerate() {
                 t.line(&format!("// partial {p}: d {write} / d {}", names[*slot]));
                 t.line(&FrameAccess::partial(p, &format!("at_iterate_.derivatives[{slot}]")));
+            }
+            for line in &tangents {
+                t.line(line);
             }
             t.line("Ok(())");
         });
