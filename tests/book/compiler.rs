@@ -167,7 +167,7 @@ fn a_compiler_code_says_what_the_chapter_says() {
     // until `generics` phase E ran it, a bundle until `resolved-nets-bundles` ran it, a module template as a value (`R { r: 2.0 }`, §8.4) until `generics` phase D ran it, and a generic module until phase C
     let foreign = "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }\nmodule Top() { signal a: Electrical; let x = X(a); }\n";
     let given = Refusal::of(Model::written("m.msl", foreign).run(Faulty::operating_point_of("Top")), "compiler~79f44db1");
-    assert!(given.iter().any(|(code, message)| code == "P0001" && message == "`extern` module is not supported yet"), "P0001 names the construct it cannot run: {given:?}");
+    assert!(given.iter().any(|(code, message)| code == "P0001" && message == "`extern \"osdi\" module` is not supported yet"), "P0001 names the construct it cannot run: {given:?}");
     Refusal::expect(Model::written("m.msl", "module Top() { }\n").run(Faulty::operating_point_of("Nope")), "compiler~79f44fb1", "P0003", "`Nope` is not a module of the root crate");
 }
 
