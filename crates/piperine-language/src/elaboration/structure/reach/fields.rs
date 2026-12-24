@@ -171,10 +171,11 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         };
         // `inst.analog.name` names its instance before the `analog` component
-        let receiver = self.state.design.analog_let_read(expr).map_or(*receiver, |read| read.instance);
-        let frame = self.child_frame(scope, receiver)?;
+        let component = self.state.design.analog_component_of(*receiver).filter(|_| !matches!(res, PomResolution::Declaration(item) if self.state.design.analog_let_block(*item).is_none()));
+        let frame = self.child_frame(scope, component.unwrap_or(*receiver))?;
         let item = match res {
             PomResolution::Declaration(item) => *item,
+            _ if component.is_some() => self.analog_let_of(scope, self.state.structure.frames[frame].module, &name.text, node.span)?,
             // a child placed through a callable param (`let c0 = cell(a)`, `cell: C`): the module is the folded template's (§8.4.8)
             _ => self.visible_item_of(scope, self.state.structure.frames[frame].module, &name.text, node.span)?,
         };

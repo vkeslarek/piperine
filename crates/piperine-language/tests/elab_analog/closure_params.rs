@@ -41,6 +41,7 @@ fn a_param_holds_a_closure_over_nodes_a_function_a_choice_or_the_one_it_was_give
     for placed in [
         "Scaled(o, a, gnd) { f: |p: Electrical, n: Electrical| k * v(p, n) }",
         "Scaled(o, a, gnd) { f: |p: Electrical, _: Electrical| k * v(p) }",
+        "Scaled(o, a, gnd) { f: |p, _| k * v(p) }",
         "Scaled(o, a, gnd) { f: sense }",
         "Scaled(o, a, gnd) { f: if wide { |p: Electrical, n: Electrical| k * v(p, n) } else { |p: Electrical, n: Electrical| v(n, p) } }",
         "Scaled(o, a, gnd) { f: law }",

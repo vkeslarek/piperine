@@ -12248,7 +12248,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T292: `ddx` of the residual
 
-**What**: T292b, the elaborator half (T773 is the `piperine-ir` half): a `ddx` is lowered to `Expression::Ddx` and resolved by the pass of T773; `analog/symbolic.rs`, `analog/expansion.rs` and `analog/partial.rs` are deleted, and the tangent tests of phase 2 pass.
+**What**: T292b, the elaborator half (T773 is the `piperine-ir` half): a `ddx` is lowered to `Expression::Ddx` and resolved by the pass of T773, and the tangent tests of phase 2 pass. (Text corrected 2026-12-23, PARA REVISÃO; it first said that `analog/symbolic.rs`, `analog/expansion.rs` and `analog/partial.rs` are deleted.) What is deleted is the symbolic differentiation those files did, and no derivative is formed in the elaborator. The files keep other work under the same names: `partial.rs` lowers a `ddx` to `Expression::Ddx`, records it and runs the pass of T773 over the body; `symbolic.rs` runs the body of a `fn` that returns an `Event` at elaboration (§13 rule 7), since an event is no value of the IR and the evaluator gives constants alone; `expansion.rs` holds what the names of code read later than it is bound stand for (`Environment`), for those bodies and for a closure.
 **Where**: `crates/piperine-language/src/elaboration/analog/partial.rs`
 **Depends on**: T291, T288, T773
 **Requirement**: EVAL-08
@@ -12361,7 +12361,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T293: The five inliners go
 
-**What**: Delete `digital/records.rs:78` `is_inlined`, `functions/events.rs`'s inliner, `functions/handles.rs`, `value/returns.rs`; the forms they carried run through the evaluator.
+**What**: Delete `functions/handles.rs`; a call that has a value in the IR is a call of an IR function, a recursion that emits included (`digital/recorded_calls.rs`), and what folds runs through the evaluator. (Text corrected 2026-12-23, PARA REVISÃO; it first said that `is_inlined` of `digital/records.rs`, the inliner of `functions/events.rs` and `value/returns.rs` go too.) They stay, because an IR function is a pure value and three kinds of call are not one. `digital/records.rs`: a function that emits writes its records where the call stands (§19 rule 10), and one that reaches `ddx`, `ac_stim`, `bound_step`, a session parameter or a carrier handle belongs to the body that calls it (§14.2.1, §8.5.2); one that takes a range or an iterator reads the chain the call writes. `functions/events.rs`: an event has a pin, a guard and a place in the head of a reaction (§13 rule 7). `value/returns.rs`: the `return` and the `?` of every function, those of the calls above included.
 **Where**: `crates/piperine-language/src/elaboration/value/returns.rs`
 **Depends on**: T292, T278, T282
 **Requirement**: EVAL-01
@@ -12370,7 +12370,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `cargo test -p piperine-language` passes with the files deleted
+- [ ] `cargo test -p piperine-language` passes with `functions/handles.rs` deleted
 
 **Tests**: every target of `piperine-language`
 **Gate**: Build; Run lang-elab-values

@@ -92,11 +92,18 @@ impl AnalogLowering<'_, '_, '_> {
         found
     }
 
-    /// The nodes of the body that are signals a module contributes, one of the module being lowered, of an operator it places or of a child
-    /// it reaches into, each with the frame of that module and the signal: an array or a bundle for a node of one.
+    /// The nodes of the body whose potentials are values a module contributes: the parts of its published `let`s and its signals, the module
+    /// being the one lowered, an operator it places or a child it reaches into. Each comes with the frame of that module and the `let` or
+    /// the signal: an array or a bundle for a node of one.
     pub(super) fn contributed_nodes(&mut self) -> BTreeMap<u32, (usize, DeclarationId)> {
         let mut found = BTreeMap::new();
         for frame in 0..self.state.structure.frames.len() {
+            for (binding, nodes) in &self.state.structure.frames[frame].published {
+                found.extend(nodes.iter().filter_map(|node| match node {
+                    Terminal::Node(node) => Some((*node, (frame, *binding))),
+                    _ => None,
+                }));
+            }
             let signals = self.contributed_signals(self.state.structure.frames[frame].module);
             if !signals.sources.is_empty() {
                 found.extend(self.nodes_of_contributed(frame, &signals).into_iter().map(|(node, signal)| (node, (frame, signal))));

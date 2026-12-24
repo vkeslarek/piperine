@@ -334,7 +334,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let bound = match self.bound_node(scope, at) {
             Some(bound) => bound,
-            None if call.function.is_some() && self.state.types.handle(name) => self.let_initializer(name)?,
+            None if call.function.is_some() && self.names_hardware(self.typed_local(name).as_ref()) => self.let_initializer(name)?,
             None => return None,
         };
         self.chooses_as_bound(bound).then(|| (bound, Rc::clone(call)))

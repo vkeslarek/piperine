@@ -116,7 +116,7 @@ fn a_finish_inside_the_first_period_is_p0010() {
     // HAN-06 AC 16: the model ends the run at 200 us, a fifth of the period
     let source = DIVIDER.replace("    let s = Sine(vin);\n", "    let s = Sine(vin);\n    let stopper = Stopper();\n");
     let source = format!("module Stopper() {{}}\ndigital for Stopper {{ on at(200u) {{ finish(); }} }}\n{source}");
-    match FourierRun::run(&source, FourierRun::divider(&["out"])) {
+    match FourierRun::run(&source, RequestOverrides { top: Some("Divider".into()), ..FourierRun::divider(&["out"]) }) {
         Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`fourier`") && message.contains("before one period"), "{message}"),
         other => panic!("P0010, found {other:?}"),
     }

@@ -185,7 +185,7 @@ Whether a tool should warn when a local takes the name of a probe in scope. No r
 
 ### G.17 The top module
 
-**Status: Provisional.** In force: the choice is the host's. It is any module without ports, or one the host names (§23.1).
+**Status: Provisional.** In force: the choice is the host's. It is the one module without ports and without a result, or one the host names (§23.1).
 The item asks whether the language should mark a top module.
 
 ### G.19 Depth of history

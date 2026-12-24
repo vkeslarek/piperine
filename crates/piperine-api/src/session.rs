@@ -1199,14 +1199,14 @@ impl Session {
         Plot::of(self.table(), &self.spec.analysis)
     }
 
-    /// The `top` key, else the one module without ports of the root crate (`P0011` when there
-    /// is none or several, the candidates listed).
+    /// The `top` key, else the one module without ports and without a result of the root crate (`P0011` when there
+    /// is none or several, the candidates listed): a module with a result is no top (§23.1 rule 1).
     fn top_of(design: &Design, spec: &RunSpec) -> Result<String, Failure> {
         if let Some(top) = &spec.top {
             return Ok(top.clone());
         }
         let root = design.root_crate();
-        let candidates: Vec<&str> = root.modules().into_iter().filter(|m| m.ports().is_empty()).filter_map(|m| m.name()).collect();
+        let candidates: Vec<&str> = root.modules().into_iter().filter(|m| m.stands_alone()).filter_map(|m| m.name()).collect();
         match candidates.as_slice() {
             [one] => Ok(one.to_string()),
             [] => Err(Failure::Host {

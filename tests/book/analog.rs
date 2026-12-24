@@ -238,7 +238,7 @@ impl ShapedStage {
 
 #[test]
 fn a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template() {
-    // analog#15 (run): analog~bccb0f78 "pulse { … } is a template"; analog~8df83203 "The call waveform() places it inside the
+    // analog#15 (run): analog~bccb0f78 "pulse { … } is a template"; analog~89fe4a05 "The call waveform() places it inside the
     // source, so the pulse keeps the state it needs there and the solver lands on its corners": the rise starts at 1 us and
     // ends at 1.01 us, each a time point; analog~11b129c4 "With 1 V at its input it gives 2·tanh(3), 1.99 V". The run stops at
     // 2 us, inside the 2 us the pulse stays at 1 V
@@ -253,7 +253,7 @@ fn a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template() {
     }
     // "It is differentiated like the rest of the block, so the stage has the right gain in an AC sweep": at 0 V the slope of
     // 2·tanh(3u) is 6, and the source's phasor is 1
-    let small = format!("{}module Top() {{ signal a: Electrical; signal b: Electrical; let s = Vdc(a) {{ dc: 0.0 }}; let amp = ShapedVoltage(b, gnd, a) {{ shape: |u: f64| 2.0 * (3.0 * u).tanh() }}; }}\n", Bench::PARTS);
+    let small = format!("{}module Top() {{ signal a: Electrical; signal b: Electrical; let s = Vdc(a) {{ dc: 0.0 }}; let amp = ShapedVoltage(b, gnd, a) {{ shape: |a, b| 2.0 * (3.0 * v(a, b)).tanh() }}; }}\n", Bench::PARTS);
     let sweep = RequestOverrides { print: vec!["b".to_string()], ..Commands::small_signal() };
     let swept = chapter.wrapped("stage.msl", "", "analog#15", &small).run(sweep).unwrap_or_else(|failure| panic!("{failure}"));
     assert!((swept.real(0, "mag(Top.b)") - 6.0).abs() < 1e-6, "the slope at 0 V: {}", swept.real(0, "mag(Top.b)"));

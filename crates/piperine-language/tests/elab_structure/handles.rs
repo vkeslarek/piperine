@@ -382,3 +382,20 @@ fn a_param_read_through_a_body_let_by_a_probed_choice_stays_settable() {
     let top = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
     assert!(top.params().iter().any(|param| param.name == "q" && !param.structural), "{}", ir.print_structural());
 }
+
+#[test]
+fn a_let_of_a_run_chosen_node_in_a_function_names_it_with_or_without_its_type() {
+    // §1.4.7: a `let` bound to a node names that node, so in the function that gives it `let z = y;` is `let z: Electrical = y;`, and
+    // a node the run chose for `y` is probed through `z` by arm
+    let ir = |binding: &str| {
+        let src = format!(
+            "fn passed(y: Electrical) -> Electrical {{ {binding} z }}\n\
+             module Top() {{ signal a: Electrical; signal b: Electrical; signal o: Electrical; }}\n\
+             analog for Top {{ v(a) +> 3.0; v(b) +> 5.0; v(o) +> v(passed(if v(a) > 4.0 {{ a }} else {{ b }})); }}"
+        );
+        SourceElaboration::ir(&src, "Top").print_structural()
+    };
+    let inferred = ir("let z = y;");
+    assert!(inferred.contains("probe(b, gnd)"), "{inferred}");
+    assert_eq!(inferred, ir("let z: Electrical = y;"));
+}

@@ -14,7 +14,7 @@ use super::generation::GeneratedItems;
 use super::hoist::PlacementKey;
 use crate::elaboration::functions::instances::FunctionInstance;
 use super::reach::block_dependencies::BlockTables;
-use super::reach::demands::{ItemNames, NestedDemand, NestedDemands};
+use super::reach::demands::{ItemNames, NestedDemands};
 use super::structural::{BodyKey, BodyVariants, KeyParams};
 use crate::pom::{DeclarationId, BodyExpressionId};
 
@@ -83,7 +83,7 @@ pub(in crate::elaboration) struct StructureTables {
 
 impl StructureTables {
     /// The empty tables of a run that knows `demands`, the reads through a child of a child found by the runs before it.
-    pub(in crate::elaboration) fn new(demands: Vec<NestedDemand>) -> Self {
+    pub(in crate::elaboration) fn new(demands: NestedDemands) -> Self {
         StructureTables {
             body_ids: BTreeMap::new(),
             plans: BTreeMap::new(),
@@ -101,7 +101,7 @@ impl StructureTables {
             generated: GeneratedItems::default(),
             body_keys: Bindings::new(),
             reach_frames: BTreeMap::new(),
-            nested_demands: NestedDemands::known(demands),
+            nested_demands: demands,
             refused_modules: BTreeSet::new(),
             operators_opening: BTreeSet::new(),
             structural_choices: BTreeMap::new(),

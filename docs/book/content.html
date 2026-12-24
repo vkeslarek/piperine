@@ -3136,7 +3136,7 @@ analog for Coupled {
 
 <h3>A device that takes a law, and one that takes a waveform</h3>
 
-<p>A param can hold more than a number. Give the module a type parameter bounded by <code>Fn</code>, and the param holds something the <code>analog</code> block <em>calls</em>. The first device below follows a waveform it is given; the second applies any function to a control voltage:</p>
+<p>A param can hold more than a number. Give the module a type parameter bounded by <code>Fn</code>, and the param holds something the <code>analog</code> block <em>calls</em>. The first device below follows a waveform it is given; the second applies any expression over its control net:</p>
 
 <pre data-lang="msl">use std::spice::source::waveform::pulse;
 
@@ -3144,21 +3144,21 @@ analog for Coupled {
 module DrivenVoltage<W: Fn() -> f64>(p: Electrical, n: Electrical) { waveform: W; }
 analog<W> for DrivenVoltage<W> { v(p, n) +> waveform(); }      // places the waveform here
 
-/// A voltage that is a function of the voltage of `control`.
-module ShapedVoltage<F: Fn(f64) -> f64>(p: Electrical, n: Electrical, control: Electrical) {
+/// A voltage given by an expression over the net `control`.
+module ShapedVoltage<F: Fn(Electrical, Electrical) -> f64>(p: Electrical, n: Electrical, control: Electrical) {
     shape: F;
 }
-analog<F> for ShapedVoltage<F> { v(p, n) +> shape(v(control)); }
+analog<F> for ShapedVoltage<F> { v(p, n) +> shape(control, gnd); }
 
 /// A pulse, and the same pulse through a stage that saturates at 2 V.
 module Stage() {
     signal x: Electrical;
     signal y: Electrical;
     let source = DrivenVoltage(x, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1u, tr: 10n, tf: 10n, pw: Some(2u) } };
-    let stage = ShapedVoltage(y, gnd, x) { shape: |u: f64| 2.0 * (3.0 * u).tanh() };
+    let stage = ShapedVoltage(y, gnd, x) { shape: |a, b| 2.0 * (3.0 * v(a, b)).tanh() };
 }</pre>
 
-<p><code>pulse { … }</code> is a <strong>template</strong>: a module that returns a value, with its params bound and not placed yet. The call <code>waveform()</code> places it inside the source, so the pulse keeps the state it needs there and the solver lands on its corners. <code>shape</code> is given a closure, which has no state: it takes the control voltage and returns the output. It is differentiated like the rest of the block, so the stage has the right gain in an AC sweep with nothing more written. With 1&nbsp;V at its input it gives <code>2·tanh(3)</code>, 1.99&nbsp;V.</p>
+<p><code>pulse { … }</code> is a <strong>template</strong>: a module that returns a value, with its params bound and not placed yet. The call <code>waveform()</code> places it inside the source, so the pulse keeps the state it needs there and the solver lands on its corners. <code>shape</code> is given a closure, which has no state: the device calls it with its own nets, and the closure probes them. The bound already names the types of <code>a</code> and <code>b</code>, so the closure need not. It may probe only the nets it is handed: a device has a port for each net its law reads. It is differentiated like the rest of the block, so the stage has the right gain in an AC sweep with nothing more written. With 1&nbsp;V at its input it gives <code>2·tanh(3)</code>, 1.99&nbsp;V.</p>
 
 <p>The library's own sources work this way. <code>VoltageSource</code> and <code>CurrentSource</code> of <code>std::spice::source</code> take their <code>waveform</code> as a template (<code>pulse</code>, <code>sine</code>, <code>exponential</code>, <code>piecewise_linear</code> and others), and <code>BehavioralVoltageSource</code> takes its law as <code>value</code>.</p>
 
@@ -7953,7 +7953,7 @@ module Step() {
 
 <p><strong>A bench</strong> is a module without ports that places a design with its sources, its stimulus and its monitors. It is MSL, in a file under <code>benches/</code>. Each bench file is the root of a small crate named <code>bench</code>, which depends on your package under the package's name and on each of the package's direct dependencies under theirs. So a bench of the package <code>rc</code> begins with <code>use rc::…</code>, and sees what the library marks <code>pub</code>.</p>
 
-<p><strong>The top.</strong> A run simulates one top module. It is the module the run's <code>top</code> key names, or else the one module without ports of the run's root crate: the bench file when the run has a <code>bench</code>, the library when it has none. If there is no such module, or more than one, the run fails with P0011 and the candidates are listed. A top may have digital <code>in</code> ports. Such a port starts at its <code>= value</code>, else at the value a host program gave it, else at the <code>Default</code> of its type; with none of the three the run is refused with E0187. A top with an analog port is refused.</p>
+<p><strong>The top.</strong> A run simulates one top module. It is the module the run's <code>top</code> key names, or else the one module without ports and without a result of the run's root crate: the bench file when the run has a <code>bench</code>, the library when it has none. If there is no such module, or more than one, the run fails with P0011 and the candidates are listed. A top may have digital <code>in</code> ports. Such a port starts at its <code>= value</code>, else at the value a host program gave it, else at the <code>Default</code> of its type; with none of the three the run is refused with E0187. A top with an analog port is refused.</p>
 
 <h3>The run table</h3>
 

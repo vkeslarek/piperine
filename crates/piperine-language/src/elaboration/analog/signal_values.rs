@@ -14,6 +14,9 @@
 //! derivative, and so is one with several contributions. What the code reads of a signal of an instance itself (`v(inst.w)`) is the
 //! result of that instance, constant too (`instance_results.rs`).
 //!
+//! A `let` of an instance the reader takes from potentials (`reach/published_lets.rs`) is a value of the reader's code, so it is followed as a
+//! signal is: the part of the block of the instance that computes it is what is lowered again.
+//!
 //! The pass is told what each `ddt` and `delay` of the body reads too: a `delay` by zero moves as its operand, and a `ddt`, a site or a
 //! term of a signal, of a value that moves with the probe is refused (§14.2.3).
 
@@ -306,7 +309,7 @@ impl AnalogLowering<'_, '_, '_> {
         let mut values = SignalValues::default();
         let mut statements = self.learn_sites(scope, statements, &mut values);
         let reads = self.signal_reads(scope, &statements);
-        if !reads.probed.values().chain(reads.sampled.values()).flatten().any(|node| self.is_signal_flow_node(*node)) {
+        if !reads.probed.values().chain(reads.sampled.values()).flatten().any(|node| self.holds_a_value(*node)) {
             return Some((statements, values));
         }
         let signals = self.whole_potentials(&scope.analog.branches, &reads);
@@ -503,11 +506,16 @@ impl AnalogLowering<'_, '_, '_> {
         for (node, contributions) in &reads.contributions {
             let [contribution] = &contributions[..] else { continue };
             let declares = branches.owner(contribution.branch).is_some_and(|frame| self.declares_signal(frame, *node));
-            if contribution.is_whole_potential && declares && self.is_signal_flow_node(*node) {
+            if contribution.is_whole_potential && (self.published_part(*node).is_some() || (declares && self.is_signal_flow_node(*node))) {
                 found.insert(*node, contribution.clone());
             }
         }
         found
+    }
+
+    /// Whether the potential of the node `node` may be a value the code of a module contributes: a signal, or a part of a published `let`.
+    fn holds_a_value(&self, node: u32) -> bool {
+        self.is_signal_flow_node(node) || self.published_part(node).is_some()
     }
 
     /// Whether the node `node` is a `signal` of the module of the frame `frame`, or an element or a field of one.

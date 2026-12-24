@@ -189,6 +189,7 @@ impl StructureLowering<'_, '_, '_> {
         param_specs.extend(self.inherited_params());
         param_specs.extend(self.lower_environment_params(&mut scope, module));
         self.lower_nodes(module);
+        self.open_published_lets(0);
         self.lower_nested_demands(module, &[ReachedKind::Node], false);
         self.state.analog.ammeters.clear();
         self.analog().place_ammeters(&scope, module);

@@ -18,7 +18,7 @@
 //!   for `b.c.x`; that demand, met, asks `b`'s module for `c.x`.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::elaboration::Bindings;
 use crate::elaboration::structure::StructureLowering;
@@ -47,12 +47,41 @@ pub(in crate::elaboration) struct NestedDemands {
     known: Vec<NestedDemand>,
     /// The demands a read met that `known` lacks.
     wanted: Vec<NestedDemand>,
+    /// The `analog` `let`s their modules give the readers as potentials (`published_lets.rs`).
+    published: BTreeSet<DeclarationId>,
+    /// Those a read met that `published` lacks.
+    unpublished: BTreeSet<DeclarationId>,
 }
 
 impl NestedDemands {
     /// The tables of a run that knows `demands`.
     pub(in crate::elaboration) fn known(demands: Vec<NestedDemand>) -> NestedDemands {
-        NestedDemands { known: demands, wanted: Vec::new() }
+        NestedDemands { known: demands, ..NestedDemands::default() }
+    }
+
+    /// The tables of the next run: what this one knew and what it found missing.
+    pub(in crate::elaboration) fn learned(mut self) -> NestedDemands {
+        self.known.append(&mut self.wanted);
+        self.published.append(&mut self.unpublished);
+        self
+    }
+
+    /// Records the `analog` `let` `binding` as one to publish: the run is made again with it.
+    pub(in crate::elaboration) fn publish(&mut self, binding: DeclarationId) {
+        if !self.published.contains(&binding) {
+            self.unpublished.insert(binding);
+        }
+    }
+
+    /// Whether the `analog` `let` `binding` is read from nodes.
+    pub(in crate::elaboration) fn publishes(&self, binding: DeclarationId) -> bool {
+        self.published.contains(&binding)
+    }
+
+    /// The published `let`s of the `analog` blocks of `module`.
+    pub(in crate::elaboration) fn published_of(&self, design: &Design, module: DeclarationId) -> Vec<DeclarationId> {
+        let DeclarationKind::Module(data) = &design.declaration_data(module).kind else { return Vec::new() };
+        self.published.iter().copied().filter(|binding| design.analog_let_block(*binding).is_some_and(|block| data.behaviors.contains(&block))).collect()
     }
 
     /// The demands of `module`, in the order they were found.
@@ -69,12 +98,7 @@ impl NestedDemands {
 
     /// Whether a read met a demand `known` lacks: the run is made again.
     pub(in crate::elaboration) fn has_wanted(&self) -> bool {
-        !self.wanted.is_empty()
-    }
-
-    /// The demands the run found missing.
-    pub(in crate::elaboration) fn into_wanted(self) -> Vec<NestedDemand> {
-        self.wanted
+        !self.wanted.is_empty() || !self.unpublished.is_empty()
     }
 }
 
@@ -170,6 +194,16 @@ impl StructureLowering<'_, '_, '_> {
         Some(decl)
     }
 
+    /// The top-level `let` `name` of the `analog` blocks of `concrete`, the module a template folded to. `None` after `E0161`.
+    pub(in crate::elaboration) fn analog_let_of(&mut self, scope: &ElaboratorScope, concrete: DeclarationId, name: &str, span: crate::msl::Span) -> Option<DeclarationId> {
+        let found = self.state.design.analog_let_named(concrete, name);
+        if found.is_none() {
+            let module = self.state.design.declaration_data(concrete).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+            self.report(scope.values.file, crate::msl::Diagnostic::new("E0161", format!("no `analog` `let` `{name}` in module `{module}`"), span, "no such item"));
+        }
+        found
+    }
+
     /// What the item `item` of a module is when a parent reaches it: a node or a carrier, one or an array of them, or neither (a
     /// param, a `let`, an operand).
     pub(in crate::elaboration) fn reached_kind(&self, item: DeclarationId) -> Option<ReachedKind> {
@@ -213,6 +247,17 @@ impl StructureLowering<'_, '_, '_> {
     /// Lowers the slots `path` names from the frame `frame` of a placed module: the item itself when the path ends (a field of a
     /// bundle takes the names after it), else what lies below the placement it names first.
     fn reach_item(&mut self, frame: usize, path: &[String], kinds: &[ReachedKind]) {
+        if let [component, name] = path
+            && component == Design::ANALOG_COMPONENT
+            && self.item_named(self.state.structure.frames[frame].module, component).is_none()
+            && let Some(binding) = self.state.design.analog_let_named(self.state.structure.frames[frame].module, name)
+        {
+            // a `let` the reader computes is no slot of this body
+            if kinds.contains(&ReachedKind::Node) && self.state.structure.nested_demands.publishes(binding) {
+                self.published_nodes(frame, binding);
+            }
+            return;
+        }
         let Some((first, rest)) = path.split_first() else { return };
         let Some(next) = self.item_named(self.state.structure.frames[frame].module, first) else { return };
         let item = match rest {
@@ -294,6 +339,8 @@ impl StructureLowering<'_, '_, '_> {
         let bindings: Vec<DeclarationId> = below.iter().filter_map(|step| frames[*step].placement.as_ref().map(|(binding, _)| *binding)).collect();
         let Some((first, rest)) = bindings.split_first() else { return };
         let mut path: Vec<String> = rest.iter().map(|binding| name(*binding)).collect();
+        // an `analog` `let` is named under its component
+        path.extend(self.state.design.analog_let_block(item).map(|_| Design::ANALOG_COMPONENT.to_string()));
         // the leaf of a bundle is named by its path (`bus.valid`)
         path.extend(name(item).split('.').map(str::to_string));
         let demand = NestedDemand { module: frames[root].module, child: *first, path };

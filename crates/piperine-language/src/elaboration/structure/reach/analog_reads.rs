@@ -6,6 +6,8 @@
 //! lowered once for each child, ahead of the block's own statements, and read from the local that holds it; code that stands alone (a
 //! `ddt` state, a `ddx` value, an operating-point variable) and every other block read it in place.
 //!
+//! What the reader cannot compute the child does, and gives it as a potential (`published_lets.rs`).
+//!
 //! A signal the `let` reads is a node of the child, and a derivative through it follows the value the child contributes to it (§14.2.3),
 //! which the reader computes again where a `ddx` asks for it (`signal_copies.rs`).
 
@@ -17,7 +19,6 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::StructureLowering;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, LanguageItem, PomResolution, ProbeRole};
-use crate::refusal::forms::AnalogForm;
 use crate::types::{Builtin, Callee};
 
 use super::analog_slice::AnalogSlice;
@@ -47,17 +48,26 @@ pub(in crate::elaboration) struct AnalogLetSite {
 impl StructureLowering<'_, '_, '_> {
     /// The value of the `analog` `let` `site` of the child whose frame is `frame`.
     pub(in crate::elaboration) fn lower_analog_let(&mut self, scope: &mut ElaboratorScope, frame: usize, site: AnalogLetSite, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        if self.state.structure.nested_demands.publishes(site.binding) {
+            // under these generic arguments a part may be no `f64`
+            if self.published_type(frame, site.binding).is_none() {
+                return self.publish_analog_let(scope, frame, site, origin);
+            }
+            return self.read_published_let(scope, frame, site.binding, &ty, &origin);
+        }
         let design = self.state.design;
         let slice = self.state.structure.blocks.slice_of_let(design, site.block, site.binding);
-        if let Some(form) = self.unreadable_form(&slice) {
-            self.refuse_analog_let(scope, site, form);
-            return None;
+        if !self.instance_forms(&slice).is_empty() || self.is_made_from_a_run_param(frame, site.binding) {
+            return self.publish_analog_let(scope, frame, site, origin);
         }
         if !scope.analog.in_analog_block {
             return self.read_analog_let_in_place(scope, frame, site, slice, ty, origin);
         }
         if !scope.analog.reached_lets.contains_key(&(frame, site.binding)) {
             self.hold_analog_lets(scope, frame, site)?;
+            if self.state.structure.nested_demands.has_wanted() && !scope.analog.reached_lets.contains_key(&(frame, site.binding)) {
+                return self.publish_analog_let(scope, frame, site, origin);
+            }
         }
         let held = scope.analog.reached_lets.get(&(frame, site.binding)).copied();
         let held = held.map(|local| self.emit(Expression::Local(local), scope.values.locals[local as usize].value_type.clone(), origin));
@@ -92,8 +102,9 @@ impl StructureLowering<'_, '_, '_> {
         std::mem::swap(&mut child.analog.reached_lets, &mut scope.analog.reached_lets);
         self.leave_frame(scope, entry);
         if added_source {
-            self.refuse_analog_let(scope, site, AnalogForm::AnalogLetPlacingModuleOrSource);
-            return None;
+            // a source behind a call a trait dispatches, met only as it is lowered
+            self.publish_analog_let(scope, frame, site, self.expression_origin(site.expression))?;
+            return Some(());
         }
         let (mut lowered, value) = lowered?;
         // a trailing expression without `;` is a statement like any other, as in the block itself
@@ -129,9 +140,10 @@ impl StructureLowering<'_, '_, '_> {
         scope.values.locals = std::mem::take(&mut child.values.locals);
         let read = match lowered {
             Some(_) if scope.values.inline_lets && !bound => self.values().lower_binding_path(&mut child, site.binding, site.expression, ty, origin),
+            // the code that reads binds no local: the child computes the value
             Some(_) if scope.values.inline_lets => {
-                self.refuse_analog_let(scope, site, AnalogForm::AnalogLetBindingLocalReadAlone);
-                None
+                self.leave_frame(scope, entry);
+                return self.publish_analog_let(scope, frame, site, origin);
             }
             Some((statements, _)) => child.values.local_index.get(&site.binding).copied().map(|local| {
                 let held = self.emit(Expression::Local(local), scope.values.locals[local as usize].value_type.clone(), origin);
@@ -194,19 +206,11 @@ impl StructureLowering<'_, '_, '_> {
         let mut wanted = BTreeSet::from([requested]);
         for binding in self.state.structure.blocks.lets_read_by_parents(design, block) {
             let slice = self.state.structure.blocks.slice_of_let(design, block, binding);
-            if self.unreadable_form(&slice).is_none() {
+            if !self.state.structure.nested_demands.publishes(binding) && self.instance_forms(&slice).is_empty() {
                 wanted.insert(binding);
             }
         }
         wanted
-    }
-
-    /// Why a reader cannot compute what `slice` computes.
-    fn unreadable_form(&mut self, slice: &AnalogSlice) -> Option<AnalogForm> {
-        self.instance_forms(slice).first().map(|form| match form {
-            InstanceForm::Flow => AnalogForm::AnalogLetReadingBranchFlow,
-            InstanceForm::Module | InstanceForm::Source => AnalogForm::AnalogLetPlacingModuleOrSource,
-        })
     }
 
     /// What `slice` reads that a reader cannot compute: a branch flow is the reader's own branch there, and a module, a noise
@@ -275,12 +279,5 @@ impl StructureLowering<'_, '_, '_> {
             BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().is_some_and(|segment| self.state.design.probe_role(segment.resolution) == Some(ProbeRole::Flow)),
             _ => false,
         }
-    }
-
-    /// Refuses the read `site` as `form`, naming the `let`.
-    fn refuse_analog_let(&mut self, scope: &ElaboratorScope, site: AnalogLetSite, form: AnalogForm) {
-        let span = self.state.design.expression_node(site.expression).span;
-        let name = self.state.design.declaration_data(site.binding).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-        self.refuse_with(scope.values.file, span, form, [name]);
     }
 }
