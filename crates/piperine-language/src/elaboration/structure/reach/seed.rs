@@ -181,12 +181,19 @@ impl StructureLowering<'_, '_, '_> {
             let named = reads.names.get(&let_decl).into_iter().flatten().filter_map(|read| {
                 let text = self.declaration_name(*read);
                 let own = self.item_named(holder, &text) == Some(*read);
-                let item = matches!(self.state.design.declaration_data(*read).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) || (self.body_let_source(*read).is_some() && !self.is_placement_binding(*read));
+                let item = self.is_own_slot(holder, *read) || (self.body_let_source(*read).is_some() && !self.is_placement_binding(*read));
                 (own && item).then_some(text)
             });
             Rc::new(named.collect())
         });
         Rc::clone(found)
+    }
+
+    /// Whether `item` is a port or a signal every body of `holder` has: one the module declares itself. One declared under
+    /// generation is there for some keys only and has no slot a demand can name, so what an `analog` block reads of it is left
+    /// to the run, which meets the read or never lowers the arm it is written in.
+    fn is_own_slot(&self, holder: DeclarationId, item: DeclarationId) -> bool {
+        matches!(self.state.design.declaration_data(item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) && self.state.design.declaration_data(holder).children.contains(&item)
     }
 
     /// The `let` the chain `names` ends on: the module that holds it, the declaration whose reads compute it (a body `let`'s
