@@ -100,6 +100,8 @@ pub(in crate::elaboration) struct Structure {
     pub(in crate::elaboration) reaches: Vec<crate::elaboration::structure::reach::slots::ReachedSlot>,
     /// The params of children whose value a read of the body took while it was elaborated (`reach/frozen_params.rs`).
     pub(in crate::elaboration) frozen_params: Vec<FrozenParam>,
+    /// The params of the body that its initial values alone read as constants (`structure/initial_params.rs`).
+    pub(in crate::elaboration) initial_params: Vec<String>,
     /// The `p.inflow()` ammeters of the body (`inflow.rs`).
     pub(in crate::elaboration) inflows: Vec<piperine_ir::Inflow>,
     /// Where each definition, commit and hand-over of a carrier of the body is written, for the overlaps judged per
@@ -147,6 +149,9 @@ pub(in crate::elaboration) struct CarrierFrame {
     /// The params of a hoisted module or of a reach frame's, bound to constants by the placement or their defaults
     /// (`reach/placement_params.rs`).
     pub(in crate::elaboration) params: BTreeMap<DeclarationId, TypeConstant>,
+    /// The params and the inputs of the frame that the initial values of its nodes and carriers alone read as constants, since a host
+    /// writes what they are made from during a run (`structure/initial_params.rs`).
+    pub(in crate::elaboration) initial_params: BTreeMap<DeclarationId, TypeConstant>,
     /// The elements of the arrays of signals of `module` that are explicit nodes under the params of the frame, found once
     /// (`explicit_elements.rs`).
     pub(in crate::elaboration) explicit_elements: Option<std::rc::Rc<Vec<crate::elaboration::analog::explicit_nodes::ExplicitSignal>>>,
@@ -262,7 +267,7 @@ impl CarrierFrame {
 
     /// The frame of the body's own module.
     pub(in crate::elaboration) fn root(module: DeclarationId) -> CarrierFrame {
-        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), resolved_arrays: BTreeMap::new(), nodes: BTreeMap::new(), published: BTreeMap::new(), node_shapes: BTreeMap::new(), node_elements: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), explicit_elements: None, deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placed_inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), block_placements: BTreeSet::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), noise_sources: BTreeMap::new(), analog_begun: false, child: None, placement: None, connection: None, connecting: BTreeSet::new(), unrolled: Bindings::new(), loop_ordinals: Vec::new(), placed: BTreeMap::new(), instance_items: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
+        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), resolved_arrays: BTreeMap::new(), nodes: BTreeMap::new(), published: BTreeMap::new(), node_shapes: BTreeMap::new(), node_elements: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), initial_params: BTreeMap::new(), explicit_elements: None, deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placed_inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), block_placements: BTreeSet::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), noise_sources: BTreeMap::new(), analog_begun: false, child: None, placement: None, connection: None, connecting: BTreeSet::new(), unrolled: Bindings::new(), loop_ordinals: Vec::new(), placed: BTreeMap::new(), instance_items: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
     }
 }
 
@@ -463,7 +468,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// params of its frame (§5.2.3, §5.1.5): a param it reads is a key param of the body, so each
     /// variant folds its own value (`structural.rs`). `None` is a diagnostic.
     pub(super) fn carrier_initial_value(&mut self, expr: BodyExpressionId, frame: usize) -> Option<TypeConstant> {
-        let bindings = self.frame_bindings(frame);
+        let bindings = self.frame_bindings(frame).for_initial_values();
         self.carrier_initial_value_over(expr, &bindings)
     }
 
@@ -679,6 +684,10 @@ impl DigitalLowering<'_, '_, '_> {
         }
         for frozen in std::mem::take(&mut structure.frozen_params) {
             let built = self.state.builder.frozen_param(body, frozen);
+            self.built(built);
+        }
+        for param in std::mem::take(&mut structure.initial_params) {
+            let built = self.state.builder.initial_param(body, param);
             self.built(built);
         }
         for inflow in std::mem::take(&mut structure.inflows) {

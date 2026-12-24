@@ -25,6 +25,7 @@ pub(super) mod reach;
 pub(super) mod state;
 pub(super) mod structural;
 pub(super) mod templates;
+mod initial_params;
 mod initial_values;
 mod value_inputs;
 

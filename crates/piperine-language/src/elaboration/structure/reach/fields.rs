@@ -430,6 +430,7 @@ impl StructureLowering<'_, '_, '_> {
     /// Holds in `frame` each key param's value as the source gives it (`values`), except one a host's run param bound.
     fn hold_key_values(&self, frame: &mut CarrierFrame, values: &Bindings, from_host: &std::collections::BTreeSet<DeclarationId>) {
         for key in self.state.structure.keys.of(frame.module) {
+            // a key for an initial value alone is absent here: its reader reads it in place, as any param that is no key
             if let Some(value) = values.get(*key).filter(|_| !from_host.contains(key)) {
                 frame.params.insert(*key, value);
             }

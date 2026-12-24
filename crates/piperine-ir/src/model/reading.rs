@@ -405,6 +405,11 @@ impl<'a> Body<'a> {
         &self.data().frozen_params
     }
 
+    /// The names of the params an initial value of this body reads and that are not structural.
+    pub fn initial_params(&self) -> &'a [String] {
+        &self.data().initial_params
+    }
+
     /// The `p.inflow()` ammeters, one per port.
     pub fn inflows(&self) -> &'a [Inflow] {
         &self.data().inflows

@@ -512,6 +512,13 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
   `impl Shl<i64> for G`, `g << 3` is `E0181`, while `1u8 << 9`, whose `Shl<UInt<M>>` and
   `Shl<Int<M>>` both take the `9`, takes `Shl<Int<M>>`, the one that takes `i32`.
 
+> **Amendment.** §1.4.7: naming a node the run chooses makes no structure. In
+> `let y = if v(x) > 4.0 { x } else { p };` the name `y` is read as the choice itself is: `v(y)` is `v(x)` or
+> `v(p)`, by the condition at each solve, and no hardware is made for it. `E0133` is for a use that asks one
+> leaf: `y` as the target of a contribution or in a connection. A bundle is still chosen at elaboration (§7
+> rule 9). Decided under the user's delegation, 2026-12-24;
+> pending user review.
+
 > **Resolution.** The enum row of the table makes `Op::Sub as u8` the discriminant.
 > The float-to-integer row is total: no conversion panics.
 
@@ -528,7 +535,7 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0180` | an expression whose type is not the type its position requires, or operands whose types an operator does not accept ([§1.5](#15-expressions)); an argument that does not unify with its parameter and has no `Lift` impl (§3.2.3); a result type with no `Try` impl for `?` (§1.5.15) | elaboration |
+| `E0180` | an expression whose type is not the type its position requires, or operands whose types an operator does not accept ([§1.5](#15-expressions)); an argument that does not unify with its parameter and has no `Lift` impl (§3.2.3) (a method by the dot with no candidate is `E0161`, §3.2.18); a result type with no `Try` impl for `?` (§1.5.15) | elaboration |
 | `E0181` | a type that cannot be inferred: a local, a closure parameter or a generic argument that its body does not fix (§1.4.4), `_` in the signature of an item (§1.2.12), or `None` or `[]` fixed only by a later use (§1.4.4), or a float literal a `let` or a pattern settled at `f64` that a later use requires as another float type (§1.4.2); two impls of `Lift` that accept one argument (§3.2.3); two or more `impl`s that take an open float literal at a method, a bound or a trait path (§1.4.2), or an open integer literal that none of them alone takes as `i32` (§1.4.9); two impls of one operator trait with different `Rhs` that both take the operands (§1.5); a trait's constant read through the trait, `Tr::NAME`, which names no type for `Self` (§3.7.1); a trait's associated function called through the trait, `Tr::f(..)`, where the position expects no type to be `Self` (§3.7.9) | elaboration |
 | `E0182` | an `as` with no `As` impl for the pair, that is no row of §1.4.5 | elaboration |
 | `W0101` | warning: `x as T` with `x` of type `T`; the result is `x` (§1.4.5, the last row of its table) | elaboration |
@@ -1266,7 +1273,7 @@ A **reference** is described by [§3 rule 7](#3-functions): a parameter of a nat
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0133` | structure chosen by a value later than `const`: an `if`, `match` or block whose result is a node chosen by what the run computes, or one that makes structure from more than one leaf (§1.4.7, P2.4); a function that returns a closure capturing a node it was given (§1.5.14) | elaboration |
+| `E0133` | structure chosen by a value later than `const`: an `if`, `match` or block whose result is a node and that makes structure from more than one leaf (§1.4.7, P2.4); a function that returns a closure capturing a node it was given (§1.5.14) | elaboration |
 
 **Examples**
 
@@ -1359,6 +1366,12 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
   (§1.4.2) and the call is refused by the code of its form: `E0187` for a call by a trait's path or through a bound, `E0161`
   for a method by the dot (§1.5.10), `E0180` for an operator (H.10 rule 1). The check is the same in a param value, an analog
   body and a reaction; there is no second choice and no second substitution.
+
+> **Amendment.** §3.2.18: a method by the dot with an argument no candidate takes is `E0161`, at that argument:
+> `1u8.max(true)` is refused at the `true`, with one `impl` or with several. What §3.2.18 lets wait (a closure,
+> `None`) vetoes no candidate, and an open integer literal no `impl` takes is refused by §1.4.9: both stay
+> `E0180`. Decided under the user's delegation, 2026-12-24;
+> pending user review.
 
 > **Resolution.** §3.2.14 in detail: a record type is no runtime value, so the instance a call
 > makes is inlined where the call stands, its fields bound once, in the order written, as an
