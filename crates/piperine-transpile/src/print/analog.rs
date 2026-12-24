@@ -20,6 +20,7 @@ pub mod chunks;
 pub mod inputs;
 pub mod limit;
 mod open_blocks;
+pub(crate) mod read_tangent;
 pub mod site;
 
 use std::cell::OnceCell;
@@ -35,6 +36,7 @@ use crate::print::frame::FrameAccess;
 use inputs::InputBindings;
 use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit};
 use open_blocks::OpenBlocks;
+use read_tangent::{ReadTangent, TangentCall};
 use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
 
 /// Prints the analog functions of one body from its plan.
@@ -75,7 +77,7 @@ impl<'a> AnalogPrinter<'a> {
     pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> AnalogPrinter<'a> {
         let sums = ContributionSums::needed(body).then(|| ContributionSums::of(body));
         let printer = |at_solution: bool| {
-            let values = ExpressionPrinter::of_body(body.ir(), body).with_reads(ExpressionReads { at_solution, ..Self::expression_reads(body) });
+            let values = ExpressionPrinter::of_body(body.ir(), body).with_reads(ExpressionReads { at_solution, ..Self::expression_reads(body) }).with_differentiated(plan.differentiated_carriers());
             match &sums {
                 Some(sums) => values.with_contribution_sums(sums.clone()),
                 None => values,
@@ -88,7 +90,7 @@ impl<'a> AnalogPrinter<'a> {
     /// The expression printer of a site's own code over `locals`, the site's table of locals (a delay's, a
     /// convolution's closures'): a `Local` read indexes it.
     pub(crate) fn site_values(&self, locals: &[piperine_ir::Local]) -> ExpressionPrinter<'a> {
-        ExpressionPrinter::of_body(self.ir, self.body).with_reads(Self::expression_reads(self.body)).with_locals(self.body, locals)
+        ExpressionPrinter::of_body(self.ir, self.body).with_reads(Self::expression_reads(self.body)).with_differentiated(self.plan.differentiated_carriers()).with_locals(self.body, locals)
     }
 
     /// The expression printer of the code of a function of `mode`.
@@ -547,11 +549,21 @@ impl<'a> AnalogPrinter<'a> {
         AnalogPrinter { block_bound: bound, ..self }
     }
 
+    /// The type of the value of read `s`, when a generic block takes the reals in it as its own: a param, and a carrier a build
+    /// with gradients differentiates against.
+    fn generic_value(&self, s: PlanSource) -> Option<&'a ValueType> {
+        match s {
+            PlanSource::Param(p) | PlanSource::ParamPrevious(p) => self.body.params().get(p as usize).map(|param| &param.value_type),
+            PlanSource::Carrier(c) if self.values.is_differentiated(c) => self.body.carriers().get(c as usize).map(|carrier| &carrier.value_type),
+            _ => None,
+        }
+    }
+
     /// The read `s` named `name` at the real `RealDual<slots>`, when it is a composite param that holds
-    /// a real: it decodes at `f64` and the block takes it at its own real (`lift.rs`).
+    /// a real (or such a carrier a build with gradients differentiates against): it decodes at `f64` and the block takes it at its
+    /// own real (`lift.rs`).
     pub(crate) fn lifted(&self, s: PlanSource, name: &str, slots: usize) -> Option<String> {
-        let (PlanSource::Param(p) | PlanSource::ParamPrevious(p)) = s else { return None };
-        let ty = &self.body.params().get(p as usize)?.value_type;
+        let ty = self.generic_value(s)?;
         if !self.body.ir().is_composite_value(ty) {
             return None;
         }
@@ -575,6 +587,7 @@ impl<'a> AnalogPrinter<'a> {
     pub(crate) fn is_plain(&self, s: PlanSource) -> bool {
         match s {
             PlanSource::Param(p) | PlanSource::ParamPrevious(p) => self.body.params().get(p as usize).is_some_and(|x| x.value_type != ValueType::F64),
+            PlanSource::Carrier(c) if self.values.is_differentiated(c) => self.generic_value(s) != Some(&ValueType::F64),
             PlanSource::Carrier(_) | PlanSource::Others(_) | PlanSource::CarrierPrevious(_) | PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven | PlanSource::SessionParameter(_) | PlanSource::Prepared => true,
             _ => false,
         }
@@ -585,6 +598,10 @@ impl<'a> AnalogPrinter<'a> {
     pub(crate) fn block_type(&self, s: PlanSource) -> Result<String, TranspileError> {
         match s {
             PlanSource::Param(p) | PlanSource::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.value_type) {
+                Some(ty) if *ty != ValueType::F64 => self.values.type_of(ty),
+                _ => Ok("R".to_string()),
+            },
+            PlanSource::Carrier(c) if self.values.is_differentiated(c) => match self.generic_value(s) {
                 Some(ty) if *ty != ValueType::F64 => self.values.type_of(ty),
                 _ => Ok("R".to_string()),
             },
@@ -1020,6 +1037,7 @@ impl<'a> AnalogPrinter<'a> {
         ));
         t.line("fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
         let binds = self.bind_reads(f, reads)?;
+        let tangents = ReadTangent::new(self, f, reads).lines(&self.terms_tangent())?;
         t.indented(|t| {
             for line in &binds {
                 t.line(line);
@@ -1106,10 +1124,26 @@ impl<'a> AnalogPrinter<'a> {
                 t.line(&format!("// partial {p}: d {} / d {}", writes[*w], names[*slot]));
                 t.line(&FrameAccess::partial(p, &format!("{from}[{w}].derivatives[{slot}]")));
             }
+            for line in &tangents {
+                t.line(line);
+            }
             t.line("Ok(())");
         });
         t.line("}");
         Ok(())
+    }
+
+    /// How a tangent of `terms` calls the block: `E0418` was checked at the iterate, and the records of the traces are those of
+    /// that evaluation, so these are dropped.
+    fn terms_tangent(&self) -> TangentCall {
+        let mut trailing = Vec::new();
+        if self.block_faults() {
+            trailing.push("false".to_string());
+        }
+        if !self.body.traces().is_empty() {
+            trailing.push("&mut Default::default()".to_string());
+        }
+        TangentCall { block: "terms_block".to_string(), trailing, fallible: self.block_faults(), binding: "tangent_".to_string(), indexed: true }
     }
 
     /// Names an unsupported form with the current body's path and origin.

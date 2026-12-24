@@ -130,6 +130,8 @@ pub struct ExpressionPrinter<'a> {
     /// The values the code reads from the pin `prepared:values` and the statements it leaves out (`expression/prepared.rs`);
     /// `None` for code that computes what it needs.
     prepared: Option<&'a PreparedValues>,
+    /// The carriers whose variable is already a real of the code, by index: those a build with gradients differentiates against.
+    differentiated: BTreeSet<u32>,
 }
 
 /// The variables an `analog` block's read forms print as: a probe as the difference of its
@@ -208,6 +210,7 @@ impl<'a> ExpressionPrinter<'a> {
             statements: StatementPrinter::of_locals(f.locals()),
             records: RecordPrinter::of_function(),
             prepared: None,
+            differentiated: BTreeSet::new(),
         }
     }
 
@@ -232,6 +235,7 @@ impl<'a> ExpressionPrinter<'a> {
             statements: StatementPrinter::of_locals(&[]),
             records: RecordPrinter::of_function(),
             prepared: None,
+            differentiated: BTreeSet::new(),
         }
     }
 
@@ -259,6 +263,7 @@ impl<'a> ExpressionPrinter<'a> {
             statements: StatementPrinter::of_locals(body.locals()),
             records: RecordPrinter::of_body(body),
             prepared: None,
+            differentiated: BTreeSet::new(),
         }
     }
 
@@ -316,6 +321,16 @@ impl<'a> ExpressionPrinter<'a> {
     /// This printer with the analog read forms printing as `reads` names them.
     pub fn with_reads(self, reads: ExpressionReads) -> ExpressionPrinter<'a> {
         ExpressionPrinter { analog: Some(reads), ..self }
+    }
+
+    /// This printer with the carriers `differentiated` printing as reals of the code, which no reading lifts to a constant.
+    pub(crate) fn with_differentiated(self, differentiated: BTreeSet<u32>) -> ExpressionPrinter<'a> {
+        ExpressionPrinter { differentiated, ..self }
+    }
+
+    /// Whether the variable of carrier `carrier` is a real of the code.
+    pub(crate) fn is_differentiated(&self, carrier: u32) -> bool {
+        self.differentiated.contains(&carrier)
     }
 
     /// This printer with a contribution printing as an addition to the accumulators `sums` names.
@@ -829,6 +844,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Resolve { by_count, drives, except } => self.resolve_piece(e, by_count, drives, *except),
             Expression::Carrier(c) if self.facts.get(*c as usize).is_some_and(|f| f.count.is_some()) => self.whole_piece(e, *c),
             Expression::Carrier(c) => match self.analog.as_ref().and_then(|r| r.carriers.get(*c as usize)) {
+                Some(name) if self.differentiated.contains(c) => atom(self.read(name)),
                 Some(name) => Ok(self.carrier_value(e, self.read(name))),
                 None => Err(self.unsupported(e, "a carrier read")),
             },

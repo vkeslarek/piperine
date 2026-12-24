@@ -99,7 +99,7 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
     }
 
     /// A field label as it prints: a number as it is, a name through `Text::identifier`.
-    fn label(name: &str) -> String {
+    pub(crate) fn label(name: &str) -> String {
         if name.chars().all(|c| c.is_ascii_digit()) { name.to_string() } else { crate::print::Text::identifier(name) }
     }
 
