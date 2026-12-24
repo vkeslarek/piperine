@@ -97,6 +97,7 @@ impl DigitalLowering<'_, '_, '_> {
         {
             return Some(*index);
         }
+        self.structure().elaborated_name(scope, place)?;
         // a carrier that did not lower already said why (`E0225`, `E0187`), and its drives add nothing to it
         if self.state.diagnostics.is_empty() {
             let message = "a definition or a commit names a target that is not a carrier of this module (§5.2)";

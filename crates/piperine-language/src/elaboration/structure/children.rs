@@ -649,6 +649,8 @@ impl StructureLowering<'_, '_, '_> {
     /// carrier of its anonymous definition (§8.2.9). `None` after a diagnostic.
     pub(super) fn lower_carrier_argument(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, arg: BodyExpressionId) -> Option<(u32, Option<piperine_ir::CarrierWindow>)> {
         let node = self.state.design.expression_node(arg).clone();
+        let (root, _) = self.digital().indexed_name(scope, arg);
+        self.elaborated_name(scope, root)?;
         // a carrier declared inside generation, named inside its loops, is the iteration's element (§8.2.23)
         let generated = !self.digital().generated_carrier_levels(scope, arg).is_empty();
         // a field of a bundle of this module (`column.wl`) is a carrier of its own (`pom/bundles.rs`); a field of an element of an

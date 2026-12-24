@@ -521,6 +521,27 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.generated.of(item)?.iter().position(|iteration| GeneratedLevels::new(&loops, iteration).0 == wanted)
     }
 
+    /// Whether the item `decl` of the frame `frame`, or the bundle it is a field of, exists: `None` after `E0342` at `span` for one of
+    /// an arm of a generation `if` that was not elaborated (§8.2.24). One written in a generation `for` is an array, whose elements
+    /// are judged one by one (`digital/generated_elements.rs`).
+    pub(in crate::elaboration) fn elaborated_item(&mut self, frame: usize, decl: DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<()> {
+        let item = self.state.design.leaf_owner(decl).unwrap_or(decl);
+        let untaken = self.generation_of_frame(frame).of(item).is_some_and(Vec::is_empty);
+        if untaken && self.state.design.generation_loops(item).is_empty() {
+            self.refer_outside_generation(file, span, item, None);
+            return None;
+        }
+        Some(())
+    }
+
+    /// Whether the item the path `expr` names in the frame of `scope` exists, as [`Self::elaborated_item`]; any other form names
+    /// none to judge.
+    pub(in crate::elaboration) fn elaborated_name(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<()> {
+        let design = self.state.design;
+        let Some(decl) = design.path_declaration(expr) else { return Some(()) };
+        self.elaborated_item(scope.values.frame, decl, scope.values.file, design.expression_node(expr).span)
+    }
+
     /// `E0342` for a reference to `decl`, an item written in generation: whose arm was not elaborated, or whose array has no
     /// element at `index`.
     pub(in crate::elaboration) fn refer_outside_generation(&mut self, file: crate::pom::FileId, span: crate::msl::Span, decl: DeclarationId, index: Option<(u64, u64)>) {

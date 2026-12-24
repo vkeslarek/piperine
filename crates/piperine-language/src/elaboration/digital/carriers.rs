@@ -368,8 +368,8 @@ impl DigitalLowering<'_, '_, '_> {
             false => None,
         };
         let init = match init {
-            // a carrier declared in generation: its initial value is one element's, folded for each iteration (§8.2.23)
-            Some(expr) if self.state.structure.generated.of(decl).is_some() => {
+            // an array made by a generation `for`: the initial value is one element's, folded for each iteration (§8.2.23)
+            Some(expr) if array.is_some() && self.state.structure.generated.of(decl).is_some() => {
                 let shape = array.clone()?;
                 Some(self.generated_array_initial_value(decl, expr, &shape, &ty)?)
             }

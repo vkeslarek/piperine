@@ -95,7 +95,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The name `expr` indexes, and its indexes, the outermost level first: `g` and `r`, `c` of `g[r][c]`. A name bound to an array
     /// of carriers or of nodes is the array it stands for, whose own indexes come first (`references.rs`): the array literal itself,
     /// where the run picks an element of one written in place (`written_arrays.rs`).
-    pub(super) fn indexed_name(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> (BodyExpressionId, Vec<BodyExpressionId>) {
+    pub(in crate::elaboration) fn indexed_name(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> (BodyExpressionId, Vec<BodyExpressionId>) {
         let mut at = self.written_element(scope, expr);
         let mut indexes = Vec::new();
         loop {
@@ -164,6 +164,9 @@ impl DigitalLowering<'_, '_, '_> {
         };
         if self.state.types.carrier_array(decl).is_none() {
             return ElementLookup::No;
+        }
+        if self.structure().elaborated_item(frame, decl, scope.values.file, span).is_none() {
+            return ElementLookup::Failed;
         }
         let separate = self.separate_array(frame, decl);
         let held = if separate.is_none() { self.structure().frame_carrier(frame, decl) } else { None };
