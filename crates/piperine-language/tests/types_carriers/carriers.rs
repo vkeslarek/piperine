@@ -143,10 +143,8 @@ fn a_carrier_read_has_its_value_type() {
     let types = CheckedSource::checked(&design, src);
     let got: Vec<Option<&CheckedType>> = ["next", "via_fn", "flag"].iter().map(|n| types.local(CarrierLookup::declaration(&design, n, "binding"))).collect();
     assert_eq!(got, [Some(&CheckedType::UnsignedInteger(9)), Some(&CheckedType::UnsignedInteger(9)), Some(&CheckedType::Bool)]);
-    // The read of the carrier itself, in the file of `Top`: the check types expressions of `std` too.
-    let file = |owner| design.declaration_data(owner).file;
-    let top = file(CarrierLookup::declaration(&design, "next", "binding"));
-    let counts: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| file(design.expression_node(*e).owner) == top && types.value_type(*e).is_some() && matches!(&design.expression_node(*e).kind, BodyExpressionKind::Path(_)) && src[design.expression_node(*e).span.range()] == *"count").collect();
+    // The read of the carrier itself.
+    let counts = CheckedSource::expressions_reading(&design, &types, src, "count");
     assert!(counts.len() >= 2 && counts.iter().all(|e| types.value_type(*e) == Some(&CheckedType::UnsignedInteger(9))), "{counts:?}");
 }
 
