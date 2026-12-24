@@ -164,12 +164,12 @@ impl<'a> SelectedDevice<'a> {
                 Operation::Transfer(read, write) => SpiBus::transfer(bus, read, write).await?,
                 Operation::TransferInPlace(words) => SpiBus::transfer_in_place(bus, words).await?,
                 Operation::DelayNs(nanoseconds) => {
-                    bus.idle().await?;
+                    bus.handle().idle().await?;
                     DelayNs::delay_ns(self.device.delay(), *nanoseconds).await;
                 }
             }
         }
-        bus.idle().await
+        bus.handle().idle().await
     }
 
     /// Deselects the device.
