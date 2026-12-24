@@ -28,6 +28,7 @@ mod multiplicity;
 mod natures;
 mod option_unwrap;
 mod outcome;
+mod packages;
 mod operating_point_lets;
 mod operating_point_solves;
 mod probes;

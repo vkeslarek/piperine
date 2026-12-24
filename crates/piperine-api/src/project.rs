@@ -35,6 +35,15 @@ pub struct Checked {
     pub warnings: Vec<String>,
 }
 
+/// How far a command may go to resolve the package's dependencies.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Resolution {
+    /// `--locked`: the lockfile is not written.
+    pub locked: bool,
+    /// `--offline`: no repository is fetched.
+    pub offline: bool,
+}
+
 /// A package, or a lone file, ready to run.
 #[derive(Debug, Clone)]
 pub struct Project {
@@ -56,8 +65,13 @@ pub struct Project {
 impl Project {
     /// The package of the nearest `Piperine.toml` upward from `start` (`E0170` when none).
     pub fn discover(start: &Path) -> Result<Project, Failure> {
+        Project::discover_with(start, Resolution::default())
+    }
+
+    /// [`Project::discover`], resolving the dependencies no further than `resolution` allows.
+    pub fn discover_with(start: &Path, resolution: Resolution) -> Result<Project, Failure> {
         match ProjectRoot::find_root(start) {
-            Some(dir) => Project::at(&dir),
+            Some(dir) => Project::at_with(&dir, resolution),
             None => {
                 let message = format!("no `{MANIFEST}` found in `{}` or any directory above it", start.display());
                 let diagnostic = Diagnostic::new("E0170", message, Span::new(0, 0), "a package holds a `Piperine.toml`");
@@ -68,7 +82,13 @@ impl Project {
 
     /// The package at `dir`; no search upward.
     pub fn at(dir: &Path) -> Result<Project, Failure> {
-        let packages = Resolver::resolve(dir, ResolverOptions::default()).map_err(Failure::Package)?;
+        Project::at_with(dir, Resolution::default())
+    }
+
+    /// [`Project::at`], resolving the dependencies no further than `resolution` allows.
+    pub fn at_with(dir: &Path, resolution: Resolution) -> Result<Project, Failure> {
+        let options = ResolverOptions { locked: resolution.locked, offline: resolution.offline, ..ResolverOptions::default() };
+        let packages = Resolver::resolve(dir, options).map_err(Failure::Package)?;
         let root = &packages.packages[0];
         let file = root.directory.join(MANIFEST);
         let text = std::fs::read_to_string(&file).map_err(|error| Failure::Io { path: file.clone(), error })?;
@@ -87,13 +107,18 @@ impl Project {
     /// A lone file: a bench of the package found upward from its directory, a crate alone when
     /// there is none; a file under that package's `src/` is refused (`P0010`).
     pub fn file(path: &Path) -> Result<Project, Failure> {
+        Project::file_with(path, Resolution::default())
+    }
+
+    /// [`Project::file`], resolving the dependencies of the package found no further than `resolution` allows.
+    pub fn file_with(path: &Path, resolution: Resolution) -> Result<Project, Failure> {
         let file = path.canonicalize().map_err(|error| Failure::Io { path: path.to_path_buf(), error })?;
         let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
         let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let Some(root) = ProjectRoot::find_root(&dir) else {
             return Ok(Project { name: stem, directory: dir, packages: None, manifest: None, runs: Vec::new(), lone: Some(file), deny_warnings: false });
         };
-        let mut project = Project::at(&root)?;
+        let mut project = Project::at_with(&root, resolution)?;
         if file.starts_with(project.directory.join("src")) {
             let message = format!(
                 "`{}` is part of the crate of package `{}`, not a bench: run a file outside `src/`, or a run of the package",
