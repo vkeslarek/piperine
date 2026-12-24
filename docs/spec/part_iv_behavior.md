@@ -154,6 +154,8 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
   contains a contribution, a placement or a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `convolve`, a `last_accepted`)
   **MUST** have a constant trip count (§8.3.4); it is unrolled, one copy per iteration, and each copy is a site of its own. So
   **MUST** a loop whose `ddx` reads its own result through what the loop carries (§14.2.3).
+  The index of an array of nodes folds in each copy (`E0188`): it reads the variables of the loop, params, constants and the
+  `let`s of these that no statement assigns, `let other = 1 - end;` among them. *(PARA REVISÃO, pending user review)*
 - **§11 rule 13** `analog` reads a discrete carrier like any expression (§3.3.6): a carrier of
   `bool`, an integer, a float or an enum is read directly, and a `Logic` through a function that
   returns an `f64` or a `bool`. The same holds for the operands of `noise` and the arguments
