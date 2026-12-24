@@ -1,0 +1,10 @@
+//! items: 0.3/3
+//! expect: refuse E0210 at 8:25
+
+module Leaf() {
+    r: f64 where r > 0.0;
+}
+module Top() {
+    signal a: Bit<u8> = true;
+    let l = Leaf() { r: -1.0 };
+}

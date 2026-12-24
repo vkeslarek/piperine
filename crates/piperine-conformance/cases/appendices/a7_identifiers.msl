@@ -1,0 +1,19 @@
+//! items: A.7/4, A.7/5
+//! expect: run op
+//! checks: A.7/4, A.7/5
+
+module Top() {
+    signal a: Bit<u8> = 3;
+}
+
+digital for Top {
+    on init() {
+        let x = 1u8;
+        let X = 2u8;
+        let é = 3u8;
+        let é = 4u8;
+        let abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz = 5u8;
+        require("A.7/4", x == 1u8 && X == 2u8 && é == 3u8 && é == 4u8);
+        require("A.7/5", abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz_abcdefghijklmnopqrstuvwxyz == 5u8);
+    }
+}

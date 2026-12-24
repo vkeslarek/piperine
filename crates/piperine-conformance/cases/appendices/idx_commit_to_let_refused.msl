@@ -1,0 +1,12 @@
+//! items: 0.6/2
+//! expect: refuse E0222 at 10:9
+
+module Top() {
+    signal s: Bit = false;
+    let x = !s;
+}
+digital for Top {
+    on init() {
+        x <- true;
+    }
+}
