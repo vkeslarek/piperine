@@ -74,13 +74,13 @@ impl InfoCommand {
         TableCell::Text(if value.is_empty() { "-".to_string() } else { value.to_string() })
     }
 
-    /// Builds the parameter table, including values, constraints and structural status.
+    /// Builds the parameter table, including values, constraints, structural status and whether each has a gradient.
     fn params(metadata: &Metadata) -> Table {
-        let columns = ["path", "type", "value", "where", "origin", "structural"].map(String::from).to_vec();
+        let columns = ["path", "type", "value", "where", "origin", "structural", "gradient"].map(String::from).to_vec();
         let rows = metadata
             .params
             .iter()
-            .map(|p| vec![TableCell::Text(p.path.clone()), TableCell::Text(p.value_type.clone()), p.value.clone(), Self::text(p.check.as_deref().unwrap_or("")), TableCell::Text(p.origin.to_string()), TableCell::Bool(p.structural)])
+            .map(|p| vec![TableCell::Text(p.path.clone()), TableCell::Text(p.value_type.clone()), p.value.clone(), Self::text(p.check.as_deref().unwrap_or("")), TableCell::Text(p.origin.to_string()), TableCell::Bool(p.structural), TableCell::Text(p.gradient.to_string())])
             .collect();
         Table { columns, rows }
     }
