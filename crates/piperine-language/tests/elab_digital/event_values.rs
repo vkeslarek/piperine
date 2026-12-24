@@ -149,15 +149,15 @@ fn an_aggregate_with_an_assigned_event_part_is_read_whole_as_what_it_holds_now()
     // tuple, of a tuple in a struct, of an array, of what a pattern took out of an `Option`; an assignment of the whole takes the
     // place of the ones before it. No head of `M` reads `en` as an event otherwise
     let items = "struct Held { n: i32, pair: (Event, bool) }\n\
-        fn on(p: (Event, bool)) -> bool { p.1 }\n\
+        fn given(p: (Event, bool)) -> bool { p.1 }\n\
         fn first(all: [Event; 2], e: bool) -> bool { e }\n";
     for body in [
-        "let p = (c.rise(), e); p.0 = s.rise(); if on(p) { c.rise() } else { c.fall() }",
-        "let h = Held { n: 1, pair: (c.rise(), e) }; h.pair.0 = s.rise(); if on(h.pair) { c.rise() } else { c.fall() }",
-        "let h = Held { n: 1, pair: (c.rise(), e) }; h.pair = (s.rise(), e); h.pair.1 = !e; if on(h.pair) { c.rise() } else { c.fall() }",
+        "let p = (c.rise(), e); p.0 = s.rise(); if given(p) { c.rise() } else { c.fall() }",
+        "let h = Held { n: 1, pair: (c.rise(), e) }; h.pair.0 = s.rise(); if given(h.pair) { c.rise() } else { c.fall() }",
+        "let h = Held { n: 1, pair: (c.rise(), e) }; h.pair = (s.rise(), e); h.pair.1 = !e; if given(h.pair) { c.rise() } else { c.fall() }",
         "let all = [c.rise(), c.fall()]; all[1] = s.rise(); if first(all, e) { c.rise() } else { c.fall() }",
-        "let o = Some((c.rise(), e)); match o { Some(p) => { p.0 = s.rise(); if on(p) { c.rise() } else { c.fall() } } None => c.fall() }",
-        "let p = (c.rise(), e); p.0 = c.fall(); p = (s.rise(), e); if on(p) { c.rise() } else { c.fall() }",
+        "let o = Some((c.rise(), e)); match o { Some(p) => { p.0 = s.rise(); if given(p) { c.rise() } else { c.fall() } } None => c.fall() }",
+        "let p = (c.rise(), e); p.0 = c.fall(); p = (s.rise(), e); if given(p) { c.rise() } else { c.fall() }",
     ] {
         let printed = Head::reaction(&format!("{items}fn f(c: Bit, s: Bit, e: bool) -> Event {{ {body} }}\n"), "f(clk, en, en)");
         let read = EventValueSource::events(&printed).into_iter().filter(|event| event.contains("changed en")).count();
