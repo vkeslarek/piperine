@@ -120,3 +120,43 @@ fn a_logic_pattern_is_judged_and_read_the_same_in_a_const_and_in_a_body() {
         InitialReading::refused(&format!("{items}\nmodule Top() {{ signal held: Bit<Logic<4>> = {value}; }}"), "E0702", &[named]);
     }
 }
+
+/// Which carriers of a design hold an initial value.
+struct HeldInitialValue;
+
+impl HeldInitialValue {
+    /// Whether the carrier `carrier` of the body `body` of `src` holds an initial value.
+    fn of(src: &str, body: &str, carrier: &str) -> bool {
+        let ir = SourceElaboration::ir(src, "Top");
+        let held = ir.bodies().find(|b| b.name() == body).unwrap_or_else(|| panic!("no body `{body}`"));
+        held.carriers().iter().find(|c| c.name == carrier).unwrap_or_else(|| panic!("no carrier `{carrier}`")).initial_value.is_some()
+    }
+}
+
+#[test]
+fn the_default_of_a_type_stands_only_where_the_module_holds_the_drive() {
+    // §5.2.3, §5.2.6: `s` and the `d` of `Relay` are handed to the `out` port of an instance, which gives the first commit;
+    // the `in` port reads what its connection gives. `own` is driven by no one, so its `None` stands (§5.2.8)
+    let src = "module Source(out d: Bit<Option<u8>> = Some(1)) { }
+module Relay(out d: Bit<Option<u8>>) { let s = Source(d); }
+module Read(in d: Bit<Option<u8>>) { }
+module Top() { signal s: Bit<Option<u8>>; signal own: Bit<Option<u8>>; let a = Relay(s); let b = Read(s); }";
+    for (body, carrier, held) in [("Source", "d", true), ("Relay", "d", false), ("Read", "d", false), ("Top", "s", false), ("Top", "own", true)] {
+        assert_eq!(HeldInitialValue::of(src, body, carrier), held, "`{carrier}` of `{body}`");
+    }
+}
+
+#[test]
+fn the_default_of_an_array_stands_while_an_element_is_the_modules() {
+    // §5.2.6: an array is judged per element: `part` keeps the default for its second element, `whole` has none left
+    let src = "module Source(out d: Bit<Option<u8>> = Some(1)) { }
+module Top() {
+    signal part: [Bit<Option<u8>>; 2];
+    signal whole: [Bit<Option<u8>>; 2];
+    let a = Source(part[0]);
+    let b = Source(whole[0]);
+    let c = Source(whole[1]);
+}";
+    assert!(HeldInitialValue::of(src, "Top", "part"));
+    assert!(!HeldInitialValue::of(src, "Top", "whole"));
+}
