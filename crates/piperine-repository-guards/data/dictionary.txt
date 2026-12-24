@@ -3919,3 +3919,7 @@ externfunction
 externmodule
 refusalowner
 reverses
+learned
+publish
+resistive
+unpublished

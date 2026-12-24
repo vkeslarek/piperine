@@ -47,8 +47,13 @@ impl Design {
     pub(crate) fn analog_let_read(&self, expr: BodyExpressionId) -> Option<AnalogLetRead> {
         let BodyExpressionKind::Field { expression: component, resolution: PomResolution::Declaration(binding), .. } = &self.expression_node(expr).kind else { return None };
         self.analog_let_block(*binding)?;
-        let BodyExpressionKind::Field { expression: instance, name, .. } = &self.expression_node(*component).kind else { return None };
-        (name.text == Self::ANALOG_COMPONENT).then_some(AnalogLetRead { instance: *instance, binding: *binding })
+        Some(AnalogLetRead { instance: self.analog_component_of(*component)?, binding: *binding })
+    }
+
+    /// The instance `component` names the `analog` component of (`inst.analog`), by its spelling: `None` for any other expression.
+    pub(crate) fn analog_component_of(&self, component: BodyExpressionId) -> Option<BodyExpressionId> {
+        let BodyExpressionKind::Field { expression: instance, name, resolution } = &self.expression_node(component).kind else { return None };
+        (name.text == Self::ANALOG_COMPONENT && !matches!(resolution, PomResolution::Declaration(_))).then_some(*instance)
     }
 
     /// The statements of the behavior block `block` when it is an `analog` block.

@@ -6,6 +6,7 @@
 //! * `block_dependencies.rs`, `analog_slice.rs`: the def-use table of an `analog` block, and the slice of it a parent's read of its
 //!   `let`s lowers.
 //! * `signal_copies.rs`: the value a module contributes to a signal, computed again for a derivative.
+//! * `published_lets.rs`: the `analog` `let`s a reader cannot compute, which their module gives it as potentials.
 //! * `placement_params.rs`: the params a placement binds in its module, shared with the hoisted frame (`hoist.rs`).
 //! * `demands.rs`: what a read through a child of a child asks of each body on its path.
 //! * `slots.rs`: the slot of the child's body each reached node or carrier is bound to, found by name once the bodies are built.
@@ -19,6 +20,7 @@ pub(in crate::elaboration) mod fields;
 pub(in crate::elaboration) mod frozen_params;
 mod placed_lengths;
 pub(in crate::elaboration) mod placement_params;
+pub(in crate::elaboration) mod published_lets;
 pub(in crate::elaboration) mod seed;
 pub(in crate::elaboration) mod signal_copies;
 pub(in crate::elaboration) mod slots;

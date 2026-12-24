@@ -8,7 +8,7 @@ pub mod forms;
 mod syntax;
 
 use crate::msl::{Diagnostic, Span};
-pub use forms::{AnalogForm, StructureForm, ValueForm};
+pub use forms::{AnalogForm, ValueForm};
 
 /// One construct the front end refuses by name (`P0001`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,8 +49,6 @@ pub enum RefusedForm {
     Value(ValueForm),
     /// An analog form.
     Analog(AnalogForm),
-    /// A structure form: modules, children, instances, generation.
-    Structure(StructureForm),
 }
 
 impl RefusedForm {
@@ -59,7 +57,6 @@ impl RefusedForm {
         match self {
             RefusedForm::Value(form) => form.row().text,
             RefusedForm::Analog(form) => form.row().text,
-            RefusedForm::Structure(form) => form.row().text,
         }
     }
 }

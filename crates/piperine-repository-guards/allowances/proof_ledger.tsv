@@ -8,8 +8,6 @@ spec-closure	C372	run lang-spec names no test compatibility::compat01_ac1_hold_r
 spec-closure	C375	run lang-spec names no test compatibility::compat02_ac1_keep_outcome_program_not_change_list_below
 spec-closure	C401	run parity-twins names no test spice::sm22_ac1_adopting_device_run_m_3_matches_ngspice
 spec-closure	C403	run parity-twins names no test spice::sm22_ac3_parity_suite_m_1_adoption_no_number
-spec-closure	C628	run api-session names no test analog_reach::sm29_ac9_a_read_of_a_branch_flow_gives_the_child_flow
-spec-closure	C629	run api-session names no test analog_reach::sm29_ac10_a_value_that_places_a_module_or_a_source_is_read
 spec-closure	C630	run api-session names no test analog_reach::sm29_ac11_a_read_where_the_reader_stands_alone_binds_what_it_needs
 spec-closure	C631	run api-session names no test analog_reach::sm29_ac12_a_child_placed_through_a_callable_param_is_read
 spec-closure	C632	run api-session names no test analog_reach::sm29_ac13_a_run_param_reaches_a_read_below_the_top

@@ -537,6 +537,7 @@ impl StructureLowering<'_, '_, '_> {
                 self.state.structure.frames[frame].nodes.insert(signal, terminal);
             }
         }
+        self.open_published_lets(frame);
     }
 
     /// The `analog` blocks of every hoisted frame, lowered in frame order after the body's own

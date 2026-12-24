@@ -35,6 +35,8 @@ pub(in crate::elaboration) struct AnalogSites {
     /// Whether the code being lowered computes the value of a signal again: it places no source and caps no step
     /// (`reach/signal_copies.rs`).
     pub(in crate::elaboration) copies_a_signal: bool,
+    /// The nature of the nodes of the published `let`s, once one is in the IR (`reach/published_lets.rs`).
+    pub(in crate::elaboration) published_nature: Option<piperine_ir::NatureId>,
     /// The frame of the module each probe lowered was read by, in a body of several frames (`instance_results.rs`).
     pub(in crate::elaboration) probe_readers: BTreeMap<LoweredExpr, usize>,
 }

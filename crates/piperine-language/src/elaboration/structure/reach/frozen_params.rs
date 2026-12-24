@@ -1,7 +1,7 @@
 //! The params of a child a read of its items took the value of while the design was elaborated (§8.2.8): a reach frame holds a
 //! literal or a default param as a constant, so a host's later write of it reaches the child and not the read. The IR lists
 //! them for the body that reads, and the host refuses that write; a host's run param reaches the read through the fold, where
-//! the reader is the top.
+//! the reader is the top, and an `analog` `let` read below it is computed by the child (`published_lets.rs`).
 
 use std::collections::BTreeSet;
 
@@ -13,11 +13,32 @@ impl StructureLowering<'_, '_, '_> {
     /// Records the params of the child of the reach frame `frame` that the value of its item `item` depends on and that the
     /// frame holds as constants.
     pub(in crate::elaboration) fn record_frozen_params(&mut self, frame: usize, item: DeclarationId) {
-        if !self.state.structure.frames[frame].is_reached() {
+        // a published `let` is computed by the child, under its own params
+        if !self.state.structure.frames[frame].is_reached() || self.state.structure.nested_demands.publishes(item) {
             return;
         }
+        let params = self.params_an_item_depends_on(item);
+        self.freeze_params(frame, params);
+    }
+
+    /// Records the params of the child of the reach frame `frame` that `expressions`, of its `analog` code lowered in the reader for a
+    /// derivative, are made from and that the frame holds as constants.
+    pub(super) fn record_params_read_by(&mut self, frame: usize, expressions: &[BodyExpressionId]) {
+        let mut inside = Vec::new();
+        for root in expressions {
+            BodyWalk::new(self.state.design).descendants_depth_first(*root, &mut inside);
+        }
+        let named: BTreeSet<DeclarationId> = inside.into_iter().filter_map(|expression| self.declaration_named_by(expression)).collect();
+        for item in named {
+            let params = self.params_an_item_depends_on(item);
+            self.freeze_params(frame, params);
+        }
+    }
+
+    /// Lists those of `params` that the reach frame `frame` holds as constants among the ones the body took.
+    fn freeze_params(&mut self, frame: usize, params: BTreeSet<DeclarationId>) {
         let instance = self.state.structure.frames[frame].prefix.trim_end_matches('.').to_string();
-        for param in self.params_an_item_depends_on(item) {
+        for param in params {
             if !self.state.structure.frames[frame].params.contains_key(&param) {
                 continue;
             }
@@ -27,6 +48,17 @@ impl StructureLowering<'_, '_, '_> {
                 self.state.digital.structure.frozen_params.push(frozen);
             }
         }
+    }
+
+    /// Whether the host gives before the run a value to a param the `analog` `let` `binding` of the child of the reach frame `frame` is made
+    /// from, which that frame does not hold: any one below the top, whose readers share a body, and a leaf of one.
+    pub(super) fn is_made_from_a_run_param(&mut self, frame: usize, binding: DeclarationId) -> bool {
+        if !self.state.structure.frames[frame].is_reached() {
+            return false;
+        }
+        let of_the_top = self.host_path(&self.state.structure.frames[frame].prefix).is_some();
+        let params = self.params_an_item_depends_on(binding);
+        params.into_iter().any(|param| self.state.design.declaration_data(param).name.as_ref().is_some_and(|name| self.state.overrides.may_give(&name.text, of_the_top)))
     }
 
     /// The instance path of the child whose reach frame has the prefix `prefix`, when the body being lowered is the top's, the

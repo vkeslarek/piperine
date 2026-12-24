@@ -7,6 +7,7 @@ use super::node_choice::{NodeOperand, NodeProbe, ProbePurpose};
 use piperine_ir::{BinaryOp, UnaryOp, ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::value::optional_inputs::OptionalInputRead;
 use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementKind, PathId};
 
 impl AnalogLowering<'_, '_, '_> {
@@ -47,6 +48,7 @@ impl AnalogLowering<'_, '_, '_> {
             let all = stmts.get_or_insert_with(Vec::new);
             all.extend(scope.values.named.take_statements());
             all.extend(lowered);
+            all.extend(self.contribute_published_lets(scope, block));
         }
         // the inputs of the sites go to the top of the block (`site_shadow.rs`)
         stmts = stmts.map(|statements| self.hoist_sites(scope, statements));
@@ -108,7 +110,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// A probe of the potential between `plus` and `minus`, neither an explicit node, read by the module of the frame `scope` stands in
     /// (`instance_results.rs`).
-    pub(super) fn probe_from(&mut self, scope: &ElaboratorScope, plus: Terminal, minus: Terminal, ty: ValueType, origin: IrOrigin) -> LoweredExpr {
+    pub(in crate::elaboration) fn probe_from(&mut self, scope: &ElaboratorScope, plus: Terminal, minus: Terminal, ty: ValueType, origin: IrOrigin) -> LoweredExpr {
         let probe = self.emit(Expression::Probe { plus, minus }, ty, origin);
         if self.state.structure.frames.len() > 1 {
             self.state.analog.probe_readers.insert(probe, scope.values.frame);
@@ -314,10 +316,7 @@ impl AnalogLowering<'_, '_, '_> {
         scope.analog.limits.push(AnalogSite { name, origin: origin.clone(), enabled: None });
         let unlimited = self.called_branch_potential(scope, expr);
         let limiter = self.values().lower_expression(scope, limiter);
-        let seed = match seed {
-            Some(seed) => Some(self.values().lower_payload(scope, seed)?),
-            None => None,
-        };
+        let seed = self.values().optional_input(scope, seed, OptionalInputRead::Expression)?;
         let node = self.emit(Expression::Limit { site, unlimited: unlimited?, limiter: limiter?, seed }, ty, origin);
         self.mark_site(node, MarkedSite::Limit(site));
         Some(node)
