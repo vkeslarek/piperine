@@ -1356,9 +1356,9 @@ claim	spice-passive~33e6fd23	33e6fd23c716f688	holds	piperine/book::spice_passive
 claim	spice-passive~e84e951b	e84e951b4d5d9a20	holds	piperine/book::spice_passive::a_transformer_passes_its_turns_ratio_between_its_two_corners	-	Below about 100 Hz the output falls, because the primary's own inductance, the magnetizing inductance, is by then a small impedance beside the 1 &Omega; that feeds it.
 claim	spice-passive~6ecb865a	6ecb865af1d1c7b6	holds	piperine/book::spice_passive::a_transformer_passes_its_turns_ratio_between_its_two_corners	-	Above about 1 MHz it falls again: the leakage inductance, the 1 % of the flux that is not shared, stands in series with the load.
 claim	spice-passive~f1a3396c	f1a3396cfd7f2650	prose	-	-	An inductor reports inductance, and its current is i(l1).
-block	spice-sources#1	749ffccd7d887ad8	run	piperine/book::spice_sources::the_waveforms_take_the_values_their_parameters_say	-	-
+block	spice-sources#1	f86c62fc173309a3	run	piperine/book::spice_sources::the_waveforms_take_the_values_their_parameters_say	-	-
 block	spice-sources#2	983b4ba2595a2180	shown	-	-	-
-block	spice-sources#3	a6387883ea834720	shown	-	-	-
+block	spice-sources#3	43618d0bbfcd0c30	shown	-	-	-
 block	spice-sources#4	fa709ce32a1a360a	run	piperine/book::spice_sources::a_constant_power_load_draws_more_current_from_a_lower_voltage	-	-
 block	spice-sources#5	45ec516fa4fdfbab	shown	-	-	-
 block	spice-sources#6	250a063b1afc96c6	shown	-	-	-
@@ -1430,52 +1430,63 @@ claim	spice-diode~3becd037	3becd037d83840ab	holds	piperine/book::spice_diode::a_
 claim	spice-diode~c1fd2636	c1fd263657cc733d	prose	-	-	In a noise analysis a diode has three sources: id, the shot noise of its current; rs, the thermal noise of its series resistance; and 1overf, flicker noise, when the card gives kf.
 claim	spice-diode~c6b5c6fd	c6b5c6fde63b0e50	prose	-	-	A diode with tt above zero, rs above zero and no vp, in series with an inductor, can stop a transient at the end of its recovery with E0508: the step shrinks to its smallest and the solver does not converge.
 claim	spice-diode~3bdfee92	3bdfee92c73ca36c	prose	-	-	The power p of a diode without rs is its current times its voltage. ngspice 47 prints infinity there.
-block	bipolar#1	3b4ff09e4bf07a9f	run	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	-
-block	bipolar#2	a417ad4aad894d21	shown	-	-	-
-block	bipolar#3	52a39e2c851f50c1	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
-block	bipolar#4	2e54c12ea69960af	shown	-	-	-
-block	bipolar#5	cd2575788ca93620	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
-block	bipolar#6	68c3295b108af28e	shown	-	-	-
-block	bipolar#7	8515418b4c3d949a	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
-block	bipolar#8	f55d04f8b1b5f29f	shown	-	-	-
-block	bipolar#9	00850989cd1743ea	shown	-	-	-
-block	bipolar#10	23b6f349171da004	shown	-	-	-
-block	bipolar#11	745b7161e0e8fc9c	run	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	-
-block	bipolar#12	1af4c0506da8726f	shown	-	-	-
-block	bipolar#13	3d674c8f4dc70e44	run	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_peaks_at_the_stated_bias	-	-
-block	bipolar#14	471632b9da65a00c	shown	-	-	-
-block	bipolar#15	f67408bc28c9a99e	shown	-	-	-
-block	bipolar#16	3bd180a8df255af4	shown	-	-	-
-block	bipolar#17	632d67bd4b9194fb	run	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	-
-block	bipolar#18	04a8bed173c31a93	shown	-	-	-
-claim	bipolar~e6b5bb82	e6b5bb82001f1f90	prose	-	-	They run when the forms they need are delivered: noise sources whose density is computed from the model's own values, the derivative of a value read back as a conductance, and the operating-point variables a run prints.
+block	bipolar#1	082cdcccb53695ff	run	piperine/book::spice_gummel_poon::the_gummel_poon_parameters_bend_the_ebers_moll_curves	-	-
+block	bipolar#2	f4d5f1be0d9594a5	shown	-	-	-
+block	bipolar#3	af2e1d6030945da7	shown	-	-	-
+block	bipolar#4	8ee73c192ad3a1b5	run	piperine/book::spice_gummel_poon::the_2n2222_output_curves_rise_with_the_early_voltage	-	-
+block	bipolar#5	5ccb446f55baa8c1	shown	-	-	-
+block	bipolar#6	f35a38befdb1e3ec	shown	-	-	-
+block	bipolar#7	1817a1fe8e32874a	run	piperine/book::spice_gummel_poon::a_saturated_switch_turns_off_after_its_storage_time	-	-
+block	bipolar#8	35ac4e1ae6563fbe	shown	-	-	-
+block	bipolar#9	f979f18bc64556af	shown	-	-	-
+block	bipolar#10	3b4ff09e4bf07a9f	run	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	-
+block	bipolar#11	a417ad4aad894d21	shown	-	-	-
+block	bipolar#12	52a39e2c851f50c1	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
+block	bipolar#13	2e54c12ea69960af	shown	-	-	-
+block	bipolar#14	cd2575788ca93620	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
+block	bipolar#15	68c3295b108af28e	shown	-	-	-
+block	bipolar#16	8515418b4c3d949a	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
+block	bipolar#17	f55d04f8b1b5f29f	shown	-	-	-
+block	bipolar#18	00850989cd1743ea	shown	-	-	-
+block	bipolar#19	23b6f349171da004	shown	-	-	-
+block	bipolar#20	745b7161e0e8fc9c	run	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	-
+block	bipolar#21	1af4c0506da8726f	shown	-	-	-
+block	bipolar#22	3d674c8f4dc70e44	run	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_peaks_at_the_stated_bias	-	-
+block	bipolar#23	471632b9da65a00c	shown	-	-	-
+block	bipolar#24	f67408bc28c9a99e	shown	-	-	-
+block	bipolar#25	3bd180a8df255af4	shown	-	-	-
+block	bipolar#26	632d67bd4b9194fb	run	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	-
+block	bipolar#27	04a8bed173c31a93	shown	-	-	-
 claim	bipolar~0264dd30	0264dd30eaa55909	prose	-	-	An integrated process whose kit gives VBIC cards, a power or high-voltage design, a circuit that drives the transistor into saturation
+claim	bipolar~33697eff	33697eff931bf0bb	prose	-	-	A card that gives only is, bf and br is the Ebers-Moll model: every other parameter has a default that switches its effect off.
+claim	bipolar~c0ce05c6	c0ce05c6b1f04ef0	holds	piperine/book::spice_gummel_poon::the_gummel_poon_parameters_bend_the_ebers_moll_curves	-	The simple transistor carries 0.820 mA with a base current of 4.10 µA: a gain of 200, its bf.
+claim	bipolar~87f8ee4e	87f8ee4e7eb69b52	holds	piperine/book::spice_gummel_poon::the_gummel_poon_parameters_bend_the_ebers_moll_curves	-	The second has the same base current and 0.878 mA in its collector, 7 % more: the 5 V on its collector, against the Early voltage of 50 V, raises the current, and the knee current of 50 mA, far above, takes a little back.
+claim	bipolar~725b5b07	725b5b07fbaf00b4	holds	piperine/book::spice_gummel_poon::the_2n2222_output_curves_rise_with_the_early_voltage	-	At 2 V on the collector the four transistors carry 18.0 mA, 35.5 mA, 51.8 mA and 67.1 mA: a gain of 180 at the first and 168 at the last, falling as the current climbs toward the knee.
+claim	bipolar~a7337d34	a7337d3436041210	holds	piperine/book::spice_gummel_poon::the_2n2222_output_curves_rise_with_the_early_voltage	-	Each curve rises with the collector voltage, by 10.6 % from 2 V to 10 V on the first: the Early effect of a vaf of 74 V.
+claim	bipolar~9172fbdf	9172fbdf3139dd77	holds	piperine/book::spice_gummel_poon::a_saturated_switch_turns_off_after_its_storage_time	-	The drive rises at 100 ns and the collector is down at 0.22 V by 200 ns.
+claim	bipolar~867fcb34	867fcb3440248c25	holds	piperine/book::spice_gummel_poon::a_saturated_switch_turns_off_after_its_storage_time	-	The drive falls at 610 ns, and the collector does not move: at 800 ns it is still at 0.22 V, and only in the row at 1 µs is it back near 12 V.
+claim	bipolar~96b65146	96b651469d9d4a4f	holds	piperine/book::spice_gummel_poon::a_saturated_switch_turns_off_after_its_storage_time	-	Those 300 ns are the storage time.
+claim	bipolar~e5c280c5	e5c280c5d14427d7	holds	piperine/book::spice_gummel_poon::a_saturated_switch_turns_off_after_its_storage_time	-	The card's tr, 46.9 ns, sets it, together with how hard the base was driven: the base current here is 4.2 mA where 0.7 mA would have carried the load.
+claim	bipolar~30ef0e05	30ef0e05f225cc20	prose	-	-	The substrate current is is reported at an operating point too. ngspice 47 prints zero there, while its emitter current carries the substrate's part.
+claim	bipolar~0adde632	0adde6327eebc0a3	prose	-	-	A card with qco, the charge of the epitaxial collector, gives a transient that differs from ngspice 47, whose stamp for that charge is not consistent with the charge it integrates.
 claim	bipolar~bf93a009	bf93a0090e23b451	prose	-	-	The epitaxial collector is a resistance that changes with the current and with the charge injected into it, so a transistor saturates before its collector-emitter voltage reaches zero.
 claim	bipolar~b6494d7f	b6494d7f334fbd5e	prose	-	-	VBIC was designed as an extension of Gummel-Poon, so a Gummel-Poon card can be carried over by hand: is, the Early voltages and the knee currents have VBIC parameters of the same meaning, the gain bf becomes the base saturation current ibei = is / bf, and qbm at 1 gives the base charge its Gummel-Poon form.
 claim	bipolar~e95d9413	e95d9413944a3ae5	holds	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	Two sources hold the base at 0.7 V and the collector at 2 V; the emitter and the substrate are grounded:
 claim	bipolar~b80822e4	b80822e4b869d599	prose	-	-	Save the file as vbic_bias.msl and run its operating point, printing the collector current, the base current and their ratio, which the transistor reports by name:
-claim	bipolar~cba3b066	cba3b0664dd75bea	holds	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	The collector current is TODO(run: q1.ic of the operating point of vbic_bias.msl, in µA) and the base current TODO(run: q1.ib, in A), so beta is TODO(run: q1.beta).
 claim	bipolar~6a779214	6a779214c01b91f3	holds	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	With no Early voltage, no knee current and no resistance worth a millivolt, the collector current is the ideal transport current, is · exp(vbe / vt): the default is of 10−16 A times exp(0.7 / 0.025865), where 0.025865 V is the thermal voltage k·T/q at 27 &deg;C.
 claim	bipolar~258710ca	258710ca85abf94d	holds	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	The base current is the same exponential with ibei, 10−18 A, in place of is.
 claim	bipolar~bb51ea4f	bb51ea4ff138ecc6	holds	piperine/book::spice_bipolar::the_reference_tables_are_the_library_s_own_documentation	-	VBIC's 122 parameters fall into groups, each shaping one part of the transistor's behavior.
 claim	bipolar~85dc5e80	85dc5e800d4c2736	prose	-	-	The groups below follow the transistor from the current that crosses the base outwards.
 claim	bipolar~2fbe8f11	2fbe8f117761fe4c	prose	-	-	The current that crosses the base from emitter to collector is the difference of a forward and a reverse part, divided by the normalized base charge qb:
 claim	bipolar~c776aaf0	c776aaf063c1dd7b	prose	-	-	Every resistance that is given, and the three with a default (rci, rbi, rbp), is stored as at least 0.01 &Omega;, as ngspice's setter stores it, so a card that gives one as zero still has its node and a resistance of 0.01 &Omega;.
-claim	bipolar~c6fb2b70	c6fb2b70b1b2475d	prose	-	-	Device initially off: the first Newton iterate of the operating point starts with the junctions at 0 V instead of at their critical voltage (vbicload.c 250-268).
-claim	bipolar~5054a8fb	5054a8fbfa322198	prose	-	-	B-C weak avalanche parameter 1 [1/V].
-claim	bipolar~7e2efffb	7e2efffbcb1c15eb	prose	-	-	B-C weak avalanche parameter 2 [V].
-claim	bipolar~40016a78	40016a780ed5e726	prose	-	-	Forward excess-phase delay time: above zero, the transport current passes the second-order network of the nodes xf1, xf2 (vbicload.c 702-748) [s].
-claim	bipolar~b6af6746	b6af674666bfb322	prose	-	-	B-E Flicker Noise 1/f dependence.
 claim	bipolar~b5dd719b	b5dd719b04d00a49	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	The card's transistor amplifies between a 1 k&Omega; load and a 5 V supply, its base held at 0.75 V with a small signal on it.
 claim	bipolar~810cd079	810cd079a04f0474	prose	-	-	The stage places the card without its excess-phase delay, td: 0.0, for the reason the last part of the section gives.
-claim	bipolar~bbdfbd5a	bbdfbd5ab471b26a	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	At the operating point, the collector sits at TODO(run: c of the operating point of CommonEmitter, in V), between the supply and the base, so the transistor is in its forward region, and q1.gm is its transconductance, the change of collector current per volt of base voltage.
-claim	bipolar~be1f8d9f	be1f8d9fb9a84dfc	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	In the AC sweep, the magnitude of c at low frequency is the voltage gain, and it comes out at TODO(run: mag(c) at 1 kHz of the AC sweep divided by q1.gm times 1 k&Omega;) of gm times the 1 k&Omega; load: the emitter resistance, the base resistance and the Early effect each take a part of it.
+claim	bipolar~e76f23e1	e76f23e103755bac	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	At the operating point, the collector sits at 4.652 V, between the supply and the base, so the transistor is in its forward region, and q1.gm is its transconductance, the change of collector current per volt of base voltage.
+claim	bipolar~13a594dd	13a594dddd4fc14e	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	In the AC sweep, the magnitude of c at low frequency is the voltage gain, and it comes out at 99.1 % of gm times the 1 k&Omega; load: the emitter resistance, the base resistance and the Early effect each take a part of it.
 claim	bipolar~b3240d03	b3240d0388b40ab9	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	Two copies of the card share one base voltage; one has its collector at 3 V, in the forward region, the other at 0.1 V, saturated, with its collector junction forward biased:
-claim	bipolar~b6ab3429	b6ab34296a8e72e3	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	The substrate current is_ of the forward transistor is a leakage, TODO(run: active.is_ of the operating point of Saturation, in A).
-claim	bipolar~c1e8e4dd	c1e8e4dd96493772	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	In saturation it is TODO(run: deep.is_, in A), larger by a factor of TODO(run: deep.is_ over active.is_): the forward-biased collector junction is the emitter junction of the substrate transistor, and the card's isp makes it conduct.
+claim	bipolar~bd097521	bd0975216ef36dc5	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	The substrate current is_ of the forward transistor is a leakage, 3.0·10−12 A.
 claim	bipolar~a83e2669	a83e2669ba39d005	prose	-	-	The quantities a VBIC transistor reports are operating-point variables, read by the instance's path after an analysis, as q1.ic above.
 claim	bipolar~67397b7a	67397b7a3c0f172a	prose	-	-	They carry the names ngspice gives them:
-claim	bipolar~530560e5	530560e5b20bfae5	holds	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	On the first listing, q1.gm is TODO(run: q1.gm of the operating point of vbic_bias.msl, in mS): the collector current divided by the thermal voltage, as for any transistor whose current is an ideal exponential of its base voltage.
 claim	bipolar~c07ca636	c07ca63687c26df7	prose	-	-	The transistor's output noise density is the sum of all thirteen. ngspice computes the same thirteen sources but leaves two of them, rs and iccp, out of the density it prints (its integrated totals hold all thirteen); the library counts every source, so on a card that sets rs or isp its density is the larger by those two sources.
 claim	bipolar~762752a7	762752a707b8a9ec	prose	-	-	The transport current then passes the excess-phase network, and gm is its derivative by the base-emitter voltage with the network's nodes held, which is what ngspice's VBIC reports too.
 claim	bipolar~13dedb0e	13dedb0e1ca8e0fb	prose	-	-	ngspice reaches VBIC through level=4 or level=9 on an npn or pnp card.
@@ -1483,27 +1494,21 @@ claim	bipolar~64acdbc1	64acdbc1f123f728	prose	-	-	Four answers are the library's
 claim	bipolar~637e5da7	637e5da7f95fc827	prose	-	-	In each the library gives the response of the currents and charges it computes, and a pnp is the npn mirrored.
 claim	bipolar~25409b4d	25409b4da4313384	prose	-	-	This one relation, the generalized integral charge-control relation, gives what the Gummel-Poon and VBIC models write as separate effects.
 claim	bipolar~020d9ca4	020d9ca4cfcf80bb	prose	-	-	For a transistor that stays far from high injection and from the peak speed, Vbic or Bjt gives the same answers with fewer parameters.
-claim	bipolar~28510001	285100016ac9b8fb	holds	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	The answer is TODO(run: q1.ic_ of the operating point of hicum_bias.msl, in µA) of collector current and a current gain of TODO(run: q1.betadc), close to VBIC's at its defaults but not equal to it.
 claim	bipolar~4bba2124	4bba21240d465189	holds	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	At low current every charge but qp0 is small, so the transfer current is close to c10 / qp0 · exp(vbe / vt), and the defaults c10 of 2·10−30 A²s and qp0 of 2·10−14 C make c10 / qp0 10−16 A, the same as VBIC's is.
 claim	bipolar~c63769df	c63769dfd804c3ec	holds	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	The base current has ibeis, 10−18 A, as its saturation current, and the gain is again close to the ratio.
 claim	bipolar~33000bbf	33000bbf5b03c1d4	holds	piperine/book::spice_bipolar::the_reference_tables_are_the_library_s_own_documentation	-	Its 86 values are grouped as the parameter groups below are:
 claim	bipolar~fef8c7d6	fef8c7d6cb0b6a80	holds	piperine/book::spice_bipolar::the_reference_tables_are_the_library_s_own_documentation	-	HICUM level 2 has 144 parameters.
 claim	bipolar~8a20e25b	8a20e25bddde5f0e	prose	-	-	A capacitance has its zero-bias value, a built-in potential and a grading coefficient; the aj parameters cap it in forward bias, and the vpt parameters give the voltage at which the depletion layer reaches through its region.
 claim	bipolar~6b2dd566	6b2dd5669e239205	prose	-	-	Compatibility and the safe operating area: flcomp, the version of the model the card was written for, and vbe_max, vbc_max, vce_max, whose excess the model reports as a record at each accepted time point.
-claim	bipolar~50e58bd4	50e58bd40f712cc0	prose	-	-	It seeds the first Newton iterate with the junctions at 0 V, as ngspice's MODEINITJCT seed and INITFIX test do (hicumL2.cpp 1267, 1285, 2749), and changes the path to the operating point, never the answer (spec §22.13 rule 12); no circuit was found where it selects ngspice's answer.
-claim	bipolar~b8e767db	b8e767db02052898	prose	-	-	Initial conditions in ngspice's order: the B-E, the C-E and the C-S voltage; a card giving k values gives the first k (hicum2param.c 48-63). ngspice names the third the C-S voltage (hicum2getic.c 43-47) but its load uses it as the S-C junction voltage (hicumL2.cpp 1255), and the module holds it there, as v(si, ci) [V].
-claim	bipolar~25066ebb	25066ebbdc4d5be8	prose	-	-	Avalanche current factor [1/V].
-claim	bipolar~56eaaef7	56eaaef7ecfb3f1b	prose	-	-	Low current forward transit time at VBC=0V [s].
 claim	bipolar~afb5ca5a	afb5ca5a1505cbfa	holds	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_peaks_at_the_stated_bias	-	For a small signal it is the transconductance over 2π times the capacitance the base must charge, gmi / (2π · (cpii + cpix + cmui + cmux)), where cpii and cmui hold the charge of the carriers in transit as well as that of the depletion layers.
-claim	bipolar~ad89744e	ad89744eb57820e7	prose	-	-	HICUM is built to give it this shape: at low current it rises with the current, because a larger transconductance charges the junction capacitances faster; past the critical current ick, which the transistor reports too, the transit charge grows faster than the current and the transit frequency falls.
-claim	bipolar~4fe86334	4fe86334620fe3f4	holds	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_peaks_at_the_stated_bias	-	On this card the run gives TODO(run: whether gmi / (2π · (cpii + cpix + cmui + cmux)) peaks inside the sweep, its peak in GHz, and the vbe and q1.ic_ at the peak).
+claim	bipolar~ad89744e	ad89744eb57820e7	holds	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_peaks_at_the_stated_bias	-	HICUM is built to give it this shape: at low current it rises with the current, because a larger transconductance charges the junction capacitances faster; past the critical current ick, which the transistor reports too, the transit charge grows faster than the current and the transit frequency falls.
+claim	bipolar~9f7d165a	9f7d165ac36a3e91	holds	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_peaks_at_the_stated_bias	-	On this card the run gives a peak inside the sweep: the transit frequency rises to 377 GHz at a base voltage of 0.95 V, where the collector carries 29.7 mA, and is down to 216 GHz at 1.05 V.
 claim	bipolar~3a942137	3a942137b56793b6	prose	-	-	A HICUM transistor reports these operating-point variables, with the names ngspice gives them:
 claim	bipolar~96e50985	96e50985dbb824f5	prose	-	-	The forward transit time [s], the value ngspice reports as the transit frequency (below) [Hz] and the critical current [A].
-claim	bipolar~7f08ff69	7f08ff69b69df9e3	holds	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	On the placing listing, q1.gmi is TODO(run: q1.gmi of the operating point of hicum_bias.msl, in mS): close to the collector current over the thermal voltage, as for VBIC, but below it, because the hole charge Qp grows with the bias and the transfer current is divided by it.
 claim	bipolar~d0280b5c	d0280b5cfb25988f	prose	-	-	ft is the expression ngspice's HICUM reports, kept so the two agree.
 claim	bipolar~9ec04f6c	9ec04f6c32052dba	holds	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	Hicum2 can also heat itself with its thermal node kept inside, when flsh is 1 or 2 and rth is above zero, and reports the rise as dtsh.
-claim	bipolar~fa27dbe2	fa27dbe2fc53fe51	holds	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	The node junction reads the rise of warm in kelvin, and it equals warm.p times the 10 000 K/W of rth. warm carries TODO(run: warm.ic over cool.ic of the operating point of heating.msl) times the collector current of cool, which has the same card at the same bias but no thermal node, so its rth changes nothing. inside.dtsh, TODO(run: inside.dtsh of the operating point of heating.msl, in K), is the same product for the HICUM transistor, inside.p times its rth.
-claim	bipolar~3b5f5052	3b5f50529fd5af5c	holds	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	With a thermal resistance of 10 000 K/W the loop of heating and current settles TODO(run: junction of the operating point of heating.msl, in K) up; give the same transistors a higher base voltage or a larger rth, and the rise and the current climb together.
+claim	bipolar~485f5e59	485f5e59b43af158	holds	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	The node junction reads the rise of warm in kelvin, and it equals warm.p times the 10 000 K/W of rth. warm carries 1.253 times the collector current of cool, which has the same card at the same bias but no thermal node, so its rth changes nothing. inside.dtsh, 3.647 K, is the same product for the HICUM transistor, inside.p times its rth.
+claim	bipolar~e5361cce	e5361cce6ce479ad	holds	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	With a thermal resistance of 10 000 K/W the loop of heating and current settles 3.557 K up; give the same transistors a higher base voltage or a larger rth, and the rise and the current climb together.
 block	spice-bsim#1	0cf7981ce2d30815	run	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	-
 block	spice-bsim#2	6f6c92a5562571ed	shown	-	-	-
 block	spice-bsim#3	7397f924ef557584	fragment	spice-bsim#4	-	-
