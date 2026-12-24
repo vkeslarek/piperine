@@ -188,3 +188,24 @@ fn a_loop_that_reads_a_flow_reads_all_of_it_in_every_turn() {
     // the loop adds 1 to the flow in each of three turns, and each turn reads the 3 of them all: 3 and 3 * 3 = 9
     Flows::are("for n in 0..3 { i(a, gnd) +> 1.0; i(o, gnd) +> i(a, gnd); }", 3.0, 9.0);
 }
+
+#[test]
+fn no_record_is_of_an_evaluation_before_the_params_are_known() {
+    // §19 rule 3: a record is written at each evaluation of the block, and none has another value of `(k + 1.0).sqrt()`: it is the root of 3
+    // in every record, one for each iteration, and the message of the arm not taken is never written
+    let source = |k: &str| {
+        format!(
+            "module M(a: Electrical) {{ k: f64 = {k}; }}\nanalog for M {{\n    let n = (k + 1.0).sqrt();\n    if n > 1.0 {{ }} else {{ log(Severity::Warning, \"n is small\"); }}\n\
+             emit(\"t\", v: (k + 1.0).sqrt());\n    i(a, gnd) +> v(a) - 1.0;\n}}\nmodule Top() {{ signal a: Electrical; let m = M(a); }}\n"
+        )
+    };
+    let records = Bench::records_of(&source("2.0"), &["t", "log"]);
+    assert!(!records.is_empty(), "no record");
+    for record in &records {
+        assert_eq!(record.stream, "t", "{records:?}");
+        assert!(matches!(record.fields.as_slice(), [(_, RecordField::Real(value))] if *value == 3.0_f64.sqrt()), "{records:?}");
+    }
+    assert!(records.windows(2).all(|pair| pair[0].iteration < pair[1].iteration), "one record for each iteration: {records:?}");
+    // the root of 0.5 is under 1: the message is written, so its stream is one the run delivers
+    assert!(Bench::records_of(&source("-0.5"), &["t", "log"]).iter().any(|record| record.stream == "log"));
+}

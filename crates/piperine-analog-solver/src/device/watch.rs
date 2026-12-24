@@ -82,9 +82,8 @@ impl<'a> Watches<'a> {
     }
 
     /// The `ttol` or `etol` of crossing `w` (`which` names it) from its pin's slot: `None`
-    /// for `DEFAULT`, and for a pin the discrete side has not written yet (the operating point's
-    /// first solve comes before the parameter cone's first run: the tolerance is unknown, §17.3
-    /// rule 5). A value that is not finite and positive is `E0510` (§17.3).
+    /// for `DEFAULT`, and for a pin nothing has written yet, in a host that solves with no discrete side
+    /// (the tolerance is unknown, §17.3 rule 5). A value that is not finite and positive is `E0510` (§17.3).
     pub fn tolerance(&self, w: &CrossingPlan, which: &str, slot: Option<usize>, slots: &SlotView<'_>) -> Result<Option<f64>, AnalogError> {
         let Some(v) = slot.and_then(|s| slots.written_real(s)) else { return Ok(None) };
         if !(v.is_finite() && v > 0.0) {
