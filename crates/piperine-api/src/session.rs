@@ -99,7 +99,7 @@ use crate::request::{RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
 use crate::compile_timing::{CompileStage, CompileTiming, FrontEndTiming, StageClock};
 use crate::outcome::RunOutcome;
-use crate::verdict::Verdict;
+use crate::verdict::{RunVerdict, Verdict};
 
 /// How the design of a session was built.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -166,7 +166,7 @@ pub struct Session {
     /// How many rows of the table the run's `table_file` holds, once the run has written it.
     table_rows: Option<u64>,
     /// What the checks and the `fatal`s of the run so far say, which its sink reads as it delivers the records.
-    pub(crate) verdict: Rc<RefCell<Verdict>>,
+    pub(crate) verdict: RunVerdict,
 }
 
 /// What the front end made of a run: the elaborated design and what it warned about.
@@ -348,16 +348,6 @@ impl ParamTarget {
             Ok(param) => Ok(ParamTarget { param, leaf: None }),
             Err(named) => ParamTarget::leaf(ir, top, entry).ok_or(named),
         }
-    }
-
-    /// `E0803` for a run param the elaboration cannot hand to a read that took the value: one read by an instance below the
-    /// top, whose body its instances share, or one leaf of a composite param.
-    pub(crate) fn refuse_unreached_run_param(&self, ir: &Ir) -> Result<(), Failure> {
-        let Some(reader) = self.param.reader(ir) else { return Ok(()) };
-        if reader == ir.top().path() && self.leaf.is_none() {
-            return Ok(());
-        }
-        Err(Failure::Host { code: "E0803", message: format!("`{}` is read by `{reader}`, which took its value when the design was elaborated, and a run param reaches such a read only for a whole param read by the top: give the value in the source", self.param.label()) })
     }
 
     /// `entry` as `<instance>.<param><leaf>`: the longest instance path, then a composite param of
@@ -565,7 +555,7 @@ impl Session {
             _ => Vec::new(),
         };
         let rows = Table { columns, rows: Default::default() };
-        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams: Arc::new(streams), rows, context, transfer, noise, with_respect_to, gradients, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), forceable_nodes: Vec::new(), force_marks: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), compile_timing, table_rows: None, verdict: Rc::default() })
+        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams: Arc::new(streams), rows, context, transfer, noise, with_respect_to, gradients, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), forceable_nodes: Vec::new(), force_marks: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), compile_timing, table_rows: None, verdict: RunVerdict::default() })
     }
 
     /// A circuit of `design` with the run's `options`, its instances in units or each as its own device as `fusion` says. The
@@ -617,7 +607,7 @@ impl Session {
         self.circuit = Some(self.bound_again(written, decision.choice(&self.spec.options))?);
         self.outcome.fusion = report;
         self.outcome.gradients = None;
-        self.verdict = Rc::default();
+        self.verdict = RunVerdict::default();
         self.stage = RunStage::Ready;
         Ok(())
     }
@@ -800,7 +790,7 @@ impl Session {
     /// of the request chooses what a sink is shown, and the verdict is that of the whole run. The records of an analysis at the
     /// last instant are that analysis's own and are not counted here.
     pub fn verdict(&self) -> Verdict {
-        self.verdict.borrow().clone()
+        self.verdict.so_far()
     }
 
     /// How long each stage of this session's open took: the design loaded, checked and elaborated, planned, printed,
@@ -1216,14 +1206,14 @@ impl Session {
         }
     }
 
-    /// The `top` key, else the one module without ports of the root crate (`P0011` when there
-    /// is none or several, the candidates listed).
+    /// The `top` key, else the one module without ports and without a result of the root crate (`P0011` when there
+    /// is none or several, the candidates listed): a module with a result is no top (§23.1 rule 1).
     fn top_of(design: &Design, spec: &RunSpec) -> Result<String, Failure> {
         if let Some(top) = &spec.top {
             return Ok(top.clone());
         }
         let root = design.root_crate();
-        let candidates: Vec<&str> = root.modules().into_iter().filter(|m| m.ports().is_empty()).filter_map(|m| m.name()).collect();
+        let candidates: Vec<&str> = root.modules().into_iter().filter(|m| m.stands_alone()).filter_map(|m| m.name()).collect();
         match candidates.as_slice() {
             [one] => Ok(one.to_string()),
             [] => Err(Failure::Host {
@@ -1274,6 +1264,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::At;
 
     /// A session over a design with a structural param, in a temporary directory.
     struct StructuralSession;

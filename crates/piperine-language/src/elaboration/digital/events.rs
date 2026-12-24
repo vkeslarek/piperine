@@ -31,7 +31,6 @@ use super::event_values::EventPart;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::operand_exits::HeldOperand;
 use crate::elaboration::value::optional_inputs::OptionalInputRead;
-use crate::refusal::forms::AnalogForm;
 use crate::pom::{BinaryOperator, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId, BodyWalk};
 use crate::types::{Builtin, Callee};
 
@@ -289,7 +288,7 @@ impl DigitalLowering<'_, '_, '_> {
             // a choice of an event guards the event of each arm by what selects the arm (§13 rule 8, `functions/events.rs`)
             BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Loop { .. } => self.functions().chosen_event_disjuncts(scope, expr),
             _ => {
-                self.refuse(scope.values.file, node.span, AnalogForm::FormOfEvent);
+                self.broken_invariant(scope.values.file, node.span, "a form that gives no event reached lowering as one");
                 None
             }
         }
@@ -315,7 +314,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
             _ if self.functions().is_event_method(expr) || self.functions().gives_event_parts(scope, expr) => self.functions().event_method_disjuncts(scope, expr),
             _ => {
-                self.refuse(scope.values.file, span, AnalogForm::MethodAsEvent);
+                self.broken_invariant(scope.values.file, span, "this method as an event reached lowering");
                 None
             }
         }
@@ -372,7 +371,7 @@ impl DigitalLowering<'_, '_, '_> {
                 self.positional_event_disjuncts(scope, &parts, span)
             }
             _ => {
-                self.refuse(scope.values.file, span, AnalogForm::CallAsEvent);
+                self.broken_invariant(scope.values.file, span, "this call as an event reached lowering");
                 None
             }
         }
@@ -412,11 +411,10 @@ impl DigitalLowering<'_, '_, '_> {
         Conjunct { value, in_body: self.continuous(value) || scope.values.locals.len() > locals || self.reads_local(value) }
     }
 
-    /// `outer`, the tests of the choice that leads to `disjunct`, joins its guard, in order: a conjunct that may fail is read only
-    /// where they hold (§1.8.3), and one that cannot fail may be read before them.
-    pub(in crate::elaboration) fn guard_under(&mut self, outer: Vec<Conjunct>, disjunct: &mut Disjunct) {
-        let first = disjunct.conjuncts.iter().position(|conjunct| self.can_fault(conjunct.value)).unwrap_or(disjunct.conjuncts.len());
-        disjunct.conjuncts.splice(first..first, outer);
+    /// `outer`, the tests of the choice that leads to `disjunct`, are read before its guard, in order: the choice inside is reached
+    /// only where they hold (§1.8.3), so a fault of theirs is said whatever the tests inside are.
+    pub(in crate::elaboration) fn guard_under(&self, outer: Vec<Conjunct>, disjunct: &mut Disjunct) {
+        disjunct.conjuncts.splice(0..0, outer);
     }
 
     /// Whether evaluating the lowered `expression` may fail.
@@ -439,12 +437,38 @@ impl DigitalLowering<'_, '_, '_> {
         false
     }
 
-    /// The argument of `at` or a tolerance of `cross`, which belongs to the event: it may bind no local.
+    /// The argument of `at` or a tolerance of `cross`, which belongs to the event: a `let` of it stands for its source, and one
+    /// that a loop or an assignment writes takes a local of the drives' table, as in the value of a drive (`drives.rs`).
     pub(in crate::elaboration) fn event_argument(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<LoweredExpr> {
-        self.without_locals(scope, arg, |this, scope| this.values().lower_expression(scope, arg))
+        if !self.runs_over_locals(scope, arg) {
+            return self.without_locals(scope, arg, |this, scope| this.values().lower_expression(scope, arg));
+        }
+        loop {
+            let first = self.state.digital.structure.drive_locals.len();
+            let outer = std::mem::replace(&mut scope.values.locals, self.state.digital.structure.drive_locals.clone());
+            let rules = (std::mem::replace(&mut scope.values.inline_lets, false), std::mem::replace(&mut scope.digital.no_locals, false));
+            let lowered = self.values().lower_expression(scope, arg);
+            (scope.values.inline_lets, scope.digital.no_locals) = rules;
+            let own = std::mem::replace(&mut scope.values.locals, outer);
+            let lowered = lowered?;
+            // a placement in the argument was hoisted while it was lowered, and its own drives took the indexes of these locals:
+            // it stands now, so the argument is lowered again after them
+            if own.len() > first && self.state.digital.structure.drive_locals.len() > first {
+                continue;
+            }
+            if !self.values().free_locals(lowered).is_empty() {
+                let span = self.state.design.expression_node(arg).span;
+                self.broken_invariant(scope.values.file, span, "the argument of an event reads a local of the code around it");
+                return None;
+            }
+            if own.len() > first {
+                self.state.digital.structure.drive_locals = own;
+            }
+            return Some(lowered);
+        }
     }
 
-    /// What `lower` gives of `at`, an expression of an event, which may bind no local. `None` after a diagnostic.
+    /// What `lower` gives of `at`, an expression of an event that binds no local. `None` after a diagnostic.
     fn without_locals(&mut self, scope: &mut ElaboratorScope, at: BodyExpressionId, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
         let before = scope.values.locals.len();
         // a `let` of the argument is its source expression at each read; a `match` reads its scrutinee at each test (§13 rule 4)
@@ -455,7 +479,7 @@ impl DigitalLowering<'_, '_, '_> {
         // the event holds no local: neither one its argument binds nor one inside a value a name stands for
         if scope.values.locals.len() > before || self.reads_local(lowered) {
             let span = self.state.design.expression_node(at).span;
-            self.refuse(scope.values.file, span, AnalogForm::LetInArgumentOfEvent);
+            self.broken_invariant(scope.values.file, span, "what an event watches or waits for binds a local");
             return None;
         }
         Some(lowered)
@@ -506,7 +530,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The carrier of the body a receiver names, in the frame of `scope`.
     pub(super) fn carrier_of(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<u32> {
-        let expr = self.named_place(scope, expr);
+        let expr = self.written_element(scope, expr);
         let node = self.state.design.expression_node(expr).clone();
         // a call that returns the reference it was given is that carrier
         if let BodyExpressionKind::Call { .. } = &node.kind
@@ -529,7 +553,7 @@ impl DigitalLowering<'_, '_, '_> {
         {
             return self.whole_array(scope.values.frame, decl, scope.values.file, node.span).map(|()| index);
         }
-        self.refuse(scope.values.file, node.span, AnalogForm::ReceiverThatIsNotCarrierOfThis);
+        self.broken_invariant(scope.values.file, node.span, "a receiver that is not a carrier of this module reached lowering");
         None
     }
 
@@ -556,7 +580,7 @@ impl DigitalLowering<'_, '_, '_> {
         let span = self.state.design.expression_node(expr).span;
         match builtin {
             Builtin::Prev if let Some(param) = self.param_of(scope, recv) => Some(self.emit(Expression::ParamPrevious(param), base, origin)),
-            Builtin::Prev if let Some(reference) = self.chosen_reference(scope, recv) => self.previous_of_reference(scope, &reference, origin),
+            Builtin::Prev if let Some(read) = self.read_through_reference(scope, recv, origin.clone(), Self::previous_of_reference) => read,
             Builtin::Prev => match self.element_lookup(scope, recv) {
                 ElementLookup::Found(element) => Some(self.element_previous(scope, element, origin)),
                 ElementLookup::Failed => None,
@@ -588,7 +612,7 @@ impl DigitalLowering<'_, '_, '_> {
             // An event read is `fired(k)` (`event_reads.rs`, §13 rule 2) before it gets here; an
             // edge that reaches this arm stands where no event read does.
             Builtin::Changed => {
-                self.refuse(scope.values.file, span, AnalogForm::EventThatIsNotEventRead);
+                self.broken_invariant(scope.values.file, span, "an event that is not an event read reached lowering");
                 None
             }
         }

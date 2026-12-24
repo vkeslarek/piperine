@@ -20,8 +20,6 @@ use super::ValueLowering;
 use piperine_ir::{BinaryOp, Expression, FunctionId, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::ValueForm;
-use crate::msl::Span;
 use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, DeclarationId, PatternId, BodyPatternKind};
 use crate::types::{CalleeMethod, CheckedType};
 use crate::elaboration::constants::ConstFault;
@@ -303,7 +301,7 @@ impl ValueLowering<'_, '_, '_> {
             IteratorSource::Array(array) => {
                 let value = self.lower_expression(scope, *array)?;
                 let ValueType::Array(element, count) = self.type_of(value) else {
-                    self.elaboration.refuse(scope.values.file, self.state.design.expression_node(*array).span, ValueForm::ArrayThatIsNotArrayValue);
+                    self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(*array).span, "an array that is not an array value reached lowering");
                     return None;
                 };
                 let local = self.hold(scope, prelude, "array", value);
@@ -313,7 +311,7 @@ impl ValueLowering<'_, '_, '_> {
                 let (low, high) = (self.lower_expression(scope, *lo)?, self.lower_expression(scope, *hi)?);
                 let element = self.type_of(low);
                 if !element.is_integer() {
-                    self.elaboration.refuse(scope.values.file, self.state.design.expression_node(*lo).span, ValueForm::RangeOfAnythingButIntegers);
+                    self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(*lo).span, "a range of anything but integers reached lowering");
                     return None;
                 }
                 let most = self.known_count(low, high, *inclusive);
@@ -323,6 +321,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             IteratorSource::RangeValue(range) => {
                 let range = self.held_range(scope, *range, prelude, origin)?;
+                self.require_both_bounds(&range, prelude, origin);
                 let (low, high) = (self.hold(scope, prelude, "low", range.low), self.hold(scope, prelude, "high", range.high));
                 let element = scope.values.locals[low as usize].value_type.clone();
                 let below = self.range_length(scope, prelude, (low, high), &element, false, origin);
@@ -560,7 +559,7 @@ impl ValueLowering<'_, '_, '_> {
             return self.call_function_value(scope, closure, values, origin);
         };
         if params.len() != values.len() {
-            self.refuse(scope.values.file, node.span, ValueForm::ClosureWithAnotherNumberOfParametersThan);
+            self.broken_invariant(scope.values.file, node.span, "a closure with another number of parameters than the row gives it reached lowering");
             return None;
         }
         for (param, value) in params.iter().zip(values) {
@@ -574,7 +573,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The irrefutable pattern `pat` bound to `value` (§1.6.11, checked by `irrefutable_pattern`),
     /// the bindings added to `stmts`. `None` after a diagnostic.
-    fn bind_pattern(&mut self, scope: &mut ElaboratorScope, pat: PatternId, value: LoweredExpr, stmts: &mut Vec<LoweredStmt>) -> Option<()> {
+    pub(in crate::elaboration) fn bind_pattern(&mut self, scope: &mut ElaboratorScope, pat: PatternId, value: LoweredExpr, stmts: &mut Vec<LoweredStmt>) -> Option<()> {
         let node = self.state.design.pattern_node(pat).clone();
         match node.kind {
             // a name is a local of the value's type (`bind_names`)
@@ -585,9 +584,10 @@ impl ValueLowering<'_, '_, '_> {
                 Some(())
             }
             BodyPatternKind::Wild => Some(()),
-            BodyPatternKind::Tuple(pats) => {
+            // one pattern per component; with a `..` the positions are those `test_pattern` gives
+            BodyPatternKind::Tuple(pats) if !pats.is_empty() && !pats.iter().any(|pat| self.is_rest(*pat)) => {
                 let ValueType::Tuple(parts) = self.type_of(value) else {
-                    self.refuse(scope.values.file, node.span, ValueForm::TuplePatternOverValueThatIsNot);
+                    self.internal_error("a tuple pattern over a value that is not a tuple reached lowering");
                     return None;
                 };
                 let origin = self.state.values.expression_origins[value.index()].clone();
@@ -687,7 +687,7 @@ impl ValueLowering<'_, '_, '_> {
                     _ => self.typed(args[0])?,
                 };
                 let sought = SearchedElement { local, call: expr, element };
-                self.lower_consumer(scope, stmts, Sequence { source: IteratorSource::Array(recv), adaptors: Vec::new() }, Consumer::Contains(sought), ty, origin, span)
+                self.lower_consumer(scope, stmts, Sequence { source: IteratorSource::Array(recv), adaptors: Vec::new() }, Consumer::Contains(sought), ty, origin)
             }
             CalleeMethod::IteratorSum | CalleeMethod::IteratorCount | CalleeMethod::IteratorFold | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll => {
                 let consumer = match (method, args) {
@@ -697,7 +697,7 @@ impl ValueLowering<'_, '_, '_> {
                     (CalleeMethod::IteratorAny, [f]) => Consumer::Any(*f),
                     (CalleeMethod::IteratorAll, [f]) => Consumer::All(*f),
                     _ => {
-                        self.refuse(scope.values.file, span, ValueForm::IteratorConsumerWithOtherArgumentsThanRow);
+                        self.broken_invariant(scope.values.file, span, "an iterator consumer with other arguments than the row takes reached lowering");
                         return None;
                     }
                 };
@@ -706,9 +706,9 @@ impl ValueLowering<'_, '_, '_> {
                 if let Consumer::Fold(_) = consumer {
                     let init = self.lower_expression(scope, args[0])?;
                     let local = self.hold_mutable(scope, &mut stmts, "acc", init);
-                    return self.lower_consumer_with(scope, stmts, sequence, consumer, Some(local), ty, origin, span);
+                    return self.lower_consumer_with(scope, stmts, sequence, consumer, Some(local), ty, origin);
                 }
-                self.lower_consumer(scope, stmts, sequence, consumer, ty, origin, span)
+                self.lower_consumer(scope, stmts, sequence, consumer, ty, origin)
             }
             // an adaptor gives an iterator, which has no value type: refused before its row is looked at
             other => {
@@ -719,13 +719,13 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A consumer with no accumulator of its own to start from.
-    fn lower_consumer(&mut self, scope: &mut ElaboratorScope, prelude: Vec<LoweredStmt>, sequence: Sequence, consumer: Consumer, ty: ValueType, origin: IrOrigin, span: Span) -> Option<LoweredExpr> {
-        self.lower_consumer_with(scope, prelude, sequence, consumer, None, ty, origin, span)
+    fn lower_consumer(&mut self, scope: &mut ElaboratorScope, prelude: Vec<LoweredStmt>, sequence: Sequence, consumer: Consumer, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        self.lower_consumer_with(scope, prelude, sequence, consumer, None, ty, origin)
     }
 
     /// The loop of a consumer: the accumulator (`started` when the row gave its first value) is the
     /// block's value. `prelude` holds what was evaluated before the sequence.
-    fn lower_consumer_with(&mut self, scope: &mut ElaboratorScope, mut stmts: Vec<LoweredStmt>, sequence: Sequence, consumer: Consumer, started: Option<u32>, ty: ValueType, origin: IrOrigin, span: Span) -> Option<LoweredExpr> {
+    fn lower_consumer_with(&mut self, scope: &mut ElaboratorScope, mut stmts: Vec<LoweredStmt>, sequence: Sequence, consumer: Consumer, started: Option<u32>, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let prepared = self.prepare(scope, (&sequence, SequenceReading::InOrder), &mut stmts, &origin)?;
         // a type that is no number is summed by its written `impl Add`, from the `ZERO` of its written `impl Zero`
         let written = match consumer {
@@ -898,12 +898,11 @@ impl ValueLowering<'_, '_, '_> {
         Some(if scope.digital.no_locals { value } else { self.read_once(scope, statements, what, value, origin) })
     }
 
-    /// `r.is_empty()` of a range (H.6 rule 2): `!(lo < hi)`, `!(lo <= hi)` for `..=`.
+    /// `r.is_empty()` of a range (H.6 rule 2): `!(lo < hi)`, `!(lo <= hi)` for `..=`, `false` for one that lacks a bound.
     fn lower_range_is_empty(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let Some(written) = self.range_parts(scope, recv) else { return self.held_range_is_empty(scope, recv, origin) };
         let (Some(lo), Some(hi), inclusive) = written else {
-            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(recv).span, ValueForm::IsEmptyOfRangeWithMissingBound);
-            return None;
+            return Some(self.emit(Expression::Bool(false), ValueType::Bool, origin));
         };
         let (low, high) = (self.lower_expression(scope, lo)?, self.lower_expression(scope, hi)?);
         let op = if inclusive { BinaryOp::LessEqual } else { BinaryOp::LessThan };
@@ -927,7 +926,7 @@ impl ValueLowering<'_, '_, '_> {
         let usize_ty = ValueType::UnsignedInteger(64);
         let array = self.lower_expression(scope, recv)?;
         let ValueType::Array(element, count) = self.type_of(array) else {
-            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(recv).span, ValueForm::ValueThatIsNotArray);
+            self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(recv).span, "a value that is not an array reached lowering");
             return None;
         };
         let at = match (method, count, args) {

@@ -607,7 +607,8 @@ impl GenericsSolver<'_, '_> {
                 if self.modules().is_bundle_type(declared) {
                     self.modules().note_bundle_position(*value);
                 }
-                let found = if self.modules().takes_reference(declared) { self.modules().infer_carrier(*value) } else { self.expressions().infer(*value) };
+                let array_of_carriers = matches!(declared, CheckedType::Array(..)) && (declared.is_carrier_element() || self.modules().takes_reference(declared.innermost()));
+                let found = if array_of_carriers || self.modules().takes_reference(declared) { self.modules().infer_carrier(*value) } else { self.expressions().infer(*value) };
                 if let Some(found) = found {
                     inference.unify(declared, &found);
                     if stage == ArgumentStage::Lifted {
@@ -761,6 +762,10 @@ impl GenericsSolver<'_, '_> {
             return;
         }
         if let Some(expected) = self.state.values.take_expected_call_type(expr) {
+            // an `Event` is judged where the call stands, which may read it as a `bool` (§13 rules 2, 8 and 9)
+            if *result == CheckedType::Event {
+                return;
+            }
             // a result that cannot be the expected type is the mismatch of the position, not a parameter left open
             if !inference.agrees(result, &expected) && !expected.has_param() {
                 let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);

@@ -14,6 +14,7 @@
 use super::DigitalLowering;
 use piperine_ir::{ReservedField, ReservedStream, EmitField, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, Stream, StreamField, StatementId as LoweredStmt, TraceSite, ValueType};
 
+use crate::elaboration::analog::optional_nodes::OptionalNode;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::constants::{ConstEval, ConstFault};
 use crate::elaboration::value::operand_exits::HeldOperand;
@@ -120,7 +121,7 @@ impl DigitalLowering<'_, '_, '_> {
             return false;
         }
         let takes_source = self.state.design.declaration_data(function).children.iter().any(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_)) && matches!(self.typed_local(*c), Some(CheckedType::Str | CheckedType::Range { .. } | CheckedType::Iterator { .. })));
-        if takes_source || self.takes_handle(function) || self.state.design.named_variadic(function).is_some() {
+        if takes_source || self.takes_handle(function) || self.passes_numbered_functions(function) || self.state.design.named_variadic(function).is_some() {
             return true;
         }
         let reach = self.functions().call_reach(function);
@@ -525,6 +526,12 @@ impl DigitalLowering<'_, '_, '_> {
     /// `u && noisy()`): inlined as a block whose statements are the call's, so the `emit` runs
     /// in the reaction where the call stands (§19 rule 10), and whose value is the function's. `None` after a diagnostic.
     pub(in crate::elaboration) fn inline_emitting_value(&mut self, scope: &mut ElaboratorScope, inlined: &InlinedCall<'_>, origin: IrOrigin) -> Option<LoweredExpr> {
+        // `f(a, b?)` of a node left out: the function around the call leaves before it
+        let written: Vec<BodyExpressionId> = inlined.slots.iter().copied().flatten().collect();
+        if let Some(exit) = self.values().exit_of_a_node(scope, &written) {
+            let (exit, result) = (exit?, self.typed(inlined.call).and_then(|result| self.computed_value_type(&result)).unwrap_or(ValueType::Unit));
+            return Some(self.values().fit_to(exit, &result));
+        }
         if let Some(expanded) = self.expand_recursion(scope, inlined) {
             return expanded;
         }
@@ -563,7 +570,6 @@ impl DigitalLowering<'_, '_, '_> {
         if self.under_instance(under.as_ref(), |digital| digital.functions().is_on_a_cycle(function)) {
             return self.lower_recorded_call(scope, inlined);
         }
-        self.under_instance(under.as_ref(), |this| this.refuse_optional_references(function))?;
         // the parameters stand for their arguments in the code of this body alone
         let caller = CapturedNames::of(scope, Substitution::new());
         let (mut out, body) = self.bind_inlined_arguments(scope, inlined)?;
@@ -577,7 +583,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The statements of `body`, the body of `function` inlined for the call `call`, lowered in the file the function
     /// is written in; a diagnostic of another file than the call's is labelled with the call. `None` after a diagnostic.
-    fn lower_callee(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, body: &BlockNode, origin: IrOrigin) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
+    pub(in crate::elaboration) fn lower_callee(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, body: &BlockNode, origin: IrOrigin) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
         let file = self.state.design.declaration_data(function).file;
         let span = self.state.design.expression_node(call).span;
         let caller = scope.values.enter_callee(file, span);
@@ -604,7 +610,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The name and the body of `function`, for a call inlined where it stands; `None` after `P0001`, for an `extern` function, whose
     /// call is refused by name, never dropped.
-    pub(super) fn inlined_body(&mut self, scope: &ElaboratorScope, function: DeclarationId) -> Option<(String, BlockNode)> {
+    pub(in crate::elaboration) fn inlined_body(&mut self, scope: &ElaboratorScope, function: DeclarationId) -> Option<(String, BlockNode)> {
         let design = self.state.design;
         let data = design.declaration_data(function);
         let DeclarationKind::Fn(declared) = &data.kind else { return None };
@@ -623,12 +629,12 @@ impl DigitalLowering<'_, '_, '_> {
         let parameters = children.into_iter().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).collect::<Vec<_>>();
         let mut given = Vec::with_capacity(parameters.len());
         for (index, (parameter, slot)) in parameters.iter().zip(inlined.slots.iter().copied()).enumerate() {
+            // the parameter has the type of the instance, its argument that of the caller
+            let taken = self.under_instance(inlined.under.as_ref(), |digital| digital.typed_local(*parameter));
             given.push(match slot {
-                Some(argument) => {
-                    // the parameter has the type of the instance, its argument that of the caller
-                    let taken = self.under_instance(inlined.under.as_ref(), |digital| digital.typed_local(*parameter));
-                    self.inlined_argument(scope, out, name, (*parameter, taken), argument)
-                }
+                Some(argument) => self.inlined_argument(scope, out, name, (*parameter, taken), argument),
+                // a node left out is no value a local holds
+                None if self.is_optional_node(taken.as_ref()) => Some(OptionalNode::left_out(*parameter)),
                 None => self.omitted_argument(scope, out, name, *parameter, (inlined.call, index)),
             });
         }
@@ -644,22 +650,6 @@ impl DigitalLowering<'_, '_, '_> {
             self.state.constants.set_substitution(outer);
         }
         lowered
-    }
-
-    /// `P0001` for a parameter of `function` that is an optional node: it has no run-time form to hold in a local, so an inlined
-    /// call refuses it by name, as a lowered function does (`declarations.rs`). An optional discrete reference is the optional of the
-    /// value it reads (§3.2.8). `None` after the diagnostic.
-    pub(super) fn refuse_optional_references(&mut self, function: DeclarationId) -> Option<()> {
-        let design = self.state.design;
-        for param in &design.declaration_data(function).children {
-            let referred = matches!(design.declaration_data(*param).kind, DeclarationKind::FnParam(_)) && self.typed_local(*param).is_some_and(|ty| matches!(ty.optional_payload(design), Some(CheckedType::Carrier { .. } | CheckedType::Node(_) | CheckedType::AnyNode)));
-            if referred {
-                let declared = design.declaration_data(*param);
-                self.refuse(declared.file, declared.span, ValueForm::TypeThatHasNoValueInIr);
-                return None;
-            }
-        }
-        Some(())
     }
 
     /// The parameter `parameter` of the inlined function named `function_name`, which the call leaves out at the slot

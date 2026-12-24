@@ -106,7 +106,8 @@ impl TraitTyping<'_, '_> {
         }
         let Some(PomResolution::Declaration(trait_decl)) = self.state.design.path_node(path).segments.last().map(|segment| segment.resolution) else { return };
         let (file, span) = (self.state.design.declaration_data(decl).file, self.state.design.declaration_data(decl).span);
-        let Some(self_ty) = self.expressions().lower_type(data.self_value_type) else { return };
+        // a value type, a nature, a bundle or a module type (§3.1.9)
+        let Some(self_ty) = self.expressions().lower_reference_type(data.self_value_type) else { return };
         let trait_name = self.state.design.declaration_data(trait_decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let head = format!("`impl {trait_name} for {}`", self_ty.source_name(self.state.design));
         self.impl_crate_rule(decl, trait_decl, data.self_value_type, &head, file, span);

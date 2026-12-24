@@ -382,3 +382,55 @@ fn a_param_read_through_a_body_let_by_a_probed_choice_stays_settable() {
     let top = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
     assert!(top.params().iter().any(|param| param.name == "q" && !param.structural), "{}", ir.print_structural());
 }
+
+#[test]
+fn a_let_of_a_run_chosen_node_in_a_function_names_it_with_or_without_its_type() {
+    // §1.4.7: a `let` bound to a node names that node, so in the function that gives it `let z = y;` is `let z: Electrical = y;`, and
+    // a node the run chose for `y` is probed through `z` by arm
+    let ir = |binding: &str| {
+        let src = format!(
+            "fn passed(y: Electrical) -> Electrical {{ {binding} z }}\n\
+             module Top() {{ signal a: Electrical; signal b: Electrical; signal o: Electrical; }}\n\
+             analog for Top {{ v(a) +> 3.0; v(b) +> 5.0; v(o) +> v(passed(if v(a) > 4.0 {{ a }} else {{ b }})); }}"
+        );
+        SourceElaboration::ir(&src, "Top").print_structural()
+    };
+    let inferred = ir("let z = y;");
+    assert!(inferred.contains("probe(b, gnd)"), "{inferred}");
+    assert_eq!(inferred, ir("let z: Electrical = y;"));
+}
+
+#[test]
+fn a_reference_given_by_a_recursion_names_no_carrier() {
+    // T279 (§1.4.7, §3.1.5): a `loop` names the carriers its `break`s give, so a commit through it is one of each; a recursion and a
+    // value a library function computes write none, `E0133` where the commit stands
+    let items = "fn turn(n: u8, x: Bit<u8>, y: Bit<u8>) -> Bit<u8> { if n == 0 { x } else { turn(n - 1, y, x) } }\n";
+    let codes = |bound: &str| {
+        let source = format!("{items}module Top() {{ signal n: Bit<u8> = 3; signal a: Bit<u8> = 0; signal b: Bit<u8> = 0; }}\ndigital for Top {{ on n.changed() {{ let r: Bit<u8> = {bound}; r <- 1; }} }}\n");
+        SourceElaboration::codes(SourceElaboration::design(&source).diagnostics())
+    };
+    assert_eq!(codes("loop { if n > 2 { break a; } else { break b; } }"), Vec::<String>::new());
+    assert_eq!(codes("turn(n, a, b)"), ["E0133"]);
+    // §3.1.6: an array written in place names its carriers in the text, an element at a constant and one the run picks alike; an
+    // element a recursion gives names none
+    let through = |array: &str, place: &str| {
+        let source = format!("{items}module Top() {{ signal n: Bit<u8> = 3; signal a: Bit<u8> = 0; signal b: Bit<u8> = 0; }}\ndigital for Top {{ on n.changed() {{ let r: [Bit<u8>; 2] = {array}; {place} <- 1; }} }}\n");
+        match SourceElaboration::codes(SourceElaboration::design(&source).diagnostics()) {
+            checked if checked.is_empty() => SourceElaboration::run(&source, "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default(),
+            refused => refused,
+        }
+    };
+    assert_eq!(through("[a, b]", "r[1]"), Vec::<String>::new());
+    assert_eq!(through("[a, b]", "r[n as usize]"), Vec::<String>::new());
+    assert_eq!(through("[turn(n, a, b), b]", "r[0]"), ["E0133"]);
+    assert_eq!(through("[turn(n, a, b), b]", "r[n as usize]"), ["E0133"]);
+}
+
+#[test]
+fn an_element_of_an_array_of_nodes_written_in_place_is_the_node_written_there() {
+    // §3.1.6: `n` stands for `[a, b]`, so `n[0]` is `a` and `n[1]` is `b`; a node takes no index the run computes (`E0188`)
+    let ir = |statements: &str| SourceElaboration::ir(&format!("module Top() {{ signal a: Electrical; signal b: Electrical; }}\nanalog for Top {{ {statements} }}"), "Top").print_structural();
+    assert_eq!(ir("let n: [Electrical; 2] = [a, b]; i(a, gnd) +> v(n[0], n[1]);"), ir("i(a, gnd) +> v(a, b);"));
+    let refused = SourceElaboration::run("module Top() { signal a: Electrical; signal b: Electrical; }\nanalog for Top { let n: [Electrical; 2] = [a, b]; let k: usize = if v(a) > 1.0 { 1 } else { 0 }; i(a, gnd) +> v(n[k], b); }", "Top").err().unwrap_or_default();
+    assert_eq!(SourceElaboration::codes(&refused), ["E0188"]);
+}

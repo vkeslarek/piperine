@@ -5,9 +5,10 @@
 //! bound are sites of the body's `analog` block. The past of a carrier (`ddt`, `delay`, `convolve`, `last_accepted`, §14 rule 3a)
 //! is a site of the body too, of the node the caller names. So one rule holds for user and `std` functions alike: a call that reaches one is
 //! inlined as statements where it stands (`digital/records.rs`), its parameters locals that hold the arguments, never made a function
-//! of the IR. The name of such a function or closure stands for its source, read among the names it was bound among (a closure
-//! captures by value where it is made, §1.5.14); one that reaches a site has no value of its own, and one used
-//! as a value is refused by name.
+//! of the IR. A function value that takes a node is called the same way: a run holds no node, so each call names the one it is given (§3
+//! rule 7). The name of such a function or closure stands for its source, read among the names it was bound among (a closure
+//! captures by value where it is made, §1.5.14); one that is a value of the run is the number of the function it is
+//! (`value/numbered_functions.rs`).
 
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -19,7 +20,7 @@ use crate::elaboration::elaborator::{ElaboratorScope, IntrinsicReach};
 use crate::elaboration::digital::emitting_callables::CapturedNames;
 use crate::elaboration::digital::records::InlinedCall;
 use crate::elaboration::structure::callables::CallableBody;
-use crate::types::Substitution;
+use crate::types::{CheckedType, Substitution};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, PomResolution};
 
 /// What a call of a value runs, when it reaches an intrinsic.
@@ -53,7 +54,7 @@ impl AnalogLowering<'_, '_, '_> {
         loop {
             match &self.state.design.expression_node(current).kind {
                 BodyExpressionKind::Closure { .. } => {
-                    let reach = self.expression_reach(current);
+                    let reach = IntrinsicReach { takes_a_node: self.closure_takes_a_node(current), ..self.expression_reach(current) };
                     return reach.any().then_some((IntrinsicCallable::Closure { source: current, bound_as }, reach));
                 }
                 BodyExpressionKind::Path(path) => {
@@ -66,11 +67,11 @@ impl AnalogLowering<'_, '_, '_> {
                         continue;
                     }
                     if let Some(CallableBody::Function { function, .. }) = held {
-                        let reach = self.function_reach(function);
+                        let reach = IntrinsicReach { takes_a_node: self.function_takes_a_node(function), ..self.function_reach(function) };
                         return (reach.any() && !self.state.design.declaration_data(function).generics_span.is_some()).then_some((IntrinsicCallable::Function { function, named_at: None, bound_as: None }, reach));
                     }
                     if matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Fn(_)) {
-                        let reach = self.function_reach(named);
+                        let reach = IntrinsicReach { takes_a_node: self.function_takes_a_node(named), ..self.function_reach(named) };
                         return reach.any().then_some((IntrinsicCallable::Function { function: named, named_at: Some(current), bound_as }, reach));
                     }
                     // an assigned name holds a value, not one source
@@ -84,6 +85,40 @@ impl AnalogLowering<'_, '_, '_> {
                 _ => return None,
             }
         }
+    }
+
+    /// Whether `expression` is a closure or the name of a function that takes a node: the value it is runs where a call names one.
+    pub(in crate::elaboration) fn takes_a_node(&self, expression: BodyExpressionId) -> bool {
+        match &self.state.design.expression_node(expression).kind {
+            BodyExpressionKind::Closure { .. } => self.closure_takes_a_node(expression),
+            BodyExpressionKind::Path(path) => matches!(self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Declaration(named)) if matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Fn(_)) && self.function_takes_a_node(named)),
+            _ => false,
+        }
+    }
+
+    /// Whether the closure `closure` takes a node: by the type a call gives a parameter, or by a name of its patterns.
+    fn closure_takes_a_node(&self, closure: BodyExpressionId) -> bool {
+        let BodyExpressionKind::Closure { params, .. } = &self.state.design.expression_node(closure).kind else { return false };
+        let is_given = matches!(self.typed(closure), Some(CheckedType::Fn(taken, ..)) if taken.iter().any(|taken| self.is_no_value_of_a_run(taken)));
+        is_given || params.iter().flat_map(|param| self.state.design.pattern_bindings(param.pattern)).any(|name| self.names_a_node(name))
+    }
+
+    /// Whether the function `function` takes a node.
+    fn function_takes_a_node(&self, function: DeclarationId) -> bool {
+        let design = self.state.design;
+        design.declaration_data(function).children.iter().any(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::FnParam(_)) && self.names_a_node(*child))
+    }
+
+    /// Whether the parameter `name` stands for a node, an optional one or a bundle. One of a discrete carrier has a value, that of a read.
+    fn names_a_node(&self, name: DeclarationId) -> bool {
+        let held = self.typed_local(name);
+        let has_a_read = held.as_ref().is_some_and(|held| matches!(held.innermost(), CheckedType::Carrier { .. }));
+        self.state.types.handle(name) && !has_a_read || held.is_some_and(|held| self.is_no_value_of_a_run(&held))
+    }
+
+    /// Whether `ty` is the type of a node, an array of them, a value with an optional node in a part, or a bundle.
+    pub(in crate::elaboration) fn is_no_value_of_a_run(&self, ty: &CheckedType) -> bool {
+        matches!(ty.innermost(), CheckedType::Node(_) | CheckedType::AnyNode) || self.holds_optional_node(Some(ty)) || self.is_bundle(Some(ty))
     }
 
     /// Whether the value `expression` is a function or a closure that holds a site (`IntrinsicReach::holds_site`): it has no value of
@@ -150,7 +185,21 @@ impl AnalogLowering<'_, '_, '_> {
             return None;
         }
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return None };
-        match self.intrinsic_callable(scope, *callee)?.0 {
+        let (callable, reach) = self.intrinsic_callable(scope, *callee)?;
+        if !reach.belongs_to_its_caller() {
+            // one that takes a node and no more is called as any other the param that is the callee holds (`callable_params.rs`)
+            if self.values().called_callable(scope, call).is_some() {
+                return None;
+            }
+            // code that holds no local writes the body with the arguments in place
+            if let IntrinsicCallable::Closure { source, bound_as } = callable
+                && scope.digital.no_locals
+                && let Some(expanded) = self.values().expand_closure_body(scope, (source, bound_as), arguments)
+            {
+                return Some(expanded);
+            }
+        }
+        match callable {
             IntrinsicCallable::Function { function, named_at, bound_as } => {
                 let slots: Vec<Option<BodyExpressionId>> = arguments.iter().copied().map(Some).collect();
                 let under = named_at.and_then(|named_at| self.in_callable_environment(scope, bound_as, |analog, _| analog.functions().named_instance(named_at)));

@@ -4,7 +4,6 @@ use super::generated::GeneratedRead;
 use super::{Bindings, ConstEval, ConstFault};
 use crate::elaboration::constants::HeldConstant;
 use piperine_ir::TypeConstant;
-use crate::refusal::forms::{ValueForm};
 use crate::pom::{Design, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution};
 use crate::types::{ConstTerm, GenericValue};
 use crate::elaboration::value::compound::EnumLayout;
@@ -38,6 +37,9 @@ impl ConstEval<'_, '_> {
             return self.associated_value(expr, read);
         }
         let PomResolution::Declaration(decl) = res else {
+            if let Some(node) = self.named_node(expr, bindings) {
+                return Ok(node);
+            }
             return Err(ConstFault::Dynamic { expression: expr, what: "a built-in name".to_string() });
         };
         match &self.design.declaration_data(decl).kind {
@@ -51,7 +53,7 @@ impl ConstEval<'_, '_> {
             // A unit struct, and a unit variant of an enum with fields, are held with their parts (`composite.rs`).
             DeclarationKind::Struct(_) | DeclarationKind::Variant(_) if let Some(value) = self.unit_value(decl) => Ok(value),
             // A unit variant is its tag (§2 rule 5).
-            DeclarationKind::Variant(_) => EnumLayout::variant_tag(self.design, decl).map(|tag| TypeConstant::Integer(tag)).ok_or(ConstFault::refused(expr, ValueForm::VariantOutsideItsEnum)),
+            DeclarationKind::Variant(_) => EnumLayout::variant_tag(self.design, decl).map(|tag| TypeConstant::Integer(tag)).ok_or(ConstFault::internal(expr, "a variant outside its enum reached lowering")),
             DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_name(expr, decl, bindings),
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) => self.port_or_signal_name(expr, decl, bindings),
             _ => Err(ConstFault::mistyped(expr, "this name in a const expression")),
@@ -129,6 +131,7 @@ impl ConstEval<'_, '_> {
             (None, None) if self.probing() && matches!(self.design.declaration_data(decl).kind, DeclarationKind::FnParam(_)) => Ok(self.unknown_input(expr, decl)),
             // a probe reads a local of a body as the flow left it (`flow_reads.rs`)
             (None, None) if self.probing() && Self::body_let_source(self.design, decl).is_none() => self.probed_local(expr, decl, bindings),
+            (None, None) if let Some(node) = self.named_node(expr, bindings) => Ok(node),
             (None, None) => self.body_let(expr, decl, bindings),
         }
     }
@@ -142,6 +145,7 @@ impl ConstEval<'_, '_> {
             Some(value) => Ok(value),
             // a value input no caller bound is an unknown of a probe (`presence.rs`)
             None if is_port && self.probing() && self.types.carrier(decl).is_none() => Ok(self.unknown_input(expr, decl)),
+            None if let Some(node) = self.named_node(expr, bindings) => Ok(node),
             _ if self.types.carrier(decl).is_some() => Err(ConstFault::Dynamic { expression: expr, what: "a carrier".to_string() }),
             _ => Err(ConstFault::Dynamic { expression: expr, what: "a node".to_string() }),
         }

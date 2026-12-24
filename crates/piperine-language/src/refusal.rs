@@ -1,6 +1,6 @@
 //! The front end's one owner of "this form is not supported yet" (`P0001`).
 //!
-//! Three channels reach a refusal: the checker, the elaborator and the constant evaluator. Each builds a
+//! Two channels reach a refusal: the checker and the elaborator. Each builds a
 //! [`Refusal`]; [`Refusal::diagnostic`] is the only place that words the diagnostic. The forms are named in
 //! [`forms`], one table row each.
 
@@ -8,14 +8,13 @@ pub mod forms;
 mod syntax;
 
 use crate::msl::{Diagnostic, Span};
-pub use forms::{AnalogForm, StructureForm, ValueForm};
+pub use forms::ValueForm;
 
 /// One construct the front end refuses by name (`P0001`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal {
     form: RefusedForm,
     details: Vec<String>,
-    position: Option<String>,
 }
 
 /// Who closes a refused form.
@@ -25,6 +24,8 @@ pub enum RefusalOwner {
     Gap(&'static str),
     /// A task of the plan of `spec-closure` owns it (the id of the task), whose What names the form.
     Task(&'static str),
+    /// A later feature owns it (its name), and the row of `GAPS.md` that names the feature.
+    Feature(&'static str),
     /// Nobody has swept it yet (`spec-closure` does).
     Unswept,
 }
@@ -46,10 +47,6 @@ pub struct RefusalRow {
 pub enum RefusedForm {
     /// A value, a type or an expression form.
     Value(ValueForm),
-    /// An analog form.
-    Analog(AnalogForm),
-    /// A structure form: modules, children, instances, generation.
-    Structure(StructureForm),
 }
 
 impl RefusedForm {
@@ -57,8 +54,6 @@ impl RefusedForm {
     fn text(&self) -> &str {
         match self {
             RefusedForm::Value(form) => form.row().text,
-            RefusedForm::Analog(form) => form.row().text,
-            RefusedForm::Structure(form) => form.row().text,
         }
     }
 }
@@ -66,18 +61,13 @@ impl RefusedForm {
 impl Refusal {
     /// The refusal of `form`.
     pub fn of(form: impl Into<RefusedForm>) -> Refusal {
-        Refusal { form: form.into(), details: Vec::new(), position: None }
+        Refusal { form: form.into(), details: Vec::new() }
     }
 
     /// The same refusal with one more detail, the next `{}` of its words.
     pub fn with_detail(mut self, detail: impl Into<String>) -> Refusal {
         self.details.push(detail.into());
         self
-    }
-
-    /// The same refusal, found while folding `position` (`"a param default"`).
-    pub fn in_position(self, position: &str) -> Refusal {
-        Refusal { position: Some(position.to_string()), ..self }
     }
 
     /// What is refused, as a user reads it.
@@ -90,10 +80,7 @@ impl Refusal {
             }
             words.push_str(piece);
         }
-        match &self.position {
-            Some(position) => format!("{words} in {position}"),
-            None => words,
-        }
+        words
     }
 
     /// The code of a refusal by name.

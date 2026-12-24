@@ -494,7 +494,7 @@ fn a_current_through_a_capacitor_is_nothing_in_the_row_at_time_zero() {
     // window that begins at time 0 takes in that row, so ask for two periods or more.": 1 nF across a ramp of 1 V/us carries
     // 1 mA in every row but the first
     let text = "pub module Ramp(p: Electrical, n: Electrical) { }\nanalog for Ramp { v(p, n) +> 1.0e6 * now(); }\n\
-                pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\n\
+                pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c >= 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n\
                 module Top() {\n    signal a: Electrical;\n    let v1 = Ramp(a, gnd);\n    let c1 = Capacitor { c: 1n }(a, gnd);\n}\n";
     let overrides = RequestOverrides { print: vec!["i(c1)".to_string()], ..Faulty::transient_of_top(4e-6, None) };
     let ran = Model::written("ramp.msl", text).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));

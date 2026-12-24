@@ -1,11 +1,12 @@
 //! The params of a child a read of its items took the value of while the design was elaborated (§8.2.8): a reach frame holds a
 //! literal or a default param as a constant, so a host's later write of it reaches the child and not the read. The IR lists
-//! them for the body that reads, and the host refuses that write; a host's run param reaches the read through the fold, where
-//! the reader is the top.
+//! them for the body that reads, and the host refuses that write. A host's run param reaches the read through the fold, which needs
+//! the path of the reader: the top has one, and an instance below it that reads such a param has a body of its own (`BodyKey::host`).
 
 use std::collections::BTreeSet;
 
 use crate::elaboration::structure::StructureLowering;
+use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, PomResolution};
 
 
@@ -13,11 +14,35 @@ impl StructureLowering<'_, '_, '_> {
     /// Records the params of the child of the reach frame `frame` that the value of its item `item` depends on and that the
     /// frame holds as constants.
     pub(in crate::elaboration) fn record_frozen_params(&mut self, frame: usize, item: DeclarationId) {
+        // a published `let` is computed by the child, under its own params
+        if !self.state.structure.frames[frame].is_reached() || self.state.structure.nested_demands.publishes(item) {
+            return;
+        }
+        let params = self.params_an_item_depends_on(item);
+        self.freeze_params(frame, params);
+    }
+
+    /// Records the params of the child of the reach frame `frame` that `expressions`, of its `analog` code lowered in the reader for a
+    /// derivative, are made from and that the frame holds as constants.
+    pub(super) fn record_params_read_by(&mut self, frame: usize, expressions: &[BodyExpressionId]) {
+        let mut inside = Vec::new();
+        for root in expressions {
+            BodyWalk::new(self.state.design).descendants_depth_first(*root, &mut inside);
+        }
+        let named: BTreeSet<DeclarationId> = inside.into_iter().filter_map(|expression| self.declaration_named_by(expression)).collect();
+        for item in named {
+            let params = self.params_an_item_depends_on(item);
+            self.freeze_params(frame, params);
+        }
+    }
+
+    /// Lists those of `params` that the reach frame `frame` holds as constants among the ones the body took.
+    fn freeze_params(&mut self, frame: usize, params: BTreeSet<DeclarationId>) {
         if !self.state.structure.frames[frame].is_reached() {
             return;
         }
         let instance = self.state.structure.frames[frame].prefix.trim_end_matches('.').to_string();
-        for param in self.params_an_item_depends_on(item) {
+        for param in params {
             if !self.state.structure.frames[frame].params.contains_key(&param) {
                 continue;
             }
@@ -25,15 +50,45 @@ impl StructureLowering<'_, '_, '_> {
             let frozen = piperine_ir::FrozenParam { instance: instance.clone(), param: name };
             if !self.state.digital.structure.frozen_params.contains(&frozen) {
                 self.state.digital.structure.frozen_params.push(frozen);
+                self.refuse_unread_leaves(frame, param);
+                self.freeze_what_gives(frame, param);
             }
         }
     }
 
-    /// The instance path of the child whose reach frame has the prefix `prefix`, when the body being lowered is the top's, the
-    /// one body whose instance path is known.
+    /// `E0802` for a leaf the host gave of the param `param` of the child of the reach frame `frame` that the frame cannot hold.
+    fn refuse_unread_leaves(&mut self, frame: usize, param: DeclarationId) {
+        let Some(path) = self.host_path(&self.state.structure.frames[frame].prefix) else { return };
+        let Some(value) = self.state.structure.frames[frame].params.get(&param).copied() else { return };
+        let data = self.state.design.declaration_data(param);
+        let (file, span) = (data.file, data.span);
+        let name = data.name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        if let Some((leaf, why)) = self.unread_leaf(&path, &name, param, value) {
+            let message = format!("`{path}.{name}{leaf}` is read while the design is elaborated and refuses the value the host gave: {why}");
+            self.report(file, Diagnostic::new("E0802", message, span, "the value a host gave"));
+        }
+    }
+
+    /// Lists the params of the instance between the reader and the child of the reach frame `frame` that the value its placement gives
+    /// `param` is made from: a write of one reaches the child through its placement, and the read no more than a write of `param`.
+    fn freeze_what_gives(&mut self, frame: usize, param: DeclarationId) {
+        let Some((placer, call)) = self.state.structure.reach_frames.iter().find(|(_, made)| **made == frame).map(|((placer, key), _)| (*placer, key.call)) else { return };
+        if !self.state.structure.frames[placer].is_reached() {
+            return;
+        }
+        let module = self.state.structure.frames[frame].module;
+        let given = self.placement_fields(call, module).into_iter().find(|field| field.resolution == PomResolution::Declaration(param)).map(|field| field.value);
+        self.record_params_read_by(placer, given.as_slice());
+    }
+
+    /// The instance path of the child whose reach frame has the prefix `prefix`, when the body being lowered is of one instance: the
+    /// top's, or one lowered for the values the host gives below it.
     pub(in crate::elaboration) fn host_path(&self, prefix: &str) -> Option<String> {
         let top = *self.state.types.reached().first()?;
         let lowering = self.state.structure.lowering.as_ref()?;
+        if let Some(path) = &lowering.host {
+            return Some(format!("{path}.{}", prefix.trim_end_matches('.')));
+        }
         if lowering.module != top || lowering.instance.is_some() {
             return None;
         }

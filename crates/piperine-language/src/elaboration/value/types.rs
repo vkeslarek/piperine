@@ -14,7 +14,6 @@ use piperine_ir::{AggregateData, TypeConstant, Derives, TypeFieldsForm, TypeData
 use crate::pom::{DeclarationId, DeclarationKind, DeclaredFieldsForm as SourceForm, LanguageItem};
 use crate::types::{CheckedType, FieldType, GenericSignature, Length, Nominal, Substitution, TypeSpelling};
 use crate::elaboration::constants::EqualityPlan;
-use crate::refusal::ValueForm;
 
 /// The entry of the IR's type arena each reached struct and enum declaration has.
 #[derive(Debug, Default)]
@@ -69,12 +68,6 @@ impl TypeArena {
     /// Every instance of the generic struct or enum `decl` in the arena, with its entry.
     pub(super) fn instances_of(&self, decl: DeclarationId) -> Vec<(Nominal, IrTypeId)> {
         self.instances.iter().filter(|(nominal, _)| nominal.declaration == decl).map(|(nominal, id)| (nominal.clone(), *id)).collect()
-    }
-
-    /// The declaration of the arena entry `id`: the struct or enum it is, or the generic one it is an instance of.
-    pub(in crate::elaboration) fn declaration_of(&self, id: IrTypeId) -> Option<DeclarationId> {
-        let own = self.ids.iter().find(|(_, entry)| **entry == id).map(|(decl, _)| *decl);
-        own.or_else(|| self.instances.iter().find(|(_, entry)| **entry == id).map(|(nominal, _)| nominal.declaration))
     }
 
     /// The entry of the struct or enum `decl`, `None` when the check did not reach it.

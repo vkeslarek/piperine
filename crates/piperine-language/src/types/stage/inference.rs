@@ -487,6 +487,9 @@ impl<'a, 'd> StageInference<'a, 'd> {
         // a function value given a handle that is no parameter reads what that handle carries (`parameter_reads.rs`)
         let as_run = self.gives_a_captured_handle(expr);
         for part in BodyWalk::new(design).expression_children(kind) {
+            if self.names_what_the_call_reads(kind, part) {
+                continue;
+            }
             let mut part_staged = self.staged(part);
             if as_run {
                 part_staged.held = self.staged_as_run(part).held;
@@ -504,7 +507,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// its `break`s, as a block yields its tail.
     fn break_values(&mut self, body: &crate::pom::BlockNode) -> HeldValues {
         let mut held = HeldValues::default();
-        for value in FunctionFlow::breaks_of_loop(self.design, body) {
+        for value in BodyWalk::new(self.design).breaks_of_loop(body) {
             let root_held = self.staged(value).held;
             held.join(&self.kept(value, &root_held, None));
         }

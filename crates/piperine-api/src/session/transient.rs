@@ -23,7 +23,7 @@ use crate::request::RequestAnalysis;
 use crate::run_control::{Instant, SessionState, Stop, StopReason};
 use crate::run_sink::{LentSink, RunSink};
 use crate::run_timing::{StepClock, StepStamps};
-use crate::verdict::Verdict;
+use crate::verdict::RunVerdict;
 
 /// What the session gives one call of its transient.
 pub(super) struct TransientCall {
@@ -38,7 +38,7 @@ pub(super) struct TransientCall {
     /// Whether a warning of the run fails it.
     pub(super) deny_warnings: bool,
     /// The verdict of the run so far, which the call adds to.
-    pub(super) verdict: Rc<RefCell<Verdict>>,
+    pub(super) verdict: RunVerdict,
 }
 
 /// How one call ended.

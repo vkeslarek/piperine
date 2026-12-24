@@ -13,7 +13,6 @@ use super::control::{FnValue, MadeIn};
 use super::{Bindings, ConstEval, ConstFault};
 use crate::elaboration::structure::callables::{CallableBody, CallableValue, EnvironmentEntry, EnvironmentKey, EnvironmentSource};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, PomResolution};
-use crate::refusal::forms::ValueForm;
 use crate::types::{CheckedType, GenericSignature, Substitution};
 
 impl ConstEval<'_, '_> {
@@ -58,9 +57,8 @@ impl ConstEval<'_, '_> {
                         callable.capture_callable(name, number, &held);
                     }
                 }
-                // a function value or a text in a part has no constant the body could read (`ConstEval::tree`)
+                // a function value in a part has no constant the body could read (`ConstEval::tree`)
                 Ok(value) if self.holds_function(value) => return Err(ConstFault::without_row(read, "this form in a const expression")),
-                Ok(value) if self.holds_text(value) => return Err(ConstFault::refused(read, ValueForm::TextValueWithNoConstant)),
                 Ok(value) => callable.fixed.push((name, self.export(value), read)),
                 Err(ConstFault::UnboundParam { param, .. }) if !self.is_callable_param(param) => {
                     callable.environment.push(EnvironmentEntry { key: EnvironmentKey::direct(name), read, substitution: made.substitution.clone(), source: EnvironmentSource::Written });

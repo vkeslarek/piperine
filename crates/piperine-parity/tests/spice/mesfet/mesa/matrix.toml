@@ -366,28 +366,48 @@ contract = "DC_CURRENT"
 [[cell]]
 condition = "level 2 amplifier through rd, rs, rg, ri and rf: the gate charges (their knee mc) and the output conductance moving to lambdahf around flo (delfo, tf): the magnitude"
 analysis = "ac"
-case = "ac_level2"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_level2, kept as written): mesaacl.c 38-50 put the lambda of the frequency in two terms of gm and gds and keep the other two at the lambda of the load, so they are the slopes of no current: |v(d)| at 1 kHz is 1.655162 where ngspice with that lambda as the device's own, at the same bias, gives 1.662177, the library's 1.662131; ledger MESA-3 in .specs/features/spice-models/deviations.md; the library's value is held by the test recorded_deviations"
+
+[[cell]]
+condition = "level 2 amplifier through rd, rs, rg, ri and rf with one lambda at every frequency: the gate charges (their knee mc) and the conductances: the magnitude"
+analysis = "ac"
+case = "ac_level2_one_lambda"
 quantities = ["v(d)", "v(g)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
 condition = "level 2 amplifier through rd, rs, rg, ri and rf: the gate charges (their knee mc) and the output conductance moving to lambdahf around flo (delfo, tf): the phase"
 analysis = "ac"
-case = "ac_level2"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case ac_level2, kept as written): mesaacl.c 38-50 put the lambda of the frequency in two terms of gm and gds and keep the other two at the lambda of the load, so they are the slopes of no current: |v(d)| at 1 kHz is 1.655162 where ngspice with that lambda as the device's own, at the same bias, gives 1.662177, the library's 1.662131; ledger MESA-3 in .specs/features/spice-models/deviations.md; the library's value is held by the test recorded_deviations"
+
+[[cell]]
+condition = "level 2 amplifier through rd, rs, rg, ri and rf with one lambda at every frequency: the gate charges (their knee mc) and the conductances: the phase"
+analysis = "ac"
+case = "ac_level2_one_lambda"
 quantities = ["v(d)", "v(g)"]
 contract = "AC_PHASE"
 
 [[cell]]
 condition = "level 3 amplifier with ri and rf: its gate charges and lambdahf around flo: the magnitude"
 analysis = "ac"
-case = "ac_level3"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_level3, kept as written): the conductances of mesaacl.c 38-50 with the lambda of the frequency in two of their terms, as in ac_level2; ledger MESA-3 in .specs/features/spice-models/deviations.md; the library's value is held by the test recorded_deviations"
+
+[[cell]]
+condition = "level 3 amplifier with ri and rf, with one lambda at every frequency: its gate charges and conductances: the magnitude"
+analysis = "ac"
+case = "ac_level3_one_lambda"
 quantities = ["v(d)", "v(g)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
 condition = "level 3 amplifier with ri and rf: its gate charges and lambdahf around flo: the phase"
 analysis = "ac"
-case = "ac_level3"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case ac_level3, kept as written): the conductances of mesaacl.c 38-50 with the lambda of the frequency in two of their terms, as in ac_level2; ledger MESA-3 in .specs/features/spice-models/deviations.md; the library's value is held by the test recorded_deviations"
+
+[[cell]]
+condition = "level 3 amplifier with ri and rf, with one lambda at every frequency: its gate charges and conductances: the phase"
+analysis = "ac"
+case = "ac_level3_one_lambda"
 quantities = ["v(d)", "v(g)"]
 contract = "AC_PHASE"
 

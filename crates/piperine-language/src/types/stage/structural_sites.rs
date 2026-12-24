@@ -1,7 +1,8 @@
 //! The reads of a † row of T1 that are no site recorded where an expression is typed (Appendix B.2.1, Part III §8.1.2): the
 //! condition, the discriminant and the guards of an `if` or a `match` that chooses structure (row 4: a node the choice
 //! yields, or an instance it places), the trip count of a loop whose body places or contributes (row 18), and what decides
-//! whether the `max` of a `delay` is given (row 15 †: a choice of structure, decided at elaboration). A param read there is
+//! whether the `max` of a `delay` is given (row 15 †: a choice of structure, decided at elaboration), with the table of a
+//! `table_model`, whose interpolant is computed once at elaboration (§22.2.15, Appendix C). A param read there is
 //! structural, so the checker answers `is_structural_param` for them as for every other † row. The kind of a branch a param
 //! alone selects among contributions (§11 rule 3) is held by elaboration, which reads the contributions' kinds.
 
@@ -40,7 +41,7 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
         StructuralSites { design, types, callees, given }
     }
 
-    /// Every expression that stands at row 4 or row 18 by its form.
+    /// Every expression that stands at row 4 or row 18 by its form, and every table of samples.
     pub(in crate::types) fn roots(&self) -> Vec<BodyExpressionId> {
         let mut roots = Vec::new();
         // a choice a probe reads is a dispatch on its selector and makes no structure (`probe_choices.rs`)
@@ -57,11 +58,17 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
                     roots.extend(arms.iter().filter_map(|arm| arm.guard));
                 }
                 BodyExpressionKind::For { iter, body, .. } if self.builds_structure(&body.statements, std::iter::empty()) => roots.push(*iter),
+                BodyExpressionKind::Call { arguments, .. } if self.reads_a_table(expression) => roots.extend(arguments.get(1).map(|table| table.value)),
                 BodyExpressionKind::While { condition, body } if self.builds_structure(&body.statements, std::iter::empty()) => roots.push(*condition),
                 _ => {}
             }
         }
         roots
+    }
+
+    /// Whether the call `expression` is one of `table_model`, whose second argument is its table.
+    fn reads_a_table(&self, expression: BodyExpressionId) -> bool {
+        matches!(self.callees.get(&expression), Some(Callee::Function(function)) if self.design.language_items().item(*function) == Some(LanguageItem::TableModel))
     }
 
     /// Whether the `if` or `match` `expression`, whose branches are the statements `blocks` and the expressions `branches`,

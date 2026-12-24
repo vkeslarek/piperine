@@ -25,7 +25,7 @@ class Bench:
     @staticmethod
     def s_parameters(repository: Path, z0: object) -> piperine.Table:
         """The S-matrix of ``sp_lpf`` over one point per decade from 1 kHz to 1 GHz."""
-        keywords = {"from": 1e3, "to": 1e9, "per_decade": 1, "ports": ["in", "out"], "z0": z0}
+        keywords = {"from": 1e3, "to": 1e9, "per_decade": 1, "ports": ["input", "out"], "z0": z0}
         return Bench.twin(repository, "sp_lpf", analysis="sp", **keywords).run()
 
     @staticmethod
@@ -77,7 +77,7 @@ def test_fourier_of_a_table_is_the_run_keys_table(repository: Path) -> None:
 
 VARIABLES = """module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Vsource { v(p, n) +> dc; }
-module G(d: Electrical, s: Electrical) { k: f64 = 2e-3; let conducting: bool = k > 0.0; }
+module G(d: Electrical, s: Electrical) { k: f64 = 2e-3; let conducting = k > 0.0; }
 analog for G { let id = k * v(d, s) * v(d, s); i(d, s) +> id; }
 module Top() {
     signal a: Electrical;

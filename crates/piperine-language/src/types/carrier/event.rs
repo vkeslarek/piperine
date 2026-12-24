@@ -7,7 +7,7 @@
 //! a reaction body it reads as a `bool` that says whether it fired in the microstep (part IV §13
 //! rules 2 and 9), recorded as an event read for the elaborator.
 
-use crate::pom::{BodyArgument, BehaviorKind, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, LanguageItem};
+use crate::pom::{BodyArgument, BehaviorKind, BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, LanguageItem};
 
 use crate::types::check::TypeCheckContext;
 use super::CarrierTyping;
@@ -115,8 +115,9 @@ impl CarrierTyping<'_, '_> {
                 }
                 Some(CheckedType::Event)
             }
-            // `bool && Event` in an event position says where the event goes (§13 rule 1).
-            (_, Some(CheckedType::Bool)) if in_event_position => match self.infer_event_position(rhs) {
+            // `bool && Event` in an event position says where the event goes (§13 rule 1); an operand that always leaves is no
+            // event: it is an exit where the closure gives a `bool`, below (§1.5.16)
+            (_, Some(CheckedType::Bool)) if in_event_position && !BodyWalk::new(self.state.design).always_leaves(rhs) => match self.infer_event_position(rhs) {
                 Some(CheckedType::Event) if is_and => {
                     let message = "mismatched types: `bool` has no `LogicalAnd<Event>`, so `&&` does not apply to a `bool` and an `Event`: the event goes on the left, `ev && guard` (§13 rule 1, Appendix H.10)".to_string();
                     self.coded(file, "E0180", span, message, "an operator no `impl` gives");
@@ -210,14 +211,19 @@ impl CarrierTyping<'_, '_> {
         }
     }
 
-    /// Whether nothing but parentheses is written around `expr` in the statement that holds it.
+    /// Whether nothing but parentheses is written around `expr` in the statement that holds it, one of the block or of a loop or a
+    /// branch in it, where it is not the value the inner block gives.
     fn stands_whole_in_a_statement(&self, expr: BodyExpressionId) -> bool {
-        let mut around = self.state.design.parent_expression(expr);
-        while let Some(outer) = around {
-            if !matches!(self.state.design.expression_node(outer).kind, BodyExpressionKind::Parenthesized(_)) {
+        let design = self.state.design;
+        let mut at = expr;
+        while let Some(outer) = design.parent_expression(at) {
+            if let Some(statement) = design.enclosing_statement(at) {
+                return !matches!(design.statement_node(statement).kind, BodyStatementKind::Expression { semi: false, .. });
+            }
+            if !matches!(design.expression_node(outer).kind, BodyExpressionKind::Parenthesized(_)) {
                 return false;
             }
-            around = self.state.design.parent_expression(outer);
+            at = outer;
         }
         true
     }

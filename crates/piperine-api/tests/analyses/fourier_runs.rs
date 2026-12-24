@@ -10,7 +10,7 @@ const DIVIDER: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f6
 
 /// The `pss_rc` circuit: a 0 to 1 V square wave of period 4 us, high for its first half, with 1 ps edges, through 1 kohm
 /// into 1 nF.
-const PSS_RC: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\nmodule Pulse(p: Electrical) { amp: f64 = 1.0; width: f64 = 2u; period: f64 = 4u; edge: f64 = 1p; }\nanalog for Pulse {\n    let ph = now() - period * (now() / period).floor();\n    let level = if ph < edge { ph / edge } else if ph < width { 1.0 } else if ph < width + edge { 1.0 - (ph - width) / edge } else { 0.0 };\n    v(p) +> amp * level;\n}\nmodule PssRc() {\n    signal vin: Electrical;\n    signal vout: Electrical;\n    let src = Pulse(vin);\n    let r1 = Resistor { r: 1k }(vin, vout);\n    let c1 = Capacitor { c: 1n }(vout, gnd);\n}\n";
+const PSS_RC: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c >= 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\nmodule Pulse(p: Electrical) { amp: f64 = 1.0; width: f64 = 2u; period: f64 = 4u; edge: f64 = 1p; }\nanalog for Pulse {\n    let ph = now() - period * (now() / period).floor();\n    let level = if ph < edge { ph / edge } else if ph < width { 1.0 } else if ph < width + edge { 1.0 - (ph - width) / edge } else { 0.0 };\n    v(p) +> amp * level;\n}\nmodule PssRc() {\n    signal vin: Electrical;\n    signal vout: Electrical;\n    let src = Pulse(vin);\n    let r1 = Resistor { r: 1k }(vin, vout);\n    let c1 = Capacitor { c: 1n }(vout, gnd);\n}\n";
 
 /// The runs of the Fourier tests.
 struct FourierRun;
@@ -116,7 +116,7 @@ fn a_finish_inside_the_first_period_is_p0010() {
     // HAN-06 AC 16: the model ends the run at 200 us, a fifth of the period
     let source = DIVIDER.replace("    let s = Sine(vin);\n", "    let s = Sine(vin);\n    let stopper = Stopper();\n");
     let source = format!("module Stopper() {{}}\ndigital for Stopper {{ on at(200u) {{ finish(); }} }}\n{source}");
-    match FourierRun::run(&source, FourierRun::divider(&["out"])) {
+    match FourierRun::run(&source, RequestOverrides { top: Some("Divider".into()), ..FourierRun::divider(&["out"]) }) {
         Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`fourier`") && message.contains("before one period"), "{message}"),
         other => panic!("P0010, found {other:?}"),
     }

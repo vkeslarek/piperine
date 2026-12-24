@@ -63,6 +63,8 @@ pub(in crate::elaboration) struct ModulePlan {
     pub(in crate::elaboration) reached: Vec<super::reach::slots::ReachedSlot>,
     /// What the ports of the body's operators are, by name (`reach/slots.rs`).
     pub(in crate::elaboration) operator_ports: Vec<(String, super::reach::slots::OwnItem)>,
+    /// Whether the body holds as a constant the value of a param of an instance below it (`reach/frozen_params.rs`).
+    pub(in crate::elaboration) freezes_params: bool,
 }
 
 impl ModulePlan {
@@ -70,6 +72,11 @@ impl ModulePlan {
     /// child's net, with no net of its own.
     pub(in crate::elaboration) fn is_reached(&self, carrier: u32) -> bool {
         self.reaches.iter().any(|reach| matches!(reach.item, piperine_ir::ReachedItem::Carrier { carrier: reached, .. } if reached == carrier))
+    }
+
+    /// Whether the body lists the nodes and the carriers of `other`, in its order: what a slot of a reader stands for is one item of both.
+    pub(super) fn lists_the_items_of(&self, other: &ModulePlan) -> bool {
+        self.nodes.iter().map(|node| &node.name).eq(other.nodes.iter().map(|node| &node.name)) && self.carriers.iter().map(|carrier| &carrier.name).eq(other.carriers.iter().map(|carrier| &carrier.name))
     }
 }
 
@@ -161,6 +168,7 @@ impl StructureLowering<'_, '_, '_> {
         let mut scope = ElaboratorScope::new(data.file);
         scope.values.keys = keys.clone();
         self.state.digital.structure = Structure::default();
+        self.state.analog.probe_readers.clear();
         self.state.structure.frames = vec![CarrierFrame::root(module)];
         self.state.structure.deferred_conditions.clear();
         self.state.structure.frames[0].substitution = self.state.constants.substitution().clone();
@@ -188,23 +196,28 @@ impl StructureLowering<'_, '_, '_> {
         param_specs.extend(self.inherited_params());
         param_specs.extend(self.lower_environment_params(&mut scope, module));
         self.lower_nodes(module);
+        self.open_published_lets(0);
         self.lower_nested_demands(module, &[ReachedKind::Node], false);
-        let ammeters = self.analog().lower_ammeters(&mut scope, module);
+        self.state.analog.ammeters.clear();
+        self.analog().place_ammeters(&scope, module);
+        self.analog().open_ammeters(&mut scope);
         scope.analog.merged = self.merged_branches(&scope, module);
         self.digital().lower_carriers(0, module);
         self.lower_nested_demands(module, &[ReachedKind::Carrier], false);
         self.digital().judge_placed_events(&mut scope, module);
         self.digital().lower_definitions(&scope);
         self.hoist_placements(&mut scope);
+        self.analog().open_ammeters(&mut scope);
         // the children of the operators have their frames now (`reach/demands.rs`)
         self.lower_nested_demands(module, &ReachedKind::ALL, true);
         scope.analog.addend_lets = self.analog().addend_only_ddt_lets(&scope, module);
         let mut analog = self.analog().lower_analog(&mut scope, module);
-        if !ammeters.is_empty() {
-            analog.get_or_insert_with(Vec::new).splice(0..0, ammeters);
-        }
         if let Some(hoisted) = self.lower_hoisted_analog(&mut scope) {
             analog.get_or_insert_with(Vec::new).extend(hoisted);
+        }
+        let ammeters = self.analog().take_ammeter_statements();
+        if !ammeters.is_empty() {
+            analog.get_or_insert_with(Vec::new).splice(0..0, ammeters);
         }
         // a count that is no number of copies ends the run before anything it multiplies is read; a body that multiplies nothing has none
         if analog.is_some() || matches!(&data.kind, DeclarationKind::Module(module) if !module.instances.is_empty()) {
@@ -263,13 +276,14 @@ impl StructureLowering<'_, '_, '_> {
         self.analog().list_unlisted(body, unlisted);
         let built = self.state.builder.observation(body, observation);
         self.built(built);
+        let freezes_params = !self.state.digital.structure.frozen_params.is_empty();
         self.digital().finish_structure(body);
         self.mark_external(module, body);
         for (plus, minus) in &merged {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });
             self.built(built);
         }
-        self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, initial_conditions, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports });
+        self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, initial_conditions, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports, freezes_params });
     }
 
     /// The `where` of `module` lowered over the body's params, once for each param it reads, which holds the check, so that a `set`

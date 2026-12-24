@@ -6,7 +6,6 @@ use piperine_ir::{BuildFunctionSpec, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::instances::{ConcreteValue, FunctionInstance};
-use crate::refusal::forms::ValueForm;
 use crate::pom::{DeclarationId, DeclarationKind, FileId, BodyTypeId};
 use crate::types::CheckedType;
 
@@ -42,10 +41,15 @@ impl FunctionLowering<'_, '_, '_> {
             None => true,
         };
         let Some(body) = &f.body else {
-            self.refuse(data.file, data.span, ValueForm::LoweredFunctionWithoutBody);
+            self.broken_invariant(data.file, data.span, "a function without a body reached lowering");
             return None;
         };
-        let lowered = self.values().lower_function_body(&mut scope, function, data.file, body)?;
+        // a function that holds function values as numbers keeps what they captured at its top (`value/numbered_functions.rs`)
+        let lowered = if self.state.values.numbered_types.is_empty() {
+            self.values().lower_function_body(&mut scope, function, data.file, body)?
+        } else {
+            self.values().lower_from_root(&mut scope, |values, scope| values.lower_function_body(scope, function, data.file, body))?
+        };
         if !(ok && declared_ret) {
             return None;
         }
@@ -70,10 +74,8 @@ impl FunctionLowering<'_, '_, '_> {
         let lowered = self.typed_written(ty).and_then(|t| self.computed_value_type(&t));
         if lowered.is_none() {
             let span = self.state.design.type_node(ty).span;
-            match self.typed_written(ty) {
-                Some(crate::types::CheckedType::Enum(_)) => self.refuse(file, span, ValueForm::EnumOfOneVariantWhoseTagHas),
-                _ => self.refuse(file, span, ValueForm::TypeThatHasNoValueInIr),
-            }
+            let written = self.typed_written(ty);
+            self.refuse_type_with_no_value(file, span, written.as_ref());
         }
         lowered
     }

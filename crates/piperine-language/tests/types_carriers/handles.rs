@@ -48,14 +48,16 @@ fn a_probe_of_a_handle_in_a_function_is_not_e0450() {
 #[test]
 fn a_handle_returned_stored_or_written_is_e0133() {
     // GN-11 AC 2, D12, re-pinned by T282 (§3.1.5, §3.1.6): a handle returned where the result is no reference, stored in a
-    // struct field, a tuple or array element or a closure capture, or written through is `E0133` naming the handle; passing
-    // it on, returning it as a reference and binding it to a `let` keep it a reference
+    // struct field, a tuple or array element, or written through is `E0133` naming the handle; passing it on, returning it as a
+    // reference and binding it to a `let` keep it a reference. A closure may capture it (§1.5.14, §3 rule 7; PARA REVISAO, the
+    // closure capture was refused before): one the function returns, itself, by a name or in a part of the result, carries it out
+    // of its call, and so does one whose own value it is
     let tail = "module Top() { signal o: Electrical; }\nanalog for Top { v(o) +> call(o); }\n";
     for (function, how) in [
         ("fn pick(a: Electrical) -> f64 { return a; }", "returned"),
         ("struct Hold { n: f64 }\nfn pick(a: Electrical) -> f64 { let h = (a, 1.0); 1.0 }", "stored in a tuple element"),
         ("fn pick(a: Electrical) -> f64 { let h = [a, a]; 1.0 }", "stored in an array element"),
-        ("fn pick(a: Electrical) -> f64 { let f = |x: f64| x + v(a); f(1.0) }", "captured by a closure"),
+        ("fn pick(a: Electrical) -> f64 { let f = |x: f64| a; 1.0 }", "returned by a closure"),
         ("fn pick(a: Bit) -> bool { a = true; true }", "written through"),
         ("fn pick(a: Electrical) -> f64 { let h = ({ a }, 1.0); 1.0 }", "stored in a tuple element"),
         ("fn pick(a: Electrical) -> f64 { return { a }; }", "returned"),
@@ -78,6 +80,15 @@ fn a_handle_returned_stored_or_written_is_e0133() {
         let found = CheckedSource::standard_findings(&format!("{function}\nmodule Top(in clk: Bit, out d: Bit = false) {{ }}\ndigital for Top {{ on clk.rise() {{ d <- pick(clk); }} }}\n"));
         assert!(found.iter().all(|(code, _)| code != "E0133"), "{function}: {found:?}");
     }
+    for returned in [
+        "fn pick(a: Electrical) -> fn(f64) -> f64 { |x: f64| x + v(a) }",
+        "fn pick(a: Electrical) -> fn(f64) -> f64 { let f = |x: f64| x + v(a); return f; }",
+        "fn pick(a: Electrical) -> fn(f64) -> f64 { let b = a; let f = |x: f64| x + v(b); |x: f64| f(x) }",
+        "fn pick(a: Electrical) -> (fn(f64) -> f64, f64) { let f = |x: f64| x + v(a); (f, 1.0) }",
+    ] {
+        let found = CheckedSource::standard_findings(&format!("{returned}\nmodule Top() {{ signal o: Electrical; }}\nanalog for Top {{ let f = pick(o); v(o) +> 1.0; }}\n"));
+        assert!(found.iter().any(|(code, message)| code == "E0133" && message.contains("returned in a closure that captures it")), "{returned}: {found:?}");
+    }
     let passed = "fn level(a: Electrical) -> f64 { v(a) }\nfn call(a: Electrical) -> f64 { level(a) + level(a) }\n";
     assert_eq!(CheckedSource::standard_findings(&format!("{passed}{tail}")), []);
     // a node bound to a `let` or returned as a reference is kept a reference, in any value position that yields it
@@ -85,9 +96,19 @@ fn a_handle_returned_stored_or_written_is_e0133() {
         "fn pick(a: Electrical) -> f64 { let b = a; v(b) }",
         "fn pick(a: Electrical) -> f64 { let c = { a }; v(c) }",
         "fn same(a: Electrical) -> Electrical { a }\nfn pick(a: Electrical) -> f64 { v(same(a)) }",
+        "fn pick(a: Electrical) -> f64 { let f = |x: f64| x + v(a); f(1.0) }",
     ] {
         assert_eq!(CheckedSource::standard_findings(&format!("{function}\nfn call(x: Electrical) -> f64 {{ pick(x) }}\n{tail}")), [], "{function}");
     }
+}
+
+#[test]
+fn a_closure_that_captures_a_node_goes_into_no_carrier() {
+    // §3.1.5, §3 rule 6: a carrier holds no function (`E0112`), captured node or not, and a function commits to none (`E0121`)
+    let carried = "module Top() { signal c: Bit = false; signal p: Electrical; signal f: Bit<fn(f64) -> f64> = |x: f64| x; }\ndigital for Top { on c.rise() { f <- |x: f64| x + v(p); } }\n";
+    assert!(CheckedSource::standard_findings(carried).iter().any(|(code, _)| code == "E0112"), "{:?}", CheckedSource::standard_findings(carried));
+    let committed = "fn keep(a: Electrical, f: Bit<fn(f64) -> f64>) -> f64 { f <- |x: f64| x + v(a); 1.0 }\nmodule Top() { }\n";
+    assert!(CheckedSource::standard_findings(committed).iter().any(|(code, _)| code == "E0121"), "{:?}", CheckedSource::standard_findings(committed));
 }
 
 #[test]
@@ -504,7 +525,8 @@ fn a_reference_through_a_match_a_method_and_an_early_return_names_its_carriers()
     // T881 (C123, P2.8): the carriers a commit through the reference may write are those of each arm, of each `return` and of the
     // final expression of the function called, a guard and a `let` on the way
     let items = "fn early(n: u8, x: Bit<u8>, y: Bit<u8>) -> Bit<u8> { if n > 2 { return x; } let z: Bit<u8> = y; z }\n\
-                 impl Bit<u8> { fn picked(self, n: u8, other: Bit<u8>) -> Bit<u8> { match n { 0 => self, k if k > 2 => other, _ => return self } } }\n";
+                 trait Picked { fn picked(self, n: u8, other: Bit<u8>) -> Bit<u8>; }\n\
+                 impl Picked for Bit<u8> { fn picked(self, n: u8, other: Bit<u8>) -> Bit<u8> { match n { 0 => self, k if k > 2 => other, _ => return self } } }\n";
     let reacting = |body: &str| format!("{items}module Top(in clk: Bit, in n: Bit<u8>, in a: Bit<u8>, out d: Bit<u8> = 0, out e: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ {body} }} }}\n");
     for body in [
         "let c: Bit<u8> = early(n, d, e); c <- 1;",
@@ -536,6 +558,23 @@ fn elab11_ac1_none_some_n_written_parameter_type_option() {
         let src = format!("fn held(c: Bit<u8>?) -> u8 {{ 0 }}\nmodule Top(in clk: Bit, in a: Bit<u8>, out d: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ d <- held({argument}); }} }}\n");
         let found = CheckedSource::standard_findings(&src);
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0180"], "{argument}: {found:?}");
+    }
+}
+
+#[test]
+fn elab11_ac1_the_second_node_of_a_branch_is_not_written_as_an_option() {
+    // ELAB-11 AC 1 (§3.2.8, exception 1): the `b` of `limit`, of the other functions over a carrier, of a probe and of a function of
+    // the user is an optional reference; bare or left out it is taken, as `None` or in `Some` it is `E0180`, whatever its nature
+    let codes = |call: &str| {
+        let source = format!("fn across(a: Electrical, b: Option<Electrical>) -> f64 {{ v(a, b) }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; signal held: Tracked; }}\nanalog for Top {{ i(a) +> {call}; }}\n");
+        CheckedSource::standard_findings(&source).into_iter().map(|(code, _)| code).collect::<Vec<_>>()
+    };
+    for (left_out, second) in [("limit(a, |new, old| new", ", b: "), ("ddt(a", ", "), ("delay(a, 1n", ", b: "), ("v(a", ", "), ("potential(a", ", "), ("across(a", ", ")] {
+        assert_eq!(codes(&format!("{left_out})")), Vec::<String>::new(), "{left_out}");
+        assert_eq!(codes(&format!("{left_out}{second}o)")), Vec::<String>::new(), "{left_out}");
+        for written in ["Some(o)", "(Some(o))", "Some(held)", "None", "(None)"] {
+            assert_eq!(codes(&format!("{left_out}{second}{written})")), ["E0180"], "{left_out}{second}{written}");
+        }
     }
 }
 

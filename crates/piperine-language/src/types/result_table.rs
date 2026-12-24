@@ -345,7 +345,7 @@ impl<'d> Types<'d> {
         check::Checker::new(design).run(module.declaration().id())
     }
 
-    /// Check every module, function, `const` and `impl` function of every crate but `std`, reached
+    /// Check every module, function, `const` and `impl` function of every crate, `std` included, reached
     /// from a top or not, and give back only the diagnostics (S3): the table of a top is
     /// [`Types::check`]'s. A design that already holds diagnostics gives them back.
     pub fn check_model(design: &Design) -> Result<(), Vec<DesignDiagnostic>> {
@@ -434,14 +434,14 @@ impl<'d> Types<'d> {
     }
 
     /// The value of the const expression `expr` of a generic item for an instantiation: `values` gives each
-    /// const parameter its argument, and each type parameter whose `T::WIDTH` it reads the level count of its own. `None` when it
+    /// const parameter its argument, and each type parameter whose constants it reads its type. `None` when it
     /// has none (a division by zero, a value below zero) or the check did not type it.
-    pub fn fold_with(&self, expr: BodyExpressionId, values: BTreeMap<DeclarationId, u128>) -> Option<u128> {
+    pub fn fold_with(&self, expr: BodyExpressionId, values: super::FoldValues) -> Option<u128> {
         if let Some(number) = super::value::lengths::WrittenNumber::of(self.design, expr) {
             return Some(number);
         }
         self.value_type(expr)?;
-        let given = |read| values.get(&read).and_then(|number| i128::try_from(*number).ok());
+        let given = |read| values.number(read).and_then(|number| i128::try_from(number).ok());
         self.folded_once(expr, given, || crate::elaboration::ConstEval::over_numbers(self.design, self, &values).counted(expr))
     }
 
@@ -863,14 +863,15 @@ impl<'d> Types<'d> {
 
 impl Types<'_> {
     /// The number of levels of `ty`'s derived `Repr` (§2 rules 2 to 6): the scalars, a tuple, an array and an `Option` from
-    /// their parts, a struct its fields end to end, an enum its tag then its widest payload. `None` for a type with no
-    /// `Repr` among the types the check reached, and for one whose layout is written by hand (the elaborator reads that
-    /// width from the `impl`).
+    /// their parts, a struct its fields end to end, an enum its tag then its widest payload; for a layout written by hand, the
+    /// `WIDTH` of its `impl`, at any depth. `None` for a type with no `Repr` among the types the check reached.
     pub fn repr_levels(&self, ty: &CheckedType) -> Option<u32> {
         let sum = |parts: &[CheckedType]| parts.iter().try_fold(0u32, |total, part| total.checked_add(self.repr_levels(part)?));
         match ty {
             CheckedType::Tuple(items) => sum(items),
             CheckedType::Array(element, Length::Fixed(length)) => u32::try_from(*length).ok()?.checked_mul(self.repr_levels(element)?),
+            CheckedType::Struct(_) | CheckedType::Enum(_) if let Some(entry) = self.traits.hand_written_repr(ty) => crate::elaboration::ConstEval::new(self.design, self).written_levels(entry.declaration, ty),
+            CheckedType::Struct(nominal) if self.fields(nominal.declaration).is_none() => None,
             CheckedType::Struct(nominal) => sum(&self.instance_fields(nominal.declaration, nominal).into_iter().map(|field| field.value_type).collect::<Vec<_>>()),
             CheckedType::Enum(nominal) => {
                 let tag = self.enum_tag(nominal.declaration)?.tag_levels;

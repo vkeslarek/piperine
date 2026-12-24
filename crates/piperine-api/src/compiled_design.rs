@@ -149,7 +149,7 @@ impl CompiledDesign {
     /// design runs on one thread unless the request names a thread count. No other device has such state: a library keeps
     /// none (ABI §12.2).
     pub fn shares_state_between_sessions(&self) -> bool {
-        self.ir().bodies().any(|body| body.external().is_some_and(|external| matches!(external.abi, ExternalAbi::Cosim)))
+        self.ir().instances().any(|instance| instance.body().external().is_some_and(|external| matches!(external.abi, ExternalAbi::Cosim)))
     }
 
     /// The elaborated design.

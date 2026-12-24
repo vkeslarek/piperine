@@ -5,7 +5,7 @@
 //! and one instance of it per node port of the top, at the path `<top>.<port>.source`, its node
 //! bound to the port's node. Nothing here touches the object model (the POM navigability rule,
 //! MD-25): the source is IR the author never wrote, built from IR expressions, with no MSL
-//! source behind it (design D8). A value input of the top has no such source and is `E0811`.
+//! source behind it (design D8). A module with a result is an operator and no top: `E0811`.
 
 use super::AnalogLowering;
 use std::collections::BTreeMap;
@@ -184,11 +184,14 @@ impl<'a> HostSources<'a> {
 }
 
 impl AnalogLowering<'_, '_, '_> {
-    /// `E0811` for each value input of `top`, and `true` when there is one (§8.1.14, §23.1 rule
-    /// 1): the host drives a top's node ports and discrete `in` ports, and a value input has no
-    /// source to hold it.
-    pub(in crate::elaboration) fn refuse_value_inputs(&mut self, top: DeclarationId) -> bool {
+    /// `E0811` when `top` is a module with a result (§8.1.14, §23.1 rule 1), and `true` then: at each value input, which has no
+    /// source to hold it, or at the name of the module when its operands are all carriers.
+    pub(in crate::elaboration) fn refuse_top_with_result(&mut self, top: DeclarationId) -> bool {
         let data = self.state.design.declaration_data(top);
+        if !matches!(&data.kind, DeclarationKind::Module(module) if module.return_type.is_some()) {
+            return false;
+        }
+        let (file, span) = (data.file, data.name.as_ref().map_or(data.span, |n| n.span));
         let module = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let inputs: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_)) && self.is_operand(*c)).collect();
         for input in &inputs {
@@ -198,6 +201,10 @@ impl AnalogLowering<'_, '_, '_> {
             let message = format!("top module `{module}` has the value input `{name}`, which the host cannot drive");
             self.report(file, Diagnostic::new("E0811", message, span, "the host drives a top's node ports and discrete `in` ports (§23.1 rule 1)"));
         }
-        !inputs.is_empty()
+        if inputs.is_empty() {
+            let message = format!("top module `{module}` has a result: it is an operator, which stands in an expression of another module");
+            self.report(file, Diagnostic::new("E0811", message, span, "a top module has no result (§23.1 rule 1)"));
+        }
+        true
     }
 }

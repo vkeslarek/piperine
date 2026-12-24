@@ -4,9 +4,9 @@
 //! many records were written, which one is wanted (the one at that index, or, for a negative one, the last of each site), and one
 //! record per `emit` site of the recursion: whether it is held, and its value fields.
 //!
-//! The call where the recursion stands delivers the records. In an `analog` block a trace site holds the last record written in one
-//! evaluation (§19 rule 4), which one call gives. In a reaction every record is delivered, in the order the recursion writes them: a
-//! first call counts them, and each is computed again by a call that wants it; the functions are pure, so every call computes the same.
+//! The call where the recursion stands delivers every record, in the order the recursion writes them (§19 rule 3), in a reaction and
+//! in an `analog` block alike: a first call counts them, and each is computed again by a call that wants it; the functions are pure, so
+//! every call computes the same.
 //!
 //! The type of the log lists the sites of the whole recursion, those of the functions it inlines included, which only the lowering
 //! of its bodies finds. The bodies are therefore lowered twice: a first time to find the functions and the sites, whose IR nothing
@@ -132,9 +132,9 @@ impl RecordedFunctions {
 impl DigitalLowering<'_, '_, '_> {
     /// Whether `function` has a part only the body that calls it can hold, itself or in a function it calls: a handle, a session
     /// parameter, a site, or the fields of a named variadic. A recursion through one is no function of its own.
-    pub(super) fn needs_calling_body(&mut self, function: DeclarationId) -> bool {
+    pub(in crate::elaboration) fn needs_calling_body(&mut self, function: DeclarationId) -> bool {
         let reach = self.functions().call_reach(function);
-        reach.reads_session || reach.intrinsics.any() || reach.makes_structure || self.takes_handle(function) || self.state.design.named_variadic(function).is_some()
+        reach.reads_session || reach.intrinsics.any() || reach.makes_structure || self.takes_handle(function) || self.passes_numbered_functions(function) || self.state.design.named_variadic(function).is_some()
     }
 
     /// The call `inlined` of a function on a recursion that emits: its statements, which deliver what it emits, and its value.
@@ -186,10 +186,8 @@ impl DigitalLowering<'_, '_, '_> {
                         return None;
                     }
                 }
-                self.deliver_records(scope, &mut out, recursion, returned, &origin)?;
-            } else {
-                self.deliver_in_order(scope, &mut out, (recursion, id, &result), (arguments, returned), &origin)?;
             }
+            self.deliver_in_order(scope, &mut out, (recursion, id, &result), (arguments, returned), &origin)?;
         }
         let value = if result == ValueType::Unit { None } else { Some(self.log_part(scope, returned, &[0], &origin)?) };
         Some((out, value))
@@ -325,7 +323,6 @@ impl DigitalLowering<'_, '_, '_> {
             self.refuse(data.file, data.span, ValueForm::CallOfFunctionWithNoBodyExtern);
             return None;
         };
-        self.refuse_optional_references(member.function)?;
         self.functions().register_function_types(member.function);
         let mut scope = ElaboratorScope::new(data.file);
         scope.values.position = crate::types::PositionRow::numbered(24);

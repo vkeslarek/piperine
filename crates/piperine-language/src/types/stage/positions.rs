@@ -291,7 +291,7 @@ pub const POSITIONS: [PositionRow; 24] = [
     },
     PositionRow {
         number: 20,
-        position: "body `let`; operand of a module with a result; result expression; event head of `on`; the other operands of the core modules, the operand of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5)",
+        position: "body `let`; operand of a module with a result; result expression; event head of `on`; the operands of the core modules; the arguments of a function over a carrier (`ddt`, `delay`, `last_accepted`, `convolve`) other than the carrier and other than those rows 1, 15 and 19 name (`td` when `max` is given)",
         structural: false,
         admits: Admits::Stage(Stage::Linearized),
         emits: Emits::No,

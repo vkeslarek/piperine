@@ -102,7 +102,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The declaration the path `expr` names; `None` for any other expression.
-    fn named_declaration(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+    pub(in crate::elaboration) fn named_declaration(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return None };
         match self.state.design.path_node(*path).segments.last()?.resolution {
             PomResolution::Declaration(name) => Some(name),
@@ -250,6 +250,18 @@ impl ValueLowering<'_, '_, '_> {
             has_high: self.tuple_part(scope, local, 3, ValueType::Bool, origin),
             inclusive: self.tuple_part(scope, local, 4, ValueType::Bool, origin),
         })
+    }
+
+    /// Appends to `prelude` the panic of an iteration over `range` when it lacks a bound (H.6 rule 3): `Range<T>` names a range with
+    /// any bounds, so only its value says whether it has an end.
+    pub(super) fn require_both_bounds(&mut self, range: &HeldRange, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin) {
+        let bounded = self.test(BinaryOp::And, range.has_low, range.has_high, origin);
+        let text = self.state.builder.text("an iteration over a range without a lower or an upper bound (H.6 rule 3)");
+        let message = self.emit(Expression::Integer(i128::from(text)), ValueType::Text, origin.clone());
+        let refused = self.emit_panic(message, None, &ValueType::Unit, origin.clone());
+        let accepted = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
+        let judged = self.emit(Expression::If { condition: bounded, then: accepted, otherwise: refused }, ValueType::Unit, origin.clone());
+        prelude.push(self.statement(Statement::Expression(judged)));
     }
 
     /// The iterator value `expr` held in locals by statements of `prelude`. `None` after a diagnostic.

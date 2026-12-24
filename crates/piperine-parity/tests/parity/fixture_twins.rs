@@ -97,7 +97,7 @@ impl FixtureTwin {
         FixtureTwin { fixture: "noise_mos3_linear", family: "mos3", model: "tests/spice/mosfet/mos3/noise_mos3_linear.msl", reading: Reading::Noise { node: "d", rows: 21 } },
         FixtureTwin { fixture: "noise_csw", family: "switch", model: "tests/fixture_twins/noise_csw.msl", reading: Reading::Noise { node: "a", rows: 11 } },
         FixtureTwin { fixture: "noise_switch_off", family: "switch", model: "tests/fixture_twins/noise_switch_off.msl", reading: Reading::Noise { node: "a", rows: 11 } },
-        FixtureTwin { fixture: "pz_rc", family: "passive", model: "tests/fixture_twins/pz_rc.msl", reading: Reading::Pole { input: "in", output: "out" } },
+        FixtureTwin { fixture: "pz_rc", family: "passive", model: "tests/fixture_twins/pz_rc.msl", reading: Reading::Pole { input: "input", output: "out" } },
         FixtureTwin { fixture: "tran_pwl_rc", family: "passive", model: "tests/fixture_twins/tran_pwl_rc.msl", reading: Reading::Transient { node: "out", stop: 10e-6, step: 10e-9, rows: 100 } },
         FixtureTwin { fixture: "tran_square_rc", family: "passive", model: "tests/fixture_twins/tran_square_rc.msl", reading: Reading::Transient { node: "out", stop: 42e-6, step: 10e-9, rows: 420 } },
         FixtureTwin { fixture: "urc_fmax", family: "urc", model: "tests/fixture_twins/urc_fmax.msl", reading: Reading::OperatingPoint(&["vin", "vout"]) },
@@ -146,12 +146,18 @@ impl FixtureTwin {
         Point::new(self.fixture, quantity, at).with_ngspice(golden.version())
     }
 
+    /// The name the twin gives the fixture's `node`: `in` is a keyword with no raw identifier (Appendix A.1 rule 5), so the
+    /// twins write `input` for it.
+    fn twin_node(node: &str) -> &str {
+        if node == "in" { "input" } else { node }
+    }
+
     /// The operating point's node voltages, under `DC_VOLTAGE`.
     fn operating_point(&self, bench: &mut Bench, golden: &Golden, nodes: &[&str]) {
         let solved = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().unwrap_or_else(|error| panic!("{}: the operating point does not solve: {error}", self.fixture));
         for node in nodes {
             let quantity = format!("v({node})");
-            let actual = solved.get_node(&bench.node(node)).unwrap_or_else(|| panic!("{}: no {quantity}", self.fixture));
+            let actual = solved.get_node(&bench.node(Self::twin_node(node))).unwrap_or_else(|| panic!("{}: no {quantity}", self.fixture));
             ToleranceContract::DC_VOLTAGE.assert(&self.point(golden, &quantity, Coordinate::OperatingPoint), golden.printed(&quantity), actual);
         }
     }

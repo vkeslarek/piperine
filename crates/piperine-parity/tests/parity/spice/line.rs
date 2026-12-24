@@ -73,6 +73,22 @@ fn the_line_step_and_short_equal_their_exact_answers() {
 }
 
 #[test]
+fn the_lossy_line_keeps_the_history_its_tail_reads() {
+    // the numerical inversion of the Laplace transform of the circuit (the telegrapher's equations of the line with
+    // r = 12.45 ohm/m, l = 8.972 nH/m, c = 0.468 pF/m over 16 m), by its Fourier series on a Bromwich line; a history that
+    // drops the samples `compactrel` 1e-3 allows is 2.8 mV off at 4.6 ns
+    let exact = [(1.6e-9, 4.701375524, 5.0), (2.6e-9, 4.597649632, 4.683262309), (3.6e-9, 4.359898703, 4.526415582), (4.6e-9, 4.192596941, 4.317836714)];
+    let ends = ExactLine::twin("lossy_fall").waveforms(&["a".to_string(), "b".to_string()], 5e-9, 5e-12);
+    for (time, near, far) in exact {
+        for (quantity, wanted, end) in [("v(a)", near, &ends[0]), ("v(b)", far, &ends[1])] {
+            let found = end.at(time).expect("inside");
+            ExactLine::hold("lossy_fall", quantity, time, wanted, found);
+            assert!((found - wanted).abs() < 1e-4, "{quantity} at {time}: {found}, exactly {wanted}");
+        }
+    }
+}
+
+#[test]
 fn the_uniform_rc_line_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = LineMatrix::walk("uniform_rc");
     assert!(cells >= 15 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");

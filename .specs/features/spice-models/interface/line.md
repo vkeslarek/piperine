@@ -65,7 +65,7 @@ ngspice: element `O`, `.model ... ltra` (`ltra/`). The lossy line of Lee and Roh
 | `nocontrol` | `nocontrol` | `bool = false` | — | No truncation-error step control. | flag | none |
 | `truncnr` | `truncnr` | `bool = false` | — | Use Newton-Raphson iterations for the step calculation of the truncation error. | flag | none |
 | `truncdontcut` | `truncdontcut` | `bool = false` | — | Do not limit the step to keep the errors of the impulse-response calculation low. | flag | none |
-| `compactrel` | `compactrel` | `Option<f64>` | — | Relative tolerance of the straight-line check that drops history; left out, the run's relative tolerance (ngspice: zero means `reltol`). | computed default | none: zero is the run's tolerance (`ltraset.c` 49-52) |
+| `compactrel` | `compactrel` | `Option<f64>` | — | Relative tolerance of the straight-line check that gives the safe step (ngspice drops history by it only under `.options trytocompact`, off by default; the library drops none); left out, the run's relative tolerance (ngspice: zero means `reltol`). | computed default | none: zero is the run's tolerance (`ltraset.c` 49-52) |
 | `compactabs` | `compactabs` | `Option<f64>` | V or A | Absolute tolerance of the same check; left out, the run's absolute tolerance. | computed default | none: zero is the run's tolerance |
 | `rel` | `rel` | `f64 = 1.0` | — | Relative tolerance of the test of a changing wave slope that places a step one delay later with `nosteplimit` (`ltratrun.c` 75-78). | default (decision 7) | none |
 | `abs` | `abs` | `f64 = 1.0` | V/s or A/s | Absolute tolerance of the same test. | default (decision 7) | none |

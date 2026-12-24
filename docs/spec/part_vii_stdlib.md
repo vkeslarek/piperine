@@ -527,7 +527,7 @@ pub fn cast<A: Repr, B: Repr>(a: A) -> Option<B> where A::WIDTH == B::WIDTH {
 
 ```rust,fragment
 signal sh: [Bit; 8] = [false; 8];
-byte = cast(sh).unwrap();   // byte: Bit<u8>; sh[0] is the least significant level
+byte = cast::<_, u8>(sh).unwrap();   // byte: Bit<u8>; sh[0] is the least significant level
 ```
 
 #### 22.1.4 `same`, `matches_bits`, `logic`
@@ -609,7 +609,7 @@ On a `Bit<Logic>`: a rise is a change that ends at 1 from 0, X or Z; a fall is a
 
 Fires once per analysis, at `(0, 0)`.
 
-```rust
+```rust,complete
 pub module init() -> Event {
     signal up: Bit = true;
     up.changed()

@@ -63,7 +63,6 @@ impl<'d> ParamTrial<'d> {
             return Err(Failure::Host { code: "P0010", message });
         }
         if target.param.fixes_design(ir) {
-            target.refuse_unreached_run_param(ir)?;
             return self.reads_structural(&target, value);
         }
         let mut joint = JointParams::over(ir, self.params.clone());

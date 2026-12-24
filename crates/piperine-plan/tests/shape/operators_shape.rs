@@ -10,7 +10,7 @@ use piperine_abi::raw::{
 };
 use piperine_abi::validate::Validator;
 use piperine_ir::{BodyId, ValueEnvironment, Expression, Ir, NoiseSource, ValueType};
-use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, Modules, PlanNetlist, PlanSource, PlanTarget, PlanTerm};
+use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, Modules, PlanNetlist, PlanSource, PlanTarget, PlanTerm, TraceLog};
 
 use piperine_ir_fixtures::operators;
 
@@ -172,16 +172,16 @@ fn a_noise_source_is_an_input_with_its_density_function() {
     assert!(PlanSource::NoiseValue(0).is_differentiable() && !PlanSource::NoiseValue(0).is_pin());
     assert_eq!(function.slots, 1);
     assert_eq!(function.partials, [(0, 0)]);
-    let noise = plan.functions().iter().find(|f| f.mode == PlanMode::Noise(0)).expect("the density function");
+    let noise = plan.functions().iter().find(|f| f.mode == PlanMode::Noise).expect("the density function");
     // the density function always reads the sweep's frequency, so that a fault names it
     assert_eq!(noise.reads, [PlanSource::Frequency]);
     assert_eq!(noise.writes, [PlanTarget::NoiseDensity(0)]);
-    let f = shape.functions.iter().find(|f| f.name.as_str() == "noise:0").expect("noise:0");
+    let f = shape.functions.iter().find(|f| f.name.as_str() == "noise").expect("noise");
     assert_eq!(f.writes.iter().copied().collect::<Vec<_>>(), [RawWrite { aspect: aspect::SMALL_SIGNAL_SOURCE_STRENGTH, index: 0 }]);
     assert_eq!(Validator::check(shape), Ok(()));
     // a density that reads `freq()` reads the ambient `FREQ`, in the density function only
     let plan = Find::plan(&Bodies::noisy(true));
-    let noise = plan.functions().iter().find(|f| f.mode == PlanMode::Noise(0)).expect("the density function");
+    let noise = plan.functions().iter().find(|f| f.mode == PlanMode::Noise).expect("the density function");
     assert_eq!(noise.reads, [PlanSource::Frequency]);
     assert_eq!(Find::terms_plan(&plan).reads, [PlanSource::NoiseValue(0)]);
     assert_eq!(Validator::check(plan.shape()), Ok(()));
@@ -246,4 +246,31 @@ fn a_trace_site_is_a_trace_watch_written_by_terms() {
     let f = shape.functions.iter().find(|f| f.name.as_str() == "terms").expect("terms");
     assert_eq!(f.writes.iter().copied().collect::<Vec<_>>(), [RawWrite { aspect: aspect::TRACE_RECORD, index: 0 }]);
     assert_eq!(Validator::check(shape), Ok(()));
+}
+
+#[test]
+fn the_traces_of_a_body_that_writes_records_in_a_loop_are_one_log() {
+    // ABI §6.6: a call has one buffer per trace, so the records of a loop share it: the column `site` (`U32`, 4096 rows, 16384 bytes),
+    // then the column of `x`, an `F64` per record at 16384, 16384 + 4096 * 8 = 49152 bytes in all
+    let ir = Operators::tracing_in_a_loop();
+    let plan = Find::plan(&ir);
+    let shape = plan.shape();
+    assert_eq!(shape.traces.len(), 1);
+    let watch = shape.traces.get(0).expect("the log");
+    assert_eq!(watch.name.as_str(), "trace:log");
+    let fields: Vec<(&str, u32, u32)> = watch.layout.fields.iter().map(|f| (f.name.as_str(), f.offset, f.count)).collect();
+    assert_eq!(fields, [("site", 0, 4096), ("newton.x", 16384, 4096)]);
+    assert_eq!((watch.layout.size, watch.layout.align), (49152, 8));
+    assert_eq!(Find::terms_plan(&plan).writes, [PlanTarget::Trace(0)]);
+    assert_eq!(Validator::check(shape), Ok(()));
+    // two records of site 0, read back as the trace of one site holds each: presence 1, padding, `x` at 8
+    let log = TraceLog::of(ir.bodies().next().expect("a body")).expect("a log");
+    let mut bytes = vec![0u8; 49152];
+    for (row, x) in [0.5f64, -2.0].into_iter().enumerate() {
+        bytes[4 * row..4 * row + 4].copy_from_slice(&1u32.to_le_bytes());
+        bytes[16384 + 8 * row..16392 + 8 * row].copy_from_slice(&x.to_le_bytes());
+    }
+    let record = |x: f64| [&[1u8, 0, 0, 0, 0, 0, 0, 0][..], &x.to_le_bytes()].concat();
+    assert_eq!(log.records(&bytes), Some(vec![(0, record(0.5)), (0, record(-2.0))]));
+    assert_eq!(log.records(&bytes[1..]), None, "bytes of another size are no log");
 }

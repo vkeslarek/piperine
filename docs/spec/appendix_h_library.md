@@ -239,7 +239,7 @@ The methods are declared in the standard library (§22.12), as `extern "intrinsi
 **Dynamic semantics**
 
 1. `(a..b).contains(x)` is `a <= x && x < b`, and `(a..=b).contains(x)` is `a <= x && x <= b`. A range without one bound (`a..`, `..b`, `..=b`) tests the bound it has, and `..` contains every value. With a float bound the comparisons are those of §1.5.23, so no range contains NaN.
-2. `(a..b).is_empty()` is `!(a < b)`, and `(a..=b).is_empty()` is `!(a <= b)`.
+2. `(a..b).is_empty()` is `!(a < b)`, and `(a..=b).is_empty()` is `!(a <= b)`. A range without one of its bounds has no end there to cross, so it is not empty.
 3. As an iterator, `a..b` over an integer type yields `a`, `a + 1`, …, `b - 1`, and `a..=b` yields `a` through `b`. An empty range yields nothing. Ranges over a float type and ranges without a lower or an upper bound are not iterators.
 
 ## H.7 Iterator adaptors

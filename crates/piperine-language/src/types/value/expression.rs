@@ -2,7 +2,6 @@
 //! otherwise. A mismatch is one `E0180` at the expression and the expression then takes the
 //! expected type, so one mistake is one diagnostic.
 
-use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
@@ -363,7 +362,7 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Block(block) => self.block_value(block).into_iter().collect(),
             BodyExpressionKind::If { then, else_: Some(else_), .. } => self.block_value(then).into_iter().chain([*else_]).collect(),
             BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| arm.body).collect(),
-            BodyExpressionKind::Loop { body } => self.break_values(body),
+            BodyExpressionKind::Loop { body } => BodyWalk::new(self.state.design).breaks_of_loop(body),
             BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => items.clone(),
             BodyExpressionKind::ArrayRepeat { element, .. } => vec![*element],
             // the aggregate an event is taken from may be written in place
@@ -371,20 +370,6 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Call { arguments, class: CallClass::Function | CallClass::Unclassified, .. } | BodyExpressionKind::MethodCall { arguments, .. } => arguments.iter().map(|argument| argument.value).collect(),
             _ => Vec::new(),
         }
-    }
-
-    /// The values the `break`s of the `loop` with the body `body` carry: not those of a loop or a closure inside it.
-    fn break_values(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
-        let walk = BodyWalk::new(self.state.design);
-        let (mut values, mut open) = (Vec::new(), walk.block_expressions(body));
-        while let Some(at) = open.pop() {
-            match &self.state.design.expression_node(at).kind {
-                BodyExpressionKind::Break(value) => values.extend(*value),
-                BodyExpressionKind::Loop { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::For { .. } | BodyExpressionKind::Closure { .. } => {}
-                kind => open.extend(walk.expression_children(kind)),
-            }
-        }
-        values
     }
 
     /// The last expression of `block`, written with no `;`: the one that gives the block its value.
@@ -398,11 +383,17 @@ impl ExpressionTyping<'_, '_> {
     /// The type of `init`, the value of a `let` that writes no type: in a `fn` and a module body a name may hold an `Event` (§13
     /// rule 8), so the value stands in an event position there; in a reaction body an event is read (§13 rule 2).
     pub(in crate::types) fn infer_let_value(&mut self, init: BodyExpressionId) -> Option<CheckedType> {
-        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Module) {
-            self.state.values.set_event_slot(init);
-        }
         self.modules().note_bundle_position(init);
-        self.infer(init)
+        self.infer_held(init)
+    }
+
+    /// The type of `held`, a value a name takes or a part of one, which no type is expected of: an `Event` may be one where a name
+    /// may hold it, in a `fn` and in a module body (§13 rule 8).
+    pub(super) fn infer_held(&mut self, held: BodyExpressionId) -> Option<CheckedType> {
+        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Module) {
+            self.state.values.set_event_slot(held);
+        }
+        self.infer(held)
     }
 
     /// The type of `expr` read off the kind of its node, with no type expected of it.
@@ -460,7 +451,10 @@ impl ExpressionTyping<'_, '_> {
             }
             BodyExpressionKind::Assign { op, left: lhs, right: rhs } => self.assignment(expr, *op, *lhs, *rhs),
             BodyExpressionKind::While { condition: cond, body } => self.while_loop(*cond, body),
-            BodyExpressionKind::Loop { body } => self.loop_expression(body, None),
+            BodyExpressionKind::Loop { body } => {
+                self.modules().note_bundle_breaks(expr, body);
+                self.loop_expression(body, None)
+            }
             BodyExpressionKind::For { pattern: pat, iter, body } => self.for_loop(*iter, *pat, body),
             BodyExpressionKind::Break(value) => self.break_expression(expr, *value),
             BodyExpressionKind::Continue => self.continue_expression(expr),
@@ -489,8 +483,13 @@ impl ExpressionTyping<'_, '_> {
                             let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(expr), fields);
                             self.modules().template_value(expr, *module, &fields, None)
                         }
-            other => {
-                self.refuse(file, node.span, RefusedForm::expression(other));
+            BodyExpressionKind::Struct { class: StructClass::Unclassified, .. } => {
+                self.coded(file, "E0186", node.span, "a struct expression names a struct or a variant, and this name is neither (§1.3.3)".to_string(), "not a struct");
+                None
+            }
+            // a `let` is read by the condition it is (§1.8.2), and a malformed expression has the parser's diagnostic
+            BodyExpressionKind::Let { .. } | BodyExpressionKind::Error => {
+                self.broken_invariant(file, node.span, "an expression no rule types reached the checker");
                 None
             }
         }
@@ -575,9 +574,11 @@ impl ExpressionTyping<'_, '_> {
                         self.trait_typing().require_trait(file, span, &t, DerivedTrait::PartialEq);
                         self.trait_typing().reach_part_equal_functions(&t);
                     }
-                    Some(_) => {
+                    // any other type compares when it implements the trait, and the core gives none to it (H.8)
+                    Some(t) => {
+                        self.infer(second);
                         let span = self.state.design.expression_node(first).span;
-                        self.refuse(file, span, ValueForm::ComparisonOfValuesThatAreNeitherFloatBoolNorInteger);
+                        self.trait_typing().require_trait(file, span, &t, DerivedTrait::PartialEq);
                     }
                     None => {
                         self.infer(second);
@@ -897,7 +898,7 @@ impl ExpressionTyping<'_, '_> {
     /// The type of the integer literal `text`: its suffix, else `expected`, else `{integer}`, an inference variable whose sign
     /// and width its uses fix and the end of the body gives the default `i32` (§1.4.2, §1.4.4). A suffix of another type than
     /// `expected` is a mismatch; a value outside the type's range is `E0909`, judged where the type is known (at the end of the
-    /// body for a literal typed by a variable); a suffix outside the subset (`u128`, `f32`) is `P0001` naming it. With
+    /// body for a literal typed by a variable); a suffix that names no integer type is the lexer's to refuse. With
     /// `negated` the literal is the operand of a unary `-`.
     pub(super) fn integer_literal(&mut self, file: FileId, span: Span, text: &str, expected: Option<&CheckedType>, negated: bool) -> Option<CheckedType> {
         let suffix = NumberLiteral::new(text).integer_suffix_text();
@@ -924,11 +925,11 @@ impl ExpressionTyping<'_, '_> {
                     Some((NumberFamily::Unsigned, width)) => CheckedType::UnsignedInteger(u32::from(width)),
                     Some((NumberFamily::Signed, width)) => CheckedType::Integer(u32::from(width)),
                     _ if suffix.starts_with(['u', 'i']) => {
-                        self.refuse_with(file, span, ValueForm::IntegerType, [suffix.to_string()]);
+                        self.broken_invariant(file, span, "a suffix that names no integer type passed the lexer");
                         return None;
                     }
                     _ => {
-                        self.refuse_with(file, span, ValueForm::Literal, [suffix.to_string()]);
+                        self.broken_invariant(file, span, "a suffix that names no number type passed the lexer");
                         return None;
                     }
                 }
@@ -1054,28 +1055,40 @@ impl ExpressionTyping<'_, '_> {
             DeclarationKind::Module(_) => self.modules().template_value(expr, decl, &[], None),
             DeclarationKind::Alias(_) => self.alias_template(expr, decl),
             other => {
-                self.refuse_with(file, span, ValueForm::UsedAsValue, [RefusedForm::declaration_name(&other).to_string()]);
+                self.declaration_that_is_no_value(decl, &other, file, span);
                 None
             }
         }
     }
 
-    /// A primitive type written where a value goes (`u8`, `bool`): no value, `P0001` naming it as written.
+    /// The name of `decl`, of the kind `kind`, where a value goes: a type or a nature is no value (`E0180`), and a namespace, an
+    /// `use` or a trait names nothing a value position takes (`E0161`), as in a call of it.
+    fn declaration_that_is_no_value(&mut self, decl: crate::pom::DeclarationId, kind: &DeclarationKind, file: crate::pom::FileId, span: crate::msl::Span) {
+        let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let what = RefusedForm::declaration_name(kind);
+        if matches!(kind, DeclarationKind::Namespace(_) | DeclarationKind::Use(_) | DeclarationKind::Trait(_)) {
+            self.coded(file, "E0161", span, format!("`{name}` names no value: it is a {what} (§1.5)"), "names no value");
+        } else {
+            self.mismatch_text(file, span, "a value", &format!("`{name}`, a {what}"));
+        }
+    }
+
+    /// A primitive type written where a value goes (`u8`, `bool`): a type is no value (`E0180`).
     fn primitive_as_value(&mut self, path: crate::pom::PathId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
         let written = self.state.design.path_node(path).segments.last().map_or_else(String::new, |segment| segment.name.text.clone());
-        self.refuse_with(file, span, ValueForm::BuiltIn, [written]);
+        self.mismatch_text(file, span, "a value", &format!("the type `{written}`"));
         None
     }
 
     /// `Owner::WIDTH`, the item `width` of `Repr` read through a type (§2): a `u32` known for every type with a `Repr`;
-    /// `P0001` naming the member for a type without one.
+    /// `E0112` naming the member for a type without one.
     fn repr_width_path(&mut self, expr: BodyExpressionId, width: crate::pom::DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
         if let Some(levels) = self.carriers().width_read(expr) {
             return Some(levels);
         }
         let named = |item: Option<crate::pom::DeclarationId>| item.and_then(|item| self.state.design.declaration_data(item).name.as_ref()).map_or_else(String::new, |name| name.text.clone());
         let member = format!("{}::{}", named(self.state.design.declaration_data(width).parent), named(Some(width)));
-        self.refuse_with(file, span, ValueForm::BuiltIn, [member]);
+        self.coded(file, "E0112", span, format!("`{member}` is read of a type that implements `Repr` (§2)"), "no `Repr`");
         None
     }
 
@@ -1117,7 +1130,7 @@ impl ExpressionTyping<'_, '_> {
         }
         if local.is_none() && !self.state.values.poisoned.contains(&decl) {
             if self.state.values.fn_where {
-                self.refuse(file, span, ValueForm::ValueParameterInWhereOfFn);
+                self.coded(file, "E0188", span, "the `where` of a `fn` is a const expression over its const generics and associated consts: a parameter has a value at the call only (§3 rule 8)".to_string(), "a parameter is not `const`");
             } else {
                 self.broken_invariant(file, span, "the checker gave no type to a name that is read");
             }
@@ -1245,7 +1258,7 @@ impl ExpressionTyping<'_, '_> {
             return;
         }
         // a reference is bound where it is declared: it names what it stands for and is never assigned (§3.1.5)
-        if init.is_none() && annotated.as_ref().is_some_and(|ty| (ty.is_carrier_element() && !matches!(ty, CheckedType::Node(_))) || self.modules().is_bundle_type(ty)) {
+        if init.is_none() && annotated.as_ref().is_some_and(|ty| ty.is_carrier_element() || self.modules().is_bundle_type(ty)) {
             let span = self.state.design.pattern_node(pat).span;
             self.coded(file, "E0133", span, "a `let` of a reference type binds its reference where it is declared".to_string(), "a reference with no initializer");
             self.state.values.poisoned.insert(*binding);

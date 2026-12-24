@@ -5,7 +5,6 @@
 //! naming the item and its arguments.
 
 use super::FunctionLowering;
-use std::collections::BTreeMap;
 
 use piperine_ir::TypeConstant;
 
@@ -13,7 +12,7 @@ use crate::elaboration::constants::Bindings;
 use crate::evaluation::{ConstPosition, Evaluator};
 use crate::elaboration::elaborator::Elaboration;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericParamData};
-use crate::types::{ConstTerm, GenericSignature, GenericValue, Length, Obligation, CheckedType};
+use crate::types::{ConstTerm, FoldValues, GenericSignature, GenericValue, Length, LengthMeeting, Obligation, CheckedType};
 use crate::msl::{Diagnostic, Span};
 
 /// One argument of an instance, with nothing left to fold.
@@ -176,39 +175,47 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// The integer const arguments of the instance being lowered by parameter, and the key params of the body being lowered: what an
     /// expression read from another generic item folds over, once it is given its arguments.
-    pub(super) fn enclosing_values(&self) -> BTreeMap<DeclarationId, u128> {
-        let generic = self.state.constants.substitution().entries().filter_map(|(parameter, value)| match value {
-            GenericValue::Const(ConstTerm::Value(number)) => u128::try_from(*number).ok().map(|number| (parameter, number)),
-            _ => None,
-        });
-        let keys = self.state.structure.body_keys.integers().into_iter().filter_map(|(param, number)| u128::try_from(number).ok().map(|number| (param, number)));
-        generic.chain(keys).collect()
+    pub(super) fn enclosing_values(&self) -> FoldValues {
+        let mut values = FoldValues::default();
+        for (parameter, value) in self.state.constants.substitution().entries() {
+            if let GenericValue::Const(ConstTerm::Value(number)) = value {
+                u128::try_from(*number).into_iter().for_each(|number| values.bind_number(parameter, number));
+            }
+        }
+        for (param, number) in self.state.structure.body_keys.integers() {
+            u128::try_from(number).into_iter().for_each(|number| values.bind_number(param, number));
+        }
+        values
     }
 
-    /// The integer each parameter of the substitution stands for: a const argument, and the level count of a type argument.
-    pub(super) fn substituted_values(&self) -> BTreeMap<DeclarationId, u128> {
-        self.state.constants.substitution().entries().filter_map(|(parameter, value)| match value {
-            GenericValue::Const(ConstTerm::Value(number)) => u128::try_from(*number).ok().map(|number| (parameter, number)),
-            GenericValue::Type(ty) => self.level_count(ty).map(|levels| (parameter, u128::from(levels))),
-            _ => None,
-        }).collect()
+    /// What each parameter of the substitution stands for: a const argument its integer, a type argument itself with its level
+    /// count.
+    pub(super) fn substituted_values(&self) -> FoldValues {
+        let mut values = FoldValues::default();
+        for (parameter, value) in self.state.constants.substitution().entries() {
+            match value {
+                GenericValue::Const(ConstTerm::Value(number)) => u128::try_from(*number).into_iter().for_each(|number| values.bind_number(parameter, number)),
+                GenericValue::Type(ty) => values.bind_type(parameter, ty.clone(), self.level_count(ty)),
+                _ => {}
+            }
+        }
+        values
     }
 
-    /// The integer const arguments of `instance` by parameter, and the level count of each type argument: what an array
+    /// The integer const arguments of `instance` by parameter, and each type argument with its level count: what an array
     /// length folds over.
-    pub(super) fn instance_values(&self, instance: &FunctionInstance) -> BTreeMap<DeclarationId, u128> {
+    pub(super) fn instance_values(&self, instance: &FunctionInstance) -> FoldValues {
         let signature = GenericSignature::of(self.state.design, instance.item);
-        signature
-            .parameters()
-            .iter()
-            .zip(&instance.arguments)
-            .filter_map(|(parameter, argument)| match argument {
-                ConcreteValue::Const(value) => u128::try_from(*value).ok().map(|value| (parameter.declaration, value)),
-                // a type argument stands for its level count, which `T::WIDTH` in a length reads (§2)
-                ConcreteValue::Type(ty) => self.level_count(ty).map(|levels| (parameter.declaration, u128::from(levels))),
-                _ => None,
-            })
-            .collect()
+        let mut values = FoldValues::default();
+        for (parameter, argument) in signature.parameters().iter().zip(&instance.arguments) {
+            match argument {
+                ConcreteValue::Const(value) => u128::try_from(*value).into_iter().for_each(|value| values.bind_number(parameter.declaration, value)),
+                // a length reads the constants of a type argument, its level count among them (`T::WIDTH`, §2)
+                ConcreteValue::Type(ty) => values.bind_type(parameter.declaration, ty.clone(), self.level_count(ty)),
+                _ => {}
+            }
+        }
+        values
     }
 
     /// The const parameters of `instance`'s function bound to its const arguments.
@@ -242,7 +249,8 @@ impl FunctionLowering<'_, '_, '_> {
     fn discharge_under_substitution(&mut self, instance: &FunctionInstance, bindings: &Bindings) -> Option<()> {
         let name = instance.name(self);
         // the substitution knows the parameters of the `impl` or the trait around the function as well as its own
-        let values: BTreeMap<DeclarationId, u128> = self.instance_values(instance).into_iter().chain(self.substituted_values()).collect();
+        let mut values = self.instance_values(instance);
+        values.extend(self.substituted_values());
         let mut holds = true;
         for obligation in self.state.types.obligations(instance.item).to_vec() {
             match obligation {
@@ -273,18 +281,18 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// `values` with the const params of the callee or the placed module added, from what the call or the placement gives them
     /// (`under`) read over the instance's own `values` (`Obligation::SameLength`).
-    pub(super) fn values_under(&self, under: &[(DeclarationId, ConstTerm)], values: &BTreeMap<DeclarationId, u128>) -> BTreeMap<DeclarationId, u128> {
+    pub(super) fn values_under(&self, under: &[(DeclarationId, ConstTerm)], values: &FoldValues) -> FoldValues {
         let mut merged = values.clone();
         for (parameter, term) in under {
             let value = match term {
                 ConstTerm::Value(value) => u128::try_from(*value).ok(),
-                ConstTerm::Param(own) => values.get(own).copied(),
+                ConstTerm::Param(own) => values.number(*own),
                 ConstTerm::Expression(expr) => self.state.types.fold_with(*expr, values.clone()),
                 ConstTerm::Given(_) | ConstTerm::Placed(_) => self.number_of(term, values).and_then(|value| u128::try_from(value).ok()),
                 _ => None,
             };
             if let Some(value) = value {
-                merged.insert(*parameter, value);
+                merged.bind_number(*parameter, value);
             }
         }
         merged
@@ -292,14 +300,18 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// The integer the const term `term` is when the parameters of the instance have `values`, a type parameter its level count.
     /// An expression read from another generic item folds over the arguments it is given, each read over `values`.
-    fn number_of(&self, term: &ConstTerm, values: &BTreeMap<DeclarationId, u128>) -> Option<i128> {
+    fn number_of(&self, term: &ConstTerm, values: &FoldValues) -> Option<i128> {
         match term {
             ConstTerm::Value(number) => Some(*number),
-            ConstTerm::Param(parameter) | ConstTerm::Width(parameter) => values.get(parameter).and_then(|number| i128::try_from(*number).ok()),
+            ConstTerm::Param(parameter) | ConstTerm::Width(parameter) => values.number(*parameter).and_then(|number| i128::try_from(number).ok()),
             ConstTerm::Expression(expression) => self.state.types.fold_with(*expression, values.clone()).and_then(|number| i128::try_from(number).ok()),
             ConstTerm::Given(given) => {
-                let levels = |ty: &CheckedType| self.level_count(&self.state.constants.substitution().apply(ty));
-                let arguments = given.values(&|argument| self.number_of(argument, values), &levels);
+                let given_type = |ty: &CheckedType| {
+                    let ty = self.state.constants.substitution().apply(ty);
+                    let levels = self.level_count(&ty);
+                    (ty, levels)
+                };
+                let arguments = given.values(&|argument| self.number_of(argument, values), &given_type);
                 self.state.types.fold_with(given.expression(), arguments).and_then(|number| i128::try_from(number).ok())
             }
             // the body that reads a length through an instance knows it, whatever the parameters have
@@ -310,10 +322,10 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// Why the lengths `obligation` compares, or the const expression it folds, do not hold in `name` when its parameters have
     /// `values`: `E0180` for two lengths that differ, `E0104` for one that does not fold.
-    pub(super) fn length_fault(&self, name: &str, obligation: &Obligation, values: &BTreeMap<DeclarationId, u128>) -> Option<(FileId, Diagnostic)> {
+    pub(super) fn length_fault(&self, name: &str, obligation: &Obligation, values: &FoldValues) -> Option<(FileId, Diagnostic)> {
         match obligation {
             Obligation::Where { .. } => None,
-            Obligation::SameLength { file, span, expected, found, under } => {
+            Obligation::SameLength { file, span, expected, found, under, meeting } => {
                 if [expected, found].into_iter().any(|length| self.is_length_given_what_does_not_fold(length, values)) {
                     let message = format!("an array length in `{name}` does not fold: it is negative, divides by zero or panics for these arguments");
                     return Some((*file, Diagnostic::new("E0104", message, *span, "panics")));
@@ -324,7 +336,7 @@ impl FunctionLowering<'_, '_, '_> {
                     _ => self.length_value(expected, &self.values_under(under, values)),
                 };
                 let (wanted, given) = (wanted?, self.length_value(found, values)?);
-                (wanted != given).then(|| (*file, Self::lengths_differ(name, wanted, given, *span)))
+                (wanted != given).then(|| (*file, Self::lengths_differ_in(*meeting, name, (wanted, given), *span)))
             }
             Obligation::Constant { expression, file, span, under } => {
                 let message = match self.state.types.fold_with(*expression, self.values_under(under, values)) {
@@ -338,6 +350,14 @@ impl FunctionLowering<'_, '_, '_> {
         }
     }
 
+    /// The diagnostic of an array of `given` elements where `name` wants one of `wanted`, by the rule of their `meeting`.
+    pub(super) fn lengths_differ_in(meeting: LengthMeeting, name: &str, (wanted, given): (i128, i128), span: Span) -> Diagnostic {
+        match meeting {
+            LengthMeeting::Value => Self::lengths_differ(name, wanted, given, span),
+            LengthMeeting::InitialValue => Diagnostic::new("E0210", format!("an initial value of [{given}] for an array of [{wanted}]: the lengths differ (§5.1.5)"), span, "another length"),
+        }
+    }
+
     /// `E0180` for an array of `given` elements where `name` wants one of `wanted`.
     pub(super) fn lengths_differ(name: &str, wanted: i128, given: i128, span: Span) -> Diagnostic {
         Diagnostic::new("E0180", format!("mismatched types in `{name}`: an array of {wanted} elements is expected, found one of {given}"), span, "array lengths that differ")
@@ -345,14 +365,14 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// Whether `length` was read from another generic item and has no value for what it is given: no other length can equal it.
     /// One given a param of a module has its value in the body lowered for that param, not here.
-    fn is_length_given_what_does_not_fold(&self, length: &Length, values: &BTreeMap<DeclarationId, u128>) -> bool {
+    fn is_length_given_what_does_not_fold(&self, length: &Length, values: &FoldValues) -> bool {
         let Length::Generic(term @ ConstTerm::Given(given)) = length else { return false };
         self.number_of(term, values).is_none() && !given.reads_module_param(self.state.design)
     }
 
     /// The number of elements `length` stands for when the const parameters have `values`, a type parameter its level count (§2);
     /// `None` when it does not fold.
-    pub(super) fn length_value(&self, length: &Length, values: &BTreeMap<DeclarationId, u128>) -> Option<i128> {
+    pub(super) fn length_value(&self, length: &Length, values: &FoldValues) -> Option<i128> {
         match length {
             Length::Fixed(count) => Some(i128::from(*count)),
             Length::Generic(term) => self.number_of(term, values),

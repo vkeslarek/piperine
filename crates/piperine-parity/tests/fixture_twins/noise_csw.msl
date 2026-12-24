@@ -5,11 +5,11 @@ use std::spice::source::{CurrentSource, VoltageSource};
 use std::spice::switch::CurrentControlledSwitch;
 
 module NoiseCsw() {
-    signal r#in: Electrical;
+    signal input: Electrical;
     signal s: Electrical;
     signal a: Electrical;
-    let vin = VoltageSource(r#in, gnd) { dc: Some(1.0), acmag: Some(1.0) };
+    let vin = VoltageSource(input, gnd) { dc: Some(1.0), acmag: Some(1.0) };
     let iw = CurrentSource(gnd, s) { dc: Some(0.1) };
-    let r1 = Resistor(r#in, a) { r: 1k };
+    let r1 = Resistor(input, a) { r: 1k };
     let w1 = CurrentControlledSwitch(a, gnd, s, gnd) { it: 0.5, ron: 1.0, roff: Some(10000.0) };
 }

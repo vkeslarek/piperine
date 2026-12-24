@@ -332,7 +332,7 @@ impl<'b> Demands<'b> {
                 false
             }
             // the potential of an explicit signal moves as the value contributed to it
-            Expression::Probe { plus, minus } if !self.counted.is_some_and(|variable| variable.is_between(*plus, *minus)) => {
+            Expression::Probe { plus, minus } if !self.counted.is_some_and(|variable| self.signals.reverses(variable, *plus, *minus).is_some()) => {
                 for local in self.signals.locals_of([*plus, *minus]) {
                     self.demand(local, order);
                 }

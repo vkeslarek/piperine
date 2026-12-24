@@ -303,6 +303,8 @@ impl Params {
                         let value = match given {
                             TypeConstant::Real(r) => r.get(),
                             TypeConstant::Bool(b) => f64::from(u8::from(*b)),
+                            // the levels of a hand-written `Repr`: of a composite, whose place holds no number
+                            TypeConstant::Integer(_) if ir.is_composite_value(&param.value_type) => f64::NAN,
                             TypeConstant::Integer(v) => *v as f64,
                             // A unit enum is its tag (PI-02). The scalar table holds no leaf of a composite:
                             // its place is kept so the declaration order the derive functions read stays,
@@ -366,6 +368,9 @@ impl Params {
             .slot(instance)
             .and_then(|s| s.composites.iter().find(|c| c.name == param))
             .ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{instance}.{param}` is no composite param of the design") })?;
+        if matches!(composite.shape, Some(CellShape::Levels(_))) {
+            return Err(Failure::Host { code: "E0802", message: format!("`{label}` refuses the value {}: {}", input.shown(), CellShape::HAND_WRITTEN) });
+        }
         let found = composite.layout.leaves().iter().find(|l| l.name == leaf).ok_or_else(|| Failure::Host {
             code: "E0801",
             message: format!("`{label}` names no leaf of `{instance}.{param}`: its leaves are {}", composite.layout.leaves().iter().map(|l| format!("`{}`", l.name)).collect::<Vec<_>>().join(", ")),

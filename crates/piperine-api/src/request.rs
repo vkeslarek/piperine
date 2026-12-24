@@ -936,8 +936,8 @@ points = 5
             std::fs::write(&file, NamedParams::SOURCE).expect("write");
             let project = crate::project::Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
             let spec = NamedParams::request(None, &[], &[]);
-            let (ir, _, _) = crate::session::Session::elaborate(&project, &spec).unwrap_or_else(|f| panic!("{}", f.report()));
-            NamedParams { ir }
+            let front_end = crate::session::Session::elaborate(&project, &spec).unwrap_or_else(|f| panic!("{}", f.report()));
+            NamedParams { ir: front_end.ir }
         }
 
         /// An operating point that names `top` or not and gives `numbers` and `texts`.

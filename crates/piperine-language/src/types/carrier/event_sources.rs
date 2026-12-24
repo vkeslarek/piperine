@@ -126,9 +126,9 @@ impl<'a, 'd> EventSources<'a, 'd> {
         let BodyExpressionKind::Call { callee, .. } = &self.design.expression_node(call).kind else { return None };
         let BodyExpressionKind::Path(path) = &self.design.expression_node(*callee).kind else { return None };
         let resolution = self.design.path_node(*path).segments.last()?.resolution;
-        match (self.design.language_items().core_module(resolution), resolution) {
+        match (self.design.language_items().resolved(resolution), resolution) {
             (Some(item @ (LanguageItem::Cross | LanguageItem::At)), _) => Some(ReachedCallee::Source(item)),
-            (None, PomResolution::Declaration(function)) if matches!(self.design.declaration_data(function).kind, DeclarationKind::Fn(_)) => Some(ReachedCallee::Function(function)),
+            (_, PomResolution::Declaration(function)) if matches!(self.design.declaration_data(function).kind, DeclarationKind::Fn(_)) => Some(ReachedCallee::Function(function)),
             _ => None,
         }
     }

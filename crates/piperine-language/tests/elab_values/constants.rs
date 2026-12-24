@@ -2,7 +2,7 @@
 //! generic argument, a discriminant and a width each evaluate any form or Appendix H method legal in a reaction, through the
 //! one evaluator. Each test elaborates a small design and reads the value the position gave.
 
-use piperine_language::elaboration::{Elaborator, FamilyLowering, FamilyTable, PositionFamily};
+use piperine_language::elaboration::Elaborator;
 use piperine_language::evaluation::{ConstPosition, PositionClass};
 use piperine_ir::TypeConstant;
 use piperine_language::pom::DesignDiagnostic;
@@ -132,12 +132,9 @@ fn eval04_ac1_form_appendix_h_method_legal_reaction_written() {
     // methods of `f64` are evaluated wherever only `const` is admitted, with the value a run gives them. Before T253 an
     // untyped literal in the arm of an `if` was refused at a length, a const argument and a discriminant, and `checked_add`
     // and `bool::then` at every one of these positions (`P0001`).
-    // Each const position stands in a row that asks a known value, in the family that calls the evaluator (T253 flips it).
-    let family = FamilyTable::ROWS.iter().find(|row| row.family == PositionFamily::ConstContexts).expect("the const row");
-    assert_eq!(family.lowering, FamilyLowering::Evaluator);
+    // Each const position stands in a row that asks a known value.
     for position in ConstPosition::ALL {
         assert_eq!(PositionClass::of_row(position.row()), PositionClass::Required, "{}", position.described());
-        assert!(family.position_rows.contains(&position.row().number), "{} stands in the const family", position.described());
     }
     for form in Form::all() {
         for position in WrittenPosition::ALL {
@@ -242,10 +239,11 @@ fn ref01_ac1_row_constant_family_reached_evaluate_form_type() {
 
 #[test]
 fn an_expect_of_a_none_says_its_message_at_elaboration() {
-    // H.4 rule 2 (T264): the diagnostic of `expect` carries its message, `E0104` at elaboration
+    // Appendix H.4: `expect` is no method of the library, so a call of it is `E0161` in a const as in a run (CHK-01 AC 6); the name of
+    // this test is the one the tasks of the feature cite.
     let source = "fn o() -> u8? { None }\nconst K: u8 = o().expect(\"no tap\");\nmodule Top() { p: u8 = K; }";
     let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
-    assert!(found.iter().any(|(code, message)| code == "E0104" && message.contains("`expect` of a `None`: no tap")), "{found:?}");
+    assert_eq!(found.iter().map(|(code, message)| (code.as_str(), message.as_str())).collect::<Vec<_>>(), [("E0161", "no method `expect` on `Option<u8>`")]);
 }
 
 #[test]
@@ -361,6 +359,32 @@ fn the_width_of_a_written_repr_is_the_value_of_its_constant() {
                   #[derive(Repr)]\nstruct Pair { phase: Phase, flag: bool }\n\
                   module Top() { p: usize = Pair::WIDTH as usize; }";
     assert_eq!(WrittenPosition::value_of(source), Ok("3".to_string()));
+}
+
+#[test]
+fn a_constant_of_a_written_repr_is_its_levels_wherever_a_pin_starts() {
+    // §2 rule 4: the Gray code of `C` is the levels 1 and 1, the word 3 (its discriminant is 2), and of `B` the word 1; so is the default
+    // of a param, the value a placement gives, a part of a tuple and an element of an array, and no carrier need hold the type
+    let source = "enum Gray { A, B, C }\n\
+                  impl Repr for Gray {\n\
+                      const WIDTH: u32 = 2;\n\
+                      fn encode(self) -> [bool; 2] { match self { Gray::A => [false, false], Gray::B => [true, false], Gray::C => [true, true] } }\n\
+                      fn decode(levels: [bool; 2]) -> Option<Gray> { if levels[0] { if levels[1] { Some(Gray::C) } else { Some(Gray::B) } } else if levels[1] { None } else { Some(Gray::A) } }\n\
+                  }\n\
+                  module Leaf() { g: Gray = Gray::C; t: (u4, [Gray; 2]) = (9, [Gray::B, Gray::C]); }\n\
+                  module Top() { let l = Leaf() { g: Gray::B }; }";
+    let ir = SourceElaboration::ir(source, "Top");
+    let leaf = ir.instance_at("Top.l").expect("the leaf");
+    let parts = |value: &TypeConstant| match value {
+        TypeConstant::Aggregate(id) => ir.aggregate(*id).parts.clone(),
+        other => panic!("a composite, found {other}"),
+    };
+    let word = |levels: i128| TypeConstant::Integer(levels);
+    assert_eq!(leaf.body().params()[0].default, Some(word(3)), "the default of the body");
+    assert_eq!(leaf.params()[0], word(1), "the value the placement gives");
+    let tuple = parts(&leaf.params()[1]);
+    assert_eq!(tuple[0], word(9));
+    assert_eq!(parts(&tuple[1]), vec![word(1), word(3)]);
 }
 
 #[test]

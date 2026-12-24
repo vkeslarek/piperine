@@ -56,11 +56,19 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn test_pattern(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, pat: PatternId) -> Option<PatternTest> {
         let node = self.state.design.pattern_node(pat).clone();
         let origin = self.state.locator.origin(scope.values.file, node.span);
+        if let PatternSubject::Reread(source) = subject && self.holds_optional_node(self.typed(*source).as_ref()) {
+            return Some(match self.analog().bind_matched(scope, pat, *source)? {
+                true => PatternTest::everything(),
+                false => PatternTest::when(self.emit(Expression::Bool(false), ValueType::Bool, origin)),
+            });
+        }
         if let BodyPatternKind::Or(alternatives) = &node.kind {
             return self.test_alternatives(scope, subject, alternatives, origin);
         }
         match &node.kind {
             BodyPatternKind::Wild | BodyPatternKind::Rest => Some(PatternTest::everything()),
+            // `()` has one value
+            BodyPatternKind::Tuple(parts) if parts.is_empty() => Some(PatternTest::everything()),
             // A name binds the subject; `name @ p` binds it when `p` matches.
             BodyPatternKind::Identifier { resolution: PomResolution::Unresolved, binding, sub, .. } => {
                 let mut found = match sub {
@@ -255,7 +263,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A local for each name of `bindings`, holding the type of its value: the pairs of (local,
     /// value) that `binding_lets` writes where the names are read. `None` after a diagnostic.
-    pub(super) fn bind_names(&mut self, scope: &mut ElaboratorScope, bindings: &[(DeclarationId, LoweredExpr)]) -> Option<Vec<(u32, LoweredExpr)>> {
+    pub(in crate::elaboration) fn bind_names(&mut self, scope: &mut ElaboratorScope, bindings: &[(DeclarationId, LoweredExpr)]) -> Option<Vec<(u32, LoweredExpr)>> {
         if scope.digital.no_locals && !bindings.is_empty() {
             // a scope that holds no locals reads each name as the value it is bound to
             scope.analog.values.extend(bindings.iter().copied());
@@ -271,7 +279,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `let name = value;` for each name: a fresh statement each time, so a guard and an arm's body (two blocks) both bind them.
-    pub(super) fn binding_lets(&mut self, names: &[(u32, LoweredExpr)]) -> Vec<LoweredStmt> {
+    pub(in crate::elaboration) fn binding_lets(&mut self, names: &[(u32, LoweredExpr)]) -> Vec<LoweredStmt> {
         let mut lets = Vec::with_capacity(names.len());
         for (local, init) in names {
             self.bind_let(&mut lets, *local, *init);
@@ -285,7 +293,8 @@ impl ValueLowering<'_, '_, '_> {
     /// a param or a literal is read again where a test needs it; anything else is bound to a local
     /// first.
     pub(super) fn subject_of(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId) -> Option<(PatternSubject, Vec<LoweredStmt>)> {
-        if scope.digital.no_locals || self.simple_read(scrutinee) {
+        // a value with an optional node in a part has no local to hold it: each test finds it known (`analog/optional_nodes.rs`)
+        if scope.digital.no_locals || self.simple_read(scrutinee) || self.holds_optional_node(self.typed(scrutinee).as_ref()) {
             return Some((PatternSubject::Reread(scrutinee), Vec::new()));
         }
         self.held_subject(scope, scrutinee)
@@ -327,6 +336,11 @@ impl ValueLowering<'_, '_, '_> {
     /// `if let p = e { A } else { B }`: `{ let s = e; if test(s, p) { let names; A } else { B } }`.
     pub(super) fn lower_if_let(&mut self, scope: &mut ElaboratorScope, cond: BodyExpressionId, then: &BlockNode, else_: Option<BodyExpressionId>, base: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let BodyExpressionKind::Let { pattern: pat, expression: expr } = self.state.design.expression_node(cond).kind.clone() else { return None };
+        // an optional node is given or not where the code is lowered: the arm it takes alone is
+        if self.holds_optional_node(self.typed(expr).as_ref()) {
+            let holds = self.analog().bind_matched(scope, pat, expr)?;
+            return self.lower_known_arm(scope, holds.then_some(then), else_, &base, origin);
+        }
         let (subject, prelude) = self.subject_of(scope, expr)?;
         let matched = self.test_pattern(scope, &subject, pat)?;
         let names = self.bind_names(scope, &matched.bindings)?;
@@ -354,11 +368,32 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.emit(Expression::Block { statements: prelude, value: Some(whole) }, ty, origin))
     }
 
+    /// The block `then` of an `if let` whose pattern holds, or its `else_` when there is none, of the type `base`.
+    fn lower_known_arm(&mut self, scope: &mut ElaboratorScope, then: Option<&BlockNode>, else_: Option<BodyExpressionId>, base: &ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        let lowered = match (then, else_) {
+            (Some(then), _) => {
+                let file = scope.values.file;
+                self.lower_in_block(scope, |values, scope| values.lower_block(scope, file, &then.statements, then.span))?
+            }
+            (None, Some(else_)) => self.lower_in_block(scope, |values, scope| values.lower_expression(scope, else_))?,
+            (None, None) => self.emit(Expression::Unit, ValueType::Unit, origin),
+        };
+        Some(self.fit_to(lowered, base))
+    }
+
     /// `while let p = e { body }` as `loop { let s = e; if test(s, p) { let names; body } else { break } }`,
     /// `e` read again at each iteration.
     pub(super) fn lower_while_let(&mut self, scope: &mut ElaboratorScope, pat: PatternId, scrutinee: BodyExpressionId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
         if BodyWalk::new(self.state.design).leaves_a_loop(scrutinee) {
             return self.lower_while_let_left(scope, pat, scrutinee, body, origin);
+        }
+        // over an optional node left out no pass runs; over one given each pass takes it again
+        if self.holds_optional_node(self.typed(scrutinee).as_ref()) {
+            if !self.analog().bind_matched(scope, pat, scrutinee)? {
+                return Some(self.emit(Expression::Unit, ValueType::Unit, origin));
+            }
+            let body = self.lower_loop_body(scope, body, ValueType::Unit)?;
+            return Some(self.emit(Expression::Loop { body }, ValueType::Unit, origin));
         }
         scope.values.loops.push(super::control::ValueLoopFrame { value: ValueType::Unit });
         let looped = self.lower_while_let_body(scope, pat, scrutinee, body, &origin);
@@ -420,6 +455,10 @@ impl ValueLowering<'_, '_, '_> {
     /// `let p = e else { diverge };`: the subject, the `if` that runs the else block when the test
     /// fails, then the names (§1.7.6), bound in the arms of `arms` where the block took no exit of an unrolled loop.
     pub(super) fn lower_let_else(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, arms: &mut ExitArms, (pat, init): (PatternId, BodyExpressionId), otherwise: &BlockNode) -> bool {
+        // one an optional node decides holds here: the block of one that does not is the exit it is (`node_exits.rs`)
+        if self.holds_optional_node(self.typed(init).as_ref()) {
+            return self.analog().bind_matched(scope, pat, init).is_some();
+        }
         let Some((subject, prelude)) = self.subject_of(scope, init) else { return false };
         let Some(matched) = self.test_pattern(scope, &subject, pat) else { return false };
         let Some(names) = self.bind_names(scope, &matched.bindings) else { return false };

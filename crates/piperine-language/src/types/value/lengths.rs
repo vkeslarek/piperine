@@ -3,12 +3,13 @@
 //! one evaluator gives its value; only a plain literal is read as it is written.
 
 use crate::msl::lexer::NumberLiteral;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationKind, LiteralKind, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, LiteralKind};
 
 use super::widths::FloatText;
 use crate::elaboration::ConstFault;
 use crate::evaluation::{ConstPosition, DemandChain, EvaluationEnvironment, Evaluator};
 use super::ExpressionTyping;
+use crate::types::generics::constant_reads::ConstantReads;
 use crate::types::{ConstTerm, Length, CheckedType, Substitution};
 
 /// The width a computation over open literals alone is read at: it holds every value of 128 bits, signed or not.
@@ -136,12 +137,6 @@ impl ExpressionTyping<'_, '_> {
                 self.coded(file, code, span, message, label);
                 EvaluatedInteger::Reported
             }
-            Err(ConstFault::Refused { expression, refusal }) => {
-                let node = self.state.design.expression_node(expression);
-                let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
-                self.state.diagnostics.report(file, refusal.diagnostic(span));
-                EvaluatedInteger::Reported
-            }
             Err(_) => EvaluatedInteger::NotOne,
         }
     }
@@ -179,7 +174,8 @@ impl ExpressionTyping<'_, '_> {
         if let Some(number) = WrittenNumber::of(self.state.design, expr) {
             return Some(number);
         }
-        if self.generics().mentions_generic_parameter(expr) || self.reads_the_body(expr) {
+        let reads = ConstantReads::of(self.state.design, expr);
+        if reads.reads_a_generic_parameter() || reads.is_known_in_a_body() || reads.names_a_value_of_a_body() {
             return None;
         }
         let file = self.file_of_expression(expr);
@@ -187,17 +183,6 @@ impl ExpressionTyping<'_, '_> {
             EvaluatedInteger::Value(value) => Some(value),
             _ => None,
         }
-    }
-
-    /// Whether `expr` names a param of a module, a port, a signal, a parameter of a function or a binding.
-    fn reads_the_body(&self, expr: BodyExpressionId) -> bool {
-        let kind = &self.state.design.expression_node(expr).kind;
-        if let BodyExpressionKind::Path(path) = kind
-            && let Some(PomResolution::Declaration(read)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution)
-        {
-            return matches!(self.state.design.declaration_data(read).kind, DeclarationKind::Param(_) | DeclarationKind::Port(_) | DeclarationKind::Signal(_) | DeclarationKind::FnParam(_) | DeclarationKind::Binding(_));
-        }
-        BodyWalk::new(self.state.design).expression_children(kind).into_iter().any(|child| self.reads_the_body(child))
     }
 }
 

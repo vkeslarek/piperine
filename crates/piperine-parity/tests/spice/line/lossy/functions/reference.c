@@ -5,8 +5,8 @@
  * `rc_h3` are the expressions `LTRArcCoeffsSetup` evaluates (its `temp >= 100.0 ? 0.0 : erfc(...)` cut); `max_safe_step`
  * is the search of `ltratemp.c` (lines 93-124). The two quadratures `rlc_h2_twice` and `rlc_h3_twice` are NOT ngspice's:
  * ngspice has no closed form for these two kernels and integrates a linear interpolation of them on its own step grid
- * (`twiceintlinfunc`, `intlinfunc` in `LTRArlcCoeffsSetup`); they are the library's rule (five-point Gauss-Legendre on 16
- * panels graded toward the delay) written in C, so their rows hold the transcription, not agreement with ngspice
+ * (`twiceintlinfunc`, `intlinfunc` in `LTRArlcCoeffsSetup`); they are the library's rule (ten-point Gauss-Legendre in
+ * q, the lag being delay + (time - delay) q^2, on a panel per 6 of the Bessel argument) written in C, so their rows hold the transcription, not agreement with ngspice
  * (spice-models SC20). `grid.tsv` is this program's output, computed once:
  *
  *     gcc -O0 -ffp-contract=off -o reference reference.c -lm && ./reference > grid.tsv
@@ -291,38 +291,36 @@ static double max_safe_step(double td, double alpha, double beta, double reltol,
   return xbig - td;
 }
 
-static const double nodes[5] = {-0.9061798459386640, -0.5384693101056831, 0.0, 0.5384693101056831, 0.9061798459386640};
-static const double weights[5] = {0.2369268850561891, 0.4786286704993665, 0.5688888888888889, 0.4786286704993665, 0.2369268850561891};
+static const double nodes[10] = {-0.9739065285171717, -0.8650633666889845, -0.6794095682990244, -0.4333953941292472, -0.14887433898163122, 0.14887433898163122, 0.4333953941292472, 0.6794095682990244, 0.8650633666889845, 0.9739065285171717};
+static const double weights[10] = {0.06667134430868814, 0.1494513491505806, 0.21908636251598204, 0.26926671930999635, 0.29552422471475287, 0.29552422471475287, 0.26926671930999635, 0.21908636251598204, 0.1494513491505806, 0.06667134430868814};
 
-static double edge(double time, double delay, int panel) {
-  double fraction = (double) panel / 16.0;
-  return delay + (time - delay) * fraction * fraction;
+static double panels(double time, double delay, double beta) {
+  return fmin(fmax(ceil(beta * sqrt(time * time - delay * delay) / 6.0), 1.0), 64.0);
 }
 
 static double rlc_h2_twice(double time, double delay, double alpha, double beta) {
-  double sum = 0.0;
+  double sum = 0.0, half;
   if (time <= delay) return 0.0;
-  for (int panel = 0; panel < 16; panel++) {
-    double lower = edge(time, delay, panel), upper = edge(time, delay, panel + 1);
-    double middle = 0.5 * (lower + upper), half = 0.5 * (upper - lower);
-    for (int k = 0; k < 5; k++) {
-      double u = middle + half * nodes[k];
-      sum = sum + weights[k] * half * (time - u) * LTRArlcH2Func(u, delay, alpha, beta);
+  half = 0.5 / panels(time, delay, alpha);
+  for (int panel = 0; panel < (int) panels(time, delay, alpha); panel++)
+    for (int k = 0; k < 10; k++) {
+      double q = (2.0 * panel + 1.0 + nodes[k]) * half;
+      double u = delay + (time - delay) * q * q;
+      sum = sum + weights[k] * q * (time - u) * LTRArlcH2Func(u, delay, alpha, beta);
     }
-  }
-  return sum;
+  return 2.0 * (time - delay) * half * sum;
 }
 
 static double rlc_h3_twice(double time, double delay, double beta) {
-  double sum = 0.0;
+  double sum = 0.0, half;
   if (time <= delay) return 0.0;
-  for (int panel = 0; panel < 16; panel++) {
-    double lower = edge(time, delay, panel), upper = edge(time, delay, panel + 1);
-    double middle = 0.5 * (lower + upper), half = 0.5 * (upper - lower);
-    for (int k = 0; k < 5; k++)
-      sum = sum + weights[k] * half * LTRArlcH3dashIntFunc(middle + half * nodes[k], delay, beta);
-  }
-  return sum;
+  half = 0.5 / panels(time, delay, beta);
+  for (int panel = 0; panel < (int) panels(time, delay, beta); panel++)
+    for (int k = 0; k < 10; k++) {
+      double q = (2.0 * panel + 1.0 + nodes[k]) * half;
+      sum = sum + weights[k] * q * LTRArlcH3dashIntFunc(delay + (time - delay) * q * q, delay, beta);
+    }
+  return 2.0 * (time - delay) * half * sum;
 }
 
 static void row(const char *name, int count, const double *a, double value) {

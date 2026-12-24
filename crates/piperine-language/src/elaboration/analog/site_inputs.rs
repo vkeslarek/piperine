@@ -64,6 +64,7 @@ impl AnalogLowering<'_, '_, '_> {
         solution.digital.texts = scope.digital.texts.clone();
         solution.digital.handles = scope.digital.handles.clone();
         solution.digital.references = scope.digital.references.clone();
+        solution.digital.array_indexes = scope.digital.array_indexes.clone();
         solution
     }
 }

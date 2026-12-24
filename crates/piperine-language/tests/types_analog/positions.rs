@@ -728,7 +728,7 @@ fn a_late_cross_tolerance_has_its_code() {
     let items = "fn later(x: f64) -> f64 { x + v(gnd) }\nfn scaled(x: f64) -> f64 { x * 2.0 }\n";
     for (head, at) in [
         ("cross(p, ttol: v(p))", "v(p)"),
-        ("cross(p, None, 1p, v(p))", "v(p)"),
+        ("cross(p, gnd, 1p, v(p))", "v(p)"),
         ("cross(p, etol: level)", "level"),
         ("cross(p, ttol: temperature())", "temperature()"),
         ("cross(p, ttol: later(1p))", "later(1p)"),
@@ -736,7 +736,7 @@ fn a_late_cross_tolerance_has_its_code() {
     ] {
         PositionSource::assert_refused(&top(items, head), "E0444", at, &[]);
     }
-    for head in ["cross(p, None, 1p, 1u)", "cross(p, ttol: tol)", "cross(p, None, scaled(tol), None)", "cross(p)"] {
+    for head in ["cross(p, gnd, 1p, 1u)", "cross(p, ttol: tol)", "cross(p, gnd, scaled(tol), None)", "cross(p)"] {
         CheckedSource::assert_standard_top_clean(&top(items, head), "Top");
     }
 }
@@ -747,11 +747,11 @@ fn a_known_bad_cross_tolerance_is_e0510_at_elaboration() {
     // positive one elaborates
     use piperine_language_fixtures::elaboration::SourceElaboration;
     let top = |head: &str| format!("module Top(in clk: Bit, p: Electrical) {{ }}\ndigital for Top {{ on {head} {{ }} }}");
-    for head in ["cross(p, ttol: 0.0)", "cross(p, etol: -1.0)", "cross(p, None, 1p, 0.0)"] {
+    for head in ["cross(p, ttol: 0.0)", "cross(p, etol: -1.0)", "cross(p, gnd, 1p, 0.0)"] {
         let found = SourceElaboration::run(&top(head), "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default();
         assert_eq!(found, ["E0510"], "{head}");
     }
-    assert!(SourceElaboration::run(&top("cross(p, None, 1p, 1u)"), "Top").is_ok());
+    assert!(SourceElaboration::run(&top("cross(p, gnd, 1p, 1u)"), "Top").is_ok());
 }
 
 /// The positions a value input leads to, and the faults the judge says once.
@@ -804,7 +804,7 @@ mod one_fault_once {
     #[test]
     fn a_fault_already_said_is_not_the_chain() {
         // T645: the `E0450` at `y` says `ac_stim`; the one at `z` names the `ac_stim` written in it, not `y`
-        let found = FaultSource::diagnostics_of("module Top() { let y = ac_stim(1.0); let z = y + ac_stim(2.0); }");
+        let found = FaultSource::diagnostics_of("module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { let y = ac_stim(1.0); let z = y + ac_stim(2.0); } }");
         assert_eq!(found.iter().map(|(code, at, _)| (code.as_str(), at.as_str())).collect::<Vec<_>>(), [("E0450", "ac_stim(1.0)"), ("E0450", "y + ac_stim(2.0)")], "{found:?}");
         assert!(found[1].2.contains("`ac_stim`") && !found[1].2.contains("`y`"), "{}", found[1].2);
     }

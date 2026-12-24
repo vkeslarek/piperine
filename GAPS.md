@@ -22,15 +22,15 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 0 silent, 1 broken, 7 loud, 1 spec hole, 13 solver and performance points, 4 host gaps, 0 unproven. An entry
+**Counts.** 0 silent, 1 broken, 3 loud, 0 spec holes, 13 solver and performance points, 4 host gaps, 0 unproven. An entry
 leaves this file in the commit that closes it; the decision and the test that closed it are in `.specs/STATE.md` and the feature's folder.
 
 | Section | Ids |
 | ------- | --- |
 | §2 Broken | B3 |
 | §3 Silent (read this first) | none |
-| §4 Loud | L12, L33, L107, L113, L116, L117, L118; §4.9: what `std::spice` does not provide |
-| §5 Spec holes and disagreements | QC3 |
+| §4 Loud | L12, L33; §4.9: what `std::spice` does not provide |
+| §5 Spec holes and disagreements | none |
 | §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33 |
 | §7 Host surface | H10, H15, H22, H23 |
 | §8 Unproven | none |
@@ -102,11 +102,6 @@ before and after the first change, `E0150`, `E0210`, `E0220`, `E0221`, `E0222`, 
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
 | L33 | `extern "osdi"` modules, owner `foreign-models` | §8.5.7–§8.5.16 | `extern "osdi" module` | L |
-| L107 | the flow of a branch the module gives no potential contribution is the sum of every contribution to it, wherever the read stands: each block of the `analog` code puts the statements that add to it before the statements that read it; a `trace` or an `emit` is never moved across another one, so a read in a trace that must follow an add made in a later trace is refused by name, `P0001`: "a trace that reads the flow of a branch without a potential contribution, before a later trace whose statement adds to it" (owner `spec-closure` T440, which writes the trace from source; found by T86's flow sum) | §11 rule 1, §14.2.3 | `P0001`: "a trace that reads the flow of a branch without a potential contribution, before a later trace whose statement adds to it" | M |
-| L116 | a parent's read of a child's `analog` `let` (`inst.analog.name`, §8.2.8) is computed by the reader from the part of the child's block the `let` depends on, so what that part cannot do twice or name in another body is refused: a value that reads a branch flow or `inflow()` (the reader's own branch there), one that places a module, a noise source or an `ac_stim` (the reader would place a second one), one whose computation binds a local read where code stands alone (a `ddt` state, a `ddx` value, an operating-point variable), and a child placed through a callable param. Owner `spec-closure` T737 (found by T736) | §8.2.8, §10 rule 7, §11 rule 6, §21 rule 5 | `P0001`: "a parent's read of the `analog` `let` `q` in code that stands alone, whose computation binds a local that code has nowhere to hold", "a parent's read of the `analog` `let` `q`, whose value places a module, a noise source or an `ac_stim`, which the reader would place a second time", "a parent's read of the `analog` `let` `q`, whose value reads a branch flow or `inflow()`, which in the reader is the flow of the reader's own branch", "a parent's read of an `analog` `let` of a child placed through a callable param" | M |
-| L113 | a function or a closure that holds `emit`, `ac_stim`, `bound_step` or a function over a carrier used as a value: stored in a tuple, an array or a struct, chosen by an `if`, returned, or handed to a function that does not call it where its body can be expanded. Its sites belong to the `analog` block of the caller, and a record to the body that writes it, so it is no function of the IR (a closure of a reaction writes its records itself and is a value like any other): a call of it, and an argument a function calls, are expanded where they stand; any other use is refused by name (`spec-closure` 6i fix round 1, T730; `emit` in T852). Owner `spec-closure` T738 (phase 6i) | §14.2.1, §1.5.14 | `P0001`: "a function or a closure that holds `emit`, `ac_stim`, `bound_step` or a function over a carrier used as a value other than in a call of it or as the argument of a function" | S |
-| L117 | a `ddx` in the body of a closure held as a value (returned, stored, chosen at run time, handed to a function that does not call it where its body can be expanded) when the body reads a local of the code around the closure: the tangent of what a closure captured is not given to its body, so the derivative against a probe that moves the captured value would lose a term. A call of the closure by its name is written out where it stands and has no such limit. Owner `spec-closure` T293 (the rest of the `ddx` family; found by T292) | §14.2.3, §1.5.14 | `P0001`: "a `ddx` in a closure held as a value that reads a local of the code around it" | S |
-| L118 | a `ddx` whose argument reads the unknown of an explicit signal where the value contributed to the signal has no name: outside the `analog` code of the module (a reaction, an observable that stands alone, the body of a closure held as a value), in a statement the contributed value is itself made from, in the `if` or the loop that holds the contribution, and, in a module that reads the `analog` `let`s of a child (`inst.analog.name`), a signal of the child whose value the reader cannot compute or that it probes itself (`v(inst.signal)`). A signal the solver holds no unknown for is its value everywhere and has no such limit. Owner `spec-closure` T293 (the rest of the `ddx` family; found by T901) | §6 rule 19, §14.2.3 | `P0001`: "a `ddx` that reads a signal where the value contributed to the signal is not known" | S |
 
 Works, by probe: `where` at elaboration and on a set (`E0317`, `E0802`), `E0312`, `E0314`,
 `E0316`, `E0320`, `E0330`, `E0335` to `E0339`, `E0343`, `E0457`, definitions with and without
@@ -268,10 +263,8 @@ What `spice-models` does not write, each by name, with the statement that it is 
 
 ## 5. Spec holes and disagreements
 
-Each has a provisional rule or a note so work is not blocked; the spec sentence is still owed. The spec's own open list is
-Appendix G and is not repeated here; it also holds the answers to the buck's questions (`examples/buck/GAPS.md`).
+None. The spec's own open list is Appendix G and is not repeated here; it also holds the answers to the buck's questions (`examples/buck/GAPS.md`).
 
-- **QC3 — an array of carriers as a function parameter.** §3 rule 7 makes a nature or bundle parameter a handle and is silent on an array of them; it is `P0001` "an array of carriers as a function parameter" and the spec sentence is owed (owner `user`).
 ---
 
 ## 6. Solver, numerics and performance

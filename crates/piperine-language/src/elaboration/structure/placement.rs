@@ -17,7 +17,6 @@ use super::multipliers::Multiplier;
 use super::structural::BodyKey;
 use crate::elaboration::analog::host_sources::{HostPort, HostSources};
 use crate::elaboration::digital::resolvers::{DeclaredNet, ResolvedUse};
-use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId};
 use crate::types::Substitution;
@@ -49,6 +48,8 @@ struct Placing {
     /// The alias the placement is written through (§8.6.6): it names the alias in `E0319` and has the instance record where each
     /// param's value came from.
     alias: Option<DeclarationId>,
+    /// Whether the body of the parent reads a node or a carrier of the instance by its place in the body.
+    read_by_parent: bool,
 }
 
 /// An instance placed: its own nodes and nets, which a parent that reaches into it binds to.
@@ -72,6 +73,8 @@ struct Parent<'a> {
     inherited: &'a [TypeConstant],
     /// The value of each param of its body, in order: what a function value it passes on to a child captured is among them.
     params: &'a [TypeConstant],
+    /// Whether its body reads a node or a carrier of the child being placed.
+    reads_child: bool,
 }
 
 impl Placing {
@@ -89,7 +92,7 @@ impl StructureLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(top).clone();
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let span = data.name.as_ref().map_or(data.span, |n| n.span);
-        let placing = Placing { module: top, instance: None, path: name.clone(), name, parent: None, ports: Vec::new(), carrier_ports: Vec::new(), given: Vec::new(), multipliers: Vec::new(), inherited: Vec::new(), file: data.file, span, origin: self.state.locator.declaration(top), alias: None };
+        let placing = Placing { module: top, instance: None, path: name.clone(), name, parent: None, ports: Vec::new(), carrier_ports: Vec::new(), given: Vec::new(), multipliers: Vec::new(), inherited: Vec::new(), file: data.file, span, origin: self.state.locator.declaration(top), alias: None, read_by_parent: false };
         let path = placing.path.clone();
         let placed = self.place(placing, &mut Vec::new())?;
         HostSources::new(&mut self.state.builder).place(placed.instance, &path, &placed.host_ports);
@@ -124,7 +127,7 @@ impl StructureLowering<'_, '_, '_> {
             self.report(placing.file, Diagnostic::new("E0341", message, placing.span, "recursive placement"));
             return None;
         }
-        let plan = self.body_plan(placing.module, placing.instance.as_ref(), &bindings, &placing.multipliers)?;
+        let plan = self.instance_plan(&placing, &bindings)?;
         self.judge_initial_values(&plan.initial_conditions, &bindings, &placing.path);
         let declared_by = self.state.builder.next_instance_id();
         let mut ports = placing.ports.iter().copied();
@@ -195,6 +198,23 @@ impl StructureLowering<'_, '_, '_> {
         Some(Placed { instance, nodes, nets, host_ports })
     }
 
+    /// The plan of the body of the instance `placing`, whose params hold `bindings`: the one the instances of its module share, or one of its
+    /// own when it holds as a constant a param of an instance below it and the host gives a value there (§8.2.8).
+    fn instance_plan(&mut self, placing: &Placing, bindings: &Bindings) -> Option<ModulePlan> {
+        let shared = self.body_plan(placing.module, placing.instance.as_ref(), bindings, &placing.multipliers, None)?;
+        // the body of the top is lowered with what the host gives: it has one instance
+        if placing.parent.is_none() || !shared.freezes_params || !self.state.overrides.gives_below(&placing.path) {
+            return Some(shared);
+        }
+        let own = self.body_plan(placing.module, placing.instance.as_ref(), bindings, &placing.multipliers, Some(placing.path.as_str()))?;
+        if placing.read_by_parent && !own.lists_the_items_of(&shared) {
+            let message = format!("a value the host gives below `{}` changes the nodes or the carriers that instance has, and its parent reads one of them: give the value in the source", placing.path);
+            self.report(placing.file, Diagnostic::new("E0803", message, placing.span, "an instance whose structure the parent reads"));
+            return None;
+        }
+        Some(own)
+    }
+
     /// Places the children of `plan` under `instance`, in source order. A node connection is hardware, not a value (§8.2.14):
     /// every node this body reaches into a child (`Th(c0.sn)`, `bank.c0.sn`) is a node already, made with the body's own, so a
     /// child connects to it whether the child that owns it is placed before or after, or is the child itself (§8.3.5: a cycle of
@@ -202,7 +222,8 @@ impl StructureLowering<'_, '_, '_> {
     fn place_children(&mut self, plan: &ModulePlan, instance: InstanceId, path: &str, (params, bindings, inherited): (&[TypeConstant], &Bindings, &[TypeConstant]), (nodes, nets): (&[NodeRef], &[IrNetId]), stack: &mut Vec<BodyKey>) -> Vec<(u32, IrNetId)> {
         let mut reached = Vec::new();
         for (index, child) in plan.children.iter().enumerate() {
-            let parent = Parent { instance, path, nodes, nets, bindings, params, inherited };
+            let reads_child = plan.reaches.iter().any(|reach| reach.child == index as u32);
+            let parent = Parent { instance, path, nodes, nets, bindings, params, inherited, reads_child };
             if let Some(placed) = self.place_child(child, &parent, stack) {
                 reached.extend(self.bind_reaches(plan, path, index as u32, instance, &placed, nodes));
             }
@@ -347,6 +368,7 @@ impl StructureLowering<'_, '_, '_> {
             span: node.span,
             origin: self.state.locator.origin(file, node.span),
             alias: self.state.design.alias_named_by(child.call),
+            read_by_parent: parent.reads_child,
         };
         self.place(placing, stack)
     }
@@ -429,7 +451,7 @@ impl StructureLowering<'_, '_, '_> {
                     ok = false;
                 }
                 Ok(TypeConstant::Real(_) | TypeConstant::Integer(_) | TypeConstant::Aggregate(_) | TypeConstant::FloatBits(_) | TypeConstant::Wide(_)) => {
-                    self.refuse(placing.file, at, ValueForm::WhereThatIsNotBool);
+                    self.broken_invariant(placing.file, at, "a `where` that is not a `bool` reached lowering");
                     ok = false;
                 }
                 Err(fault) => {

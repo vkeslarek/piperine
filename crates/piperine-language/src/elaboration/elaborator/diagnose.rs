@@ -2,7 +2,6 @@
 
 use crate::elaboration::constants::ConstFault;
 use super::Elaboration;
-use crate::refusal::forms::ValueForm;
 use crate::elaboration::value::state::OuterCall;
 use crate::msl::{Diagnostic, ForeignLabel};
 use crate::refusal::{Refusal, RefusedForm};
@@ -25,9 +24,9 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// Report `fault`, found while folding `position` (`"a param default"`, `"a node's initial
-    /// value"`): a read of a param is `P0001` (a value that depends on another param is M2),
-    /// anything that needs a run is `E0321`, a form the evaluator does not fold is `P0001`, a panic
-    /// (an integer division by zero) is `E0104` (§1 rule 11), and a value with no constant at
+    /// value"`): anything that needs a run is `E0321`, a panic
+    /// (an integer division by zero) is `E0104` (§1 rule 11), a read of a param no value is bound to is a broken invariant
+    /// (`P0004`), and a value with no constant at
     /// elaboration (the argument of a function that has none) is `E0321` like any other value only a run gives.
     ///
     /// A fault found inside the initializer of a `const` item is `E0188` naming the `const`
@@ -58,15 +57,14 @@ impl<'d, 't> Elaboration<'d, 't> {
             ConstFault::File { fault, .. } => self.report(file, Diagnostic::new(fault.code(), fault.message(), span, "the file named here")),
             // a fault with a code of its own: a parsed text (§22.6.4, `E0614`, `E0706`), an item no `impl` of the instance writes (`E0161`)
             ConstFault::Coded { code, message, label, .. } => self.report(file, Diagnostic::new(code, message.clone(), span, *label)),
-            ConstFault::UnboundParam { .. } => self.refuse_with(file, span, ValueForm::ThatReadsParam, [position.to_string()]),
+            ConstFault::UnboundParam { .. } => self.broken_invariant(file, span, &format!("{position} reads a param no value is bound to")),
             ConstFault::Dynamic { what, .. } => {
                 let message = format!("{position} is not an expression over params and constants: it reads {what}");
                 self.report(file, Diagnostic::new("E0321", message, span, "not constant"));
             }
-            ConstFault::Refused { refusal, .. } => self.report(file, Refusal::clone(refusal).in_position(position).diagnostic(span)),
-            ConstFault::NoValue { .. } => self.refuse_with(file, span, ValueForm::ConstWithoutValueIn, [position.to_string()]),
+            ConstFault::NoValue { .. } => self.broken_invariant(file, span, &format!("{position} reads a `const` without a value")),
             ConstFault::Ungenerated { message, .. } => self.report(file, Diagnostic::new("E0342", message.clone(), span, "no such generated item")),
-            ConstFault::Leaves { .. } => self.refuse_with(file, span, ValueForm::BreakContinueOrReturnOutsideLoopOr, [position.to_string()]),
+            ConstFault::Leaves { .. } => self.broken_invariant(file, span, &format!("{position} leaves a loop or a function it does not stand in")),
             ConstFault::Internal { what, .. } => self.report(file, Diagnostic::new("P0004", format!("internal error: {what}"), span, "this is a bug in the elaborator, not in the model")),
             ConstFault::Panic { what, .. } => {
                 let message = format!("{position} panics while it is evaluated at elaboration: {what}");
@@ -107,6 +105,20 @@ impl<'d, 't> Elaboration<'d, 't> {
         let Some(message) = ty.array_past_limit() else { return false };
         self.report(file, Diagnostic::new("E0104", message, span, "too many elements"));
         true
+    }
+
+    /// Refuses the value or the name at `span`, whose type `checked` no run holds a value of: `E0112` for a type of nodes or of
+    /// templates (§3.1.5, §8.4.6), `E0104` for one that holds an array past the limit of Appendix C.2.1 in this instance. A value the
+    /// checker gave no type is an internal error, for elaboration runs over a checked design alone.
+    pub(in crate::elaboration) fn refuse_type_with_no_value(&mut self, file: FileId, span: Span, checked: Option<&CheckedType>) {
+        match checked {
+            Some(ty) if self.refuse_array_past_limit(file, span, ty) => {}
+            Some(ty) => {
+                let message = format!("a value of type `{}` is held where the code runs, and a run holds none: a node is named and a template is placed (§3.1.5, §8.4.6)", ty.name(self.state.design));
+                self.report(file, Diagnostic::new("E0112", message, span, "a type with no value at run time"));
+            }
+            None => self.broken_invariant(file, span, "a value the type checker gave no type reaches elaboration"),
+        }
     }
 
     /// What the builder gave back, or `P0004` for a body id it never handed out (a bug of the elaborator, not of the model);
@@ -161,11 +173,5 @@ impl<'d, 't> Elaboration<'d, 't> {
     pub(in crate::elaboration) fn refuse_with(&mut self, file: FileId, span: Span, form: impl Into<RefusedForm>, details: impl IntoIterator<Item = String>) {
         let refusal = details.into_iter().fold(Refusal::of(form), Refusal::with_detail);
         self.report(file, refusal.diagnostic(span));
-    }
-
-    /// `P0001` for something that failed to lower while no diagnostic was reported: the one place the elaborator says
-    /// "nothing vanishes silently".
-    pub(in crate::elaboration) fn refuse_silent_failure(&mut self, file: FileId, span: Span, form: impl Into<RefusedForm>) {
-        self.refuse(file, span, form);
     }
 }

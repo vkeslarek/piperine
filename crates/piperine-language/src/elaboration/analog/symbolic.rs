@@ -15,7 +15,6 @@ use crate::elaboration::digital::event_values::{EventPart, EventSourceBinding};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::patterns::PatternSubject;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PathId, PatternId, PomResolution, BodyStatementId, BodyStatementKind};
-use crate::refusal::forms::AnalogForm;
 use crate::types::CheckedType;
 
 /// What takes the value of an expression of the body.
@@ -128,10 +127,10 @@ impl AnalogLowering<'_, '_, '_> {
     /// Which way `selector` goes here.
     pub(in crate::elaboration) fn decide(&mut self, scope: &ElaboratorScope, selector: SymbolicSelector) -> SymbolicDecision {
         let holds = match selector {
-            SymbolicSelector::Condition(condition) => self.folded_decision(scope, condition),
+            SymbolicSelector::Condition(condition) => self.folded_choice(scope, condition),
             SymbolicSelector::Pattern { pattern, .. } if self.takes_every_value(pattern) => Some(true),
             SymbolicSelector::Pattern { subject, pattern } => {
-                let bindings = self.scope_bindings(scope);
+                let bindings = self.scope_bindings(scope).naming_nodes();
                 self.state.constants.matched_names(pattern, subject, &bindings).ok().map(|matched| matched.is_some())
             }
         };
@@ -139,6 +138,19 @@ impl AnalogLowering<'_, '_, '_> {
             Some(true) => SymbolicDecision::Taken,
             Some(false) => SymbolicDecision::Skipped,
             None => SymbolicDecision::AtRun,
+        }
+    }
+
+    /// Whether the condition `condition` of a choice between events holds, when it is known at elaboration: a constant one is, and
+    /// so is one over what the run holds.
+    pub(in crate::elaboration) fn folded_choice(&mut self, scope: &ElaboratorScope, condition: BodyExpressionId) -> Option<bool> {
+        if let Some(holds) = self.folded_decision(scope, condition) {
+            return Some(holds);
+        }
+        let bindings = self.scope_bindings(scope);
+        match self.state.constants.value(condition, &bindings) {
+            Ok(TypeConstant::Bool(holds)) => Some(holds),
+            _ => None,
         }
     }
 
@@ -186,6 +198,9 @@ impl AnalogLowering<'_, '_, '_> {
             _ => {}
         }
         let whole = self.typed(source);
+        if self.holds_optional_node(whole.as_ref()) {
+            return self.bind_matched(scope, pattern, source).map(|_| ());
+        }
         // a value no name takes is read for what it computes, unless it is an event, which nothing reads
         if matches!(self.state.design.pattern_node(pattern).kind, BodyPatternKind::Wild) {
             let is_event = whole.is_some_and(|whole| self.digital().holds_event(&whole));
@@ -250,6 +265,11 @@ impl AnalogLowering<'_, '_, '_> {
                 scope.analog.values.remove(&name);
                 scope.digital.texts.insert(name, text);
             }
+            Some(CheckedType::Node(_) | CheckedType::AnyNode) => {
+                let node = self.node_bound_to(scope, source)?;
+                scope.digital.handles.insert(name, node);
+            }
+            Some(held) if self.holds_optional_node(Some(&held)) => self.optional_argument(scope, name, source).bind(scope),
             // a function or a closure that reaches a site stands for its source
             _ if self.intrinsic_callable(scope, source).is_some() => {
                 let (source, environment) = self.held_callable(scope, source);
@@ -355,7 +375,8 @@ impl AnalogLowering<'_, '_, '_> {
         let written = self.state.constants.written_in(statement);
         if written.iter().any(|name| scope.digital.texts.contains_key(name) || scope.digital.event_sources.contains_key(name)) {
             let span = self.state.design.expression_node(statement).span;
-            self.refuse(scope.values.file, span, AnalogForm::FormOfEvent);
+            let message = "a name that holds an event or a text is assigned in code only the run counts: an event is hardware, known before the run (§13 rule 8, §1.4.7)".to_string();
+            self.report(scope.values.file, crate::msl::Diagnostic::new("E0133", message, span, "an event chosen at run time"));
             return None;
         }
         for (name, value) in self.values().values_after(scope, statement)? {

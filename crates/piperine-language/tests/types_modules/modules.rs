@@ -162,7 +162,7 @@ fn a_where_on_a_module_or_fn_is_bool() {
     // associated consts only; M1 has neither, so a read of a value parameter is outside it.
     for cond in ["x", "x > 0.0"] {
         let (src, d) = NatureSource::diagnostics(&format!("fn f(x: f64) -> f64 where {cond} {{ x }}\nmodule Top() {{ }}\nanalog for Top {{ let y = f(1.0); }}"));
-        assert_eq!(CheckedSource::codes(&d), ["P0001"], "{cond}");
+        assert_eq!(CheckedSource::codes(&d), ["E0188"], "{cond}");
         assert_eq!(CheckedSource::snippet(&src, &d[0]), "x", "{cond}");
     }
     // A `fn` `where` that is not `bool` is a plain mismatch (the specification gives it no code).

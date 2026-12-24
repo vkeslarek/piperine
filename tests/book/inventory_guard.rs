@@ -305,7 +305,7 @@ impl AmendmentListings {
         ("a constant by its full name", "analog#17", "BOLTZMANN_CONSTANT * temperature().unwrap_or(AMBIENT_TEMPERATURE)"),
         ("an operator and its operands", "modules#6", "module lowpass(x: f64, tau: f64) -> f64"),
         ("a parallel device", "modules#19", "impl InstanceMultiplicity for Resistor"),
-        ("a device that takes an expression", "analog#15", "{ shape: |u: f64| 2.0 * (3.0 * u).tanh() }"),
+        ("a device that takes an expression", "analog#15", "{ shape: |a, b| 2.0 * (3.0 * v(a, b)).tanh() }"),
         ("a device that takes a waveform", "analog#15", "{ waveform: pulse { v1: 0.0,"),
         ("a charge is a signal", "analog#1", "ddt(q)"),
         ("a flux is a signal", "analog#14", "ddt(phi1)"),

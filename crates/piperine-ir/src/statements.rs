@@ -5,6 +5,8 @@
 //! The walk is iterative, so nesting depth costs no native stack, and skips an id out of range:
 //! `Ir::check` names it.
 
+use std::collections::HashSet;
+
 use crate::ids::{ExpressionId, StatementId};
 use crate::model::{CommitTarget, EmitField, Expression, Ir, Statement};
 
@@ -22,6 +24,29 @@ enum StatementStep {
 pub(crate) struct Statements;
 
 impl Statements {
+    /// Whether a trace of `statements` stands where one evaluation may run it more than once: in a loop, or in a closure.
+    pub(crate) fn repeat_a_trace(ir: &Ir, statements: &[StatementId]) -> bool {
+        let mut stack: Vec<(StatementId, bool)> = statements.iter().map(|statement| (*statement, false)).collect();
+        let mut seen: HashSet<(ExpressionId, bool)> = HashSet::new();
+        while let Some((id, repeated)) = stack.pop() {
+            let Some(statement) = ir.statements.get(id.index()) else { continue };
+            if repeated && matches!(statement, Statement::Trace { .. }) {
+                return true;
+            }
+            let mut expressions: Vec<(ExpressionId, bool)> = statement.operands().into_iter().map(|operand| (operand, repeated)).collect();
+            while let Some((expression, repeated)) = expressions.pop() {
+                if !seen.insert((expression, repeated)) {
+                    continue;
+                }
+                let Some(data) = ir.expressions.get(expression.index()) else { continue };
+                let repeats = matches!(data.kind, Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Closure { .. });
+                expressions.extend(data.kind.operands().into_iter().map(|operand| (operand, repeated || repeats)));
+                stack.extend(data.kind.statements().iter().map(|statement| (*statement, repeated || repeats)));
+            }
+        }
+        false
+    }
+
     /// The commits, emits and traces found by walking `statements` and selected operands, in order.
     pub(crate) fn of(ir: &Ir, statements: &[StatementId]) -> Vec<StatementId> {
         let mut out = Vec::new();

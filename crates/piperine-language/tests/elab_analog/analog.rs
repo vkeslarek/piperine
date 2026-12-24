@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::arena_paths::ArenaPaths;
+use piperine_language_fixtures::charge_locals::ChargeLocals;
 use piperine_language_fixtures::observable_lines::ObservableLines;
 
 
@@ -231,7 +232,7 @@ analog for S {
 module Top() { signal n1: Electrical; signal n2: Electrical; signal n3: Electrical; let d = D { }(n1, gnd); let s = S { }(n1, n2, n3, gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
     let text = ir.print_structural();
-    assert_eq!(Block::contributions(&text, "D"), ["b0.flow +> direct (id + (gmin() * vd)), ddt (cj0 * vd)"], "{text}");
+    assert_eq!(Block::contributions(&text, "D"), ["b0.flow +> direct (id + (gmin() * vd)), ddt charge_of_d"], "{text}");
     assert_eq!(
         Block::contributions(&text, "S"),
         [
@@ -298,6 +299,28 @@ fn potential_and_flow_on_one_branch_is_e0415() {
 }
 
 #[test]
+fn a_selector_with_a_match_runs() {
+    // EVAL-05 (§11 rules 2 and 3): what selects a contribution is any expression of the block's stage: a `match` that gives the
+    // condition of an `if`, with a guard and a name it binds, and a `match` whose arms contribute
+    let design = |body: &str| {
+        format!("module M(a: Electrical, k: Electrical, in c: Bit<u8>) {{ }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal s: Electrical; signal c: Bit<u8> = 0; let m = M {{ }}(s, gnd, c); }}")
+    };
+    let arms = "match c { 0 => { i(a, k) +> 1.0; } n if n < 9 => { v(a, k) +> 2.0; } _ => { i(a, k) +> 3.0; } }";
+    for body in ["if match c { 0 => false, n if n < 9 => { let m = n + 1; m > 4 }, _ => false } { v(a, k) +> 1.0; } else { i(a, k) +> 0.0; }", arms] {
+        let text = SourceElaboration::ir(&design(body), "Top").print_structural();
+        assert_eq!(Block::branches(&text, "M"), ["branch b0 (a, k) switch"], "{body}\n{text}");
+    }
+    // one that reads a probe is no selector of a branch with a potential, wherever the `match` reads it
+    for body in [
+        "if match c { 0 => v(a) > 0.0, _ => false } { v(a, k) +> 1.0; } else { i(a, k) +> 0.0; }",
+        "match v(a) > 0.0 { true => { v(a, k) +> 1.0; } false => { i(a, k) +> 0.0; } }",
+    ] {
+        let found = SourceElaboration::run(&design(body), "Top").expect_err(body);
+        assert!(SourceElaboration::codes(&found).iter().all(|code| code == "E0414"), "{body}: {found:?}");
+    }
+}
+
+#[test]
 fn a_single_addend_is_one_direct_addend() {
     let src = "
 module M(p: Electrical, n: Electrical) { r: f64 = 1.0; }
@@ -311,7 +334,8 @@ module Top() { signal s: Electrical; let m = M { }(s, gnd); }";
 #[test]
 fn the_device_bodies_equal_the_structural_goldens() {
     // The five devices of the M1 library, placed once each, printed in structural form: each
-    // body (and each function the diode calls) is the block `piperine-ir` pins byte for byte.
+    // body (and each function the diode calls) is the block `piperine-ir` pins byte for byte, the charge of the capacitor
+    // and of the diode held by the local of its signal (T777).
     let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "..", "..", "tests", "e2e", "twins", "devices.msl"].iter().collect();
     let devices = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let top = "mod devices;\nuse devices::*;\nmodule Top() {\n    signal a: Electrical;\n    let r = Resistor { r: 1k }(a, gnd);\n    let c = Capacitor { c: 1e-12 }(a, gnd);\n    let v = Vsource { dc: 1.0 }(a, gnd);\n    let i = Isource { }(a, gnd);\n    let d = Diode { }(a, gnd);\n}\n";
@@ -332,7 +356,7 @@ fn the_device_bodies_equal_the_structural_goldens() {
         ("diode.txt", &["body Diode", "fn pnjlim", "fn vt"][..]),
     ] {
         let golden_path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "..", "piperine-ir", "tests", "golden", file].iter().collect();
-        let golden = ArenaPaths::named(&std::fs::read_to_string(&golden_path).unwrap_or_else(|e| panic!("{}: {e}", golden_path.display())));
+        let golden = ArenaPaths::named(&ChargeLocals::named(&std::fs::read_to_string(&golden_path).unwrap_or_else(|e| panic!("{}: {e}", golden_path.display()))));
         for head in heads {
             assert_eq!(Block::of(&text, head), Block::of(&golden, head), "`{head}` of {file}");
         }
@@ -457,14 +481,14 @@ fn a_non_positive_abstol_is_e0204() {
 
 #[test]
 fn last_accepted_lowers_to_its_term() {
-    // §14.15, ABI §6.1.2: one call is one site, whose input the block computes where the call stands and whose value is the pin
+    // §14.15, ABI §6.1.2: one call is one site, whose input is the potential of the branch (§14 rule 3a) and whose value is the pin
     // `last_accepted<k>.value`; the `Option` is present in a transient analysis away from the equilibrium solve
     let src = "module M(a: Electrical, o: Electrical) {}\nanalog for M { let y = last_accepted(a, gnd); v(o, gnd) +> y.unwrap_or(0.0) + y.unwrap_or(1.0); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M {}(a, o); }";
     let ir = SourceElaboration::ir(src, "Top");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
     assert_eq!(body.last_accepted().len(), 1);
     let text = ir.to_string();
-    assert!(text.contains("last_accepted0(last_accepted0_input)") && text.contains("let last_accepted0_input$raw = probe(a, gnd)"), "{text}");
+    assert!(text.contains("last_accepted0(probe(a, gnd))"), "{text}");
     assert!(text.contains("last_accepted0.value"), "{text}");
 }
 
@@ -498,7 +522,7 @@ fn the_max_a_local_holds_is_what_the_flow_left_where_the_delay_stands() {
         (structural, maximum)
     };
     // the contribution and the `if` over `r` choose nothing of the local, so `r` stays settable
-    let assigned = "let lm = Some(1u); if r > 0.0 { i(a) +> v(a); } if k { lm = Some(2u); } else { lm = None; } v(o) +> delay(a, 1n, lm);";
+    let assigned = "let lm = Some(1u); if r > 0.0 { i(a, o) +> v(a); } if k { lm = Some(2u); } else { lm = None; } v(o) +> delay(a, 1n, lm);";
     assert_eq!(site(assigned, "true"), (vec![true, false], Some(2e-6)));
     assert_eq!(site(assigned, "false"), (vec![true, false], None));
     // an assignment after the `delay` does not reach it

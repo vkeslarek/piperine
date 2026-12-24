@@ -67,6 +67,9 @@ pub struct Tolerances {
     /// uses the smaller of its nature's flow `abstol` and `abstol`, in the update test and in the
     /// residual test of its row. Empty by default; a branch absent here is unaffected.
     pub branch_abstol_overrides: std::sync::Arc<std::collections::HashMap<crate::netlist::BranchIdentifier, f64>>,
+    /// The unknowns that are the rate of a `ddt` state (§17.1 rule 1), by index: the update test leaves them out, since the
+    /// rate follows from the state, which it tests, and the residual test holds the row that gives the rate. Empty by default.
+    pub rates: std::sync::Arc<std::collections::BTreeSet<usize>>,
 }
 
 impl Default for Tolerances {
@@ -84,6 +87,7 @@ impl Default for Tolerances {
             gshunt: 0.0,
             node_vntol_overrides: std::sync::Arc::new(std::collections::HashMap::new()),
             branch_abstol_overrides: std::sync::Arc::new(std::collections::HashMap::new()),
+            rates: std::sync::Arc::new(std::collections::BTreeSet::new()),
         }
     }
 }
@@ -122,8 +126,11 @@ impl Tolerances {
         }
     }
 
-    /// The update test of one unknown: `|new − old| ≤ reltol·max(|old|, |new|) + abs`.
+    /// The update test of one unknown: `|new − old| ≤ reltol·max(|old|, |new|) + abs`; the rate of a `ddt` state is not tested.
     fn update_within(&self, reference: &crate::netlist::AnalogReference, old_v: f64, new_v: f64) -> bool {
+        if reference.index().is_some_and(|index| self.rates.contains(&index)) {
+            return true;
+        }
         let abs_limit = if reference.is_branch() {
             self.abstol_for(reference.variable())
         } else {

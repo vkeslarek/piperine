@@ -20,6 +20,9 @@ pub(in crate::elaboration) struct IntrinsicReach {
     pub(in crate::elaboration) reads_history: bool,
     /// It reaches `limit`, whose site is of the body that calls it (§14.7.6).
     pub(in crate::elaboration) limits: bool,
+    /// It is a function value that takes a node, whose calls name it where they stand (§3 rule 7). Said of the value alone, never of a
+    /// function that calls it.
+    pub(in crate::elaboration) takes_a_node: bool,
 }
 
 impl IntrinsicReach {
@@ -44,14 +47,20 @@ impl IntrinsicReach {
         self.reads_history |= other.reads_history;
     }
 
-    /// Whether any of them is reached.
+    /// Whether any of them is reached, or a node taken.
     pub(in crate::elaboration) fn any(self) -> bool {
         self.differentiates || self.holds_site()
     }
 
-    /// Whether a site of the `analog` block is reached: an `ac_stim`, a `bound_step`, a `limit` or the past of a carrier.
+    /// Whether a part of the body that calls is reached: any intrinsic, whatever is taken.
+    pub(in crate::elaboration) fn belongs_to_its_caller(self) -> bool {
+        IntrinsicReach { takes_a_node: false, ..self }.any()
+    }
+
+    /// Whether a site of the `analog` block is reached, an `ac_stim`, a `bound_step`, a `limit` or the past of a carrier, or a node taken: a
+    /// function value that does has no value of its own.
     pub(in crate::elaboration) fn holds_site(self) -> bool {
-        self.holds_stimulus || self.bounds || self.reads_history || self.limits
+        self.holds_stimulus || self.bounds || self.reads_history || self.limits || self.takes_a_node
     }
 }
 
@@ -123,8 +132,27 @@ impl Elaboration<'_, '_> {
         }
     }
 
+    /// Every function `expressions` call or name, however deep the calls.
+    pub(in crate::elaboration) fn functions_reached_from(&self, expressions: &[BodyExpressionId]) -> BTreeSet<DeclarationId> {
+        let mut reach = IntrinsicReach::default();
+        let (mut seen, mut pending) = (BTreeSet::new(), Vec::new());
+        self.note_reach(expressions, &mut reach, &mut pending);
+        while let Some(next) = pending.pop() {
+            let DeclarationKind::Fn(declared) = &self.state.design.declaration_data(next).kind else { continue };
+            if !seen.insert(next) {
+                continue;
+            }
+            match &declared.body {
+                Some(body) => self.note_reach(&self.body_expressions(body), &mut reach, &mut pending),
+                None if declared.abi.is_none() => pending.extend(self.implementations_named(next)),
+                None => {}
+            }
+        }
+        seen
+    }
+
     /// The functions the `impl`s write under the name of the trait's function `item`.
-    fn implementations_named(&self, item: DeclarationId) -> Vec<DeclarationId> {
+    pub(in crate::elaboration) fn implementations_named(&self, item: DeclarationId) -> Vec<DeclarationId> {
         let Some(name) = self.state.design.declaration_data(item).name.as_ref().map(|name| name.text.as_str()) else { return Vec::new() };
         let written = self.state.impls.impls().iter().flat_map(|entry| self.state.design.declaration_data(entry.declaration).children.iter().copied());
         written.filter(|child| *child != item && self.state.design.declaration_data(*child).name.as_ref().is_some_and(|other| other.text == name)).collect()

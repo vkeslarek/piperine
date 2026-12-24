@@ -87,6 +87,16 @@ impl Ir {
         &self.aggregates
     }
 
+    /// The levels of the `Repr` the author of the struct or enum `value_type` wrote by hand (§2 rule 2); `None` for every other
+    /// type, a derived layout included.
+    pub fn hand_written_levels(&self, value_type: &ValueType) -> Option<u32> {
+        let (ValueType::Struct(id) | ValueType::Enum(id)) = value_type else { return None };
+        match self.types.get(id.index())?.repr {
+            ReprForm::HandWritten { width, .. } => Some(width),
+            ReprForm::Derived => None,
+        }
+    }
+
     /// The value type a pin carries: an enum with a handwritten representation of at most 64 bits
     /// uses that width; otherwise a fieldless enum with a tag of 1 to 64 levels uses its tag.
     /// All remaining types remain unchanged.
@@ -476,6 +486,12 @@ impl<'a> Body<'a> {
         &self.data().traces
     }
 
+    /// Whether one evaluation may write the record of a trace site more than once: a trace stands in a loop of the
+    /// `analog` block.
+    pub fn repeats_traces(&self) -> bool {
+        !self.data().traces.is_empty() && Statements::repeat_a_trace(self.ir, self.data().analog.as_deref().unwrap_or(&[]))
+    }
+
     /// The authored placements, in source order.
     pub fn children(&self) -> &'a [Child] {
         &self.data().children
@@ -545,8 +561,8 @@ impl<'a> Body<'a> {
         &self.data().drives
     }
 
-    /// The table of locals the value and the delay of a drive index: the drives' own, or the body's when no drive binds
-    /// a local.
+    /// The table of locals the value and the delay of a drive, and the argument, the tolerances and the guard of an event,
+    /// index: their own, or the body's when none of them binds a local.
     pub fn drive_locals(&self) -> &'a [Local] {
         self.data().locals_of_drives()
     }

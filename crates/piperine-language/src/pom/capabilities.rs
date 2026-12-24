@@ -63,10 +63,35 @@ impl Design {
     }
 
     /// The slots of the parameters of `function`, a function over a carrier (§14 rule 3a), that name its branch: the first, and
-    /// the second node `b`, as `potential` declares them.
+    /// the second node, whose type is an option of the type of the first, as `potential` declares them.
     pub fn carrier_parameters(&self, function: DeclarationId) -> Vec<usize> {
-        let parameters = self.declaration_data(function).children.iter().filter(|child| matches!(self.declaration_data(**child).kind, DeclarationKind::FnParam(_)));
-        parameters.enumerate().filter(|(slot, parameter)| *slot == 0 || self.declaration_data(**parameter).name.as_ref().is_some_and(|name| name.text == "b")).map(|(slot, _)| slot).collect()
+        let types = self.parameter_types(function);
+        let Some(first) = types.first().map(|written| self.type_resolution(*written)) else { return Vec::new() };
+        types.iter().enumerate().filter(|(slot, written)| *slot == 0 || self.optional_type(**written).is_some_and(|held| self.type_resolution(held) == first)).map(|(slot, _)| slot).collect()
+    }
+
+    /// The written type of each named parameter of `function`, in order.
+    fn parameter_types(&self, function: DeclarationId) -> Vec<BodyTypeId> {
+        let written = |child: &DeclarationId| match &self.declaration_data(*child).kind {
+            DeclarationKind::FnParam(FnParamData::Named { value_type }) => Some(*value_type),
+            _ => None,
+        };
+        self.declaration_data(function).children.iter().filter_map(written).collect()
+    }
+
+    /// The type `T` of a written `T?` or `Option<T>`; `None` for any other type.
+    fn optional_type(&self, written: BodyTypeId) -> Option<BodyTypeId> {
+        match &self.type_node(written).kind {
+            BodyTypeKind::Optional(held) => Some(*held),
+            BodyTypeKind::Path(path) if self.language_items().names(self.last_resolution(*path), LanguageItem::Option) => self.first_type_argument(*path),
+            _ => None,
+        }
+    }
+
+    /// The slot of the parameter of `function` named `name`.
+    fn parameter_slot(&self, function: DeclarationId, name: &str) -> Option<usize> {
+        let mut parameters = self.declaration_data(function).children.iter().filter(|child| matches!(self.declaration_data(**child).kind, DeclarationKind::FnParam(_)));
+        parameters.position(|parameter| self.declaration_data(*parameter).name.as_ref().is_some_and(|declared| declared.text == name))
     }
 
     /// The function over a carrier the call `expression` calls by the name of its declaration (§14 rule 3a),
@@ -78,13 +103,13 @@ impl Design {
     }
 
     /// The arguments of the call `expression` of a function over a carrier that name its branch, as written: the first one, and the one
-    /// that binds `b`. Empty for any other expression.
+    /// that binds the second node. Empty for any other expression.
     pub fn carrier_arguments(&self, expression: BodyExpressionId) -> Vec<BodyExpressionId> {
         let Some(function) = self.called_carrier_function(expression).and_then(|item| self.language_items().declaration(item)) else { return Vec::new() };
         let BodyExpressionKind::Call { arguments, .. } = &self.expression_node(expression).kind else { return Vec::new() };
         let carriers = self.carrier_parameters(function);
         let names_carrier = |(at, argument): &(usize, &crate::pom::BodyArgument)| match &argument.name {
-            Some(name) => name.text == "a" || name.text == "b",
+            Some(name) => self.parameter_slot(function, &name.text).is_some_and(|slot| carriers.contains(&slot)),
             None => carriers.contains(at),
         };
         arguments.iter().enumerate().filter(names_carrier).map(|(_, argument)| argument.value).collect()
@@ -110,8 +135,7 @@ impl Design {
     }
 
     /// What the callee of the one call the body of `function` is names, when `function` forwards its parameters to it:
-    /// one or two parameters, the call's arguments those parameters in order, a second argument `None` or left out where
-    /// the function has one parameter.
+    /// one or two parameters, the call's arguments those parameters in order.
     fn passed_on_probe(&self, function: DeclarationId) -> Option<PomResolution> {
         let DeclarationKind::Fn(data) = &self.declaration_data(function).kind else { return None };
         let [statement] = data.body.as_ref()?.statements.as_slice() else { return None };
@@ -123,7 +147,6 @@ impl Design {
         }
         let forwards = match (parameters.as_slice(), arguments.as_slice()) {
             ([first], [a]) => self.names_declaration(a.value, *first),
-            ([first], [a, b]) => self.names_declaration(a.value, *first) && self.names_none(b.value),
             ([first, second], [a, b]) => self.names_declaration(a.value, *first) && self.names_declaration(b.value, *second),
             _ => false,
         };
@@ -168,10 +191,16 @@ impl Design {
         }
     }
 
-    /// Whether `expr` is the value `Option::None`: a probe's second node left out, a `max` left out.
+    /// Whether `expr` is the value `Option::None`: a `max` left out.
     pub fn names_none(&self, expr: BodyExpressionId) -> bool {
         let value = self.same_value(expr);
         matches!(&self.expression_node(value).kind, BodyExpressionKind::Path(path) if self.language_items().names(self.last_resolution(*path), LanguageItem::OptionNone))
+    }
+
+    /// Whether `expr` is written `Some(..)`, the present value of the optional enum.
+    pub fn applies_some(&self, expr: BodyExpressionId) -> bool {
+        let BodyExpressionKind::Call { callee, .. } = &self.expression_node(self.same_value(expr)).kind else { return false };
+        matches!(&self.expression_node(*callee).kind, BodyExpressionKind::Path(path) if self.names_some_constructor(self.last_resolution(*path)))
     }
 
     /// Whether `resolution` names the constructor of the present value of the optional enum (`Some`).

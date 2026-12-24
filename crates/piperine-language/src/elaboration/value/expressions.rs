@@ -11,17 +11,16 @@ use super::ValueLowering;
 use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, Local, MathFn, ValueMethod as IrMethod, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::digital::records::InlinedCall;
-use crate::elaboration::digital::references::ReferenceSelection;
+use crate::elaboration::digital::references::{ReferenceName, ReferenceSelection};
 use super::compound::EnumLayout;
-use super::operand_exits::ExitArms;
+use super::operand_exits::{ExitArms, HeldOperand};
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::structure::choices::ReducedArm;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::structure::callables::EnvironmentKey;
-use crate::refusal::forms::{AnalogForm, ValueForm};
+use crate::refusal::forms::ValueForm;
 use crate::elaboration::constants::OperatorImplementation;
-use crate::refusal::RefusedForm;
 use crate::msl::Span;
 use crate::pom::{BinaryOperator, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, BodyWalk, SyntaxUnaryOperator};
 use crate::types::{Callee, CalleeMethod, CheckedType};
@@ -29,11 +28,15 @@ use crate::evaluation::Evaluator;
 use super::residual_lowering::ResidualValueLowering;
 
 /// The IR type of a type of the subset.
-pub(in crate::elaboration) struct ValueTypes<'a> {
+pub(in crate::elaboration) struct ValueTypes<'a, 'd> {
     pub(in crate::elaboration) arena: &'a super::types::TypeArena,
+    /// The function types whose values are held as a number.
+    pub(in crate::elaboration) numbered: &'a super::numbered_types::NumberedFunctionTypes,
+    /// The check, which knows the fields of a type.
+    pub(in crate::elaboration) types: &'a crate::types::Types<'d>,
 }
 
-impl ValueTypes<'_> {
+impl ValueTypes<'_, '_> {
     /// `None` for a type no value has in the IR: a node, a module.
     pub(in crate::elaboration) fn of(&self, ty: &CheckedType) -> Option<ValueType> {
         match ty {
@@ -47,6 +50,8 @@ impl ValueTypes<'_> {
             CheckedType::Unit => Some(ValueType::Unit),
             CheckedType::UnsignedInteger(n) => Some(ValueType::UnsignedInteger(*n)),
             CheckedType::Integer(n) => Some(ValueType::Integer(*n)),
+            // a function value the run chooses that belongs to its caller is the number of the function it is (`numbered_functions.rs`)
+            CheckedType::Fn(..) if self.numbered.holds(self.types, ty) => Some(super::numbered_functions::NumberedFunctions::value_type()),
             // a `str` taken or given by a closure is the index of its text, as one held by a composite value
             CheckedType::Fn(params, ret, _) => {
                 let params: Option<Vec<ValueType>> = params.iter().map(|p| self.part(p)).collect();
@@ -140,7 +145,7 @@ impl ValueLowering<'_, '_, '_> {
         let position = scope.values.position;
         let lowered = Evaluator::residual(expr, position, &mut ResidualValueLowering::new(self, scope)).map(|evaluated| evaluated.residual);
         if lowered.is_none() && self.state.diagnostics.is_empty() {
-            self.elaboration.refuse_silent_failure(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::ThisExpression);
+            self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(expr).span, "this expression reached lowering");
         }
         lowered
     }
@@ -178,6 +183,9 @@ impl ValueLowering<'_, '_, '_> {
                 return self.read_held_operand(scope, expr, held);
             }
         }
+        if let Some(index) = scope.digital.array_indexes.get(&expr).copied() {
+            return self.read_held_operand(scope, expr, HeldOperand::Value(index));
+        }
         if BodyWalk::new(self.state.design).an_operand_leaves(expr) {
             let origin = self.expression_origin(expr);
             return self.lower_left_by_an_operand(scope, expr, origin);
@@ -192,7 +200,7 @@ impl ValueLowering<'_, '_, '_> {
         // that does not is a value of its own (`digital/references.rs`).
         let selects = scope.values.reference_selection.as_ref().map(|selection| selection.selects(expr) && self.typed(expr) != Some(CheckedType::Never) && !BodyWalk::new(self.state.design).always_leaves(expr));
         match (selects, &node.kind) {
-            (Some(true), BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Parenthesized(_)) => {}
+            (Some(true), BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Parenthesized(_)) => {}
             (Some(true), BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. }) => {
                 if !self.digital().note_returned_references(scope, expr) {
                     return None;
@@ -238,6 +246,8 @@ impl ValueLowering<'_, '_, '_> {
             _ if chosen.is_some() => chosen,
             _ if selects == Some(true) => Some(ReferenceSelection::value_type()),
             Some(CheckedType::Never) => Some(ValueType::Unit),
+            // a name of a value with a node in a part is read by a pattern, a probe or a call that names it, never as a value (§3.1.5)
+            Some(_) if self.names_held_nodes(scope, expr) => None,
             // an instance of a generic type that only a module's parameters name (`A<N>` under `M<2>`) is entered in the
             // IR's types where its first value is read
             other => other.and_then(|t| {
@@ -303,7 +313,7 @@ impl ValueLowering<'_, '_, '_> {
             // `||` and `&&` of a struct or an enum with no chosen `impl` is never lowered as the `bool` operator: refused by name
             BodyExpressionKind::Binary { op: BinaryOperator::And | BinaryOperator::Or, left: lhs, .. } if matches!(self.typed(*lhs), Some(CheckedType::Struct(_) | CheckedType::Enum(_))) => {
                 let span = self.state.design.expression_node(expr).span;
-                self.refuse(scope.values.file, span, ValueForm::LoweredMethodCall);
+                self.broken_invariant(scope.values.file, span, "a method call reached lowering");
                 None
             }
             BodyExpressionKind::Unary { op, expression: operand } => self.lower_unary(scope, *op, *operand, ty, origin),
@@ -354,8 +364,8 @@ impl ValueLowering<'_, '_, '_> {
             }
             BodyExpressionKind::Match { scrutinee, arms } => self.lower_decided_match(scope, *scrutinee, arms, ty, origin),
             BodyExpressionKind::Closure { params, body, .. } => self.lower_closure(scope, expr, params, *body, origin),
-            other => {
-                self.refuse(file, node.span, RefusedForm::expression(other));
+            _ => {
+                self.broken_invariant(file, node.span, "an expression that gives no value here reached lowering");
                 None
             }
         }
@@ -477,7 +487,7 @@ impl ValueLowering<'_, '_, '_> {
             if args.is_empty() && let Some(levels) = self.lower_parameter_encode(scope, expr, recv, name, origin.clone()) {
                 return levels;
             }
-            self.refuse(file, span, ValueForm::MethodOutsideCatalogue);
+            self.broken_invariant(file, span, "a method outside the catalogue reached lowering");
             return None;
         };
         let f = match method {
@@ -643,7 +653,7 @@ impl ValueLowering<'_, '_, '_> {
             // an array of carriers of length 0 read whole is the empty array (§1.2.3)
             (None, None) if self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&decl)) => Some(self.emit(Expression::Array(Vec::new()), ty, origin)),
             (None, None) => {
-                self.refuse(scope.values.file, span, ValueForm::NodeOrPortReadAsValue);
+                self.broken_invariant(scope.values.file, span, "a node or a port read as a value reached lowering");
                 None
             }
         }
@@ -653,9 +663,9 @@ impl ValueLowering<'_, '_, '_> {
     /// bound to, a local, a `let` of the body written in generation or not, or a block-local `let` read as its source.
     pub(in crate::elaboration) fn lower_binding_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
-        // a function value that writes records is called, never read (`emitting_callables.rs`)
-        if scope.digital.emitting.contains_key(&decl) {
-            return self.refuse_site_value(scope, span);
+        // a name that stands for a function value whose body its caller writes out is read as its number (`numbered_functions.rs`)
+        if let Some(callable) = scope.digital.emitting.get(&decl).cloned() {
+            return self.number_function(scope, (expr, callable), origin);
         }
         // The loop variable of an unrolled analog loop and the parameter of an expanded recursion
         // are the constant of this iteration or call (`unroll.rs`).
@@ -679,8 +689,6 @@ impl ValueLowering<'_, '_, '_> {
             }
             // a `let` written in generation: the iteration's value inside its loops, the array of them outside (§8.2.23)
             None if self.body_let_source(decl).is_some() && self.state.structure.generated.of(self.state.design.declaration_data(decl).parent?).is_some() => self.structure().lower_generated_let(scope, expr, decl, ty, origin),
-            // A function or a closure that reaches a site is called, never read (`intrinsic_reach.rs`)
-            None if scope.values.let_sources.get(&decl).copied().or_else(|| self.body_let_value(decl)).is_some_and(|source| self.analog().holds_site_callable(scope, source)) => self.refuse_site_value(scope, span),
             // A module-body `let`: bound once by the root that reads it (Appendix C.1.1, `bound_lets.rs`, `hoist.rs`).
             None if self.body_let_source(decl).is_some() => self.lower_body_binding(scope, decl, origin),
             // a closure that differentiates stands for its source, read among the names it was bound among
@@ -691,7 +699,7 @@ impl ValueLowering<'_, '_, '_> {
             // A `let` that holds no value of its own stands for its source expression, in code that binds no local
             None if (scope.digital.no_locals || scope.values.inline_lets || self.holds_function_in_a_module_body(decl)) && scope.values.let_sources.contains_key(&decl) => self.read_let_source(scope, decl),
             None => {
-                self.refuse(scope.values.file, span, ValueForm::NameWithNoValueHere);
+                self.broken_invariant(scope.values.file, span, "a name with no value here reached lowering");
                 None
             }
         }
@@ -703,16 +711,17 @@ impl ValueLowering<'_, '_, '_> {
         if !self.state.types.handle(decl) {
             return None;
         }
-        if let Some(reference) = scope.digital.references.get(&decl).cloned() {
+        if let Some(reference) = scope.digital.references.get(&ReferenceName::Declared(decl)).cloned() {
             return Some(self.digital().read_reference(scope, &reference, origin.clone()));
         }
         let bound = scope.digital.handles.get(&decl).copied()?;
-        Some(self.lower_expression(scope, bound))
+        Some(self.digital().read_written_element(scope, bound, origin))
     }
 
-    /// A function or a closure that holds `ac_stim`, `bound_step` or a function over a carrier, or writes a record no closure can write, used where a value is read.
-    pub(in crate::elaboration) fn refuse_site_value(&mut self, scope: &ElaboratorScope, span: crate::msl::Span) -> Option<LoweredExpr> {
-        self.refuse(scope.values.file, span, AnalogForm::SiteFunctionUsedAsValue);
+    /// The internal error of a function or a closure that holds a site or writes a record of its caller read as a value where no number
+    /// stands for it: every type of one that is a value of the run is held as a number (`numbered_types.rs`).
+    pub(super) fn site_value_without_a_number(&mut self) -> Option<LoweredExpr> {
+        self.internal_error("a function value whose body belongs to the code that calls it is read as a value, and its type is held as no number");
         None
     }
 
@@ -833,7 +842,7 @@ impl ValueLowering<'_, '_, '_> {
             (_, Some(Callee::Method(function))) if let Some((receiver, rest)) = args.split_first() => self.lower_method_call(scope, expr, function, *receiver, rest, origin),
             (_, Some(Callee::Bound { item })) if let Some((receiver, rest)) = args.split_first() => self.lower_bound_call(scope, expr, item, *receiver, rest, origin),
             (_, Some(Callee::Method(_) | Callee::Bound { .. })) => {
-                self.refuse(scope.values.file, span, ValueForm::LoweredMethodCall);
+                self.broken_invariant(scope.values.file, span, "a method call reached lowering");
                 None
             }
             (_, None) if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind && let Some(owner) = self.constructed_declaration(*callee) => self.lower_constructor_call(scope, args, owner, ty, origin),
@@ -900,17 +909,6 @@ impl ValueLowering<'_, '_, '_> {
         out.push(self.statement(Statement::Let { local, initial_value: init }));
     }
 
-    /// Refuses the value or the name at `span`, whose type `checked` the IR has no value of (an array of nodes): by name when the
-    /// checker typed it, as an internal error when it did not, for elaboration runs over a checked design alone. A type that holds
-    /// an array past the limit of Appendix C.2.1 in this instance is `E0104`.
-    pub(super) fn refuse_type_with_no_value(&mut self, file: FileId, span: Span, checked: Option<&CheckedType>) {
-        match checked {
-            Some(ty) if self.refuse_array_past_limit(file, span, ty) => {}
-            Some(_) => self.refuse(file, span, ValueForm::TypeThatHasNoValueInIr),
-            None => self.report(file, crate::msl::Diagnostic::new("P0004", "internal error: a value the type checker gave no type reaches elaboration".to_string(), span, "this is a bug in the elaborator, not in the model")),
-        }
-    }
-
     /// Allocate the local a `Binding` declaration names: its name and its type, in declaration
     /// order, assignable exactly when the body assigns it (§1.5.12). `None` after a diagnostic
     /// when the checker typed it with a non-value type.
@@ -974,7 +972,7 @@ impl ValueLowering<'_, '_, '_> {
             let file = self.state.design.declaration_data(node.owner).file;
             let carried = std::mem::replace(&mut ok, true);
             // the operands before an exit of an unrolled loop run first, and the statement only where it did not leave (`operand_exits.rs`)
-            let binds_an_exit = self.binds_an_exit(&node);
+            let binds_an_exit = self.binds_an_exit(&node) || self.leaves_by_a_node_here(scope, &node);
             let settled = if binds_an_exit { Some(true) } else { self.settle_statement(scope, &mut out, &mut arms, &node) };
             let start = out.len();
             ok &= match settled {
@@ -984,7 +982,7 @@ impl ValueLowering<'_, '_, '_> {
             };
             // a statement that failed to lower while nothing was reported is refused by name: nothing vanishes silently (a failure that rests on an earlier diagnostic, such as an unreadable file, keeps that one)
             if !ok && self.state.diagnostics.is_empty() {
-                self.refuse_silent_failure(file, node.span, ValueForm::Statement);
+                self.broken_invariant(file, node.span, "this statement reached lowering");
             }
             ok &= carried;
             self.place_declared(scope, &mut out, start);
@@ -1017,6 +1015,11 @@ impl ValueLowering<'_, '_, '_> {
         let (i, count) = position;
         let mut ok = true;
         match &node.kind {
+            // an optional node left out takes the exit of its `?` or of its `else`
+            _ if self.leaves_by_a_node_here(scope, node) => match self.lower_node_exit_of(scope, node) {
+                Some(exit) => out.push(self.statement(Statement::Expression(exit))),
+                None => ok = false,
+            },
             // the initializer never gives the value the names would hold: the statement is the exit it is
             BodyStatementKind::Let { initial_value: Some(init), .. } if self.binds_an_exit(node) => match self.lower_expression(scope, *init) {
                 Some(exit) => out.push(self.statement(Statement::Expression(exit))),
@@ -1041,6 +1044,8 @@ impl ValueLowering<'_, '_, '_> {
             BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.analog().lower_bound_step(scope, out, *expr) => ok &= lowered,
             // A `cross` or an `at` that stands alone in an `analog` block is watched by no reaction: it holds no value (§13 rule 10)
             BodyStatementKind::Expression { expression: expr, .. } if scope.analog.in_analog_block && matches!(self.typed(*expr), Some(CheckedType::Event)) => ok &= self.digital().judge_unwatched_event(scope, *expr),
+            // `b?;` of an optional node given: the statement leaves nothing to run
+            BodyStatementKind::Expression { expression: expr, semi: true } if self.tries_a_node(*expr) => {}
             BodyStatementKind::Expression { expression: expr, semi } => match self.lower_expression(scope, *expr) {
                 Some(lowered) if i + 1 == count && !semi => *value = Some(lowered),
                 Some(lowered) => out.push(self.statement(Statement::Expression(lowered))),
@@ -1051,7 +1056,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyStatementKind::Contribution { left: lhs, right: rhs } => ok &= self.analog().lower_contribution(scope, out, *lhs, *rhs, node.span),
             BodyStatementKind::Commit { place, value, after } => ok &= self.digital().lower_commit(scope, out, *place, *value, *after),
             _ => {
-                self.refuse(file, node.span, ValueForm::Statement);
+                self.broken_invariant(file, node.span, "this statement reached lowering");
                 ok = false;
             }
         }
@@ -1070,8 +1075,9 @@ impl ValueLowering<'_, '_, '_> {
                 self.bind_source(scope, binding, init);
                 true
             }
-            // A function or a closure that reaches a site or a `ddx` stands for its source, inlined where it is called
-            BodyPatternKind::Identifier { binding, sub: None, .. } if self.analog().intrinsic_callable(scope, init).is_some() => {
+            // A function or a closure that reaches a site or a `ddx` stands for its source, inlined where it is called, unless the name is
+            // assigned: it then holds a value of the run
+            BodyPatternKind::Identifier { binding, sub: None, .. } if !self.state.types.is_assigned(binding) && self.analog().intrinsic_callable(scope, init).is_some() => {
                 self.analog().bind_callable(scope, out, binding, init);
                 true
             }
@@ -1090,13 +1096,24 @@ impl ValueLowering<'_, '_, '_> {
             // A `let` of a discrete reference type holds no value: the name stands for the carrier (§3.1.6)
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Carrier { .. })) => self.digital().lower_reference_let(scope, out, binding, init),
             // A `let` of an array of carriers or of nodes stands for the array it names (§3.1.6, §5.1.3)
-            BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Array(..))) => self.digital().lower_array_reference(scope, binding, init),
+            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(held @ CheckedType::Array(..)) if self.state.types.handle(binding) || matches!(held.innermost(), CheckedType::Node(_) | CheckedType::AnyNode)) => self.digital().lower_array_reference_let(scope, out, binding, init),
             // A `let` bound to a node holds no value: the name stands for the node, as a handle does (`let y = x; v(y)`, §6 rule 4)
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Node(_) | CheckedType::AnyNode)) => {
-                let node = self.digital().returned_argument(init).unwrap_or(init);
+                let Some(node) = self.analog().node_bound_to(scope, init) else { return false };
                 scope.digital.handles.insert(binding, node);
                 true
             }
+            // A `let` of an optional node stands for the node given, or for none (`analog/optional_nodes.rs`): no run assigns it another
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.holds_optional_node(self.typed_local(binding).as_ref()) => {
+                if self.state.types.is_assigned(binding) {
+                    let held = self.typed_local(binding);
+                    self.refuse_type_with_no_value(file, span, held.as_ref());
+                    return false;
+                }
+                self.analog().optional_argument(scope, binding, init).bind(scope);
+                true
+            }
+            _ if self.holds_optional_node(self.typed(init).as_ref()) => self.analog().bind_matched(scope, pat, init).is_some(),
             // In the argument of an event a `let` stands for its source expression: nothing binds a local (SM-15)
             BodyPatternKind::Identifier { binding, sub: None, .. } if scope.values.inline_lets => {
                 self.bind_source(scope, binding, init);
@@ -1130,11 +1147,7 @@ impl ValueLowering<'_, '_, '_> {
             // In the argument of an event a tuple `let` of names stands for the source expression of each name (SM-15)
             BodyPatternKind::Tuple(pats) if scope.values.inline_lets && self.is_component_let(&pats, init) => self.inline_tuple_let(scope, &pats, init),
             BodyPatternKind::Tuple(pats) if self.is_component_let(&pats, init) => self.lower_tuple_let(scope, out, &pats, init, file, span),
-            BodyPatternKind::Tuple(_) | BodyPatternKind::TupleStruct { .. } | BodyPatternKind::Struct { .. } | BodyPatternKind::Array(_) => self.lower_destructuring_let(scope, out, pat, init),
-            _ => {
-                self.refuse(file, span, ValueForm::LetPatternThatIsNotName);
-                false
-            }
+            _ => self.lower_destructuring_let(scope, out, pat, init),
         }
     }
 
@@ -1275,7 +1288,7 @@ impl ValueLowering<'_, '_, '_> {
             Some(crate::types::GenericValue::Const(crate::types::ConstTerm::Bool(flag))) => TypeConstant::Bool(*flag),
             _ => {
                 let span = self.state.design.expression_node(expr).span;
-                self.refuse(scope.values.file, span, ValueForm::GenericParameterReadAsValue);
+                self.broken_invariant(scope.values.file, span, "a generic parameter read as a value reached lowering");
                 return None;
             }
         };
@@ -1306,7 +1319,7 @@ impl ValueLowering<'_, '_, '_> {
             }
         }
         let PomResolution::Declaration(decl) = res else {
-            self.refuse(scope.values.file, node.span, ValueForm::BuiltInNameUsedAsValue);
+            self.broken_invariant(scope.values.file, node.span, "a built-in name used as a value reached lowering");
             return None;
         };
         // a name the closure being lowered captured: a value of its environment, or the constant it was bound with (`callable_params.rs`)
@@ -1324,7 +1337,7 @@ impl ValueLowering<'_, '_, '_> {
             DeclarationKind::Variant(_) => match (EnumLayout::variant_tag(self.state.design, decl), &ty) {
                 (Some(position), ValueType::Enum(id)) => Some(self.emit(Expression::VariantOf { value_type: *id, variant: position as u32, fields: Vec::new() }, ty, origin)),
                 _ => {
-                    self.refuse(scope.values.file, node.span, ValueForm::VariantOutsideItsEnum);
+                    self.broken_invariant(scope.values.file, node.span, "a variant outside its enum reached lowering");
                     None
                 }
             },
@@ -1336,7 +1349,7 @@ impl ValueLowering<'_, '_, '_> {
             DeclarationKind::Fn(_) => self.lower_function_value(scope, (expr, decl), ty, origin),
             DeclarationKind::Struct(_) => self.lower_unit_struct(ty, origin),
             _ => {
-                self.refuse(scope.values.file, node.span, ValueForm::NameAsValue);
+                self.broken_invariant(scope.values.file, node.span, "this name as a value reached lowering");
                 None
             }
         }

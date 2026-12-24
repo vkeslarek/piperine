@@ -22,7 +22,6 @@ use piperine_ir::{BinaryOp, BuildFunctionSpec, Expression, ExpressionId as Lower
 use super::patterns::PatternSubject;
 use crate::elaboration::analog::selectors::ArmSelector;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::ValueForm;
 use crate::pom::{BodyArm, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, PatternId, BodyPatternKind, BodyWalk, PomResolution};
 use crate::types::CalleeMethod;
 use std::collections::BTreeSet;
@@ -98,10 +97,12 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `match scrutinee { arms }`, whose value has the base type `base`.
     pub(super) fn lower_match(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm], base: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        // of a `match` an optional node decides, the arms that may be taken alone are lowered
+        let arms = self.analog().reachable_arms(scope, scrutinee, arms)?;
         // the scrutinee is evaluated once (§1.7), so the tests after a guard that assigns read what it was
         let guard_assigns = arms.iter().filter_map(|arm| arm.guard).any(|guard| self.assigns(guard));
-        let (subject, binding) = if guard_assigns && !scope.digital.no_locals { self.held_subject(scope, scrutinee)? } else { self.subject_of(scope, scrutinee)? };
-        let chain = self.arms_chain(scope, &subject, arms, &base, &origin)?;
+        let (subject, binding) = if guard_assigns && !scope.digital.no_locals && !self.holds_optional_node(self.typed(scrutinee).as_ref()) { self.held_subject(scope, scrutinee)? } else { self.subject_of(scope, scrutinee)? };
+        let chain = self.arms_chain(scope, &subject, &arms, &base, &origin)?;
         if binding.is_empty() {
             return Some(chain);
         }
@@ -174,8 +175,14 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The `if` chain of `arms` over `subject`, from the last arm back: the last arm, or the
-    /// first that matches everything, is the final value.
+    /// first that matches everything, is the final value. A `match` covers every value with the arms that have no guard
+    /// (§1.8.6), so the last of those takes what is left and no arm after it is reached.
     fn arms_chain(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, arms: &[BodyArm], base: &ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
+        let Some(last_unguarded) = arms.iter().rposition(|arm| arm.guard.is_none()) else {
+            self.internal_error("a `match` whose every arm has a guard reached lowering");
+            return None;
+        };
+        let arms = &arms[..=last_unguarded];
         let mut tests = Vec::new();
         let mut bodies = Vec::new();
         let mut ok = true;
@@ -188,12 +195,6 @@ impl ValueLowering<'_, '_, '_> {
                 ok = false;
                 continue;
             };
-            if last && arm.guard.is_some() {
-                let span = self.state.design.expression_node(arm.body).span;
-                self.refuse(scope.values.file, span, ValueForm::MatchWhoseLastArmHasGuard);
-                ok = false;
-                continue;
-            }
             let test = if last { None } else { tested.test };
             let everything = !last && test.is_none();
             let own = AnalogLowering::enter_arm(scope, test, true);
@@ -399,6 +400,11 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_unwrap(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let message = "called `Option::unwrap()` on a `None` value".to_string();
         let variant = self.option_variant(LanguageItem::OptionSome)?;
+        // the value read through a reference that may be left out
+        if self.is_optional_node(self.typed(recv).as_ref()) {
+            let node = self.analog().unwrapped_node(scope, recv)?;
+            return self.lower_expression(scope, node);
+        }
         let option = self.lower_expression(scope, recv)?;
         Some(self.emit(Expression::Unwrap { expression: option, variant, field: 0, message }, ty, origin))
     }
@@ -449,11 +455,11 @@ impl ValueLowering<'_, '_, '_> {
     /// `let (a, b) = (x, y);`: one local per component, in order.
     pub(super) fn lower_tuple_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<StatementId>, pats: &[PatternId], init: BodyExpressionId, file: FileId, span: crate::msl::Span) -> bool {
         let BodyExpressionKind::Tuple(items) = self.state.design.expression_node(self.peel_parentheses(init)).kind.clone() else {
-            self.refuse(file, span, ValueForm::TupleLetWhoseValueIsNotTuple);
+            self.broken_invariant(file, span, "a tuple `let` whose value is not a tuple expression reached lowering");
             return false;
         };
         if items.len() != pats.len() {
-            self.refuse(file, span, ValueForm::TupleLetOfAnotherNumberOfComponents);
+            self.broken_invariant(file, span, "a tuple `let` of another number of components reached lowering");
             return false;
         }
         let mut ok = true;
@@ -472,7 +478,7 @@ impl ValueLowering<'_, '_, '_> {
                 }
                 _ => {
                     let at = self.state.design.pattern_node(*pat).span;
-                    self.refuse(file, at, ValueForm::TupleLetComponentThatIsNotName);
+                    self.broken_invariant(file, at, "a tuple `let` component that is not a name reached lowering");
                     ok = false;
                 }
             }

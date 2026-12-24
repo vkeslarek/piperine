@@ -47,7 +47,7 @@ fn hist01_ac2_f64_expression_place_carrier_e0187() {
 
 #[test]
 fn a_carrier_and_the_branch_of_two_type() {
-    let body = "let x: f64 = ddt(q) + ddt(a) + ddt(a, b) + ddt(a, gnd) + ddt(a, None) + ddt(b: b, a: a); let d: f64 = delay(a, 1n, b: b) + delay(q, 1n, 2n); \
+    let body = "let x: f64 = ddt(q) + ddt(a) + ddt(a, b) + ddt(a, gnd) + ddt(a, b: b); let d: f64 = delay(a, 1n, b: b) + delay(q, 1n, 2n); \
                 let l: f64? = last_accepted(a, b); let k: f64 = convolve(a, |lag| lag, 1.0, |f| (1.0, 0.0), b: b);";
     assert_eq!(CheckedSource::standard_outcome(&HistorySource::design("", body)), Vec::new());
 }

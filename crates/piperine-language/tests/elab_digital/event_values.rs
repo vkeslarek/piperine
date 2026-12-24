@@ -17,6 +17,14 @@ impl EventValueSource {
         }
     }
 
+    /// The print of the module reacting on `head`, with `items` before it, without the entry of `Pair`. The design lists every struct the
+    /// check reached, used or not (`Types::aggregate_types`), before any body is lowered; the check reaches `Pair` through the
+    /// signature of `paired` and `second`. The entry is no error for a struct of events: one held in a reaction body is a value of this type,
+    /// whose fields are the `bool`s its events read as (§13 rule 2, `an_event_held_in_a_reaction_is_whether_it_fired`).
+    fn reaction(items: &str, head: &str) -> String {
+        Head::reaction(items, head).lines().filter(|line| !(line.starts_with("type ") && line.contains("Pair"))).map(|line| format!("{line}\n")).collect()
+    }
+
     /// The lines of `printed` that declare an event, trimmed.
     fn events(printed: &str) -> Vec<&str> {
         printed.lines().map(str::trim).filter(|line| line.starts_with("event E")).collect()
@@ -105,10 +113,10 @@ fn an_event_goes_through_a_name_a_call_and_an_aggregate_as_the_event_it_is() {
         fn picked(all: [Event; 2]) -> Event { all[1] }\n";
     let (rise, fall) = (Head::reaction("", "clk.rise()"), Head::reaction("", "clk.fall()"));
     for head in ["same(clk.rise())", "same(same(clk.rise()))", "both(clk).0", "paired(clk).a", "same(both(clk).0)"] {
-        assert_eq!(Head::reaction(items, head), rise, "{head}");
+        assert_eq!(EventValueSource::reaction(items, head), rise, "{head}");
     }
     for head in ["second(Pair { a: clk.rise(), b: clk.fall() })", "second(paired(clk))", "both(clk).1", "last(clk)", "picked([clk.rise(), clk.fall()])"] {
-        assert_eq!(Head::reaction(items, head), fall, "{head}");
+        assert_eq!(EventValueSource::reaction(items, head), fall, "{head}");
     }
     assert_eq!(Head::reaction(items, "renamed(clk.rise(), en.rise())"), Head::reaction("", "en.rise() || clk.rise()"), "a name keeps the event it was bound to");
     assert_eq!(Head::reaction(items, "same(clk.rise() && en)"), Head::reaction("", "clk.rise() && en"), "an event is passed with its guard");
@@ -149,15 +157,15 @@ fn an_aggregate_with_an_assigned_event_part_is_read_whole_as_what_it_holds_now()
     // tuple, of a tuple in a struct, of an array, of what a pattern took out of an `Option`; an assignment of the whole takes the
     // place of the ones before it. No head of `M` reads `en` as an event otherwise
     let items = "struct Held { n: i32, pair: (Event, bool) }\n\
-        fn on(p: (Event, bool)) -> bool { p.1 }\n\
+        fn given(p: (Event, bool)) -> bool { p.1 }\n\
         fn first(all: [Event; 2], e: bool) -> bool { e }\n";
     for body in [
-        "let p = (c.rise(), e); p.0 = s.rise(); if on(p) { c.rise() } else { c.fall() }",
-        "let h = Held { n: 1, pair: (c.rise(), e) }; h.pair.0 = s.rise(); if on(h.pair) { c.rise() } else { c.fall() }",
-        "let h = Held { n: 1, pair: (c.rise(), e) }; h.pair = (s.rise(), e); h.pair.1 = !e; if on(h.pair) { c.rise() } else { c.fall() }",
+        "let p = (c.rise(), e); p.0 = s.rise(); if given(p) { c.rise() } else { c.fall() }",
+        "let h = Held { n: 1, pair: (c.rise(), e) }; h.pair.0 = s.rise(); if given(h.pair) { c.rise() } else { c.fall() }",
+        "let h = Held { n: 1, pair: (c.rise(), e) }; h.pair = (s.rise(), e); h.pair.1 = !e; if given(h.pair) { c.rise() } else { c.fall() }",
         "let all = [c.rise(), c.fall()]; all[1] = s.rise(); if first(all, e) { c.rise() } else { c.fall() }",
-        "let o = Some((c.rise(), e)); match o { Some(p) => { p.0 = s.rise(); if on(p) { c.rise() } else { c.fall() } } None => c.fall() }",
-        "let p = (c.rise(), e); p.0 = c.fall(); p = (s.rise(), e); if on(p) { c.rise() } else { c.fall() }",
+        "let o = Some((c.rise(), e)); match o { Some(p) => { p.0 = s.rise(); if given(p) { c.rise() } else { c.fall() } } None => c.fall() }",
+        "let p = (c.rise(), e); p.0 = c.fall(); p = (s.rise(), e); if given(p) { c.rise() } else { c.fall() }",
     ] {
         let printed = Head::reaction(&format!("{items}fn f(c: Bit, s: Bit, e: bool) -> Event {{ {body} }}\n"), "f(clk, en, en)");
         let read = EventValueSource::events(&printed).into_iter().filter(|event| event.contains("changed en")).count();

@@ -119,6 +119,20 @@ fn ranges_and_iterators_are_values_of_their_types() {
 }
 
 #[test]
+fn an_iteration_over_a_range_without_a_bound_stops_the_run() {
+    // H.6 rule 3: `Range<u32>` names a range with any bounds, and one without an end yields no count of its elements
+    let design = "fn total(r: Range<u32>) -> u32 { let s = 0u32; for x in r { s += x; } s }\n\
+                  module Top() { signal o: Bit<u32> = 0; }\n\
+                  digital for Top { on at(1u) { o <- total(3u32..); } }\n";
+    let (_directory, project) = ValueDesign::project(design);
+    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-6), ..RequestOverrides::default() };
+    let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
+    let run = Session::open(&project, &spec, &CompileCache::shared().settings()).and_then(|mut session| session.run(&mut Ignore));
+    let failure = run.expect_err("the iteration has no end").to_string();
+    assert!(failure.contains("without a lower or an upper bound"), "{failure}");
+}
+
+#[test]
 fn a_range_assigned_or_reading_an_assigned_local_holds_its_own_value() {
     // T882 (C123): `w` assigned 1..4 sums to 6. `scaled` captures `k` 2 before it is 100: 0 + 2 + 4 = 6, and 100 more. The `match` on
     // `n` 4 gives 0..3, whose sum is 3. `closed(4)` is not empty and `closed(1)`, 5..5, is: 10
@@ -180,6 +194,20 @@ fn a_bundle_the_run_chooses_is_read_field_by_field() {
                   let e = if n > 3 { d } else { c }; o[3] <- e.taken() + 1; let f = first(n > 5, c, e); o[4] <- f.data * 2; }\n\
                   on at(1500n) { emit(\"r\", bound: o[0] as f64, chosen: o[1] as f64, returned: o[2] as f64, again: o[3] as f64, passed: o[4] as f64); }\n}\n";
     let wanted = [("bound", 11.0), ("chosen", 32.0), ("returned", 11.0), ("again", 22.0), ("passed", 42.0)];
+    assert_eq!(ValueDesign::emitted(design), wanted.map(|(name, value)| (name.to_string(), value)));
+}
+
+#[test]
+fn a_bundle_a_loop_gives_is_read_field_by_field() {
+    // §7 rule 9, §1.8.10: `a.data` is 11, `b.data` 21 and `n` is 4. `c` leaves its loop as `b` (21); the one given to `data` as `a` (11);
+    // `d` is `c` once `k` is 5: 21 + 5 = 26; the field is read of a loop itself: 11 + 1 = 12
+    let design = "struct Word { out valid: Bit, out data: Bit<u8> }\nfn data(w: Word) -> u8 { w.data }\n\
+                  module Top() { signal a: Word; signal b: Word; signal n: Bit<u8> = 4; signal o: [Bit<u8>; 4] = [0; 4]; a.valid = true; a.data = 11; b.valid = true; b.data = 21; }\n\
+                  digital for Top {\n\
+                  on at(1u) { let c = loop { if n > 5 { break a; } else { break b; } }; o[0] <- c.data; o[1] <- data(loop { if n > 3 { break a; } else { break b; } });\n\
+                  let k = 0u8; let d: Word = loop { k += 1; if k > n { break c; } }; o[2] <- d.data + k; o[3] <- (loop { if n > 3 { break a; } else { break b; } }).data + 1; }\n\
+                  on at(1500n) { emit(\"r\", bound: o[0] as f64, passed: o[1] as f64, again: o[2] as f64, read: o[3] as f64); }\n}\n";
+    let wanted = [("bound", 21.0), ("passed", 11.0), ("again", 26.0), ("read", 12.0)];
     assert_eq!(ValueDesign::emitted(design), wanted.map(|(name, value)| (name.to_string(), value)));
 }
 
@@ -520,4 +548,200 @@ fn a_chain_of_module_body_lets_drives_a_signal_with_its_value() {
     let links: String = (1..=10).map(|link| format!(" let a{link} = a{previous} + a{previous};", previous = link - 1)).collect();
     let design = format!("module Top() {{ g: f64 = 1.0; let a0 = g;{links} signal y: Bit<f64>; y = a10; }}\ndigital for Top {{ on at(1u) {{ emit(\"r\", y: y); }} }}\n");
     assert_eq!(ValueDesign::emitted(&design), [("y".to_string(), 1024.0)]);
+}
+
+#[test]
+fn a_function_left_without_a_node_takes_the_way_written_for_it() {
+    // §3.2.8: `p` is at 5 V, `q` at 2 V and `r` at 1 V, so with the node given each function reads 5 - 2 = 3. Left out:
+    // the `None` arm adds 100 to 5; `?` leaves with `None`, read as -1; the `else` block returns 7; `is_some` gives 9; and
+    // `unwrap_or(c)` reads v(q, p) = 2 - 5 = -3 where the node is left out and v(q, r) = 2 - 1 = 1 where it is given.
+    let design = "module Source(p: Electrical) { volts: f64; }\nanalog for Source { v(p) +> volts; }\n\
+                  fn matched(a: Electrical, b: Electrical?) -> f64 { match b { Some(n) => v(a, n), None => v(a) + 100.0 } }\n\
+                  fn early(a: Electrical, b: Electrical?) -> f64? { let n = b?; Some(v(a, n)) }\n\
+                  fn fallen(a: Electrical, b: Electrical?) -> f64 { let Some(n) = b else { return 7.0; }; v(a, n) }\n\
+                  fn asked(a: Electrical, b: Electrical?) -> f64 { if b.is_some() { v(a, b.unwrap()) } else { 9.0 } }\n\
+                  fn other(a: Electrical, c: Electrical, b: Electrical?) -> f64 { v(a, b.unwrap_or(c)) }\n\
+                  module Reads(p: Electrical, q: Electrical, r: Electrical, given: VSignal, left: VSignal, tried: VSignal, tried_left: VSignal, fell: VSignal, fell_left: VSignal, asks: VSignal, asks_left: VSignal, or_given: VSignal, or_left: VSignal) { }\n\
+                  analog for Reads {\n\
+                  potential(given) +> matched(p, q); potential(left) +> matched(p);\n\
+                  potential(tried) +> early(p, q).unwrap_or(-1.0); potential(tried_left) +> early(p).unwrap_or(-1.0);\n\
+                  potential(fell) +> fallen(p, q); potential(fell_left) +> fallen(p);\n\
+                  potential(asks) +> asked(p, q); potential(asks_left) +> asked(p);\n\
+                  potential(or_given) +> other(q, p, r); potential(or_left) +> other(q, p);\n}\n\
+                  module Top() { signal p: Electrical; signal q: Electrical; signal r: Electrical; signal given: VSignal; signal left: VSignal; signal tried: VSignal; signal tried_left: VSignal; signal fell: VSignal; signal fell_left: VSignal; signal asks: VSignal; signal asks_left: VSignal; signal or_given: VSignal; signal or_left: VSignal;\n\
+                  let sp = Source(p) { volts: 5.0 }; let sq = Source(q) { volts: 2.0 }; let sr = Source(r) { volts: 1.0 };\n\
+                  let reads = Reads(p, q, r, given, left, tried, tried_left, fell, fell_left, asks, asks_left, or_given, or_left); }\n";
+    ValueDesign::assert_operating_point(
+        design,
+        &[("Top.given", 3.0), ("Top.left", 105.0), ("Top.tried", 3.0), ("Top.tried_left", -1.0), ("Top.fell", 3.0), ("Top.fell_left", 7.0), ("Top.asks", 3.0), ("Top.asks_left", 9.0), ("Top.or_given", 1.0), ("Top.or_left", -3.0)],
+    );
+}
+
+#[test]
+fn the_methods_and_the_closures_over_a_node_a_function_may_be_left_without_run_for_the_node_given() {
+    // §3.2.8, §3 rule 7, H.4: `p` is at 5 V, `q` at 2 V and `r` at 1 V. `map` gives v(q) + 1 = 3 and, with the node left out, 9; with a
+    // function named it gives 2 * 2 = 4. `and_then` gives v(q) = 2, above 1.5, and None, read as -1, for `r`. `or(c)` reads v(p, q) = 3
+    // where `q` is given and v(p, r) = 4 where it is not. The closure `g` takes the optional node: 2 + 1 = 3, or 100 + 1 = 101. The
+    // `while let` adds v(q) three times, 6, and never runs for a node left out, 0. The enum holds the node of v(p, q) = 3 or the 4 beside
+    // it. `h` of the block names `p` and takes the other node: v(p, q) + v(p, r) = 3 + 4 = 7. A closure that
+    // reads nothing of the node says whether it is given, 1 or 2.
+    let design = "module Source(p: Electrical) { volts: f64; }\nanalog for Source { v(p) +> volts; }\n\
+                  enum Result<T, E> { Ok(T), Err(E) }\n\
+                  fn twice(n: Electrical) -> f64 { 2.0 * v(n) }\n\
+                  fn mapped(b: Electrical?) -> f64 { b.map(|n| v(n) + 1.0).unwrap_or(9.0) }\n\
+                  fn named(b: Electrical?) -> f64 { b.map(twice).unwrap_or(9.0) }\n\
+                  fn given(b: Electrical?) -> f64 { b.map(|_| 1.0).unwrap_or(2.0) }\n\
+                  fn chained(b: Electrical?) -> f64 { b.and_then(|n| if v(n) > 1.5 { Some(v(n)) } else { None }).unwrap_or(-1.0) }\n\
+                  fn either(a: Electrical, c: Electrical, b: Electrical?) -> f64 { v(a, b.or(c)) }\n\
+                  fn taken(b: Electrical?) -> f64 { let g = |m: Electrical?| match m { Some(n) => v(n), None => 100.0 }; g(b) + 1.0 }\n\
+                  fn summed(b: Electrical?) -> f64 { let s = 0.0; let k = 0; while let Some(n) = b { s = s + v(n); k = k + 1; if k == 3 { break; } } s }\n\
+                  fn settled(a: Electrical, w: Result<Electrical, f64>) -> f64 { match w { Result::Ok(n) => v(a, n), Result::Err(x) => x } }\n\
+                  module Reads(p: Electrical, q: Electrical, r: Electrical, o: [VSignal; 16]) { }\n\
+                  analog for Reads {\n\
+                  potential(o[0]) +> mapped(q); potential(o[1]) +> mapped(); potential(o[2]) +> named(q);\n\
+                  potential(o[3]) +> chained(q); potential(o[4]) +> chained(r);\n\
+                  potential(o[5]) +> either(p, r, q); potential(o[6]) +> either(p, r);\n\
+                  potential(o[7]) +> taken(q); potential(o[8]) +> taken();\n\
+                  potential(o[9]) +> summed(q); potential(o[10]) +> summed();\n\
+                  potential(o[11]) +> settled(p, Result::Ok(q)); potential(o[12]) +> settled(p, Result::Err(4.0));\n\
+                  let h = |m: Electrical| v(p, m); potential(o[13]) +> h(q) + h(r);\n\
+                  potential(o[14]) +> given(q); potential(o[15]) +> given();\n}\n\
+                  module Top() { signal p: Electrical; signal q: Electrical; signal r: Electrical; signal o: [VSignal; 16];\n\
+                  let sp = Source(p) { volts: 5.0 }; let sq = Source(q) { volts: 2.0 }; let sr = Source(r) { volts: 1.0 }; let reads = Reads(p, q, r, o); }\n";
+    let wanted = [3.0, 9.0, 4.0, 2.0, -1.0, 3.0, 4.0, 3.0, 101.0, 6.0, 0.0, 3.0, 4.0, 7.0, 1.0, 2.0];
+    let names: Vec<String> = (0..wanted.len()).map(|at| format!("Top.o[{at}]")).collect();
+    ValueDesign::assert_operating_point(design, &names.iter().map(String::as_str).zip(wanted).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_closure_of_a_function_reads_the_node_its_call_was_given() {
+    // §1.5.14, §3 rule 7: `p` is at 5 V, `q` at 2 V and `r` at 1 V. `summed(p)` is (1 + 5) + (2 + 5) = 13 and `summed(q)` 3 + 4 = 7;
+    // `passed(p)` is 2 * 5 and, at the operating point, where `ddt` is 0, 1: 11. `chosen(p, q)` takes the closure that captures, 3 * 5,
+    // for v(q) is above 1.5, and `chosen(p, r)` the first, 3. `across` is 2 * v(p, q) = 6, and `nested(p, q)` 2 + summed(p) - 2 = 13
+    let design = "module Source(p: Electrical) { volts: f64; }\nanalog for Source { v(p) +> volts; }\n\
+                  fn apply<F: Fn(f64) -> f64>(g: F, x: f64) -> f64 { g(x) }\n\
+                  fn summed(a: Electrical) -> f64 { let f = |x: f64| x + v(a); f(1.0) + f(2.0) }\n\
+                  fn passed(a: Electrical) -> f64 { apply(|x: f64| x * v(a), 2.0) + apply(|x: f64| ddt(a) + x, 1.0) }\n\
+                  fn chosen(a: Electrical, b: Electrical) -> f64 { let f = |x: f64| x; if v(b) > 1.5 { f = |x: f64| x * v(a); } f(3.0) }\n\
+                  fn across(n: [Electrical; 2]) -> f64 { let m = n; let d = |s: f64| s * v(m[0], n[1]); d(2.0) }\n\
+                  fn nested(a: Electrical, b: Electrical) -> f64 { let f = |x: f64| x + summed(a); let g = |m: Electrical| f(v(m)) - v(b); g(b) }\n\
+                  module Reads(p: Electrical, q: Electrical, r: Electrical, o: [VSignal; 7]) { }\n\
+                  analog for Reads {\n\
+                  potential(o[0]) +> summed(p); potential(o[1]) +> summed(q); potential(o[2]) +> passed(p); potential(o[3]) +> chosen(p, q);\n\
+                  potential(o[4]) +> chosen(p, r); potential(o[5]) +> across([p, q]); potential(o[6]) +> nested(p, q);\n}\n\
+                  module Top() { signal p: Electrical; signal q: Electrical; signal r: Electrical; signal o: [VSignal; 7];\n\
+                  let sp = Source(p) { volts: 5.0 }; let sq = Source(q) { volts: 2.0 }; let sr = Source(r) { volts: 1.0 }; let reads = Reads(p, q, r, o); }\n";
+    let wanted = [13.0, 7.0, 11.0, 15.0, 3.0, 6.0, 13.0];
+    let names: Vec<String> = (0..wanted.len()).map(|at| format!("Top.o[{at}]")).collect();
+    ValueDesign::assert_operating_point(design, &names.iter().map(String::as_str).zip(wanted).collect::<Vec<_>>());
+}
+
+#[test]
+fn an_inner_array_the_run_picks_whole_is_read_and_committed_element_by_element() {
+    // §3.1.6, §5.1.8. `n` is 1 at 1 us, so `w[n]` is `k` = [5, 6] and `g[n]` is [9, 10]. Read: 5 + 10 * 6 = 65 and, through `total`, 11 and
+    // 19; `r` keeps the `k` it was bound to while `at` goes to 0, so its elements are 5 and 6. Then `w[n]` takes [21, 22], `g[n]` through `s`
+    // [31, 32]. At 1200n `t` is `w[0]`, whose first element is `x`: 41, and `y` stays 2. `c[n][at]`, `at` 0, is `m`: [51, 52]. `v[at - 1]`,
+    // `at` 1, is the `w[n]` that `v` was bound with, `k`: [61, 62]
+    let design = "fn total(r: [Bit<u8>; 2]) -> u8 { r[0] + r[1] }\n\
+                  module Top() { signal n: Bit<usize> = 1; signal x: Bit<u8> = 1; signal y: Bit<u8> = 2; signal k: [Bit<u8>; 2] = [5, 6]; signal m: [Bit<u8>; 2] = [3, 4];\n\
+                  signal g: [[Bit<u8>; 2]; 2] = [[7, 8], [9, 10]]; signal o: [Bit<u8>; 5] = [0; 5]; }\n\
+                  digital for Top {\n\
+                  on at(1u) { let w: [[Bit<u8>; 2]; 2] = [[x, y], k]; let whole = w[n]; let at: usize = n; let r: [Bit<u8>; 2] = w[at]; let s: [Bit<u8>; 2] = g[at]; at = 0;\n\
+                  o[0] <- whole[0] + 10 * whole[1]; o[1] <- total(w[n]); o[2] <- total(g[n]); o[3] <- r[0]; o[4] <- r[1 - at]; w[n] <- [21, 22]; s <- [31, 32]; }\n\
+                  on at(1200n) { emit(\"r\", a: x as f64, b: y as f64, c: k[0] as f64, d: k[1] as f64, e: g[0][0] as f64, f: g[1][0] as f64, g: g[1][1] as f64);\n\
+                  emit(\"r\", a: o[0] as f64, b: o[1] as f64, c: o[2] as f64, d: o[3] as f64, e: o[4] as f64);\n\
+                  let w: [[Bit<u8>; 2]; 2] = [[x, y], k]; let at: usize = 0; let t: [Bit<u8>; 2] = w[at]; t[at] <- 41;\n\
+                  let c: [[[Bit<u8>; 2]; 2]; 2] = [w, [m, k]]; c[n][at] <- [51, 52]; let v: [[Bit<u8>; 2]; 2] = [w[n], m]; at = 1; v[at - 1] <- [61, 62]; }\n\
+                  on at(1500n) { emit(\"r\", a: x as f64, b: y as f64, c: m[0] as f64, d: m[1] as f64, e: k[0] as f64, f: k[1] as f64); }\n}\n";
+    let wanted: [&[f64]; 3] = [&[1.0, 2.0, 21.0, 22.0, 7.0, 31.0, 32.0], &[65.0, 11.0, 19.0, 5.0, 6.0], &[41.0, 2.0, 51.0, 52.0, 61.0, 62.0]];
+    let records = ValueDesign::records(design);
+    assert_eq!(records.len(), wanted.len(), "{records:?}");
+    for (record, wanted) in records.iter().zip(wanted) {
+        let found: Vec<f64> = record.fields.iter().map(|(name, field)| match field {
+            RecordField::Real(value) => *value,
+            other => panic!("a real `{name}`, found {other:?}"),
+        }).collect();
+        assert_eq!(found, wanted);
+    }
+}
+
+#[test]
+fn a_closure_over_a_node_that_the_run_chooses_reads_the_node_of_each_call() {
+    // §3 rule 7, §14.2.1: `p` rises 1 V a microsecond, so the arm changes at 1 us. `through` gives v(p) = 0.5, then 2e-6 * ddt(p) =
+    // 2e-6 * 1e6 = 2. `h` is 100 * 0.5 = 50, then 10 * 1.5 = 15. `chosen` gives 1, then v(q), the 15 of `h`, or 7 with the node left
+    // out. `named` is 0.5, then `twice`, 2 * 1.5 = 3
+    let design = "fn twice(n: Electrical) -> f64 { 2.0 * v(n) }\n\
+                  fn through(m: Electrical, c: f64) -> f64 { let g = |n: Electrical| v(n); if c > 1.0 { g = |n: Electrical| 2.0e-6 * ddt(n); } g(m) }\n\
+                  fn chosen(a: Electrical, b: Electrical?) -> f64 { let g = |m: Electrical?| 1.0; if v(a) > 1.0 { g = |m: Electrical?| match m { Some(n) => v(n), None => 7.0 }; } g(b) }\n\
+                  fn named(m: Electrical) -> f64 { let g = |n: Electrical| v(n); if v(m) > 1.0 { g = twice; } g(m) }\n\
+                  module Top() { signal p: Electrical; signal o: Electrical; signal q: Electrical; signal r: Electrical; signal s: Electrical; signal t: Electrical; }\n\
+                  analog for Top { v(p) +> 1.0e6 * now(); let h = if v(p) > 1.0 { |n: Electrical| 10.0 * v(n) } else { |n: Electrical| 100.0 * v(n) };\n\
+                  v(o) +> through(p, v(p)); v(q) +> h(p); v(r) +> chosen(p, q); v(s) +> chosen(p); v(t) +> named(p); }\n\
+                  digital for Top { on at(500n) { emit(\"r\", o: v(o), q: v(q), r: v(r), s: v(s), t: v(t)); } on at(1500n) { emit(\"r\", o: v(o), q: v(q), r: v(r), s: v(s), t: v(t)); } }\n";
+    let records = ValueDesign::records(design);
+    assert_eq!(records.len(), 2, "{records:?}");
+    for (record, (time, wanted)) in records.iter().zip([(0.5e-6, [0.5, 50.0, 1.0, 1.0, 0.5]), (1.5e-6, [2.0, 15.0, 15.0, 7.0, 3.0])]) {
+        for ((name, field), wanted) in record.fields.iter().zip(wanted) {
+            let RecordField::Real(found) = field else { panic!("a real `{name}`, found {field:?}") };
+            ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("elaboration values", name, Coordinate::Time(time)), wanted, *found);
+        }
+    }
+}
+
+#[test]
+fn a_reference_to_a_carrier_that_is_left_out_is_none() {
+    // §3.2.8: given `b`, the function adds what it holds, 10 + 20 = 30; left out, `b` is `None` and `unwrap_or` gives 1: 10 + 1 = 11
+    let design = "fn sum(x: Bit<u8>, y: Bit<u8>?) -> u8 { x + y.unwrap_or(1) }\n\
+                  module Top() { signal a: Bit<u8> = 10; signal b: Bit<u8> = 20; }\n\
+                  digital for Top { on at(1u) { emit(\"r\", given: sum(a, b) as f64, left: sum(a) as f64); } }\n";
+    assert_eq!(ValueDesign::emitted(design), [("given", 30.0), ("left", 11.0)].map(|(name, value)| (name.to_string(), value)));
+}
+
+#[test]
+fn a_reference_a_loop_gives_and_one_of_a_resolved_net_are_committed() {
+    // T279 (§3.1.6, §5.2.15): `w` holds, so the loop leaves with `b`, read as 20 and then written 7, and `a` stays 10. The net chosen
+    // is `x`: its one drive falls, so the wired AND of `x` is false (0) and that of `y`, still driven true, is 1.
+    let design = "nature AndWire; impl Discrete<bool> for AndWire {}\n\
+                  impl Resolve<bool> for AndWire { fn resolve<const N: usize>(d: [bool; N]) -> bool { d.iter().fold(true, |acc, x| acc && x) } }\n\
+                  module Top() { signal w: Bit = true; signal a: Bit<u8> = 10; signal b: Bit<u8> = 20; signal s: Bit<u8> = 0; signal x: AndWire = true; signal y: AndWire = true; }\n\
+                  digital for Top {\n\
+                  on at(1u) { let r: Bit<u8> = loop { if w { break b; } else { break a; } }; s <- r; r <- 7; let net: AndWire = if w { x } else { y }; net <- false; }\n\
+                  on at(1500n) { emit(\"r\", a: a as f64, b: b as f64, s: s as f64, x: if x { 1.0 } else { 0.0 }, y: if y { 1.0 } else { 0.0 }); }\n}\n";
+    assert_eq!(ValueDesign::emitted(design), [("a", 10.0), ("b", 7.0), ("s", 20.0), ("x", 0.0), ("y", 1.0)].map(|(name, value)| (name.to_string(), value)));
+}
+
+#[test]
+fn a_commit_through_an_array_of_carriers_written_in_place_writes_the_carrier_it_names() {
+    // §3.1.6: `r` stands for `[x, y]` and `n` is 1. At 1 us `r[1]` is `y`, read as 6; `r[n]` is `y` too, and `r[n - 1]` is `x`, read as
+    // 5. The commits of that instant write `x` 7 and `y` 8, so at 1.5 us they are read back; `prev` of `r[n]` is then the 6 before.
+    let design = "module Top() { signal n: Bit<usize> = 1; signal x: Bit<u8> = 5; signal y: Bit<u8> = 6; signal s: Bit<u8> = 0; signal t: Bit<u8> = 0; }\n\
+                  digital for Top {\n\
+                  on at(1u) { let r: [Bit<u8>; 2] = [x, y]; s <- r[1]; t <- r[n] + r[n - 1]; r[0] <- 7; r[n] <- 8; }\n\
+                  on at(1500n) { let r: [Bit<u8>; 2] = [x, y]; emit(\"r\", x: x as f64, y: y as f64, s: s as f64, t: t as f64, before: r[n].prev() as f64); }\n}\n";
+    assert_eq!(ValueDesign::emitted(design), [("x", 7.0), ("y", 8.0), ("s", 6.0), ("t", 11.0), ("before", 6.0)].map(|(name, value)| (name.to_string(), value)));
+}
+
+#[test]
+fn the_elements_of_an_array_written_in_place_are_references_of_every_form() {
+    // §3.1.6, §5.1.8, with `n` 1. `q` holds an element of `m` and a choice, both made where `q` is bound: `q[0]` is `m[1]` and `q[n]` is
+    // `x`, for `n` is above 0. `w` nests two arrays: `w[n][0]` is `k[0]`. The whole array `[x, y]` takes its two values at once, and
+    // `f[n].b` is the field `b` of `d` alone, whose `a` stays 3.
+    let design = "#[derive(Repr)] struct Pair { a: u8, b: u8 }\n\
+                  module Top() { signal n: Bit<usize> = 1; signal x: Bit<u8> = 0; signal y: Bit<u8> = 0; signal m: [Bit<u8>; 2] = [0, 0]; signal k: [Bit<u8>; 2] = [0, 0];\n\
+                  signal c: Bit<Pair> = Pair { a: 1, b: 2 }; signal d: Bit<Pair> = Pair { a: 3, b: 4 }; }\n\
+                  digital for Top {\n\
+                  on at(1u) { let q: [Bit<u8>; 2] = [m[n], if n > 0 { x } else { y }]; q[0] <- 11; q[n] <- 12;\n\
+                  let w: [[Bit<u8>; 2]; 2] = [m, k]; w[n][0] <- 13; w[1][n] <- 14; let f: [Bit<Pair>; 2] = [c, d]; f[n].b <- 9; }\n\
+                  on at(1200n) { emit(\"first\", m0: m[0] as f64, m1: m[1] as f64, x: x as f64, y: y as f64, k0: k[0] as f64, k1: k[1] as f64, cb: c.b as f64, da: d.a as f64, db: d.b as f64);\n\
+                  let r: [Bit<u8>; 2] = [x, y]; r <- [21, 22]; }\n\
+                  on at(1500n) { emit(\"second\", x: x as f64, y: y as f64); }\n}\n";
+    let fields = |record: &Record| record.fields.iter().map(|(name, field)| match field {
+        RecordField::Real(value) => (name.clone(), *value),
+        other => panic!("a real `{name}`, found {other:?}"),
+    }).collect::<Vec<_>>();
+    let records = ValueDesign::records(design);
+    let [first, second] = records.as_slice() else { panic!("two records, found {records:?}") };
+    let expected = [("m0", 0.0), ("m1", 11.0), ("x", 12.0), ("y", 0.0), ("k0", 13.0), ("k1", 14.0), ("cb", 2.0), ("da", 3.0), ("db", 9.0)];
+    assert_eq!(fields(first), expected.map(|(name, value)| (name.to_string(), value)));
+    assert_eq!(fields(second), [("x", 21.0), ("y", 22.0)].map(|(name, value)| (name.to_string(), value)));
 }

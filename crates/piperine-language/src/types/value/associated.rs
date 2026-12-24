@@ -21,9 +21,10 @@ impl ExpressionTyping<'_, '_> {
         (matches!(self.state.design.declaration_data(owner).kind, DeclarationKind::Impl(_)) && self.state.design.declaration_data(owner).generics_span.is_some() && !own_generics).then_some(owner)
     }
 
-    /// The type a written type is, without a diagnostic of its own: `None` when it has none.
+    /// The type a written type is, a bundle the type of a reference to it (§7 rule 9), without a diagnostic of its own: `None` when
+    /// it has none.
     pub(in crate::types) fn lower_type_quietly(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
-        self.state.result.written.get(&ty).cloned().or_else(|| self.lower_type(ty))
+        self.state.result.written.get(&ty).cloned().or_else(|| self.lower_reference_type(ty))
     }
 
     /// A call of `function`, written in the generic `impl` `owner`: the arguments of the `impl` are read from the type

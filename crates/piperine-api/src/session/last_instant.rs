@@ -22,6 +22,7 @@ use crate::request::RequestAnalysis;
 use crate::run_control::SessionCall;
 use crate::run_sink::RunSink;
 use crate::table::{TableCell, Table};
+use crate::verdict::RunVerdict;
 
 /// How the result of an analysis at an instant becomes its table.
 enum InstantShape {
@@ -149,7 +150,7 @@ impl Session {
         let broken_record = Rc::new(RefCell::new(None));
         let mut delivery = self.delivery(seconds_per_tick, sink, &broken_record);
         // the checks of this analysis are not the run's
-        delivery.verdict = Rc::default();
+        delivery.verdict = RunVerdict::default();
         let read = Rc::new(RefCell::new(Vec::new()));
         let labels = job.probes.iter().map(Probe::label).collect();
         let swept = job.shape.swept();

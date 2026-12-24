@@ -209,6 +209,36 @@ fn simparam_lowers_to_one_session_parameter_per_name() {
 }
 
 #[test]
+fn an_option_argument_of_a_core_module_is_read_whatever_its_spelling() {
+    use piperine_ir::{Expression, ExpressionId, IrReal};
+    // SM-23 AC 7: the phase of an `ac_stim`, the `Option` written out or not, is the constant; left out, or `None`, there is none
+    let phase = |argument: &str| {
+        let ir = SourceElaboration::ir(&Sources::design(&format!("v(o, gnd) +> ac_stim(1.0{argument});")), "Top");
+        let sites: Vec<Option<ExpressionId>> = ir.expressions().filter_map(|expression| if let Expression::Stimulus { phase, .. } = expression { Some(*phase) } else { None }).collect();
+        assert_eq!(sites.len(), 1, "{argument}: {ir}");
+        sites[0].map(|phase| ir.expression(phase).clone())
+    };
+    for given in [", 0.5", ", Some(0.5)", ", if 1.0 > 0.0 { Some(0.5) } else { None }"] {
+        assert_eq!(phase(given), Some(Expression::Real(IrReal::new(0.5))), "{given}");
+    }
+    for left in ["", ", None", ", if 1.0 > 0.0 { None } else { Some(0.5) }"] {
+        assert_eq!(phase(left), None, "{left}");
+    }
+    // whether it is given is known in the run alone: the payload where it is, 0 where it is not
+    let chosen = SourceElaboration::ir(&Sources::design("v(o, gnd) +> ac_stim(1.0, temperature());"), "Top");
+    assert!(chosen.expressions().any(|expression| matches!(expression, Expression::VariantField { .. })), "{chosen}");
+    // the seed of a `limit`; one whose presence no fold settles is refused at the input (§8.1.2)
+    let limit = |seed: &str| Sources::holding(&format!("potential(held) +> v(a, gnd); v(o, gnd) +> limit(held, |new, old| 0.5 * (new + old){seed});"));
+    for (seed, given) in [(", 0.6", true), (", Some(0.6)", true), (", None", false), ("", false)] {
+        let ir = SourceElaboration::ir(&limit(seed), "Top");
+        let seeds: Vec<bool> = ir.expressions().filter_map(|expression| if let Expression::Limit { seed, .. } = expression { Some(seed.is_some()) } else { None }).collect();
+        assert_eq!(seeds, [given], "{seed}");
+    }
+    let refused = SourceElaboration::run(&limit(", temperature()"), "Top").expect_err("a seed only the run settles");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0452"]);
+}
+
+#[test]
 fn an_emit_in_analog_lowers_to_a_trace_site() {
     // AO-09 (§19 rule 4): `emit("conv", v: v(a))` in `analog` is a trace: one site of the body per
     // statement, its stream `conv` with the field `v`, written where it stands (here under an `if`).
@@ -319,4 +349,24 @@ fn a_structure_module_in_an_arm_of_a_conditional_if_is_placed_whatever_the_condi
     let m = ir.bodies().find(|b| b.name().starts_with('M')).expect("the body M");
     assert_eq!(m.delays().len(), 1);
     assert!(SourceElaboration::run(&source("0.5"), "Top").is_err(), "the arm is not elaborated, so `held` does not exist");
+}
+
+#[test]
+fn a_function_that_holds_ac_stim_or_bound_step_is_used_as_a_value() {
+    // §14.2.1: the value is the number of the function it is, and a call runs the body where it stands, so its site is one of the block.
+    // A value one function reaches makes one site, a value two reach makes one for each, under the choice
+    let items = "fn driven(x: f64) -> f64 { ac_stim(x) }\nfn capped(x: f64) -> f64 { bound_step(1.0e-9); x }\nfn given() -> fn(f64) -> f64 { driven }\n";
+    for (statements, stimuli) in [
+        ("let held = (driven, 1.0); v(o, gnd) +> held.0(1.0);", 1),
+        ("let held = [driven, |x: f64| x]; v(o, gnd) +> held[0](1.0);", 1),
+        ("v(o, gnd) +> (given())(1.0);", 1),
+        ("let f = if v(a, gnd) > 0.0 { driven } else { |x: f64| ac_stim(2.0 * x) }; v(o, gnd) +> f(1.0);", 2),
+        ("let f = |x: f64| x; if v(a, gnd) > 0.0 { f = driven; } v(o, gnd) +> f(1.0);", 1),
+        ("let held = (capped, 1.0); v(o, gnd) +> held.0(1.0);", 0),
+    ] {
+        let ir = SourceElaboration::ir(&format!("{items}{}", Sources::design(statements)), "Top");
+        let body = ir.bodies().find(|body| body.name() == "M").expect("the body M");
+        assert_eq!(body.stimuli().len(), stimuli, "{statements}: {ir}");
+        assert_eq!(ir.to_string().contains("bound_step("), statements.contains("capped"), "{statements}: {ir}");
+    }
 }

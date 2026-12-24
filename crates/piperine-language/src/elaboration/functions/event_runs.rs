@@ -324,7 +324,7 @@ impl FunctionLowering<'_, '_, '_> {
     /// `tests`, in order, join the guard of `disjunct` (`DigitalLowering::guard_under`); `locals` is how many locals the
     /// scope held before they were lowered.
     fn guard_by_tests(&mut self, scope: &ElaboratorScope, tests: Vec<LoweredExpr>, locals: usize, disjunct: &mut Disjunct) {
-        let mut digital = self.digital();
+        let digital = self.digital();
         let outer = tests.into_iter().map(|test| digital.conjunct(scope, test, locals)).collect();
         digital.guard_under(outer, disjunct);
     }
@@ -352,6 +352,8 @@ impl FunctionLowering<'_, '_, '_> {
     /// forks the run per arm, the event of arm `k` guarded by the tests that select it: no earlier arm matched and this one did, its
     /// guard included. The names a pattern binds are read as the values they are bound to. `None` after a diagnostic.
     fn run_event_match(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm], target: SymbolicTarget, steps: &mut Vec<SymbolicStep>) -> Option<EventFlow> {
+        let reachable = self.analog().reachable_arms(scope, scrutinee, arms)?;
+        let arms = reachable.as_slice();
         if let Some(selected) = self.selected_arm(scope, scrutinee, arms)? {
             let arm = &arms[selected];
             self.analog().bind_pattern(scope, arm.pattern, scrutinee)?;
@@ -361,6 +363,8 @@ impl FunctionLowering<'_, '_, '_> {
         self.open_decision(scope, scrutinee)?;
         let before = Environment::of(scope);
         let mut all = Vec::new();
+        // the arms with no guard cover every value (§1.8.6): the last of them takes what no other did
+        let last_unguarded = arms.iter().rposition(|arm| arm.guard.is_none());
         for (position, arm) in arms.iter().enumerate() {
             let mut rest = steps.clone();
             rest.push(SymbolicStep::Expression { expression: arm.body, target });
@@ -368,17 +372,17 @@ impl FunctionLowering<'_, '_, '_> {
             let found = self.analog().bind_pattern(scope, arm.pattern, scrutinee).and_then(|()| Stack::deep(|| self.run_event_steps(scope, rest)));
             scope.values.decisions -= 1;
             before.clone().restore(scope);
-            // the last arm takes what no other did, and so does one that tests nothing: no arm after it is reached
-            let takes_the_rest = position + 1 == arms.len() || self.analog().takes_every_value(arm.pattern);
+            // and so does one that tests nothing: no arm after it is reached
+            let takes_the_rest = arm.guard.is_none() && (last_unguarded == Some(position) || self.analog().takes_every_value(arm.pattern));
             let earlier: Vec<ArmSelector> = arms[..position].iter().map(ArmSelector::of).collect();
             for mut disjunct in found? {
                 let locals = scope.values.locals.len();
-                let tested = (!takes_the_rest || arm.guard.is_some()).then(|| ArmSelector::of(arm));
+                let tested = (!takes_the_rest).then(|| ArmSelector::of(arm));
                 let tests = self.arm_tests(scope, scrutinee, &earlier, tested)?;
                 self.guard_by_tests(scope, tests, locals, &mut disjunct);
                 all.push(disjunct);
             }
-            if takes_the_rest && arm.guard.is_none() {
+            if takes_the_rest {
                 break;
             }
         }
@@ -400,7 +404,7 @@ impl FunctionLowering<'_, '_, '_> {
             let Some(guard) = arm.guard else { return Some(Some(position)) };
             let before = Environment::of(scope);
             self.analog().bind_pattern(scope, arm.pattern, scrutinee)?;
-            let held = self.analog().folded_decision(scope, guard);
+            let held = self.analog().folded_choice(scope, guard);
             before.restore(scope);
             match held {
                 Some(true) => return Some(Some(position)),

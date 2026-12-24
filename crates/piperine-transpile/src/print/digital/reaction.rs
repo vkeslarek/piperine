@@ -142,7 +142,7 @@ impl<'a> DigitalPrinter<'a> {
         let EventSource::At(time) = event.source else {
             return Err(self.reaction_unsupported(&format!("event {e} as a timer")));
         };
-        let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
+        let values = ExpressionPrinter::of_drive(self.ir, self.body).with_reads(self.reads());
         let at = values.expression(time)?;
         // the time is compared with the instant's own `TIME` (ABI §7.1); outside a transient nothing is armed (§16.1)
         let now = self.names.read_name(PlanSource::Time);

@@ -7,7 +7,7 @@ use piperine_ir::TypeConstant;
 
 use super::StructureLowering;
 use super::body::ParamPlan;
-use crate::elaboration::constants::{CompositeKind, ConstTree};
+use crate::elaboration::constants::ConstTree;
 use crate::msl::Span;
 use crate::pom::{FileId, ParamData};
 use crate::types::{CheckedType, ParamRequirement};
@@ -26,7 +26,7 @@ impl StructureLowering<'_, '_, '_> {
         let omitted = self.state.constants.omitted(ty)?;
         // `None` of an `Option` whose payload holds a text or a template (`templates.rs`)
         if self.is_held_type(ty) && ty.optional_payload(self.state.design).is_some() {
-            return Some(self.held_constant(ConstTree::Composite { kind: CompositeKind::Option, parts: Vec::new() }));
+            return Some(self.held_constant(ConstTree::optional(None)));
         }
         let stored = self.values().value_type(ty)?;
         self.digital().tail_constant(omitted.item, omitted.substitution, &stored)

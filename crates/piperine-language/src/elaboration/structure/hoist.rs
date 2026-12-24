@@ -401,7 +401,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The array port of nodes `port` of the frame `index`, connected element by element to `terminals`, the caller's: its shape is
     /// the port's, under the frame's params and generic arguments. Another count is `E0313`. `None` after a diagnostic.
-    fn connect_array_port(&mut self, index: usize, port: DeclarationId, terminals: Vec<piperine_ir::Terminal>) -> Option<()> {
+    pub(super) fn connect_array_port(&mut self, index: usize, port: DeclarationId, terminals: Vec<piperine_ir::Terminal>) -> Option<()> {
         let array = self.state.constants.typed_node_array(port)?;
         let shape = self.digital().declared_shape(&array, index, port, "nodes")?;
         if shape.count() != terminals.len() as u64 {
@@ -446,6 +446,9 @@ impl StructureLowering<'_, '_, '_> {
         let OpenedFrame { index, module, ports, bound, windows, resolved_ports } = *opened;
         let caller = caller.clone();
         self.hoist_nodes(index, module);
+        let mut metered = ElaboratorScope::sub_scope(scope);
+        metered.values.frame = index;
+        self.analog().place_ammeters(&metered, module);
         for (port, carriers) in resolved_ports {
             self.digital().adopt_drives(index, *port, carriers.clone());
         }
@@ -534,6 +537,7 @@ impl StructureLowering<'_, '_, '_> {
                 self.state.structure.frames[frame].nodes.insert(signal, terminal);
             }
         }
+        self.open_published_lets(frame);
     }
 
     /// The `analog` blocks of every hoisted frame, lowered in frame order after the body's own
@@ -549,6 +553,7 @@ impl StructureLowering<'_, '_, '_> {
                 continue;
             }
             let module = self.state.structure.frames[frame].module;
+            self.analog().open_ammeters(scope);
             let entry = self.enter_frame(scope, frame);
             // the block is read in the module's own file; a fault in a `std` one is labelled with the placement
             let file = self.state.design.declaration_data(module).file;

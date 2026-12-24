@@ -6,6 +6,8 @@
 //! the run with its `msg`. The last
 //! margin of each `target` of each instance is kept and never fails it (the user's decision X3: a target informs, `require` is the constraint).
 
+use std::sync::{Arc, Mutex, PoisonError};
+
 use piperine_ir::{ReservedField, ReservedStream};
 
 use crate::record::{RecordField, Record};
@@ -40,6 +42,23 @@ impl TargetMargin {
     fn is_asked_as(&self, asked: &str) -> bool {
         let label = self.label();
         self.name == asked || label == asked || label.split_once('.').is_some_and(|(_, below)| below == asked)
+    }
+}
+
+/// The verdict of the run of a session, shared by the session and what delivers the records of each call of the host. It is the
+/// one of the session wherever the session goes, another thread included.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct RunVerdict(Arc<Mutex<Verdict>>);
+
+impl RunVerdict {
+    /// Judges `record`.
+    pub(crate) fn record(&self, record: &Record) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).record(record);
+    }
+
+    /// The verdict as it stands.
+    pub(crate) fn so_far(&self) -> Verdict {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 }
 

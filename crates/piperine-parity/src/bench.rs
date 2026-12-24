@@ -80,7 +80,7 @@ impl Bench {
         if !design.diagnostics().is_empty() {
             Self::fail(fixture, "parse", design.diagnostics());
         }
-        let tops: Vec<String> = design.modules().into_iter().filter(|m| m.ports().is_empty()).filter_map(|m| m.name().map(str::to_string)).collect();
+        let tops: Vec<String> = design.modules().into_iter().filter(|m| m.stands_alone()).filter_map(|m| m.name().map(str::to_string)).collect();
         let [top] = tops.as_slice() else {
             panic!("{fixture}: stage `parse`: expected one module without a port, found {tops:?}");
         };
@@ -174,7 +174,7 @@ impl Bench {
         let mut solver = Solver::new(circuit).with_context(context).with_sink(seen.sink()).build();
         solver.dc().and_then(|mut dc| dc.solve()).map_err(|error| format!("{}: the operating point does not solve: {error}", self.fixture))?;
         let streams = Streams::of(Arc::new(self.ir.clone()));
-        seen.all().iter().filter_map(|observation| streams.decode(observation)).collect::<Result<Vec<Record>, _>>().map_err(|failure| format!("{}: {failure}", self.fixture))
+        seen.all().iter().flat_map(|observation| streams.records(observation)).collect::<Result<Vec<Record>, _>>().map_err(|failure| format!("{}: {failure}", self.fixture))
     }
 
     /// The stimulus of the source instance `name` as the input of a transfer analysis: the flow unknown of its potential branch, or

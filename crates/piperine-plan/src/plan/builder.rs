@@ -165,7 +165,8 @@ impl<'a> BodyPlanBuilder<'a> {
                 Some(TypeConstant::Real(r)) => BodyPlan::real_bytes(r.get()),
                 Some(TypeConstant::Bool(b)) => vec![u8::from(b)],
                 // An integer param has a carrier's layout and bytes (`digital.rs`).
-                Some(c @ (TypeConstant::Integer(_) | TypeConstant::FloatBits(_))) => CarrierLayout::bytes(&p.value_type, c).unwrap_or_default(),
+                // An integer constant of a struct or an enum is the levels word of its hand-written `Repr`.
+                Some(c @ (TypeConstant::Integer(_) | TypeConstant::FloatBits(_))) => PinLayout::bytes_in(ir, &p.value_type, c).unwrap_or_default(),
                 // A constant of an integer wider than 64 bits is a `U64` array, laid out as a composite's single leaf.
                 Some(c @ TypeConstant::Wide(_)) => PinLayout::bytes_in(ir, &p.value_type, c).unwrap_or_default(),
                 // A composite param has the layout and bytes of a composite carrier (`composite.rs`).

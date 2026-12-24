@@ -205,7 +205,8 @@ impl Live {
     /// The bits of every unknown of the last step of `result`, by index.
     fn last_solution(result: &TransientAnalysisResult) -> Vec<(usize, u64)> {
         let step = result.last().expect("a step");
-        let references = Live::clocked(HALF).netlist().all_references();
+        let circuit = Live::clocked(HALF);
+        let references = circuit.netlist().all_references();
         let mut solution: Vec<(usize, u64)> =
             references.into_iter().filter_map(|r| Some((r.index()?, step.get(r.variable().clone())?.to_bits()))).collect();
         solution.sort_unstable();

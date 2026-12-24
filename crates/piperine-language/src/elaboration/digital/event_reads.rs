@@ -15,7 +15,6 @@ use super::elements::ElementLookup;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, BodyExpressionKind};
-use crate::refusal::forms::AnalogForm;
 use crate::types::Builtin;
 
 impl DigitalLowering<'_, '_, '_> {
@@ -24,12 +23,11 @@ impl DigitalLowering<'_, '_, '_> {
     /// event `k` and the continuous conjuncts `c` of its guard. `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_event_read(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
         // `r.changed()` of a reference the run chose reads the change of the carrier it stands for (`references.rs`)
-        if let BodyExpressionKind::MethodCall { receiver, .. } = &self.state.design.expression_node(self.peel_parentheses(expr)).kind
+        if let BodyExpressionKind::MethodCall { receiver, .. } = self.state.design.expression_node(self.peel_parentheses(expr)).kind
             && self.state.types.builtin(self.peel_parentheses(expr)) == Some(Builtin::Changed)
-            && let Some(reference) = self.chosen_reference(scope, *receiver)
+            && let Some(read) = self.read_through_reference(scope, receiver, self.expression_origin(expr), Self::change_of_reference)
         {
-            let origin = self.expression_origin(expr);
-            return self.change_of_reference(scope, &reference, origin);
+            return read;
         }
         // `x[i].changed()` at an index only run time knows is not an event: it reads the element's change (CV-24)
         if let BodyExpressionKind::MethodCall { receiver: recv, .. } = &self.state.design.expression_node(self.peel_parentheses(expr)).kind.clone()
@@ -43,7 +41,8 @@ impl DigitalLowering<'_, '_, '_> {
         // an `analog` block reads no event: one written there is a placement, held by a name or alone (§13 rules 8 and 10)
         if scope.analog.in_analog_block {
             let span = self.state.design.expression_node(expr).span;
-            self.refuse(scope.values.file, span, AnalogForm::FormOfEvent);
+            let message = "an `Event` read in an `analog` block: a block reads no event, and a `cross` or an `at` in it is a placement, held by a name or alone (§13 rules 8 and 10)".to_string();
+            self.report(scope.values.file, Diagnostic::new("E0441", message, span, "read where no reaction waits"));
             return None;
         }
         if scope.digital.in_reaction && !self.judge_reaction_placement(expr) {

@@ -272,6 +272,10 @@ before its end and can go on from there. A **wait** is what the host asks it to 
 > `Some(x)` is `x`, save where `x` is an `Option` itself, written `{"Some": x}` (`Some(None)` is `{"Some":null}`). A host
 > writes the variant of an enum or an `Option` by the leaf `tag` under its path, its discriminant (`0` for `None`, `1` for
 > `Some`), and a printed `<path>.tag` reads the variant column; a tag that names no variant is refused with `E0802`.
+> A value whose `Repr` is written by hand ([§2](part_i_values.md#2-repr) rule 2) reads as its levels, `[bool; WIDTH]` with level 0
+> first and the leaves `[k]`, alone or as a part of another value: the host runs no `decode`, so levels that `decode` rejects read as
+> they are and never as a value of the type, and a text for a param of such a type is refused with `E0802`. *(PARA REVISÃO, pending user
+> review)*
 > A printed path that names a leaf (`Top.st.n`,
 > `Top.v[2]`) prints that leaf alone. A composite param is set by the path of one leaf
 > (`Top.f.num[2]`, `Top.p.x`, `Top.t.0`), before the run; a scheduled

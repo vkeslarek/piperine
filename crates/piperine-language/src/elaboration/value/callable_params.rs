@@ -4,15 +4,14 @@
 
 use std::collections::BTreeMap;
 
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, TypeConstant, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, StatementId as LoweredStmt, TypeConstant, ValueType};
 
 use super::ValueLowering;
 use crate::elaboration::constants::Bindings;
-use crate::elaboration::digital::emitting_callables::CapturedNames;
+use crate::elaboration::digital::emitting_callables::{CapturedNames, EmittingCallable, InlinedArgument};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::callables::{CallableBody, CallableValue, ClosureEnvironment, EnvironmentEntry, EnvironmentRead, EnvironmentSource};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, FileId, PatternId, PomResolution};
-use crate::refusal::forms::ValueForm;
 use crate::types::Substitution;
 
 /// How many `let`s that name one another a callee is followed through (`let g = f;`).
@@ -39,7 +38,7 @@ struct CallableCaller {
 impl ValueLowering<'_, '_, '_> {
     /// The name that holds the function value the call `call` calls: a param, a name a closure captured, or a module-body `let` of
     /// one. `None` for a call of anything else.
-    pub(super) fn called_callable(&self, scope: &ElaboratorScope, call: BodyExpressionId) -> Option<DeclarationId> {
+    pub(in crate::elaboration) fn called_callable(&self, scope: &ElaboratorScope, call: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return None };
         let mut at = *callee;
         for _ in 0..CALLEE_NAMES {
@@ -65,7 +64,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         // one that writes records or reaches an analog intrinsic, that takes a node or a pattern, or whose value is a leaf runs where it
         // is called
-        let runs_in_place = self.digital().is_emitting_param(scope, holder) || self.expression_reach(site).any() || !parameters.iter().all(|parameter| self.names_a_value(*parameter)) || self.leaf_type_of_expression(scope, site).is_some();
+        let runs_in_place = self.digital().is_emitting_param(scope, holder) || self.expression_reach(site).any() || !parameters.iter().all(|parameter| self.names_a_value(*parameter)) || self.leaf_type_of_expression(scope, site).is_some() || self.is_numbered(site);
         if runs_in_place {
             return self.inline_bound_closure(scope, (holder, &callable), site, arguments, origin);
         }
@@ -99,7 +98,7 @@ impl ValueLowering<'_, '_, '_> {
         let ValueType::Fn(_, result) = self.type_of(made) else {
             let node = self.state.design.expression_node(site);
             let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
-            self.refuse(file, span, ValueForm::CalleeWhoseFunctionValueHasNoFunction);
+            self.broken_invariant(file, span, "a callee whose function value has no function type once lowered reached lowering");
             return None;
         };
         Some(self.emit(Expression::CallValue { callee: made, arguments: lowered }, *result, origin))
@@ -117,12 +116,9 @@ impl ValueLowering<'_, '_, '_> {
     /// The function value `holder` holds, read at `expr` as a value of type `value_type` (`apply(f, x)`, `let g = f;`): its closure made
     /// here, or the function it names. `None` after a diagnostic.
     pub(super) fn lower_callable_value(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, holder: DeclarationId, value_type: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        if self.digital().is_emitting_param(scope, holder) {
-            let span = self.state.design.expression_node(expr).span;
-            return self.refuse_site_value(scope, span);
-        }
         let callable = self.bound_callable(scope, holder)?.clone();
         match &callable.body {
+            CallableBody::Closure { .. } if self.is_numbered(expr) => self.number_function(scope, (expr, EmittingCallable::Param(holder)), origin),
             CallableBody::Closure { site, .. } => self.bound_closure_value(scope, (holder, &callable), *site, origin),
             CallableBody::Function { function, site: None } => self.lower_function_value(scope, (expr, *function), value_type, origin),
             // a generic function is the instance its name was written at
@@ -138,9 +134,16 @@ impl ValueLowering<'_, '_, '_> {
     /// The body of the closure at `site`, which `bound` names, run where its call with `arguments` stands.
     /// `None` after a diagnostic.
     pub(in crate::elaboration) fn inline_bound_closure(&mut self, scope: &mut ElaboratorScope, bound: (DeclarationId, &CallableValue), site: BodyExpressionId, arguments: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
-        let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(site).kind.clone() else { return None };
+        let BodyExpressionKind::Closure { params, .. } = self.state.design.expression_node(site).kind.clone() else { return None };
         let mut out = Vec::new();
         let given = self.digital().closure_arguments(scope, &mut out, site, &params, arguments)?;
+        self.run_bound_closure(scope, bound, site, (out, given), origin)
+    }
+
+    /// The body of the closure at `site`, which `bound` names, with its parameters bound as `given`, after the statements `out`. `None`
+    /// after a diagnostic.
+    pub(super) fn run_bound_closure(&mut self, scope: &mut ElaboratorScope, bound: (DeclarationId, &CallableValue), site: BodyExpressionId, (mut out, given): (Vec<LoweredStmt>, Vec<InlinedArgument>), origin: IrOrigin) -> Option<LoweredExpr> {
+        let (_, body) = self.digital().closure_parts(site);
         let names = CapturedNames::of(scope, Substitution::new());
         for argument in given {
             argument.bind(scope);

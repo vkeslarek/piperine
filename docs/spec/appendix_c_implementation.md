@@ -100,6 +100,7 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | microsteps per instant | 1000 | §15: a loop that never goes quiet is an error |
 | iterations of one loop in one evaluation | 2^24 (16 777 216); the next iteration is a panic. An iteration is also a step (below), so under the default step limit a loop that never ends is cut by `E0106` first; this limit binds where the host raises the step limit | §1 rule 11 |
 | call depth | 1 024; the next nested call is a panic | §1 rule 11 |
+| records of one evaluation of the `analog` block of one instance, when a loop writes some of them | 4 096; the next record is a panic naming its `emit` | §19 rule 3 |
 | steps in one required evaluation | 2^24 (16 777 216); the next step is `E0106` | §1.2, P3.8 |
 | specialisations of one function | 1 024; the next is `E0106` | P3.8 |
 | instance depth | 1 024; the next nesting is `E0341` | §8.2, P3.8 |
@@ -117,7 +118,7 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | step controller | `kp` 0.7, `ki` 0.4, growth in \[0.2, 1.5\], rejection ÷ 8 | §17.2 |
 | restart step after a delivered change or a host `set` | at most 0.1 of the smaller of the last step and the gap to the next scheduled time point; after a host `set` also a tenth of the last step, floored at the minimum step; the step is tested with the first-order estimate, retaken at an eighth | §15.2.6 |
 | charge tolerance `chgtol` | 1e-14 | §17.2 Resolution |
-| step to the stop | a step whose end lies within two ticks short of the stop ends at the stop (the remainder would be a step of a tick or two, integrated as noise); the smallest `CAP` of the last accepted solution still bounds it | §17.2.2 |
+| step to the stop or to a scheduled time | a step whose end lies within two ticks short of the stop, or of the next scheduled time (§17.2), ends there (the remainder would be a step of a tick or two, integrated as noise); the smallest `CAP` of the last accepted solution still bounds it *(PARA REVISÃO: the scheduled time)* | §17.2.2 |
 | step at the floor | one retake at `min_time_step` after a larger attempt failed; Newton failing at the floor, `E0508`; the error test failing at the floor, accepted and counted | §17.2 |
 | limiting activity | `abs(x̂ − x) > 1e-6 + 1e-4 · abs(x)` | §18 rule 5 |
 | iterations of Newton's method in one solve | 500; the run key is none. The next iteration ends the solve with `E0505` at an operating point and `E0508` in a step | §16 step 4, §17.1 |

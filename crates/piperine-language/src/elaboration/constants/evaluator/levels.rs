@@ -66,7 +66,7 @@ impl ConstEval<'_, '_> {
             _ => Err(ConstFault::mistyped(expr, "an `encode` that gives a level that is not a `bool`")),
         }).collect::<Result<Vec<bool>, _>>()?;
         let value = self.take_levels(LevelSite(expr), ty, &levels)?;
-        Ok(self.make(CompositeKind::Option, value.into_iter().collect()))
+        Ok(self.optional(value))
     }
 
     /// The fault of an `encode` or `decode` over `ty`, which has no row of levels: a `str` or a function in the value is the
@@ -270,10 +270,10 @@ impl ConstEval<'_, '_> {
             }
             CheckedType::Enum(_) if let Some(payload) = ty.optional_payload(self.design) => {
                 if !levels.first().copied().unwrap_or(false) {
-                    return Ok(Some(self.make(CompositeKind::Option, Vec::new())));
+                    return Ok(Some(self.optional(None)));
                 }
                 let held = self.take_levels(site, &payload.clone(), levels.get(1..).unwrap_or(&[]))?;
-                return Ok(held.map(|held| self.make(CompositeKind::Option, vec![held])));
+                return Ok(held.map(|held| self.optional(Some(held))));
             }
             CheckedType::Enum(nominal) => return self.take_variant(site, nominal, levels),
             _ => return Err(Self::without_layout(site, ty)),

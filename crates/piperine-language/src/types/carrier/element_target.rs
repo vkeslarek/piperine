@@ -106,14 +106,16 @@ impl CarrierTyping<'_, '_> {
         !steps.is_empty() && self.array_binding(root).is_some()
     }
 
-    /// The targets of a commit at `place`, an element of a `let` of an array of carriers: that element of each array the `let`
-    /// stands for. `None` when one of them is not known where it is written; a target that may not be driven is reported.
-    pub(super) fn targets_through_a_let(&mut self, place: BodyExpressionId, what: &str) -> Option<Vec<DriveTarget>> {
+    /// The targets of a commit written at `place` to what `named` names, an element of a `let` of an array of carriers or an array of
+    /// them written in place: that element of each array the `let` stands for, every element for an array named whole. `None` when
+    /// one of them is not known where it is written; a target that may not be driven is reported.
+    pub(super) fn targets_through_a_let(&mut self, place: BodyExpressionId, named: BodyExpressionId, what: &str) -> Option<Vec<DriveTarget>> {
         let mut targets = Vec::new();
-        for (root, steps) in self.places_named(place)? {
-            if let Some(target) = self.target_of_steps(place, (root, &steps), what) {
+        let (root, steps) = self.place_steps(named);
+        for reached in self.places_named(ReachedPlace { root, steps, opened: 0 })? {
+            if let Some(target) = self.target_of_steps(place, (reached.root, &reached.steps), what) {
                 let element = self.judged_element(place, target.carrier, target.element);
-                targets.push(DriveTarget { element, ..target });
+                targets.push(DriveTarget { element, levels: target.levels.map(|levels| levels + reached.opened), ..target });
             }
         }
         Some(targets)
@@ -127,19 +129,47 @@ impl CarrierTyping<'_, '_> {
         (bound && matches!(self.state.result.locals.get(&binding), Some(CheckedType::Array(..)))).then_some(binding)
     }
 
-    /// The root and the steps of `place`, and where its root is a `let` of an array of carriers those of each array it stands for,
-    /// the steps of `place` after them. `None` when one is not known where it is written.
-    fn places_named(&mut self, place: BodyExpressionId) -> Option<Vec<(BodyExpressionId, Vec<ElementTargetStep>)>> {
-        let (root, steps) = self.place_steps(place);
-        let Some(binding) = self.array_binding(root) else { return Some(vec![(root, steps)]) };
+    /// `place` itself where its root is a carrier; where it is a `let` of an array of carriers or an array of them written in place, those
+    /// of each array or element it stands for, the steps of `place` after them. `None` when one is not known where it is written.
+    fn places_named(&mut self, place: ReachedPlace) -> Option<Vec<ReachedPlace>> {
+        let given: Vec<ReachedPlace> = match (self.items_at(place.root, place.steps.first()), self.array_binding(place.root)) {
+            (Some(items), _) => {
+                let opened = place.opened + usize::from(place.steps.is_empty());
+                items.into_iter().map(|item| ReachedPlace { root: item, steps: place.steps.iter().skip(1).copied().collect(), opened }).collect()
+            }
+            (None, Some(binding)) => self.modules().referenced_places(binding)?.into_iter().map(|array| ReachedPlace { root: array, ..place.clone() }).collect(),
+            (None, None) => return Some(vec![place]),
+        };
         let mut named = Vec::new();
-        for array in self.modules().referenced_places(binding)? {
-            for (root, mut before) in self.places_named(array)? {
+        for ReachedPlace { root, steps, opened } in given {
+            for written in self.modules().named_places(root)? {
+                let (root, mut before) = self.place_steps(written);
                 before.extend(steps.iter().copied());
-                named.push((root, before));
+                named.extend(self.places_named(ReachedPlace { root, steps: before, opened })?);
             }
         }
         Some(named)
+    }
+
+    /// Whether `expr` is an array written in place, `[x, y]` or `[x; N]`.
+    pub(super) fn is_written_array(&self, expr: BodyExpressionId) -> bool {
+        matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. })
+    }
+
+    /// The elements the step `step` names of the array `array`, when it is one written in place: the one at an index that folds, any of
+    /// them at another, each with no step. `None` for any other expression.
+    fn items_at(&mut self, array: BodyExpressionId, step: Option<&ElementTargetStep>) -> Option<Vec<BodyExpressionId>> {
+        let items = match &self.state.design.expression_node(array).kind {
+            BodyExpressionKind::Array(items) => items.clone(),
+            BodyExpressionKind::ArrayRepeat { element, .. } => return Some(vec![*element]),
+            _ => return None,
+        };
+        let Some(ElementTargetStep::Index(index)) = step.copied() else { return Some(items) };
+        if self.modules().runtime_read(index).is_some() {
+            return Some(items);
+        }
+        let at = self.expressions().fold_integer(index, ConstPosition::RangeIndexBound).and_then(|at| usize::try_from(at).ok());
+        Some(at.and_then(|at| items.get(at)).map_or(items.clone(), |item| vec![*item]))
     }
 
     /// The target the steps `steps` name from the root `root`, written at `place`.
@@ -322,4 +352,15 @@ enum ElementTargetStep {
     Index(BodyExpressionId),
     /// `.name` or `.0`.
     Field,
+}
+
+/// A place on the way from the one a commit writes to the carriers it may reach.
+#[derive(Clone, Debug)]
+struct ReachedPlace {
+    /// The expression it starts at.
+    root: BodyExpressionId,
+    /// The steps from it, outermost last.
+    steps: Vec<ElementTargetStep>,
+    /// The levels of arrays written in place it names whole: each element of them takes its part of the value.
+    opened: usize,
 }
