@@ -17,13 +17,15 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use piperine_abi::raw::leaf;
 use piperine_ir::{EmitField, Ir, ReservedField, ReservedStream, Statement, StatementId, Stream, ValueType};
-use piperine_plan::RecordLayout;
-use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink, SinkInterest};
+use piperine_plan::{PinLayout, RecordLayout};
+use piperine_solver::protocol::{RecordGradient, SideAnalysisKind, SideObservation, ObservationKind, Sink, SinkInterest};
 
 use crate::composite::{CellShape, CompositeCell};
 use crate::external_records::{ExternalDelivery, ExternalRecords};
 use crate::failure::Failure;
+use crate::gradients::{GradientEntries, RealField};
 use crate::recorder::Recorder;
 use crate::render_number::RenderNumber;
 use crate::run_sink::RunSink;
@@ -453,6 +455,40 @@ impl Streams {
         }
     }
 
+    /// The floats `record`, observed on the pin at `path`, holds, in the order of its fields: each part of a composite is one,
+    /// and a part the value does not hold is none. One of an extern device or of a trace has no place, for no run carries its
+    /// derivative.
+    pub(crate) fn real_fields(&self, path: &str, record: &Record) -> Vec<RealField> {
+        let pin = self.pins.get(path);
+        let place = |name: &str| pin.and_then(|(_, stream, layout)| layout.fields.get(stream.fields.iter().position(|field| field.name == name)?));
+        record.fields.iter().flat_map(|(name, value)| Streams::reals_of(name, value, place(name))).collect()
+    }
+
+    /// The floats of the field `name` holding `value`, which is at `place` in the bytes of its record.
+    fn reals_of(name: &str, value: &RecordField, place: Option<&(u32, PinLayout)>) -> Vec<RealField> {
+        match (value, place) {
+            (RecordField::Real(_), _) => vec![RealField { name: name.to_string(), leaf: place.map(|(offset, _)| *offset) }],
+            (RecordField::Float(_), _) => vec![RealField { name: name.to_string(), leaf: None }],
+            (RecordField::Composite(whole), _) => whole.leaves().into_iter().filter_map(|(part, cell)| Streams::real_part(name, &part, &cell, place)).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The part `part` of the composite field `name`, holding `cell`, when it is a float.
+    fn real_part(name: &str, part: &str, cell: &TableCell, place: Option<&(u32, PinLayout)>) -> Option<RealField> {
+        let is_carried = match cell {
+            TableCell::Real(_) => true,
+            TableCell::Float(_) => false,
+            _ => return None,
+        };
+        let leaf = match place.filter(|_| is_carried) {
+            Some((offset, PinLayout::Composite(layout))) => layout.leaves().iter().find(|held| held.name == part && held.leaf == leaf::F64).map(|held| offset + held.offset),
+            _ => None,
+        };
+        let name = if part.starts_with('[') { format!("{name}{part}") } else { format!("{name}.{part}") };
+        Some(RealField { name, leaf })
+    }
+
     /// The instant of `o` when it is a `sim` record whose `finish` is true, whether or not the run
     /// keeps the `sim` stream: a model's `finish()` ends the run whatever streams the host asked for.
     pub fn finish_of(&self, o: &SideObservation) -> Option<f64> {
@@ -564,17 +600,22 @@ pub(crate) struct RecordDelivery<'s> {
     pub(crate) external: ExternalDelivery,
     /// The verdict of the run, which reads every check and every `fatal`, those the host is not shown included.
     pub(crate) verdict: Rc<RefCell<Verdict>>,
+    /// The derivatives of the records the host is given; `None` for a run with no gradient.
+    pub(crate) gradients: Option<Rc<RefCell<GradientEntries>>>,
 }
 
 impl RecordDelivery<'_> {
     /// Judges the decoded record and, when the host is `shown` it, hands it to the host's sink, stamped with the point of the
-    /// `dc` sweep that wrote it in place of a time.
-    fn deliver(&mut self, shown: bool) {
+    /// `dc` sweep that wrote it in place of a time. `path` is the pin the solver observed it on.
+    fn deliver(&mut self, path: &str, shown: bool) {
         if let Some(point) = &*self.point.borrow() {
             self.decoded.time = None;
             self.decoded.point = Some(point.clone());
         }
         self.verdict.borrow_mut().record(&self.decoded);
+        if let Some(gradients) = self.gradients.as_ref().filter(|_| shown) {
+            gradients.borrow_mut().open(&self.decoded, self.streams.real_fields(path, &self.decoded));
+        }
         if shown {
             self.sink.record(&self.decoded);
         }
@@ -583,9 +624,10 @@ impl RecordDelivery<'_> {
     /// Delivers the records of extern devices that came due since the last call, whose stop was before them.
     pub(crate) fn deliver_released(&mut self) -> Result<(), Failure> {
         for record in self.external.released()? {
-            let shown = self.streams.shows(&format!("{}.{}", record.instance, record.stream), &record);
+            let path = format!("{}.{}", record.instance, record.stream);
+            let shown = self.streams.shows(&path, &record);
             self.decoded = record;
-            self.deliver(shown);
+            self.deliver(&path, shown);
         }
         Ok(())
     }
@@ -602,6 +644,10 @@ impl Sink for RecordDelivery<'_> {
     }
 
     fn observe(&mut self, o: &SideObservation) {
+        // the derivatives of a record come before anything else is observed
+        if let Some(gradients) = &self.gradients {
+            gradients.borrow_mut().close();
+        }
         // a change with bytes is a net taking a value; one with none is an event firing
         if let (Some(recorder), ObservationKind::Change { bytes }) = (&self.recorder, &o.kind) {
             if !bytes.is_empty() {
@@ -611,7 +657,7 @@ impl Sink for RecordDelivery<'_> {
         match self.external.take(o, &mut self.decoded) {
             Some(Ok(true)) => {
                 let shown = self.streams.shows(&o.path, &self.decoded);
-                return self.deliver(shown);
+                return self.deliver(&o.path, shown);
             }
             Some(Ok(false)) => return,
             Some(Err(failure)) => {
@@ -629,11 +675,17 @@ impl Sink for RecordDelivery<'_> {
             self.failure.borrow_mut().get_or_insert(Failure::Host { code: *code, message });
         }
         match self.streams.decode_into(o, &mut self.decoded) {
-            Some(Ok(shown)) => self.deliver(shown),
+            Some(Ok(shown)) => self.deliver(&o.path, shown),
             Some(Err(failure)) => {
                 self.failure.borrow_mut().get_or_insert(failure);
             }
             None => {}
+        }
+    }
+
+    fn record_gradient(&mut self, _record: &SideObservation, gradient: RecordGradient<'_>) {
+        if let Some(gradients) = &self.gradients {
+            gradients.borrow_mut().fill(gradient);
         }
     }
 }

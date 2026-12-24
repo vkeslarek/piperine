@@ -136,11 +136,12 @@ impl Session {
     /// leaves out the others: all of them for `op` and `dc`, the nodes, flows and variables for `ac`, the variables for
     /// `noise`.
     ///
-    /// `P0010` for any other analysis, `P0012` unless the transient is finished and nothing is still due at its last instant, as an action
+    /// `P0010` for any other analysis and in a run with `gradients`, `P0012` unless the transient is finished and nothing is still due at its last instant, as an action
     /// given there with `At::Now` is. A circuit with co-simulated firmware takes
     /// no `op` and no `dc`, and a structural param is not swept: each is refused with its reason.
     pub fn analyze_here(&mut self, analysis: RequestAnalysis, print: &[String], sink: &mut dyn RunSink) -> Result<Table, Failure> {
         self.admit(SessionCall::AnalyzeHere)?;
+        self.gradients.refuse(&format!("the `{}` at the last instant", analysis.name()), "no analysis computes a gradient at an instant of a transient")?;
         let time = self.suspended()?.at().time;
         let job = self.instant_job(&analysis, print)?;
         let design = self.design.ir().clone();

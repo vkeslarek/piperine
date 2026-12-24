@@ -188,6 +188,21 @@ impl Table {
         Ok(Table { columns, rows: rows.into() })
     }
 
+    /// This table with the columns `names` after its own, `cells` giving those of each row.
+    pub(crate) fn beside(mut self, names: Vec<String>, cells: Vec<Vec<TableCell>>) -> Table {
+        self.columns.extend(names);
+        for (row, cells) in cells.into_iter().enumerate() {
+            self.rows[row].extend(cells);
+        }
+        self
+    }
+
+    /// This table without its last `count` columns.
+    pub(crate) fn without_last(&self, count: usize) -> Table {
+        let kept = self.columns.len().saturating_sub(count);
+        Table { columns: self.columns[..kept].to_vec(), rows: self.rows.iter().map(|row| row.iter().take(kept).cloned().collect()).collect() }
+    }
+
     /// The operating point: columns `signal` and `value`, one row per probe in order. `net`
     /// gives the bytes of a discrete net by its path; `flows` and `term` are those of [`Table::point`].
     pub fn operating_point(probes: &[Probe], result: &DcAnalysisResult, flows: &[Vec<FlowTerm>], net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {

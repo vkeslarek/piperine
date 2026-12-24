@@ -3,9 +3,10 @@
 use piperine_solver::prelude::Solver;
 
 use super::Session;
+use super::gradients::PointGradients;
 use super::run::AnalysisRun;
 use crate::failure::Failure;
-use crate::table::Table;
+use crate::table::{Table, TableCell};
 
 /// Runs an `op` request.
 pub(super) struct OperatingPointRunner<'s> {
@@ -23,16 +24,25 @@ impl<'s> OperatingPointRunner<'s> {
         let AnalysisRun { session, circuit, delivery, design, held, .. } = self.run;
         // the terms of each printed branch that is no potential branch: a resistive one, a charge one or both
         let flows = session.probes.iter().map(|probe| probe.flow_outputs(&circuit)).collect::<Result<Vec<_>, Failure>>()?;
+        let gradients = session.gradient_columns(&circuit)?;
+        let request = gradients.as_ref().map(|columns| session.gradient_request(columns)).transpose()?;
+        if let Some(columns) = &gradients {
+            session.begin_gradients(columns.value_names());
+        }
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
-        let result = solver
+        let (result, view) = solver
             .dc()
-            .and_then(|mut dc| dc.solve())
+            .and_then(|dc| PointGradients::solve(dc, request))
             .map_err(|error| Failure::from_fault("op", error, Some(0.0), &design))?;
         let circuit = solver.circuit();
         let net = |path: &str| Session::discrete(circuit, path).or_else(|| Session::held_bytes(&held, path));
         // what a term adds to its branch at an equilibrium: its flow, and 0 for a charge, whose time derivative is zero there
         let term = |instance: &str, name: &str| circuit.bound().analog.accepted_flow(instance, name, true);
         let variable = |instance: &str, name: &str| circuit.bound().analog.var(instance, name).map(<[u8]>::to_vec);
-        Table::operating_point(&session.probes, &result, &flows, &net, &term, &variable)
+        let table = Table::operating_point(&session.probes, &result, &flows, &net, &term, &variable)?;
+        let Some(columns) = gradients else { return Ok(table) };
+        let values: Vec<TableCell> = table.rows.iter().map(|row| row[1].clone()).collect();
+        let derivatives = columns.by_signal(&values, &PointGradients::solved(view)?);
+        Ok(table.beside(columns.value_names(), derivatives))
     }
 }

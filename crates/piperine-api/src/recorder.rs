@@ -17,9 +17,10 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use piperine_solver::prelude::{NetId, StepObserver, StepView, StopTick};
+use piperine_solver::prelude::{GradientView, NetId, StepObserver, StepView, StopTick};
 
 use crate::failure::Failure;
+use crate::gradients::{GradientRows, NetTangent, RowPlace};
 use crate::probe::{Column, Probe};
 use crate::run_control::{Instant, Progress};
 use crate::run_sink::{RunSink, LentSink};
@@ -54,6 +55,8 @@ struct PendingChanges {
     per_column: Vec<Vec<(u64, TableCell)>>,
     /// The columns that hold an entry.
     columns_with_changes: Vec<usize>,
+    /// Per column: whether a row since the previous step took a change.
+    reached: Vec<bool>,
 }
 
 impl RecorderGrid {
@@ -73,7 +76,7 @@ impl RecorderGrid {
 impl PendingChanges {
     /// Room for `columns` columns.
     fn new(columns: usize) -> PendingChanges {
-        PendingChanges { per_column: vec![Vec::new(); columns], columns_with_changes: Vec::new() }
+        PendingChanges { per_column: vec![Vec::new(); columns], columns_with_changes: Vec::new(), reached: vec![false; columns] }
     }
 
     /// The first multiple `k` of `step` with `k * step + slack` not before `time`: the first row the change reaches.
@@ -111,6 +114,7 @@ impl PendingChanges {
             if reached > 0 {
                 held[column] = entries[reached - 1].1.clone();
                 entries.drain(..reached);
+                self.reached[column] = true;
             }
         }
     }
@@ -122,6 +126,7 @@ impl PendingChanges {
                 held[column] = cell;
             }
             self.per_column[column].clear();
+            self.reached[column] = false;
         }
     }
 
@@ -129,6 +134,48 @@ impl PendingChanges {
     fn clear(&mut self) {
         for column in self.columns_with_changes.drain(..) {
             self.per_column[column].clear();
+            self.reached[column] = false;
+        }
+    }
+
+    /// Which step holds the derivative of the net of `column` at the row that took the last changes, between the previous step
+    /// and the next: it is constant from one change to another.
+    fn tangent(&self, column: usize) -> NetTangent {
+        match (self.reached[column], self.per_column[column].is_empty()) {
+            (false, _) => NetTangent::Before,
+            (true, true) => NetTangent::After,
+            (true, false) => NetTangent::Lost,
+        }
+    }
+}
+
+/// The rows already made that a change may still reach.
+struct PendingRows<'r> {
+    /// The rows still held.
+    rows: &'r mut TableRows,
+    /// How many rows left before them.
+    dropped: usize,
+    /// The place among all rows and the time of each.
+    pending: &'r [(usize, f64)],
+    /// How far past a row's time a change still reaches it.
+    slack: f64,
+    /// The derivatives after the printed signals of each row.
+    gradients: Option<&'r GradientRows>,
+}
+
+impl PendingRows<'_> {
+    /// A change of `column` to `cell` at `time` reaches every row already made whose time plus the slack is not before
+    /// it: the row shows the net as the last instant within rounding of it left it. The derivative of the net after the change
+    /// is not known yet, and the one before it is no longer the row's.
+    fn reach(self, column: usize, time: f64, cell: &TableCell) {
+        for &(row, at) in self.pending {
+            if time <= at + self.slack {
+                let row = &mut self.rows[row - self.dropped];
+                row[column + 1] = cell.clone();
+                if let Some(gradients) = self.gradients {
+                    gradients.lose(column, row);
+                }
+            }
         }
     }
 }
@@ -170,6 +217,8 @@ pub(crate) struct Recorder {
     reached: Option<f64>,
     /// The tick of the run's stop, given once the run is over.
     stop: Option<StopTick>,
+    /// The derivatives of the signals, whose columns come after theirs; `None` for a run with no gradient.
+    gradients: Option<GradientRows>,
 }
 
 impl Recorder {
@@ -207,7 +256,15 @@ impl Recorder {
             failure: None,
             reached: None,
             stop: None,
+            gradients: None,
         }
+    }
+
+    /// The recorder with the derivatives `gradients` after the printed signals of each row.
+    pub(crate) fn with_gradients(mut self, gradients: GradientRows) -> Recorder {
+        self.table.columns.extend_from_slice(gradients.names());
+        self.gradients = Some(gradients);
+        self
     }
 
     /// The paths of the printed nets: the only changes `change` takes.
@@ -233,23 +290,14 @@ impl Recorder {
             };
             match decoded {
                 Ok(cell) => {
-                    Recorder::reach_pending(&mut self.table.rows, self.dropped, &self.pending, slack, column, time, &cell);
+                    let pending = PendingRows { rows: &mut self.table.rows, dropped: self.dropped, pending: &self.pending, slack, gradients: self.gradients.as_ref() };
+                    pending.reach(column, time, &cell);
                     self.changes.push(column, time, cell, self.grid.as_ref().map(|grid| (grid.step, grid.slack)));
                 }
                 Err(failure) => {
                     self.failure = Some(failure);
                     return;
                 }
-            }
-        }
-    }
-
-    /// A change at `time` reaches every row already made whose time plus the slack is not before
-    /// it: the row shows the net as the last instant within rounding of it left it.
-    fn reach_pending(rows: &mut TableRows, dropped: usize, pending: &[(usize, f64)], slack: f64, column: usize, time: f64, cell: &TableCell) {
-        for &(row, at) in pending {
-            if time <= at + slack {
-                rows[row - dropped][column + 1] = cell.clone();
             }
         }
     }
@@ -320,7 +368,10 @@ impl Recorder {
             if at > last + grid.slack && !self.stop.is_some_and(|stop| stop.reaches(*last, at)) {
                 return Err(Failure::Backend(format!("the print grid reaches {at}, past the last step of the run at {last}")));
             }
-            self.table.rows.push(Recorder::row(at, cells.clone()));
+            let row = Recorder::row(at, cells.clone());
+            // the last step is behind: its derivatives are the ones before
+            let derivatives = self.gradients.as_ref().map(|gradients| gradients.last_row(&row[1..]));
+            self.table.rows.push(row.into_iter().chain(derivatives.into_iter().flatten()).collect());
             grid.multiple += 1;
         }
         Ok(())
@@ -373,6 +424,15 @@ impl Recorder {
         self.reached
     }
 
+    /// [`Recorder::step`] of a step whose derivatives are `gradients`; a run with gradients records none without them.
+    pub(crate) fn step_with(&mut self, time: f64, read: &Read<'_>, gradients: Option<&GradientView>) {
+        let taken = self.gradients.as_mut().filter(|_| self.failure.is_none()).map_or(Ok(()), |rows| rows.take(gradients));
+        if let Err(failure) = taken {
+            self.failure = Some(failure);
+        }
+        self.step(time, read);
+    }
+
     /// One accepted step at `time`, its values read by `read`.
     pub(crate) fn step(&mut self, time: f64, read: &Read<'_>) {
         self.reached = Some(time);
@@ -401,7 +461,8 @@ impl Recorder {
         if self.grid.is_some() {
             self.on_grid(time, &cells);
         } else if time >= self.from {
-            self.table.rows.push(Recorder::row(time, cells.clone()));
+            let row = self.with_derivatives(Recorder::row(time, cells.clone()), RowPlace::Step);
+            self.table.rows.push(row);
         }
         self.settle(time, cells);
     }
@@ -440,6 +501,18 @@ impl Recorder {
         if let Some(grid) = self.grid.as_mut() {
             grid.prev = Some((time, cells));
         }
+        if let Some(gradients) = self.gradients.as_mut() {
+            gradients.settle();
+        }
+    }
+
+    /// `row`, a row at `place`, with the derivatives of its signals after their values.
+    fn with_derivatives(&self, mut row: Vec<TableCell>, place: RowPlace) -> Vec<TableCell> {
+        if let Some(gradients) = &self.gradients {
+            let derivatives = gradients.row(place, &row[1..], &|column| self.changes.tangent(column));
+            row.extend(derivatives);
+        }
+        row
     }
 
     /// Whether two cells are the same value, a real by its bits.
@@ -488,7 +561,11 @@ impl Recorder {
                 (Column::Held { held }, _) => held.cell_at(at),
                 (Column::Unknown { .. } | Column::Param { .. } | Column::Array { .. } | Column::Empty | Column::Constant { .. } | Column::Term { .. } | Column::Variable { .. }, _) => b.clone(),
             });
-            let row = Recorder::row(at, values.collect());
+            let place = match prev {
+                Some((t0, _)) if at != time => RowPlace::Between((at - t0) / (time - t0)),
+                _ => RowPlace::Step,
+            };
+            let row = self.with_derivatives(Recorder::row(at, values.collect()), place);
             if at + slack > time {
                 self.pending.push((self.made(), at));
             }
@@ -537,7 +614,7 @@ impl Tap {
 
 impl StepObserver for Tap {
     fn step(&mut self, step: &StepView<'_>) {
-        self.0.borrow_mut().step(step.time(), &|column| Tap::cell(column, step));
+        self.0.borrow_mut().step_with(step.time(), &|column| Tap::cell(column, step), step.gradients());
     }
 }
 
@@ -572,6 +649,7 @@ mod tests {
     use piperine_plan::CarrierLayout;
 
     use super::*;
+    use crate::gradients::GradientColumns;
 
     /// A column of a recorded table: an analog unknown or a net.
     struct ColumnSample;
@@ -1154,5 +1232,64 @@ mod tests {
         let table = Table { columns: vec!["time".into(), "v".into()], rows: sink.0.into() };
         crate::csv_table::CsvTable::write(&table, &mut whole).expect("a vector takes writes");
         assert_eq!(std::fs::read(&path).expect("the file"), whole);
+    }
+
+    /// The steps of a run with gradients: the unknown and the net `T.q`, whose derivatives are written by hand.
+    struct GradientSteps;
+
+    impl GradientSteps {
+        /// The derivatives of a step: of the unknown and of the net.
+        fn view(unknown: f64, net: f64) -> GradientView {
+            GradientView::new(vec![vec![Ok(unknown)]], vec![vec![Ok(net)]], Vec::new())
+        }
+
+        /// A recorder on the grid 0, 0.25, 0.5, 0.75, 1, after a step at 0 with the derivatives 1 and 10.
+        fn started() -> Recorder {
+            let mut recorder = RecorderBuild::with_net(&ValueType::Bool, 0.25, 1.0).with_gradients(GradientRows::new(GradientColumns::of_an_unknown_and_a_net()));
+            recorder.step_with(0.0, &SolverReading::reading(0.0, &[TableCell::Bool(false)]), Some(&GradientSteps::view(1.0, 10.0)));
+            recorder
+        }
+
+        /// The table of `recorder` after a step at 1 with the derivatives 5 and 50, the net at `level`: the two derivatives of
+        /// each row.
+        fn ended(mut recorder: Recorder, level: bool) -> Vec<[TableCell; 2]> {
+            recorder.step_with(1.0, &SolverReading::reading(4.0, &[TableCell::Bool(level)]), Some(&GradientSteps::view(5.0, 50.0)));
+            let table = RecordedTable::of(recorder).expect("table");
+            assert_eq!(table.columns, ["time", "v", "T.q", "d(v)/d(Top.p)", "d(T.q)/d(Top.p)"]);
+            table.rows.iter().map(|row| [row[3].clone(), row[4].clone()]).collect()
+        }
+    }
+
+    #[test]
+    fn the_derivative_of_a_row_between_two_steps_is_read_as_its_value_is() {
+        // GRD-12: the unknown's goes by the line from 1 at 0 to 5 at 1, as its value goes from 0 to 4; the net's is the step
+        // before the change up to the change at 0.4, and the step after from there on
+        let mut recorder = GradientSteps::started();
+        recorder.change("T.q", 0.4, &RecordedTable::bytes(&ValueType::Bool, &TableCell::Bool(true)));
+        let found = GradientSteps::ended(recorder, true);
+        let real = TableCell::Real;
+        assert_eq!(found, [[real(1.0), real(10.0)], [real(2.0), real(10.0)], [real(3.0), real(50.0)], [real(4.0), real(50.0)], [real(5.0), real(50.0)]]);
+    }
+
+    #[test]
+    fn the_derivative_of_a_net_between_two_changes_no_step_saw_is_its_code() {
+        // changes at 0.4 and 0.6 with no step between: the row at 0.5 has a value, and neither step holds its derivative
+        let mut recorder = GradientSteps::started();
+        recorder.change("T.q", 0.4, &RecordedTable::bytes(&ValueType::Bool, &TableCell::Bool(true)));
+        recorder.change("T.q", 0.6, &RecordedTable::bytes(&ValueType::Bool, &TableCell::Bool(false)));
+        let nets: Vec<TableCell> = GradientSteps::ended(recorder, false).into_iter().map(|[_, net]| net).collect();
+        let real = TableCell::Real;
+        assert_eq!(nets, [real(10.0), real(10.0), TableCell::Text("P0010".into()), real(50.0), real(50.0)]);
+    }
+
+    #[test]
+    fn a_step_with_no_derivative_fails_a_run_with_gradients() {
+        // a value the solver does not give is never a 0 nor an empty cell
+        let mut recorder = GradientSteps::started();
+        recorder.step_with(1.0, &SolverReading::reading(4.0, &[TableCell::Bool(false)]), None);
+        match RecordedTable::of(recorder) {
+            Err(Failure::Backend(message)) => assert!(message.contains("`gradients`"), "{message}"),
+            other => panic!("a failure of the run, found {other:?}"),
+        }
     }
 }

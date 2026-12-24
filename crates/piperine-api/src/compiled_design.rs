@@ -1,6 +1,7 @@
 //! `CompiledDesign`: a design elaborated, compiled and loaded once, which opens as many sessions as a host asks, on any thread.
-//! What a request fixes at the build is its `DesignStructure`: the bench, the top, the printed signals and the structural
-//! params. Everything else of a request (the analysis, the options, the other params) is a session's own.
+//! What a request fixes at the build is its `DesignStructure`: the bench, the top, the printed signals, the params it
+//! differentiates by and the structural params. Everything else of a request (the analysis, the options, the other params) is a
+//! session's own.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -8,11 +9,11 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use piperine_ir::{ExternalAbi, Ir};
+use piperine_plan::GradientReads;
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
 use crate::compile_timing::CompileTiming;
 use crate::failure::Failure;
-use crate::gradients::Gradients;
 use crate::host_value::HostValue;
 use crate::metadata::DeclaredItems;
 use crate::project::Project;
@@ -41,6 +42,8 @@ struct DesignParts {
     timing: CompileTiming,
     /// What the request fixed at the build.
     structure: DesignStructure,
+    /// The reads the build differentiated against: none for a request with no gradient.
+    gradient_reads: GradientReads,
     /// What another build of the project starts from.
     origin: Arc<DesignOrigin>,
 }
@@ -89,7 +92,7 @@ impl CompiledDesign {
     }
 
     /// A session of `spec` bound to its own circuit: no elaboration, no print, no `rustc`. `P0010` naming the key when `spec`
-    /// has another structure than this design (`bench`, `top`, `print` or a structural param of `params`):
+    /// has another structure than this design (`bench`, `top`, `print`, `gradients` or a structural param of `params`):
     /// [`CompiledDesign::variant`] gives the design of such a request.
     pub fn session(&self, spec: &RunSpec) -> Result<Session, Failure> {
         self.session_at(spec, &[])
@@ -161,6 +164,11 @@ impl CompiledDesign {
         &self.parts.structure
     }
 
+    /// The reads the build differentiated against.
+    pub(crate) fn gradient_reads(&self) -> &GradientReads {
+        &self.parts.gradient_reads
+    }
+
     /// What the source of the design declares.
     pub(crate) fn declared(&self) -> &DeclaredItems {
         &self.parts.declared
@@ -186,24 +194,24 @@ impl CompiledDesign {
     /// The design of `spec`, with the names of `spec` as the build resolved them: every one of them is resolved before anything
     /// compiles, so a typo costs no `rustc`.
     fn build_resolved<'r>(origin: Arc<DesignOrigin>, spec: &'r RunSpec, compiling: &mut dyn FnMut(&str)) -> Result<(CompiledDesign, ResolvedRequest<'r>), Failure> {
-        Gradients::refuse(spec)?;
         let opening = Instant::now();
         let FrontEnd { ir, top, declared, warnings, timing: front } = Session::elaborate(&origin.project, spec)?;
         let probes = Session::probes_of(&ir, spec)?;
         let ir = Session::with_observed(ir, &probes);
         let request = ResolvedRequest::of(&ir, spec, probes)?;
         let structure = DesignStructure::of(&ir, spec)?;
-        let compiled = CompiledDesign::compile(&ir, &origin, spec, &mut || compiling(&top))?;
+        let gradient_reads = request.gradients.reads(&ir);
+        let compiled = CompiledDesign::compile(&ir, &origin, spec, gradient_reads.clone(), &mut || compiling(&top))?;
         let timing = CompileTiming::of(&front, compiled.report(), opening.elapsed());
-        Ok((CompiledDesign { parts: Arc::new(DesignParts { ir, compiled, top, declared, warnings, timing, structure, origin }) }, request))
+        Ok((CompiledDesign { parts: Arc::new(DesignParts { ir, compiled, top, declared, warnings, timing, structure, gradient_reads, origin }) }, request))
     }
 
-    /// `ir`, the design of `spec`, compiled or found in the cache; `compiling` is called once before `rustc` runs. The compiled
-    /// design owns what a bind reads: the transpiler's plans are dropped here, so the two never live together with a circuit. A
+    /// `ir`, the design of `spec`, compiled or found in the cache, with the partials of `reads`; `compiling` is called once
+    /// before `rustc` runs. The compiled design owns what a bind reads: the transpiler's plans are dropped here, so the two never live together with a circuit. A
     /// library of an extern module that cannot be opened or matched is a coded diagnostic at the module.
-    fn compile(ir: &Arc<Ir>, origin: &DesignOrigin, spec: &RunSpec, compiling: &mut dyn FnMut()) -> Result<Compiled, Failure> {
+    fn compile(ir: &Arc<Ir>, origin: &DesignOrigin, spec: &RunSpec, reads: GradientReads, compiling: &mut dyn FnMut()) -> Result<Compiled, Failure> {
         let failures = LinkFailure { project: &origin.project, spec };
-        let transpiler = Transpiler::new(ir.clone()).map_err(|e| failures.of(e))?;
+        let transpiler = Transpiler::differentiated(ir.clone(), reads).map_err(|e| failures.of(e))?;
         transpiler.compile_announced(&origin.settings, compiling).map_err(|e| failures.of(e))
     }
 

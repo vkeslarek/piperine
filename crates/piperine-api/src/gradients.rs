@@ -1,14 +1,24 @@
 //! The gradients of a run as a host reads them: what a run asked for them gives ([`Gradients`]), why one is missing
 //! ([`NoGradient`]), and which params have one ([`GradientAvailability`]).
 
+mod columns;
+mod entries;
+mod float_leaves;
+mod params;
+mod seeds;
+
 use std::fmt;
 
 use piperine_plan::GradientObstacle;
 use piperine_solver::prelude::MissingGradient;
 
-use crate::failure::Failure;
 use crate::record::{Record, SweptPoint};
-use crate::request::RunSpec;
+
+pub(crate) use columns::{GradientColumns, GradientRows, NetTangent, RowPlace, SignalNames};
+pub(crate) use entries::{GradientEntries, RealField};
+pub(crate) use float_leaves::FloatLeaf;
+pub(crate) use params::GradientParams;
+pub(crate) use seeds::GradientSeeds;
 
 /// The derivatives of a run with the key `gradients`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -148,6 +158,20 @@ impl fmt::Display for NoGradientReason {
     }
 }
 
+impl NoGradientReason {
+    /// The reason as the refusal of a param of `instance` says it, after the name of the param.
+    pub(crate) fn why(self, instance: &str) -> String {
+        match self {
+            NoGradientReason::Selects => "it only selects (a `match`, an `if`, a generation), and no value moves with it".to_string(),
+            NoGradientReason::DiscreteOnly => "it reaches only discrete values that are not real, a `where` or nothing".to_string(),
+            NoGradientReason::Structural => "it is structural: another value of it makes the instance again".to_string(),
+            NoGradientReason::NotFloat => "it is no `f64`".to_string(),
+            NoGradientReason::Excluded => "the request excludes it (`exclude_gradients`)".to_string(),
+            NoGradientReason::Foreign => format!("the device of its instance `{instance}` is a foreign library, which declares no derivative with respect to its params"),
+        }
+    }
+}
+
 impl From<Result<(), GradientObstacle>> for GradientAvailability {
     fn from(reach: Result<(), GradientObstacle>) -> GradientAvailability {
         GradientAvailability::None(match reach {
@@ -158,19 +182,5 @@ impl From<Result<(), GradientObstacle>> for GradientAvailability {
             Err(GradientObstacle::NotFloat) => NoGradientReason::NotFloat,
             Err(GradientObstacle::Foreign) => NoGradientReason::Foreign,
         })
-    }
-}
-
-impl Gradients {
-    /// `P0010` for a request with `gradients` or `exclude_gradients`, which nothing reads yet: a run never leaves out in silence
-    /// what it was asked.
-    pub(crate) fn refuse(spec: &RunSpec) -> Result<(), Failure> {
-        let key = match (spec.gradients.is_empty(), spec.exclude_gradients.is_empty()) {
-            (false, _) => "gradients",
-            (true, false) => "exclude_gradients",
-            (true, true) => return Ok(()),
-        };
-        let message = format!("run `{}`: `{key}` is not computed yet (gradients T24)", spec.name);
-        Err(Failure::Host { code: "P0010", message })
     }
 }
