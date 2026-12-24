@@ -102,23 +102,6 @@ impl Text {
         Text::default()
     }
 
-    /// Whether the declaration `line` (`let mut <name> = ..`) declares a name one of `statements` uses.
-    pub(crate) fn declares_one_of(line: &str, statements: &[String]) -> bool {
-        let Some(rest) = line.split("let mut ").nth(1) else { return true };
-        let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-        statements.iter().any(|statement| Self::names(statement, &name))
-    }
-
-    /// Whether `text` holds the identifier `name` as a whole word, not as part of a longer identifier.
-    pub(crate) fn names(text: &str, name: &str) -> bool {
-        let identifier = |c: char| c.is_ascii_alphanumeric() || c == '_';
-        text.match_indices(name).any(|(at, _)| {
-            let before = text[..at].chars().next_back().is_none_or(|c| !identifier(c));
-            let after = text[at + name.len()..].chars().next().is_none_or(|c| !identifier(c));
-            before && after
-        })
-    }
-
     /// One line at the current depth; an empty `text` is an empty line, with no indentation. A
     /// `text` of several lines (an `if` or a block) has each of its lines placed at that depth.
     pub fn line(&mut self, text: &str) {

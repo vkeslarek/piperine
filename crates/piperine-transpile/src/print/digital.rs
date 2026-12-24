@@ -73,7 +73,7 @@ impl<'a> DigitalPrinter<'a> {
             PlanMode::Cap(site) => format!("cap{site}"),
             PlanMode::DerivativeAbstol(k) => format!("derivative{k}_abstol"),
             PlanMode::DelayMaximum(k) => format!("delay{k}_maximum"),
-            PlanMode::Noise(k) => format!("noise{k}"),
+            PlanMode::Noise => "noise_densities".to_string(),
             PlanMode::ConvolutionKernel(k) => format!("convolution{k}_kernel"),
             PlanMode::ConvolutionSteady(k) => format!("convolution{k}_steady"),
             PlanMode::ConvolutionResponse(k) => format!("convolution{k}_response"),

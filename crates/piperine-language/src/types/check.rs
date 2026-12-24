@@ -21,6 +21,7 @@ use super::analog::AnalogTyping;
 use super::module::ModuleTyping;
 use super::traits::TraitTyping;
 use super::generics::GenericsSolver;
+use super::generics::instance_limit::InstanceLimit;
 use super::pattern::PatternTyping;
 use super::stage::{PositionJudge, PositionSites, StageInference, StructuralParams, StructuralSites};
 use super::{CheckedType, Types};
@@ -264,6 +265,7 @@ impl<'d> Checker<'d> {
         }
         self.drain();
         PositionJudge::new(&mut self).judge();
+        InstanceLimit::new(&mut self).judge_recorded();
         self.generic_lists_of_types();
         let mut warnings = std::mem::take(&mut self.state.diagnostics.warnings);
         Self::in_source_order(&mut warnings);
@@ -272,8 +274,8 @@ impl<'d> Checker<'d> {
 
     /// The diagnostics of the declarations written outside `std` that are judged whether or not a top reaches them, as the
     /// whole-model check holds them: the rules of §3.1 and §3.7 for every `impl` (overlap among them) and the block of every
-    /// alias (§8.6.4). Such a fault is one of the design, not of one top; a checker of its own judges them, so
-    /// the table of the top lists nothing they read.
+    /// alias (§8.6.4), and the arrays of every generic instance written (Appendix C.2.1). Such a fault is one of the design, not of one
+    /// top; a checker of its own judges them, so the table of the top lists nothing they read.
     fn declaration_diagnostics(mut self) -> Vec<DesignDiagnostic> {
         self.judges_declarations = true;
         for index in 0..self.state.design.declaration_count() {
@@ -283,6 +285,7 @@ impl<'d> Checker<'d> {
             }
         }
         self.drain();
+        InstanceLimit::new(&mut self).judge_written();
         self.sorted_diagnostics()
     }
 

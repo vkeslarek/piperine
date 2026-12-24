@@ -111,22 +111,22 @@ fn the_delay_function_faults_453() {
 
 #[test]
 fn the_noise_function_writes_its_density_and_faults_454() {
-    // §14.8: the function `noise:0` writes the `PSD` of the input; a density that is negative or
+    // §14.8: the function `noise` writes the `PSD` of the input; a density that is negative or
     // not finite is the fault 454 naming the source (D9 of the density's own contract).
     let device = CompiledDevice::of_body(Bodies::noisy(Expression::Param(0)), "Op");
     // the function reads the param and the sweep's frequency, which a fault names
     let at = FedBytes::real(2e3);
-    assert_eq!(device.run("noise:0", &[&FedBytes::real(4e-21), &at]).expect("a density"), [4e-21]);
-    assert_eq!(device.run("noise:0", &[&FedBytes::real(0.0), &at]).expect("zero is a density"), [0.0]);
+    assert_eq!(device.run("noise", &[&FedBytes::real(4e-21), &at]).expect("a density"), [4e-21]);
+    assert_eq!(device.run("noise", &[&FedBytes::real(0.0), &at]).expect("zero is a density"), [0.0]);
     for bad in [-1e-21, f64::NAN, f64::INFINITY] {
-        let fault = device.run("noise:0", &[&FedBytes::real(bad), &at]).expect_err("a bad density");
+        let fault = device.run("noise", &[&FedBytes::real(bad), &at]).expect_err("a bad density");
         assert_eq!(fault.code, 454, "{bad}: {fault}");
         assert!(fault.message.contains("E0454") && fault.message.contains("`thermal`") && fault.message.contains("at 2000 Hz"), "{bad}: {fault}");
     }
     // a density that reads `freq()` names the frequency it was read at
     let flicker = CompiledDevice::of_body(Bodies::noisy(Expression::Environment(ValueEnvironment::Frequency)), "Op");
-    assert_eq!(flicker.run("noise:0", &[&FedBytes::real(1e3)]).expect("psd = freq"), [1e3]);
-    let fault = flicker.run("noise:0", &[&FedBytes::real(-5.0)]).expect_err("a negative frequency");
+    assert_eq!(flicker.run("noise", &[&FedBytes::real(1e3)]).expect("psd = freq"), [1e3]);
+    let fault = flicker.run("noise", &[&FedBytes::real(-5.0)]).expect_err("a negative frequency");
     assert!(fault.message.contains("at -5 Hz"), "{fault}");
     // `terms` reads the input's value: 0 in a solve, here whatever the call gives (a partial too)
     let (written, jac) = device.run_cells("terms", &[&FedBytes::real(0.75)]).expect("terms");
@@ -137,10 +137,10 @@ fn the_noise_function_writes_its_density_and_faults_454() {
 #[test]
 fn a_density_reads_a_limited_local_as_its_input() {
     // §14.7.4 and §18: at a solution a `limit` is its input. The density `vd * vd` of `let vd = limit(v(a), |new, old| old)`
-    // is evaluated in a sweep, so `noise:0` reads the potential of `a` and the frequency, and no `limit` site:
+    // is evaluated in a sweep, so `noise` reads the potential of `a` and the frequency, and no `limit` site:
     // `v(a) = 0.5` gives `0.25`. The square is computed from the `let`, which the function holds.
     let device = CompiledDevice::of_body(Operators::noise_of_a_limited_value(), "Op");
-    assert_eq!(device.run("noise:0", &[&FedBytes::real(0.5), &FedBytes::real(1e3)]).expect("a density"), [0.25]);
+    assert_eq!(device.run("noise", &[&FedBytes::real(0.5), &FedBytes::real(1e3)]).expect("a density"), [0.25]);
 }
 
 #[test]
