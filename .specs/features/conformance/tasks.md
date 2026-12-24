@@ -269,7 +269,7 @@ T66 -> T67
 
 #### T6: The kit's types and the loader's path entry
 
-**What**: Write the signatures of `LibraryConformance`, `ConformanceSink`, `CheckLine`, `CheckOutcome` with an empty list of checks, and split `ExternalLibrary::at(path, cache)` out of `ExternalLibrary::open` with no change of its behaviour.
+**What**: Write the signatures of `LibraryConformance`, `ConformanceSink`, `ConformanceLine`, `CheckOutcome` with an empty list of checks, and split `ExternalLibrary::at(path, cache)` out of `ExternalLibrary::open` with no change of its behaviour.
 
 **Where**: `crates/piperine-abi-conformance/src/lib.rs`
 **Also touches**: `crates/piperine-transpile/src/load/external.rs`

@@ -23,7 +23,7 @@ oracle/verilog/*.v ─(record, on request)─► *.changes ─┐
 oracle/xspice/*.cir ─(ngspice, live)──────────────────┴─► ChangeList == ChangeList of the MSL twin
 
 a device library (.so) ► ExternalLibrary (piperine-transpile) ► LibraryConformance (piperine-abi-conformance)
-                                                                 ► CheckLine per section ► `piperine abi-check`
+                                                                 ► ConformanceLine per section ► `piperine abi-check`
 ```
 
 Two new crates. One general rule carries the language half: **an item has a row, a row has a proof per side, and a proof is a name that exists.** The generated cases, the galleries and the ABI use the same row format and the same guard.
@@ -38,7 +38,7 @@ Two new crates. One general rule carries the language half: **an item has a row,
 | `CaseRunner` | `src/case_runner.rs` | checks or runs a case, compares with the header |
 | `ExpressionSet` | `src/expressions.rs` | draws typed value expressions and writes the model that computes each twice |
 | `ChangeList`, `OracleRecord` | `src/change_list.rs` | the comparison unit of the digital oracles and the file it is kept in |
-| `LibraryConformance`, `CheckLine`, `CheckOutcome` | `piperine-abi-conformance` `src/lib.rs` | the ABI kit, over a loaded library |
+| `LibraryConformance`, `ConformanceLine`, `CheckOutcome` | `piperine-abi-conformance` `src/lib.rs` | the ABI kit, over a loaded library |
 | `AbiCheck` command | `piperine-cli` `src/commands/abi_check.rs` | loads the file, prints the lines, sets the exit code |
 
 Arrows (each a row of `dependency_graph.rs`):
@@ -99,7 +99,7 @@ Evidence, separated by `;` when there are several:
 
 `definition` is the class a lazy author would choose, so it has a price: the cited rule must itself be `refusable` or `value`, and the verification reads every `definition` row.
 
-`ledger/abi.tsv` and `ledger/galleries.tsv` use the same columns with their own inventories; the class column of `abi.tsv` is `producer`, `caller` or `definition`, and `accepts`/`refuses` hold a kit check and its broken fixture.
+`ledger/abi.tsv` and `ledger/gallery_{d,e,f}.tsv` use the same columns with their own inventories; the class column of `abi.tsv` is `producer`, `caller` or `definition`, and `accepts`/`refuses` hold a kit check and its broken fixture.
 
 ### Case files
 
@@ -158,8 +158,8 @@ impl LibraryConformance {
     /// Calls `starting` before each check and `finished` after it.
     pub fn run(&self, report: &mut dyn ConformanceSink) -> bool;
 }
-pub trait ConformanceSink { fn starting(&mut self, check: CheckName<'_>); fn finished(&mut self, line: &CheckLine); }
-pub struct CheckLine { pub section: &'static str, pub device_type: String, pub entry: Option<String>, pub outcome: CheckOutcome }
+pub trait ConformanceSink { fn starting(&mut self, check: CheckName<'_>); fn finished(&mut self, line: &ConformanceLine); }
+pub struct ConformanceLine { pub section: &'static str, pub device_type: String, pub entry: Option<String>, pub outcome: CheckOutcome }
 pub enum CheckOutcome { Passed, Failed(String), NotApplicable(String), NotExercised(String) }
 ```
 
@@ -222,7 +222,7 @@ A probe on 2026-12-23 showed one trap to write around: the time grid of XSPICE's
 
 ### Galleries
 
-The closure's harnesses `tests/fixtures/gallery_runs/*.msl` are read, not copied. `galleries.tsv` has one row per walkthrough row, cited to the closure's test, to a test here, or marked as structure or explanation. New assertions run on the closure's designs, so an `op`, `dc`, `ac` or `noise` costs no new compile.
+The closure's harnesses `crates/piperine-api/tests/fixtures/gallery_runs/*.msl` are read, not copied. `gallery_{d,e,f}.tsv` have one row per walkthrough row, cited to the closure's test, to a test here, or marked as structure or explanation. New assertions run on the closure's designs, so an `op`, `dc`, `ac` or `noise` costs no new compile.
 
 ### Findings and defects
 
