@@ -965,7 +965,6 @@ impl GenericsSolver<'_, '_> {
         if self.state.design.is_library_name(name, LanguageItem::ReprEncode) && self.bounds_of(param).contains(&GenericBound::Repr) {
             return self.parameter_encode(param, args, file, method_span);
         }
-        let given: Vec<String> = self.bounds_of(param).iter().map(|bound| self.bound_name(bound)).collect();
         let parameter = CheckedType::Param(param).name(self.state.design);
         let hint = if crate::msl::diagnostic::RemovedNames::is_copy_method(name) {
             "; every value is copied; delete the name".to_string()
@@ -974,9 +973,40 @@ impl GenericsSolver<'_, '_> {
         } else {
             String::new()
         };
+        self.method_no_bound_gives(param, (name, &hint), (file, method_span), args)
+    }
+
+    /// The call `call` (the expression, its receiver) of the trait's own function `function`, which a path names, on a value of the type
+    /// parameter `param`: through the bound that gives the trait, with the arguments the bound gives it, as by the dot
+    /// (`T: Add` alone is `Add<T, T>`). A parameter with no bound that gives the trait has no such function by either
+    /// spelling (§3 rule 9), whatever `impl` its arguments may meet: `E0161`.
+    pub(in crate::types) fn parameter_trait_path_call(&mut self, param: DeclarationId, function: DeclarationId, args: &[BodyArgument], call: (BodyExpressionId, BodyExpressionId)) -> Option<CheckedType> {
+        let design = self.state.design;
+        let named = |declaration: DeclarationId| design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let name = named(function);
+        let mut candidates = self.trait_member_candidates(param, AssociatedName::function(&name));
+        candidates.retain(|(candidate, _)| *candidate == function);
+        if let Some(called) = self.bound_method_call(param, &name, candidates, args, call) {
+            return called;
+        }
+        // the bound `Repr` is no trait bound of the lookup: its `encode` is the trait's own function
+        if design.language_items().item(function) == Some(LanguageItem::ReprEncode) && self.bounds_of(param).contains(&GenericBound::Repr) {
+            return self.expressions().method_call_of(call.0, call.1, &CheckedType::Param(param), function, args);
+        }
+        let parameter = CheckedType::Param(param).name(design);
+        let hint = design.declaration_data(function).parent.map_or_else(String::new, |declaring| format!("; `{name}` comes from `{0}`: add `{parameter}: {0}`", named(declaring)));
+        let at = (self.expressions().file_of_expression(call.0), design.expression_node(call.0).span);
+        self.method_no_bound_gives(param, (&name, &hint), at, args)
+    }
+
+    /// `E0161` at `at` for the method `name` of a value of the type parameter `param` that no bound gives, `hint` what would give it.
+    /// The arguments are still typed, so the one mistake is one diagnostic. Always `None`.
+    fn method_no_bound_gives(&mut self, param: DeclarationId, (name, hint): (&str, &str), (file, span): (FileId, Span), args: &[BodyArgument]) -> Option<CheckedType> {
+        let given: Vec<String> = self.bounds_of(param).iter().map(|bound| self.bound_name(bound)).collect();
+        let parameter = CheckedType::Param(param).name(self.state.design);
         let reason = if given.is_empty() { format!("`{parameter}` has no bound that gives it") } else { format!("the bounds {} of `{parameter}` do not give it", given.join(" + ")) };
         let message = format!("no method `{name}` on `{parameter}`: {reason} (§3 rule 9){hint}");
-        self.coded(file, "E0161", method_span, message, "a method no bound gives");
+        self.coded(file, "E0161", span, message, "a method no bound gives");
         for arg in args {
             self.expressions().infer(arg.value);
         }
