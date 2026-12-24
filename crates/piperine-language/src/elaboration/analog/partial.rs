@@ -239,7 +239,7 @@ impl AnalogLowering<'_, '_, '_> {
             Some(ProbeRole::Flow) => {
                 let (branch, reversed) = match self.potential_branch(scope, plus, minus) {
                     Some(found) => found,
-                    None => Self::leaf_flow(scope, plus, minus),
+                    None => self.leaf_flow(scope, plus, minus, &self.expression_origin(probe)),
                 };
                 Some((Variable::Flow { branch }, reversed))
             }

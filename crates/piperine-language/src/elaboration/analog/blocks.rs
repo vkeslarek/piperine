@@ -8,7 +8,7 @@ use piperine_ir::{BinaryOp, UnaryOp, ValueAnalysisKind, Branch, BranchKind, Valu
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::optional_inputs::OptionalInputRead;
-use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementKind, PathId};
+use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, PathId};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The statements of the `analog` block bound to `module`, in source order; `None` when it
@@ -169,22 +169,14 @@ impl AnalogLowering<'_, '_, '_> {
     /// branch between `plus` and `minus`; `None` when the block has none.
     pub(super) fn written_potential(&mut self, scope: &ElaboratorScope, plus: Terminal, minus: Terminal) -> Option<(Terminal, Terminal)> {
         let module = self.state.structure.frames.get(scope.values.frame)?.module;
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
-        for block in data.behaviors.clone() {
-            let DeclarationKind::Behavior(behavior) = &self.state.design.declaration_data(block).kind.clone() else { continue };
-            if behavior.kind != BehaviorKind::Analog {
+        for target in self.contribution_targets(module) {
+            let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(target).kind.clone() else { continue };
+            if self.quantity_role(callee) != Some(crate::pom::ProbeRole::Potential) {
                 continue;
             }
-            for stmt in crate::pom::BodyWalk::new(self.state.design).nested_statements(&behavior.body) {
-                let BodyStatementKind::Contribution { left: lhs, .. } = self.state.design.statement_node(stmt).kind.clone() else { continue };
-                let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(lhs).kind.clone() else { continue };
-                if self.quantity_role(callee) != Some(crate::pom::ProbeRole::Potential) {
-                    continue;
-                }
-                let written = self.branches_named(scope, lhs).into_iter().find(|ends| *ends == (plus, minus) || *ends == (minus, plus));
-                if written.is_some() {
-                    return written;
-                }
+            let written = self.branches_named(scope, target).into_iter().find(|ends| *ends == (plus, minus) || *ends == (minus, plus));
+            if written.is_some() {
+                return written;
             }
         }
         None

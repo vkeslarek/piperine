@@ -206,6 +206,20 @@ fn a_statement_taken_apart_evaluates_its_condition_once_and_a_true_cycle_in_it_i
 }
 
 #[test]
+fn a_module_with_a_result_reads_no_flow_where_it_contributes_none() {
+    // §11 rule 4: a branch with no contribution has no flow, whatever the module of the read has besides
+    let design = |rest: &str| format!("module F(x: Electrical, y: Electrical) -> f64 {{ i(x) }}\n{rest}\nmodule Top() {{ signal a: Electrical; signal b: Electrical; let f = F(a, b); }}\nanalog for Top {{ v(a) +> 1.0; v(b) +> 2.0 + f; }}");
+    for rest in ["", "analog for F {}", "analog for F { i(y) +> 1.0; }", "analog for F { for n in 0..0 { i(x) +> 1.0; } }"] {
+        let text = SourceElaboration::ir(&design(rest), "Top").to_string();
+        assert_eq!(text.matches("let flow$").count(), 1, "one local that starts at 0 stands for the flow: {text}");
+        assert!(!text.contains("flow$0 +="), "{text}");
+    }
+    // a contribution to the branch is no missing flow: it is never read as 0
+    let found = SourceElaboration::run(&design("analog for F { if v(y) > 0.0 { i(gnd, x) +> 3.0; } }"), "Top").expect_err("a flow the module gives");
+    assert_eq!(SourceElaboration::codes(&found), ["E0353"]);
+}
+
+#[test]
 fn a_value_written_inside_a_statement_has_a_place_of_its_own() {
     // §11 rule 1: an arm an inner `if` closes, an arm that reads a local and then gives it the flow, a condition and a field that assign
     for body in [

@@ -86,7 +86,8 @@ pub(in crate::elaboration) struct AnalogScope {
     pub(in crate::elaboration) bound_body_lets: BTreeMap<DeclarationId, u32>,
     /// The statements left out of the `analog` block being lowered for a parent's read of its `let`s (`analog_slice.rs`).
     pub(in crate::elaboration) slice: Option<std::rc::Rc<AnalogSlice>>,
-    /// The statements that compute the children's `analog` `let`s the block reads, which run ahead of its own (`analog_reads.rs`).
+    /// The statements that run ahead of the block's own: those that compute the children's `analog` `let`s it reads (`analog_reads.rs`), and
+    /// the start of each flow sum nothing adds to (`branch_flows.rs`).
     pub(in crate::elaboration) prelude: Vec<LoweredStmt>,
     /// The signal whose value the statements being lowered compute again, and what they gave it so far (`reach/signal_copies.rs`).
     pub(in crate::elaboration) copy: Option<SignalCopy>,
