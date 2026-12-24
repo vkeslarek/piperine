@@ -6,7 +6,7 @@
 //! fallback.
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::solver_devices::sensitivity_fallback::{AnalyticConductance, FallbackConductance, ForwardedConductance, SilentGain, SilentLimit};
+use piperine_device_fixtures::solver_devices::sensitivity_fallback::{AnalyticConductance, FallbackConductance, ForwardedConductance, ScaledLimit, SilentGain, SilentLimit};
 
 use piperine_abi::raw::RawDeviceType;
 use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort, Stamp};
@@ -98,6 +98,27 @@ fn a_limit_whose_input_is_silent_about_the_param_is_differenced() {
     let (engine, derivative) = FallbackCircuit::derivative(SilentLimit::module(), "k", &[], None);
     assert_eq!(engine, SensitivityEngine::StampPerturbation);
     assert!((derivative - 2.0e-3).abs() <= 1e-9, "di/dk = 2 k v = 2e-3, got {derivative:e}");
+}
+
+#[test]
+fn a_declared_partial_after_a_difference_is_read_at_the_solution() {
+    // i = g * x with x = scale * v: di/dg = x = 1e-3 at scale = 1e-3 and v = 1. The difference by `scale` leaves the limit at
+    // the moved `scale`, 1e-6 of its value away.
+    let mut b = CircuitBuilder::new("declared after differenced");
+    let ground = b.ground();
+    let node = b.node("n1");
+    CircuitBuilding::add_voltage_source(&mut b, "v", 1.0, &node, &ground);
+    b.device(ScaledLimit::module(), "x", &[("scale", ParamValue::Real(1e-3)), ("g", ParamValue::Real(1e-3))], &[BindPort::Node(node.clone())]);
+    let mut circuit = b.build().expect("build");
+    let dc = circuit.dc(AnalysisContext::default()).unwrap().solve().expect("dc solve");
+    let op = FallbackCircuit::op_vector(&circuit, &dc);
+    let mut collector = ParamStampCollector::new(&mut circuit, AnalysisContext::default());
+    let mut collected = |param: &str| collector.collect(&ParamRequest { label: "x".into(), param: param.into() }, &op).expect("the derivative");
+    assert_eq!(collected("scale").engine, SensitivityEngine::StampPerturbation);
+    let by_gain = collected("g");
+    assert_eq!(by_gain.engine, SensitivityEngine::Analytic);
+    let derivative = FallbackCircuit::right_hand_side_at(&by_gain.stamps, &node);
+    assert!((derivative - 1e-3).abs() <= 1e-15, "di/dg = scale v = 1e-3, got {derivative:e}");
 }
 
 #[test]
