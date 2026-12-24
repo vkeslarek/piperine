@@ -138,3 +138,24 @@ crates/piperine-language/src/types/result_table.rs::Types::stage_decisions	kept:
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::node_voltage	kept: the BSIM tests of `tests/parity/spice/bsim.rs` take the slope of a twin's operating points through it, where ngspice's own derivative is no oracle
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::source_currents	kept: the BSIM tests of `tests/parity/spice/bsim.rs` read the channel current a closed form of the noise takes
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::noise_density	kept: the BSIM tests of `tests/parity/spice/bsim.rs` read the density of one source, which no table of a run gives
+crates/piperine-embedded/src/adc.rs::AdcConfig::with_resolution_bits	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/adc.rs::AdcConfig::with_sample_time_ns	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/bus.rs::I2cConfig::with_timeout_us	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/bus.rs::SpiConfig::with_bit_order	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/bus.rs::SpiConfig::with_mode	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/bus.rs::UartConfig::with_baud	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/bus.rs::UartConfig::with_receive_buffer	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/capture.rs::CaptureConfig::with_edge	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/capture.rs::CaptureConfig::with_prescale	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/description.rs::ChipDescription::can_port	kept: how a firmware names a pin, a port or a bus of its chip in its wiring
+crates/piperine-embedded/src/description.rs::ChipDescription::dac_pin	kept: how a firmware names a pin, a port or a bus of its chip in its wiring
+crates/piperine-embedded/src/description.rs::ChipDescription::spi_bus	kept: how a firmware names a pin, a port or a bus of its chip in its wiring
+crates/piperine-embedded/src/power_pwm.rs::PowerPwmConfig::with_alignment	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-embedded/src/power_pwm.rs::PowerPwmConfig::with_update	kept: a builder of the configuration a firmware writes in one line
+crates/piperine-mcu/src/drivers/gpio.rs::FlexPin::set_as_input	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/drivers/gpio.rs::FlexPin::set_as_open_drain	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/drivers/gpio.rs::FlexPin::set_as_output	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/interrupts.rs::SimulatedInterrupts::on_closure	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/simulated/simulator_only.rs::Simulated::flex	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/simulated/simulator_only.rs::Simulated::i2c_target	kept: what a firmware of the simulator alone calls, documented in its module
+crates/piperine-mcu/src/simulated/simulator_only.rs::Simulated::spi_target	kept: what a firmware of the simulator alone calls, documented in its module

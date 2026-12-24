@@ -394,9 +394,9 @@ fn no_core_crate_depends_on_the_simulated_chip_or_the_embedded_crates() {
 }
 
 /// The macros of the standard library a crate of a firmware may call.
-const STANDARD_MACROS: [&str; 19] = [
-    "assert", "assert_eq", "assert_ne", "cfg", "debug_assert", "eprintln", "format", "format_args", "matches", "panic", "print", "println", "thread_local", "todo",
-    "unimplemented", "unreachable", "vec", "write", "writeln",
+const STANDARD_MACROS: [&str; 20] = [
+    "assert", "assert_eq", "assert_ne", "cfg", "debug_assert", "eprintln", "format", "format_args", "include_str", "matches", "panic", "print", "println", "thread_local",
+    "todo", "unimplemented", "unreachable", "vec", "write", "writeln",
 ];
 
 /// Collects the macros a source defines or calls that are not of the standard library.

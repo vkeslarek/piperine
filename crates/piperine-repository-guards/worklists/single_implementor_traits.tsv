@@ -2,44 +2,4 @@ crates/piperine-language/src/msl/parser/tokens.rs::In	kept: a trait alias for ch
 crates/piperine-numbers/src/limbs.rs::Limbs	kept: it extends the foreign slice `[u64]`, which takes no inherent method; the reason is on the trait
 crates/piperine-solver/src/protocol/step.rs::NetRead	kept: erases the discrete side's type behind `StepView` (reason on the trait)
 crates/piperine-language/src/evaluation/residual.rs::ResidualLowering	kept: the evaluator decides the class and the elaborator owns the IR being built; the trait lets the evaluator write a residual through the elaborator's lowering without reaching into its private state (reason on the trait)
-crates/piperine-embedded/src/power_pwm.rs::PowerPwm	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/power_pwm.rs::BreakInput	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/adc.rs::OneShot	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/adc.rs::AsyncOneShot	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/adc.rs::AdcSequence	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/adc.rs::TriggeredAdc	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/adc.rs::SampleStream	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/dac.rs::AnalogOutput	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/capture.rs::EdgeCapture	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/random.rs::RandomSource	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/calendar.rs::Calendar	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/watchdog.rs::Watchdog	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/encoder.rs::QuadratureEncoder	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/timer.rs::PeriodicTimer	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/asynch.rs::ProvidesAsyncGpio	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/asynch.rs::ProvidesAsyncI2c	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/asynch.rs::ProvidesAsyncSpi	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/asynch.rs::ProvidesAsyncUart	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/asynch.rs::ProvidesAsyncAdc	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/interrupt.rs::InterruptTable	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::Chip	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesGpio	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesI2c	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesSpi	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesUart	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesCan	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesPwm	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesPowerPwm	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesBreakInput	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesAdc	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesAdcSequence	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesTriggeredAdc	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesAdcStream	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesDac	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesTimer	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesCapture	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesEncoder	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesWatchdog	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesCalendar	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesRandom	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
-crates/piperine-embedded/src/chip.rs::ProvidesInterrupts	kept: a capability a firmware is written against: the simulated chip has it here and a support crate on hardware
+crates/piperine-embedded-esp32/src/power_pwm.rs::McpwmUnit	kept: the driver holds a leg of either MCPWM unit of the chip as one type; `McpwmLeg` is generic over the unit
