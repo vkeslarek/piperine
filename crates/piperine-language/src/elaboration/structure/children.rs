@@ -616,8 +616,15 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Whether this body may hand the carrier `carrier`, the argument `arg`, to an `out` port of a child placed through a template: the
     /// port's direction is known here only, so the rules the checker holds a named module to are held here. An `in` port is the
-    /// placer's to drive (`E0314`, §8.1.11), and a signal with a `where` is its own module's (`E0318`, §5.1.11).
+    /// placer's to drive (`E0314`, §8.1.11), a signal with a `where` is its own module's (`E0318`, §5.1.11), and a field named by a handle
+    /// of its bundle is read-only (`E0133`, §7 rule 13).
     fn may_hand_over(&mut self, scope: &ElaboratorScope, carrier: u32, arg: BodyExpressionId) -> bool {
+        let span = self.state.design.expression_node(arg).span;
+        if self.state.types.is_given_through_a_bundle_handle(arg) {
+            let message = "a field of a bundle handle is connected to an `out` port of the module the template names: every field is read-only through a handle, whatever the view (§7 rule 13)";
+            self.report(scope.values.file, Diagnostic::new("E0133", message, span, "a handle written through"));
+            return false;
+        }
         let frame = self.state.structure.frames.get(scope.values.frame);
         let Some(declaration) = frame.and_then(|frame| frame.carriers.iter().find(|(_, held)| **held == carrier).map(|(declaration, _)| *declaration)) else { return true };
         let (code, message, label) = match &self.state.design.declaration_data(declaration).kind {
@@ -629,7 +636,6 @@ impl StructureLowering<'_, '_, '_> {
             }
             _ => return true,
         };
-        let span = self.state.design.expression_node(arg).span;
         self.report(scope.values.file, Diagnostic::new(code, message, span, label));
         false
     }

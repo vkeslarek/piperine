@@ -314,7 +314,7 @@ impl<'a> PlanNetlist<'a> {
     /// others net of that drive, or to the value net when the instance holds no drive (§5.2.11). A net that records no
     /// resolution leaves both pins open.
     fn resolved_ports(ir: &Ir, instance: piperine_ir::InstanceHandle<'_>, c: usize) -> Vec<BindPort> {
-        let reads_others = instance.body().reads_others(c as u32);
+        let reads_others = BodyPlan::reads_others(instance.body(), c as u32);
         // a carrier the body only reads has no driven type and no drive pin (`PlanPins::resolved`)
         let drives = matches!(instance.body().carriers()[c].role, CarrierRole::Resolved { driven: Some(_), .. });
         let resolution = instance.net(c).and_then(|net| net.resolution().map(|resolution| (net, resolution)));

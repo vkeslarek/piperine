@@ -140,6 +140,19 @@ impl Elaboration<'_, '_> {
         self.follow_calls(called, &mut reach)
     }
 
+    /// `expressions` and the expressions of every function they call or name, however deep the calls.
+    pub(in crate::elaboration) fn with_called_code(&self, expressions: &[BodyExpressionId]) -> Vec<BodyExpressionId> {
+        let mut code = expressions.to_vec();
+        for function in self.functions_reached_from(expressions) {
+            if let DeclarationKind::Fn(declared) = &self.state.design.declaration_data(function).kind
+                && let Some(body) = &declared.body
+            {
+                code.extend(self.body_expressions(body));
+            }
+        }
+        code
+    }
+
     /// The functions the `impl`s write under the name of the trait's function `item`.
     pub(in crate::elaboration) fn implementations_named(&self, item: DeclarationId) -> Vec<DeclarationId> {
         let Some(name) = self.state.design.declaration_data(item).name.as_ref().map(|name| name.text.as_str()) else { return Vec::new() };

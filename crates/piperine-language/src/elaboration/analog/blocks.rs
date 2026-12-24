@@ -8,7 +8,7 @@ use piperine_ir::{BinaryOp, UnaryOp, ValueAnalysisKind, Branch, BranchKind, Valu
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::optional_inputs::OptionalInputRead;
-use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementKind, PathId};
+use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, PathId};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The statements of the `analog` block bound to `module`, in source order; `None` when it
@@ -18,6 +18,7 @@ impl AnalogLowering<'_, '_, '_> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
         let blocks = data.behaviors.clone();
         let mut stmts = None;
+        self.state.structure.frames[scope.values.frame].analog_begun = true;
         let sums = self.open_flow_sums(scope, module);
         let opened = sums.len();
         if !sums.is_empty() {
@@ -53,6 +54,10 @@ impl AnalogLowering<'_, '_, '_> {
         if let Some(all) = &mut stmts {
             self.bind_unread_explicit_nodes(scope);
             all.extend(scope.values.named.take_statements());
+        }
+        let published = self.contribute_published_body_lets(scope);
+        if !published.is_empty() {
+            stmts.get_or_insert_with(Vec::new).extend(published);
         }
         // the inputs of the sites go to the top of the block (`site_shadow.rs`)
         stmts = stmts.map(|statements| self.hoist_sites(scope, statements));
@@ -131,11 +136,19 @@ impl AnalogLowering<'_, '_, '_> {
     /// contribution (amendment A5), negated when the read names the branch the other way round.
     /// A branch with no potential contribution is the sum of the module's flow contributions to it (`flow_sum`).
     fn lower_flow_read(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, plus: Terminal, minus: Terminal, origin: IrOrigin) -> Option<LoweredExpr> {
+        // a flow a placed child contributes to is a sum or an unknown of the child's body (`reach/published_lets.rs`)
+        let frame = scope.values.frame;
+        if self.state.structure.frames[frame].is_reached() && self.contributes_to(scope, (plus, minus)) {
+            if !self.structure().child_alone_computes(frame) {
+                let span = self.state.design.expression_node(expr).span;
+                self.refuse_unheld_flow(scope, span);
+            }
+            return None;
+        }
         if self.state.digital.structure.solved_branches.is_some() {
             return self.solved_flow(scope, plus, minus, origin);
         }
         let span = self.state.design.expression_node(expr).span;
-        let frame = scope.values.frame;
         let (flow, reversed) = match self.potential_branch(scope, plus, minus) {
             Some((branch, reversed)) => (self.read_branch_flow(scope, frame, branch, origin.clone())?, reversed),
             None => return self.flow_sum(scope, frame, (plus, minus), span, &origin),
@@ -169,22 +182,14 @@ impl AnalogLowering<'_, '_, '_> {
     /// branch between `plus` and `minus`; `None` when the block has none.
     pub(super) fn written_potential(&mut self, scope: &ElaboratorScope, plus: Terminal, minus: Terminal) -> Option<(Terminal, Terminal)> {
         let module = self.state.structure.frames.get(scope.values.frame)?.module;
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
-        for block in data.behaviors.clone() {
-            let DeclarationKind::Behavior(behavior) = &self.state.design.declaration_data(block).kind.clone() else { continue };
-            if behavior.kind != BehaviorKind::Analog {
+        for target in self.contribution_targets(module) {
+            let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(target).kind.clone() else { continue };
+            if self.quantity_role(callee) != Some(crate::pom::ProbeRole::Potential) {
                 continue;
             }
-            for stmt in crate::pom::BodyWalk::new(self.state.design).nested_statements(&behavior.body) {
-                let BodyStatementKind::Contribution { left: lhs, .. } = self.state.design.statement_node(stmt).kind.clone() else { continue };
-                let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(lhs).kind.clone() else { continue };
-                if self.quantity_role(callee) != Some(crate::pom::ProbeRole::Potential) {
-                    continue;
-                }
-                let written = self.branches_named(scope, lhs).into_iter().find(|ends| *ends == (plus, minus) || *ends == (minus, plus));
-                if written.is_some() {
-                    return written;
-                }
+            let written = self.branches_named(scope, target).into_iter().find(|ends| *ends == (plus, minus) || *ends == (minus, plus));
+            if written.is_some() {
+                return written;
             }
         }
         None
@@ -285,21 +290,16 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// A `limit` read as a value: its node where the call stands, over the potential of the branch it names. Below the top of the
     /// block `site_shadow.rs` moves the node there, `enabled` where the call is reached (§14.7.4, §14 rule 9). Read outside an
-    /// `analog` block, which is at the accepted solution, it is that potential: the limited iterate is the unlimited one (§14.7.5). In
-    /// an `Option` method it is `P0001`.
+    /// `analog` block, which is at the accepted solution, it is that potential: the limited iterate is the unlimited one (§14.7.5).
     fn lower_limit(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let span = self.state.design.expression_node(expr).span;
         if !scope.analog.in_analog_block {
             return self.called_branch_potential(scope, expr);
-        }
-        if !self.core_site_allowed(scope, span, "limit") {
-            return None;
         }
         // a loop that stays a loop reads a site once per iteration, and a site has one result per solve (§14.7.5a, `E0416`);
         // the loop an inlined call that leaves early runs its body in runs it once
         if scope.values.loops.len() > scope.values.inline_exits.len() {
-            let message = "a `limit` inside a loop that is not unrolled is refused: a site has one result per solve, and the loop would read it once per iteration; give the loop a constant trip count and nothing a `break` leaves (§11 rule 12)".to_string();
-            self.report(scope.values.file, crate::msl::Diagnostic::new("E0416", message, span, "a `limit` site in a loop that is not unrolled"));
+            let call = self.site_called_at(scope, MarkedSite::Limit(scope.analog.limits.len() as u32), expr);
+            self.refuse_repeated(Some(call));
             return None;
         }
         self.lower_limit_site(scope, expr, ty, origin)
@@ -327,7 +327,7 @@ impl AnalogLowering<'_, '_, '_> {
         let limiter = self.values().lower_expression(scope, limiter);
         let seed = self.values().optional_input(scope, seed, OptionalInputRead::Expression)?;
         let node = self.emit(Expression::Limit { site, unlimited: unlimited?, limiter: limiter?, seed }, ty, origin);
-        self.mark_site(node, MarkedSite::Limit(site));
+        self.mark_site(node, self.site_called_at(scope, MarkedSite::Limit(site), expr));
         Some(node)
     }
 
@@ -335,10 +335,6 @@ impl AnalogLowering<'_, '_, '_> {
     /// not read the stimulus. Read outside an `analog` block, which is at the accepted solution, a stimulus is its large-signal
     /// value, 0 (§14.3.1); so it is in a copy of the code of a signal (`reach/signal_copies.rs`).
     fn lower_stimulus(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let span = self.state.design.expression_node(expr).span;
-        if !self.core_site_allowed(scope, span, "ac_stim") {
-            return None;
-        }
         if !scope.analog.in_analog_block || self.state.analog.copies_a_signal {
             return Some(self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ty, origin));
         }
@@ -354,18 +350,8 @@ impl AnalogLowering<'_, '_, '_> {
             [] => None,
         };
         let stimulus = self.emit(Expression::Stimulus { site, magnitude, phase }, ty, origin);
-        self.mark_site(stimulus, MarkedSite::Stimulus(site));
+        self.mark_site(stimulus, self.site_called_at(scope, MarkedSite::Stimulus(site), expr));
         Some(stimulus)
-    }
-
-    /// Whether a `limit` or `ac_stim` may stand where `scope` is: not inside an `Option` method
-    /// (`P0001`; a closure is `E0350` from the type checker before this runs).
-    fn core_site_allowed(&mut self, scope: &ElaboratorScope, span: crate::msl::Span, name: &str) -> bool {
-        if scope.analog.nesting > 0 {
-            self.broken_invariant(scope.values.file, span, &format!("a `{name}` inside an `Option` method reached lowering"));
-            return false;
-        }
-        true
     }
 
     /// When `expr`, a statement of a block, is `bound_step(dt)` (§14.10): the call appended to `out`, marked, so that
@@ -378,10 +364,6 @@ impl AnalogLowering<'_, '_, '_> {
         if self.state.types.core_item(expr) != Some(LanguageItem::BoundStep) {
             return None;
         }
-        if scope.analog.nesting > 0 {
-            self.broken_invariant(scope.values.file, node.span, "a `bound_step` inside a closure or an `Option` method reached lowering");
-            return Some(false);
-        }
         let [arg] = &args[..] else { return Some(false) };
         // the value the host reads caps no step, nor does a copy of the code of a signal
         if !scope.analog.in_analog_block || self.state.analog.copies_a_signal {
@@ -391,7 +373,7 @@ impl AnalogLowering<'_, '_, '_> {
         let site = scope.analog.bounds;
         scope.analog.bounds += 1;
         let origin = self.expression_origin(expr);
-        let marked = self.marked_call(MarkedSite::BoundStep(site), vec![value], None, origin);
+        let marked = self.marked_call(self.site_called_at(scope, MarkedSite::BoundStep(site), expr), vec![value], None, origin);
         out.push(self.statement(piperine_ir::Statement::Expression(marked)));
         Some(true)
     }

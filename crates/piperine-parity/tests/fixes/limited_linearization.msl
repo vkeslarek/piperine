@@ -1,0 +1,13 @@
+//! A junction whose limit starts each solve from a seed far from the solution, behind a resistance and beside a capacitance.
+use std::spice::diode::Diode;
+use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::VoltageSource;
+
+module LimitedJunctionBench() {
+    signal a: Electrical;
+    signal k: Electrical;
+    let v1 = VoltageSource { dc: Some(5.0) }(a, gnd);
+    let r1 = Resistor { r: 1000.0 }(a, k);
+    let c1 = Capacitor { c: 1e-6 }(k, gnd);
+    let d1 = Diode { is: 1e-14 }(k, gnd);
+}

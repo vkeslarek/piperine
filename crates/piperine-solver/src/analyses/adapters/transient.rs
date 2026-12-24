@@ -47,6 +47,10 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_only_observes()
     }
 
+    fn bounds_steps(&self) -> bool {
+        self.has_unknowns() && (!self.only_observes() || self.tran.device_variables_read_time())
+    }
+
     fn observe(&mut self, changes: &[DeliveredChange]) {
         let bound = self.tran.device_bound();
         for change in changes {

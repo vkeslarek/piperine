@@ -101,9 +101,10 @@ pub(in crate::elaboration) enum SymbolicDecision {
 
 impl AnalogLowering<'_, '_, '_> {
     /// Pushes the statements `stmts` of a block on `steps`, the first to run last; `target` takes the value of the last of them,
-    /// written with no `;`.
-    pub(in crate::elaboration) fn push_block(&self, steps: &mut Vec<SymbolicStep>, stmts: &[BodyStatementId], target: SymbolicTarget) {
-        for (index, stmt) in stmts.iter().enumerate().rev() {
+    /// written with no `;`. A statement a parent's read of a `let` of an `analog` block does not need is left out (`analog_slice.rs`).
+    pub(in crate::elaboration) fn push_block(&self, scope: &ElaboratorScope, steps: &mut Vec<SymbolicStep>, stmts: &[BodyStatementId], target: SymbolicTarget) {
+        let is_left_out = |stmt: &BodyStatementId| scope.analog.slice.as_ref().is_some_and(|slice| slice.drops(*stmt));
+        for (index, stmt) in stmts.iter().enumerate().rev().filter(|(_, stmt)| !is_left_out(stmt)) {
             steps.push(match &self.state.design.statement_node(*stmt).kind {
                 BodyStatementKind::Expression { expression, semi } => {
                     let gives_value = !*semi && index + 1 == stmts.len();

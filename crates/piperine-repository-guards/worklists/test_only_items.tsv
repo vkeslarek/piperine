@@ -104,7 +104,6 @@ crates/piperine-parity/src/scenario/trace.rs::Trace::first_crossing	-
 crates/piperine-parity/src/scenario/trace.rs::Trace::largest_rise	-
 crates/piperine-parity/src/scenario/trace.rs::Trace::settled_into	-
 crates/piperine-parity/src/source/bytes.rs::CarrierBytes::unsigned_64	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
-crates/piperine-parity/src/source/network.rs::UnitBranchNetwork::voltages	kept: the source_structure targets read the voltages of a unit-branch network through it
 crates/piperine-parity/src/source/run.rs::SourceRun::assert_commits	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
 crates/piperine-parity/src/source/run.rs::SourceRun::records_of	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
 crates/piperine-parity/src/source/widths.rs::ValueBytes::of_bool	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
@@ -133,7 +132,6 @@ crates/piperine-parity/src/digital_session.rs::BenchSession::open_with	kept: the
 crates/piperine-parity/src/digital_session.rs::BenchSession::time_until	kept: the compile bench target opens a case up to one stage and no further
 crates/piperine-parity/src/bench.rs::Bench::load_into	kept: the bench test that must see a build (`the_rust_bench_runs_loaded_modules`) hands the settings of a cache that holds no design (test-suite-speed T4)
 crates/piperine-parity/src/spice/harmonics.rs::RandomStatistics::assert_closed_form	kept: the 1/f tests of `tests/parity/spice/source.rs` hold a run to the closed form; no other target does
-crates/piperine-parity/src/spice/walker.rs::MatrixWalker::walk_case	kept: the statistics tests of `tests/parity/spice/source.rs` run one cell of a matrix each, so a test holds one run in memory
 crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::type_item_tables	kept: the diagnostic count of the type item tables a printer built, which proves a body of real params builds none and a composite param one (front-end-scaling T55)
 crates/piperine-parity/src/marginal_cost.rs::MarginalCost::figure	kept: the FIGURE text of a marginal gate, read by the compile bench and the scale spike (front-end-scaling A18): the base it was judged over is printed with the ratio
 crates/piperine-parity/src/marginal_cost.rs::MarginalCost::resolved_to	kept: the open gates of the compile bench resolve their lower decade to an open's spread (front-end-scaling A18, FS-P5.1 and FS-P6.3)
@@ -150,3 +148,6 @@ crates/piperine-conformance/src/inventory.rs::SpecInventory::walkthroughs_of_wor
 crates/piperine-conformance/src/ledger.rs::RuleLedger::cites_case	kept: the crate is a test suite, and its integration target is the caller: the guard over the case files
 crates/piperine-conformance/src/ledger.rs::RuleLedger::coverage_faults	kept: the crate is a test suite, and its integration target is the caller: the guard over the rows
 crates/piperine-conformance/src/ledger.rs::RuleLedger::row_faults	kept: the crate is a test suite, and its integration target is the caller: the guard over the proofs
+crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::node_voltage	kept: the BSIM tests of `tests/parity/spice/bsim.rs` take the slope of a twin's operating points through it, where ngspice's own derivative is no oracle
+crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::source_currents	kept: the BSIM tests of `tests/parity/spice/bsim.rs` read the channel current a closed form of the noise takes
+crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::noise_density	kept: the BSIM tests of `tests/parity/spice/bsim.rs` read the density of one source, which no table of a run gives

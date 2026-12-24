@@ -169,7 +169,7 @@ impl ValueLowering<'_, '_, '_> {
         if let BodyExpressionKind::Let { pattern: pat, expression: expr } = self.state.design.expression_node(cond).kind.clone() {
             return self.lower_while_let(scope, pat, expr, body, origin);
         }
-        let cond = self.lower_expression(scope, cond)?;
+        let cond = self.lower_in_loop(scope, |values, scope| values.lower_expression(scope, cond))?;
         // the first test never gives the run back: the loop is the exit it is (`operand_exits.rs`)
         if scope.values.in_a_call && self.state.values.divergences.ends_code(cond) {
             return Some(self.fit_to(cond, &ValueType::Unit));
@@ -182,7 +182,7 @@ impl ValueLowering<'_, '_, '_> {
     /// `value` pushed (`break` reads it).
     pub(super) fn lower_loop_body(&mut self, scope: &mut ElaboratorScope, body: &BlockNode, value: ValueType) -> Option<Vec<LoweredStmt>> {
         scope.values.loops.push(ValueLoopFrame { value });
-        let lowered = self.lower_statements(scope, &body.statements);
+        let lowered = self.lower_in_loop(scope, |values, scope| values.lower_statements(scope, &body.statements));
         scope.values.loops.pop();
         let (mut stmts, tail) = lowered?;
         if let Some(tail) = tail {

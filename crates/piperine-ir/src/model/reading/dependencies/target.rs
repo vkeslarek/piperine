@@ -65,7 +65,8 @@ pub enum DependencyTarget {
     ConvolutionAbsoluteTolerance(u32),
     /// The power density of a noise source (`Body::noise_sources`).
     NoiseDensity(u32),
-    /// Everything a trace site (`Body::traces`) writes: the values of its fields.
+    /// Everything a trace site (`Body::traces`) writes: the values of its fields, and what decides that its statement runs, which a record of
+    /// no value has alone.
     Trace(u32),
     /// The value of an observable `let` of the body (`Body::observables`), at the end of the `analog` block.
     Observable(u32),

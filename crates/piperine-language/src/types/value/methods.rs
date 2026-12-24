@@ -89,9 +89,15 @@ impl ExpressionTyping<'_, '_> {
         let Some(owner) = self.state.design.declaration_data(function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)) && self.state.design.declaration_data(*owner).generics_span.is_some()) else { return Some((Substitution::new(), None)) };
         let signature = self.generics().generic_signature(owner);
         let mut inference = Inference::new(&signature);
+        let (aligned, given) = CallParameters::declared(self, function, 1, rest).aligned(rest, args);
+        if recv_ty.is_open_integer() {
+            // a literal receiver has no width to give (`3 & l`): an argument with a type of its own gives it first, and the literal
+            // takes the self type that makes (§1.4.9)
+            let (declared, typed): (Vec<CheckedType>, Vec<BodyArgument>) = aligned.iter().cloned().zip(given.iter().cloned()).filter(|(_, argument)| self.waiting_form(argument.value).is_none()).unzip();
+            self.generics().open_argument_types(&mut inference, &declared, &typed);
+        }
         inference.unify(own, recv_ty);
         // a parameter of the `impl` the receiver leaves open is given by the arguments (`k` of `a.shl(k)`, §3.8.5)
-        let (aligned, given) = CallParameters::declared(self, function, 1, rest).aligned(rest, args);
         self.generics().open_argument_types(&mut inference, &aligned, &given);
         // an argument no type of its parameter holds (`7` for a `Float<M>`) is refused at the argument, before a parameter it
         // leaves open is (§1.4.9)
@@ -719,6 +725,10 @@ impl ExpressionTyping<'_, '_> {
             DeclarationKind::Impl(_) if design.declaration_data(owner).generics_span.is_some() => {
                 let signature = self.generics().generic_signature(owner);
                 let mut inference = Inference::new(&signature);
+                // a literal receiver takes its width from an argument that has one (`impl_substitution`)
+                if candidate.own.is_open_integer() {
+                    given.iter().zip(wanted).filter(|(given, _)| !given.is_open_integer()).for_each(|(given, wanted)| inference.unify(wanted, given));
+                }
                 inference.unify(own, &candidate.own);
                 given.iter().zip(wanted).for_each(|(given, wanted)| inference.unify(wanted, given));
                 inference.found().clone()

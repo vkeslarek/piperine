@@ -6,12 +6,15 @@ use std::collections::BTreeSet;
 
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, FunctionId, IrBuilder, Statement, ValueEnvironment};
 
+use crate::elaboration::functions::variants::Variants;
 use crate::elaboration::value::state::ValueScope;
 
 /// The reader of the values of a body that are constant during an analysis, through the `let`s that bind them.
 pub(super) struct AnalysisConstants<'a> {
     /// The builder that holds the code.
     builder: &'a IrBuilder,
+    /// The functions the code calls.
+    functions: &'a Variants,
     /// The locals of the code and what each was bound to.
     values: &'a ValueScope,
 }
@@ -27,10 +30,10 @@ struct ConstantCode {
 }
 
 impl ConstantCode {
-    /// Adds the body of `function`, once; `false` when the builder does not hold it.
-    fn call(&mut self, builder: &IrBuilder, function: FunctionId) -> bool {
+    /// Adds the body of `function`, once; `false` when it has none yet.
+    fn call(&mut self, constants: &AnalysisConstants<'_>, function: FunctionId) -> bool {
         if self.functions.insert(function) {
-            let Some(body) = builder.function_code(function) else { return false };
+            let Some(body) = constants.functions.body(constants.builder, function) else { return false };
             self.called.push(body);
         }
         true
@@ -38,9 +41,9 @@ impl ConstantCode {
 }
 
 impl<'a> AnalysisConstants<'a> {
-    /// The reader of the code of `builder` whose locals are those of `values`.
-    pub(super) fn new(builder: &'a IrBuilder, values: &'a ValueScope) -> Self {
-        AnalysisConstants { builder, values }
+    /// The reader of the code of `builder`, which calls `functions`, whose locals are those of `values`.
+    pub(super) fn new(builder: &'a IrBuilder, functions: &'a Variants, values: &'a ValueScope) -> Self {
+        AnalysisConstants { builder, functions, values }
     }
 
     /// What `local` holds, when a `let` binds it and nothing assigns it.
@@ -96,7 +99,7 @@ impl<'a> AnalysisConstants<'a> {
         let kind = self.builder.expression_kind(at)?;
         let constant = match kind {
             Expression::Environment(read) => matches!(read, ValueEnvironment::Analysis(_) | ValueEnvironment::Temperature | ValueEnvironment::TemperatureGiven),
-            Expression::Call { function, .. } | Expression::FunctionRef(function) => code.call(self.builder, *function),
+            Expression::Call { function, .. } | Expression::FunctionRef(function) => code.call(self, *function),
             // the solution, a past of it, and a site of the body
             Expression::Probe { .. } | Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) => false,
             Expression::Limit { .. } | Expression::Stimulus { .. } | Expression::Noise(_) | Expression::Ddx { .. } => false,
