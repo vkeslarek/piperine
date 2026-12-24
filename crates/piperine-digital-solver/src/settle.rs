@@ -36,6 +36,16 @@ impl SettleCommits {
         self.held.is_empty()
     }
 
+    /// The held commits, in the order the reactions made them.
+    pub(crate) fn commits(&self) -> impl Iterator<Item = &Pending> {
+        self.held.iter().map(|held| &held.pending)
+    }
+
+    /// Forgets how the held commits move: the request they moved for ended.
+    pub(crate) fn drop_tangents(&mut self) {
+        self.held.iter_mut().for_each(|held| held.pending.tangent = None);
+    }
+
     /// Makes every held commit due at microstep 0 of `tick`, the next time point (§15 S1; §15 S6
     /// where time does not advance, the next sweep point). They go to `queue` in the order they
     /// were made, so the winner of a net under §12.1.2 is the one the reactions made last.

@@ -11,6 +11,7 @@ use crate::array::{ArrayInitialValue, ElementUndo, SparseArray};
 use crate::force_overlay::ForceOverlay;
 use crate::journal::Journal;
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
+use crate::tangent::leaves::{RealBytes, RealPlace};
 
 /// The over-alignment of every buffer (the largest leaf is 8 bytes).
 const ALIGN: usize = 16;
@@ -467,6 +468,32 @@ impl Store {
             self.stamp_change(net, step);
         }
         true
+    }
+
+    /// Moves the real at `place`, or the one before its net's last change when `previous`, by `change`: the bytes a call reads
+    /// and nothing else, so no change is stamped and no reader is dirtied. Only under a mark, whose `rewind` takes it back.
+    pub(crate) fn displace(&mut self, place: RealPlace, previous: bool, change: f64) {
+        let net = place.net.0;
+        if let Some(array) = self.arrays.get_mut(&net) {
+            let undo = array.displace(net, place.element, place.leaf, previous, change);
+            self.elements.push(undo);
+            return;
+        }
+        self.journal_net(net as usize);
+        let held = &self.nets[net as usize];
+        let range = if previous { held.previous() } else { held.value() };
+        RealBytes::displace(&mut self.bytes.bytes_mut()[range], place.leaf, change);
+    }
+
+    /// The real at `place`, or the one before its net's last change when `previous`; 0 where the net keeps none.
+    pub(crate) fn real(&self, place: RealPlace, previous: bool) -> f64 {
+        let bytes = match (self.arrays.contains_key(&place.net.0), previous) {
+            (true, false) => self.element_value(place.net, place.element),
+            (true, true) => self.element_previous(place.net, place.element),
+            (false, false) => self.value(place.net),
+            (false, true) => self.previous(place.net),
+        };
+        RealBytes::at(bytes, place.leaf).unwrap_or(0.0)
     }
 
     /// Marks `net` changed in microstep `step`, listing it the first time in that microstep.

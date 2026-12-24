@@ -100,6 +100,7 @@ impl EngineDigital {
             self.rewind(&sub);
         }
         self.release(sub);
+        self.refresh_tangents();
         Ok(match stepped {
             Ok(Stepped::Landing { cause }) => AdvanceStep::Landing { tick: s, cause },
             Ok(Stepped::Done(outcome)) if outcome.finish => AdvanceStep::Final(s),

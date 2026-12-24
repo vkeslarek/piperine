@@ -101,6 +101,11 @@ pub enum DigitalError {
 }
 
 impl DigitalError {
+    /// The refusal of what a run with gradients cannot carry: `what` names it.
+    pub(crate) fn gradients(what: String) -> DigitalError {
+        DigitalError::Bind { rule: "gradients", what: vec![what] }
+    }
+
     /// The `Fault` of a device call that failed with `error` at `tick`, in the instance at path `instance`.
     pub(crate) fn device_fault(error: CallError, tick: DigitalTick, instance: &str) -> DigitalError {
         DigitalError::Fault { code: error.code, message: error.message, tick: tick.0, instance: instance.to_string() }
