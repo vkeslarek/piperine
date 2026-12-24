@@ -65,15 +65,15 @@ struct DifferenceEnds {
     behind: Vec<Vec<u8>>,
 }
 
-/// The writes of a function with one real alone moved ahead.
+/// The writes of a function with one real alone moved.
 #[derive(Clone, Debug)]
 struct LoneMove {
     /// The value of the real in the middle.
     value: f64,
     /// Its change.
     change: f64,
-    /// The writes.
-    writes: Vec<Vec<u8>>,
+    /// The writes; `None` where the device refuses the value, far from here.
+    writes: Option<Vec<Vec<u8>>>,
 }
 
 /// The central differences of a function along the reals one motion moves, called at each step once for all it writes.
@@ -87,8 +87,8 @@ struct ReadDifference {
     middle: Vec<Vec<u8>>,
     /// Its writes at each step asked for so far.
     ends: Vec<DifferenceEnds>,
-    /// Its writes with each of `moving` moved alone, once asked for.
-    alone: Option<Vec<LoneMove>>,
+    /// Its writes with each of `moving` moved alone, at each step asked for so far.
+    alone: Vec<(f64, Vec<LoneMove>)>,
 }
 
 /// One function at the solution and along the motion.
@@ -138,7 +138,7 @@ impl KernelRead for MovedKernel<'_, '_> {
         if moving.is_empty() {
             return Ok(KernelValue { value, moved: 0.0 });
         }
-        let mut difference = ReadDifference { moving, input, middle, ends: Vec::new(), alone: None };
+        let mut difference = ReadDifference { moving, input, middle, ends: Vec::new(), alone: Vec::new() };
         let moved = self.instance.slope(plan, &mut difference, (self.place.1, 0))?;
         self.instance.note_difference(plan, moved);
         Ok(KernelValue { value, moved })
@@ -313,7 +313,7 @@ impl<'a> InstanceMotion<'a> {
             None => {
                 let input = self.reads.bytes_of(plan);
                 let middle = self.call(plan, &input, None)?.0;
-                motion.differences.push(ReadDifference { moving, input, middle, ends: Vec::new(), alone: None });
+                motion.differences.push(ReadDifference { moving, input, middle, ends: Vec::new(), alone: Vec::new() });
                 motion.differences.len() - 1
             }
         };
@@ -338,10 +338,9 @@ impl<'a> InstanceMotion<'a> {
             Err(error) => Err(error),
         };
         let reads = |step: f64| {
-            if alone.is_none() {
-                *alone = Some(self.moved_alone(plan, (input, moving), step)?);
-            }
-            Ok::<Vec<ReadRise>, AnalogError>(alone.iter().flatten().map(|moved| ReadRise { rise: real(&moved.writes) - centre, value: moved.value, change: moved.change }).collect())
+            let moved = self.moves_at((plan, first), (input, moving), alone, step)?;
+            let rise = |moved: &LoneMove| moved.writes.as_deref().map_or(f64::NAN, |writes| real(writes) - centre);
+            Ok::<Vec<ReadRise>, AnalogError>(moved.iter().map(|moved| ReadRise { rise: rise(moved), value: moved.value, change: moved.change }).collect())
         };
         let slope = CentralDifference { step, middle: centre }.slope(ends, reads)?;
         slope.ok_or_else(|| self.refusal(plan, &format!("declares no partial against {}, and has no derivative along it here: it jumps, has a corner, is not finite, is too steep, or moves by less than its rounding tells", self.names(plan, moving))))
@@ -360,10 +359,27 @@ impl<'a> InstanceMotion<'a> {
         Ok(&known[taken])
     }
 
-    /// The writes of `plan` with each of `moving` alone moved ahead by `step`.
-    fn moved_alone(&self, plan: &FnPlan, (input, moving): (&[u8], &[MovingReal]), step: f64) -> Result<Vec<LoneMove>, AnalogError> {
+    /// The writes of `plan` with each real of `(input, moving)` alone moved by `step`, from `known` where they are there. `first` is the
+    /// first step of the difference.
+    fn moves_at<'e>(&self, (plan, first): (&FnPlan, f64), (input, moving): (&[u8], &[MovingReal]), known: &'e mut Vec<(f64, Vec<LoneMove>)>, step: f64) -> Result<&'e [LoneMove], AnalogError> {
+        let taken = match known.iter().position(|(taken, _)| *taken == step) {
+            Some(taken) => taken,
+            None => {
+                known.push((step, self.moved_alone((plan, first), (input, moving), step)?));
+                known.len() - 1
+            }
+        };
+        Ok(&known[taken].1)
+    }
+
+    /// The writes of `plan` with each of `moving` alone moved by `step`. A device may refuse what is farther than the step `first`.
+    fn moved_alone(&self, (plan, first): (&FnPlan, f64), (input, moving): (&[u8], &[MovingReal]), step: f64) -> Result<Vec<LoneMove>, AnalogError> {
         let lone = |real: &MovingReal| {
-            let writes = self.moved_writes(plan, input, std::slice::from_ref(real), step)?;
+            let writes = match self.moved_writes(plan, input, std::slice::from_ref(real), step) {
+                Ok(writes) => Some(writes),
+                Err(_) if step.abs() > first => None,
+                Err(error) => return Err(error),
+            };
             Ok::<LoneMove, AnalogError>(LoneMove { value: RealCell::read(&input[Self::place_of(plan, real)..]), change: step * real.motion, writes })
         };
         moving.iter().map(lone).collect()

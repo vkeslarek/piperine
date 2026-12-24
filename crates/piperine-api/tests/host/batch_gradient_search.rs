@@ -26,6 +26,18 @@ impl BatchSink for SeenValues {
     }
 }
 
+/// How many records of `checks`, and gradients of them, every candidate the sink was handed had.
+#[derive(Debug, Default, PartialEq)]
+struct SeenChecks(Vec<(usize, usize)>);
+
+impl BatchSink for SeenChecks {
+    fn point(&mut self, _index: u32, _values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
+        let point = result.as_ref().unwrap_or_else(|f| panic!("{f}"));
+        let entries = point.outcome.gradients.iter().flat_map(|gradients| &gradients.entries);
+        self.0.push((point.records.iter().filter(|record| record.stream == "checks").count(), entries.filter(|entry| entry.stream == "checks").count()));
+    }
+}
+
 /// A fixture built once, on an analysis that passes the instant it judges itself at.
 struct Followed {
     /// The compiled design.
@@ -121,6 +133,22 @@ fn a_request_that_keeps_other_streams_is_searched_alike() {
     let (kept, _) = Followed::transient("batch_corner.msl", &[]).converged(&optimize);
     let (other, _) = Followed::on("batch_corner.msl", &request).converged(&optimize);
     assert_eq!(other, kept);
+}
+
+#[test]
+fn a_candidate_shows_the_checks_the_request_keeps_with_either_method() {
+    // a candidate writes three targets, each with a slope by `x` and by `y` where the search takes them
+    for (streams, records) in [(vec!["sim"], 0), (vec!["checks"], 3), (vec!["Corner.checks", "sim"], 3), (vec![], 3)] {
+        let streams: Vec<String> = streams.into_iter().map(String::from).collect();
+        let request = RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), streams: streams.clone(), ..RequestOverrides::default() };
+        let followed = Followed::on("batch_corner.msl", &request);
+        for (method, slopes) in [(Method::Gradient, 2 * records), (Method::NelderMead, 0)] {
+            let optimize = Optimize { method, max_iterations: 3, ..Followed::asked(&["x", "y"], &["rise", "fall"], &[]) };
+            let mut seen = SeenChecks::default();
+            optimize.run(&followed.design, &followed.spec, &BatchOptions::default(), &mut seen).unwrap_or_else(|f| panic!("{f}"));
+            assert!(!seen.0.is_empty() && seen.0.iter().all(|at| *at == (records, slopes)), "{method:?} with {streams:?}: {seen:?}");
+        }
+    }
 }
 
 #[test]
