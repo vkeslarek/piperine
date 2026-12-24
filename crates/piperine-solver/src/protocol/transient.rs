@@ -565,11 +565,13 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// tick a host pauses the run at, or `stop_tick`, the end of the run.
     fn plan_step(&mut self, forced: Option<Tick>, target: Tick, stop_tick: Tick, unknowns: bool) -> Result<PlannedStep> {
         let now_tick = self.now_tick;
+        // the variables of the host alone bound no step, unless one moves with the time
+        let bounded = unknowns && self.analog.bounds_steps();
         let mut bound = ProposalBound::Stop;
         let mut raised = false;
         let mut tick_c = match forced {
             Some(t) => t,
-            None if unknowns => {
+            None if bounded => {
                 let pause = (target < stop_tick).then_some(target);
                 let next_due = self.discrete.next_due().into_iter().chain(pause).min().map(|tick| self.offset(tick));
                 let proposed = self.analog.propose(self.now_offset(), self.offset(stop_tick), next_due);
@@ -586,9 +588,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         };
         // Step 2: the discrete instants before t_c, stopping before a landing.
         let (mut settle, mut final_mark) = (true, false);
-        self.delivery.stream_instants((!unknowns).then_some(self.options.seconds_per_tick));
-        // a step with no unknown may hold the whole run, so the look-ahead reads the cancel; a cancel shortens no other step
-        let heeds = !unknowns && self.cancel.is_some();
+        self.delivery.stream_instants((!bounded).then_some(self.options.seconds_per_tick));
+        // a step the analog side does not bound may hold the whole run, so the look-ahead reads the cancel; a cancel shortens no other step
+        let heeds = !bounded && self.cancel.is_some();
         if heeds {
             self.discrete.heed_cancel(self.cancel.clone());
         }
