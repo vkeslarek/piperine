@@ -921,12 +921,10 @@ impl GenericsSolver<'_, '_> {
         Some(CheckedType::optional(self.state.design, CheckedType::Param(param)))
     }
 
-    /// A method call on a value of the type parameter `param`: what its bounds give, else `E0161`
-    /// naming the method, the parameter and the bound that would give it. The arguments are still
-    /// typed, so the one mistake is one diagnostic.
-    pub(in crate::types) fn parameter_method(&mut self, param: DeclarationId, name: &str, method_span: Span, args: &[BodyArgument], file: FileId, call: (BodyExpressionId, BodyExpressionId)) -> Option<CheckedType> {
-        // a method a project trait gives: through a bound of the parameter, or the trait itself for its `Self`
-        let candidates = self.trait_member_candidates(param, AssociatedName::function(name));
+    /// The call `call` (the expression, its receiver) of the method `name` a bound gives the type parameter `param`, one of
+    /// `candidates` (`trait_member_candidates`): `E0164` naming them when they are several. The result of the call, `None` in it after
+    /// a diagnostic; `None` when there is no candidate.
+    pub(in crate::types) fn bound_method_call(&mut self, param: DeclarationId, name: &str, candidates: Vec<(DeclarationId, Option<TraitArguments>)>, args: &[BodyArgument], call: (BodyExpressionId, BodyExpressionId)) -> Option<Option<CheckedType>> {
         let functions: Vec<DeclarationId> = candidates.iter().map(|(function, _)| *function).collect();
         let chosen = match MethodCandidates::of(functions) {
             MethodCandidates::Ambiguous(functions) => {
@@ -944,15 +942,25 @@ impl GenericsSolver<'_, '_> {
             }
             _ => candidates.into_iter().next(),
         };
-        if let Some((function, trait_arguments)) = chosen {
-            // the arguments the bound gives the trait's own parameters (`C: Convert<f64>`, `X: A<3, u8>`), types and constants
-            // by position, replace them in the signature, and the elaborator picks the `impl` whose arguments fit them (GN-04)
-            if let (Some(wanted), Some(trait_decl)) = (trait_arguments.filter(|wanted| !wanted.values.is_empty()), self.state.design.declaration_data(function).parent) {
-                let signature = self.generic_signature(trait_decl);
-                self.state.generics.bound_substitution = Some(Substitution::of(&signature, &wanted.values));
-                self.state.result.bound_arguments.insert(call.0, wanted);
-            }
-            return self.expressions().method_call_of(call.0, call.1, &CheckedType::Param(param), function, args);
+        let (function, trait_arguments) = chosen?;
+        // the arguments the bound gives the trait's own parameters (`C: Convert<f64>`, `X: A<3, u8>`), types and constants
+        // by position, replace them in the signature, and the elaborator picks the `impl` whose arguments fit them (GN-04)
+        if let (Some(wanted), Some(trait_decl)) = (trait_arguments.filter(|wanted| !wanted.values.is_empty()), self.state.design.declaration_data(function).parent) {
+            let signature = self.generic_signature(trait_decl);
+            self.state.generics.bound_substitution = Some(Substitution::of(&signature, &wanted.values));
+            self.state.result.bound_arguments.insert(call.0, wanted);
+        }
+        Some(self.expressions().method_call_of(call.0, call.1, &CheckedType::Param(param), function, args))
+    }
+
+    /// A method call on a value of the type parameter `param`: what its bounds give, else `E0161`
+    /// naming the method, the parameter and the bound that would give it. The arguments are still
+    /// typed, so the one mistake is one diagnostic.
+    pub(in crate::types) fn parameter_method(&mut self, param: DeclarationId, name: &str, method_span: Span, args: &[BodyArgument], file: FileId, call: (BodyExpressionId, BodyExpressionId)) -> Option<CheckedType> {
+        // a method a project trait gives: through a bound of the parameter, or the trait itself for its `Self`
+        let candidates = self.trait_member_candidates(param, AssociatedName::function(name));
+        if let Some(called) = self.bound_method_call(param, name, candidates, args, call) {
+            return called;
         }
         if self.state.design.is_library_name(name, LanguageItem::ReprEncode) && self.bounds_of(param).contains(&GenericBound::Repr) {
             return self.parameter_encode(param, args, file, method_span);

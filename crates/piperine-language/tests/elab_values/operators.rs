@@ -41,3 +41,39 @@ fn a_user_operator_impl_folds_in_a_const() {
     let values = IrReading::param_values(&ElaborationForms::with_params(&items, "c: f64 = C; q: f64 = Q; t: f64 = (P { x: 2.0 } + P { x: 5.0 }).x;"));
     assert_eq!(values, ["12.0", "12.0", "25.0"]);
 }
+
+/// An operator of the engine written by its trait's function, by path or by the dot, is that operator (H.10 rule 5): in a reaction
+/// each form lowers to the IR of the symbol, and calls no function.
+#[test]
+fn a_trait_function_on_a_number_lowers_as_its_operator() {
+    let printed = |value: &str| SourceElaboration::ir(&ElaborationForms::reacting("", &format!("let n = 5u8; let k = 3i8; let t = true; q <- {value};")), "Top").print_structural();
+    for (symbol, forms) in [
+        ("n + 3u8", ["Add::add(n, 3u8)", "n.add(3u8)"]),
+        ("n % 3u8", ["Rem::rem(n, 3u8)", "n.rem(3u8)"]),
+        ("n ^ 3u8", ["BitXor::bitxor(n, 3u8)", "n.bitxor(3u8)"]),
+        ("!n", ["Not::not(n)", "n.not()"]),
+        ("(-k) as u8", ["Neg::neg(k) as u8", "k.neg() as u8"]),
+        ("(n <= 3u8) as u8", ["PartialOrd::le(n, 3u8) as u8", "n.le(3u8) as u8"]),
+        ("(t != false) as u8", ["PartialEq::ne(t, false) as u8", "t.ne(false) as u8"]),
+    ] {
+        let expected = printed(symbol);
+        for form in forms {
+            assert_eq!(printed(form), expected, "{form}");
+        }
+    }
+}
+
+/// The same call in a const context, on a text, and through a bound: a bare `T: Add` is `Add<T, T>` for the path as it is for the
+/// dot, and a type that derives the trait runs the derived operator.
+#[test]
+fn a_trait_function_on_a_number_folds_as_its_operator() {
+    let items = "#[derive(PartialEq)] struct S { a: u8 }\n\
+                 fn path<T: Add>(a: T, b: T) -> T { Add::add(a, b) }\nfn dot<T: Add>(a: T, b: T) -> T { a.add(b) }\n\
+                 fn same<T: PartialEq>(a: T, b: T) -> bool { PartialEq::eq(a, b) && a.eq(b) }\n\
+                 trait Scale<A> { fn scaled(self, by: A) -> A; }\nimpl Scale<u8> for S { fn scaled(self, by: u8) -> u8 { self.a * by } }\n\
+                 fn by_two<T: Scale<u8>>(x: T) -> u8 { Scale::scaled(x, 2u8) }";
+    let params = "f: f64 = Add::add(1.0, 2.5); u: u8 = 250u8.add(10u8); i: i8 = Neg::neg(3i8); less: bool = PartialOrd::lt(\"a\", \"b\");\n\
+                  g: u8 = path(1u8, 2u8) + dot(3u8, 4u8); s: bool = same(S { a: 1 }, S { a: 1 }); d: bool = same(S { a: 1 }, S { a: 2 }); b: u8 = by_two(S { a: 4 });";
+    let values = IrReading::param_values(&ElaborationForms::with_params(items, params));
+    assert_eq!(values, ["3.5", "4", "-3", "true", "10", "true", "false", "8"]);
+}

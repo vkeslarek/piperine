@@ -14,7 +14,7 @@ use super::call::CallParameters;
 use crate::types::generics::inference::{BoundedCall, Inference};
 use crate::types::generics::GenericsSolver;
 use crate::types::traits::reference_ranks::ReferenceRanks;
-use crate::types::{TraitArguments, GenericSignature};
+use crate::types::{AssociatedName, TraitArguments, GenericSignature};
 use crate::types::{Builtin, Callee, CalleeMethod, CheckedType, ConstTerm, GenericValue, Instantiation, Length, MethodCandidates, Nominal, Substitution};
 
 /// How `open_receiver_choice` words the `E0181` of a call whose receiver two impls take: what is given the open float
@@ -130,8 +130,15 @@ impl ExpressionTyping<'_, '_> {
             return read;
         }
         let read_ty = self.infer(first.value)?;
-        if matches!(read_ty, CheckedType::Param(_)) {
-            return self.method_call_of(expr, first.value, &read_ty, function, rest);
+        if let CheckedType::Param(parameter) = read_ty {
+            // the arguments the bound gives the trait are the call's, as by the dot (`T: Add` alone is `Add<T, T>`)
+            let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+            let mut candidates = self.generics().trait_member_candidates(parameter, AssociatedName::function(&name));
+            candidates.retain(|(candidate, _)| *candidate == function);
+            return match self.generics().bound_method_call(parameter, &name, candidates, rest, (expr, first.value)) {
+                Some(called) => called,
+                None => self.method_call_of(expr, first.value, &read_ty, function, rest),
+            };
         }
         // §3.7.8: the path form chooses among the trait's impls the nature's first, then the value's
         let declared = self.modules().carrier_named(first.value).unwrap_or_else(|| read_ty.clone());

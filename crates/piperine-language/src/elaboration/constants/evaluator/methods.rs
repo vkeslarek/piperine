@@ -5,6 +5,7 @@ use piperine_ir::TypeConstant;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind};
 use crate::types::{Callee, CalleeMethod, GenericSignature, GenericValue, Substitution};
 use super::control::FnValue;
+use super::operator_plan::CalledOperator;
 
 impl ConstEval<'_, '_> {
     /// The function the method call `expr` on `recv` runs: a method of the project, or the `impl` a bound picks for the concrete
@@ -40,6 +41,12 @@ impl ConstEval<'_, '_> {
     /// A method call: a row of the Appendix H catalogue applied to
     /// its receiver and arguments.
     pub(super) fn method(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        // an operator written by its trait's function that the engine runs is that operator (H.10 rule 5, `operator_plan.rs`)
+        match self.called_operator(expr) {
+            Some(CalledOperator::Unary(operator, operand)) => return self.unary(expr, operator, operand, bindings),
+            Some(CalledOperator::Binary(operator, left, right)) => return self.binary(expr, operator, left, right, bindings),
+            None => {}
+        }
         // a method of the project, or the `impl` a bound picks for the concrete receiver: the function's body over the receiver,
         // then the arguments (generics T35, `dispatch.rs`)
         if let Some(function) = self.called_method(expr, recv) {
