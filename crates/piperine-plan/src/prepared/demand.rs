@@ -378,6 +378,19 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
         }
     }
 
+    /// Whether `e`, computed ahead, can fault: a part of a composite, named by its fields and by indices that lie within their arrays,
+    /// faults as the composite does.
+    fn moved_can_fault(&self, e: ExpressionId) -> bool {
+        let mut at = e;
+        loop {
+            at = match self.ir.expression(at) {
+                Expression::Field { expression, .. } => *expression,
+                Expression::Index { expression, index } if self.ranges.within(*index, self.ir.expression_type(*expression)) => *expression,
+                _ => return self.ir.moved_expression_can_fault(at),
+            };
+        }
+    }
+
     /// How a step that stands here runs, one that can fault when `faults` and may run long when `long`. Straight-line code that
     /// cannot fault runs whatever the tests are.
     fn conditions(&mut self, faults: bool, long: bool) -> StepConditions {
@@ -534,7 +547,7 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
             return false;
         }
         let position = self.here.advance();
-        self.store(e, width, position, |walk| walk.conditions(walk.ir.moved_expression_can_fault(e), long));
+        self.store(e, width, position, |walk| walk.conditions(walk.moved_can_fault(e), long));
         true
     }
 
