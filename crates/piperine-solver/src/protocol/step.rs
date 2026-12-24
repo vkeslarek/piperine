@@ -87,6 +87,7 @@ impl VariableRead for NoVariables {
 /// One accepted step, by reference: valid for the call of `StepObserver::step` only.
 pub struct StepView<'a> {
     time: f64,
+    instant_time: f64,
     solution: &'a [f64],
     nets: &'a dyn NetRead,
     variables: &'a dyn VariableRead,
@@ -106,13 +107,24 @@ impl<'a> StepView<'a> {
             let nets = StepNets(discrete);
             let (variables, terms) = (StepVariables(analog), StepTerms(analog));
             let step = StepView::new(analog.step_time().unwrap_or(time), analog.solution(), &nets);
-            observer.step(&step.with_microstep(discrete.last_microstep()).with_variables(&variables).with_terms(&terms));
+            observer.step(&step.with_instant_time(time).with_microstep(discrete.last_microstep()).with_variables(&variables).with_terms(&terms));
         }
     }
 
     /// Borrows the analog solution and discrete nets at an accepted time.
     pub(crate) fn new(time: f64, solution: &'a [f64], nets: &'a dyn NetRead) -> StepView<'a> {
-        StepView { time, solution, nets, variables: &NoVariables, terms: &NoVariables, microstep: 0 }
+        StepView { time, instant_time: time, solution, nets, variables: &NoVariables, terms: &NoVariables, microstep: 0 }
+    }
+
+    /// The same view, of the instant the owner's clock reads `instant_time`.
+    fn with_instant_time(self, instant_time: f64) -> StepView<'a> {
+        StepView { instant_time, ..self }
+    }
+
+    /// The time of the instant of the step as the owner's clock reads it, seconds: where a run paused after this step is
+    /// said to be. [`StepView::time`] is the time of the row, which may differ from it by less than one tick.
+    pub fn instant_time(&self) -> f64 {
+        self.instant_time
     }
 
     /// The same view, of an instant whose last microstep is `microstep`.
