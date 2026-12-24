@@ -50,7 +50,11 @@ impl BatchCommand<'_> {
                 // a closed standard error leaves nothing to tell; the command fails either way
                 let _ = DiagnosticReport::write(&failure, err);
                 if self.judge {
-                    let why = if matches!(failure, Failure::Infeasible { .. }) { "no feasible candidate" } else { "did not run" };
+                    let why = match &failure {
+                        Failure::Infeasible { .. } => "no feasible candidate".to_string(),
+                        Failure::NanMargin { .. } => failure.to_string(),
+                        _ => "did not run".to_string(),
+                    };
                     let _ = Self::print(out, &format!("FAIL {} ({why})\n", self.spec.name));
                 }
                 CliExit::Failed

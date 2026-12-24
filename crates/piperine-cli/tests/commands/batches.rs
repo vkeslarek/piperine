@@ -110,6 +110,19 @@ fn a_search_on_a_flat_plateau_does_not_say_converged() {
 }
 
 #[test]
+fn a_candidate_whose_margin_is_nan_fails_by_name() {
+    // `room` is the root of a negative number past `x = 0.5`
+    let out = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "reach"]));
+    assert!(out.lines().any(|line| line == "candidate 3: Reach.x = 0.55 | failed: the margin of `room` is NaN"), "{out}");
+    assert!(out.lines().any(|line| line == "best: Reach.x = 0.5 | reach = 5.000000e-1, room = 0.000000e0"), "{out}");
+    assert_eq!(out.lines().last(), Some("stopped: converged after 80 candidates, 38 failed"), "{out}");
+    let none = BatchProject::piperine(&["test", "past_reach"]);
+    let text = PiperineProcess::text(&none.stdout);
+    assert_eq!(none.status.code(), Some(1), "{text}");
+    assert_eq!(text.lines().next(), Some("FAIL past_reach (the margin of `room` is NaN)"), "{text}");
+}
+
+#[test]
 fn the_records_of_a_point_stand_under_its_header() {
     // the divider at r1 = 1 kOhm and 2 kOhm writes a `target` and a `require` at 1 us: at 2 kOhm `out` is 1/3 V, so the
     // check fails and shows; `run` does not fail for it, as a run alone does not

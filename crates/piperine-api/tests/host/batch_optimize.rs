@@ -324,6 +324,24 @@ fn smo12_ac10_a_candidate_whose_run_fails_ranks_below_one_that_ran() {
 }
 
 #[test]
+fn smo12_a_candidate_whose_margin_is_nan_failed_and_is_not_the_best() {
+    // `room` is the root of a negative number past `x = 0.5`
+    let reach = Sizing::of("batch_reach.msl", &[]);
+    let (report, seen) = reach.report(&Sizing::asked(&["x"], &["reach"], &["room"]));
+    assert_eq!(report.best, [("Reach.x".to_string(), 0.5)]);
+    assert_eq!((report.candidates, report.failed, seen.ran()), (80, 38, 42));
+    for candidate in &seen.0 {
+        assert_eq!(candidate.ran, if candidate.values[0] > 0.5 { Err("optimize") } else { Ok(()) }, "{candidate:?}");
+    }
+    // no candidate has a margin: the failure is the first one's
+    let (report, _) = Sizing::of("batch_reach.msl", &[("Reach.x", 0.9)]).run(&Optimize { max_iterations: 1, ..Sizing::asked(&["x"], &["reach"], &["room"]) });
+    match report {
+        Err(failure @ Failure::NanMargin { .. }) => assert_eq!(failure.to_string(), "the margin of `room` is NaN"),
+        other => panic!("a margin that is NaN, found {other:?}"),
+    }
+}
+
+#[test]
 fn smo15_two_candidates_at_one_point_have_one_yield() {
     let sizing = Sizing::of("batch_centre.msl", &[]);
     let options = BatchOptions { jobs: Some(4), cancel: None };

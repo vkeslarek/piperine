@@ -292,7 +292,15 @@ impl JudgedCandidate {
         JudgedCandidate { values, rank: CandidateRank::feasible(share), margins, missed }
     }
 
-    /// A candidate whose run `verdict` judged, under the targets of `optimize`.
+    /// Why a run `verdict` judged is a failed candidate of `optimize`: the first of its objectives, then of its constraints,
+    /// whose margin the run wrote as NaN, which is not at or above zero and orders nothing. `None` for a run with no such margin.
+    fn nan_margin(optimize: &Optimize, verdict: &Verdict) -> Option<Failure> {
+        let mut names = optimize.objectives.iter().chain(&optimize.constraints);
+        let target = names.find(|name| TargetMargin::worst(verdict.targets(), name).is_some_and(f64::is_nan))?;
+        Some(Failure::NanMargin { target: target.clone() })
+    }
+
+    /// A candidate whose run `verdict` judged, under the targets of `optimize`, none of them written as NaN.
     fn of_targets(optimize: &Optimize, values: Vec<(String, f64)>, verdict: &Verdict) -> JudgedCandidate {
         // a margin the run did not write is no number, and is never met
         let margin = |name: &String| TargetMargin::worst(verdict.targets(), name).unwrap_or(f64::NAN);
@@ -367,7 +375,11 @@ impl<'a> Candidates<'a> {
     /// Hands one outcome to the sink and keeps what it was judged. `E0801` when it is the first that ran and writes no target of a
     /// name `optimize` gives.
     fn take(&mut self, optimize: &Optimize, values: Vec<(String, f64)>, outcome: PointOutcome) -> Result<(), Failure> {
-        let candidate = match self.hand_over(&outcome.values, outcome.result) {
+        let judged = outcome.result.and_then(|point| match JudgedCandidate::nan_margin(optimize, &point.verdict) {
+            Some(failure) => Err(failure),
+            None => Ok(point),
+        });
+        let candidate = match self.hand_over(&outcome.values, judged) {
             Some(point) => {
                 if self.ran == 1 {
                     Candidates::refuse_unknown(optimize, point.verdict.targets(), "run")?;
@@ -581,8 +593,14 @@ mod tests {
         assert_eq!(Judging::missed(&Judging::candidate(0.1, vec![Judging::failed_require("window")])), Some(("window".to_string(), -1.0)));
         assert_eq!(Judging::missed(&Judging::candidate(0.1, vec![fatal])), Some(("fatal".to_string(), -1.0)));
 
-        // a constraint whose margin is no number is not met
-        assert_eq!(Judging::candidate(f64::NAN, Vec::new()).rank, CandidateRank { class: 1, score: f64::NEG_INFINITY });
+        // a margin written as NaN fails the candidate by name; a constraint the run wrote no margin for is not met
+        let nan = Verdict::judge(&[Judging::target("gain", 0.5), Judging::target("speed", f64::NAN), Judging::target("area", f64::NAN)]);
+        let why = JudgedCandidate::nan_margin(&Judging::optimize(Combine::WorstMargin), &nan).map(|failure| failure.to_string());
+        assert_eq!(why.as_deref(), Some("the margin of `speed` is NaN"));
+        let unwritten = Verdict::judge(&[Judging::target("gain", 0.5), Judging::target("speed", 0.5)]);
+        assert!(JudgedCandidate::nan_margin(&Judging::optimize(Combine::WorstMargin), &unwritten).is_none());
+        let missing = JudgedCandidate::of_targets(&Judging::optimize(Combine::WorstMargin), vec![("Top.r".into(), 1.0)], &unwritten);
+        assert_eq!(missing.rank, CandidateRank { class: 1, score: f64::NEG_INFINITY });
     }
 
     #[test]

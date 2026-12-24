@@ -532,6 +532,7 @@ stopped: converged after 306 candidates
 ```
 
 - A point that did not run prints one line where its rows would be: `point 2 (Top.r1.r = 4000): E0802: ...`.
+- A candidate whose run wrote NaN for the margin of an objective or a constraint failed (`Failure::NanMargin`): `failed: the margin of `room` is NaN`; `test` of a search that has no other ends `FAIL <run> (the margin of `room` is NaN)` (**PARA REVISAO**).
 - A candidate whose run failed says the first line of the error the run alone gives, its code with it: `failed: the transient analysis failed: Newton: E0505: ...`.
 - The last line counts every candidate tried, then those with no run: `stopped: max_iterations (8 iterations) after 18 candidates, 5 failed`, with `, <n> not simulated` for those a `where` refused. A search its iterations ended names them, since one iteration asks one candidate or more (**PARA REVISAO**).
 - A search that would be `converged` is `flat` when every feasible candidate it tried, two or more, has the combined objective of the best as a margin is written: `stopped: flat (no feasible candidate changed the objective) after 110 candidates`. Margins a solver computed differ in their last bits where nothing changed, so they are compared as written (**PARA REVISAO**).

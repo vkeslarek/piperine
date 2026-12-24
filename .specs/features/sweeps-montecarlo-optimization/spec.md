@@ -210,7 +210,7 @@ Nothing of SMO-01 to SMO-16 is delivered. What they stand on is, and is not buil
 7. IF `optimize` gives `method = "gradient"` THEN the system SHALL report `P0010` saying that the method waits for the feature `gradients` and that the method of today is `nelder-mead` (SMO-11)
 8. IF `optimize` names no `vary` param, no objective, a `vary` param that is not an `f64`, or a param twice THEN the system SHALL report `P0010` naming the key (SMO-11)
 9. IF no candidate tried is feasible THEN the system SHALL end with a failure naming the constraint with the most negative margin at the best candidate (SMO-12)
-10. WHEN a candidate's run fails THEN the system SHALL rank it below every candidate that ran and go on (SMO-12)
+10. WHEN a candidate's run fails, or writes NaN for the margin of an objective or a constraint, THEN the system SHALL rank it below every candidate that ran and go on, the second failing by name: `the margin of `<name>` is NaN` (**PARA REVISAO**) (SMO-12)
 11. WHEN an optimization runs THEN the system SHALL hand the `BatchSink` one point per candidate with its values, and the command line SHALL print one line per candidate with its values and margins (SMO-13)
 12. WHEN the optimization of the RC low-pass `size_rc` maximizes its target `bw_margin` under its constraint `area_margin` THEN the system SHALL reach the closed-form optimum `r = 1e4`, `c = 1e-9` within `ToleranceContract::OPTIMUM` (SMO-14)
 

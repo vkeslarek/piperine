@@ -130,3 +130,18 @@ top = "SizeRc"
 analysis = "transient"
 stop = 2e-6
 optimize = { vary = ["r"], objectives = ["spare_margin"] }
+
+[run.reach]
+bench = "benches/reach.msl"
+top = "Reach"
+analysis = "transient"
+stop = 2e-6
+optimize = { vary = ["x"], objectives = ["reach"], constraints = ["room"] }
+
+[run.past_reach]
+bench = "benches/reach.msl"
+top = "Reach"
+analysis = "transient"
+stop = 2e-6
+params = { x = 0.9 }
+optimize = { vary = ["x"], objectives = ["reach"], constraints = ["room"], max_iterations = 1 }
