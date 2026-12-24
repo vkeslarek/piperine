@@ -1,4 +1,7 @@
-//! The ESP32-WROOM-32E as data, held against its datasheet and against the MSL package.
+//! The ESP32-WROOM-32E as data, held against its datasheet and against the MSL package; and the chip half, which nothing
+//! here compiles, read as text.
+
+use std::process::Command;
 
 use piperine_embedded::description::{PinFunction, PinId};
 use piperine_embedded_esp32::description::ESP32_WROOM_32E;
@@ -8,6 +11,9 @@ const PACKAGE: &str = include_str!("../../piperine-language/std/mcu/esp32.msl");
 
 /// The source of the description.
 const DESCRIPTION: &str = include_str!("../src/description.rs");
+
+/// The source of the chip half.
+const CHIP_HALF: &str = include_str!("../src/chip.rs");
 
 /// The signal pins of the module, by GPIO number: the module datasheet v2.1, table 3 (26 GPIOs, as its front page says).
 const MODULE_PINS: [u8; 26] = [0, 1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33, 34, 35, 36, 39];
@@ -72,4 +78,25 @@ fn the_module_names_its_datasheet_and_its_pins() {
     assert_eq!(outputs, [25, 26], "the pads of the DAC channels");
     assert!(PACKAGE.contains(&format!("signal pad: [Electrical; {}];", chip.pads)), "the package has the description's pads");
     assert!(PACKAGE.contains("McuPinLeak(pins.en, vss)"), "`en` has no pad and is not left floating");
+}
+
+#[test]
+fn the_chip_half_implements_the_five_capabilities() {
+    for implemented in ["impl Chip for Esp32", "impl ProvidesGpio for Esp32", "impl ProvidesI2c for Esp32", "impl ProvidesUart for Esp32", "impl ProvidesAdc for Esp32", "impl ProvidesPowerPwm for Esp32"] {
+        assert!(CHIP_HALF.contains(implemented), "the chip half has `{implemented}`");
+    }
+    assert!(!CHIP_HALF.contains("impl ProvidesBreakInput"), "esp-hal implements no fault input, so the chip claims none");
+}
+
+#[test]
+fn the_description_half_has_no_chip_hal_in_its_graph() {
+    let tree = Command::new(env!("CARGO"))
+        .args(["tree", "-p", "piperine-embedded-esp32", "--offline", "--edges", "normal", "--prefix", "none"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .expect("cargo runs");
+    let graph = String::from_utf8_lossy(&tree.stdout);
+    assert!(tree.status.success(), "{}", String::from_utf8_lossy(&tree.stderr));
+    assert!(graph.contains("piperine-embedded "), "the graph is the crate's:\n{graph}");
+    assert!(!graph.lines().any(|line| line.starts_with("esp-")), "no chip HAL without the feature `chip`:\n{graph}");
 }
