@@ -22,6 +22,7 @@ pub mod compiled;
 pub mod contract;
 pub mod tree_copy;
 pub mod corpus;
+pub mod deep_stack;
 pub mod deviation;
 pub mod digital_cases;
 pub mod digital_session;
