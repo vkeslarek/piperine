@@ -24,7 +24,7 @@ impl StructureLowering<'_, '_, '_> {
     /// its type (§3.2.2), lowered in the caller's frame. `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_omitted_input(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId) -> Option<LoweredExpr> {
         let frame = &self.state.structure.frames[scope.values.frame];
-        let (call, module) = (frame.call?, frame.module);
+        let (call, module) = (frame.call.or(frame.connection)?, frame.module);
         let slot = self.state.design.declaration_data(module).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::Port(_))).position(|port| *port == decl)?;
         self.in_caller(scope, |this, scope| this.values().lower_omitted(scope, call, slot))
     }

@@ -10,7 +10,9 @@
 //!   business.
 //! * A hop into an operator (`h.n`, `h` an instance of a module with a result) is no hop of its own: the operator's code is in the body
 //!   that places it, and so are its nodes, its carriers and the children it places (`h.w`). Its body lowers a slot only for what lies
-//!   below such a child (`h.w.sn`).
+//!   below such a child (`h.w.sn`). An operator no `let` names is a hop too, under the name of its instance (`f#[0]`).
+//! * A signal of an operator that would be its expression alone (Part II §6 rule 19) keeps its node when a reader reaches it through
+//!   a value of the child (`NestedDemands::hold`): no field expression names it, so it is found by running, as such a hop is.
 //! * The demands are what the design reads. The names it writes are found before the first run (`reach/seed.rs`: each hop the checker
 //!   resolved to a placement, and the reads the `let` a path ends on makes through its own children); a hop the text does not name a
 //!   module for (a read through a type-parameter template) is found by running: a hop whose demand the run's tables lack records it
@@ -28,14 +30,14 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, Design};
 
 /// One hop of a read through children of children: the body of `module` reaches the item at the end of `path` below its child
-/// `child`, a `let` that places a module.
+/// `child`, a placement.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::elaboration) struct NestedDemand {
     /// The module whose body holds the child.
     pub(in crate::elaboration) module: DeclarationId,
-    /// The `let` binding of the placement in the module's body.
-    pub(in crate::elaboration) child: DeclarationId,
-    /// The names below the child: the children of the child it passes through, then the item.
+    /// The call that places the child.
+    pub(in crate::elaboration) child: BodyExpressionId,
+    /// The names below the child: the components of the children of the child it passes through, then the item.
     pub(in crate::elaboration) path: Vec<String>,
 }
 
@@ -50,6 +52,11 @@ pub(in crate::elaboration) struct NestedDemands {
     published: BTreeSet<DeclarationId>,
     /// Those a read met that `published` lacks.
     unpublished: BTreeSet<DeclarationId>,
+    /// The signals of operators of a child that its readers reach through a value of the child, which no field expression names: each
+    /// keeps its node (`analog/explicit_nodes.rs`).
+    held: BTreeSet<DeclarationId>,
+    /// Those a read met that `held` lacks.
+    unheld: BTreeSet<DeclarationId>,
 }
 
 impl NestedDemands {
@@ -62,6 +69,7 @@ impl NestedDemands {
     pub(in crate::elaboration) fn learned(mut self) -> NestedDemands {
         self.known.append(&mut self.wanted);
         self.published.append(&mut self.unpublished);
+        self.held.append(&mut self.unheld);
         self
     }
 
@@ -70,6 +78,18 @@ impl NestedDemands {
         if !self.published.contains(&binding) {
             self.unpublished.insert(binding);
         }
+    }
+
+    /// Records the signal `signal` as one that keeps its node: the run is made again with it.
+    fn hold(&mut self, signal: DeclarationId) {
+        if !self.held.contains(&signal) {
+            self.unheld.insert(signal);
+        }
+    }
+
+    /// The signals that keep their nodes for a reader no field expression names.
+    pub(in crate::elaboration) fn held_signals(&self) -> &BTreeSet<DeclarationId> {
+        &self.held
     }
 
     /// Whether the `analog` `let` `binding` is read from nodes.
@@ -97,7 +117,7 @@ impl NestedDemands {
 
     /// Whether a read met a demand `known` lacks: the run is made again.
     pub(in crate::elaboration) fn has_wanted(&self) -> bool {
-        !self.wanted.is_empty() || !self.unpublished.is_empty()
+        !self.wanted.is_empty() || !self.unpublished.is_empty() || !self.unheld.is_empty()
     }
 }
 
@@ -131,8 +151,13 @@ impl ReachedKind {
 impl StructureLowering<'_, '_, '_> {
     /// Whether the `let` binding `binding` of a module's body is a placement.
     pub(in crate::elaboration) fn is_placement_binding(&self, binding: DeclarationId) -> bool {
-        let Some(value) = self.body_let_value(binding) else { return false };
-        matches!(&self.state.design.expression_node(self.state.design.inside_parentheses(value)).kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. })
+        self.placement_bound_by(binding).is_some()
+    }
+
+    /// The placement that is the whole value of the `let` binding `binding` of a module's body.
+    pub(super) fn placement_bound_by(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
+        let call = self.state.design.inside_parentheses(self.body_let_value(binding)?);
+        matches!(&self.state.design.expression_node(call).kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. }).then_some(call)
     }
 
     /// The item named `name` of `module` (a port, a signal, a param or a `let` name, entering generation).
@@ -193,19 +218,16 @@ impl StructureLowering<'_, '_, '_> {
     /// child of the body (`operators` false) or below an operator (`operators` true, once the operators are lowered).
     pub(in crate::elaboration) fn lower_nested_demands(&mut self, module: DeclarationId, kinds: &[ReachedKind], operators: bool) {
         for demand in self.state.structure.nested_demands.of(module) {
-            let Some(value) = self.body_let_value(demand.child) else { continue };
-            let placed = self.placed_module(self.state.design.inside_parentheses(value), &self.frame_bindings(0));
+            let placed = self.placed_module(demand.child, &self.frame_bindings(0));
             if placed.is_some_and(|placed| self.state.design.declares_result(placed) == operators) {
                 self.reach_along(0, demand.child, &demand.path, kinds);
             }
         }
     }
 
-    /// Lowers the slots of `path`, the names below the placement `binding` of the module of the frame `frame`, for every iteration of
+    /// Lowers the slots of `path`, the names below the placement `call` of the module of the frame `frame`, for every iteration of
     /// the placement.
-    fn reach_along(&mut self, frame: usize, binding: DeclarationId, path: &[String], kinds: &[ReachedKind]) {
-        let Some(value) = self.body_let_value(binding) else { return };
-        let call = self.state.design.inside_parentheses(value);
+    fn reach_along(&mut self, frame: usize, call: BodyExpressionId, path: &[String], kinds: &[ReachedKind]) {
         if self.placed_module(call, &self.frame_bindings(frame)).is_none() {
             return;
         }
@@ -213,7 +235,7 @@ impl StructureLowering<'_, '_, '_> {
         let written = self.generation_of_frame(frame).of(owner).cloned();
         let iterations: Vec<Option<Iteration>> = written.map_or_else(|| vec![None], |iterations| iterations.into_iter().map(Some).collect());
         for iteration in iterations {
-            if let Some(child) = self.frame_of_iteration(frame, binding, iteration.as_ref()) {
+            if let Some(child) = self.frame_of_iteration(frame, call, iteration.as_ref()) {
                 self.reach_item(child, path, kinds);
             }
         }
@@ -234,7 +256,14 @@ impl StructureLowering<'_, '_, '_> {
             return;
         }
         let Some((first, rest)) = path.split_first() else { return };
-        let Some(next) = self.item_named(self.state.structure.frames[frame].module, first) else { return };
+        let module = self.state.structure.frames[frame].module;
+        let Some(next) = self.item_named(module, first) else {
+            // an operator no `let` of the body names (`init#[0]`)
+            if let Some(call) = self.placement_named(module, first).filter(|_| !rest.is_empty()) {
+                self.reach_along(frame, call, rest, kinds);
+            }
+            return;
+        };
         let item = match rest {
             [] => next,
             _ if self.state.design.is_bundle_owner(next) => match self.state.design.leaf_at(next, &rest.join(".")) {
@@ -242,8 +271,8 @@ impl StructureLowering<'_, '_, '_> {
                 None => return,
             },
             _ => {
-                if self.is_placement_binding(next) {
-                    self.reach_along(frame, next, rest, kinds);
+                if let Some(call) = self.placement_bound_by(next) {
+                    self.reach_along(frame, call, rest, kinds);
                 }
                 return;
             }
@@ -264,10 +293,9 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// The reach frame of the placement bound by `binding` in the module of `parent`, for the iteration `iteration` of its generation
+    /// The reach frame of the placement `call` of the module of `parent`, for the iteration `iteration` of its generation
     /// (`None` outside generation).
-    pub(in crate::elaboration) fn frame_of_iteration(&mut self, parent: usize, binding: DeclarationId, iteration: Option<&Iteration>) -> Option<usize> {
-        let call = self.state.design.inside_parentheses(self.body_let_value(binding)?);
+    pub(in crate::elaboration) fn frame_of_iteration(&mut self, parent: usize, call: BodyExpressionId, iteration: Option<&Iteration>) -> Option<usize> {
         let file = self.state.design.declaration_data(self.state.design.expression_node(call).owner).file;
         let mut within = ElaboratorScope::new(file);
         within.values.frame = parent;
@@ -276,7 +304,7 @@ impl StructureLowering<'_, '_, '_> {
             self.enter_iteration(&mut within, iteration);
         }
         let key = self.placement_key(&within, call);
-        self.placement_frame(&within, binding, key)
+        self.placement_frame(&within, key)
     }
 
     /// The reach frame at the root of the chain `frame` hangs from (the frame of a child of the body, which has a body of its own), and
@@ -305,21 +333,35 @@ impl StructureLowering<'_, '_, '_> {
     /// Asks the body of the child the reach frame `frame` hangs from for a slot of the item `item` of `frame`. Nothing is asked for
     /// what that body holds of its own: the items of the child, and those of the operators it places.
     pub(in crate::elaboration) fn ask_for_item(&mut self, frame: usize, item: DeclarationId) {
-        let Some((root, below)) = self.reach_chain(frame) else { return };
+        let Some((_, below)) = self.reach_chain(frame) else { return };
+        self.hold_the_node_of(frame, item);
         let frames = &self.state.structure.frames;
         if below.iter().all(|step| self.state.design.declares_result(frames[*step].module)) {
             return;
         }
-        let name = |decl: DeclarationId| self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-        let bindings: Vec<DeclarationId> = below.iter().filter_map(|step| frames[*step].placement.as_ref().map(|(binding, _)| *binding)).collect();
-        let Some((first, rest)) = bindings.split_first() else { return };
-        let mut path: Vec<String> = rest.iter().map(|binding| name(*binding)).collect();
+        let hops: Vec<(DeclarationId, BodyExpressionId)> = below.iter().filter_map(|step| Some((frames[frames[*step].parent?].module, frames[*step].placement.as_ref()?.0))).collect();
+        let Some(((module, child), rest)) = hops.split_first() else { return };
+        let mut path: Vec<String> = rest.iter().map(|(placer, call)| self.instance_name(*placer, *call, Vec::new())).collect();
         // an `analog` `let` is named under its component
         path.extend(self.state.design.analog_let_block(item).map(|_| Design::ANALOG_COMPONENT.to_string()));
         // the leaf of a bundle is named by its path (`bus.valid`)
-        path.extend(name(item).split('.').map(str::to_string));
-        let demand = NestedDemand { module: frames[root].module, child: *first, path };
-        self.state.structure.nested_demands.require(demand);
+        let named = self.state.design.declaration_data(item).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        path.extend(named.split('.').map(str::to_string));
+        self.state.structure.nested_demands.require(NestedDemand { module: *module, child: *child, path });
+    }
+
+    /// Asks for the node of the item `item` of the reach frame `frame` when it is a signal of an operator that would be its expression
+    /// alone: the reader reaches it through the operator's result, and no field expression says so.
+    fn hold_the_node_of(&mut self, frame: usize, item: DeclarationId) {
+        let module = self.state.structure.frames[frame].module;
+        if !self.state.design.declares_result(module) || self.reached_kind(item) != Some(ReachedKind::Node) || !matches!(self.state.design.declaration_data(item).kind, DeclarationKind::Signal(_)) {
+            return;
+        }
+        // an array is judged element by element in each frame (`analog/explicit_elements.rs`): it is held whole
+        let is_explicit = self.state.types.node_array(item).is_some() || self.analog().explicit_signals(module).iter().any(|signal| signal.declaration == item);
+        if is_explicit {
+            self.state.structure.nested_demands.hold(item);
+        }
     }
 
     /// The ordinals of `iteration` in the generation `for`s around the placement owned by `owner`, outermost first.

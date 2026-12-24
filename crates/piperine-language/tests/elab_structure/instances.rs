@@ -139,6 +139,34 @@ fn a_module_that_places_itself_is_e0341() {
 }
 
 #[test]
+fn an_operator_of_a_child_that_places_itself_is_e0341_once() {
+    // the parent reads the result through the operators in it, which never end
+    let src = "module endless(b: f64) -> f64 { 1.0 + endless(b) }\nmodule Child() { pub let r = 1.0 + endless(1.0); }\nmodule Top() { signal n: Bit<u8> = 0; let child = Child(); }\ndigital for Top { on init() { if child.r > 0.0 { n <- 1; } } }";
+    let err = SourceElaboration::run(src, "Top").expect_err("the operator never ends");
+    assert_eq!(SourceElaboration::codes(&err), ["E0341"]);
+}
+
+#[test]
+fn a_child_keeps_the_node_its_parent_reaches_through_a_value() {
+    // the explicit node of `scaled` is its expression alone in the child, unless a reader of the child's value reaches it; the parent
+    // binds the child's own and has none of that name
+    let source = |read: &str| {
+        format!(
+            "module scaled(a: Electrical) -> f64 {{ signal held: Tracked; potential(held) + 1.0 }}\nanalog for scaled {{ potential(held) +> 3.0 * v(a); }}\n\
+             module Child(x: Electrical) {{ pub let r = 0.5 + scaled(x); }}\n\
+             module Top() {{ signal x: Electrical; signal n: Bit<u8> = 0; let child = Child(x); }}\n\
+             digital for Top {{ on at(1n) {{ if {read} > 0.0 {{ n <- 1; }} }} }}\n"
+        )
+    };
+    let held = |read: &str| {
+        let ir = SourceElaboration::ir(&source(read), "Top");
+        SourceElaboration::node_paths(&ir, "Top.child").into_iter().filter(|path| path.ends_with(".held")).collect::<Vec<_>>()
+    };
+    assert!(held("v(x)").is_empty(), "nothing reads the value: no node");
+    assert_eq!(held("child.r"), ["Top.child.scaled#[0].held"]);
+}
+
+#[test]
 fn a_module_that_places_itself_through_another_is_e0341() {
     let src = "module A() { let b = B { }(); }\nmodule B() { let a = A { }(); }\nmodule Top() { let a = A { }(); }";
     let err = SourceElaboration::run(src, "Top").expect_err("A -> B -> A never ends");

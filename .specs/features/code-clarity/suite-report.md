@@ -69,7 +69,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-numbers` | 2 | 35 | 0 | 0 | 2466 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-parity` | 12 | 1149 | 89 | 0 | 29394 | 472 |
-| `piperine-plan` | 2 | 150 | 7 | 0 | 6022 | 0 |
+| `piperine-plan` | 2 | 151 | 7 | 0 | 6037 | 0 |
 | `piperine-project` | 1 | 55 | 0 | 0 | 1381 | 0 |
 | `piperine-repository-guards` | 9 | 143 | 93 | 1 | 4473 | 27 |
 | `piperine-solver` | 7 | 441 | 43 | 1 | 14478 | 1 |
@@ -102,7 +102,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-numbers` | -6 | +13 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
 | `piperine-parity` | -50 | +553 | -152 |
-| `piperine-plan` | -7 | +89 | +0 |
+| `piperine-plan` | -7 | +90 | +0 |
 | `piperine-project` | -4 | +2 | +0 |
 | `piperine-repository-guards` | +9 | +143 | +27 |
 | `piperine-solver` | -49 | +97 | -2 |

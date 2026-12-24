@@ -262,7 +262,7 @@ impl StructureLowering<'_, '_, '_> {
             self.refer_outside_generation(file, span, binding, None);
             return None;
         }
-        self.frame_of_iteration(frame, binding, iteration)
+        self.frame_of_iteration(frame, key.call, iteration)
     }
 
     /// `E0161` for an item read of `written` indexes of the array of instances `binding` is, which has one level for each generation
@@ -310,9 +310,9 @@ impl StructureLowering<'_, '_, '_> {
         self.child_frame_of(parent, (binding, PlacementKey { call, iteration: ordinals }), Some(&iterations[at]), (file, span))
     }
 
-    /// The reach frame of the placement `key` bound by the `let` binding `binding`, made the first time: a child of the body when the
+    /// The reach frame of the placement `key`, made the first time: a child of the body when the
     /// frame `scope` reads is the body's own (frame 0), else a child of the child that frame is, below it.
-    pub(in crate::elaboration) fn placement_frame(&mut self, scope: &ElaboratorScope, binding: DeclarationId, key: PlacementKey) -> Option<usize> {
+    pub(in crate::elaboration) fn placement_frame(&mut self, scope: &ElaboratorScope, key: PlacementKey) -> Option<usize> {
         if let Some(frame) = self.state.structure.frames[scope.values.frame].placements.get(&key) {
             return Some(*frame);
         }
@@ -323,13 +323,13 @@ impl StructureLowering<'_, '_, '_> {
             return self.operator_read_early(scope, key.call);
         }
         if scope.values.frame == 0 {
-            return self.make_placement_frame(scope, binding, key);
+            return self.make_placement_frame(scope, key);
         }
         // a placement of a reach frame is folded under that frame's params and generic arguments, not the body's (`GBlock<C>` placing
         // `GBank<C>`)
         let (params, substitution) = (self.frame_bindings(scope.values.frame), self.state.structure.frames[scope.values.frame].substitution.clone());
         let outer = (self.state.constants.set_frame_params(params), self.state.constants.set_substitution(substitution));
-        let made = self.make_placement_frame(scope, binding, key);
+        let made = self.make_placement_frame(scope, key);
         self.state.constants.set_frame_params(outer.0);
         self.state.constants.set_substitution(outer.1);
         made
@@ -352,7 +352,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The reach frame [`placement_frame`](Self::placement_frame) makes for the placement `key`, folded under the substitution of the
     /// frame `scope` reads.
-    fn make_placement_frame(&mut self, scope: &ElaboratorScope, binding: DeclarationId, key: PlacementKey) -> Option<usize> {
+    fn make_placement_frame(&mut self, scope: &ElaboratorScope, key: PlacementKey) -> Option<usize> {
         let call = key.call;
         // a frame other than the body's own reads the params its placement bound to it. The body's own module and an operator in it
         // place children of the body; what a child places is a child of a child
@@ -365,7 +365,7 @@ impl StructureLowering<'_, '_, '_> {
         if !reached && child.is_none() {
             return None;
         }
-        let name = format!("{}{}", self.state.design.declaration_data(binding).name.as_ref().map_or_else(String::new, |n| n.text.clone()), key.subscripts());
+        let name = self.instance_name(self.state.structure.frames[scope.values.frame].module, call, key.iteration.clone());
         let nested = (scope.values.frame != 0).then(|| self.reading_scope(scope, &keys));
         let within = nested.as_ref().unwrap_or(scope);
         let values = self.placement_key_values(within, call, module, self.state.design.expression_node(call).span)?;
@@ -375,7 +375,7 @@ impl StructureLowering<'_, '_, '_> {
         frame.child = child;
         frame.connection = Some(call);
         if child.is_none() {
-            frame.placement = Some((binding, key.iteration.clone()));
+            frame.placement = Some((call, key.iteration.clone()));
         }
         // a host's run param reaches the read where the path of the reader is known (`frozen_params.rs`)
         let host = self.host_path(&frame.prefix);
@@ -396,6 +396,10 @@ impl StructureLowering<'_, '_, '_> {
         frame.ordinals = within.digital.ordinals.clone();
         self.hold_key_values(&mut frame, &values, &from_host);
         self.hold_operands(&mut frame, within, call);
+        // the result of an operator is read through the operators in it: one that places itself without end is refused here too
+        if reached && self.state.design.declares_result(module) {
+            self.refuse_endless_recursion(scope.values.frame, &frame, call)?;
+        }
         self.state.structure.frames.push(frame);
         let index = self.state.structure.frames.len() - 1;
         self.state.structure.reach_frames.insert((scope.values.frame, key), index);
