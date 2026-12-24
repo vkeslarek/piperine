@@ -717,9 +717,9 @@ fn an_array_expression_at_an_in_port_defines_each_element_of_a_carrier_of_the_pa
     for text in refused {
         assert_eq!(codes(&format!("{wire}{text}")), ["E0315"], "{text}");
     }
-    // a range of resolved carriers is read as values where values go
+    // a range of resolved carriers is read as values where values go; each is a carrier of its own, printed by its quoted name
     let read = SourceElaboration::ir(&format!("{wire}{parts}module Top(b: [AndWire; 4]) {{ signal u: Bit; signal y: [Bit; 2]; y = b[1..3]; let pair = Pair(b[1..3], u); }}"), "Top").print_structural();
-    for drive in ["drive y[0] = b[1]", "drive y[1] = b[2]", "drive pair.r[0] = b[1]", "drive pair.r[1] = b[2]"] {
+    for drive in ["drive y[0] = \"b[1]\"", "drive y[1] = \"b[2]\"", "drive pair.r[0] = \"b[1]\"", "drive pair.r[1] = \"b[2]\""] {
         assert!(read.lines().any(|line| line.trim() == drive), "{drive}\n{read}");
     }
 }
