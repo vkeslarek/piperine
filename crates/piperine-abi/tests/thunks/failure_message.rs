@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::ffi::c_void;
 use std::sync::OnceLock;
 
-use piperine_abi::caller::{CallError, DeviceHandle, FailureMessageDefect};
+use piperine_abi::caller::{CallError, DeviceHandle, FailureMessageDefect, FailureMessageReading};
 use piperine_abi::raw::{
     List, RawCreated, RawDeviceType, RawFailureMessage, RawFunctionFrame, RawInstance, RawParameterValue, RawReactionFrame, Str, status,
 };

@@ -24,7 +24,7 @@ mod failure_message;
 mod status_rule;
 
 use created_shape::CreatedShape;
-pub use failure_message::FailureMessageDefect;
+pub use failure_message::{FailureMessageDefect, FailureMessageReading};
 use status_rule::StatusRule;
 
 /// The device types whose default shape passed the validation, by address. A device type is `'static`, so its

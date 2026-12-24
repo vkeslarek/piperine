@@ -1,5 +1,6 @@
 //! The rules common to every entry (ABI §8.1), held for functions and for reactions alike.
 
+use piperine_abi::caller::FailureMessageReading;
 use piperine_abi::raw::{RawDeviceType, RawFailureMessage};
 
 use crate::CheckOutcome;
