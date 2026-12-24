@@ -22,6 +22,7 @@ mod positions;
 mod purity;
 mod rows;
 mod structural;
+mod structural_arguments;
 mod structural_sites;
 
 pub(in crate::types) use bindings::BindingValues;

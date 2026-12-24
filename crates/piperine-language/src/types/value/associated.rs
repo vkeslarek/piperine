@@ -14,11 +14,10 @@ use crate::types::{AssociatedName, CheckedType, GenericSignature, GenericValue, 
 use crate::types::generics::bounds::BoundCheck;
 
 impl ExpressionTyping<'_, '_> {
-    /// The generic `impl` (one with parameters of its own) `function` is written in, when `function` has none of its own.
-    pub(super) fn generic_impl_of(&self, function: DeclarationId) -> Option<DeclarationId> {
+    /// The generic `impl` (one with parameters of its own) `function` is written in.
+    pub(in crate::types) fn generic_impl_of(&self, function: DeclarationId) -> Option<DeclarationId> {
         let owner = self.state.design.declaration_data(function).parent?;
-        let own_generics = self.state.design.declaration_data(function).generics_span.is_some();
-        (matches!(self.state.design.declaration_data(owner).kind, DeclarationKind::Impl(_)) && self.state.design.declaration_data(owner).generics_span.is_some() && !own_generics).then_some(owner)
+        (matches!(self.state.design.declaration_data(owner).kind, DeclarationKind::Impl(_)) && self.state.design.declaration_data(owner).generics_span.is_some()).then_some(owner)
     }
 
     /// The type a written type is, a bundle the type of a reference to it (§7 rule 9), without a diagnostic of its own: `None` when
@@ -29,7 +28,8 @@ impl ExpressionTyping<'_, '_> {
 
     /// A call of `function`, written in the generic `impl` `owner`: the arguments of the `impl` are read from the type
     /// the call is expected to have and then from the types of the call's arguments (§1.4.4), an `impl` parameter with a default
-    /// takes it, and the call is recorded as an instantiation of the `impl`.
+    /// takes it, and the call is recorded as an instantiation of the `impl`. A function with parameters of its own beside them is a generic
+    /// call (`GenericsSolver::generic_call`), which finds both lists together.
     pub(super) fn associated_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, owner: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
@@ -53,29 +53,39 @@ impl ExpressionTyping<'_, '_> {
         self.finish_call(expr, callee, function, params, ret, args)
     }
 
-    /// `Range::contains(r, x)` and `Option::unwrap(o)`: a method of an inherent `impl` whose body the engine gives, `function`, called
-    /// by the path of the type it is written for, is the method call of its first argument, `r.contains(x)` (§3.7.8). A first
+    /// `Range::contains(r, x)` and `Option::map(o, f)`: the method `function` of an `impl`, called by the path of the type it is written
+    /// for, is the method call of its first argument, `r.contains(x)` (§3.7.8), when its body is the engine's or it has parameters of
+    /// its own beside those of a generic `impl`: the receiver gives the `impl`'s, then the other arguments the method's. So is every
+    /// method of `Range` and `Iterator`, whose type alone does not say which of its `impl`s apply to a value (H.6 rule 3). A first
     /// argument of another type, or of other arguments than the path writes on it, is `E0180`. `None` when `function` is no such
     /// method, or the call gives it no receiver.
-    pub(super) fn engine_method_by_path(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
-        self.engine_row(function)?;
+    pub(super) fn method_as_the_dot(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
         let design = self.state.design;
+        let is_generic_twice = design.declaration_data(function).generics_span.is_some() && self.generic_impl_of(function).is_some();
         let name = design.declaration_data(function).name.as_ref()?.text.as_str();
         let DeclarationKind::Impl(owner) = &design.declaration_data(design.declaration_data(function).parent?).kind else { return None };
+        let own = self.lower_type_quietly(owner.self_value_type);
+        let of_a_sequence = matches!(own, Some(CheckedType::Range { .. } | CheckedType::Iterator { .. }));
+        if !self.takes_self(function) || !is_generic_twice && !of_a_sequence && self.engine_row(function).is_none() {
+            return None;
+        }
         let (first, rest) = args.split_first()?;
         let Some(inferred) = self.infer(first.value) else { return Some(None) };
         // an open float width in the receiver is chosen as the dot form chooses it (`method_of_open_float`, §1.4.2)
         let Ok(received) = self.method_of_open_float(expr, &inferred, name, rest) else { return Some(None) };
         let item = design.language_items().item(function);
-        let found = self.method_of(expr, &received, name).filter(|(found, _)| design.language_items().item(*found) == item);
+        let found = self.method_of(expr, &received, name).filter(|(found, _)| *found == function || item.is_some() && design.language_items().item(*found) == item);
         if let Some((found, receiver)) = found
             && self.takes_written_arguments(callee, &receiver)
         {
             return Some(self.found_method_call(expr, (first.value, &receiver), found, rest));
         }
+        if matches!(received, CheckedType::Range { iterable: false, .. }) && matches!(own, Some(CheckedType::Range { .. })) {
+            return Some(self.method_not_found(expr, &received));
+        }
         let (file, span) = (self.file_of_expression(first.value), design.expression_node(first.value).span);
         let written = !self.type_segment_arguments(callee).is_empty();
-        let expected = if written { self.path_owner_type(callee) } else { self.lower_type_quietly(owner.self_value_type) };
+        let expected = if written { self.path_owner_type(callee) } else { own };
         if let Some(expected) = expected {
             self.mismatch(file, span, &expected, &received);
         }
@@ -104,7 +114,7 @@ impl ExpressionTyping<'_, '_> {
     /// type the `impl` `owner` is written for, so each one, a type or a const, gives its parameter. `Self::k(..)` in an `impl`
     /// names the type that `impl` is written for, with its own parameters (§3.7.9): `Self` in `impl<T> G<T>` is `G<T>`, so the
     /// item is the one of the instance the enclosing function runs for.
-    fn learn_from_type_segment(&mut self, inference: &mut Inference<'_>, callee: BodyExpressionId, owner: DeclarationId) {
+    pub(in crate::types) fn learn_from_type_segment(&mut self, inference: &mut Inference<'_>, callee: BodyExpressionId, owner: DeclarationId) {
         let design = self.state.design;
         let DeclarationKind::Impl(data) = &design.declaration_data(owner).kind else { return };
         let declared_arguments: Vec<GenericValue> = match self.lower_type_quietly(data.self_value_type) {

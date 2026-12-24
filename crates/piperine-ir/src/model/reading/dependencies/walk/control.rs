@@ -86,11 +86,17 @@ impl<'a> DependencyWalk<'a> {
     /// `local = value` or `local op= value` at `at`, the value on the stack: the local's value
     /// joins the assigned one, and the conditions the assignment sits under inside this owner.
     /// A place with projections (`s.f`, `a[i]`) writes part of the local: the old value stays joined
-    /// in, and what the index expressions (`indices` of them, above the value on the stack) read
+    /// in, and what the index expressions (`indices` of them, above the value on the stack, or under it for an `op=`) read
     /// joins the assigned value, for they choose which part changes.
     pub(super) fn assign(&mut self, local: u32, op: Option<BinaryOp>, at: ExpressionId, indices: usize) {
-        let chosen = self.pop_count(indices);
-        let mut assigned = self.pop();
+        // the operands stand on the stack in the order they are evaluated ([`Statement::operands`])
+        let (chosen, mut assigned) = if op.is_some() {
+            let assigned = self.pop();
+            (self.pop_count(indices), assigned)
+        } else {
+            let chosen = self.pop_count(indices);
+            (chosen, self.pop())
+        };
         for index in &chosen {
             assigned.sources.join(&index.sources);
             if index.class != Class::Constant {

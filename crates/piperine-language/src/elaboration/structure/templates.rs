@@ -287,8 +287,18 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The value `expr` gives a param: a template folded and interned (`Constant::Int` of its
-    /// number), any other expression as `ConstEval::value` folds it over `bindings`.
+    /// number), any other expression as `ConstEval::value` folds it over `bindings`. The lengths and the widths of its types read
+    /// the params of `bindings`, as its value does.
     pub(in crate::elaboration) fn fold_param_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let params = self.state.constants.frame_params().overlaid(bindings);
+        let outer = self.state.constants.set_frame_params(params);
+        let folded = self.fold_param_value_here(expr, bindings);
+        self.state.constants.set_frame_params(outer);
+        folded
+    }
+
+    /// [`Self::fold_param_value`] with the params of `bindings` read by the types.
+    fn fold_param_value_here(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         // a value with a template or a `str` in a part has no form in the IR
         if self.gives_held_value(expr) {
             return self.fold_held_value(expr, bindings);

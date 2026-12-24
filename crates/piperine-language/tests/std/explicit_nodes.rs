@@ -64,7 +64,7 @@ impl ValuedModule {
             Ok(ir) => ir,
             Err(refused) => return Some(format!("{}: refused: {:?}", self.path, refused.iter().map(|entry| &entry.diagnostic.message).collect::<Vec<_>>())),
         };
-        let base = |name: &str| name.split(['~', '<']).next() == Some(self.name());
+        let base = |name: &str| name.split(['~', ':']).next() == Some(self.name());
         let Some(body) = ir.bodies().find(|body| base(body.name())) else {
             return Some(format!("{}: no body of its own among {:?}", self.path, ir.bodies().map(|body| body.name().to_string()).collect::<Vec<_>>()));
         };

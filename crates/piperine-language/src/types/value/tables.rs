@@ -65,6 +65,9 @@ pub(in crate::types) struct ValueTables {
     /// The initializers of a `let` whose written type was refused: no type is expected of them, and none of the diagnostics of a call
     /// that reads its `Self` from the expected type is added to the one already given.
     pub(in crate::types) refused_positions: BTreeSet<BodyExpressionId>,
+    /// The operands, and the operations over them, refused where a number type was expected of the operator, each with the type it has:
+    /// the operand on its right that has that type too is the same mistake.
+    pub(super) refused_operands: BTreeMap<BodyExpressionId, CheckedType>,
     /// The argument being typed at a `Lift` position (§3.2.3), with the types it may take, while its own form is typed.
     pub(super) lift_site: Option<LiftSite>,
     /// A generic call that is such an argument: its generic arguments learn from the types it may take after its arguments
@@ -200,6 +203,7 @@ impl Default for ValueTables {
             call_expected: BTreeMap::new(),
             binding_results: BTreeSet::new(),
             refused_positions: BTreeSet::new(),
+            refused_operands: BTreeMap::new(),
             lift_site: None,
             deferred_call: None,
             declared: BTreeSet::new(),

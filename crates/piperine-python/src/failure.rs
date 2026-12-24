@@ -120,7 +120,8 @@ impl MappedFailure {
                 let mapped = MappedFailure::of(cause);
                 ("StructureError", failure.to_string(), mapped.code, mapped.diagnostics)
             }
-            Failure::Infeasible { .. } => ("InfeasibleError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
+            // a margin with no value is an optimization with no solution at that candidate
+            Failure::NanMargin { .. } | Failure::Infeasible { .. } => ("InfeasibleError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
         };
         MappedFailure { class_name: exception.to_string(), stage, message, code, diagnostics, report }
     }
@@ -272,6 +273,7 @@ mod tests {
                 "/tmp/x: missing",
             ),
             (Failure::Cancelled, "CancelledError", "cancelled", "the run was cancelled"),
+            (Failure::NanMargin { target: "gain".into() }, "InfeasibleError", "optimize", "the margin of `gain` is NaN"),
             (Failure::Infeasible { constraint: "gain".into(), margin: -0.5, values: vec![("Top.r".into(), 2.0)] }, "InfeasibleError", "optimize", "no candidate meets every constraint: `gain` is -0.5 at the best one (Top.r = 2)"),
         ];
         for (failure, exception, stage, message) in failures {

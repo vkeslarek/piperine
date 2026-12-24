@@ -60,6 +60,11 @@ impl<'ir> PortPath<'ir> {
             return Some(PortTarget::Elements(self.elements(at)));
         }
         let Some((element, inside)) = self.element(at, leaf) else {
+            // a row of a port that is a part of a nested array
+            let row: Vec<String> = self.elements(at).iter().filter_map(|element| element.strip_prefix(leaf)).filter(|rest| !rest.is_empty()).map(str::to_string).collect();
+            if !row.is_empty() {
+                return Some(PortTarget::Elements(row));
+            }
             return Some(PortTarget::Absent(format!("the port has the elements {}", self.elements(at).join(", "))));
         };
         let place = windows.element(self.instance, at, element).first;

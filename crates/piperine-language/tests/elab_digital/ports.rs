@@ -14,3 +14,31 @@ fn call06_ac3_in_port_connected_discrete_expression_anonymous_definition() {
     let top = plain.bodies().find(|b| b.name() == "Top").expect("the body Top");
     assert_eq!(top.carriers().iter().filter(|carrier| carrier.name.contains('.')).count(), 0, "a carrier given as it is binds the port");
 }
+
+#[test]
+fn a_carrier_given_through_a_callable_bound_is_driven_as_the_module_placed_has_the_port() {
+    // §8.4.5, §3.3.4, §5.2.6: `Fn(Bit<u32>)` writes no direction, so the module each instance places says who drives what it is given:
+    // at an `out` port the instance does, which gives the carrier its value from (0, 0) and leaves the parent no drive and nothing that
+    // is not its own to hand over; at an `in` port the parent still does
+    let source = |cell: &str, holder: &str, top: &str| format!("module Cell({cell}\nmodule Holder<C: Fn(Bit<u32>)>({holder}\nmodule Top() {{ {top} }}\n");
+    let (out, reads) = ("out y: Bit<u32>) { y = 3; }", "in y: Bit<u32>) { }");
+    let driven = "signal s: Bit<u32>; let h = Holder(s) { cell: Cell { } };";
+    let given = "signal s: Bit<u32> = 7; let h = Holder(s) { cell: Cell { } };";
+    let alone = "let h = Holder() { cell: Cell { } };";
+    for (cell, holder, top, codes) in [
+        (out, "out y: Bit<u32>) { cell: C; let c = cell(y); }", driven, &[][..]),
+        (reads, "out y: Bit<u32>) { cell: C; let c = cell(y); }", driven, &["E0187"]),
+        (reads, "out y: Bit<u32>) { cell: C; let c = cell(y); y = 4; }", driven, &[]),
+        (reads, "in y: Bit<u32>) { cell: C; let c = cell(y); }", given, &[]),
+        (out, "out y: Bit<u32>) { cell: C; let c = cell(y); y = 4; }", driven, &["E0220"]),
+        (out, "out y: Bit<u32>) { cell: C; let c = cell(y); let d = cell(y); }", driven, &["E0220"]),
+        (out, "out y: Bit<u32> = 5) { cell: C; let c = cell(y); }", driven, &["E0223"]),
+        (out, "in y: Bit<u32>) { cell: C; let c = cell(y); }", given, &["E0314"]),
+        (out, ") { cell: C; signal s: Bit<u32> = 1 where s < 5; let c = cell(s); }", alone, &["E0318"]),
+        (reads, ") { cell: C; signal s: Bit<u32> = 1 where s < 5; let c = cell(s); }", alone, &[]),
+    ] {
+        let text = source(cell, holder, top);
+        let found = SourceElaboration::run(&text, "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default();
+        assert_eq!(found, codes, "{text}");
+    }
+}

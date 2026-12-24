@@ -235,9 +235,9 @@ impl<'d> Checker<'d> {
         let reader = StructuralParams::new(self.state.design, &stages, self.state.analog.bindings());
         // the default of a param makes structural only the params declared before it (§8.1.2)
         let (defaults, roots): (Vec<BodyExpressionId>, Vec<BodyExpressionId>) = roots.into_iter().partition(|root| self.state.positions.default_owner(*root).is_some());
-        let mut structural_params = reader.of_every(&roots);
+        let mut structural_params = reader.of_positions(&roots, self.state.positions.template_heads());
         for (default, owner) in defaults.into_iter().filter_map(|default| self.state.positions.default_owner(default).map(|owner| (default, owner))) {
-            structural_params.extend(reader.of_every(&[default]).into_iter().filter(|read| self.state.design.declared_before(*read, owner)));
+            structural_params.extend(reader.of_folded(vec![default]).into_iter().filter(|read| self.state.design.declared_before(*read, owner)));
         }
         let needed: Vec<BodyExpressionId> = roots.iter().chain(self.state.positions.bound_values()).copied().collect();
         let instance_reads = reader.instance_reads(&needed);
@@ -503,6 +503,14 @@ impl<'d> Checker<'d> {
         self.state.diagnostics.coded(file, code, span, message, label);
     }
 
+    /// Refuses with `code` the const expression `expression`, whose value no fold gives. When the judge of the positions finds an
+    /// `emit` or an instance in it, that is why it does not fold, and the judge's words replace these.
+    pub(super) fn does_not_fold(&mut self, file: FileId, code: &'static str, expression: BodyExpressionId, message: String, label: &str) {
+        let span = self.state.design.expression_node(expression).span;
+        self.state.positions.note_unfolded(expression, code);
+        self.coded(file, code, span, message, label);
+    }
+
     /// `P0001` at `span`, naming `form`: [`Diagnostics::refuse`].
     pub(super) fn refuse(&mut self, file: FileId, span: Span, form: impl Into<RefusedForm>) {
         self.state.diagnostics.refuse(file, span, form);
@@ -572,6 +580,16 @@ impl Diagnostics {
         if self.reported_spans.insert((file, span.start, span.end)) {
             self.list.push(DesignDiagnostic { file, diagnostic });
         }
+    }
+
+    /// Takes back the diagnostic of `code` reported at `span`, if there is one, so that another may be said there.
+    pub(super) fn withdraw(&mut self, file: FileId, code: &str, span: Span) -> Option<DesignDiagnostic> {
+        let at = self.list.iter().position(|found| {
+            let primary = found.diagnostic.span();
+            found.file == file && found.diagnostic.code == code && (primary.start, primary.end) == (span.start, span.end)
+        })?;
+        self.reported_spans.remove(&(file, span.start, span.end));
+        Some(self.list.remove(at))
     }
 
     /// One warning per code and construct.

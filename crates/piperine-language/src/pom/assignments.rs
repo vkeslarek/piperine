@@ -15,6 +15,11 @@ impl BodyExpressionKind {
             _ => Vec::new(),
         }
     }
+
+    /// Whether the expression is a loop or an assignment: code that holds one runs in order, over places whose values change.
+    pub(crate) fn is_loop_or_assignment(&self) -> bool {
+        matches!(self, BodyExpressionKind::For { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Assign { .. })
+    }
 }
 
 impl Design {

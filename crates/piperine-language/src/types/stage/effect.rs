@@ -42,6 +42,21 @@ impl<'c, 'd, 't> EmissionJudge<'c, 'd, 't> {
         }
     }
 
+    /// `E0601` where a call of a function value `root` holds emits, at a position whose reader calls it (row 19): at the call
+    /// a closure literal writes, else at the value held.
+    pub(in crate::types) fn judge_called_content(&mut self, root: BodyExpressionId) {
+        let mut at = root;
+        let mut visited = BTreeSet::new();
+        while visited.insert(at) {
+            match self.table.held_emission(at) {
+                None => return,
+                Some(EmitCause::Body(body)) => return self.judge_site(body),
+                Some(EmitCause::Held(part, ..)) => at = part,
+                Some(cause) => return self.report(at, cause),
+            }
+        }
+    }
+
     /// `E0601` at the call `expr`, which emits for `cause`.
     fn report(&mut self, expr: BodyExpressionId, cause: EmitCause) {
         let message = match cause {

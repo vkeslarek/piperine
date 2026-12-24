@@ -1,13 +1,15 @@
-//! Operators that are the function of a trait (Appendix H.10): `a & b`, `a | b`, `a ^ b`, `!a`,
-//! `a << k`, `a >> k`, `a == b` and `a != b` on a struct or an enum are the function of the one
-//! `impl` of the operator trait whose type is the left operand's and whose `Rhs` is the right
-//! operand's, and take the `Out` that `impl` gives. When none exists the operator is `E0180`. The
-//! built-in operand types keep the §1.5 rules and never reach this module.
+//! Operators are functions of traits (Appendix H.10): `a + b`, `a & b`, `!a`, `a << k`, `a == b` and the others are the function of the
+//! one `impl` of the operator's trait whose type is the left operand's and whose `Rhs` is the right operand's, and take the `Out` that
+//! `impl` gives. Every type goes one way: its `impl`s are asked who runs the operator. An `impl` with a body and a bound of a type
+//! parameter are called, and the call is recorded; an `impl` whose body the engine gives and a derive take two operands of one type,
+//! and no call is recorded; with none the operator is `E0180` naming the missing `impl`.
 
 use crate::msl::Span;
-use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PomResolution};
+use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, FileId, LanguageItem, PomResolution};
 
 use super::ExpressionTyping;
+use super::expression::OperandType;
+use crate::types::traits::derives::DerivedTrait;
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::{AssociatedName, Callee, CheckedType, GenericValue};
 use super::literal_variables::WidthChoice;
@@ -78,13 +80,18 @@ impl OperatorTrait {
         }
     }
 
-    /// Whether the operator is `<`, `<=`, `>` or `>=`.
-    fn is_ordering(self) -> bool {
-        matches!(self, Self::LessThan | Self::LessEqual | Self::GreaterThan | Self::GreaterEqual)
+    /// Whether the operator is one of `PartialEq` or `PartialOrd`, which give a `bool` for two operands of one type.
+    fn is_comparison(self) -> bool {
+        matches!(self.trait_item(), LanguageItem::PartialEq | LanguageItem::PartialOrd)
+    }
+
+    /// Whether the operator is `<<` or `>>`, whose right operand is an amount of its own type.
+    fn is_shift(self) -> bool {
+        matches!(self, Self::Shl | Self::Shr)
     }
 
     /// The library trait of the operator (H.10), whose name messages give.
-    fn trait_item(self) -> LanguageItem {
+    pub(super) fn trait_item(self) -> LanguageItem {
         match self {
             Self::BitAnd => LanguageItem::BitAnd,
             Self::BitOr => LanguageItem::BitOr,
@@ -152,53 +159,144 @@ impl OperatorTrait {
     }
 }
 
-/// How a binary operator is typed: as the call of its trait, or as the built-in operator with the type of its left operand already
-/// inferred (typed once, never again by the built-in rule), or not looked at because the operator has no trait of the family.
-pub(super) enum OperatorTyping {
-    /// The call of the trait: the type of the expression, `None` after a diagnostic.
-    Call(Option<CheckedType>),
-    /// The built-in operator; the type of the left operand, inferred already (`None` after a diagnostic).
-    BuiltIn(Option<CheckedType>),
-    /// No operand was typed: the built-in operator types them.
-    Untouched,
-}
-
 impl ExpressionTyping<'_, '_> {
-    /// Whether an operator on a value of `ty` is a trait function: `ty` is a struct, an enum or a type parameter (whose
-    /// bounds give the impls).
-    pub(super) fn takes_operator_traits(ty: &CheckedType) -> bool {
-        matches!(ty, CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Param(_))
+    /// The type of `whole`, the operator `operator` before `operand`, whose type is `found`: of the operand when the engine runs it, the
+    /// `Out` of the call otherwise. `None` after a diagnostic, the operand's among them.
+    pub(super) fn unary_operation(&mut self, whole: BodyExpressionId, operator: OperatorTrait, operand: BodyExpressionId, found: Option<CheckedType>) -> Option<CheckedType> {
+        let ty = self.operand_read(operator, operand, found)?;
+        if self.engine_takes(operator, &ty, None) { Some(ty) } else { self.operator_call(whole, operator, operand, &ty, None) }
     }
 
-    /// Whether some `impl` of the trait of `operator` for the built-in type `ty` writes a struct, an enum or a type parameter as its right
-    /// operand (`impl Mul<Q> for f64`): only then is the right operand of a built-in left operand typed to choose the call. The operand is
-    /// read as written, naming no type, so a sum of numbers types each operand once.
-    fn has_composite_right_operand(&self, operator: OperatorTrait, ty: &CheckedType) -> bool {
-        let design = self.state.design;
-        let owners = self.state.traits.library_functions(operator.function_item(), ty).into_iter().filter_map(|item| design.declaration_data(item).parent);
-        owners.into_iter().any(|owner| {
-            let DeclarationKind::Impl(data) = &design.declaration_data(owner).kind else { return false };
-            let written = data.trait_.and_then(|path| design.path_node(path).segments.last().and_then(|segment| segment.arguments.clone()));
-            let Some(GenericArgumentsNode::Angle { arguments, .. }) = written else { return false };
-            let Some(GenericArgumentNode::Type(right)) = arguments.first() else { return false };
-            let PomResolution::Declaration(named) = design.type_resolution(*right) else { return false };
-            match &design.declaration_data(named).kind {
-                DeclarationKind::Struct(data) => !data.is_intrinsic(),
-                DeclarationKind::Enum(_) | DeclarationKind::GenericParam(GenericParamData::Type { .. }) => true,
-                _ => false,
-            }
-        })
+    /// The type of `whole`, `lhs operator rhs`. What the engine runs takes two operands of one type (a shift, an amount of any integer
+    /// type), and the operand that says more of the type is typed first; everything else is the call of the `impl` or the bound, which
+    /// the left operand's type gives.
+    pub(super) fn binary_operation(&mut self, whole: BodyExpressionId, operator: OperatorTrait, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<CheckedType> {
+        let shift = operator.is_shift();
+        let waits = !shift && self.operands_wait_for_use(whole, lhs, rhs);
+        let (first, second) = if shift { (lhs, rhs) } else { self.in_typing_order(lhs, rhs) };
+        let found = self.infer(first);
+        let Some(first_type) = self.operand_read(operator, first, found) else {
+            self.infer(second);
+            return operator.is_comparison().then_some(CheckedType::Bool);
+        };
+        if first_type == CheckedType::Never {
+            self.infer(second);
+            return Some(first_type);
+        }
+        let (left, other) = if first == lhs || self.engine_runs(operator, &first_type) { (first_type, second) } else { (self.left_beside(lhs, first_type)?, rhs) };
+        if !self.engine_takes(operator, &left, (first == lhs).then_some(rhs)) {
+            return self.operator_call(whole, operator, lhs, &left, Some(rhs));
+        }
+        if shift {
+            self.shift_amount(rhs);
+            return Some(left);
+        }
+        self.check(other, &left);
+        if operator.trait_item() == LanguageItem::PartialEq {
+            self.trait_typing().reach_part_equal_functions(&left);
+        }
+        let operands = if waits { left } else { self.operands_chosen_by_trait(operator, &left) };
+        Some(if operator.is_comparison() { CheckedType::Bool } else { operands })
     }
 
-    /// Whether a project's own `impl` of the trait of `operator` is written for `ty`.
-    pub(super) fn has_operator_impl(&self, operator: OperatorTrait, ty: &CheckedType) -> bool {
-        !self.state.traits.library_functions(operator.function_item(), ty).is_empty()
+    /// The type of the left operand `lhs`, typed after a right operand of the type `right` that the engine does not take: a literal has the
+    /// type its digits say, and a form that waits for its type takes the one beside it.
+    fn left_beside(&mut self, lhs: BodyExpressionId, right: CheckedType) -> Option<CheckedType> {
+        if matches!(self.operand_type(lhs), OperandType::FloatLiteral | OperandType::IntegerLiteral) {
+            return self.infer(lhs);
+        }
+        self.check(lhs, &right);
+        Some(right)
+    }
+
+    /// The type `found` of `operand`, the first one `operator` reads. An item read through a template has the type its use wants (§8.4.8):
+    /// where the operator says none, that is an `f64`, or a `bool` for an operator no float has.
+    fn operand_read(&mut self, operator: OperatorTrait, operand: BodyExpressionId, found: Option<CheckedType>) -> Option<CheckedType> {
+        if found.as_ref().is_some_and(|ty| self.engine_runs(operator, ty)) || self.modules().template_read_of(operand).is_none() {
+            return found;
+        }
+        let wanted = if self.engine_runs(operator, &CheckedType::F64) { CheckedType::F64 } else { CheckedType::Bool };
+        self.check(operand, &wanted);
+        Some(wanted)
+    }
+
+    /// Whether the engine runs `operator` on two operands of the type `ty` (H.10 rule 3): an `impl` of its trait for `ty` leaves its body to
+    /// the engine, or `ty` has the trait by its derive or its parts. The negation of an integer is `0 - x` (§1.5.20), so a type whose
+    /// subtraction the engine runs has it with no `impl` of `Neg`. A library that declares no such trait has no `impl` to ask, and the
+    /// engine's operator is the only one.
+    fn engine_runs(&mut self, operator: OperatorTrait, ty: &CheckedType) -> bool {
+        if self.state.design.language_items().declaration(operator.function_item()).is_none() {
+            return true;
+        }
+        let functions = self.operator_functions(operator, ty);
+        functions.into_iter().any(|function| self.is_run_by_the_engine(function))
+            || DerivedTrait::of_item(operator.trait_item()).is_some_and(|which| self.trait_typing().has_by_parts(ty, which))
+            || (operator == OperatorTrait::Neg && self.engine_runs(OperatorTrait::Sub, ty))
+    }
+
+    /// Whether the engine gives the body of `function` (`extern "intrinsic"`).
+    fn is_run_by_the_engine(&self, function: DeclarationId) -> bool {
+        self.state.design.declaration_data(function).kind.is_intrinsic()
+    }
+
+    /// Whether the engine, and no call, runs `operator` on a left operand of the type `ty` with `rhs` on its right. Where `ty` also has an
+    /// `impl` with a body, for another `Rhs` (`impl BitAnd<Logic> for bool`), the type of the right operand chooses between the two (H.10
+    /// rule 1). An exit computes nothing, so it is no call either.
+    pub(super) fn engine_takes(&mut self, operator: OperatorTrait, ty: &CheckedType, rhs: Option<BodyExpressionId>) -> bool {
+        if *ty == CheckedType::Never {
+            return true;
+        }
+        if !self.engine_runs(operator, ty) {
+            return false;
+        }
+        let functions = self.operator_functions(operator, ty);
+        let written: Vec<DeclarationId> = functions.iter().copied().filter(|function| !self.is_run_by_the_engine(*function)).collect();
+        let Some(rhs) = rhs.filter(|_| !written.is_empty()) else { return true };
+        if written.len() == functions.len() {
+            return self.parts_take(operator.trait_item(), ty, rhs);
+        }
+        // a bare literal is of the engine's own type, and is typed when it meets the operand beside it
+        self.integer_literal_text(rhs).is_some() || !self.a_written_impl_takes(&written, ty, rhs)
+    }
+
+    /// Whether one of the `impl` functions `written` for `ty` takes `rhs`, whose type is not `ty` itself.
+    fn a_written_impl_takes(&mut self, written: &[DeclarationId], ty: &CheckedType, rhs: BodyExpressionId) -> bool {
+        let Some(found) = self.typed_arguments(&[rhs]).1.pop() else { return false };
+        if found.fits(ty) && self.state.literals.admits(&found, ty) {
+            return false;
+        }
+        let receiving = self.receiving_impls(written, ty);
+        !self.accepting_arguments(&receiving, &[rhs]).is_empty()
+    }
+
+    /// Of the `impl` functions `functions` of an operator, those that take a left operand of the type `lhs_ty`, each with the self type it
+    /// reads the operand as: an impl for `G<f32>` takes a `G` whose field is an open float literal, one for `G<f64>` too, and one for
+    /// `G<u8>` does not (§1.4.2).
+    fn receiving_impls(&mut self, functions: &[DeclarationId], lhs_ty: &CheckedType) -> Vec<ImplCandidate> {
+        functions.iter().filter_map(|function| {
+            let own = self.receiver_taken_by(*function, lhs_ty)?;
+            let entry = self.state.design.declaration_data(*function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)));
+            Some(ImplCandidate { entry, function: *function, own })
+        }).collect()
+    }
+
+    /// Whether the trait `item` that `ty` has by its derive or its parts takes `other` on its right: a derive is an `impl` with the type
+    /// itself as `Rhs` (H.8 rules 2 and 3), so beside an `impl PartialEq<u8> for S` the type of the right operand chooses between them.
+    pub(super) fn parts_take(&mut self, item: LanguageItem, ty: &CheckedType, other: BodyExpressionId) -> bool {
+        let Some(which) = DerivedTrait::of_item(item) else { return false };
+        if !self.trait_typing().has_by_parts(ty, which) {
+            return false;
+        }
+        match self.typed_arguments(&[other]).1.first() {
+            Some(found) => found.fits(ty) && self.state.literals.admits(found, ty),
+            None => self.waiting_form(other).is_some_and(|form| form.fits(ty)),
+        }
     }
 
     /// Checks `operand`, the left or only one of the operator `whole`, where a number of the type `expected` is wanted of the operator, with
-    /// the operand on its right in `rhs`. `None` when it is a number the operator computes with, or its mismatch is reported; else the
-    /// type the operand has of its own and that takes the operator from an `impl` or a bound (`impl Neg<u8> for Grams`): the operator is
-    /// then the call of it, whose `Out`, never the operand, meets what is expected (H.10 rules 1 and 5).
+    /// the operand on its right in `rhs`. `None` when the engine runs the operator on it: it is a number of that type, or its mismatch is
+    /// reported. Else the type the operand has of its own, for the caller to call the operator on (`impl Neg<u8> for Grams`): the `Out` of
+    /// the call, never the operand, meets what is expected, and with no `impl` it is refused (H.10 rules 1 and 5).
     pub(super) fn operand_of_an_impl(&mut self, operator: OperatorTrait, operand: BodyExpressionId, rhs: Option<BodyExpressionId>, expected: &CheckedType, code: &'static str) -> Option<CheckedType> {
         let node = self.state.design.expression_node(operand).clone();
         if let BodyExpressionKind::Parenthesized(inner) = node.kind {
@@ -214,79 +312,23 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         let file = self.file_of_expression(operand);
+        self.state.values.refused_operands.remove(&operand);
         let found = self.expected_flow(operand, &node, file, expected, code);
-        if let Some(own) = found.as_ref().filter(|own| self.takes_operator_from_an_impl(operator, own, rhs)) {
+        // an event read is a `bool` only where one is wanted, which its own diagnostic says (§13 rules 2 and 8)
+        let reads_an_event = self.state.result.event_reads.contains(&operand);
+        if let Some(own) = found.as_ref().filter(|own| !reads_an_event && !self.engine_takes(operator, own, rhs)) {
             self.state.result.expressions[operand.index()] = Some(own.clone());
             return Some(own.clone());
         }
-        self.report_found_mismatch(operand, file, node.span, found.clone(), expected, code);
+        let refused = self.report_found_mismatch(operand, file, node.span, found.clone(), expected, code);
+        if let Some(own) = found.clone().filter(|_| refused) {
+            self.state.values.refused_operands.insert(operand, own);
+        }
         self.settle_checked(operand, found, expected);
         None
     }
 
-    /// Whether `operator` on a left operand of the type `own` is the function of an `impl` or of a bound: one is written for a struct or an
-    /// enum, a bound of a type parameter gives it, or one for a built-in type takes the operand on its right, `rhs`.
-    fn takes_operator_from_an_impl(&mut self, operator: OperatorTrait, own: &CheckedType, rhs: Option<BodyExpressionId>) -> bool {
-        match own {
-            CheckedType::Param(param) => self.bound_gives_operator(*param, operator),
-            CheckedType::Struct(_) | CheckedType::Enum(_) => self.has_operator_impl(operator, own),
-            _ => self.has_composite_right_operand(operator, own) && rhs.is_some_and(|rhs| self.integer_literal_text(rhs).is_none() && self.infer(rhs).is_some_and(|found| Self::takes_operator_traits(&found))),
-        }
-    }
-
-    /// `Some` of the type of `whole` when its binary operator `op` is the call of its trait: the left operand is a struct, an enum or a
-    /// type parameter, or a built-in type the project wrote an `impl` of the trait for with a right operand of such a type; an ordering
-    /// operator of a struct or an enum is a call only when the project wrote the `impl` (a derive orders by its fields). `None` when the
-    /// operator is the built-in one, which the caller types.
-    pub(super) fn operator_by_trait(&mut self, whole: BodyExpressionId, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId) -> OperatorTyping {
-        let Some(operator) = OperatorTrait::of_binary(op) else { return OperatorTyping::Untouched };
-        let (first, _) = self.in_typing_order(lhs, rhs);
-        if first != lhs {
-            return OperatorTyping::Untouched;
-        }
-        let found = self.infer(first);
-        let Some(ty) = found else { return OperatorTyping::BuiltIn(None) };
-        // two function pointers are neither compared nor ordered (§1.2.10): no `impl` can be written for a function type
-        if matches!(ty, CheckedType::Fn(..)) && (operator.is_ordering() || matches!(operator, OperatorTrait::Eq | OperatorTrait::Ne)) {
-            let file = self.file_of_expression(lhs);
-            let span = self.state.design.expression_node(whole).span;
-            self.operator_refused(file, span, operator, &ty, Some(rhs), true);
-            return OperatorTyping::Call(Some(CheckedType::Bool));
-        }
-        if operator.is_ordering() {
-            if let Some(typed) = self.library_ordering(whole, operator, (lhs, &ty), rhs) {
-                return OperatorTyping::Call(typed);
-            }
-        }
-        // an operand that is a carrier takes the `impl` its nature has first, the value's after (D-10)
-        let applies = if matches!(ty, CheckedType::Node(_) | CheckedType::Carrier { .. }) {
-            self.has_operator_impl(operator, &ty)
-        } else if operator.is_ordering() {
-            matches!(ty, CheckedType::Param(_)) || (Self::takes_operator_traits(&ty) && self.has_operator_impl(operator, &ty))
-        } else {
-            Self::takes_operator_traits(&ty) || (self.has_composite_right_operand(operator, &ty) && self.integer_literal_text(rhs).is_none() && self.infer(rhs).is_some_and(|found| Self::takes_operator_traits(&found)))
-        };
-        if applies { OperatorTyping::Call(self.operator_call(whole, operator, lhs, &ty, Some(rhs))) } else { OperatorTyping::BuiltIn(Some(ty)) }
-    }
-
-    /// The ordering `operator` on `lhs` of a type of `std` whose order is the `impl` of `PartialOrd` that `std` writes or does not
-    /// write: `str` is ordered lexicographically by code point and gives a `bool`; a `bool` has no `PartialOrd`, so the operator is
-    /// `E0180` naming it (H.10 rule 1). `None` for any other type, which the caller types.
-    fn library_ordering(&mut self, whole: BodyExpressionId, operator: OperatorTrait, (lhs, ty): (BodyExpressionId, &CheckedType), rhs: BodyExpressionId) -> Option<Option<CheckedType>> {
-        if !matches!(ty, CheckedType::Str | CheckedType::Bool) {
-            return None;
-        }
-        if self.has_operator_impl(operator, ty) {
-            self.check(rhs, ty);
-            return Some(Some(CheckedType::Bool));
-        }
-        let file = self.file_of_expression(lhs);
-        let span = self.state.design.expression_node(whole).span;
-        self.operator_refused(file, span, operator, ty, Some(rhs), true);
-        Some(Some(CheckedType::Bool))
-    }
-
-    /// `lhs || rhs` or `lhs && rhs` where `lhs` has the struct, enum or type parameter `lhs_ty`: the call `LogicalOr::logical_or(lhs, || rhs)`
+    /// `lhs || rhs` or `lhs && rhs` where `lhs` has the type `lhs_ty`, which is no `bool` and no `Event`: the call `LogicalOr::logical_or(lhs, || rhs)`
     /// (`LogicalAnd::logical_and` for `&&`) of the one `impl` for `lhs_ty`, whose `Rhs` the right operand is checked against and whose
     /// `Out` the expression has (H.10). `E0180` naming the trait when `lhs_ty` has no `impl`, and for a type parameter the bound to
     /// write; `None` after a diagnostic.
@@ -419,13 +461,7 @@ impl ExpressionTyping<'_, '_> {
             return self.bound_operator_call(whole, operator, lhs, *param, rhs);
         }
         let candidates = self.operator_functions(operator, lhs_ty);
-        // the impls that take the receiver, each with the self type it reads the receiver as: an impl for `G<f32>` takes a
-        // `G` whose field is an open float literal, one for `G<f64>` too, and one for `G<u8>` does not (§1.4.2)
-        let receiving: Vec<ImplCandidate> = candidates.iter().filter_map(|function| {
-            let own = self.receiver_taken_by(*function, lhs_ty)?;
-            let entry = self.state.design.declaration_data(*function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)));
-            Some(ImplCandidate { entry, function: *function, own })
-        }).collect();
+        let receiving = self.receiving_impls(&candidates, lhs_ty);
         let chosen = match (receiving.as_slice(), rhs) {
             ([only], _) => Some(only.clone()),
             ([], _) => None,

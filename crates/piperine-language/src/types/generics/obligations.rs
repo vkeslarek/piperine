@@ -13,7 +13,7 @@ use crate::msl::Span;
 use crate::pom::{DeclarationId, BodyExpressionId, Design, FileId};
 
 use super::GenericsSolver;
-use crate::types::{CheckedType, ConstTerm, Length, Substitution};
+use crate::types::{CheckedType, ConstTerm, DeferredLength, Length, LengthMeasure, Substitution};
 
 /// One check a generic item owes at each instantiation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,7 +25,7 @@ pub enum Obligation {
         /// The condition, a `bool` const expression over its const parameters.
         condition: BodyExpressionId,
     },
-    /// Two array lengths the definition accepted because one is built from const parameters; they
+    /// Two array lengths, or the widths of two numbers, the definition accepted because one is built from const parameters; they
     /// are compared by value for the instantiation.
     SameLength {
         /// Where the two lengths met.
@@ -41,6 +41,8 @@ pub enum Obligation {
         under: Vec<(DeclarationId, ConstTerm)>,
         /// Which rule compares them.
         meeting: LengthMeeting,
+        /// What the two count.
+        measure: LengthMeasure,
     },
     /// A const expression over const parameters (an array length `N + 1`), which must fold for the
     /// instantiation.
@@ -142,12 +144,13 @@ impl GenericsSolver<'_, '_> {
             return false;
         }
         let deferred = found.deferred_lengths(expected);
-        if deferred.iter().any(|(found, expected)| self.lengths_of_the_definition_differ(found, expected)) {
+        // the token for token rule is that of an array length (§1.2.3): two widths are compared where they have their values
+        if deferred.iter().any(|pair| pair.measure == LengthMeasure::Elements && self.lengths_of_the_definition_differ(&pair.found, &pair.expected)) {
             return false;
         }
-        for (found, expected) in deferred {
+        for DeferredLength { found, expected, measure } in deferred {
             let under = self.state.generics.length_under.clone();
-            self.defer(Obligation::SameLength { file, span, expected, found, under, meeting: LengthMeeting::Value });
+            self.defer(Obligation::SameLength { file, span, expected, found, under, meeting: LengthMeeting::Value, measure });
         }
         true
     }

@@ -2,7 +2,6 @@
 //! watches of the devices with the same estimator and the tolerances of the session. A falling crossing is the rising
 //! one of the negated value, and either is both.
 
-use piperine_analog_solver::crossing::CrossDirection;
 use piperine_analog_solver::device::Rising;
 
 use super::TransientSolver;
@@ -33,10 +32,12 @@ impl ArmedCrossing {
         let (before, now) = (self.before?, self.value(x));
         let rises = before <= 0.0 && now > 0.0;
         let falls = before >= 0.0 && now < 0.0;
-        match self.crossing.direction {
-            CrossDirection::Rising | CrossDirection::Either if rises => Some((before, now)),
-            CrossDirection::Falling | CrossDirection::Either if falls => Some((-before, -now)),
-            _ => None,
+        if self.crossing.rises && rises {
+            Some((before, now))
+        } else if self.crossing.falls && falls {
+            Some((-before, -now))
+        } else {
+            None
         }
     }
 }

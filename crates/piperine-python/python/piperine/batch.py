@@ -186,18 +186,31 @@ class SweptReport:
 @dataclass(frozen=True)
 class OptimizeReport:
     """What an optimization gives: the best candidate and its margins, the params it leaves on a bound of their ``where``,
-    the candidates judged and why the search ended."""
+    the candidates simulated, those of them that failed, those a ``where`` refused, the iterations of the search and why it
+    ended: ``converged``, ``flat`` (no feasible candidate changed the objective) or ``max_iterations``."""
 
     best: dict[str, float]
     margins: dict[str, float]
     at_bounds: list[str]
     candidates: int
+    failed: int
+    not_simulated: int
+    iterations: int
     stopped: str
 
     @classmethod
     def _from_native(cls, native: _piperine._OptimizeReport) -> OptimizeReport:
         """Wrap the native mirror of one optimization report."""
-        return cls(dict(native.best), dict(native.margins), list(native.at_bounds), native.candidates, native.stopped)
+        return cls(
+            dict(native.best),
+            dict(native.margins),
+            list(native.at_bounds),
+            native.candidates,
+            native.failed,
+            native.not_simulated,
+            native.iterations,
+            native.stopped,
+        )
 
 
 __all__ = ["Axis", "Distribution", "Draw", "MonteCarloReport", "OptimizeReport", "PointResult", "SweptReport", "normal", "uniform"]

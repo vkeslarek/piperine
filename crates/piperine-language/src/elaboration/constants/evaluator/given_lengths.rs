@@ -5,7 +5,7 @@ use super::{Bindings, ConstEval, PlacedLength};
 use crate::elaboration::constants::PlacedLengths;
 use crate::msl::Span;
 use crate::pom::{BodyExpressionId, BodyFieldInitializer, DeclarationId, DeclarationKind, FileId, PomResolution};
-use crate::types::{ConstTerm, Length, Obligation, Substitution};
+use crate::types::{ConstTerm, Length, LengthMeasure, Obligation, Substitution};
 
 /// A length of a value given to a param or a port of a placed module, with the one the module declares there.
 #[derive(Debug, Clone, PartialEq)]
@@ -18,8 +18,12 @@ pub(in crate::elaboration) struct GivenLength {
     pub(in crate::elaboration) value: BodyExpressionId,
     /// The length declared, read through the placement that gives `value`.
     pub(in crate::elaboration) wanted: ConstTerm,
-    /// The length the value has where it is written.
-    pub(in crate::elaboration) found: i128,
+    /// The length of the value, as it is written there.
+    pub(in crate::elaboration) own: ConstTerm,
+    /// The number it is there, `None` for one with no value.
+    pub(in crate::elaboration) found: Option<i128>,
+    /// What the two count.
+    pub(in crate::elaboration) measure: LengthMeasure,
 }
 
 /// What a placement, or a template, gives the params the lengths of its module are over.
@@ -99,19 +103,18 @@ impl ConstEval<'_, '_> {
     }
 
     /// The lengths `values`, given to params or ports of a module, have where they are written, `params` bound: each is compared where
-    /// the module is placed. A length with no value here is refused where its type is lowered.
+    /// the module is placed, one with no value here too, which that comparison refuses.
     pub(in crate::elaboration) fn given_lengths(&mut self, values: &[BodyExpressionId], params: &Bindings) -> Vec<GivenLength> {
         let outer = self.set_frame_params(self.frame_params().overlaid(params));
         let mut lengths = Vec::new();
         for value in values {
             for obligation in self.types.given_obligations(*value).to_vec() {
-                let Obligation::SameLength { file, span, expected, found, .. } = obligation else { continue };
+                let Obligation::SameLength { file, span, expected, found, measure, .. } = obligation else { continue };
                 let [expected, found] = [expected, found].map(Length::into_term);
                 let is_declared = |term: &ConstTerm| term.placed_terms().iter().any(|placed| placed.placement() == *value);
                 let (wanted, own) = if is_declared(&expected) { (expected, found) } else { (found, expected) };
-                if let Some(found) = self.term_value(&own, params) {
-                    lengths.push(GivenLength { file, span, value: *value, wanted: self.settled_here(&wanted), found });
-                }
+                let found = self.term_value(&own, params);
+                lengths.push(GivenLength { file, span, value: *value, wanted: self.settled_here(&wanted), own, found, measure });
             }
         }
         self.set_frame_params(outer);

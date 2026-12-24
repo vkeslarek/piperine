@@ -608,12 +608,13 @@ mod tests {
             let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
             let shape = plan.shape();
             // the diode: 3 params, 2 nodes, the temperature `vt()` reads and whether the run set it, 3 check pins; flow and
-            // charge terms; one limit; the limit, terms and 3 check functions. The source: 2
+            // charge terms; one limit; the limit, terms and 3 check functions; and the pin and the function of the values
+            // the params alone give, `prepared:values`, which this body has. The source: 2
             // params, 2 nodes, a branch flow pin; two FLOW terms; one stimulus; stim and terms
             let pins = shape.continuous_pins.len() + shape.discrete_pins.len() + shape.event_pins.len();
             let inputs = shape.limits.len() + shape.small_signal_sources.len();
             let counts = (pins, shape.terms.len(), inputs, shape.functions.len());
-            let expected = if body == diode { (10, 2, 1, 5) } else { (5, 2, 1, 2) };
+            let expected = if body == diode { (11, 2, 1, 6) } else { (5, 2, 1, 2) };
             assert_eq!(counts, expected, "{}", ir.body(body).name());
             ShapeCalls::one_call_per_entry(ir.body(body).name(), plan.builder());
         }
