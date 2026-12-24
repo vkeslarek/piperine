@@ -3,7 +3,7 @@
 use super::{Task, DependencyWalk};
 use super::super::{Class, Sources, SourceValue};
 use crate::ids::ExpressionId;
-use crate::model::{BinaryOp, Expression, UnaryOp};
+use crate::model::{BinaryOp, Expression, ExpressionRead, UnaryOp};
 
 impl<'a> DependencyWalk<'a> {
     /// Combines the operand values of `id`, left on the value stack by its operands' tasks.
@@ -40,10 +40,14 @@ impl<'a> DependencyWalk<'a> {
             }
             // Every other form is one abstract value of what its operands read: an aggregate and each of its
             // projections, a dispatch of its value and its arms.
-            form => {
-                let values = self.pop_count(form.operands().len());
-                SourceValue::nonlinear(&values)
-            }
+            form => match form.own_read() {
+                ExpressionRead::Nothing => {
+                    let values = self.pop_count(form.operands().len());
+                    SourceValue::nonlinear(&values)
+                }
+                // a form that reads by itself has a rule above, or is valued as a leaf: it is never dropped here
+                _ => self.refuse(id, "a read with no rule of its own"),
+            },
         };
         self.done(id, value);
     }

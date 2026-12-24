@@ -25,7 +25,7 @@ pub mod site;
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
-use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, Ir, Operator, QuantityRole, Statement, StatementId, Terminal, ValueType};
+use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, ExpressionRead, Ir, Operator, QuantityRole, Statement, StatementId, Terminal, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget, PlanTerm, PreparedValues};
 
 use crate::TranspileError;
@@ -398,23 +398,67 @@ impl<'a> AnalogPrinter<'a> {
                 continue;
             }
             let mut stack = Vec::new();
-            match self.ir.expression(e) {
-                Expression::Local(i) => {
-                    if !blocks.binds(block, *i) {
-                        locals.insert(*i);
+            let form = self.ir.expression(e);
+            match form.own_read() {
+                ExpressionRead::Nothing => {}
+                ExpressionRead::Local(i) => {
+                    if !blocks.binds(block, i) {
+                        locals.insert(i);
                     }
                 }
-                Expression::Param(p) => {
-                    sources.insert(PlanSource::Param(*p));
+                ExpressionRead::Param(p) => {
+                    sources.insert(PlanSource::Param(p));
                 }
-                Expression::Environment(env) => sources.extend(Self::environment_source(*env)),
-                Expression::Probe { plus, minus } => {
+                ExpressionRead::ParamPrevious(p) => {
+                    sources.insert(PlanSource::ParamPrevious(p));
+                }
+                ExpressionRead::Environment(env) => sources.extend(Self::environment_source(env)),
+                ExpressionRead::Probe { plus, minus } => {
                     for t in [plus, minus] {
                         if let Terminal::Node(i) = t {
-                            sources.insert(PlanSource::Node(*i));
+                            sources.insert(PlanSource::Node(i));
                         }
                     }
                 }
+                ExpressionRead::Flow(branch) => {
+                    sources.insert(PlanSource::BranchFlow(branch));
+                }
+                ExpressionRead::Carrier(c) | ExpressionRead::CarrierChanged(c) => {
+                    sources.insert(PlanSource::Carrier(c));
+                }
+                ExpressionRead::CarrierPrevious(c) => {
+                    sources.insert(PlanSource::CarrierPrevious(c));
+                }
+                // what the other drives of a resolved net hold is its own pin, not the net's value
+                ExpressionRead::Others(c) => {
+                    sources.insert(PlanSource::Others(c));
+                }
+                ExpressionRead::Drives(drives) => sources.extend(drives.iter().map(|c| PlanSource::Carrier(*c))),
+                // a function used as a value reads the environment its closure passes on
+                ExpressionRead::Called(function) | ExpressionRead::Named(function) => sources.extend(ExpressionPrinter::environment_reads(self.ir, function).into_iter().filter_map(Self::environment_source)),
+                // what a site reads depends on the mode: it is told with the operands the mode walks, below
+                ExpressionRead::Limit(_) | ExpressionRead::Stimulus(_) => {}
+                ExpressionRead::Derivative(k) => {
+                    sources.insert(PlanSource::Derivative(k));
+                }
+                ExpressionRead::Delay(k) => {
+                    sources.insert(PlanSource::Delay(k));
+                }
+                ExpressionRead::Convolution(k) => {
+                    sources.insert(PlanSource::Convolution(k));
+                }
+                ExpressionRead::LastAccepted(k) => {
+                    sources.insert(PlanSource::LastAccepted(k));
+                }
+                ExpressionRead::Noise(k) => {
+                    sources.insert(PlanSource::NoiseValue(k));
+                }
+                ExpressionRead::SessionParameter(parameter) => {
+                    sources.insert(PlanSource::SessionParameter(parameter));
+                }
+                ExpressionRead::Fired(_) => {}
+            }
+            match form {
                 Expression::Limit { site, unlimited: x, limiter: f, seed } => {
                     if mode == PlanMode::Limit(*site) {
                         stack.extend([*x, *f].into_iter().chain(*seed));
@@ -431,64 +475,15 @@ impl<'a> AnalogPrinter<'a> {
                         sources.insert(PlanSource::StimulusValue(*site));
                     }
                 }
-                Expression::Call { function, arguments: args } => {
-                    sources.extend(ExpressionPrinter::environment_reads(self.ir, *function).into_iter().filter_map(Self::environment_source));
-                    stack.extend(args);
-                }
-                // a function used as a value reads the environment its closure passes on
-                Expression::FunctionRef(function) => sources.extend(ExpressionPrinter::environment_reads(self.ir, *function).into_iter().filter_map(Self::environment_source)),
                 Expression::Block { statements: stmts, value } => {
                     block = Some(blocks.enter(block, self.ir, stmts));
                     stack.extend(self.operands_run(prepared, stmts, sources));
                     stack.extend(value);
                 }
-                Expression::Carrier(c) => {
-                    sources.insert(PlanSource::Carrier(*c));
-                }
-                // what the other drives of a resolved net hold is its own pin, not the net's value
-                Expression::Others(c) => {
-                    sources.insert(PlanSource::Others(*c));
-                }
-                Expression::Resolve { drives, .. } => sources.extend(drives.iter().map(|c| PlanSource::Carrier(*c))),
-                Expression::SessionParameter { parameter, .. } => {
-                    sources.insert(PlanSource::SessionParameter(*parameter));
-                }
-                Expression::Delay(k) => {
-                    sources.insert(PlanSource::Delay(*k));
-                }
-                Expression::Convolution(k) => {
-                    sources.insert(PlanSource::Convolution(*k));
-                }
-                Expression::LastAccepted(k) => {
-                    sources.insert(PlanSource::LastAccepted(*k));
-                }
-                Expression::Noise(k) => {
-                    sources.insert(PlanSource::NoiseValue(*k));
-                }
-                Expression::CarrierElement { carrier, index } | Expression::ElementChanged { carrier, index } => {
-                    sources.insert(PlanSource::Carrier(*carrier));
-                    stack.push(*index);
-                }
-                Expression::ElementPrevious { carrier, index } => {
-                    sources.insert(PlanSource::CarrierPrevious(*carrier));
-                    stack.push(*index);
-                }
-                Expression::Derivative(k) => {
-                    sources.insert(PlanSource::Derivative(*k));
-                }
-                Expression::ParamPrevious(p) => {
-                    sources.insert(PlanSource::ParamPrevious(*p));
-                }
-                Expression::Flow { branch } => {
-                    sources.insert(PlanSource::BranchFlow(*branch));
-                }
-                Expression::Previous(c) => {
-                    sources.insert(PlanSource::CarrierPrevious(*c));
-                }
-                // every other form reads what its operands and its statements read
-                form => {
-                    stack.extend(form.operands());
-                    stack.extend(self.operands_run(prepared, form.statements(), sources));
+                // every other form walks its operands and its statements
+                other => {
+                    stack.extend(other.operands());
+                    stack.extend(self.operands_run(prepared, other.statements(), sources));
                 }
             }
             open.extend(stack.into_iter().map(|under| (under, block)));

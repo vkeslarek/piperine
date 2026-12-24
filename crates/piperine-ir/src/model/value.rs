@@ -2,6 +2,7 @@
 
 mod fault_forms;
 mod method_facts;
+mod own_read;
 
 use serde::{Deserialize, Serialize};
 
@@ -9,6 +10,7 @@ use crate::ids::{WideId, ExpressionId, FunctionId, StatementId, IrTypeId};
 use crate::real::IrReal;
 use crate::differentiate::Variable;
 pub(crate) use method_facts::{MethodOperands, MethodResult};
+pub use own_read::ExpressionRead;
 use crate::model::{CommitTarget, DispatchArm, EmitField, IrOrigin, Terminal, ValueType};
 
 /// An expression together with its value type and source origin.
@@ -582,7 +584,8 @@ impl Expression {
             Expression::CarrierElement { carrier, .. } => Expression::CarrierElement { carrier: *carrier, index: at(0) },
             Expression::ElementPrevious { carrier, .. } => Expression::ElementPrevious { carrier: *carrier, index: at(0) },
             Expression::ElementChanged { carrier, .. } => Expression::ElementChanged { carrier: *carrier, index: at(0) },
-            leaf => leaf.clone(),
+            // the forms with no operand: each is kept as it is
+            leaf @ (Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::SessionParameter { .. } | Expression::Fired(_) | Expression::Continue | Expression::FunctionRef(_) | Expression::Loop { .. } | Expression::Others(_) | Expression::Resolve { .. }) => leaf.clone(),
         })
     }
 }
