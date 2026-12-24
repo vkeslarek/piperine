@@ -7,6 +7,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use piperine_api::Resolution;
 use piperine_language::msl::format::Formatter;
 
 use crate::cli::Out;
@@ -21,6 +22,8 @@ const SOURCES: [&str; 2] = ["src", "benches"];
 pub struct FmtCommand {
     /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// What `--locked` and `--offline` allow of the resolution.
+    pub resolution: Resolution,
     /// Files to format; an empty list selects the project sources.
     pub files: Vec<PathBuf>,
     /// Report changes without writing files.
@@ -62,7 +65,7 @@ impl FmtCommand {
         if !self.files.is_empty() {
             return Some(self.files.iter().map(|f| (f.clone(), f.display().to_string())).collect());
         }
-        let project = match Locate::package(self.project.as_deref()) {
+        let project = match Locate::package(self.project.as_deref(), self.resolution) {
             Ok(project) => project,
             Err(failure) => {
                 // a closed standard error leaves nothing to tell; the command fails either way

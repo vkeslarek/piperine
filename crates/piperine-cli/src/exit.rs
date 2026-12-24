@@ -9,6 +9,8 @@ pub enum CliExit {
     Failed,
     /// The command line is wrong: 2.
     Usage,
+    /// The code of an external command (`piperine-<name>`), passed on as it is.
+    Code(i32),
 }
 
 impl CliExit {
@@ -18,6 +20,7 @@ impl CliExit {
             CliExit::Done => 0,
             CliExit::Failed => 1,
             CliExit::Usage => 2,
+            CliExit::Code(code) => *code,
         }
     }
 }

@@ -7,20 +7,28 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use clap::builder::PathBufValueParser;
+use clap::builder::{OsStringValueParser, PathBufValueParser};
+use clap::error::ErrorKind;
 use clap::{Arg, ArgAction, Command};
 
-use piperine_api::RequestOverrides;
+use piperine_api::{GitRef, ManifestSource, RequestOverrides, Resolution};
 
+use crate::commands::add::AddCommand;
 use crate::commands::build::BuildCommand;
 use crate::commands::check::CheckCommand;
 use crate::commands::clean::CleanCommand;
+use crate::commands::external::ExternalCommand;
 use crate::commands::fmt::FmtCommand;
 use crate::commands::info::InfoCommand;
+use crate::commands::list::ListCommand;
 use crate::commands::new::NewCommand;
 use crate::commands::py::PyInitCommand;
+use crate::commands::remove::RemoveCommand;
+use crate::commands::repl::ReplCommand;
 use crate::commands::run::RunCommand;
 use crate::commands::test::TestCommand;
+use crate::commands::tree::TreeCommand;
+use crate::commands::update::UpdateCommand;
 use crate::exit::CliExit;
 
 /// Where a command writes its data. Shared, because the records of a run are written by the
@@ -127,7 +135,7 @@ struct CommandRow {
     arguments: &'static [ArgumentRow],
 }
 
-/// The eight commands (and `info`), in the order `--help` lists them.
+/// The built-in commands but `py`, in the order `--help` lists them.
 const COMMANDS: &[CommandRow] = &[
     CommandRow {
         name: "check",
@@ -165,7 +173,9 @@ const COMMANDS: &[CommandRow] = &[
             ArgumentRow { id: "param", kind: ArgumentKind::Given, help: "set a parameter before the run: <path>=<value> (repeatable)" },
             ArgumentRow { id: "csv", kind: ArgumentKind::Path { value: "FILE" }, help: "write the table as CSV to this file" },
             ArgumentRow { id: "records", kind: ArgumentKind::Path { value: "FILE" }, help: "write the records as JSON Lines to this file" },
-            ArgumentRow { id: "plot", kind: ArgumentKind::Path { value: "FILE" }, help: "write the plot as SVG to this file" },
+            ArgumentRow { id: "plot", kind: ArgumentKind::Path { value: "FILE" }, help: "write the plot to this file (.svg or .png), or `-` for a text plot" },
+            ArgumentRow { id: "raw", kind: ArgumentKind::Path { value: "FILE" }, help: "write the result as an ngspice raw file to this file" },
+            ArgumentRow { id: "raw-format", kind: ArgumentKind::Text { value: "FORMAT" }, help: "the form of the raw file: binary (default) or ascii" },
             ArgumentRow { id: "all-checks", kind: ArgumentKind::Switch, help: "print the passing checks too; a failing check always prints" },
             ArgumentRow { id: "reltol", kind: ArgumentKind::Real { value: "VALUE" }, help: "the relative tolerance of the solver" },
             ArgumentRow { id: "abstol", kind: ArgumentKind::Real { value: "AMPERES" }, help: "the absolute tolerance of a flow" },
@@ -224,6 +234,38 @@ const COMMANDS: &[CommandRow] = &[
         about: "List the params, ports and record streams of a run's design, simulating nothing",
         arguments: &[ArgumentRow { id: "target", kind: ArgumentKind::Positional { required: false, many: false }, help: "the run to describe, or a lone .msl file; the only run when none is named" }],
     },
+    CommandRow {
+        name: "add",
+        about: "Add a path or git dependency to the package",
+        arguments: &[
+            ArgumentRow { id: "name", kind: ArgumentKind::Positional { required: false, many: false }, help: "the dependency's key; the package's name or the URL's last segment when none is given" },
+            ArgumentRow { id: "path", kind: ArgumentKind::Path { value: "DIR" }, help: "the directory of the package to depend on" },
+            ArgumentRow { id: "git", kind: ArgumentKind::Named { value: "URL" }, help: "the git repository to depend on" },
+            ArgumentRow { id: "rev", kind: ArgumentKind::Named { value: "REV" }, help: "with --git: the commit" },
+            ArgumentRow { id: "tag", kind: ArgumentKind::Named { value: "TAG" }, help: "with --git: the tag" },
+            ArgumentRow { id: "branch", kind: ArgumentKind::Named { value: "BRANCH" }, help: "with --git: the branch" },
+        ],
+    },
+    CommandRow {
+        name: "remove",
+        about: "Remove a dependency from the package",
+        arguments: &[ArgumentRow { id: "name", kind: ArgumentKind::Positional { required: true, many: false }, help: "the dependency's key" }],
+    },
+    CommandRow {
+        name: "tree",
+        about: "List the package's dependencies as a tree",
+        arguments: &[],
+    },
+    CommandRow {
+        name: "update",
+        about: "Resolve the lockfile's references again",
+        arguments: &[ArgumentRow { id: "name", kind: ArgumentKind::Positional { required: false, many: false }, help: "the package of the lockfile to update; every one when none is named" }],
+    },
+    CommandRow {
+        name: "repl",
+        about: "Open an interactive shell on a run of the project",
+        arguments: &[ArgumentRow { id: "target", kind: ArgumentKind::Positional { required: false, many: false }, help: "the run to open first" }],
+    },
 ];
 
 /// The `--deny-warnings` switch of `check`, `build`, `run` and `test` (§0.2).
@@ -245,6 +287,15 @@ const PY_INIT: &[ArgumentRow] = &[
 /// The flag every command but `new` takes: the package directory, searched nowhere else.
 const PROJECT: &str = "project";
 
+/// The switches of the resolution, which every command that takes [`PROJECT`] takes too.
+const LOCKED: &str = "locked";
+
+/// The switch that forbids a fetch.
+const OFFLINE: &str = "offline";
+
+/// The switch of `piperine` itself that lists every command.
+const LIST: &str = "list";
+
 /// What the command line asked for: one command and its arguments. `project` is the directory
 /// given with `--project`.
 #[derive(Debug, Clone, PartialEq)]
@@ -253,6 +304,8 @@ pub enum Invocation {
     Check {
         /// Package directory, or discover one upward from the current directory.
         project: Option<PathBuf>,
+        /// What `--locked` and `--offline` allow of the resolution.
+        resolution: Resolution,
         /// A single source file to check instead of the package.
         target: Option<PathBuf>,
         /// Treat every warning as an error.
@@ -262,6 +315,8 @@ pub enum Invocation {
     Build {
         /// Package directory, or discover one upward from the current directory.
         project: Option<PathBuf>,
+        /// What `--locked` and `--offline` allow of the resolution.
+        resolution: Resolution,
         /// Run names; an empty list selects all runs.
         runs: Vec<String>,
         /// Include generated source paths in the output.
@@ -273,6 +328,8 @@ pub enum Invocation {
     Run {
         /// Package directory, or discover one upward from the current directory.
         project: Option<PathBuf>,
+        /// What `--locked` and `--offline` allow of the resolution.
+        resolution: Resolution,
         /// Run name or source file, when supplied.
         target: Option<String>,
         /// Settings supplied by command-line flags.
@@ -286,6 +343,8 @@ pub enum Invocation {
     Test {
         /// Package directory, or discover one upward from the current directory.
         project: Option<PathBuf>,
+        /// What `--locked` and `--offline` allow of the resolution.
+        resolution: Resolution,
         /// Run names; an empty list selects all runs.
         runs: Vec<String>,
         /// Treat every warning as an error.
@@ -315,6 +374,8 @@ pub enum Invocation {
     Clean {
         /// Package directory, or discover one upward from the current directory.
         project: Option<PathBuf>,
+        /// What `--locked` and `--offline` allow of the resolution.
+        resolution: Resolution,
         /// Also remove owned compiled design cache entries.
         cache: bool,
     },
@@ -322,6 +383,8 @@ pub enum Invocation {
     Fmt {
         /// Package directory, or discover one upward from the current directory.
         project: Option<PathBuf>,
+        /// What `--locked` and `--offline` allow of the resolution.
+        resolution: Resolution,
         /// Files to format; an empty list selects the project sources.
         files: Vec<PathBuf>,
         /// Report changes without writing files.
@@ -331,9 +394,65 @@ pub enum Invocation {
     Info {
         /// Package directory, or discover one upward from the current directory.
         project: Option<PathBuf>,
+        /// What `--locked` and `--offline` allow of the resolution.
+        resolution: Resolution,
         /// Run name or source file, when supplied.
         target: Option<String>,
     },
+    /// Add a dependency to the package.
+    Add {
+        /// Package directory, or discover one upward from the current directory.
+        project: Option<PathBuf>,
+        /// What `--locked` and `--offline` allow of the resolution.
+        resolution: Resolution,
+        /// The dependency's key; chosen from the source when none is given.
+        name: Option<String>,
+        /// Where the dependency is.
+        source: ManifestSource,
+    },
+    /// Remove a dependency of the package.
+    Remove {
+        /// Package directory, or discover one upward from the current directory.
+        project: Option<PathBuf>,
+        /// What `--locked` and `--offline` allow of the resolution.
+        resolution: Resolution,
+        /// The dependency's key.
+        name: String,
+    },
+    /// List the dependencies of the package as a tree.
+    Tree {
+        /// Package directory, or discover one upward from the current directory.
+        project: Option<PathBuf>,
+        /// What `--locked` and `--offline` allow of the resolution.
+        resolution: Resolution,
+    },
+    /// Resolve the lockfile's references again.
+    Update {
+        /// Package directory, or discover one upward from the current directory.
+        project: Option<PathBuf>,
+        /// What `--locked` and `--offline` allow of the resolution.
+        resolution: Resolution,
+        /// The package of the lockfile to update; every one when none is named.
+        name: Option<String>,
+    },
+    /// Open the shell.
+    Repl {
+        /// Package directory, or discover one upward from the current directory.
+        project: Option<PathBuf>,
+        /// What `--locked` and `--offline` allow of the resolution.
+        resolution: Resolution,
+        /// The run to open first.
+        run: Option<String>,
+    },
+    /// `piperine <name> [args]` with `<name>` no built-in command.
+    External {
+        /// The command's name.
+        name: String,
+        /// Everything written after it.
+        arguments: Vec<OsString>,
+    },
+    /// `piperine --list`.
+    List,
 }
 
 impl Invocation {
@@ -349,6 +468,13 @@ impl Invocation {
             Invocation::Clean { .. } => "clean",
             Invocation::Fmt { .. } => "fmt",
             Invocation::Info { .. } => "info",
+            Invocation::Add { .. } => "add",
+            Invocation::Remove { .. } => "remove",
+            Invocation::Tree { .. } => "tree",
+            Invocation::Update { .. } => "update",
+            Invocation::Repl { .. } => "repl",
+            Invocation::External { .. } => "external",
+            Invocation::List => "list",
         }
     }
 }
@@ -357,18 +483,24 @@ impl Invocation {
 pub struct Cli;
 
 impl Cli {
-    /// The command tree: `piperine` with the commands of [`COMMANDS`] and `py`.
+    /// The command tree: `piperine` with the commands of [`COMMANDS`] and `py`, `--list`, and any other name taken as an
+    /// external command.
     pub fn command() -> Command {
         let mut root = Command::new("piperine")
             .version(env!("CARGO_PKG_VERSION"))
-            .about("Run MSL projects: check, build, run, test, new, clean, fmt, info and py")
-            .subcommand_required(true)
+            .about("Run MSL projects: check, build, run, test, new, clean, fmt, info, add, remove, tree, update, repl and py")
+            .subcommand_required(false)
             .arg_required_else_help(true)
-            .disable_help_subcommand(true);
+            .disable_help_subcommand(true)
+            .allow_external_subcommands(true)
+            .external_subcommand_value_parser(OsStringValueParser::new())
+            .arg(Arg::new(LIST).long(LIST).action(ArgAction::SetTrue).help("list every command, the `piperine-<name>` programs of PATH included"));
         for row in COMMANDS {
             let mut command = Command::new(row.name).about(row.about);
             if row.name != "new" {
                 command = command.arg(Arg::new(PROJECT).long(PROJECT).value_name("DIR").value_parser(PathBufValueParser::new()).help("the package directory; no search upward"));
+                command = command.arg(Arg::new(LOCKED).long(LOCKED).action(ArgAction::SetTrue).help("fail instead of writing the lockfile"));
+                command = command.arg(Arg::new(OFFLINE).long(OFFLINE).action(ArgAction::SetTrue).help("fetch nothing: use what is cached"));
             }
             for arg in row.arguments {
                 command = command.arg(Cli::argument(arg));
@@ -437,6 +569,8 @@ impl Cli {
             csv: path("csv"),
             records: path("records"),
             plot: path("plot"),
+            raw: path("raw"),
+            raw_format: text("raw-format"),
             all_checks: m.get_flag("all-checks").then_some(true),
             reltol: real("reltol"),
             abstol: real("abstol"),
@@ -496,6 +630,41 @@ impl Cli {
         (readable, refused)
     }
 
+    /// What `--locked` and `--offline` allow of the resolution.
+    fn resolution(m: &clap::ArgMatches) -> Resolution {
+        Resolution { locked: m.get_flag(LOCKED), offline: m.get_flag(OFFLINE) }
+    }
+
+    /// A usage error of the command line: exit 2.
+    fn usage(kind: ErrorKind, message: &str) -> clap::Error {
+        Cli::command().error(kind, message)
+    }
+
+    /// The source `add` was given: exactly one of `--path` and `--git`, and for a repository at most one of `--rev`,
+    /// `--tag` and `--branch`.
+    fn add_source(m: &clap::ArgMatches) -> Result<ManifestSource, clap::Error> {
+        let text = |id: &str| m.get_one::<String>(id).cloned();
+        let mut references: Vec<GitRef> = [text("rev").map(GitRef::Rev), text("tag").map(GitRef::Tag), text("branch").map(GitRef::Branch)].into_iter().flatten().collect();
+        if references.len() > 1 {
+            return Err(Cli::usage(ErrorKind::ArgumentConflict, "at most one of `--rev`, `--tag` and `--branch`"));
+        }
+        let reference = references.pop();
+        match (m.get_one::<PathBuf>("path"), text("git")) {
+            (Some(path), None) => {
+                if reference.is_some() {
+                    return Err(Cli::usage(ErrorKind::ArgumentConflict, "`--rev`, `--tag` and `--branch` belong to `--git`, not to `--path`"));
+                }
+                let Some(path) = path.to_str() else {
+                    return Err(Cli::usage(ErrorKind::InvalidUtf8, "a manifest holds UTF-8 text: the path of `--path` is not"));
+                };
+                Ok(ManifestSource::Path(path.to_string()))
+            }
+            (None, Some(url)) => Ok(ManifestSource::Git { url, reference: reference.unwrap_or(GitRef::DefaultBranch) }),
+            (Some(_), Some(_)) => Err(Cli::usage(ErrorKind::ArgumentConflict, "give one of `--path` and `--git`, not both")),
+            (None, None) => Err(Cli::usage(ErrorKind::MissingRequiredArgument, "`add` needs `--path <DIR>` or `--git <URL>`")),
+        }
+    }
+
     /// The invocation `args` spell (the first is the program name), or `clap`'s error: a usage
     /// error, or the text of `--help` or `--version`.
     pub fn parse<I, T>(args: I) -> Result<Invocation, clap::Error>
@@ -504,14 +673,27 @@ impl Cli {
         T: Into<OsString> + Clone,
     {
         let matches = Cli::command().try_get_matches_from(args)?;
+        let list = matches.get_flag(LIST);
         let Some((name, m)) = matches.subcommand() else {
-            return Err(Cli::command().error(clap::error::ErrorKind::MissingSubcommand, "a command is required"));
+            if list {
+                return Ok(Invocation::List);
+            }
+            return Err(Cli::usage(ErrorKind::MissingSubcommand, "a command is required"));
         };
+        if list {
+            return Err(Cli::usage(ErrorKind::ArgumentConflict, "`--list` takes no command"));
+        }
+        // the matches of an external command hold its arguments under the empty id, and nothing else
+        if m.ids().any(|id| id.as_str().is_empty()) {
+            let arguments = m.get_many::<OsString>("").map(|v| v.cloned().collect()).unwrap_or_default();
+            return Ok(Invocation::External { name: name.to_string(), arguments });
+        }
         let project = || m.get_one::<PathBuf>(PROJECT).cloned();
         let text = |id: &str| m.get_one::<String>(id).cloned();
         let texts = |id: &str| -> Vec<String> { m.get_many::<String>(id).map(|v| v.cloned().collect()).unwrap_or_default() };
         let paths = |id: &str| texts(id).into_iter().map(PathBuf::from).collect();
         let flag = |id: &str| m.get_flag(id);
+        let resolution = || Cli::resolution(m);
         if name == "py" {
             let Some(("init", m)) = m.subcommand() else {
                 return Err(Cli::command().error(clap::error::ErrorKind::MissingSubcommand, "`py` needs a subcommand: init"));
@@ -526,14 +708,19 @@ impl Cli {
             });
         }
         Ok(match name {
-            "check" => Invocation::Check { project: project(), target: text("target").map(PathBuf::from), deny_warnings: flag(DENY_WARNINGS) },
-            "build" => Invocation::Build { project: project(), runs: texts("runs"), verbose: flag("verbose"), deny_warnings: flag(DENY_WARNINGS) },
-            "run" => Invocation::Run { project: project(), target: text("target"), overrides: Cli::overrides(m), refused: Cli::refusal(m), deny_warnings: flag(DENY_WARNINGS) },
-            "test" => Invocation::Test { project: project(), runs: texts("runs"), deny_warnings: flag(DENY_WARNINGS) },
+            "check" => Invocation::Check { project: project(), resolution: resolution(), target: text("target").map(PathBuf::from), deny_warnings: flag(DENY_WARNINGS) },
+            "build" => Invocation::Build { project: project(), resolution: resolution(), runs: texts("runs"), verbose: flag("verbose"), deny_warnings: flag(DENY_WARNINGS) },
+            "run" => Invocation::Run { project: project(), resolution: resolution(), target: text("target"), overrides: Cli::overrides(m), refused: Cli::refusal(m), deny_warnings: flag(DENY_WARNINGS) },
+            "test" => Invocation::Test { project: project(), resolution: resolution(), runs: texts("runs"), deny_warnings: flag(DENY_WARNINGS) },
             "new" => Invocation::New { name: text("name").unwrap_or_default() },
-            "clean" => Invocation::Clean { project: project(), cache: flag("cache") },
-            "fmt" => Invocation::Fmt { project: project(), files: paths("files"), check: flag("check") },
-            "info" => Invocation::Info { project: project(), target: text("target") },
+            "clean" => Invocation::Clean { project: project(), resolution: resolution(), cache: flag("cache") },
+            "fmt" => Invocation::Fmt { project: project(), resolution: resolution(), files: paths("files"), check: flag("check") },
+            "info" => Invocation::Info { project: project(), resolution: resolution(), target: text("target") },
+            "add" => Invocation::Add { project: project(), resolution: resolution(), name: text("name"), source: Cli::add_source(m)? },
+            "remove" => Invocation::Remove { project: project(), resolution: resolution(), name: text("name").unwrap_or_default() },
+            "tree" => Invocation::Tree { project: project(), resolution: resolution() },
+            "update" => Invocation::Update { project: project(), resolution: resolution(), name: text("name") },
+            "repl" => Invocation::Repl { project: project(), resolution: resolution(), run: text("target") },
             other => return Err(Cli::command().error(clap::error::ErrorKind::InvalidSubcommand, format!("unknown command `{other}`"))),
         })
     }
@@ -541,17 +728,26 @@ impl Cli {
     /// Runs `invocation`, writing data to `out` and diagnostics to `err`.
     pub fn execute(invocation: &Invocation, out: &Out, err: &mut dyn Write) -> CliExit {
         match invocation {
-            Invocation::Build { project, runs, verbose, deny_warnings } => BuildCommand { project: project.clone(), runs: runs.clone(), verbose: *verbose, deny_warnings: *deny_warnings }.execute(out, err),
+            Invocation::Build { project, resolution, runs, verbose, deny_warnings } => BuildCommand { project: project.clone(), resolution: *resolution, runs: runs.clone(), verbose: *verbose, deny_warnings: *deny_warnings }.execute(out, err),
             Invocation::PyInit { directory, source, python, venv, run, force } => {
                 PyInitCommand { directory: directory.clone(), source: source.clone(), python: python.clone(), venv: venv.clone(), run: run.clone(), force: *force }.execute(out, err)
             }
-            Invocation::Clean { project, cache } => CleanCommand { project: project.clone(), cache: *cache }.execute(out, err),
-            Invocation::Check { project, target, deny_warnings } => CheckCommand { project: project.clone(), target: target.clone(), deny_warnings: *deny_warnings }.execute(out, err),
+            Invocation::Clean { project, resolution, cache } => CleanCommand { project: project.clone(), resolution: *resolution, cache: *cache }.execute(out, err),
+            Invocation::Check { project, resolution, target, deny_warnings } => CheckCommand { project: project.clone(), resolution: *resolution, target: target.clone(), deny_warnings: *deny_warnings }.execute(out, err),
             Invocation::New { name } => NewCommand { name: name.clone() }.execute(out, err),
-            Invocation::Test { project, runs, deny_warnings } => TestCommand { project: project.clone(), runs: runs.clone(), deny_warnings: *deny_warnings }.execute(out, err),
-            Invocation::Run { project, target, overrides, refused, deny_warnings } => RunCommand { project: project.clone(), target: target.clone(), overrides: overrides.clone(), refused: refused.clone(), deny_warnings: *deny_warnings }.execute(out, err),
-            Invocation::Info { project, target } => InfoCommand { project: project.clone(), target: target.clone() }.execute(out, err),
-            Invocation::Fmt { project, files, check } => FmtCommand { project: project.clone(), files: files.clone(), check: *check }.execute(out, err),
+            Invocation::Test { project, resolution, runs, deny_warnings } => TestCommand { project: project.clone(), resolution: *resolution, runs: runs.clone(), deny_warnings: *deny_warnings }.execute(out, err),
+            Invocation::Run { project, resolution, target, overrides, refused, deny_warnings } => {
+                RunCommand { project: project.clone(), resolution: *resolution, target: target.clone(), overrides: overrides.clone(), refused: refused.clone(), deny_warnings: *deny_warnings }.execute(out, err)
+            }
+            Invocation::Info { project, resolution, target } => InfoCommand { project: project.clone(), resolution: *resolution, target: target.clone() }.execute(out, err),
+            Invocation::Fmt { project, resolution, files, check } => FmtCommand { project: project.clone(), resolution: *resolution, files: files.clone(), check: *check }.execute(out, err),
+            Invocation::Add { project, resolution, name, source } => AddCommand { project: project.clone(), resolution: *resolution, name: name.clone(), source: source.clone() }.execute(out, err),
+            Invocation::Remove { project, resolution, name } => RemoveCommand { project: project.clone(), resolution: *resolution, name: name.clone() }.execute(out, err),
+            Invocation::Tree { project, resolution } => TreeCommand { project: project.clone(), resolution: *resolution }.execute(out, err),
+            Invocation::Update { project, resolution, name } => UpdateCommand { project: project.clone(), resolution: *resolution, name: name.clone() }.execute(out, err),
+            Invocation::Repl { project, resolution, run } => ReplCommand { project: project.clone(), resolution: *resolution, run: run.clone() }.execute(out, err),
+            Invocation::External { name, arguments } => ExternalCommand { name: name.clone(), arguments: arguments.clone() }.execute(out, err),
+            Invocation::List => ListCommand.execute(out, err),
         }
     }
 }
@@ -570,9 +766,15 @@ mod tests {
         assert!(!nowhere.exists());
         let nowhere = nowhere.to_string_lossy().into_owned();
         let names: Vec<&str> = COMMANDS.iter().map(|c| c.name).collect();
-        assert_eq!(names, ["check", "build", "run", "test", "new", "clean", "fmt", "info"]);
+        assert_eq!(names, ["check", "build", "run", "test", "new", "clean", "fmt", "info", "add", "remove", "tree", "update", "repl"]);
         for name in names {
-            let args: Vec<&str> = if name == "new" { vec!["piperine", name, "a/b"] } else { vec!["piperine", name, "--project", &nowhere] };
+            let args: Vec<&str> = match name {
+                "new" => vec!["piperine", name, "a/b"],
+                // `add` needs a source and `remove` a name: their absence is the command line's fault, not the command's
+                "add" => vec!["piperine", name, "--path", &nowhere, "--project", &nowhere],
+                "remove" => vec!["piperine", name, "absent", "--project", &nowhere],
+                _ => vec!["piperine", name, "--project", &nowhere],
+            };
             let invocation = Cli::parse(&args).unwrap_or_else(|e| panic!("{args:?}: {e}"));
             assert_eq!(invocation.name(), name);
             let out: Out = Rc::new(RefCell::new(Vec::<u8>::new()));
@@ -593,7 +795,7 @@ mod tests {
         let flags = [
             "bench", "top", "analysis", "stop", "max-step", "print-step", "sweep", "from", "to", "step", "per-decade", "points", "print", "stream", "param", "csv", "records", "plot", "all-checks",
             "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds", "maxmicro", "max-steps", "ttol", "dt-min", "nodeset", "input", "output", "wrt", "period", "tstab", "simparam",
-            "ports", "z0", "fourier", "harmonics", "sweeps", "mc", "vary", "jobs", "deny-warnings",
+            "ports", "z0", "fourier", "harmonics", "sweeps", "mc", "vary", "jobs", "deny-warnings", "raw", "raw-format", "locked", "offline",
         ];
         let command = Cli::command();
         let run = command.find_subcommand("run").expect("a `run` command");
@@ -606,7 +808,7 @@ mod tests {
         let args = [
             "piperine", "run", "x", "--bench", "b.msl", "--top", "Top", "--analysis", "transient", "--stop", "1e-3", "--max-step", "1e-6", "--print-step", "1e-5", "--sweep", "v1.dc", "--from", "-1", "--to", "5",
             "--step", "0.5", "--per-decade", "10", "--points", "20", "--print", "a", "--print", "b", "--stream", "s1", "--stream", "s2", "--param", "r1.r=2000", "--param", "c1.c=1e-9",
-            "--csv", "o.csv", "--records", "r.jsonl", "--plot", "p.svg", "--all-checks",
+            "--csv", "o.csv", "--records", "r.jsonl", "--plot", "p.svg", "--raw", "o.raw", "--raw-format", "ascii", "--all-checks",
             "--reltol", "1e-4", "--abstol", "1e-13", "--vntol", "2e-6", "--trtol", "5", "--temp", "-40", "--resolution", "1e-12", "--maxrounds", "30", "--maxmicro", "500", "--max-steps", "4000000", "--ttol", "2e-12", "--dt-min", "3e-15", "--nodeset", "Top.a=1.5",
             "--nodeset", "Top.b=0", "--input", "v1", "--output", "Top.out", "--wrt", "r1.r", "--wrt", "r2.r", "--period", "1e-3", "--tstab", "5e-3",
             "--simparam", "gain=2", "--simparam", "bias=0.5",
@@ -635,6 +837,8 @@ mod tests {
             csv: Some("o.csv".into()),
             records: Some("r.jsonl".into()),
             plot: Some("p.svg".into()),
+            raw: Some("o.raw".into()),
+            raw_format: Some("ascii".into()),
             all_checks: Some(true),
             reltol: Some(1e-4),
             abstol: Some(1e-13),
@@ -711,5 +915,106 @@ mod tests {
             assert!(error.to_string().contains("--nodeset"), "{bad}: {error}");
         }
         assert!(Cli::parse(["piperine", "run", "--nodeset", "Top.a=1.0"]).is_ok());
+    }
+
+    /// What a command line spells, or the failure of the test.
+    struct CommandLine;
+
+    impl CommandLine {
+        /// The invocation of `piperine` with `words` after it.
+        fn parsed(words: &[&str]) -> Invocation {
+            let args: Vec<&str> = ["piperine"].iter().chain(words).copied().collect();
+            Cli::parse(&args).unwrap_or_else(|e| panic!("{args:?}: {e}"))
+        }
+
+        /// The exit code of the usage error `words` are.
+        fn refused(words: &[&str]) -> i32 {
+            let args: Vec<&str> = ["piperine"].iter().chain(words).copied().collect();
+            Cli::parse(&args).err().unwrap_or_else(|| panic!("{args:?} parses")).exit_code()
+        }
+    }
+
+    #[test]
+    fn the_package_commands_parse() {
+        // CLP-01, CLP-02, CLP-03, CLP-10 AC 1
+        let resolution = Resolution::default();
+        let path = ManifestSource::Path("../lib".into());
+        assert_eq!(CommandLine::parsed(&["add", "--path", "../lib"]), Invocation::Add { project: None, resolution, name: None, source: path.clone() });
+        assert_eq!(CommandLine::parsed(&["add", "dep", "--path", "../lib"]), Invocation::Add { project: None, resolution, name: Some("dep".into()), source: path });
+        for (flag, reference) in [("--rev", GitRef::Rev("abc1234".into())), ("--tag", GitRef::Tag("abc1234".into())), ("--branch", GitRef::Branch("abc1234".into()))] {
+            let source = ManifestSource::Git { url: "u".into(), reference };
+            assert_eq!(CommandLine::parsed(&["add", "--git", "u", flag, "abc1234"]), Invocation::Add { project: None, resolution, name: None, source }, "{flag}");
+        }
+        let source = ManifestSource::Git { url: "u".into(), reference: GitRef::DefaultBranch };
+        assert_eq!(CommandLine::parsed(&["add", "--git", "u"]), Invocation::Add { project: None, resolution, name: None, source });
+        assert_eq!(CommandLine::parsed(&["remove", "dep"]), Invocation::Remove { project: None, resolution, name: "dep".into() });
+        assert_eq!(CommandLine::parsed(&["tree"]), Invocation::Tree { project: None, resolution });
+        assert_eq!(CommandLine::parsed(&["update"]), Invocation::Update { project: None, resolution, name: None });
+        assert_eq!(CommandLine::parsed(&["update", "dep"]), Invocation::Update { project: None, resolution, name: Some("dep".into()) });
+        assert_eq!(CommandLine::parsed(&["repl"]), Invocation::Repl { project: None, resolution, run: None });
+        assert_eq!(CommandLine::parsed(&["repl", "step"]), Invocation::Repl { project: None, resolution, run: Some("step".into()) });
+        assert_eq!(CommandLine::refused(&["remove"]), 2);
+    }
+
+    #[test]
+    fn add_takes_one_source_and_at_most_one_reference() {
+        // CLP-01 AC 4
+        for words in [
+            &["add"][..],
+            &["add", "dep"],
+            &["add", "--path", "a", "--git", "u"],
+            &["add", "--git", "u", "--rev", "abc1234", "--tag", "t"],
+            &["add", "--git", "u", "--tag", "t", "--branch", "b"],
+            &["add", "--path", "a", "--rev", "abc1234"],
+            &["add", "--path", "a", "--tag", "t"],
+            &["add", "--path", "a", "--branch", "b"],
+        ] {
+            assert_eq!(CommandLine::refused(words), 2, "{words:?}");
+        }
+    }
+
+    #[test]
+    fn locked_and_offline_go_where_project_goes() {
+        // CLP-05 AC 1, A10
+        for command in Cli::command().get_subcommands() {
+            let has = |flag: &str| command.get_arguments().any(|a| a.get_long() == Some(flag));
+            assert_eq!((has(LOCKED), has(OFFLINE)), (has(PROJECT), has(PROJECT)), "{}", command.get_name());
+        }
+        let both = Resolution { locked: true, offline: true };
+        assert_eq!(CommandLine::parsed(&["tree", "--locked", "--offline"]), Invocation::Tree { project: None, resolution: both });
+        let Invocation::Run { resolution, .. } = CommandLine::parsed(&["run", "--offline"]) else { panic!("a run") };
+        assert_eq!(resolution, Resolution { locked: false, offline: true });
+        let Invocation::Check { resolution, .. } = CommandLine::parsed(&["check"]) else { panic!("a check") };
+        assert_eq!(resolution, Resolution::default());
+        assert_eq!(CommandLine::refused(&["new", "a", "--locked"]), 2);
+    }
+
+    #[test]
+    fn an_unknown_command_is_an_external_one() {
+        // CLP-09 AC 1: everything after the name is the program's, its flags included
+        let external = CommandLine::parsed(&["hello", "world", "--project", "x", "--help"]);
+        let arguments = ["world", "--project", "x", "--help"].map(OsString::from).to_vec();
+        assert_eq!(external, Invocation::External { name: "hello".into(), arguments });
+        assert_eq!(CommandLine::parsed(&["hello"]), Invocation::External { name: "hello".into(), arguments: vec![] });
+        assert_eq!(external.name(), "external");
+        assert_eq!(CommandLine::refused(&["--frobnicate"]), 2);
+    }
+
+    #[test]
+    fn list_needs_no_command() {
+        // CLP-09 AC 3
+        assert_eq!(CommandLine::parsed(&["--list"]), Invocation::List);
+        assert_eq!(CommandLine::refused(&["--list", "check"]), 2);
+        assert_eq!(CommandLine::refused(&["--list", "hello"]), 2);
+        assert_eq!(CommandLine::refused(&[]), 2);
+    }
+
+    #[test]
+    fn raw_and_raw_format_reach_the_request() {
+        // CLP-06 AC 3
+        let Invocation::Run { overrides, .. } = CommandLine::parsed(&["run", "--raw", "a.raw", "--raw-format", "ascii", "--plot", "-"]) else { panic!("a run") };
+        assert_eq!(overrides.raw, Some(PathBuf::from("a.raw")));
+        assert_eq!(overrides.raw_format, Some("ascii".to_string()));
+        assert_eq!(overrides.plot, Some(PathBuf::from("-")));
     }
 }

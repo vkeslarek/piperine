@@ -5,7 +5,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use piperine_api::{TableCell, Failure, Metadata, RequestOverrides, Project, Session, Table};
+use piperine_api::{Resolution, TableCell, Failure, Metadata, RequestOverrides, Project, Session, Table};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
@@ -19,6 +19,8 @@ use crate::render::table::TextTable;
 pub struct InfoCommand {
     /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// What `--locked` and `--offline` allow of the resolution.
+    pub resolution: Resolution,
     /// Run name or source file, when supplied.
     pub target: Option<String>,
 }
@@ -48,8 +50,8 @@ impl InfoCommand {
     fn attempt(&self, out: &Out) -> Result<(), CommandRunStop> {
         let lone = self.target.as_deref().map(Path::new).filter(|p| p.extension().is_some_and(|e| e == "msl"));
         let project = match lone {
-            Some(file) => Project::file(file)?,
-            None => Locate::package(self.project.as_deref())?,
+            Some(file) => Project::file_with(file, self.resolution)?,
+            None => Locate::package(self.project.as_deref(), self.resolution)?,
         };
         // a lone file has no run table: an operating point names the top as the run would
         let overrides = if lone.is_some() { RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() } } else { RequestOverrides::default() };

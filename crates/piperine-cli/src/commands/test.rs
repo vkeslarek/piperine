@@ -7,7 +7,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use piperine_api::{Batch, TableCell, Failure, Project, RenderNumber, RunSpec, Session, Verdict};
+use piperine_api::{Resolution, Batch, TableCell, Failure, Project, RenderNumber, RunSpec, Session, Verdict};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
@@ -22,6 +22,8 @@ use crate::render::record::RecordLine;
 pub struct TestCommand {
     /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// What `--locked` and `--offline` allow of the resolution.
+    pub resolution: Resolution,
     /// Run names; an empty list selects all runs.
     pub runs: Vec<String>,
     /// Treat every warning as an error.
@@ -32,7 +34,7 @@ impl TestCommand {
     /// Exit 0 when every run passed (and when there is none), 1 when a run failed or did not
     /// run, 2 for a run name that is none.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
-        let selected = Locate::package(self.project.as_deref()).and_then(|project| Select::runs(&project, &self.runs).map(|specs| (project, specs)));
+        let selected = Locate::package(self.project.as_deref(), self.resolution).and_then(|project| Select::runs(&project, &self.runs).map(|specs| (project, specs)));
         let (mut project, specs) = match selected {
             Ok(found) => found,
             Err(failure) => {

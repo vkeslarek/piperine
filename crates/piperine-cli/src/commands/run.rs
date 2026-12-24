@@ -6,7 +6,7 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use piperine_api::{Batch, CsvTable, FourierTable, JsonRecord, Failure, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
+use piperine_api::{Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
@@ -22,6 +22,8 @@ use crate::render::table::TextTable;
 pub struct RunCommand {
     /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// What `--locked` and `--offline` allow of the resolution.
+    pub resolution: Resolution,
     /// Run name or source file, when supplied.
     pub target: Option<String>,
     /// Settings supplied by command-line flags.
@@ -280,9 +282,9 @@ impl RunCommand {
     /// from here.
     fn discover(&self) -> Result<Project, Failure> {
         if let Some(file) = self.lone() {
-            return Project::file(file);
+            return Project::file_with(file, self.resolution);
         }
-        Locate::package(self.project.as_deref())
+        Locate::package(self.project.as_deref(), self.resolution)
     }
 
     /// The target, when it names a file.

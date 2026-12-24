@@ -6,6 +6,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use piperine_api::Resolution;
 use piperine_transpile::{Cache, Settings};
 
 use crate::cli::Out;
@@ -20,6 +21,8 @@ const TARGET: &str = "target";
 pub struct CleanCommand {
     /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// What `--locked` and `--offline` allow of the resolution.
+    pub resolution: Resolution,
     /// Also remove owned compiled design cache entries.
     pub cache: bool,
 }
@@ -28,7 +31,7 @@ impl CleanCommand {
     /// Exit 0 with `removed target` (and, for the cache, a line on standard error), or
     /// `nothing to remove` when there was nothing; exit 1 when a directory cannot be removed.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
-        let project = match Locate::package(self.project.as_deref()) {
+        let project = match Locate::package(self.project.as_deref(), self.resolution) {
             Ok(project) => project,
             Err(failure) => {
                 // a closed standard error leaves nothing to tell; the command fails either way

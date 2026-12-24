@@ -4,7 +4,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use piperine_api::{SessionBuilt, Failure, Project, RunSpec, Session};
+use piperine_api::{Resolution, SessionBuilt, Failure, Project, RunSpec, Session};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
@@ -16,6 +16,8 @@ use crate::render::diagnostic::DiagnosticReport;
 pub struct BuildCommand {
     /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// What `--locked` and `--offline` allow of the resolution.
+    pub resolution: Resolution,
     /// Run names; an empty list selects all runs.
     pub runs: Vec<String>,
     /// Include generated source paths in the output.
@@ -32,7 +34,7 @@ impl BuildCommand {
             // a closed standard error leaves nothing to tell; the command fails either way
             let _ = DiagnosticReport::write(failure, err);
         };
-        let selected = Locate::package(self.project.as_deref()).and_then(|project| Select::runs(&project, &self.runs).map(|specs| (project, specs)));
+        let selected = Locate::package(self.project.as_deref(), self.resolution).and_then(|project| Select::runs(&project, &self.runs).map(|specs| (project, specs)));
         let (mut project, specs) = match selected {
             Ok(found) => found,
             Err(failure) => {
