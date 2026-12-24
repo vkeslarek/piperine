@@ -653,6 +653,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             BodyPatternKind::Or(alternatives) => {
                 for alternative in alternatives {
                     if self.matches(*alternative, value, at, bindings)? {
+                        self.name_as_read(*alternative, alternatives);
                         return Ok(true);
                     }
                 }
@@ -665,6 +666,18 @@ impl<'d, 't> ConstEval<'d, 't> {
                 self.in_pattern_range(own.as_ref(), value, (low, high), *inclusive).ok_or_else(|| ConstFault::mistyped(at, "a range pattern over values that are not both integers or both floats"))
             }
             _ => Err(ConstFault::without_row(at, "this pattern in a const expression")),
+        }
+    }
+
+    /// Holds each name `matched` bound, the first of `alternatives` that matches, under the declaration a read of the name
+    /// resolves to: that of the alternative written last.
+    fn name_as_read(&mut self, matched: PatternId, alternatives: &[PatternId]) {
+        let Some(last) = alternatives.last().filter(|last| **last != matched) else { return };
+        let mut read = self.design.names_read_from(*last);
+        for (name, bound) in self.design.names_read_from(matched) {
+            if let (Some(read), Some(value)) = (read.remove(&name), self.locals.get(&bound).copied()) {
+                self.locals.insert(read, value);
+            }
         }
     }
 
@@ -934,6 +947,10 @@ impl<'d, 't> ConstEval<'d, 't> {
             }
             return Err(ConstFault::internal(expr, "a function without a body reached lowering"));
         };
+        if self.types.instance_has_more_parts_than(self.limits.type_parts, function, &self.substitution) {
+            let name = data.name.as_ref().map_or_else(String::new, |written| written.text.clone());
+            return Err(ConstFault::Coded { expression: expr, code: "E0106", message: self.limits.instance_type_message(&name), label: "an instance with a type past the limit" });
+        }
         self.types.note_evaluated(function, &self.substitution);
         self.enter(expr)?;
         let mark = self.arena_mark();

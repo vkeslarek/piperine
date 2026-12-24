@@ -202,12 +202,8 @@ impl Substitution {
                 Some(GenericValue::Const(replacement)) => replacement.clone(),
                 _ => term.clone(),
             },
-            // `T::WIDTH` follows `T` to the parameter it is replaced by; a concrete type's width is read
-            // where the instantiation is made (`CheckedType::levels`)
-            ConstTerm::Width(parameter) => match self.get(*parameter) {
-                Some(GenericValue::Type(CheckedType::Param(replacement))) => ConstTerm::Width(*replacement),
-                _ => term.clone(),
-            },
+            // `T::WIDTH` follows `T` to the type it is replaced by, whose levels are counted where the instantiation is made
+            ConstTerm::Width(ty) => ConstTerm::Width(Box::new(self.apply(ty))),
             ConstTerm::Inferred(variable) => self.width_of(*variable).unwrap_or_else(|| term.clone()),
             ConstTerm::Given(given) => ConstTerm::Given(Box::new(given.with_arguments(&|argument| self.apply_value(argument)))),
             ConstTerm::Placed(placed) => ConstTerm::Placed(Box::new(placed.with_term(self.apply_term(placed.term())))),
@@ -220,7 +216,7 @@ impl Substitution {
     /// §3.8.9); an expression that reads a parameter given no value stays symbolic.
     pub fn folded_term(&self, types: &Types<'_>, term: &ConstTerm) -> ConstTerm {
         match self.apply_term(term) {
-            written @ (ConstTerm::Expression(_) | ConstTerm::Given(_)) => self.number_of(types, &written).map_or(written, ConstTerm::Value),
+            written @ (ConstTerm::Expression(_) | ConstTerm::Given(_) | ConstTerm::Width(_)) => self.number_of(types, &written).map_or(written, ConstTerm::Value),
             replaced => replaced,
         }
     }
@@ -235,8 +231,12 @@ impl Substitution {
             ConstTerm::Param(parameter) => self.fold_values().number(*parameter).and_then(|number| i128::try_from(number).ok()),
             ConstTerm::Expression(expression) => fold(*expression, self.fold_values()),
             ConstTerm::Given(given) => fold(given.expression(), given.values(&|argument| self.number_of(types, argument), &|ty| (ty.clone(), None))),
+            ConstTerm::Width(_) => match self.counted_width(types, term) {
+                Some(ConstTerm::Value(levels)) => Some(levels),
+                _ => None,
+            },
             // the body that places the module knows it
-            ConstTerm::Placed(_) | ConstTerm::Bool(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => None,
+            ConstTerm::Placed(_) | ConstTerm::Bool(_) | ConstTerm::Inferred(_) => None,
         }
     }
 
@@ -252,13 +252,14 @@ impl Substitution {
         }
     }
 
-    /// The level count `T::WIDTH` is where this gives `T` a type with a layout (§2); `None` for any other term.
+    /// The level count a `WIDTH` is where this leaves its type no parameter (§2); `None` for any other term.
     fn counted_width(&self, types: &Types<'_>, term: &ConstTerm) -> Option<ConstTerm> {
-        let ConstTerm::Width(parameter) = term else { return None };
-        match self.get(*parameter)? {
-            GenericValue::Type(given) if !given.has_param() => types.repr_levels(given).map(|levels| ConstTerm::Value(i128::from(levels))),
-            _ => None,
+        let ConstTerm::Width(ty) = term else { return None };
+        let given = self.instantiate(types, ty);
+        if given.has_param() {
+            return None;
         }
+        types.repr_levels(&given).map(|levels| ConstTerm::Value(i128::from(levels)))
     }
 
     /// `ty` with every bound parameter replaced, and each const term it holds that is an expression over const parameters (the
@@ -321,7 +322,7 @@ impl Substitution {
     }
 
     /// The type and the arguments of a nominal type with every bound parameter replaced.
-    fn apply_nominal(&self, nominal: &Nominal) -> Nominal {
+    pub(in crate::types) fn apply_nominal(&self, nominal: &Nominal) -> Nominal {
         Nominal { declaration: nominal.declaration, arguments: nominal.arguments.iter().map(|argument| self.apply_value(argument)).collect() }
     }
 }

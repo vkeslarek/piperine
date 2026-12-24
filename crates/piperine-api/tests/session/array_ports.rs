@@ -117,6 +117,71 @@ module Top() {
     assert_eq!(read, [true, true, false, false], "a row read two modules down");
 }
 
+/// The modules that drive a whole row through an `out` array port: `Bank` drives `base + 1` and `base + 2`, and `Plane` hands each of
+/// its rows to a `Bank`, ten apart.
+const ROWS: &str = "module Bank(out q: [Bit<u8>; 2]) { base: u8 = 0; q[0] = base + 1; q[1] = base + 2; }
+module Plane(out p: [[Bit<u8>; 2]; 2]) { base: u8 = 0; for j in 0..2 { let b = Bank { base: base + 10 * (j as u8) }(p[j]); } }
+struct Cable { out q: Bit<u8> }
+module Cables(p: [Cable; 2]) { base: u8 = 0; p[0].q = base + 1; p[1].q = base + 2; }
+";
+
+#[test]
+fn each_placement_of_a_loop_drives_the_row_it_is_given() {
+    // row `k` of `row` and of `made` is 10 k + 1, 10 k + 2; row `i`, `j` of `cube` and of `handed` starts at 20 i + 10 j; `other` has its
+    // row 1 defined by the parent, and `some` has no row 1
+    let text = "module Top() {
+    signal row: [[Bit<u8>; 2]; 2];
+    signal other: [[Bit<u8>; 2]; 3];
+    signal cube: [[[Bit<u8>; 2]; 2]; 2];
+    signal handed: [[[Bit<u8>; 2]; 2]; 2];
+    signal cables: [[[Cable; 2]; 2]; 2];
+    for k in 0..2 { let a = Bank { base: 10 * (k as u8) }(row[k]); signal made: [Bit<u8>; 2]; let b = Bank { base: 10 * (k as u8) }(made); }
+    for k in 0..3 {
+        if k == 1 { other[k][0] = 70; other[k][1] = 71; } else { let c = Bank { base: 10 * (k as u8) }(other[k]); }
+        if k != 1 { signal some: [Bit<u8>; 2]; let d = Bank { base: 10 * (k as u8) }(some); }
+    }
+    for i in 0..2 {
+        let e = Plane { base: 20 * (i as u8) }(handed[i]);
+        for j in 0..2 { let f = Bank { base: ((20 * i + 10 * j) as u8) }(cube[i][j]); let g = Cables { base: ((20 * i + 10 * j) as u8) }(cables[i][j]); }
+    }
+    signal y: [Bit<u8>; 22];
+    y[0] = row[0][0]; y[1] = row[0][1]; y[2] = row[1][0]; y[3] = row[1][1];
+    y[4] = made[0][1]; y[5] = made[1][0];
+    y[6] = other[0][1]; y[7] = other[1][0]; y[8] = other[1][1]; y[9] = other[2][0]; y[10] = other[2][1];
+    y[11] = some[0][0]; y[12] = some[2][1];
+    y[13] = cube[0][0][1]; y[14] = cube[0][1][0]; y[15] = cube[1][0][1]; y[16] = cube[1][1][0];
+    y[17] = handed[0][1][0]; y[18] = handed[1][0][1]; y[19] = handed[1][1][1];
+    y[20] = cables[0][1][0].q; y[21] = cables[1][0][1].q;
+}
+";
+    let expected: [i128; 22] = [1, 2, 11, 12, 2, 11, 2, 70, 71, 21, 22, 1, 22, 2, 11, 22, 31, 11, 22, 32, 11, 22];
+    let names: Vec<String> = (0..expected.len()).map(|at| format!("y[{at}]")).collect();
+    let print: Vec<&str> = names.iter().map(String::as_str).collect();
+    for fusion in [None, Some(FusionChoice::Members)] {
+        let table = ArrayPorts::table(&format!("{ROWS}{text}"), &print, fusion).unwrap_or_else(|failure| panic!("{fusion:?}: {failure}"));
+        let found: Vec<TableCell> = ArrayPorts::rows_of(&table).into_iter().map(|(_, value)| value).collect();
+        assert_eq!(found, expected.map(TableCell::Integer), "{fusion:?}");
+    }
+}
+
+#[test]
+fn a_row_given_to_two_placements_has_two_drivers() {
+    let conflicts = [
+        // iterations 0 and 1 are both given row 0
+        "for k in 0..3 { let b = Bank(s[k / 2]); }",
+        // the parent defines an element of a row a placement drives
+        "for k in 0..2 { let b = Bank(s[k]); } s[1][1] = 3;",
+    ];
+    for items in conflicts {
+        let text = format!("{ROWS}module Top() {{ signal s: [[Bit<u8>; 2]; 2]; {items} }}\n");
+        match ArrayPorts::table(&text, &["s[0][0]"], None) {
+            Err(Failure::Diagnostics { found, .. }) => assert_eq!(found.iter().map(|one| one.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0220"], "{items}"),
+            Err(other) => panic!("{items}: {other}"),
+            Ok(_) => panic!("accepted: {items}"),
+        }
+    }
+}
+
 #[test]
 fn an_element_named_in_the_run_counts_from_the_row_the_port_is_given() {
     // `Write` commits 9 to element `at` = 1 of its row, which is `v[1][1]`; `Pick` reads element 1 of the row `v[2]`, 6

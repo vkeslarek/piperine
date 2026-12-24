@@ -26,6 +26,7 @@ pub(in crate::types) use continuous_rows::{ContinuousInputs, MisplacedPlacement,
 pub(in crate::types) use function_bodies::FunctionBodyPositions;
 pub(in crate::types) use cross_tolerances::CrossToleranceArguments;
 pub(in crate::types) use delay_row::DelayArguments;
+pub(super) use delay_row::DelayPresence;
 
 /// What one row family of T1 adds to the judge of a position. A trait, not a table of data, because each family is a file of
 /// its own that the judge reads through it; the families land one by one, so it may have a single implementor for a while.

@@ -22,9 +22,10 @@ impl ModuleTyping<'_, '_> {
             if self.state.design.is_bundle_group(place.declaration) {
                 return self.bundle_read(expr);
             }
-            // at an element of an array of bundles (`rx[k].valid`) the read is the element of the leaf's array (struct of arrays)
+            // at an element of an array of bundles (`rx[k].valid`) the read is the element of the leaf's array (struct of arrays); inside
+            // the generation that declares the bundle it is the iteration's (§8.2.23)
             self.element_indexes(&place);
-            return self.item_type(place.declaration, file, node.span).and_then(|read| read.element_at(place.elements.len()));
+            return self.item_type(place.declaration, file, node.span).and_then(|read| read.element_at(place.inside + place.elements.len()));
         }
         // a field of a `pub` bundle of a placed child (`c.bus.valid`): the leaf, reached through the child
         if let Some((bundle, place)) = self.state.design.child_bundle_place(expr).filter(|(_, place)| self.state.design.leaf_owner(place.declaration).is_some()) {

@@ -181,11 +181,10 @@ impl Recorder {
     /// `from`.
     pub(crate) fn new(columns: Vec<Column>, labels: Vec<String>, from: f64) -> Recorder {
         let mut by_path: HashMap<String, Vec<usize>> = HashMap::new();
-        for (at, (column, label)) in columns.iter().zip(&labels).enumerate() {
+        for (at, column) in columns.iter().enumerate() {
             match column {
-                Column::Net { .. } | Column::Param { .. } => by_path.entry(label.clone()).or_default().push(at),
-                // a column showing one leaf of a net is still changed by the net's path
-                Column::Shaped { path, .. } | Column::Array { path, .. } => by_path.entry(path.clone()).or_default().push(at),
+                // a change names the net, whatever the column is labelled: a port of a child, or one leaf of the value
+                Column::Net { path, .. } | Column::Param { path, .. } | Column::Shaped { path, .. } | Column::Array { path, .. } => by_path.entry(path.clone()).or_default().push(at),
                 Column::Unknown { .. } | Column::Held { .. } | Column::Empty | Column::Constant { .. } | Column::Term { .. } | Column::Variable { .. } => {}
             }
         }
@@ -523,7 +522,7 @@ impl Tap {
     pub(crate) fn cell(column: &Column, step: &StepView<'_>) -> Result<Option<TableCell>, Failure> {
         match column {
             Column::Unknown { index } => Ok(step.unknown(*index).map(TableCell::Real)),
-            Column::Net { id, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::decode(ty, bytes)).transpose(),
+            Column::Net { id, value_type: ty, .. } => step.net(NetId(*id)).map(|bytes| TableCell::decode(ty, bytes)).transpose(),
             Column::Shaped { id, shape, leaf, .. } => step.net(NetId(*id)).map(|bytes| Probe::shown(shape, leaf.as_deref(), bytes)).transpose(),
             Column::Array { id, shape, leaf, .. } => {
                 // the bytes of the elements the column shows and no other; a change names them by their place in the whole
@@ -592,7 +591,8 @@ mod tests {
         }
 
         fn net(id: u32, ty: ValueType) -> Column {
-            Column::Net { id, value_type: ty }
+            let path = if id == 0 { "T.q" } else { "T.r" };
+            Column::Net { id, path: path.into(), value_type: ty }
         }
 
         /// The net `T.r`, an array of `length` carriers of shape `part`: whole, or its one `leaf`.

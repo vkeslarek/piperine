@@ -436,6 +436,9 @@ impl<'a> ParamStampCollector<'a> {
 
         // the declared partials are the derivative only where no function on the way from the param is silent about it
         if !self.force_fallback && ParameterReach::of(bound, net)?.is_declared(bound)? {
+            // the declared partials are read at each limit's `x̂`, which the last evaluation left: a difference over another param
+            // leaves it at the moved param and not at the solution
+            bound.analog.linearize_dc(op, amb)?;
             let (stamps, differenced) = Self::analytic_stamps(bound, net, op, amb)?;
             if !stamps.is_empty() {
                 // an instance whose steady gain was differenced is named as a fallback user, never reported analytic
