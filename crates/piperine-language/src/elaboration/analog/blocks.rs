@@ -4,9 +4,10 @@
 use super::AnalogLowering;
 use super::site_shadow::MarkedSite;
 use super::node_choice::{NodeOperand, NodeProbe, ProbePurpose};
-use piperine_ir::{BinaryOp, UnaryOp, ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, ValueType};
+use piperine_ir::{BinaryOp, UnaryOp, ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, Local, Statement, StatementId as LoweredStmt, Terminal, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::value::optional_inputs::{OptionalInput, OptionalInputRead};
 use crate::refusal::forms::AnalogForm;
 use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementKind, PathId};
 
@@ -244,10 +245,6 @@ impl AnalogLowering<'_, '_, '_> {
                 let kind = args.first().and_then(|argument| self.analysis_kind(*argument))?;
                 Some(self.emit(Expression::Environment(ValueEnvironment::Analysis(kind)), ty, origin))
             }
-            LanguageItem::AcStim if args.get(1).is_some_and(|phase| !self.state.types.implicit_some(*phase)) => {
-                self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, ["`ac_stim` with a phase written as an `Option`".to_string()]);
-                None
-            }
             LanguageItem::AcStim => self.lower_stimulus(scope, expr, args, ty, origin),
             LanguageItem::Ddx => self.lower_ddx(scope, expr, args, origin),
             LanguageItem::Simparam => self.lower_simparam(scope, args, ty, origin),
@@ -319,10 +316,7 @@ impl AnalogLowering<'_, '_, '_> {
         scope.analog.limits.push(AnalogSite { name, origin: origin.clone(), enabled: None });
         let unlimited = self.called_branch_potential(scope, expr);
         let limiter = self.values().lower_expression(scope, limiter);
-        let seed = match seed {
-            Some(seed) => Some(self.values().lower_payload(scope, seed)?),
-            None => None,
-        };
+        let seed = self.values().optional_input(scope, seed, OptionalInputRead::Expression)?;
         let node = self.emit(Expression::Limit { site, unlimited: unlimited?, limiter: limiter?, seed }, ty, origin);
         self.mark_site(node, MarkedSite::Limit(site));
         Some(node)
@@ -345,14 +339,33 @@ impl AnalogLowering<'_, '_, '_> {
         let name = if site == 0 { "ac".to_string() } else { format!("ac{site}") };
         scope.analog.stimuli.push(AnalogSite { name, origin: origin.clone(), enabled: None });
         let magnitude = self.values().lower_expression(scope, *magnitude)?;
-        // the phase is the payload of the `Option` input it was given as
-        let phase = match rest {
-            [phase, ..] => Some(self.values().lower_payload(scope, *phase)?),
-            [] => None,
-        };
+        let phase = self.stimulus_phase(scope, rest.first().copied())?;
         let stimulus = self.emit(Expression::Stimulus { site, magnitude, phase }, ty, origin);
         self.mark_site(stimulus, MarkedSite::Stimulus(site));
         Some(stimulus)
+    }
+
+    /// The phase of an `ac_stim` given `phase`: `Some(None)` for none, which is 0 (§14.3.1). One only the run settles is read there, its
+    /// payload or 0. `None` after a diagnostic.
+    fn stimulus_phase(&mut self, scope: &mut ElaboratorScope, phase: Option<BodyExpressionId>) -> Option<Option<LoweredExpr>> {
+        let arg = match self.values().optional_presence(scope, phase, OptionalInputRead::Expression)? {
+            OptionalInput::Left => return Some(None),
+            OptionalInput::Given(value) => return Some(Some(value)),
+            OptionalInput::Unsettled(arg) | OptionalInput::Refused(arg, _) => arg,
+        };
+        let origin = self.expression_origin(arg);
+        let given = self.values().lower_expression(scope, arg)?;
+        let (option, variant) = (self.type_of(given), self.values().present_variant()?);
+        let payload_type = self.values().option_payload(&option)?;
+        let local = scope.values.locals.len() as u32;
+        scope.values.locals.push(Local { name: "phase".to_string(), value_type: option.clone(), mutable: false });
+        let bound = self.statement(Statement::Let { local, initial_value: given });
+        let held = self.emit(Expression::Local(local), option, origin.clone());
+        let condition = self.emit(Expression::IsVariant { expression: held, variant }, ValueType::Bool, origin.clone());
+        let then = self.emit(Expression::VariantField { expression: held, variant, field: 0 }, payload_type.clone(), origin.clone());
+        let otherwise = self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), payload_type.clone(), origin.clone());
+        let chosen = self.emit(Expression::If { condition, then, otherwise }, payload_type.clone(), origin.clone());
+        Some(Some(self.emit(Expression::Block { statements: vec![bound], value: Some(chosen) }, payload_type, origin)))
     }
 
     /// Whether a `limit` or `ac_stim` may stand where `scope` is: not inside an `Option` method
