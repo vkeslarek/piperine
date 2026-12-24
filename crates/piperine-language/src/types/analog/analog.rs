@@ -116,7 +116,8 @@ impl AnalogTyping<'_, '_> {
         let (params, _) = self.expressions().declared_signature(function)?;
         let parameters = CallParameters::declared(&mut self.expressions(), function, 0, &params);
         let binding = self.expressions().bind_arguments(expr, &parameters, args);
-        self.expressions().record_binding(expr, binding, None)
+        let slots = self.expressions().record_binding(expr, binding, None)?;
+        (!self.expressions().refuse_nodes_in_some(slots.iter().copied().flatten())).then_some(slots)
     }
 
     /// The function a probe's callee `callee` names: `potential`, `flow` or a probe function written in MSL.

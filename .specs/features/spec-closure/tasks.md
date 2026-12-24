@@ -54,7 +54,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**715 tasks in fifteen phase numbers** (the growth, fault and function-value lanes of phase 6 added T772 to T779, T782, T850 to T853, T880 to T897, 2026-12-23; the lane `sc-parser-leak` added sub-phase 6j, T771, the lane of 7c T790 and T791, and the lanes `sc-8a` and `sc-8b` T810 and T811 (8a, the gap `mcu-cosim` opened for phase 8 and two silent values found under T338) and T820 and T821 (8b), 2026-12-23; the coordinator added sub-phase 6i, T730 to T738, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; T248 left T690 and T691 (6b), 2026-12-22; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the T620 step of `sc-6c-rest` added T750 and T751 (6c), 2026-12-22, pre-existing finds of the evaluator and the `str` readers; the 6c verification added T752 (6c), 2026-12-23, a closure that read the generic arguments of its caller, and T753 (6c), the two forms it left refused by name; the needs of the SPICE models added T754 and T755 (6c), 2026-12-23, and their review T756, T758 and T759 (6c); the hand back of lane sc-7d added T800 and T801 (7d), 2026-12-23, and its join T898 and T899 (7d), 2026-12-23, and the review of the rewritten SPICE models T901 and T902 (7d), 2026-12-23; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**716 tasks in fifteen phase numbers** (the growth, fault and function-value lanes of phase 6 added T772 to T779, T782, T850 to T853, T880 to T897, 2026-12-23; the lane `sc-parser-leak` added sub-phase 6j, T771, the lane of 7c T790 and T791, and the lanes `sc-8a` and `sc-8b` T810 and T811 (8a, the gap `mcu-cosim` opened for phase 8 and two silent values found under T338) and T820 and T821 (8b), 2026-12-23; the coordinator added sub-phase 6i, T730 to T738, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; T248 left T690 and T691 (6b), 2026-12-22; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the T620 step of `sc-6c-rest` added T750 and T751 (6c), 2026-12-22, pre-existing finds of the evaluator and the `str` readers; the 6c verification added T752 (6c), 2026-12-23, a closure that read the generic arguments of its caller, and T753 (6c), the two forms it left refused by name; the needs of the SPICE models added T754 and T755 (6c), 2026-12-23, and their review T756, T758 and T759 (6c); the hand back of lane sc-7d added T800 and T801 (7d), 2026-12-23, and its join T898 and T899 (7d), 2026-12-23, and the review of the rewritten SPICE models T901 and T902 (7d), 2026-12-23; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -159,7 +159,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
 | 7b | Anonymous names and the `const` choice | T314–T320 | 7 |
 | 7c | Templates, aliases, generated arrays, reach; A4: closures in the behavioural sources, multiplicity, the word "operand" | T321–T327, T481, T483, T484, T608, T790, T791 | 13 |
-| 7d | A4: a past belongs to a carrier | T488–T501, T800, T801, T898, T899, T901, T902, T920, T921, T922, T923, T924 | 25 |
+| 7d | A4: a past belongs to a carrier | T488–T501, T800, T801, T898, T899, T901, T902, T920, T921, T922, T923, T924, T925 | 26 |
 | 8a | Phase 8 opens; who drives (T2) | T328–T343, T810, T811 | 18 |
 | 8b | `where` is the one check form (F2) | T344–T352, T820, T821 | 11 |
 | 8c | Fixed point is a library (F3) | T353–T358 | 6 |
@@ -2094,11 +2094,12 @@ T920 -> T921
 T921 -> T922
 T922 -> T923
 T923 -> T924
+T924 -> T925
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T488, T499, T800, T801, T898, T899, T901, T902, T920, T921, T922, T923, T924 | T496, T498, T501 |
+| front end: elaboration | T488, T499, T800, T801, T898, T899, T901, T902, T920, T921, T922, T923, T924, T925 | T496, T498, T501 |
 | piperine-api | T489 | T488 |
 | std | T490 | T488 |
 | std::spice | T491, T500 | T490, T498 |
@@ -2109,7 +2110,7 @@ T923 -> T924
 | piperine-abi and the analog solver | T496 | T488 |
 | front end: checker | T497, T498 | T491, T492, T493, T494, T495 |
 
-**Merge point 7d**: after T924, every lane of 7d is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 7d**: after T925, every lane of 7d is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 #### T920: A `let` of a generation keeps the signal a parent reads through it
 
@@ -2216,6 +2217,25 @@ T923 -> T924
 **Tests**: integration: `crates/piperine-api/tests/session/analog_reach.rs`; unit: `crates/piperine-ir/tests/model/tangent_pass.rs`
 **Gate**: Build; Run ir-model; Run lang-elab-analog; Run lang-refusals; Run api-session
 **Commit**: `feat(lang): a ddx follows a signal wherever it reads it`
+
+---
+
+#### T925: The second node of a branch is not written in `Some`
+
+**What**: A probe and a function over a carrier (`limit`, `ddt`, `delay`, `convolve`, `last_accepted`, `cross`) judge their nodes by nature and not by the type of each parameter, so a written `Some(o)` for the `b` of one passed the check, unread, and was refused only in the elaborator (`P0001`). §3.2.8 (exception 1, CD-102) makes it `E0180`, as it already is for a function of the user: the check says so at the node. A `None` written there is still accepted, which `ground.rs` pins and §3.2.8 does not allow: reported to the coordinator, not changed here.
+**Where**: `crates/piperine-language/src/types/value/optional_references.rs`
+**Depends on**: T924
+**Requirement**: ELAB-11
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C141 (ELAB-11 AC 1) also covers the second node of a branch: `handles::elab11_ac1_the_second_node_of_a_branch_is_not_written_in_some` passes (`lang-types-carriers`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_carriers/handles.rs`
+**Gate**: Build; Run lang-types-carriers; Run lang-types-analog; Run lang-elab-analog
+**Commit**: `fix(lang): refuse a branch node written in some`
 
 ---
 
@@ -18384,7 +18404,7 @@ Proof: run api-memory | test parser_grammar::a_second_parse_keeps_the_live_heap_
 | ELAB-08 | 3 | C132–C134 | T283, T284, T285, T286 | 6f |
 | ELAB-09 | 3 | C135–C137 | T287 | 6f |
 | ELAB-10 | 3 | C138–C140 | T288 | 6f |
-| ELAB-11 | 2 | C141–C142 | T289 | 6f |
+| ELAB-11 | 2 | C141–C142 | T289, T925 | 6f |
 | ELAB-12 | 5 | C416–C420 | T476, T477, T478, T853 | 6f |
 | ELAB-13 | 4 | C421–C424 | T519, T478 | 3b, 6f |
 | EVAL-01 | 6 | C143–C148 | T246, T250, T258, T259, T265, T293, T296, T305, T716, T752, T753, T851, T852, T897, T907, T908 | 6a, 6b, 6c, 6g, 6h |
