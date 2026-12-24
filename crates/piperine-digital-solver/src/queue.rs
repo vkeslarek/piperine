@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use crate::commit_bytes::{CommitBytes, SpareBytes};
 use crate::journal::Journal;
 use crate::net::DigitalNetId;
+use crate::tangent::commit::CommitTangents;
 use crate::tick::DigitalTick;
 
 /// An instant: a tick and a microstep inside it.
@@ -76,12 +77,15 @@ pub struct Pending {
     pub call: u32,
     /// The instant at which the commit is applied.
     pub due: Instant,
+    /// How its reals and its time move with the params of a run with gradients: held here, they are transported, taken,
+    /// put back and dropped with the commit. `None` in any other run, and for a commit that does not move.
+    pub tangent: Option<Box<CommitTangents>>,
 }
 
 impl Pending {
     /// A copy of this commit whose bytes, when they are held on the heap, are in a buffer of `spares`.
     fn copied(&self, spares: &mut SpareBytes) -> Pending {
-        Pending { bytes: spares.copy(&self.bytes), ..*self }
+        Pending { bytes: spares.copy(&self.bytes), tangent: self.tangent.clone(), ..*self }
     }
 
     /// Whether both commits come from the same writer and statement for the same net element.
@@ -237,6 +241,11 @@ impl Queue {
     /// An empty queue with no open marks.
     pub fn new() -> Queue {
         Queue::default()
+    }
+
+    /// Forgets how the pending commits move: the request they moved for ended.
+    pub(crate) fn drop_tangents(&mut self) {
+        self.slots.iter_mut().flatten().for_each(|pending| pending.tangent = None);
     }
 
     /// The commits of `list`, in push order.

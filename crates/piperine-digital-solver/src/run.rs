@@ -24,6 +24,7 @@ use crate::commit_bytes::{CommitBytes, SpareBytes};
 use crate::queue::{Instant, Pending, PendingKind, Queue, QueueWriter};
 use crate::settle::SettleCommits;
 use crate::store::Store;
+use crate::tangent::commit::CommitTangents;
 use crate::tick::{Due, TickResolution, DigitalTick};
 use crate::error::DigitalError;
 use crate::fused::{FusedMemberPlace, FusedUnit, HeldObservation};
@@ -84,6 +85,17 @@ pub struct DirtyOrder {
     cursor: Option<u32>,
     /// How many positions walks have popped (a diagnostic).
     visited: u64,
+    /// What the walk ran and changed, while a run with gradients asks for it (`log_walk`); `None` in any other run.
+    log: Option<WalkLog>,
+}
+
+/// What a walk over the functions did, in the order it did it: what the derivatives of the definitions follow.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct WalkLog {
+    /// The positions of the order it ran.
+    pub(crate) ran: Vec<u32>,
+    /// The nets it changed, each with the element of an array net.
+    pub(crate) changed: Vec<(DigitalNetId, Option<u64>)>,
 }
 
 /// The dirty positions of a `DirtyOrder`, in increasing order: what a mark or a checkpoint saves of it, in the size of
@@ -114,13 +126,38 @@ impl DirtyOrder {
             behind: Vec::new(),
             cursor: None,
             visited: 0,
+            log: None,
         }
     }
 
     /// No step dirty: an instant whose writes mark the steps they reach.
     pub fn none(plan: &DigitalPlan) -> DirtyOrder {
         let steps = plan.dag().order().len();
-        DirtyOrder { member: vec![false; steps], count: 0, ahead: BinaryHeap::new(), behind: Vec::new(), cursor: None, visited: 0 }
+        DirtyOrder { member: vec![false; steps], count: 0, ahead: BinaryHeap::new(), behind: Vec::new(), cursor: None, visited: 0, log: None }
+    }
+
+    /// Starts to log what the next walk does, until `take_log`.
+    pub(crate) fn log_walk(&mut self) {
+        self.log = Some(WalkLog::default());
+    }
+
+    /// Ends the log `log_walk` started: what the walk did.
+    pub(crate) fn take_log(&mut self) -> WalkLog {
+        self.log.take().unwrap_or_default()
+    }
+
+    /// Notes in the log, when there is one, that the walk ran the step at `position`.
+    fn note_run(&mut self, position: u32) {
+        if let Some(log) = &mut self.log {
+            log.ran.push(position);
+        }
+    }
+
+    /// Notes in the log, when there is one, that a write changed `net`, or its `element`.
+    fn note_change(&mut self, net: DigitalNetId, element: Option<u64>) {
+        if let Some(log) = &mut self.log {
+            log.changed.push((net, element));
+        }
     }
 
     /// Marks the step of every function that reads `net`.
@@ -528,6 +565,7 @@ impl<'a> FunctionRun<'a> {
                 self.observer.observe_change(&self.plan.names, net, None, at, self.store.value(net));
             }
             self.dirty.mark_net(self.plan, net);
+            self.dirty.note_change(net, None);
         }
         changed
     }
@@ -538,6 +576,7 @@ impl<'a> FunctionRun<'a> {
         if changed {
             self.observer.observe_change(&self.plan.names, net, Some(element), at, self.store.element_value(net, element));
             self.dirty.mark_net(self.plan, net);
+            self.dirty.note_change(net, Some(element));
         }
         changed
     }
@@ -618,6 +657,7 @@ impl<'a> FunctionRun<'a> {
                 continue;
             }
             self.dirty.clear(position);
+            self.dirty.note_run(position);
             match step {
                 DagStep::Run(f) => self.call_function(at, ambient, *f, cone.is_some(), Landing::Observed)?,
                 DagStep::Relax { functions: fns, nets } => self.relax(at, ambient, fns, nets, cone.is_some())?,
@@ -904,25 +944,33 @@ pub struct Fired {
 }
 
 /// One commit a reaction made, validated and waiting to be applied to the queue.
-struct Planned {
-    statement: u32,
-    offset: u32,
-    bytes: CommitBytes,
-    net: Option<DigitalNetId>,
+pub(crate) struct Planned {
+    /// The statement's index in the reaction's writes.
+    pub(crate) statement: u32,
+    /// The first byte written.
+    pub(crate) offset: u32,
+    /// The bytes.
+    pub(crate) bytes: CommitBytes,
+    /// The net it is to; `None` for a pin bound to none.
+    pub(crate) net: Option<DigitalNetId>,
     /// The element of an array net the commit is to.
-    element: Option<u64>,
+    pub(crate) element: Option<u64>,
+    /// The delay it was made with, seconds.
+    pub(crate) after: f64,
     /// `None`: it never comes due, or (a settle commit) has no instant until it lands.
-    due: Option<Instant>,
+    pub(crate) due: Option<Instant>,
     replace: bool,
     /// The pin of the instance the record stream is, for a commit to a `RECORD` net.
-    record: Option<PinPlace>,
+    pub(crate) record: Option<PinPlace>,
     /// A settle commit (§15 S1): made in the settle phase with no advancing delay, held by
     /// `SettleCommits` instead of queued.
-    settle: bool,
+    pub(crate) settle: bool,
     /// The group of a fused unit's call the commit belongs to (design.md §8.4); 0 for a device that is no unit.
     group: u32,
     /// The instant it was made at: the microstep of its group's pass.
-    made: Instant,
+    pub(crate) made: Instant,
+    /// How it moves, in a run with gradients; `None` when it does not.
+    pub(crate) tangent: Option<Box<CommitTangents>>,
     /// A zero-length commit through a unit's statement 0: it opens a group of no register and is never queued.
     marker: bool,
 }
@@ -1007,6 +1055,13 @@ impl MicrostepScratch {
     /// How many readers of fired nets the last listing visited.
     pub(crate) fn readers_visited(&self) -> usize {
         self.readers_visited
+    }
+
+    /// Each reaction called in the microstep, with the `HORIZON` of its last call and the commits it made.
+    pub(crate) fn calls_mut(&mut self) -> impl Iterator<Item = (&Job, DigitalTick, &mut Vec<Planned>)> {
+        let CallLists { horizons, latest, .. } = &mut self.lists;
+        let made = self.jobs.iter().zip(horizons.iter()).zip(latest.0.iter_mut());
+        made.filter_map(|((job, horizon), ran)| ran.as_mut().map(|ran| (job, *horizon, &mut ran.plan)))
     }
 
     /// The room the lists hold, in entries, the spare lists of commits included (a diagnostic).
@@ -1118,12 +1173,15 @@ impl From<FailedCall> for DigitalError {
 }
 
 /// A reaction of the microstep.
-struct Job {
-    instance: usize,
-    reaction: usize,
+pub(crate) struct Job {
+    /// The instance index in the plan.
+    pub(crate) instance: usize,
+    /// The reaction index in the instance's shape.
+    pub(crate) reaction: usize,
     on_settle: bool,
     crossing: bool,
-    irreversible: bool,
+    /// Whether it may be called once only.
+    pub(crate) irreversible: bool,
     /// Whether the reaction reads `HORIZON`.
     reads_horizon: bool,
 }
@@ -1175,6 +1233,8 @@ struct CommitCheck<'c> {
     made: Vec<Planned>,
     /// The first commit refused, if any.
     failure: Option<DigitalError>,
+    /// Whether a `LATER` bound is held: not in a call whose reads were moved to take a difference.
+    keeps_bounds: bool,
     /// The queue's buffers, which the bytes of a commit too long to be held inline are copied into.
     spare_bytes: &'c mut SpareBytes,
 }
@@ -1228,7 +1288,7 @@ impl CommitCheck<'_> {
         let marker = self.fused && c.commit_site == FusedUnit::REGISTERS && c.bytes.is_empty();
         let group = self.group;
         let bytes = self.spare_bytes.copy(c.bytes);
-        Ok(Planned { statement: c.commit_site, offset: c.offset, bytes, net, element, due, replace, record, settle, group, made, marker })
+        Ok(Planned { statement: c.commit_site, offset: c.offset, bytes, net, element, after: c.after, due, replace, record, settle, group, made, tangent: None, marker })
     }
 
     /// The instant a commit of the call is made at: the call's, or for a unit the microstep of the pass of its group.
@@ -1269,7 +1329,7 @@ impl CommitCheck<'_> {
             )));
         }
         let later = self.analysis.later(self.job.instance as u32, reaction as u32, c.commit_site);
-        if later && c.after < s.minimum_delay {
+        if later && self.keeps_bounds && c.after < s.minimum_delay {
             return Err(self.reject(format!(
                 "reaction {reaction} statement {} is LATER with a bound of {} s and committed after {} s",
                 c.commit_site, s.minimum_delay, c.after
@@ -1380,6 +1440,12 @@ impl ReactionRun<'_> {
 
     /// `run` over the lists of `scratch`.
     fn run_over(&mut self, scratch: &mut MicrostepScratch) -> Result<Fired, DigitalError> {
+        self.call_listed(scratch)?;
+        Ok(self.queue_listed(scratch))
+    }
+
+    /// Calls the reactions `scratch` lists and leaves what each made in it: nothing of the engine changes.
+    pub(crate) fn call_listed(&mut self, scratch: &mut MicrostepScratch) -> Result<(), DigitalError> {
         let MicrostepScratch { firings, jobs, lists, .. } = scratch;
         Job::list_into(self.plan, firings, jobs);
         // a unit whose earlier call already ran this microstep's pass is not called again (design.md §8.4, the covered microsteps)
@@ -1387,8 +1453,18 @@ impl ReactionRun<'_> {
             let (passes, microstep) = (&self.plan.passes, self.at.1);
             jobs.retain(|job| !passes.covers(job.instance, microstep));
         }
-        self.call_all(jobs, lists)?;
-        Ok(self.queue_commits(jobs, lists))
+        self.call_all(jobs, lists)
+    }
+
+    /// Observes and queues what the reactions called by `call_listed` made.
+    pub(crate) fn queue_listed(&mut self, scratch: &mut MicrostepScratch) -> Fired {
+        self.queue_commits(&scratch.jobs, &mut scratch.lists)
+    }
+
+    /// The commits of one more call of `job`, for a difference along its reads: they are only read, and reach no queue, no
+    /// observer and no log. `None` when the call fails.
+    pub(crate) fn call_displaced(&mut self, job: &Job, horizon: DigitalTick) -> Option<Vec<Planned>> {
+        self.call_checked(job, horizon, &mut Vec::new(), false).ok().map(|ran| ran.plan)
     }
 
     /// The `HORIZON` a job starts from: the crossing horizon when a `CROSS` watch can reach it.
@@ -1494,6 +1570,11 @@ impl ReactionRun<'_> {
     /// taken from `spare`. The call borrows its instance's path, bindings and reading, and reads the store in place
     /// where its `CallPlan` allows. Nothing of the engine changes.
     fn call_reaction(&mut self, job: &Job, horizon: DigitalTick, spare: &mut Vec<Vec<Planned>>) -> Result<Ran, FailedCall> {
+        self.call_checked(job, horizon, spare, true)
+    }
+
+    /// `call_reaction`, holding the `LATER` bounds when `keeps_bounds`.
+    fn call_checked(&mut self, job: &Job, horizon: DigitalTick, spare: &mut Vec<Vec<Planned>>, keeps_bounds: bool) -> Result<Ran, FailedCall> {
         let ambient = InstantEnvironment { horizon, ..*self.ambient };
         let (store, at, samples) = (self.store, self.at, self.samples);
         let DigitalPlan { nets, instances, resolution, analysis, readings, call_plans, call_scratch, fused: table, .. } = &mut *self.plan;
@@ -1511,7 +1592,7 @@ impl ReactionRun<'_> {
         let read = reads.region(call_plan.read_bytes);
         let made = spare.pop().unwrap_or_default();
         let spare_bytes = self.queue.spare_bytes();
-        let mut check = CommitCheck { job, at, path, pins, statements: &reaction.statements, reading_pins: &reading.pins, nets, analysis, resolution, fused, group: 0, made, failure: None, spare_bytes };
+        let mut check = CommitCheck { job, at, path, pins, statements: &reaction.statements, reading_pins: &reading.pins, nets, analysis, resolution, fused, group: 0, made, failure: None, keeps_bounds, spare_bytes };
         let DeviceCalls { frames, handles } = devices;
         let result = frames.reaction_call(&mut handles[job.instance], call_plan.frame).and_then(|mut call| {
             for (position, cell) in call_plan.reads.iter().enumerate() {
@@ -1600,6 +1681,7 @@ impl ReactionRun<'_> {
             made: at,
             call: *self.call,
             due: (at.0, 0),
+            tangent: p.tangent,
         };
         if p.settle {
             self.settle_commits.hold(pending, p.replace);

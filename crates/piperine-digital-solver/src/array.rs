@@ -8,6 +8,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::tangent::leaves::RealBytes;
+
 /// What every element of an array holds before it is written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ArrayInitialValue {
@@ -133,6 +135,17 @@ impl SparseArray {
         let previous = current.to_vec();
         let before = self.written.insert(element, ElementState { value, previous, changed_at: step });
         Some(ElementUndo { net, element, before })
+    }
+
+    /// Moves the real at byte `leaf` of the value of `element`, or of its previous value, by `change`. Its microstep of
+    /// change stays: what is read as `CHANGED` is as before.
+    pub(crate) fn displace(&mut self, net: u32, element: u64, leaf: u32, previous: bool, change: f64) -> ElementUndo {
+        let before = self.written.get(&element).cloned();
+        let initial = || ElementState { value: self.initial(element).to_vec(), previous: self.initial(element).to_vec(), changed_at: self.initial_changed_at };
+        let mut state = before.clone().unwrap_or_else(initial);
+        RealBytes::displace(if previous { &mut state.previous } else { &mut state.value }, leaf, change);
+        self.written.insert(element, state);
+        ElementUndo { net, element, before }
     }
 
     /// Puts an element back as `undo` found it.
