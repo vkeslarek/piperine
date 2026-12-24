@@ -1,5 +1,7 @@
 //! [`BodyFlow`]: what each value a body writes follows, target by target, and what reaches any real value of it at all.
 
+use std::collections::BTreeMap;
+
 use piperine_ir::Body;
 
 use super::flow::{ReadFlow, SourceBits};
@@ -31,11 +33,35 @@ pub(super) struct BodyFlow {
     pub(super) crossings: Vec<ReadFlow>,
     /// Everything that reaches a contribution, a commit, a definition, a record or the time of an event.
     pub(super) written: ReadFlow,
-    /// Each value differenced by a run, not the write of a partial, that some read reaches through a cast to a float of another width, by its
-    /// name in words, with those reads.
-    pub(super) rounded: Vec<(String, SourceBits)>,
+    /// Each value a run differences, for want of a partial, that some read reaches through a cast to a float of another width, with those
+    /// reads.
+    pub(super) rounded: BTreeMap<RoundedWrite, SourceBits>,
     /// The reads that stand in one expression with a probe, whatever becomes of its value.
     pub(super) beside_a_probe: SourceBits,
+}
+
+/// A value of a body whose derivative a run takes from a difference.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum RoundedWrite {
+    /// A commit or a record of a reaction.
+    Commit {
+        /// The reaction's index in the body.
+        reaction: u32,
+        /// The position among the commits and records of the reaction.
+        statement: u32,
+        /// Whether it is the delay of the commit, and not what it writes.
+        delay: bool,
+    },
+    /// The value of the definition at this index.
+    Drive(u32),
+    /// The delay of the definition at this index.
+    DriveAfter(u32),
+    /// The time of the event at this index.
+    At(u32),
+    /// The kernel of the convolution site at this index.
+    Kernel(u32),
+    /// The operating-point variable at this index.
+    Observable(u32),
 }
 
 /// A read of a body that a partial can be against.
@@ -61,15 +87,6 @@ pub(super) enum ReadReach {
 }
 
 impl BodyFlow {
-    /// The first value of `body` that a read in `moving` reaches through a cast to a float of another width, by its name, with the place of
-    /// the read in `moving`: the write of a partial, or a value a run differences.
-    pub(super) fn first_rounded(&self, targets: &[(String, PlanTarget)], moving: &[usize]) -> Option<(String, usize)> {
-        let reached = |rounded: &SourceBits| moving.iter().position(|read| rounded.contains(*read));
-        let written = targets.iter().filter_map(|(name, target)| Some((name, &self.value(*target)?.rounded)));
-        let differenced = self.rounded.iter().map(|(name, rounded)| (name, rounded));
-        written.chain(differenced).find_map(|(name, rounded)| Some((name.clone(), reached(rounded)?)))
-    }
-
     /// What the reads of `body` reach.
     pub(super) fn of(body: Body<'_>) -> BodyFlow {
         FlowWalk::of(body)

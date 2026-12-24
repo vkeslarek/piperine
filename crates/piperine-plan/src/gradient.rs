@@ -7,7 +7,8 @@
 //!
 //! - `flow`: the ways a value follows a read; `kinds`: what a value of each type can carry of a derivative;
 //! - `walk`: the walk of a body's code that finds what each value it writes follows; `body`: what it found, by the write;
-//! - `partials`: the partials the functions of a body declare against the reads of a request.
+//! - `partials`: the partials the functions of a body declare against the reads of a request;
+//! - `rounding`: the reads whose derivative a cast to another float takes on the digital side, which a run loses by name.
 //!
 //! Data path: a body's code → `BodyFlow` → `GradientReach` (what a param reaches) and `GradientReads` (what a request reads).
 
@@ -16,20 +17,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::{Body, BodyId, ExpressionId, InstanceId, Ir, ValueType};
 
 use crate::derive::Derivation;
-use crate::error::PlanError;
 
 mod body;
 mod callables;
 mod flow;
 mod kinds;
 mod partials;
+mod rounding;
 mod walk;
 
 use body::{BodyFlow, MovingRead};
 use flow::ReadFlow;
 use kinds::TypeKinds;
 pub(crate) use partials::GradientPartials;
-use partials::RoundedReads;
+pub use rounding::{RoundedRead, RoundingCall};
 use walk::FlowWalk;
 
 /// Why a param has no gradient (§21 rule 7).
@@ -256,13 +257,6 @@ impl GradientReads {
     /// The reads of `body`: empty for one that reads nothing that may move, and for every one with the empty request.
     pub fn body(&self, body: BodyId) -> BodyGradientReads {
         self.bodies.get(&body).cloned().unwrap_or_default()
-    }
-
-    /// Refuses `body`, by name, when something of it that may move in the run of this request reaches a value it writes through a cast to
-    /// `f16`, `f32` or `f128`. Whether it does move is not asked: a cast that nothing moves in the run is refused too. The empty request
-    /// refuses nothing.
-    pub fn refuse_rounding(&self, body: Body<'_>) -> Result<(), PlanError> {
-        if self.is_empty() { Ok(()) } else { RoundedReads::of(body, &self.body(body.id()).params).refuse() }
     }
 
     /// Whether the build is that of a run with no gradient.

@@ -22,6 +22,12 @@ impl SourceBits {
         self.words.get(index / 64).is_some_and(|word| word >> (index % 64) & 1 == 1)
     }
 
+    /// Whether the set holds a read numbered `first` or more.
+    pub(super) fn holds_from(&self, first: usize) -> bool {
+        let Some((word, later)) = self.words.get(first / 64..).and_then(<[u64]>::split_first) else { return false };
+        word >> (first % 64) != 0 || later.iter().any(|word| *word != 0)
+    }
+
     /// Adds `other`; whether that added anything.
     pub(super) fn join(&mut self, other: &SourceBits) -> bool {
         if self.words.len() < other.words.len() {

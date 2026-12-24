@@ -8,21 +8,23 @@
 
 use std::collections::{HashMap, HashSet};
 
-use piperine_ir::{Addend, Body, CommitTarget, ConvolutionSite, DelaySite, DispatchArm, EmitField, EventSource, Expression, ExpressionId, FunctionId, Ir, Operator, Statement, StatementId, ValueEnvironment, ValueType};
+use piperine_ir::{Addend, Body, CommitTarget, ConvolutionSite, DelaySite, DispatchArm, EmitField, EventSource, Expression, ExpressionId, FunctionId, Ir, Operator, Statement, StatementId, Terminal, ValueEnvironment, ValueType};
 
-use super::body::{BodyFlow, MovingRead};
+use super::body::{BodyFlow, MovingRead, RoundedWrite};
 use super::callables::{Callable, CallableTable};
 use super::flow::{CarriedKind, ReadFlow, SourceBits};
 use super::kinds::{HeldFloats, TypeKinds};
 
-/// The number of each read of a body: its params, its carriers, the time, then every probe as one and every read of a carrier no
-/// partial can be against as one.
+/// The number of each read of a body: its params, its carriers, the time, by carrier the reads of it that are no pin of its own, the
+/// nodes, then a flow and the output of any site as one.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct SourceTable {
     /// How many params the body has.
     params: usize,
     /// How many carriers it has.
     carriers: usize,
+    /// How many nodes it has.
+    nodes: usize,
 }
 
 impl SourceTable {
@@ -35,14 +37,25 @@ impl SourceTable {
         }
     }
 
-    /// The number of the probes: a potential, a flow or the output of a site, which no param is.
-    pub(super) fn probe(self) -> usize {
-        self.params + self.carriers + 1
+    /// The number of the reads of the carrier `carrier` that are no pin of its own: an element of an array, what `others()` resolves to.
+    /// No partial is against one.
+    pub(super) fn element(self, carrier: u32) -> usize {
+        self.params + self.carriers + 1 + carrier as usize
     }
 
-    /// The number of the reads of a carrier that are no pin of it: an element of an array, what `others()` or a net's drives resolve to.
-    pub(super) fn resolved(self) -> usize {
-        self.probe() + 1
+    /// The number of the potential of the node `node`.
+    pub(super) fn node(self, node: u32) -> usize {
+        self.params + 2 * self.carriers + 1 + node as usize
+    }
+
+    /// The number of a flow and of the output of any site.
+    pub(super) fn site(self) -> usize {
+        self.node(self.nodes as u32)
+    }
+
+    /// The least number of a probe: every read from here on is a potential, a flow or the output of a site.
+    fn probes(self) -> usize {
+        self.node(0)
     }
 }
 
@@ -91,6 +104,8 @@ pub(super) struct FlowWalk<'ir> {
     recursed: bool,
     /// The function values met, in this walk of the body and in those before it.
     callables: CallableTable<'ir>,
+    /// The reaction being walked, with its commits and records in the order of its statements.
+    reaction: (u32, Vec<StatementId>),
 }
 
 impl<'ir> FlowWalk<'ir> {
@@ -125,14 +140,14 @@ impl<'ir> FlowWalk<'ir> {
         let branches = body.branches().len();
         let none = |count: usize| vec![ReadFlow::default(); count];
         let found = BodyFlow {
-            sources: SourceTable { params: body.params().len(), carriers: body.carriers().len() },
+            sources: SourceTable { params: body.params().len(), carriers: body.carriers().len(), nodes: body.nodes().len() },
             flows: none(branches),
             charges: none(branches),
             limits: none(body.limits().len()),
             crossings: none(body.events().len()),
             ..BodyFlow::default()
         };
-        FlowWalk { ir: body.ir(), body, kinds: TypeKinds::of(body.ir()), found, scope: FlowScope::default(), grew: false, returns: HashMap::new(), open: HashSet::new(), recursed: false, callables }
+        FlowWalk { ir: body.ir(), body, kinds: TypeKinds::of(body.ir()), found, scope: FlowScope::default(), grew: false, returns: HashMap::new(), open: HashSet::new(), recursed: false, callables, reaction: (0, Vec::new()) }
     }
 
     // ---- the roots ----------------------------------------------------------------------------
@@ -146,7 +161,7 @@ impl<'ir> FlowWalk<'ir> {
         self.found.derivatives = body.derivatives().iter().map(|site| self.site_value(site.state, 0)).collect();
         self.found.delays = body.delays().iter().map(|site| self.site_value(site.input, site.locals.len())).collect();
         self.found.delay_times = body.delays().iter().map(|site| self.delay_time(site)).collect();
-        self.found.convolutions = body.convolutions().iter().map(|site| self.convolution_input(site)).collect();
+        self.found.convolutions = (0u32..).zip(body.convolutions()).map(|(index, site)| self.convolution_input(index, site)).collect();
         self.found.last_accepted = body.last_accepted().iter().map(|site| self.site_value(site.input, 0)).collect();
         for source in body.noise_sources() {
             self.site_value(source.density, 0);
@@ -159,11 +174,9 @@ impl<'ir> FlowWalk<'ir> {
     fn observed(&mut self, body: Body<'ir>) {
         let kept = (self.found.written.clone(), self.found.beside_a_probe.clone());
         self.statements(body.observation());
-        for observable in body.observables().iter().filter(|observable| observable.observed) {
+        for (index, observable) in (0u32..).zip(body.observables()).filter(|(_, observable)| observable.observed) {
             let value = self.value(observable.expression);
-            if self.kinds.floats(self.ir.expression_type(observable.expression)).real {
-                self.note_rounded(&value, || format!("the value `{}`", observable.name));
-            }
+            self.note_rounded(RoundedWrite::Observable(index), &value);
         }
         (self.found.written, self.found.beside_a_probe) = kept;
     }
@@ -188,32 +201,30 @@ impl<'ir> FlowWalk<'ir> {
         value
     }
 
-    /// What the input of `site` follows. Its kernel is a value the body writes too, whose functions declare no partial (ABI
+    /// What the input of `site`, the convolution `index`, follows. Its kernel is a value the body writes too, whose functions declare no partial (ABI
     /// §7.3, condition 4).
-    fn convolution_input(&mut self, site: &ConvolutionSite) -> ReadFlow {
+    fn convolution_input(&mut self, index: u32, site: &ConvolutionSite) -> ReadFlow {
         for root in [site.second_integral, site.steady, site.response] {
             let kernel = self.site_value(root, site.locals.len());
-            self.note_rounded(&kernel, || "the kernel of a convolution".to_string());
+            self.note_rounded(RoundedWrite::Kernel(index), &kernel);
         }
         self.site_value(site.input, site.locals.len())
     }
 
     /// The definitions, the events and the reactions, each in a scope of its own.
     fn digital(&mut self, body: Body<'ir>) {
-        for drive in body.drives() {
-            for (root, what) in [(Some(drive.value), "the definition"), (drive.after, "the delay of the definition")] {
+        for (index, drive) in (0u32..).zip(body.drives()) {
+            for (root, write) in [(Some(drive.value), RoundedWrite::Drive(index)), (drive.after, RoundedWrite::DriveAfter(index))] {
                 let Some(root) = root else { continue };
                 self.scope = FlowScope::new(body.drive_locals().len());
-                self.differenced(root, || format!("{what} of `{}`", Self::carrier_name(body, drive.carrier)));
+                self.differenced(root, write);
             }
         }
-        for (index, event) in body.events().iter().enumerate() {
+        for (index, event) in (0u32..).zip(body.events()) {
             self.scope = FlowScope::new(body.locals().len());
             match event.source {
-                EventSource::Cross { expression, .. } => self.found.crossings[index] = self.written(expression),
-                EventSource::At(time) => {
-                    self.differenced(time, || format!("the time of event {index}"));
-                }
+                EventSource::Cross { expression, .. } => self.found.crossings[index as usize] = self.written(expression),
+                EventSource::At(time) => self.differenced(time, RoundedWrite::At(index)),
                 EventSource::Changed(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => {}
             }
             self.scope = FlowScope::new(body.locals().len());
@@ -222,7 +233,9 @@ impl<'ir> FlowWalk<'ir> {
                 self.found.written.join(&ReadFlow::chosen_by(chosen));
             }
         }
-        for reaction in body.reactions() {
+        for (index, reaction) in (0u32..).zip(body.reactions()) {
+            let counted = |id: &StatementId| matches!(self.ir.statement(*id), Statement::Commit { .. } | Statement::Emit { .. });
+            self.reaction = (index, body.reaction_statements(index).into_iter().filter(counted).collect());
             self.scope = FlowScope::new(reaction.locals.len());
             self.statements(&reaction.statements);
         }
@@ -242,23 +255,25 @@ impl<'ir> FlowWalk<'ir> {
         value
     }
 
-    /// [`written`](Self::written) of a value the digital side writes, `what` its name: its derivative is the difference of the code that
-    /// computes it, so a read it rounds is noted.
-    fn differenced(&mut self, root: ExpressionId, what: impl FnOnce() -> String) {
+    /// [`written`](Self::written) of a value of `write`, on the digital side: its derivative is the difference of the code that computes
+    /// it, so a read it rounds is noted.
+    fn differenced(&mut self, root: ExpressionId, write: RoundedWrite) {
         let value = self.written(root);
-        self.note_rounded(&value, what);
+        self.note_rounded(write, &value);
     }
 
-    /// Notes that `value`, named `what`, follows some read through a cast to a float of another width, when it does.
-    fn note_rounded(&mut self, value: &ReadFlow, what: impl FnOnce() -> String) {
+    /// Notes the reads `value`, part of `write`, follows through a cast to a float of another width.
+    fn note_rounded(&mut self, write: RoundedWrite, value: &ReadFlow) {
         if value.rounded != SourceBits::default() {
-            self.found.rounded.push((what(), value.rounded.clone()));
+            self.found.rounded.entry(write).or_default().join(&value.rounded);
         }
     }
 
-    /// The name of the carrier `carrier` of `body`.
-    fn carrier_name(body: Body<'ir>, carrier: u32) -> &'ir str {
-        body.carriers().get(carrier as usize).map_or("", |carrier| carrier.name.as_str())
+    /// The commit or the record `statement` of the reaction being walked: what it writes, or its `delay`.
+    fn commit(&self, statement: StatementId, delay: bool) -> RoundedWrite {
+        let (reaction, statements) = &self.reaction;
+        let position = statements.iter().position(|known| *known == statement).unwrap_or(statements.len());
+        RoundedWrite::Commit { reaction: *reaction, statement: position as u32, delay }
     }
 
     /// Adds to what the body writes a choice `index` makes: an element, a field of an array.
@@ -300,37 +315,31 @@ impl<'ir> FlowWalk<'ir> {
                 self.value(*expression);
             }
             Statement::Contribute { branch, addends, .. } => self.contribute(*branch, addends),
-            Statement::Commit { carrier, value, after, target } => {
-                let name = Self::carrier_name(self.body, *carrier);
-                self.differenced(*value, || format!("the commit to `{name}`"));
+            Statement::Commit { value, after, target, .. } => {
+                self.differenced(*value, self.commit(statement, false));
                 if let Some(after) = after {
-                    self.differenced(*after, || format!("the delay of a commit to `{name}`"));
+                    self.differenced(*after, self.commit(statement, true));
                 }
                 for index in target.iter().flat_map(CommitTarget::index_operands) {
                     self.choose(index);
                 }
             }
-            Statement::Emit { stream, fields } => self.emit(*stream, fields),
-            Statement::Trace { fields, .. } => {
-                for field in fields {
-                    if let EmitField::Value { value, .. } = field {
-                        self.written(*value);
-                    }
-                }
-            }
+            Statement::Emit { fields, .. } => self.record(Some(self.commit(statement, false)), fields),
+            Statement::Trace { fields, .. } => self.record(None, fields),
             // the cap of a step is no value of the circuit
             Statement::BoundStep { .. } => {}
         }
     }
 
-    /// The record of the stream `stream` a reaction makes. A field that is itself a float of another width has no derivative to be wrong.
-    fn emit(&mut self, stream: u32, fields: &[EmitField]) {
+    /// The fields of a record, that of the reaction being walked when `write` names it. A field that is itself a float of another width
+    /// has no derivative to be wrong.
+    fn record(&mut self, write: Option<RoundedWrite>, fields: &[EmitField]) {
         for field in fields {
             let EmitField::Value { value, .. } = field else { continue };
             let flow = self.written(*value);
-            if self.kinds.floats(self.ir.expression_type(*value)).real {
-                let name = self.body.streams().get(stream as usize).map_or("", |stream| stream.name.as_str());
-                self.note_rounded(&flow, || format!("a field of the record `{name}`"));
+            let is_real = self.kinds.floats(self.ir.expression_type(*value)).real;
+            if let Some(write) = write.filter(|_| is_real) {
+                self.note_rounded(write, &flow);
             }
         }
     }
@@ -379,7 +388,7 @@ impl<'ir> FlowWalk<'ir> {
     fn note_beside_a_probe(&mut self, value: &ReadFlow) {
         let mut beside = value.carried.clone();
         beside.join(&value.lost);
-        if beside.contains(self.found.sources.probe()) {
+        if beside.holds_from(self.found.sources.probes()) {
             self.found.beside_a_probe.join(&beside);
         }
     }
@@ -404,7 +413,8 @@ impl<'ir> FlowWalk<'ir> {
             Expression::ParamPrevious(param) => self.previous_read(MovingRead::Param(*param)),
             Expression::Previous(carrier) => self.previous_read(MovingRead::Carrier(*carrier)),
             Expression::Environment(ValueEnvironment::Time) => ReadFlow::read(self.found.sources.index(MovingRead::Time)),
-            Expression::Probe { .. } | Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) => ReadFlow::read(self.found.sources.probe()),
+            Expression::Probe { plus, minus } => self.potential(*plus, *minus),
+            Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) => ReadFlow::read(self.found.sources.site()),
             Expression::Limit { site, unlimited, .. } => self.limit(*site, *unlimited),
             // the read of the site is its own input, which is 0 in a solve: the strength is written by a function of its own
             Expression::Stimulus { magnitude, phase, .. } => {
@@ -420,12 +430,12 @@ impl<'ir> FlowWalk<'ir> {
                 value
             }
             Expression::CarrierElement { carrier, index } => {
-                let mut value = self.resolved_read(&[*carrier]);
+                let mut value = self.element_read(*carrier);
                 value.selecting.join(&self.value(*index).all());
                 value
             }
             Expression::ElementPrevious { carrier, index } => {
-                let element = self.resolved_read(&[*carrier]);
+                let element = self.element_read(*carrier);
                 let mut value = ReadFlow { lost: element.carried, ..ReadFlow::default() };
                 value.selecting.join(&self.value(*index).all());
                 value
@@ -434,8 +444,8 @@ impl<'ir> FlowWalk<'ir> {
                 let chosen = self.value(*index).all();
                 ReadFlow::chosen_by(chosen)
             }
-            Expression::Others(carrier) => self.resolved_read(&[*carrier]),
-            Expression::Resolve { drives, .. } => self.resolved_read(drives),
+            Expression::Others(carrier) => self.element_read(*carrier),
+            Expression::Resolve { drives, .. } => self.resolved(drives),
             Expression::Block { statements, value } => {
                 self.statements(statements);
                 value.map_or_else(ReadFlow::default, |value| self.value(value))
@@ -469,10 +479,30 @@ impl<'ir> FlowWalk<'ir> {
         value
     }
 
-    /// A read of `carriers` that is of no pin of theirs; nothing when none holds an `f64`, for then none moves.
-    fn resolved_read(&mut self, carriers: &[u32]) -> ReadFlow {
-        let moves = carriers.iter().any(|carrier| self.pin_floats(MovingRead::Carrier(*carrier)).real);
-        if moves { ReadFlow::read(self.found.sources.resolved()) } else { ReadFlow::default() }
+    /// The potential between `plus` and `minus`: the reads of the nodes at its ends.
+    fn potential(&self, plus: Terminal, minus: Terminal) -> ReadFlow {
+        let mut value = ReadFlow::default();
+        for terminal in [plus, minus] {
+            if let Terminal::Node(node) = terminal {
+                value.join(&ReadFlow::read(self.found.sources.node(node)));
+            }
+        }
+        value
+    }
+
+    /// A read of `carrier` that is of no pin of its own; nothing when it holds no `f64`, for then it does not move.
+    fn element_read(&mut self, carrier: u32) -> ReadFlow {
+        let moves = self.pin_floats(MovingRead::Carrier(carrier)).real;
+        if moves { ReadFlow::read(self.found.sources.element(carrier)) } else { ReadFlow::default() }
+    }
+
+    /// What the drives `drives` of a net resolve to, by whatever function: each of them may move it.
+    fn resolved(&mut self, drives: &[u32]) -> ReadFlow {
+        let mut value = ReadFlow::default();
+        for drive in drives {
+            value.join(&self.pin_read(MovingRead::Carrier(*drive)));
+        }
+        value
     }
 
     /// The read of the value `read` had before its last change: it may move, and its tangent is not carried.
@@ -496,7 +526,7 @@ impl<'ir> FlowWalk<'ir> {
         if let Some(held) = self.found.limits.get_mut(site as usize) {
             held.join(&input);
         }
-        ReadFlow::read(self.found.sources.probe())
+        ReadFlow::read(self.found.sources.site())
     }
 
     /// The value one of `arms` gives, chosen by `condition`: each is walked under it.

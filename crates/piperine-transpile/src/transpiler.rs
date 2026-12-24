@@ -78,7 +78,7 @@ impl Transpiler {
         let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some()) || Transpiler::has_digital_form(body) || observed || checked;
         let planned = match body.external() {
             Some(_) => BodyPlan::interface(body),
-            None if runs => reads.refuse_rounding(body).and_then(|()| BodyPlan::differentiated(body, &reads.body(body.id()))),
+            None if runs => BodyPlan::differentiated(body, &reads.body(body.id())),
             None => return Ok(None),
         };
         planned.map(Some).map_err(|refused| {
