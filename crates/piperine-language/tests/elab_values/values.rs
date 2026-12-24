@@ -1004,15 +1004,15 @@ fn a_chain_of_module_body_lets_is_evaluated_once_per_name() {
 fn a_chain_of_analog_lets_is_lowered_once_in_each_value_that_stands_alone() {
     // T761, T776: a `ddx` value, a `ddt` state and a noise density read an `analog` `let` as the local it is, so a link costs its
     // own statement and the read its operating-point variable is; under the `ddx` it also costs the statement of its tangent
-    let chain = |contribution: fn(usize) -> String| {
+    let chain = |held: &'static str, contribution: fn(usize) -> String| {
         move |count: usize| {
             let links: String = (1..=count).map(|link| format!("let x{link} = (x{previous} + x{previous}) * 0.5; ", previous = link - 1)).collect();
-            format!("module Top() {{ signal a: Electrical; signal kept: Tracked; }}\nanalog for Top {{ let x0 = v(a); {links}{} }}", contribution(count))
+            format!("module Top() {{ signal a: Electrical;{held} }}\nanalog for Top {{ let x0 = v(a); {links}{} }}", contribution(count))
         }
     };
-    let derivative = LetChain::cost_of_a_link(chain(|end| format!("i(a, gnd) +> ddx(x{end} * x{end}, v(a));")));
-    let state = LetChain::cost_of_a_link(chain(|end| format!("potential(kept) +> x{end}; i(a, gnd) +> ddt(kept) * 1.0e-12;")));
-    let density = LetChain::cost_of_a_link(chain(|end| format!("i(a, gnd) +> noise(x{end} * x{end}, \"chain\");")));
+    let derivative = LetChain::cost_of_a_link(chain("", |end| format!("i(a, gnd) +> ddx(x{end} * x{end}, v(a));")));
+    let state = LetChain::cost_of_a_link(chain(" signal kept: Tracked;", |end| format!("potential(kept) +> x{end}; i(a, gnd) +> ddt(kept) * 1.0e-12;")));
+    let density = LetChain::cost_of_a_link(chain("", |end| format!("i(a, gnd) +> noise(x{end} * x{end}, \"chain\");")));
     assert_eq!([derivative, state, density], [15, 6, 6]);
 }
 
@@ -1168,13 +1168,14 @@ fn the_shadow_of_an_arm_makes_no_site_of_its_own() {
 fn a_loop_exit_read_by_a_ddt_is_linear_in_its_passes() {
     // T776: a `ddt` after an unrolled loop with an exit a pass reads the local the loop leaves; the source grows by the same step a pass
     let one_site = |passes: usize| SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w > 90.0 {{ break; }} w = w * 1.5; }} potential(h0) +> w * 1.0e-12; i(a, gnd) +> ddt(h0);"));
-    // and a site more in each pass, under the guard of the exits before it
-    let site_a_pass = |passes: usize| SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w > 90.0 {{ break; }} w = w * 1.5; i(a, gnd) +> noise(w * w * 1.0e-20, \"pass\"); }} potential(h0) +> w * 1.0e-12; i(a, gnd) +> ddt(h0);"));
-    let sources: [&dyn Fn(usize) -> String; 2] = [&one_site, &site_a_pass];
-    for source in sources {
-        let [few, some, many] = [4, 8, 16].map(|passes| SiteGrowth::printed(source, passes));
-        assert_eq!(many - some, 2 * (some - few), "{few}, {some}, {many} bytes for {}", source(4));
-    }
+    // a noise source in each pass, under the guard of the exits before it, has a density function of its own (`print/noise.rs`): the one of a pass
+    // computes the passes before it, so it grows by the same step a pass and the source by the sum of them
+    let source_a_pass = |passes: usize| SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w > 90.0 {{ break; }} w = w * 1.5; i(a, gnd) +> noise(w * w * 1.0e-20, \"pass\"); }} potential(h0) +> w * 1.0e-12; i(a, gnd) +> ddt(h0);"));
+    let [few, some, many] = [4, 8, 16].map(|passes| SiteGrowth::printed(one_site, passes));
+    assert_eq!(many - some, 2 * (some - few), "{few}, {some}, {many} bytes for {}", one_site(4));
+    let steps = [4, 6, 8, 10].map(|passes| SiteGrowth::printed(source_a_pass, passes));
+    let [first, second, third] = [steps[1] - steps[0], steps[2] - steps[1], steps[3] - steps[2]];
+    assert_eq!(third - second, second - first, "{steps:?} bytes for {}", source_a_pass(4));
     SiteGrowth::holds_under(&one_site(8), 32 * 1024);
     SiteGrowth::holds_under(&one_site(10), 40 * 1024);
 }
