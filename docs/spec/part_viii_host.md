@@ -331,10 +331,12 @@ edge that does not fit the carrier is `E0802`. Four refusals are the implementat
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `P0010` | A `release` of what is not forced (rule 3); `gnd` named as a node to force; a wait or a stop given to an analysis that is no transient. | host |
+| `P0010` | A `release` of what is not forced (rule 3); `gnd` named as a node to force; a wait or a stop given to an analysis that is no transient; a `fourier` run that ends before one period. | host |
 | `P0012` | The state of the session does not take the call (W10). The message names the call, the state and, for a failed session, the failure. | host |
 | `P0013` | A `force` of a node the host did not name before the run. | host |
 | `P0014` | A wait on a carrier or a stream, or a `force` of a carrier, in a run that started with instances fused into one unit (ABI §9.2). A run that starts with a wait, a stop or a forced carrier fuses none. | host |
+
+> **Amendment.** (question 42, decided 2026-12-24 by delegation) §23: `P0010` is the code of a request the run cannot serve, a `fourier` that `finish` ends in its first period included. *(PARA REVISÃO)*
 
 ### 23.2 Optimization
 
