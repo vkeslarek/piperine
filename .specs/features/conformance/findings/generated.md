@@ -3,6 +3,32 @@
 One section per finding: the item, the smallest program, what the rule says, what happens. The case stays as the rule says.
 Seen with the prebuilt `piperine-conformance-bin`; no test of this lane was built with cargo.
 
+## Critical, a silent wrong value: an `f64` constant that holds a NaN loses its bits in the run (§3.9.6, §3.9.7, P3.10)
+
+```
+const X: f64 = -0.5;
+const L: f64 = X.log2();
+const HELD: bool = L.encode()[63];
+module Top() { signal x: Bit<f64> = -0.5; }
+digital for Top { on init() {
+  require("run", x.log2().encode()[63]);
+  require("folded", HELD);
+  require("const read in the run", L.encode()[63]);
+} }
+```
+
+Expected: the three pass, because a use of a constant is a copy of its value (§3.9.6) and an elaboration and a run give one result bit for bit.
+Seen: the first two pass and the third fails, with no diagnostic. The bits of a NaN are implementation-defined (§1.1.8, G.69), but here one value has
+two patterns. `f16`, `f32` and `f128` keep the sign: each was tried with a NaN whose sign bit is set, and `-(X.log2())`, whose sign bit is clear in
+`f64`, is kept in `f64` too. Of 1600 drawn expressions 7 differ, each with an `f64` NaN on the way; the other 1593 are equal.
+
+## High: `P0004` for a range index on an array literal (§1.5.9)
+
+`signal x: Bit<u8>; signal t: Bit<[u8; 2]>;` with `t <- [x, x, x][1..3];` in a reaction gives `P0004`, "expression 3 has two parents: a value
+used twice is a local". Expected: accepted. `{ let held = [x, x, x]; held[1..3] }` is accepted. The case is
+`expressions::a_range_index_on_an_array_literal_gives_its_elements`; the drawn set writes the form with the `let`, so that this fault does not hide the
+1600 comparisons.
+
 ## High: a placement is accepted where its row refuses it (B.2.1 rows 6, 17, 19, 22)
 
 With `module One() -> f64 { 1.0 }`, each of these is accepted with no diagnostic:
