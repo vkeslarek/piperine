@@ -125,10 +125,18 @@ impl Rules<'_> {
         self.fault(self.keys.name_at, format!("run `{}`: a `{analysis}` run needs `{key}`", self.name), &format!("no `{key}`"))
     }
 
-    /// `key`, when given, must be greater than 0.
+    /// `key` must be a finite number: an end of a sweep.
+    fn finite(&self, key: &str, given: &RequestGiven<f64>) -> Result<(), Failure> {
+        if given.value.is_finite() {
+            return Ok(());
+        }
+        Err(self.fault(given.at, format!("run `{}`: `{key}` must be a finite number, found {}", self.name, given.value), "not finite"))
+    }
+
+    /// `key`, when given, must be greater than 0 and finite: no option gives infinity a meaning, a key left out is what bounds nothing.
     fn positive(&self, key: &str, given: &Option<RequestGiven<f64>>) -> Result<(), Failure> {
         match given {
-            Some(RequestGiven { value, at }) if !(*value > 0.0) => {
+            Some(RequestGiven { value, at }) if !(value.is_finite() && *value > 0.0) => {
                 Err(self.fault(*at, format!("run `{}`: `{key}` must be greater than 0, found {value}", self.name), "not greater than 0"))
             }
             _ => Ok(()),
@@ -220,7 +228,7 @@ impl Rules<'_> {
             self.positive(key, given)?;
         }
         if let Some(RequestGiven { value, at }) = &keys.temp {
-            if !(*value > ABSOLUTE_ZERO) {
+            if !(value.is_finite() && *value > ABSOLUTE_ZERO) {
                 let message = format!("run `{}`: `temp` must be greater than {ABSOLUTE_ZERO} (degrees Celsius), found {value}", self.name);
                 return Err(self.fault(*at, message, "not above absolute zero"));
             }
@@ -274,6 +282,8 @@ impl Rules<'_> {
         let from = keys.from.as_ref().ok_or_else(|| self.missing("from", "dc"))?;
         let to = keys.to.as_ref().ok_or_else(|| self.missing("to", "dc"))?;
         let step = keys.step.as_ref().ok_or_else(|| self.missing("step", "dc"))?;
+        self.finite("from", from)?;
+        self.finite("to", to)?;
         if step.value == 0.0 || !step.value.is_finite() {
             return Err(self.fault(step.at, format!("run `{}`: `step` must not be 0", self.name), "a step of 0"));
         }
@@ -311,7 +321,8 @@ impl Rules<'_> {
         let keys = self.keys;
         let from = keys.from.as_ref().ok_or_else(|| self.missing("from", &analysis.value))?;
         let to = keys.to.as_ref().ok_or_else(|| self.missing("to", &analysis.value))?;
-        if !(from.value > 0.0) {
+        self.finite("to", to)?;
+        if !(from.value.is_finite() && from.value > 0.0) {
             return Err(self.fault(from.at, format!("run `{}`: `from` must be greater than 0, found {}", self.name, from.value), "not greater than 0"));
         }
         if to.value < from.value {
@@ -434,7 +445,7 @@ impl Rules<'_> {
         self.positive("max_step", &keys.max_step)?;
         self.positive("print_step", &keys.print_step)?;
         if let Some(RequestGiven { value, at }) = &keys.tstab {
-            if !(*value >= 0.0) {
+            if !(value.is_finite() && *value >= 0.0) {
                 return Err(self.fault(*at, format!("run `{}`: `tstab` must be at least 0, found {value}", self.name), "negative"));
             }
         }
