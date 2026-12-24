@@ -67,7 +67,8 @@ impl Transpiler {
     fn plan_of(body: Body<'_>) -> Result<Option<BodyPlan>, TranspileError> {
         let observed = !BodyPlan::carried_observables(body).is_empty();
         let checked = body.params().iter().any(|param| param.check.is_some());
-        let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some()) || Transpiler::has_digital_form(body) || observed || checked;
+        // a body with nothing but a start needs its pins: the param the net or the node starts at is one of them
+        let runs = !body.live_starts().is_empty() || body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some()) || Transpiler::has_digital_form(body) || observed || checked;
         let planned = match body.external() {
             Some(_) => BodyPlan::interface(body),
             None if runs => BodyPlan::build(body),
