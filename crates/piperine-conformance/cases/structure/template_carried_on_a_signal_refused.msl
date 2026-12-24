@@ -1,0 +1,7 @@
+//! items: 8.4.1
+//! expect: refuse E0112 at 6:19
+
+module Cell(a: Electrical) { }
+module Top() {
+    signal s: Bit<Cell>;
+}

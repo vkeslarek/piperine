@@ -1,0 +1,15 @@
+//! items: 9/3, 9/6
+//! expect: run transient stop=20n max_step=1n
+//! checks: 9/3 before, 9/3 after, 9/6
+
+module Top() {
+    signal n: Electrical;
+    signal level: Bit<f64> = 1.0;
+}
+analog for Top { v(n) +> level; }
+digital for Top {
+    on at(5n) { level <- 3.0; }
+    on at(4n) { require("9/3 before", v(n) == 1.0); }
+    on at(6n) { require("9/3 after", v(n) == 3.0); }
+    on at(12n) { require("9/6", level == 3.0); }
+}

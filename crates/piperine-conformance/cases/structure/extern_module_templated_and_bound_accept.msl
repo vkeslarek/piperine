@@ -1,0 +1,14 @@
+//! items: 8.5.7, 8.5.12
+//! expect: accept
+
+#[link("libcore.so")]
+extern "cosim" module Core(in a: Bit<u8>) { cost: f64 = 1u; }
+module Holder<C: Fn(Bit<u8>)>(in x: Bit<u8>) {
+    cell: C;
+    let c = cell(x);
+}
+module Top() {
+    signal x: Bit<u8> = 1;
+    let t = Core { cost: 2u };
+    let h = Holder(x) { cell: t };
+}

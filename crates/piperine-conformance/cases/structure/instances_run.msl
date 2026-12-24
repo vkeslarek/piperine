@@ -1,0 +1,63 @@
+//! items: 8.3.1, 8.3.2, 8.3.3, 8.3.7, 8.3.8, 8.3.9, 8.3.12, 8.4.4, 8.4.7, 8.4.9
+//! expect: run op
+//! checks: 8.3.1, 8.3.2, 8.3.3 two placements, 8.3.3 one each iteration, 8.3.7, 8.3.8, 8.3.9, 8.3.12, 8.4.4, 8.4.7, 8.4.9
+
+module Id(x: u32) -> u32 {
+    signal seen: Bit<u32>;
+    seen = x;
+    seen
+}
+module Plus(x: u32, k: u32) -> u32 {
+    let sum = x + k;
+    sum
+}
+module Scale(x: f64) -> f64 {
+    k: f64 = 10.0;
+    k * x
+}
+module Out(out y: Bit<u32>) {
+    a: u32 = 1;
+    b: u32 = 2;
+    y = a * 100 + b;
+}
+fn pick(wide: u32) -> Out {
+    Out { a: wide, b: wide + 1 }
+}
+module Top() {
+    k: u32 = 7;
+    signal s: Bit<u32> = 3;
+
+    let placed = Id(s);
+    let first = Plus(k, 1);
+    let second = Plus(k, 1);
+
+    for i in 0..3 {
+        let each = Plus(i as u32, 10);
+    }
+
+    let through = Scale(2.0);
+    let caller_name = Plus(k, k);
+
+    signal replaced: Bit<u32>;
+    signal binned: Bit<u32>;
+    signal direct: Bit<u32>;
+    let base = Out { a: 3, b: 4 };
+    let r = base(replaced) { a: 5 };
+    let p = pick(6)(binned);
+    let w = Out(direct) { a: 3, b: 4 };
+}
+digital for Top {
+    on settle() {
+        require("8.3.1", placed == 3);
+        require("8.3.2", placed + placed == 6);
+        require("8.3.3 two placements", first == 8 && second == 8);
+        require("8.3.3 one each iteration", each[0] == 10 && each[1] == 11 && each[2] == 12);
+        require("8.3.7", first == second);
+        require("8.3.8", caller_name == 14);
+        require("8.3.9", placed == 3);
+        require("8.3.12", through == 20.0);
+        require("8.4.4", replaced == 504);
+        require("8.4.7", binned == 607);
+        require("8.4.9", direct == 304);
+    }
+}

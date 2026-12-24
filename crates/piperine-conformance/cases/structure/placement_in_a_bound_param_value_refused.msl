@@ -1,0 +1,9 @@
+//! items: 8.3.4
+//! expect: refuse E0352 at 8:26
+
+module Twice(x: f64) -> f64 { 2.0 * x }
+module Cell(a: Electrical) { k: f64 = 1.0; }
+module Top() {
+    signal n: Electrical;
+    let c = Cell(n) { k: Twice(1.0) };
+}

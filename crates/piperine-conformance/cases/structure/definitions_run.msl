@@ -1,0 +1,63 @@
+//! items: 8.2.1, 8.2.2, 8.2.4, 8.2.13, 8.2.22, 8.2.23, 8.2.27, 8.2.29, 8.2.30, 8.2.25
+//! expect: run transient stop=40n max_step=1n
+//! checks: 8.2.1, 8.2.2, 8.2.4 before the delay, 8.2.4 after the delay, 8.2.13, 8.2.22, 8.2.23, 8.2.25, 8.2.27, 8.2.29, 8.2.30
+
+module Bank(out o: Bit<u32>) {
+    for k in 2..5 { pub signal q: Bit<u32> = k * 10; }
+    o = 0;
+}
+module Top() {
+    signal a: Bit = false;
+    signal inverse: Bit;
+    inverse = !a;
+    signal seen_in_reaction: Bit = false;
+    signal changes: Bit<u32> = 0;
+
+    signal late: Bit = false;
+    late = a after 5n;
+
+    signal rise: Bit = false;
+    signal slow: Bit = false;
+    slow = rise after if rise { 3n } else { 7n };
+
+    signal wait: Bit<f64> = 4n;
+    signal source: Bit = false;
+    signal moved: Bit = false;
+    moved = source after wait;
+
+    let pair = (3, 4);
+    let (first, second) = pair;
+
+    let sum = a ^ inverse;
+
+    n: u32 = 20;
+    signal from_param: Bit<u32>;
+    from_param = n + 1;
+
+    signal unused: Bit<u32>;
+    let bank = Bank(unused);
+}
+digital for Top {
+    on at(10n) { a <- true; source <- true; rise <- true; }
+    on at(11n) { wait <- 20n; }
+    on a.changed() { seen_in_reaction <- inverse; }
+    on inverse.changed() { changes <- changes + 1; }
+    on at(12n) {
+        require("8.2.4 before the delay", late == false);
+        require("8.2.22", slow == false);
+    }
+    on at(13500p) { require("8.2.22", slow == true); }
+    on at(17n) {
+        require("8.2.4 after the delay", late == true);
+        require("8.2.30", moved == true);
+    }
+    on at(30n) {
+        require("8.2.1", seen_in_reaction == false);
+        require("8.2.2", changes >= 1);
+        require("8.2.13", first == 3 && second == 4);
+        require("8.2.23", bank.q[0] == 20 && bank.q[2] == 40);
+        require("8.2.25", sum == true);
+        require("8.2.27", sum == sum);
+        require("8.2.29", from_param == 21);
+    }
+}

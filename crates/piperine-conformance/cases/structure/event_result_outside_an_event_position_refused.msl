@@ -1,0 +1,7 @@
+//! items: 8.3.10
+//! expect: refuse E0354 at 6:27
+
+module Edge(x: Electrical) -> Event { cross(x) }
+module Line(p: Electrical) { }
+analog for Line { let e = Edge(p); }
+module Top() { signal n: Electrical; let l = Line(n); }

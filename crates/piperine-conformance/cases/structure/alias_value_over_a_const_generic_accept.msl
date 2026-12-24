@@ -1,0 +1,10 @@
+//! items: 8.6.4, 8.6.12, 8.6.3, 8.6.7
+//! expect: accept
+
+module Fifo<T: Repr, const D: u32>(a: Electrical) { threshold: u32 = 1; o: Option<u32>; }
+const BASE: u32 = 3;
+alias Fifo8<T: Repr> = Fifo::<T, 8> { threshold: BASE * 2, o: 4 };
+module Top() {
+    signal n: Electrical;
+    let f = Fifo8::<u8>(n);
+}

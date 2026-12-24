@@ -1,0 +1,9 @@
+//! items: 8.2.10, 8.2.20
+//! expect: refuse E0221 at 9:33
+
+module Top() {
+    signal c: Bit = false;
+    signal q: Bit;
+    q = c;
+}
+digital for Top { on c.rise() { q <- true; } }

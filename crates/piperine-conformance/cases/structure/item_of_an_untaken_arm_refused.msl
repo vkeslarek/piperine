@@ -1,0 +1,9 @@
+//! items: 8.2.24
+//! expect: refuse E0342 at 8:9
+
+module Top() {
+    fitted: bool = false;
+    if fitted { signal q: Bit = false; }
+    signal y: Bit;
+    y = q;
+}

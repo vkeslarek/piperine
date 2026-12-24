@@ -1,0 +1,11 @@
+//! items: 8/5
+//! expect: accept
+
+module Load(p: Electrical) { }
+mod behavior {
+    analog for super::Load { i(p, gnd) +> v(p) / 1k; }
+}
+module Top() {
+    signal a: Electrical;
+    let l = Load(a);
+}

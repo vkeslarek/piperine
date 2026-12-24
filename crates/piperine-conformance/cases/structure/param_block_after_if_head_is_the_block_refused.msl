@@ -1,0 +1,15 @@
+//! items: 8.3.11
+//! expect: refuse E0900 at 8:22
+//! expect: refuse E0900 at 8:30
+
+module Gain(x: f64) -> f64 { k: f64 = 1.0; k * x }
+module Line(a: Electrical) { }
+analog for Line {
+    if Gain(v(a)) { k: 2.0 } > 0.0 {
+        i(a, gnd) +> v(a);
+    }
+}
+module Top() {
+    signal n: Electrical;
+    let l = Line(n);
+}

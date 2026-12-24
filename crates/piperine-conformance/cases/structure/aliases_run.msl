@@ -1,0 +1,37 @@
+//! items: 8.6.6, 8.6.8, 8.6.9, 8.6.10, 8.6.15, 8.6.5
+//! expect: run op
+//! checks: 8.6.5, 8.6.6, 8.6.8, 8.6.9, 8.6.10, 8.6.15
+
+module Cell(out y: Bit<u32>) {
+    a: u32 = 1 where a > 0;
+    b: u32 = 2;
+    c: u32 = 3;
+    y = a * 100 + b * 10 + c;
+}
+alias Base = Cell { a: 4, b: 5 };
+alias Over = Base { b: 6 };
+fn chosen() -> Cell { Base { c: 7 } }
+module Top() {
+    signal chain: Bit<u32>;
+    signal placed: Bit<u32>;
+    signal templated: Bit<u32>;
+    signal bound_further: Bit<u32>;
+    signal written: Bit<u32>;
+    k: u32 = 9;
+    let d = Over(chain);
+    let e = Over(placed) { c: k };
+    let t = Over { c: 8 };
+    let f = t(templated);
+    let g = chosen()(bound_further) { c: 2 };
+    let w = Cell(written) { a: 4, b: 6, c: 3 };
+}
+digital for Top {
+    on settle() {
+        require("8.6.5", chain == 463);
+        require("8.6.6", placed == 469);
+        require("8.6.8", chain == 463);
+        require("8.6.9", templated == 468);
+        require("8.6.10", bound_further == 452);
+        require("8.6.15", written == chain);
+    }
+}
