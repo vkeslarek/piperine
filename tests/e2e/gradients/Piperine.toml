@@ -3,7 +3,7 @@ name = "gradients"
 version = "0.1.0"
 description = "The designs of the gradient tests: small circuits whose derivatives are known"
 
-# Each run is the design of src/gradient_<run>.msl, whose header states its derivatives (`divider_sweep`, `rc_rows`, `previous_block` and the four
+# Each run is the design of src/gradient_<run>.msl, whose header states its derivatives (`divider_sweep`, `rc_rows`, `previous_block` and the five
 # `cast_*` are further runs of `gradient_divider`, `gradient_rc`, `gradient_previous` and `gradient_cast`). A test adds the key `gradients`. The largest
 # step is the stop over 200 or finer, the step ToleranceContract::GRADIENT is stated for.
 
@@ -214,6 +214,11 @@ stop = 3e-6
 max_step = 1e-7
 print = ["GradientCastCallable.plain"]
 streams = ["held"]
+
+[run.cast_probe]
+top = "GradientCastProbe"
+analysis = "op"
+print = ["GradientCastProbe.plain"]
 
 [run.cast_carrier]
 top = "GradientCastCarrier"

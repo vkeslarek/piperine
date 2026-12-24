@@ -49,7 +49,7 @@ pub use crate::gradient_array::GradientArray;
 
 pub use crate::gradient_buck::GradientBuck;
 
-pub use crate::gradient_cast::{GradientCastBlock, GradientCastCallable, GradientCastCarrier, GradientCastInteger};
+pub use crate::gradient_cast::{GradientCastBlock, GradientCastCallable, GradientCastCarrier, GradientCastInteger, GradientCastProbe};
 
 pub use crate::gradient_close::GradientClose;
 

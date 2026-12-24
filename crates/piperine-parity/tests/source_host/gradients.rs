@@ -313,7 +313,8 @@ fn last_accepted_has_the_sensitivity_of_the_point_before() {
 
 #[test]
 fn a_cast_to_another_float_is_refused_by_name() {
-    // the design runs; it is the request that is refused, and never answered with 0 (the true derivative is 2.5e-4 V/ohm)
+    // the design runs; it is the request that is refused, and never answered with 0. Should the slope of a cast be given one day, the number is that of the
+    // resistor without it: 1k/(1k + r)^2 = 2.5e-4 V/ohm at r = 1k
     GradientRun::new("cast_block").finish();
     let (code, message) = GradientRun::new("cast_block").by(&["GradientCastBlock.rounded.r"]).refusal();
     assert_eq!(code, "P0010", "{message}");
@@ -347,13 +348,27 @@ fn a_carrier_of_another_float_has_no_derivative_and_the_rest_keeps_its_own() {
 
 #[test]
 fn a_cast_behind_a_callable_in_a_contribution_is_refused_by_name() {
-    // both sources give out their level, so the true derivative is 1: through a closure that is called and through a function that is passed
+    // through a closure that is called and through a function that is passed. Both sources give out their level: the number, should the slope of a cast be
+    // given one day, is 1 for each
     GradientRun::new("cast_callable").finish();
     for instance in ["closure_source", "function_source"] {
         let (code, message) = GradientRun::new("cast_callable").by(&[&format!("GradientCastCallable.{instance}.level")]).refusal();
         assert_eq!(code, "P0010", "{instance}: {message}");
         assert!(message.contains("f32"), "it names the cast of {instance}: {message}");
     }
+}
+
+#[test]
+fn a_potential_through_a_cast_in_a_contribution_is_refused_by_name() {
+    // the resistance asked is not cast, and moves the potential that is. The number, should the slope of a cast be given one day, is that of the divider,
+    // -1k/(1k + r)^2 = -2.5e-4 V/ohm at r = 1k: one computed as if the cast were a constant is 0
+    GradientRun::new("cast_probe").finish();
+    let (code, message) = GradientRun::new("cast_probe").by(&["GradientCastProbe.upper.r"]).refusal();
+    assert_eq!(code, "P0010", "{message}");
+    // the source beside the divider moves no potential that is cast
+    let result = GradientRun::new("cast_probe").by(&["GradientCastProbe.beside.dc"]).finish();
+    let column = result.column("d(value)/d(GradientCastProbe.beside.dc)");
+    ToleranceContract::GRADIENT.assert(&Point::new("cast_probe", "dv(plain)/d(dc)", Coordinate::OperatingPoint), 1.0, column[0]);
 }
 
 #[test]

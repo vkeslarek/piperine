@@ -11,9 +11,8 @@
 //!
 //! - `E0807`: `t0 = ts + 0.25 us` and `vth = 0.9975`, so `t* = ts + 0.2 us` is 50 ns before the extremum, against `ttol = 100n`. With `ttol = 1n` the
 //!   derivative is 1e-5 s/V.
-//! - `E0808`: `t0 = ts + 0.22 us`, inside the step, and `vth = 1.0000005`, which the peak misses by 5e-7 V. With `vth = 1.001` it is a true 0.
-//!   The peak is between the middle of the last two stages, `ts + 0.198 us`, and the end: an extremum before that middle is not looked for, and a near
-//!   miss there gives 0 without a diagnostic (design D55).
+//! - `E0808`: `t0 = ts + 0.22 us` and `t0 = ts + 0.15 us`, late and early in the step, and `vth = 1.0000005`, which the peak misses by 5e-7 V. With
+//!   `vth = 1.001` it is a true 0.
 //!
 //! What the wave did before the jump, a slope of 0, says nothing of its curvature after it. The record `seen` is at 502.5 us and holds the carrier the
 //! crossing writes.
