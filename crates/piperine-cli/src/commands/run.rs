@@ -226,6 +226,7 @@ impl RunCommand {
         }
         // after the table or the `wrote` line, never in the CSV: the derivatives of the run's records
         if let Some(gradients) = &session.outcome().gradients {
+            GradientTable::write_lost(gradients, table, &mut *out)?;
             GradientTable::write(gradients, &mut *out)?;
         }
         // after the table or the `wrote` line: the Fourier tables are part of the report, never of the CSV

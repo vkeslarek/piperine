@@ -511,3 +511,4 @@ ParamInfo	ParamInfo.gradient	bound	a field of the declared parameter
 RunOutcome	Outcome.gradients	bound	the gradients of a run that asked for them, `None` without
 GradientEntry	Gradient.point	bound	a field of the entry
 GradientEntry::stamp	-	exception	the text a record line starts with is the command line's; Python reads `time` and `point`
+Gradients::lost	-	exception	the lines the command line prints; Python reads the `NoGradient` of each entry

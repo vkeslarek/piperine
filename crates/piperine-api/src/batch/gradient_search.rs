@@ -257,7 +257,7 @@ impl Walk<'_> {
             match judge(&proposal.point)? {
                 Ok(slopes) => self.take(&proposal, slopes),
                 // the run carries this derivative nowhere, so no smaller step finds one
-                Err(missing @ NoGradient::NotCarried { .. }) => return Err(GradientSearch::ended_by(&missing)),
+                Err(missing @ (NoGradient::NotCarried { .. } | NoGradient::Rounded { .. })) => return Err(GradientSearch::ended_by(&missing)),
                 Err(missing) => {
                     self.missing = Some(missing);
                     self.draw_in(&proposal);

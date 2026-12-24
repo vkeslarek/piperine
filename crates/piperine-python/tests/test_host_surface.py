@@ -202,7 +202,7 @@ SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
     "DrawOutcome.result": ("Draw.failure", "a draw that ran has `targets`, `requires` and `fatal`; one that did not has its `failure`"),
     **{
         f"NoGradient::{variant}": ("NoGradient.code", "the variant is its code; its fields are `cross` and `time`, `event` and `what`")
-        for variant in ("Grazing", "EventAppears", "NotCarried")
+        for variant in ("Grazing", "EventAppears", "EventUndecided", "NotCarried", "Rounded", "NoDerivative")
     },
     "RunOutcome.timing": ("Session.run", "the timing of a run's phases is the Rust bench's measurement; a Python host times its own `run`"),
     "RunOutcome.fusion": ("Session.outcome", "the fusion report is the Rust host's diagnostic; a Python member waits for question D2's run key"),

@@ -18,6 +18,15 @@ impl GradientTable {
         TextTable::write(&Self::table(gradients), out)
     }
 
+    /// An empty line, then one line for each param by which nothing the run was asked for has a derivative; nothing when there is none.
+    pub fn write_lost(gradients: &Gradients, table: &Table, out: &mut dyn Write) -> io::Result<()> {
+        let lost = gradients.lost(table);
+        if !lost.is_empty() {
+            writeln!(out)?;
+        }
+        lost.iter().try_for_each(|line| writeln!(out, "{line}"))
+    }
+
     /// The entries as rows.
     fn table(gradients: &Gradients) -> Table {
         let columns = ["record", "field", "param", "value"].map(String::from).to_vec();

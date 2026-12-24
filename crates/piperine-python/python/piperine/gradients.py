@@ -13,7 +13,8 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class NoGradient:
     """Why a derivative does not exist: ``code`` is ``E0807`` (a grazing crossing, named by ``cross`` and ``time``), ``E0808``
-    (``event`` appears, disappears or changes its order) or ``P0010`` (the run does not carry the derivative of ``what``)."""
+    (``event`` appears, disappears or changes its order, or whether it does cannot be told) or ``P0010`` (the run does not carry the
+    derivative: of ``what``, of ``what`` through a cast to another float, or, with no name, for the reason ``message`` gives)."""
 
     code: str
     message: str

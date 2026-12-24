@@ -36,8 +36,9 @@ impl GradientSnapshot {
     fn reason(missing: &NoGradient) -> ReasonSections {
         let (cross, time, event, what) = match missing {
             NoGradient::Grazing { cross, time } => (Some(cross.clone()), Some(*time), None, None),
-            NoGradient::EventAppears { event } => (None, None, Some(event.clone()), None),
-            NoGradient::NotCarried { what } => (None, None, None, Some(what.clone())),
+            NoGradient::EventAppears { event } | NoGradient::EventUndecided { event } => (None, None, Some(event.clone()), None),
+            NoGradient::NotCarried { what } | NoGradient::Rounded { written: what, .. } => (None, None, None, Some(what.clone())),
+            NoGradient::NoDerivative { .. } => (None, None, None, None),
         };
         (missing.code().to_string(), missing.to_string(), cross, time, event, what)
     }
