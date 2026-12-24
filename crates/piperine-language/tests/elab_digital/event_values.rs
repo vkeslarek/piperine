@@ -17,6 +17,12 @@ impl EventValueSource {
         }
     }
 
+    /// The print of the module reacting on `head`, with `items` before it, without the types it lists: an aggregate a function returns
+    /// is one of them, and no part of the reaction.
+    fn reaction(items: &str, head: &str) -> String {
+        Head::reaction(items, head).lines().filter(|line| !line.starts_with("type ")).map(|line| format!("{line}\n")).collect()
+    }
+
     /// The lines of `printed` that declare an event, trimmed.
     fn events(printed: &str) -> Vec<&str> {
         printed.lines().map(str::trim).filter(|line| line.starts_with("event E")).collect()
@@ -105,10 +111,10 @@ fn an_event_goes_through_a_name_a_call_and_an_aggregate_as_the_event_it_is() {
         fn picked(all: [Event; 2]) -> Event { all[1] }\n";
     let (rise, fall) = (Head::reaction("", "clk.rise()"), Head::reaction("", "clk.fall()"));
     for head in ["same(clk.rise())", "same(same(clk.rise()))", "both(clk).0", "paired(clk).a", "same(both(clk).0)"] {
-        assert_eq!(Head::reaction(items, head), rise, "{head}");
+        assert_eq!(EventValueSource::reaction(items, head), rise, "{head}");
     }
     for head in ["second(Pair { a: clk.rise(), b: clk.fall() })", "second(paired(clk))", "both(clk).1", "last(clk)", "picked([clk.rise(), clk.fall()])"] {
-        assert_eq!(Head::reaction(items, head), fall, "{head}");
+        assert_eq!(EventValueSource::reaction(items, head), fall, "{head}");
     }
     assert_eq!(Head::reaction(items, "renamed(clk.rise(), en.rise())"), Head::reaction("", "en.rise() || clk.rise()"), "a name keeps the event it was bound to");
     assert_eq!(Head::reaction(items, "same(clk.rise() && en)"), Head::reaction("", "clk.rise() && en"), "an event is passed with its guard");
