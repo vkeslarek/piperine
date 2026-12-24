@@ -180,6 +180,11 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
+    /// The item named `name` of `module`, when a parent may read it.
+    pub(super) fn visible_item(&self, module: DeclarationId, name: &str) -> Option<DeclarationId> {
+        self.item_named(module, name).filter(|item| self.is_visible_item(*item))
+    }
+
     /// The item `item` of `concrete` as a parent may read it. `None` after a diagnostic: `E0161` for one the module lacks, `E0343` for one that is not `pub`.
     pub(in crate::elaboration) fn visible_item_of(&mut self, scope: &ElaboratorScope, concrete: DeclarationId, item: &str, span: crate::msl::Span) -> Option<DeclarationId> {
         let module_name = self.state.design.declaration_data(concrete).name.as_ref().map_or_else(String::new, |n| n.text.clone());

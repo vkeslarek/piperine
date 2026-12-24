@@ -428,6 +428,7 @@ impl StructureLowering<'_, '_, '_> {
         let outer_keys = std::mem::replace(&mut self.state.structure.body_keys, keys.clone());
         let outer_params = self.state.constants.set_frame_params(keys);
         self.expand_generation_of(module, index);
+        self.hold_instance_items(index, module);
         self.hold_placed_lengths(index, module);
         let keys_with_lengths = self.frame_bindings(index);
         self.state.structure.body_keys = keys_with_lengths.clone();

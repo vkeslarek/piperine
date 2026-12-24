@@ -156,6 +156,21 @@ impl ConstEval<'_, '_> {
         inside
     }
 
+    /// The iteration `bindings` stand in of each `for` around the `let` that binds `binding`, outermost first, up to the first `for` the
+    /// reader is outside of.
+    pub(super) fn ordinals_around(&self, binding: DeclarationId, bindings: &Bindings) -> Vec<i128> {
+        let loops = self.generation_levels(binding).into_iter().filter_map(|level| match level {
+            GenerationLevel::For { generation, .. } => Some(generation),
+            GenerationLevel::If { .. } => None,
+        });
+        loops
+            .map_while(|generation| match bindings.get(generation) {
+                Some(TypeConstant::Integer(ordinal)) => Some(ordinal),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The name `binding` declares.
     fn binding_name(&self, binding: DeclarationId) -> String {
         self.design.declaration_data(binding).name.as_ref().map_or_else(String::new, |name| name.text.clone())

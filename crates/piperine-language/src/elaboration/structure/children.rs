@@ -480,7 +480,7 @@ impl StructureLowering<'_, '_, '_> {
         if windows.iter().any(Option::is_some) {
             self.state.digital.structure.child_windows.push((index, windows));
         }
-        Some((child, ChildPlan { name, module, instance, body, terminals, carriers, given, passed, call, unrolled: scope.values.unrolled.clone(), frames: self.operator_params(scope.values.frame), multipliers }))
+        Some((child, ChildPlan { name, module, instance, body, terminals, carriers, given, passed, call, unrolled: scope.values.unrolled.clone().reading_the_instances_of(&caller), frames: self.operator_params(scope.values.frame), multipliers }))
     }
 
     /// Whether the call class `class` places `module` itself, or a module-valued parameter (a placement through a template value).

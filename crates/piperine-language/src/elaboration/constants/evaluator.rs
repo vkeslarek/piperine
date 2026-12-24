@@ -12,6 +12,7 @@ mod function_constants;
 mod function_results;
 mod generated;
 mod given_lengths;
+mod instance_reads;
 mod methods;
 mod names;
 mod nodes;
@@ -510,6 +511,8 @@ impl<'d, 't> ConstEval<'d, 't> {
             BodyExpressionKind::Struct { path, fields, .. } => self.struct_value(expr, *path, fields, bindings),
             // a node of a bundle or of an array of nodes
             BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. } if let Some(node) = self.named_node(expr, bindings) => Ok(node),
+            // an item of a placed instance (`instance_reads.rs`)
+            BodyExpressionKind::Field { .. } if let Some(item) = self.instance_item(expr, bindings) => item,
             BodyExpressionKind::Field { expression: recv, name, .. } => self.field_value(expr, *recv, &name.text, bindings),
             BodyExpressionKind::Index { expression: base, index } => self.index_value(expr, *base, *index, bindings),
             BodyExpressionKind::Range { low: lo, high: hi, inclusive } => self.range_value(*lo, *hi, *inclusive, bindings),
