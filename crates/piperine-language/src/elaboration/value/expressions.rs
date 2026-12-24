@@ -197,7 +197,7 @@ impl ValueLowering<'_, '_, '_> {
         // that does not is a value of its own (`digital/references.rs`).
         let selects = scope.values.reference_selection.as_ref().map(|selection| selection.selects(expr) && self.typed(expr) != Some(CheckedType::Never) && !BodyWalk::new(self.state.design).always_leaves(expr));
         match (selects, &node.kind) {
-            (Some(true), BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Parenthesized(_)) => {}
+            (Some(true), BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Parenthesized(_)) => {}
             (Some(true), BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. }) => {
                 if !self.digital().note_returned_references(scope, expr) {
                     return None;

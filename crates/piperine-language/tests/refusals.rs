@@ -317,7 +317,7 @@ impl RefusalLedger {
     /// Less what phase 6 emptied at its end (T297 to T304): the forms of the syntax the checker types, the values, places, names, types
     /// and events the check refuses with the code of their rule, and the forms that run.
     fn family_sums() -> [(&'static str, usize); 2] {
-        [("Value", 5), ("Analog", 1)]
+        [("Value", 4), ("Analog", 1)]
     }
 }
 
@@ -334,7 +334,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 6, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
+    assert_eq!(ledger.rows.len(), 5, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
 }
 
 #[test]
@@ -346,7 +346,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 6, "the two sums add up to 6 = 5 + 1; the table had 510 rows");
+    assert_eq!(total, 5, "the two sums add up to 5 = 4 + 1; the table had 510 rows");
 }
 
 /// The rows no sub-family of the design's refusal map names (design item D-1): twenty-one in the table "The twenty-one refusal rows
@@ -422,11 +422,11 @@ fn ref04_ac2_keep_exactly_four_rows_family_externfunction_externmodule() {
 
 #[test]
 fn ref10_ac1_hold_refusal_forms_rs_no_row_refusalowner() {
-    // REF-10 AC 1: no row is `Unswept`, and the count reads 0; a task of the plan owns one row alone, the one T279 empties
+    // REF-10 AC 1: no row is `Unswept`, and the count reads 0; no task of the plan owns a row
     assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Unswept), Vec::<String>::new());
     let recorded = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/unswept_count.txt")).expect("the count is recorded");
     assert_eq!(recorded.trim(), "0");
-    assert_eq!(EndState::owned_by(|owner| matches!(owner, RefusalOwner::Task(_))), ["Value::ReferenceOfUnknownCarriers"]);
+    assert_eq!(EndState::owned_by(|owner| matches!(owner, RefusalOwner::Task(_))), Vec::<String>::new());
 }
 
 #[test]

@@ -16,8 +16,6 @@ pub enum ValueForm {
     /// an `extern` module whose ABI string does not run: `extern "osdi" module` (owner `foreign-models`, GAPS L33), and an
     /// `extern "intrinsic"` module of `std` that is no core module
     ExternModule,
-    /// a reference bound to a value whose carriers are not known where it is bound
-    ReferenceOfUnknownCarriers,
 }
 
 impl ValueForm {
@@ -27,7 +25,6 @@ impl ValueForm {
         ValueForm::CallOfGenericExternFunction,
         ValueForm::ExternFunction,
         ValueForm::ExternModule,
-        ValueForm::ReferenceOfUnknownCarriers,
     ];
 
     /// The rows of the family, one per form in declaration order.
@@ -36,7 +33,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfGenericExternFunction), text: "a call of the generic `extern` function `{}`", owner: RefusalOwner::Feature("foreign-models") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternFunction), text: "`extern` function", owner: RefusalOwner::Feature("foreign-models") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternModule), text: "`extern {} module`", owner: RefusalOwner::Feature("foreign-models") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ReferenceOfUnknownCarriers), text: "a reference bound to a value whose carriers are not known where it is bound", owner: RefusalOwner::Task("T279") },
     ];
 
     /// The row of the form: its words and its owner.

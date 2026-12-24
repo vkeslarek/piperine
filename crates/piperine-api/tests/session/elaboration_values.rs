@@ -557,3 +557,16 @@ fn a_reference_to_a_carrier_that_is_left_out_is_none() {
                   digital for Top { on at(1u) { emit(\"r\", given: sum(a, b) as f64, left: sum(a) as f64); } }\n";
     assert_eq!(ValueDesign::emitted(design), [("given", 30.0), ("left", 11.0)].map(|(name, value)| (name.to_string(), value)));
 }
+
+#[test]
+fn a_reference_a_loop_gives_and_one_of_a_resolved_net_are_committed() {
+    // T279 (§3.1.6, §5.2.15): `w` holds, so the loop leaves with `b`, read as 20 and then written 7, and `a` stays 10. The net chosen
+    // is `x`: its one drive falls, so the wired AND of `x` is false (0) and that of `y`, still driven true, is 1.
+    let design = "nature AndWire; impl Discrete<bool> for AndWire {}\n\
+                  impl Resolve<bool> for AndWire { fn resolve<const N: usize>(d: [bool; N]) -> bool { d.iter().fold(true, |acc, x| acc && x) } }\n\
+                  module Top() { signal w: Bit = true; signal a: Bit<u8> = 10; signal b: Bit<u8> = 20; signal s: Bit<u8> = 0; signal x: AndWire = true; signal y: AndWire = true; }\n\
+                  digital for Top {\n\
+                  on at(1u) { let r: Bit<u8> = loop { if w { break b; } else { break a; } }; s <- r; r <- 7; let net: AndWire = if w { x } else { y }; net <- false; }\n\
+                  on at(1500n) { emit(\"r\", a: a as f64, b: b as f64, s: s as f64, x: if x { 1.0 } else { 0.0 }, y: if y { 1.0 } else { 0.0 }); }\n}\n";
+    assert_eq!(ValueDesign::emitted(design), [("a", 10.0), ("b", 7.0), ("s", 20.0), ("x", 0.0), ("y", 1.0)].map(|(name, value)| (name.to_string(), value)));
+}

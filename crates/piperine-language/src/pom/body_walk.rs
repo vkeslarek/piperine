@@ -102,6 +102,22 @@ impl<'design> BodyWalk<'design> {
         block.statements.iter().flat_map(|s| self.statement_children(*s)).collect()
     }
 
+    /// The value of each `break` of the `loop` whose body is `body`: the ones written in it, outside the closures it writes and the
+    /// loops inside it (a `break` there ends that loop). A `loop` yields the join of these, as a block yields its tail.
+    pub(crate) fn breaks_of_loop(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
+        let mut pending = self.block_expressions(body);
+        let mut breaks = Vec::new();
+        while let Some(expression) = pending.pop() {
+            match &self.design.expression_node(expression).kind {
+                BodyExpressionKind::Closure { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::For { .. } => continue,
+                BodyExpressionKind::Break(Some(value)) => breaks.push(*value),
+                _ => {}
+            }
+            pending.extend(self.expression_children(&self.design.expression_node(expression).kind));
+        }
+        breaks
+    }
+
     /// `id` and everything below it, pre-order.
     pub(crate) fn descendants_depth_first(&self, id: BodyExpressionId, out: &mut Vec<BodyExpressionId>) {
         crate::stack::Stack::deep(|| {
