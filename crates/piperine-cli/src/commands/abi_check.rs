@@ -18,8 +18,9 @@ pub struct AbiCheckCommand {
 }
 
 impl AbiCheckCommand {
-    /// Exit 0 when no check failed; exit 1 when one did, when the file cannot be opened as a device library (the file and the cause on standard error), and
-    /// when it holds no device type, so that nothing was checked. The file is named before it is opened, because opening it already runs its code.
+    /// Exit 0 when some check passed and none failed; exit 1 when one failed, when the file cannot be opened as a device library, and when nothing was
+    /// checked: the library holds no device type, or no check of it could be seen to pass. The file and the cause of the last two go to standard error. The
+    /// file is named before it is opened, because opening it already runs its code.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         match self.attempt(&mut *out.borrow_mut()) {
             Ok(true) => CliExit::Done,
@@ -32,7 +33,7 @@ impl AbiCheckCommand {
         }
     }
 
-    /// Opens the library and runs every check, writing to `out`; whether none failed, or why nothing was checked.
+    /// Opens the library and runs every check, writing to `out`; whether the library kept every section, or why nothing was checked.
     fn attempt(&self, out: &mut dyn Write) -> Result<bool, String> {
         let unwritten = |error: std::io::Error| format!("cannot write to standard output: {error}");
         writeln!(out, "checking {}", self.library.display()).and_then(|()| out.flush()).map_err(unwritten)?;
@@ -45,6 +46,9 @@ impl AbiCheckCommand {
         let kept = LibraryConformance::of(device_types).run(&mut report);
         let counts = report.counts;
         writeln!(out, "{counts}").and_then(|()| out.flush()).map_err(unwritten)?;
+        if kept && counts.nothing_was_checked() {
+            return Err(format!("{}: no check of the library could be seen to pass, so nothing was checked", self.library.display()));
+        }
         Ok(kept)
     }
 
@@ -79,6 +83,11 @@ impl OutcomeCounts {
             CheckOutcome::NotExercised(_) => &mut self.not_exercised,
         };
         *counted += 1;
+    }
+
+    /// Whether no check gave a verdict: sections that do not apply or were not seen are no evidence that a library keeps the ABI.
+    fn nothing_was_checked(&self) -> bool {
+        self.passed == 0 && self.failed == 0
     }
 }
 
@@ -182,5 +191,20 @@ mod tests {
         }
         counts.count(&CheckOutcome::Passed);
         assert_eq!(counts.to_string(), "2 passed, 1 failed, 1 not applicable, 1 not exercised");
+    }
+
+    #[test]
+    fn sections_that_were_not_seen_are_no_check() {
+        // CONF-17 AC 6: a run whose every line is `not applicable` or `not exercised` checked nothing, and so does a run of no line
+        let mut counts = OutcomeCounts::default();
+        assert!(counts.nothing_was_checked());
+        counts.count(&CheckOutcome::NotApplicable("no reaction".to_string()));
+        counts.count(&CheckOutcome::NotExercised("every point faulted".to_string()));
+        assert!(counts.nothing_was_checked());
+        for outcome in [CheckOutcome::Passed, CheckOutcome::Failed("two calls differ".to_string())] {
+            let mut seen = counts;
+            seen.count(&outcome);
+            assert!(!seen.nothing_was_checked(), "{outcome:?} is a verdict");
+        }
     }
 }

@@ -19,6 +19,10 @@
  * and one ends the process, for the host that must say where:
  *
  *   BREAK_PROCESS    8.1.1  `current` calls `abort`
+ *
+ * One more switch breaks nothing and leaves nothing to check, for the host that must not call that a pass:
+ *
+ *   NO_DEVICE_TYPE          the library lists no device type
  */
 
 #include <math.h>
@@ -498,7 +502,11 @@ static const struct Library LIBRARY = {
 #endif
     .name = STR("comparing_resistor"),
     .build = STR("a C compiler"),
+#ifdef NO_DEVICE_TYPE
+    .device_types = { DEVICE_TYPES, 0, sizeof(struct DeviceType) },
+#else
     .device_types = LIST(DEVICE_TYPES),
+#endif
 };
 
 #ifdef BREAK_SYMBOL

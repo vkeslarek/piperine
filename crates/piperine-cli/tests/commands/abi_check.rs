@@ -106,6 +106,14 @@ fn a_library_that_ends_the_process_is_named_by_the_last_line() {
 }
 
 #[test]
+fn a_library_with_no_device_type_is_no_pass() {
+    // CONF-17 AC 6: nothing was checked, so the exit is 1 and no summary says 0 failed
+    let library = CheckedLibrary::in_c(&["-DNO_DEVICE_TYPE"]);
+    let message = CheckedLibrary::refused(&library.file);
+    assert_eq!(message.trim_end(), format!("error: {}: the library has no device type, so there is nothing to check", library.file.display()));
+}
+
+#[test]
 fn a_file_that_is_no_device_library_is_refused_with_its_cause() {
     // CONF-17 AC 4: an absent file, a text file and a library with no entry
     let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -136,7 +144,7 @@ fn a_library_of_another_version_is_refused_with_its_cause() {
 #[test]
 fn the_help_names_the_exit_codes() {
     let stdout = PiperineProcess::stdout_of(&PiperineProcess::piperine(&["abi-check", "--help"]));
-    for line in ["  0  no check failed", "  1  a check failed, or the file is no device library", "  2  the command line is wrong"] {
+    for line in ["  0  every check that ran passed", "  1  a check failed, nothing could be checked, or the file is no device library", "  2  the command line is wrong"] {
         assert!(stdout.lines().any(|printed| printed == line), "`{line}` in\n{stdout}");
     }
 }
