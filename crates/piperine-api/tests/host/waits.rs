@@ -205,10 +205,13 @@ digital for Top { on at(0.4u) { n <- 2; } }
 ";
     let printing = |entries: &[&str]| RequestOverrides { print: entries.iter().map(|entry| entry.to_string()).collect(), ..RequestOverrides::default() };
     let crossing = |probe: &str, level: f64| Wait::Cross { probe: probe.into(), level, direction: CrossDirection::Rising };
-    let mut session = Waits::session(EXPLICIT, 1e-6, 1e-7, printing(&["ramp"]));
-    let stop = Waits::until(&mut session, crossing("v(ramp)", 0.5));
-    assert_eq!(stop.reason, StopReason::Wait { index: 0, record: None });
-    assert!(stop.at.time > 5e-7 && stop.at.time <= 5e-7 + 1e-9, "{:e} s", stop.at.time);
+    // whatever the run prints, the signal waited on, another or none
+    for print in [&["ramp"][..], &["level"], &["n"], &[]] {
+        let mut session = Waits::session(EXPLICIT, 1e-6, 1e-7, printing(print));
+        let stop = Waits::until(&mut session, crossing("v(ramp)", 0.5));
+        assert_eq!(stop.reason, StopReason::Wait { index: 0, record: None }, "printing {print:?}");
+        assert!(stop.at.time > 5e-7 && stop.at.time <= 5e-7 + 1e-9, "printing {print:?}: {:e} s", stop.at.time);
+    }
     // the step after the jump does not locate the crossing (§17.3 rule 7): it is told at the end of that step, as for a node a solve finds
     let solved = EXPLICIT.replace("v(level) +> n as f64;", "i(level) +> v(level) - n as f64;");
     let stopped = |design: &str| {
@@ -218,10 +221,6 @@ digital for Top { on at(0.4u) { n <- 2; } }
     let stop = stopped(EXPLICIT);
     assert!(stop.reason == StopReason::Wait { index: 0, record: None } && stop.at.time > 4e-7 && stop.at.time < 5e-7, "{stop:?}");
     assert_eq!(stop, stopped(&solved));
-    // a run evaluates such a signal only where it prints it
-    let mut session = Waits::session(EXPLICIT, 1e-6, 1e-7, printing(&["n"]));
-    let (code, message) = Waits::refusal(&mut session, &[crossing("v(ramp)", 0.5)]);
-    assert!(code == "E0801" && message.contains("`ramp`"), "{code}: {message}");
 }
 
 #[test]
