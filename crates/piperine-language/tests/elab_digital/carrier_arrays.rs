@@ -61,6 +61,17 @@ fn arrays_of_carriers_and_nodes_declare_one_carrier_and_count_nodes() {
 }
 
 #[test]
+fn a_range_index_of_an_array_written_in_place_reads_it_in_a_well_formed_body() {
+    // §1.2.3: the elements in range, each its own read: the array is no expression of two parents, in a definition and in
+    // a reaction alike
+    let src = "module Top() { signal x: Bit<u8> = 3; signal y: [Bit<u8>; 2]; y = [x, x, x][1..3]; signal z: [Bit<u8>; 2] = [0; 2]; }\n\
+               digital for Top { on at(1n) { z <- [x, x, x][1..3]; let none = [x, x][1..1]; } }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let carriers: Vec<(String, Option<u64>)> = Read { ir: &ir }.carriers("Top").into_iter().map(|c| (c.0, c.1)).collect();
+    assert_eq!(carriers, [("x".to_string(), None), ("y".to_string(), Some(2)), ("z".to_string(), Some(2))]);
+}
+
+#[test]
 fn an_array_of_nodes_is_one_node_per_element() {
     // CV-23 AC 1 (UNBREAKABLE RULE, the POM mirrors the source): `signal bl: [Electrical; 4]` is four nodes `bl[0]` to
     // `bl[3]` in the IR, while the POM keeps the one declaration `bl` as written
@@ -106,6 +117,25 @@ fn an_array_of_length_zero_is_an_empty_array() {
     assert_eq!(body.empty_arrays().iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["p.e"], "the hoisted array under its placement");
     let found = SourceElaboration::run("module Top() { signal bl: [Electrical; 0]; }\nanalog for Top { let x = v(bl[0]); }", "Top").expect_err("no node");
     assert!(found.iter().any(|d| d.diagnostic.code == "E0104"), "{:?}", SourceElaboration::codes(&found));
+}
+
+#[test]
+fn a_field_with_an_initial_value_starts_every_element_of_an_array_of_bundles() {
+    // §7 rules 10 and 11: the value is the field declaration's, so each leaf of `[Strobe; K]` is one carrier of `K` elements that
+    // starts every one at it, with no storage proportional to `K` (§5.1.8)
+    let src = "struct Strobe { out valid: Bit = false, out code: Bit<u8> = 7 }\nmodule Top() { signal lanes: [Strobe; 2]; signal many: [Strobe; 1048576]; }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let carriers = Read { ir: &ir }.carriers("Top");
+    let started: Vec<(&str, Option<u64>, Option<TypeConstant>)> = carriers.iter().map(|c| (c.0.as_str(), c.1, c.3)).collect();
+    assert_eq!(
+        started,
+        [
+            ("lanes.valid", Some(2), Some(TypeConstant::Bool(false))),
+            ("lanes.code", Some(2), Some(TypeConstant::Integer(7))),
+            ("many.valid", Some(1 << 20), Some(TypeConstant::Bool(false))),
+            ("many.code", Some(1 << 20), Some(TypeConstant::Integer(7))),
+        ]
+    );
 }
 
 #[test]

@@ -7,7 +7,7 @@ use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BranchKind, InstancePathComponent, Ir, ValueType};
 use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, NodeIdentifier};
 
-use crate::composite::CellShape;
+use crate::composite::{ArrayPart, CellShape};
 use crate::failure::Failure;
 use crate::table::TableCell;
 use crate::held::Held;
@@ -552,27 +552,38 @@ impl Probe {
 
     /// The value a shaped probe shows from the bytes of its net: the whole value, or the one leaf.
     pub(crate) fn shown(shape: &CellShape, leaf: Option<&str>, bytes: &[u8]) -> Result<TableCell, Failure> {
-        let value = shape.decode(bytes)?;
-        match (leaf, value) {
+        // of an array, an element asked for is decoded alone
+        let part = ArrayPart::of(shape, leaf);
+        let value = match part.within(bytes) {
+            Some(read) => part.shape.decode(read)?,
+            None => shape.decode(bytes)?,
+        };
+        let (shape, asked) = (part.shape.as_ref(), leaf);
+        match (part.leaf.as_deref(), value) {
             (None, value) => Ok(value),
             // a leaf of a variant the value does not hold, or the `value` of an absent `Option`, is the absent cell at this row
             (Some(leaf), TableCell::Composite(whole)) => match whole.leaf(leaf) {
                 Some(cell) => Ok(cell),
                 None if shape.can_hold_leaf(leaf) => Ok(TableCell::Absent),
-                None => Err(Failure::Backend(format!("the value has no leaf `{leaf}`"))),
+                None => Err(Failure::Backend(format!("the value has no leaf `{}`", asked.unwrap_or(leaf)))),
             },
-            (Some(leaf), other) => (leaf.is_empty()).then_some(other).ok_or_else(|| Failure::Backend(format!("the value has no leaf `{leaf}`"))),
+            (Some(leaf), other) => (leaf.is_empty()).then_some(other).ok_or_else(|| Failure::Backend(format!("the value has no leaf `{}`", asked.unwrap_or(leaf)))),
         }
     }
 
+    /// The most elements an array of carriers has for the default table to show it. A column of an array holds every
+    /// element at every row, and an array costs what is written, not what it declares (§5.1.8).
+    const MOST_DEFAULT_ELEMENTS: u64 = 1024;
+
     /// The top's own signals and ports, in declaration order: its nodes and its discrete
-    /// carriers, never a child's nor an item of an anonymous instance (§21 rule 3).
+    /// carriers, never a child's nor an item of an anonymous instance (§21 rule 3), and no array of more than
+    /// [`Probe::MOST_DEFAULT_ELEMENTS`] carriers, which [`Probe::defaults_left_out`] names.
     pub fn defaults(ir: &Ir, top: &str) -> Vec<Probe> {
         let Some(instance) = ir.instance_at(top) else { return Vec::new() };
         let body = instance.body();
         let mut declared: Vec<(&piperine_ir::IrOrigin, &str)> = body.nodes().iter().map(|n| (&n.origin, n.name.as_str())).collect();
         // a carrier the elaborator made for its own use is no name of the source (`CarrierRole::Internal`)
-        declared.extend(body.carriers().iter().filter(|c| c.role != piperine_ir::CarrierRole::Internal).map(|c| (&c.origin, c.name.as_str())));
+        declared.extend(body.carriers().iter().filter(|c| c.role != piperine_ir::CarrierRole::Internal && !Probe::is_too_long_for_defaults(c)).map(|c| (&c.origin, c.name.as_str())));
         // an explicit node is a signal of the source, though the body holds no node for it (Part II §6 rule 19)
         declared.extend(body.observables().iter().filter(|value| value.scope == piperine_ir::ObservableScope::Signal).map(|value| (&value.origin, value.name.as_str())));
         declared.retain(|(_, name)| !InstancePathComponent::is_anonymous_in(name));
@@ -585,6 +596,26 @@ impl Probe {
             .into_iter()
             .flat_map(|(_, name)| Probe::resolve_all(ir, top, name).unwrap_or_default())
             .collect()
+    }
+
+    /// What a run whose request names no probe says of each array the default table of `top` leaves out: the array, its length
+    /// and how to print it.
+    pub(crate) fn defaults_left_out(ir: &Ir, top: &str) -> Vec<String> {
+        let Some(instance) = ir.instance_at(top) else { return Vec::new() };
+        let carriers = instance.body().carriers().iter();
+        carriers
+            .filter(|carrier| carrier.role != piperine_ir::CarrierRole::Internal && Probe::is_too_long_for_defaults(carrier))
+            .map(|carrier| {
+                let path = format!("{}.{}", instance.path(), carrier.name);
+                let (count, most) = (carrier.count.unwrap_or_default(), Probe::MOST_DEFAULT_ELEMENTS);
+                format!("warning: the default table leaves out `{path}`, an array of {count} elements (more than {most}): name it, or an element of it, with `print`")
+            })
+            .collect()
+    }
+
+    /// Whether `carrier` is an array of more carriers than the default table shows.
+    fn is_too_long_for_defaults(carrier: &piperine_ir::Carrier) -> bool {
+        carrier.count.is_some_and(|count| count > Probe::MOST_DEFAULT_ELEMENTS)
     }
 
     /// The probe of the `str` param `param` of `instance` at `path`: the text it was bound to.

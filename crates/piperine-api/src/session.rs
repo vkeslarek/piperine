@@ -7,13 +7,14 @@
 pub(crate) mod host;
 pub(crate) mod source;
 
+use std::borrow::Cow;
 use std::cell::RefCell;
+use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use piperine_abi::raw::leaf;
-use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BodyId, ChildValue, Ir};
 use piperine_language::elaboration::Elaborator;
@@ -1093,6 +1094,17 @@ impl Session {
         held.iter().find(|h| h.path == path).map(|h| h.bytes_at(0.0))
     }
 
+    /// The bytes `range` of `bytes`, or all of them; `None` when they end before it.
+    fn part_of(bytes: Vec<u8>, range: Option<Range<u64>>) -> Option<Vec<u8>> {
+        let Some(range) = range else { return Some(bytes) };
+        bytes.get(usize::try_from(range.start).ok()?..usize::try_from(range.end).ok()?).map(<[u8]>::to_vec)
+    }
+
+    /// The bytes `range` of the net at `path` at an operating point: the design's, else what the host holds for it.
+    fn point_bytes(circuit: &CircuitInstance, held: &[Held], path: &str, range: Option<Range<u64>>) -> Option<Vec<u8>> {
+        Session::discrete(circuit, path, range.clone()).or_else(|| Session::held_bytes(held, path).and_then(|bytes| Session::part_of(bytes, range)))
+    }
+
     /// The source and the node a `tf` or `pz` run resolved at open.
     fn transfer(&self) -> Result<&Transfer, Failure> {
         self.transfer.as_ref().ok_or_else(|| Failure::Backend("a transfer run resolved no input and output".into()))
@@ -1136,17 +1148,20 @@ impl Session {
         options
     }
 
-    /// The bytes of the discrete net at `path` in the bound design: its index in the digital
-    /// plan is its id.
-    fn discrete(circuit: &CircuitInstance, path: &str) -> Option<Vec<u8>> {
+    /// The bytes `range` of the discrete net at `path` in the bound design, or all of them: its index in the digital
+    /// plan is its id. An array net holds its elements apart, every element in order, one never committed at its initial
+    /// value, and only the ones the range covers are read.
+    fn discrete(circuit: &CircuitInstance, path: &str, range: Option<Range<u64>>) -> Option<Vec<u8>> {
         let b = circuit.bound();
-        let at = b.digital.plan().net_by_name(path)?.0 as usize;
-        let spec = &b.digital.plan().nets[at];
-        if spec.count == 0 {
-            return Some(b.digital.read(DigitalNetId(at as u32)).to_vec());
-        }
-        // an array net holds its elements apart: every element in order, one never committed at its initial value
-        Some((0..spec.count).flat_map(|element| b.digital.read_element(DigitalNetId(at as u32), element).iter().copied()).collect())
+        let id = b.digital.plan().net_by_name(path)?;
+        let spec = &b.digital.plan().nets[id.0 as usize];
+        let range = match range {
+            Some(range) => range,
+            None if spec.count == 0 => return Some(b.digital.read(id).to_vec()),
+            None => 0..spec.count.checked_mul(u64::from(spec.size))?,
+        };
+        let length = usize::try_from(range.end.checked_sub(range.start)?).ok()?;
+        b.digital.read_window(id, range.start, length).map(Cow::into_owned)
     }
 
     /// What the design declares: every param with its value as the run uses it (the
@@ -1246,6 +1261,15 @@ impl Session {
             return Ok(if sp { Vec::new() } else { Probe::defaults(ir, top) });
         }
         spec.print.iter().map(|entry| Probe::resolve_all(ir, top, entry)).collect::<Result<Vec<_>, Failure>>().map(|all| all.into_iter().flatten().collect())
+    }
+
+    /// The warnings of the arrays the default table of this run leaves out; none when `print` names what to print, and none
+    /// for an `sp` run, whose table is the S-matrix.
+    pub(crate) fn probes_left_out(ir: &Ir, spec: &RunSpec) -> Vec<String> {
+        if !spec.print.is_empty() || matches!(spec.analysis, RequestAnalysis::Sp { .. }) {
+            return Vec::new();
+        }
+        Probe::defaults_left_out(ir, ir.top().path())
     }
 
     /// Packages stage diagnostics with the design that owns their sources.

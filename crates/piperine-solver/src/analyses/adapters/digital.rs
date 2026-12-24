@@ -450,11 +450,11 @@ impl DigitalSide for DigitalSolverAdapter {
             return self.net(id).map(std::borrow::Cow::Borrowed);
         }
         // an array net: every element, an element never committed at its initial value
-        let mut bytes = Vec::with_capacity(spec.count as usize * spec.size as usize);
-        for element in 0..spec.count {
-            bytes.extend_from_slice(self.digital.read_element(DigitalNetId(id.0), element));
-        }
-        Some(std::borrow::Cow::Owned(bytes))
+        self.net_window(id, 0, usize::try_from(spec.count.checked_mul(u64::from(spec.size))?).ok()?)
+    }
+
+    fn net_window(&self, id: NetId, offset: u64, length: usize) -> Option<std::borrow::Cow<'_, [u8]>> {
+        self.digital.read_window(DigitalNetId(id.0), offset, length)
     }
 
     fn net_name(&self, slot: AnalogCopySlot) -> String {

@@ -184,8 +184,9 @@ impl CompiledDesign {
     /// compiles, so a typo costs no `rustc`.
     fn build_resolved<'r>(origin: Arc<DesignOrigin>, spec: &'r RunSpec, compiling: &mut dyn FnMut(&str)) -> Result<(CompiledDesign, ResolvedRequest<'r>), Failure> {
         let opening = Instant::now();
-        let FrontEnd { ir, top, declared, warnings, timing: front } = Session::elaborate(&origin.project, spec)?;
+        let FrontEnd { ir, top, declared, mut warnings, timing: front } = Session::elaborate(&origin.project, spec)?;
         let probes = Session::probes_of(&ir, spec)?;
+        warnings.extend(Session::probes_left_out(&ir, spec));
         let ir = Session::with_observed(ir, &probes);
         let request = ResolvedRequest::of(&ir, spec, probes)?;
         let structure = DesignStructure::of(&ir, spec)?;

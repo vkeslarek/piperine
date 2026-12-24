@@ -6,6 +6,7 @@ pub mod advance;
 pub mod aside;
 pub mod instant;
 
+use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -514,6 +515,36 @@ impl EngineDigital {
     /// The bytes of `element` of array net `net` now.
     pub fn read_element(&self, net: DigitalNetId, element: u64) -> &[u8] {
         self.store.element_value(net, element)
+    }
+
+    /// The `length` bytes of `net` from byte `offset` on, the elements of an array net standing one after another; `None`
+    /// past its end. Of an array net only the elements the range covers are read, and one alone is not copied: an array
+    /// costs what is asked of it, not what it declares (part II §5.1.8).
+    pub fn read_window(&self, net: DigitalNetId, offset: u64, length: usize) -> Option<Cow<'_, [u8]>> {
+        let spec = self.plan.nets.get(net.0 as usize)?;
+        let end = offset.checked_add(u64::try_from(length).ok()?)?;
+        if spec.count == 0 {
+            return self.read(net).get(usize::try_from(offset).ok()?..usize::try_from(end).ok()?).map(Cow::Borrowed);
+        }
+        let size = u64::from(spec.size);
+        if end > spec.count.checked_mul(size)? {
+            return None;
+        }
+        if length == 0 {
+            return Some(Cow::Borrowed(&[]));
+        }
+        let (first, last) = (offset / size, (end - 1) / size);
+        let skipped = usize::try_from(offset % size).ok()?;
+        if first == last {
+            return self.read_element(net, first).get(skipped..skipped.checked_add(length)?).map(Cow::Borrowed);
+        }
+        let mut bytes = Vec::with_capacity(skipped.checked_add(length)?);
+        for element in first..=last {
+            bytes.extend_from_slice(self.read_element(net, element));
+        }
+        bytes.drain(..skipped);
+        bytes.truncate(length);
+        Some(Cow::Owned(bytes))
     }
 
     /// A commit by the host, due at microstep 0 of `at` (ABI §4.3, §6.4); while the instant `at` is

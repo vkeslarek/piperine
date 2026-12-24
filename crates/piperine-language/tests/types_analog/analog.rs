@@ -301,6 +301,20 @@ fn sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier() {
 }
 
 #[test]
+fn a_probe_given_an_expression_is_e0187_at_the_expression() {
+    // §5.3.12: the value of an expression has no carrier; in the place of `b` it is no node, a mismatch
+    for (body, code, at) in [
+        ("let x = potential(v(a) * 2.0);", "E0187", "v(a) * 2.0"),
+        ("let x = v(1.0);", "E0187", "1.0"),
+        ("let x = v(a, 1.0);", "E0180", "1.0"),
+    ] {
+        let (src, found) = ElectricalSource::diagnostics("", body);
+        assert_eq!(CheckedSource::codes(&found), [code], "{body}: {found:?}");
+        assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{body}");
+    }
+}
+
+#[test]
 fn name03_ac5_probe_call_checked_against_p_probe_bound() {
     // checked against the `P: Probe` bound of `ddx`, a probe call is the reference to its branch (a call of `potential`,
     // `flow`, `v`, `i`, or of a function whose body is one such call); anywhere else it is its `f64` value
