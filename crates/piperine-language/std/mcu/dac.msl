@@ -2,14 +2,21 @@
 
 use crate::mcu::io::McuCode;
 
-/// One DAC channel: a level behind an output resistance.
+/// One DAC channel: a level behind an output resistance while the firmware has the channel, and off its pad, `roff` to
+/// `vss`, while it has not.
 pub module McuDacOutput(in code: Bit<u32>, pad: Electrical, reference: Electrical, vss: Electrical) {
     bits: u8 = 8 where bits >= 1 && bits <= 16;
     rdac: f64 = 1k where rdac > 0.0;
+    roff: f64 = 1e12 where roff > 0.0;
     tr: f64 = 10n where tr > 0.0;
-    let fraction = transition((code as f64) / (McuCode::full_scale(bits) as f64), 0.0, tr, tr);
+    let taken = McuCode::is_taken(code);
+    let fraction = transition((McuCode::level(code) as f64) / (McuCode::full_scale(bits) as f64), 0.0, tr, tr);
 }
 
 analog for McuDacOutput {
-    i(pad, vss) +> (v(pad, vss) - fraction * v(reference, vss)) / rdac;
+    if taken {
+        i(pad, vss) +> (v(pad, vss) - fraction * v(reference, vss)) / rdac;
+    } else {
+        i(pad, vss) +> v(pad, vss) / roff;
+    }
 }

@@ -40,6 +40,17 @@ pub struct SimulatedDac {
     max_code: u16,
 }
 
+impl SimulatedDac {
+    /// The bit of the channel's word that puts the output on its pad; a channel nobody took is off it.
+    const ON_ITS_PAD: u32 = 1 << 31;
+
+    /// Commits `code` at the firmware time, a call of the kind register.
+    fn set(&self, code: u16) {
+        self.clock.on_bus(|bus| bus.output(self.channel, SimulatedDac::ON_ITS_PAD | u32::from(code), bus.now()));
+        self.clock.call(CallKind::Register);
+    }
+}
+
 impl AnalogOutput for SimulatedDac {
     type Error = CodeOutOfRange;
 
@@ -49,8 +60,7 @@ impl AnalogOutput for SimulatedDac {
         if code > self.max_code {
             return Err(CodeOutOfRange { code, max_code: self.max_code });
         }
-        self.clock.on_bus(|bus| bus.output(self.channel, u32::from(code), bus.now()));
-        self.clock.call(CallKind::Register);
+        self.set(code);
         Ok(())
     }
 
@@ -63,7 +73,7 @@ impl AnalogOutput for SimulatedDac {
 impl ProvidesDac for Simulated {
     type Dac = SimulatedDac;
 
-    /// Takes the channel of `pin`, at code 0.
+    /// Takes the channel of `pin` and puts its output on the pad, at code 0: a call of the kind register.
     fn dac(&mut self, pin: DacPin, config: &DacConfig) -> Result<SimulatedDac, ConfigError> {
         let limits = self.description().dac;
         if let Some(asked) = config.reference.filter(|asked| *asked != limits.reference) {
@@ -71,7 +81,9 @@ impl ProvidesDac for Simulated {
         }
         self.claim(Claim::DacOutput(pin), "the DAC")?;
         let max_code = ((1u32 << limits.bits) - 1) as u16;
-        Ok(SimulatedDac { clock: Rc::clone(self.clock()), channel: usize::from(pin.channel()), max_code })
+        let output = SimulatedDac { clock: Rc::clone(self.clock()), channel: usize::from(pin.channel()), max_code };
+        output.set(0);
+        Ok(output)
     }
 }
 
@@ -107,8 +119,10 @@ mod tests {
             let refused_again = dac.write(u16::MAX);
             firmware_results.lock().expect("one writer").push((dac.max_code(), [refused, accepted, refused_again]));
         });
-        // Taking the output and a refused write cost nothing, so the accepted code is written at tick 0, and it alone.
-        assert_eq!(solver.commits(1), [Commit { site: Site::DacCode, element: 0, bytes: SiteBytes::Word(255), at: Tick(0) }]);
+        // Taking the output puts it on its pad at code 0, at tick 0, and costs a call of 10 ticks; a refused write costs nothing
+        // and commits nothing, so the accepted code is written at tick 10. Bit 31 of the word is the output's, 2^31.
+        let word = |code: u32, at| Commit { site: Site::DacCode, element: 0, bytes: SiteBytes::Word(2_147_483_648 + code), at: Tick(at) };
+        assert_eq!(solver.commits(2), [word(0, 0), word(255, 10)]);
         let refused = |code| Err(CodeOutOfRange { code, max_code: 255 });
         assert_eq!(*results.lock().expect("one writer"), vec![(255, [refused(256), Ok(()), refused(u16::MAX)])]);
     }

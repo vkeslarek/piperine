@@ -70,7 +70,7 @@ pub enum Site {
     AdcSample,
     /// `adc_convert[channel]`, a little-endian `u32`.
     AdcConvert,
-    /// `dac_code[channel]`, a little-endian `u32`.
+    /// `dac_code[channel]`, a little-endian `u32`: the code, and bit 31 while the firmware has the channel.
     DacCode,
     /// One record of a stream, its bytes whole.
     Record(RecordStream),

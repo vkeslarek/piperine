@@ -2,7 +2,7 @@
 //!
 //! The ports come first, in the field order of `std::mcu::io::McuIo`: `drive`, `pull`, `sense`, `watch` (out) and `level`,
 //! `edge` (in), one element per pad; `adc_sample`, `adc_convert` (out) and `adc_done`, `adc_code` (in), one per ADC channel;
-//! `dac_code` (out), one per DAC channel; then the numbers of the electrical side, `pads`, `adc_channels`, `dac_channels`,
+//! `dac_code` (out), one per DAC channel, bit 31 set while the firmware has it; then the numbers of the electrical side, `pads`, `adc_channels`, `dac_channels`,
 //! `adc_bits`, `dac_bits`, and `brown_out` (in). Then the params, all `STRUCTURAL` (a change re-creates the instance):
 //! `lookahead` and `watchdog` in seconds, `isolated` and `enforce_limits`; the globals `transient` and `resolution`; the
 //! record streams `serial`, `limits` and `reset`; the events `start`, `wake`, `crossed`, `converted` and `supplied`; the

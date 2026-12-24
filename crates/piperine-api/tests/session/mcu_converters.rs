@@ -115,6 +115,8 @@ fn a_high_impedance_source_reads_low_by_its_settling_error() {
     //
     // With 100 nF at the pin the pin gives its charge: the capacitor takes 10p / (100n + 10p) of the 1.65 V, and the divider
     // gives back under 1 part in 5000 of that in 1 us: 0.5 * (100000 / 100010) * 4095 = 2047.30, the code 2047.
+    //
+    // The leak of the input, 1 TOhm, takes 50k / 1T = 5e-8 of either: under 0.0002 of a code.
     let bench = ConverterBench::of(
         "use std::mcu::McuAdcInput;
 module Top() {
@@ -318,8 +320,9 @@ fn the_four_traits_share_one_queue() {
 #[test]
 fn the_dac_is_a_level_behind_its_resistance() {
     // Code 100 of 255 over 3.3 V is 1.294118 V. DAC 0 has a load of 1 kOhm behind its own 1 kOhm, so the node holds half,
-    // 0.647059 V. The firmware reads pad 8 (1 us), waits 10 us and writes it at 11 us, and the level moves in tr = 10 ns: a
-    // straight ramp from 0 at 11.00 us to the end value at 11.01 us. The code 300 is refused and moves nothing.
+    // 0.647059 V. Each call takes 1 us: the firmware takes pad 8 and reads it, takes the two outputs, at
+    // code 0, waits 10 us and writes at 14 us, and the level moves in tr = 10 ns: a straight ramp from 0 at 14.00 us to the end
+    // value at 14.01 us. The code 300 is refused and moves nothing.
     // DAC 1 drives ADC input 0 alone, which draws nothing once settled: 1.294118 / 3.3 * 4095 = 1605.88 -> 1606.
     let mut circuit = String::from(
         "    let select = Resistor(gpio[8], vdd) { r: 1k };
@@ -330,13 +333,88 @@ fn the_dac_is_a_level_behind_its_resistance() {
     for input in 1..8 {
         circuit.push_str(&format!("    let source_{input} = Supply(adc[{input}]) {{ volts: 0.0 }};\n"));
     }
-    let (table, records) = ConverterBench::chip(&circuit).run(30e-6, &["dac[0]"]);
+    let (table, records) = ConverterBench::chip(&circuit).run(40e-6, &["dac[0]"]);
     let full = 100.0 / 255.0 * 3.3 / 2.0;
     let rows = table.reals("dac[0]");
     for (time, volts) in &rows {
-        let ramp = ((time - 11e-6) / 10e-9).clamp(0.0, 1.0) * full;
+        let ramp = ((time - 14e-6) / 10e-9).clamp(0.0, 1.0) * full;
         assert!((volts - ramp).abs() <= 1e-6, "at {time:e} s the node is at {volts} V, not {ramp}");
     }
-    assert!(rows.iter().any(|(time, _)| *time < 11e-6) && rows.iter().any(|(time, _)| *time > 16e-6), "the run covers both writes");
+    assert!(rows.iter().any(|(time, _)| *time < 14e-6) && rows.iter().any(|(time, _)| *time > 22e-6), "the run covers both writes");
     assert_eq!(PrintedLines::of(&records), ["max=255 back=1606 over=the DAC code 300 is out of the range 0..=255"]);
+}
+
+#[test]
+fn a_channel_nothing_is_wired_to_reads_ground() {
+    // the leak of the input is all that holds its node: 0 V, the code 0
+    let bench = ConverterBench::of(
+        "use std::mcu::McuAdcInput;
+module Top() {
+    signal rail: Electrical;
+    signal alone: Electrical;
+    signal sample: Bit<u8> = 0;
+    signal convert: Bit<u32> = 0;
+    signal done: Bit<u32>;
+    signal code: Bit<u32>;
+    let supply = Supply(rail) { volts: 3.3 };
+    let channel = McuAdcInput(sample, convert, done, code, alone, rail, gnd);
+}
+digital for Top {
+    on at(1u) { sample <- 1; }
+    on at(2u) { sample <- 0; convert <- 1; }
+}",
+    );
+    let (table, _) = bench.run(3e-6, &["done", "code"]);
+    assert_eq!((table.last("done"), table.last("code")), (1, 0));
+}
+
+#[test]
+fn a_dac_nobody_took_is_off_its_pad() {
+    // Until 2 us no firmware has the two DACs. A pad that drives high behind 25 ohm into 1 kOhm is at 3.3 * 1000 / 1025 =
+    // 3.219512 V, with a DAC on it or not, and a released pad with its pull-up of 45 kOhm is at 3.3 V. The leaks of 1e12 ohm
+    // move them by less than 0.2 uV. Then both are taken: at full scale, 3.3 V behind 1 kOhm on the same load, now released, is
+    // 1.65 V; at code 0, 0 V behind 1 kOhm against the pull-up is 3.3 / 46 = 0.071739 V.
+    let bench = ConverterBench::of(
+        "use std::mcu::{McuDacOutput, McuPadCell};
+module Top() {
+    signal rail: Electrical;
+    signal plain: Electrical;
+    signal shared: Electrical;
+    signal pulled: Electrical;
+    signal high: Bit<u8> = 1;
+    signal none: Bit<u8> = 0;
+    signal released: Bit<u8> = 2;
+    signal up: Bit<u8> = 1;
+    signal drive: Bit<u8> = 1;
+    signal full: Bit<u32> = 0;
+    signal empty: Bit<u32> = 0;
+    signal levels: [Bit<u8>; 3];
+    signal edges: [Bit<u32>; 3];
+    let supply = Supply(rail) { volts: 3.3 };
+    let plain_pad = McuPadCell(high, none, none, none, levels[0], edges[0], plain, rail, gnd);
+    let plain_load = Resistor(plain, gnd) { r: 1k };
+    let shared_pad = McuPadCell(drive, none, none, none, levels[1], edges[1], shared, rail, gnd);
+    let shared_load = Resistor(shared, gnd) { r: 1k };
+    let shared_dac = McuDacOutput(full, shared, rail, gnd);
+    let pulled_pad = McuPadCell(released, up, none, none, levels[2], edges[2], pulled, rail, gnd);
+    let pulled_dac = McuDacOutput(empty, pulled, rail, gnd);
+}
+digital for Top {
+    on at(2u) {
+        drive <- 2;
+        full <- 2147483648 + 255;
+        empty <- 2147483648;
+    }
+}",
+    );
+    let (table, _) = bench.run(4e-6, &["plain", "shared", "pulled"]);
+    let near = |name: &str, time: f64, wanted: f64| {
+        let (_, volts) = table.reals(name).into_iter().take_while(|(at, _)| *at <= time + 1e-15).last().expect("a row at or before the time");
+        assert!((volts - wanted).abs() <= 1e-6, "{name} at {time:e} s: {volts} V, not {wanted}");
+    };
+    near("plain", 1e-6, 3.3 * 1000.0 / 1025.0);
+    near("shared", 1e-6, 3.3 * 1000.0 / 1025.0);
+    near("pulled", 1e-6, 3.3);
+    near("shared", 3e-6, 1.65);
+    near("pulled", 3e-6, 3.3 / 46.0);
 }

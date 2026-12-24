@@ -26,7 +26,9 @@ impl McuTransfer {
     }
 }
 
-/// One ADC channel: a sampling capacitor behind a switch on the pad's node, then a quantiser.
+/// One ADC channel: a sampling capacitor behind a switch on the pad's node, then a quantiser. The input leaks to `vss`
+/// through `roff`, as a real one does, so a channel nothing is wired to has a voltage; a source of `r` ohms reads `r / roff`
+/// of its voltage low: behind 50 kOhm one part in 20 million, or 0.0002 of a 12-bit code at full scale.
 pub module McuAdcInput(
     in sample: Bit<u8>,
     in convert: Bit<u32>,
@@ -47,11 +49,15 @@ pub module McuAdcInput(
     noise: f64 = 0.0 where noise >= 0.0;
     seed: u64 = 1;
     signal held: Electrical;
+    /// The charge of the sampling capacitor.
+    signal q: Charge;
     signal generator: Bit<u64> = seed;
 }
 
 analog for McuAdcInput {
-    i(held, vss) +> csample * ddt(held, vss);
+    i(pad, vss) +> v(pad, vss) / roff;
+    charge(q) +> csample * v(held, vss);
+    i(held, vss) +> ddt(q);
     if is_static() {
         // The capacitor starts empty: at the operating point an open switch would charge it to the pad through `roff`.
         i(held, vss) +> v(held, vss) / rsample;
