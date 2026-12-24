@@ -14,6 +14,7 @@ use std::ops::Range;
 
 use piperine_ir::{Body, DependencyTarget, ExpressionId, Ir, ModelTypeKind, StatementId, ValueType};
 
+use crate::error::PlanError;
 use crate::pin::PinLayout;
 use crate::plan::{PlanMode, PlanSource, ReadSet};
 
@@ -97,16 +98,24 @@ pub struct PreparedValues {
 }
 
 impl PreparedValues {
-    /// The prepared values of `body`; none for a body that has nothing worth storing.
-    pub(crate) fn of(body: Body<'_>) -> PreparedValues {
-        let mut constancy = Constancy::of(body);
+    /// The prepared values of `body`; none for a body that has nothing worth storing. What reads one of the params `moving` is not
+    /// prepared: the pin holds bytes, which end a tangent, so a function that is differentiated against a param computes what
+    /// follows it. That none is read here after all is asked again of the finished table, and refused by name.
+    pub(crate) fn of(body: Body<'_>, moving: &BTreeSet<u32>) -> Result<PreparedValues, PlanError> {
+        let mut constancy = Constancy::of(body, moving);
         let mut demand = Demand::of(body, &constancy);
         // each pass takes at least one local out of the constant ones
         while !demand.left().is_empty() {
             constancy.leave(demand.left());
             demand = Demand::of(body, &constancy);
         }
-        PreparedLayout::new(body.ir(), &constancy, demand).values().judged(body)
+        let values = PreparedLayout::new(body.ir(), &constancy, demand).values();
+        // what the checks of the params read is not among these: a check decides whether a run begins, not what a value is
+        if let Some(param) = moving.iter().find(|param| values.reads.contains(&PlanSource::Param(**param))) {
+            let name = body.params().get(*param as usize).map_or("", |param| param.name.as_str());
+            return Err(PlanError::without_gradient(body.name(), format!("a prepared value reads param `{name}`, whose derivative ends in it")));
+        }
+        Ok(values.judged(body))
     }
 
     /// These values with the checks of the params of `body`, when a step waits: a run refuses params that fail one before anything

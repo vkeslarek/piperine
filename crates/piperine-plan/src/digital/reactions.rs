@@ -6,6 +6,7 @@ use piperine_abi::shape::specification::{CommitSiteSpecification, ReactionSpecif
 use piperine_ir::{Body, EventSource, Expression, ExpressionId, Ir, IrOrigin, Projection, Statement, DependencyTarget as Query, ValueAnalysisKind, ValueType};
 
 use crate::array::ArrayPin;
+use crate::gradient::GradientPartials;
 use crate::pin::PinLayout;
 use crate::digital::{PlanDigital, RecordLayout};
 use crate::plan::{BodyPlan, FunctionPlan, PlanMode, PlanPins, PlanShape, ReadSet, PlanSource, PlanTarget};
@@ -118,9 +119,9 @@ impl StatementPlan {
 impl PlanDigital {
     /// Declares the discrete functions of `body`: `cross:*`, `ttol:*`, `etol:*`, `drive:*`,
     /// `event:*`, `drive:*.changed`, `at:*.*`.
-    pub(crate) fn functions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>) -> Vec<FunctionPlan> {
+    pub(crate) fn functions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>, gradient: &GradientPartials<'_>) -> Vec<FunctionPlan> {
         let mut functions = Vec::new();
-        Self::cross_functions(s, pins, body, &mut functions);
+        Self::cross_functions(s, pins, body, gradient, &mut functions);
         Self::tolerance_functions(s, pins, body, &mut functions);
         Self::drive_functions(s, pins, body, &mut functions);
         Self::event_functions(s, pins, body, &mut functions);
@@ -135,13 +136,14 @@ impl PlanDigital {
         functions.push(plan);
     }
 
-    /// The `cross:*` functions, one per crossing event.
-    fn cross_functions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    /// The `cross:*` functions, one per crossing event, each with the partials `gradient` asks of it.
+    fn cross_functions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>, gradient: &GradientPartials<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, e) in body.events().iter().enumerate() {
             let EventSource::Cross { .. } = e.source else { continue };
             let k = k as u32;
             let set = ReadSet::target(body, Query::Cross(k));
-            let plan = BodyPlan::function(PlanMode::Cross(k), &set, vec![(PlanTarget::Watch(k), Some(&set))]);
+            let mut plan = BodyPlan::function(PlanMode::Cross(k), &set, vec![(PlanTarget::Watch(k), Some(&set))]);
+            gradient.declare(&mut plan);
             Self::declare_function(s, pins, body, functions, format!("cross:{k}"), &e.origin, plan);
         }
     }
