@@ -6,8 +6,8 @@
 //! MSL package (`std::mcu::esp32`) holds those.
 //!
 //! Module pins: module datasheet, table 3. Pins 34 to 39 are inputs alone and have no pull resistor (chip datasheet,
-//! section 2.3.1): `PinDescription` has no place for the pull, so a pull asked of them is accepted here and in the
-//! simulator. ADC channels: table 3 (`ADC1_CH0` on GPIO36, `CH3` on 39, `CH4` to `CH7` on 32 to 35); DAC: table 3
+//! section 2.3.1): their `has_pull` is false, and a pull asked of them is refused on the chip and in the simulator.
+//! ADC channels: table 3 (`ADC1_CH0` on GPIO36, `CH3` on 39, `CH4` to `CH7` on 32 to 35); DAC: table 3
 //! (`DAC_1` on GPIO25, `DAC_2` on GPIO26). The second ADC is left out: it is shared with the radio.
 //!
 //! Costs are provisional: nothing was timed on the chip.
@@ -29,32 +29,32 @@ const DIGITAL: &[PinFunction] = &[PinFunction::Input, PinFunction::Output, PinFu
 
 /// The pins the module brings out. Pins 34 to 39 are inputs alone, with no pull.
 const PINS: &[PinDescription] = &[
-    PinDescription { id: PinId(0), name: "GPIO0", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(1), name: "GPIO1", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(2), name: "GPIO2", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(3), name: "GPIO3", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(4), name: "GPIO4", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(5), name: "GPIO5", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(12), name: "GPIO12", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(13), name: "GPIO13", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(14), name: "GPIO14", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(15), name: "GPIO15", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(16), name: "GPIO16", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(17), name: "GPIO17", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(18), name: "GPIO18", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(19), name: "GPIO19", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(21), name: "GPIO21", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(22), name: "GPIO22", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(23), name: "GPIO23", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(25), name: "GPIO25", bank: SUPPLY, functions: &[PinFunction::Input, PinFunction::Output, PinFunction::OpenDrain, PinFunction::Dac { channel: 0 }] },
-    PinDescription { id: PinId(26), name: "GPIO26", bank: SUPPLY, functions: &[PinFunction::Input, PinFunction::Output, PinFunction::OpenDrain, PinFunction::Dac { channel: 1 }] },
-    PinDescription { id: PinId(27), name: "GPIO27", bank: SUPPLY, functions: DIGITAL },
-    PinDescription { id: PinId(32), name: "GPIO32", bank: SUPPLY, functions: &[PinFunction::Input, PinFunction::Output, PinFunction::OpenDrain, PinFunction::Adc { converter: 0, channel: 4 }] },
-    PinDescription { id: PinId(33), name: "GPIO33", bank: SUPPLY, functions: &[PinFunction::Input, PinFunction::Output, PinFunction::OpenDrain, PinFunction::Adc { converter: 0, channel: 5 }] },
-    PinDescription { id: PinId(34), name: "GPIO34", bank: SUPPLY, functions: &[PinFunction::Input, PinFunction::Adc { converter: 0, channel: 6 }] },
-    PinDescription { id: PinId(35), name: "GPIO35", bank: SUPPLY, functions: &[PinFunction::Input, PinFunction::Adc { converter: 0, channel: 7 }] },
-    PinDescription { id: PinId(36), name: "GPIO36", bank: SUPPLY, functions: &[PinFunction::Input, PinFunction::Adc { converter: 0, channel: 0 }] },
-    PinDescription { id: PinId(39), name: "GPIO39", bank: SUPPLY, functions: &[PinFunction::Input, PinFunction::Adc { converter: 0, channel: 3 }] },
+    PinDescription { id: PinId(0), name: "GPIO0", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(1), name: "GPIO1", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(2), name: "GPIO2", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(3), name: "GPIO3", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(4), name: "GPIO4", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(5), name: "GPIO5", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(12), name: "GPIO12", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(13), name: "GPIO13", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(14), name: "GPIO14", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(15), name: "GPIO15", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(16), name: "GPIO16", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(17), name: "GPIO17", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(18), name: "GPIO18", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(19), name: "GPIO19", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(21), name: "GPIO21", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(22), name: "GPIO22", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(23), name: "GPIO23", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(25), name: "GPIO25", bank: SUPPLY, has_pull: true, functions: &[PinFunction::Input, PinFunction::Output, PinFunction::OpenDrain, PinFunction::Dac { channel: 0 }] },
+    PinDescription { id: PinId(26), name: "GPIO26", bank: SUPPLY, has_pull: true, functions: &[PinFunction::Input, PinFunction::Output, PinFunction::OpenDrain, PinFunction::Dac { channel: 1 }] },
+    PinDescription { id: PinId(27), name: "GPIO27", bank: SUPPLY, has_pull: true, functions: DIGITAL },
+    PinDescription { id: PinId(32), name: "GPIO32", bank: SUPPLY, has_pull: true, functions: &[PinFunction::Input, PinFunction::Output, PinFunction::OpenDrain, PinFunction::Adc { converter: 0, channel: 4 }] },
+    PinDescription { id: PinId(33), name: "GPIO33", bank: SUPPLY, has_pull: true, functions: &[PinFunction::Input, PinFunction::Output, PinFunction::OpenDrain, PinFunction::Adc { converter: 0, channel: 5 }] },
+    PinDescription { id: PinId(34), name: "GPIO34", bank: SUPPLY, has_pull: false, functions: &[PinFunction::Input, PinFunction::Adc { converter: 0, channel: 6 }] },
+    PinDescription { id: PinId(35), name: "GPIO35", bank: SUPPLY, has_pull: false, functions: &[PinFunction::Input, PinFunction::Adc { converter: 0, channel: 7 }] },
+    PinDescription { id: PinId(36), name: "GPIO36", bank: SUPPLY, has_pull: false, functions: &[PinFunction::Input, PinFunction::Adc { converter: 0, channel: 0 }] },
+    PinDescription { id: PinId(39), name: "GPIO39", bank: SUPPLY, has_pull: false, functions: &[PinFunction::Input, PinFunction::Adc { converter: 0, channel: 3 }] },
 ];
 
 /// The module ESP32-WROOM-32E: 40 pad numbers, the first ADC alone, two DAC outputs.

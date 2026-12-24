@@ -4,10 +4,14 @@
 use std::process::Command;
 
 use piperine_embedded::description::{PinFunction, PinId};
+use piperine_embedded::{ConfigError, Pull};
 use piperine_embedded_esp32::description::ESP32_WROOM_32E;
 
 /// The MSL package.
 const PACKAGE: &str = include_str!("../../piperine-language/std/mcu/esp32.msl");
+
+/// The limits `piperine-mcu size` reads.
+const LIMITS: &str = include_str!("../limits.txt");
 
 /// The source of the description.
 const DESCRIPTION: &str = include_str!("../src/description.rs");
@@ -81,8 +85,8 @@ fn the_module_names_its_datasheet_and_its_pins() {
 }
 
 #[test]
-fn the_chip_half_implements_the_five_capabilities() {
-    for implemented in ["impl Chip for Esp32", "impl ProvidesGpio for Esp32", "impl ProvidesI2c for Esp32", "impl ProvidesUart for Esp32", "impl ProvidesAdc for Esp32", "impl ProvidesPowerPwm for Esp32"] {
+fn the_chip_half_implements_the_capabilities_it_claims() {
+    for implemented in ["impl Chip for Esp32", "impl ProvidesGpio for Esp32", "impl ProvidesI2c for Esp32", "impl ProvidesUart for Esp32", "impl ProvidesAdc for Esp32", "impl ProvidesPowerPwm for Esp32", "impl ProvidesInterrupts for Esp32"] {
         assert!(CHIP_HALF.contains(implemented), "the chip half has `{implemented}`");
     }
     assert!(!CHIP_HALF.contains("impl ProvidesBreakInput"), "esp-hal implements no fault input, so the chip claims none");
@@ -99,4 +103,26 @@ fn the_description_half_has_no_chip_hal_in_its_graph() {
     assert!(tree.status.success(), "{}", String::from_utf8_lossy(&tree.stderr));
     assert!(graph.contains("piperine-embedded "), "the graph is the crate's:\n{graph}");
     assert!(!graph.lines().any(|line| line.starts_with("esp-")), "no chip HAL without the feature `chip`:\n{graph}");
+}
+
+#[test]
+fn the_limits_file_holds_the_numbers_of_the_description() {
+    let lines: Vec<&str> = LIMITS.lines().filter(|line| !line.starts_with('#')).collect();
+    let limits = ESP32_WROOM_32E.limits;
+    // Flash 4 MiB = 4 * 1024 * 1024 = 4194304; RAM 520 KiB = 520 * 1024 = 532480; no stack number; core 240 MHz.
+    assert_eq!(lines, ["name = ESP32-WROOM-32E", "flash_bytes = 4194304", "ram_bytes = 532480", "core_hertz = 240000000"]);
+    assert_eq!(ESP32_WROOM_32E.name, "ESP32-WROOM-32E");
+    assert_eq!((limits.flash_bytes, limits.ram_bytes, limits.stack_bytes), (Some(4_194_304), Some(532_480), None));
+    assert_eq!(ESP32_WROOM_32E.clocks.core.0, 240_000_000);
+}
+
+#[test]
+fn a_pull_is_refused_on_the_pins_that_have_no_resistor() {
+    for pin in [34, 35, 36, 39] {
+        for pull in [Pull::Up, Pull::Down] {
+            assert_eq!(ESP32_WROOM_32E.check_pull(PinId(pin), pull), Err(ConfigError::NoPull { pin: PinId(pin) }));
+        }
+        assert_eq!(ESP32_WROOM_32E.check_pull(PinId(pin), Pull::None), Ok(()));
+    }
+    assert_eq!(ESP32_WROOM_32E.check_pull(PinId(27), Pull::Up), Ok(()));
 }

@@ -22,6 +22,11 @@ pub enum ConfigError {
         /// The function asked of it.
         function: PinFunction,
     },
+    /// A pull was asked of a pin with no pull resistor.
+    NoPull {
+        /// The pin.
+        pin: PinId,
+    },
     /// The chip has no such instance.
     NoSuchInstance {
         /// The kind of peripheral.
@@ -116,6 +121,7 @@ impl fmt::Display for ConfigError {
         match self {
             ConfigError::NoSuchPin { pin } => write!(formatter, "the chip has no pin {}", pin.0),
             ConfigError::PinCannot { pin, function } => write!(formatter, "pin {} cannot be {}", pin.0, function.name()),
+            ConfigError::NoPull { pin } => write!(formatter, "pin {} has no pull resistor", pin.0),
             ConfigError::NoSuchInstance { kind, index } => write!(formatter, "the chip has no {} {index}", kind.name()),
             ConfigError::AlreadyTaken { kind, index } => write!(formatter, "{} {index} is already taken", kind.name()),
             ConfigError::OutOfRange { what, asked, limit } => write!(formatter, "{} {asked} is out of range, the limit is {limit}", what.name()),

@@ -7,7 +7,7 @@ mod refusal_text;
 
 use self::refusal_text::RefusalText;
 use crate::adc::Reference;
-use crate::configuration::Hertz;
+use crate::configuration::{Hertz, Pull};
 use crate::configuration_error::ConfigError;
 
 /// A pin, by the number of its pad.
@@ -250,6 +250,8 @@ pub struct PinDescription {
     pub name: &'static str,
     /// Its supply group.
     pub bank: SupplyBank,
+    /// Whether it has pull resistors. A pin with none takes `Pull::None` alone.
+    pub has_pull: bool,
     /// What it may carry.
     pub functions: &'static [PinFunction],
 }
@@ -513,6 +515,16 @@ impl ChipDescription {
             return Ok(());
         }
         Err(ConfigError::PinCannot { pin, function })
+    }
+
+    /// Whether `pin` can be given `pull`: `ConfigError::NoPull` for a pull on a pin with no resistor, and
+    /// `ConfigError::NoSuchPin` for a pin the chip lacks.
+    pub fn check_pull(&self, pin: PinId, pull: Pull) -> Result<(), ConfigError> {
+        let description = self.pin(pin).ok_or(ConfigError::NoSuchPin { pin })?;
+        if pull == Pull::None || description.has_pull {
+            return Ok(());
+        }
+        Err(ConfigError::NoPull { pin })
     }
 
     /// Whether the chip has instance `index` of `kind`: `ConfigError::NoSuchInstance` when it does not. A value made from

@@ -7,11 +7,42 @@
 use std::path::Path;
 
 use object::{Object, ObjectSection, SectionFlags, elf};
-use piperine_embedded::description::ChipDescription;
-use piperine_embedded_esp32::description::ESP32_WROOM_32E;
 
-/// The chips whose limits are known here.
-const CHIPS: [&ChipDescription; 1] = [&ESP32_WROOM_32E];
+/// The limits files of the chips known here, each shipped by its support crate and built into the program: this crate
+/// depends on none of them.
+const SHIPPED: [&str; 1] = [include_str!("../../../piperine-embedded-esp32/limits.txt")];
+
+/// What a limits file says of a chip that `size` holds an ELF to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ChipMemory {
+    /// The chip's name.
+    name: &'static str,
+    /// Bytes of flash, when known.
+    flash_bytes: Option<u32>,
+    /// Bytes of RAM, when known.
+    ram_bytes: Option<u32>,
+}
+
+impl ChipMemory {
+    /// The chip of a limits file: lines `key = value`, a `#` one a comment. The keys are `name`, `flash_bytes`,
+    /// `ram_bytes`, `stack_bytes` and `core_hertz`, of which the last two are not of an ELF's sections.
+    fn read(file: &'static str) -> Result<ChipMemory, String> {
+        let (mut name, mut flash_bytes, mut ram_bytes) = (None, None, None);
+        for line in file.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')) {
+            let (key, value) = line.split_once('=').map(|(key, value)| (key.trim(), value.trim())).ok_or_else(|| format!("no `=` in the line `{line}`"))?;
+            let number = || value.parse::<u32>().map_err(|_| format!("`{value}` is no number of `{key}`"));
+            match key {
+                "name" => name = Some(value),
+                "flash_bytes" => flash_bytes = Some(number()?),
+                "ram_bytes" => ram_bytes = Some(number()?),
+                "stack_bytes" | "core_hertz" => drop(number()?),
+                _ => return Err(format!("no key `{key}` of a limits file")),
+            }
+        }
+        let name = name.ok_or("a limits file with no `name`")?;
+        Ok(ChipMemory { name, flash_bytes, ram_bytes })
+    }
+}
 
 /// The sections of an ELF as the memories of a chip.
 pub struct ElfSize;
@@ -19,14 +50,14 @@ pub struct ElfSize;
 impl ElfSize {
     /// The table of `elf` against the limits of the chip `chip`; an unknown name is an error that lists the known ones.
     pub fn table(elf: &Path, chip: &str) -> Result<String, String> {
-        let Some(description) = CHIPS.iter().find(|description| description.name == chip) else {
-            let known: Vec<&str> = CHIPS.iter().map(|description| description.name).collect();
+        let chips = SHIPPED.iter().map(|file| ChipMemory::read(file)).collect::<Result<Vec<ChipMemory>, String>>()?;
+        let Some(memory) = chips.iter().find(|memory| memory.name == chip) else {
+            let known: Vec<&str> = chips.iter().map(|memory| memory.name).collect();
             return Err(format!("no chip `{chip}`; the known ones are: {}", known.join(", ")));
         };
         let bytes = std::fs::read(elf).map_err(|error| format!("cannot read {}: {error}", elf.display()))?;
         let (flash, ram) = ElfSize::of_bytes(&bytes).map_err(|reason| format!("{}: {reason}", elf.display()))?;
-        let limits = description.limits;
-        Ok(format!("{}\n{}{}", description.name, ElfSize::row("flash", flash, limits.flash_bytes), ElfSize::row("ram", ram, limits.ram_bytes)))
+        Ok(format!("{}\n{}{}", memory.name, ElfSize::row("flash", flash, memory.flash_bytes), ElfSize::row("ram", ram, memory.ram_bytes)))
     }
 
     /// The bytes of flash and of RAM of the ELF `bytes`.
