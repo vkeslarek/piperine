@@ -13,6 +13,7 @@ use super::literal_variables::WidthChoice;
 use super::call::CallParameters;
 use crate::types::generics::inference::{BoundedCall, Inference};
 use crate::types::generics::GenericsSolver;
+use crate::types::traits::derives::DerivedTrait;
 use crate::types::traits::reference_ranks::ReferenceRanks;
 use crate::types::{TraitArguments, GenericSignature};
 use crate::types::{Builtin, Callee, CalleeMethod, CheckedType, ConstTerm, GenericValue, Instantiation, IntrinsicBinding, Length, MethodCandidates, Nominal, Substitution};
@@ -137,6 +138,8 @@ impl ExpressionTyping<'_, '_> {
             }
             return None;
         }
+        // an open literal is of the type the path names, once held to it
+        let read_ty = self.resolved(&read_ty);
         if let CheckedType::Param(parameter) = read_ty {
             return self.generics().parameter_trait_path_call(parameter, function, rest, (expr, first.value));
         }
@@ -163,6 +166,9 @@ impl ExpressionTyping<'_, '_> {
         };
         let found = found.map(|(items, receiver)| (items[0], receiver));
         let Some((item, recv_ty)) = found else {
+            if let Some(called) = self.structural_method_call(expr, (first.value, &declared), function, rest) {
+                return called;
+            }
             let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
             self.checker.coded(file, "E0187", span, format!("`{}` does not implement the trait that gives `{name}` (§3.7.8)", read_ty.name(self.checker.state.design)), "a type that does not implement the trait");
             for arg in rest {
@@ -200,6 +206,33 @@ impl ExpressionTyping<'_, '_> {
             Some(row) => self.intrinsic_method_call(expr, recv, recv_ty, function, row, args),
             None => self.method_call_of(expr, recv, recv_ty, function, args),
         }
+    }
+
+    /// The call `expr` of the trait's own function `function` (`PartialEq::eq(a, b)`, `a.lt(b)`) on `receiver`, a value and its type,
+    /// that has the trait with no `impl` written: a struct or an enum by its derive, a tuple, an array and `()` by their parts
+    /// (H.8 rules 2, 3 and 7). It is typed as the call of a bound that writes the trait alone, `PartialEq<Self, bool>`, and the
+    /// instance runs the engine's operator over the parts, as it does for `a == b`. `None` when the type has no such trait.
+    pub(super) fn structural_method_call(&mut self, expr: BodyExpressionId, (receiver, declared): (BodyExpressionId, &CheckedType), function: DeclarationId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
+        let trait_declaration = self.trait_of_function(function)?;
+        let which = self.state.design.language_items().item(trait_declaration).and_then(DerivedTrait::of_item)?;
+        let own = ReferenceRanks::of(declared).into_iter().find(|own| self.trait_typing().has_by_parts(own, which))?;
+        let values = BoundCheck::new(self).written_values(trait_declaration, &[], &own)?;
+        let signature = self.generics().generic_signature(trait_declaration);
+        self.state.generics.give_bound_substitution(Substitution::of(&signature, &values));
+        self.state.result.bound_arguments.insert(expr, TraitArguments { values, through: Substitution::new() });
+        self.trait_typing().reach_part_equal_functions(&own);
+        let result = self.method_call_of(expr, receiver, &own, function, args);
+        // a call refused before its signature was read leaves them unread
+        self.state.generics.take_bound_substitution();
+        if result.is_some() {
+            self.state.result.callees.insert(expr, Callee::Bound { item: function });
+        }
+        Some(result)
+    }
+
+    /// The function `name` with a `self` that a trait of H.8 declares: what the dot calls on a type that has the trait by its parts.
+    pub(super) fn structural_function(&self, name: &str) -> Option<DeclarationId> {
+        DerivedTrait::ALL.into_iter().filter_map(|which| self.state.design.language_items().declaration(which.item())).filter_map(|declared| self.state.traits.item(declared, name)).find(|function| self.takes_self(*function))
     }
 
     /// The row of the engine the method `function` is, `None` for a function that has a body of its own.

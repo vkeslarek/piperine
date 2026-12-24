@@ -105,19 +105,25 @@ impl TraitTyping<'_, '_> {
             CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::OpenInteger(_) | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::GenericFloat { .. } | CheckedType::Str => {
                 BoundCheck::new(&mut *self.checker).impl_exists(which.item(), ty)
             }
-            // H.8 rules 4 and 6: a type implements a trait when it derives it and each of its parts, read at the instance's
-            // arguments, does (`Wrap<f64>` with a field `G<T>` reads `G<f64>`), or when an `impl` is written for it (that `impl`
-            // states what its arguments must have)
-            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
-                let derived = self.expressions().derives(nominal.declaration, which.item()) && self.part_without(nominal, which).is_none();
-                derived || self.written_impl(ty, which)
-            }
+            // H.8 rules 4 and 6: a type implements a trait when it derives it and each of its parts does, or when an `impl` is
+            // written for it (that `impl` states what its arguments must have)
+            CheckedType::Struct(_) | CheckedType::Enum(_) => self.has_by_parts(ty, which) || self.written_impl(ty, which),
             // the structural types are answered above, by `structural_implements`
             CheckedType::Unit | CheckedType::Array(..) | CheckedType::Tuple(_) => false,
             CheckedType::Fn(..) => which == DerivedTrait::Debug,
             CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Event | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } | CheckedType::Record(_) => false,
             // what a parameter implements is what its bounds give (§3 rule 9)
             CheckedType::Param(param) => self.generics().param_implements(*param, which),
+        }
+    }
+
+    /// Whether `ty` has the trait `which` by its parts, with no `impl` written: a tuple, an array and `()` when each part has it
+    /// (P1.12), a struct or an enum that derives it when each part, read at the instance's arguments, does (`Wrap<f64>` with a
+    /// field `G<T>` reads `G<f64>`).
+    pub(in crate::types) fn has_by_parts(&mut self, ty: &CheckedType, which: DerivedTrait) -> bool {
+        match ty {
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => self.expressions().derives(nominal.declaration, which.item()) && self.part_without(nominal, which).is_none(),
+            other => self.structural_implements(other, which) == Some(true),
         }
     }
 

@@ -709,6 +709,12 @@ impl ExpressionTyping<'_, '_> {
         };
         let found = self.method_of(expr, &declared, name);
         let Some((function, receiver)) = found else {
+            // a type that has the trait by its derive or its parts, with no `impl` to look up (H.8)
+            if let Some(function) = self.structural_function(name)
+                && let Some(called) = self.structural_method_call(expr, (*recv, &declared), function, args)
+            {
+                return called;
+            }
             // a method the receiver's `let`-defaulted width keeps out is a later use that needs another float type
             if self.refused_by_a_let_default(*recv, &as_found, |this| this.method_taking(expr, &as_found, name)) {
                 for arg in args {
