@@ -393,7 +393,7 @@ impl Cli {
         Command::new(ABI_CHECK)
             .about("Hold a device library to the device ABI, one line per check")
             .arg(Arg::new("library").required(true).value_name("LIBRARY").value_parser(PathBufValueParser::new()).help("the shared library that exports `piperine_abi_1`"))
-            .after_help("Exit codes:\n  0  no check failed\n  1  a check failed, or the file is no device library\n  2  the command line is wrong\n\nThe checks run the library's code in this process: check only a library you trust.")
+            .after_help("Exit codes:\n  0  every check that ran passed\n  1  a check failed, nothing could be checked, or the file is no device library\n  2  the command line is wrong\n\nThe checks run the library's code in this process: check only a library you trust.")
     }
 
     /// `piperine py`: the Python setup submenu. With no subcommand it prints its help.
