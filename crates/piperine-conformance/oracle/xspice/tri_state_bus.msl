@@ -1,0 +1,51 @@
+// The twin of `tri_state_bus.cir`: the library's drivers on a bus with its pull-up and on a bus with none. What a bus holds is shown as five bits, the
+// strength (0 high impedance, 1 weak, 2 pull, 3 strong, 4 supply) above the level (0 low, 1 high, 2 unknown, 3 high impedance).
+pub nature Wire;
+impl Discrete<Driven> for Wire {}
+impl Resolve<Driven> for Wire {
+    fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {
+        Driven::strongest(drives)
+    }
+}
+fn shown(seen: Driven) -> u5 {
+    let level: u5 = if seen.v.is_low() { 0 } else if seen.v.is_high() { 1 } else if seen.v.is_x() { 2 } else { 3 };
+    let strength: u5 = match seen.s {
+        Strength::HighZ => 0,
+        Strength::Weak => 1,
+        Strength::Pull => 2,
+        Strength::Strong => 3,
+        Strength::Supply => 4,
+    };
+    strength << 2 | level
+}
+module Stimulus(out d0: Bit = true, out oe0: Bit = false, out d1: Bit = false, out oe1: Bit = false) {}
+digital for Stimulus {
+    on at(1n) { oe0 <- true; }
+    on at(2n) { oe1 <- true; }
+    on at(3n) { d1 <- true; }
+    on at(4n) { d0 <- false; }
+    on at(5n) { oe1 <- false; }
+    on at(6n) { oe0 <- false; }
+    on at(7n) { oe1 <- true; }
+    on at(8n) { d1 <- false; }
+    on at(9n) { oe1 <- false; oe0 <- true; }
+    on at(10n) { oe0 <- false; }
+}
+module Twin() {
+    signal d0: Bit;
+    signal oe0: Bit;
+    signal d1: Bit;
+    signal oe1: Bit;
+    signal pulled: Wire;
+    signal open: Wire;
+    signal line: Bit<u5>;
+    signal bare: Bit<u5>;
+    let stimulus = Stimulus(d0, oe0, d1, oe1);
+    let buffer0 = Tribuf(pulled, d0, oe0);
+    let buffer1 = Tribuf(pulled, d1, oe1);
+    let pull = Pullup(pulled);
+    let bare0 = Tribuf(open, d0, oe0);
+    let bare1 = Tribuf(open, d1, oe1);
+    line = shown(pulled);
+    bare = shown(open);
+}
