@@ -50,11 +50,11 @@ impl BodyPlan {
     }
 
     /// The carried observables of `body`, in the groups one function writes: those with the same faults of their own
-    /// (`Body::observable_faults`) panic together or not at all, so they share one. A body whose `let`s cannot panic has one group.
+    /// (`ObservableFaults::of`) panic together or not at all, so they share one. A body whose `let`s cannot panic has one group.
     fn observation_groups(body: Body<'_>) -> Vec<Vec<u32>> {
         let mut groups: Vec<(ObservableFaults, Vec<u32>)> = Vec::new();
         for k in Self::carried_observables(body) {
-            let faults = body.observable_faults(k as usize);
+            let faults = ObservableFaults::of(body, k as usize);
             match groups.iter_mut().find(|(shared, _)| *shared == faults) {
                 Some((_, group)) => group.push(k),
                 None => groups.push((faults, vec![k])),
