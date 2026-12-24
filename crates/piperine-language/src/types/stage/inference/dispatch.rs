@@ -2,6 +2,7 @@
 //! read under the parameters that `impl` (or the trait's default) has there. The stage inference reads the stage, the effect
 //! and the function values of each.
 
+use crate::evaluation::EvaluationLimits;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId};
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::check::Checker;
@@ -103,7 +104,16 @@ impl StageInference<'_, '_> {
     fn bind_method_arguments(&self, expr: BodyExpressionId, function: DeclarationId, outer: &Substitution, bindings: &mut Substitution) {
         let Some(arguments) = self.types.method_arguments(expr) else { return };
         for (parameter, argument) in GenericSignature::of(self.design, function).parameters().iter().zip(arguments) {
-            bindings.bind(parameter.declaration, outer.folded_value(self.types, argument));
+            self.bind_given(parameter.declaration, argument, outer, bindings);
+        }
+    }
+
+    /// Binds `parameter` to what a call gives it, `argument` read under `outer`. One that makes a type of more parts than a type may have
+    /// (Appendix C.2) is never built: the parameter is left out, as one given no concrete type is, and the elaborator refuses the
+    /// instance (`E0106`). So a chain of calls whose type grows at each one ends here.
+    fn bind_given(&self, parameter: DeclarationId, argument: &GenericValue, outer: &Substitution, bindings: &mut Substitution) {
+        if !self.types.argument_has_more_parts_than(EvaluationLimits::default().type_parts, argument, outer) {
+            bindings.bind(parameter, outer.folded_value(self.types, argument));
         }
     }
 
@@ -114,7 +124,7 @@ impl StageInference<'_, '_> {
         let mut bindings = Substitution::new();
         if let Some(instantiation) = self.types.instantiation(expr) {
             for (parameter, argument) in GenericSignature::of(self.design, instantiation.item).parameters().iter().zip(&instantiation.arguments) {
-                bindings.bind(parameter.declaration, outer.folded_value(self.types, argument));
+                self.bind_given(parameter.declaration, argument, &outer, &mut bindings);
             }
         }
         if let Some(Callee::Method(function) | Callee::Function(function)) = self.types.callee(expr) {
