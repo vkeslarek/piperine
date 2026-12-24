@@ -14,7 +14,8 @@ use crate::session::ParamTrial;
 
 impl Batch {
     /// The batch `spec` asks, `None` for a request with no batch key. `P0010` naming the keys for keys that do not go together,
-    /// and for a `plot`, a `csv` or a `records` file with `mc` or `optimize`, which have no single table of the analysis.
+    /// for a `plot`, a `csv` or a `records` file with `mc` or `optimize`, which have no single table of the analysis, and for a
+    /// `raw` file with any of them, which holds one plot.
     pub fn of(spec: &RunSpec) -> Result<Option<Batch>, Failure> {
         let batch = match (&spec.sweep, &spec.monte_carlo, &spec.optimize) {
             (None, None, None) => return Ok(None),
@@ -80,13 +81,19 @@ impl Batch {
         spec.fault(None, format!("run `{}`: {why}", spec.name), "keys of a batch")
     }
 
-    /// Refuses a `plot`, a `csv` or a `records` file for a batch that is no sweep.
+    /// Refuses a `raw` file for every batch, and a `plot`, a `csv` or a `records` file for a batch that is no sweep.
     fn refuse_single_files(&self, spec: &RunSpec) -> Result<(), Failure> {
         let key = match self {
-            Batch::Sweep(_) => return Ok(()),
+            Batch::Sweep(_) => "sweeps",
             Batch::MonteCarlo(_) | Batch::SweptMonteCarlo { .. } => "mc",
             Batch::Optimize(_) | Batch::YieldOptimize { .. } => "optimize",
         };
+        if spec.raw.is_some() {
+            return Err(Batch::refused(spec, &format!("`raw` does not go with `{key}`: a raw file is one plot")));
+        }
+        if matches!(self, Batch::Sweep(_)) {
+            return Ok(());
+        }
         let files = [("plot", &spec.plot), ("csv", &spec.csv), ("records", &spec.records)];
         match files.iter().find(|(_, given)| given.is_some()) {
             Some((file, _)) => {
