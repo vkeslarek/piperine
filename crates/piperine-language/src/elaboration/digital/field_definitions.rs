@@ -105,7 +105,9 @@ impl DigitalLowering<'_, '_, '_> {
     /// The part `levels` of `value` by the definitions it is made of: the one that names it, or is around it, else the composition of
     /// those inside it with what the value starts at.
     fn defined_part(&mut self, value: &ComposedValue, levels: &[u32], origin: &IrOrigin) -> Option<LoweredExpr> {
-        let (mut ty, mut base, mut written) = (value.whole.clone(), value.base, value.written.clone());
+        let (mut ty, mut base) = (value.whole.clone(), value.base);
+        // the drive of the whole holds the reads themselves
+        let mut written: Vec<PartDefinition> = value.written.iter().map(|part| PartDefinition { steps: part.steps.clone(), value: self.another(part.value) }).collect();
         for level in levels {
             if let Some(around) = written.iter().find(|part| part.steps.is_empty()) {
                 base = Some(around.value);
@@ -251,8 +253,21 @@ impl DigitalLowering<'_, '_, '_> {
         })
     }
 
+    /// Another expression of the value `read`, a constant, a read of a carrier or a part of one: an expression stands in one place.
+    fn another(&mut self, read: LoweredExpr) -> LoweredExpr {
+        let (Some(kind), Some(origin)) = (self.state.builder.expression_kind(read).cloned(), self.state.builder.expression_origin(read).cloned()) else { return read };
+        let kind = match kind {
+            Expression::Field { expression, index } => Expression::Field { expression: self.another(expression), index },
+            Expression::Index { expression, index } => Expression::Index { expression: self.another(expression), index: self.another(index) },
+            leaf => leaf,
+        };
+        let ty = self.type_of(read);
+        self.emit(kind, ty, origin)
+    }
+
     /// The part `at` of the value `base` of type `ty`, itself of type `part`.
     fn kept_part(&mut self, ty: &ValueType, base: LoweredExpr, (part, at): (&ValueType, u32), origin: &IrOrigin) -> LoweredExpr {
+        let base = self.another(base);
         let read = match ty {
             ValueType::Array(..) => Expression::Index { expression: base, index: self.wide_integer(u64::from(at), origin) },
             _ => Expression::Field { expression: base, index: at },

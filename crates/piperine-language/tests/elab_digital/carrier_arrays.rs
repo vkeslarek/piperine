@@ -797,6 +797,10 @@ fn a_loop_of_definitions_is_judged_for_each_field_of_a_struct() {
         "signal w: Bit<[u8; 3]>; w[0] = x; w[1] = w[0] + 1; w[2] = w[1] + 1;",
         "signal st: [Bit<S>; 2]; st[0].n = x; st[0].m = st[1].n; st[1].n = st[0].n; st[1].m = st[0].m;",
         "signal st: Bit<S>; signal y: Bit<u8>; st.n = x; y = st.n; st.m = y;",
+        // two fields that no definition names keep what the carrier starts at, each read on its own
+        "signal t: Bit<[u8; 4]> = [7; 4]; t[0] = x;",
+        "signal t: Bit<[u8; 4]> = [7; 4]; signal y: Bit<[u8; 4]>; t[0] = x; t[1] = t[0] + t[2] + t[3]; y = t;",
+        "signal o: [Bit<Outer>; 2] = [Outer { low: S { n: 1, m: 2 }, high: S { n: 3, m: 4 } }; 2]; o[0].low.n = x; o[1].low = o[0].high;",
     ] {
         CleanElaboration::elaborates(&module(chain));
     }
