@@ -455,11 +455,12 @@ impl DigitalLowering<'_, '_, '_> {
         loop {
             let first = self.state.digital.structure.drive_locals.len();
             let outer = std::mem::replace(&mut scope.values.locals, self.state.digital.structure.drive_locals.clone());
-            let initializers = std::mem::take(&mut scope.values.local_initializers);
+            // the indexes are those of the table: a name the value binds is no local of the code around it, nor the other way
+            let (index, initializers) = (std::mem::take(&mut scope.values.local_index), std::mem::take(&mut scope.values.local_initializers));
             let rules = (std::mem::replace(&mut scope.values.inline_lets, !runs), std::mem::replace(&mut scope.digital.no_locals, !runs));
             let lowered = self.analog().lower_differentiated(scope, &lower);
             (scope.values.inline_lets, scope.digital.no_locals) = rules;
-            scope.values.local_initializers = initializers;
+            (scope.values.local_index, scope.values.local_initializers) = (index, initializers);
             let own = std::mem::replace(&mut scope.values.locals, outer);
             let lowered = lowered?;
             // a placement in the value was hoisted while it was lowered, and its own drives took the indexes of these locals:

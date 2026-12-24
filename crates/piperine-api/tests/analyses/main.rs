@@ -11,4 +11,5 @@ mod ground;
 mod initial_conditions;
 mod mixed_analyses;
 mod multiplicity;
+mod printed_signals;
 mod scattering;

@@ -197,12 +197,14 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// What the element `at` of the array of carriers `held` starts at: its part of `start` when `start` is one value per
     /// element (an array of `held.count` of the carrier's type), else `start`, which every element starts at.
-    fn element_start(&self, held: &Carrier, start: TypeConstant, at: u64) -> Option<TypeConstant> {
-        let each = held.count.map(|count| ValueType::Array(Box::new(held.value_type.clone()), count));
-        match start {
-            TypeConstant::Aggregate(id) if Some(&self.state.builder.aggregate_at(id).value_type) == each.as_ref() => self.constant_part(start, at as u32),
-            _ => Some(start),
-        }
+    pub(super) fn element_start(&self, held: &Carrier, start: TypeConstant, at: u64) -> Option<TypeConstant> {
+        if self.has_a_start_for_each(held, start) { self.constant_part(start, at as u32) } else { Some(start) }
+    }
+
+    /// Whether `start`, what the array of carriers `held` starts at, is one value for each element and not one they all share.
+    pub(super) fn has_a_start_for_each(&self, held: &Carrier, start: TypeConstant) -> bool {
+        let TypeConstant::Aggregate(id) = start else { return false };
+        held.count.is_some_and(|count| self.state.builder.aggregate_at(id).value_type == ValueType::Array(Box::new(held.value_type.clone()), count))
     }
 
     /// The field or the element `at` of the constant `whole`; `None` for a constant with no parts.

@@ -118,7 +118,7 @@ pub struct ParamInfo {
     /// The value the run uses: the elaborated one, the one a `set` of the request gave, or the one
     /// a placement derives from it.
     pub value: TableCell,
-    /// The text of the `where` clause; `None` for a param with none.
+    /// The `where` clause, as spelled; `None` for a param with none.
     pub check: Option<String>,
     /// Whether a write of the param re-creates the instance (a structural param).
     pub structural: bool,
@@ -240,7 +240,7 @@ impl Metadata {
                 let is_excluded = excluded.iter().any(|path| path.instance == instance.path() && path.param == param.name);
                 let gradient = if is_excluded { GradientAvailability::None(NoGradientReason::Excluded) } else { reach.param(instance.id(), i as u32).into() };
                 let info = Self::param_info(ir, held, &instance, i, param);
-                params.push(ParamInfo { gradient, default: docs.default_at(&param.origin), docs: docs.at(&param.origin, &["Param"]), ..info });
+                params.push(ParamInfo { gradient, check: docs.condition_at(&param.origin).or(info.check), default: docs.default_at(&param.origin), docs: docs.at(&param.origin, &["Param"]), ..info });
             }
             for operator in ir.operators_of(instance) {
                 params.extend(operator.params().iter().map(|param| {

@@ -46,7 +46,7 @@ impl ConstTerm {
 
     /// Whether the value of the term is known only in a body: it reads a param, a `let` or a generation index of the module being
     /// checked, or an item of one it places.
-    pub(super) fn is_known_in_a_body(&self, design: &Design) -> bool {
+    pub(in crate::types) fn is_known_in_a_body(&self, design: &Design) -> bool {
         !self.placed_terms().is_empty() || self.reads_a_name_of_a_module(design)
     }
 }

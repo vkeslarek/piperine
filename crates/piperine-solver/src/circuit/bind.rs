@@ -15,7 +15,7 @@ use piperine_abi::caller::DeviceHandle;
 use piperine_abi::function_kind::FunctionKind;
 use piperine_abi::raw::{RawDeviceType, ShapeLayout, leaf};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
-use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, LinkageKind, ToleranceSource};
+use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, LinkageKind, TermEnd, TermSpecification, ToleranceSource, TypedWrite};
 use piperine_abi::shape::view::ShapeView;
 
 use crate::circuit::bind_pins::{BindPin, BindPinTable, BindShapePins};
@@ -64,6 +64,19 @@ pub enum BindPort {
 pub(crate) struct ArrayDeclaration {
     pub name: String,
     pub count: u64,
+    pub initial_value: Vec<u8>,
+    /// What runs of its elements start at whatever the pins on them say, the one that holds first.
+    pub kept: Vec<KeptElements>,
+}
+
+/// A run of elements of an array net that starts at a value of its own whatever the pins on it say.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct KeptElements {
+    /// The first element.
+    pub first: u64,
+    /// How many elements the run holds.
+    pub length: u64,
+    /// One element's bytes, which each starts at, or those of each.
     pub initial_value: Vec<u8>,
 }
 
@@ -771,6 +784,26 @@ impl BindNets {
         }
     }
 
+    /// Starts the elements each of `arrays` keeps a value for at that value, in place of what the pins on them gave (part II §7
+    /// rule 10). An array no pin gave an element of starts at its own value, which is the kept one.
+    fn keep_elements(&mut self, arrays: &[ArrayDeclaration]) -> Result<()> {
+        for array in arrays.iter().filter(|array| !array.kept.is_empty()) {
+            let Some(net) = self.named.get(&format!("net:{}", array.name)) else { continue };
+            let spec = &mut self.specs[*net];
+            if spec.element_runs.is_empty() {
+                continue;
+            }
+            for KeptElements { first, length, initial_value } in array.kept.iter().rev() {
+                let (found, element) = (initial_value.len() as u64, u64::from(spec.size));
+                if first + length > array.count || (found != element && found != element * length) {
+                    return Err(AnalogError::simple(SolverDomain::Digital, format!("elements {first}..+{length} of array net `{}` of {} elements are kept at {found} bytes, of {element} an element", array.name, array.count)));
+                }
+                spec.element_runs.give(*first, ElementRunInitialValue { length: *length, initial_value: ArrayInitialValue::of(initial_value, spec.size) }, spec.size);
+            }
+        }
+        Ok(())
+    }
+
     /// Checks every net's seed against its size: one element's bytes, or (an array net) every element's.
     fn check_seeds(&self) -> Result<()> {
         for spec in &self.specs {
@@ -838,6 +871,11 @@ impl InstanceBinding {
         ShapeView::of(self.analog.shape()).map_err(|e| Bind::error(&self.path, format!("shape: {e}")))
     }
 
+    /// Whether `term` has no end: it adds to no equation, so what it reads changes no solution.
+    fn is_unlinked(term: &TermSpecification<'_>) -> bool {
+        term.positive == TermEnd::Ground && term.negative == TermEnd::Ground
+    }
+
     /// What each pin of the instance's shape is read for on the analog side, by a function or as a term's or crossing's
     /// tolerance: the analog copy holds the discrete pins that are read.
     fn analog_pins(&self) -> Result<PinTables<AnalogPinUse>> {
@@ -850,7 +888,12 @@ impl InstanceBinding {
         };
         for (_, function) in view.functions() {
             if FunctionKind::of(function) == FunctionKind::Analog {
-                let observes = !function.writes.is_empty() && function.writes.iter().all(|typed| typed.write.aspect() == Aspect::OperatingPointVariableValue);
+                let observed = |typed: &TypedWrite| match typed.write.aspect() {
+                    Aspect::OperatingPointVariableValue => true,
+                    Aspect::TermValue => view.terms().nth(typed.write.index() as usize).is_some_and(|(_, term)| Self::is_unlinked(term)),
+                    _ => false,
+                };
+                let observes = !function.writes.is_empty() && function.writes.iter().all(observed);
                 let reading = if observes { AnalogPinUse::Observed } else { AnalogPinUse::Solved };
                 for typed in &function.reads {
                     Self::mark_read_pin(typed.read.aspect(), typed.read.index(), &mut |place| note(place, reading));
@@ -1380,6 +1423,7 @@ impl Bind<'_> {
         }
         let forces = self.force_rows(&mut names);
         self.nets.check_seeds()?;
+        self.nets.keep_elements(&self.arrays)?;
         names.nets = self.nets.named.iter().map(|(k, v)| (k.clone(), DigitalNetId(*v as u32))).collect();
         names.params = self.params;
         // an array net the analog side reads hands it the windows its slots hold, no more

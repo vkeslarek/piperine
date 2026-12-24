@@ -228,11 +228,11 @@ impl CompiledDesign {
     }
 
     /// The first key of `spec` that names a signal this design holds no unknown for, since the request it was built for did not name it
-    /// (Part II §6 rule 19). `print` is not read: it is the one the design was built with (`DesignStructure::differs`).
+    /// (Part II §6 rule 19).
     fn key_of_an_explicit_node(&self, spec: &RunSpec) -> Option<&'static str> {
         let (ir, top) = (self.ir(), self.ir().top().path());
         let names_one = |entry: &str| entry.trim_start_matches("v(").trim_end_matches(')').split(',').any(|path| ObservablePath::names_explicit_node(ir, top, path.trim()));
-        spec.named_nodes().find(|(key, entry)| *key != "print" && names_one(entry)).map(|(key, _)| key)
+        spec.named_nodes().find(|(_, entry)| names_one(entry)).map(|(key, _)| key)
     }
 
     /// The first key of `spec` that asks another design than this one, `None` when this is its design. The params are read

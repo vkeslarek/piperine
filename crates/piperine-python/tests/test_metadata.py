@@ -130,7 +130,7 @@ def test_metadata_keeps_parameter_order_where_text_and_structural_flags(meta_pac
     ]
     r1 = metadata.params[1]
     assert isinstance(r1, piperine.ParamInfo)
-    assert (r1.name, r1.value_type, r1.value, r1.check, r1.structural) == ("r", "f64", 2000.0, "(r > 0.0)", False)
+    assert (r1.name, r1.value_type, r1.value, r1.check, r1.structural) == ("r", "f64", 2000.0, "r > 0.0", False)
     assert metadata.params[0].check is None, "a param with no `where` has none"
     assert metadata.params[3].value == 7.0, "the placement's value, not the declaration's default"
     assert metadata.params[4].value is True
@@ -289,7 +289,11 @@ b: Electrical,
 /// Resistance in ohms.
 r: f64 = 1.0 where r > 0.0;
 }
-analog for Res { i(a, b) +> v(a, b) / r; }
+analog for Res {
+/// The current through it.
+let through = v(a, b) / r;
+i(a, b) +> through;
+}
 module Src(a: Electrical) { dc: f64 = 1.0; }
 analog for Src { v(a) +> dc; }
 /// A copy of the input.
@@ -342,5 +346,19 @@ def test_metadata_carries_the_docs_and_paths_of_every_netlist_item(tmp_path: Pat
     ]
     assert [(instance.path, instance.module) for instance in metadata.instances] == [("Top", "Top"), ("Top.s", "Src"), ("Top.load", "Res"), ("Top.c", "Copy")]
     behavior = next(item for item in metadata.documentation if item.kind == "Behavior")
-    assert (behavior.name, behavior.file, behavior.line, behavior.docs) == ("digital for Copy", "lib.msl", 19, (" What watches the copy.",))
+    assert (behavior.name, behavior.file, behavior.line, behavior.docs) == ("digital for Copy", "lib.msl", 23, (" What watches the copy.",))
     assert [doc for item in metadata.documentation if item.kind == "Port" for doc in item.docs] == [" First end."]
+
+
+def test_each_let_is_documented_under_its_own_name(tmp_path: Path) -> None:
+    """§21 rule 5, A.4 rule 2: a named `let` is listed under the name it binds, one of an `analog` block included."""
+    package = write_project(tmp_path, "lets", DOCUMENTED_RUN, {"src/lib.msl": NETLIST_SOURCE})
+    metadata = piperine.Project.open(package).session("main").metadata()
+    assert [(item.name, item.docs[0]) for item in metadata.documentation if item.kind == "Let"] == [
+        ("analog for Res.through", " The current through it."),
+        ("Top.s", " The source,"),
+        ("Top.load", " The load resistor."),
+        ("Top.twice", " Twice the node."),
+    ]
+    through = next(variable for variable in metadata.operating_point_variables if variable.path == "Top.load.through")
+    assert through.docs == (" The current through it.",)

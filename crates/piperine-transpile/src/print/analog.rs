@@ -249,7 +249,7 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// The name of term `t` in the shape: `b0.flow`, `b0.eq`, `b0.charge`.
-    pub fn term_name(t: PlanTerm) -> String {
+    pub fn term_name(&self, t: PlanTerm) -> String {
         match t {
             PlanTerm::Flow(b) | PlanTerm::Current(b) => format!("b{b}.flow"),
             PlanTerm::Eq(b) => format!("b{b}.eq"),
@@ -262,6 +262,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanTerm::ConvolutionHistory(k) => format!("convolution{k}.history"),
             PlanTerm::LastAcceptedOutput(k) => format!("last_accepted{k}.value"),
             PlanTerm::LastAcceptedHistory(k) => format!("last_accepted{k}.history"),
+            PlanTerm::Signal(k) => BodyPlan::signal_term(&self.body.observables().get(k as usize).map_or_else(|| k.to_string(), |observable| observable.host_name())),
         }
     }
 
@@ -269,7 +270,7 @@ impl<'a> AnalogPrinter<'a> {
     pub fn write_name(&self, t: PlanTarget) -> String {
         let site = |list: &[piperine_ir::AnalogSite], k: u32| list.get(k as usize).map_or_else(|| k.to_string(), |x| x.name.clone());
         match t {
-            PlanTarget::Term(term) => Self::term_name(term),
+            PlanTarget::Term(term) => self.term_name(term),
             PlanTarget::Proposed(k) => format!("{}.PROPOSED", site(self.body.limits(), k)),
             PlanTarget::Limited(k) => format!("{}.LIMITED", site(self.body.limits(), k)),
             PlanTarget::StimulusReal(k) => format!("{}.RE", site(self.body.stimuli(), k)),
@@ -330,11 +331,11 @@ impl<'a> AnalogPrinter<'a> {
         self.slice_before(mode, exprs, self.block(mode).len(), |_| false)
     }
 
-    /// The statements a function of `mode` runs a slice of: the `analog` block, then, for the operating-point variables, the
-    /// statements of the body's observation.
+    /// The statements a function of `mode` runs a slice of: the `analog` block, then, for what the host observes, the statements of
+    /// the body's observation.
     fn block(&self, mode: PlanMode) -> Vec<StatementId> {
         let mut block = self.body.analog().unwrap_or(&[]).to_vec();
-        if mode == PlanMode::OperatingPoint {
+        if mode.is_observation() {
             block.extend_from_slice(self.body.observation());
         }
         block
@@ -700,6 +701,37 @@ impl<'a> AnalogPrinter<'a> {
         Ok(text)
     }
 
+    /// `signals_block` and `signals`, for function `k` of the plan, which runs `PlanMode::Signals`: the slice of the block and of the
+    /// body's observation that the explicit nodes the host reads reach, evaluated at a solution, and each value with its partials.
+    pub(crate) fn signals(&self, k: usize) -> Result<String, TranspileError> {
+        let Some(f) = self.plan.functions().get(k).filter(|f| f.mode == PlanMode::Signals) else {
+            return Err(self.unsupported(&format!("function {k} as the function of the readouts")));
+        };
+        let values = self.signal_values(f)?;
+        let slice = self.input_slice(PlanMode::Signals, &values);
+        let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
+        let outputs = values.iter().map(|value| self.values_in(PlanMode::Signals).expression(*value)).collect::<Result<Vec<_>, _>>()?;
+        let mut t = Text::new();
+        t.comment(&format!("{}: the explicit nodes the host reads", self.body.name()), self.body.origin());
+        t.line(&format!("fn signals_block<R: RuntimeReal>({}) -> [R; {}] {{", self.block_params(&reads)?, values.len()));
+        self.input_block(&mut t, PlanMode::Signals, &values, format!("[{}]", outputs.join(", ")))?;
+        t.line("}");
+        t.line("");
+        TermsFunction::of_signals(self, f, &reads, "signals").print(&mut t, k)?;
+        let mut text = t.finish();
+        text.pop();
+        Ok(text)
+    }
+
+    /// The value of each explicit node `f` writes the readout of, in write order; any other write is refused.
+    fn signal_values(&self, f: &FunctionPlan) -> Result<Vec<ExpressionId>, TranspileError> {
+        let of = |write: &PlanTarget| match write {
+            PlanTarget::Term(PlanTerm::Signal(k)) => self.body.observables().get(*k as usize).map(|observable| observable.expression),
+            _ => None,
+        };
+        f.writes.iter().map(|write| of(write).ok_or_else(|| self.unsupported(&format!("the write {write:?} of the function of the readouts")))).collect()
+    }
+
     /// The reads the writes of `f` ask for besides the slice's: the flow a current term passes on, the pins a
     /// derivative, delay or convolution term passes on, and the nodes (and a switch branch's own flow) an equation reads.
     fn written_reads(&self, f: &FunctionPlan) -> BTreeSet<PlanSource> {
@@ -969,6 +1001,7 @@ impl<'a> AnalogPrinter<'a> {
                 PlanTerm::ConvolutionHistory(k) => format!("-{}", ConvolutionPrinter::input_name(k)),
                 PlanTerm::LastAcceptedOutput(k) => self.read_name(PlanSource::LastAccepted(k)),
                 PlanTerm::LastAcceptedHistory(k) => format!("-{}", LastAcceptedPrinter::input_name(k)),
+                PlanTerm::Signal(k) => return Err(self.unsupported(&format!("the readout of observable {k} as a write of the terms"))),
                 PlanTerm::Eq(b) => {
                     let Some(branch) = self.body.branches().get(b as usize) else {
                         return Err(self.unsupported(&format!("the equation term of branch {b}")));

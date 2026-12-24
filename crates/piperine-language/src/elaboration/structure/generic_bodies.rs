@@ -30,15 +30,21 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The instance the placement `call` of the generic module `module` makes, folded under the substitution of the body
-    /// being lowered, its `where` and length obligations discharged and its params planned. `None` after a diagnostic.
-    pub(super) fn module_instance(&mut self, call: BodyExpressionId, module: DeclarationId) -> Option<FunctionInstance> {
+    /// being lowered and the iteration `scope` is in, its `where` and length obligations discharged and its params planned. `None`
+    /// after a diagnostic.
+    fn module_instance(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId) -> Option<FunctionInstance> {
         let (file, span) = (self.state.design.declaration_data(self.state.design.expression_node(call).owner).file, self.state.design.expression_node(call).span);
         if self.state.types.instantiation(call).is_none() {
             // never a silent loss: a placement whose instance nothing recorded is refused where it stands
             self.internal_error("the checker recorded no arguments of this generic placement");
             return None;
         }
-        let instance = self.functions().concrete_instance(call)?;
+        // an argument over the index of a generation (`Cell::<{ i }>(a)`) is a constant of the iteration (§8.2.23)
+        let keys = self.state.structure.body_keys.overlaid(&scope.values.unrolled);
+        let outer = std::mem::replace(&mut self.state.structure.body_keys, keys);
+        let instance = self.functions().concrete_instance(call);
+        self.state.structure.body_keys = outer;
+        let instance = instance?;
         self.admit_module_instance(module, instance, file, span)
     }
 
@@ -47,7 +53,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(super) fn placement_instance(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId) -> Option<FunctionInstance> {
         let BodyExpressionKind::Call { class, .. } = self.state.design.expression_node(call).kind.clone() else { return None };
         let Ok(through) = self.template_through(scope, call, &class) else { return None };
-        let Some(template) = through else { return self.module_instance(call, module) };
+        let Some(template) = through else { return self.module_instance(scope, call, module) };
         let (file, span) = (self.state.design.declaration_data(self.state.design.expression_node(call).owner).file, self.state.design.expression_node(call).span);
         let instance = FunctionInstance { item: module, arguments: template.arguments };
         let bindings = self.functions().instance_bindings(&instance);

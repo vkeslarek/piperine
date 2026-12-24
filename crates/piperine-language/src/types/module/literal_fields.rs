@@ -30,7 +30,7 @@ impl ModuleTyping<'_, '_> {
         }
         let arguments = signature.parameters().iter().zip(&bundle.arguments).map(|(parameter, given)| head.found().get(parameter.declaration).unwrap_or(given).clone()).collect();
         let written = CheckedType::Struct(Nominal { declaration: bundle.declaration, arguments });
-        if !written.fits(expected) {
+        if !self.generics().types_meet_at_a_connection(literal, &written, expected) {
             let message = format!("a literal of `{}` is given where the bundle is `{}` (§7 rules 8 and 14)", written.name(design), expected.name(design));
             self.coded(file, "E0251", node.span, message, "bundle of another type");
             return false;
@@ -45,10 +45,34 @@ impl ModuleTyping<'_, '_> {
     /// the direction `direction` takes it (§8.1.10). `false`, with nothing done, for any other value.
     pub(super) fn connects_written_array(&mut self, value: BodyExpressionId, expected: &CheckedType, direction: Option<Direction>) -> bool {
         let is_array = matches!(expected, CheckedType::Array(..));
-        if !is_array || !self.written_references(value).is_some_and(|given| self.same_elements(&given, expected)) {
+        // `[a, gnd]` is an array of nodes, though `gnd` names no carrier
+        let given = self.written_references(value).or_else(|| self.written_nodes(value));
+        if !is_array || !given.is_some_and(|given| self.same_elements(&given, expected)) {
             return false;
         }
         self.connect_array(value, direction, expected);
+        true
+    }
+
+    /// The type of `value`, an array of nodes written in place and typed already. `None` for any other expression.
+    fn written_nodes(&self, value: BodyExpressionId) -> Option<CheckedType> {
+        let design = self.state.design;
+        let written = design.inside_parentheses(value);
+        let is_written = matches!(design.expression_node(written).kind, BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. });
+        self.state.result.expressions[written.index()].clone().filter(|ty| is_written && matches!(ty.innermost(), CheckedType::Node(_)))
+    }
+
+    /// Whether the field `expected` of a bundle literal takes `value`, the carrier or the node `named` names, or `gnd`, a node of every
+    /// continuous nature (§7 rule 8, §8.1.10). One it takes is typed as every connection is.
+    pub(super) fn connects_reference(&mut self, value: BodyExpressionId, named: Option<&CheckedType>, expected: &CheckedType) -> bool {
+        let Some(named) = named else {
+            return matches!(expected, CheckedType::Node(_)) && self.expressions().infer(value) == Some(CheckedType::AnyNode);
+        };
+        if !self.reference_meets(value, named, expected) {
+            return false;
+        }
+        self.expressions().infer(value);
+        self.carriers().note_chosen_elements(value, "the index in a connection");
         true
     }
 }

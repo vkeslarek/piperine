@@ -17,6 +17,7 @@ mod event_reads;
 pub(super) mod event_values;
 pub(super) mod events;
 pub(super) mod components;
+pub(super) mod kept_initial_values;
 pub(super) mod loops;
 mod reactions;
 pub(super) mod recorded_calls;

@@ -123,7 +123,7 @@ impl ConstEval<'_, '_> {
         }).or_else(|| self.bound_impl_arguments(expr, &receiver));
         let Some(arguments) = arguments else { return Ok(None) };
         // the arguments may be written over the parameters of the instance the call stands in (`M = N`): read here (§3.8.5)
-        self.substitution_here(owner, &arguments).map(Some)
+        self.substitution_here(expr, owner, &arguments).map(Some)
     }
 
     /// `x.encode()` of a `T: Repr` parameter (§2 rules 2 and 3): the levels of the receiver in the layout of the type the instance

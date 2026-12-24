@@ -5,7 +5,7 @@ use super::{Bindings, ConstEval, PlacedLength};
 use crate::elaboration::constants::PlacedLengths;
 use crate::msl::Span;
 use crate::pom::{BodyExpressionId, BodyFieldInitializer, DeclarationId, DeclarationKind, FileId, PomResolution};
-use crate::types::{ConstTerm, Length, LengthMeasure, Obligation, Substitution};
+use crate::types::{ConstTerm, Length, LengthMeasure, LengthMeeting, Obligation, Substitution};
 
 /// A length of a value given to a param or a port of a placed module, with the one the module declares there.
 #[derive(Debug, Clone, PartialEq)]
@@ -24,6 +24,8 @@ pub(in crate::elaboration) struct GivenLength {
     pub(in crate::elaboration) found: Option<i128>,
     /// What the two count.
     pub(in crate::elaboration) measure: LengthMeasure,
+    /// Which rule compares them.
+    pub(in crate::elaboration) meeting: LengthMeeting,
 }
 
 /// What a placement, or a template, gives the params the lengths of its module are over.
@@ -109,12 +111,12 @@ impl ConstEval<'_, '_> {
         let mut lengths = Vec::new();
         for value in values {
             for obligation in self.types.given_obligations(*value).to_vec() {
-                let Obligation::SameLength { file, span, expected, found, measure, .. } = obligation else { continue };
+                let Obligation::SameLength { file, span, expected, found, measure, meeting, .. } = obligation else { continue };
                 let [expected, found] = [expected, found].map(Length::into_term);
                 let is_declared = |term: &ConstTerm| term.placed_terms().iter().any(|placed| placed.placement() == *value);
                 let (wanted, own) = if is_declared(&expected) { (expected, found) } else { (found, expected) };
                 let found = self.term_value(&own, params);
-                lengths.push(GivenLength { file, span, value: *value, wanted: self.settled_here(&wanted), own, found, measure });
+                lengths.push(GivenLength { file, span, value: *value, wanted: self.settled_here(&wanted), own, found, measure, meeting });
             }
         }
         self.set_frame_params(outer);
