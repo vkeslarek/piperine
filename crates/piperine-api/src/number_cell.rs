@@ -5,6 +5,7 @@
 //! to the same value (floats, QD6) and the exact decimal (integers); the plot gets the nearest `f64`.
 
 use piperine_ir::ValueType;
+use piperine_language::elaboration::LiteralText;
 use piperine_numbers::convert::NumberConversion;
 use piperine_numbers::decimal::DecimalText;
 use piperine_numbers::format::{BinaryFormat, FloatClass};
@@ -194,6 +195,46 @@ impl NumberCell {
     /// Whether `ty` is a type whose cell is a `FloatCell` or a `WideCell`.
     pub fn is_number_width(ty: &ValueType) -> bool {
         FloatFormat::of(ty).is_some() || matches!(ty, ValueType::UnsignedInteger(width) | ValueType::Integer(width) if *width > 64)
+    }
+
+    /// The pin bytes of the number `value` as a value of the number-width type `ty`, or why the type does not hold it: a float is
+    /// the nearest value of its format, ties to even (part I §1.1.7), and one that is finite in `value` stays finite; a wide
+    /// integer is a whole number in its range, exact.
+    pub(crate) fn bytes_of_number(ty: &ValueType, value: f64) -> Result<Vec<u8>, String> {
+        if let Some(format) = FloatFormat::of(ty) {
+            let bits = NumberConversion::float_to_float(BinaryFormat::DOUBLE, u128::from(value.to_bits()), format.binary());
+            let cell = FloatCell { format, bits };
+            if value.is_finite() && !cell.is_finite() {
+                return Err(format!("it is outside the range of {ty}"));
+            }
+            return Ok(cell.to_bytes());
+        }
+        // a whole `f64` written out in full is exactly its integer; adding 0 makes `-0` plain 0
+        let whole = (value.fract() == 0.0).then(|| format!("{:.0}", value + 0.0));
+        whole.and_then(|text| NumberCell::wide(ty, &text)).ok_or_else(|| format!("the param is {ty}, a whole number in its range"))
+    }
+
+    /// The pin bytes of `text` as a value of the number-width type `ty`, read in its own format (A.8 rule 8; an integer by its
+    /// digits, `0x`, `0o` or `0b`), never through an `f64`; or why it is none.
+    pub(crate) fn bytes_of_text(ty: &ValueType, text: &str) -> Result<Vec<u8>, String> {
+        if let Some(format) = FloatFormat::of(ty) {
+            let cell = FloatCell::parse(format, text).ok_or_else(|| format!("it is not a number of type {ty}"))?;
+            if LiteralText::is_out_of_range(format.binary(), cell.bits, text) {
+                return Err(format!("it is outside the range of {ty}"));
+            }
+            return Ok(cell.to_bytes());
+        }
+        NumberCell::wide(ty, text).ok_or_else(|| format!("it is not an integer literal of {ty} in its range"))
+    }
+
+    /// The pin bytes of the integer text `text` in the integer type `ty`; `None` when it is none of its values.
+    fn wide(ty: &ValueType, text: &str) -> Option<Vec<u8>> {
+        let (signed, width) = match ty {
+            ValueType::UnsignedInteger(width) => (false, *width),
+            ValueType::Integer(width) => (true, *width),
+            _ => return None,
+        };
+        WideCell::parse(signed, width, text).map(|cell| cell.to_bytes())
     }
 
     /// The cell of the pin bytes `bytes` of a value of the number-width type `ty`; a length other than the type's is a `Failure`.

@@ -1,0 +1,9 @@
+//! items: 8.4.5
+//! expect: accept
+
+module Valued(a: Electrical) -> f64 { 1.0 }
+module Holder<C: Fn(Electrical)>(a: Electrical) {
+    cell: C;
+    let c = cell(a);
+}
+module Top() { signal n: Electrical; let h = Holder(n) { cell: Valued { } }; }

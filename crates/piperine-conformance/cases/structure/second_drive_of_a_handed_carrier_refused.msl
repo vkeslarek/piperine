@@ -1,0 +1,9 @@
+//! items: 8.2.10
+//! expect: refuse E0220 at 7:17
+
+module One(out y: Bit) { y = true; }
+module Top() {
+    signal s: Bit;
+    let a = One(s);
+    s = false;
+}

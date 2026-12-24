@@ -137,8 +137,8 @@ fn dpwm_and_analog_to_digital_differ_only_as_listed() {
     // reaction per cross and no `init`. The two values the crossings watch are explicit nodes the host reads by name,
     // each bound once (T777) by the `analog` block, which every solve evaluates (§10 rule 10).
     let a2d_extras = [
-        Extra("  observable \"rising\" Signal = rising"),
-        Extra("  observable \"falling\" Signal = falling"),
+        Extra("  observable \"rising\" Signal Tracked = rising"),
+        Extra("  observable \"falling\" Signal Tracked = falling"),
         Extra("  local falling: f64"),
         Extra("  local rising: f64"),
         Extra("  analog"),

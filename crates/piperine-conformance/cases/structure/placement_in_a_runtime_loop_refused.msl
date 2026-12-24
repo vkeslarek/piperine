@@ -1,0 +1,13 @@
+//! items: 8.3.4
+//! expect: refuse E0416 at 8:5
+
+module Twice(x: f64) -> f64 { 2.0 * x }
+module Line(a: Electrical) { }
+analog for Line {
+    let n = if v(a) > 0.0 { 2 } else { 3 };
+    for k in 0..n { i(a, gnd) +> Twice(v(a)); }
+}
+module Top() {
+    signal s: Electrical;
+    let l = Line(s);
+}

@@ -1,0 +1,8 @@
+//! items: 8.2.21, note 8.2/5
+//! expect: refuse E0338 at 6:5
+
+module Top() {
+    signal q: [Bit<u8>; 2] = [4, 5];
+    q[0] = 1;
+    q[1] = 2;
+}

@@ -1,0 +1,13 @@
+//! items: 8/6
+//! expect: accept
+
+module Cell(a: Electrical) {
+    r: f64 = 1.0;
+}
+trait Named { fn label(self) -> u8; }
+impl Named for Cell { fn label(self) -> u8 { 1 } }
+impl Cell { fn double(x: f64) -> f64 { 2.0 * x } }
+module Top() {
+    signal a: Electrical;
+    let c = Cell(a) { r: Cell::double(2.0) };
+}

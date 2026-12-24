@@ -457,6 +457,7 @@ impl SpecifiedConstants {
                 ("TERM_KERNEL_VALUE", aspect::TERM_KERNEL_VALUE),
                 ("TERM_STEADY_GAIN", aspect::TERM_STEADY_GAIN),
                 ("TERM_RESPONSE", aspect::TERM_RESPONSE),
+                ("TERM_OUTPUT", aspect::TERM_OUTPUT),
             ],
         )
     }

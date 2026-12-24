@@ -1,0 +1,19 @@
+//! items: 11/15
+//! expect: run op top=Top
+//! record: 11/15: it[0].n is 1 within FUNCTION_GRID
+//! record: 11/15: it[0].v is 0 within DC_VOLTAGE
+//! record: 11/15: it[1].n is 1 within FUNCTION_GRID
+//! record: 11/15: it[1].v is 1 within DC_VOLTAGE
+
+// 1 mA into 1 kohm. The first evaluation reads the first iterate, 0 V, the next the solution, 1 V; `n` starts at 0 in each, so it is 1
+// both times: a local that kept its value would be 2 at the second.
+module Top() {
+    signal a: Electrical;
+}
+analog for Top {
+    i(a) +> -1m;
+    i(a) +> v(a) / 1k;
+    let n = 0.0;
+    n = n + 1.0;
+    emit("it", n: n, v: v(a));
+}

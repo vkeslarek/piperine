@@ -283,6 +283,13 @@ impl DelayStamp<'_> {
     /// The stamps of a `DELAY` term of current value `linear` at time `now` with
     /// delay `td` and bound `max`, in a transient stage.
     pub fn stamp(&self, x: &[f64], out: &mut Vec<Stamp<AnalogReference, f64>>) -> Result<(), AnalogError> {
+        FlowStamp::new(self.term, self.delayed()?).norton(x, out);
+        Ok(())
+    }
+
+    /// The term's value delayed: what the history gives, and the current value with the weight it has there. A delay beyond the bound is
+    /// an error naming the term.
+    pub fn delayed(&self) -> Result<Linear<'_>, AnalogError> {
         if self.delay > self.max {
             return Err(AnalogError::device(format!(
                 "instance `{}`: term `{}` ({}): delay {} exceeds its max {}",
@@ -290,8 +297,6 @@ impl DelayStamp<'_> {
             )));
         }
         let (h, w) = self.history.at(self.now - self.delay, self.now, self.interpolation, self.linear.value);
-        let at = self.linear.scaled(h + w * self.linear.value, w);
-        FlowStamp::new(self.term, at).norton(x, out);
-        Ok(())
+        Ok(self.linear.scaled(h + w * self.linear.value, w))
     }
 }

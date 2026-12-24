@@ -1,0 +1,11 @@
+//! items: 0.6/4
+//! expect: refuse E0222 at 9:9
+
+module Top() {
+    k: u8 = 3;
+}
+digital for Top {
+    on init() {
+        k <- 4;
+    }
+}

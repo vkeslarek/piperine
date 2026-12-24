@@ -1,0 +1,15 @@
+//! items: 5.2.2
+//! expect: refuse E0310 at 10:22
+
+nature Sum;
+impl Discrete<u8> for Sum {}
+impl Resolve<u8> for Sum {
+    fn resolve<const N: usize>(drives: [u8; N]) -> u8 { drives.iter().sum() }
+}
+
+module Driver(out w: Sum) { w = 1; }
+
+module Top() {
+    signal x: Sum;
+    let d = Driver(x);
+}

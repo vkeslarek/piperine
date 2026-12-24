@@ -1,0 +1,13 @@
+//! items: 8.1.13
+//! expect: accept
+
+module Twice(x: f64) -> f64 { 2.0 * x }
+module Probes(a: Electrical, b: Electrical) {
+    signal s: Bit<f64> = 1.0;
+}
+analog for Probes { v(b) +> Twice(v(a)) + Twice(s); }
+module Top() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let p = Probes(a, b);
+}

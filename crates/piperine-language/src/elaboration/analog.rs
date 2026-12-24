@@ -25,6 +25,7 @@ mod last_accepted;
 mod local_versions;
 mod loop_passes;
 mod loop_rule;
+mod looped_steps;
 mod multiplicity;
 mod nature;
 mod nested_versions;

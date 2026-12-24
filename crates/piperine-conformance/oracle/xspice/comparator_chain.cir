@@ -1,0 +1,29 @@
+* comparator_chain: a comparator, a flip-flop and a converter into an RC, the deck of comparator_chain.msl
+* Every bridge and gate delays by 1 ps, the smallest these code models take. The clock's source leads by the 3 ps of its bridge (1 ps) and of the flip-flop
+* (clk_delay and rise_delay, 1 ps each), so that the converter's ramp starts at the instant it does in the MSL twin and the waveforms are compared with no shift.
+* A clock bridge switches at the end of its source's 1 ps ramp: with in_low above in_high it holds its level between the two.
+* An edge of a bridge stands at the analog step after the crossing, so the maximum step is 1 ps, the ttol of the twin.
+*
+* What each net's edge is late by against the MSL twin, in picoseconds, read by the test:
+* delay d 1
+* delay clk -2
+* delay q 0
+Vin in 0 SIN(0.45 0.4 37Meg)
+Vclk ck 0 PULSE(0 1 4.996n 1p 1p 4.999n 10n)
+Acmp [in] [d] comparator
+Aclk [ck] [clk] clock
+Aff d clk null null q qn flop
+Adac [q] [drive] converter
+Rout drive out 100
+Cload out 0 5p
+.model comparator adc_bridge(in_low=0.5 in_high=0.5 rise_delay=1p fall_delay=1p)
+.model clock adc_bridge(in_low=0.999999 in_high=0.000001 rise_delay=1p fall_delay=1p)
+.model flop d_dff(clk_delay=1p set_delay=1p reset_delay=1p ic=0 rise_delay=1p fall_delay=1p)
+.model converter dac_bridge(out_low=0 out_high=1.8 out_undef=0.9 t_rise=20p t_fall=20p)
+.options interp
+.control
+tran 100p 58n 0 1p
+eprint d clk q
+wrdata comparator_chain_out v(out)
+.endc
+.end

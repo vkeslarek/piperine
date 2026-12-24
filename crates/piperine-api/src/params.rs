@@ -14,7 +14,9 @@ use piperine_transpile::Compiled;
 
 use crate::composite::CellShape;
 use crate::failure::Failure;
+use crate::host_value::HostValue;
 use crate::leaf_input::{LeafEncoding, LeafInput};
+use crate::number_cell::NumberCell;
 
 /// What recomputes a derived param (§8.1.19, §8.1.23): the compiled device's generated function `k`, over the pin bytes of the
 /// parent's params one after another in declaration order, each as wide as its pin, giving the `width` pin bytes of the child's param. A param
@@ -138,7 +140,7 @@ impl Changed {
         }
     }
 
-    /// Whether `value` is a flag, 0 or 1: any other number a host gives a `bool` param stays a number, which its pin refuses.
+    /// Whether `value` is a flag, 0 or 1, the only numbers a host gives a `bool`.
     fn is_flag(value: f64) -> bool {
         value == 0.0 || value == 1.0
     }
@@ -279,7 +281,7 @@ impl Params {
                     .params()
                     .iter()
                     .zip(instance.params())
-                    .filter(|(param, _)| crate::number_cell::NumberCell::is_number_width(&param.value_type))
+                    .filter(|(param, _)| NumberCell::is_number_width(&param.value_type))
                     .filter_map(|(param, given)| Some(ExactParam { name: param.name.clone(), bytes: PinLayout::bytes_in(ir, &param.value_type, *given)? }))
                     .collect(),
                 widths: instance.body().params().iter().map(|param| PinLayout::in_ir(ir, &param.value_type).map_or(0, |layout| layout.size() as usize)).collect(),
@@ -446,8 +448,15 @@ impl Params {
     /// [`Params::refuse_unfit`] for a value of the type `ty`, given to what `label` names.
     pub(crate) fn refuse_number(label: &str, ty: &ValueType, value: f64) -> Result<(), Failure> {
         let refuse = |message: String| Failure::Host { code: "E0802", message };
+        if NumberCell::is_number_width(ty) {
+            return NumberCell::bytes_of_number(ty, value).map(drop).map_err(|why| refuse(format!("`{label}` refuses the value {value}: {why}")));
+        }
+        if *ty == ValueType::Bool && !Changed::is_flag(value) {
+            return Err(refuse(format!("`{label}` refuses the value {value}: a `bool` is 0 or 1")));
+        }
+        // compared as integers: the `f64` of a bound of 64 bits is one past it
         if let Some((low, high)) = ty.integer_range()
-            && (value.fract() != 0.0 || !(low as f64..=high as f64).contains(&value))
+            && (value.fract() != 0.0 || !(low..=high).contains(&(value as i128)))
         {
             return Err(refuse(format!("`{label}` refuses the value {value}: the param is {ty}, a whole number from {low} to {high}")));
         }
@@ -478,8 +487,18 @@ impl Params {
     /// The change the host's `value` makes to `param` of `instance`, nothing derived from it yet.
     pub(crate) fn given_number(&self, instance: &str, param: &str, value: f64) -> Result<Changed, Failure> {
         self.refuse_derived(instance, param)?;
-        let old = self.get(instance, param).ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{instance}.{param}` names no param of the design") })?;
         let ty = self.type_of(instance, param);
+        // a number width is held as its bytes alone, and a 64-bit integer past `i64` is no `f64` the circuit takes: each is
+        // written, and read back, from the same bytes
+        if NumberCell::is_number_width(&ty) {
+            let shown = HostValue::Real(value).shown();
+            let bytes = NumberCell::bytes_of_number(&ty, value).map_err(|why| Failure::Host { code: "E0802", message: format!("`{instance}.{param}` refuses the value {shown}: {why}") })?;
+            return self.given_exact(instance, param, bytes, &shown);
+        }
+        if ty.is_integer() && value.fract() == 0.0 && value >= i64::MAX as f64 {
+            return self.given_integer(instance, param, value as i128);
+        }
+        let old = self.get(instance, param).ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{instance}.{param}` names no param of the design") })?;
         Ok(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old, value, derived: false, bytes: None, old_bytes: None, text: None })
     }
 

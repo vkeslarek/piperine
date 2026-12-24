@@ -6,6 +6,7 @@
 pub mod array;
 pub mod commits;
 pub mod control;
+pub mod float_width;
 pub mod fused;
 pub mod pin;
 pub mod prepared;
@@ -59,6 +60,8 @@ pub const NUMBER_FILES: [(&str, &str); 15] = [
     ("runtime/numbers/wide.rs", include_str!("../../piperine-numbers/src/wide.rs")),
     ("runtime/numbers/ziv.rs", include_str!("../../piperine-numbers/src/ziv.rs")),
 ];
+/// The text of `runtime/float_width.rs`, as generated code compiles it.
+pub const FLOAT_WIDTH: &str = include_str!("runtime/float_width.rs");
 /// The text of `runtime/widths.rs`, as generated code compiles it.
 pub const WIDTHS: &str = include_str!("runtime/widths.rs");
 
@@ -92,9 +95,11 @@ pub use table::TableModel;
 
 /// The lines of the root `runtime.rs` that re-export the number widths.
 const NUMBERS_FORMS: &str = "\
+pub mod float_width;
 pub mod numbers;
 pub mod widths;
 
+pub use float_width::{FloatFunction, FloatOperation, PlainFloat, WidthDual, WidthReal};
 pub use numbers::half::Float16;
 pub use numbers::quad::Float128;
 pub use numbers::wide::{WideInteger, WideUnsignedInteger};
@@ -143,6 +148,7 @@ impl Runtime {
         files.push(("runtime/numbers.rs", NUMBERS_ROOT));
         files.extend(NUMBER_FILES);
         files.push(("runtime/widths.rs", WIDTHS));
+        files.push(("runtime/float_width.rs", FLOAT_WIDTH));
         files.push(("runtime/fused.rs", FUSED));
         files
     }

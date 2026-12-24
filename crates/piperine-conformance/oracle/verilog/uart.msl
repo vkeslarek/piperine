@@ -1,0 +1,25 @@
+// The harness of `UartTx` (section E.4), placed after the specification's own text: the clock, the tick and the two requests of `uart.v`.
+module Stimulus(out clk: Bit = false, out tick: Bit = false, out start: Bit = false, out data: Bit<u8> = 0x53) {
+    signal edges: Bit<u8> = 0;
+}
+digital for Stimulus {
+    on clk.changed() { clk <- !clk after 5n; }
+    on clk.fall() {
+        edges <- edges + 1;
+        tick <- (edges & 3) == 3;
+        if edges == 2 { start <- true; }
+        if edges == 3 { start <- false; }
+        if edges == 20 { start <- true; data <- 0xA6; }
+        if edges == 60 { start <- false; }
+    }
+}
+module Twin() {
+    signal clk: Bit;
+    signal tick: Bit;
+    signal start: Bit;
+    signal data: Bit<u8>;
+    signal txd: Bit;
+    signal busy: Bit;
+    let stimulus = Stimulus(clk, tick, start, data);
+    let transmitter = UartTx(clk, tick, start, data, txd, busy);
+}

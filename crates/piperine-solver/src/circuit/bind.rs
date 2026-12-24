@@ -890,7 +890,7 @@ impl InstanceBinding {
             if FunctionKind::of(function) == FunctionKind::Analog {
                 let observed = |typed: &TypedWrite| match typed.write.aspect() {
                     Aspect::OperatingPointVariableValue => true,
-                    Aspect::TermValue => view.terms().nth(typed.write.index() as usize).is_some_and(|(_, term)| Self::is_unlinked(term)),
+                    Aspect::TermValue | Aspect::TermDelay | Aspect::TermKernelValue | Aspect::TermSteadyGain | Aspect::TermResponse => view.terms().nth(typed.write.index() as usize).is_some_and(|(_, term)| Self::is_unlinked(term)),
                     _ => false,
                 };
                 let observes = !function.writes.is_empty() && function.writes.iter().all(observed);
@@ -900,18 +900,18 @@ impl InstanceBinding {
                 }
             }
         }
-        let mut mark = |place: PinPlace| note(place, AnalogPinUse::Solved);
         for (_, term) in view.terms() {
+            let reading = if Self::is_unlinked(&term) { AnalogPinUse::Observed } else { AnalogPinUse::Solved };
             for source in [term.maximum_delay, term.state_tolerance, term.compaction_relative_tolerance, term.compaction_absolute_tolerance] {
                 if let ToleranceSource::Pin(pin) = source {
-                    mark(PinPlace::Discrete(pin));
+                    note(PinPlace::Discrete(pin), reading);
                 }
             }
         }
         for (_, crossing) in view.crossings() {
             for source in [crossing.time_tolerance, crossing.value_tolerance] {
                 if let ToleranceSource::Pin(pin) = source {
-                    mark(PinPlace::Discrete(pin));
+                    note(PinPlace::Discrete(pin), AnalogPinUse::Solved);
                 }
             }
         }

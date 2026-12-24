@@ -1,0 +1,8 @@
+//! items: 7/10
+//! expect: refuse E0261 at 4:15
+
+struct Diff { p: Electrical = 1.0, n: Electrical }
+
+module Top() {
+    signal d: Diff;
+}

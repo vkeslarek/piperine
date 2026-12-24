@@ -1,0 +1,9 @@
+//! items: 1.3.6
+//! expect: refuse E0161 at 5:16
+
+enum Tx { Idle, Go }
+fn f() -> Tx { Idle }
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

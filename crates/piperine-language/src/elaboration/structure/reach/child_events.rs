@@ -11,13 +11,12 @@ use crate::elaboration::digital::events::Disjunct;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::StructureLowering;
 use crate::pom::{BodyExpressionId, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind};
-use crate::types::CheckedType;
 
 impl StructureLowering<'_, '_, '_> {
-    /// Whether the field read `expr` of `receiver`, which stands as an event, names a `let` of a placed child, not a part of an
+    /// Whether the field read `expr` of the name `name` of `receiver`, which stands as an event, names a `let` of a placed child, not a part of an
     /// aggregate: an item of a child read through a template, `c.pair` of `c.pair.0`, is an aggregate the check knows by its type.
-    pub(in crate::elaboration) fn names_child_event(&self, expr: BodyExpressionId, receiver: BodyExpressionId) -> bool {
-        !matches!(self.typed(receiver), Some(CheckedType::Struct(_) | CheckedType::Tuple(_))) && self.names_child_item(expr)
+    pub(in crate::elaboration) fn names_child_event(&mut self, expr: BodyExpressionId, receiver: BodyExpressionId, name: &str) -> bool {
+        !self.values().is_part_of_value(receiver, name) && self.names_child_item(expr)
     }
 
     /// The disjuncts of the event the `let` `expr` names of a placed child, or of the part asked for of the aggregate it names.

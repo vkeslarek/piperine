@@ -1,0 +1,6 @@
+//! items: 3.2.9, note 3.2/2
+//! expect: refuse E0140 at 6:50
+
+fn f(a: u8, b: Option<u8>) -> u8 { b.unwrap_or(a) }
+module Top() { signal s: Bit<u8> = 0; }
+digital for Top { on init() { s <- f(1, Some(2), b: Some(3)); } }

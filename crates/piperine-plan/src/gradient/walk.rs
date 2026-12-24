@@ -615,7 +615,7 @@ impl<'ir> FlowWalk<'ir> {
         }
         if numbers.is_empty() && self.callables.is_settled() {
             for argument in arguments {
-                result.join(&argument.clone().held_as(CarriedKind::OtherFloat));
+                result.join(&argument.clone().given_to_unknown_code());
             }
         }
         result

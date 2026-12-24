@@ -315,7 +315,7 @@ struct Keys {
 }
 
 /// The names `simparam` may not set: each has its own key (a solver option or the temperatures).
-const OPTION_NAMES: [&str; 7] = ["reltol", "abstol", "vntol", "trtol", "temp", "ttol", "dt_min"];
+const OPTION_NAMES: [&str; 8] = ["reltol", "abstol", "vntol", "trtol", "temp", "resolution", "ttol", "dt_min"];
 
 /// The lowest temperature, degrees Celsius: `temp` must be above it.
 const ABSOLUTE_ZERO: f64 = -273.15;
@@ -579,7 +579,7 @@ points = 5
         assert_eq!(runs[3].analysis, RequestAnalysis::Ac { from: 1e3, to: 5e3, grid: RequestGrid::Points(5) });
         // the nineteen keys of CLI-03 AC 1 but the removed `backend` (a design is always compiled), `all_checks`
         // (CLI-06 AC 7), the nine session options of HII-01, `max_steps` (HII-01 amendment), the four of `sp` and `fourier` and the five batch
-        // keys (SMO), the two of gradients (B5) and the two of the raw file (CLP-06), no more
+        // keys (SMO), the two of the raw file and the two of gradients, no more
         assert_eq!(RUN_KEYS.len(), 50);
         // a manifest with no run table has no run
         assert_eq!(RunManifest::read("").map(|r| r.len()).ok(), Some(0));

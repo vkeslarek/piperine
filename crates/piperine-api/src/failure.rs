@@ -146,10 +146,13 @@ pub enum Failure {
         /// Why it did not build.
         cause: Arc<Failure>,
     },
-    /// A candidate of an optimization whose run wrote NaN for the margin of an objective or a constraint: the candidate failed.
-    NanMargin {
+    /// A candidate of an optimization whose run wrote a margin that is not finite, `NaN` or an infinity, for an objective or a
+    /// constraint: the candidate failed (§22.6.3 rule 7).
+    MarginNotFinite {
         /// The target, as `objectives` or `constraints` names it.
         target: String,
+        /// The margin written.
+        margin: f64,
     },
     /// An optimization ended with no candidate that meets every constraint.
     Infeasible {
@@ -194,7 +197,7 @@ impl Failure {
             Failure::Backend(message) => Code::heading(message),
             Failure::Solver { error, .. } => Code::of_solver(error),
             Failure::Structure { cause, .. } => cause.code(),
-            Failure::NoRun { .. } | Failure::Io { .. } | Failure::Cancelled | Failure::NanMargin { .. } | Failure::Infeasible { .. } => None,
+            Failure::NoRun { .. } | Failure::Io { .. } | Failure::Cancelled | Failure::MarginNotFinite { .. } | Failure::Infeasible { .. } => None,
         }
     }
 
@@ -210,7 +213,7 @@ impl Failure {
             Failure::Io { .. } => "io",
             Failure::Cancelled => "cancelled",
             Failure::Structure { cause, .. } => cause.stage(),
-            Failure::NanMargin { .. } | Failure::Infeasible { .. } => "optimize",
+            Failure::MarginNotFinite { .. } | Failure::Infeasible { .. } => "optimize",
         }
     }
 
@@ -244,7 +247,7 @@ impl Failure {
             Failure::Io { path, error } => Failure::Io { path: path.clone(), error: std::io::Error::new(error.kind(), error.to_string()) },
             Failure::Cancelled => Failure::Cancelled,
             Failure::Structure { values, cause } => Failure::Structure { values: values.clone(), cause: Arc::clone(cause) },
-            Failure::NanMargin { target } => Failure::NanMargin { target: target.clone() },
+            Failure::MarginNotFinite { target, margin } => Failure::MarginNotFinite { target: target.clone(), margin: *margin },
             Failure::Infeasible { constraint, margin, values } => Failure::Infeasible { constraint: constraint.clone(), margin: *margin, values: values.clone() },
         }
     }
@@ -370,6 +373,13 @@ impl Failure {
     }
 }
 
+impl Failure {
+    /// The failure of the read of the `let` at `path`, whose evaluation for the host panicked with `message` at `time` (§21 rule 6).
+    pub(crate) fn from_let(path: &str, message: &str, time: f64) -> Failure {
+        Failure::Host { code: "E0105", message: format!("the `let` `{path}` panicked when it was evaluated for the host at t = {time:e} s: {message}") }
+    }
+}
+
 impl std::fmt::Display for Failure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -393,7 +403,7 @@ impl std::fmt::Display for Failure {
             Failure::Io { path, error } => write!(f, "{}: {error}", path.display()),
             Failure::Cancelled => f.write_str("the run was cancelled"),
             Failure::Structure { values, cause } => write!(f, "the design for {values} did not build: {cause}"),
-            Failure::NanMargin { target } => write!(f, "the margin of `{target}` is NaN"),
+            Failure::MarginNotFinite { target, margin } => write!(f, "the margin of `{target}` is {margin}"),
             Failure::Infeasible { constraint, margin, values } => {
                 let at: Vec<String> = values.iter().map(|(param, value)| format!("{param} = {}", HostValue::Real(*value).shown())).collect();
                 write!(f, "no candidate meets every constraint: `{constraint}` is {} at the best one ({})", HostValue::Real(*margin).shown(), at.join(", "))

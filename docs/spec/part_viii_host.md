@@ -184,6 +184,9 @@ before its end and can go on from there. A **wait** is what the host asks it to 
   | a time `t` | `(t, 0)` |
   | `v(a)` or `v(a, b)` crosses a level, rising, falling or either | the `(t, 0)` of the crossing, located as a `cross` with the session's `ttol` (§17.3), and as there not in a step that reads a jump (§17.3 rule 7) |
 
+  A signal whose value follows from others is waited on as any node is: its value is worked out at the accepted points and at those
+  the search of the crossing asks for, and the wait adds no unknown (question 43, *(PARA REVISÃO)*).
+
 - **W3.** The waits are read at the end of each microstep, after its reactions, and the transient is
   suspended at the first `(t, n)` at which one fires. Of several that fire there, the host is told
   the first in the order it gave them. At time 0 they are read once, when the operating point has
@@ -281,7 +284,9 @@ before its end and can go on from there. A **wait** is what the host asks it to 
 > `Top.v[2]`) prints that leaf alone. A composite param is set by the path of one leaf
 > (`Top.f.num[2]`, `Top.p.x`, `Top.t.0`), before the run; a scheduled
 > write of a leaf is refused with `E0806`; the `where` of the param is checked on the whole value
-> after the write and a false one is `E0802` (rule 6), a path that names no leaf `E0801`.
+> after the write and a false one is `E0802` (rule 6), a path that names no leaf `E0801`. A `Dc`
+> analysis may step one leaf (`--sweep Top.m.p.0`) by the rule of a param of one value, and a leaf of
+> a param that selects structure is refused as the whole param is *(PARA REVISÃO, pending user review)*.
 
 > **Resolution.** A cell of a table is a value of its type, and a host that cannot read one fails
 > with the cause: a row with no cell for a column, a plain value in a column of composite values,
@@ -519,24 +524,24 @@ diagnostic stands in the place of the number, and it is never 0.
   gradient would cross: it cannot be called again to be differenced. The run goes on, and what the
   reaction writes when a value it reads moves has no derivative, naming the instance (**PARA
   REVISAO**).
-- A real carrier of type `f16`, `f32` or `f128` that a sensitivity reaches, and a moving read
-  that reaches a written value through a cast to one of them: the cast rounds, and its derivative, 0
-  (§14.2.3), would stand for one that is not. What is written there loses its derivative by each
-  param that moves what is read, naming both, and by no other param: a cast nothing moves costs
-  nothing (**PARA REVISAO**).
-  - This holds in a reaction, a definition, a `resolve` and a delay; in an `analog` block for a
-    potential, a flow, the time, the lag of a kernel, a carrier, an element of an array and
-    `others()`; and for an operating-point variable. A carrier that holds a real beside a float of
-    another width moves as a whole.
+- A real carrier of type `f16`, `f32` or `f128` that a sensitivity reaches, and a moving read that
+  reaches a value of digital code through a cast to one of them. The cast itself carries the
+  derivative (§14.2.3), but the run finds that of digital code by calling it again with what it reads
+  moved a little, and there the cast rounds the move away. What is written there loses its derivative
+  by each param that moves what is read, naming both, and by no other param: a cast nothing moves
+  costs nothing (**PARA REVISAO**).
+  - This holds in a reaction, a definition, a `resolve`, a delay and the time of an `at`; for an operating-point
+    variable; and, in an `analog` block, for the kernel of a convolution and
+    `others()`. A param derived from the one asked through such a cast is refused before the first
+    solve. A carrier that holds a real beside a float of another width moves as a whole.
+  - Everywhere else in an `analog` block a value that follows a param, a potential, a flow, the time or
+    a carrier through such a cast has the derivative it would have without the cast, computed in the
+    precision of the cast: the slope of a contribution read through an `f32` agrees with that of the
+    same contribution in `f64` to single precision.
   - A reaction or a definition that reads a value with no derivative loses all it writes by that
     param, since the value may choose what it does. A PWM controller that sets its gate from the
-    output, and also checks an `f32` copy of the output, loses the derivative of the gate.
-  - Where an `analog` block rounds a potential, a flow, the output of a site or the time, all the
-    instance writes loses its derivative, by every param that may move what the instance reads,
-    whatever the size of that motion is. A crossing that such an instance feeds has no derivative
-    of its time by any param that moves the crossing: the rounding hides the slope.
-  - A param of `gradients` that reaches a contribution, a crossing or the input of a site through
-    such a cast, and a param derived from it through one, are refused before the first solve.
+    output, and also commits an `f32` copy of the output, keeps the derivative of the gate; one that
+    reads that copy back loses it.
   - A cast to an integer, a logic value or a condition is a true 0.
 - `prev()` of a real carrier, or of one element of an array of them, in an `analog` block, once the
   carrier has moved with the param; and a param of `gradients` that reaches an `analog` block by
@@ -629,6 +634,8 @@ live state of the design, never with the number of steps.
 
 `E0807` and `E0808` replace the number for the records that depend on the named event.
 The implementation's own `P0010` covers what has no gradient yet.
+
+> **Amendment.** (question 1, decided 2026-12-24 by delegation) §23.3: a gradient passes a cast to `f16`, `f32` or `f128` inside an `analog` block, where it was refused with `P0010`. *(PARA REVISÃO)*
 
 **Example.** For `Comparator` (§13) with `inn` at a threshold `vth`, the edge time solves
 `v(inp)(t*) = vth`. So `dt*/dvth = 1 / v'(inp)(t*)`: the edge moves by the threshold change

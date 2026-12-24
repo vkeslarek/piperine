@@ -1,0 +1,11 @@
+//! items: A.8/6
+//! expect: accept
+
+trait Kind { fn f(self) -> u8; fn _g(self) -> u8; }
+impl Kind for u8 {
+    fn f(self) -> u8 { self }
+    fn _g(self) -> u8 { self }
+}
+const A: u8 = 1.f();
+const B: u8 = 1._g();
+module Top() { }

@@ -58,7 +58,7 @@ impl Rereads {
             Expression::Method { method, .. } => Self::of_method(*method, moves),
             Expression::Index { .. } => reads(vec![false, at(0)], false),
             // a part that does not move is read for its zero tangent, or as itself when it carries none
-            Expression::Tuple(_) | Expression::Array(_) | Expression::StructOf { .. } | Expression::VariantOf { .. } => reads(types.iter().zip(moves).map(|(part, moved)| any && !moved && *part != ValueType::F64).collect(), false),
+            Expression::Tuple(_) | Expression::Array(_) | Expression::StructOf { .. } | Expression::VariantOf { .. } => reads(types.iter().zip(moves).map(|(part, moved)| any && !moved && !part.is_float()).collect(), false),
             _ => reads(none, false),
         }
     }
@@ -449,7 +449,7 @@ impl Differentiation<'_> {
     /// The pair of `value`, walked with the result `flat`, and its tangent.
     pub(crate) fn pair_of(&mut self, value: ExpressionId, flat: Flat) -> Result<ExpressionId, NotDifferentiable> {
         let (value_type, origin) = (self.type_of(value), self.origin_of(value));
-        if !flat.moves && value_type != ValueType::F64 {
+        if !flat.moves && !value_type.is_float() {
             self.hold(value, flat)?;
         }
         let tangent = if flat.moves { self.tangent(value)? } else { Tangent::Zero };
@@ -460,7 +460,7 @@ impl Differentiation<'_> {
     /// Puts the tangent of `value` in place of `expression`, its `ddx`.
     fn resolve(&mut self, expression: ExpressionId, value: ExpressionId, origin: &IrOrigin) -> Result<(), NotDifferentiable> {
         let flat = self.flat(value, true)?;
-        if !flat.moves && self.type_of(value) != ValueType::F64 {
+        if !flat.moves && !self.type_of(value).is_float() {
             self.hold(value, flat)?;
         }
         let tangent = if flat.moves { self.tangent(value)? } else { Tangent::Zero };
@@ -645,7 +645,7 @@ impl Differentiation<'_> {
     /// Binds, among the statements of `arm`, the value of an arm that does not move beside one that does: its zero tangent
     /// reads it.
     fn hold_still_arm(&mut self, arm: &mut ArmCode, value_type: &ValueType) -> Result<(), NotDifferentiable> {
-        if arm.flat.moves || *value_type == ValueType::F64 || self.leaves(arm.value) {
+        if arm.flat.moves || value_type.is_float() || self.leaves(arm.value) {
             return Ok(());
         }
         let frame = self.code()?;
@@ -795,7 +795,7 @@ impl Differentiation<'_> {
         }
         for (argument, flat) in arguments.iter().zip(flats) {
             let argument_type = self.type_of(*argument);
-            if !flat.moves && argument_type != ValueType::F64 && self.carries(&argument_type) {
+            if !flat.moves && !argument_type.is_float() && self.carries(&argument_type) {
                 self.hold(*argument, flat)?;
             }
         }
@@ -1052,8 +1052,8 @@ impl Differentiation<'_> {
         if self.reads(becomes, |read| read == slot) {
             self.bind_value(becomes, true, flat)?;
         }
-        // the tangent of a part with no `f64` is the part itself, and a zero tangent keeps the parts that carry none
-        if !carries || (!flat.moves && part_type != ValueType::F64) {
+        // the tangent of a part with no float is the part itself, and a zero tangent keeps the parts that carry none
+        if !carries || (!flat.moves && !part_type.is_float()) {
             self.hold(becomes, flat)?;
         }
         let tangent = if carries && flat.moves { self.tangent(becomes)? } else { Tangent::Zero };

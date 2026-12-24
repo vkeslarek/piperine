@@ -1,0 +1,14 @@
+//! items: 8.3.11, 8.3.4
+//! expect: accept
+
+module Gain(x: f64) -> f64 { k: f64 = 1.0; k * x }
+module Line(a: Electrical) { }
+analog for Line {
+    if (Gain(v(a)) { k: 2.0 }) > 0.0 {
+        i(a, gnd) +> v(a);
+    }
+}
+module Top() {
+    signal n: Electrical;
+    let l = Line(n);
+}

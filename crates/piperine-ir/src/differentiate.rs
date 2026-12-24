@@ -1,7 +1,7 @@
 //! Symbolic differentiation (§14.2.3): [`Differentiation::of_block`] puts the tangent `∂e/∂v`, ordinary IR expressions, in place of
 //! each [`Expression::Ddx`] of a body, so the transpiler learns no new form. The tangent has the shape of the value
-//! (`shape`): an `f64` for an `f64`, a value of the same type for a struct, a tuple, an array, an enum or an `Option` that
-//! holds one, nothing for a type with no `f64` part.
+//! (`shape`): a float of the same width for a float, a value of the same type for a struct, a tuple, an array, an enum or an `Option` that
+//! holds one, nothing for a type with no float part.
 //!
 //! The variable `v` is a potential probe or a branch flow. The rule
 //! of each form is design.md "ddx is symbolic" mechanism 1:
@@ -38,6 +38,7 @@ use std::rc::Rc;
 
 mod block;
 mod dispatch;
+mod float_literal;
 mod forward;
 mod functions;
 mod given_functions;
@@ -59,6 +60,8 @@ use shape::{Tangent, TangentShape};
 use statements::TangentFrame;
 
 use serde::{Deserialize, Serialize};
+
+use float_literal::FloatLiteral;
 
 use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, StatementId};
@@ -119,6 +122,8 @@ pub struct Differentiation<'b> {
     unwritable: Option<IrOrigin>,
     /// The explicit signals the code reads the unknown of, and the sites whose results it reads; none in a function, which reads neither.
     signals: Rc<SignalValues>,
+    /// The float type of the value whose tangent is being written: a tangent is computed in the width of its value (§14.2.3).
+    width: ValueType,
 }
 
 impl<'b> Differentiation<'b> {
@@ -131,7 +136,7 @@ impl<'b> Differentiation<'b> {
     }
 
     /// The tangent of `expression` against the variable: `Zero` for a value that does not move with it or carries no
-    /// `f64`, else an expression of the value's tangent shape.
+    /// float, else an expression of the value's tangent shape.
     pub(crate) fn tangent(&mut self, expression: ExpressionId) -> Result<Tangent, NotDifferentiable> {
         let (kind, value_type, origin) = match self.builder.expression_data(expression) {
             Some(data) => (data.kind.clone(), data.value_type.clone(), data.origin.clone()),
@@ -144,8 +149,18 @@ impl<'b> Differentiation<'b> {
         if let Some(tangent) = self.composite(expression, &kind, &origin) {
             return tangent;
         }
+        let width = if value_type.is_float() { value_type.clone() } else { self.width.clone() };
+        let outer = std::mem::replace(&mut self.width, width);
+        let tangent = self.tangent_of_form(expression, kind, value_type, origin);
+        self.width = outer;
+        tangent
+    }
+
+    /// The tangent of `expression`, of the form `kind`, which is no composite form ([`Differentiation::tangent`]); the literals and the
+    /// arithmetic of a float are written in its width.
+    fn tangent_of_form(&mut self, expression: ExpressionId, kind: Expression, value_type: ValueType, origin: IrOrigin) -> Result<Tangent, NotDifferentiable> {
         match kind {
-            Expression::Real(_) | Expression::Param(_) | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::SessionParameter { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::Others(_) | Expression::Resolve { .. } => Ok(Tangent::Zero),
+            Expression::Real(_) | Expression::FloatBits(_) | Expression::Param(_) | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::SessionParameter { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::Others(_) | Expression::Resolve { .. } => Ok(Tangent::Zero),
             Expression::Derivative(site) => self.rate_tangent(site, &origin),
             Expression::Delay(site) => self.delay_tangent(site, &origin),
             Expression::Probe { plus, minus } => self.probe(plus, minus, &origin),
@@ -261,7 +276,7 @@ impl<'b> Differentiation<'b> {
         })
     }
 
-    /// The tangent of a form of the `f64` arithmetic: an operator, a math function, a method, a cast.
+    /// The tangent of a form of the arithmetic of a float: an operator, a math function, a method, a cast.
     fn scalar_form(&mut self, expression: ExpressionId, kind: Expression, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         let derivative = match kind {
             Expression::Unary { operator: UnaryOp::Neg, expression } => {
@@ -271,10 +286,15 @@ impl<'b> Differentiation<'b> {
             Expression::Binary { operator: op, left: lhs, right: rhs } => self.binary(op, lhs, rhs, expression, origin)?,
             Expression::Math { function: f, arguments: args } => self.math(f, args[0], expression, origin)?,
             Expression::Method { method, receiver, arguments: args } => self.method(method, receiver, &args, expression, origin)?,
-            // a cast of an `f64` to another float passes its tangent; of an integer or a `bool`, a step function of the
-            // variable, it is constant (a cast of an `f64` to `f64` is the operand, `tangent`)
-            Expression::Cast { expression: inner, .. } if self.type_of(inner) == ValueType::F64 => self.scalar(inner)?,
+            // a cast of a float to another width carries its tangent, rounded to that width; one of an integer or a `bool`, a step
+            // function of the variable, is constant (a cast to the type of the operand is the operand, `tangent`)
+            Expression::Cast { expression: inner, to } if self.type_of(inner).is_float() => {
+                let moved = self.scalar(inner)?;
+                if self.is_zero(moved) { self.zero(origin) } else { self.add_expression(Expression::Cast { expression: moved, to: to.clone() }, to, origin) }
+            }
             Expression::Cast { .. } => self.zero(origin),
+            // a value decoded from levels is made of `bool`s and integers, which are constant
+            Expression::LevelCast { expression: levels, .. } if self.width.is_other_float() && !self.carries(&self.type_of(levels)) => self.zero(origin),
             Expression::Table { abscissa, table, control } => self.table_tangent(abscissa, Expression::TableSlope { abscissa, table, control }, origin)?,
             Expression::TableSlope { abscissa, table, control } => self.table_tangent(abscissa, Expression::TableDerivative { abscissa, order: 2, table, control }, origin)?,
             Expression::TableDerivative { abscissa, order, table, control } => self.table_tangent(abscissa, Expression::TableDerivative { abscissa, order: order + 1, table, control }, origin)?,
@@ -296,13 +316,16 @@ impl<'b> Differentiation<'b> {
         Ok(self.product(slope, moved, origin))
     }
 
-    /// The tangent of the `f64` `expression` as an `f64` expression: the literal `0.0` for a zero tangent.
+    /// The tangent of the float `expression` as an expression of its type: the literal `0.0` for a zero tangent.
     fn scalar(&mut self, expression: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
         let tangent = self.tangent(expression)?;
         let origin = self.origin_of(expression);
         Ok(match tangent {
             Tangent::Of(derivative) => derivative,
-            Tangent::Zero => self.zero(&origin),
+            Tangent::Zero => {
+                let width = self.type_of(expression);
+                self.zero_of(&width, &origin)
+            }
         })
     }
 
@@ -396,7 +419,7 @@ impl<'b> Differentiation<'b> {
                 let (a, b) = (self.scalar(lhs)?, self.scalar(rhs)?);
                 Ok(self.remainder_tangent(lhs, rhs, a, b, origin))
             }
-            // a comparison, a logic or a bit operator has no `f64` result
+            // a comparison, a logic or a bit operator has no float result
             _ => Ok(self.zero(origin)),
         }
     }
@@ -500,8 +523,13 @@ impl<'b> Differentiation<'b> {
                 self.product(slope, derivative, origin)
             }
             ValueMethod::Log10 | ValueMethod::Log2 => {
-                let base = if method == ValueMethod::Log10 { std::f64::consts::LN_10 } else { std::f64::consts::LN_2 };
-                let scale = self.constant(base, origin);
+                let (base, logarithm) = if method == ValueMethod::Log10 { (10.0, std::f64::consts::LN_10) } else { (2.0, std::f64::consts::LN_2) };
+                let scale = if self.width == ValueType::F64 {
+                    self.constant(logarithm, origin)
+                } else {
+                    let base = self.constant(base, origin);
+                    self.math_of(MathFn::Ln, base, origin)
+                };
                 let denominator = self.product_of(receiver, scale, origin);
                 self.quotient(derivative, denominator, origin)
             }
@@ -523,14 +551,14 @@ impl<'b> Differentiation<'b> {
                 let other = self.again(args[0]);
                 let other_is_nan = self.add_expression(Expression::Method { method: ValueMethod::IsNan, receiver: other, arguments: vec![] }, ValueType::Bool, origin);
                 let cond = self.add_expression(Expression::Binary { operator: BinaryOp::Or, left: ordered, right: other_is_nan }, ValueType::Bool, origin);
-                self.add_expression(Expression::If { condition: cond, then: derivatives[0], otherwise: derivatives[1] }, ValueType::F64, origin)
+                self.add_expression(Expression::If { condition: cond, then: derivatives[0], otherwise: derivatives[1] }, self.width.clone(), origin)
             }
             ValueMethod::Clamp => {
                 // clamp(x, lo, hi)': lo' below lo, hi' above hi, else x'
                 let below = self.compared(BinaryOp::LessThan, receiver, args[0], origin);
                 let above = self.compared(BinaryOp::GreaterThan, receiver, args[1], origin);
-                let upper = self.add_expression(Expression::If { condition: above, then: derivatives[2], otherwise: derivatives[0] }, ValueType::F64, origin);
-                self.add_expression(Expression::If { condition: below, then: derivatives[1], otherwise: upper }, ValueType::F64, origin)
+                let upper = self.add_expression(Expression::If { condition: above, then: derivatives[2], otherwise: derivatives[0] }, self.width.clone(), origin);
+                self.add_expression(Expression::If { condition: below, then: derivatives[1], otherwise: upper }, self.width.clone(), origin)
             }
             ValueMethod::RemEuclid => self.rem_euclid_tangent(receiver, args[0], derivatives[0], derivatives[1], origin),
             // the quotient is piecewise constant, a step function of both operands
@@ -552,8 +580,12 @@ impl<'b> Differentiation<'b> {
             }
             ValueMethod::ToDegrees | ValueMethod::ToRadians => {
                 // to_degrees(x)' = x' · (180.0 / PI), to_radians(x)' = x' · (PI / 180.0)
-                let scale = if method == ValueMethod::ToDegrees { 180.0 / std::f64::consts::PI } else { std::f64::consts::PI / 180.0 };
-                let factor = self.constant(scale, origin);
+                let factor = if self.width == ValueType::F64 {
+                    self.constant(if method == ValueMethod::ToDegrees { 180.0 / std::f64::consts::PI } else { std::f64::consts::PI / 180.0 }, origin)
+                } else {
+                    let one = self.one(origin);
+                    self.method_of(method, one, &[], origin)
+                };
                 self.product(derivative, factor, origin)
             }
             ValueMethod::Cbrt => {
@@ -578,7 +610,7 @@ impl<'b> Differentiation<'b> {
             }
             // a value held to 0 where it is not finite has the tangent held the same way
             ValueMethod::FiniteOrZero => self.method_of(ValueMethod::FiniteOrZero, derivative, &[], origin),
-            // an integer method or a predicate answers no `f64`: an integer and a `bool` are constant under `ddx`
+            // an integer method or a predicate answers no float: an integer and a `bool` are constant under `ddx`
             ValueMethod::AbsDiff | ValueMethod::WrappingAdd | ValueMethod::WrappingSub | ValueMethod::WrappingMul | ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes | ValueMethod::RotateLeft | ValueMethod::RotateRight | ValueMethod::IntegerAbs | ValueMethod::Pow | ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows | ValueMethod::IsNan | ValueMethod::IsFinite | ValueMethod::IsInfinite => self.zero(origin),
         })
     }
@@ -619,9 +651,10 @@ impl<'b> Differentiation<'b> {
     pub(crate) fn constant_exponent(&self, exponent: ExpressionId) -> Option<f64> {
         match self.builder.expression_kind(exponent)? {
             Expression::Real(value) => Some(value.get()),
+            Expression::FloatBits(bits) => FloatLiteral::value(&self.type_of(exponent), *bits),
             Expression::Integer(value) => Some(*value as f64),
             Expression::Unary { operator: UnaryOp::Neg, expression } => Some(-self.constant_exponent(*expression)?),
-            Expression::Cast { expression, to: ValueType::F64 } => self.constant_exponent(*expression),
+            Expression::Cast { expression, to: ValueType::F64 | ValueType::F128 } => self.constant_exponent(*expression),
             // a whole number an `i32` holds is itself in every integer at least as wide
             Expression::Cast { expression, to: ValueType::Integer(32..) } => self.constant_exponent(*expression).filter(|value| f64::from(*value as i32) == *value),
             Expression::Binary { operator: BinaryOp::Sub, left, right } => Some(self.constant_exponent(*left)? - self.constant_exponent(*right)?),
@@ -637,17 +670,16 @@ impl<'b> Differentiation<'b> {
             return reduced;
         }
         let exponent_type = self.type_of(exponent);
-        let nothing = if exponent_type == ValueType::F64 { Expression::Real(IrReal::new(0.0)) } else { Expression::Integer(0) };
-        let nothing = self.add_expression(nothing, exponent_type, origin);
+        let nothing = if exponent_type.is_float() { self.zero_of(&exponent_type, origin) } else { self.add_expression(Expression::Integer(0), exponent_type, origin) };
         let mut condition = self.compared(BinaryOp::Eq, exponent, nothing, origin);
         if !self.is_fixed(exponent) {
             let (one, read) = (self.one(origin), self.again(base));
-            let inverse = self.add_expression(Expression::Binary { operator: BinaryOp::Div, left: one, right: read }, ValueType::F64, origin);
+            let inverse = self.add_expression(Expression::Binary { operator: BinaryOp::Div, left: one, right: read }, self.width.clone(), origin);
             let infinite = self.add_expression(Expression::Method { method: ValueMethod::IsInfinite, receiver: inverse, arguments: vec![] }, ValueType::Bool, origin);
             condition = self.add_expression(Expression::Binary { operator: BinaryOp::And, left: condition, right: infinite }, ValueType::Bool, origin);
         }
         let zero = self.zero(origin);
-        self.add_expression(Expression::If { condition, then: zero, otherwise: reduced }, ValueType::F64, origin)
+        self.add_expression(Expression::If { condition, then: zero, otherwise: reduced }, self.width.clone(), origin)
     }
 
     /// Whether `expression` has the derivative 0 against every variable, as far as the code says: it reads params, the
@@ -660,7 +692,7 @@ impl<'b> Differentiation<'b> {
                 continue;
             }
             match self.builder.expression_kind(at) {
-                Some(Expression::Real(_) | Expression::Param(_) | Expression::Environment(_) | Expression::SessionParameter { .. }) => {}
+                Some(Expression::Real(_) | Expression::FloatBits(_) | Expression::Param(_) | Expression::Environment(_) | Expression::SessionParameter { .. }) => {}
                 Some(Expression::Local(local)) => match self.frame.as_ref().and_then(|frame| frame.bound_once(*local)) {
                     Some(value) => open.push(value),
                     None => return false,
@@ -685,7 +717,7 @@ impl<'b> Differentiation<'b> {
         let reduced = self.method_of(ValueMethod::Powi, read, &[lowered], origin);
         let reduced = self.unless_the_power_is_constant(reduced, base, exponent, origin);
         let read = self.again(exponent);
-        let factor = self.add_expression(Expression::Cast { expression: read, to: ValueType::F64 }, ValueType::F64, origin);
+        let factor = self.add_expression(Expression::Cast { expression: read, to: self.width.clone() }, self.width.clone(), origin);
         let scaled = self.product(factor, reduced, origin);
         self.product(scaled, d_base, origin)
     }
@@ -719,29 +751,53 @@ impl<'b> Differentiation<'b> {
         self.builder.expression(kind, value_type, origin.clone())
     }
 
-    /// Adds a real literal for a derivative and returns its id.
+    /// Adds the literal `value` in the width of the rule being applied and returns its id: one that is not 0 or 1 is rounded to it from an
+    /// `f64` by a cast.
     fn constant(&mut self, value: f64, origin: &IrOrigin) -> ExpressionId {
-        self.add_expression(Expression::Real(IrReal::new(value)), ValueType::F64, origin)
+        let width = self.width.clone();
+        if width == ValueType::F64 {
+            return self.add_expression(Expression::Real(IrReal::new(value)), width, origin);
+        }
+        if let Some(bits) = FloatLiteral::of_zero_or_one(&width, value) {
+            return self.add_expression(Expression::FloatBits(bits), width, origin);
+        }
+        let real = self.add_expression(Expression::Real(IrReal::new(value)), ValueType::F64, origin);
+        self.add_expression(Expression::Cast { expression: real, to: width.clone() }, width, origin)
     }
 
-    /// Adds a real zero derivative and returns its id.
+    /// Adds a zero derivative and returns its id.
     fn zero(&mut self, origin: &IrOrigin) -> ExpressionId {
         self.constant(0.0, origin)
     }
 
-    /// Adds a real unit derivative and returns its id.
+    /// Adds the zero of the float type `width` and returns its id.
+    pub(crate) fn zero_of(&mut self, width: &ValueType, origin: &IrOrigin) -> ExpressionId {
+        let zero = if *width == ValueType::F64 { Expression::Real(IrReal::new(0.0)) } else { Expression::FloatBits(0) };
+        self.add_expression(zero, width.clone(), origin)
+    }
+
+    /// Adds a unit derivative and returns its id.
     fn one(&mut self, origin: &IrOrigin) -> ExpressionId {
         self.constant(1.0, origin)
     }
 
+    /// The value of `id` when it is a literal of a float type.
+    fn literal(&self, id: ExpressionId) -> Option<f64> {
+        match self.builder.expression_kind(id)? {
+            Expression::Real(value) => Some(value.get()),
+            Expression::FloatBits(bits) => FloatLiteral::value(&self.type_of(id), *bits),
+            _ => None,
+        }
+    }
+
     /// Whether `id` is the literal `0.0`.
     fn is_zero(&self, id: ExpressionId) -> bool {
-        matches!(self.builder.expression_kind(id), Some(Expression::Real(r)) if r.get() == 0.0)
+        self.literal(id) == Some(0.0)
     }
 
     /// Whether `id` is the literal `1.0`.
     fn is_one(&self, id: ExpressionId) -> bool {
-        matches!(self.builder.expression_kind(id), Some(Expression::Real(r)) if r.get() == 1.0)
+        self.literal(id) == Some(1.0)
     }
 
     /// Returns a sum expression, omitting literal zero operands.
@@ -752,7 +808,7 @@ impl<'b> Differentiation<'b> {
         if self.is_zero(b) {
             return a;
         }
-        self.add_expression(Expression::Binary { operator: BinaryOp::Add, left: a, right: b }, ValueType::F64, origin)
+        self.add_expression(Expression::Binary { operator: BinaryOp::Add, left: a, right: b }, self.width.clone(), origin)
     }
 
     /// Returns a difference expression, simplifying literal zero operands.
@@ -763,7 +819,7 @@ impl<'b> Differentiation<'b> {
         if self.is_zero(a) {
             return self.negate(b, origin);
         }
-        self.add_expression(Expression::Binary { operator: BinaryOp::Sub, left: a, right: b }, ValueType::F64, origin)
+        self.add_expression(Expression::Binary { operator: BinaryOp::Sub, left: a, right: b }, self.width.clone(), origin)
     }
 
     /// Returns a product expression, folding literal zero and unit operands.
@@ -777,7 +833,7 @@ impl<'b> Differentiation<'b> {
         if self.is_one(b) {
             return a;
         }
-        self.add_expression(Expression::Binary { operator: BinaryOp::Mul, left: a, right: b }, ValueType::F64, origin)
+        self.add_expression(Expression::Binary { operator: BinaryOp::Mul, left: a, right: b }, self.width.clone(), origin)
     }
 
     /// The product of `a`, a tangent, and another read of `operand`, a value the residual reads too: no read is made of
@@ -823,7 +879,7 @@ impl<'b> Differentiation<'b> {
         if self.is_zero(numerator) {
             return numerator;
         }
-        self.add_expression(Expression::Binary { operator: BinaryOp::Div, left: numerator, right: denominator }, ValueType::F64, origin)
+        self.add_expression(Expression::Binary { operator: BinaryOp::Div, left: numerator, right: denominator }, self.width.clone(), origin)
     }
 
     /// Returns a negated expression, folding real literals.
@@ -835,16 +891,16 @@ impl<'b> Differentiation<'b> {
             let negated = -r.get();
             return self.constant(negated, origin);
         }
-        self.add_expression(Expression::Unary { operator: UnaryOp::Neg, expression: a }, ValueType::F64, origin)
+        self.add_expression(Expression::Unary { operator: UnaryOp::Neg, expression: a }, self.width.clone(), origin)
     }
 
     /// Adds a one-argument math expression for a derivative and returns its id.
     fn math_of(&mut self, f: MathFn, x: ExpressionId, origin: &IrOrigin) -> ExpressionId {
-        self.add_expression(Expression::Math { function: f, arguments: vec![x] }, ValueType::F64, origin)
+        self.add_expression(Expression::Math { function: f, arguments: vec![x] }, self.width.clone(), origin)
     }
 
     /// Adds a value method expression for a derivative and returns its id.
     fn method_of(&mut self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId], origin: &IrOrigin) -> ExpressionId {
-        self.add_expression(Expression::Method { method, receiver, arguments: args.to_vec() }, ValueType::F64, origin)
+        self.add_expression(Expression::Method { method, receiver, arguments: args.to_vec() }, self.width.clone(), origin)
     }
 }

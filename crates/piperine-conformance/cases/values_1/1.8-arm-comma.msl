@@ -1,0 +1,8 @@
+//! items: 1.8.5
+//! expect: refuse E0900 at 4:43
+
+fn f(a: bool) -> u8 { match a { true => 1 false => 2 } }
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

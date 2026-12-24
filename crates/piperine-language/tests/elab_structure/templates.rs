@@ -339,10 +339,10 @@ fn two_templates_of_one_generic_module_with_different_arguments_are_two_values()
 
 #[test]
 fn a_template_of_a_generic_module_obeys_its_where_and_names_its_missing_arguments() {
-    // §8.4.3: the `where` of `G` is discharged for the template's arguments (`E0304`), and an argument nothing gives is `E0181`
+    // §8.4.3: the `where` of `G` is discharged for the template's arguments (false is `E0317`, §8.1.1), and an argument nothing gives is `E0181`
     let zero = TemplateSources::generic_cell("const T: G<0> = G::<0> { k: 3.0 };\nmodule Top() { signal x: Electrical; let c = T(x); }");
     let found = SourceElaboration::codes(&SourceElaboration::run(&zero, "Top").expect_err("N = 0 breaks the where"));
-    assert_eq!(found, ["E0304"]);
+    assert_eq!(found, ["E0317"]);
     let open = TemplateSources::generic_cell("module Top() { signal x: Electrical; let c = G { k: 3.0 }(x); }");
     let found = SourceElaboration::run(&open, "Top").expect_err("N is never given");
     assert_eq!(SourceElaboration::codes(&found), ["E0181"], "{found:?}");

@@ -1,0 +1,11 @@
+//! items: B.2.2/3
+//! expect: refuse E0416 at 7:5
+
+module Leaf(a: Electrical) { }
+module M(p: Electrical) { signal n: Bit<u8> = 3; }
+analog for M {
+    for i in 0..n {
+        let l = Leaf(p);
+    }
+}
+module Top() { signal p: Electrical; let m = M(p); }

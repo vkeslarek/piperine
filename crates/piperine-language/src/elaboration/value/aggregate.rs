@@ -172,6 +172,11 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.emit(Expression::Field { expression: base, index }, ty, origin))
     }
 
+    /// Whether `name` is a field of the struct or tuple value `recv` is.
+    pub(in crate::elaboration) fn is_part_of_value(&self, recv: BodyExpressionId, name: &str) -> bool {
+        self.typed(recv).is_some_and(|ty| self.field_index(&ty, name).is_some())
+    }
+
     /// The position of the field `name` of the struct or tuple type `ty`: a name for a named field, the
     /// digits for a positional one.
     pub(in crate::elaboration) fn field_index(&self, ty: &CheckedType, name: &str) -> Option<u32> {

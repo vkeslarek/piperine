@@ -1,0 +1,8 @@
+//! items: note 6/1
+//! expect: accept
+
+struct Nature { value: f64 }
+
+module Top() {
+    n: Nature = Nature { value: 1.0 };
+}

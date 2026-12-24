@@ -1,0 +1,5 @@
+//! items: 3.2.15
+//! expect: refuse E0145 at 4:47
+
+fn f<F: RecordFields>(..a: F) -> u8 { let b = a; 0 }
+module Top() {}

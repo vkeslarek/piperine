@@ -111,7 +111,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `same`, `matches_bits`, `logic` | `fn` | §22.1.4 | `encode`, `Logic` |
 | `Bit::rise`, `Bit::fall` | `fn` on a nature | §22.1.5 | `changed`, `prev` |
 | `init` | module, result `Event` | §22.1.6 | `changed` |
-| `every` | module, result `Event` | §22.1.7 | `at` |
+| `every` | module, result `Event` | §22.1.7 | `at`, `simparam`, `panic` |
 | `since` | module, result `f64` | §22.1.8 | `changed`, `now` |
 | `SFix`, `UFix` | value types | §22.1.9 | `Int`, `UInt`, `Add`, `Mul`, `From` |
 | `State` | nature | §22.2.1 | `Potential`, `Flow` |
@@ -629,12 +629,23 @@ pub module init() -> Event {
 
 #### 22.1.7 `every`
 
-Fires at `t0` and every `period` after.
+Fires at `t0` and every `period` after, from the start of the run.
 
 ```rust,complete
 pub module every(t0: f64, period: f64) -> Event {
     signal k: Bit<u64> = 0;
-    let tick = at(t0 + k as f64 * period);
+    let resolution = simparam("resolution").unwrap_or(1f);
+    let step = if period > 0.0 && period < resolution {
+        panic("the period of an `every` is under one tick")
+    } else {
+        period
+    };
+    let first = if t0 < 0.0 && step > 0.0 {
+        ((-t0 - 0.5 * resolution) / step).ceil() as u64
+    } else {
+        0
+    };
+    let tick = at(t0 + (first + k) as f64 * step);
     tick
 }
 
@@ -645,18 +656,23 @@ digital for every {
 }
 ```
 
-1. The `n`-th firing is at `t0 + n · period`, rounded to a tick (§15), for `n = 0, 1, …`.
+1. The firings are at `t0 + n · period`, rounded to a tick (§15), for every `n = 0, 1, …` whose tick is not before the start of the
+   run: with `t0 < 0` and `period > 0` the first firing is the first such time that is zero or later.
 2. Each firing commits `k`, which re-arms the `at` (§13 rule 4).
 3. `t0` and `period` are operands. A change of a carrier or param they read re-arms the `at` with the current `k`.
 4. `every` never fires where time does not advance (§16.1.3).
 5. A continued transient keeps `k` and the armed time (§16.4). The sequence continues.
+6. The session parameter `resolution` is the seconds of a tick (§15 T1), which every host gives. A positive `period` under one tick
+   is refused where the event is armed: the run fails with `E0105`.
 
 Consequences of §13 rule 4, stated for reference:
 
 | Arguments | Behavior |
 | --- | --- |
 | `t0 == 0` | the first firing is at `(0, 1)` |
-| `t0 < 0` | the first time is past; the instance never fires |
+| `t0 < 0`, `period > 0` | the first firing is at the first `t0 + n · period` that is zero or later |
+| `t0 < 0`, `period <= 0` | every time is past; the instance never fires |
+| `0 < period <` one tick | refused where it is armed (`E0105`) |
 | `period < 0` | fires once at `t0`, then never |
 | `period == 0` | fires once at `t0`, then never, as `period < 0` does |
 
@@ -664,7 +680,9 @@ The rule of `at` (§13 rule 4) arms the next time only when it lies after the cu
 
 | At instants | Where time does not advance | Transient | Small-signal sweep |
 | --- | --- | --- | --- |
-| `every(t0, period)` | never | at `t0 + n · period` | none |
+| `every(t0, period)` | never | at each `t0 + n · period` that is zero or later | none |
+
+> **Amendment.** (questions 5 and 60, decided 2026-12-24 by delegation) §22.1.7: with `t0 < 0` the firings not yet past are kept, where the instance never fired; a positive period under one tick is `E0105`, where it fired once. The session parameter `resolution` (§14.4) gives the tick. *(PARA REVISÃO)*
 
 #### 22.1.8 `since`
 
@@ -1640,7 +1658,7 @@ pub module laplace_np<const N: usize, const D: usize>(x: f64) -> f64 where N <= 
 1. In the `nd` form, `H(s) = Σ num[k]·s^k / Σ den[k]·s^k`, coefficients in ascending powers of `s`.
 2. A root `ρ` contributes the factor `1 − s/ρ`. A root at zero contributes the factor `s` (Verilog-AMS LRM 2.4 §4.5.11).
 3. A complex root **MUST** appear with its conjugate. The leading denominator coefficient of `laplace_nd` **MUST** be non-zero (`den[D - 1] != 0.0`): `den: [1.0, 0.0]` would give `H(s) = s`, improper, with fewer poles than the `D - 1` states of rule 5. A zero leading coefficient (so also a denominator that is identically zero) is an error. Each is a false `where` of the param: `E0317`.
-4. `laplace_nd` requires `D >= 1` and `N <= D`: a proper transfer function. A placement that breaks it is `E0304`.
+4. `laplace_nd` requires `D >= 1` and `N <= D`: a proper transfer function. A placement that breaks it is `E0317`.
 5. The filter is realized with `ddt` on internal `State` nodes, in the controllable canonical form. Its states obey the jump rule (§15.2.1). With `D == 1` there is no state and the result is `num[0] * x / den[0]`.
 6. `x` is an operand: it **MAY** probe and is differentiated.
 7. Applied to a noise result, the filter is `H(jω)·n` (§11.1).
@@ -2443,6 +2461,9 @@ pub fn target(name: str, margin: f64) {
 4. A reduction over an analysis is an explicit signal. Its `target` is re-emitted as it goes; the host keeps the last record (§19).
 5. `target` margins are the objectives and constraints of an optimization (§23.2).
 6. In a small-signal sweep no reaction runs, so no check is written (§16.2).
+7. A margin that is not finite (`NaN` or an infinity) meets nothing. In a search of §23.2 the candidate fails, and the failure names the target.
+
+> **Amendment.** (question 6, decided 2026-12-24 by delegation) §22.6.3 rule 7: a margin that is not finite meets nothing, so a division by zero is never an optimum. *(PARA REVISÃO)*
 
 #### 22.6.4 `include_str`, `parse_table`, `parse_hex`
 
@@ -2671,7 +2692,7 @@ pub trait Neg<Out = Self> {
 }
 ```
 
-The number types get their operators from `impl`s in `std/numbers.msl` whose bodies are `extern "intrinsic"` (P1.11): `Add`, `Sub`, `Mul`, `Div` for `UInt<N>`, `Int<N>` and `Float<N>`, `Rem` for the four float widths as well as the integers (SM-16), `Neg` for `Int<N>` and `Float<N>`, `PartialEq` and `PartialOrd` for the numbers and for `str` (lexicographic by code point), `PartialEq` for `bool`. What a type lacks it lacks by having no impl: floats have no `Eq`, `Ord` or `Hash`; `bool` has no `PartialOrd`; `bool`, the integers, the floats and `str` have no `Default`.
+The number types get their operators from `impl`s in `std/numbers.msl` whose bodies are `extern "intrinsic"` (P1.11): `Add`, `Sub`, `Mul`, `Div` for `UInt<N>`, `Int<N>` and `Float<N>`, `Rem` for the four float widths as well as the integers (SM-16), `Neg` for `UInt<N>`, `Int<N>` and `Float<N>`, `PartialEq` and `PartialOrd` for the numbers and for `str` (lexicographic by code point), `PartialEq` for `bool`. What a type lacks it lacks by having no impl: floats have no `Eq`, `Ord` or `Hash`; `bool` has no `PartialOrd`; `bool`, the integers, the floats and `str` have no `Default`.
 
 `||` and `&&` are the functions of two traits whose right operand is a closure, so a body written in MSL evaluates it only when the left operand does not decide (§13 rule 1):
 
@@ -3376,7 +3397,7 @@ impl<T> Iterator<T> {
 }
 ```
 
-`Reversible` is declared with the iterators, in `std::sequences`, and implemented for the type `Iterator<T>`: the adaptors that keep reversibility (the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those) are that one type, so the checker tracks which iterators are reversible and a `rev` on any other is `E0180`. The fence below opens with the `impl` of `sum`, then declares `Reversible` and the iterable sources:
+`Reversible` is declared with the iterators, in `std::sequences`, and implemented for the type `Iterator<T>`: the adaptors that keep reversibility (the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those) are that one type, so the checker tracks which iterators are reversible and a `rev` on any other is `E0161`. The fence below opens with the `impl` of `sum`, then declares `Reversible` and the iterable sources:
 
 ```rust
 /// The consumer of an iterator whose elements can be added (Appendix H.7): the bounds are those of the `impl`, so `sum` is no
@@ -3387,7 +3408,7 @@ impl<T: Add + Zero> Iterator<T> {
 }
 
 /// What `rev` needs (H.7 rule 3): implemented by the reversible sources, the iterator of an array, an integer range, and a `map`,
-/// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0180`).
+/// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0161`).
 pub trait Reversible<T> {
     /// The elements in reverse order.
     fn rev(self) -> Iterator<T>;
@@ -3420,7 +3441,7 @@ impl<T> Reversible<T> for Range<T> {
 }
 
 /// The reversible iterators (H.7 rule 3): which iterator is reversible is tracked by the core, and `rev` on any other is
-/// `E0180`.
+/// `E0161`.
 impl<T> Reversible<T> for Iterator<T> {
     extern "intrinsic" fn rev(self) -> Iterator<T>;
 }
@@ -3844,6 +3865,11 @@ impl<const N: usize> Div for UInt<N> {
 /// `a % b` on `UInt<N>` (H.10): the arithmetic of the format.
 impl<const N: usize> Rem for UInt<N> {
     extern "intrinsic" fn rem(self, rhs: Self) -> Self;
+}
+
+/// `-a` on `UInt<N>` (H.10, §1.5.20): `0 - a` modulo `2^N`.
+impl<const N: usize> Neg for UInt<N> {
+    extern "intrinsic" fn neg(self) -> Self;
 }
 
 /// `==` and `!=` on `UInt<N>` (H.8 rule 2).

@@ -1,4 +1,5 @@
 //! Analysis result containers handed back to hosts (waveforms, operating points).
+use piperine_analog_solver::device::VariableValue;
 use piperine_analog_solver::netlist::{BranchIdentifier, AnalogVariable, NodeIdentifier};
 use piperine_digital_solver::net::DigitalNetId;
 use crate::circuit::net::CircuitNet;
@@ -243,9 +244,9 @@ pub struct TransientStep {
     /// `TransientAnalysisOptions::record_device_state`; lets a host recompute
     /// a stateful device's branch current at this step (`Trace.i`).
     device_state: HashMap<String, (Vec<f64>, Vec<f64>)>,
-    /// Opt-in: the bytes of each operating-point variable at this step, by instance path and name
+    /// Opt-in: what each operating-point variable gave at this step, by instance path and name
     /// (`TransientAnalysisOptions::record_operating_point_variables`).
-    operating_point_variables: HashMap<(String, String), Vec<u8>>,
+    operating_point_variables: HashMap<(String, String), VariableValue>,
     /// Opt-in: the flow of each term the run records (`TransientAnalysisOptions::record_terms`).
     term_values: HashMap<FlowTerm, f64>,
     /// Every digital net's bytes at this step (after its instant ran), with
@@ -499,16 +500,21 @@ impl TransientStep {
         self.reentry = state;
     }
 
-    /// Attach the bytes of the operating-point variables at this step, by instance path and name.
-    pub fn with_operating_point_variables(mut self, variables: HashMap<(String, String), Vec<u8>>) -> Self {
+    /// Attach what the operating-point variables gave at this step, by instance path and name.
+    pub fn with_operating_point_variables(mut self, variables: HashMap<(String, String), VariableValue>) -> Self {
         self.operating_point_variables = variables;
         self
     }
 
     /// The bytes of operating-point variable `name` of instance `instance` at this step; `None` when the run did not
-    /// record them or the instance keeps no such variable.
+    /// record them, the instance keeps no such variable or it has no value there (`variable_value` says why).
     pub fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&[u8]> {
-        self.operating_point_variables.get(&(instance.to_string(), name.to_string())).map(Vec::as_slice)
+        self.variable_value(instance, name)?.bytes()
+    }
+
+    /// What operating-point variable `name` of instance `instance` gave at this step: its bytes, or the panic of its function.
+    pub fn variable_value(&self, instance: &str, name: &str) -> Option<&VariableValue> {
+        self.operating_point_variables.get(&(instance.to_string(), name.to_string()))
     }
 
     /// Attach the flows of the terms the run records.

@@ -1,11 +1,11 @@
 //! The tangent of a value by its shape (§14.2.3).
 //!
-//! The tangent of a value against the leaf of a `ddx` has the shape of the value over its `f64` parts. An `f64` has an
-//! `f64` tangent. A struct, a tuple, an array and an enum that hold an `f64` have a tangent of their own
-//! type: each `f64` part is the tangent of the value's part there, and every other part is the value's own, so the
+//! The tangent of a value against the leaf of a `ddx` has the shape of the value over its float parts. A float has a
+//! tangent of its own width. A struct, a tuple, an array and an enum that hold a float have a tangent of their own
+//! type: each float part is the tangent of the value's part there, and every other part is the value's own, so the
 //! tangent of an enum is in the value's variant. A type with
-//! no `f64` part (an integer, a `bool`, a text, a float of another width) is constant: it has no tangent. A function value
-//! whose result holds an `f64` has the tangent of its environment (§14.2.3), a function of its own type: called with the
+//! no float part (an integer, a `bool`, a text) is constant: it has no tangent. A function value
+//! whose result holds a float has the tangent of its environment (§14.2.3), a function of its own type: called with the
 //! same arguments, it gives the tangent of the call with the arguments held, so a named `fn`, which captures nothing, has
 //! the zero tangent, and a closure the tangent of its body through what it captured.
 //!
@@ -23,9 +23,9 @@ use super::{Differentiation, NotDifferentiable};
 /// The tangent of a value against the leaf of a `ddx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Tangent {
-    /// Identically zero: the value does not move with the leaf, or its type carries no `f64`.
+    /// Identically zero: the value does not move with the leaf, or its type carries no float.
     Zero,
-    /// An expression of the value's own type: its `f64` parts are the tangents, its other parts the value's own.
+    /// An expression of the value's own type: its float parts are the tangents, its other parts the value's own.
     Of(ExpressionId),
 }
 
@@ -45,14 +45,14 @@ pub(crate) enum Part {
     },
 }
 
-/// What a rebuild part by part writes at an `f64` part, given the parts of the rebuilt values at that place.
+/// What a rebuild part by part writes at a float part, given the parts of the rebuilt values at that place.
 pub(crate) type LeafRule<'r> = &'r mut dyn FnMut(&mut Differentiation<'_>, &[ExpressionId], &IrOrigin) -> ExpressionId;
 
 /// The tangent shape of the types of one builder.
 pub(crate) struct TangentShape;
 
 impl TangentShape {
-    /// Whether a value of `value_type` has an `f64` part, and so a tangent.
+    /// Whether a value of `value_type` has a float part, and so a tangent.
     pub(crate) fn carries(builder: &IrBuilder, value_type: &ValueType) -> bool {
         Self::carries_within(builder, value_type, &mut Vec::new())
     }
@@ -61,7 +61,7 @@ impl TangentShape {
     /// value of itself (a closure that captures a local of its own group), which adds no part.
     fn carries_within(builder: &IrBuilder, value_type: &ValueType, inside: &mut Vec<IrTypeId>) -> bool {
         match value_type {
-            ValueType::F64 => true,
+            ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 => true,
             ValueType::Tuple(parts) => parts.iter().any(|part| Self::carries_within(builder, part, inside)),
             ValueType::Array(element, length) => *length > 0 && Self::carries_within(builder, element, inside),
             ValueType::Struct(id) | ValueType::Enum(id) => {
@@ -73,7 +73,7 @@ impl TangentShape {
                 inside.pop();
                 carries
             }
-            // a function value whose result holds an `f64` has the tangent of its environment: a function of its own type
+            // a function value whose result holds a float has the tangent of its environment: a function of its own type
             ValueType::Fn(_, result) => Self::carries_within(builder, result, inside),
             _ => false,
         }
@@ -198,15 +198,18 @@ impl Differentiation<'_> {
         TangentShape::carries(self.builder, value_type)
     }
 
-    /// The tangent `tangent` of `value` as an expression: the zero tangent is `value` with every `f64` part `0.0`.
+    /// The tangent `tangent` of `value` as an expression: the zero tangent is `value` with every float part `0.0`.
     pub(crate) fn written_tangent(&mut self, tangent: Tangent, value: ExpressionId, origin: &IrOrigin) -> ExpressionId {
         match tangent {
             Tangent::Of(expression) => expression,
             Tangent::Zero => {
                 let value_type = self.type_of(value);
                 // a zero that reads nothing of the value makes no read of it
-                let value = if value_type == ValueType::F64 { value } else { self.again(value) };
-                self.rebuild_by_parts(&[value], &value_type, origin, &mut |this, _, origin| this.zero(origin))
+                let value = if value_type.is_float() { value } else { self.again(value) };
+                self.rebuild_by_parts(&[value], &value_type, origin, &mut |this, parts, origin| {
+                    let width = this.type_of(parts[0]);
+                    this.zero_of(&width, origin)
+                })
             }
         }
     }
@@ -216,7 +219,7 @@ impl Differentiation<'_> {
         if self.is_zero(expression) { Tangent::Zero } else { Tangent::Of(expression) }
     }
 
-    /// `values[0]` rebuilt part by part over `value_type`: each `f64` part is `leaf` of the parts of every value at that
+    /// `values[0]` rebuilt part by part over `value_type`: each float part is `leaf` of the parts of every value at that
     /// place, every other part is `values[0]`'s own, and an enum is rebuilt in the variant `values[0]` is. The values are
     /// reads made for it.
     pub(crate) fn rebuild_by_parts(&mut self, values: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin, leaf: LeafRule<'_>) -> ExpressionId {
@@ -236,7 +239,7 @@ impl Differentiation<'_> {
             return values[0];
         }
         match value_type {
-            ValueType::F64 => leaf(self, values, origin),
+            ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 => leaf(self, values, origin),
             ValueType::Enum(_) => self.rebuild_enum(values, value_type, origin, leaf),
             ValueType::Fn(params, result) => self.rebuild_function(values, (params, result), origin, leaf),
             _ => {
@@ -266,7 +269,7 @@ impl Differentiation<'_> {
         let function = self.builder.begin_zero_tangent(id, spec);
         // the function has a frame of its own, so a function value it holds binds its arguments there
         let frame = TangentFrame::of_function(self.builder, vec![param], placeholder);
-        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), unwritable: None, signals: Default::default() };
+        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), unwritable: None, signals: Default::default(), width: ValueType::F64 };
         let (locals, body) = inner.zero_body(id, &value_type, origin, leaf);
         let unwritable = inner.unwritable.take();
         self.unwritable = unwritable.or_else(|| self.unwritable.take());
@@ -333,7 +336,7 @@ impl Differentiation<'_> {
     }
 
     /// An enum rebuilt in the variant `values[0]` is: the one variant of a variant written out, else a choice over the
-    /// variants that hold an `f64`, `values[0]` itself for the others.
+    /// variants that hold a float, `values[0]` itself for the others.
     fn rebuild_enum(&mut self, values: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin, leaf: LeafRule<'_>) -> ExpressionId {
         let ValueType::Enum(id) = value_type else { return values[0] };
         if let Some(Expression::VariantOf { variant, .. }) = self.builder.expression_kind(values[0]).cloned() {

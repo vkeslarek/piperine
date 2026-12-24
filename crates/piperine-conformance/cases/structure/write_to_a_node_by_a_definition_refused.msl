@@ -1,0 +1,7 @@
+//! items: 8.2.10
+//! expect: refuse E0222 at 6:5
+
+module Top() {
+    signal n: Electrical;
+    n = true;
+}

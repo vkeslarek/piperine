@@ -49,11 +49,13 @@ fn one_body_per_distinct_module_instance_and_the_pom_as_written() {
 
 #[test]
 fn a_false_module_where_is_e0304_naming_the_instance() {
-    // GN-13 AC 4: the `where` of a module is discharged for each instance; a false one is E0304 naming `Tap::<0>`
+    // GN-13 AC 4: the `where` of a module is discharged for each instance; a false one names `Tap::<0>`. Re-pinned from
+    // `E0304`, the code of a `where` that is no `bool` expression: a false `where` is `E0317` whatever writes it (question 12, §8.1.1); the
+    // test keeps the name the proofs cite
     let src = "module Tap<const N: usize>(a: Electrical, b: Electrical) where N >= 1 { }\n\
                module Top() { signal x: Electrical; signal y: Electrical; let p = Tap::<0>(x, y); }\n";
     let found = ModuleElaboration::refused(src, "Top");
-    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0304"], "{found:?}");
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0317"], "{found:?}");
     assert!(found[0].1.contains("`Tap::<0>`"), "{}", found[0].1);
 }
 

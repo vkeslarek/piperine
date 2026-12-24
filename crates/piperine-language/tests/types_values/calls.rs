@@ -5,7 +5,7 @@
 
 use piperine_ir::TypeConstant;
 use piperine_language::pom::{BodyTypeId, BodyTypeKind, DeclarationId, DeclarationKind, Design, LanguageItem};
-use piperine_language::types::Types;
+use piperine_language::types::{CheckedType, Types};
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::elaboration_forms::IrReading;
@@ -449,4 +449,18 @@ fn an_inlined_call_binds_each_parameter_by_its_slot() {
     let printed = ir.print_structural();
     assert!(printed.contains("let scaled.b = \"W.std::traits::Omittable.omitted\"(); let scaled.c = (W(3.0) : t0);"), "`b` is `Omittable::omitted()`, `c` the argument named for it:\n{printed}");
     assert!(printed.contains("fn \"W.std::traits::Omittable.omitted\"() -> t0\n  (W(5.0) : t0)"), "{printed}");
+}
+
+#[test]
+fn an_inherent_method_is_called_by_the_path_of_any_type() {
+    // §3.7.9 (question 45): the receiver is the first argument, on a primitive as on a struct, and the call has the type of the dot form
+    let items = "struct P { x: f64 }\nimpl P { fn twice(self) -> f64 { 2.0 * self.x } }\nconst ROOT: f64 = f64::sqrt(4.0);\n";
+    let body = "let a = f64::sqrt(2.0); let b = f64::max(1.0, ROOT); let c = i32::abs(-2); let d = u8::pow(2, 3); let e = u8::wrapping_add(250, 10); let f = P::twice(P { x: 1.0 }); let g = f32::sqrt(2.0);";
+    let source = CheckedSource::source(items, body);
+    for (name, value_type) in [("a", CheckedType::F64), ("b", CheckedType::F64), ("c", CheckedType::Integer(32)), ("d", CheckedType::UnsignedInteger(8)), ("e", CheckedType::UnsignedInteger(8)), ("f", CheckedType::F64)] {
+        assert_eq!(CheckedSource::binding_or_parameter_type(&source, name), value_type, "{name}");
+    }
+    // the receiver has the type of the path, and a call with none is a count that does not fit
+    CheckedSource::assert_refused(&CheckedSource::source("", "let a = f64::sqrt(true);"), "E0180", "expected `f64`, found `bool`");
+    CheckedSource::assert_refused(&CheckedSource::source("", "let a = f64::sqrt();"), "E0141", "argument(s), found 0");
 }

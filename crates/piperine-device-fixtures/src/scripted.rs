@@ -392,8 +392,9 @@ impl AnalogSide for ScriptedAnalog {
     fn restore(&mut self, mark: &u32) {
         self.record(Call::AnalogRestore(*mark));
     }
-    fn watch_crossings(&mut self, watches: &[(u32, HostCrossing)]) {
+    fn watch_crossings(&mut self, watches: &[(u32, HostCrossing)]) -> Result<()> {
         self.record(Call::WatchCrossings(watches.to_vec()));
+        Ok(())
     }
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>) {
         self.record(Call::DrainTraces);

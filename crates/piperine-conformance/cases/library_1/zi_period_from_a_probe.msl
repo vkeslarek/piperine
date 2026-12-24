@@ -1,0 +1,7 @@
+//! items: note 22.2.12/2
+//! expect: refuse E0452 at 6:32
+// §22.2.12: `period` must be a discrete expression, constant during an analysis (§13 rule 11).
+module Top() {
+    signal a: Electrical;
+    let y = zi_nd::<1, 1>(1.0, v(a)) { num: [1.0], den: [0.0] };
+}

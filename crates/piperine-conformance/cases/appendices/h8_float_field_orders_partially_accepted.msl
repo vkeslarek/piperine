@@ -1,0 +1,9 @@
+//! items: note H.8/1
+//! expect: accept
+
+#[derive(PartialEq, PartialOrd)]
+struct Cell { level: f64 }
+
+module Top() {
+    k: bool = Cell { level: 1.0 } < Cell { level: 2.0 };
+}

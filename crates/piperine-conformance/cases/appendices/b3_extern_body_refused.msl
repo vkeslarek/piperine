@@ -1,0 +1,7 @@
+//! items: B.3.3/10
+//! expect: refuse E0370 at 5:5
+
+extern "osdi" module M(a: Electrical) {
+    signal s: Bit;
+}
+module Top() { }

@@ -66,6 +66,19 @@ pub(super) enum RoundedValue {
     Observable(u32),
 }
 
+/// A value an analog function writes, with the reads a cast to a float of another width rounds on their way to it.
+#[derive(Clone, Debug)]
+pub(super) struct RoundedAnalog {
+    /// The value, in words.
+    pub(super) written: String,
+    /// The write it is; `None` for the kernel of a convolution, whose functions declare no partial.
+    pub(super) target: Option<PlanTarget>,
+    /// The reads.
+    pub(super) rounded: SourceBits,
+    /// Those of them whose tangent does not reach the value either.
+    pub(super) not_carried: SourceBits,
+}
+
 /// A read of a body that a partial can be against.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MovingRead {
@@ -140,12 +153,15 @@ impl BodyFlow {
         ParamWay { reaches: self.written.carried.contains(index) || self.written.lost.contains(index) || self.beside_a_probe.contains(index), selects: self.written.selecting.contains(index) }
     }
 
-    /// The values the analog functions of `body` write, the kernels of its convolutions included, each in words and with the reads a cast
-    /// rounds on their way to it.
-    pub(super) fn rounded_in_analog(&self, body: Body<'_>) -> Vec<(String, &SourceBits)> {
-        let targets = GradientPartials::targets(body).into_iter().filter_map(|(name, target)| Some((name, &self.value(target)?.rounded)));
-        let kernels = self.rounded.iter().filter(|(write, _)| matches!(write, RoundedValue::Kernel(_))).map(|(write, reads)| (write.words(body), reads));
-        targets.chain(kernels).collect()
+    /// The values the analog functions of `body` write, the kernels of its convolutions included, each with the reads a cast rounds on
+    /// their way to it.
+    pub(super) fn rounded_in_analog(&self, body: Body<'_>) -> Vec<RoundedAnalog> {
+        let targets = GradientPartials::targets(body).into_iter().filter_map(|(written, target)| {
+            let value = self.value(target)?;
+            Some(RoundedAnalog { written, target: Some(target), rounded: value.rounded.clone(), not_carried: value.rounded.common(&value.lost) })
+        });
+        let kernels = self.rounded.iter().filter(|(write, _)| matches!(write, RoundedValue::Kernel(_)));
+        targets.chain(kernels.map(|(write, reads)| RoundedAnalog { written: write.words(body), target: None, rounded: reads.clone(), not_carried: reads.clone() })).collect()
     }
 }
 

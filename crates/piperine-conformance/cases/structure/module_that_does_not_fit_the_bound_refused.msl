@@ -1,0 +1,8 @@
+//! items: 8.4.5
+//! expect: refuse E0360 at 8:46
+
+module Two(a: Electrical, b: Electrical) { }
+module Holder<C: Fn(Electrical)>(a: Electrical) {
+    cell: C;
+}
+module Top() { signal n: Electrical; let h = Holder(n) { cell: Two { } }; }

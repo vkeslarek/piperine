@@ -1,0 +1,5 @@
+//! items: 3.2.4, 3.2.16
+//! expect: refuse E0140 at 4:51
+
+fn apply<F: Fn(Option<u8>) -> u8>(f: F) -> u8 { f(x: Some(1)) }
+module Top() {}

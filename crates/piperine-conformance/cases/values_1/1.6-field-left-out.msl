@@ -1,0 +1,12 @@
+//! items: 1.6.6
+//! expect: refuse E0184 at 6:9
+
+struct P { x: u8, y: u8 }
+fn f(p: P) -> u8 {
+    let P { x } = p;
+    x
+}
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

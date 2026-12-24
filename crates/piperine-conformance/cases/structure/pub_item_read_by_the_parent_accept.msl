@@ -1,0 +1,15 @@
+//! items: 8.2.8, 8.2.11, 8.2.12, 8.2.14, 8.2.16
+//! expect: accept
+
+module Cell(a: Electrical) {
+    pub r: f64 = 2.0;
+    pub let half = r / 2.0;
+    pub signal q: Bit = false;
+}
+module Top() {
+    signal n: Electrical;
+    let c = Cell(n);
+    let k = c.half + c.r;
+    signal y: Bit;
+    y = c.q;
+}

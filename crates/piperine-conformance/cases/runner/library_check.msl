@@ -1,0 +1,16 @@
+//! items: 1.1
+//! expect: run transient stop=10n
+//! std_checks: 1.1 setup
+
+module Top() {
+    signal clk: Bit = false;
+    signal d: Bit = false;
+    signal viol: Bit;
+    let monitor = Setup(clk, d, viol) { ts: 1n };
+}
+digital for Top {
+    on init() {
+        d <- true after 2n;
+        clk <- true after 5n;
+    }
+}

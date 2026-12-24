@@ -8,13 +8,13 @@
 use piperine_plan::{FunctionPlan, PlanSource, PlanTarget};
 
 use super::AnalogPrinter;
-use super::read_tangent::ReadTangent;
+use super::read_tangent::{ReadTangent, TangentCall};
 use crate::TranspileError;
 use crate::print::frame::FrameAccess;
 use crate::print::{DelayPrinter, RecordPrinter, Text, TracePrinter};
 
 /// The `terms` or the `signals` function of a body as it is printed.
-pub(super) struct TermsFunction<'p, 'a> {
+pub(crate) struct TermsFunction<'p, 'a> {
     /// The printer of the body.
     printer: &'p AnalogPrinter<'a>,
     /// The plan of the function.
@@ -29,7 +29,9 @@ pub(super) struct TermsFunction<'p, 'a> {
     /// the solve never had.
     faults: bool,
     /// The name of the function; its block is `<name>_block`.
-    name: &'static str,
+    name: String,
+    /// How a tangent of the function calls its block.
+    tangent: TangentCall,
     /// Whether the block returns a `Result`.
     refuses: bool,
     /// Whether the block writes the records of the trace sites.
@@ -43,23 +45,23 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
     const GROUP: usize = 4;
 
     /// The function `terms` of the body of `printer`, planned as `function`, whose block takes `reads`.
-    pub(super) fn new(printer: &'p AnalogPrinter<'a>, function: &'p FunctionPlan, reads: &'p [(usize, PlanSource)]) -> Self {
+    pub(crate) fn new(printer: &'p AnalogPrinter<'a>, function: &'p FunctionPlan, reads: &'p [(usize, PlanSource)]) -> Self {
         let traced = !printer.body.traces().is_empty();
-        TermsFunction { refuses: printer.block_faults(), traced, ..TermsFunction::of_signals(printer, function, reads, "terms") }
+        TermsFunction { refuses: printer.block_faults(), traced, tangent: printer.terms_tangent(), ..TermsFunction::of_signals(printer, function, reads, "terms") }
     }
 
     /// The function `name` that writes the readouts of the body of `printer`, planned as `function`, whose block takes `reads` and
     /// holds no contribution and no trace.
-    pub(super) fn of_signals(printer: &'p AnalogPrinter<'a>, function: &'p FunctionPlan, reads: &'p [(usize, PlanSource)], name: &'static str) -> Self {
+    pub(crate) fn of_signals(printer: &'p AnalogPrinter<'a>, function: &'p FunctionPlan, reads: &'p [(usize, PlanSource)], name: &str) -> Self {
         let names = function.reads.iter().map(|read| printer.read_name(*read)).collect();
         let writes = function.writes.iter().map(|write| printer.write_name(*write)).collect();
-        TermsFunction { printer, function, reads, names, writes, faults: printer.body.can_fault(), name, refuses: false, traced: false }
+        TermsFunction { printer, function, reads, names, writes, faults: printer.body.can_fault(), name: name.to_string(), tangent: TangentCall::of_block(format!("{name}_block")), refuses: false, traced: false }
     }
 
     /// Writes the function, the function `k` of the body.
-    pub(super) fn print(&self, t: &mut Text, k: usize) -> Result<(), TranspileError> {
+    pub(crate) fn print(&self, t: &mut Text, k: usize) -> Result<(), TranspileError> {
         let binds = self.printer.bind_reads(self.function, self.reads)?;
-        let tangents = ReadTangent::new(self.printer, self.function, self.reads).lines(&self.printer.terms_tangent())?;
+        let tangents = ReadTangent::new(self.printer, self.function, self.reads).lines(&self.tangent)?;
         t.line(&format!("// function {k} `{}`: reads {}; writes {} @ {}", self.name, self.names.join(", "), self.writes.join(", "), self.printer.function_origin(k)));
         t.line(&format!("fn {}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{", self.name));
         t.indented(|t| {

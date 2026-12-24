@@ -16,14 +16,14 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use crate::device::{DeviceFactory, DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use crate::lens::{CommitTargets, FunctionFrameLens, ReactionFrameLens};
 use crate::raw::{
-    List, RawCommitQueue, RawCreated, RawDeviceType, RawDiscretePin, RawFailureMessage, RawFunctionFrame, RawInstance, RawParameterValue, RawReactionFrame,
-    RawShape, Str, linkage_kind, status,
+    List, RawCommitQueue, RawCreated, RawDeviceType, RawFailureMessage, RawFunctionFrame, RawInstance, RawParameterValue, RawReactionFrame,
+    RawShape, Str, status,
 };
 use crate::shape::builder::SharedShape;
 use crate::shape::frame_lengths::FrameLengths;
 use crate::shape::index::{DiscretePinIndex, FunctionIndex, ReactionIndex};
 use crate::shape::view::ShapeView;
-use crate::validate::Validator;
+use crate::validate::{ParameterValueCheck, Validator};
 
 /// The buffers of one call's frame as the raw frame holds them (ABI §8.1.3): the pointer list of the reads and of the
 /// writes, and the length the shape gives each position. A lens cuts one buffer per access, so nothing is collected.
@@ -203,9 +203,9 @@ impl<T> Thunk<T> {
     /// The message of a panic payload.
     fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
         if let Some(text) = payload.downcast_ref::<&str>() {
-            format!("panic: {text}")
+            format!("{}{text}", Fault::PANIC_MARKER)
         } else if let Some(text) = payload.downcast_ref::<String>() {
-            format!("panic: {text}")
+            format!("{}{text}", Fault::PANIC_MARKER)
         } else {
             "panic with a non-text payload".to_string()
         }
@@ -234,27 +234,11 @@ impl<T> Thunk<T> {
         }
         let mut given = Vec::with_capacity(values.len());
         for value in values.iter() {
-            let pin = default_shape.discrete_pins.get(value.discrete_pin as usize).filter(|pin| pin.linkage.linkage_kind == linkage_kind::PARAMETER);
-            let Some(pin) = pin else {
-                return Err(Fault::new(0, format!("value for discrete pin {}, which is not a PARAMETER discrete pin of the default shape", value.discrete_pin)));
-            };
             let bytes = value.bytes.as_slice();
-            Self::check_length(value.discrete_pin, pin, bytes.len())?;
+            ParameterValueCheck { discrete_pin: value.discrete_pin, length: bytes.len() }.against(default_shape).map_err(|refused| Fault::new(0, refused))?;
             given.push((DiscretePinIndex::at(value.discrete_pin), bytes));
         }
         Ok(ParameterValues::new(given))
-    }
-
-    /// A value of `length` bytes for `pin` has the size of its layout, or, on an array parameter, of every element
-    /// in turn: the long form (ABI §2.5).
-    fn check_length(index: u32, pin: &RawDiscretePin<'_>, length: usize) -> Result<(), Fault> {
-        let element = pin.layout.size as usize;
-        let every = (pin.present & 2 != 0).then(|| element.saturating_mul(pin.element_count as usize));
-        if length == element || every == Some(length) {
-            return Ok(());
-        }
-        let long = every.map_or_else(String::new, |every| format!(" or, for every element, {every}"));
-        Err(Fault::new(0, format!("value for discrete pin {index} ({}) has {length} bytes, its layout {element}{long}", pin.name.as_str())))
     }
 
     /// The instance of `device`, created with `shape`: the shape validated, and the lengths and commit targets of its

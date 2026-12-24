@@ -1,4 +1,4 @@
-//! An improper `laplace_nd` (`N > D`, E0304) and a complex pole with no conjugate (E0317).
+//! An improper `laplace_nd` (`N > D`) and a complex pole with no conjugate, each a false `where` (E0317).
 
 module ImproperBench() {
     let y = laplace_nd::<3, 2>(1.0) { num: [1.0, 0.0, 0.0], den: [1.0, 1u] };

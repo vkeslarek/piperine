@@ -1,0 +1,11 @@
+//! items: 1.7.10
+//! expect: refuse E0121 at 6:5
+
+module Probe() { signal a: Bit; }
+fn f(a: u8) {
+    a <- 1;
+}
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

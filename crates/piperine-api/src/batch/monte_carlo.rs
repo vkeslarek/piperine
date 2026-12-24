@@ -153,13 +153,13 @@ impl<'a> DrawList<'a> {
 }
 
 impl DrawOutcome {
-    /// Whether the draw ran, every `require` passed, no `fatal` was called and every name of `constraints` has a margin at or
-    /// above 0. A bare name that several instances write is the worst of theirs, and a path names one ([`TargetMargin::worst`]).
+    /// Whether the draw ran, every `require` passed, no `fatal` was called and every name of `constraints` has a margin that
+    /// meets it ([`TargetMargin::is_met`]). A bare name that several instances write is the worst of theirs, and a path names one ([`TargetMargin::worst`]).
     pub fn passed(&self, constraints: &[String]) -> bool {
         let Ok(result) = &self.result else { return false };
         !result.fatal
             && result.requires.iter().all(|(_, verdict)| *verdict == CheckVerdict::Pass)
-            && constraints.iter().all(|name| TargetMargin::worst(&result.targets, name).is_some_and(|margin| margin >= 0.0))
+            && constraints.iter().all(|name| TargetMargin::worst(&result.targets, name).is_some_and(TargetMargin::is_met))
     }
 }
 

@@ -322,3 +322,63 @@ fn an_enum_without_repr_lays_each_variant_at_its_own_offsets() {
     let ty = ValueType::Enum(added.get().expect("the enum was added"));
     assert_eq!(Leaves::of(&ir, &ty), (Leaves::named(&[("", leaf::U8, 0), ("A.n", leaf::U8, 1), ("B.x", leaf::F64, 2)]), 10));
 }
+
+/// Enums over the arena of `Types`, and the constants of their variants.
+struct WideTags;
+
+impl WideTags {
+    /// A design of one enum of `variants` under `tag_levels` levels, with the derived `Repr` or without one, and its type.
+    fn design(tag_levels: u32, repr: bool, variants: Vec<TypeVariantData>, constants: &[(u32, Vec<TypeConstant>)]) -> (Ir, ValueType, Vec<TypeConstant>) {
+        let mut added = None;
+        let (ir, _) = Design::of(|b, _| {
+            let id = b.type_data(TypeData {
+                name: "R".into(),
+                path: "m::R".into(),
+                origin: Types::origin(),
+                kind: ModelTypeKind::Enum { tag_levels, variants },
+                derives: Derives { repr, ..Types::derives() },
+                instance: None,
+                repr: Default::default(),
+            });
+            let ty = ValueType::Enum(id);
+            let values = constants.iter().map(|(variant, parts)| TypeConstant::Aggregate(b.aggregate(AggregateData { value_type: ty.clone(), variant: Some(*variant), parts: parts.clone() })));
+            added = Some((ty.clone(), values.collect()));
+        });
+        let (ty, values) = added.expect("the enum was added");
+        (ir, ty, values)
+    }
+
+    /// A variant with the discriminant `discriminant` and the fields `fields`.
+    fn variant(name: &str, discriminant: i128, fields: &[(&str, ValueType)]) -> TypeVariantData {
+        TypeVariantData { name: name.into(), discriminant, form: TypeFieldsForm::Named, fields: fields.iter().map(|(field, ty)| (field.to_string(), ty.clone())).collect() }
+    }
+}
+
+#[test]
+fn a_tag_of_more_than_64_levels_is_two_words_with_the_low_one_first() {
+    // ABI §1.7: a tag of `#[repr(u100)]` is one field of leaf `U64` and `count` 2, the low word first, which holds the low 100 bits of the
+    // discriminant; with `Repr` it is named `tag`, without it stands at the value's own path. Of 2⁷⁰ + 5 the low word is 5 and
+    // the high one 2⁶; of −1 the low word is all ones and the high one has the 36 bits left
+    for (repr, name) in [(true, "tag"), (false, "")] {
+        let variants = vec![WideTags::variant("Low", -1, &[]), WideTags::variant("High", (1 << 70) + 5, &[("n", ValueType::UnsignedInteger(8))])];
+        let (ir, ty, values) = WideTags::design(100, repr, variants, &[(0, vec![]), (1, vec![TypeConstant::Integer(7)])]);
+        assert_eq!(Leaves::of(&ir, &ty), (Leaves::named(&[(name, leaf::U64, 0), ("High.n", leaf::U8, 16)]), 17), "Repr: {repr}");
+        let layout = CompositeLayout::of(&ir, &ty).expect("a layout");
+        assert_eq!(layout.abi_fields().iter().map(|field| field.count).collect::<Vec<_>>(), [2, 1], "the words of the tag and the byte of `n`");
+        let bytes = |low: u64, high: u64, n: u8| [&low.to_le_bytes()[..], &high.to_le_bytes()[..], &[n]].concat();
+        assert_eq!(CompositeLayout::bytes(&ir, &ty, values[1]), Some(bytes(5, 1 << 6, 7)), "the low word comes first");
+        assert_eq!(CompositeLayout::bytes(&ir, &ty, values[0]), Some(bytes(u64::MAX, (1 << 36) - 1, 0)), "the low 100 bits of −1");
+    }
+}
+
+#[test]
+fn the_leaves_of_the_variants_a_value_does_not_hold_are_zero() {
+    // ABI §1.7: `enum R { A { n: u8 }, B { x: f64 }, C }` without `Repr`: the tag at 0, `A.n` at 1, `B.x` at 2
+    let variants = vec![WideTags::variant("A", 0, &[("n", ValueType::UnsignedInteger(8))]), WideTags::variant("B", 1, &[("x", ValueType::F64)]), WideTags::variant("C", 2, &[])];
+    let constants = [(0, vec![TypeConstant::Integer(7)]), (1, vec![TypeConstant::Real(IrReal::new(1.5))]), (2, vec![])];
+    let (ir, ty, values) = WideTags::design(2, false, variants, &constants);
+    let bytes = |tag: u8, n: u8, x: f64| Some([&[tag, n][..], &x.to_le_bytes()[..]].concat());
+    assert_eq!(CompositeLayout::bytes(&ir, &ty, values[0]), bytes(0, 7, 0.0), "`A` leaves `B.x` zero");
+    assert_eq!(CompositeLayout::bytes(&ir, &ty, values[1]), bytes(1, 0, 1.5), "`B` leaves `A.n` zero");
+    assert_eq!(CompositeLayout::bytes(&ir, &ty, values[2]), bytes(2, 0, 0.0), "a variant with no payload has the tag alone");
+}

@@ -364,7 +364,7 @@ fn a_bundle_bound_by_a_name_connects_as_the_bundle() {
 #[test]
 fn the_initial_value_of_a_field_reads_the_parameters_of_its_bundle() {
     // §7 rule 10 with §3.8.5: the arguments the type of the bundle is written with, whichever form gives them
-    let ir = |items: &str, body: &str| SourceElaboration::ir(&format!("{items}\nmodule Top() {{ n: usize = 2; signal used: Bit<bool> = n == 2; {body} }}"), "Top").print_structural();
+    let ir = |items: &str, body: &str| SourceElaboration::ir(&format!("{items}\nmodule Top() {{ n: usize = 2; signal used: [Bit<bool>; n] = [true; n]; {body} }}"), "Top").print_structural();
     let plain = ir("struct P { in a: [Bit<u8>; 2] = [1; 2] }", "signal p: P;");
     let open = "struct P<const N: usize> { in a: [Bit<u8>; N] = [1; N] }";
     for given in ["2", "TWO", "n", "{ n }", "{ n * 1 }"] {
@@ -421,7 +421,7 @@ fn a_name_is_the_constant_it_names_in_every_generic_argument() {
     // §3.8.5, §8.1.2: a param written as a lone name is the argument `{ n }` is, and fixes structure as that does
     let items = "const YES: bool = true;\nconst LESS: i32 = -1;\n#[derive(Repr)] struct S<const N: usize> { a: [bool; N] }\n#[derive(Repr)] struct Flag<const B: bool> { a: bool }\n\
                  #[derive(Repr)] struct Level<const L: i32> { a: bool }\nstruct P<const N: usize> { in a: [Bit<u8>; N] = [1; N] }\n";
-    let ir = |body: &str| SourceElaboration::ir(&format!("{items}module Top() {{ n: usize = 2; signal used: Bit<bool> = n == 2; {body} }}"), "Top").print_structural();
+    let ir = |body: &str| SourceElaboration::ir(&format!("{items}module Top() {{ n: usize = 2; signal used: [Bit<bool>; n] = [true; n]; {body} }}"), "Top").print_structural();
     for (named, block) in [
         ("signal p: Bit<UInt<n>> = 1;", "signal p: Bit<UInt<{ n }>> = 1;"),
         ("signal p: [Bit<Int<n>>; 2] = [1; 2];", "signal p: [Bit<Int<{ n }>>; 2] = [1; 2];"),

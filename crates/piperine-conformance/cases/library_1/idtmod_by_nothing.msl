@@ -1,0 +1,4 @@
+//! items: 22.2.9/7
+//! expect: fail op E0507
+module Top() { signal o: Electrical; let y = idtmod(1.0, Some(0.0), 0.0, Some(0.0)); }
+analog for Top { v(o) +> y; }

@@ -1,0 +1,14 @@
+//! items: 8.2.10, 8.2.8, note 8.2/3
+//! expect: refuse E0343 at 13:7
+
+nature AndWire; impl Discrete<bool> for AndWire {}
+impl Resolve<bool> for AndWire {
+    fn resolve<const N: usize>(d: [bool; N]) -> bool { d.iter().fold(true, |acc, x| acc && x) }
+}
+module Cell(a: Electrical) { signal w: AndWire; w = true; }
+module Top() {
+    signal n: Electrical;
+    let c = Cell(n);
+    // `w` is not `pub`
+    c.w = false;
+}

@@ -2,6 +2,8 @@
 //! (params, nodes, branch flows, rates, delays, the globals the body reads, the check pins, then
 //! the digital pins), then the terms, the inputs and the functions, in the order the shape lists them.
 
+use std::collections::BTreeMap;
+
 use piperine_abi::layout::{BIT, F64};
 use piperine_abi::raw::{GROUND, List, ShapeField, ShapeLayout, Str, leaf};
 use piperine_abi::shape::specification::{
@@ -10,12 +12,14 @@ use piperine_abi::shape::specification::{
 };
 use piperine_ir::{ValueAnalysisKind, Body, BranchKind, TypeConstant, DependencyTarget as Query, ValueType};
 
-use super::{BodyPlan, FunctionPlan, InterfacePort, PlanMode, PlanPins, PlanShape, ReadSet, PlanReceived, PlanSource, PlanTarget, PlanTerm};
+use super::{BodyPlan, FunctionPlan, InterfacePort, OutputSites, PlanMode, PlanPins, PlanShape, ReadSet, PlanReceived, PlanSource, PlanTarget, PlanTerm};
 use crate::digital::{CarrierLayout, PlanDigital, ReactionPlan};
 use crate::error::PlanError;
 use crate::gradient::{BodyGradientReads, GradientPartials};
 use crate::pin::PinLayout;
 use crate::prepared::PreparedValues;
+
+mod outputs;
 
 /// The global pins a body reads: its temperature, whether the run set it, and the analysis kinds.
 struct GlobalPins {
@@ -43,8 +47,9 @@ impl<'a> BodyPlanBuilder<'a> {
 
     /// Plans the body, or names what it holds that has no layout.
     pub(super) fn build(mut self) -> Result<BodyPlan, PlanError> {
-        let pins = self.pins()?;
+        let mut pins = self.pins()?;
         let terms = self.terms(&pins)?;
+        pins.note_output_terms(&terms);
         self.inputs();
         let functions = self.functions(&pins, &terms);
         let reactions = PlanDigital::reactions(&mut self.shape, &pins, self.body);
@@ -89,10 +94,11 @@ impl<'a> BodyPlanBuilder<'a> {
         let nodes = body.params().len() as u32;
         self.node_pins();
         let branches = self.branch_pins();
-        let derivatives = self.derivative_pins();
-        let delays = BodyPlan::delay_pins(&mut self.shape, body);
-        let convolutions = BodyPlan::convolution_pins(&mut self.shape, body);
-        let last_accepted = BodyPlan::last_accepted_pins(&mut self.shape, body);
+        let outputs = OutputSites::of(body);
+        let derivatives = self.derivative_pins(&outputs);
+        let delays = BodyPlan::delay_pins(&mut self.shape, body, &outputs);
+        let convolutions = BodyPlan::convolution_pins(&mut self.shape, body, &outputs);
+        let last_accepted = BodyPlan::last_accepted_pins(&mut self.shape, body, &outputs);
         let globals = self.global_pins();
         let checks = self.check_pins();
         let s = &mut self.shape;
@@ -156,6 +162,8 @@ impl<'a> BodyPlanBuilder<'a> {
             traces,
             session_parameters,
             prepared,
+            outputs,
+            output_terms: BTreeMap::new(),
         })
     }
 
@@ -255,14 +263,17 @@ impl<'a> BodyPlanBuilder<'a> {
         branches
     }
 
-    /// One private rate pin per derivative site, after the branch flow pins (ABI §6.1).
-    fn derivative_pins(&mut self) -> Vec<u32> {
+    /// One private rate pin per derivative site, after the branch flow pins (ABI §6.1); `GROUND` for one of `outputs`.
+    fn derivative_pins(&mut self, outputs: &OutputSites) -> Vec<u32> {
         let shape = &mut self.shape;
         self.body
             .derivatives()
             .iter()
             .enumerate()
             .map(|(k, site)| {
+                if outputs.holds(PlanSource::Derivative(k as u32)) {
+                    return GROUND;
+                }
                 let at = BodyPlan::origin_text(&site.origin);
                 shape.continuous_pin(ContinuousPinSpecification::new(&format!("d{k}.rate"), Linkage::private()).origin(&at))
             })
@@ -389,7 +400,8 @@ impl<'a> BodyPlanBuilder<'a> {
         Ok(())
     }
 
-    /// Derivative sites: the rate term `u` and the state term `-x`, after the branch terms.
+    /// Derivative sites: the rate term `u` and the state term `-x`, after the branch terms. A site only the host reads has the state
+    /// term alone, of value `x`, which names no pin.
     fn derivative_terms(&mut self, pins: &PlanPins, terms: &mut Vec<PlanTerm>) {
         for (k, site) in self.body.derivatives().iter().enumerate() {
             let (k, at) = (k as u32, BodyPlan::origin_text(&site.origin));
@@ -400,7 +412,9 @@ impl<'a> BodyPlanBuilder<'a> {
                 shape.term(TermSpecification::new(name, operator, rate, TermEnd::Ground).origin(&at).state_tolerance(tolerance));
                 terms.push(what);
             };
-            term(&format!("d{k}.rate"), TermOperator::Direct, ToleranceSource::SessionDefault, PlanTerm::DerivativeRate(k));
+            if !pins.is_output(PlanTerm::DerivativeState(k)) {
+                term(&format!("d{k}.rate"), TermOperator::Direct, ToleranceSource::SessionDefault, PlanTerm::DerivativeRate(k));
+            }
             term(&format!("d{k}.state"), TermOperator::TimeDerivative, tolerance, PlanTerm::DerivativeState(k));
         }
     }
@@ -421,7 +435,7 @@ impl<'a> BodyPlanBuilder<'a> {
 
     // ---- functions ----------------------------------------------------------------------------
 
-    /// Functions: one per site, then the terms, the operating-point variables and the readouts, then one per check, bound step and derivative
+    /// Functions: one per site, then the terms, the outputs only the host reads, the operating-point variables and the readouts, then one per check, bound step and derivative
     /// tolerance, then the digital ones and the delay bounds, last the one that computes the prepared values.
     fn functions(&mut self, pins: &PlanPins, terms: &[PlanTerm]) -> Vec<FunctionPlan> {
         let body = self.body;
@@ -430,7 +444,8 @@ impl<'a> BodyPlanBuilder<'a> {
         self.stimulus_functions(pins, terms, &mut functions);
         BodyPlan::noise_functions(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
         BodyPlan::terms_function(&mut self.shape, pins, terms, body, &self.prepared, &self.gradient, &mut functions);
-        BodyPlan::operating_point_function(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
+        self.output_functions(pins, terms, &mut functions);
+        BodyPlan::operating_point_functions(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
         BodyPlan::signals_function(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
         self.check_functions(pins, terms, &mut functions);
         self.cap_functions(pins, terms, &mut functions);

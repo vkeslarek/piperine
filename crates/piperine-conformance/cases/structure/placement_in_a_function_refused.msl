@@ -1,0 +1,6 @@
+//! items: 8.3.4
+//! expect: refuse E0350 at 5:25
+
+module Twice(x: f64) -> f64 { 2.0 * x }
+fn bad(x: f64) -> f64 { Twice(x) }
+module Top() { let y = bad(1.0); }

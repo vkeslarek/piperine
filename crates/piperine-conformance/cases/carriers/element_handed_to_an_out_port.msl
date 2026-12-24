@@ -1,0 +1,17 @@
+//! items: 5.2.6
+//! expect: run transient stop=2n max_step=1n
+//! checks: 5.2.6 the element handed out holds the port's initial value, 5.2.6 an element not handed out keeps the initial value
+
+module Source(out q: Bit<u8> = 42) { }
+
+module Top() {
+    signal split: [Bit<u8>; 2] = [7; 2];
+    let taker = Source(split[0]);
+}
+
+digital for Top {
+    on at(1n) {
+        require("5.2.6 the element handed out holds the port's initial value", split[0] == 42);
+        require("5.2.6 an element not handed out keeps the initial value", split[1] == 7);
+    }
+}

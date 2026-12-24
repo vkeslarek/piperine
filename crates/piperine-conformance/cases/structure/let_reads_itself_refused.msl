@@ -1,0 +1,7 @@
+//! items: 8.2.16
+//! expect: refuse E0332 at 6:13
+
+module Top() {
+    let a = b + 1.0;
+    let b = a + 1.0;
+}

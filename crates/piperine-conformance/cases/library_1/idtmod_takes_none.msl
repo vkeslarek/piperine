@@ -1,0 +1,4 @@
+//! items: 22.2.9/1
+//! expect: accept
+// §22.2.9 rule 1: `ic` is not trailing, so it is always written: a value, or `None`.
+module Top() { let y = idtmod(1.0, None, 1.0, None); }

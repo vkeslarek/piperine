@@ -33,5 +33,5 @@ pub use history_tangent::HistoryTangents;
 pub use limit::LimitState;
 pub use small_signal::{ComplexStamps, NoiseColumn, StimulusColumn, TermLinearization};
 pub use tangent::{LeafTangent, ObservedValue, PointTangent, ReadTangents, SensitivityEngine, SolvedTangent, StageTangent, StepMotion};
-pub use watch::{WatchAccepted, TraceRecord, RunWarning};
+pub use watch::{WatchAccepted, TraceRecord, RunWarning, VariableValue};
 pub use plan::{AnalogBinding, AnalogInstance, AnalogPlan};

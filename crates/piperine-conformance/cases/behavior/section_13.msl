@@ -1,0 +1,142 @@
+//! items: 13/1, 13/2, 13/3, 13/4, 13/5, 13/6, 13/12, 13/13, 13/14, 13/15, 13/18, 13/19
+//! expect: run transient top=Top stop=10n max_step=1n
+//! checks: 13/1, 13/2, 13/3, 13/4 past, 13/4 rearm, 13/4 past time, 13/4 present time, 13/5, 13/6, 13/12, 13/13, 13/14, 13/15, 13/18, 13/19, 13/1 user, 13/4 zero, 13/4 payload, 13/2 commit, 13/5 located, 13/5 first, 13/4 tick
+
+/// A model's own `||`: the two counts added.
+struct Flag { count: f64 }
+impl LogicalOr for Flag {
+    fn logical_or<F: Fn() -> Flag>(self, rhs: F) -> Flag { Flag { count: self.count + rhs().count } }
+}
+
+module Top() {
+    signal low_tick: Bit<f64> = 0.0;
+    signal high_tick: Bit<f64> = 0.0;
+    signal zeroes: Bit<u8> = 0;
+    signal zero_time: Bit<f64> = 1.0;
+    signal delayed: Bit<f64?> = Some(2.0n);
+    signal payload: Bit<f64> = 0.0;
+    signal in_reaction: Bit = false;
+    signal away: Bit = false;
+    signal crossed_time: Bit<f64> = 0.0;
+    signal one: Electrical;
+    signal never: Bit<u8> = 0;
+    signal x: Electrical;
+    signal down: Electrical;
+    signal when: Bit<f64> = 3.0n;
+    signal fired_at: Bit<u8> = 0;
+    signal past: Bit = false;
+    signal crossings: Bit<u8> = 0;
+    signal falls: Bit<u8> = 0;
+    signal starts: Bit<u8> = 0;
+    signal rose: Bit = true;
+    signal lanes: [Bit; 2] = [false; 2];
+    signal element: Bit<u8> = 0;
+    signal gated: Bit<u8> = 0;
+    signal gate: Bit = false;
+    signal pair: Bit<u8> = 0;
+    signal quiet: Bit<u8> = 0;
+    signal poke: Bit = false;
+    // one event under a name, and a second placement with the same argument
+    let tick = at(4.5n);
+    signal named_first: Bit<f64> = 0.0;
+    signal named_second: Bit<f64> = 0.0;
+    signal twin: Bit<f64> = 0.0;
+    // re-armed at 4 ns: to a time already past, and to the present one
+    signal back: Bit<f64> = 8.0n;
+    signal back_fired: Bit<u8> = 0;
+    signal same: Bit<f64> = 7.0n;
+    signal same_at: Bit<f64> = 0.0;
+}
+analog for Top {
+    v(x) +> now() * 1.0e9;
+    v(down) +> 6.0 - now() * 1.0e9;
+    v(one) +> 1.0;
+}
+digital for Top {
+    on init() {
+        starts <- 1;
+    }
+    on poke.changed() || settle() {
+        quiet <- 1;
+    }
+    on at(when) {
+        fired_at <- fired_at + 1;
+        when <- 6.0n;
+        poke <- true;
+    }
+    on at(0.5n) && false {
+        gated <- 100;
+    }
+    on at(1n) && gate {
+        gated <- gated + 10;
+    }
+    on at(1n) {
+        lanes[1] <- true;
+    }
+    on at(1n) {
+        gate <- true;
+    }
+    on lanes[1].changed() {
+        element <- element + 1;
+    }
+    on rose.rise() {
+        past <- true;
+    }
+    on cross(x, down) {
+        crossings <- crossings + 1;
+    }
+    on cross(down, x) {
+        falls <- falls + 1;
+    }
+    on lanes[0].changed() || lanes[1].rise() {
+        pair <- pair + 1;
+    }
+    on tick { named_first <- now(); }
+    on tick { named_second <- now(); }
+    on at(4.5n) { twin <- now(); }
+    on at(4n) {
+        back <- 1.0n;
+        same <- 4.0n;
+    }
+    on at(back) { back_fired <- back_fired + 1; }
+    on at(same) { same_at <- now(); }
+    // 0.4 fs past a tick is scheduled at the tick before, 0.6 fs past one at the tick after
+    on at(1.2n + 0.4f) { low_tick <- now(); }
+    on at(1.3n + 0.6f) { high_tick <- now(); }
+    on at(0.0) {
+        zeroes <- zeroes + 1;
+        zero_time <- now();
+    }
+    on at(match delayed { Some(t) => t + 1n, None => 1n }) { payload <- now(); }
+    on cross(x, down) {
+        in_reaction <- cross(x, down);
+        crossed_time <- now();
+    }
+    on at(2n) { away <- cross(x, down); }
+    on cross(one) { never <- never + 1; }
+    on at(9n) {
+        let either = Flag { count: 1.0 } || Flag { count: 2.0 };
+        require("13/4 tick", (low_tick - 1.2n).abs() < 1.0e-16 && (high_tick - (1.3n + 1.0f)).abs() < 1.0e-16);
+        require("13/1 user", either.count == 3.0);
+        require("13/4 zero", zeroes == 1 && zero_time == 0.0);
+        require("13/4 payload", (payload - 3.0n).abs() < 1.0e-18);
+        require("13/2 commit", in_reaction && !away);
+        require("13/5 located", (crossed_time - 3.0n).abs() < 1.0e-12);
+        require("13/5 first", never == 0);
+        require("13/3", (named_first - 4.5n).abs() < 1.0e-18 && named_second == named_first && twin == named_first);
+        require("13/4 past time", back_fired == 0);
+        require("13/4 present time", (same_at - 4.0n).abs() < 1.0e-18);
+        require("13/1", gated == 0);
+        require("13/2", pair == 2);
+        require("13/4 past", fired_at == 2);
+        require("13/4 rearm", fired_at == 2);
+        require("13/5", crossings == 1 && falls == 0);
+        require("13/6", starts == 1 && !past);
+        require("13/12", crossings == 1);
+        require("13/13", element == 2);
+        require("13/14", quiet == 1);
+        require("13/15", element == 2);
+        require("13/18", pair == 2);
+        require("13/19", starts == 1);
+    }
+}

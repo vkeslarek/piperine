@@ -1,0 +1,12 @@
+//! items: 14.6.2a
+//! expect: accept
+
+module Line(a: Electrical, b: Electrical) { fine: bool = true; }
+analog for Line {
+    v(b) +> delay(a, 1.0n, None, if fine { Some(DelayInterpolation::Quadratic) } else { None });
+}
+module Top() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let line = Line(a, b);
+}
