@@ -13,7 +13,7 @@
 //! function; a small-signal analysis asked for the node reads its phasor, or its noise, from the partials and the solution.
 
 use piperine_abi::shape::specification::{OperatingPointVariableSpecification, TermEnd, TermOperator, TermSpecification};
-use piperine_ir::{Body, DependencyTarget as Query, ObservableScope};
+use piperine_ir::{Body, DependencyTarget as Query};
 
 use super::{BodyPlan, FunctionPlan, PlanMode, PlanPins, PlanShape, PlanTarget, PlanTerm, ReadSet};
 use crate::pin::PinLayout;
@@ -75,7 +75,7 @@ impl BodyPlan {
     pub(crate) fn signal_terms(s: &mut PlanShape, body: Body<'_>, terms: &mut Vec<PlanTerm>) {
         for k in Self::carried_observables(body) {
             let observable = &body.observables()[k as usize];
-            if observable.scope != ObservableScope::Signal {
+            if observable.signal_nature().is_none() {
                 continue;
             }
             let (name, at) = (Self::signal_term(&observable.host_name()), Self::origin_text(&observable.origin));

@@ -57,13 +57,18 @@ impl AnalogLowering<'_, '_, '_> {
     pub(super) fn note_explicit_node(&mut self, scope: &mut ElaboratorScope, node: &ExplicitNode, expression: piperine_ir::ExpressionId) {
         if self.lists_explicit_node(node) {
             let observable = self.observable_of_node(node, expression);
-            scope.analog.observables.push(observable);
+            scope.analog.observables.extend(observable);
         }
     }
 
-    /// The variable the explicit node `node` is to the host, its potential held by `expression`.
-    fn observable_of_node(&self, node: &ExplicitNode, expression: piperine_ir::ExpressionId) -> Observable {
-        Observable { name: self.name_of_node(node), scope: ObservableScope::Signal, expression, origin: self.origin_of_value(node.key), observed: false, shadowed: false }
+    /// The variable the explicit node `node` is to the host, its potential held by `expression`; `None` after a diagnostic.
+    fn observable_of_node(&mut self, node: &ExplicitNode, expression: piperine_ir::ExpressionId) -> Option<Observable> {
+        let name = self.name_of_node(node);
+        let Some(nature) = self.nature_of_explicit_node(node) else {
+            self.unexplained(&format!("the signal `{name}` has no nature and nothing says why"));
+            return None;
+        };
+        Some(Observable { name, scope: ObservableScope::Signal(nature), expression, origin: self.origin_of_value(node.key), observed: false, shadowed: false })
     }
 
     /// The name of the explicit node `node` in the body: that of its signal, `q[1]` for an element of an array, under the operator that
@@ -182,7 +187,7 @@ impl AnalogLowering<'_, '_, '_> {
             let (name, value) = (self.name_of_node(&node), node.signal.value);
             let read = self.expression_origin(value);
             let expression = self.within_element(scope, &node, |analog, scope| analog.observable_value(scope, &name, &CheckedType::F64, |values, scope| values.lower_named_value(scope, node.key, value, read)));
-            lets.listed.extend(expression.map(|expression| self.observable_of_node(&node, expression)));
+            lets.listed.extend(expression.and_then(|expression| self.observable_of_node(&node, expression)));
         }
     }
 
