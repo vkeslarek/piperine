@@ -13781,8 +13781,303 @@ Cards.d1.p   3.952058e-1</pre>
 </section>
 
 <!-- ===================================================== 25 -->
-<section id="bipolar" class="chapter">
+<section id="spice-passive" class="chapter">
 <p class="ch-num">Chapter 25</p>
+<h2>Passive elements</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you can place resistors, capacitors and inductors by value or by geometry, give them a temperature coefficient and an initial condition, couple inductors into a transformer, and read their currents, power and values back.</p>
+</div>
+
+<p>The passive elements are the simplest models of the library and the ones every circuit has. They are in <code>std::spice::passive</code>. Each comes in two forms: one you give a value, and one you give a geometry and a material, as an integrated-circuit process or a coil winder does.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>You have</th><th>Choose</th></tr></thead>
+<tbody>
+<tr><td>A resistance in ohms</td><td><code>Resistor</code></td></tr>
+<tr><td>A strip of a resistive layer: a sheet resistance, a length and a width</td><td><code>SemiconductorResistor</code></td></tr>
+<tr><td>A capacitance in farads</td><td><code>Capacitor</code></td></tr>
+<tr><td>Two plates: an area and an insulator, or a capacitance per area</td><td><code>SemiconductorCapacitor</code></td></tr>
+<tr><td>An inductance in henries</td><td><code>Inductor</code></td></tr>
+<tr><td>A coil: turns, diameter, length and core permeability</td><td><code>GeometricInductor</code></td></tr>
+<tr><td>Two or more windings on one core</td><td>An <code>Inductor</code> per winding and a <code>MutualInductor</code> per pair</td></tr>
+</tbody></table></div>
+
+<h3>Resistors</h3>
+
+<h4>What it is</h4>
+
+<p>A resistor carries a current proportional to the voltage across it. The model adds what a real one adds: the resistance drifts with temperature, it makes noise, and in a small-signal analysis it may be given a different value. <code>Resistor(p, n)</code> takes the resistance <code>r</code>. <code>SemiconductorResistor(p, n)</code> computes it from the sheet resistance <code>rsh</code> of a layer, in ohms per square, and the drawn length and width: <code>(l − 2·short) / (w − 2·narrow) · rsh</code>, where <code>short</code> and <code>narrow</code> are what the process etches off each end and each side.</p>
+
+<h4>Placing it, and a card</h4>
+
+<pre data-lang="msl">use std::spice::passive::{Resistor, SemiconductorResistor};
+use std::spice::source::VoltageSource;
+
+/// One volt across three resistors: a plain one, a copper trace, and a polysilicon strip drawn by its size.
+module Resistors() {
+    signal a: Electrical;
+    let v1 = VoltageSource(a, gnd) { dc: 1.0 };
+    let plain = Resistor(a, gnd) { r: 10m };
+    let copper = Resistor(a, gnd) { r: 10m, tc1: 3.9m };
+    let poly = SemiconductorResistor(a, gnd) { rsh: 25.0, l: 100u, w: 2u, narrow: 0.1u };
+}</pre>
+
+<p>A SPICE resistor card, <code>.model RPOLY R(rsh=25 narrow=0.1u tc1=1m)</code>, is an alias of <code>SemiconductorResistor</code>, and each resistor placed from it gives its own <code>l</code> and <code>w</code>:</p>
+
+<pre data-lang="text">alias Rpoly = SemiconductorResistor { rsh: 25.0, narrow: 0.1u, tc1: 1m };
+let r1 = Rpoly(a, b) { l: 100u, w: 2u };</pre>
+
+<h4>The parameters that matter</h4>
+
+<ul>
+<li><strong>The value</strong>: <code>r</code>, or <code>rsh</code>, <code>l</code>, <code>w</code>, <code>narrow</code>, <code>short</code>. A resistance closer to zero than 1&nbsp;p&Omega; is taken as 1&nbsp;p&Omega;, so a zero-ohm resistor is a very good conductor, not a division by zero.</li>
+<li><strong>Temperature</strong>: <code>tc1</code>, <code>tc2</code>, <code>tce</code>, <code>tnom</code>, <code>temp</code>, <code>dtemp</code>. With &Delta;T the device's temperature less <code>tnom</code>, the resistance is multiplied by <code>1 + tc1·&Delta;T + tc2·&Delta;T²</code>. Give <code>tce</code> instead for an exponential law, <code>1.01^(tce·&Delta;T)</code>.</li>
+<li><strong>Small signal</strong>: <code>ac</code>. When given, the AC and noise analyses use this resistance in place of <code>r</code>, while the operating point keeps <code>r</code>. It models a part whose incremental resistance differs from its DC one.</li>
+<li><strong>Noise</strong>: <code>noisy</code>, <code>kf</code>, <code>af</code>, <code>ef</code>. Every resistor has thermal noise, a current of density <code>4·k·T/R</code>; <code>kf</code> above zero adds flicker noise, <code>kf·|i|^af / f^ef</code>. <code>noisy: false</code> removes both, for a resistor that stands for something that is not one.</li>
+<li><strong>Scaling</strong>: <code>m</code> places copies in parallel, and <code>scale</code> multiplies the resistance.</li>
+<li><strong>A limit to watch</strong>: <code>bv_max</code>. When the voltage across the resistor exceeds it, the resistor writes a record to the stream <code>resistor_over_voltage</code>. It changes no current.</li>
+</ul>
+
+<h4>Use case: a shunt that warms up</h4>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>The listing puts 1&nbsp;V across 10&nbsp;m&Omega; twice, once with the temperature coefficient of copper, 0.39&nbsp;% per kelvin. Run it at the default 27&nbsp;°C and at 100&nbsp;°C:</p>
+<pre data-lang="sh">piperine run resistors.msl --analysis op --print plain.i --print copper.i --print poly.i --print copper.power</pre>
+<pre data-lang="text">run resistors: op, top Resistors
+
+signal                  value
+Resistors.plain.i       1.000000e2
+Resistors.copper.i      1.000000e2
+Resistors.poly.i        7.200000e-4
+Resistors.copper.power  1.000000e2</pre>
+<pre data-lang="sh">piperine run resistors.msl --analysis op --print plain.i --print copper.i --print poly.i --print copper.power --temp 100</pre>
+<pre data-lang="text">run resistors: op, top Resistors
+
+signal                  value
+Resistors.plain.i       1.000000e2
+Resistors.copper.i      7.783918e1
+Resistors.poly.i        7.200000e-4
+Resistors.copper.power  7.783918e1</pre>
+</div>
+
+<p>At 27&nbsp;°C both carry 100&nbsp;A. At 100&nbsp;°C the copper one carries 77.84&nbsp;A: 73&nbsp;K times 0.0039 raises its resistance by 28.5&nbsp;%. A current measured across a copper trace reads that much high when the board is hot. The polysilicon strip is 100&nbsp;µm long and, after the 0.1&nbsp;µm etched from each side, 1.8&nbsp;µm wide: 55.6 squares of 25&nbsp;&Omega;, 1389&nbsp;&Omega;, so it carries 0.72&nbsp;mA.</p>
+
+<h4>Reading it back, and limits</h4>
+
+<p>A resistor reports <code>i</code>, its current, and <code>power</code>, the power it dissipates, both for all its parallel copies together. In a noise analysis its two sources are named <code>thermal</code> and <code>1overf</code>. A <code>SemiconductorResistor</code> with no <code>r</code> and no usable geometry is taken as 1&nbsp;m&Omega; and writes a record to the stream <code>resistor_resistance_too_low</code>, where ngspice prints a warning.</p>
+
+<h3>Capacitors</h3>
+
+<h4>What it is</h4>
+
+<p>A capacitor stores a charge proportional to its voltage, and its current is the rate of change of that charge. <code>Capacitor(p, n)</code> takes the capacitance <code>c</code>. <code>SemiconductorCapacitor(p, n)</code> computes it from a drawn rectangle: a capacitance per area <code>cj</code> over the plate, plus a capacitance per length <code>cjsw</code> around its edge. When the card gives no <code>cj</code> it is the permittivity of the insulator over its thickness, from <code>di</code>, the relative dielectric constant, and <code>thick</code>.</p>
+
+<h4>Placing it</h4>
+
+<pre data-lang="msl">use std::spice::passive::{Capacitor, Resistor, SemiconductorCapacitor};
+
+/// A capacitor charged to 5 V discharges into 1 kΩ; a second one is drawn as a plate over oxide.
+module Capacitors() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let c1 = Capacitor(a, gnd) { c: 1u, ic: 5.0 };
+    let r1 = Resistor(a, gnd) { r: 1k };
+    let plate = SemiconductorCapacitor(b, gnd) { l: 100u, w: 100u, di: 3.9, thick: 10n };
+    let r2 = Resistor(b, gnd) { r: 1k };
+}</pre>
+
+<h4>The parameters that matter</h4>
+
+<ul>
+<li><strong>The value</strong>: <code>c</code>, or <code>cj</code>, <code>cjsw</code>, <code>l</code>, <code>w</code>, <code>di</code>, <code>thick</code>, with the corrections <code>narrow</code>, <code>short</code> and <code>del</code>.</li>
+<li><strong>The initial voltage</strong>: <code>ic</code>. Given, the capacitor is held at this voltage while the operating point of a transient is solved, and released at the first step. Without it the capacitor starts at whatever voltage the DC circuit around it gives.</li>
+<li><strong>Temperature</strong>: <code>tc1</code>, <code>tc2</code>, <code>tnom</code>, <code>temp</code>, <code>dtemp</code>, as for the resistor.</li>
+<li><strong>Scaling and the limit</strong>: <code>m</code>, <code>scale</code>, and <code>bv_max</code>, which writes a record to <code>capacitor_over_voltage</code>.</li>
+</ul>
+
+<h4>Use case: a discharge from an initial voltage</h4>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run capacitors.msl --analysis transient --stop 3e-3 --print-step 0.5e-3 --print a --print plate.capacitance</pre>
+<pre data-lang="text">run capacitors: transient, top Capacitors
+
+time         Capacitors.a  Capacitors.plate.capacitance
+0.000000e0   5.000000e0    3.453133e-11
+5.000000e-4  3.032940e0    3.453133e-11
+1.000000e-3  1.839493e0    3.453133e-11
+1.500000e-3  1.115630e0    3.453133e-11
+2.000000e-3  6.767032e-1   3.453133e-11
+2.500000e-3  4.104239e-1   3.453133e-11
+3.000000e-3  2.489090e-1   3.453133e-11</pre>
+</div>
+
+<p>The node starts at the 5&nbsp;V of <code>ic</code>, with no source in the circuit, and decays with the time constant of 1&nbsp;µF times 1&nbsp;k&Omega;, 1&nbsp;ms: 1.839&nbsp;V after one time constant, which is 5&nbsp;V over <em>e</em>. The plate reports its capacitance, 34.53&nbsp;pF: a square of 100&nbsp;µm over 10&nbsp;nm of silicon dioxide, whose dielectric constant is 3.9.</p>
+
+<h4>Reading it back, and limits</h4>
+
+<p>A capacitor reports <code>capacitance</code>, the value at the device's temperature for one copy. Its current is <code>i(c1)</code>. A capacitor has no noise. The model is linear: a capacitance that changes with voltage, such as a ceramic capacitor under bias, is written as a module of yours with a charge that is a function of the voltage (chapter 8), or as the junction capacitance of a diode (the next chapters).</p>
+
+<h3>Inductors</h3>
+
+<h4>What it is</h4>
+
+<p>An inductor stores a magnetic flux proportional to its current, and the voltage across it is the rate of change of that flux. <code>Inductor(p, n)</code> takes the inductance <code>l</code>. <code>GeometricInductor(p, n)</code> computes it for a single-layer coil: <code>nt</code> turns of diameter <code>dia</code> over a length <code>length</code>, on a core of relative permeability <code>mu</code>, with the correction for a short coil (Nagaoka's coefficient) that the long-solenoid formula leaves out.</p>
+
+<h4>Placing it</h4>
+
+<pre data-lang="msl">use std::spice::passive::{GeometricInductor, Inductor, Resistor};
+use std::spice::source::{VoltageSource, pulse};
+
+/// 12 V switched onto 100 µH in series with 0.5 Ω; beside it, an air coil given by its turns and size.
+module Inductors() {
+    signal vin: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: 0.0, v2: 12.0, td: 10u, tr: 100n, tf: 100n } };
+    let r1 = Resistor(vin, a) { r: 0.5 };
+    let l1 = Inductor(a, gnd) { l: 100u };
+    let r2 = Resistor(vin, b) { r: 0.5 };
+    let coil = GeometricInductor(b, gnd) { nt: 50.0, dia: 10m, length: 20m };
+}</pre>
+
+<h4>The parameters that matter</h4>
+
+<ul>
+<li><strong>The value</strong>: <code>l</code>, or <code>nt</code>, <code>dia</code> or <code>csect</code>, <code>length</code>, <code>mu</code>.</li>
+<li><strong>The initial current</strong>: <code>ic</code>, the inductor's counterpart of the capacitor's initial voltage.</li>
+<li><strong>Temperature and scaling</strong>: <code>tc1</code>, <code>tc2</code>, <code>tnom</code>, <code>temp</code>, <code>dtemp</code>, <code>scale</code>. <code>m</code> inductors in parallel are one inductor of <code>l / m</code>.</li>
+</ul>
+
+<h4>Use case: the current of a switched inductor</h4>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run inductors.msl --analysis transient --stop 1e-3 --print-step 0.1e-3 --print 'i(l1)' --print 'i(coil)' --print coil.inductance</pre>
+<pre data-lang="text">run inductors: transient, top Inductors
+
+time         i(Inductors.l1)  i(Inductors.coil)  Inductors.coil.inductance
+0.000000e0   0.000000e0       0.000000e0         1.009334e-5
+1.000000e-4  8.689519e0       2.371759e1         1.009334e-5
+2.000000e-4  1.471420e1       2.399811e1         1.009334e-5
+3.000000e-4  1.836816e1       2.399999e1         1.009334e-5
+4.000000e-4  2.058429e1       2.400000e1         1.009334e-5
+5.000000e-4  2.192837e1       2.400000e1         1.009334e-5
+6.000000e-4  2.274356e1       2.400000e1         1.009334e-5
+7.000000e-4  2.323797e1       2.400000e1         1.009334e-5
+8.000000e-4  2.353783e1       2.400000e1         1.009334e-5
+9.000000e-4  2.371969e1       2.400000e1         1.009334e-5
+1.000000e-3  2.383004e1       2.400000e1         1.009334e-5</pre>
+</div>
+
+<p>Both currents head for 12&nbsp;V over 0.5&nbsp;&Omega;, 24&nbsp;A. The 100&nbsp;µH inductor gets there with a time constant of <code>l / r</code>, 200&nbsp;µs, and is at 23.83&nbsp;A after 1&nbsp;ms. The coil reports 10.09&nbsp;µH for its 50 turns, so its time constant is ten times shorter and it is at 24&nbsp;A within 300&nbsp;µs. An inductor in a circuit like this one saturates long before 24&nbsp;A; the model does not know that, as the limits below say.</p>
+
+<h3>Coupled inductors and transformers</h3>
+
+<h4>What it is</h4>
+
+<p>Two windings that share a core share flux: a changing current in one induces a voltage in the other. SPICE writes this with a <code>K</code> line that names two inductors and a coupling coefficient <code>k</code> between 0 and 1. The mutual inductance is <code>k·√(l1·l2)</code>. At <code>k</code> of 1 all the flux is shared, and the pair is an ideal transformer whose voltage ratio is the square root of the ratio of the inductances, which is the turns ratio. What is left when <code>k</code> is below 1 is the leakage inductance, the part of each winding's flux the other does not see.</p>
+
+<p>In MSL each <code>Inductor</code> has a node called <code>link</code>, and a <code>MutualInductor</code> connects the links of two inductors. Three windings take three couplings, one per pair.</p>
+
+<h4>Placing it</h4>
+
+<pre data-lang="msl">use std::spice::passive::{Inductor, MutualInductor, Resistor};
+use std::spice::source::VoltageSource;
+
+/// A 4:1 transformer: 1.6 mH and 100 µH coupled at 0.995, driven through 1 Ω, loaded by 10 Ω.
+module Transformer() {
+    signal vin: Electrical;
+    signal primary: Electrical;
+    signal secondary: Electrical;
+    let v1 = VoltageSource(vin, gnd) { acmag: 1.0 };
+    let r1 = Resistor(vin, primary) { r: 1.0 };
+    let l1 = Inductor(primary, gnd) { l: 1.6m };
+    let l2 = Inductor(secondary, gnd) { l: 100u };
+    let k1 = MutualInductor(l1.link, l2.link) { k: 0.995 };
+    let r2 = Resistor(secondary, gnd) { r: 10.0 };
+}</pre>
+
+<p>The primary is 1.6&nbsp;mH and the secondary 100&nbsp;µH: a ratio of 16 in inductance, so 4 in turns. The dot of each winding, the end that goes positive together, is the first port of its inductor. To invert a winding, swap its two ports.</p>
+
+<h4>Use case: the band of a transformer</h4>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Sweep the frequency and print the voltage on the secondary:</p>
+<pre data-lang="sh">piperine run transformer.msl --analysis ac --from 10 --to 1e7 --per-decade 1 --print secondary</pre>
+<pre data-lang="text">run transformer: ac, top Transformer
+
+freq        mag(Transformer.secondary)  phase(Transformer.secondary)
+1.000000e1  2.488012e-2                 8.422365e1
+1.000000e2  1.758102e-1                 4.466800e1
+1.000000e3  2.460208e-1                 5.610231e0
+1.000000e4  2.472033e-1                 2.095212e-1
+1.000000e5  2.467419e-1                 -3.507668e0
+1.000000e6  2.098408e-1                 -3.191284e1
+1.000000e7  3.918723e-2                 -8.087893e1</pre>
+</div>
+
+
+<p>In the middle of the band the secondary carries 0.247&nbsp;V for 1&nbsp;V in: a quarter, less the drop across the 1&nbsp;&Omega; source resistor and the small loss of coupling. Below about 100&nbsp;Hz the output falls, because the primary's own inductance, the magnetizing inductance, is by then a small impedance beside the 1&nbsp;&Omega; that feeds it. Above about 1&nbsp;MHz it falls again: the leakage inductance, the 1&nbsp;% of the flux that is not shared, stands in series with the load.</p>
+
+<figure class="fig" id="fig-spice-transformer">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="fig-spice-transformer-t">
+<title id="fig-spice-transformer-t">The transfer of the 4:1 transformer against frequency</title>
+<line x1="64" y1="248" x2="618" y2="248" class="ax" marker-end="url(#ar-mu)"/>
+<line x1="64" y1="248" x2="64" y2="14" class="ax" marker-end="url(#ar-mu)"/>
+<text x="337" y="292" class="mu sm" text-anchor="middle">frequency, Hz</text>
+<text x="70" y="16" class="mu sm">secondary volts per primary volt</text>
+<line x1="64.0" y1="248" x2="64.0" y2="253" class="ax"/>
+<text x="64.0" y="268" class="mu sm" text-anchor="middle">10</text>
+<line x1="155.0" y1="248" x2="155.0" y2="253" class="ax"/>
+<text x="155.0" y="268" class="mu sm" text-anchor="middle">100</text>
+<line x1="246.0" y1="248" x2="246.0" y2="253" class="ax"/>
+<text x="246.0" y="268" class="mu sm" text-anchor="middle">1000</text>
+<line x1="337.0" y1="248" x2="337.0" y2="253" class="ax"/>
+<text x="337.0" y="268" class="mu sm" text-anchor="middle">10000</text>
+<line x1="428.0" y1="248" x2="428.0" y2="253" class="ax"/>
+<text x="428.0" y="268" class="mu sm" text-anchor="middle">100000</text>
+<line x1="519.0" y1="248" x2="519.0" y2="253" class="ax"/>
+<text x="519.0" y="268" class="mu sm" text-anchor="middle">1e+06</text>
+<line x1="610.0" y1="248" x2="610.0" y2="253" class="ax"/>
+<text x="610.0" y="268" class="mu sm" text-anchor="middle">1e+07</text>
+<line x1="59" y1="248.0" x2="64" y2="248.0" class="ax"/>
+<text x="55" y="252.0" class="mu sm" text-anchor="end">0</text>
+<line x1="59" y1="204.9" x2="64" y2="204.9" class="ax"/>
+<text x="55" y="208.9" class="mu sm" text-anchor="end">0.05</text>
+<line x1="59" y1="161.8" x2="64" y2="161.8" class="ax"/>
+<text x="55" y="165.8" class="mu sm" text-anchor="end">0.1</text>
+<line x1="59" y1="118.6" x2="64" y2="118.6" class="ax"/>
+<text x="55" y="122.6" class="mu sm" text-anchor="end">0.15</text>
+<line x1="59" y1="75.5" x2="64" y2="75.5" class="ax"/>
+<text x="55" y="79.5" class="mu sm" text-anchor="end">0.2</text>
+<line x1="59" y1="32.4" x2="64" y2="32.4" class="ax"/>
+<text x="55" y="36.4" class="mu sm" text-anchor="end">0.25</text>
+<polyline points="64.0,226.5 68.5,224.0 73.1,221.1 77.7,217.8 82.2,214.2 86.7,210.3 91.3,205.8 95.8,200.9 100.4,195.5 105.0,189.5 109.5,183.0 114.1,176.0 118.6,168.4 123.2,160.2 127.7,151.6 132.2,142.6 136.8,133.3 141.4,123.9 145.9,114.4 150.4,105.2 155.0,96.4 159.5,88.0 164.1,80.3 168.7,73.3 173.2,67.1 177.7,61.6 182.3,56.9 186.8,53.0 191.4,49.6 196.0,46.8 200.5,44.5 205.1,42.6 209.6,41.1 214.2,39.8 218.7,38.8 223.2,38.0 227.8,37.3 232.4,36.8 236.9,36.4 241.4,36.1 246.0,35.8 250.5,35.6 255.1,35.4 259.7,35.3 264.2,35.2 268.7,35.1 273.3,35.0 277.8,35.0 282.4,34.9 287.0,34.9 291.5,34.9 296.1,34.9 300.6,34.8 305.2,34.8 309.7,34.8 314.2,34.8 318.8,34.8 323.4,34.8 327.9,34.8 332.4,34.8 337.0,34.8 341.5,34.8 346.1,34.8 350.7,34.8 355.2,34.8 359.7,34.8 364.3,34.8 368.8,34.8 373.4,34.8 378.0,34.8 382.5,34.8 387.1,34.8 391.6,34.8 396.2,34.9 400.7,34.9 405.2,34.9 409.8,34.9 414.4,35.0 418.9,35.0 423.4,35.1 428.0,35.2 432.5,35.3 437.1,35.4 441.7,35.6 446.2,35.8 450.7,36.1 455.3,36.4 459.8,36.8 464.4,37.3 469.0,38.0 473.5,38.8 478.1,39.8 482.6,41.0 487.2,42.6 491.7,44.5 496.2,46.8 500.8,49.6 505.4,52.9 509.9,56.9 514.4,61.6 519.0,67.0 523.5,73.2 528.1,80.2 532.7,87.9 537.2,96.3 541.7,105.1 546.3,114.3 550.8,123.7 555.4,133.2 560.0,142.5 564.5,151.5 569.1,160.1 573.6,168.3 578.2,175.9 582.7,183.0 587.2,189.5 591.8,195.4 596.4,200.8 600.9,205.8 605.4,210.2 610.0,214.2" class="ln s-ana w2" fill="none"/>
+<text x="618" y="218.2" class="t-ana sm">v(secondary)</text>
+</svg>
+<figcaption>The secondary voltage of the transformer for 1&#8239;V at its input, from the run. The flat part is the turns ratio, a quarter. The lower corner comes from the magnetizing inductance and the source resistance, the upper one from the leakage inductance and the load.</figcaption>
+</figure>
+
+<p>A coupled pair is also how a flyback converter's transformer and a coupled-inductor filter are written: an <code>Inductor</code> for each winding with the inductance measured at its terminals, and <code>k</code> from the measured leakage, <code>k = √(1 − l_leak / l)</code>, where <code>l_leak</code> is the inductance of one winding with the other shorted.</p>
+
+<h4>Reading it back, and limits</h4>
+
+<p>An inductor reports <code>inductance</code>, and its current is <code>i(l1)</code>. It has no noise and no resistance: a winding's resistance is a <code>Resistor</code> in series.</p>
+
+<p>The inductor is linear. It has no saturation and no hysteresis, so it does not show the current spike of a core driven too far, and no core loss. A saturating inductor is a module of yours whose flux is a function of the current (chapter 8 shows the form with <code>ddt</code>). The coupling coefficient must be between −1 and 1; a set of three or more couplings must also be physically possible together, which the model does not check.</p>
+
+<p>Every parameter of the seven modules, with its default and unit, is in the reference chapter at the end of this part.</p>
+
+</section>
+
+<!-- ===================================================== 26 -->
+<section id="bipolar" class="chapter">
+<p class="ch-num">Chapter 26</p>
 <h2>Bipolar transistors</h2>
 
 <div class="callout goal">
@@ -14462,9 +14757,9 @@ module Heating() {
 <p>Two settings switch the effect off without removing the port. <code>VbicSelfHeating</code> heats only when <code>rth</code> is above zero and <code>selft</code> is left out or 1; <code>Hicum2SelfHeating</code> only when <code>flsh</code> is 1 or 2 and <code>rth</code> is above zero. Switched off, the model puts nothing into its thermal port and reads no rise, and the port is a node with no branch of the model's, which the rest of the circuit must still hold at a defined potential.</p>
 </section>
 
-<!-- ===================================================== 26 -->
+<!-- ===================================================== 27 -->
 <section id="spice-bsim" class="chapter">
-<p class="ch-num">Chapter 26</p>
+<p class="ch-num">Chapter 27</p>
 <h2>MOSFETs: BSIM</h2>
 
 <div class="callout goal">
