@@ -1,54 +1,78 @@
-//! The firmware clock: the firmware time, what each HAL call costs, the outputs buffered as effects, and the
-//! yields of a read or of a passed horizon.
+//! The firmware clock: the firmware time, the outputs kept until the next yield, and the one wait.
 //!
-//! One `FirmwareClock` lives on each firmware thread, shared by `Mcu` and every handle through an `Rc` (they never
-//! leave the thread). The rules of time:
+//! One `FirmwareClock` lives on each firmware thread, shared by `Simulated`, every driver and every peripheral's handle
+//! through an `Rc` (they never leave the thread). Its rules:
 //!
-//! - a call at firmware time `t` acts at `t` and returns at `t + call_cost`;
-//! - a delay of `d` returns at `t + d` (rounded up to ticks by the caller) and costs nothing else;
-//! - after each pass of the loop the clock advances by `loop_cost`;
-//! - an output is an `Effect` at its instant, buffered: it never stops the firmware;
-//! - a read stops it: the clock yields `FirmwareWait::Digital` or `FirmwareWait::Analog` at the read's instant and returns what
-//!   the device resumes it with;
-//! - when the time passes the horizon of the last resume, the clock yields `FirmwareWait::Time` at that time.
+//! - a call of a kind acts at the firmware time and then costs what the chip's `CostTable` gives, at least one tick;
+//! - an output is a `Commit` at its instant, kept: it never stops the firmware;
+//! - `FirmwareClock::block_until` is the only method that yields. Each turn runs the peripherals due, delivers the
+//!   interrupts pending, returns if its condition holds, and else yields with the first instant anyone needs and the
+//!   pads anyone watches;
+//! - past the horizon of the last resume a call waits too; the horizon is the firmware time while a pad is watched.
 //!
-//! Since both costs are at least one tick, the time strictly increases at each call and at each pass of the loop:
-//! no loop that calls the HAL can spin at one instant.
+//! A driver changes its peripheral through the handle `FirmwareClock::attach` gave it, lets the borrow go, and calls
+//! `FirmwareClock::touch`: the clock borrows each peripheral while it runs it.
 
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
+use std::task::Waker;
 
-use crate::link::{AdcReading, ConverterBits, Effect, FirmwarePort, PIN_COUNT, Resume, FirmwareWait, Yield};
-use crate::tick::{FirmwareTiming, Tick};
+use piperine_embedded::configuration::Duration;
+use piperine_embedded::interrupt::InterruptSource;
+
+use crate::interrupts::InterruptDispatch;
+use crate::link::{FirmwarePort, Resume};
+use crate::peripheral::{BusOutputs, PadMask, Peripheral, PeripheralBus};
+use crate::tick::{CallKind, FirmwareTiming, Tick, TimeUnit};
+
+thread_local! {
+    /// The clock of the firmware this thread runs, for the exports that are given no handle.
+    static CURRENT: RefCell<Weak<FirmwareClock>> = const { RefCell::new(Weak::new()) };
+}
 
 /// What the clock knows between two calls.
 struct ClockState {
     /// The firmware time.
     now: Tick,
-    /// The latest firmware time it may reach before it yields.
-    horizon: Tick,
-    /// The converters' bit widths of the last resume.
-    bits: ConverterBits,
-    /// The outputs written since the last yield, in firmware order.
-    effects: Vec<Effect>,
+    /// The inputs of the last resume, and its horizon.
+    inputs: Resume,
+    /// The outputs since the last yield.
+    outputs: BusOutputs,
 }
 
-/// The time and the buffered outputs of one firmware, and its way to the device.
+/// The time and the outputs of one firmware, its peripherals, and its way to the device.
 pub struct FirmwareClock {
     /// The thread's end of the link.
     port: Rc<FirmwarePort>,
     /// The costs, the lookahead and the resolution.
     timing: FirmwareTiming,
-    /// The time, the horizon, the inputs and the buffer.
+    /// The time, the inputs and the outputs.
     state: RefCell<ClockState>,
+    /// The peripherals, in the order they were attached.
+    peripherals: RefCell<Vec<Rc<RefCell<dyn Peripheral>>>>,
+    /// The handlers and what waits for them.
+    interrupts: RefCell<InterruptDispatch>,
 }
 
 impl FirmwareClock {
-    /// The clock of a firmware that starts at the instant of its first resume.
+    /// The clock of a firmware that starts at the instant of its first resume; it is the clock of this thread from now on.
     pub fn start(port: Rc<FirmwarePort>, timing: FirmwareTiming, first: Resume) -> Rc<FirmwareClock> {
         port.set_now(first.now);
-        let state = ClockState { now: first.now, horizon: first.horizon, bits: first.bits, effects: Vec::new() };
-        Rc::new(FirmwareClock { port, timing, state: RefCell::new(state) })
+        let state = ClockState { now: first.now, inputs: first, outputs: BusOutputs::default() };
+        let clock = Rc::new(FirmwareClock {
+            port,
+            timing,
+            state: RefCell::new(state),
+            peripherals: RefCell::new(Vec::new()),
+            interrupts: RefCell::new(InterruptDispatch::default()),
+        });
+        CURRENT.with(|current| current.replace(Rc::downgrade(&clock)));
+        clock
+    }
+
+    /// The clock of the firmware this thread runs; `None` on any other thread.
+    pub fn current() -> Option<Rc<FirmwareClock>> {
+        CURRENT.with(|current| current.borrow().upgrade())
     }
 
     /// The firmware time.
@@ -61,290 +85,71 @@ impl FirmwareClock {
         &self.timing
     }
 
-    /// The converters' bit widths, as of the last resume.
-    pub fn bits(&self) -> ConverterBits {
-        self.state.borrow().bits
+    /// The ticks of `span`, rounded up. A span past the range of ticks is a panic of the firmware naming it.
+    pub fn ticks(&self, span: Duration) -> Tick {
+        match self.timing.resolution.units_up(span.nanoseconds, TimeUnit::Nanosecond) {
+            Some(ticks) => ticks,
+            None => panic!("{} ns is more than {} ticks", span.nanoseconds, u64::MAX),
+        }
     }
 
-    /// A call that writes outputs: the `effects` of the call's instant are buffered in order, then the call costs
-    /// `call_cost`.
-    pub fn write<I>(&self, effects: impl FnOnce(Tick) -> I)
-    where
-        I: IntoIterator<Item = Effect>,
-    {
+    /// Whether the firmware runs on without the device, which has stopped it: a destructor's call then neither blocks nor
+    /// writes.
+    pub fn is_released(&self) -> bool {
+        self.port.is_released()
+    }
+
+    /// The handlers of the firmware and the interrupts that wait for them.
+    pub fn interrupts(&self) -> &RefCell<InterruptDispatch> {
+        &self.interrupts
+    }
+
+    /// Adds `peripheral` to the kernel, after those already there, and gives the handle its driver keeps.
+    pub fn attach<P: Peripheral + 'static>(&self, peripheral: P) -> Rc<RefCell<P>> {
+        let handle = Rc::new(RefCell::new(peripheral));
+        self.peripherals.borrow_mut().push(handle.clone());
+        handle
+    }
+
+    /// Reads or writes the pads at the firmware time, with no peripheral and at no cost: what a plain pin and a DAC need. A
+    /// level read this way is the one of the last resume; a driver waits for the instant before it reads one.
+    pub fn on_bus<R>(&self, act: impl FnOnce(&mut PeripheralBus<'_>) -> R) -> R {
         let mut state = self.state.borrow_mut();
-        let at = state.now;
-        // A released firmware runs on alone: what it writes reaches no device.
-        if !self.port.is_released() {
-            state.effects.extend(effects(at));
-        }
-        drop(state);
-        self.advance(self.timing.call_cost);
+        let ClockState { now, inputs, outputs } = &mut *state;
+        act(&mut PeripheralBus::new(*now, inputs.horizon.max(*now), inputs, outputs))
     }
 
-    /// A call that writes nothing and reads no input (a time query): returns its instant, then costs `call_cost`.
-    pub fn call(&self) -> Tick {
-        let at = self.now();
-        self.advance(self.timing.call_cost);
-        at
+    /// A call of `kind`: gives the instant it acts at, then takes the kind's cost, runs what is due and delivers what is
+    /// pending. Past the horizon it waits.
+    pub fn call(&self, _kind: CallKind) -> Tick {
+        panic!("not built yet (mcu-toolkit T11): a call of the firmware")
     }
 
-    /// A digital read of `pin`: yields `FirmwareWait::Digital` at the read's instant, returns the pad's level code of the
-    /// microstep the device resumes it in, then costs `call_cost`.
-    pub fn read_level(&self, pin: usize) -> u8 {
-        let at = self.now();
-        let resume = self.wait(FirmwareWait::Digital { at });
-        self.advance(self.timing.call_cost);
-        resume.levels[pin]
+    /// Blocks until `done` holds or `deadline` comes, waiting also for the crossings of `pads`. `done` is asked before
+    /// anything else and again at each instant the clock stops at, with that instant; the firmware time after the call is
+    /// the instant that ended it.
+    ///
+    /// The clock stops at, and so yields to the solver for: every instant a peripheral asks for, a crossing of a watched
+    /// pad, the end of a conversion someone waits for, the horizon, and a `deadline` that is the firmware time itself. To a
+    /// `deadline` ahead, with none of these before it, it goes without a yield. So a level of this microstep is read by a
+    /// `deadline` of now and a `done` that says no the first time.
+    pub fn block_until(&self, _deadline: Option<Tick>, _pads: PadMask, _done: &mut dyn FnMut(Tick) -> bool) {
+        panic!("not built yet (mcu-toolkit T11): the wait of the firmware")
     }
 
-    /// An ADC read of `channel`: yields `FirmwareWait::Analog` at the read's instant, returns the code the device resumes
-    /// it with, then costs `call_cost`. A resume with no code, or the code of another channel, is a panic of the
-    /// firmware naming both (`misanswered`: a release of the port when the firmware already unwinds).
-    pub fn read_adc(&self, channel: usize) -> u32 {
-        let at = self.now();
-        let resume = self.wait(FirmwareWait::Analog { channel, at });
-        let code = match resume.adc {
-            Some(reading) if reading.channel == channel => reading.code,
-            Some(reading) => {
-                self.misanswered(format!("the firmware waits for ADC channel {channel} and was resumed with channel {}", reading.channel));
-                0
-            }
-            None => {
-                self.misanswered(format!("the firmware waits for ADC channel {channel} and was resumed with no ADC code"));
-                0
-            }
-        };
-        self.advance(self.timing.call_cost);
-        code
+    /// Runs the peripherals at the firmware time, after a driver changed one.
+    pub fn touch(&self) {
+        panic!("not built yet (mcu-toolkit T11): the peripherals at a change of one")
     }
 
-    /// A delay of `span`: the time advances by it and by nothing else.
-    pub fn delay(&self, span: Tick) {
-        self.advance(span);
+    /// Wakes `waker` when `source` is next raised, enabled or not. A second waker for one source replaces the first when it
+    /// would wake the same task, and is kept beside it when not.
+    pub fn wake_on(&self, _source: InterruptSource, _waker: Waker) {
+        panic!("not built yet (mcu-toolkit T11): a task that waits for an interrupt")
     }
 
-    /// The end of one pass of the loop: the time advances by `loop_cost`.
-    pub fn end_loop(&self) {
-        self.advance(self.timing.loop_cost);
-    }
-
-    /// Advances the time by `span`; past the horizon, yields `FirmwareWait::Time` at the new time.
-    fn advance(&self, span: Tick) {
-        let mut state = self.state.borrow_mut();
-        state.now = state.now.after(span);
-        let (now, horizon) = (state.now, state.horizon);
-        drop(state);
-        // A released firmware's time is its own: the time the device reports stays that of its last call.
-        if !self.port.is_released() {
-            self.port.set_now(now);
-        }
-        if now > horizon {
-            self.wait(FirmwareWait::Time { at: now });
-        }
-    }
-
-    /// Hands the buffered effects and `wait` to the device and blocks until it resumes the firmware at the
-    /// instant waited for; takes the resume's inputs and horizon. A resume at another instant is a panic of the
-    /// firmware naming both. A released port answers at once with `released`.
-    fn wait(&self, wait: FirmwareWait) -> Resume {
-        let effects = std::mem::take(&mut self.state.borrow_mut().effects);
-        let Some(resume) = self.port.yield_until_resumed(Yield { effects, wait }) else {
-            return self.released(wait);
-        };
-        let at = ClockState::instant_of(wait);
-        if resume.now != at {
-            self.misanswered(format!("the firmware waits for tick {} and was resumed at tick {}", at.0, resume.now.0));
-            return self.released(wait);
-        }
-        let mut state = self.state.borrow_mut();
-        state.horizon = resume.horizon;
-        state.bits = resume.bits;
-        resume
-    }
-
-    /// A device answer the firmware cannot use: a panic of the firmware with `message`. When the firmware already
-    /// unwinds from a panic (a destructor's call), a second panic would abort the process, so the port is released
-    /// instead, the message logged, and the call answered as by a released port; the first panic is the fault.
-    pub(crate) fn misanswered(&self, message: String) {
-        if !std::thread::panicking() {
-            panic!("{message}");
-        }
-        eprintln!("piperine-mcu: {message}, while the firmware unwinds from a panic; the port is released and the panic is the fault");
-        self.port.release();
-    }
-
-    /// The answer of a released port, so the firmware goes on without the device: at the instant waited for,
-    /// every pad low, an ADC code 0 for the channel read, and no horizon, so it never waits again.
-    fn released(&self, wait: FirmwareWait) -> Resume {
-        let adc = match wait {
-            FirmwareWait::Analog { channel, .. } => Some(AdcReading { channel, code: 0 }),
-            FirmwareWait::Digital { .. } | FirmwareWait::Time { .. } => None,
-        };
-        let mut state = self.state.borrow_mut();
-        state.horizon = Tick(u64::MAX);
-        Resume { now: ClockState::instant_of(wait), levels: [0; PIN_COUNT], adc, bits: state.bits, horizon: state.horizon }
-    }
-}
-
-impl ClockState {
-    /// The instant `wait` waits for.
-    fn instant_of(wait: FirmwareWait) -> Tick {
-        match wait {
-            FirmwareWait::Digital { at } | FirmwareWait::Analog { at, .. } | FirmwareWait::Time { at } => at,
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::scripted::ScriptedSolver;
-    use crate::link::{AdcReading, Effect, LinkFault, PIN_COUNT, FirmwareWait, Yield};
-    use crate::tick::Tick;
-
-    /// The effects the tests write.
-    struct Writes;
-
-    impl Writes {
-        /// Pad `pin` driven high at `at`.
-        fn high(pin: usize, at: u64) -> Effect {
-            Effect::Drive { pin, mode: 1, at: Tick(at) }
-        }
-
-        /// DAC channel 0 set to `code` at `at`.
-        fn dac(code: u32, at: u64) -> Effect {
-            Effect::Dac { channel: 0, code, at: Tick(at) }
-        }
-    }
-
-    #[test]
-    fn a_call_acts_at_its_instant_and_returns_after_call_cost() {
-        let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |clock| {
-            clock.write(|at| [Effect::Drive { pin: 0, mode: 1, at }]);
-            clock.write(|at| [Effect::Drive { pin: 1, mode: 1, at }]);
-            let level = clock.read_level(2);
-            clock.write(|at| [Effect::Dac { channel: 0, code: u32::from(level), at }]);
-            assert_eq!(clock.call(), Tick(40), "a time query acts at its instant");
-            clock.read_level(2);
-        });
-        let first = solver.resume(0).expect("the firmware yields");
-        assert_eq!(first, Yield { effects: vec![Writes::high(0, 0), Writes::high(1, 10)], wait: FirmwareWait::Digital { at: Tick(20) } });
-        let mut levels = [0; PIN_COUNT];
-        levels[2] = 2;
-        let second = solver.resume_with(solver.resume_at(20, levels, None)).expect("the firmware yields");
-        assert_eq!(second, Yield { effects: vec![Writes::dac(2, 30)], wait: FirmwareWait::Digital { at: Tick(50) } });
-    }
-
-    #[test]
-    fn delay_returns_after_its_span_with_no_other_cost() {
-        let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |clock| {
-            clock.write(|at| [Effect::Drive { pin: 0, mode: 1, at }]);
-            clock.delay(Tick(25));
-            clock.write(|at| [Effect::Drive { pin: 0, mode: 1, at }]);
-            clock.delay(Tick(0));
-            clock.read_level(0);
-        });
-        let first = solver.resume(0).expect("the firmware yields");
-        assert_eq!(first, Yield { effects: vec![Writes::high(0, 0), Writes::high(0, 35)], wait: FirmwareWait::Digital { at: Tick(45) } });
-    }
-
-    #[test]
-    fn each_pass_of_the_loop_costs_loop_cost() {
-        let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |clock| {
-            clock.end_loop();
-            clock.write(|at| [Effect::Drive { pin: 0, mode: 1, at }]);
-            clock.end_loop();
-            clock.end_loop();
-            clock.read_level(0);
-        });
-        let first = solver.resume(0).expect("the firmware yields");
-        assert_eq!(first, Yield { effects: vec![Writes::high(0, 3)], wait: FirmwareWait::Digital { at: Tick(19) } });
-    }
-
-    #[test]
-    fn a_firmware_with_no_call_passes_its_horizon_by_loop_costs() {
-        let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |_clock| {});
-        // Passes at 3, 6, ..., 99, 102: the first time past the horizon 100 is 102.
-        assert_eq!(solver.resume(0), Ok(Yield { effects: Vec::new(), wait: FirmwareWait::Time { at: Tick(102) } }));
-        assert_eq!(solver.resume(102), Ok(Yield { effects: Vec::new(), wait: FirmwareWait::Time { at: Tick(204) } }));
-    }
-
-    #[test]
-    fn outputs_never_stop_the_firmware_until_it_passes_its_horizon() {
-        let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |clock| {
-            for _ in 0..20 {
-                clock.write(|at| [Effect::Drive { pin: 4, mode: 1, at }]);
-            }
-        });
-        // Writes at 0, 10, ..., 100 (eleven), then the time is 110, past the horizon 100.
-        let first = solver.resume(0).expect("the firmware yields");
-        assert_eq!(first, Yield { effects: (0..=10).map(|k| Writes::high(4, k * 10)).collect(), wait: FirmwareWait::Time { at: Tick(110) } });
-        // From 110 (horizon 210): nine writes at 110..=190, then passes at 203, 206, 209, 212.
-        let second = solver.resume(110).expect("the firmware yields");
-        assert_eq!(second, Yield { effects: (11..=19).map(|k| Writes::high(4, k * 10)).collect(), wait: FirmwareWait::Time { at: Tick(212) } });
-    }
-
-    #[test]
-    fn an_adc_read_waits_for_the_code_of_its_channel() {
-        let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |clock| {
-            let code = clock.read_adc(2);
-            clock.write(|at| [Effect::Dac { channel: 0, code, at }]);
-            clock.read_level(0);
-        });
-        assert_eq!(solver.resume(0), Ok(Yield { effects: Vec::new(), wait: FirmwareWait::Analog { channel: 2, at: Tick(0) } }));
-        let reading = Some(AdcReading { channel: 2, code: 1234 });
-        let second = solver.resume_with(solver.resume_at(0, [0; PIN_COUNT], reading)).expect("the firmware yields");
-        assert_eq!(second, Yield { effects: vec![Writes::dac(1234, 10)], wait: FirmwareWait::Digital { at: Tick(20) } });
-    }
-
-    #[test]
-    fn a_resume_with_another_channel_or_at_another_instant_panics_the_firmware() {
-        let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |clock| {
-            clock.read_adc(2);
-        });
-        solver.resume(0).expect("the firmware yields");
-        let other = Some(AdcReading { channel: 1, code: 5 });
-        let fault = solver.resume_with(solver.resume_at(0, [0; PIN_COUNT], other));
-        let message = "the firmware waits for ADC channel 2 and was resumed with channel 1".to_string();
-        assert_eq!(fault, Err(LinkFault::Panicked { message, at: Tick(0) }));
-        let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |clock| {
-            clock.read_level(0);
-        });
-        solver.resume(0).expect("the firmware yields");
-        let message = "the firmware waits for tick 0 and was resumed at tick 7".to_string();
-        assert_eq!(solver.resume(7), Err(LinkFault::Panicked { message, at: Tick(0) }));
-    }
-
-    #[test]
-    fn the_same_script_gives_the_same_yields_bit_for_bit() {
-        let mut runs = Vec::new();
-        for _ in 0..3 {
-            let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |clock| {
-                for round in 0..40_u32 {
-                    let level = clock.read_level((round % 16) as usize);
-                    if level == 1 {
-                        let code = clock.read_adc((round % 4) as usize);
-                        clock.write(|at| [Effect::Dac { channel: 1, code, at }]);
-                    }
-                    clock.delay(Tick(u64::from(round) * 7));
-                    clock.write(|at| [Effect::Line { text: format!("round {round}"), at }]);
-                    clock.end_loop();
-                }
-            });
-            let mut exchange = Vec::new();
-            let mut answer = solver.resume(0).expect("the firmware yields");
-            for _ in 0..200 {
-                let resume = match answer.wait {
-                    FirmwareWait::Digital { at } | FirmwareWait::Time { at } => solver.resume_at(at.0, [(at.0 % 2) as u8; PIN_COUNT], None),
-                    FirmwareWait::Analog { channel, at } => solver.resume_at(at.0, [0; PIN_COUNT], Some(AdcReading { channel, code: (at.0 % 4096) as u32 })),
-                };
-                exchange.push(answer);
-                answer = solver.resume_with(resume).expect("the firmware yields");
-            }
-            runs.push(exchange);
-        }
-        assert!(runs[0].iter().any(|answer| matches!(answer.wait, FirmwareWait::Analog { .. })), "the script reads the ADC");
-        assert_eq!(runs[0], runs[1]);
-        assert_eq!(runs[1], runs[2]);
+    /// Wakes `waker` at the instant `at`, or at once when it is past.
+    pub fn wake_at(&self, _at: Tick, _waker: Waker) {
+        panic!("not built yet (mcu-toolkit T11): a task that waits for an instant")
     }
 }

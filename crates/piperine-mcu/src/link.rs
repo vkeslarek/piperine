@@ -2,8 +2,8 @@
 //! own, and only between a `Resume` and its `Yield`.
 //!
 //! The device (on the solver thread, inside its reaction) sends `ThreadCommand::Resume` and blocks until the thread
-//! answers with a `Yield` (the effects it buffered and what it waits for) or a panic. Meanwhile the thread runs the
-//! firmware; when the firmware reaches a read or passes its horizon it sends the `Yield` and blocks for the next
+//! answers with a `Yield` (the outputs it buffered and what it waits for) or a panic. Meanwhile the thread runs the
+//! firmware; when the firmware waits or passes its horizon it sends the `Yield` and blocks for the next
 //! command. So the firmware and the solver never run at once, and every commit is made on the reaction's thread.
 //!
 //! A `ThreadCommand::Stop` reaches the thread while it is parked in a HAL call; the call unwinds with the payload
@@ -26,133 +26,130 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use crate::peripheral::PadMask;
 use crate::tick::Tick;
 
 /// The stack of a firmware thread: a firmware written for a chip expects a few KiB; this leaves room for a
 /// debug build of a deep driver.
 const FIRMWARE_STACK_BYTES: usize = 8 * 1024 * 1024;
 
-/// The number of GPIO pads of the generic MCU.
-pub const PIN_COUNT: usize = 16;
+/// The pads of the core.
+pub const PAD_COUNT: usize = 64;
 
-/// The number of ADC channels of the generic MCU.
-pub const ADC_CHANNELS: usize = 4;
+/// The ADC channels of the core.
+pub const ADC_CHANNELS: usize = 16;
 
-/// The number of DAC channels of the generic MCU.
-pub const DAC_CHANNELS: usize = 2;
+/// The DAC channels of the core.
+pub const DAC_CHANNELS: usize = 4;
 
-/// The bit widths of the converters, inputs of the core that `GenericMcu` drives from its params.
+/// A record stream of the core.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RecordStream {
+    /// `serial`: the lines of the console.
+    Serial,
+    /// `limits`: what the firmware takes of the chip's memory.
+    Limits,
+    /// `reset`: each restart of the firmware.
+    Reset,
+}
+
+/// Where a commit goes: an `out` field of `McuIo`, or a record stream.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Site {
+    /// `drive[pad]`, one byte.
+    Drive,
+    /// `pull[pad]`, one byte.
+    Pull,
+    /// `sense[pad]`, one byte.
+    Sense,
+    /// `watch[pad]`, one byte.
+    Watch,
+    /// `adc_sample[channel]`, one byte.
+    AdcSample,
+    /// `adc_convert[channel]`, a little-endian `u32`.
+    AdcConvert,
+    /// `dac_code[channel]`, a little-endian `u32`.
+    DacCode,
+    /// One record of a stream, its bytes whole.
+    Record(RecordStream),
+}
+
+/// The bytes of a commit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CommitBytes {
+    /// One byte.
+    Byte(u8),
+    /// Four bytes, little-endian.
+    Word(u32),
+    /// A record.
+    Record(Vec<u8>),
+}
+
+/// One output of the firmware: bytes on an element of a site, at an instant.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Commit {
+    /// The site.
+    pub site: Site,
+    /// The pad or the channel; 0 for a record.
+    pub element: u16,
+    /// The bytes.
+    pub bytes: CommitBytes,
+    /// The firmware instant it is due at. A commit replaces every one of its site and element due at or after it.
+    pub at: Tick,
+}
+
+/// What the firmware waits for: the first of these.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ConverterBits {
-    /// The ADC's bits: its codes run from 0 to `2^adc − 1`.
-    pub adc: u8,
-    /// The DAC's bits: its codes run from 0 to `2^dac − 1`.
-    pub dac: u8,
+pub struct Wake {
+    /// An instant.
+    pub at: Option<Tick>,
+    /// A crossing of one of these pads. The core watches these pads and no other.
+    pub pads: PadMask,
+    /// The end of a conversion.
+    pub conversions: bool,
 }
 
-/// The answer to an ADC read: the code of one channel.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AdcReading {
-    /// The channel read.
-    pub channel: usize,
-    /// Its code.
-    pub code: u32,
+/// The firmware's answer to a `Resume`: its outputs, in firmware order, and what it waits for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Yield {
+    /// The outputs since the last yield.
+    pub commits: Vec<Commit>,
+    /// What it waits for.
+    pub wake: Wake,
 }
 
-/// What the device gives the firmware when it lets it run: the instant and the inputs at it.
+/// Why the core ran: more than one may hold at one instant.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Cause {
+    /// The analysis started.
+    pub start: bool,
+    /// The instant waited for came.
+    pub wake: bool,
+    /// A watched pad crossed a threshold.
+    pub edge: bool,
+    /// A conversion ended.
+    pub converted: bool,
+    /// The supply crossed its brown-out level.
+    pub supply: bool,
+}
+
+/// What the device gives the firmware when it lets it run: the instant and the inputs in the microstep of the reaction.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Resume {
-    /// The instant of the reaction, in ticks.
+    /// The instant of the reaction.
     pub now: Tick,
-    /// The level of each pad in this microstep: 0, 1, or 2 for unknown (X or Z).
-    pub levels: [u8; PIN_COUNT],
-    /// The ADC code the firmware waits for, when it waits for one.
-    pub adc: Option<AdcReading>,
-    /// The converters' bit widths.
-    pub bits: ConverterBits,
-    /// The latest firmware instant the firmware may reach before it yields: `now + lookahead`.
+    /// Why it ran.
+    pub cause: Cause,
+    /// The level of each pad: 0, 1, or 2 when it never crossed a threshold.
+    pub levels: [u8; PAD_COUNT],
+    /// The crossings counted on each pad while it was watched.
+    pub edges: [u32; PAD_COUNT],
+    /// The number of the last conversion of each ADC channel.
+    pub done: [u32; ADC_CHANNELS],
+    /// Its code.
+    pub codes: [u32; ADC_CHANNELS],
+    /// The latest firmware instant the firmware may reach before it yields.
     pub horizon: Tick,
-}
-
-/// An output the firmware wrote, at the firmware instant it wrote it.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Effect {
-    /// A pad's driver: 0 low, 1 high, 2 released.
-    Drive {
-        /// The pad.
-        pin: usize,
-        /// The drive code.
-        mode: u8,
-        /// The instant.
-        at: Tick,
-    },
-    /// A pad's pull: 0 none, 1 up, 2 down.
-    Pull {
-        /// The pad.
-        pin: usize,
-        /// The pull code.
-        pull: u8,
-        /// The instant.
-        at: Tick,
-    },
-    /// A PWM wave on a pad from `at` on: high at `at + round(k·period)`, low at `at + round((k + duty)·period)`.
-    Pwm {
-        /// The pad.
-        pin: usize,
-        /// The period in ticks (not rounded), at least two.
-        period: f64,
-        /// The fraction of the period the pad is high, from 0 to 1.
-        duty: f64,
-        /// The instant.
-        at: Tick,
-    },
-    /// A DAC channel's code.
-    Dac {
-        /// The channel.
-        channel: usize,
-        /// The code.
-        code: u32,
-        /// The instant.
-        at: Tick,
-    },
-    /// One serial record: a line without its `\n`, at most 256 bytes.
-    Line {
-        /// The text.
-        text: String,
-        /// The instant.
-        at: Tick,
-    },
-}
-
-/// What the firmware waits for when it yields.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FirmwareWait {
-    /// A digital read at `at`: the levels of the microstep the wake at `at` fires in.
-    Digital {
-        /// The instant of the read.
-        at: Tick,
-    },
-    /// An ADC read of `channel` at `at`.
-    Analog {
-        /// The channel.
-        channel: usize,
-        /// The instant of the read.
-        at: Tick,
-    },
-    /// Nothing but time: the firmware passed its horizon, or a delay ends at `at`.
-    Time {
-        /// The instant to resume at.
-        at: Tick,
-    },
-}
-
-/// The firmware's answer to a `Resume`: its effects in firmware order and what it waits for.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Yield {
-    /// The outputs written since the last yield, in firmware order, so their instants never decrease.
-    pub effects: Vec<Effect>,
-    /// What the firmware waits for.
-    pub wait: FirmwareWait,
 }
 
 /// What the device sends the firmware thread.
@@ -167,7 +164,7 @@ enum ThreadCommand {
 /// What the firmware thread sends the device.
 #[derive(Debug)]
 enum ThreadAnswer {
-    /// The firmware stopped at a read or at its horizon.
+    /// The firmware waits.
     Yield(Yield),
     /// The firmware panicked; the thread has ended.
     Panicked {
@@ -491,7 +488,8 @@ impl FirmwareThread {
 
 #[cfg(test)]
 mod tests {
-    use super::{ConverterBits, FirmwareLink, FirmwarePort, LinkFault, PIN_COUNT, Resume, FirmwareWait, Yield};
+    use super::{ADC_CHANNELS, Cause, FirmwareLink, FirmwarePort, LinkFault, PAD_COUNT, Resume, Wake, Yield};
+    use crate::peripheral::PadMask;
     use crate::tick::Tick;
     use std::rc::Rc;
     use std::sync::Arc;
@@ -507,14 +505,22 @@ mod tests {
     struct Script;
 
     impl Script {
-        /// A resume at `now` with every pad low, no ADC answer and a horizon far away.
+        /// A resume at `now` with every pad low, no conversion and a horizon far away.
         fn resume_at(now: u64) -> Resume {
-            Resume { now: Tick(now), levels: [0; PIN_COUNT], adc: None, bits: ConverterBits { adc: 12, dac: 8 }, horizon: Tick(u64::MAX) }
+            Resume {
+                now: Tick(now),
+                cause: Cause { wake: true, ..Cause::default() },
+                levels: [0; PAD_COUNT],
+                edges: [0; PAD_COUNT],
+                done: [0; ADC_CHANNELS],
+                codes: [0; ADC_CHANNELS],
+                horizon: Tick(u64::MAX),
+            }
         }
 
-        /// A yield with no effects that waits for the instant `at`.
+        /// A yield with no output that waits for the instant `at`.
         fn wait_until(at: u64) -> Yield {
-            Yield { effects: Vec::new(), wait: FirmwareWait::Time { at: Tick(at) } }
+            Yield { commits: Vec::new(), wake: Wake { at: Some(Tick(at)), pads: PadMask::NONE, conversions: false } }
         }
 
         /// Sleeps long enough for a thread that could run to have run.

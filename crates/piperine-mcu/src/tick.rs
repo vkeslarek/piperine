@@ -1,4 +1,4 @@
-//! Firmware time: integer ticks of the session's resolution, and the firmware's timing params turned
+//! Firmware time: integer ticks of the session's resolution, and the core's timing params and the chip's costs turned
 //! into ticks once, at the transient's start.
 //!
 //! Every commit of the device lands on a tick (ABI §8.6), so the firmware counts in the same unit and its time
@@ -6,6 +6,8 @@
 
 use std::fmt;
 use std::time::Duration;
+
+use piperine_embedded::description::CostTable;
 
 /// A firmware instant, or a span of firmware time: a count of ticks of the session's resolution.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -40,15 +42,6 @@ pub enum TimingError {
         /// The value given, in seconds.
         value: f64,
     },
-    /// A cost shorter than one tick: the firmware would act twice at one instant.
-    UnderOneTick {
-        /// The param's name.
-        param: &'static str,
-        /// The value given, in seconds.
-        value: f64,
-        /// The session's resolution, in seconds per tick.
-        resolution: f64,
-    },
     /// A resolution whose ticks per unit (s, ms, µs or ns), reduced, is no fraction of two 64-bit integers: no
     /// conversion of that unit could be exact, so the run is refused rather than approximated.
     Inexact {
@@ -73,9 +66,6 @@ impl fmt::Display for TimingError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             TimingError::NotPositive { param, value } => write!(formatter, "`{param}` must be finite and positive, got {value:e} s"),
-            TimingError::UnderOneTick { param, value, resolution } => {
-                write!(formatter, "`{param}` = {value:e} s is under one tick of the resolution {resolution:e} s")
-            }
             TimingError::Inexact { unit, resolution } => write!(
                 formatter,
                 "the resolution {resolution:e} s gives no exact count of ticks per {unit}: the reduced ratio does not fit two 64-bit integers"
@@ -269,29 +259,17 @@ impl TickLength {
         self.ratios[unit.index()].ticks_of(count)
     }
 
-    /// The ticks of `seconds` (finite and positive), as `(span rounded up, whether it is under one tick)`; `None`
-    /// past `u64::MAX` ticks or when the exact quotient does not fit 128 bits.
-    fn ticks_up(&self, seconds: f64) -> Option<(Tick, bool)> {
+    /// The ticks of `seconds` (finite and positive), rounded up; `None` past `u64::MAX` ticks or when the exact quotient
+    /// does not fit 128 bits.
+    fn ticks_up(&self, seconds: f64) -> Option<Tick> {
         let (numerator, denominator) = DecimalSeconds::of(seconds)?.over(self.decimal)?;
-        let ticks = u64::try_from(numerator.div_ceil(denominator)).ok()?;
-        Some((Tick(ticks), numerator < denominator))
-    }
-
-    /// A cost param in ticks, rounded up: `TimingError::NotPositive` when it is not finite or not positive,
-    /// `TimingError::UnderOneTick` when it is shorter than one tick.
-    pub fn cost(&self, param: &'static str, seconds: f64) -> Result<Tick, TimingError> {
-        TimingError::positive(param, seconds)?;
-        let (ticks, under_one) = self.ticks_up(seconds).ok_or(TimingError::OutOfRange { param, value: seconds, resolution: self.seconds_per_tick })?;
-        if under_one {
-            return Err(TimingError::UnderOneTick { param, value: seconds, resolution: self.seconds_per_tick });
-        }
-        Ok(ticks)
+        u64::try_from(numerator.div_ceil(denominator)).ok().map(Tick)
     }
 
     /// A span param in ticks, rounded up: `TimingError::NotPositive` when it is not finite or not positive.
     pub fn span(&self, param: &'static str, seconds: f64) -> Result<Tick, TimingError> {
         TimingError::positive(param, seconds)?;
-        self.ticks_up(seconds).map(|(ticks, _)| ticks).ok_or(TimingError::OutOfRange { param, value: seconds, resolution: self.seconds_per_tick })
+        self.ticks_up(seconds).ok_or(TimingError::OutOfRange { param, value: seconds, resolution: self.seconds_per_tick })
     }
 }
 
@@ -305,40 +283,89 @@ impl TimingError {
     }
 }
 
-/// The four timing params of a firmware, in seconds, as the instance binds them.
+/// The two timing params of the core, in seconds, as the instance binds them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TimingParams {
-    /// The time each HAL call takes (`call_cost`).
-    pub call_cost: f64,
-    /// The time between two passes of the loop (`loop_cost`).
-    pub loop_cost: f64,
-    /// How far the firmware may run ahead of the solver while it reads nothing (`lookahead`).
+    /// How far the firmware may run ahead of the solver while it waits for nothing (`lookahead`).
     pub lookahead: f64,
     /// Wall seconds a reaction waits for the firmware before it faults (`watchdog`).
     pub watchdog: f64,
 }
 
 impl TimingParams {
-    /// `Ok` when each of the four params is finite and positive, else `TimingError::NotPositive` naming the first
-    /// that is not, in the order `call_cost`, `loop_cost`, `lookahead`, `watchdog`. The check of a cost against the
-    /// resolution waits for the transient's start, where the resolution is known (`FirmwareTiming::of`).
+    /// `Ok` when both params are finite and positive, else `TimingError::NotPositive` naming the first that is not, in
+    /// the order `lookahead`, `watchdog`.
     pub fn check(&self) -> Result<(), TimingError> {
-        TimingError::positive("call_cost", self.call_cost)?;
-        TimingError::positive("loop_cost", self.loop_cost)?;
         TimingError::positive("lookahead", self.lookahead)?;
         TimingError::positive("watchdog", self.watchdog)
     }
 }
 
-/// The timing params checked and converted: the three firmware spans in ticks, the watchdog in wall time.
+/// A kind of call to the hardware: the description of a chip gives the time each takes (`CostTable`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallKind {
+    /// A write to a pin.
+    PinWrite,
+    /// A read of a pin.
+    PinRead,
+    /// An access to a peripheral's registers.
+    Register,
+    /// One poll of a peripheral or of a task.
+    Poll,
+    /// One pass of a main loop.
+    LoopPass,
+}
+
+/// The time of each kind of call in ticks, at least one, so that no loop that calls the hardware runs at one instant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CallCosts {
+    /// `CallKind::PinWrite`.
+    pin_write: Tick,
+    /// `CallKind::PinRead`.
+    pin_read: Tick,
+    /// `CallKind::Register`.
+    register: Tick,
+    /// `CallKind::Poll`.
+    poll: Tick,
+    /// `CallKind::LoopPass`.
+    loop_pass: Tick,
+}
+
+impl CallCosts {
+    /// The costs of `table` at `resolution`, each rounded up to a tick; a cost of 0 is one tick.
+    pub fn of(table: &CostTable, resolution: TickLength) -> Result<CallCosts, TimingError> {
+        let ticks = |param: &'static str, nanoseconds: u32| match resolution.units_up(u64::from(nanoseconds), TimeUnit::Nanosecond) {
+            Some(cost) => Ok(cost.max(Tick(1))),
+            None => Err(TimingError::OutOfRange { param, value: f64::from(nanoseconds) * 1e-9, resolution: resolution.seconds_per_tick() }),
+        };
+        Ok(CallCosts {
+            pin_write: ticks("pin_write", table.pin_write)?,
+            pin_read: ticks("pin_read", table.pin_read)?,
+            register: ticks("register", table.register)?,
+            poll: ticks("poll", table.poll)?,
+            loop_pass: ticks("loop_pass", table.loop_pass)?,
+        })
+    }
+
+    /// The ticks a call of `kind` takes.
+    pub fn cost(&self, kind: CallKind) -> Tick {
+        match kind {
+            CallKind::PinWrite => self.pin_write,
+            CallKind::PinRead => self.pin_read,
+            CallKind::Register => self.register,
+            CallKind::Poll => self.poll,
+            CallKind::LoopPass => self.loop_pass,
+        }
+    }
+}
+
+/// The timing of a run, checked and converted: the costs and the lookahead in ticks, the watchdog in wall time.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FirmwareTiming {
     /// The session's resolution.
     pub resolution: TickLength,
-    /// `call_cost` in ticks, at least one.
-    pub call_cost: Tick,
-    /// `loop_cost` in ticks, at least one.
-    pub loop_cost: Tick,
+    /// The cost of each kind of call.
+    pub costs: CallCosts,
     /// `lookahead` in ticks, at least one.
     pub lookahead: Tick,
     /// `watchdog` as wall time.
@@ -346,26 +373,24 @@ pub struct FirmwareTiming {
 }
 
 impl FirmwareTiming {
-    /// Checks `params` against `resolution` and converts them: the first param that is not finite or not
-    /// positive, or a cost under one tick, is the error, in the order `call_cost`, `loop_cost`, `lookahead`,
-    /// `watchdog`.
-    pub fn of(resolution: TickLength, params: TimingParams) -> Result<FirmwareTiming, TimingError> {
-        let call_cost = resolution.cost("call_cost", params.call_cost)?;
-        let loop_cost = resolution.cost("loop_cost", params.loop_cost)?;
+    /// Checks `params` against `resolution` and converts them with the costs of `table`: the first param that is not
+    /// finite or not positive is the error, in the order `lookahead`, `watchdog`.
+    pub fn of(resolution: TickLength, params: TimingParams, table: &CostTable) -> Result<FirmwareTiming, TimingError> {
+        let costs = CallCosts::of(table, resolution)?;
         let lookahead = resolution.span("lookahead", params.lookahead)?;
         TimingError::positive("watchdog", params.watchdog)?;
         let watchdog = Duration::try_from_secs_f64(params.watchdog).map_err(|_| TimingError::NotPositive { param: "watchdog", value: params.watchdog })?;
-        Ok(FirmwareTiming { resolution, call_cost, loop_cost, lookahead, watchdog })
+        Ok(FirmwareTiming { resolution, costs, lookahead, watchdog })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{DecimalSeconds, FirmwareTiming, TickLength, Tick, TimeUnit, TimingError, TimingParams};
+    use super::{CallCosts, CallKind, CostTable, DecimalSeconds, FirmwareTiming, Tick, TickLength, TimeUnit, TimingError, TimingParams};
     use std::time::Duration;
 
-    /// The params of the spec's defaults (D5): 1 µs, 1 µs, 1 ms and 10 s.
-    const DEFAULTS: TimingParams = TimingParams { call_cost: 1e-6, loop_cost: 1e-6, lookahead: 1e-3, watchdog: 10.0 };
+    /// The defaults of the core's params: 1 ms and 10 s.
+    const DEFAULTS: TimingParams = TimingParams { lookahead: 1e-3, watchdog: 10.0 };
 
     /// The resolutions the tests use.
     struct TickLengths;
@@ -379,14 +404,14 @@ mod tests {
 
     #[test]
     fn defaults_convert_to_whole_ticks() {
-        let timing = FirmwareTiming::of(TickLengths::nanosecond(), DEFAULTS).expect("the defaults run");
-        assert_eq!(timing.call_cost, Tick(1_000));
-        assert_eq!(timing.loop_cost, Tick(1_000));
+        let timing = FirmwareTiming::of(TickLengths::nanosecond(), DEFAULTS, &CostTable::UNCALIBRATED).expect("the defaults run");
+        assert_eq!(timing.costs.cost(CallKind::Register), Tick(1_000));
+        assert_eq!(timing.costs.cost(CallKind::LoopPass), Tick(1_000));
         assert_eq!(timing.lookahead, Tick(1_000_000));
         assert_eq!(timing.watchdog, Duration::from_secs(10));
         let femtosecond = TickLength::new(1e-15).expect("1 fs is a resolution");
-        let fine = FirmwareTiming::of(femtosecond, DEFAULTS).expect("the defaults run at the default resolution");
-        assert_eq!(fine.call_cost, Tick(1_000_000_000));
+        let fine = FirmwareTiming::of(femtosecond, DEFAULTS, &CostTable::UNCALIBRATED).expect("the defaults run at the default resolution");
+        assert_eq!(fine.costs.cost(CallKind::PinWrite), Tick(1_000_000_000));
         assert_eq!(fine.lookahead, Tick(1_000_000_000_000));
     }
 
@@ -414,14 +439,14 @@ mod tests {
     }
 
     #[test]
-    fn costs_round_up_to_whole_ticks() {
+    fn spans_round_up_to_whole_ticks() {
         let resolution = TickLengths::nanosecond();
-        assert_eq!(resolution.cost("call_cost", 1.5e-9), Ok(Tick(2)));
-        assert_eq!(resolution.cost("call_cost", 2.000001e-9), Ok(Tick(3)));
-        assert_eq!(resolution.cost("loop_cost", 1e-9), Ok(Tick(1)));
+        assert_eq!(resolution.span("lookahead", 1.5e-9), Ok(Tick(2)));
+        assert_eq!(resolution.span("lookahead", 2.000001e-9), Ok(Tick(3)));
+        assert_eq!(resolution.span("lookahead", 1e-9), Ok(Tick(1)));
         // A quotient the division leaves a few ulps above a whole count is that count.
-        assert_eq!(resolution.cost("call_cost", 3e-9), Ok(Tick(3)));
-        assert_eq!(resolution.cost("call_cost", 1e-6), Ok(Tick(1_000)));
+        assert_eq!(resolution.span("lookahead", 3e-9), Ok(Tick(3)));
+        assert_eq!(resolution.span("lookahead", 1e-6), Ok(Tick(1_000)));
         assert_eq!(resolution.span("lookahead", 0.3e-9), Ok(Tick(1)));
         assert_eq!(resolution.span("lookahead", 7e-9), Ok(Tick(7)));
         assert_eq!(resolution.span("lookahead", 7.2e-9), Ok(Tick(8)));
@@ -429,13 +454,11 @@ mod tests {
     }
 
     #[test]
-    fn a_cost_under_one_tick_names_the_param_and_the_resolution() {
-        let resolution = TickLengths::nanosecond();
-        let error = resolution.cost("call_cost", 0.5e-9).expect_err("half a tick is under one");
-        assert_eq!(error, TimingError::UnderOneTick { param: "call_cost", value: 0.5e-9, resolution: 1e-9 });
-        assert_eq!(error.to_string(), "`call_cost` = 5e-10 s is under one tick of the resolution 1e-9 s");
-        let params = TimingParams { loop_cost: 0.9e-9, ..DEFAULTS };
-        assert_eq!(FirmwareTiming::of(resolution, params), Err(TimingError::UnderOneTick { param: "loop_cost", value: 0.9e-9, resolution: 1e-9 }));
+    fn a_cost_under_one_tick_is_one_tick() {
+        let table = CostTable { pin_write: 0, pin_read: 1, register: 1_500, poll: 1_000, loop_pass: 999 };
+        let costs = CallCosts::of(&table, TickLength::new(1e-6).expect("1 us is a resolution")).expect("each cost is in range");
+        let ticks = [CallKind::PinWrite, CallKind::PinRead, CallKind::Register, CallKind::Poll, CallKind::LoopPass].map(|kind| costs.cost(kind).0);
+        assert_eq!(ticks, [1, 1, 2, 1, 1], "0, 1, 1500, 1000 and 999 ns at 1 us per tick");
     }
 
     #[test]
@@ -443,12 +466,10 @@ mod tests {
         let resolution = TickLengths::nanosecond();
         for value in [0.0, -1e-6, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             for (param, params) in [
-                ("call_cost", TimingParams { call_cost: value, ..DEFAULTS }),
-                ("loop_cost", TimingParams { loop_cost: value, ..DEFAULTS }),
                 ("lookahead", TimingParams { lookahead: value, ..DEFAULTS }),
                 ("watchdog", TimingParams { watchdog: value, ..DEFAULTS }),
             ] {
-                let error = FirmwareTiming::of(resolution, params).expect_err("the value is refused");
+                let error = FirmwareTiming::of(resolution, params, &CostTable::UNCALIBRATED).expect_err("the value is refused");
                 assert!(matches!(error, TimingError::NotPositive { param: named, .. } if named == param), "{param} = {value}: {error:?}");
                 assert!(error.to_string().starts_with(&format!("`{param}` must be finite and positive")), "{error}");
             }

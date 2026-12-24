@@ -1,54 +1,64 @@
-//! Serial output and delays: the firmware's prints become timed records, and its delays wait simulated time.
+//! `Console`: the lines a firmware prints as records of the stream `serial`, on no pin.
 //!
-//! `Serial` implements `core::fmt::Write`: text is kept until a `\n` ends the line, and each line is one call
-//! that writes one record at its instant (or several, at that one instant, when the line passes 256 bytes; it is
-//! split at a character boundary). `McuDelay` and `Mcu` implement `embedded_hal::delay::DelayNs`: a delay of `d`
-//! returns at `t + d`, rounded up to ticks, and costs nothing else.
+//! `Console` implements `core::fmt::Write`: text is kept until a `\n` ends the line, and each line is one call that writes
+//! one record at its instant (or several, at that one instant, when the line passes 256 bytes; it is split at a character
+//! boundary). A UART on its pins is `ProvidesUart`.
 
 use std::cell::RefCell;
 use std::fmt;
 use std::rc::Rc;
 
-use embedded_hal::delay::DelayNs;
+use piperine_abi::layout::TextLeaf;
 
 use crate::clock::FirmwareClock;
-use crate::link::Effect;
-use crate::mcu::Mcu;
-use crate::tick::TimeUnit;
+use crate::link::RecordStream;
+use crate::simulated::Simulated;
+use crate::tick::CallKind;
 
-/// The most bytes of text one serial record holds.
+/// The most bytes of text one record of `serial` holds.
 pub const SERIAL_RECORD_BYTES: usize = 256;
 
-/// The serial port of the generic MCU, output only: each line is a record of the stream `<core>.serial`.
-pub struct Serial {
+/// The line of the console not ended yet, shared by every `Console` of the firmware.
+#[derive(Default)]
+struct ConsoleLine(String);
+
+/// The console of the firmware, output only: each line is a record of the stream `<core>.serial`.
+pub struct Console {
     /// The firmware's clock.
     clock: Rc<FirmwareClock>,
-    /// The line written so far, shared by every `Serial` of the firmware (one port, many writers).
-    line: Rc<RefCell<String>>,
+    /// The line written so far.
+    line: Rc<RefCell<ConsoleLine>>,
 }
 
-impl Serial {
-    /// A handle on the port whose unfinished line is `line`.
-    pub(crate) fn over(clock: Rc<FirmwareClock>, line: Rc<RefCell<String>>) -> Serial {
-        Serial { clock, line }
+impl Simulated {
+    /// The console; every one writes to the same line.
+    pub fn console(&mut self) -> Console {
+        let line = self.shared(0, |_| Rc::new(RefCell::new(ConsoleLine::default())));
+        Console { clock: Rc::clone(self.clock()), line }
     }
+}
 
+impl Console {
     /// Writes the finished `line` as records of at most `SERIAL_RECORD_BYTES` bytes, at one instant (one call).
     fn emit(&self, line: String) {
-        let records = SerialRecords::split(line);
-        self.clock.write(|at| records.into_iter().map(move |text| Effect::Line { text, at }));
+        self.clock.on_bus(|bus| {
+            for record in SerialRecords::split(line) {
+                bus.record(RecordStream::Serial, TextLeaf::written(&record, SERIAL_RECORD_BYTES), bus.now());
+            }
+        });
+        self.clock.call(CallKind::Register);
     }
 }
 
-impl fmt::Write for Serial {
+impl fmt::Write for Console {
     /// Adds `text` to the line; each `\n` ends a line, which is written then (one call per line).
     fn write_str(&mut self, text: &str) -> fmt::Result {
         for piece in text.split_inclusive('\n') {
             let ended = piece.strip_suffix('\n');
             let mut line = self.line.borrow_mut();
-            line.push_str(ended.unwrap_or(piece));
+            line.0.push_str(ended.unwrap_or(piece));
             if ended.is_some() {
-                let finished = std::mem::take(&mut *line);
+                let finished = std::mem::take(&mut line.0);
                 drop(line);
                 self.emit(finished);
             }
@@ -79,68 +89,16 @@ impl SerialRecords {
     }
 }
 
-/// The delays of the firmware, in simulated time.
-pub struct McuDelay {
-    /// The firmware's clock.
-    clock: Rc<FirmwareClock>,
-}
-
-impl McuDelay {
-    /// The delay handle of the firmware whose clock is `clock`.
-    pub(crate) fn over(clock: Rc<FirmwareClock>) -> McuDelay {
-        McuDelay { clock }
-    }
-
-    /// Waits `count` `unit`s: the time advances by them, rounded up to ticks once, exactly, and by nothing else.
-    fn wait(&self, count: u32, unit: TimeUnit) {
-        let Some(span) = self.clock.timing().resolution.units_up(u64::from(count), unit) else {
-            panic!("a delay of {count} {unit:?} is more than {} ticks", u64::MAX);
-        };
-        self.clock.delay(span);
-    }
-}
-
-impl DelayNs for McuDelay {
-    /// Waits `ns` nanoseconds of simulated time.
-    fn delay_ns(&mut self, ns: u32) {
-        self.wait(ns, TimeUnit::Nanosecond);
-    }
-
-    /// Waits `us` microseconds of simulated time, rounded up once.
-    fn delay_us(&mut self, us: u32) {
-        self.wait(us, TimeUnit::Microsecond);
-    }
-
-    /// Waits `ms` milliseconds of simulated time, rounded up once.
-    fn delay_ms(&mut self, ms: u32) {
-        self.wait(ms, TimeUnit::Millisecond);
-    }
-}
-
-impl DelayNs for Mcu {
-    /// Waits `ns` nanoseconds of simulated time.
-    fn delay_ns(&mut self, ns: u32) {
-        self.delay().delay_ns(ns);
-    }
-
-    /// Waits `us` microseconds of simulated time, rounded up once.
-    fn delay_us(&mut self, us: u32) {
-        self.delay().delay_us(us);
-    }
-
-    /// Waits `ms` milliseconds of simulated time, rounded up once.
-    fn delay_ms(&mut self, ms: u32) {
-        self.delay().delay_ms(ms);
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use crate::link::{Effect, FirmwareWait};
-    use crate::mcu::Mcu;
+    use super::SERIAL_RECORD_BYTES;
+    use crate::link::{Commit, CommitBytes, RecordStream, Site};
     use crate::scripted::ScriptedSolver;
+    use crate::simulated::Simulated;
     use crate::tick::Tick;
-    use embedded_hal::delay::DelayNs;
+    use piperine_abi::layout::TextLeaf;
+    use piperine_embedded::chip::Chip;
+    use piperine_embedded::hal::delay::DelayNs;
     use std::fmt::Write;
     use std::sync::{Arc, Mutex};
 
@@ -149,94 +107,68 @@ mod tests {
 
     impl Records {
         /// The record `text` at `at`.
-        fn line(text: &str, at: u64) -> Effect {
-            Effect::Line { text: text.to_string(), at: Tick(at) }
+        fn line(text: &str, at: u64) -> Commit {
+            Commit { site: Site::Record(RecordStream::Serial), element: 0, bytes: CommitBytes::Record(TextLeaf::written(text, SERIAL_RECORD_BYTES)), at: Tick(at) }
         }
     }
 
     #[test]
     fn writeln_prints_one_line() {
-        let mut solver = ScriptedSolver::run_mcu(|mcu: &mut Mcu| {
-            let mut serial = mcu.serial();
-            writeln!(serial, "tick {}", 1).expect("a serial write cannot fail");
-            write!(serial, "half ").expect("a serial write cannot fail");
-            let mut other = mcu.serial();
-            writeln!(other, "a line").expect("a serial write cannot fail");
-            write!(serial, "two\nlines\n").expect("a serial write cannot fail");
-            writeln!(serial).expect("a serial write cannot fail");
-            write!(serial, "never ended").expect("a serial write cannot fail");
-            mcu.flex(0).release();
+        let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |chip: &mut Simulated| {
+            let mut console = chip.console();
+            writeln!(console, "tick {}", 1).expect("a line cannot fail");
+            write!(console, "half ").expect("a line cannot fail");
+            let mut other = chip.console();
+            writeln!(other, "a line").expect("a line cannot fail");
+            write!(console, "two\nlines\n").expect("a line cannot fail");
+            writeln!(console).expect("a line cannot fail");
+            write!(console, "never ended").expect("a line cannot fail");
         });
-        // One call per line: at 0, 10, 20 and 30, and the empty line at 40; the unended text writes nothing;
-        // the flex pin is taken at 50 and released at 60.
-        let first = solver.resume(0).expect("the firmware yields");
-        let effects = vec![
-            Records::line("tick 1", 0),
-            Records::line("half a line", 10),
-            Records::line("two", 20),
-            Records::line("lines", 30),
-            Records::line("", 40),
-            Effect::Drive { pin: 0, mode: 2, at: Tick(60) },
-        ];
-        assert_eq!(first.effects, effects);
+        // One call per line, 10 ticks each; the text not ended writes nothing.
+        let lines = [("tick 1", 0), ("half a line", 10), ("two", 20), ("lines", 30), ("", 40)];
+        assert_eq!(solver.commits(5), lines.map(|(text, at)| Records::line(text, at)));
     }
 
     #[test]
     fn long_line_splits_into_256_byte_records_at_char_boundary() {
         // 255 bytes of `a`, then `é` (two bytes, across byte 256), then 300 bytes of `b`.
         let line = format!("{}é{}", "a".repeat(255), "b".repeat(300));
-        let firmware_line = line.clone();
-        let mut solver = ScriptedSolver::run_mcu(move |mcu: &mut Mcu| {
-            let mut serial = mcu.serial();
-            writeln!(serial, "{firmware_line}").expect("a serial write cannot fail");
-            writeln!(serial, "{}", "c".repeat(256)).expect("a serial write cannot fail");
-            mcu.flex(0).release();
+        let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), move |chip: &mut Simulated| {
+            let mut console = chip.console();
+            writeln!(console, "{line}").expect("a line cannot fail");
+            writeln!(console, "{}", "c".repeat(256)).expect("a line cannot fail");
         });
-        let first = solver.resume(0).expect("the firmware yields");
-        let effects = vec![
+        let expected = vec![
             Records::line(&"a".repeat(255), 0),
             Records::line(&format!("é{}", "b".repeat(254)), 0),
             Records::line(&"b".repeat(46), 0),
             Records::line(&"c".repeat(256), 10),
-            Effect::Drive { pin: 0, mode: 2, at: Tick(30) },
         ];
-        assert_eq!(first.effects, effects);
-        let joined: String = first.effects[..3].iter().map(|effect| if let Effect::Line { text, .. } = effect { text.as_str() } else { "" }).collect();
-        assert_eq!(joined, line, "the records hold the line in order");
+        assert_eq!(solver.commits(4), expected, "the records hold the line in order");
     }
 
     #[test]
     fn delays_wait_simulated_time_and_time_queries_are_calls() {
         let times = Arc::new(Mutex::new(Vec::new()));
         let firmware_times = Arc::clone(&times);
-        let mut solver = ScriptedSolver::run_mcu(move |mcu: &mut Mcu| {
-            let mut delay = mcu.delay();
+        let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), move |chip: &mut Simulated| {
+            let mut delay = chip.delay();
             delay.delay_ns(15);
             delay.delay_ns(1);
-            let at_16 = mcu.micros();
-            mcu.delay_us(2);
-            let after_us = mcu.micros();
-            mcu.delay_ms(1);
-            let millis = mcu.millis();
-            DelayNs::delay_ms(mcu, 2);
-            DelayNs::delay_us(mcu, 3);
-            DelayNs::delay_ns(mcu, 4);
-            let seconds = mcu.now_seconds();
-            firmware_times.lock().expect("one writer").push((at_16, after_us, millis, seconds));
-            mcu.flex(0).release();
+            let at_16 = chip.uptime_us();
+            chip.delay_us(2);
+            let after_us = chip.uptime_us();
+            chip.delay_ms(1);
+            let after_ms = chip.uptime_us();
+            chip.delay_ms(2);
+            chip.delay_us(3);
+            chip.delay_ns(4);
+            firmware_times.lock().expect("one writer").push((at_16, after_us, after_ms));
+            writeln!(chip.console(), "done").expect("a line cannot fail");
         });
-        // 15 + 1 ns; the query at 16 (0 µs) returns at 26; 2 µs pass the horizon 100: a wait at 2026. The query
-        // there (2 µs) returns at 2036; 1 ms: a wait at 1_002_036. The query (1 ms) returns at 1_002_046; 2 ms: a
-        // wait at 3_002_046; 3 µs: a wait at 3_005_046; 4 ns to 3_005_050, inside the horizon; the query in
-        // seconds returns at 3_005_060, where the flex pin is taken; it is released at 3_005_070.
-        let mut waits = Vec::new();
-        let mut answer = solver.resume(0).expect("the firmware yields");
-        while let (true, FirmwareWait::Time { at }) = (answer.effects.is_empty(), answer.wait) {
-            waits.push(at.0);
-            answer = solver.resume(at.0).expect("the firmware yields");
-        }
-        assert_eq!(waits, vec![2_026, 1_002_036, 3_002_046, 3_005_046]);
-        assert_eq!(answer.effects, vec![Effect::Drive { pin: 0, mode: 2, at: Tick(3_005_070) }]);
-        assert_eq!(*times.lock().expect("one writer"), vec![(0, 2, 1, 3_005_050e-9)]);
+        // 15 + 1 ns; the question at 16 (0 us) returns at 26; 2 us end at 2026, where the question (2 us) returns at 2036;
+        // 1 ms ends at 1_002_036, where the question (1002 us) returns at 1_002_046; 2 ms, 3 us and 4 ns end at 3_005_050.
+        assert_eq!(solver.commits(1), [Records::line("done", 3_005_050)]);
+        assert_eq!(*times.lock().expect("one writer"), vec![(0, 2, 1_002)]);
     }
 }
