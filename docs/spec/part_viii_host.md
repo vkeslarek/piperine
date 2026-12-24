@@ -492,7 +492,11 @@ diagnostic stands in the place of the number, and it is never 0.
   nothing (**PARA REVISAO**). This holds in a reaction, a definition, a `resolve` and a delay; in an
   `analog` block for a potential, a flow, the time, the lag of a kernel, a carrier, an element of an
   array and `others()`; and for an operating-point variable. A carrier that holds a real beside a
-  float of another width moves as a whole. A param of `gradients` that reaches a contribution, a
+  float of another width moves as a whole. Where an `analog` block rounds a potential, a flow, the
+  output of a site or the time, all the instance writes loses its derivative, and by every param that
+  may move what the instance reads, told from the reads and not from their size at one point. A
+  crossing that such an instance feeds has no derivative of its time by any param that moves the
+  crossing: the rounding hides the slope the time is found from (**PARA REVISAO**). A param of `gradients` that reaches a contribution, a
   crossing or the input of a site through such a cast, and a param derived from it through one, are
   refused before the first solve. A cast to an integer, a logic value or a condition is a true 0.
 - `prev()` of a real carrier, or of one element of an array of them, in an `analog` block, once the

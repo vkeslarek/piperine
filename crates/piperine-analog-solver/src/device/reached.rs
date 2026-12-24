@@ -3,11 +3,24 @@
 
 use std::collections::BTreeSet;
 
+use piperine_abi::shape::specification::TermOperator;
+
 use crate::error::{AnalogError, SolverDomain};
 
 use super::assembly::Assembly;
 use super::plan::{DevicePlanSource, MarkedReads};
 use super::tangent::ObservedValue;
+
+impl MarkedReads<'_> {
+    /// Whether `source` is one of them.
+    fn holds(self, source: &DevicePlanSource) -> bool {
+        match source {
+            DevicePlanSource::Unknown(unknown) => self.unknowns.get(*unknown).copied().unwrap_or(false),
+            DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot) => self.slots.contains(&(*slot as u32)),
+            _ => false,
+        }
+    }
+}
 
 impl Assembly {
     /// The equations of every term that reads an unknown that `unknowns` marks (one entry per unknown) or one of the discrete
@@ -53,6 +66,32 @@ impl Assembly {
                 Ok(self.plan.instances[index].reads_marked(written, marked, &limits))
             }
         }
+    }
+
+    /// The index of the instance at `path`, as a crossing's `watch` starts with; `None` for one with no analog code.
+    pub fn instance_position(&self, path: &str) -> Option<usize> {
+        self.instance_index(path).ok()
+    }
+
+    /// The equations instance `index` adds to, by index and in order.
+    pub fn instance_equations(&self, index: usize) -> Vec<usize> {
+        let ends = self.plan.instances[index].terms.iter().flat_map(|term| [&term.plus, &term.minus]).flatten();
+        ends.filter_map(|end| end.index()).collect::<BTreeSet<_>>().into_iter().collect()
+    }
+
+    /// Whether some function of instance `index` reads an unknown that `unknowns` marks (one entry per unknown) or one of the discrete
+    /// `slots`, whatever its partials say of the read.
+    pub fn instance_reads(&self, index: usize, unknowns: &[bool], slots: &[u32]) -> Result<bool, AnalogError> {
+        let (marked, _) = self.marked_reads(index, unknowns, slots)?;
+        Ok(self.plan.instances[index].functions.iter().flat_map(|function| &function.reads).any(|(source, _)| marked.holds(source)))
+    }
+
+    /// Whether a term of instance `index` that keeps its value for a later solve depends on such a read.
+    pub fn instance_keeps(&self, index: usize, unknowns: &[bool], slots: &[u32]) -> Result<bool, AnalogError> {
+        let (marked, limits) = self.marked_reads(index, unknowns, slots)?;
+        let instance = &self.plan.instances[index];
+        let kept = [TermOperator::TimeDerivative, TermOperator::Delay, TermOperator::Convolution, TermOperator::LastAccepted];
+        Ok(instance.terms.iter().any(|term| kept.contains(&term.operator) && instance.term_reads(term, marked, &limits)))
     }
 
     /// The marked reads of instance `index`, with whether each of its limits depends on one. A slot the assembly does not have, or

@@ -98,6 +98,11 @@ impl Losses {
         self.unknowns.get(unknown).copied().flatten()
     }
 
+    /// `unknown` has no derivative; the reason it lost it for first stays.
+    pub(super) fn lose_unknown(&mut self, unknown: usize, reason: u32) {
+        self.unknowns[unknown].get_or_insert(reason);
+    }
+
     /// `unknown` is a value of the host's from here on.
     pub(super) fn regain_unknown(&mut self, unknown: usize) {
         self.unknowns[unknown] = None;

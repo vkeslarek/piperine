@@ -196,6 +196,11 @@ impl CrossedPath {
         Self::sign_changes(&Self::derivative(&self.powers)).into_iter().map(|w| self.turn(w + 1.0)).collect()
     }
 
+    /// The value at the first stage.
+    pub(super) fn first_value(&self) -> f64 {
+        self.stages[0].value
+    }
+
     /// The slope at the first stage, which with that at the end tells the curvature.
     pub(super) fn middle(&self, start: f64) -> CrossingSlope {
         CrossingSlope { time: start + self.stages[0].elapsed, slope: self.stages[0].slope }

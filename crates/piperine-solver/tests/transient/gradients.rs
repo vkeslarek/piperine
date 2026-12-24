@@ -17,7 +17,7 @@ use piperine_device_fixtures::solver_devices::parity_baseline::{DigitalSource, T
 use piperine_device_fixtures::solver_devices::protocol_crossings::ToleranceComparator;
 use piperine_solver::device_authoring::InitialValue;
 use piperine_solver::prelude::{
-    AnalogReference, BindPort, CircuitBuilder, GradientParam, GradientRequest, Keep, MissingGradient, ParamTangent, ParamValue, Solver, StepObserver, StepView, TangentCounts,
+    AnalogReference, BindPort, CircuitBuilder, GradientParam, GradientRequest, Keep, MissingGradient, ParamTangent, ParamValue, RoundedPlace, RoundedRead, Solver, StepObserver, StepView, TangentCounts,
     TransientAnalysisOptions,
 };
 
@@ -84,12 +84,14 @@ struct Bench {
     builder: CircuitBuilder,
     /// The nodes whose start is given.
     from_zero: Vec<AnalogReference>,
+    /// The reads a cast rounds.
+    rounded: Vec<RoundedRead>,
 }
 
 impl Bench {
     /// An empty circuit.
     fn new() -> Bench {
-        Bench { builder: CircuitBuilder::new("gradients"), from_zero: Vec::new() }
+        Bench { builder: CircuitBuilder::new("gradients"), from_zero: Vec::new(), rounded: Vec::new() }
     }
 
     /// The param `param` of `label`, whose value is `value`: it alone moves.
@@ -184,7 +186,7 @@ impl Bench {
         let keeper = Keeper { params: params.len(), points: Rc::clone(&points) };
         let mut options = Bench::steps_of(stop, step);
         if !params.is_empty() {
-            options = options.with_gradients(GradientRequest { params: params.to_vec(), observed: Vec::new(), rounded: Vec::new(), described: Vec::new(), immediate: Vec::new() });
+            options = options.with_gradients(GradientRequest { params: params.to_vec(), observed: Vec::new(), rounded: self.rounded.clone(), described: Vec::new(), immediate: Vec::new() });
         }
         let circuit = self.builder.build().expect("build");
         let mut solver = Solver::new(circuit).with_tran_opts(options).with_step_observer(Box::new(keeper)).build();
@@ -526,6 +528,26 @@ fn a_comparator_on_a_wave_that_goes_on_keeps_its_derivatives_at_every_crossing()
         let at_an_edge = (SwitchedBySine::by_the_level(time + 1.0e-8) - SwitchedBySine::by_the_level(time - 1.0e-8)).abs() > 1.0e-2 * largest;
         assert!(at_an_edge || (given - expected).abs() < 5.0e-3 * largest, "t = {time}: {given} against {expected}");
     }
+}
+
+#[test]
+fn a_time_a_cast_rounds_takes_the_derivative_of_the_event_it_feeds_and_of_nothing_before() {
+    // What the resistance of the dropped source says of the time is lost, so the slope at which its capacitor reaches the level is not known.
+    let mut bench = Bench::new();
+    let (charged, _) = bench.dropped_source("back");
+    let supply = bench.held("supply", SUPPLY);
+    let apart = bench.rc("2", &supply);
+    bench.rounded.push(RoundedRead { label: "r".into(), place: RoundedPlace::Time, read: "the time".into(), written: "the flow".into() });
+    let run = bench.run(STOP, 1.0e-5, &[Bench::param("r", "r", RESISTANCE), Bench::param("r2", "r", RESISTANCE)]);
+    let last = run.points.len() - 1;
+    let u = run.points[20].time / TAU;
+    let (given, expected) = (run.gradient(20, 0, &charged), -SUPPLY * u * (-u).exp() / RESISTANCE);
+    assert!((given / expected - 1.0).abs() < 1.0e-2, "no instant has moved yet: {given} against {expected}");
+    assert!(matches!(run.missing(last, 0, &charged), Err(MissingGradient::Rounded { read, .. }) if read == "the time"));
+    assert_eq!((run.missing(last, 1, &charged), run.missing(last, 0, &apart)), (Ok(0.0), Ok(0.0)), "neither circuit moves the other");
+    let u = run.points[last].time / TAU;
+    let (given, expected) = (run.gradient(last, 1, &apart), -SUPPLY * u * (-u).exp() / RESISTANCE);
+    assert!((given / expected - 1.0).abs() < 1.0e-3, "{given} against {expected}");
 }
 
 #[test]
