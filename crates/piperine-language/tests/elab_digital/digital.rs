@@ -777,7 +777,8 @@ fn a_cross_with_no_etol_takes_the_abstol_of_the_nature_it_crosses() {
                  on cross(over, etol: 1u) { q <- true; }\n\
                  on cross(a) { q <- true; }\n\
                }\n\
-               module Top() { signal n: Electrical; signal c: Coarse; signal q: Bit; let m = M(n, c, q); }";
+               module Top() { signal n: Electrical; signal c: Coarse; signal q: Bit; let m = M(n, c, q); }\n\
+               analog for Top { potential(c) +> 1.0; }";
     let ir = SourceElaboration::ir(src, "Top");
     use piperine_ir::{EventSource, Expression};
     let tolerances: Vec<Option<f64>> = Read { ir: &ir }
