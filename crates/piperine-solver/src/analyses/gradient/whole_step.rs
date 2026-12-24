@@ -295,8 +295,12 @@ impl CrossedPath {
     }
 
     /// Whether the expression passes its level upwards inside the step more often than the run saw, which reads the ends alone: once where
-    /// the crossing `rose`.
+    /// the crossing `rose`. Between two ends over the level it sees none, and no small move of a param makes it see one: the edge that a
+    /// crossing's own reaction throws back under the level, and that comes over it again in the step, hides nothing.
     pub(super) fn hides_a_crossing(&self, rose: bool) -> bool {
+        if self.origin.before.is_some_and(|(value, _)| value > 0.0) && self.stages[1].value > 0.0 {
+            return false;
+        }
         let before = self.origin.before.filter(|_| self.jumps()).map(|(value, _)| value);
         let inside = std::iter::once(self.start()).chain(self.extrema()).map(|turn| turn.value);
         let values: Vec<f64> = before.into_iter().chain(inside).chain([self.stages[1].value]).collect();
@@ -385,8 +389,17 @@ mod tests {
         let mut corner = going_on(|time| -1e-9 - 1e3 * time, |_| -1e3);
         corner.origin.before = Some((-1e-9, 1e3));
         assert_eq!(corner.turns(false).len(), 1, "it rose to there and falls from there");
-        // it had crossed, the jump took it 1 mV back, and it crosses again
-        assert!(path(|time| 1e5 * time - 1e-3, |_| 1e5, 1e-9).hides_a_crossing(false));
+    }
+
+    #[test]
+    fn a_value_thrown_back_hides_a_crossing_only_from_an_end_under_the_level() {
+        // it had crossed, the jump took it 1 mV back, and it is over the level again before the end: the run sees no second crossing
+        let thrown_back = path(|time| 1e5 * time - 1e-3, |_| 1e5, 1e-9);
+        assert!(!thrown_back.hides_a_crossing(false));
+        assert!(thrown_back.turns(false).iter().all(|turn| !turn.may_cross(1e-6)), "{thrown_back:?}");
+        // the same with an end under the level: over it at 0.1 us, and back under it at 0.2 us
+        let back_under = path(|time| 1e12 * (time - 1e-7) * (2e-7 - time), |time| 1e12 * (3e-7 - 2.0 * time), 1e-9);
+        assert!(back_under.hides_a_crossing(false));
     }
 
     #[test]

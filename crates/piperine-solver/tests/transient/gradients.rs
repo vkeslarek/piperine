@@ -606,6 +606,28 @@ fn a_detector_that_starts_at_its_level_has_no_derivative_by_the_level_alone() {
 }
 
 #[test]
+fn a_ramp_its_own_crossing_throws_back_keeps_its_derivative() {
+    // A ramp of 1 V/ms crosses half a volt, and the reaction takes 1 mV off it: it is over the level again 1 us later, inside the first step of
+    // 10 us. The crossing moves by 1 ms/V with the level, and the capacitor behind it charges from there as `1 - exp(-(t - t0)/tau)`.
+    let mut bench = Bench::new();
+    let (edge, ramp, switched) = (bench.builder.node("edge"), bench.builder.node("ramp"), bench.builder.node("switched"));
+    for (name, volts, out) in [("back", -1.0e-3, &edge), ("behind", SUPPLY, &switched)] {
+        let ports = [Bench::net("reached"), Bench::net("off"), Bench::net("off"), Bench::net("never"), BindPort::Node(out.clone())];
+        bench.builder.device(Gate::module(), name, &[("vref", ParamValue::Real(volts))], &ports);
+    }
+    bench.builder.device(RampSource::module(), "wave", &[], &[BindPort::Node(ramp.clone()), BindPort::Node(edge)]);
+    let level = bench.held("level", 0.5);
+    bench.latch("cmp", 1.0e-12, [&ramp, &level], "reached");
+    let behind = bench.rc("behind", &switched);
+    let run = bench.run(1.0e-3, 1.0e-5, &[Bench::param("level", "dc", 0.5)]);
+    for time in [5.2e-4, 7.0e-4, 9.9e-4] {
+        let point = run.first_after(time);
+        let (given, expected) = (run.gradient(point, 0, &behind), -SUPPLY * (-(run.points[point].time - 5.0e-4) / TAU).exp() / TAU * 1.0e-3);
+        assert!((given / expected - 1.0).abs() < 1.0e-3, "t = {}: {given} against {expected}", run.points[point].time);
+    }
+}
+
+#[test]
 fn two_crossings_of_one_instant_that_move_apart_have_no_order() {
     // A ramp of 1 V/ms crosses two levels of half a volt at once; either level moves one crossing and not the other.
     let mut bench = Bench::new();
