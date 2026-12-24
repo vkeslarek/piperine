@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use piperine_api::{TableCell, RecordField, Failure, RequestOverrides, Project, Record, Session, Streams, Verdict, Advanced};
+use piperine_solver::prelude::{CircuitBuilder, Sink, Solver, TransientAnalysisOptions};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -521,6 +522,60 @@ fn elab08_ac3_record_field_enum_without_repr_enum_r() {
             vec![leaf("", TableCell::Text("T".into())), leaf("T.0", TableCell::Text("big".into()))],
         ]
     );
+}
+
+/// A sink that keeps the bytes of every record of a run, as the solver delivers them.
+struct RecordBytes {
+    /// The bytes of each record, in the order they came.
+    kept: std::rc::Rc<std::cell::RefCell<Vec<Vec<u8>>>>,
+}
+
+impl Sink for RecordBytes {
+    fn observe(&mut self, observation: &SideObservation) {
+        if let ObservationKind::Record { bytes, .. } = &observation.kind {
+            self.kept.borrow_mut().push(bytes.clone());
+        }
+    }
+}
+
+impl RecordBytes {
+    /// The bytes of the records of a 5 us transient of `text`.
+    fn of(text: &str) -> Vec<Vec<u8>> {
+        let dir = tempfile::tempdir().expect("tmp");
+        let file = dir.path().join("bench.msl");
+        std::fs::write(&file, text).expect("write");
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(5e-6), top: Some("Top".into()), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        // the solver runs a circuit it owns: the session is left with an empty one, and is not run
+        let empty = CircuitBuilder::new("empty").build().expect("an empty circuit");
+        let circuit = std::mem::replace(Advanced::circuit(&mut session).expect("a circuit before any run"), empty);
+        let kept = std::rc::Rc::default();
+        let sink = RecordBytes { kept: std::rc::Rc::clone(&kept) };
+        let mut solver = Solver::new(circuit).with_tran_opts(TransientAnalysisOptions::new(5e-6, 5e-8)).with_sink(Box::new(sink)).build();
+        solver.tran().unwrap_or_else(|e| panic!("{e}")).solve().unwrap_or_else(|e| panic!("{e}"));
+        drop(solver);
+        kept.take()
+    }
+}
+
+#[test]
+fn the_leaves_of_the_variants_a_record_does_not_hold_are_zero() {
+    // ABI §1.7: `R` holds a text, so it has no `Repr`: its tag at 0, then `T.0` (an index, 4 bytes) at 1, `N.0` at 5 and `V.x` at 6. One
+    // site writes the four records, each of another variant than the one before it, so a byte left from an earlier record would show
+    let text = "enum R { T(str), N(u8), V { x: f64 } }\n\
+                module Top() { signal k: Bit<u8> = 0; }\n\
+                digital for Top { on at(1u) { k <- 1; } on at(2u) { k <- 2; } on at(3u) { k <- 9; } on k.changed() {\n\
+                emit(\"v\", r: if k == 1 { R::V { x: 1.5 } } else if k == 2 { R::T(if k > 1 { \"big\" } else { \"small\" }) } else { R::N(k) }); } }\n";
+    let records = RecordBytes::of(text);
+    assert_eq!(records.len(), 4, "the value `k` starts with and three changes: {records:?}");
+    let number = |n: u8| [&[1u8, 0, 0, 0, 0, n][..], &[0; 8]].concat();
+    assert_eq!(records[0], number(0), "`N`: the index and the real are zero");
+    assert_eq!(records[1], [&[2u8, 0, 0, 0, 0, 0][..], &1.5f64.to_le_bytes()].concat(), "`V`: the index and the byte are zero");
+    assert_eq!((records[2].len(), records[2][0]), (14, 0), "`T`");
+    assert!(records[2][5..].iter().all(|byte| *byte == 0), "`T`: the byte and the real are zero: {:?}", records[2]);
+    assert_eq!(records[3], number(9), "`N` again");
 }
 
 /// `Trip`, an operator whose reaction emits at 1 us, placed by `Mon` in an expression, by a `let` and inside another operator.

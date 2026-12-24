@@ -28,23 +28,26 @@ One section per finding: the item, the smallest program, what the rule says, wha
 - The kit gives every call zeroed write buffers, so a function that leaves one untouched passes and is not reported.
 - Wants: one sentence in the text.
 
-## 5. Parts of rules that no test shows — low
+## 5. Parts of rules that no test shows — closed
 
-None is known to be wrong. For each, the row of the ledger says in its note that the part is open. The lane owns none of the files where the tests belong.
+None was known to be wrong. Each part has its test now, and the row of the ledger cites it:
 
-| Item | The part with no test | Where the test belongs |
+| Item | The part | The test |
 | --- | --- | --- |
-| 1.7 | a tag of more than 64 levels (`U64`, `count` 2, the low word first); the zero leaves of the variants a record does not hold | `piperine-plan/tests/shape/composite_shape.rs`; `piperine-api/tests/records/records.rs` |
-| 4.1 | `flow_tolerance` tightens the tolerance of a branch unknown: only the tolerance of a node is read by a test | `piperine-solver/tests/host/bind.rs` |
-| 4.2 | a shared net has a flag when any one pin sets it; it takes the initial value of the first pin that has one and is no parameter | `piperine-solver/tests/host/bind.rs` |
-| 5.1 | a port left unconnected has a net of its own (`BindPort::Open` is used by no test) | `piperine-solver/tests/host/bind.rs` |
-| 5.3 | `TEMPERATURE_GIVEN` true and false: the runs with no `temp` read 300.15 K, which is also the value of a model that ignores the net; the field `known` left at 0 for an absent optional parameter, read by itself | `piperine-solver/tests/transient/operating_point.rs` |
-| 6.2 | in a small-signal analysis x̂ = x | `piperine-analog-solver/tests/assembly/assembly_small_signal.rs` |
-| 6.3 | a strength that no function writes is 0 | the same file |
-| 8.6 | a refused commit fails the reaction even when the device ignores the status: the only device with a bad commit (`Rogue`) returns the status it got | `piperine-digital-solver/tests/engine/reactions.rs`, with a device that returns `OK` |
-| 9.4 | **every where condition of every instance** is read: the tests write a parameter of the very instance whose condition fails. The code reads all (`first_false_check` in `piperine-digital-solver/src/engine.rs`) | `piperine-digital-solver/tests/engine/host.rs` |
-| 9.5 | a delay or a limit that is not finite | `piperine-analog-solver/tests/assembly/assembly_eval.rs` |
-| V7(b) | `maximum_delay`, `compaction_relative_tolerance` and the two tolerances of a crossing that name a pin without a real at byte 0. The planted cases are `state_tolerance` and `compaction_absolute_tolerance` | `piperine-abi/tests/contract/validate.rs` |
+| 1.7 | a tag of more than 64 levels: `U64`, `count` 2, the low word first | `piperine-plan`, `composite_shape::a_tag_of_more_than_64_levels_is_two_words_with_the_low_one_first` |
+| 1.7 | the zero leaves of the variants a value does not hold, in a constant and in the bytes of a record | `composite_shape::the_leaves_of_the_variants_a_value_does_not_hold_are_zero`; `piperine-api`, `records::the_leaves_of_the_variants_a_record_does_not_hold_are_zero` |
+| 4.1 | `flow_tolerance` on a branch unknown | `piperine-solver`, `bind::a_flow_tolerance_tightens_the_branch_unknown_of_its_pin` |
+| 4.2 | the flags and the first initial value of a shared net | `bind::a_shared_net_has_every_flag_of_its_pins_and_the_first_initial_value` |
+| 5.1 | a port left unconnected | `bind::a_port_left_unconnected_has_a_net_of_its_own` |
+| 5.3 | `TEMPERATURE_GIVEN` true and false; `known` 1 and 0 | `operating_point::the_temperature_is_given_only_when_the_run_sets_it`, `operating_point::a_session_parameter_says_whether_the_session_gave_it` |
+| 6.2 | x̂ = x in a small-signal analysis | `piperine-analog-solver`, `assembly_small_signal::a_limit_is_not_limited_in_a_small_signal_sweep` |
+| 6.3 | a strength that no function writes | `assembly_small_signal::a_strength_no_function_writes_is_zero` |
+| 8.6 | a refused commit whose status the device ignores | `piperine-digital-solver`, `reactions::a_refused_commit_fails_the_reaction_that_ignores_it` |
+| 9.4 | every where condition of every instance | `host::a_write_is_judged_by_every_where_condition_of_every_instance` |
+| 9.5 | a delay and a limit that are not finite | `assembly_eval::a_delay_and_a_limit_that_are_not_finite_name_instance_entry_and_origin` |
+| V7(b) | the two other bounds of a term, the two tolerances of a crossing | `piperine-abi`, `validate::each_bound_that_names_a_pin_without_a_real_is_refused_by_its_field` |
+
+The lane ran the last one. The others were only type-checked: the lane may not build their crates.
 
 ## 6. A device may write its own parameter (§5.2) — low
 
@@ -60,8 +63,7 @@ None is known to be wrong. For each, the row of the ledger says in its note that
 - The first half of the rule, that a trace beside another write causes no call, has no test that would fail.
 - Wants: one sentence, for example "is called in every iteration in which the bytes it reads differ". The code stays.
 
-## 8. The layout test reads one constant wrong — a red test
+## 8. The layout test read one constant wrong — closed
 
-- `layout::every_constant_has_the_value_of_the_specification` of `piperine-abi/contract` fails, on this branch and on its base. Row 1.2 cites it.
-- Cause: `ConstantReader::sentence_group` (`crates/piperine-abi/tests/contract/specification_tables.rs`) takes every number after a name in backticks, so "the size and alignment of a `U32` (1.7)" in §1.6 gives `U32` = 17. The text and the constant are right.
-- Wants: the reader keeps the first value of a name, or reads only a number that follows the name at once. The lane does not own the file.
+- `layout::every_constant_has_the_value_of_the_specification` of `piperine-abi/contract` failed: `ConstantReader::sentence_group` took every number after a name in backticks, so "the size and alignment of a `U32` (1.7)" in §1.6 gave `U32` = 17. The text and the constant are right.
+- Closed: the value of a constant is the number written directly after its name (`crates/piperine-abi/tests/contract/specification_tables.rs`).
