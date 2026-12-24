@@ -284,6 +284,9 @@ fn gen02_ac3_let_host_reach_item_metadata_pub_not() {
 /// Two devices `g1` and `g2` of a module whose body binds `conducting` and whose `analog` block binds `id`.
 const VARIABLES: &str = "module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule G(d: Electrical, s: Electrical) { k: f64 = 2e-3; let conducting = k > 0.0; }\nanalog for G { let id = k * v(d, s) * v(d, s); i(d, s) +> id; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let g1 = G(a, gnd);\n    let g2 = G(a, gnd);\n}\n";
 
+/// A device whose `analog` block defines a signal, and no `let`.
+const DEFINED: &str = "module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Cap(a: Electrical) { signal held: Tracked; }\nanalog for Cap { potential(held) +> 2.0 * v(a); i(a) +> 1u * ddt(held); }\nmodule Top() {\n    signal x: Electrical;\n    let v1 = Vsource(x, gnd) { dc: 1.5 };\n    let c = Cap(x);\n}\n";
+
 /// A device whose `analog` block binds a `let` with the name of one of its params.
 const SHADOWED: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\npub module G(d: Electrical, s: Electrical) { gm: f64 = 1e-3; }\nanalog for G { let gm = 2.0 * v(d, s); i(d, s) +> gm * 1e-3; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let g = G(a, gnd);\n}\n";
 
@@ -306,6 +309,14 @@ fn operating_point_variables_are_listed_in_instance_order_with_their_types() {
     // HAN-10 AC 1: instance order, then the order the body lists them: its body `let`s, then those of `analog`
     let want = [("Top.g1.conducting", "bool"), ("Top.g1.id", "f64"), ("Top.g2.conducting", "bool"), ("Top.g2.id", "f64")];
     assert_eq!(ListedVariables::of(VARIABLES), want.map(|(path, ty)| (path.to_string(), ty.to_string())));
+}
+
+#[test]
+fn a_signal_the_analog_block_defines_is_listed() {
+    // §21, the operating-point variables: a signal defined in `analog` is one, of the type of a potential, and a `print` reads it
+    assert_eq!(ListedVariables::of(DEFINED), [("Top.c.held", "f64")].map(|(path, ty)| (path.to_string(), ty.to_string())));
+    let table = MetadataRun::run_text(DEFINED, MetadataRun::op(&["Top.c.held"])).unwrap_or_else(|f| panic!("{f}"));
+    assert!((RealCell::real(&table.rows[0][1]) - 3.0).abs() < 1e-9, "twice 1.5 V: {:?}", table.rows);
 }
 
 #[test]
