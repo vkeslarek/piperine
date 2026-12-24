@@ -489,7 +489,8 @@ diagnostic stands in the place of the number, and it is never 0.
   that reaches a written value through a cast to one of them: the cast rounds, and its derivative, 0
   (§14.2.3), would stand for one that is not. What is written there loses its derivative by each
   param that moves what is read, naming both, and by no other param: a cast nothing moves costs
-  nothing (**PARA REVISAO**). This holds in a reaction, a definition, a `resolve` and a delay; in an
+  nothing (**PARA REVISAO**). A reaction or a definition that reads a value with no derivative loses all
+  it writes by that param, since the value may choose what it does. This holds in a reaction, a definition, a `resolve` and a delay; in an
   `analog` block for a potential, a flow, the time, the lag of a kernel, a carrier, an element of an
   array and `others()`; and for an operating-point variable. A carrier that holds a real beside a
   float of another width moves as a whole. Where an `analog` block rounds a potential, a flow, the
