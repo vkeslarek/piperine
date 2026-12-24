@@ -467,6 +467,32 @@ fn an_option_param_set_to_a_value_or_none() {
 }
 
 #[test]
+fn a_value_with_a_written_repr_is_shown_as_its_levels_and_not_set_by_text() {
+    // Part VIII, the hand-written `Repr`: the host runs no `decode`, so `C`, whose Gray code is the levels 1 and 1, reads `[true, true]`
+    // on a net, in a struct and as a param, and a text for the param is E0802
+    let source = "enum Gray { A, B, C }\n\
+                  impl Repr for Gray { const WIDTH: u32 = 2; fn encode(self) -> [bool; 2] { match self { Gray::A => [false, false], Gray::B => [true, false], Gray::C => [true, true] } }\n\
+                  fn decode(levels: [bool; 2]) -> Option<Gray> { if levels[0] { if levels[1] { Some(Gray::C) } else { Some(Gray::B) } } else if levels[1] { None } else { Some(Gray::A) } } }\n\
+                  #[derive(Repr)] struct Pair { g: Gray, n: u4 }\n\
+                  module Leaf() { g: Gray = Gray::C; signal net: Bit<Gray> = Gray::C; signal pair: Bit<Pair> = Pair { g: Gray::B, n: 5 }; }\n\
+                  module Top() { let l = Leaf(); }\n";
+    let print = ["Top.l.net", "Top.l.pair", "Top.l.net[1]", "Top.l.pair.g[1]"].map(String::from).to_vec();
+    let overrides = RequestOverrides { print, ..SessionOpening::flags("op", Some("Top")) };
+    let mut session = SessionOpening::open(source, &overrides, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(Typed::literal(Typed::shown(&session, "g")), "[Bool(true), Bool(true)]");
+    match session.set("Top.l.g", HostValue::Text("C".into()), At::Start) {
+        Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("Top.l.g") && message.contains("written by hand"), "{message}"),
+        other => panic!("E0802, found {other:?}"),
+    }
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let row = &table.rows[0];
+    let shown = |name: &str| row[table.columns.iter().position(|column| column == name).unwrap_or_else(|| panic!("no column {name}: {:?}", table.columns))].clone();
+    assert_eq!(Typed::literal(shown("Top.l.net")), "[Bool(true), Bool(true)]");
+    assert_eq!(Typed::literal(shown("Top.l.pair")), "Pair { g: [Bool(true), Bool(false)], n: Integer(5) }");
+    assert_eq!((shown("Top.l.net[1]"), shown("Top.l.pair.g[1]")), (TableCell::Bool(true), TableCell::Bool(false)));
+}
+
+#[test]
 fn a_payload_enum_param_is_set_by_its_leaves_not_by_text() {
     // PI-02, §8.1.15: an enum with fields is a composite param, shown as its variant and set by leaves like any composite (D13):
     // a text for the whole param is E0802 naming the param and pointing at its leaves.
