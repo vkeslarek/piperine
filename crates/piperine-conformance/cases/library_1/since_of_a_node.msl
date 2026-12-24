@@ -1,0 +1,7 @@
+//! items: 22.1.8/4
+//! expect: refuse E0180 at 6:13
+// §22.1.8 rule 4: `since` takes an `in` port of a one-driver nature, not a node.
+module Top() {
+    signal a: Electrical;
+    let t = since(a);
+}

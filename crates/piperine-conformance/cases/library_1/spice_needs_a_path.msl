@@ -1,0 +1,4 @@
+//! items: 22/1
+//! expect: refuse E0161 at 4:41
+// §22 rule 1: the prelude does not re-export `std::spice`, so a bare spice name is unknown without a `use`.
+module Top() { let x = 1.0; let v = x + thermal_voltage(300.0); }

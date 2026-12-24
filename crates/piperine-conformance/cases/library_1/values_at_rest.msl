@@ -1,0 +1,18 @@
+//! items: 22.1.7/4, 22.2.8/7
+//! expect: run op
+//! checks: 22.1.7/4, 22.2.8/7
+
+module Top() {
+    signal o: Electrical;
+    // no `ic`: the row is `2 - y = 0`, inside a feedback loop
+    let y = idt(2.0 - y);
+}
+analog for Top { v(o) +> y; }
+digital for Top {
+    // a timer never fires where time does not advance
+    on every(0.0, 1n) { require("22.1.7/4 never", false); }
+    on init() {
+        require("22.1.7/4", true);
+        require("22.2.8/7", (v(o) - 2.0).abs() < 1u);
+    }
+}
