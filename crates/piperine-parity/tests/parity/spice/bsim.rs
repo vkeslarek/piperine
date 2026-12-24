@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::spice::twin_trace::{NoiseProbe, TwinTrace};
+use piperine_parity::spice::twin_trace::{TwinNoiseProbe, TwinTrace};
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext};
 
 use super::family_matrix::FamilyMatrix;
@@ -89,11 +89,11 @@ impl NoiseClosedForm {
         let oxide = Self::OXIDE_PERMITTIVITY / (self.oxide_thickness * 1.0e-4);
         let area = (Self::SIZE.0 - self.length_reduction * 1e-6) * (Self::SIZE.1 - self.width_reduction * 1e-6);
         let channel = 8.0 / 3.0 * Self::BOLTZMANN * Self::KELVIN * transconductance;
-        for (frequency, density) in trace.noise_density(&NoiseProbe { output: "d0", input: "vg0", instance: "m0", source: "id", sweep: (1e3, 1e6, 4) }) {
+        for (frequency, density) in trace.noise_density(&TwinNoiseProbe { output: "d0", input: "vg0", instance: "m0", source: "id", sweep: (1e3, 1e6, 4) }) {
             ToleranceContract::NOISE.assert(&Point::new(self.twin, "onoise(m0.id)", Coordinate::Frequency(frequency)), (channel * impedance * impedance).sqrt(), density.sqrt());
         }
         let (coefficient, exponent) = Self::FLICKER;
-        for (frequency, density) in trace.noise_density(&NoiseProbe { output: "d0", input: "vg0", instance: "m0", source: "1overf", sweep: (1e3, 1e6, 4) }) {
+        for (frequency, density) in trace.noise_density(&TwinNoiseProbe { output: "d0", input: "vg0", instance: "m0", source: "1overf", sweep: (1e3, 1e6, 4) }) {
             let flicker = coefficient * current.powf(exponent) / (frequency * area * oxide * oxide);
             ToleranceContract::NOISE.assert(&Point::new(self.twin, "onoise(m0.1overf)", Coordinate::Frequency(frequency)), (flicker * impedance * impedance).sqrt(), density.sqrt());
         }

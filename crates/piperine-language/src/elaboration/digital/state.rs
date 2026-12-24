@@ -9,7 +9,7 @@ use piperine_ir::ExpressionId as LoweredExpr;
 use std::collections::BTreeMap;
 
 use super::carriers::Structure;
-use super::recorded_calls::{RecordLog, RecordedFunctions};
+use super::recorded_calls::{RecordedCallLog, RecordedFunctions};
 use super::resolvers::ResolverBodies;
 use crate::pom::{DeclarationId, BodyExpressionId};
 
@@ -76,7 +76,7 @@ pub(in crate::elaboration) struct DigitalScope {
     /// forwarded named variadic's included, in the order written.
     pub(in crate::elaboration) records: BTreeMap<DeclarationId, Vec<BoundField>>,
     /// The log of the function being lowered, one of a recursion that emits (`recorded_calls.rs`).
-    pub(in crate::elaboration) record_log: Option<RecordLog>,
+    pub(in crate::elaboration) record_log: Option<RecordedCallLog>,
     /// The names bound to a function value that writes records and has no value of its own, each with the one it stands for
     /// (`emitting_callables.rs`).
     pub(in crate::elaboration) emitting: BTreeMap<DeclarationId, EmittingCallable>,

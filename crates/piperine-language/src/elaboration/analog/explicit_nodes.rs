@@ -195,7 +195,7 @@ pub(super) struct NodeUses {
 
 /// The one contribution of a candidate.
 #[derive(Clone, Copy)]
-pub(super) struct Definition {
+pub(super) struct NodeDefinition {
     /// The `analog` block that holds the contribution: at its top level, or for an element of an array in a loop there too.
     pub(super) block: DeclarationId,
     /// The left side.
@@ -237,7 +237,7 @@ pub(super) struct ExplicitSearch<'s, 'd, 't> {
     /// Where it names each node.
     uses: NodeUses,
     /// The candidates left, each with its contribution.
-    definitions: BTreeMap<DeclarationId, Definition>,
+    definitions: BTreeMap<DeclarationId, NodeDefinition>,
 }
 
 impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
@@ -283,7 +283,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
 
     /// The contribution of `signal` when it is the only one that names it, a potential contribution to it alone at the top level of
     /// an `analog` block, and every other use of the signal reads its potential.
-    fn definition_of(&self, signal: DeclarationId) -> Option<Definition> {
+    fn definition_of(&self, signal: DeclarationId) -> Option<NodeDefinition> {
         let mut targets = Vec::new();
         for (_, named) in self.uses.uses.get(&signal)? {
             match named {
@@ -308,7 +308,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         self.blocks.iter().find_map(|block| {
             let DeclarationKind::Behavior(behavior) = &design.declaration_data(*block).kind else { return None };
             behavior.body.iter().find_map(|statement| match &design.statement_node(*statement).kind {
-                BodyStatementKind::Contribution { left, right } if *left == target => Some(Definition { block: *block, target, value: *right, span: design.statement_node(*statement).span }),
+                BodyStatementKind::Contribution { left, right } if *left == target => Some(NodeDefinition { block: *block, target, value: *right, span: design.statement_node(*statement).span }),
                 _ => None,
             })
         })
@@ -540,7 +540,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
 
     /// Whether `name` is a `let` of the block around the contribution `definition`: neither one of the module's body nor one the
     /// expression binds itself.
-    pub(super) fn is_block_let(&self, name: DeclarationId, definition: &Definition) -> bool {
+    pub(super) fn is_block_let(&self, name: DeclarationId, definition: &NodeDefinition) -> bool {
         let design = self.elaboration.state.design;
         let data = design.declaration_data(name);
         let expression = design.expression_node(definition.value).span;

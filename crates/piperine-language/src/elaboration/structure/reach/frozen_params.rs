@@ -9,7 +9,7 @@ use crate::elaboration::structure::StructureLowering;
 use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, BodyWalk, DeclarationId, DeclarationKind, PomResolution};
 
-use super::placed_lengths::InstanceReading;
+use super::placed_lengths::PlacedInstanceReading;
 
 impl StructureLowering<'_, '_, '_> {
     /// Records the params of the child of the reach frame `frame` that the value of its item `item` depends on and that the
@@ -66,7 +66,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Lists the params of `instance` the constant its item `item` is was computed from.
-    pub(super) fn freeze_params_of_the_instance(&mut self, instance: &InstanceReading, item: DeclarationId) {
+    pub(super) fn freeze_params_of_the_instance(&mut self, instance: &PlacedInstanceReading, item: DeclarationId) {
         for param in self.params_an_item_depends_on(item) {
             if instance.params.get(param).is_some() {
                 self.list_frozen_param(&instance.path, param);

@@ -17,14 +17,14 @@ use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyPatternKin
 use crate::types::CheckedType;
 
 /// A read of a local inside a body: the read and every expression it stands in.
-struct ReadPlace {
+struct FlowReadPlace {
     /// The read.
     read: BodyExpressionId,
     /// The read and its ancestors.
     within: BTreeSet<BodyExpressionId>,
 }
 
-impl ReadPlace {
+impl FlowReadPlace {
     /// The position in `expressions` of the one the read stands in.
     fn position_in(&self, expressions: &[BodyExpressionId]) -> Option<usize> {
         expressions.iter().position(|expression| self.within.contains(expression))
@@ -75,7 +75,7 @@ impl ConstEval<'_, '_> {
     fn left_by_flow(&mut self, read: BodyExpressionId, decl: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let no_value = |what: &str| ConstFault::Dynamic { expression: read, what: what.to_string() };
         let Some(statements) = self.body_around(read) else { return Err(no_value("a name with no value yet")) };
-        let place = ReadPlace { read, within: std::iter::successors(Some(read), |at| self.design.parent_expression(*at)).collect() };
+        let place = FlowReadPlace { read, within: std::iter::successors(Some(read), |at| self.design.parent_expression(*at)).collect() };
         let (opened, depth) = (self.params_read(), self.depth);
         let outer = self.probe.as_mut().and_then(|probe| probe.flow.replace(depth));
         let reached = self.run_to(&place, &statements, bindings);
@@ -107,7 +107,7 @@ impl ConstEval<'_, '_> {
     // ---- down to the read --------------------------------------------------------------------
 
     /// Runs `statements` up to the read of `place`, going into the one it stands in; all of them when it stands in none.
-    fn run_to(&mut self, place: &ReadPlace, statements: &[BodyStatementId], bindings: &Bindings) -> Result<(), ConstFault> {
+    fn run_to(&mut self, place: &FlowReadPlace, statements: &[BodyStatementId], bindings: &Bindings) -> Result<(), ConstFault> {
         for statement in statements {
             let own = BodyWalk::new(self.design).statement_own_expressions(*statement);
             if let Some(at) = place.position_in(&own) {
@@ -149,7 +149,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// Goes into `expression`, which the read of `place` stands in, running what it evaluates before the read.
-    fn run_into(&mut self, place: &ReadPlace, expression: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
+    fn run_into(&mut self, place: &FlowReadPlace, expression: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
         if expression == place.read {
             return Ok(());
         }

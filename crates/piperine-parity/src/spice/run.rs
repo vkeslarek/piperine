@@ -303,7 +303,7 @@ impl ControlBlock<'_> {
                 "inoise" => ("noise1", "inoise_spectrum".to_string()),
                 "onoise_total" => ("noise2", "onoise_total".to_string()),
                 "inoise_total" => ("noise2", "inoise_total".to_string()),
-                other => match NoiseSource::parse(other) {
+                other => match TwinNoiseSource::parse(other) {
                     Some(source) => ("noise1", source.vector()),
                     None => return Err(format!("`{other}` is no quantity of a noise run: `onoise`, `inoise`, `onoise_total`, `inoise_total`, `onoise(<instance>.<source>)` or `onoise_sum(<vector> ...)`")),
                 },
@@ -697,7 +697,7 @@ impl NoiseComparison<'_> {
     /// contribution of that name of the instance, summed (a module may write one source in the two arms of an `if`). A
     /// quantity of no other form, or a source the run does not have, fails by name, listing the sources the run has.
     fn source_density(&self, result: &NoiseAnalysisResult, quantity: &str) -> Result<Vec<f64>, String> {
-        let source = NoiseSource::parse(quantity).ok_or_else(|| format!("{}: `{quantity}` is no quantity of a noise run", self.run.label))?;
+        let source = TwinNoiseSource::parse(quantity).ok_or_else(|| format!("{}: `{quantity}` is no quantity of a noise run", self.run.label))?;
         let element = self.run.bench.path(&source.instance);
         let named: Vec<&NoiseContribution> = result.contributions().iter().filter(|contribution| contribution.element == element && contribution.source == source.source).collect();
         if named.is_empty() {
@@ -726,19 +726,19 @@ impl NoiseComparison<'_> {
 
 /// One noise source of one instance, `onoise(<instance>.<source>)`: its output density, which ngspice writes as
 /// `onoise_<instance>_<source>` in the plot `noise1` when the card asks a summary at every point (its last argument 1).
-struct NoiseSource {
+struct TwinNoiseSource {
     /// The instance of the twin's top module.
     instance: String,
     /// The source, as both sides name it: `rd`, `rs`, `id`, `1overf`.
     source: String,
 }
 
-impl NoiseSource {
+impl TwinNoiseSource {
     /// The source a quantity `onoise(<instance>.<source>)` names; `None` for any other text.
-    fn parse(text: &str) -> Option<NoiseSource> {
+    fn parse(text: &str) -> Option<TwinNoiseSource> {
         let inner = text.strip_prefix("onoise(")?.strip_suffix(')')?;
         let (instance, source) = inner.split_once('.')?;
-        (!instance.is_empty() && !source.is_empty()).then(|| NoiseSource { instance: instance.to_string(), source: source.to_string() })
+        (!instance.is_empty() && !source.is_empty()).then(|| TwinNoiseSource { instance: instance.to_string(), source: source.to_string() })
     }
 
     /// The vector ngspice writes the density under.
