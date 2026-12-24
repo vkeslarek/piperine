@@ -14,7 +14,7 @@
 //! - `sources`: `RustSources`, the source text of a crate under test, for the static checks over it.
 //! - `operators`: the body `Op(a)` of the analog-operator tests (`Operators`); `structure`: the bodies of the
 //!   analog-structure tests (`Switching`, `ParamEvents`).
-//! - `live_defaults`: the body whose defaults read params no elaboration fixes (`LiveDefaults`).
+//! - `live_defaults`: the bodies whose defaults read params no elaboration fixes (`LiveDefaults`).
 //!
 //! Data path: `IrBuilder` (the body written with its types) → `Alone` (placed under an empty top and checked) → `Ir`.
 
