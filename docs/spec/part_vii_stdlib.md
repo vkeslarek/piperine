@@ -4996,7 +4996,7 @@ pub use crate::mcu::logic::*;
 4. A field nothing has written yet has the initial value of the bundle: every pad released, no pull, its digital input enabled, and no DAC channel taken.
 5. What the firmware does beyond this bundle (the duty of a PWM, the schedule of a bus, the time its calls take) is its library's, not the language's.
 
-```rust
+```rust,complete
 /// The link between the core and the cells: one fixed shape, bytes and counters on discrete carriers.
 pub struct McuIo {
     /// What the core drives on each pad: 0 low, 1 high, 2 released.
@@ -5073,7 +5073,7 @@ impl McuCode {
 5. A current of the driver over `imax` that lasts `timax` is a failed `require` and a record `overcurrent`. A shorter one is not reported.
 6. `McuPinLeak` is a package pin with no pad behind it.
 
-```rust
+```rust,complete
 /// One pad: driver, pulls, leak, thresholds from the supply, a watched edge count, a current limit check.
 pub module McuPadCell(
     in drive: Bit<u8>,
@@ -5328,7 +5328,7 @@ analog for McuDacOutput {
 
 1. `brown_out` becomes 1 when the supply falls under `level`, and 0 when it rises over `level + hysteresis`. While it is 1 the firmware is stopped and every pad released; when it returns to 0 the firmware starts again from its entry.
 
-```rust
+```rust,complete
 /// The supply supervisor: the brown-out flag the core holds the firmware in reset on.
 pub module McuSupervisor(out brown_out: Bit<u8> = 0, vdd: Electrical, vss: Electrical) {
     level: f64 = 2.4;
@@ -5890,7 +5890,7 @@ pub use crate::bus::monitor::*;
 1. `OpenDrain` pulls its line to `vss` through `ron` while `low` is true, and lets it go otherwise: the line needs a pull-up of the design's.
 2. `LineReceiver` has the hysteresis of a pad (§22.15.2 rule 3), with its thresholds as fractions of the supply. `high` is true until the line first crosses a threshold.
 
-```rust
+```rust,complete
 /// An open-drain line end: pulls the line to `vss` through `ron` while `low` is true.
 pub module OpenDrain(in low: Bit, line: Electrical, vss: Electrical) {
     ron: f64 = 40.0 where ron > 0.0;
@@ -6355,7 +6355,7 @@ digital for UartEnd {
 
 1. `CanTransceiver` drives the pair dominant while `txd` is false. `rxd` is false when the voltage of the pair rises over `threshold + hysteresis / 2` and true when it falls under `threshold - hysteresis / 2`.
 
-```rust
+```rust,complete
 /// A CAN transceiver: TXD low pulls the pair dominant; RXD follows the differential voltage, low above
 /// `threshold + hysteresis / 2` and high below `threshold - hysteresis / 2`.
 pub module CanTransceiver(
