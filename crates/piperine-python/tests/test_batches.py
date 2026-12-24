@@ -86,6 +86,15 @@ def test_the_three_loops_return_what_rust_returns(repository: Path) -> None:
     assert best.margins["area_margin"] >= 0.0
 
 
+def test_an_optimization_along_the_gradients_meets_its_constraint(repository: Path) -> None:
+    best = Bench.open(repository, "size_rc").optimize(
+        vary=["r", "c"], objectives=["bw_margin"], constraints=["area_margin"], method="gradient", **Bench.SIZE_RC
+    )
+    assert set(best.best) == {"SizeRc.r", "SizeRc.c"}
+    assert best.margins["area_margin"] >= 0.0
+    assert best.candidates <= 40  # GRD-15: a gradient search of two params takes tens of runs, not hundreds
+
+
 def test_the_axes_are_linear_listed_and_logarithmic(repository: Path) -> None:
     points: list[tuple[int, dict[str, object], object]] = []
     table = Bench.open(repository, "family").sweep(
@@ -304,6 +313,6 @@ def test_a_batch_that_cannot_start_is_refused(repository: Path) -> None:
         assert raised.value.code == "P0010" and named in raised.value.message, arguments
     with pytest.raises(piperine.Failure) as raised:
         Bench.open(repository, "size_rc").optimize(
-            vary=["r", "c"], objectives=["bw_margin"], method="gradient", **Bench.SIZE_RC
+            vary=["r", "c"], objectives=["bw_margin"], method="gradient", objective="yield", **Bench.SIZE_RC
         )
     assert raised.value.code == "P0010" and "gradient" in raised.value.message

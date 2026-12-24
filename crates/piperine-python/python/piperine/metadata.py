@@ -14,7 +14,8 @@ from . import _piperine
 
 @dataclass(frozen=True)
 class ParamInfo:
-    """One declared param: its path, type, exact value, ``where`` text and structural flag."""
+    """One declared param: its path, type, exact value, ``where`` text, structural flag, origin and ``gradient``: ``yes``,
+    or why it has none (``selects``, ``discrete only``, ``structural``, ``not f64``, ``excluded``, ``foreign``)."""
 
     path: str
     name: str
@@ -23,11 +24,12 @@ class ParamInfo:
     check: str | None
     structural: bool
     origin: str
+    gradient: str
 
     @classmethod
     def _from_native(cls, native: _piperine._ParamInfo) -> ParamInfo:
         """Wrap the native mirror of one param."""
-        return cls(native.path, native.name, native.value_type, native.value, native.check, native.structural, native.origin)
+        return cls(native.path, native.name, native.value_type, native.value, native.check, native.structural, native.origin, native.gradient)
 
 
 @dataclass(frozen=True)

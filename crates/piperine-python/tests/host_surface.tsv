@@ -488,3 +488,26 @@ Session::run_until	Session.run_until	bound	runs to a wait or a stop
 Session::continue_to	Session.continue_to	bound	moves the stop
 Session::analyze_here	Session.analyze_here	bound	an analysis at the last instant
 RunSink	Table.records	bound	the records an `analyze_here` hands its sink, kept on its table
+GradientAvailability	-	exception	read as its text, `ParamInfo.gradient`: `available`, or the reason
+NoGradientReason	-	exception	read as its text, `ParamInfo.gradient`
+GradientEntry	Gradient	bound	the derivative of one field of one record
+GradientEntry	Gradient.field	bound	a field of the entry
+GradientEntry	Gradient.instance	bound	a field of the entry
+GradientEntry	Gradient.param	bound	a field of the entry
+GradientEntry	Gradient.stream	bound	a field of the entry
+GradientEntry	Gradient.time	bound	a field of the entry
+GradientEntry	Gradient.value	bound	a field of the entry
+Gradients	Gradients	bound	the derivatives of a run
+Gradients	Gradients.entries	bound	a field of the gradients
+Gradients	Gradients.signal_columns	bound	a field of the gradients
+NoGradient	NoGradient	bound	a value in the place of the number, never an exception
+NoGradient	NoGradient.message	bound	the text the Rust host prints for it
+NoGradient	NoGradient.cross	bound	a field of its variant, `None` for the others
+NoGradient	NoGradient.event	bound	a field of its variant, `None` for the others
+NoGradient	NoGradient.time	bound	a field of its variant, `None` for the others
+NoGradient	NoGradient.what	bound	a field of its variant, `None` for the others
+NoGradient::code	NoGradient.code	bound	the code of the diagnostic
+ParamInfo	ParamInfo.gradient	bound	a field of the declared parameter
+RunOutcome	Outcome.gradients	bound	the gradients of a run that asked for them, `None` without
+GradientEntry	Gradient.point	bound	a field of the entry
+GradientEntry::stamp	-	exception	the text a record line starts with is the command line's; Python reads `time` and `point`

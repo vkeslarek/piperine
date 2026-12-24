@@ -131,6 +131,12 @@ impl NativeParamInfo {
         self.info.origin.to_string()
     }
 
+    /// `yes`, or why the param has no gradient.
+    #[getter]
+    fn gradient(&self) -> String {
+        self.info.gradient.to_string()
+    }
+
     /// A readable summary of the param.
     fn __repr__(&self) -> String {
         format!("ParamInfo(path={:?}, value_type={:?}, structural={})", self.info.path, self.info.value_type, self.info.structural)
