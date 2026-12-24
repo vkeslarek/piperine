@@ -287,3 +287,18 @@ fn source_scale_in_msl_is_the_scale_of_each_step_of_source_stepping() {
     assert!(readings.iter().any(|(_, scale)| *scale > 0.0 && *scale < 1.0), "a step reads a scale between: {readings:?}");
     assert_eq!(*readings.last().expect("a reading"), (rest, 1.0), "the last solve is at rest");
 }
+
+/// A `fn` that writes a record, read under a `ddx`; the stream `block` has one record for each evaluation of the block.
+const DIFFERENTIATED_BENCH: &str = "fn squared(x: f64) -> f64 { emit(\"t\", v: x); x * x }\n\
+    module Top() { signal a: Electrical; signal o: Electrical; }\n\
+    analog for Top { emit(\"block\", v: v(a)); v(a) +> 2.0; v(o) +> ddx(squared(v(a)), v(a)); }\n";
+
+#[test]
+fn a_function_that_emits_under_a_ddx_emits_once() {
+    // §14.2.3, "The tangent of a function": `f(a)` under a `ddx` becomes `f'(a, da)` and the body runs once, so each
+    // evaluation of the block writes one record of it, of the value the block reads there
+    let records = Bench::values_of(DIFFERENTIATED_BENCH, &["block", "t"]);
+    let of = |stream: &str| records.iter().filter(|(name, _)| name == stream).map(|(_, value)| *value).collect::<Vec<_>>();
+    assert!(!of("block").is_empty(), "the block records: {records:?}");
+    assert_eq!(of("t"), of("block"));
+}
