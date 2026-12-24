@@ -49,7 +49,7 @@ impl ExpressionTyping<'_, '_> {
             return self.cyclic_type(decl, file, span);
         }
         self.state.values.declaring.insert(decl);
-        let declared = self.declare_struct(decl, file, span);
+        let declared = self.declare_struct(decl, file, span) && self.declares_within_parts(decl, CheckedType::structure(decl));
         self.state.values.declaring.remove(&decl);
         if declared {
             Some(CheckedType::structure(decl))

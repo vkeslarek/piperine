@@ -248,6 +248,8 @@ impl<'d> Checker<'d> {
         let mut result = self.state.result;
         result.warnings = warnings;
         result.folded_lengths = super::folded_lengths::FoldedLengths::of_a_settled_check();
+        // the largest type of an item was read while some of its expressions had none
+        result.counted_parts = super::type_parts::CountedParts::default();
         result.stages = stages;
         result.structural_params = structural_params;
         result.template_params = template_params;

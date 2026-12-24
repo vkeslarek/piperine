@@ -140,6 +140,8 @@ pub struct Types<'d> {
     pub(super) folded_lengths: super::folded_lengths::FoldedLengths,
     /// The instances of generic functions the evaluator ran (`evaluated_instances.rs`).
     pub(super) evaluated_instances: super::evaluated_instances::EvaluatedInstances,
+    /// The parts of the types counted (`type_parts.rs`).
+    pub(super) counted_parts: super::type_parts::CountedParts,
     /// The warnings of the check (§0.2).
     pub(super) warnings: Vec<DesignDiagnostic>,
 }
@@ -342,6 +344,7 @@ impl<'d> Types<'d> {
             settled_literals: Substitution::new(),
             folded_lengths: super::folded_lengths::FoldedLengths::default(),
             evaluated_instances: super::evaluated_instances::EvaluatedInstances::default(),
+            counted_parts: super::type_parts::CountedParts::default(),
             warnings: Vec::new(),
         }
     }
