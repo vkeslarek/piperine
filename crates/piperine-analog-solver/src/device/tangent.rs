@@ -84,7 +84,7 @@ pub struct ReadTangents<'a> {
 impl<'a> ReadTangents<'a> {
     /// The motion of these reals together with that of the unknowns, empty where they are held, and of the time.
     pub(super) fn along(&self, unknowns: &'a [f64], time: f64) -> ReadMotion<'a> {
-        ReadMotion { unknowns, slots: self.slots, time, scale: self.scale }
+        ReadMotion { unknowns, slots: self.slots, tolerances: &[], time, scale: self.scale }
     }
 }
 

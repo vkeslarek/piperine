@@ -181,6 +181,8 @@ impl<'a> TransientSolver<'a> {
         bound.tighten(&mut tolerances);
         let compaction = CompactionTolerances { relative: tolerances.reltol, absolute: tolerances.abstol };
         system.circuit.abi.analog.set_compaction_tolerances(compaction);
+        let absolute = tolerances.absolute(system.circuit.netlist());
+        system.circuit.abi.analog.set_unknown_tolerances(absolute);
         system.context.tolerances = tolerances;
 
         let solver = match NewtonRaphsonSolver::new(&mut system, size, 4) {

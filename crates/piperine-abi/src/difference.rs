@@ -16,21 +16,90 @@
 //! function reads is 1e-6 of its step, as much as two slopes may differ by, and a shorter step tells nothing. The longest is the
 //! first times `8^6`, a quarter of the scale, but for a function whose rises are all lost in rounding, as where what it reads is small
 //! beside its value (`1.5 - x` at 1e-12). There the scale of the param says nothing of the step: it is lengthened until the function
-//! moves plainly, and a corner or a jump that near is still told. The first step of a param that is 0 is a guess, and may cross a clamp
+//! moves plainly, and a corner or a jump that near is still told.
+//!
+//! A value the param moves by less than its rounding shows no slope at any step of the param, nor the corner it may stand on. Such *still*
+//! values are held there, and then moved together along their motions by a longer step, which moves one of them by a part of its own size:
+//! that of the value, or the absolute tolerance its solver holds it to where that is larger. Those that are still over that step too have one
+//! of their own after it. The derivative is the sum over these steps, and there is none where one of them shows none.
+//!
+//! The first step of a param that is 0 is a guess, and may cross a clamp
 //! at every one of these: where the function still moves plainly at the shortest, and no rounding of what it reads forbids it, all is
 //! done again from there.
 
 use std::collections::BTreeMap;
 
-/// How one value a function reads moved it, alone, over the step [`CentralDifference::slope`] asked for; behind where that is below 0.
+/// One value a function reads that moves with a param.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ReadRise {
-    /// The change of the function, the other values held.
-    pub rise: f64,
-    /// The value in the middle.
+pub struct MovedRead {
+    /// The value where the param is.
     pub value: f64,
+    /// Its derivative by the param.
+    pub motion: f64,
+    /// The absolute tolerance its solver holds it to; 0 of a value no solver finds.
+    pub tolerance: f64,
+}
+
+impl MovedRead {
+    /// The magnitude a change of the value is measured against.
+    fn size(&self) -> f64 {
+        self.value.abs().max(self.tolerance)
+    }
+
+    /// Whether `step` of the param moves the value by too little to be told from its rounding.
+    fn is_still(&self, step: f64) -> bool {
+        (step * self.motion).abs() <= CentralDifference::RESOLVED * f64::EPSILON * self.size()
+    }
+
+    /// The first step of the param that moves the value by [`CentralDifference::RELATIVE_STEP`] of its own size.
+    fn own_step(&self) -> f64 {
+        CentralDifference::RELATIVE_STEP * (self.size() / self.motion.abs())
+    }
+}
+
+/// A function that can be called with some of the values it reads moved.
+pub trait MovedFunction {
+    /// Why it cannot be called.
+    type Error;
+
+    /// The values it reads, in the order [`moved`](Self::moved) names them. One whose motion is 0 is held.
+    fn reads(&self) -> Vec<MovedRead>;
+
+    /// The real it gives with each value of `moves`, by its position, moved by the number beside it. One that is not finite where it
+    /// cannot be called, farther from here than the first step of the param: that step then tells nothing.
+    fn moved(&mut self, moves: &[(usize, f64)]) -> Result<f64, Self::Error>;
+}
+
+/// A function of one value, which is the param itself, as `real` gives it for a change of that value.
+#[derive(Clone, Copy, Debug)]
+pub struct OwnFunction<F> {
+    /// The value where the param is.
+    pub value: f64,
+    /// The function.
+    pub real: F,
+}
+
+impl<E, F: FnMut(f64) -> Result<f64, E>> MovedFunction for OwnFunction<F> {
+    type Error = E;
+
+    fn reads(&self) -> Vec<MovedRead> {
+        vec![MovedRead { value: self.value, motion: 1.0, tolerance: 0.0 }]
+    }
+
+    fn moved(&mut self, moves: &[(usize, f64)]) -> Result<f64, E> {
+        (self.real)(moves.iter().map(|(_, change)| change).sum())
+    }
+}
+
+/// How one value a function reads moved it, alone.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ReadRise {
+    /// The change of the function, the other values held.
+    rise: f64,
+    /// The value in the middle.
+    value: f64,
     /// The change of the value.
-    pub change: f64,
+    change: f64,
 }
 
 impl ReadRise {
@@ -199,54 +268,67 @@ enum ShorterSteps {
 }
 
 /// The steps taken of one difference. Level 0 is the first step, and each level above it is [`CentralDifference::SHRINK`] times longer.
-struct StepSearch<F> {
+struct StepSearch<'s, F> {
     /// The difference.
     difference: CentralDifference,
-    /// The function ahead and behind at a step.
-    ends: F,
+    /// The function.
+    function: &'s mut F,
+    /// The values that move here, by position; the others are held.
+    along: &'s [(usize, MovedRead)],
     /// What it gave, by level.
     taken: BTreeMap<i32, StepEnds>,
     /// How far the rounding of what the function reads may move it.
     reads: f64,
 }
 
-impl<E, F: FnMut(f64) -> Result<(f64, f64), E>> StepSearch<F> {
+impl<F: MovedFunction> StepSearch<'_, F> {
+    /// How far each value alone moves the function over `step`.
+    fn rises(&mut self, step: f64) -> Result<Vec<ReadRise>, F::Error> {
+        let mut rises = Vec::with_capacity(self.along.len());
+        for (position, read) in self.along {
+            let change = step * read.motion;
+            rises.push(ReadRise { rise: self.function.moved(&[(*position, change)])? - self.difference.middle, value: read.value, change });
+        }
+        Ok(rises)
+    }
+
     /// The step of `level`.
     fn step(&self, level: i32) -> f64 {
         self.difference.step * CentralDifference::SHRINK.powi(level)
     }
 
     /// The function at `level`, called there once.
-    fn at(&mut self, level: i32) -> Result<StepEnds, E> {
+    fn at(&mut self, level: i32) -> Result<StepEnds, F::Error> {
         if let Some(ends) = self.taken.get(&level) {
             return Ok(*ends);
         }
         let step = self.step(level);
-        let (ahead, behind) = (self.ends)(step)?;
+        let ahead = self.function.moved(&CentralDifference::moves(self.along, step))?;
+        let behind = self.function.moved(&CentralDifference::moves(self.along, -step))?;
         let ends = StepEnds { ahead, behind };
         self.taken.insert(level, ends);
         Ok(ends)
     }
 
     /// The pair of `level` and the one below.
-    fn pair(&mut self, level: i32) -> Result<StepPair, E> {
+    fn pair(&mut self, level: i32) -> Result<StepPair, F::Error> {
         Ok(StepPair { middle: self.difference.middle, wide: self.at(level)?, narrow: self.at(level - 1)? })
     }
 
     /// Whether the function stands at `level` where it does in the middle.
-    fn is_flat(&mut self, level: i32) -> Result<bool, E> {
+    fn is_flat(&mut self, level: i32) -> Result<bool, F::Error> {
         Ok(self.at(level)?.is_flat(self.difference.middle))
     }
 
     /// The slope over `level`, when its pair shows one that explains every shorter step taken.
-    fn slope(&mut self, level: i32) -> Result<Option<f64>, E> {
+    fn slope(&mut self, level: i32) -> Result<Option<f64>, F::Error> {
         let pair = self.pair(level)?;
         let slope = pair.wide.rise() / (2.0 * self.step(level));
         Ok((pair.has_slope(self.reads) && self.explains(slope, level, pair.wide)).then_some(slope))
     }
 
     /// The slope over `level` when the pair above confirms it.
-    fn confirmed_slope(&mut self, level: i32) -> Result<Option<f64>, E> {
+    fn confirmed_slope(&mut self, level: i32) -> Result<Option<f64>, F::Error> {
         let slope = self.slope(level)?;
         let is_confirmed = slope.is_some() && self.pair(level + 1)?.confirms(self.reads);
         Ok(slope.filter(|_| is_confirmed))
@@ -262,7 +344,7 @@ impl<E, F: FnMut(f64) -> Result<(f64, f64), E>> StepSearch<F> {
     }
 
     /// What the levels from 0 down to the shortest tell.
-    fn shorter_steps(&mut self) -> Result<ShorterSteps, E> {
+    fn shorter_steps(&mut self) -> Result<ShorterSteps, F::Error> {
         let mut pairs = Vec::new();
         for shrunk in 0..CentralDifference::SHORTER {
             pairs.push(self.pair(-shrunk)?);
@@ -295,7 +377,7 @@ impl<E, F: FnMut(f64) -> Result<(f64, f64), E>> StepSearch<F> {
     /// The slope of a function whose cube hides it at every shorter step, as `x^3` at 0 hides the slope 0. The slope over a step is the
     /// derivative and a part that falls by 64 with the step; what the last three leave without that part is the derivative when both
     /// pairs of them leave the same.
-    fn slope_beside_a_cube(&mut self) -> Result<Option<f64>, E> {
+    fn slope_beside_a_cube(&mut self) -> Result<Option<f64>, F::Error> {
         let shortest = -CentralDifference::SHORTER;
         let (before, last) = (self.pair(shortest + 2)?, self.pair(shortest + 1)?);
         if !before.is_finite() || !last.is_finite() || last.narrow.rise() == 0.0 || !last.has_no_corner(self.reads) {
@@ -313,7 +395,7 @@ impl<E, F: FnMut(f64) -> Result<(f64, f64), E>> StepSearch<F> {
     /// Whether a step [`CentralDifference::SHORTER`] levels under the shortest would still tell a slope: the function moves plainly over the
     /// shortest, and by far more than the rounding of what it reads, `reads`, moves it there. A param that is not 0 is itself read with a
     /// rounding that forbids it. One that is 0 has no such rounding, and no size either: its first step may be of any length.
-    fn still_moves(&mut self, reads: &[ReadRise]) -> Result<bool, E> {
+    fn still_moves(&mut self, reads: &[ReadRise]) -> Result<bool, F::Error> {
         let pair = self.pair(1 - CentralDifference::SHORTER)?;
         let rise = pair.narrow.rise().abs();
         let is_plain = pair.is_finite() && rise > 0.0 && rise >= CentralDifference::RESOLVED * pair.unit();
@@ -323,8 +405,19 @@ impl<E, F: FnMut(f64) -> Result<(f64, f64), E>> StepSearch<F> {
         Ok(is_plain && is_told && reads.iter().map(ReadRise::rounding).sum::<f64>() <= CentralDifference::AGREES * under)
     }
 
+    /// The slope of a function that the shorter steps leave open.
+    fn slope_over_longer_steps(&mut self) -> Result<Option<f64>, F::Error> {
+        if let Some(slope) = self.longer_steps()? {
+            return Ok(Some(slope));
+        }
+        if self.is_flat(CentralDifference::LONGER - 1)? && self.is_flat(CentralDifference::LONGER)? {
+            return Ok(Some(0.0));
+        }
+        self.lengthened_steps(CentralDifference::LONGER)
+    }
+
     /// The slope over the shortest level above 0, within the scale of the param, that has one.
-    fn longer_steps(&mut self) -> Result<Option<f64>, E> {
+    fn longer_steps(&mut self) -> Result<Option<f64>, F::Error> {
         for level in 1..CentralDifference::LONGER {
             if let Some(slope) = self.confirmed_slope(level)? {
                 return Ok(Some(slope));
@@ -335,7 +428,7 @@ impl<E, F: FnMut(f64) -> Result<(f64, f64), E>> StepSearch<F> {
 
     /// The slope over the shortest level from `from` that has one, however long beside the scale of the param. It is given up once the
     /// function moved plainly over a few levels and showed none.
-    fn lengthened_steps(&mut self, from: i32) -> Result<Option<f64>, E> {
+    fn lengthened_steps(&mut self, from: i32) -> Result<Option<f64>, F::Error> {
         let mut plain = 0;
         for level in from..from + CentralDifference::LENGTHENED {
             let pair = self.pair(level)?;
@@ -396,20 +489,117 @@ impl CentralDifference {
     /// How many roundings a rise or a bend may be off by: 16 in each of the four values it is made of.
     const ROUNDINGS: f64 = 64.0;
 
-    /// The derivative, or `None` where the function has none or one that no step tells: it jumps, has a corner, is not finite, is steeper
-    /// than the shortest step resolves, or curves before it moves by more than its rounding.
+    /// The derivative of `function`, or `None` where it has none or one that no step tells: it jumps, has a corner, is not finite, is
+    /// steeper than the shortest step resolves, or curves before it moves by more than its rounding.
     ///
-    /// `ends` gives the real ahead and behind at a step: the first, the next shorter and the
-    /// shortest, and the others only when these do not settle it. A step may then be longer than the scale; one where the function cannot
-    /// be called is answered with values that are not finite. `reads` gives, for a step ahead, what each value that moves does alone; it
-    /// is asked only then: for the shortest step, and, where some of the values stand still, for a quarter of the scale ahead and behind
-    /// (a step below 0). A smooth function gives the difference over the first step but where it is steep, loses
-    /// digits or hardly moves. One that stands flat at the first two steps has the derivative 0 unless a quarter of the scale shows it
-    /// creep.
-    pub fn slope<E>(&self, mut ends: impl FnMut(f64) -> Result<(f64, f64), E>, mut reads: impl FnMut(f64) -> Result<Vec<ReadRise>, E>) -> Result<Option<f64>, E> {
+    /// The steps are the first, the next shorter and the shortest, and the others only when these do not settle it. A step may then be longer
+    /// than the scale. A smooth function gives the difference over the first step but where it is steep, loses digits or hardly moves. One
+    /// that stands flat at the first two steps has the derivative 0 unless a quarter of the scale shows it creep. The values that a quarter
+    /// of the scale leaves still are differenced after the others, by steps of their own size.
+    ///
+    /// A corner or a jump nearer a still value than about 1e-7 of its size may be told as one it stands on, and there is then none: the
+    /// shortest of its steps is 2.4e-10 of it.
+    pub fn slope<F: MovedFunction>(&self, function: &mut F) -> Result<Option<f64>, F::Error> {
+        let mut left: Vec<(usize, MovedRead)> = function.reads().into_iter().enumerate().filter(|(_, read)| read.motion != 0.0).collect();
+        let (mut step, mut sum) = (self.step, 0.0);
+        let mut passed: Vec<(f64, Vec<(usize, MovedRead)>)> = Vec::new();
+        loop {
+            let (still, moving): (Vec<_>, Vec<_>) = left.into_iter().partition(|(_, read)| read.is_still(Self::quarter(step)));
+            let along = CentralDifference { step, middle: self.middle };
+            if !moving.is_empty() {
+                let Some(slope) = along.slope_along(function, &moving)? else { return Ok(None) };
+                sum += slope;
+                for (first, before) in &passed {
+                    if !self.passes_beside(function, (*first, before), (step, &moving))? {
+                        return Ok(None);
+                    }
+                }
+                passed.push((step, moving));
+            }
+            if still.is_empty() {
+                break;
+            }
+            let longer = still.iter().map(|(_, read)| read.own_step()).fold(f64::INFINITY, f64::min);
+            if !(longer.is_finite() && longer > step) {
+                return Ok(None);
+            }
+            step = longer;
+            left = still;
+        }
+        Ok(Some(sum))
+    }
+
+    /// Whether the slope along the values `still`, whose step is `step`, passes smoothly where the values `before`, whose step is `first`, are
+    /// moved. On a corner of both, as that of `max(0, min(a, b))` where both are 0, it is another on one side however little they move, until
+    /// that is less than the still ones move: where it falls hangs on the step of these. What a smooth function changes falls with the step of
+    /// `before` alone, and what a corner away from here changes ends before it.
+    fn passes_beside<F: MovedFunction>(&self, function: &mut F, (first, before): (f64, &[(usize, MovedRead)]), (step, still): (f64, &[(usize, MovedRead)])) -> Result<bool, F::Error> {
+        let short = step / Self::SHRINK.powi(Self::SHORTER);
+        let here = self.slope_beside(function, &[], (short, still))?;
+        for side in [first, -first] {
+            if self.turns_beside(function, (side, before), (short, still), here)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Whether the slope along `still` over `short`, which is `here`, turns on the side of `side`, the first step of the values `before` there.
+    fn turns_beside<F: MovedFunction>(&self, function: &mut F, (side, before): (f64, &[(usize, MovedRead)]), (short, still): (f64, &[(usize, MovedRead)]), here: (f64, f64)) -> Result<bool, F::Error> {
+        // halfway, by ratio, between the 1 of what stays and the 8 of what falls with the step
+        let halfway = Self::SHRINK.sqrt();
+        let mut last: Option<f64> = None;
+        for level in (-Self::SHORTER * Self::SHORTENED..=Self::LONGER).rev() {
+            let beside = side * Self::SHRINK.powi(level);
+            if before.iter().all(|(_, read)| read.is_still(beside)) {
+                break;
+            }
+            let moved = Self::moves(before, beside);
+            let there = self.slope_beside(function, &moved, (short, still))?;
+            let far = (there.0 - here.0).abs();
+            if !far.is_finite() {
+                // where it cannot be called that far, the step tells nothing
+                continue;
+            }
+            if far <= here.1.max(there.1) + Self::SHRINK * Self::AGREES * here.0.abs().max(there.0.abs()) {
+                return Ok(false);
+            }
+            if last.is_some_and(|last| far * halfway <= last) {
+                let longer = self.slope_beside(function, &moved, (short * Self::SHRINK, still))?.0 - here.0;
+                return Ok(longer.abs() * halfway <= far);
+            }
+            last = Some(far);
+        }
+        Ok(last.is_some())
+    }
+
+    /// The slope along the values `still` over `step`, with the changes `moved` made of others, and how far rounding may move it.
+    fn slope_beside<F: MovedFunction>(&self, function: &mut F, moved: &[(usize, f64)], (step, still): (f64, &[(usize, MovedRead)])) -> Result<(f64, f64), F::Error> {
+        let ahead = function.moved(&[moved, &Self::moves(still, step)].concat())?;
+        let behind = function.moved(&[moved, &Self::moves(still, -step)].concat())?;
+        Ok(((ahead - behind) / (2.0 * step), Self::ROUNDINGS * f64::EPSILON * ahead.abs().max(behind.abs()) / step))
+    }
+
+    /// Whether some of `reads` is left still by every step of the param within its scale, and so is moved by one of its own.
+    pub fn leaves_still(&self, reads: &[MovedRead]) -> bool {
+        reads.iter().any(|read| read.is_still(Self::quarter(self.step)))
+    }
+
+    /// The changes of the values `along` over `step` of the param.
+    fn moves(along: &[(usize, MovedRead)], step: f64) -> Vec<(usize, f64)> {
+        along.iter().map(|(position, read)| (*position, step * read.motion)).collect()
+    }
+
+    /// The longest step taken within the scale whose first step is `step`: a quarter of it.
+    fn quarter(step: f64) -> f64 {
+        step * Self::SHRINK.powi(Self::LONGER)
+    }
+
+    /// The derivative along the values `along`, the others held.
+    fn slope_along<F: MovedFunction>(&self, function: &mut F, along: &[(usize, MovedRead)]) -> Result<Option<f64>, F::Error> {
         for shortened in 0..Self::SHORTENED {
             let shorter = CentralDifference { step: self.step / Self::SHRINK.powi(Self::SHORTER * shortened), middle: self.middle };
-            if let FoundSlope::Settled(slope) = shorter.found_slope(&mut ends, &mut reads)? {
+            if let FoundSlope::Settled(slope) = shorter.found_slope(function, along)? {
                 return Ok(slope);
             }
         }
@@ -417,12 +607,11 @@ impl CentralDifference {
     }
 
     /// What the steps around the first one of this difference tell.
-    fn found_slope<E>(&self, ends: impl FnMut(f64) -> Result<(f64, f64), E>, reads: &mut impl FnMut(f64) -> Result<Vec<ReadRise>, E>) -> Result<FoundSlope, E> {
-        let mut search = StepSearch { difference: *self, ends, taken: BTreeMap::new(), reads: 0.0 };
+    fn found_slope<F: MovedFunction>(&self, function: &mut F, along: &[(usize, MovedRead)]) -> Result<FoundSlope, F::Error> {
+        let mut search = StepSearch { difference: *self, function, along, taken: BTreeMap::new(), reads: 0.0 };
         if search.is_flat(0)? && search.is_flat(-1)? {
             let creeps = search.at(Self::LONGER)?.is_faint(self.middle);
-            let slope = if creeps { Self::hidden_slope(&mut search, Self::LONGER + 1, reads)? } else { Some(0.0) };
-            return Ok(FoundSlope::Settled(slope));
+            return Ok(FoundSlope::Settled(if creeps { search.lengthened_steps(Self::LONGER + 1)? } else { Some(0.0) }));
         }
         if search.pair(0)?.has_slope(0.0) {
             search.at(-Self::SHORTER)?;
@@ -430,54 +619,17 @@ impl CentralDifference {
                 return Ok(FoundSlope::Settled(Some(slope)));
             }
         }
-        let moved = reads(search.step(-Self::SHORTER))?;
-        search.reads = ReadRise::rounding_of(&moved);
+        let rises = search.rises(search.step(-Self::SHORTER))?;
+        search.reads = ReadRise::rounding_of(&rises);
         match search.shorter_steps()? {
             ShorterSteps::Slope(slope) => Ok(FoundSlope::Settled(Some(slope))),
             ShorterSteps::NoSlope => Ok(FoundSlope::Settled(None)),
             ShorterSteps::Unresolved => {
-                let slope = Self::slope_over_longer_steps(&mut search, reads)?;
-                let still_moves = slope.is_none() && search.still_moves(&moved)?;
+                let slope = search.slope_over_longer_steps()?;
+                let still_moves = slope.is_none() && search.still_moves(&rises)?;
                 Ok(if still_moves { FoundSlope::StillMoves } else { FoundSlope::Settled(slope) })
             }
         }
-    }
-
-    /// The slope of a function that the shorter steps leave open.
-    fn slope_over_longer_steps<E, F: FnMut(f64) -> Result<(f64, f64), E>>(search: &mut StepSearch<F>, reads: &mut impl FnMut(f64) -> Result<Vec<ReadRise>, E>) -> Result<Option<f64>, E> {
-        if let Some(slope) = search.longer_steps()? {
-            return Ok(Some(slope));
-        }
-        let was_flat = search.is_flat(Self::LONGER - 1)?;
-        if was_flat && search.is_flat(Self::LONGER)? {
-            return Ok(Some(0.0));
-        }
-        if was_flat || search.at(Self::LONGER - 1)?.is_faint(search.difference.middle) {
-            return Self::hidden_slope(search, Self::LONGER, reads);
-        }
-        search.lengthened_steps(Self::LONGER)
-    }
-
-    /// The slope of a function that shows nothing but rounding within the scale, from the level `from` on. Where what moves it stands
-    /// still, as a node that a param moves by rounding alone, it is that over a quarter of the scale.
-    fn hidden_slope<E, F: FnMut(f64) -> Result<(f64, f64), E>>(search: &mut StepSearch<F>, from: i32, reads: &mut impl FnMut(f64) -> Result<Vec<ReadRise>, E>) -> Result<Option<f64>, E> {
-        let quarter = search.step(Self::LONGER);
-        let rise = search.at(Self::LONGER)?.rise();
-        if rise.is_finite() && Self::is_moved_by_still_reads(quarter, reads)? {
-            return Ok(Some(rise / (2.0 * quarter)));
-        }
-        search.lengthened_steps(from)
-    }
-
-    /// Whether every value that moves the function over `quarter`, a quarter of the scale, stands still. One that moves plainly and leaves
-    /// the function where it is, on both sides, is none of them: a call may read it for something else it writes.
-    fn is_moved_by_still_reads<E>(quarter: f64, reads: &mut impl FnMut(f64) -> Result<Vec<ReadRise>, E>) -> Result<bool, E> {
-        let ahead = reads(quarter)?;
-        if !ahead.iter().any(|read| read.is_still()) {
-            return Ok(ahead.is_empty());
-        }
-        let behind = reads(-quarter)?;
-        Ok(ahead.iter().chain(&behind).all(|read| read.rise == 0.0 || read.is_still()))
     }
 }
 
@@ -485,7 +637,29 @@ impl CentralDifference {
 mod tests {
     use std::convert::Infallible;
 
-    use super::{CentralDifference, ReadRise};
+    use super::{CentralDifference, MovedFunction, MovedRead};
+
+    /// A function written by hand and the values it reads.
+    struct WrittenFunction<F, const N: usize> {
+        /// The function.
+        function: F,
+        /// The values.
+        reads: [MovedRead; N],
+    }
+
+    impl<F: Fn([f64; N]) -> f64, const N: usize> MovedFunction for WrittenFunction<F, N> {
+        type Error = Infallible;
+
+        fn reads(&self) -> Vec<MovedRead> {
+            self.reads.to_vec()
+        }
+
+        fn moved(&mut self, moves: &[(usize, f64)]) -> Result<f64, Infallible> {
+            let mut values = self.reads.map(|read| read.value);
+            moves.iter().for_each(|(position, change)| values[*position] += change);
+            Ok((self.function)(values))
+        }
+    }
 
     /// Functions written by hand, differenced along values that all move by the step.
     struct Written;
@@ -498,14 +672,13 @@ mod tests {
 
         /// The derivative of `function` at `values`, each moving by its one of `motions` per unit, over `scale`.
         fn moved<const N: usize>(function: impl Fn([f64; N]) -> f64, values: [f64; N], motions: [f64; N], scale: f64) -> Option<f64> {
-            let difference = CentralDifference { step: CentralDifference::RELATIVE_STEP * scale, middle: function(values) };
-            let at = |step: f64| function(std::array::from_fn(|k| values[k] + step * motions[k]));
-            let ends = |step: f64| Ok::<_, Infallible>((at(step), at(-step)));
-            let alone = |step: f64| {
-                let moved = |k: usize| std::array::from_fn(|other| if other == k { values[other] + step * motions[other] } else { values[other] });
-                Ok((0..N).map(|k| ReadRise { rise: function(moved(k)) - function(values), value: values[k], change: step * motions[k] }).collect())
-            };
-            difference.slope(ends, alone).unwrap_or_else(|never| match never {})
+            Written::held(function, std::array::from_fn(|k| MovedRead { value: values[k], motion: motions[k], tolerance: 0.0 }), scale)
+        }
+
+        /// The derivative of `function` at `reads` over `scale`.
+        fn held<const N: usize>(function: impl Fn([f64; N]) -> f64, reads: [MovedRead; N], scale: f64) -> Option<f64> {
+            let difference = CentralDifference { step: CentralDifference::RELATIVE_STEP * scale, middle: function(reads.map(|read| read.value)) };
+            difference.slope(&mut WrittenFunction { function, reads }).unwrap_or_else(|never| match never {})
         }
 
         /// The derivative of `function` at `value` over a scale of 1.
@@ -547,14 +720,8 @@ mod tests {
     fn a_jump_does_not_hide_where_the_shortest_step_no_longer_reaches_it() {
         // both values move by under their rounding at the shortest step, where their sum stands still
         let (values, motions) = ([-69.10789848015276_f64, -213.73471159064712], [2.0928106461023005e-4, -2.6318602525798515e-4]);
-        let height = |[a, b]: [f64; 2]| if (values[0] + a * motions[0]) + (values[1] + b * motions[1]) >= values[0] + values[1] { 2.463 } else { 0.0 };
-        let ends = |step: f64| Ok::<_, Infallible>((height([step; 2]), height([-step; 2])));
-        let alone = |step: f64| {
-            let rises = [height([step, 0.0]), height([0.0, step])].map(|moved| moved - 2.463);
-            Ok((0..2).map(|k| ReadRise { rise: rises[k], value: values[k], change: step * motions[k] }).collect())
-        };
-        let difference = CentralDifference { step: CentralDifference::RELATIVE_STEP, middle: 2.463 };
-        assert_eq!(difference.slope(ends, alone).unwrap_or_else(|never| match never {}), None);
+        let height = |[a, b]: [f64; 2]| if a + b >= values[0] + values[1] { 2.463 } else { 0.0 };
+        assert_eq!(Written::moved(height, values, motions, 1.0), None);
     }
 
     #[test]
@@ -658,24 +825,90 @@ mod tests {
     }
 
     #[test]
-    fn a_motion_of_rounding_alone_is_not_refused() {
-        // over the longest step 0.6 moves by 2.6e-15, 24 of its roundings: the slope, 38 at 0.6, is told roughly and not refused
+    fn a_still_value_is_differenced_by_steps_of_its_own_size() {
+        // over a quarter of the scale 0.6 moves by 2.6e-15, 24 of its roundings: the slope is 38 at 0.6
         let found = Written::slope(|[v]: [f64; 1]| (38.0 * (v - 0.6)).exp(), [0.6], 1e-14).expect("a node that stands still");
-        assert!(found.abs() <= 2.0 * 38.0, "{found:e}");
+        assert!((found - 38.0).abs() <= 38.0 * CentralDifference::AGREES, "{found:e}");
+        // the gain of an amplifier, `(rest - drain) / swing / asked - 1`: -4.36e-4 / 1e-3 / 10 = -0.0436, alone and beside a value of another
+        // output of the same call that the param moves plainly
+        let gain = |drain: f64| (1.415343 - drain) / 1e-3 / 10.0 - 1.0;
+        let alone = Written::moved(|[drain]: [f64; 1]| gain(drain), [1.404546], [4.36e-4], 1e-12);
+        let beside = Written::moved(|[drain, _]: [f64; 2]| gain(drain), [1.404546, 0.62], [4.36e-4, 1.3675e9], 1e-12);
+        // the output is flat over the first two steps of the param, and over a quarter of it: at 3e-7 the drain moves by under a rounding
+        let flat = Written::moved(|[drain]: [f64; 1]| gain(drain), [1.404546], [3e-7], 1e-12).map(|slope| slope * 4.36e-4 / 3e-7);
+        for found in [alone, beside, flat] {
+            let found = found.expect("a node that stands still");
+            assert!((found + 0.0436).abs() <= 0.0436 * CentralDifference::SHRINK * CentralDifference::AGREES, "{found:e}");
+        }
+        // where the other value enters, the two slopes add up
+        let line = Written::moved(|[still, moving]: [f64; 2]| still - moving, [1.5, 1e-12], [100.0, 1.0], 1e-12).expect("a line");
+        assert!((line - 99.0).abs() <= 1e-3, "{line:e}");
     }
+
     #[test]
-    fn a_value_that_enters_nothing_does_not_hide_one_that_stands_still() {
-        // the gain of an amplifier, `(rest - drain) / swing / asked - 1`: the drain moves by half of its rounding over a quarter of the
-        // scale of 1e-12, and the other value, of another output of the same call, by 3.4e-4
-        let gain = |[drain, _]: [f64; 2]| (1.415343 - drain) / 1e-3 / 10.0 - 1.0;
-        let found = Written::moved(gain, [1.404546, 0.62], [4.36e-4, 1.3675e9], 1e-12).expect("a node that stands still");
-        // the drain moves by one rounding, 2.2e-16, over the 5e-13 between the two ends, and is written 100 times as large
-        assert!(found.abs() <= 2.0 * 100.0 * 2.2e-16 / 5e-13, "{found:e}");
-        // where the other value enters it has its slope, and its corner none
-        let line = Written::moved(|[still, moving]: [f64; 2]| still - moving, [1.5, 1e-12], [1e-4, 1.0], 1e-12).expect("a line");
-        assert!((line + 1.0).abs() <= 1e-4 + CentralDifference::AGREES, "{line:e}");
-        for corner in [f64::max, f64::min] {
-            assert_eq!(Written::moved(|[still, moving]: [f64; 2]| still - corner(moving, 1e-12), [1.5, 1e-12], [1e-4, 1.0], 1e-12), None);
+    fn a_still_value_on_a_corner_or_a_jump_has_no_slope() {
+        let corner = |a: f64| 1.0 + (a - 1.5).max(0.0);
+        let jump = |a: f64| if a > 1.5 { 1.0 + 1e-9 } else { 1.0 };
+        // from a motion of a tenth of a rounding over a quarter of the scale to one of 1e5 of them
+        for motion in [1e-4, 1e-2, 1.0, 50.0] {
+            for function in [&corner as &dyn Fn(f64) -> f64, &jump] {
+                assert_eq!(Written::moved(|[a]: [f64; 1]| function(a), [1.5], [motion], 1e-12), None, "alone, {motion:e}");
+                assert_eq!(Written::moved(|[a, _]: [f64; 2]| function(a), [1.5, 0.62], [motion, 1e9], 1e-12), None, "beside, {motion:e}");
+                assert_eq!(Written::moved(|[a, b]: [f64; 2]| function(a) + b, [1.5, 0.62], [motion, 1e9], 1e-12), None, "beside one that enters, {motion:e}");
+            }
+        }
+        // a jump beside the value, between the first step and the shortest and on either side: its own side is flat, or it is refused
+        for part in [3e-7, 3e-8, 3e-9, 3e-10] {
+            for level in [1.5 * (1.0 + part), 1.5 * (1.0 - part)] {
+                let found = Written::moved(|[a]: [f64; 1]| if a > level { 2.0 } else { 1.0 }, [1.5], [1.0], 1e-12);
+                assert!(found.is_none_or(|slope| slope == 0.0), "{found:?} at {part:e}");
+            }
+        }
+    }
+
+    #[test]
+    fn still_values_move_together() {
+        let pair = |function: fn(f64, f64) -> f64, motions: [f64; 2]| Written::moved(|[a, b]: [f64; 2]| 1.0 + function(a, b), [1.5, 1.5], motions, 1e-12);
+        let clamp = |a: f64, b: f64| (a - 1.5).min(b - 1.5).max(0.0);
+        // two matched nodes: each stands on a corner alone, and together they never part
+        let larger = pair(f64::max, [100.0, 100.0]).expect("the larger of two that move alike");
+        assert!((larger - 100.0).abs() <= 100.0 * CentralDifference::SHRINK * CentralDifference::AGREES, "{larger:e}");
+        assert_eq!(pair(|a, b| (a - b).abs(), [100.0, 100.0]), Some(0.0));
+        // moving apart they have a corner, and one that is flat along each alone has one along both
+        assert_eq!(pair(f64::max, [100.0, 50.0]), None);
+        assert_eq!(pair(clamp, [100.0, 100.0]), None);
+        // the same where one of the two is not still
+        assert_eq!(pair(f64::max, [100.0, 1e9]), None);
+        assert_eq!(pair(clamp, [100.0, 1e9]), None);
+        // and where a slope along either hides it
+        for motions in [[100.0, 1e9], [-100.0, -1e9]] {
+            let beside = |other: fn(f64, f64) -> f64| Written::moved(|[a, b]: [f64; 2]| 1.0 + clamp(a, b) + other(a, b), [1.5, 1.5], motions, 1e-12);
+            assert_eq!(beside(|a, _| 3.0 * a), None);
+            assert_eq!(beside(|_, b| 3.0 * b), None);
+        }
+        // a slope of one that the other changes smoothly is no corner: 1.5^2 * 100 + 2 * 1.5 * 1.5 * 1e9
+        let product = pair(|a, b| a * b * b, [100.0, 1e9]).expect("a product");
+        assert!((product / (225.0 + 4.5e9) - 1.0).abs() <= CentralDifference::SHRINK * CentralDifference::AGREES, "{product:e}");
+        // nor is one the other changes at a corner of its own, near for a param of 0 whose scale is a guess: a duty times a rail
+        let duty = Written::moved(|[rail, kd]: [f64; 2]| rail * (0.3 - 1e-3 * kd).clamp(0.0, 0.9), [15.0, 0.0], [1e-9, 1.0], 1e9).expect("inside the clamp");
+        assert!((duty / -0.015 - 1.0).abs() <= CentralDifference::SHRINK * CentralDifference::AGREES, "{duty:e}");
+        // one that does not move is held, on a corner too
+        let held = pair(|a, b| a + (b - 1.5).max(0.0), [100.0, 0.0]).expect("a line");
+        assert!((held - 100.0).abs() <= 1e-3, "{held:e}");
+        // two motions 1e12 apart have a step each
+        let apart = pair(|a, b| a + 3.0 * b, [100.0, 1e-10]).expect("a sum");
+        assert!((apart - 100.0).abs() <= 1e-3, "{apart:e}");
+        assert_eq!(pair(|a, b| a + (b - 1.5).max(0.0), [100.0, 1e-10]), None);
+    }
+
+    #[test]
+    fn a_still_value_at_zero_is_measured_by_its_tolerance() {
+        // a node a solver holds to 1e-6 V, at 0 and at a residue of 1e-17 V, which 1e-6 of the param moves by 1e-22 V
+        for value in [0.0, 1e-17] {
+            let node = |tolerance: f64| [MovedRead { value, motion: 1e-10, tolerance }];
+            let found = Written::held(|[v]: [f64; 1]| 1.0 + 100.0 * v, node(1e-6), 1e-6).unwrap_or_else(|| panic!("no slope at {value:e}"));
+            assert!((found - 1e-8).abs() <= 1e-8 * CentralDifference::SHRINK * CentralDifference::AGREES, "{found:e}");
+            assert_eq!(Written::held(|[v]: [f64; 1]| 1.0 + 100.0 * v.max(value), node(1e-6), 1e-6), None);
         }
     }
 
