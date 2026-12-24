@@ -1,5 +1,6 @@
 //! Reactions and the functions of the discrete half: what a reaction runs, its statements, and the `drive:*`, `event:*` and `at:*` functions.
 
+use piperine_abi::layout::F64;
 use piperine_abi::raw::{GROUND, aspect};
 use piperine_abi::shape::index::{DiscretePinIndex, EventPinIndex};
 use piperine_abi::shape::specification::{CommitSiteSpecification, ReactionSpecification};
@@ -88,11 +89,13 @@ impl StatementPlan {
             .collect()
     }
 
-    /// The statement of the arming reaction of `at` event `k` of `body`: `REPLACE` on the pin the
-    /// timer fires.
-    pub fn arm(body: Body<'_>, k: u32) -> StatementPlan {
+    /// The statements of the arming reaction of `at` event `k` of `body`, each `REPLACE`: the pin the timer fires, then, of
+    /// one something re-arms, the pin of the time it fires for, which is due with the firing.
+    pub fn arm(body: Body<'_>, k: u32) -> Vec<StatementPlan> {
         let guarded = body.events().get(k as usize).is_some_and(|e| e.guard.is_some());
-        StatementPlan { target: if guarded { PlanTarget::Timer(k) } else { PlanTarget::EventPin(k) }, min_after: None, replace: true, range: None }
+        let fired = if guarded { PlanTarget::Timer(k) } else { PlanTarget::EventPin(k) };
+        let reached = PlanDigital::is_rearmed(body, k).then_some(PlanTarget::Reached(k));
+        [fired].into_iter().chain(reached).map(|target| StatementPlan { target, min_after: None, replace: true, range: None }).collect()
     }
 
     /// The `min_after` of a commit delayed by `after`: the delay itself when it is a real
@@ -218,14 +221,13 @@ impl PlanDigital {
         }
     }
 
-    /// The `at:*.*` functions that re-arm an event when a carrier changes.
+    /// The `at:*.*` functions that re-arm an event when a carrier, an element or a param its time reads changes.
     fn rearm_functions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, e) in body.events().iter().enumerate() {
             let event = k as u32;
-            for &(carrier, _) in pins.rearms.get(k).map_or(&[][..], Vec::as_slice) {
-                let set = ReadSet([PlanSource::CarrierChanged(carrier)].into_iter().collect());
-                let name = format!("at:{k}.{}", Self::carrier_name(body, carrier));
-                let plan = BodyPlan::function(PlanMode::Rearm { event, carrier }, &set, vec![(PlanTarget::Rearm { event, carrier }, None)]);
+            for &(cause, _) in pins.rearms.get(k).map_or(&[][..], Vec::as_slice) {
+                let name = format!("at:{k}.{}", cause.name(body));
+                let plan = BodyPlan::function(PlanMode::Rearm { event, cause }, &cause.reads(body), vec![(PlanTarget::Rearm { event, cause }, None)]);
                 Self::declare_function(s, pins, body, functions, name, &e.origin, plan);
             }
         }
@@ -284,13 +286,17 @@ impl PlanDigital {
             let event = k as u32;
             let mut set = ReadSet::target(body, Query::At(event));
             set.0.insert(PlanSource::Time);
+            // the time the timer fired for last, and the tick that tells it from the time of the instant (§13 rule 4)
+            if Self::is_rearmed(body, event) {
+                set.0.extend([PlanSource::Reached(event), PlanSource::Resolution]);
+            }
             let mut on: Vec<u32> = pins.start.into_iter().collect();
             on.extend(pins.rearms.get(k).map_or(&[][..], Vec::as_slice).iter().map(|(_, pin)| *pin));
             let plan = ReactionPlan {
                 mode: ReactionMode::Arm(event),
                 on,
                 reads: set.0.into_iter().collect(),
-                statements: vec![StatementPlan::arm(body, event)],
+                statements: StatementPlan::arm(body, event),
             };
             Self::declare(s, pins, body, &format!("at:{k}"), &Self::at(&e.origin), &plan);
             reactions.push(plan);
@@ -331,6 +337,7 @@ impl PlanDigital {
             PlanTarget::ResolvedDrive(c) => discrete(pins.resolved_drive(c), Self::drive_size(body, c)),
             PlanTarget::EventPin(k) => event(pins.events.get(k as usize).copied().unwrap_or(GROUND)),
             PlanTarget::Timer(k) => event(pins.timer(k)),
+            PlanTarget::Reached(k) => discrete(pins.reached(k), F64.size),
             PlanTarget::Record(r) => {
                 discrete(pins.record(r), body.streams().get(r as usize).and_then(|stream| RecordLayout::in_ir(body.ir(), stream)).map_or(0, |l| l.size))
             }

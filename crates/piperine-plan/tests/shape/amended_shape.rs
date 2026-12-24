@@ -268,14 +268,71 @@ fn an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement() {
     let time = AmendedShapeProbe::ambient(aspect::TIME);
     let rearm = |pin: u32| (AmendedShapeProbe::fire(pin), 0, 0, commit_site_flag::REPLACES_PENDING, 0.0);
     let value = |pin: u32| AmendedShapeProbe::discrete(pin, aspect::DISCRETE_PIN_VALUE);
-    assert_eq!(ShapeEntry::reaction(shape, "at:0"), (vec![start, rearm_t0, rearm_dt], vec![value(t0), value(dt), time], vec![rearm(event0)]));
-    assert_eq!(ShapeEntry::reaction(shape, "at:1"), (vec![start, rearm1_dt], vec![value(dt), time], vec![rearm(timer1)]));
+    // a carrier moves both times, so each keeps the one its timer fired for, a second commit site due with the firing, and reads
+    // it back with the resolution: a time is armed once (§13 rule 4)
+    let (reached0, reached1) = (ShapeEntry::discrete_pin(shape, "at:0:reached"), ShapeEntry::discrete_pin(shape, "at:1:reached"));
+    let resolution = value(ShapeEntry::discrete_pin(shape, "at:resolution"));
+    let keep = |pin: u32| (ShapeEntry::write(aspect::DISCRETE_PIN_VALUE, pin), 0, 8, commit_site_flag::REPLACES_PENDING, 0.0);
+    assert_eq!(
+        ShapeEntry::reaction(shape, "at:0"),
+        (vec![start, rearm_t0, rearm_dt], vec![value(t0), value(dt), value(reached0), time, resolution], vec![rearm(event0), keep(reached0)])
+    );
+    assert_eq!(ShapeEntry::reaction(shape, "at:1"), (vec![start, rearm1_dt], vec![value(dt), value(reached1), time, resolution], vec![rearm(timer1), keep(reached1)]));
     // the body's own reactions listen to the event pins and commit `fired`
     assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![event0], vec![], vec![AmendedShapeProbe::commit(fired, 1)]));
     assert_eq!(ShapeEntry::reaction(shape, "reaction:1"), (vec![event1], vec![], vec![AmendedShapeProbe::commit(fired, 1)]));
     let names: Vec<&str> = shape.reactions.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["reaction:0", "reaction:1", "at:0", "at:1"], "the arming reactions follow the body's");
 
+    assert_eq!(Validator::check(shape), Ok(()));
+}
+
+#[test]
+fn a_timer_is_armed_again_by_the_params_and_the_elements_its_time_reads() {
+    // ```text
+    // module Timer() {
+    //     due: f64 = 10n;
+    //     signal times: [Bit<f64>; 2] = 5n;  signal chosen: Bit<u8> = 0;
+    // }
+    // digital for Timer { on at(due + times[1]) {} on at(times[chosen]) {} }
+    // ```
+    let (ir, body) = Alone::design(|b| {
+        let due = Buck::param("due", F, 2, Some(10e-9), None);
+        let body = b.body(BodySpec { params: vec![due], ..Buck::spec("Timer", F, 1) });
+        let start = Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(5e-9)));
+        b.carrier(body, piperine_ir::Carrier { count: Some(2), ..Buck::carrier("times", ValueType::F64, CarrierRole::Signal, start, F, 3, 5) }).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("chosen", ValueType::UnsignedInteger(8), CarrierRole::Signal, Some(piperine_ir::TypeConstant::Integer(0)), F, 3, 40)).expect("a body this builder handed out");
+        let mut x = DigitalExpressionBuilder::new(b, F, 5, 11);
+        let (due, one, chosen) = (x.param(0, ValueType::F64), x.integer(1, ValueType::UnsignedInteger(8)), x.carrier(1, ValueType::UnsignedInteger(8)));
+        let second = b.expression(Expression::CarrierElement { carrier: 0, index: one }, ValueType::F64, Buck::origin(F, 5, 17));
+        let any = b.expression(Expression::CarrierElement { carrier: 0, index: chosen }, ValueType::F64, Buck::origin(F, 5, 40));
+        let sum = DigitalExpressionBuilder::new(b, F, 5, 11).bin(piperine_ir::BinaryOp::Add, due, second, ValueType::F64);
+        for time in [sum, any] {
+            let at = b.event(body, Event { source: EventSource::At(time), guard: None, origin: Buck::origin(F, 5, 8) }).expect("a body this builder handed out");
+            Buck::reaction(b, body, vec![at], vec![], vec![], F, 5);
+        }
+        body
+    });
+    let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
+    let shape = plan.shape();
+    // §13 rule 4: one function for each thing that moves the time, which reads its `CHANGED`: the param's, the constant element's,
+    // that of the carrier an index reads, and those of every element an index may choose
+    let element = |element| PlanSource::Element(0, element, aspect::DISCRETE_PIN_CHANGED);
+    let expected = [
+        ("at:0.times[1]", vec![element(1)]),
+        ("at:0.due", vec![PlanSource::ParamChanged(0)]),
+        ("at:1.times", vec![element(0), element(1)]),
+        ("at:1.chosen", vec![PlanSource::CarrierChanged(1)]),
+    ];
+    let functions: Vec<_> = plan.functions().iter().enumerate().filter(|(_, function)| matches!(function.mode, PlanMode::Rearm { .. })).collect();
+    let found: Vec<(&str, Vec<PlanSource>)> = functions.iter().map(|(k, function)| (shape.functions.get(*k).expect("a function of the shape").name.as_str(), function.reads.clone())).collect();
+    assert_eq!(found, expected);
+    // each arming reaction hears the start and its own causes, and keeps the time it fires for
+    for (reaction, causes) in [("at:0", ["at:0.times[1]", "at:0.due"]), ("at:1", ["at:1.times", "at:1.chosen"])] {
+        let heard = std::iter::once("start").chain(causes).map(|name| ShapeEntry::event_pin(shape, name)).collect::<Vec<_>>();
+        let (on, _, commits) = ShapeEntry::reaction(shape, reaction);
+        assert_eq!((on, commits.len()), (heard, 2), "{reaction}");
+    }
     assert_eq!(Validator::check(shape), Ok(()));
 }
 
