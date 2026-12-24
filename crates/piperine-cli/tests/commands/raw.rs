@@ -197,5 +197,6 @@ fn raw_with_csv_and_plot_writes_all_three() {
     assert_eq!(csv, "time,Top.load,Top.level\n0.000000e0,2.000000e0,3\n1.000000e-6,2.000000e0,3\n2.000000e-6,2.000000e0,5\n");
     assert!(ProjectDirectory::read(&project.directory.join("a.svg")).starts_with("<svg"));
     let file = project.file("a.raw");
-    assert_eq!((file.header, file.text()), (format!("{}Values:\n", RawProject::STEPS), RawProject::STEPS_TEXT.to_string()));
+    let text = file.text();
+    assert_eq!((file.header, text), (format!("{}Values:\n", RawProject::STEPS), RawProject::STEPS_TEXT.to_string()));
 }
