@@ -110,6 +110,10 @@ impl PwmSide {
     /// Commits the edges from the cursor to the window of `bus`, in place of those committed that no longer hold. Gives the
     /// first instant after the window where the side may change.
     pub(crate) fn commit(&mut self, request: &SideRequest<'_>, bus: &mut PeripheralBus<'_>) -> Option<Tick> {
+        if !self.is_driven() {
+            // The counter may have started at this very run, after the sides were settled.
+            self.cursor = bus.now();
+        }
         let window = bus.window();
         let reached = self.committed.last().map_or(window, |edge| edge.at.max(window));
         let mut run = self.run(request, reached);
