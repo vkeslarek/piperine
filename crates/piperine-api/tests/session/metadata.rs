@@ -2,7 +2,7 @@
 //! instance with no potential contribution and one flow contribution prints that flow at each
 //! solution; several flow contributions are `E0801`. The designs are written here from their parts.
 
-use piperine_api::{At, HostValue, TableCell, Failure, RequestOverrides, Project, Session, Table};
+use piperine_api::{At, HostValue, ParamSource, TableCell, Failure, RequestOverrides, Project, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -336,4 +336,46 @@ fn a_design_without_variables_lists_none() {
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(session.metadata().operating_point_variables, []);
+}
+
+/// A chain of live defaults (`g = 1 / r`, `g2 = 2 g`): `fed` takes `r` from the top's `k`, `both` binds nothing.
+const LIVE_DEFAULTS: &str = "module R(a: Electrical) {\n    r: f64 = 2.0 where r > 0.0;\n    g: f64 = 1.0 / r where g < 10.0;\n    g2: f64 = 2.0 * g;\n}\nanalog for R { i(a, gnd) +> v(a, gnd) * g2; }\n\nmodule Top() {\n    k: f64 = 4.0;\n    signal x: Electrical;\n    let fed = R(x) { r: k };\n    let own = R(x) { g: 0.25 };\n    let both = R(x);\n}\nanalog for Top { i(x, gnd) +> -1.0; }\n";
+
+/// What the metadata of a session lists for one param: its value, its origin and whether it is structural.
+struct ListedParam;
+
+impl ListedParam {
+    fn of(session: &Session, path: &str) -> (TableCell, ParamSource, bool) {
+        let params = session.metadata().params;
+        let found = params.iter().find(|param| param.path == path).unwrap_or_else(|| panic!("no {path} in {params:?}"));
+        (found.value.clone(), found.origin.clone(), found.structural)
+    }
+
+    /// The four params of the chain that a default makes a host write reach, none of which is structural.
+    fn assert_none_structural(session: &Session) {
+        for path in ["Top.k", "Top.fed.r", "Top.fed.g", "Top.both.r"] {
+            assert!(!ListedParam::of(session, path).2, "{path} is structural");
+        }
+    }
+}
+
+#[test]
+fn a_set_of_a_default_held_param_is_taken_and_its_origin_is_host() {
+    // LPD-08 AC 5: `both.g` holds its default (0.5); the host's 1.0 is taken and the param is the host's
+    let mut session = MetadataRun::opened(LIVE_DEFAULTS, MetadataRun::op(&[]));
+    assert_eq!(ListedParam::of(&session, "Top.both.g"), (TableCell::Real(0.5), ParamSource::Default, false));
+    session.set("Top.both.g", HostValue::Real(1.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(ListedParam::of(&session, "Top.both.g"), (TableCell::Real(1.0), ParamSource::Host, false));
+    ListedParam::assert_none_structural(&session);
+}
+
+#[test]
+fn a_recomputed_default_lists_its_new_value_and_the_origin_default() {
+    // LPD-08 AC 6: `r = 4` gives `g = 1/4`, which nothing but its default set
+    let mut session = MetadataRun::opened(LIVE_DEFAULTS, MetadataRun::op(&[]));
+    session.set("Top.both.r", HostValue::Real(4.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(ListedParam::of(&session, "Top.both.r"), (TableCell::Real(4.0), ParamSource::Host, false));
+    assert_eq!(ListedParam::of(&session, "Top.both.g"), (TableCell::Real(0.25), ParamSource::Default, false));
+    assert_eq!(ListedParam::of(&session, "Top.both.g2"), (TableCell::Real(0.5), ParamSource::Default, false));
+    ListedParam::assert_none_structural(&session);
 }

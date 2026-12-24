@@ -123,7 +123,7 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    first commit of the analysis is checked like any commit (`E0231`, §5.1.11). The params
    written together are one `set` and are judged together: the `--param` entries of one command
    line, the params of one run of the manifest, the values of a point of a sweep, of a draw or of a
-   candidate, the params one host call gives, and every param derived or forwarded from them.
+   candidate, the params one host call gives, and every param derived, defaulted (§8.1.16) or forwarded from them (PARA REVISÃO, live-param-defaults, 2026-12-24).
    Every value is put in place, then each `where` they reach is judged once over the final
    values; a false one writes none of them, and the refusal names the `where` and the entries
    that reach it. So `low = 5` and `high = 10` given together hold `low < high` in either order,
@@ -134,7 +134,7 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    wants another value elaborates again. A `set` that would change the structure of an extern
    module (§8.5.10) is refused the same way, with `E0803`; in a `Dc` sweep that point
    re-elaborates the instance.
-8. A `set` of a non-structural param during a run follows §9 rule 4.
+8. A `set` of a non-structural param during a run follows §9 rule 4. A `set` of a param that holds its default (§8.1.16) is a `set` like any other, and the param is the host's from then on (§8.1.17). No host action returns a param to its default; a new session starts from the elaborated values. (PARA REVISÃO, live-param-defaults, 2026-12-24)
 9. A top-level `in` port starts as §3.3.4 says: its `= value`, else the value the host gave it
    before the analysis, else `Default::default()` of its type. When none of the three exists
    the analysis is refused with `E0187` naming the port. This is the order of the `in` row of

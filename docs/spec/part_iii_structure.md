@@ -196,8 +196,8 @@ argument, a generation range or condition, an array length, a param default and 
   `where` reads (a refused `set` is `E0802`).
 - **§8.1.2** A param is **structural** when it is read in a position that admits only `const`
   (Appendix B.2.1, the rows marked with a dagger): generation (§8.2.7), a const generic
-  argument, an array length, an integer or float width, a discriminant, the default of a later param
-  (§8.1.16), the template at the head of a placement and every condition, index and call that
+  argument, an array length, an integer or float width, a discriminant, the default of a later param that is itself fixed at elaboration (a structural param, or a param of an elaboration-value type, §8.1.19)
+  (PARA REVISÃO, live-param-defaults, 2026-12-24), the template at the head of a placement and every condition, index and call that
   chooses structure, the trip count of a loop whose body places or contributes (§8.3.4). Whether the
   `max` of a `delay` is given (`Some` or `None`) is a choice of structure decided at elaboration, so a param
   read to decide it is structural, the value of a given `max` stays at row 15 (`analysis`, §14.6.2), and a
@@ -218,14 +218,12 @@ argument, a generation range or condition, an array length, a param default and 
   or a struct, a tuple, an array or an `Option` of these, or a function type (§1.2.10); any other (a node, a carrier, an event, a range, an
   iterator, a composite that holds a function type) is `E0180`. A param whose type holds a `str` or a module in any part, and one of a
   function type, is an elaboration value like a `str` param (§8.1.19).
-- **§8.1.16** A default is a const expression over constants, const generics and earlier params.
-  It is folded at elaboration for each instance, over the values its earlier params take there;
-  reading the param itself or a later one is `E0321`.
+- **§8.1.16** A default is an expression over constants, const generics and earlier params (stage `param`; Appendix B.2.1, row 7); reading the param itself or a later one is `E0321`. A param that nothing binds (§8.1.17) *holds its default*: its value is the default over the values its earlier params hold in that instance, and it is recomputed when a host `set` changes one of them (§8.1.23). The default of a param fixed at elaboration is folded then, and the params it reads are structural (§8.1.2). (PARA REVISÃO, live-param-defaults, 2026-12-24)
 - **§8.1.17** A param with no default is **required**, except a param whose type implements
   `Omittable` (§3.2.2), which is `Omittable::omitted()` when nothing binds it: `None` for `T?` and
   for `Option<T>`. Every instance and every template **MUST** bind a required param (`E0319`). For
   the top module the host binds it. A param holds the last value that bound it, in the order:
-  default, an alias's block, the placement's block, the host.
+  default, an alias's block, the placement's block, the host. A param the host gave, before the run or by a `set`, no longer holds its default: it keeps the host's value until the session ends, whatever the params its default reads become. (PARA REVISÃO, live-param-defaults, 2026-12-24)
 - **§8.1.18** At an instance whose head is a module or an alias (§8.6.6), params are bound in a block, `Name(ports) { name: value }`,
   under the one argument rule of [§3.2](part_i_values.md#32-parameters-and-calls): a left-out optional param is
   `Omittable::omitted()`, and a value that does not unify with its param's type and has a `Lift` is lifted (`Some` for a `T` given
@@ -248,10 +246,7 @@ argument, a generation range or condition, an array length, a param default and 
 > **Resolution.** §8.1.2 adds array lengths and instance-placing trip counts to the structural
 > params. Both change the elaborated netlist, as generation does.
 
-> **Resolution.** §8.1.2 adds the params a later default reads (generics phase D fix round 2,
-> 2026-11-24): a default is folded at elaboration (§8.1.16), so a host `set` of a param it reads
-> would leave the defaulted value stale. Fixing that param keeps the run exact, a `set` of it is
-> refused (§8.1.24) and the host re-elaborates. **Approved**: 2026-11-24 - user: "Vamos ficar com opção 1"
+> **Resolution.** §8.1.2 counted every param a later default reads (generics phase D fix round 2, 2026-11-24, option 1), because a default was folded once. Option 2 (`live-param-defaults`) recomputes the default at a host `set` (§8.1.16, §8.1.23), so only the default of a param fixed at elaboration fixes what it reads. **Approved**: 2026-11-24 - user: "ROADMAP `live-param-defaults` is option 2" (PARA REVISÃO, live-param-defaults, 2026-12-24)
 
 > **Resolution.** §8.1.16, §8.1.19 and §8.1.20 are implied by "a value fixed during a solve" and by
 > the host listing params from the body (§21). §8.1.21 follows from elaboration preceding analysis.
@@ -260,8 +255,7 @@ argument, a generation range or condition, an array length, a param default and 
 
 - **§8.1.22** A param is constant during every solve (§16.2). Its value changes only by
   a host `set` (§9 rule 4).
-- **§8.1.23** When a host `set` changes a param, every value bound from it (§8.1.19) is recomputed
-  and every dependent `where` is checked again. A `set` that violates a `where` is refused (§23).
+- **§8.1.23** When a host `set` changes a param, every value bound from it (§8.1.19) and every param that holds a default reading it (§8.1.16) is recomputed, an instance before its children and a param before the later ones of its instance, and every dependent `where` is checked again. (PARA REVISÃO, live-param-defaults, 2026-12-24) A `set` that violates a `where` is refused (§23).
   Params given together (those of one run request, or of one point of a batch) are written together:
   each `where` is checked once, on the values they leave (§23.1 rule 6).
 - **§8.1.24** A host `set` of a structural param during a run is refused. The host re-elaborates.
@@ -471,7 +465,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
   no top-level `let` of an `analog` block is `E0343`, or `E0161` where the child was placed through a
   callable param and its module lacks it. A value the reader computes, and a public param or named expression it
   reads, takes a literal or a default param of the
-  child at its value at elaboration, so a host write of such a param after the session opened is
+  child at its value at elaboration, so a host write of such a param, or of a param its default reads, (PARA REVISÃO, live-param-defaults, 2026-12-24) after the session opened is
   `E0803` naming the reader, as is one of a param of an instance between the two that the placement of the child
   passes on; a run param of either, or of one leaf of it, reaches every reader, at any depth (PARA REVISÃO, SM-29).
 

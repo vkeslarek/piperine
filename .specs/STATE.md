@@ -2330,6 +2330,23 @@ Rules:
 **Scope:** `docs/spec/`, `std/`, `std/spice/`, the Book; `.specs/features/spec-closure/amendment/a4-devices-and-instances.md`.
 **Status:** AFK decision 2026-12-11, ruled by the orchestrator under the user's delegation, for the user's review.
 
+### MD-104: a param holds its default until something binds it
+
+`live-param-defaults` (option 2, user 2026-11-24).
+
+1. A param holds its default until something binds it: a placement block, an alias's block, a template or the host.
+2. A host `set` recomputes a held default through the derive plan (`Params`, `Derive`), and a param the host gave keeps the
+   host's value until the session ends.
+3. Only the default of a param fixed at elaboration (a structural param, or one of an elaboration-value type) makes the
+   params it reads structural.
+
+It supersedes the sentence of the §8.1.2 resolution of 2026-11-24 that made every param a later default reads structural,
+and extends MD-69 (a host `set` recomputes what derives from a param).
+
+**Scope:** `crates/piperine-ir`, `crates/piperine-plan`, `crates/piperine-transpile`, `crates/piperine-language` (`types/`,
+`elaboration/`), `crates/piperine-api`; `docs/spec/`.
+**Status:** built under the user's delegation; the amendments of `docs/spec/` are PARA REVISÃO.
+
 ## Handoff Snapshot
 
 ### Feature - `interpreter-removal` (2026-12-10)

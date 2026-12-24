@@ -96,3 +96,36 @@ fn info_prints_an_empty_opvars_table() {
     let stdout = PiperineProcess::stdout_of(&out);
     assert_eq!(VariableTable::of(&stdout), [["path", "type"]], "{stdout}");
 }
+
+/// A chain of live defaults (`g = 1 / r`, `g2 = 2 g`, the conductance being `g2`): `fed` takes `r` from the top's `k`,
+/// `own` binds `g`, `both` binds nothing.
+const LIVE_DEFAULTS: &str = "module R(a: Electrical) {\n    r: f64 = 2.0 where r > 0.0;\n    g: f64 = 1.0 / r where g < 10.0;\n    g2: f64 = 2.0 * g;\n}\nanalog for R { i(a, gnd) +> v(a, gnd) * g2; }\n\nmodule Top() {\n    k: f64 = 4.0;\n    signal x: Electrical;\n    let fed = R(x) { r: k };\n    let own = R(x) { g: 0.25 };\n    let both = R(x);\n}\nanalog for Top { i(x, gnd) +> -1.0; }\n";
+
+#[test]
+fn info_of_a_live_default_prints_no_structural_param() {
+    // LPD-01 AC 2: no default of the design is fixed at elaboration, so no param it reads is structural
+    let cache = tempfile::tempdir().expect("tmp");
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(dir.path().join("chain.msl"), LIVE_DEFAULTS).expect("bench");
+    let stdout = PiperineProcess::stdout_of(&PiperineProcess::piperine_cached(dir.path(), cache.path(), &["info", "chain.msl"]));
+    let rows: Vec<Vec<&str>> = stdout.lines().map(PiperineProcess::cells).collect();
+    let row = |path: &str| rows.iter().find(|cells| cells.first() == Some(&path)).unwrap_or_else(|| panic!("no param {path} in\n{stdout}")).clone();
+    assert_eq!(row("Top.k"), ["Top.k", "f64", "4.000000e0", "-", "default", "false"], "{stdout}");
+    assert_eq!(row("Top.fed.r"), ["Top.fed.r", "f64", "4.000000e0", "(r", ">", "0.0)", "placement", "false"], "{stdout}");
+    assert_eq!(row("Top.fed.g"), ["Top.fed.g", "f64", "2.500000e-1", "(g", "<", "10.0)", "default", "false"], "{stdout}");
+    assert_eq!(row("Top.both.r"), ["Top.both.r", "f64", "2.000000e0", "(r", ">", "0.0)", "default", "false"], "{stdout}");
+    assert_eq!(row("Top.both.g"), ["Top.both.g", "f64", "5.000000e-1", "(g", "<", "10.0)", "default", "false"], "{stdout}");
+}
+
+#[test]
+fn run_of_a_live_default_recomputes_it_from_the_param_flag() {
+    // LPD-04: `both.r = 4` gives `g = 1/4` and `g2 = 1/2`; 1 A over 0.5 (fed) + 0.5 (own) + 0.5 (both) is 2/3 V
+    let cache = tempfile::tempdir().expect("tmp");
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(dir.path().join("chain.msl"), LIVE_DEFAULTS).expect("bench");
+    let args = ["run", "chain.msl", "--top", "Top", "--analysis", "op", "--print", "x", "--print", "both.g2", "--param", "both.r=4"];
+    let stdout = PiperineProcess::stdout_of(&PiperineProcess::piperine_cached(dir.path(), cache.path(), &args));
+    let row = |signal: &str| PiperineProcess::cells(stdout.lines().find(|line| line.starts_with(signal)).unwrap_or_else(|| panic!("no {signal} row in\n{stdout}")));
+    assert_eq!(row("Top.x"), ["Top.x", "6.666667e-1"], "{stdout}");
+    assert_eq!(row("Top.both.g2"), ["Top.both.g2", "5.000000e-1"], "{stdout}");
+}

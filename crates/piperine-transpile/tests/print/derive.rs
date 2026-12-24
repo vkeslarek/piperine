@@ -2,12 +2,13 @@
 //! one function per derived param, the export beside `piperine_abi_1`, and a design that derives
 //! nothing printing none of it. The design is `Top { t } { m: Mid { rr: t * 3.0 } }` with
 //! `Mid { rr } { l: Leaf { r: rr * 2.0 } }`: a chain, so the grandchild derives from a param that
-//! is itself derived.
+//! is itself derived. A default over an earlier param (§8.1.16) is `Top { a: R, b: R }` with
+//! `R { r, g = r * 2.0 }`: one function over the params of `R`, shared by the two instances.
 #![cfg(unix)]
 
 use std::sync::Arc;
 
-use piperine_ir::{BinaryOp, BodyId, BodySpec, Child, ChildValue, TypeConstant, Expression, InstanceSpec, Ir, IrBuilder, IrOrigin, BodyParam, IrReal, ValueType};
+use piperine_ir::{BinaryOp, BodyId, BodySpec, Child, ChildValue, TypeConstant, Expression, InstanceSpec, Ir, IrBuilder, IrOrigin, BodyParam, IrReal, LiveDefault, ValueType};
 use piperine_transpile::Transpiler;
 use piperine_parity::compile_cache::CompileCache;
 
@@ -57,6 +58,30 @@ impl ChainDesign {
         let t = ChainDesign::instance(&mut b, "Top", "Top", top, None, vec![1.0]);
         let m = ChainDesign::instance(&mut b, "Top.m", "m", mid, Some(t), vec![3.0]);
         ChainDesign::instance(&mut b, "Top.m.l", "l", leaf, Some(m), vec![6.0]);
+        let ir = b.finish(t);
+        assert_eq!(ir.check(), vec![], "the fixture passes check()");
+        ir
+    }
+}
+
+/// Two instances of one body whose second param holds a default over its first.
+pub struct DefaultDesign;
+
+impl DefaultDesign {
+    /// `R { r: 2.0, g: r * 2.0 }` placed twice by `Top`, both instances holding the default: `g` is 4.
+    pub fn twice() -> Ir {
+        let mut b = IrBuilder::new();
+        let leaf = ChainDesign::body(&mut b, "R", vec![ChainDesign::param("r"), ChainDesign::param("g")], vec![]);
+        let top = ChainDesign::body(&mut b, "Top", vec![], vec![ChainDesign::placed("a", leaf), ChainDesign::placed("b", leaf)]);
+        let r = b.expression(Expression::Param(0), ValueType::F64, ChainDesign::origin());
+        let two = b.expression(Expression::Real(IrReal::new(2.0)), ValueType::F64, ChainDesign::origin());
+        let doubled = b.expression(Expression::Binary { operator: BinaryOp::Mul, left: r, right: two }, ValueType::F64, ChainDesign::origin());
+        b.live_default(leaf, LiveDefault { param: 1, expression: doubled }).expect("a body this builder handed out");
+        let t = ChainDesign::instance(&mut b, "Top", "Top", top, None, vec![]);
+        for (path, name) in [("Top.a", "a"), ("Top.b", "b")] {
+            let child = ChainDesign::instance(&mut b, path, name, leaf, Some(t), vec![2.0, 4.0]);
+            b.set_live_defaults(child, vec![1]).expect("an instance this builder handed out");
+        }
         let ir = b.finish(t);
         assert_eq!(ir.check(), vec![], "the fixture passes check()");
         ir
@@ -122,4 +147,34 @@ fn one_derive_plan_serves_the_print_the_load_and_the_bind() {
     assert_eq!(compiled.derive_plan().bindings().len(), 2);
     assert_eq!(compiled.derive(0, &2.0f64.to_le_bytes(), 8), Some(6.0f64.to_le_bytes().to_vec()));
     assert!(circuit.is_ok(), "the circuit binds");
+}
+
+#[test]
+fn a_default_prints_one_function_over_the_params_of_its_own_instance() {
+    // LPD-05 AC 10: `Top.a.g` and `Top.b.g` are `r * 2.0` over the params of `R`, one expression of one body, so one
+    // function: it reads `r` at bytes 0..8 of the instance's 16 (`r` then `g`, 8 each) and `g` is not let-bound
+    let text = DerivedSource::source(DefaultDesign::twice());
+    assert_eq!(text.matches("fn derive_").count(), 1, "{text}");
+    assert!(text.contains("fn derive_0_(params_: &[u8]) -> Vec<u8> {\n    let r = <f64 as runtime::Carried>::from_pin(&params_[0..8]);\n    <f64 as runtime::Carried>::pin(r * 2.0)\n}"), "{text}");
+    assert!(text.contains("derive 0: Top.a.g from the params of Top.a"), "the comment names the first binding: {text}");
+    assert!(text.contains("0 if params.len() == 16 => Some(derive_0_(&params)),") && !text.contains("1 if params.len()"), "{text}");
+    // r = 3 gives 6, whatever the second param (the elaborated `g` here) holds
+    let compiled = Transpiler::new(Arc::new(DefaultDesign::twice())).unwrap_or_else(|e| panic!("{e}")).compile(&CompileCache::shared().settings()).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(compiled.derive(0, &[3.0f64.to_le_bytes(), 4.0f64.to_le_bytes()].concat(), 8), Some(6.0f64.to_le_bytes().to_vec()));
+}
+
+#[test]
+fn the_export_keeps_its_symbol_and_signature() {
+    // LPD-05 AC 11
+    for design in [ChainDesign::chain(true), DefaultDesign::twice()] {
+        let text = DerivedSource::source(design);
+        assert!(text.contains("pub extern \"C\" fn piperine_derive_3(k: u32, params: List<'_, u8>, mut out: BytesMut<'_>) -> u32 {"), "{text}");
+    }
+}
+
+#[test]
+fn a_design_with_no_binding_prints_no_derive_function() {
+    // LPD-06 AC 12: no placement expression and no live default: nothing of the derive machinery is printed
+    let plain = DerivedSource::source(ChainDesign::chain(false));
+    assert!(!plain.contains("fn derive_") && !plain.contains("piperine_derive_3"), "{plain}");
 }
