@@ -1,5 +1,5 @@
 //! The sensitivities of a transient on hand-written devices: an RC against its closed form, a source dropped at a crossing, the
-//! steps after a jump, a step taken again, what is missing in one block, the solves they take, and the memory of a long run.
+//! steps after a jump, a step taken again, what is missing in one block, a delay and a convolution against their closed forms, the solves they take, and the memory of a long run.
 //!
 //! Every run here takes steps of one length but where an event ends one: the smallest and the largest step are the same, so an error
 //! against a closed form is that of the integration at that length.
@@ -7,6 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use piperine_device_fixtures::analog::FixtureModules;
 use piperine_device_fixtures::circuit::{RampSource, SineSource};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::digital::Setter;
@@ -140,6 +141,41 @@ impl Bench {
         let level = self.held("level", LEVEL);
         self.latch("cmp", 1.0e-12, [&charged, &level], "drop");
         (charged, drive)
+    }
+
+    /// Runs a circuit whose sine touches a level, with a jump of the source behind the crossing at `jump`, and checks what is missing
+    /// after it: the values the crossing moves, by the param that moves it, and nothing else.
+    fn touch_a_level(jump: Option<f64>) {
+        let mut bench = Bench::new();
+        let (ground, sine) = (bench.builder.ground(), bench.builder.node("sine"));
+        let wave = [("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1.0e3))];
+        bench.builder.device(SineSource::module(), "wave", &wave, &[BindPort::Node(sine.clone()), BindPort::Node(ground)]);
+        let level = bench.held("level", 1.0 - 1.0e-5);
+        bench.latch("cmp", 1.0e-6, [&sine, &level], "touched");
+        let drive = bench.gate(1.0, ["touched", "stepped", "off"]);
+        if let Some(at) = jump {
+            bench.builder.device(Delay::module(), "timer", &[("at", ParamValue::Real(at))], &[Bench::net("due")]);
+            bench.builder.device(Setter::module(), "set", &[], &[Bench::net("due"), Bench::net("stepped")]);
+        }
+        let touched = bench.rc("1", &drive);
+        let supply = bench.held("supply", SUPPLY);
+        let apart = bench.rc("2", &supply);
+        let run = bench.run(5.0e-4, 1.0e-5, &[Bench::param("level", "dc", 1.0 - 1.0e-5), Bench::param("r2", "r", RESISTANCE)]);
+        let last = run.points.len() - 1;
+        match run.missing(last, 0, &touched) {
+            Err(MissingGradient::Grazing { cross, time }) => {
+                assert_eq!(cross, "cmp.rise");
+                assert!((time - 2.5e-4).abs() < 1.0e-6, "the time of the event: {time}");
+            }
+            other => panic!("the capacitor behind the crossing has {other:?}, with a jump at {jump:?}"),
+        }
+        assert_eq!(run.missing(last, 1, &touched), Ok(0.0), "the resistance of the other circuit does not move the crossing");
+        assert_eq!(run.gradient(last, 0, &apart), 0.0, "the level is nothing of the other circuit");
+        let u = run.points[last].time / TAU;
+        let (given, expected) = (run.gradient(last, 1, &apart), -SUPPLY * u * (-u).exp() / RESISTANCE);
+        assert!((given / expected - 1.0).abs() < 1.0e-3, "{given} against {expected}");
+        let before = run.points.iter().position(|point| point.time > 2.0e-4).expect("a point before the peak");
+        assert_eq!(run.missing(before, 0, &touched), Ok(0.0), "nothing is missing before the event");
     }
 
     /// Runs to `stop` in steps of `step` seconds, carrying the derivatives by `params`.
@@ -373,36 +409,13 @@ fn a_step_taken_again_starts_from_the_derivatives_before_it() {
 }
 
 #[test]
-fn a_missing_gradient_stays_in_its_block() {
+fn a_crossing_that_grazes_has_no_derivative_by_what_moves_it() {
     // A sine of 1 V and 1 kHz touches a level 10 uV under its peak at 250 us. Its curvature there is (2 pi 1e3)^2 = 3.9e7 V/s2, so the
-    // crossing lies sqrt(2 * 1e-5 / 3.9e7) = 0.7 us from the peak: within its ttol of 1 us.
-    let mut bench = Bench::new();
-    let (ground, sine) = (bench.builder.ground(), bench.builder.node("sine"));
-    let wave = [("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1.0e3))];
-    bench.builder.device(SineSource::module(), "wave", &wave, &[BindPort::Node(sine.clone()), BindPort::Node(ground)]);
-    let level = bench.held("level", 1.0 - 1.0e-5);
-    bench.latch("cmp", 1.0e-6, [&sine, &level], "touched");
-    let drive = bench.gate(1.0, ["touched", "off", "off"]);
-    let touched = bench.rc("1", &drive);
-    let supply = bench.held("supply", SUPPLY);
-    let apart = bench.rc("2", &supply);
-    let run = bench.run(5.0e-4, 1.0e-5, &[Bench::param("level", "dc", 1.0 - 1.0e-5), Bench::param("r2", "r", RESISTANCE)]);
-    let last = run.points.len() - 1;
-    for param in 0..2 {
-        match run.missing(last, param, &touched) {
-            Err(MissingGradient::Grazing { cross, time }) => {
-                assert_eq!(cross, "cmp.rise");
-                assert!((time - 2.5e-4).abs() < 1.0e-6, "the time of the event: {time}");
-            }
-            other => panic!("the capacitor behind the crossing has {other:?}"),
-        }
+    // crossing lies sqrt(2 * 1e-5 / 3.9e7) = 0.7 us from the peak: within its ttol of 1 us. The
+    // same where the step that finds it is the first after a jump, whose curvature is told from the step alone.
+    for jump in [None, Some(2.4e-4)] {
+        Bench::touch_a_level(jump);
     }
-    assert_eq!(run.gradient(last, 0, &apart), 0.0, "the level is nothing of the other circuit");
-    let u = run.points[last].time / TAU;
-    let (given, expected) = (run.gradient(last, 1, &apart), -SUPPLY * u * (-u).exp() / RESISTANCE);
-    assert!((given / expected - 1.0).abs() < 1.0e-3, "{given} against {expected}");
-    let before = run.points.iter().position(|point| point.time > 2.0e-4).expect("a point before the peak");
-    assert_eq!(run.missing(before, 0, &touched), Ok(0.0), "nothing is missing before the event");
 }
 
 #[test]
@@ -420,5 +433,68 @@ fn two_crossings_of_one_instant_that_move_apart_have_no_order() {
     for param in 0..2 {
         let reason = run.missing(run.points.len() - 1, param, &charged);
         assert!(matches!(&reason, Err(MissingGradient::EventAppears { event }) if event == "one.rise" || event == "two.rise"), "{reason:?}");
+    }
+}
+
+#[test]
+fn a_delay_reads_the_derivative_of_the_time_it_reads() {
+    // One ohm turns the flow of the line into v(o) = -x(t - td), with x = V (1 - exp(-t/tau)) and s = t - td after it:
+    // dv/dR = V (s/tau) exp(-s/tau) / R and dv/d(td) = V exp(-s/tau) / tau. Before it, the line reads the start, which nothing moves.
+    let (late, step) = (5.0e-4, STOP / 200.0);
+    let mut bench = Bench::new();
+    let supply = bench.held("supply", SUPPLY);
+    let charged = bench.rc("", &supply);
+    let (ground, output) = (bench.builder.ground(), bench.builder.node("output"));
+    let times = [("td", ParamValue::Real(late)), ("max", ParamValue::Real(2.0 * late))];
+    bench.builder.device(FixtureModules::all().delay_line, "line", &times, &[BindPort::Node(charged), BindPort::Node(output.clone())]);
+    CircuitBuilding::add_resistor(&mut bench.builder, "load", 1.0, &output, &ground);
+    let run = bench.run(STOP, step, &[Bench::param("r", "r", RESISTANCE), Bench::param("line", "td", late)]);
+    for point in 0..run.points.len() {
+        let since = run.points[point].time - late;
+        let (by_resistance, by_delay) = (run.gradient(point, 0, &output), run.gradient(point, 1, &output));
+        if since < -0.5 * step {
+            assert_eq!((by_resistance, by_delay), (0.0, 0.0), "{since} s before the delay is over");
+        } else if since > 0.5 * step {
+            let left = (-since / TAU).exp();
+            let expected = SUPPLY * since / TAU * left / RESISTANCE;
+            // the discretization of steps of tau/100: 4.1e-5 of V/R at its worst
+            assert!((by_resistance - expected).abs() < 2.0e-4 / RESISTANCE, "by r, {since} s after: {by_resistance} against {expected}");
+            // the line through two samples has the slope of its middle, half a step of tau/100 aside: 5e-3 of V/tau
+            assert!((by_delay - SUPPLY * left / TAU).abs() < 6.0e-3 * SUPPLY / TAU, "by td, {since} s after: {by_delay} against {}", SUPPLY * left / TAU);
+        }
+    }
+}
+
+/// The closed form of the charge of the RC through a low-pass of time constant `kernel`: `y = V (1 - f(tau, kernel))` with
+/// `f(a, b) = (a exp(-t/a) - b exp(-t/b)) / (a - b)`, the same for both orders of its two arguments.
+struct Filtered;
+
+impl Filtered {
+    /// `df/da` at the time `time`.
+    fn by_first(a: f64, b: f64, time: f64) -> f64 {
+        let (of_a, of_b) = ((-time / a).exp(), (-time / b).exp());
+        ((1.0 + time / a) * of_a * (a - b) - (a * of_a - b * of_b)) / ((a - b) * (a - b))
+    }
+}
+
+#[test]
+fn a_convolution_carries_the_derivatives_of_its_input_and_of_its_kernel() {
+    let kernel = 0.5 * TAU;
+    let mut bench = Bench::new();
+    let supply = bench.held("supply", SUPPLY);
+    let charged = bench.rc("", &supply);
+    let output = bench.builder.node("output");
+    let values = [("tau", ParamValue::Real(kernel)), ("order", ParamValue::Real(1.0)), ("reltol", ParamValue::Real(0.0)), ("abstol", ParamValue::Real(0.0))];
+    bench.builder.device(FixtureModules::all().exponential_kernel, "filter", &values, &[BindPort::Node(charged), BindPort::Node(output.clone())]);
+    let run = bench.run(STOP, STOP / 200.0, &[Bench::param("r", "r", RESISTANCE), Bench::param("filter", "tau", kernel)]);
+    for point in 1..run.points.len() {
+        let time = run.points[point].time;
+        // the time constant of the RC is R C
+        let expected = [-SUPPLY * CAPACITANCE * Filtered::by_first(TAU, kernel, time), -SUPPLY * Filtered::by_first(kernel, TAU, time)];
+        for ((param, expected), size) in expected.into_iter().enumerate().zip([SUPPLY / RESISTANCE, SUPPLY / kernel]) {
+            let given = run.gradient(point, param, &output);
+            // steps of tau/100 and lines between the samples are of second order, some 1e-4 of the size
+            assert!((given - expected).abs() < 1.0e-3 * size, "param {param}, t = {time}: {given} against {expected}");
+        }
     }
 }

@@ -21,7 +21,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::analyses::context::AnalysisContext;
 use crate::analyses::dc::DcSolver;
-use crate::analyses::gradient::GradientParam;
+use crate::analyses::gradient::ParamTangent;
 use crate::analyses::sensitivity::{ParamRequest, ParamStampCollector};
 use piperine_analog_solver::tolerances::Policy;
 use piperine_analog_solver::netlist::AnalogReference;
@@ -34,6 +34,29 @@ use piperine_analog_solver::math::linear::Stamp;
 use crate::prelude::DcAnalysisResult;
 use ndarray::Array1;
 
+
+/// One param an adjoint differentiates against. A param another one derives from in the source is a param of its own in the circuit, with a
+/// net of its own, so the circuit cannot tell that it moves: whoever asks says it, or says that the param moves
+/// [alone](AdjointParam::alone).
+#[derive(Clone, Debug, PartialEq)]
+pub struct AdjointParam {
+    /// The param itself: the path of its instance and its name.
+    request: ParamRequest,
+    /// Every real that moves with it, itself among them or not.
+    moves: Vec<ParamTangent>,
+}
+
+impl AdjointParam {
+    /// The param `param` of the instance `label`, with every param that derives from it, in any instance, each by its derivative.
+    pub fn moving(label: &str, param: &str, moves: Vec<ParamTangent>) -> AdjointParam {
+        AdjointParam { request: ParamRequest { label: label.to_string(), param: param.to_string() }, moves }
+    }
+
+    /// The param `param` of the instance `label`, from which no other param derives.
+    pub fn alone(label: &str, param: &str) -> AdjointParam {
+        AdjointParam::moving(label, param, Vec::new())
+    }
+}
 
 /// One DC adjoint request: a scalar output (solved node voltage or branch
 /// current, optionally differential) and the parameters to differentiate
@@ -50,11 +73,8 @@ pub struct AdjointOptions {
     /// at `output`'s row and `−1` at `output_ref`'s row in `∂f/∂x` —
     /// still one solve, regardless.
     pub output_ref: Option<CircuitNet>,
-    /// Instance paths and parameter names to differentiate against.
-    pub params: Vec<(String, String)>,
-    /// What moves with the params: a param another instance derives from one of them is a param of its own in the circuit, and
-    /// only the host knows how it derives. The entry of a param is the one named `label.param`; a param without one moves alone.
-    pub moves: Vec<GradientParam>,
+    /// The parameters to differentiate against, each with what moves with it.
+    pub params: Vec<AdjointParam>,
     /// For a circuit of devices: difference `∂F/∂p` by re-evaluation instead of
     /// the declared partials (the oracle of the declared route).
     pub finite_difference_only: bool,
@@ -62,8 +82,8 @@ pub struct AdjointOptions {
 
 impl AdjointOptions {
     /// Selects a ground-referenced output and parameters using declared partials.
-    pub fn new(output: CircuitNet, params: Vec<(String, String)>) -> Self {
-        Self { output, output_ref: None, params, moves: Vec::new(), finite_difference_only: false }
+    pub fn new(output: CircuitNet, params: Vec<AdjointParam>) -> Self {
+        Self { output, output_ref: None, params, finite_difference_only: false }
     }
 }
 
@@ -312,11 +332,8 @@ impl<'a> AdjointSolver<'a> {
         }
         let out_label = self.options.output.label().to_string();
         let mut d = HashMap::new();
-        for (label, param) in &self.options.params {
-            let req = ParamRequest { label: label.clone(), param: param.clone() };
-            let name = format!("{label}.{param}");
-            let moves = self.options.moves.iter().find(|moved| moved.name == name).map_or(&[][..], |moved| &moved.moves);
-            let deriv = collector.collect_moving(&req, moves, op)?;
+        for AdjointParam { request, moves } in &self.options.params {
+            let deriv = collector.collect(request, moves, op)?;
             let mut grad = 0.0;
             for s in &deriv.stamps {
                 if let Stamp::RightHandSide(r, v) = s
@@ -325,7 +342,7 @@ impl<'a> AdjointSolver<'a> {
                     grad -= lambda[i] * v;
                 }
             }
-            d.insert((out_label.clone(), name), grad);
+            d.insert((out_label.clone(), format!("{}.{}", request.label, request.param)), grad);
         }
         Ok((d, collector.fallback_users.clone()))
 

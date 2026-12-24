@@ -1,4 +1,5 @@
-//! Gradients at an operating point: one transpose solve per output, a param read only through a derived one, and a real carrier a reaction writes.
+//! Gradients at an operating point: one transpose solve per output, a param read only through a derived one, a real carrier a reaction writes, and
+//! the points of a sweep.
 
 use piperine_device_fixtures::circuit::OptionalResistor;
 use piperine_device_fixtures::circuits::CircuitBuilding;
@@ -6,7 +7,7 @@ use piperine_device_fixtures::digital::Sampler;
 use piperine_device_fixtures::mixed_design::Delay;
 use piperine_device_fixtures::solver_devices::sensitivity_fallback::FallbackConductance;
 use piperine_solver::prelude::{
-    AdjointOptions, AnalogReference, AnalysisContext, BindPort, CircuitBuilder, CircuitInstance, CircuitNet, GradientParam, GradientRequest, NetId, ObservedReal, ParamTangent,
+    AdjointOptions, AdjointParam, AnalogReference, AnalysisContext, BindPort, CircuitBuilder, CircuitInstance, CircuitNet, GradientParam, GradientRequest, NetId, ObservedReal, ParamTangent,
     ParamValue, TangentCounts,
 };
 
@@ -93,7 +94,7 @@ fn one_transpose_solve_for_eight_params() {
 
     for count in [1, 8] {
         let (mut circuit, mid, net) = build();
-        let asked = params[..count].iter().map(|param| (param.moves[0].label.clone(), param.moves[0].param.clone())).collect();
+        let asked = params[..count].iter().map(|param| AdjointParam::alone(&param.moves[0].label, &param.moves[0].param)).collect();
         let adjoint = circuit.adjoint(AdjointOptions::new(net.clone(), asked), AnalysisContext::default()).expect("adjoint").solve().expect("the adjoint solve");
         assert_eq!(adjoint.transpose_solves, 1, "{count} params, one output, one transpose solve");
         let (gradients, counts) = Divider::gradients(&mut circuit, &mid, &params[..count]);
@@ -131,14 +132,12 @@ fn a_param_read_only_through_a_derived_param_is_not_zero() {
 
     let (mut circuit, mid, net) = build();
     let (gradients, _) = Divider::gradients(&mut circuit, &mid, std::slice::from_ref(&derived));
-    let mut options = AdjointOptions::new(net.clone(), vec![("spare".into(), "r".into())]);
-    let mut adjoint = |options: AdjointOptions| {
-        let result = circuit.adjoint(options, AnalysisContext::default()).expect("adjoint").solve().expect("the adjoint solve");
+    let mut adjoint = |param: AdjointParam| {
+        let result = circuit.adjoint(AdjointOptions::new(net.clone(), vec![param]), AnalysisContext::default()).expect("adjoint").solve().expect("the adjoint solve");
         (result.get(net.label(), "spare", "r").expect("asked"), result.transpose_solves)
     };
-    assert_eq!(adjoint(options.clone()).0, 0.0, "alone the param reaches nothing");
-    options.moves = vec![derived];
-    let (through, solves) = adjoint(options);
+    assert_eq!(adjoint(AdjointParam::alone("spare", "r")).0, 0.0, "said to move alone, it reaches nothing");
+    let (through, solves) = adjoint(AdjointParam::moving("spare", "r", derived.moves));
     assert_eq!(solves, 1);
     // the difference of the conductance is of a step of 1e-6 of its value, exact but for the rounding of what it subtracts
     for (what, given) in [("the run", gradients[0]), ("the adjoint", through)] {
@@ -169,4 +168,38 @@ fn a_real_a_reaction_writes_at_the_operating_point_moves_with_what_it_sampled() 
     drop(solver);
     let held = f64::from_le_bytes(circuit.bound().digital.read(sample).try_into().expect("one real"));
     Divider::assert_agrees("the sample itself", held, SUPPLY * r2 / (r1 + r2));
+}
+
+#[test]
+fn a_sweep_takes_the_motion_of_each_point_and_keeps_that_of_a_carrier() {
+    // The lower resistance derives from the swept one as r2 = r1^2 / 1 kOhm, so v(mid) = V r1 / (1 kOhm + r1) and
+    // dv/d(r1) = V 1 kOhm / (1 kOhm + r1)^2, with r2 moving by 2 r1 / 1 kOhm: another number at each point. The sampler fires at the
+    // first point alone, so its net keeps the value of that point and the derivative it had there.
+    let base = 1.0e3;
+    let mut divider = Divider::through(base).load("r2", base);
+    divider.builder.device(Delay::module(), "kick", &[("at", ParamValue::Real(0.0))], &[BindPort::Net("go".into())]);
+    let ports = [BindPort::Node(divider.mid.clone()), BindPort::Net("go".into()), BindPort::Net("sample".into())];
+    divider.builder.device(Sampler::module(), "sampler", &[], &ports);
+    let (mut circuit, mid, _) = divider.built();
+    let sample = circuit.bound().names.nets["net:sample"];
+    let points = [1.0e3, 2.0e3, 4.0e3];
+    let by_hand = |upper: f64| SUPPLY * base / ((base + upper) * (base + upper));
+    for (index, upper) in points.into_iter().enumerate() {
+        circuit.set("r1", "r", ParamValue::Real(upper)).expect("set");
+        circuit.set("r2", "r", ParamValue::Real(upper * upper / base)).expect("set");
+        let swept = GradientParam { moves: vec![Divider::moved("r1", "r", 1.0), Divider::moved("r2", "r", 2.0 * upper / base)], ..Divider::param("r1", "r", upper) };
+        let request = GradientRequest { params: vec![swept], observed: vec![ObservedReal::Net { net: NetId(sample.0), leaf: 0 }] };
+        let solver = circuit.dc(AnalysisContext::default()).expect("dc").as_a_sweep_point();
+        let solver = solver.followed_by_another_point(index + 1 < points.len()).after_another_point(index > 0);
+        let mut solver = solver.with_gradients(request).expect("the request");
+        solver.solve().expect("the point");
+        let view = solver.gradients().expect("carried");
+        let solved = view.unknown(0, mid.index().expect("a solved node")).expect("given").expect("not missing");
+        Divider::assert_agrees(&format!("v(mid) at {upper} ohms"), solved, by_hand(upper));
+        let kept = view.observed(0, 0).expect("asked").expect("not missing");
+        Divider::assert_agrees(&format!("the sample at {upper} ohms"), kept, by_hand(base));
+        drop(solver);
+        let held = f64::from_le_bytes(circuit.bound().digital.read(sample).try_into().expect("one real"));
+        Divider::assert_agrees("the value of the sample", held, 0.5 * SUPPLY);
+    }
 }

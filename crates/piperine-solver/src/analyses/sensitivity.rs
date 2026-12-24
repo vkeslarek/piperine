@@ -13,7 +13,7 @@
 //! term that reads the param only through one of them is differenced too.
 //!
 //! A param another one derives from in the source is a param of its own here, with a net of its own: only the host knows that it
-//! moves, and says so ([`ParamStampCollector::collect_moving`]). The derivative is then the chain rule over every one of them.
+//! moves, and [`ParamStampCollector::collect`] is always told. The derivative is then the chain rule over every one of them.
 //!
 //! Every derivative carries the engine that produced it, and the collector
 //! names each instance that needed the fallback, by path — never a
@@ -47,7 +47,7 @@ pub use piperine_analog_solver::device::SensitivityEngine;
 
 /// One parameter-derivative request: differentiate element `label`'s residual
 /// w.r.t. its parameter `param`, at the converged operating point.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ParamRequest {
     /// Path of the device instance whose residual is differentiated.
     pub label: String,
@@ -417,13 +417,10 @@ impl<'a> ParamStampCollector<'a> {
     /// analytic path reads the cached kernel; the fallback re-stamps at the
     /// same voltages. Fails loud (reusing `.sens`'s rule) for an unknown
     /// element/parameter, a rebuild-class parameter, or a non-Real parameter.
-    pub fn collect(&mut self, req: &ParamRequest, op: &[f64]) -> Result<ParamDerivative> {
-        self.collect_moving(req, &[], op)
-    }
-
-    /// `∂F/∂param` for `req`, every param of `moves` moving with it by its own derivative: those the source derives from the
-    /// requested one, which are params of their own in the circuit. The requested one itself, by 1, may be among them or not.
-    pub fn collect_moving(&mut self, req: &ParamRequest, moves: &[ParamTangent], op: &[f64]) -> Result<ParamDerivative> {
+    ///
+    /// Every param of `moves` moves with it by its own derivative: those the source derives from the requested one, which are params of
+    /// their own in the circuit; none when it moves alone. The requested one itself, by 1, may be among them or not.
+    pub fn collect(&mut self, req: &ParamRequest, moves: &[ParamTangent], op: &[f64]) -> Result<ParamDerivative> {
         let own = ParamTangent { label: req.label.clone(), param: req.param.clone(), leaf: 0, value: 1.0 };
         let derived = moves.iter().filter(|moved| (&moved.label, &moved.param, moved.leaf) != (&own.label, &own.param, own.leaf));
         let mut parts = Vec::new();

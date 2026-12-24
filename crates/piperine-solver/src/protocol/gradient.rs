@@ -16,7 +16,7 @@ pub enum MissingGradient {
     Grazing {
         /// The crossing, as `<instance path>.<event>`.
         cross: String,
-        /// The time of the event, seconds.
+        /// The time of the event, seconds; the first one, of a crossing that grazes at several.
         time: f64,
     },
     /// An arbitrarily small change of the param makes an event appear, disappear or change its order (`E0808`).
@@ -24,6 +24,17 @@ pub enum MissingGradient {
         /// The event: a crossing or a reaction, by the path of its instance.
         event: String,
     },
+}
+
+impl MissingGradient {
+    /// Whether both are the same diagnostic of the same event, whatever its time.
+    fn is_of_the_event_of(&self, other: &MissingGradient) -> bool {
+        match (self, other) {
+            (MissingGradient::Grazing { cross, .. }, MissingGradient::Grazing { cross: another, .. }) => cross == another,
+            (MissingGradient::EventAppears { event }, MissingGradient::EventAppears { event: another }) => event == another,
+            (MissingGradient::Grazing { .. }, MissingGradient::EventAppears { .. }) | (MissingGradient::EventAppears { .. }, MissingGradient::Grazing { .. }) => false,
+        }
+    }
 }
 
 /// The derivatives of an accepted point, each at the fixed time of the point. A missing one is its reason; `None` is a value the
@@ -72,10 +83,11 @@ pub type Motion = Result<f64, u32>;
 pub struct MissingReasons(Arc<Mutex<Vec<MissingGradient>>>);
 
 impl MissingReasons {
-    /// The number of `reason`, which is added when the run has not had it yet.
+    /// The number of `reason`, which is added when the run has not had its event yet. One event has one entry, the first: a crossing that
+    /// grazes again is told by the time it first did, so the table does not grow with the length of the run.
     pub fn number(&self, reason: MissingGradient) -> u32 {
         let mut reasons = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let position = reasons.iter().position(|known| *known == reason).unwrap_or_else(|| {
+        let position = reasons.iter().position(|known| known.is_of_the_event_of(&reason)).unwrap_or_else(|| {
             reasons.push(reason);
             reasons.len() - 1
         });
@@ -172,4 +184,21 @@ pub struct RecordGradient<'a> {
     pub leaf: u32,
     /// The derivative, or why there is none.
     pub value: Result<f64, &'a MissingGradient>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_crossing_that_grazes_again_keeps_its_first_entry() {
+        let reasons = MissingReasons::default();
+        let grazing = |cross: &str, time: f64| reasons.number(MissingGradient::Grazing { cross: cross.into(), time });
+        let first = grazing("a.rise", 1.0);
+        assert_eq!((1..1_000).map(|period| grazing("a.rise", f64::from(period))).max(), Some(first));
+        assert_ne!(grazing("b.rise", 1.0), first);
+        assert_ne!(reasons.number(MissingGradient::EventAppears { event: "a.rise".into() }), first, "another diagnostic of the same crossing");
+        assert_eq!(reasons.all().len(), 3);
+        assert_eq!(reasons.reason(first), Some(MissingGradient::Grazing { cross: "a.rise".into(), time: 1.0 }));
+    }
 }

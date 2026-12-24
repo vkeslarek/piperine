@@ -4,7 +4,7 @@
 //! The derivatives follow the accepted steps as they were computed. They are solved after a step is accepted, on state of
 //! their own, so no value, step size or iteration count of the run reads them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_analog_solver::device::{
     Assembly, CrossingMotion, CrossingPlace, CrossingSlope, HistoryTangents, JumpPosition, LeafTangent, ObservedValue, PointTangent, ReadTangents, SolveEnvironment, SolvedTangent, StageTangent,
@@ -100,6 +100,8 @@ struct Direction {
     slots: Vec<Vec<LeafTangent>>,
     /// What has no derivative.
     losses: Losses,
+    /// The slots that moved with the param at some time of the run, in value or by the instant they changed at.
+    moved: BTreeSet<u32>,
 }
 
 /// The derivatives at the last accepted point: what the tangent of the next step starts from, put back with the rest of a
@@ -317,13 +319,19 @@ impl ForwardSensitivity {
             let direction = &mut self.state.directions[param];
             direction.slots.iter_mut().for_each(Vec::clear);
             direction.losses.changed(changed, self.instant[param]);
+            if self.instant[param] != Ok(0.0) {
+                direction.moved.extend(changed.iter().map(|change| change.slot.0));
+            }
             for motion in moving {
                 let slot = motion.slot.position();
                 let Some(leaves) = direction.slots.get_mut(slot) else {
                     return Err(Self::internal(format!("discrete slot {slot} is not one of the circuit's {}", self.slots)));
                 };
                 match motion.value {
-                    Ok(value) => leaves.push(LeafTangent { byte: motion.leaf, value }),
+                    Ok(value) => {
+                        leaves.push(LeafTangent { byte: motion.leaf, value });
+                        direction.moved.insert(motion.slot.0);
+                    }
                     Err(reason) => direction.losses.lose_slot(motion.slot.0, reason),
                 }
             }
@@ -375,7 +383,7 @@ impl ForwardSensitivity {
     /// Spreads what is missing in the slots over the blocks of the matrix that read them.
     fn spread(&mut self, analog: &Assembly) -> Result<()> {
         for direction in &mut self.state.directions {
-            direction.losses.spread(self.linear.blocks(), |slot| analog.equations_reading(&[slot]))?;
+            direction.losses.spread(self.linear.blocks(), |unknowns, slots| analog.equations_reached(unknowns, slots))?;
         }
         Ok(())
     }
@@ -545,8 +553,11 @@ impl ForwardSensitivity {
         for index in 0..self.crossings.len() {
             let (place, event) = self.crossings[index].clone();
             let rose = rising.iter().find(|rising| (rising.instance, rising.watch) == place.watch);
-            // across a jump the slope before says nothing of the curvature
-            let before = slopes.get(&place.watch).copied().filter(|_| step.jump != JumpPosition::Reads);
+            // across a jump the slope before says nothing of the curvature: the step itself does
+            let before = match slopes.get(&place.watch).filter(|_| step.jump != JumpPosition::Reads) {
+                Some(before) => Some(*before),
+                None => self.slope_inside(&place, step, analog)?,
+            };
             for param in 0..self.params() {
                 let motion = self.crossing_at((&place, param), (solution, ambient), (&walk.params[param].unknowns, &end.unknowns), before, analog)?;
                 self.state.slopes.insert(place.watch, CrossingSlope { time: ambient.time, slope: motion.slope });
@@ -559,12 +570,26 @@ impl ForwardSensitivity {
                 if !before.is_some_and(|before| before.slope * motion.slope <= 0.0) {
                     break;
                 }
-                if self.lost_crossing((&place, param), analog)?.is_none() && motion.extremum_within(Self::REACH * self.scale(param)) {
+                if self.lost_crossing((&place, param), analog)?.is_none() && motion.extremum_within(Self::REACH * self.scale(param)) && self.moves_crossing((&place, param), analog)? {
                     uncertain.push(UncertainEvent { event, param, reason: self.reasons.number(MissingGradient::EventAppears { event: place.path.clone() }) });
                 }
             }
         }
         Ok((causes.into_times(), uncertain))
+    }
+
+    /// The mean slope of a crossing between the last two stages of `step`, which is its slope half way between them, for a step no accepted
+    /// slope leads to: the first of a run, and one that reads a jump.
+    fn slope_inside(&self, place: &CrossingPlace, step: &SolvedStep, analog: &mut Assembly) -> Result<Option<CrossingSlope>> {
+        let [.., middle, last] = step.stages.as_slice() else { return Ok(None) };
+        let still = vec![0.0; self.linear.size()];
+        let mut value = |solved: &SolvedStage| {
+            let at = PointTangent { solution: &solved.solution, ambient: step.ambient_of(solved), time: 0.0, reads: ReadTangents { slots: &[], scale: 1.0 } };
+            analog.crossing_motion(place.watch, &at, &still, &still, None).map(|motion| motion.value)
+        };
+        let (from, to) = (value(middle)?, value(last)?);
+        let elapsed = last.time - middle.time;
+        Ok((elapsed > 0.0).then(|| CrossingSlope { time: last.time - 0.5 * elapsed, slope: (to - from) / elapsed }))
     }
 
     /// The motion of a crossing with a param at the point `at`, over the derivative of its unknowns with the step moved as a whole and
@@ -590,6 +615,15 @@ impl ForwardSensitivity {
         self.state.directions[param].losses.reached(|unknowns, slots| analog.crossing_reads(place.watch, unknowns, slots))
     }
 
+    /// Whether the expression of a crossing may move with a param: it reads a slot that moved with it, or an unknown some such slot
+    /// reaches. Told from the reads, since a derivative can be 0 at one point.
+    fn moves_crossing(&self, of: (&CrossingPlace, usize), analog: &Assembly) -> Result<bool> {
+        let (place, param) = of;
+        let slots: Vec<u32> = self.state.directions[param].moved.iter().copied().collect();
+        let unknowns = self.linear.blocks().reached(vec![false; self.linear.size()], &slots, |unknowns, slots| analog.equations_reached(unknowns, slots))?;
+        analog.crossing_reads(place.watch, &unknowns, &slots)
+    }
+
     /// `dt/dp` of a crossing that rose in the step of `within`, whose time tolerance follows it.
     fn crossing_time(&self, of: (&CrossingPlace, usize), motion: &CrossingMotion, within: (&SolvedStep, f64), analog: &Assembly) -> Result<Motion> {
         let ((place, param), (step, ttol)) = (of, within);
@@ -600,10 +634,15 @@ impl ForwardSensitivity {
         if step.jump == JumpPosition::Reads && motion.value - motion.slope * step.time_step > 0.0 {
             return Ok(self.state.instant[param]);
         }
-        if motion.grazes(ttol) {
+        let (grazes, reach) = (motion.grazes(ttol), motion.extremum_within(Self::REACH * self.scale(param)));
+        // a param that does not move the expression does not move its extremum either: the crossing stays where it is
+        if (grazes || reach) && !self.moves_crossing(of, analog)? {
+            return Ok(Ok(0.0));
+        }
+        if grazes {
             return Ok(Err(self.reasons.number(MissingGradient::Grazing { cross: place.path.clone(), time: step.end()?.1.time })));
         }
-        if motion.extremum_within(Self::REACH * self.scale(param)) {
+        if reach {
             return Ok(Err(self.reasons.number(MissingGradient::EventAppears { event: place.path.clone() })));
         }
         Ok(Ok(motion.time_tangent()))

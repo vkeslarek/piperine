@@ -12,7 +12,7 @@ use piperine_abi::raw::RawDeviceType;
 use piperine_digital_solver::engine::{EngineHorizon, EngineMode};
 use piperine_digital_solver::tick::DigitalTick;
 use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort};
-use piperine_solver::prelude::{AdjointOptions, CircuitBuilder, CircuitInstance, AnalysisContext, CircuitNet};
+use piperine_solver::prelude::{AdjointOptions, AdjointParam, CircuitBuilder, CircuitInstance, AnalysisContext, CircuitNet};
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -137,7 +137,7 @@ impl SensitivityDivider {
     }
 
     /// The params helper `params`.
-    fn params(list: &[(&str, &str)]) -> Vec<(String, String)> {
-        list.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    fn params(list: &[(&str, &str)]) -> Vec<AdjointParam> {
+        list.iter().map(|(label, param)| AdjointParam::alone(label, param)).collect()
     }
 }

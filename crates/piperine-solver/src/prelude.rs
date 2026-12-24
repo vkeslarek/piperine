@@ -30,7 +30,7 @@ pub use crate::analyses::dc::DcSolver;
 pub use crate::analyses::gradient::{ForwardSensitivity, TangentCounts, GradientParam, GradientRequest, ObservedReal, ParamTangent};
 pub use crate::analyses::pz::{PoleZeroOptions, PoleZeroSolver};
 pub use crate::analyses::finite_difference_sensitivity::{SensitivityAnalysisOptions, SensitivityResult};
-pub use crate::analyses::adjoint::{AdjointOptions, AdjointResult, AdjointSolver};
+pub use crate::analyses::adjoint::{AdjointOptions, AdjointParam, AdjointResult, AdjointSolver};
 pub use crate::analyses::sensitivity::{
     ParamDerivative, ParamRequest, ParamStampCollector, SensitivityEngine,
 };
