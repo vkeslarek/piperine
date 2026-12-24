@@ -52,9 +52,9 @@ fn the_buck_deck_settles_below_the_ideal_output_by_the_diode_drop() {
     let chapter = Chapter::read();
     let buck = chapter.lone("buck.msl", &["spice#2"]);
     let ran = buck.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(0.002), print_step: Some(0.0002), print: ["load", "i(l1)"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
-    Stated::table(&ran, 11, &[(0, "Buck.load", 2.399819e-05), (0, "i(Buck.l1)", 1.199909e-05), (5, "Buck.load", 4.481918), (5, "i(Buck.l1)", 1.566347), (10, "Buck.load", 4.485302), (10, "i(Buck.l1)", 1.574138)]);
+    Stated::table(&ran, 11, &[(0, "Buck.load", 2.399819e-05), (0, "i(Buck.l1)", 1.199909e-05), (5, "Buck.load", 4.481957), (5, "i(Buck.l1)", 1.56632), (10, "Buck.load", 4.485297), (10, "i(Buck.l1)", 1.574149)]);
     let ran = buck.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(0.0012), print_step: Some(2e-06), print: ["load", "i(l1)"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
-    Stated::table(&ran, 601, &[(0, "Buck.load", 2.399819e-05), (0, "i(Buck.l1)", 1.199909e-05), (300, "Buck.load", 4.431111), (300, "i(Buck.l1)", 1.495738), (600, "Buck.load", 4.48448), (600, "i(Buck.l1)", 1.571807)]);
+    Stated::table(&ran, 601, &[(0, "Buck.load", 2.399819e-05), (0, "i(Buck.l1)", 1.199909e-05), (300, "Buck.load", 4.431109), (300, "i(Buck.l1)", 1.4957), (600, "Buck.load", 4.484485), (600, "i(Buck.l1)", 1.571821)]);
 }
 
 #[test]

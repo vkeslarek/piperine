@@ -1,4 +1,4 @@
-//! Scope: chapter 32 of the Book, "Transmission lines" (`spice-lines`, Part 3, the SPICE model library). Each listing of the
+//! Scope: chapter 33 of the Book, "Transmission lines" (`spice-lines`, Part 3, the SPICE model library). Each listing of the
 //! chapter is written as the lone file the text names and run through `piperine::` with the overrides of its command
 //! boxes; each value the run printed when the chapter was written (the text states those values) is asserted to
 //! `Stated::CLOSENESS`: every row of an operating point, and the first, the middle and the last row of a table. Each

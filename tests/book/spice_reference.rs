@@ -1,4 +1,4 @@
-//! Scope: chapter 33 of the Book, "Reference: every param of the library" (`spice-reference`, Part 3, the SPICE model
+//! Scope: chapter 34 of the Book, "Reference: every param of the library" (`spice-reference`, Part 3, the SPICE model
 //! library). The chapter has no listing: it is the param tables of `std::spice`, made by a script from the library's
 //! `.msl` files. Each table `<table data-generated="std::spice::<namespace>::<Module>">` (and `data-params="Bsim3"`, the
 //! tag the BSIM chapter's test reads) is held row for row to the declarations and `///` texts of its module, and each

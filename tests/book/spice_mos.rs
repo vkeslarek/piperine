@@ -124,9 +124,9 @@ fn a_body_diode_adds_its_recovery_to_the_turn_on_current() {
     let chapter = Chapter::read();
     let bridge = chapter.lone("bridge.msl", &["spice-mos#21"]);
     let ran = bridge.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(2e-07), print_step: Some(1e-08), print: ["mid", "i(l1)", "low.idio"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
-    Stated::table(&ran, 21, &[(0, "Bridge.mid", -0.8361417), (0, "i(Bridge.l1)", 5.903616e-11), (0, "Bridge.low.idio", 10.00008), (10, "Bridge.mid", 53.12374), (10, "i(Bridge.l1)", 15.14986), (10, "Bridge.low.idio", -4.48664), (20, "Bridge.mid", 47.72961), (20, "i(Bridge.l1)", 10.36141), (20, "Bridge.low.idio", -0.3735836)]);
+    Stated::table(&ran, 21, &[(0, "Bridge.mid", -0.8361417), (0, "i(Bridge.l1)", 5.892211e-11), (0, "Bridge.low.idio", 10.00008), (10, "Bridge.mid", 53.12364), (10, "i(Bridge.l1)", 15.14979), (10, "Bridge.low.idio", -4.486632), (20, "Bridge.mid", 47.72961), (20, "i(Bridge.l1)", 10.36141), (20, "Bridge.low.idio", -0.3735835)]);
     let ran = bridge.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(3e-07), print_step: Some(1e-09), print: ["mid", "i(l1)", "low.idio"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
-    Stated::table(&ran, 301, &[(0, "Bridge.mid", -0.8361417), (0, "i(Bridge.l1)", 5.903616e-11), (0, "Bridge.low.idio", 10.00008), (150, "Bridge.mid", 48.13518), (150, "i(Bridge.l1)", 11.26517), (150, "Bridge.low.idio", -1.304259), (300, "Bridge.mid", 47.58089), (300, "i(Bridge.l1)", 10.02964), (300, "Bridge.low.idio", -0.0306463)]);
+    Stated::table(&ran, 301, &[(0, "Bridge.mid", -0.8361417), (0, "i(Bridge.l1)", 5.892211e-11), (0, "Bridge.low.idio", 10.00008), (150, "Bridge.mid", 48.13517), (150, "i(Bridge.l1)", 11.26515), (150, "Bridge.low.idio", -1.30424), (300, "Bridge.mid", 47.58089), (300, "i(Bridge.l1)", 10.02964), (300, "Bridge.low.idio", -0.03064634)]);
 }
 
 #[test]

@@ -1272,7 +1272,7 @@ block	host#9	4b11588ea310067c	held	piperine/book::host::the_rust_listings_build_
 block	spice#1	ef23811a301a8c53	shown	-	-	-
 block	spice#2	12b8aa6bbf024d0c	run	piperine/book::spice_library::the_buck_deck_settles_below_the_ideal_output_by_the_diode_drop	-	-
 block	spice#3	d0766f75a4449323	shown	-	-	-
-block	spice#4	18ccab31ed71d2af	shown	-	-	-
+block	spice#4	04fda0134dab7508	shown	-	-	-
 block	spice#5	2c0d5c9b9bfc55b1	run	piperine/book::spice_library::a_card_of_a_card_and_a_placement_replace_what_they_bind	-	-
 block	spice#6	18068f344d8af0cc	shown	-	-	-
 block	spice#7	36a3932fda88d816	shown	-	-	-
@@ -1428,7 +1428,8 @@ claim	spice-diode~2b44f05e	2b44f05e58677cad	holds	piperine/book::spice_diode::a_
 claim	spice-diode~9803d5ec	9803d5ec07c905ec	holds	piperine/book::spice_diode::a_diode_warms_by_its_power_times_its_thermal_resistance	-	It gets there with a time constant of rth0 · cth0, 0.1 s.
 claim	spice-diode~3becd037	3becd037d83840ab	holds	piperine/book::spice_diode::a_diode_warms_by_its_power_times_its_thermal_resistance	-	The forward drop falls as the junction warms, from 0.972 V at 50 ms to 0.927 V, by the same law that separated the three diodes of the first listing.
 claim	spice-diode~c1fd2636	c1fd263657cc733d	prose	-	-	In a noise analysis a diode has three sources: id, the shot noise of its current; rs, the thermal noise of its series resistance; and 1overf, flicker noise, when the card gives kf.
-claim	spice-diode~c6b5c6fd	c6b5c6fde63b0e50	prose	-	-	A diode with tt above zero, rs above zero and no vp, in series with an inductor, can stop a transient at the end of its recovery with E0508: the step shrinks to its smallest and the solver does not converge.
+claim	spice-diode~c21f95fb	c21f95fb25249093	prose	-	-	A diode with tt and no vp stops conducting abruptly when its stored charge is gone.
+claim	spice-diode~91d36eed	91d36eed9b35e0c9	prose	-	-	Behind an inductor that is a current cut off in no time: the node rings, with spikes of hundreds of volts in a 30 V circuit.
 claim	spice-diode~3bdfee92	3bdfee92c73ca36c	prose	-	-	The power p of a diode without rs is its current times its voltage. ngspice 47 prints infinity there.
 block	bipolar#1	082cdcccb53695ff	run	piperine/book::spice_gummel_poon::the_gummel_poon_parameters_bend_the_ebers_moll_curves	-	-
 block	bipolar#2	f4d5f1be0d9594a5	shown	-	-	-
@@ -1552,7 +1553,7 @@ block	spice-mos#19	f8cb43ef45b49351	shown	-	-	-
 block	spice-mos#20	317cf17c406943e3	shown	-	-	-
 block	spice-mos#21	1782f8864056c608	run	piperine/book::spice_mos::a_body_diode_adds_its_recovery_to_the_turn_on_current	-	-
 block	spice-mos#22	6e07256ca8e328d3	shown	-	-	-
-block	spice-mos#23	075aac7a623e08a6	shown	-	-	-
+block	spice-mos#23	68a6da2e9a088e27	shown	-	-	-
 block	spice-mos#24	fdf649b678e2404c	run	piperine/book::spice_mos::a_power_mosfet_on_resistance_climbs_as_it_heats	-	-
 block	spice-mos#25	d751a02b0ac7cee4	shown	-	-	-
 block	spice-mos#26	c8979e1ca69abfc2	shown	-	-	-
@@ -1592,7 +1593,6 @@ claim	spice-mos~ecf815df	ecf815dfea2b9fbc	holds	piperine/book::spice_mos::a_powe
 claim	spice-mos~b0603a68	b0603a68b1549be4	prose	-	-	Here the loop settles.
 claim	spice-mos~c4173c19	c4173c19d9a884d2	prose	-	-	Vdmos reports id, the current into the drain; idio, the current of the body diode; ig; vgs and vds inside the terminal resistances; von, the threshold; gm and gds; the capacitances cgs, cgd and cds; and p, the dissipated power.
 claim	spice-mos~2046ca61	2046ca6164c14bca	prose	-	-	It is how the 213 A of the first run would have been caught.
-claim	spice-mos~2745dff5	2745dff57be738d9	prose	-	-	A VdmosSelfHeating with a strong card can fail to find its operating point when it starts fully on with a large voltage across it: the first guess dissipates kilowatts, and the solver stops with E0507.
 claim	spice-mos~e5ea5e99	e5ea5e99174748eb	prose	-	-	With lambda, the reported gds of a transistor conducting in reverse is the slope of its current; ngspice 47 reports a slightly different number there.
 block	spice-bsim#1	0cf7981ce2d30815	run	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	-
 block	spice-bsim#2	6f6c92a5562571ed	shown	-	-	-
@@ -1671,6 +1671,35 @@ claim	spice-bsim~1780d2f1	1780d2f139a5cd72	holds	piperine/book::spice_bsim_famil
 claim	spice-bsim~6fc7c591	6fc7c591e5c3c547	prose	-	-	It evaluates a transistor biased outside them at the bound, at twice the value given, so the current stops changing there.
 claim	spice-bsim~85149fc5	85149fc5535b8459	holds	piperine/book::spice_bsim_family::a_bsim2_card_gives_its_transfer_curve	-	This process is a newer one than BSIM1's, with half the oxide thickness, and the same size of transistor carries 3.13 mA at 5 V.
 claim	spice-bsim~b8ef1e6a	b8ef1e6ae0eac280	prose	-	-	tox of BSIM1 must be given and positive. ngspice takes zero and prints the leakage of the junctions as the drain current.
+block	spice-soi#1	afd3e7346f555715	run	piperine/book::spice_soi::a_floating_body_carries_more_current_than_a_tied_one	-	-
+block	spice-soi#2	d4a04b97f748819e	shown	-	-	-
+block	spice-soi#3	8db5e897f1187e2d	shown	-	-	-
+block	spice-soi#4	054b5de9644a1cca	run	piperine/book::spice_soi::an_soi_transistor_heats_itself_and_loses_current	-	-
+block	spice-soi#5	e57d0aaf0bef38cb	shown	-	-	-
+block	spice-soi#6	6b7e9e2ea543d7ab	shown	-	-	-
+block	spice-soi#7	a4ba78886372ee0f	shown	-	-	-
+block	spice-soi#8	a219934f5789418c	shown	-	-	-
+block	spice-soi#9	4c1d19c875f13f40	run	piperine/book::spice_soi::a_hisim2_transistor_runs_from_its_default_process	-	-
+block	spice-soi#10	e4d58e4f05aedd8d	shown	-	-	-
+block	spice-soi#11	64d8bdc256a6cd89	shown	-	-	-
+block	spice-soi#12	885a44f47629af09	run	piperine/book::spice_soi::a_high_voltage_transistor_holds_its_current_to_forty_volts	-	-
+block	spice-soi#13	f280bcfc78464063	shown	-	-	-
+block	spice-soi#14	b40b2b9fe776056d	shown	-	-	-
+block	spice-soi#15	d1376d6d44c8496a	shown	-	-	-
+block	spice-soi#16	dd60d7f0f4afb460	shown	-	-	-
+claim	spice-soi~fb29e26a	fb29e26afb198bfc	prose	-	-	What this chapter gives you is what each is, how its terminals are written, and what to expect from it.
+claim	spice-soi~56f56ac1	56f56ac1c89b6190	holds	piperine/book::spice_soi::a_floating_body_carries_more_current_than_a_tied_one	-	The body of the floating transistor follows the drain up: 0.10 V at a drain voltage of 0.2 V, 0.50 V at 1 V.
+claim	spice-soi~36b73ac7	36b73ac7f90ef3f4	holds	piperine/book::spice_soi::a_floating_body_carries_more_current_than_a_tied_one	-	A positive body lowers the threshold, and the floating transistor carries 0.871 mA at 1 V where the tied one carries 0.641 mA, 36 % more.
+claim	spice-soi~beaa134f	beaa134f2732e8ef	holds	piperine/book::spice_soi::a_floating_body_carries_more_current_than_a_tied_one	-	The floating one is what an SOI layout gives you unless you spend area on a contact.
+claim	spice-soi~86e72418	86e72418d587e447	holds	piperine/book::spice_soi::an_soi_transistor_heats_itself_and_loses_current	-	In the first table the current falls as the drain voltage rises, from 0.406 mA at 1 V to 0.353 mA at 5 V for the floating transistor.
+claim	spice-soi~f2092da5	f2092da587cb7ea0	holds	piperine/book::spice_soi::an_soi_transistor_heats_itself_and_loses_current	-	In the second table, held at ambient, the same transistor rises from 0.440 mA to 0.491 mA.
+claim	spice-soi~7c18e3ad	7c18e3ad44a4c982	holds	piperine/book::spice_soi::an_soi_transistor_heats_itself_and_loses_current	-	The heating costs it 28 % of its current at 5 V.
+claim	spice-soi~0ce87cf8	0ce87cf80fbae96f	holds	piperine/book::spice_soi::a_hisim2_transistor_runs_from_its_default_process	-	The 0.1 µm transistor carries 3.88 mA with 1 V on the gate, and its transconductance flattens near 7.5 mS above that: the carriers have reached their top speed.
+claim	spice-soi~6e5e86d6	6e5e86d6ab742a43	holds	piperine/book::spice_soi::a_hisim2_transistor_runs_from_its_default_process	-	Hisim2 reports its values on the instance, as m1.ids.
+claim	spice-soi~d30cff67	d30cff67519505e0	prose	-	-	Symmetry. cosym: 1 gives the source side a drift region too, for a transistor that blocks in both directions.
+claim	spice-soi~8407a144	8407a1441c01b020	prose	-	-	And with 10 V on the gate, by --param:
+claim	spice-soi~6e8ba00f	6e8ba00fa58e7494	holds	piperine/book::spice_soi::a_high_voltage_transistor_holds_its_current_to_forty_volts	-	With 5 V on the gate the transistor saturates below 5 V of drain voltage at 0.245 mA and holds that current to 40 V, rising by 2 %.
+claim	spice-soi~fbdc2e8d	fbdc2e8d60a2c321	holds	piperine/book::spice_soi::a_high_voltage_transistor_holds_its_current_to_forty_volts	-	With 10 V on the gate it carries 4.6 mA.
 block	spice-lines#1	8ae274c887927101	run	piperine/book::spice_lines::a_mismatched_line_rings_and_a_matched_one_does_not	-	-
 block	spice-lines#2	b8a7ca10b2cd25db	shown	-	-	-
 block	spice-lines#3	ea3bafc38da4d483	shown	-	-	-

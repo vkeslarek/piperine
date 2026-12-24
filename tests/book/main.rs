@@ -65,6 +65,7 @@ mod spice_lines;
 mod spice_mos;
 mod spice_passive;
 mod spice_reference;
+mod spice_soi;
 mod spice_sources;
 mod structure;
 mod types;
