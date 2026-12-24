@@ -691,7 +691,8 @@ impl NativeSession {
 
     /// Sets the param `path` to `value` at `at`; a `str` is read as the param's type reads it.
     fn set(&self, py: Python<'_>, path: &str, value: &Bound<'_, PyAny>, at: &Bound<'_, PyAny>) -> PyResult<()> {
-        let value = ControlArguments::value(value, "set")?;
+        // `None` is the `none` of an `Option` param, the text the param's type reads
+        let value = if value.is_none() { HostValue::Text("None".to_string()) } else { ControlArguments::value(value, "set")? };
         let at = ControlArguments::at(at)?;
         self.action(py, Command::Set { path: path.to_string(), value, at })
     }

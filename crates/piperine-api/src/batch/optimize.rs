@@ -5,7 +5,7 @@
 //! its [`CandidateRank`], kept with its margins in [`Candidates`] for the report. With `method = "gradient"` each candidate runs on
 //! the design of the same request with every varied param among its `gradients`, and [`TargetSlopes`] ties each margin to its slope.
 
-use piperine_ir::{Ir, ReservedField, ReservedStream, ValueType};
+use piperine_ir::{Ir, ReservedField, ReservedStream};
 
 use super::bounds::WhereBox;
 use super::declared_targets::DeclaredTargets;
@@ -168,11 +168,12 @@ impl SearchSpace {
     fn of(vary: &[String], design: &CompiledDesign, spec: &RunSpec) -> Result<SearchSpace, Failure> {
         let paths = SearchSpace::paths(vary, design.ir())?;
         let trial = ParamTrial::of(design, &spec.point())?;
-        let coordinate = |path: &ParamPath| match trial.params().get(&path.instance, &path.param) {
+        let coordinate = |path: &ParamPath| match path.real_in(design.ir(), trial.params()) {
             Some(start) => {
                 trial.takes(&path.label(), &HostValue::Real(start))?;
                 Ok(VariedParam::new(path.label(), start, WhereBox::of(design.ir(), path)))
             }
+            None if path.is_none(design.ir(), trial.params()) => Err(Optimize::refused(&format!("`vary` names `{}`, which is `none` and has no value to start from", path.label()))),
             None => Err(Optimize::refused(&format!("`vary` names `{}`, which has no value to start from", path.label()))),
         };
         Ok(SearchSpace { coordinates: paths.iter().map(coordinate).collect::<Result<_, _>>()? })
@@ -184,7 +185,7 @@ impl SearchSpace {
         for entry in vary {
             let path = ParamPath::resolve(ir, ir.top().path(), entry)?;
             let value_type = ir.instance_at(&path.instance).and_then(|instance| instance.body().params().iter().find(|param| param.name == path.param).map(|param| param.value_type.clone()));
-            if let Some(other) = value_type.filter(|value_type| *value_type != ValueType::F64) {
+            if let Some(other) = value_type.filter(|_| !path.is_real(ir)) {
                 return Err(Optimize::refused(&format!("`vary` names `{}`, a param of type {}: an optimization searches an `f64`", path.label(), ir.written(&other))));
             }
             if paths.contains(&path) {

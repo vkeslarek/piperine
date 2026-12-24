@@ -4,6 +4,7 @@ mod closure_environment;
 mod multiplicity;
 mod noise;
 mod operands;
+mod option_numbers;
 mod option_reach;
 mod options;
 mod session_parameters;

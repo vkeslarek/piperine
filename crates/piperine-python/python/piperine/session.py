@@ -169,7 +169,7 @@ class Session:
         self._native.source(port, source._to_native())
 
     def set(self, path: str, value: object, at: object = START) -> None:
-        """Set the param ``path`` to ``value`` at ``at``; a ``str`` is read as the param's type reads it."""
+        """Set the param ``path`` to ``value`` at ``at``; a ``str`` is read as the param's type reads it, ``None`` is an ``Option``'s ``none``."""
         self._native.set(path, value, _Arguments.at(at))
 
     def drive(self, port: str, value: object, at: object = START) -> None:

@@ -77,7 +77,7 @@ impl<'d> ParamTrial<'d> {
         match (&target.leaf, value) {
             (Some(leaf), HostValue::Real(real)) => self.params.leaf_change(instance, param, leaf, &LeafInput::Number(*real)).map(drop),
             (Some(leaf), other) => self.params.leaf_change(instance, param, leaf, &LeafInput::Text(other.shown())).map(drop),
-            (None, HostValue::Real(real)) => self.params.refuse_unfit(instance, param, *real),
+            (None, HostValue::Real(real)) => target.param.refuse_unfit_number(self.design.ir(), &self.params, *real),
             (None, other) => ParamText::read(self.design.ir(), &target.param, &other.shown()).map(drop),
         }
     }
