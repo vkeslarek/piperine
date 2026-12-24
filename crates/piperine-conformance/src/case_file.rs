@@ -12,12 +12,23 @@
 //! | --------- | ---------------- |
 //! | `accept` | the program has no diagnostic, not even a warning |
 //! | `refuse E0318 at 7:21` | exactly this error, at this line and column, both from 1; one line per error |
+//! | `refuse E0414 in analog.msl` | the same, its position in another file, by the name a report gives it: a module of `std` |
 //! | `warn W0101 at 5:25` | the program is accepted with exactly this warning; one line per warning |
-//! | `run <analysis> [key=value …]` | the run ends, and the `require` of each name in `checks:` ran and passed |
+//! | `run <analysis> [key=value …]` | the run ends, and all the entries below hold; there is at least one |
 //! | `fail <analysis> [key=value …] E0501` | the program is accepted and its run fails with this code |
 //!
-//! The keys are those of a run request (`CaseRun::KEYS`), a value takes the suffixes of a literal, and `set:<path>=<value>` gives a param its value. A
-//! check is named after its item, with more words after a space when an item needs several. Any other remark goes in a `//` comment.
+//! | Entry of a case that is run | What must be so |
+//! | --------------------------- | --------------- |
+//! | `checks: 3.4.2, 3.4.3 low` | the `require` of each name ran and passed, and no `require` ran that no entry lists; a name is its item, with more words after a space when an item needs several |
+//! | `std_checks: hold, 22.5.5/2 setup` | the same of a `require` that a module of `std` writes with a name of its own; after an item, its passing proves the item |
+//! | `row: <item>: <column> at <point> is <value> [within <contract>]` | the cell of the table, in the row whose first cell is the point (a frequency, a swept value, a time, a signal, a param); one line per cell |
+//! | `record: <item>: <stream> count <number>` | the run wrote so many records of the stream |
+//! | `record: <item>: <stream>[<place>].<field> is <value> [within <contract>]` | the field of that record of the stream, the first being 0 |
+//!
+//! Each item of a case that is run is named by one of these entries. The keys of a run are those of a run request (`CaseRun::KEYS`; `print` and `wrt` may
+//! come more than once), a number takes the suffixes of a literal, and `set:<path>=<value>` gives a param its value. A contract is a constant of
+//! `ToleranceContract`: a real is always claimed within one, a phase, which a table gives in degrees, within `AC_PHASE`, any other value by its text alone. Any
+//! other remark goes in a `//` comment.
 
 use std::path::{Path, PathBuf};
 
@@ -25,32 +36,49 @@ use piperine_api::RequestOverrides;
 use piperine_language::msl::lexer::NumberLiteral;
 
 use crate::ledger::CitedCase;
+use crate::run_expectation::RunExpectation;
 
-/// A diagnostic at a place of the case, both counted from 1.
+/// Where a diagnostic points.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum DiagnosticPlace {
+    /// The line and the column of its primary label in the case, both from 1: `7:21`.
+    Case(String),
+    /// The name of another file, which holds its primary label.
+    File(String),
+}
+
+/// A diagnostic and its place.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PlacedCode {
     /// The diagnostic's code.
     pub code: String,
-    /// The line and the column of its primary label; `file:line:column` when the label is in another file than the case.
-    pub place: String,
+    /// Where it points.
+    pub place: DiagnosticPlace,
 }
 
 impl PlacedCode {
-    /// The diagnostic written `E0318 at 7:21`.
+    /// The diagnostic written `E0318 at 7:21` or `E0414 in analog.msl`.
     fn parse(text: &str) -> Result<PlacedCode, String> {
-        let fault = || format!("`{text}` is not `<code> at <line>:<column>`");
+        let fault = || format!("`{text}` is not `<code> at <line>:<column>` or `<code> in <file>`");
+        if let Some((code, file)) = text.split_once(" in ") {
+            let named = CaseFile::is_code(code) && file.ends_with(".msl") && !file.contains(' ');
+            return if named { Ok(PlacedCode { code: code.to_string(), place: DiagnosticPlace::File(file.to_string()) }) } else { Err(fault()) };
+        }
         let (code, place) = text.split_once(" at ").ok_or_else(fault)?;
         let (line, column) = place.split_once(':').ok_or_else(fault)?;
         if !CaseFile::is_code(code) || line.parse::<usize>().is_err() || column.parse::<usize>().is_err() {
             return Err(fault());
         }
-        Ok(PlacedCode { code: code.to_string(), place: place.to_string() })
+        Ok(PlacedCode { code: code.to_string(), place: DiagnosticPlace::Case(place.to_string()) })
     }
 }
 
 impl std::fmt::Display for PlacedCode {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "{} at {}", self.code, self.place)
+        match &self.place {
+            DiagnosticPlace::Case(place) => write!(formatter, "{} at {place}", self.code),
+            DiagnosticPlace::File(file) => write!(formatter, "{} in {file}", self.code),
+        }
     }
 }
 
@@ -65,7 +93,7 @@ pub struct CaseRun {
 
 impl CaseRun {
     /// The keys of a run request a case may give.
-    pub const KEYS: [&str; 14] = ["top", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "temp", "resolution", "maxmicro", "maxrounds"];
+    pub const KEYS: [&str; 17] = ["top", "print", "output", "wrt", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "temp", "resolution", "maxmicro", "maxrounds"];
 
     /// The run written `transient stop=20n max_step=1n`.
     fn parse(text: &str) -> Result<CaseRun, String> {
@@ -87,6 +115,9 @@ impl CaseRun {
             }
             match key.as_str() {
                 "top" => request.top = Some(value.clone()),
+                "print" => request.print.push(value.clone()),
+                "output" => request.output = Some(value.clone()),
+                "wrt" => request.with_respect_to.push(value.clone()),
                 "sweep" => request.sweep = Some(value.clone()),
                 "stop" => request.stop = Some(CaseRun::real(value)?),
                 "max_step" => request.max_step = Some(CaseRun::real(value)?),
@@ -107,7 +138,7 @@ impl CaseRun {
     }
 
     /// The real written `text`, with a suffix or a sign.
-    fn real(text: &str) -> Result<f64, String> {
+    pub(crate) fn real(text: &str) -> Result<f64, String> {
         let (sign, digits) = text.strip_prefix('-').map_or((1.0, text), |digits| (-1.0, digits));
         let starts = digits.starts_with(|c: char| c.is_ascii_digit());
         let value = if starts { NumberLiteral::new(digits).float_value() } else { f64::NAN };
@@ -129,12 +160,12 @@ pub enum CaseExpectation {
     Refuse(Vec<PlacedCode>),
     /// Accepted, with exactly these warnings.
     Warn(Vec<PlacedCode>),
-    /// The run ends, and each named check ran and passed.
+    /// The run ends, and what the header expects of it is so.
     Run {
         /// The run.
         run: CaseRun,
-        /// The names of the `require` checks.
-        checks: Vec<String>,
+        /// What must be so.
+        expected: RunExpectation,
     },
     /// The run fails.
     Fail {
@@ -143,6 +174,43 @@ pub enum CaseExpectation {
         /// The code it fails with.
         code: String,
     },
+}
+
+/// The entries of a header, in the order written.
+struct CaseHeader<'t> {
+    /// The key and the value of each.
+    entries: Vec<(&'t str, &'t str)>,
+}
+
+impl<'t> CaseHeader<'t> {
+    /// The entries that say what must be so of a run.
+    const OF_A_RUN: [&'static str; 4] = ["checks", "std_checks", "row", "record"];
+
+    /// The header `text` opens with.
+    fn read(text: &'t str) -> Result<CaseHeader<'t>, String> {
+        let entry = |line: &'t str| line.split_once(':').map(|(key, value)| (key.trim(), value.trim())).ok_or_else(|| format!("the header line `{}` is not `key: value`", line.trim()));
+        let entries = text.lines().map_while(|line| line.strip_prefix("//!")).map(entry).collect::<Result<Vec<_>, String>>()?;
+        let known = |key: &str| ["items", "expect"].contains(&key) || CaseHeader::OF_A_RUN.contains(&key);
+        match entries.iter().find(|(key, _)| !known(key)) {
+            Some((key, _)) => Err(format!("`{key}` is no entry of a header (`items`, `expect`, `{}`)", CaseHeader::OF_A_RUN.join("`, `"))),
+            None => Ok(CaseHeader { entries }),
+        }
+    }
+
+    /// The value of every entry `wanted`.
+    fn values(&self, wanted: &str) -> Vec<&'t str> {
+        self.entries.iter().filter(|(key, _)| *key == wanted).map(|(_, value)| *value).collect()
+    }
+
+    /// The names the entries `wanted` list, separated by commas.
+    fn listed(&self, wanted: &str) -> Vec<String> {
+        self.values(wanted).into_iter().flat_map(|value| value.split(',')).map(|part| part.trim().to_string()).filter(|part| !part.is_empty()).collect()
+    }
+
+    /// The first entry that says what must be so of a run.
+    fn run_entry(&self) -> Option<&'t str> {
+        self.entries.iter().map(|(key, _)| *key).find(|key| CaseHeader::OF_A_RUN.contains(key))
+    }
 }
 
 /// A case, its header read.
@@ -173,19 +241,16 @@ impl CaseFile {
 
     /// The case named `name` with the text `text`.
     pub fn of_text(name: &str, text: &str) -> Result<CaseFile, String> {
-        let entries = text.lines().map_while(|line| line.strip_prefix("//!")).map(|line| line.split_once(':').map(|(key, value)| (key.trim(), value.trim())).ok_or_else(|| format!("the header line `{}` is not `key: value`", line.trim())));
-        let entries = entries.collect::<Result<Vec<(&str, &str)>, String>>()?;
-        if let Some((key, _)) = entries.iter().find(|(key, _)| !["items", "expect", "checks"].contains(key)) {
-            return Err(format!("`{key}` is no entry of a header (`items`, `expect`, `checks`)"));
-        }
-        let listed = |wanted: &str| -> Vec<String> { entries.iter().filter(|(key, _)| *key == wanted).flat_map(|(_, value)| value.split(',')).map(|part| part.trim().to_string()).filter(|part| !part.is_empty()).collect() };
-        let items = listed("items");
+        let header = CaseHeader::read(text)?;
+        let items = header.listed("items");
         if items.is_empty() {
             return Err("the header names no item (`//! items: 8.2.3`)".to_string());
         }
-        let expected: Vec<&str> = entries.iter().filter(|(key, _)| *key == "expect").map(|(_, value)| *value).collect();
-        let expectation = CaseExpectation::parse(&expected, listed("checks"))?;
-        expectation.hold_items(&items)?;
+        let expected = RunExpectation::parse(header.listed("checks"), &header.listed("std_checks"), &header.values("row"), &header.values("record"), &items)?;
+        let expectation = CaseExpectation::parse(&header.values("expect"), header.run_entry(), expected)?;
+        if let CaseExpectation::Run { expected, .. } = &expectation {
+            expected.hold_items(&items, text)?;
+        }
         Ok(CaseFile { name: name.to_string(), path: CaseFile::directory().join(name), items, expectation })
     }
 
@@ -220,21 +285,22 @@ impl CaseFile {
 }
 
 impl CaseExpectation {
-    /// The expectation the `expect:` entries give, with the names of `checks:`.
-    fn parse(expected: &[&str], checks: Vec<String>) -> Result<CaseExpectation, String> {
-        let runs = expected.iter().any(|entry| entry.starts_with("run "));
-        if !runs && !checks.is_empty() {
-            return Err("`checks` belongs to a case that is run".to_string());
+    /// The expectation the `entries` of `expect:` give. A case that is run expects `expected` of its run; `run_entry` is the first entry that says so, and
+    /// a fault of any other case.
+    fn parse(entries: &[&str], run_entry: Option<&str>, expected: RunExpectation) -> Result<CaseExpectation, String> {
+        let runs = entries.iter().any(|entry| entry.starts_with("run "));
+        if let Some(entry) = run_entry.filter(|_| !runs) {
+            return Err(format!("`{entry}` belongs to a case that is run"));
         }
-        match expected {
+        match entries {
             [] => Err("the header says nothing of what must happen (`//! expect: accept`)".to_string()),
             ["accept"] => Ok(CaseExpectation::Accept),
             [entry] if runs => {
                 let run = CaseRun::parse(&entry["run ".len()..])?;
-                if checks.is_empty() {
+                if expected.is_empty() {
                     return Err("a case that is run names its checks (`//! checks: 3.4.2`)".to_string());
                 }
-                Ok(CaseExpectation::Run { run, checks })
+                Ok(CaseExpectation::Run { run, expected })
             }
             [entry] if entry.starts_with("fail ") => {
                 let (run, code) = entry["fail ".len()..].rsplit_once(' ').filter(|(_, code)| CaseFile::is_code(code)).ok_or_else(|| format!("`{entry}` ends in no code"))?;
@@ -260,19 +326,6 @@ impl CaseExpectation {
             None => Err(format!("`{}` is not one of `accept`, `refuse`, `warn`, `run` and `fail`", entries.join("`, `"))),
         }
     }
-
-    /// Whether each check is named after one of `items`, and each item has a check; the fault otherwise.
-    fn hold_items(&self, items: &[String]) -> Result<(), String> {
-        let CaseExpectation::Run { checks, .. } = self else { return Ok(()) };
-        let names = |check: &str, item: &str| check.strip_prefix(item).is_some_and(|rest| rest.is_empty() || rest.starts_with(' '));
-        if let Some(check) = checks.iter().find(|check| !items.iter().any(|item| names(check, item))) {
-            return Err(format!("the check `{check}` is named after none of the items"));
-        }
-        match items.iter().find(|item| !checks.iter().any(|check| names(check, item))) {
-            Some(item) => Err(format!("the item `{item}` has no check")),
-            None => Ok(()),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -296,12 +349,12 @@ mod tests {
 
     #[test]
     fn every_form_of_header_is_read() {
-        let placed = |code: &str, place: &str| PlacedCode { code: code.to_string(), place: place.to_string() };
+        let placed = |code: &str, place: &str| PlacedCode { code: code.to_string(), place: DiagnosticPlace::Case(place.to_string()) };
         assert_eq!(Header::expectation("//! items: 8.2.3, 8.2.4\n//! expect: accept"), CaseExpectation::Accept);
         assert_eq!(Header::expectation("//! items: 8.2.3\n//! expect: refuse E0319 at 9:1\n//! expect: refuse E0318 at 7:21"), CaseExpectation::Refuse(vec![placed("E0318", "7:21"), placed("E0319", "9:1")]));
         assert_eq!(Header::expectation("//! items: W0101\n//! expect: warn W0101 at 5:25"), CaseExpectation::Warn(vec![placed("W0101", "5:25")]));
-        let CaseExpectation::Run { run, checks } = Header::expectation("//! items: 3.4.2, note 3.4/1\n//! expect: run dc sweep=Top.x from=-1 to=1m step=0.5\n//! checks: 3.4.2 low, 3.4.2 high, note 3.4/1") else { panic!("a run") };
-        assert_eq!(checks, ["3.4.2 low", "3.4.2 high", "note 3.4/1"]);
+        let CaseExpectation::Run { run, expected } = Header::expectation("//! items: 3.4.2, note 3.4/1\n//! expect: run dc sweep=Top.x from=-1 to=1m step=0.5\n//! checks: 3.4.2 low, 3.4.2 high, note 3.4/1") else { panic!("a run") };
+        assert_eq!(expected.checks, ["3.4.2 low", "3.4.2 high", "note 3.4/1"]);
         let request = run.overrides().expect("the request");
         assert_eq!((request.sweep.as_deref(), request.from, request.to, request.step), (Some("Top.x"), Some(-1.0), Some(1e-3), Some(0.5)));
         let CaseExpectation::Fail { run, code } = Header::expectation("//! items: 15/I3\n//! expect: fail transient stop=20n set:Top.n=0x10 E0501") else { panic!("a failure") };
@@ -310,10 +363,45 @@ mod tests {
     }
 
     #[test]
+    fn a_diagnostic_in_another_file_is_read_by_its_name() {
+        let CaseExpectation::Refuse(placed) = Header::expectation("//! items: 11/3\n//! expect: refuse E0414 in analog.msl\n//! expect: refuse E0414 at 6:13") else { panic!("a refusal") };
+        assert_eq!(placed.iter().map(PlacedCode::to_string).collect::<Vec<_>>(), ["E0414 at 6:13", "E0414 in analog.msl"]);
+        let fault = |text: &str| assert_eq!(Header::fault(&format!("//! items: 11/3\n//! expect: refuse {text}\n")), format!("`{text}` is not `<code> at <line>:<column>` or `<code> in <file>`"));
+        fault("E0414 in analog");
+        fault("E04 in analog.msl");
+        fault("E0414 in analog.msl at 6:13");
+    }
+
+    #[test]
+    fn a_run_names_what_it_prints_measures_and_differentiates_by() {
+        let CaseExpectation::Run { run, .. } = Header::expectation("//! items: 1.1\n//! expect: run sens print=Top.a print=Top.b output=Top.c wrt=Top.r wrt=Top.s\n//! checks: 1.1") else { panic!("a run") };
+        let request = run.overrides().expect("the request");
+        assert_eq!((request.print, request.output.as_deref(), request.with_respect_to), (vec!["Top.a".to_string(), "Top.b".to_string()], Some("Top.c"), vec!["Top.r".to_string(), "Top.s".to_string()]));
+    }
+
+    #[test]
+    fn the_claims_and_the_checks_of_the_library_are_read() {
+        let header = "//! items: 1.1, 1.2, 1.3\n//! expect: run op\n//! std_checks: hold, 1.1 setup\n//! row: 1.2: value at Top.a is 5\n//! record: 1.3: trace count 2";
+        let CaseExpectation::Run { expected, .. } = Header::expectation(header) else { panic!("a run") };
+        assert!(expected.checks.is_empty());
+        assert_eq!(expected.library_checks.iter().map(|check| (check.item.as_deref(), check.name.as_str())).collect::<Vec<_>>(), [(None, "hold"), (Some("1.1"), "setup")]);
+        assert_eq!(expected.claims.iter().map(|claim| claim.item.as_str()).collect::<Vec<_>>(), ["1.2", "1.3"]);
+    }
+
+    #[test]
+    fn a_claim_or_a_check_of_the_library_with_a_fault_is_refused() {
+        let fault = |entries: &str| Header::fault(&format!("//! items: 1.1\n//! expect: run op\n{entries}\nmodule Top() {{ require(\"own\", true); }}\n"));
+        assert_eq!(fault("//! std_checks: hold"), "the item `1.1` has no check");
+        assert_eq!(fault("//! checks: 1.1\n//! std_checks: own"), "the check `own` is written by the case and not by `std`: name it after an item");
+        assert_eq!(fault("//! record: 1.2: trace count 2"), "the claim of `1.2` is of none of the items");
+        assert_eq!(Header::fault("//! items: 1.1\n//! expect: accept\n//! row: 1.1: value at Top.a is 5\n"), "`row` belongs to a case that is run");
+    }
+
+    #[test]
     fn a_header_with_a_fault_is_refused() {
         assert_eq!(Header::fault("module Top() {}\n"), "the header names no item (`//! items: 8.2.3`)");
         assert_eq!(Header::fault("//! items: 1.1\n"), "the header says nothing of what must happen (`//! expect: accept`)");
-        assert_eq!(Header::fault("//! items: 1.1\n//! expect: refuse E0318\n"), "`E0318` is not `<code> at <line>:<column>`");
+        assert_eq!(Header::fault("//! items: 1.1\n//! expect: refuse E0318\n"), "`E0318` is not `<code> at <line>:<column>` or `<code> in <file>`");
         assert_eq!(Header::fault("//! items: 1.1\n//! expect: maybe\n"), "`maybe` is not one of `accept`, `refuse`, `warn`, `run` and `fail`");
         assert_eq!(Header::fault("//! items: 1.1\n//! expect: accept\n//! expect: refuse E0318 at 1:1\n"), "`accept`, `refuse E0318 at 1:1` is not one of `accept`, `refuse`, `warn`, `run` and `fail`");
         assert_eq!(Header::fault("//! items: 1.1\n//! expect: run op\n"), "a case that is run names its checks (`//! checks: 3.4.2`)");
@@ -324,6 +412,6 @@ mod tests {
         assert!(Header::fault("//! items: 1.1\n//! expect: run op stp=1\n//! checks: 1.1\n").starts_with("`stp` is no key of a run"));
         assert_eq!(Header::fault("//! items: 1.1\n//! expect: run op stop=soon\n//! checks: 1.1\n"), "`soon` is not a number");
         assert_eq!(Header::fault("//! A remark\n"), "the header line `A remark` is not `key: value`");
-        assert_eq!(Header::fault("//! remark: a\n"), "`remark` is no entry of a header (`items`, `expect`, `checks`)");
+        assert_eq!(Header::fault("//! remark: a\n"), "`remark` is no entry of a header (`items`, `expect`, `checks`, `std_checks`, `row`, `record`)");
     }
 }

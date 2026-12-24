@@ -3,7 +3,8 @@
 //! - Reading the specification: `inventory` (the rules, notes, codes and walkthrough rows of the text, each with a fingerprint) and `abi_inventory`
 //!   (the numbered paragraphs of `docs/abi/`).
 //! - Holding the proofs: `ledger` (the tables of `ledger/` and the faults of their rows).
-//! - Cases written in MSL: `case_file` (a file of `cases/` and its header) and `case_runner` (the file checked or run against that header).
+//! - Cases written in MSL: `case_file` (a file of `cases/` and its header) and `case_runner` (the file checked or run against that header);
+//!   `run_expectation` (what must be so of a run: its checks) and `run_claim` (the cells of its table and the records it wrote).
 //! - Cases made from the specification's own tables: `placement`, `signatures` and `expressions`.
 //! - A second opinion on the discrete side: `change_list` (what a net did, live or recorded).
 //!
@@ -19,4 +20,6 @@ pub mod expressions;
 pub mod inventory;
 pub mod ledger;
 pub mod placement;
+pub mod run_claim;
+pub mod run_expectation;
 pub mod signatures;

@@ -159,6 +159,12 @@ What the lanes need and the sketches above leave open. The sources are the recor
 - **A case stands on one side.** A case that is accepted or run proves `accepts`; one that is refused, warned of or fails proves `refuses`, and for a `code` row it must expect that code.
 - **Two more headers than the sketch**: `//! expect: warn W0101 at 5:25` (accepted, with exactly that warning) and `set:<path>=<value>` among the keys of a run. `accept` allows no
   warning. A check may be named `<item> <words>`; every item of a run case has a check. Any remark is a `//` comment: every `//!` line is an entry.
+- **What a run is held to beyond its own checks** (the grammar is the table `case_file.rs` opens with):
+  `row: <item>: <column> at <point> is <value> [within <contract>]` for a cell of the table; `record: <item>: <stream> count <number>` and
+  `record: <item>: <stream>[<place>].<field> is <value> [within <contract>]` for the records, the first being 0; `std_checks: hold, 22.5.5/2 setup` for a `require` a module of `std` names
+  itself. A real names a constant of `ToleranceContract` and a case writes no tolerance; a phase is in degrees, as the table gives it, and is held within `AC_PHASE`, where the magnitude of its
+  row has a phase. The run is asked for the streams the claims name, so a trace is read and a stream the design does not have fails the case.
+- **A refusal in another file** is `refuse E0414 in analog.msl`: the file by the name a report gives it, with no line, for a line of `std` moves.
 - **Classes of the galleries**: `value`, `refusable`, `structure`, `explanation`; the last two have `-` on both sides and say why in the note. Items are `D.1/w1`, in the order of the
   rows of every table of the walkthrough.
 - **Classes of the ABI**: `producer` (both sides), `caller` (`accepts`; `refuses` is `-`), `definition`.

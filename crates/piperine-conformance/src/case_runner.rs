@@ -1,14 +1,17 @@
 //! A case judged against its header. The front end is always the first judge: a case that must run, and one that must fail in its run, is accepted
-//! without a diagnostic before anything is compiled. Nothing is forgiven: one diagnostic more, a check that did not run and a panic all break the case.
+//! without a diagnostic before anything is compiled. Nothing is forgiven: one diagnostic more, a check that did not run, a claim that is not so and a panic
+//! all break the case.
 
-use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
-use piperine_api::{Failure, Project, Session, Verdict};
+use piperine_api::{Failure, Project, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Kept;
 
-use crate::case_file::{CaseExpectation, CaseFile, CaseRun, PlacedCode};
+use crate::case_file::{CaseExpectation, CaseFile, CaseRun, DiagnosticPlace, PlacedCode};
+use crate::run_claim::RunObservation;
+use crate::run_expectation::RunExpectation;
 
 /// Whether a case did what its header says.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,15 +80,15 @@ impl CaseRunner {
     pub fn run(case: &CaseFile, cache: &CompileCache) -> CaseVerdict {
         match &case.expectation {
             CaseExpectation::Accept | CaseExpectation::Refuse(_) | CaseExpectation::Warn(_) => CaseVerdict::Held,
-            CaseExpectation::Run { run, checks } => {
-                let given = CaseRunner::caught(|| match CaseRunner::verdict(case, run, cache) {
-                    Ok(verdict) => CaseRunner::unheld(checks, &verdict),
+            CaseExpectation::Run { run, expected } => {
+                let given = CaseRunner::caught(|| match CaseRunner::observed(case, run, expected.streams(), cache) {
+                    Ok(given) => expected.judged(&given),
                     Err(failure) => format!("the run failed: {}", CaseRunner::one_line(&failure)),
                 });
-                CaseVerdict::of("every check ran and passed".to_string(), given)
+                CaseVerdict::of(RunExpectation::HELD.to_string(), given)
             }
             CaseExpectation::Fail { run, code } => {
-                let given = CaseRunner::caught(|| match CaseRunner::verdict(case, run, cache) {
+                let given = CaseRunner::caught(|| match CaseRunner::observed(case, run, Vec::new(), cache) {
                     Ok(_) => "the run ended without a failure".to_string(),
                     Err(failure) => failure.code().filter(|given| given.as_str() == code).map_or_else(|| format!("the run failed: {}", CaseRunner::one_line(&failure)), |given| format!("the run fails with {}", given.as_str())),
                 });
@@ -123,9 +126,9 @@ impl CaseRunner {
             let files = design.files();
             for found in found {
                 let file = files.get(found.file.index()).ok_or_else(|| format!("{} in no file", found.diagnostic.code))?;
-                let place = CaseRunner::place(file.text(), found.diagnostic.span().start);
                 let own = path.file_name().is_some_and(|name| Path::new(file.name()).file_name() == Some(name));
-                placed.push(PlacedCode { code: found.diagnostic.code.to_string(), place: if own { place } else { format!("{}:{place}", file.name()) } });
+                let place = if own { DiagnosticPlace::Case(CaseRunner::place(file.text(), found.diagnostic.span().start)) } else { DiagnosticPlace::File(file.name().to_string()) };
+                placed.push(PlacedCode { code: found.diagnostic.code.to_string(), place });
             }
         }
         placed.sort();
@@ -140,28 +143,16 @@ impl CaseRunner {
         format!("{line}:{column}")
     }
 
-    /// The checks of the case's run.
-    fn verdict(case: &CaseFile, run: &CaseRun, cache: &CompileCache) -> Result<Verdict, Failure> {
+    /// What the case's run gave, with the records of `streams`; of every stream but the traces when it names none.
+    fn observed(case: &CaseFile, run: &CaseRun, streams: Vec<String>, cache: &CompileCache) -> Result<RunObservation, Failure> {
         let project = Project::file(&case.path)?;
         // the header's keys were read with the header
-        let overrides = run.overrides().map_err(Failure::Backend)?;
+        let overrides = RequestOverrides { streams, ..run.overrides().map_err(Failure::Backend)? };
         let spec = project.request(None, &overrides)?;
         let mut session = Session::open(&project, &spec, &cache.settings())?;
-        let mut verdict = Verdict::new();
-        session.run(&mut verdict)?;
-        Ok(verdict)
-    }
-
-    /// What of `checks` did not hold: a name that never ran, one that did not pass, a `require` the header does not list, any other check that failed.
-    fn unheld(checks: &[String], verdict: &Verdict) -> String {
-        let ran: BTreeSet<&str> = verdict.requires().iter().map(|(name, _)| name.as_str()).collect();
-        let mut faults: Vec<String> = checks.iter().filter(|check| !ran.contains(check.as_str())).map(|check| format!("`{check}` did not run")).collect();
-        faults.extend(verdict.requires().iter().filter(|(_, passed)| !passed).map(|(name, _)| format!("`{name}` did not pass")));
-        faults.extend(ran.iter().filter(|name| !checks.iter().any(|check| check == *name)).map(|name| format!("`{name}` ran and is not in the header")));
-        if faults.is_empty() && !verdict.passed() {
-            faults.push(format!("another check failed: {:?} {:?}", verdict.failed(), verdict.fatal()));
-        }
-        if faults.is_empty() { "every check ran and passed".to_string() } else { faults.join("; ") }
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept)?;
+        Ok(RunObservation { table, records: kept.0, verdict: session.verdict() })
     }
 
     /// The text `work` gives, or the message it panicked with.
@@ -230,6 +221,14 @@ mod tests {
         assert_eq!(Planted::checked_as("refused", "E0210", "E0180"), Planted::broken("refused: E0180 at 5:25", "refused: E0210 at 5:25"));
         assert_eq!(Planted::checked("refused_twice"), Planted::broken("refused: E0210 at 5:25", "refused: E0210 at 5:25, E0210 at 6:25"));
         assert_eq!(Planted::checked_as("warned", "warn W0101", "refuse W0101"), Planted::broken("refused: W0101 at 5:25", "accepted: W0101 at 5:25"));
+    }
+
+    #[test]
+    fn a_refusal_in_a_file_of_the_library_is_named_by_the_file() {
+        assert_eq!(Planted::checked("refused_in_the_library"), CaseVerdict::Held);
+        let twice = "refused: E0414 in analog.msl, E0414 in analog.msl";
+        assert_eq!(Planted::checked_as("refused_in_the_library", "E0414 in analog.msl", "E0414 in nets.msl"), Planted::broken("refused: E0414 in nets.msl, E0414 in nets.msl", twice));
+        assert_eq!(Planted::checked_as("refused_in_the_library", "E0414 in analog.msl", "E0414 at 7:13"), Planted::broken("refused: E0414 at 7:13, E0414 at 7:13", twice));
     }
 
     #[test]

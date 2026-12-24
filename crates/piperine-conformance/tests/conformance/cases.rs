@@ -37,6 +37,15 @@ impl CaseSuite {
         CaseRunner::judge(&case, CompileCache::shared())
     }
 
+    /// The planted case `name` with `written` in its header in the place of `replaced`, judged whole.
+    fn planted_as(name: &str, replaced: &str, written: &str) -> CaseVerdict {
+        let name = format!("runner/{name}.msl");
+        let text = std::fs::read_to_string(CaseFile::directory().join(&name)).unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert!(text.contains(replaced), "{name} holds `{replaced}`");
+        let case = CaseFile::of_text(&name, &text.replace(replaced, written)).unwrap_or_else(|fault| panic!("{fault}"));
+        CaseRunner::judge(&case, CompileCache::shared())
+    }
+
     /// The verdict of a planted case that broke.
     fn broken(wanted: &str, given: &str) -> CaseVerdict {
         CaseVerdict::Broken { wanted: wanted.to_string(), given: given.to_string() }
@@ -61,11 +70,28 @@ fn a_check_that_did_not_pass_breaks_the_case() {
 #[test]
 fn a_run_that_fails_with_its_code_is_held_and_one_that_ends_is_broken() {
     assert_eq!(CaseSuite::planted("failing_run"), CaseVerdict::Held);
-    let text = std::fs::read_to_string(CaseFile::directory().join("runner/passing.msl")).expect("the planted case");
-    let header = "//! expect: run op\n//! checks: 1.1, 1.2\n";
-    assert!(text.contains(header), "the planted case has its header");
-    let case = CaseFile::of_text("runner/passing.msl", &text.replace(header, "//! expect: fail op E0501\n")).expect("a header");
-    assert_eq!(CaseRunner::judge(&case, CompileCache::shared()), CaseSuite::broken("the run fails with E0501", "the run ended without a failure"));
+    let ended = CaseSuite::planted_as("passing", "//! expect: run op\n//! checks: 1.1, 1.2\n", "//! expect: fail op E0501\n");
+    assert_eq!(ended, CaseSuite::broken("the run fails with E0501", "the run ended without a failure"));
+}
+
+#[test]
+fn a_run_whose_claims_are_so_is_held_and_one_that_is_not_as_the_header_says_is_broken() {
+    let held = "every check ran and passed";
+    assert_eq!(CaseSuite::planted("claims"), CaseVerdict::Held);
+    let magnitude = CaseSuite::planted_as("claims", "at 1k is 2 within", "at 1k is 3 within");
+    assert_eq!(magnitude, CaseSuite::broken(held, "1.1: `mag(Top.a)` at 1k is 2e0, not 3e0 within AC_MAGNITUDE"));
+    let count = CaseSuite::planted_as("claims", "solved count 1", "solved count 2");
+    assert_eq!(count, CaseSuite::broken(held, "1.2: the run wrote 1 records of `solved`, not 2"));
+    let absent = CaseSuite::planted_as("claims", "solved count 1", "traced count 0");
+    let CaseVerdict::Broken { given, .. } = absent else { panic!("the design has no stream `traced`") };
+    assert!(given.starts_with("the run failed: E0801: `traced` names no record stream of the design"), "{given}");
+}
+
+#[test]
+fn a_check_a_module_of_the_library_writes_is_held_when_the_header_lists_it() {
+    assert_eq!(CaseSuite::planted("library_check"), CaseVerdict::Held);
+    let unlisted = CaseSuite::planted_as("library_check", "1.1 setup", "1.1 hold");
+    assert_eq!(unlisted, CaseSuite::broken("every check ran and passed", "`hold` did not run; `setup` ran and is not in the header"));
 }
 
 #[test]
