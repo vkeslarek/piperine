@@ -184,9 +184,14 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
     }
 
     /// Whether every method the `impl` `entry` leaves to the engine applies to `ty`: `impl<T> Reversible<T> for Iterator<T>` gives
-    /// the trait to the iterators `rev` runs on alone, so a filtered one does not meet `T: Reversible<u8>` (H.7 rule 3).
+    /// the trait to the iterators `rev` runs on alone, so a filtered one does not meet `T: Reversible<u8>` (H.7 rule 3), and a range
+    /// without both bounds, or over floats, is no source of elements (H.6 rule 3). `Range<T>` and `Iterator<T>` write neither.
     fn engine_admits(&self, entry: DeclarationId, ty: &CheckedType) -> bool {
         let design = self.checker.state.design;
+        let gives_elements = self.checker.state.traits.trait_of_impl(entry).is_some_and(|given| design.language_items().item(given) == Some(LanguageItem::IntoIterator));
+        if gives_elements && matches!(ty, CheckedType::Range { iterable: false, .. }) {
+            return false;
+        }
         design.declaration_data(entry).children.iter().filter_map(|item| design.language_items().item(*item).and_then(IntrinsicBinding::method)).all(|row| ty.admits_row(row))
     }
 
@@ -382,6 +387,10 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         // are told apart by the self type as a generic struct's arguments are
         if ty.is_number_width_type() || matches!(ty, CheckedType::Tuple(_) | CheckedType::Array(..)) {
             return self.self_type_fits(entry, ty);
+        }
+        // no trait of the iterators applies to a range without both bounds (H.6 rule 3)
+        if matches!(ty, CheckedType::Range { iterable: false, .. }) && self.checker.state.traits.trait_of_impl(entry).is_some() {
+            return self.engine_admits(entry, ty);
         }
         let (CheckedType::Struct(nominal) | CheckedType::Enum(nominal) | CheckedType::Module(nominal)) = ty else { return true };
         if nominal.arguments.is_empty() {

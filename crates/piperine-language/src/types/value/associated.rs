@@ -55,7 +55,8 @@ impl ExpressionTyping<'_, '_> {
 
     /// `Range::contains(r, x)` and `Option::map(o, f)`: the method `function` of an `impl`, called by the path of the type it is written
     /// for, is the method call of its first argument, `r.contains(x)` (§3.7.8), when its body is the engine's or it has parameters of
-    /// its own beside those of a generic `impl`: the receiver gives the `impl`'s, then the other arguments the method's. A first
+    /// its own beside those of a generic `impl`: the receiver gives the `impl`'s, then the other arguments the method's. So is every
+    /// method of `Range` and `Iterator`, whose type alone does not say which of its `impl`s apply to a value (H.6 rule 3). A first
     /// argument of another type, or of other arguments than the path writes on it, is `E0180`. `None` when `function` is no such
     /// method, or the call gives it no receiver.
     pub(super) fn method_as_the_dot(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
@@ -64,7 +65,8 @@ impl ExpressionTyping<'_, '_> {
         let name = design.declaration_data(function).name.as_ref()?.text.as_str();
         let DeclarationKind::Impl(owner) = &design.declaration_data(design.declaration_data(function).parent?).kind else { return None };
         let own = self.lower_type_quietly(owner.self_value_type);
-        if !self.takes_self(function) || !is_generic_twice && self.engine_row(function).is_none() {
+        let of_a_sequence = matches!(own, Some(CheckedType::Range { .. } | CheckedType::Iterator { .. }));
+        if !self.takes_self(function) || !is_generic_twice && !of_a_sequence && self.engine_row(function).is_none() {
             return None;
         }
         let (first, rest) = args.split_first()?;
@@ -77,6 +79,9 @@ impl ExpressionTyping<'_, '_> {
             && self.takes_written_arguments(callee, &receiver)
         {
             return Some(self.found_method_call(expr, (first.value, &receiver), found, rest));
+        }
+        if matches!(received, CheckedType::Range { iterable: false, .. }) && matches!(own, Some(CheckedType::Range { .. })) {
+            return Some(self.method_not_found(expr, &received));
         }
         let (file, span) = (self.file_of_expression(first.value), design.expression_node(first.value).span);
         let written = !self.type_segment_arguments(callee).is_empty();
