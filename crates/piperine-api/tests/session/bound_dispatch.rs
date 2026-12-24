@@ -1337,6 +1337,12 @@ impl EmittingRecursion {
         if functions_first { format!("{items}{modules}") } else { format!("{modules}{items}") }
     }
 
+    /// Asserts that `found` is `written`, the records of one evaluation in the order written, once for each evaluation: in
+    /// `analog` every record of every evaluation is delivered (§19 rule 3).
+    fn assert_every_evaluation_records(found: &[f64], written: &[f64], call: &str) {
+        assert!(!found.is_empty() && found.chunks(written.len()).all(|evaluation| evaluation == written), "{call}: {found:?}");
+    }
+
     /// The `x` of each record of the stream `note` that `analysis` of `source` (2 us of a transient) delivers, which names that stream.
     fn traced(source: &str, analysis: &str) -> Vec<f64> {
         let directory = tempfile::tempdir().expect("tmp");
@@ -1385,8 +1391,7 @@ fn a_recursion_that_emits_is_a_residual_function() {
 }
 
 /// A recursion delivers its records in the order it writes them (§19): `count(3)` writes 3, 2, 1 and 0 on its way down and gives 3, so
-/// a reaction that then writes 10 + 3 records 13 after them. In `analog` a site holds the last record of an evaluation, the 0 that
-/// `note(0.0)` written directly records.
+/// a reaction that then writes 10 + 3 records 13 after them. In `analog` each evaluation delivers all four, as a loop does (§19 rule 3).
 #[test]
 fn a_recursion_delivers_its_records_in_the_order_written() {
     let count = "fn count(n: f64) -> f64 { note(n); if n == 0.0 { 0.0 } else { count(n - 1.0) + 1.0 } }";
@@ -1394,14 +1399,14 @@ fn a_recursion_delivers_its_records_in_the_order_written() {
         let reaction = EmittingRecursion::reaction(count, "let held = count(3.0); emit(\"note\", x: 10.0 + held);", functions_first);
         assert_eq!(EmittingRecursion::traced(&reaction, "transient"), [3.0, 2.0, 1.0, 0.0, 13.0]);
         let analog = |call: &str| EmittingRecursion::traced(&EmittingRecursion::design(count, call, functions_first), "op");
-        assert_eq!(analog("count(3.0)"), analog("note(0.0)"));
+        EmittingRecursion::assert_every_evaluation_records(&analog("count(3.0)"), &[3.0, 2.0, 1.0, 0.0], "count(3.0)");
     }
 }
 
 /// A call through a bound or of a method writes the records of the function the instance runs (§3.7.8, §19 rule 10), in a recursion
 /// too: `down(S { a: 2.0 }, 2.0)` and `fall(2.0)` write 4, 2 and 0 and give 0 + 1 + 1 = 2, so a reaction that then writes 10 + 2
-/// records 12 after them. `tell` of 3 writes 6 and `times::<3>` of 2 writes 6, each a statement. In `analog` the one site of the
-/// recursion holds its last record, the 0 that `note(0.0)` records.
+/// records 12 after them. `tell` of 3 writes 6 and `times::<3>` of 2 writes 6, each a statement. In `analog` the
+/// recursion delivers every record of every evaluation (§19 rule 3).
 #[test]
 fn a_record_written_through_a_bound_or_a_method_is_delivered() {
     for functions_first in [true, false] {
@@ -1414,7 +1419,7 @@ fn a_record_written_through_a_bound_or_a_method_is_delivered() {
         }
         let analog = |call: &str| EmittingRecursion::traced(&EmittingRecursion::design(WRITERS, call, functions_first), "op");
         for call in ["down(S { a: 2.0 }, 2.0)", "(S { a: 2.0 }).fall(2.0)"] {
-            assert_eq!(analog(call), analog("note(0.0)"), "{call}");
+            EmittingRecursion::assert_every_evaluation_records(&analog(call), &[4.0, 2.0, 0.0], call);
         }
     }
 }
@@ -1432,7 +1437,7 @@ fn a_closure_of_a_recursion_or_of_an_analog_block_writes_its_records() {
         }
         let analog = |call: &str| EmittingRecursion::traced(&EmittingRecursion::design(WRITERS, call, functions_first), "op");
         for call in ["echo(2.0)", "copied(2.0)"] {
-            assert_eq!(analog(call), analog("note(0.0)"), "{call}");
+            EmittingRecursion::assert_every_evaluation_records(&analog(call), &[2.0, 1.0, 0.0], call);
         }
         for call in ["({ let write = |x: f64| note(x); write(1.0) })", "apply(|x: f64| note(x), 1.0)", "apply(note, 1.0)", "({ let write = note; write(1.0) })"] {
             assert_eq!(analog(call), analog("note(1.0)"), "{call}");
@@ -1634,7 +1639,7 @@ fn a_generic_function_is_a_value_wherever_something_gives_its_arguments() {
 /// and the elements of an array, reversed or not, sum to 6.
 #[test]
 fn a_function_takes_a_range_or_an_iterator_in_every_position() {
-    let items = "fn total(r: Range<u32>) -> u32 { r.sum() }\nfn size(r: Range<u32>) -> usize { let mut n = 0usize; for i in r { n += 1; } n }\n\
+    let items = "fn total(r: Range<u32>) -> u32 { r.sum() }\nfn size(r: Range<u32>) -> usize { let n = 0usize; for i in r { n += 1; } n }\n\
                  fn add(i: Iterator<f64>) -> f64 { i.sum() }";
     for (expression, wanted) in [
         ("total(0u32..4u32) as f64", 6.0),
@@ -1793,7 +1798,8 @@ fn part(p: P) -> u8 { match p { P { a: 1, b } => b, P { .. } => 0 } }"#;
         ("(match \"on\" { \"on\" => 1u8, _ => 0 }) as f64", 1.0),
         ("(match U { U => 1u8 }) as f64", 1.0),
         ("part(P { a: 1, b: 5 }) as f64", 5.0),
-        ("part(P { a: 2, b: 5 }) as f64", 0.0),
+        // read one above its 0: a node whose contribution is the constant 0 is merged with ground, and has no row
+        ("(part(P { a: 2, b: 5 }) + 1) as f64", 1.0),
         ("(match W(6, 2) { W(first, _) => first }) as f64", 6.0),
         ("(match [1u8, 2, 3, 4] { [first, .., last] => first + last }) as f64", 5.0),
     ]);
