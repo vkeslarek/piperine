@@ -1,6 +1,7 @@
 //! What the host prints never changes what the model computes (docs/spec §15, §17.2 rule 2): the same design run with and without a
-//! printed `let` has the same records at the same times, in the order they were made. Beside it, a
-//! `cross` no node moves is compiled as any other and fires in a design with nothing continuous.
+//! printed `let` has the same records at the same times, in the order they were made. Beside it, the crossings nothing hears: a
+//! `cross` under a guard that is false makes no time point (§13 rule 5, §17.3 rule 5), and one no node moves is compiled as any
+//! other and fires in a design with nothing continuous.
 //!
 //! Every time and value below is worked out by hand from the source; the runs last 30 ns with steps of at most 100 ns.
 
@@ -34,6 +35,16 @@ digital for Top {
 const WRITTEN_AT_SETTLE: &str = "module Top() { signal a: Electrical; signal n: Bit<u8> = 0; let twice = n as f64 * 2.0; }
 analog for Top { i(a, gnd) +> 1n * ddt(v(a)) + 1e-3 * (v(a) - 1.0 - 1e8 * now()); }
 digital for Top { on settle() { n <- 1; emit(\"point\", t: now(), n: n); } }
+";
+
+/// `a` crosses zero at 23.45 ns; the crossing is heard while `open` is true.
+const GUARDED: &str = "module Top() { signal a: Electrical; signal open: Bit = START; }
+analog for Top { v(a) +> 1e7 * now() - 0.2345; }
+digital for Top {
+    REACTION
+    on cross(v(a)) && open { emit(\"hit\", t: now()); }
+    on settle() { emit(\"point\", t: now()); }
+}
 ";
 
 /// Nothing continuous, and two crossings: of a value a carrier alone moves, from −0.5 to 0.5 at 10 ns, and of one the time alone
@@ -136,6 +147,28 @@ fn a_printed_let_reads_a_settle_commit_at_the_next_time_point() {
     let values: Vec<&TableCell> = printed.table.rows.iter().map(|row| &row[1]).collect();
     assert_eq!(values[0], &TableCell::Real(0.0));
     assert!(values[1..].iter().all(|value| **value == TableCell::Real(2.0)), "{values:?}");
+}
+
+#[test]
+fn a_crossing_under_a_false_guard_makes_no_time_point() {
+    let run = |start: &str, reaction: &str| Observation::of(&GUARDED.replace("START", start).replace("REACTION", reaction), &[]);
+    let never = run("false", "");
+    assert!(never.field("hit", "t").is_empty() && never.has_the_end_points_alone(), "{:?}", never.field("point", "t"));
+
+    // true all along, or from an instant within the step the crossing lies in
+    for (start, reaction) in [("true", ""), ("false", "on at(23n) { open <- true; }")] {
+        let heard = run(start, reaction);
+        let hits = heard.field("hit", "t");
+        assert!(hits.len() == 1 && (hits[0] - 23.45e-9).abs() < 1e-12, "{reaction}: {hits:?}");
+        assert!(heard.field("point", "t").contains(&hits[0]), "the crossing is a time point: {:?}", heard.field("point", "t"));
+    }
+
+    // true after the crossing: false where it lies, so it is not heard and makes no time point
+    let late = run("false", "on at(24n) { open <- true; }");
+    assert!(late.field("hit", "t").is_empty() && late.has_the_end_points_alone(), "{:?}", late.field("point", "t"));
+    // false again before it
+    let early = run("true", "on at(23n) { open <- false; }");
+    assert!(early.field("hit", "t").is_empty() && early.has_the_end_points_alone(), "{:?}", early.field("point", "t"));
 }
 
 #[test]

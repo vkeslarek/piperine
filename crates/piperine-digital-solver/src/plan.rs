@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use crate::call_plan::{CallPlans, DeviceCalls, SharedScratch};
 use crate::dag::Dag;
+use crate::engine::crossing_gate::CrossingGate;
 use crate::run::{MicrostepScratch, Phase};
 use crate::store::Store;
 use crate::observe::{ObservationNames, ObservedEvent};
@@ -232,6 +233,8 @@ pub struct PlanAnalysis {
     crossing: Vec<Vec<bool>>,
     /// Per event net, the reactions it triggers.
     event_readers: EventReaders,
+    /// The crossings under a guard made only of discrete carriers.
+    crossing_gates: Vec<CrossingGate>,
     /// The nets only a variable of the host reads on the analog side.
     observed_nets: Vec<DigitalNetId>,
     /// The nets with those marked as the ones the analog side reads, so that the held settle commits are read for them as they are
@@ -339,6 +342,11 @@ impl PlanAnalysis {
     /// Per event net, the reactions a firing of it calls.
     pub fn event_readers(&self) -> &EventReaders {
         &self.event_readers
+    }
+
+    /// The crossings under a guard made only of discrete carriers (docs/spec §13 rule 5).
+    pub(crate) fn crossing_gates(&self) -> &[CrossingGate] {
+        &self.crossing_gates
     }
 
     /// The nets only a variable of the host reads on the analog side, in id order.
@@ -860,6 +868,7 @@ impl DigitalPlan {
             samples,
             crossing,
             event_readers: EventReaders::of(nets, &bound),
+            crossing_gates: CrossingGate::of(nets, &bound),
             observed_nets: (0..nets.len() as u32).map(DigitalNetId).filter(|net| nets[net.0 as usize].is_only_observed()).collect(),
             observed_specifications: PlanAnalysis::as_observed(nets),
         })

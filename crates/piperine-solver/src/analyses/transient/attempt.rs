@@ -48,6 +48,8 @@ pub(crate) struct DeviceRun {
     pub(super) net_records: std::sync::Arc<[bool]>,
     /// The circuit has a `CROSS` watch: every step ends on its tick and a crossing is located.
     pub(super) locates: bool,
+    /// The crossings nothing hears in the step being taken: they are not located.
+    pub(super) closed: Vec<crate::protocol::EventNetId>,
     /// The attempts of the current step that went past a crossing.
     pub(super) located: Option<Located>,
     /// The last landing whose solution did not cross: the step from it, once it missed again,
@@ -64,6 +66,12 @@ pub(crate) struct DeviceRun {
 }
 
 impl DeviceRun {
+    /// The crossings the attempts from now on do not locate.
+    pub(crate) fn close_crossings(&mut self, closed: &[crate::protocol::EventNetId]) {
+        self.closed.clear();
+        self.closed.extend_from_slice(closed);
+    }
+
     /// The run of a transient with `options` before its first step: the clock at the start, the
     /// session's tick length `spt`, the digital nets' names, and whether a `CROSS` watch is located.
     pub(super) fn new(options: &TransientAnalysisOptions, sample_point: f64, net_names: std::sync::Arc<[String]>, locates: bool) -> DeviceRun {
@@ -84,6 +92,7 @@ impl DeviceRun {
             net_names,
             net_records: std::sync::Arc::from([]),
             locates,
+            closed: Vec::new(),
             located: None,
             missed: None,
             retaken: None,

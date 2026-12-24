@@ -1,7 +1,7 @@
 //! The step controller of a transient: the TR-BDF2 step, its truncation test, the next step's size, the cut after a failure and the crossing locator.
 
 use piperine_analog_solver::crossing::{CrossDirection, Prediction};
-use piperine_analog_solver::device::SolveEnvironment;
+use piperine_analog_solver::device::{Rising, SolveEnvironment};
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use crate::protocol::ProposalBound;
 use crate::prelude::TransientStep;
@@ -339,7 +339,8 @@ impl TransientSolver<'_> {
     /// watch's own pins, else the session's `ttol` and potential `abstol`). When one is not, the
     /// step is retaken at the earliest landing (`landing_tick`): `Some(landing)`. `None` accepts
     /// the attempt: every crossing is within tolerance, or the earliest landing is the attempt's
-    /// own tick; an attempt at a landing whose watches did not rise is a missed landing.
+    /// own tick; an attempt at a landing whose watches did not rise is a missed landing. A watch whose guard is false
+    /// over the whole step is not located: it makes no time point (§13 rule 5).
     pub(super) fn device_locate(&mut self, run: &mut DeviceRun, t1: f64) -> crate::circuit::result::Result<Option<f64>> {
         let t0 = run.time_loop.current_time;
         if run.located.as_ref().is_some_and(|l| l.from != t0) {
@@ -349,6 +350,7 @@ impl TransientSolver<'_> {
         let amb = SolveEnvironment { time: run.time_loop.origin + t1, ..self.system.ambient() };
         let (ttol, etol) = (self.options.ttol, self.system.context.tolerances.vntol);
         let rising = self.device_bound().analog.rising(&x, amb)?;
+        let silent = self.silent_crossings(run, &rising)?;
         let (from, attempt) = ((t0 / run.sample_point).round(), (t1 / run.sample_point).round());
         if let Some(missed) = run.located.as_ref().and_then(|located| located.missed_at(from, attempt, &rising, run.missed.as_ref())) {
             run.missed = Some(missed);
@@ -356,6 +358,9 @@ impl TransientSolver<'_> {
         let mut earliest = f64::INFINITY;
         for r in &rising {
             let key = (r.instance, r.watch);
+            if silent.contains(&key) {
+                continue;
+            }
             let prev = run.located.as_ref().and_then(|l| l.past.iter().find(|(k, _)| *k == key).map(|(_, p)| *p));
             let estimate = Self::crossing_estimate(t0, r.before, t1, r.now, prev);
             let watch_ttol = r.ttol.unwrap_or(ttol);
@@ -380,6 +385,22 @@ impl TransientSolver<'_> {
             }
         }
         Ok(Some(earliest * run.sample_point))
+    }
+
+    /// The `(instance, watch)` of each crossing of `rising` that nothing hears in the step being taken.
+    fn silent_crossings(&mut self, run: &DeviceRun, rising: &[Rising]) -> crate::circuit::result::Result<Vec<(usize, usize)>> {
+        let mut silent = Vec::new();
+        if run.closed.is_empty() {
+            return Ok(silent);
+        }
+        let bound = self.device_bound();
+        for r in rising {
+            let Some(event) = bound.analog.crossing_event(r.instance, r.watch) else { continue };
+            if run.closed.contains(&bound.names.event_net(r.instance, event)?) {
+                silent.push((r.instance, r.watch));
+            }
+        }
+        Ok(silent)
     }
 
     /// The `REJECT` trace record of a step that failed the truncation test.

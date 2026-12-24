@@ -33,7 +33,7 @@ use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 use host::Waiter;
 use retake::JumpRetake;
 use super::sides::{
-    EventNetId, AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, DigitalSide, SideHorizon, InstantMode, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
+    EventNetId, AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, ClosedCrossings, DigitalSide, SideHorizon, InstantMode, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
 };
 use super::statistics::{InstantCause, StepEnd, StepStatistics};
 use super::sink::{SinkDelivery, Sink};
@@ -398,8 +398,13 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
             self.collect(SideAnalysisKind::Transient);
 
             // Steps 3 and 4: one analog attempt to t_c.
+            let mut closed = ClosedCrossings::default();
             let mut crossings = Vec::new();
             let samples = if unknowns {
+                if let Some(start) = &c.discrete {
+                    closed = self.discrete.closed_crossings(start, tick_c);
+                }
+                self.analog.close_crossings(&closed.over_the_step);
                 let landing = !matches!(advanced, AdvanceOutcome::Reached) || self.settle_delivered;
                 match self.attempt_step(tick_c, t_c, landing, now_tick)? {
                     StepAttempt::Retake(target) => {
@@ -422,6 +427,12 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
             } else {
                 Vec::new()
             };
+            // a step retaken to a crossing whose guard turned out false there ends at no time point (docs/spec §13 rule 5)
+            let silent = retaken
+                && matches!(advanced, AdvanceOutcome::Reached)
+                && !crossings.is_empty()
+                && crossings.iter().all(|net| closed.at_the_end.contains(net));
+            let settle = settle && !silent;
             self.samples.clone_from(&samples);
             let step = StepInstant { tick: tick_c, time: t_c, settle, unknowns, stop_tick };
             let outcome = self.run_step_instant(&step, &samples, crossings, &mut jump, &c.analog)?;

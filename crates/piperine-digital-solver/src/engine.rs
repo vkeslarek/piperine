@@ -3,6 +3,7 @@
 //! discrete side of the owner protocol one to one (ABI §8.5, Annex D).
 
 pub mod advance;
+pub mod crossing_gate;
 pub mod instant;
 pub mod observed;
 

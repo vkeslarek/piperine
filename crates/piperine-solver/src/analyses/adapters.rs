@@ -26,7 +26,7 @@ use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::limits::DigitalLimits;
 
 use crate::protocol::{
-    AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, InstantDelivery, SideHorizon, HostContext, InstantMode, SideLandingCause,
+    AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, ClosedCrossings, DeliveredChange, DigitalSide, InstantDelivery, SideHorizon, HostContext, InstantMode, SideLandingCause,
     SideObservation, SideObservations, ObservationKind, SideOrigin, InstantOutcome, ProposalBound, Protocol, Restart, ShadowOutcome, Sink, SinkInterest, StepObserver, StepView, Tick, Waiter,
     AnalogCopySlot, EventNetId, NetId,
 };
@@ -284,6 +284,12 @@ impl DigitalSide for DigitalSolverAdapter {
                 AdvanceStep::Final(tick) => return Ok(AdvanceOutcome::Final(tick.0)),
             }
         }
+    }
+
+    fn closed_crossings(&mut self, start: &DigitalMark, end: Tick) -> ClosedCrossings {
+        let closed = self.digital.closed_crossings(start, DigitalTick(end));
+        let events = |nets: Vec<DigitalNetId>| nets.into_iter().map(|net| EventNetId(net.0)).collect();
+        ClosedCrossings { over_the_step: events(closed.over_the_step), at_the_end: events(closed.at_the_end) }
     }
 
     fn take_observed(&mut self) -> Result<Vec<DeliveredChange>> {
@@ -569,6 +575,10 @@ impl AnalogSide for TransientSide<'_, '_> {
 
     fn refresh_variables(&mut self) -> Result<()> {
         self.tran.device_refresh_variables(&self.run)
+    }
+
+    fn close_crossings(&mut self, closed: &[EventNetId]) {
+        self.run.close_crossings(closed);
     }
 
     fn propose(&mut self, _now: f64, _stop: f64, next_due: Option<f64>) -> f64 {

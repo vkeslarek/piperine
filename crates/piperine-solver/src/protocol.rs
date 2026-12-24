@@ -13,7 +13,7 @@ mod step;
 mod transient;
 
 pub use sides::{
-    AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, DeliveredChange, DigitalSide, InstantDelivery, SideHorizon, InstantMode, SideLandingCause,
+    AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, ClosedCrossings, DeliveredChange, DigitalSide, InstantDelivery, SideHorizon, InstantMode, SideLandingCause,
     SideObservation, SideObservations, ObservationKind, SideOrigin, InstantOutcome, ProposalBound, Restart, ShadowOutcome, Tick,
     AnalogCopySlot, EventNetId, NetId, SampleIndex,
 };
