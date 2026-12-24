@@ -151,16 +151,40 @@ quantities = ["v(mid)", "v(output)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the small-signal output conductance raised with the frequency around fgds (kappa, delf, fgds, tf; hfetacl.c 44-47)"
+condition = "the small-signal output conductance raised with the frequency around fgds (kappa, delf, fgds, tf; hfetacl.c 44-47), with no gate conduction"
 analysis = "ac"
-case = "ac_output_conductance"
+case = "ac_output_conductance_no_gate_current"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
+condition = "the small-signal output conductance raised with the frequency around fgds (kappa, delf, fgds, tf; hfetacl.c 44-47)"
+analysis = "ac"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_output_conductance, kept as written): HFET-1: the gate currents of gatemod 0, as in ac_nhfet; the case ac_output_conductance_no_gate_current compares the rise"
+
+[[cell]]
+condition = "the small-signal output conductance raised with the frequency around fgds (kappa, delf, fgds, tf; hfetacl.c 44-47); with no gate conduction"
+analysis = "ac"
+case = "ac_output_conductance_no_gate_current"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal phase with the output conductance raised around fgds, with no gate conduction"
+analysis = "ac"
+case = "ac_output_conductance_no_gate_current"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
 condition = "the small-signal phase with the output conductance raised around fgds"
 analysis = "ac"
-case = "ac_output_conductance"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case ac_output_conductance, kept as written): HFET-1: the gate currents of gatemod 0, as in ac_nhfet; the case ac_output_conductance_no_gate_current compares the rise"
+
+[[cell]]
+condition = "the small-signal phase with the output conductance raised around fgds; with no gate conduction"
+analysis = "ac"
+case = "ac_output_conductance_no_gate_current"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_PHASE"
 
@@ -257,3 +281,8 @@ analysis = "tran"
 case = "initial_conditions_phfet"
 quantities = ["v(g)", "v(d)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the small-signal response of an nhfet with the thermionic gate currents of gatemod 1"
+analysis = "ac"
+reason = "recorded deviation of ngspice-47, not of the library: HFET-2: hfetacl.c stamps no gmg and no gmd: v(g) of the deck ac_nhfet_thermionic at 1 Hz is 0.999962 where ngspice's own dc solution has the slope 0.998831; `recorded_deviations` of `source_behavior` holds the library to the slope of ngspice's own dc solution"

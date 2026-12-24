@@ -490,3 +490,8 @@ analysis = "dc"
 case = "narrow_length_terms"
 quantities = ["i(v2)", "i(v3)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the small-signal response with a substrate current"
+analysis = "ac"
+reason = "recorded deviation of ngspice-47, not of the library: BSIM3V0-5: b3v0acld.c stamps none of gbbs, gbgs, gbds: v(b) of the deck ac_substrate_current at 1 Hz is 0.006688 where ngspice's own dc solution has the slope -0.498669; `recorded_deviations` of `source_behavior` holds the library to the slope of ngspice's own dc solution"

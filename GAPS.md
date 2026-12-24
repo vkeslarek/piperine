@@ -71,6 +71,10 @@ leaves this file in the commit that closes it; the decision and the test that cl
 
 S3, the check of a generic module's body, closed by `generics` phase C (T60 to T71): `Types::check_model` types every generic module once at its definition and a placement of one is typed and lowered per instance.
 
+| Id | Gap | Owner |
+| -- | --- | ----- |
+| L120 | `Bsim3SoiDd` with a floating body at `vbs` near 0: the body rests at -0.086 V where ngspice-47 has -0.0004 V, and the gate capacitance is 2.1 percent low. ngspice clamps `vbs` at 0 and keeps the slope of the junctions through the clamp; MSL has no function that declares its own partials. The cell `ac_accumulation` of `soi/bsim3_soi_dd` stays red (deviation SOIDD-1). | `spice-models` |
+
 ---
 
 ## 4. Loud — refused, though the spec allows it

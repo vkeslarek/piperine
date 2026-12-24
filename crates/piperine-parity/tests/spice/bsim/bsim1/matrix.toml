@@ -186,77 +186,132 @@ contract = "DC_CURRENT"
 [[cell]]
 condition = "the charges and overlaps of an n-channel BSIM1 transistor in AC, the gate driven through 100 kOhm at 2 V and the drain through 10 kOhm from 5 V, with the partition of the card: the magnitude"
 analysis = "ac"
-case = "gate_ac"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case gate_ac, kept as written): BSIM1-2: b1temp.c takes the overlaps of the small-signal load with w - dw and l, b1ld.c those of the transient with w and l - dl; the case with the suffix _overlaps compares the library with ngspice on overlaps that make the two loads one"
+
+[[cell]]
+condition = "the charges and overlaps of an n-channel BSIM1 transistor in AC, the gate driven through 100 kOhm at 2 V and the drain through 10 kOhm from 5 V, with the partition of the card: the magnitude; ngspice's overlaps scaled so that its small-signal load holds those of its transient load (deviation BSIM1-2)"
+analysis = "ac"
+case = "gate_ac_overlaps"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
 condition = "the charges and overlaps of an n-channel BSIM1 transistor in AC, the gate driven through 100 kOhm at 2 V and the drain through 10 kOhm from 5 V, with the partition of the card: the phase"
 analysis = "ac"
-case = "gate_ac"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case gate_ac, kept as written): BSIM1-2: b1temp.c takes the overlaps of the small-signal load with w - dw and l, b1ld.c those of the transient with w and l - dl; the case with the suffix _overlaps compares the library with ngspice on overlaps that make the two loads one"
+
+[[cell]]
+condition = "the charges and overlaps of an n-channel BSIM1 transistor in AC, the gate driven through 100 kOhm at 2 V and the drain through 10 kOhm from 5 V, with the partition of the card: the phase; ngspice's overlaps scaled so that its small-signal load holds those of its transient load (deviation BSIM1-2)"
+analysis = "ac"
+case = "gate_ac_overlaps"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
 condition = "the same with xpart off (no xpart token on the card: ngspice sets the flag on sight of its name, inpgval.c 86-87): the 40/60 partition of the drain and source charges in saturation: the magnitude"
 analysis = "ac"
-case = "gate_ac_partition"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case gate_ac_partition, kept as written): BSIM1-2: b1temp.c takes the overlaps of the small-signal load with w - dw and l, b1ld.c those of the transient with w and l - dl; the case with the suffix _overlaps compares the library with ngspice on overlaps that make the two loads one"
+
+[[cell]]
+condition = "the same with xpart off (no xpart token on the card: ngspice sets the flag on sight of its name, inpgval.c 86-87): the 40/60 partition of the drain and source charges in saturation: the magnitude; ngspice's overlaps scaled so that its small-signal load holds those of its transient load (deviation BSIM1-2)"
+analysis = "ac"
+case = "gate_ac_partition_overlaps"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
 condition = "the same with xpart off (no xpart token on the card: ngspice sets the flag on sight of its name, inpgval.c 86-87): the 40/60 partition of the drain and source charges in saturation: the phase"
 analysis = "ac"
-case = "gate_ac_partition"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case gate_ac_partition, kept as written): BSIM1-2: b1temp.c takes the overlaps of the small-signal load with w - dw and l, b1ld.c those of the transient with w and l - dl; the case with the suffix _overlaps compares the library with ngspice on overlaps that make the two loads one"
+
+[[cell]]
+condition = "the same with xpart off (no xpart token on the card: ngspice sets the flag on sight of its name, inpgval.c 86-87): the 40/60 partition of the drain and source charges in saturation: the phase; ngspice's overlaps scaled so that its small-signal load holds those of its transient load (deviation BSIM1-2)"
+analysis = "ac"
+case = "gate_ac_partition_overlaps"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
 condition = "the circuit of gate_ac with the gate at 5 V: an n-channel BSIM1 transistor in the linear region (v(d) about 0.46 V) in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 2e-10: the magnitude"
 analysis = "ac"
-case = "gate_ac_triode"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case gate_ac_triode, kept as written): BSIM1-2: b1temp.c takes the overlaps of the small-signal load with w - dw and l, b1ld.c those of the transient with w and l - dl; the case with the suffix _overlaps compares the library with ngspice on overlaps that make the two loads one"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at 5 V: an n-channel BSIM1 transistor in the linear region (v(d) about 0.46 V) in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 2e-10: the magnitude; ngspice's overlaps scaled so that its small-signal load holds those of its transient load (deviation BSIM1-2)"
+analysis = "ac"
+case = "gate_ac_triode_overlaps"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
 condition = "the circuit of gate_ac with the gate at 5 V: an n-channel BSIM1 transistor in the linear region (v(d) about 0.46 V) in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 2e-10: the phase"
 analysis = "ac"
-case = "gate_ac_triode"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case gate_ac_triode, kept as written): BSIM1-2: b1temp.c takes the overlaps of the small-signal load with w - dw and l, b1ld.c those of the transient with w and l - dl; the case with the suffix _overlaps compares the library with ngspice on overlaps that make the two loads one"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at 5 V: an n-channel BSIM1 transistor in the linear region (v(d) about 0.46 V) in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 2e-10: the phase; ngspice's overlaps scaled so that its small-signal load holds those of its transient load (deviation BSIM1-2)"
+analysis = "ac"
+case = "gate_ac_triode_overlaps"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
 condition = "the circuit of gate_ac with the gate at 0.7 V: an n-channel BSIM1 transistor below its threshold in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 6e-7: the magnitude"
 analysis = "ac"
-case = "gate_ac_subthreshold"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case gate_ac_subthreshold, kept as written): BSIM1-2: b1temp.c takes the overlaps of the small-signal load with w - dw and l, b1ld.c those of the transient with w and l - dl; the case with the suffix _overlaps compares the library with ngspice on overlaps that make the two loads one"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at 0.7 V: an n-channel BSIM1 transistor below its threshold in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 6e-7: the magnitude; ngspice's overlaps scaled so that its small-signal load holds those of its transient load (deviation BSIM1-2)"
+analysis = "ac"
+case = "gate_ac_subthreshold_overlaps"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
 condition = "the circuit of gate_ac with the gate at 0.7 V: an n-channel BSIM1 transistor below its threshold in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 6e-7: the phase"
 analysis = "ac"
-case = "gate_ac_subthreshold"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case gate_ac_subthreshold, kept as written): BSIM1-2: b1temp.c takes the overlaps of the small-signal load with w - dw and l, b1ld.c those of the transient with w and l - dl; the case with the suffix _overlaps compares the library with ngspice on overlaps that make the two loads one"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at 0.7 V: an n-channel BSIM1 transistor below its threshold in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 6e-7: the phase; ngspice's overlaps scaled so that its small-signal load holds those of its transient load (deviation BSIM1-2)"
+analysis = "ac"
+case = "gate_ac_subthreshold_overlaps"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
 condition = "the circuit of gate_ac with the gate at -2 V: an n-channel BSIM1 transistor in accumulation (vgs - vbs below vfb), the gate charge alone in AC: the magnitude"
 analysis = "ac"
-case = "gate_ac_accumulation"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case gate_ac_accumulation, kept as written): BSIM1-2: b1temp.c takes the overlaps of the small-signal load with w - dw and l, b1ld.c those of the transient with w and l - dl; the case with the suffix _overlaps compares the library with ngspice on overlaps that make the two loads one"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at -2 V: an n-channel BSIM1 transistor in accumulation (vgs - vbs below vfb), the gate charge alone in AC: the magnitude; ngspice's overlaps scaled so that its small-signal load holds those of its transient load (deviation BSIM1-2)"
+analysis = "ac"
+case = "gate_ac_accumulation_overlaps"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
 condition = "the circuit of gate_ac with the gate at -2 V: an n-channel BSIM1 transistor in accumulation (vgs - vbs below vfb), the gate charge alone in AC: the phase"
 analysis = "ac"
-case = "gate_ac_accumulation"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case gate_ac_accumulation, kept as written): BSIM1-2: b1temp.c takes the overlaps of the small-signal load with w - dw and l, b1ld.c those of the transient with w and l - dl; the case with the suffix _overlaps compares the library with ngspice on overlaps that make the two loads one"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at -2 V: an n-channel BSIM1 transistor in accumulation (vgs - vbs below vfb), the gate charge alone in AC: the phase; ngspice's overlaps scaled so that its small-signal load holds those of its transient load (deviation BSIM1-2)"
+analysis = "ac"
+case = "gate_ac_accumulation_overlaps"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
 condition = "the thermal noise of the drain and the source resistances of an n-channel BSIM1 transistor (rsh nrd = 70 ohm, rsh nrs = 105 ohm), the gate driven through 100 kOhm at 2 V and the drain through 10 kOhm from 5 V: each source at the output, which ngspice computes from real conductances (b1noi.c); the channel and flicker sources are the reason cell below"
 analysis = "noise"
-case = "noise_resistances"
+reason = "recorded deviation of ngspice-47, not of the library (NOISE of the case noise_resistances, kept as written): BSIM1-2: b1temp.c takes the overlaps of the small-signal load with w - dw and l, b1ld.c those of the transient with w and l - dl; the case with the suffix _overlaps compares the library with ngspice on overlaps that make the two loads one"
+
+[[cell]]
+condition = "the thermal noise of the drain and the source resistances of an n-channel BSIM1 transistor (rsh nrd = 70 ohm, rsh nrs = 105 ohm), the gate driven through 100 kOhm at 2 V and the drain through 10 kOhm from 5 V: each source at the output, which ngspice computes from real conductances (b1noi.c); the channel and flicker sources are the reason cell below; ngspice's overlaps scaled so that its small-signal load holds those of its transient load (deviation BSIM1-2)"
+analysis = "noise"
+case = "noise_resistances_overlaps"
 quantities = ["onoise(m1.rd)", "onoise(m1.rs)"]
 contract = "NOISE"
 
