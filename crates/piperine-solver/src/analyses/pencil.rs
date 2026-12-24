@@ -95,7 +95,9 @@ impl DescriptorPencil {
     }
 
     /// The time constant, in seconds, under which a derivative is no state of a circuit. A junction that is off has a charge whose
-    /// slope is 1e-60 F: its root of 1e60 rad/s would leave no digit of the others.
+    /// slope is 1e-60 F: its root of 1e60 rad/s would leave no digit of the others. No circuit is that fast: light crosses 3e-22 m
+    /// in 1e-30 s, and the smallest charge over a conductance a device has, 1e-18 F over 1 S, is 1e12 times as long. A coefficient
+    /// between the two bounds stays and its root is listed, however large.
     const INSTANTANEOUS: f64 = 1e-30;
 
     /// Takes out each entry of `C` that is under [`INSTANTANEOUS`](Self::INSTANTANEOUS) beside the static part of its row and of
