@@ -186,7 +186,7 @@ impl PlacementHole {
         PlacementHole::new("10", "a signal", SitePart::Body, "signal held: Bit<f64> = {e};"),
         PlacementHole::new("10", "a node", SitePart::Body, "signal node: Electrical = {e};"),
         PlacementHole::new("10", "a port", SitePart::Items, "module Ported(out q: Bit<f64> = {e}) { }"),
-        PlacementHole::new("10", "a bundle field", SitePart::Items, "struct Wires { out level: Bit<f64> = {e} }\nmodule Wired() { signal wires: Wires; }"),
+        PlacementHole::new("10", "a bundle field", SitePart::Items, "struct Wires { out level: Bit<f64> = {e} }\nmodule Wired(in held: Bit) { signal wires: Wires; }"),
         PlacementHole::new("11", "`where` of a signal", SitePart::Body, "signal held: Bit<f64> = 1.0 where held > ({e}) - 1M;"),
         PlacementHole::new("12", "definition", SitePart::Body, "signal held: Bit<f64>; held = {e};"),
         PlacementHole::new("12", "the delay of its `after`", SitePart::Body, "signal held: Bit<f64> = 0.0; held = s after ({e}) * 1n;"),
