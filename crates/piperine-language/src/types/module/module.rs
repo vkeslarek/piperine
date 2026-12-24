@@ -707,7 +707,8 @@ impl ModuleTyping<'_, '_> {
     /// The connection `arg` to an input of an `Fn(P)` bound (§8.4.5). `P` writes the type of a carrier and no direction: the module
     /// each instance places has it, and at an `out` port the carrier's drive is that instance's (§5.2.6). So the carrier is handed
     /// over as one only elaboration knows the elements of, and what follows from it (`E0187`, `E0223`, `E0220`) is judged per
-    /// instance; what may not be handed over (an `in` port, a signal with a `where`) is judged there too, where a port is `out`.
+    /// instance; what may not be handed over (an `in` port, a signal with a `where`, a field read through a bundle handle) is judged
+    /// there too, where a port is `out`.
     pub(in crate::types) fn hand_over_by_instance(&mut self, arg: BodyExpressionId) {
         let Some((decl, held)) = self.carriers().declared_port(arg) else { return };
         let kept = match &self.state.design.declaration_data(decl).kind {
@@ -715,7 +716,11 @@ impl ModuleTyping<'_, '_> {
             DeclarationKind::Signal(signal) => signal.where_.is_some(),
             _ => true,
         };
-        if kept || !matches!(held.innermost(), CheckedType::Carrier { .. }) || self.is_field_of_a_bundle_reference(arg) {
+        if self.is_field_of_a_bundle_reference(arg) {
+            self.state.result.bundle_handle_connections.insert(arg);
+            return;
+        }
+        if kept || !matches!(held.innermost(), CheckedType::Carrier { .. }) {
             return;
         }
         let (file, span) = (self.file_of_expression(arg), self.state.design.expression_node(arg).span);

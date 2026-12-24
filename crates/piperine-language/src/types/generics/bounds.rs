@@ -861,6 +861,9 @@ impl GenericsSolver<'_, '_> {
                     let Some(found) = self.expressions().infer(arg.value) else { continue };
                     self.modules().connect(arg.value, &format!("the node input {} of the `Fn` bound", position + 1), ty, &found);
                 }
+                // an expression at a carrier input is the anonymous definition of an `in` port (§8.2.9); elaboration refuses it where the
+                // module placed has the port `out`
+                _ if ty.is_carrier_element() && self.modules().carrier_named(arg.value).is_none() => self.modules().connect_reference(arg.value, None, ty),
                 _ if self.modules().is_bundle_type(ty) => self.modules().connect_bundle_input(arg.value, ty, views.get(position).copied().unwrap_or(BundleView::Producer), position),
                 _ => {
                     self.expressions().check_argument(arg.value, ty);
