@@ -2,65 +2,154 @@
 
 use crate::bus::line::{LineReceiver, OpenDrain};
 
-/// The far end of a UART, 8N1: the chip's TX becomes one record per byte; a change of `host_tx` is sent on the chip's RX.
+/// The frames of a serial line, from its level: a start bit, `data_bits` bits from the least significant, the parity bit
+/// when `parity` is not 0, and one stop bit, each sampled at its centre. Each frame changes `count`, with its `byte` (the
+/// data right aligned), whether the stop bit was high (`framed`) and whether the parity held (`parity_ok`). Edges before
+/// the first settling are not starts.
+pub module UartReceiver(
+    in line_high: Bit,
+    out byte: Bit<u8> = 0,
+    out framed: Bit = true,
+    out parity_ok: Bit = true,
+    out count: Bit<u32> = 0,
+) {
+    /// The bits per second.
+    baud: f64 = 115200.0 where baud > 0.0;
+    data_bits: u8 = 8 where data_bits >= 5 && data_bits <= 8;
+    /// 0 none, 1 even, 2 odd.
+    parity: u8 = 0 where parity <= 2;
+    let bit = 1.0 / baud;
+    signal settled: Bit = false;
+    signal receiving: Bit = false;
+    signal tick: Bit<u32> = 0;
+    signal bits: Bit<u8> = 0;
+    signal shift: Bit<u8> = 0;
+    signal ones: Bit = false;
+    signal matched: Bit = true;
+}
+
+digital for UartReceiver {
+    on settle() && !settled {
+        settled <- true;
+    }
+    on line_high.changed() {
+        if settled && !line_high && !receiving {
+            receiving <- true;
+            bits <- 0;
+            shift <- 0;
+            ones <- false;
+            matched <- true;
+            tick <- tick + 1 after 1.5 * bit;
+        }
+    }
+    // The counters start at 0, which is a change at the operating point: only a frame in course counts.
+    on tick.changed() && receiving {
+        if bits < data_bits {
+            if line_high {
+                shift <- shift | ((1 as u8) << bits);
+                ones <- !ones;
+            }
+            bits <- bits + 1;
+            tick <- tick + 1 after bit;
+        } else if parity != 0 && bits == data_bits {
+            // Even parity: the bit is the parity of the data's ones; odd: its inverse.
+            matched <- line_high == (ones != (parity == 2));
+            bits <- bits + 1;
+            tick <- tick + 1 after bit;
+        } else {
+            byte <- shift;
+            framed <- line_high;
+            parity_ok <- matched;
+            count <- count + 1;
+            receiving <- false;
+        }
+    }
+}
+
+/// The far end of a UART: each frame of the chip's TX is one record (`rx`) and, when its stop bit and parity hold, a byte
+/// given to the part behind (`received`, `count`). Each change of `host_count` sends the frame of `host_tx` on the chip's
+/// RX, which the end only pulls low: the line needs a pull-up. A byte driven while the frame before it is on the line
+/// fails the run.
 pub module UartEnd(
     tx: Electrical,
     rx: Electrical,
     vdd: Electrical,
     vss: Electrical,
     in host_tx: Bit<u8>,
+    in host_count: Bit<u32>,
+    out received: Bit<u8> = 0,
+    out count: Bit<u32> = 0,
 ) {
+    /// The bits per second.
     baud: f64 = 115200.0 where baud > 0.0;
-    signal tx_high: Bit;
-    signal rx_low: Bit = false;
-    signal receiving: Bit = false;
-    signal tick: Bit<u32> = 0;
-    signal bits: Bit<u8> = 0;
-    signal shift: Bit<u8> = 0;
-    signal sending: Bit<u16> = 0;
-    signal left: Bit<u8> = 0;
-    signal clock: Bit<u32> = 0;
+    data_bits: u8 = 8 where data_bits >= 5 && data_bits <= 8;
+    /// 0 none, 1 even, 2 odd.
+    parity: u8 = 0 where parity <= 2;
+    stop_bits: u8 = 1 where stop_bits >= 1 && stop_bits <= 2;
     let bit = 1.0 / baud;
-    let receiver = LineReceiver(tx, vdd, vss, tx_high);
+    signal tx_high: Bit;
+    signal byte: Bit<u8>;
+    signal framed: Bit;
+    signal parity_ok: Bit;
+    signal frames: Bit<u32>;
+    signal rx_low: Bit = false;
+    signal frame: Bit<u16> = 0;
+    signal left: Bit<u8> = 0;
+    signal busy: Bit = false;
+    signal clock: Bit<u32> = 0;
+    /// The `host_count` of the last frame sent.
+    signal sent: Bit<u32> = 0;
+    let line = LineReceiver(tx, vdd, vss, tx_high);
+    let receiver = UartReceiver(tx_high, byte, framed, parity_ok, frames) { baud: baud, data_bits: data_bits, parity: parity };
     let driver = OpenDrain(rx_low, rx, vss);
 }
 
 digital for UartEnd {
-    // The start bit: sample at the centre of each of the eight bits that follow.
-    on tx_high.changed() {
-        if !tx_high && !receiving {
-            receiving <- true;
-            bits <- 0;
-            shift <- 0;
-            tick <- tick + 1 after 1.5 * bit;
+    // A count starts at 0, which is a change at the operating point and no frame.
+    on frames.changed() && frames != 0 {
+        emit("rx", byte: byte, framed: framed, parity_ok: parity_ok);
+        if framed && parity_ok {
+            received <- byte;
+            count <- count + 1;
         }
     }
-    on tick.changed() {
-        if bits < 8 {
-            shift <- (shift >> 1) | (if tx_high {
-                0x80
-            } else {
-                0
-            });
-            bits <- bits + 1;
-            tick <- tick + 1 after bit;
+    // A byte from the host: the frame from its start bit, least significant first.
+    on host_count.changed() && host_count != sent {
+        sent <- host_count;
+        if busy {
+            fatal("UartEnd: a byte driven while the frame before it is on the line");
+        }
+        let data: u16 = (host_tx as u16) & (((1 as u16) << data_bits) - 1);
+        let ones = false;
+        for k in 0..8 {
+            if ((data >> k) & 1) == 1 {
+                ones = !ones;
+            }
+        }
+        let parity_bits: u8 = if parity == 0 {
+            0
         } else {
-            emit("rx", byte: shift, framed: tx_high);
-            receiving <- false;
-        }
-    }
-    // A byte from the host: start bit, eight bits from the least significant, stop bit.
-    on host_tx.changed() {
-        sending <- ((host_tx as u16) << 1) | 0x200;
-        left <- 10;
+            1
+        };
+        let check: u16 = if parity != 0 && (ones != (parity == 2)) {
+            1
+        } else {
+            0
+        };
+        let stops: u16 = ((1 as u16) << stop_bits) - 1;
+        frame <- (data << 1) | (check << (data_bits + 1)) | (stops << (data_bits + 1 + parity_bits));
+        left <- 1 + data_bits + parity_bits + stop_bits;
+        busy <- true;
         clock <- clock + 1;
     }
-    on clock.changed() {
+    on clock.changed() && busy {
         if left > 0 {
-            rx_low <- (sending & 1) == 0;
-            sending <- sending >> 1;
+            rx_low <- (frame & 1) == 0;
+            frame <- frame >> 1;
             left <- left - 1;
             clock <- clock + 1 after bit;
+        } else {
+            busy <- false;
         }
     }
 }

@@ -288,6 +288,154 @@ module Top() {
 }
 "##;
 
+/// Four selections of two bytes, one in each mode, each with its controller, target, monitor and what is behind the target; a fifth that is deselected after five pulses.
+const SPI_BENCH: &str = r##"// A push-pull output of the bench's controller.
+module PushPull(in level: Bit, line: Electrical, vdd: Electrical, vss: Electrical) {
+    let ramp = transition(if level { 1.0 } else { 0.0 }, 0.0, 10n, 10n);
+}
+analog for PushPull { i(line, vss) +> (v(line, vss) - ramp * v(vdd, vss)) / 40.0; }
+
+// The controller of the bench: two bytes in one selection, in the mode `mode`, a half period of 5 us; it reports each
+// byte it sampled on MISO.
+module Controller(sck: Electrical, mosi: Electrical, miso: Electrical, select: Electrical, vdd: Electrical, vss: Electrical) {
+    mode: u8 = 0;
+    pulses: u32 = 16;
+    let polarity = mode >= 2;
+    let phase = mode == 1 || mode == 3;
+    signal clock: Bit = false;
+    signal data: Bit = false;
+    signal chosen: Bit = true;
+    signal started: Bit = false;
+    signal miso_high: Bit;
+    signal edge: Bit<u32> = 0;
+    signal shift: Bit<u8> = 0;
+    signal bytes: [Bit<u8>; 2] = [0x3C, 0x81];
+    let level = clock != polarity;
+    let drive_clock = PushPull(level, sck, vdd, vss);
+    let drive_data = PushPull(data, mosi, vdd, vss);
+    let drive_select = PushPull(chosen, select, vdd, vss);
+    let read = LineReceiver(miso, vdd, vss, miso_high);
+}
+
+digital for Controller {
+    on every(5u, 5u) {
+        if !started {
+            started <- true;
+        } else if edge == 0 && chosen {
+            chosen <- false;
+            data <- !phase && (bytes[0] & 0x80) != 0;
+        } else if edge < 2 * pulses {
+            let next = edge + 1;
+            let leading = (next & 1) == 1;
+            let bit = ((next - 1) >> 1) & 7;
+            let byte = bytes[((next - 1) >> 4) & 1];
+            clock <- leading;
+            edge <- next;
+            if leading == !phase {
+                // the sampling edge
+                let value: u8 = (shift << 1) | (if miso_high { 1 } else { 0 });
+                shift <- value;
+                if bit == 7 {
+                    emit("controller.byte", value: value);
+                }
+            } else {
+                // the other edge sets MOSI: the bit of the pulse that leads, or the one after the pulse that trails
+                let following = if phase { next - 1 } else { next };
+                let out_bit = (following >> 1) & 7;
+                let out_byte = bytes[(following >> 4) & 1];
+                data <- (out_byte & ((0x80 as u8) >> out_bit)) != 0;
+            }
+        } else if !chosen {
+            chosen <- true;
+        }
+    }
+}
+
+// What is behind a target: it answers each byte with the one after it.
+module Behind(in received: Bit<u8>, in count: Bit<u32>, out reply: Bit<u8> = 0xA5) {}
+digital for Behind {
+    on count.changed() && count != 0 {
+        emit("behind", value: received);
+        reply <- received + 1;
+    }
+}
+
+module Probe(line: Electrical) {}
+digital for Probe {
+    on at(200u) { emit("level", volts: v(line)); }
+}
+
+module Bench(vdd: Electrical) {
+    mode: u8 = 0;
+    pulses: u32 = 16;
+    signal sck: Electrical;
+    signal mosi: Electrical;
+    signal miso: Electrical;
+    signal select: Electrical;
+    signal reply: Bit<u8>;
+    signal received: Bit<u8>;
+    signal count: Bit<u32>;
+    let controller = Controller(sck, mosi, miso, select, vdd, gnd) { mode: mode, pulses: pulses };
+    let target = SpiTarget(sck, mosi, miso, select, vdd, gnd, reply, received, count) { mode: mode };
+    let monitor = SpiMonitor(sck, mosi, miso, select, vdd, gnd) { mode: mode };
+    let behind = Behind(received, count, reply);
+    let pull = Resistor(miso, gnd) { r: 10k };
+    let probe = Probe(miso);
+}
+
+module Top() {
+    signal v3: Electrical;
+    let rail = Supply(v3) { volts: 3.3 };
+    let zero = Bench(v3) { mode: 0 };
+    let one = Bench(v3) { mode: 1 };
+    let two = Bench(v3) { mode: 2 };
+    let three = Bench(v3) { mode: 3 };
+    let cut = Bench(v3) { pulses: 5 };
+}
+"##;
+
+/// A sender that the host drives, a receiver, two monitors and the edges of one line, whose pull-up has no supply until 20 us.
+const UART_BENCH: &str = r##"// The pull-ups' supply: off until 20 us, so the lines are low at the operating point.
+module LateSupply(p: Electrical) { signal up: Bit = false; }
+digital for LateSupply { on at(20u) { up <- true; } }
+analog for LateSupply { v(p) +> transition(if up { 3.3 } else { 0.0 }, 0.0, 1u, 1u); }
+
+module Edges(line: Electrical, vdd: Electrical) {
+    signal high: Bit;
+    let level = LineReceiver(line, vdd, gnd, high);
+}
+digital for Edges { on high.changed() && now() > 30u { emit("edge", rising: high); } }
+
+module Behind(in count: Bit<u32>, in value: Bit<u8>) {}
+digital for Behind { on count.changed() && count != 0 { emit("got", value: value); } }
+
+module Top(in value: Bit<u8> = 0, in count: Bit<u32> = 0) {
+    signal v3: Electrical;
+    signal pulls: Electrical;
+    signal wire: Electrical;
+    signal unused_tx: Electrical;
+    signal unused_rx: Electrical;
+    signal none_value: Bit<u8> = 0;
+    signal none_count: Bit<u32> = 0;
+    signal first_value: Bit<u8>;
+    signal first_count: Bit<u32>;
+    signal second_value: Bit<u8>;
+    signal second_count: Bit<u32>;
+    let rail = Supply(v3) { volts: 3.3 };
+    let late = LateSupply(pulls);
+    let up = Resistor(pulls, wire) { r: 4.7k };
+    let cap = Capacitor(wire, gnd) { c: 10p };
+    let idle_tx = Resistor(v3, unused_tx) { r: 4.7k };
+    let idle_rx = Resistor(v3, unused_rx) { r: 4.7k };
+    let sender = UartEnd(unused_tx, wire, v3, gnd, value, count, first_value, first_count) { baud: 100k, parity: 1, stop_bits: 2 };
+    let receiver = UartEnd(wire, unused_rx, v3, gnd, none_value, none_count, second_value, second_count) { baud: 100k, parity: 1 };
+    let monitor = UartMonitor(wire, v3, gnd) { baud: 100k, parity: 1 };
+    let odd = UartMonitor(wire, v3, gnd) { baud: 100k, parity: 2 };
+    let edges = Edges(wire, v3);
+    let behind = Behind(second_count, second_value);
+}
+"##;
+
 #[test]
 fn a_target_acknowledges_its_address_and_stretches_the_clock() {
     let bench = WireBench::of("I2cMonitor, I2cTarget, LineReceiver, OpenDrain", &format!("{I2C_CONTROLLER}\n{I2C_BENCH}"));
@@ -325,4 +473,53 @@ fn a_ten_bit_target_answers_after_a_repeated_start() {
     // a target that is not ready does not acknowledge a read, and does acknowledge a write
     let acks = records.field("Top.nap.controller", "controller.ack", "got");
     assert_eq!(acks, [false, true, true].map(Value::from));
+}
+
+#[test]
+fn each_far_end_gives_and_takes_its_bytes() {
+    let spi = WireBench::of("LineReceiver, SpiMonitor, SpiTarget", SPI_BENCH).records(220e-6);
+    for mode in ["zero", "one", "two", "three"] {
+        // the controller sends 0x3C and 0x81; the target gives its `reply` (0xA5, from what is behind it), then the byte
+        // after the one it received (0x3D)
+        assert_eq!(spi.field(&format!("Top.{mode}.behind"), "behind", "value"), [0x3C, 0x81].map(Value::from), "{mode}");
+        assert_eq!(spi.field(&format!("Top.{mode}.controller"), "controller.byte", "value"), [0xA5, 0x3D].map(Value::from), "{mode}");
+        // deselected, the target leaves MISO to the 10 kOhm that pulls it down, though its last bit was high
+        assert_eq!(spi.field(&format!("Top.{mode}.probe"), "level", "volts"), [json!(0.0)], "{mode}");
+    }
+    // the frame the sender puts on the line is a byte of the receiver, given to what is behind it
+    let bench = WireBench::of("LineReceiver, UartEnd, UartMonitor", UART_BENCH);
+    let mut session = bench.open(350e-6, &[]);
+    session.drive("value", HostValue::Integer(0xA3), At::Time(100e-6)).expect("the byte");
+    session.drive("count", HostValue::Integer(1), At::Time(100e-6)).expect("the frame");
+    let (records, _) = WireBench::run(&mut session);
+    assert_eq!(records.field("Top.behind", "got", "value"), [json!(0xA3)]);
+}
+
+#[test]
+fn a_byte_of_the_host_is_a_frame_on_the_line() {
+    let bench = WireBench::of("LineReceiver, UartEnd, UartMonitor", UART_BENCH);
+    let mut session = bench.open(600e-6, &[]);
+    // the same byte twice is two frames
+    for (count, at) in [(1, 100e-6), (2, 400e-6)] {
+        session.drive("value", HostValue::Integer(0xA3), At::Time(at)).expect("the byte");
+        session.drive("count", HostValue::Integer(count), At::Time(at)).expect("the frame");
+    }
+    let (records, _) = WireBench::run(&mut session);
+    // 0xA3 at 100 kbit/s with even parity and two stop bits: start 0, data from the least significant 1 1 0 0 0 1 0 1,
+    // parity 0 (four ones), stops 1 1. From idle the line changes at 0, 10, 30, 60, 70, 80, 90 and 100 us of the frame;
+    // the rise of 4.7 kOhm and 10 pF is under 0.1 us
+    let edges: Vec<f64> = [100.0, 400.0].iter().flat_map(|start| [0.0, 10.0, 30.0, 60.0, 70.0, 80.0, 90.0, 100.0].map(|offset| start + offset)).collect();
+    assert!(WireRecords::at_instants(&records.times("Top.edges", "edge"), &edges, 0.2), "{:?}", records.times("Top.edges", "edge"));
+    let rising = records.field("Top.edges", "edge", "rising");
+    assert_eq!(rising, [false, true].repeat(8).into_iter().map(Value::from).collect::<Vec<_>>());
+    assert_eq!(records.field("Top.receiver", "rx", "byte"), [0xA3, 0xA3].map(Value::from));
+
+    // a byte while the frame before it (120 us) is on the line is refused by name
+    let mut busy = bench.open(300e-6, &[]);
+    for (count, at) in [(1, 100e-6), (2, 150e-6)] {
+        busy.drive("value", HostValue::Integer(0x01), At::Time(at)).expect("the byte");
+        busy.drive("count", HostValue::Integer(count), At::Time(at)).expect("the frame");
+    }
+    let report = busy.run(&mut WireRecords::default()).err().expect("the second byte fails the run").report();
+    assert!(report.contains("a byte driven while the frame before it is on the line"), "{report}");
 }
