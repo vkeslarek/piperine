@@ -1,0 +1,18 @@
+[package]
+name = "piperine-embedded-esp32"
+version.workspace = true
+edition.workspace = true
+description = "The ESP32 for piperine-embedded: its description on any host, and with the feature `chip` the chip itself over esp-hal"
+
+# Without `chip` the crate is constant data and builds anywhere, with no chip HAL in its graph; the simulator reads it.
+# `chip` builds for the Xtensa target alone. The ADC and MCPWM of `esp-hal` are unstable there, so its version is exact.
+[features]
+default = []
+chip = ["dep:esp-hal"]
+
+[dependencies]
+esp-hal = { version = "=1.3.0", optional = true, features = ["esp32", "requires-unstable"] }
+piperine-embedded = { path = "../piperine-embedded" }
+
+[lints]
+workspace = true

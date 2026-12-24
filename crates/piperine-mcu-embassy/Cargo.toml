@@ -1,0 +1,17 @@
+[package]
+name = "piperine-mcu-embassy"
+version.workspace = true
+edition.workspace = true
+description = "Embassy on the simulated chip: its pender and its time driver over the simulator's clock"
+
+# No feature of these crates may turn on `critical-section/std`: `piperine-mcu` defines the two symbols of a critical section.
+[dependencies]
+embassy-executor = "=0.10.0"
+embassy-time-driver = "=0.2.3"
+piperine-mcu = { path = "../piperine-mcu" }
+
+[dev-dependencies]
+embassy-time = "=0.5.2"
+
+[lints]
+workspace = true

@@ -1,0 +1,21 @@
+[package]
+name = "piperine-embedded"
+version.workspace = true
+edition.workspace = true
+description = "What a firmware depends on: the embedded-hal family, the traits and configuration types it leaves out, and the description of a chip"
+
+# A leaf: no crate of the tree. The six trait crates are re-exported, so a driver's bound is met by the same item.
+# `embedded-io` and its async form exist in two lines that drivers still use, 0.7 and 0.6.
+[dependencies]
+embedded-can = "0.4.1"
+embedded-hal = "1.0.0"
+embedded-hal-async = "1.0.0"
+embedded-hal-nb = "1.0.0"
+embedded-io = "0.7.1"
+embedded-io-06 = { package = "embedded-io", version = "0.6.1" }
+embedded-io-async = "0.7.0"
+embedded-io-async-06 = { package = "embedded-io-async", version = "0.6.1" }
+nb = "1.1.0"
+
+[lints]
+workspace = true

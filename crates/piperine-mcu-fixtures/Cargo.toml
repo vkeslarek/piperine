@@ -7,7 +7,22 @@ publish = false
 
 [dependencies]
 piperine-abi = { path = "../piperine-abi" }
+piperine-embedded = { path = "../piperine-embedded" }
 piperine-mcu = { path = "../piperine-mcu" }
+
+# The drivers of crates.io the firmwares run unmodified, each at the version read in the design (§9.5), and the crates
+# that share a bus or bridge the 0.2 line. `sht4x` 0.1.0 is the one that knows `embedded-hal` 0.2 alone.
+[dev-dependencies]
+critical-section = "=1.2.0"
+ds18b20 = "=1.0.0"
+embedded-hal-bus = "=0.3.0"
+embedded-hal-compat = "=0.13.0"
+ina219 = "=0.2.1"
+one-wire-bus = "=1.0.0"
+pmsx003 = "=1.0.0"
+sht4x = "=0.2.0"
+sht4x-01 = { package = "sht4x", version = "=0.1.0" }
+w25q32jv = "=0.5.1"
 
 # Each library is one example built as a `cdylib` by `McuFixtureLibrary::path`, in its own target directory.
 
