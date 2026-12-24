@@ -117,8 +117,6 @@ struct GenerationLoop<'a> {
 struct GeneratedLet<'a> {
     /// The name read.
     binding: DeclarationId,
-    /// The expression the name is computed from.
-    value: BodyExpressionId,
     /// The generation `for`s around the `let`, outermost first.
     loops: &'a [DeclarationId],
     /// Where the read is written.
@@ -356,7 +354,6 @@ impl StructureLowering<'_, '_, '_> {
     /// is not inside.
     fn lower_generated_let_below(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, binding: DeclarationId, indexes: &[u64], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let item = self.state.design.declaration_data(binding).parent?;
-        let value = self.body_let_source(binding)?;
         let span = self.state.design.expression_node(expr).span;
         let iterations = self.state.structure.generated.of(item)?.clone();
         let loops = self.state.design.generation_loops(item);
@@ -369,7 +366,7 @@ impl StructureLowering<'_, '_, '_> {
         self.check_let_run(scope, span, binding, &fixed)?;
         let fixed: Vec<u32> = fixed.into_iter().map(|ordinal| ordinal as u32).collect();
         let reached: Vec<Iteration> = iterations.into_iter().filter(|iteration| GeneratedLevels::new(&loops, iteration).starts_with(&fixed)).collect();
-        self.generated_let_level(scope, &GeneratedLet { binding, value, loops: &loops, origin: &origin }, fixed.len(), &reached, ty)
+        self.generated_let_level(scope, &GeneratedLet { binding, loops: &loops, origin: &origin }, fixed.len(), &reached, ty)
     }
 
     /// The iteration that declares the `let` binding `binding` whose ordinals in the generation `for`s around it are `ordinals`. `None`
@@ -465,7 +462,6 @@ impl StructureLowering<'_, '_, '_> {
     /// that exist, read at the place the map gives. A part of the array (fewer indexes than levels) has no value: `E0342`.
     fn gapped_let_element(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, (frame, binding, indexes): (usize, DeclarationId, &[BodyExpressionId]), places: &GeneratedPlaces, ty: ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
         let item = self.state.design.declaration_data(binding).parent?;
-        let value = self.body_let_source(binding)?;
         let loops = self.state.design.generation_loops(item);
         let reached = frame != self.state.structure.generated.frame;
         let mut lowered = Vec::with_capacity(loops.len());
@@ -483,7 +479,7 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         }
         let iterations = self.generation_of_frame(frame).of(item)?.clone();
-        let site = GeneratedLet { binding, value, loops: &loops, origin };
+        let site = GeneratedLet { binding, loops: &loops, origin };
         let mut parts = Vec::with_capacity(iterations.len());
         for iteration in &iterations {
             let level = |this: &mut Self, scope: &mut ElaboratorScope| this.generated_let_level(scope, &site, loops.len(), std::slice::from_ref(iteration), ty.clone());
@@ -499,19 +495,19 @@ impl StructureLowering<'_, '_, '_> {
         Some(self.emit(Expression::Index { expression: array, index: place }, ty, origin.clone()))
     }
 
-    /// The values of the `let` `value` over the iterations `reached`, from the level `level` of the generation `for`s
+    /// The values of the `let` over the iterations `reached`, from the level `level` of the generation `for`s
     /// `loops` on: one value at the innermost level, else the array of the values below each ordinal of this level. Every
     /// iteration below the level exists (`check_let_run`), so an ordinal none of `reached` has holds an array of no values: a `for`
     /// inside it runs no time.
     fn generated_let_level(&mut self, scope: &mut ElaboratorScope, site: &GeneratedLet<'_>, level: usize, reached: &[Iteration], ty: ValueType) -> Option<LoweredExpr> {
-        let GeneratedLet { binding, value, loops, origin } = *site;
+        let GeneratedLet { binding, loops, origin } = *site;
         if level == loops.len() {
             let iteration = reached.first()?;
-            let outer = (scope.values.unrolled.clone(), std::mem::take(&mut scope.digital.ordinals));
-            self.enter_iteration(scope, iteration);
-            let lowered = self.lower_body_let(scope, value).and_then(|whole| self.values().part_taken(scope, binding, whole));
-            (scope.values.unrolled, scope.digital.ordinals) = outer;
-            return lowered;
+            let place = match self.state.structure.frames[scope.values.frame].is_reached() {
+                true => self.state.structure.generated.of(self.state.design.declaration_data(binding).parent?)?.iter().position(|each| each.ordinals == iteration.ordinals)?,
+                false => 0,
+            };
+            return self.read_body_let(scope, (binding, place), (&ty, origin), |this, scope| this.generated_let_value(scope, binding, iteration));
         }
         let ValueType::Array(element, length) = &ty else {
             self.internal_error("a `let` written in generation read outside its loops at a type that is no array");
@@ -523,6 +519,16 @@ impl StructureLowering<'_, '_, '_> {
             parts.push(self.generated_let_level(scope, site, level + 1, &below, (**element).clone())?);
         }
         Some(self.emit(Expression::Array(parts), ty, origin.clone()))
+    }
+
+    /// The value of the `let` `binding` written in generation at the iteration `iteration`, computed where it is read.
+    pub(in crate::elaboration) fn generated_let_value(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, iteration: &Iteration) -> Option<LoweredExpr> {
+        let value = self.body_let_source(binding)?;
+        let outer = (scope.values.unrolled.clone(), std::mem::take(&mut scope.digital.ordinals));
+        self.enter_iteration(scope, iteration);
+        let lowered = self.lower_body_let(scope, value).and_then(|whole| self.values().part_taken(scope, binding, whole));
+        (scope.values.unrolled, scope.digital.ordinals) = outer;
+        lowered
     }
 
     /// The position, among the iterations that elaborate the item `item`, of the one whose ordinals in the generation `for`s

@@ -91,8 +91,10 @@ impl StructureLowering<'_, '_, '_> {
                 self.in_child(scope, frame, |this, scope| match (generated, this.body_let_value(item)) {
                     // a `let` written in generation is the array of its values (§8.2.23)
                     (true, _) => this.lower_generated_let(scope, expr, item, ty, origin),
-                    (false, Some(value)) => this.lower_body_let(scope, value),
-                    (false, None) => this.values().lower_body_binding(scope, item, origin),
+                    (false, value) => this.read_body_let(scope, (item, 0), (&ty, &origin), |this, scope| match value {
+                        Some(value) => this.lower_body_let(scope, value),
+                        None => this.values().lower_body_binding(scope, item, origin.clone()),
+                    }),
                 })
             }
         }
