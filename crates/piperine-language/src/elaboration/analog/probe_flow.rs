@@ -279,7 +279,7 @@ impl<'p, 'e, 'd, 't> ProbeFlow<'p, 'e, 'd, 't> {
         if read.is_none() {
             return ProbeReads::default();
         }
-        let Some(body) = self.analog.state.builder.function_code(function).filter(|_| !self.calls.contains(&function)) else { return ProbeReads::of(read) };
+        let Some(body) = self.analog.state.functions.variants.body(&self.analog.state.builder, function).filter(|_| !self.calls.contains(&function)) else { return ProbeReads::of(read) };
         let calls = self.calls.iter().copied().chain([function]).collect();
         let mut callee = ProbeFlow::over(self.analog, self.scope, (0u32..).zip(given).collect(), calls);
         let value = callee.value(body);

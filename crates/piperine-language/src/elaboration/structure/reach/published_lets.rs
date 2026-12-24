@@ -1,10 +1,13 @@
-//! The `analog` `let`s a module gives its readers as potentials (§8.2.8): the reader of `inst.analog.name` computes the value itself
-//! (`analog_reads.rs`) but where it cannot, and there the module that binds the `let` does.
+//! The `let`s a module gives its readers as potentials (§8.2.8): the reader of `inst.analog.name` or of `inst.name` computes the value
+//! itself (`analog_reads.rs`, `fields.rs`) but where it cannot, and there the module that binds the `let` does.
 //!
 //! What a reader cannot compute is what the instance alone has - the flow of a branch, a module, a noise source or an `ac_stim` it
 //! places - and a value that needs a local where the reading code binds none (the argument of an event, a placement).
 //! The body of the module then gains a node for each `f64` part of the value, which no nature of the source is, and contributes the part to its potential at the end of the
 //! block. A reader reaches the node as it reaches any other of the child (`fields.rs`, `slots.rs`) and probes it.
+//!
+//! A `let` of the body (`pub let z = i(p);`) is published where its value reads a flow the module contributes to, or an `inflow()`; one
+//! written in generation has the nodes of each iteration, in their order. One no other module reads has no node.
 //!
 //! Which `let`s are published is found by running: a read that meets one asks for it (`NestedDemands::publish`) and the run is made
 //! again, as for a hop the text does not name (`demands.rs`). A published `let` is read from its node by every reader.
@@ -18,8 +21,8 @@ use crate::elaboration::analog::AnalogLowering;
 use crate::elaboration::elaborator::{Elaboration, ElaboratorScope};
 use crate::elaboration::structure::StructureLowering;
 use crate::elaboration::structure::body::NodePlan;
-use crate::msl::Diagnostic;
-use crate::pom::{DeclarationId, Design};
+use crate::msl::{Diagnostic, Span};
+use crate::pom::{DeclarationId, Design, FileId};
 
 /// The nature of the nodes published `let`s have: a potential and no flow, of no declaration of the source.
 struct PublishedNature;
@@ -38,15 +41,82 @@ impl StructureLowering<'_, '_, '_> {
     /// Asks for the `let` the read `site` names to be published: the run is made again. A 0 stands for an `f64` until then, nothing for any
     /// other value; `None` as well after a diagnostic: a part of the value that is no `f64` is no potential (`E0460`).
     pub(super) fn publish_analog_let(&mut self, scope: &ElaboratorScope, frame: usize, site: AnalogLetSite, origin: IrOrigin) -> Option<LoweredExpr> {
-        let Some(ty) = self.published_type(frame, site.binding) else {
-            let name = self.state.design.declaration_data(site.binding).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-            let message = format!("the instance alone computes its `analog` `let` `{name}`, which reaches this read through potentials, and a part of its value is no `f64` (§8.2.8)");
-            let span = self.state.design.expression_node(site.expression).span;
-            self.report(scope.values.file, Diagnostic::new("E0460", message, span, "a value with a part that is no `f64`"));
+        let span = self.state.design.expression_node(site.expression).span;
+        self.publish_let(frame, site.binding, (scope.values.file, span), origin)
+    }
+
+    /// [`Self::publish_analog_let`] of the `let` `binding` of the body or of an `analog` block, read at `at`.
+    fn publish_let(&mut self, frame: usize, binding: DeclarationId, at: (FileId, Span), origin: IrOrigin) -> Option<LoweredExpr> {
+        let Some(ty) = self.published_type(frame, binding) else {
+            let name = self.state.design.declaration_data(binding).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+            let kind = if self.state.design.analog_let_block(binding).is_some() { "`analog` `let`" } else { "`let`" };
+            let message = format!("the instance alone computes its {kind} `{name}`, which reaches this read through potentials, and a part of its value is no `f64` (§8.2.8)");
+            self.report(at.0, Diagnostic::new("E0460", message, at.1, "a value with a part that is no `f64`"));
             return None;
         };
-        self.state.structure.nested_demands.publish(site.binding);
+        self.state.structure.nested_demands.publish(binding);
         (ty == ValueType::F64).then(|| self.emit(Expression::Real(IrReal::new(0.0)), ValueType::F64, origin))
+    }
+
+    /// The value of type `ty` of the `let` `binding` of the body of the module `scope` stands in, at the place `iteration` among those its
+    /// generation makes: as `lower` computes it, or, in a placed child whose value reads what the child alone has, from the child's nodes.
+    pub(in crate::elaboration) fn read_body_let(&mut self, scope: &mut ElaboratorScope, (binding, iteration): (DeclarationId, usize), (ty, origin): (&ValueType, &IrOrigin), lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+        let frame = scope.values.frame;
+        if !self.state.structure.frames[frame].is_reached() {
+            return lower(self, scope);
+        }
+        let declared = self.state.design.declaration_data(binding);
+        let at = (declared.file, declared.span);
+        if self.state.structure.nested_demands.publishes(binding) {
+            // under these generic arguments a part may be no `f64`
+            if self.published_type(frame, binding).is_none() {
+                return self.publish_let(frame, binding, at, origin.clone());
+            }
+            return self.read_published_iteration(scope, (binding, iteration), ty, origin);
+        }
+        self.state.structure.nested_demands.begin_reading(binding);
+        let lowered = lower(self, scope);
+        if self.state.structure.nested_demands.end_reading() {
+            return self.publish_let(frame, binding, at, origin.clone());
+        }
+        lowered
+    }
+
+    /// Whether the value being computed reads what a placed child alone has, a flow of its module or an `inflow()`, in the frame of that
+    /// child: the `let` that reads it is asked to be published.
+    pub(in crate::elaboration) fn child_alone_computes(&mut self, frame: usize) -> bool {
+        self.state.structure.frames[frame].is_reached() && self.state.structure.nested_demands.publish_the_let_read()
+    }
+
+    /// The value of the published body `let` `binding` of the module `scope` stands in at the place `iteration`, read from its nodes.
+    fn read_published_iteration(&mut self, scope: &ElaboratorScope, (binding, iteration): (DeclarationId, usize), ty: &ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
+        let nodes = self.published_nodes(scope.values.frame, binding)?;
+        let parts = self.real_parts(ty)?;
+        let probes: Vec<LoweredExpr> = nodes.into_iter().skip(iteration * parts).take(parts).map(|node| self.analog().probe_from(scope, node, Terminal::Ground, ValueType::F64, origin.clone())).collect();
+        self.value_of_parts(ty, &mut probes.into_iter(), origin)
+    }
+
+    /// How many values the `let` `binding` of the module of the frame `frame` has: one for each iteration of the generation that declares
+    /// it, else one.
+    fn iterations_of_let(&mut self, frame: usize, binding: DeclarationId) -> usize {
+        let written = self.state.design.declaration_data(binding).parent;
+        written.and_then(|written| self.generation_of_frame(frame).of(written).map(|iterations| iterations.len())).unwrap_or(1)
+    }
+
+    /// How many nodes the published `let` `binding` of the module of the frame `frame` has. `None` when a part of it is no `f64`.
+    fn published_count(&mut self, frame: usize, binding: DeclarationId) -> Option<usize> {
+        let parts = self.published_type(frame, binding).and_then(|ty| self.real_parts(&ty))?;
+        Some(parts * self.iterations_of_let(frame, binding))
+    }
+
+    /// The value the module `scope` stands in computes for its own body `let` `binding` at the place `iteration`. `None` after a diagnostic.
+    fn own_let_value(&mut self, scope: &mut ElaboratorScope, (binding, iteration): (DeclarationId, usize), origin: &IrOrigin) -> Option<LoweredExpr> {
+        let written = self.state.design.declaration_data(binding).parent?;
+        let made = self.generation_of_frame(scope.values.frame).of(written).map(|iterations| iterations.get(iteration).cloned());
+        self.values().lower_in_block(scope, |values, scope| match made {
+            Some(made) => values.structure().generated_let_value(scope, binding, &made?),
+            None => values.lower_body_binding(scope, binding, origin.clone()),
+        })
     }
 
     /// The value of the published `let` `binding` of the module of the frame `frame`, of the type `ty`, read from its nodes.
@@ -60,7 +130,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn open_published_lets(&mut self, frame: usize) {
         let module = self.state.structure.frames[frame].module;
         for binding in self.state.structure.nested_demands.published_of(self.state.design, module) {
-            let Some(parts) = self.published_type(frame, binding).and_then(|ty| self.real_parts(&ty)) else { continue };
+            let Some(parts) = self.published_count(frame, binding) else { continue };
             let prefix = self.state.structure.frames[frame].prefix.clone();
             let nodes = (0..parts).map(|part| self.add_published_node(&prefix, binding, part, NodeRole::Signal)).collect();
             self.state.structure.frames[frame].published.insert(binding, nodes);
@@ -74,7 +144,7 @@ impl StructureLowering<'_, '_, '_> {
             return Some(nodes.clone());
         }
         let (child, below) = self.place_in_child(frame)?;
-        let parts = self.published_type(frame, binding).and_then(|ty| self.real_parts(&ty))?;
+        let parts = self.published_count(frame, binding)?;
         self.ask_for_item(frame, binding);
         let prefix = self.state.structure.frames[frame].prefix.clone();
         let mut nodes = Vec::new();
@@ -182,11 +252,14 @@ impl StructureLowering<'_, '_, '_> {
         Terminal::Node(self.state.digital.structure.nodes.len() as u32 - 1)
     }
 
-    /// The name of the node of the part `part` of the `let` `binding` in the body of its module: `analog.gm.read.0`, which no item of the
-    /// source has.
+    /// The name of the node of the part `part` of the `let` `binding` in the body of its module: `analog.gm.read.0`, or `z.read.0` for a
+    /// `let` of the body, which no item of the source has.
     fn published_name(&self, binding: DeclarationId, part: usize) -> String {
         let name = self.state.design.declaration_data(binding).name.as_ref().map_or("", |name| name.text.as_str());
-        format!("{}.{name}.read.{part}", Design::ANALOG_COMPONENT)
+        match self.state.design.analog_let_block(binding) {
+            Some(_) => format!("{}.{name}.read.{part}", Design::ANALOG_COMPONENT),
+            None => format!("{name}.read.{part}"),
+        }
     }
 
     /// The nature of the published nodes, added to the IR at the first.
@@ -230,5 +303,39 @@ impl AnalogLowering<'_, '_, '_> {
             }
         }
         statements
+    }
+
+    /// The contributions that give the published `let`s of the body of the module `scope` stands in to their nodes, each value computed as
+    /// one of its `analog` blocks reads it.
+    pub(in crate::elaboration) fn contribute_published_body_lets(&mut self, scope: &mut ElaboratorScope) -> Vec<LoweredStmt> {
+        let design = self.state.design;
+        let published: Vec<(DeclarationId, Vec<Terminal>)> = self.state.structure.frames[scope.values.frame].published.iter().filter(|(binding, _)| design.analog_let_block(**binding).is_none()).map(|(binding, nodes)| (*binding, nodes.clone())).collect();
+        let outer = (std::mem::replace(&mut scope.analog.in_analog_code, true), std::mem::replace(&mut scope.analog.in_analog_block, true));
+        let position = std::mem::replace(&mut scope.values.position, crate::types::PositionRow::numbered(23));
+        let mut statements = Vec::new();
+        for (binding, nodes) in published {
+            let parts = nodes.len() / self.structure().iterations_of_let(scope.values.frame, binding).max(1);
+            for (iteration, nodes) in nodes.chunks(parts.max(1)).enumerate() {
+                self.contribute_body_let(scope, &mut statements, (binding, iteration), nodes);
+            }
+        }
+        scope.values.position = position;
+        (scope.analog.in_analog_code, scope.analog.in_analog_block) = outer;
+        statements
+    }
+
+    /// Appends to `out` the contributions of the value of the body `let` `binding` at the place `iteration` to `nodes`.
+    fn contribute_body_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, (binding, iteration): (DeclarationId, usize), nodes: &[Terminal]) {
+        let origin = self.state.locator.declaration(binding);
+        // one with no value has said why
+        let Some(value) = self.structure().own_let_value(scope, (binding, iteration), &origin) else { return };
+        // the body `let`s the value reads stand ahead of it (`bound_lets.rs`)
+        out.append(&mut scope.values.named.take_statements());
+        let ty = self.type_of(value);
+        let local = self.digital().store_local(scope, out, "published".to_string(), value);
+        let parts = self.structure().parts_of_local(local, &ty, &origin);
+        for (node, part) in nodes.iter().zip(parts) {
+            out.push(self.contribute_potential(scope, binding, *node, part));
+        }
     }
 }

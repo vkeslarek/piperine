@@ -45,6 +45,8 @@ fn inst01_ac5_count_reads_param_host_sets_next_analysis() {
     }
     // 6 mA into 1 kOhm, then into two and three of them side by side
     CountedSession::assert_close(&CountedSession::potentials(&mut session), [6.0, 6.0]);
+    // an operating point is run once: the next analysis is that of another session (host-iii AC 58, P0012)
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     session.set("r1.m", HostValue::Text("2.0".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     session.set("x.copies", HostValue::Text("3.0".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     CountedSession::assert_close(&CountedSession::potentials(&mut session), [3.0, 2.0]);

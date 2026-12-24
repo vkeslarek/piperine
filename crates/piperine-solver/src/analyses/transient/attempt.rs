@@ -217,6 +217,11 @@ impl TransientSolver<'_> {
         !self.system.circuit.evaluates_analog(false)
     }
 
+    /// Whether a variable the host may read moves with the time.
+    pub(crate) fn device_variables_read_time(&self) -> bool {
+        self.system.circuit.abi.analog.variables_read_time()
+    }
+
     /// Evaluates the variables the host reads again at the last operating-point solution, on the discrete values as they stand.
     pub(crate) fn device_refresh_variables(&mut self, run: &DeviceRun) -> crate::circuit::result::Result<()> {
         let Some(x) = &run.op else { return Ok(()) };

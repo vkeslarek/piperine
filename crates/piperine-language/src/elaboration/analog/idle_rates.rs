@@ -98,7 +98,7 @@ impl AnalogLowering<'_, '_, '_> {
         if self.state.digital.structure.derivatives.is_empty() {
             return;
         }
-        let constants = AnalysisConstants::new(&self.state.builder, &scope.values);
+        let constants = AnalysisConstants::new(&self.state.builder, &self.state.functions.variants, &scope.values);
         let mut walk = RateWalk { builder: &self.state.builder, constants, free: FaultFree::default(), guards: Vec::new(), reads: BTreeMap::new() };
         for statement in statements {
             walk.statement(*statement);
@@ -132,7 +132,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// The value of `id`, constant during an analysis, computed again with no local of the block: each is what it was bound to.
     fn constant_again(&mut self, scope: &ElaboratorScope, id: LoweredExpr) -> LoweredExpr {
         Stack::deep(|| {
-            let id = AnalysisConstants::new(&self.state.builder, &scope.values).bound(id);
+            let id = AnalysisConstants::new(&self.state.builder, &self.state.functions.variants, &scope.values).bound(id);
             let Some(form) = self.state.builder.expression_kind(id).cloned() else { return id };
             let operands: Vec<LoweredExpr> = form.operands().into_iter().map(|operand| self.constant_again(scope, operand)).collect();
             let (value_type, origin) = (self.type_of(id), self.state.values.expression_origins[id.index()].clone());

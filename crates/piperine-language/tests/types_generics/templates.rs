@@ -487,3 +487,28 @@ fn the_stage_of_a_template_item_is_the_latest_of_the_modules_its_param_is_given(
         assert_eq!(source.codes(), codes, "{placed}: {}", source.message());
     }
 }
+
+#[test]
+fn a_tuple_pattern_gives_each_name_the_type_its_use_wants_of_a_template_item() {
+    // §8.4.8, §1.2.4: `let (p, q) = (c0.cs, 1.0);` binds `p` to the read as `let p = c0.cs;` does, in a body and in a block; a read that
+    // nothing gives a type, and one in a tuple held whole, is `E0181`
+    let bank = |items: &str, block: &str| {
+        TemplateSource::new(&format!(
+            "module Bank<C: Fn(E)>(a: E) {{ cell: C; let c0 = cell(a); signal p: E; {items} }}\nanalog<C> for Bank<C> {{ {block} }}\n\
+             module Top(x: E) {{ let bank = Bank::<_>(x) {{ cell: Cell {{ cs: 2.0 }} }}; }}"
+        ))
+    };
+    for (items, block, codes) in [
+        ("let (s, t) = (c0.cs, 1.0); let u: f64 = s * t;", "", &[][..]),
+        ("let u: f64 = s; let (s, t) = (c0.cs, 1.0);", "", &[]),
+        ("let ((s, t), r) = ((c0.cs, 1.0), 2.0); let u: f64 = s * t * r;", "", &[]),
+        ("", "let (s, t) = (c0.cs, 1.0); let u: f64 = s * t;", &[]),
+        ("let (s, t) = (c0.cs, 1.0);", "", &["E0181"]),
+        ("let (s, t) = (c0.cs, 1.0); let u: f64 = t;", "", &["E0181"]),
+        ("let s = (c0.cs, 1.0);", "", &["E0181"]),
+        ("let (_, t) = (c0.cs, 1.0);", "", &["E0181"]),
+    ] {
+        let source = bank(items, block);
+        assert_eq!(source.codes(), codes, "{items} {block}: {}", source.message());
+    }
+}

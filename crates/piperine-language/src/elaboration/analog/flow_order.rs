@@ -6,7 +6,8 @@
 //! them (`record_order.rs`), and where the values of a local assigned twice do, each takes a local of its own (`local_versions.rs`).
 //! A statement that still closes one is taken apart by what it writes, the condition of an `if` evaluated once (`statement_parts.rs`),
 //! and where that is not enough the locals written inside the statements take places of their own first (`nested_versions.rs`).
-//! Only a true cycle of dependences is `E0353`.
+//! Only a true cycle of dependences is `E0353`. The blocks of the modules a body holds are ordered each on its own, then together
+//! (`order_across_modules`), so the block of a placer reads what the block of a placed module adds.
 
 use std::collections::BTreeSet;
 
@@ -206,6 +207,29 @@ impl AnalogLowering<'_, '_, '_> {
         let (head, body) = statements.split_at(fixed);
         let ordered = self.order_block(scope, &flows, body, span)?;
         Some(head.iter().copied().chain(ordered).collect())
+    }
+
+    /// `statements`, those of every `analog` block of the body, each in its own order, with a statement of one module that reads a flow
+    /// after those of another that add to it (§11 rule 1). `None` after a diagnostic.
+    pub(in crate::elaboration) fn order_across_modules(&mut self, scope: &mut ElaboratorScope, statements: Vec<LoweredStmt>, span: Span) -> Option<Vec<LoweredStmt>> {
+        let flows: Vec<u32> = scope.analog.flow_sums.iter().map(|sum| sum.local).collect();
+        if flows.is_empty() || !Self::reads_a_later_add(&self.facts_of(&flows, &statements)) {
+            return Some(statements);
+        }
+        let (mut ordered, rest): (Vec<LoweredStmt>, Vec<LoweredStmt>) = statements.into_iter().partition(|statement| matches!(self.state.builder.statement_kind(*statement), Some(Statement::Let { local, .. }) if flows.contains(local)));
+        let opened = ordered.len();
+        ordered.extend(rest);
+        self.order_flow_sums(scope, ordered, opened, span)
+    }
+
+    /// Whether a statement of `facts` reads a flow that a later one adds to.
+    fn reads_a_later_add(facts: &[StatementFacts]) -> bool {
+        let mut added = BTreeSet::new();
+        facts.iter().rev().any(|fact| {
+            let early = !fact.flow_reads.is_disjoint(&added);
+            added.extend(fact.adds.iter().copied());
+            early
+        })
     }
 
     /// The statements of one block in the order of their dependences, each nested block ordered first.

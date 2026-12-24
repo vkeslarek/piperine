@@ -238,3 +238,25 @@ fn a_position_that_folds_a_template_makes_what_its_block_reads_structural() {
         assert_eq!(StructuralSource::is_structural(&text, &["gain"]), [structural], "{items}");
     }
 }
+
+#[test]
+fn a_param_read_through_a_template_at_a_const_position_is_structural() {
+    // §8.1.2, §8.4.8: a param read through an instance at a position that admits only `const` is structural in the module of the
+    // instance; the module a template names is each one its param is given. A read at another position makes none
+    let source = |items: &str| {
+        format!(
+            "module Cell(a: Electrical) {{ pub n: usize = 1; }}\n\
+             module Mid<C: Fn(Electrical)>(x: Electrical) {{ cell: C; let c = cell(x); {items} }}\n\
+             module Top() {{ signal x: Electrical; let m = Mid(x) {{ cell: Cell {{ n: 3 }} }}; }}"
+        )
+    };
+    for (items, structural) in [
+        ("signal q: [Electrical; c.n];", true),
+        ("let k = c.n; signal q: [Electrical; k];", true),
+        ("signal b: Bit<usize>; b = c.n;", false),
+    ] {
+        let text = source(items);
+        assert_eq!(StructuralSource::elaboration_codes(&text), Vec::<String>::new(), "{items}");
+        assert_eq!(StructuralSource::is_structural(&text, &["n"]), [structural], "{items}");
+    }
+}

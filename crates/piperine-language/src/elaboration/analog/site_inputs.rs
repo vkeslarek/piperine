@@ -63,11 +63,12 @@ impl AnalogLowering<'_, '_, '_> {
         self.lower_differentiated_root(scope, |values, scope| values.lower_expression(scope, value))
     }
 
-    /// The call of `site`, whose table holds `inputs` already: `read`, and in an `analog` block the mark that says where its
+    /// The call `written` of `site`, whose table holds `inputs` already: `read`, and in an `analog` block the mark that says where its
     /// inputs stand.
-    pub(super) fn site_call(&mut self, scope: &ElaboratorScope, site: MarkedSite, inputs: Vec<LoweredExpr>, read: Expression, origin: IrOrigin) -> LoweredExpr {
+    pub(super) fn site_call(&mut self, scope: &ElaboratorScope, (written, site): (BodyExpressionId, MarkedSite), inputs: Vec<LoweredExpr>, read: Expression, origin: IrOrigin) -> LoweredExpr {
         if scope.analog.in_analog_block {
-            return self.marked_call(site, inputs, Some(read), origin);
+            let call = self.site_called_at(scope, site, written);
+            return self.marked_call(call, inputs, Some(read), origin);
         }
         self.emit(read, ValueType::F64, origin)
     }

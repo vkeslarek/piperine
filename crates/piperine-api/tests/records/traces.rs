@@ -215,6 +215,40 @@ fn a_field_that_assigns_a_local_reads_the_whole_flow() {
 }
 
 #[test]
+fn a_trace_of_no_value_is_written_when_the_condition_it_stands_under_holds() {
+    // §19 rule 3: a record with no field, or with a text alone, runs when the code around it runs. Each condition has a module of its own,
+    // so no other statement of its block reads what the condition reads.
+    let cases = [
+        ("now() < 1.0", true), ("now() > 1n", false), ("gmin() < 1.0", true), ("gmin() > 1.0", false), ("source_scale() > 2.0", false),
+        ("is_static()", true), ("!is_static()", false), ("analysis(Analysis::Dc)", true), ("analysis(Analysis::Ac)", false),
+        ("temperature().unwrap_or(300.0) > 1.0", true), ("temperature().unwrap_or(300.0) < 1.0", false), ("multiplicity().unwrap_or(1.0) == 1.0", true),
+        ("simparam(\"tuning\").unwrap_or(4.0) == 4.0", true), ("k == 2.0", true), ("k == 3.0", false), ("held == 0.5", true), ("held == 1.5", false),
+        ("list[1] == 7.0", true), ("list[0] == 7.0", false), ("v(p) < 5.0", true), ("v(p) > 5.0", false),
+    ];
+    let mut source = String::new();
+    let (mut placements, mut streams) = (String::new(), Vec::new());
+    for (index, (condition, _)) in cases.iter().enumerate() {
+        source += &format!(
+            "module M{index}(p: Electrical) {{ k: f64 = 2.0; signal held: Bit<f64> = 0.5; signal list: [Bit<f64>; 2] = [6.0, 7.0]; }}\n\
+             analog for M{index} {{ if {condition} {{ emit(\"bare{index}\"); }} }}\n\
+             module W{index}(p: Electrical) {{ k: f64 = 2.0; signal held: Bit<f64> = 0.5; signal list: [Bit<f64>; 2] = [6.0, 7.0]; }}\n\
+             analog for W{index} {{ if {condition} {{ emit(\"text{index}\", who: \"m\"); }} }}\n"
+        );
+        placements += &format!(" let m{index} = M{index}(a); let w{index} = W{index}(a);");
+        streams.extend([format!("bare{index}"), format!("text{index}")]);
+    }
+    source += &format!("module Top() {{ signal a: Electrical;{placements} }}\nanalog for Top {{ v(a) +> 1.0; }}\n");
+    let records = Bench::records_of(&source, &streams.iter().map(String::as_str).collect::<Vec<_>>());
+    for (index, (condition, holds)) in cases.iter().enumerate() {
+        let of = |stream: String| records.iter().filter(|record| record.stream == stream).collect::<Vec<_>>();
+        let (bare, text) = (of(format!("bare{index}")), of(format!("text{index}")));
+        assert_eq!((!bare.is_empty(), !text.is_empty()), (*holds, *holds), "`{condition}`: {bare:?} {text:?}");
+        assert!(bare.iter().all(|record| record.fields.is_empty()), "{bare:?}");
+        assert!(text.iter().all(|record| matches!(record.fields.as_slice(), [(who, RecordField::Text(value))] if who == "who" && value == "m")), "{text:?}");
+    }
+}
+
+#[test]
 fn a_design_with_no_unknown_writes_its_traces() {
     // §19 rule 3 and Part II §6 rule 19: `a` is explicit and the solver holds nothing for it; the block is evaluated all the same
     let values = Bench::values_of("module Top() { signal a: VSignal; }\nanalog for Top { v(a) +> 3.0; emit(\"t\", v: 2.0 * v(a)); }\n", &["t"]);

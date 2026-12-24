@@ -82,7 +82,8 @@ module Top(in seed: Bit<u32> = 7) {
 ";
 
 /// A carrier that never goes quiet once 1 us sets it: `E0501`.
-const RESTLESS: &str = "module Top(in level: Bit<u8> = 0) { signal x: Bit = false; }\ndigital for Top { on x.changed() { x <- !x; } on at(1u) { x <- true; } }\n";
+// `x.changed()` also fires at (0, 0), for the initial value (§13 rule 6): the loop starts only when `armed` says so
+const RESTLESS: &str = "module Top(in level: Bit<u8> = 0) { signal x: Bit = false; signal armed: Bit = false; }\ndigital for Top { on x.changed() { if armed { x <- !x; } } on at(1u) { armed <- true; x <- true; } }\n";
 
 /// A model that ends the run at 2 us.
 const FINISHING: &str = "module Top() { signal x: Bit = false; }\ndigital for Top { on at(2u) { finish(); } }\n";
@@ -132,6 +133,14 @@ impl Pieces {
     /// `MIXED` to `stop`, a row each 50 ns.
     fn mixed(stop: f64) -> Session {
         Pieces::open(MIXED, Pieces::transient(stop, 5e-8, &["clk", "count", "out"]), |_| {})
+    }
+
+    /// `MIXED` to 1 us, suspended before the first rise of its clock: past (0, 0), where the initial value of the clock is
+    /// a change and no rise (§13 rule 6, §5.3.8).
+    fn after_the_start() -> Session {
+        let mut session = Pieces::mixed(1e-6);
+        Pieces::until(&mut session, &[], Some(1e-8), &mut Ignore);
+        session
     }
 
     /// `FUSED` to 1 us, a row each 10 ns.
@@ -333,10 +342,10 @@ fn a_run_with_stops_is_the_run_without() {
 fn the_first_given_wait_wins() {
     // HIII-07 AC 27: a rise is a change too, so both fire at one microstep; and a stop at the time of a wait reports the wait
     for waits in [[Wait::Rise("clk".into()), Wait::Change("clk".into())], [Wait::Change("clk".into()), Wait::Rise("clk".into())]] {
-        assert_eq!(Pieces::until(&mut Pieces::mixed(1e-6), &waits, None, &mut Ignore).reason, StopReason::Wait { index: 0, record: None });
+        assert_eq!(Pieces::until(&mut Pieces::after_the_start(), &waits, None, &mut Ignore).reason, StopReason::Wait { index: 0, record: None });
     }
     let waits = [Wait::Fall("clk".into()), Wait::Change("clk".into()), Wait::Rise("clk".into())];
-    assert_eq!(Pieces::until(&mut Pieces::mixed(1e-6), &waits, None, &mut Ignore).reason, StopReason::Wait { index: 1, record: None });
+    assert_eq!(Pieces::until(&mut Pieces::after_the_start(), &waits, None, &mut Ignore).reason, StopReason::Wait { index: 1, record: None });
     let stop = Pieces::until(&mut Pieces::mixed(1e-6), &[Wait::Time(3.2e-7)], Some(3.2e-7), &mut Ignore);
     assert_eq!(stop.reason, StopReason::Wait { index: 0, record: None });
 }
@@ -529,7 +538,9 @@ fn an_action_between_two_runs_is_a_commit() {
     session.continue_to(8e-6).unwrap_or_else(|f| panic!("{f}"));
     let table = Pieces::run(&mut session, &mut records);
     let heard = Pieces::on(&records.0, "heard");
-    let [heard] = heard.as_slice() else { panic!("one record, found {heard:?}") };
+    // the first is of (0, 0), where the initial value of the port is a change (§13 rule 6)
+    let [start, heard] = heard.as_slice() else { panic!("two records, found {heard:?}") };
+    assert_eq!((start.time, &start.fields), (Some(0.0), &vec![("level".to_string(), RecordField::Integer(0))]));
     assert!(Pieces::is_at(heard.time.expect("a time"), 1.03e-6), "{heard:?}");
     assert_eq!(heard.fields, [("level".to_string(), RecordField::Integer(7))]);
     assert!(table.rows.iter().take(first.rows.len()).eq(&first.rows));

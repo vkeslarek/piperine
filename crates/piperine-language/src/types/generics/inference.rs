@@ -893,8 +893,9 @@ impl GenericsSolver<'_, '_> {
     pub(in crate::types) fn call_bounds_hold(&mut self, call: &BoundedCall<'_>, arguments: &[GenericValue]) -> Option<()> {
         if let Some((found, declared)) = call.receiver {
             let wanted = self.substitute(call.substitution, declared);
-            if self.state.literals.takes_as(found, &wanted) {
-                // `takes_as` met the two in a copy without a conflict: the same meet here cannot conflict
+            // an integer literal takes the type even when it does not hold its value, and is judged in it at the end of the body
+            // (`E0909`, §1.4.9); for any other type `takes_as` met the two in a copy without a conflict, so the same meet cannot
+            if found.is_open_integer() || self.state.literals.takes_as(found, &wanted) {
                 let _met = self.state.literals.meet(found, &wanted);
             }
         }

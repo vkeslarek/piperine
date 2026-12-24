@@ -476,7 +476,7 @@ impl ReadSet {
         set.0.extend(body.last_accepted_reads(target).into_iter().map(PlanSource::LastAccepted));
         // A noise source's input is read by the analog evaluation alone (ABI §7.1): a check, an
         // event, a drive or a reaction reads 0 there, which is the value at every accepted solution.
-        if matches!(target, Query::Flow(_) | Query::Charge(_) | Query::Limit(_) | Query::Stimulus(_) | Query::Derivative(_) | Query::DelayInput(_) | Query::DelayTime(_) | Query::DelayMaximum(_) | Query::ConvolutionInput(_) | Query::LastAcceptedInput(_) | Query::NoiseDensity(_) | Query::Trace(_) | Query::Observable(_) | Query::Fault) {
+        if matches!(target, Query::Flow(_) | Query::Charge(_) | Query::Limit(_) | Query::Stimulus(_) | Query::Derivative(_) | Query::DelayInput(_) | Query::DelayTime(_) | Query::DelayMaximum(_) | Query::ConvolutionInput(_) | Query::LastAcceptedInput(_) | Query::NoiseDensity(_) | Query::Trace(_) | Query::BoundStep(_) | Query::Observable(_) | Query::Fault) {
             set.0.extend(body.noise_reads(target).into_iter().map(PlanSource::NoiseValue));
         }
         set.0.extend(body.session_parameter_reads(target).into_iter().map(PlanSource::SessionParameter));
@@ -885,7 +885,7 @@ impl BodyPlan {
         for set in &times {
             all.union(set);
         }
-        // and the record of each trace site, which reads what its fields read
+        // and the record of each trace site, which reads what its fields and the conditions it stands under read
         let traced: Vec<ReadSet> = (0..body.traces().len() as u32).map(|k| ReadSet::target(body, Query::Trace(k))).collect();
         for set in &traced {
             all.union(set);
@@ -1209,38 +1209,15 @@ impl BodyPlan {
         }
     }
 
-    /// Every dependency query of a body: each branch's two parts, each site, each param, and
-    /// each drive, delay, guard, crossed expression, tolerance, `bound_step` site and reaction, and each observable the
-    /// shape carries.
+    /// Every dependency query of a body the shape computes: all it has (`Body::targets`) but the observables the shape does not carry.
     fn queries(body: Body<'_>) -> Vec<Query> {
-        let n = |len: usize| 0..len as u32;
-        n(body.branches().len())
-            .flat_map(|b| [Query::Flow(b), Query::Charge(b)])
-            .chain(n(body.limits().len()).map(Query::Limit))
-            .chain(n(body.stimuli().len()).map(Query::Stimulus))
-            .chain(n(body.params().len()).map(Query::Check))
-            .chain(n(body.drives().len()).flat_map(|k| [Query::Drive(k), Query::DriveAfter(k)]))
-            .chain(n(body.events().len()).flat_map(|k| [Query::Guard(k), Query::Cross(k), Query::Ttol(k), Query::Etol(k)]))
-            .chain(n(body.reactions().len()).map(Query::Reaction))
-            .chain(Self::bound_steps(body).into_iter().map(Query::BoundStep))
-            .chain(n(body.derivatives().len()).flat_map(|k| [Query::Derivative(k), Query::DerivativeAbstol(k)]))
-            .chain(n(body.noise_sources().len()).map(Query::NoiseDensity))
-            .chain(n(body.traces().len()).map(Query::Trace))
-            .chain(Self::carried_observables(body).into_iter().map(Query::Observable))
-            .chain([Query::Fault])
-            .chain(n(body.delays().len()).flat_map(|k| [Query::DelayInput(k), Query::DelayTime(k), Query::DelayMaximum(k)]))
-            .chain(n(body.last_accepted().len()).map(Query::LastAcceptedInput))
-            .chain(n(body.convolutions().len()).flat_map(|k| {
-                [
-                    Query::ConvolutionInput(k),
-                    Query::ConvolutionSecondIntegral(k),
-                    Query::ConvolutionSteady(k),
-                    Query::ConvolutionResponse(k),
-                    Query::ConvolutionRelativeTolerance(k),
-                    Query::ConvolutionAbsoluteTolerance(k),
-                ]
-            }))
-            .collect()
+        let carried = Self::carried_observables(body);
+        body.targets().into_iter().filter(|query| !matches!(query, Query::Observable(k) if !carried.contains(k))).collect()
+    }
+
+    /// Whether the shape of `body` computes something that reads `others()` of resolved carrier `carrier`, and so has its others pin.
+    pub(crate) fn reads_others(body: Body<'_>, carrier: u32) -> bool {
+        Self::queries(body).into_iter().any(|query| body.others_reads(query).contains(&carrier))
     }
 
     /// Whether carrier `c` of `body` is a `PORT` pin of its shape, bound by the netlist to the

@@ -1593,10 +1593,11 @@ mod placements {
 
     #[test]
     fn a_guard_is_a_position_of_row_22() {
-        // row 22 names the guard: it admits `continuous`, so `ac_stim` is `E0450`, and places none, an event source included, so an
+        // row 22 names the guard: it admits `continuous`, so `ac_stim` and `ddx` are `E0450`, and places none, an event source included, so an
         // instance and an `at` are `E0350`, said once; a probe stands there, and an event read as a `bool` (§13 rule 9)
         let guard = |condition: &str| format!("{ITEMS}module Top(in clk: Bit, in en: Bit, p: Electrical, out q: Bit) {{ }}\ndigital for Top {{ on clk.rise() && {condition} {{ q <- true; }} }}");
         PositionSource::assert_refused(&guard("ac_stim(1.0) > 0.5"), "E0450", "ac_stim(1.0) > 0.5", &["ac_stim"]);
+        PositionSource::assert_refused(&guard("ddx(v(p) * v(p), v(p)) > 0.5"), "E0450", "ddx(v(p) * v(p), v(p)) > 0.5", &["ddx"]);
         for (condition, at) in [("Twice(1.0) > 0.5", "Twice(1.0)"), ("at(1n)", "at(1n)")] {
             let found = CheckedSource::standard_expected_diagnostics(&guard(condition));
             assert_eq!(CheckedSource::codes(&found), ["E0350"], "{condition}: {:?}", CheckedSource::messages(&found));

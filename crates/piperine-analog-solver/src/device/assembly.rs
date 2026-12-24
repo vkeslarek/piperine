@@ -517,6 +517,16 @@ impl Assembly {
         Ok(())
     }
 
+    /// Whether a function that writes operating-point variables reads the time: a value of the host then moves between two changes of
+    /// the discrete values.
+    pub fn variables_read_time(&self) -> bool {
+        let reads_time = |inst: &DeviceInstancePlan| {
+            let mut writers = inst.variables.iter().filter_map(|variable| variable.value);
+            writers.any(|(function, _)| inst.functions[function].reads.iter().any(|(source, _)| matches!(source, DevicePlanSource::Ambient(AmbientRead::Time))))
+        };
+        self.plan.instances.iter().any(reads_time)
+    }
+
     /// The event pin the crossing `watch` of instance `instance` fires, both as `Rising` numbers them; `None` when there is none.
     pub fn crossing_event(&self, instance: usize, watch: usize) -> Option<EventPinIndex> {
         self.plan.instances.get(instance)?.crossings.get(watch).map(|crossing| crossing.event)
