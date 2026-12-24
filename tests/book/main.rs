@@ -53,6 +53,7 @@ mod natures;
 mod packages;
 mod pom;
 mod simulation;
+mod sizing;
 mod solver;
 mod spice_bipolar;
 mod spice_bsim;
