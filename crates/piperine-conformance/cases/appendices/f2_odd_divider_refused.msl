@@ -1,9 +1,0 @@
-//! items: note F.2/1
-//! expect: refuse E0304 at 8:13
-
-module Divider<const N: u32>(in clk: Bit) where N >= 2 && N % 2 == 0 { }
-
-module Top() {
-    signal clk: Bit = false;
-    let d = Divider::<3>(clk);
-}

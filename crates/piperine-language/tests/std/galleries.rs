@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 use piperine_language::msl::format::Formatter;
 use piperine_language::pom::{Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
+use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::gallery::{Gallery, GalleryRow, GalleryText};
 use piperine_language_fixtures::spec_corpus::{BlockClass, SpecBlock, SpecCorpus};
 
@@ -468,4 +469,38 @@ fn the_fences_of_the_generic_library_are_checked() {
         let lines: Vec<String> = found.iter().map(|d| format!("{} {}", d.diagnostic.code, d.diagnostic.message)).collect();
         assert!(lines.is_empty(), "{} ({}:{}) is held to the checker: {lines:?}", g.section, g.block.file, g.block.line);
     }
+}
+
+/// A model of a gallery fence, placed by a root the test writes and elaborated over the real library.
+struct GalleryPlacement;
+
+impl GalleryPlacement {
+    /// The codes of the fence of `section`, its fixtures and `root`, elaborated at `Gallery`.
+    fn refused(section: &str, root: &str) -> Vec<String> {
+        let fence = GalleryText::galleries().into_iter().find(|g| g.section == section).unwrap_or_else(|| panic!("a fence of {section}"));
+        let mut text = GalleryText::assemble(&fence.block.text, GalleryText::fixtures_of(section));
+        text.push('\n');
+        text.push_str(root);
+        let diagnostics = SourceElaboration::run(&text, "Gallery").expect_err("the placement is refused");
+        SourceElaboration::codes(&diagnostics)
+    }
+}
+
+#[test]
+fn a_gallery_module_placed_with_a_count_its_where_refuses_is_e0304() {
+    // the notes of D.1, E.3 and F.2: each `where` they add is on the module the fence itself declares
+    for (section, root) in [
+        ("D.1", "module Gallery() { signal a: Electrical; let s = Pwl::<0>(a, gnd) { points: [] }; }\n"),
+        ("E.3", "module Gallery() { signal clk: Bit = false; signal d: Bit<Option<u8>>; signal q: Bit<Option<u8>>; let s = Delay::<Option<u8>, 0>(clk, d, q); }\n"),
+        ("F.2", "module Gallery() { signal a: Bit = false; signal b: Bit; let s = Divider::<3>(a, b); }\n"),
+    ] {
+        assert_eq!(GalleryPlacement::refused(section, root), ["E0304"], "{section}");
+    }
+}
+
+#[test]
+fn the_capacitor_of_the_galleries_has_a_required_param() {
+    // Appendix D, the models it assumes: `Capacitor` takes two ports and one required param `c`
+    let root = "module Gallery() { signal a: Electrical; let cb = Capacitor(a, gnd); }\n";
+    assert_eq!(GalleryPlacement::refused("D.6", root), ["E0319"]);
 }

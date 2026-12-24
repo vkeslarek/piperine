@@ -24,3 +24,14 @@ One section per finding: the item, the smallest program, what the rule says, wha
   operand: the expected type of the result is pushed into the operand.
 - **Low. H.7 rule 3: `rev` on a filtered iterator is `E0161`, not `E0180`.** `case:appendices/h7_rev_of_filter_refused.msl`:
   `[1u8, 2u8].iter().filter(|v| v > 1u8).rev()`. Expected: `E0180` naming the missing impl. Seen: `E0161 no method `rev` on `Iterator<u8>``.
+
+## After review C (repair)
+
+- **H.8 rules 2 and 3: the derive gives another code than the written `impl`.** `case:appendices/h8_eq_without_partial_eq_refused.msl` and
+  `h8_partial_ord_without_partial_eq_refused.msl`: `#[derive(Eq)]` / `#[derive(PartialOrd)]` without `PartialEq`. Expected: `E0187`
+  (§3.7.3). Seen: `E0180`. The cases are red until the compiler follows (queue item 18).
+- **§21: the host's metadata holds no doc comment.** The table of §21 lists the `///` of a param and of an alias, and A.4 rule 2 makes the
+  docs of a quantity and of a reaction metadata; `crates/piperine-api/src/metadata.rs` has no field for any of them. `A.4/2` holds the kept
+  text only.
+- **Codes the text does not give**, not pinned: a param block on a function call (B.3.3 item 9), `derive(Eq)` over a float field (H.8),
+  `sum` over a type without `Add` (H.7 rule 3), the `fourier` cause of `P0010`. Questions 23, 41 and 42 of the amendments page.

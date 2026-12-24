@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use piperine_api::{Project, CompositeCell, RequestOverrides, Session, TableCell};
+use piperine_api::{CompositeCell, Failure, Project, RequestOverrides, Session, Table, TableCell};
 use piperine_language_fixtures::gallery::GalleryText;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -40,24 +40,28 @@ impl GalleryRun {
 
     /// `program` run in a transient to `stop` seconds, `signals` sampled every `print_step` seconds.
     pub(super) fn transient(program: &str, stop: f64, print_step: f64, signals: &[&str]) -> GalleryRun {
+        let table = GalleryRun::attempt(program, stop, print_step, signals).unwrap_or_else(|failure| panic!("{failure}"));
+        let signals: Vec<String> = signals.iter().map(|signal| signal.to_string()).collect();
+        assert_eq!(table.columns.len(), signals.len() + 1, "the time and one column per signal: {:?}", table.columns);
+        GalleryRun { signals, print_step, rows: table.rows.to_vec() }
+    }
+
+    /// The table of that transient of `program`, or why there is none.
+    pub(super) fn attempt(program: &str, stop: f64, print_step: f64, signals: &[&str]) -> Result<Table, Failure> {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let file = directory.path().join("gallery.msl");
         std::fs::write(&file, program).expect("write the program");
-        let signals: Vec<String> = signals.iter().map(|signal| signal.to_string()).collect();
         let overrides = RequestOverrides {
             analysis: Some("transient".into()),
             top: Some(TOP.into()),
             stop: Some(stop),
             print_step: Some(print_step),
-            print: signals.clone(),
+            print: signals.iter().map(|signal| signal.to_string()).collect(),
             ..RequestOverrides::default()
         };
-        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
-        let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
-        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}"));
-        let table = session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{failure}"));
-        assert_eq!(table.columns.len(), signals.len() + 1, "the time and one column per signal: {:?}", table.columns);
-        GalleryRun { signals, print_step, rows: table.rows.to_vec() }
+        let project = Project::file(&file)?;
+        let spec = project.request(None, &overrides)?;
+        Session::open(&project, &spec, &CompileCache::shared().settings())?.run(&mut Ignore)
     }
 
     /// The cell of `signal` in the row of the grid at `time`.

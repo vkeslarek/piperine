@@ -1,0 +1,26 @@
+//! items: B.3.3/6
+//! expect: accept
+
+struct P { r: f64, c: f64 }
+fn mk(r: f64) -> P { P { r, c: 1p } }
+fn id(x: u8) -> u8 { x }
+module Leaf(a: Electrical) {
+    r: f64 = 1.0;
+}
+alias Small = Leaf { r: 2.0 };
+struct Lines { a: Electrical, b: Electrical }
+module Two(p: Lines) { }
+module Three(l: Lines) { }
+module Gain(x: f64) -> f64 { x }
+module Top() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let r = 3.0;
+    let one = Leaf(a) { r };
+    let two = Small(a);
+    let three = Leaf { r: 4.0 }(a);
+    let four = id(1u8);
+    let five = Two(Lines { a: a, b: b });
+    let six = Three(Lines { a, b });
+    let seven = Gain(2.0);
+}
