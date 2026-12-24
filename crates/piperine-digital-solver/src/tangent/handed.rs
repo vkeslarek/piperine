@@ -6,7 +6,7 @@ use crate::engine::EngineDigital;
 use crate::error::DigitalError;
 use crate::net::DigitalNetId;
 
-use super::{CarrierTangents, Tangent, TangentCause};
+use super::{CarrierTangents, ParamSeeds, Tangent, TangentCause};
 
 impl CarrierTangents {
     /// The reals of `net` that move with param `param`, by byte and in order, of the value the analog side holds once everything is
@@ -20,6 +20,12 @@ impl CarrierTangents {
     /// net nothing passed on.
     pub fn passed(&self, _param: usize, _net: DigitalNetId) -> Result<Vec<(u32, Tangent)>, DigitalError> {
         Err(CarrierTangents::not_handed())
+    }
+
+    /// Takes the seeds of the next point of a sweep in place of those of the point before: what the param nets move by, and what a commit
+    /// to one sets. Every other carrier keeps the tangent it has.
+    pub fn reseed(&mut self, _params: &[ParamSeeds]) -> Result<(), DigitalError> {
+        Err(DigitalError::Unsupported { what: "the seeds of the next point of a sweep (gradients T18)" })
     }
 
     /// The refusal of a read nothing here answers yet.
