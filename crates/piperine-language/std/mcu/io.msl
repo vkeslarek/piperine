@@ -22,7 +22,8 @@ pub struct McuIo {
     in adc_done: [Bit<u32>; 16] = [0; 16],
     /// The code of the last conversion.
     in adc_code: [Bit<u32>; 16] = [0; 16],
-    /// The code each DAC channel holds.
+    /// The code each DAC channel holds, with 2^31 added while the firmware has the channel; without it the output is off its
+    /// pad.
     out dac_code: [Bit<u32>; 4] = [0; 4],
     /// What the electrical side is, for the core to compare with the firmware's description.
     in pads: Bit<u8>,
@@ -47,6 +48,16 @@ impl McuCode {
     /// The voltage a DAC code asks for.
     pub fn volts(code: u32, vref: f64, bits: u8) -> f64 {
         (code as f64) / (McuCode::full_scale(bits) as f64) * vref
+    }
+
+    /// Whether the word of a DAC channel says that the firmware has it: bit 31.
+    pub fn is_taken(word: u32) -> bool {
+        word >= 0x8000_0000
+    }
+
+    /// The code in the word of a DAC channel: its bits under bit 31.
+    pub fn level(word: u32) -> u32 {
+        word % 0x8000_0000
     }
 
     /// The largest code of a width.

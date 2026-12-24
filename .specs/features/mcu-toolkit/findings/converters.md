@@ -1,6 +1,6 @@
 # Lane `converters`: findings
 
-T25, T27 and T28 written. T26 (the sequencer) is Opus's and is not in these commits.
+T25, T27 and T28 written by the lane's author; T26 (the sequencer) and the leak of the input by the author of `styles`.
 
 ## Proved, and not
 
@@ -20,6 +20,14 @@ T25, T27 and T28 written. T26 (the sequencer) is Opus's and is not in these comm
 7. The ADC driver turns the pad's receiver off; the DAC driver leaves it as it is. A DAC write is a call of the kind register.
 8. INL is straight between 0, the three values at 1/4, 1/2, 3/4, and 0 at full scale.
 9. ADC-09: a message of `fatal` holds no number (§22.6), so the run writes the record `adc_reference` (`volts`) and then `fatal`; both carry the converter's instance. The stream name is new: T69 should name it in the spec.
+10. The input of `McuAdcInput` leaks to `vss` through its `roff` (1 TOhm by default), always, so a channel nothing is wired to reads 0 V instead of failing the operating point with `E0503`. Behind 50 kOhm it takes one part in 20 million: under 0.0002 of a 12-bit code, and no code written in the tests moves. A lower `roff` makes the leak larger with the switch's.
+11. The sequencer asks for a conversion ahead when the end of its sample is within the window, so a conversion is one meeting with the solver; with a pad watched it is two.
+12. A trigger that comes before the conversion of the last one has started is a panic naming the pin: the converter is too slow for its events. A chip drops the event.
+13. A triggered request keeps its last code alone for `take`. A stream with no room loses whole rounds, and `take` gives one `StreamOverrun` in their place, then the rounds after it. A round due while the last one still waits for the converter is lost the same way.
+14. An answer of another number, or none, at the end of a conversion is a panic of the firmware naming the number, the channel and both ticks.
+15. A number the channel already answers is skipped: after a restart the numbers count from 0 again, and the old answer 1 would pass for the new conversion 1.
+16. The sampling capacitor is written by its charge (`charge(q) +> csample * v(held, vss)`, `ddt(q)`): the same value, tested against the tolerance of a charge and not of a voltage, so in fewer steps.
+17. A DAC no firmware has is off its pad (`roff`, 1 TOhm, to `vss`). `dac_code` carries it in bit 31, so `McuIo` keeps its shape and the reset's 0 is "off"; the driver sets the bit when it takes the channel, at code 0. Taking a DAC output is now a call of the kind register, as taking a pin is. `design.md` §3.6 still shows the cell without the bit, and rule 8 of spec §22.15 is T69's.
 
 ## Agreed with other lanes
 
@@ -32,7 +40,7 @@ No new glossary row seen as needed; new type names: `McuTransfer` (MSL), `AdcRes
 
 ## Faults
 
-1. An ADC channel whose node has nothing else on it fails the operating point: `E0503` on `alone` (run with the trunk's binary). At the static point `McuAdcInput` ties `held` to `vss` and contributes nothing on `pad`. A package that ties channels to pads (the pad cell's `rleak`) is not affected; a `Mcu` given `adc` nodes of its own, with an unused one, is. The benches of this lane tie every channel to a source. A leak `i(pad, vss)` of `roff`, as `McuPinLeak` (R5), would close it: not written, the design does not say it.
+1. (Closed by item 10.) An ADC channel whose node has nothing else on it fails the operating point: `E0503` on `alone` (run with the trunk's binary). At the static point `McuAdcInput` ties `held` to `vss` and contributes nothing on `pad`. A package that ties channels to pads (the pad cell's `rleak`) is not affected; a `Mcu` given `adc` nodes of its own, with an unused one, is. The benches of this lane tie every channel to a source. A leak `i(pad, vss)` of `roff`, as `McuPinLeak` (R5), closes it.
 
    ```
    module Top() {

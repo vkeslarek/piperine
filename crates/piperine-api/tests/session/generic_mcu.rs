@@ -102,6 +102,13 @@ impl McuTable {
         found
     }
 
+    /// The codes the firmware gave the DAC channel of the column `name` and when, from the instant it took the channel: bit
+    /// 31 of the word, 2^31, says that it has it.
+    fn dac_codes(&self, name: &str) -> Vec<(i64, i128)> {
+        const TAKEN: i128 = 2_147_483_648;
+        self.changes(name).into_iter().filter(|(_, word)| *word >= TAKEN).map(|(at, word)| (at, word - TAKEN)).collect()
+    }
+
     /// The value of the column `name` in the last row at or before `time` seconds.
     fn at(&self, name: &str, time: f64) -> f64 {
         let column = self.column(name);
@@ -306,7 +313,7 @@ fn dac_is_a_source_behind_rdac() {
     // `DacRamp` writes DAC 0 (pad 16) the codes 0, 16, 32, … each millisecond; loaded by 1 kΩ to ground, the pin is
     // `code / 255` of the reference behind `rdac`, and moves in `tr`
     let table = McuBench::of(McuFixtureLibrary::DAC, "", 0.0, "    let load = Resistor(gpio[16], gnd) { r: 1k };\n").run(3.5e-3, &["Top.gpio[16]", "Top.mcu.io.dac_code[0]"]);
-    let codes = table.changes("Top.mcu.io.dac_code[0]");
+    let codes = table.dac_codes("Top.mcu.io.dac_code[0]");
     assert_eq!(codes.iter().map(|(_, code)| *code).collect::<Vec<_>>(), vec![0, 16, 32, 48], "{codes:?}");
     for (at, code) in &codes[1..] {
         let settled = *at as f64 * 1e-15 + 0.5e-3;
@@ -321,7 +328,7 @@ fn dac_is_a_source_behind_rdac() {
     // the source is relative to `vss`, of a reference of 2.8 V over it: with `vss` at 0.5 V and the load to `vss`, code 16
     // is 0.5 V + 16 / 255 · 2.8 V behind `rdac`
     let raised = McuBench::of(McuFixtureLibrary::DAC, "", 0.5, "    let load = Resistor(gpio[16], vss) { r: 1k };\n").run(1.5e-3, &["Top.gpio[16]", "Top.mcu.io.dac_code[0]"]);
-    let (at, code) = raised.changes("Top.mcu.io.dac_code[0]")[1];
+    let (at, code) = raised.dac_codes("Top.mcu.io.dac_code[0]")[1];
     let wanted = Formula::node(&[(0.5 + code as f64 / 255.0 * (Formula::VDD - 0.5), Formula::RDAC), (0.5, 1e3), (0.5, Formula::RLEAK)]);
     let seen = raised.at("Top.gpio[16]", at as f64 * 1e-15 + 0.4e-3);
     assert!(Formula::close(seen, wanted), "code {code} over vss at 0.5 V: {seen} V, the formula {wanted} V");

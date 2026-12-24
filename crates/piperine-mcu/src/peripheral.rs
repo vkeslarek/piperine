@@ -260,7 +260,7 @@ impl<'a> PeripheralBus<'a> {
         (self.inputs.done[channel] == number).then_some(self.inputs.codes[channel])
     }
 
-    /// Sets DAC channel `channel` to `code` at `at`.
+    /// Sets the word of DAC channel `channel` to `code` at `at`: the code, with bit 31 set for an output that is on its pad.
     pub fn output(&mut self, channel: usize, code: u32, at: Tick) {
         self.commit(Site::DacCode, channel, SiteBytes::Word(code), at);
     }
