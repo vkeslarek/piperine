@@ -76,9 +76,14 @@ impl ManifestEdit {
     }
 
     /// Removes the entry `name` with the comment lines directly above it; the table's header stays (A16).
-    pub fn remove(&mut self, _name: &str) -> Result<(), ManifestEditError> {
-        let message = "removing a dependency from a manifest is not built yet (cli-packages T10)".to_string();
-        Err(ManifestEdit::fault(&self.file, &self.original, "P0001", message, "not built yet"))
+    pub fn remove(&mut self, name: &str) -> Result<(), ManifestEditError> {
+        let dependencies = self.dependencies();
+        if !dependencies.iter().any(|present| present == name) {
+            return Err(ManifestEditError::Absent { name: name.to_string(), dependencies });
+        }
+        let text = DependencySection::of(&self.text, &self.document()?).without(name).ok_or_else(|| self.unplaced())?;
+        self.text = text;
+        Ok(())
     }
 
     /// The document as text.
@@ -196,6 +201,36 @@ impl<'d> DependencySection<'d> {
         }
     }
 
+    /// The text without the dependency `name`.
+    fn without(&self, name: &str) -> Option<String> {
+        match &self.form {
+            DependencyForm::NoTable(table) => self.without_lines((*table)?, name),
+            DependencyForm::Header(table) | DependencyForm::Dotted(table) => self.without_lines(table, name),
+            DependencyForm::Inline(table) => {
+                let braces = table.span()?;
+                let entries = DependencySection::inline_entries(table)?;
+                let at = entries.iter().position(|(key, _)| *key == name)?;
+                // The separator goes with the entry: the one before the last, the one after any other.
+                let gone = match (at.checked_sub(1).map(|before| &entries[before].1), entries.get(at + 1)) {
+                    (None, None) => braces.start + 1..braces.end - 1,
+                    (_, Some((_, next))) => entries[at].1.start..next.start,
+                    (Some(before), None) => before.end..entries[at].1.end,
+                };
+                Some(self.lines.replaced(gone, ""))
+            }
+        }
+    }
+
+    /// The text without the lines of the entry `name` of `table`.
+    fn without_lines(&self, table: &Table, name: &str) -> Option<String> {
+        let (key, item) = table.get_key_value(name)?;
+        let mut statements = Vec::new();
+        DependencySection::statements(key, item, &mut statements)?;
+        // From the last to the first, so that the offsets of the earlier ones still hold.
+        statements.sort_by_key(|statement| std::cmp::Reverse(statement.start));
+        Some(statements.into_iter().fold(self.lines.0.to_string(), |text, statement| ManifestLines(&text).without(statement)))
+    }
+
     /// Where each statement of `key = item` starts and ends: a `key = value` line, or a table with its header.
     fn statements(key: &Key, item: &Item, found: &mut Vec<Range<usize>>) -> Option<()> {
         match item {
@@ -299,5 +334,23 @@ impl ManifestLines<'_> {
             text.push_str(newline);
         }
         format!("{text}[dependencies]{newline}{entry}{newline}")
+    }
+
+    /// The text without the lines of `statement` and the comment lines directly above them.
+    fn without(&self, statement: Range<usize>) -> String {
+        let mut from = self.start(statement.start);
+        while from > 0 {
+            let above = self.start(from - 1);
+            if !self.0[above..from].trim_start().starts_with('#') {
+                break;
+            }
+            from = above;
+        }
+        let to = self.end(statement.end);
+        // The last line of a file with no final newline takes the newline before it.
+        if self.newline_at(to).is_none() {
+            from -= self.newline_at(from).map_or(0, str::len);
+        }
+        self.replaced(from..to, "")
     }
 }

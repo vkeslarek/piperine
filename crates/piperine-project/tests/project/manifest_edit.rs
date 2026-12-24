@@ -54,6 +54,14 @@ impl Manifest {
         edit.text()
     }
 
+    /// The text of `before` after `name` is removed.
+    fn removed(before: &str, name: &str) -> String {
+        let manifest = Manifest::of(before);
+        let mut edit = manifest.open();
+        edit.remove(name).unwrap();
+        edit.text()
+    }
+
     /// The source the reader gives for the entry `name` of `text`.
     fn read_back(text: &str, name: &str) -> ManifestSource {
         let manifest = ProjectManifest::parse(text).unwrap();
@@ -161,4 +169,67 @@ fn restore_writes_the_first_bytes_back() {
     assert_ne!(manifest.bytes(), text.as_bytes());
     edit.restore().unwrap();
     assert_eq!(manifest.bytes(), text.as_bytes());
+}
+
+#[test]
+fn remove_takes_the_entry_and_keeps_every_other_byte() {
+    let head = format!("{PACKAGE}\n# above the table\n[dependencies]\nbase = {{ path = \"../base\" }}\r\n\n");
+    let entry = "# about rc\n# and more\nrc = { path = \"../rc\" } # trailing\n";
+    let tail = "# after rc\nlast = { path = \"../last\" }\n\n[run.x]\ntop = \"T\"\n";
+    assert_eq!(Manifest::removed(&format!("{head}{entry}{tail}"), "rc"), format!("{head}{tail}"));
+
+    let inline = "dependencies = { a = { path = \"a\" }, b = { path = \"b\" }, c = { path = \"c\" } }\n";
+    let without_b = "dependencies = { a = { path = \"a\" }, c = { path = \"c\" } }\n";
+    let without_c = "dependencies = { a = { path = \"a\" }, b = { path = \"b\" } }\n";
+    assert_eq!(Manifest::removed(&format!("{inline}{PACKAGE}"), "b"), format!("{without_b}{PACKAGE}"));
+    assert_eq!(Manifest::removed(&format!("{inline}{PACKAGE}"), "c"), format!("{without_c}{PACKAGE}"));
+}
+
+#[test]
+fn remove_of_an_absent_name_lists_the_dependencies() {
+    let text = format!("{PACKAGE}\n[dependencies]\nzeta = {{ path = \"z\" }}\nbase = {{ path = \"b\" }}\n");
+    let manifest = Manifest::of(&text);
+    let mut edit = manifest.open();
+    let refused = edit.remove("rc").unwrap_err();
+    let dependencies = vec!["zeta".to_string(), "base".to_string()];
+    assert_eq!(refused, ManifestEditError::Absent { name: "rc".to_string(), dependencies });
+    assert_eq!(edit.text(), text);
+}
+
+#[test]
+fn remove_keeps_the_header_of_an_empty_table() {
+    let text = format!("{PACKAGE}\n[dependencies]\nrc = {{ path = \"../rc\" }}\n\n[run.x]\ntop = \"T\"\n");
+    assert_eq!(Manifest::removed(&text, "rc"), format!("{PACKAGE}\n[dependencies]\n\n[run.x]\ntop = \"T\"\n"));
+}
+
+#[test]
+fn add_then_remove_is_the_first_bytes() {
+    let buck = include_str!("../../../../examples/buck/Piperine.toml");
+    let no_newline = format!("{PACKAGE}\n[dependencies]\nbase = {{ path = \"../base\" }}");
+    let inline = format!("dependencies = {{}}\n{PACKAGE}");
+    for text in [buck, no_newline.as_str(), inline.as_str()] {
+        let manifest = Manifest::of(text);
+        let mut edit = manifest.open();
+        edit.add("rc", &Manifest::path("../rc")).unwrap();
+        edit.write().unwrap();
+        assert_ne!(manifest.bytes(), text.as_bytes());
+        let mut edit = manifest.open();
+        edit.remove("rc").unwrap();
+        edit.write().unwrap();
+        assert_eq!(String::from_utf8(manifest.bytes()).unwrap(), text);
+    }
+}
+
+#[test]
+fn remove_takes_a_dependency_written_as_a_table() {
+    let head = format!("{PACKAGE}\n[dependencies]\nbase = {{ path = \"../base\" }}\n\n");
+    let table = "# about rc\n[dependencies.rc]\n# inside rc\npath = \"../rc\"\n";
+    let tail = "\n[run.x]\ntop = \"T\"\n";
+    assert_eq!(Manifest::removed(&format!("{head}{table}{tail}"), "rc"), format!("{head}{tail}"));
+
+    // Dotted keys of one entry need not be adjacent.
+    let text = format!(
+        "{PACKAGE}\n[dependencies]\nrc.path = \"../rc\"\nbase = {{ path = \"../base\" }}\nrc.version = \"1\"\n"
+    );
+    assert_eq!(Manifest::removed(&text, "rc"), format!("{PACKAGE}\n[dependencies]\nbase = {{ path = \"../base\" }}\n"));
 }
