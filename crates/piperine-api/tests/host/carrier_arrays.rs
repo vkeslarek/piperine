@@ -492,9 +492,9 @@ fn a_row_between_two_analog_steps_shows_an_element_of_before_the_next_edge() {
 #[test]
 fn a_row_shows_an_element_that_is_a_struct_an_option_or_a_real_as_it_was() {
     // LR-05 AC 4 for elements that are composite values: rows each 1 ns, the edges at 1, 3 and 5 ns read `s` = 0, 1, 2.
-    // `pairs[1].a` is 1 and then 7 + s, `maybe[0]` is `None` and then `Some(s)` (its `value` absent while `None`),
+    // `pairs[1].a` is 1 and then 7 + s, `maybe[0]` is `None` and then `Some(s)` (its `Some.0` absent while `None`, part VIII),
     // `reals[1]` is 0.5 and then 1.5 (s + 1); the elements no edge commits keep their initial value
-    let rows = EdgeRun::rows("Digital", None, 1e-9, &["m.pairs[1].a", "m.pairs", "m.maybe[0].value", "m.maybe", "m.reals[1]", "m.reals"]);
+    let rows = EdgeRun::rows("Digital", None, 1e-9, &["m.pairs[1].a", "m.pairs", "m.maybe[0].Some.0", "m.maybe", "m.reals[1]", "m.reals"]);
     let field = [1, 7, 7, 8, 8, 9, 9].map(TableCell::Integer);
     assert_eq!(EdgeRun::column(&rows, 0), field);
     assert_eq!(EdgeRun::leaves(&rows, 1, "[1].a"), field);
@@ -503,8 +503,8 @@ fn a_row_shows_an_element_that_is_a_struct_an_option_or_a_real_as_it_was() {
     let mut payload = vec![TableCell::Absent];
     payload.extend([0, 0, 1, 1, 2, 2].map(TableCell::Integer));
     assert_eq!(EdgeRun::column(&rows, 2), payload);
-    assert_eq!(EdgeRun::leaves(&rows, 3, "[0].value"), payload);
-    assert!(EdgeRun::leaves(&rows, 3, "[1].some").iter().all(|cell| *cell == TableCell::Bool(false)), "{rows:?}");
+    assert_eq!(EdgeRun::leaves(&rows, 3, "[0].Some.0"), payload);
+    assert!(EdgeRun::leaves(&rows, 3, "[1]").iter().all(|cell| *cell == TableCell::Text("None".into())), "{rows:?}");
     let real = [0.5, 1.5, 1.5, 3.0, 3.0, 4.5, 4.5].map(TableCell::Real);
     assert_eq!(EdgeRun::column(&rows, 4), real);
     assert_eq!(EdgeRun::leaves(&rows, 5, "[1]"), real);
