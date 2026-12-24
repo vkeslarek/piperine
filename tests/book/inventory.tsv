@@ -1530,6 +1530,70 @@ claim	spice-jfet~8b5ab6db	8b5ab6db8133f0c1	holds	piperine/book::spice_jfet::ever
 claim	spice-jfet~1be02c0e	1be02c0e64839868	prose	-	-	It conducts above about 0.6 V forward.
 claim	spice-jfet~c4ecce09	c4ecce095ad348cb	prose	-	-	In several places ngspice 47 reports a different number from the slope of its own current: the gate conductances ggs and ggd of Mesa and of the HFETs under reverse bias, and the gm of the HFETs when drain and source are exchanged, which ngspice gives with the opposite sign.
 claim	spice-jfet~8bd4b70d	8bd4b70d267c67ee	prose	-	-	Jfet2 with drain and source exchanged gives the frequency dispersion of the exchanged device. ngspice 47 mixes the two frames there.
+block	spice-mos#1	7834a88d1cfcd49b	run	piperine/book::spice_mos::a_level_1_transistor_follows_the_square_law	-	-
+block	spice-mos#2	c144287e1a600809	shown	-	-	-
+block	spice-mos#3	d702198efd719d47	shown	-	-	-
+block	spice-mos#4	4b41310e1914c4d3	run	piperine/book::spice_mos::a_cmos_inverter_switches_at_half_the_supply	-	-
+block	spice-mos#5	b0e88e39ac2f10d8	shown	-	-	-
+block	spice-mos#6	cb952b8689b42114	shown	-	-	-
+block	spice-mos#7	3fe15b854d9a1d3f	run	piperine/book::spice_mos::the_later_levels_carry_less_current_in_a_short_channel	-	-
+block	spice-mos#8	e773a772aaa6ac09	shown	-	-	-
+block	spice-mos#9	31aeca60d9bbaeea	shown	-	-	-
+block	spice-mos#10	64bad8bb93fd304a	run	piperine/book::spice_mos::a_power_mosfet_card_gives_its_datasheet_curves	-	-
+block	spice-mos#11	a5ac026364312bd3	shown	-	-	-
+block	spice-mos#12	379b320d28ab60ae	shown	-	-	-
+block	spice-mos#13	25cdf3f07a648154	shown	-	-	-
+block	spice-mos#14	47db9e62dbfd7e7a	shown	-	-	-
+block	spice-mos#15	ad38e0568a779dab	shown	-	-	-
+block	spice-mos#16	2bed6876ceb4ac85	shown	-	-	-
+block	spice-mos#17	e1096c5387a1bcab	run	piperine/book::spice_mos::a_gate_waits_on_its_plateau_while_the_drain_swings	-	-
+block	spice-mos#18	632b638306be4d16	shown	-	-	-
+block	spice-mos#19	f8cb43ef45b49351	shown	-	-	-
+block	spice-mos#20	317cf17c406943e3	shown	-	-	-
+block	spice-mos#21	1782f8864056c608	run	piperine/book::spice_mos::a_body_diode_adds_its_recovery_to_the_turn_on_current	-	-
+block	spice-mos#22	6e07256ca8e328d3	shown	-	-	-
+block	spice-mos#23	075aac7a623e08a6	shown	-	-	-
+block	spice-mos#24	fdf649b678e2404c	run	piperine/book::spice_mos::a_power_mosfet_on_resistance_climbs_as_it_heats	-	-
+block	spice-mos#25	d751a02b0ac7cee4	shown	-	-	-
+block	spice-mos#26	c8979e1ca69abfc2	shown	-	-	-
+claim	spice-mos~bcf268d3	bcf268d3ab8383a4	prose	-	-	A card may give these process values in place of the electrical ones, and the model derives kp, gamma and phi from them. tox also gives the gate capacitance.
+claim	spice-mos~a1140839	a1140839a9a70765	holds	piperine/book::spice_mos::a_level_1_transistor_follows_the_square_law	-	With the gate at 2 V, 1 V above the threshold, the current at a drain voltage of 1 V is 50 µA/V² times 10 times 1 V² times 1.02: 0.510 mA.
+claim	spice-mos~9458f9fc	9458f9fc6707fea9	holds	piperine/book::spice_mos::a_level_1_transistor_follows_the_square_law	-	With the gate at 5 V and the drain at 5 V, it is 500 µA/V² times 16 V² times 1.1: 8.80 mA.
+claim	spice-mos~eb61c045	eb61c045f9462b9b	holds	piperine/book::spice_mos::a_level_1_transistor_follows_the_square_law	-	The transistor with the gate at 5 V leaves the linear region only at 4 V, which is why its curve is still bending where the others are flat.
+claim	spice-mos~207be608	207be6086a81fd4e	prose	-	-	Its card has a negative threshold, and the mobility of holes makes its kp less than half the N-channel one, so it is drawn 2.5 times wider to carry the same current.
+claim	spice-mos~d22421aa	d22421aad173de15	holds	piperine/book::spice_mos::a_cmos_inverter_switches_at_half_the_supply	-	The output is at 5 V while the input is below the N-channel threshold, and at 0 V once the input is within 1 V of the supply.
+claim	spice-mos~b1997161	b1997161f2a1ca9e	holds	piperine/book::spice_mos::a_cmos_inverter_switches_at_half_the_supply	-	In between both transistors conduct: the output crosses 2.5 V with the input at 2.5 V, where the inverter carries its largest current, 1.18 mA.
+claim	spice-mos~b0d9904e	b0d9904eead717f6	prose	-	-	Level 1 fails for a short transistor.
+claim	spice-mos~8f4c5e58	8f4c5e583b07c937	holds	piperine/book::spice_mos::the_later_levels_carry_less_current_in_a_short_channel	-	At 5 V level 1 gives 2.51 mA, level 2 gives 1.93 mA and level 3 gives 1.50 mA.
+claim	spice-mos~4bbdcca6	4bbdcca6cf0e635e	holds	piperine/book::spice_mos::the_later_levels_carry_less_current_in_a_short_channel	-	Level 9 gives the same current as level 3 to every digit: it has level 3's equation for the drain current, and differs in how the geometry and the small-signal values around it are computed.
+claim	spice-mos~676a7f7e	676a7f7eb59d259c	prose	-	-	The conductances gm, gds and gmb are the slopes of the model's own current. ngspice 47 reports other numbers in three places: gmb of levels 1, 3 and 9 with the bulk forward-biased, gds of level 2 with xj, and all three of levels 3 and 9 in saturation with vmax or kappa.
+claim	spice-mos~e6a5edab	e6a5edab2d548d08	prose	-	-	The listing has four copies with gate voltages of 4.5 V, 5 V, 6 V and 10 V:
+claim	spice-mos~e39df63e	e39df63e37156b1e	holds	piperine/book::spice_mos::a_power_mosfet_card_gives_its_datasheet_curves	-	With 4.5 V on the gate, 1 V above the threshold, the transistor saturates at about 11 A.
+claim	spice-mos~753fcf54	753fcf54d9418bd2	holds	piperine/book::spice_mos::a_power_mosfet_card_gives_its_datasheet_curves	-	With 10 V it never saturates in this sweep: it is a resistor, and carries 213 A at 10 V.
+claim	spice-mos~1e2f4e5b	1e2f4e5b3c82b9df	prose	-	-	Set the drain to 0.5 V with --param, and run at two temperatures:
+claim	spice-mos~9be2ac9e	9be2ac9e70d66253	holds	piperine/book::spice_mos::a_power_mosfet_card_gives_its_datasheet_curves	-	At 25 °C the transistor carries 11.67 A at 0.5 V: 42.8 m&Omega;, of which 35 m&Omega; are rd and rs.
+claim	spice-mos~ae2fc99e	ae2fc99e2520860e	holds	piperine/book::spice_mos::a_power_mosfet_card_gives_its_datasheet_curves	-	At 125 °C it carries 7.12 A: 70.2 m&Omega;, 1.64 times as much.
+claim	spice-mos~1318bc13	1318bc130b251490	prose	-	-	The inductor's current cannot change during one edge, so it is drawn as a 10 A current source.
+claim	spice-mos~7f776def	7f776def99e337b4	prose	-	-	While the transistor is off, that current returns to the supply through a diode.
+claim	spice-mos~585cec1c	585cec1c40ff925d	prose	-	-	The run prints 61 rows.
+claim	spice-mos~22639b66	22639b6659ff49f7	holds	piperine/book::spice_mos::a_gate_waits_on_its_plateau_while_the_drain_swings	-	The drive rises at 50 ns.
+claim	spice-mos~ab59bfa8	ab59bfa8e8524d87	holds	piperine/book::spice_mos::a_gate_waits_on_its_plateau_while_the_drain_swings	-	The gate climbs to 5.7 V by 70 ns and is still there at 80 ns, while the drain falls from 48 V to 3.3 V.
+claim	spice-mos~7297ae64	7297ae6419d1e224	holds	piperine/book::spice_mos::a_gate_waits_on_its_plateau_while_the_drain_swings	-	Only when the drain is down does the gate go on to 10 V.
+claim	spice-mos~bff6141e	bff6141ef24e2753	holds	piperine/book::spice_mos::a_gate_waits_on_its_plateau_while_the_drain_swings	-	Turn-off is the mirror image: the drive falls at 455 ns, the gate drops to a plateau near 3.4 V, the drain rises to the supply, and at 530 ns the current is gone.
+claim	spice-mos~97d1ee3c	97d1ee3cee8df769	holds	piperine/book::spice_mos::a_gate_waits_on_its_plateau_while_the_drain_swings	-	The two plateaus differ at the pin, 5.7 V and 3.4 V, though the transistor needs the same 4.4 V inside for 10 A both times.
+claim	spice-mos~ddfe82db	ddfe82dbf99443f3	prose	-	-	The on-state row shows the conduction loss: 0.43 V at 10 A.
+claim	spice-mos~99f23f71	99f23f7180cabed0	holds	piperine/book::spice_mos::a_body_diode_adds_its_recovery_to_the_turn_on_current	-	Before the edge the middle node is 0.84 V below ground: the low transistor's body diode carries the 10 A, which the transistor reports as idio.
+claim	spice-mos~587bac46	587bac46d2af8614	holds	piperine/book::spice_mos::a_body_diode_adds_its_recovery_to_the_turn_on_current	-	The high transistor turns on and the supply current i(l1) rises, but it does not stop at 10 A.
+claim	spice-mos~5600d778	5600d778dc8d1148	holds	piperine/book::spice_mos::a_body_diode_adds_its_recovery_to_the_turn_on_current	-	At 80 ns it is 26.8 A, because the diode is now conducting 8.3 A in reverse and the snubber is charging.
+claim	spice-mos~42d1cc7c	42d1cc7c75453830	holds	piperine/book::spice_mos::a_body_diode_adds_its_recovery_to_the_turn_on_current	-	The middle node overshoots the 48 V supply to 60 V at 90 ns and settles as the diode's reverse current decays.
+claim	spice-mos~8cf8a698	8cf8a69835ed2803	holds	piperine/book::spice_mos::a_power_mosfet_on_resistance_climbs_as_it_heats	-	The transistor turns on into 7.7 A.
+claim	spice-mos~901cd0a7	901cd0a72f898d29	holds	piperine/book::spice_mos::a_power_mosfet_on_resistance_climbs_as_it_heats	-	In the row at 0.25 s its drain is at 0.416 V; at 1.5 s it is at 0.490 V, with the current almost unchanged.
+claim	spice-mos~ecf815df	ecf815dfea2b9fbc	holds	piperine/book::spice_mos::a_power_mosfet_on_resistance_climbs_as_it_heats	-	The dissipation at the end, 0.490 V times 7.67 A, is 3.76 W, and 3.76 W times the 21 K/W of the two resistances is the rise.
+claim	spice-mos~b0603a68	b0603a68b1549be4	prose	-	-	Here the loop settles.
+claim	spice-mos~c4173c19	c4173c19d9a884d2	prose	-	-	Vdmos reports id, the current into the drain; idio, the current of the body diode; ig; vgs and vds inside the terminal resistances; von, the threshold; gm and gds; the capacitances cgs, cgd and cds; and p, the dissipated power.
+claim	spice-mos~2046ca61	2046ca6164c14bca	prose	-	-	It is how the 213 A of the first run would have been caught.
+claim	spice-mos~2745dff5	2745dff57be738d9	prose	-	-	A VdmosSelfHeating with a strong card can fail to find its operating point when it starts fully on with a large voltage across it: the first guess dissipates kilowatts, and the solver stops with E0507.
+claim	spice-mos~e5ea5e99	e5ea5e99174748eb	prose	-	-	With lambda, the reported gds of a transistor conducting in reverse is the slope of its current; ngspice 47 reports a slightly different number there.
 block	spice-bsim#1	0cf7981ce2d30815	run	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	-
 block	spice-bsim#2	6f6c92a5562571ed	shown	-	-	-
 block	spice-bsim#3	7397f924ef557584	fragment	spice-bsim#4	-	-

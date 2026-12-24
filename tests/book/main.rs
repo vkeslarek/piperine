@@ -60,6 +60,7 @@ mod spice_diode;
 mod spice_gummel_poon;
 mod spice_jfet;
 mod spice_library;
+mod spice_mos;
 mod spice_passive;
 mod spice_sources;
 mod structure;
