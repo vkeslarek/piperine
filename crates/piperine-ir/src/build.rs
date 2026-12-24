@@ -737,6 +737,11 @@ impl IrBuilder {
         self.zero_tangents.get(&value).copied()
     }
 
+    /// Whether `function` gives the zero tangent of an enum: every `f64` in what it returns is 0, whatever it is given.
+    pub(crate) fn gives_a_zero_tangent(&self, function: FunctionId) -> bool {
+        self.zero_tangents.values().any(|zero| *zero == function)
+    }
+
     /// Begins the zero-tangent function of the enum `value` before its body is written, so that the body calls it on the
     /// value of itself it holds: `spec` with a placeholder body, which [`IrBuilder::define_tangent`] replaces.
     pub(crate) fn begin_zero_tangent(&mut self, value: IrTypeId, spec: BuildFunctionSpec) -> FunctionId {

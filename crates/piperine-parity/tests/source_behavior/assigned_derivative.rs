@@ -44,6 +44,16 @@ fn a_ddx_through_a_chosen_closure_takes_the_tangent_of_what_it_captured() {
 }
 
 #[test]
+fn a_ddx_of_every_order_goes_through_a_closure_that_wraps_itself_in_the_block() {
+    // `self_wrapped_block_derivative.msl` at y = 0.7: `y^4`, so 4 y^3 = 1.372, 12 y^2 = 5.88 and 24 y = 16.8
+    let names = ["c.o[0]", "c.o[1]", "c.o[2]"];
+    let seen = RUN.operating_point("self_wrapped_block_derivative.msl", "Top", &names);
+    for ((name, expected), seen) in names.into_iter().zip([1.372, 5.88, 16.8]).zip(seen) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("a closure that wraps itself, by order", name, Coordinate::OperatingPoint), expected, seen);
+    }
+}
+
+#[test]
 fn a_ddx_in_the_body_of_a_closure_held_as_a_value_takes_the_tangent_of_what_it_captured() {
     // `k = 2 v(a)` at 0.7 V, and every closure is `|x| ddx(k * x, v(a))`, called with 3, where it is `2 * 3` = 6: stored, returned by a
     // function, chosen (the other arm is `ddx(k * k, ..)` = 8 v), assigned, and handed to a function that stores it. The last is called

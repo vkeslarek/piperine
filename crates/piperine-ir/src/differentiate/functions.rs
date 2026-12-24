@@ -75,9 +75,10 @@ impl TangentFunction {
 
 impl Differentiation<'_> {
     /// Whether a call of `function` under a `ddx` may call its tangent function: its result and one of its params
-    /// carry a tangent.
+    /// carry a tangent, and it does not give the zero tangent of an enum, which is constant.
     pub(crate) fn calls_a_tangent_function(&self, function: FunctionId) -> bool {
-        self.builder.function_data(function).is_some_and(|data| self.carries(&data.return_type) && data.params.iter().any(|param| self.carries(&param.value_type)))
+        !self.builder.gives_a_zero_tangent(function)
+            && self.builder.function_data(function).is_some_and(|data| self.carries(&data.return_type) && data.params.iter().any(|param| self.carries(&param.value_type)))
     }
 
     /// The call `function'(args, dargs)` of the tangent function of `function`, the pair of the value and its tangent;
@@ -86,7 +87,7 @@ impl Differentiation<'_> {
         let Some(data) = self.builder.function_data(function).cloned() else {
             return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone(), pass: None });
         };
-        if !self.carries(&data.return_type) {
+        if !self.carries(&data.return_type) || self.builder.gives_a_zero_tangent(function) {
             return Ok(None);
         }
         let mut tangents = Vec::with_capacity(args.len());
