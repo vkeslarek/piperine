@@ -135,11 +135,11 @@ impl StructureLowering<'_, '_, '_> {
     /// The instances `receiver` names, those of the module being read under `prefix`: the placement a `let` binds, or an item of an
     /// instance that is one (`p.c0`), at any depth. An index that does not fold here names each of them.
     pub(super) fn named_instances(&mut self, receiver: BodyExpressionId, prefix: &str) -> Vec<InstanceReading> {
-        let mut at = self.peel_parentheses(receiver);
+        let mut at = self.state.design.inside_parentheses(receiver);
         let mut indexes = Vec::new();
         while let BodyExpressionKind::Index { expression, index } = self.state.design.expression_node(at).kind.clone() {
             indexes.push(self.known_ordinal(index));
-            at = self.peel_parentheses(expression);
+            at = self.state.design.inside_parentheses(expression);
         }
         indexes.reverse();
         match self.state.design.expression_node(at).kind.clone() {
@@ -180,7 +180,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The instances of the placement the `let` binding `binding` of the module being read is, one for each iteration `ordinals` names
     /// (the outermost `for` first, `None` for any), its path under `prefix`.
     fn instances_of(&mut self, binding: DeclarationId, ordinals: &[Option<u64>], prefix: &str) -> Vec<InstanceReading> {
-        let Some(call) = self.body_let_value(binding).map(|value| self.peel_parentheses(value)) else { return Vec::new() };
+        let Some(call) = self.body_let_value(binding).map(|value| self.state.design.inside_parentheses(value)) else { return Vec::new() };
         let name = self.state.design.declaration_data(binding).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let owner = self.state.design.expression_node(call).owner;
         let iterations = self.state.structure.generated.of(owner).cloned().unwrap_or_else(|| vec![Iteration::default()]);

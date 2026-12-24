@@ -251,7 +251,7 @@ impl ConstEval<'_, '_> {
         if self.written_in_block(body).is_empty() {
             return Ok(());
         }
-        let first = match self.design.expression_node(self.peel(iter)).kind {
+        let first = match self.design.expression_node(self.design.inside_parentheses(iter)).kind {
             BodyExpressionKind::Range { low: Some(low), .. } => self.fold(low, bindings).ok(),
             _ => None,
         };

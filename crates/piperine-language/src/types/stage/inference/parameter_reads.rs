@@ -156,10 +156,7 @@ impl StageInference<'_, '_> {
         if self.types.value_type(expr).is_some_and(|ty| matches!(ty.innermost(), CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Carrier { .. })) {
             return true;
         }
-        let mut at = expr;
-        while let BodyExpressionKind::Parenthesized(inner) = self.design.expression_node(at).kind {
-            at = inner;
-        }
+        let at = self.design.inside_parentheses(expr);
         self.named(at).is_some_and(|name| self.types.carrier(name).is_some() || self.types.handle(name))
     }
 

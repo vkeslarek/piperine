@@ -138,7 +138,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// Whether the probe `probe` is given a parameter of a closure: it names no branch of the module, each call of the closure does.
     fn names_a_closure_parameter(&self, probe: BodyExpressionId) -> bool {
         let mut inside = self.call_arguments(probe).into_iter().flat_map(|argument| self.expressions_in(argument));
-        inside.any(|inside| self.declaration_of_path(inside).is_some_and(|name| matches!(&self.state.design.declaration_data(name).kind, DeclarationKind::Binding(data) if data.origin == BindingOrigin::ClosureParam)))
+        inside.any(|inside| self.state.design.path_declaration(inside).is_some_and(|name| matches!(&self.state.design.declaration_data(name).kind, DeclarationKind::Binding(data) if data.origin == BindingOrigin::ClosureParam)))
     }
 
     /// The branches the probe `probe` names: one, or, where an argument reads a variable of a loop around the probe that `scope` does
@@ -146,7 +146,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// probe there, which reports it unless the code of that iteration is dropped.
     pub(super) fn branches_named(&mut self, scope: &ElaboratorScope, probe: BodyExpressionId) -> Vec<(Terminal, Terminal)> {
         let arguments = self.call_arguments(probe);
-        let named: Vec<DeclarationId> = arguments.iter().flat_map(|argument| self.expressions_in(*argument)).filter_map(|inside| self.declaration_of_path(inside)).collect();
+        let named: Vec<DeclarationId> = arguments.iter().flat_map(|argument| self.expressions_in(*argument)).filter_map(|inside| self.state.design.path_declaration(inside)).collect();
         let over_a_loop = self.ranges_around(probe).iter().any(|around| around.variable.is_some_and(|variable| named.contains(&variable)));
         let outer = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let passes = if over_a_loop { self.passes_around(probe, &LoopPass::default(), &outer) } else { None };

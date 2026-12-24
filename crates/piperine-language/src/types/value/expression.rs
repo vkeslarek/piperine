@@ -14,10 +14,28 @@ use super::ExpressionTyping;
 use crate::types::traits::derives::DerivedTrait;
 use super::flow::Assigned;
 use super::operators::{OperatorTyping, OperatorTrait};
+use super::waiting::OpenLiteralKind;
 use super::widths::FloatText;
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::inference::Inference;
 use crate::types::{Capture, ConstTerm, GenericValue, CheckedType};
+
+/// What an operand says of its type by itself, from the most to the least: of two operands of one type the one that says
+/// more is typed first (`ExpressionTyping::in_typing_order`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum OperandType {
+    /// A type of its own.
+    Own,
+    /// A float literal with no suffix: `Float<_>`, fixed by the other operand (`2.0 * b` with `b: f16`, §1.4.4).
+    FloatLiteral,
+    /// An integer literal with no suffix: `{integer}`. It is typed after a float literal, so in `1 + 1.0` the integer literal is
+    /// the one that does not convert (§1 rule 7).
+    IntegerLiteral,
+    /// Nothing until its position gives the type (`None`, `[]`, a `panic`, §1.4.4).
+    Waiting,
+    /// An item read through a template, which takes the type the other operand wants (§8.4.8).
+    TemplateRead,
+}
 
 impl ExpressionTyping<'_, '_> {
     /// Check `expr` against `expected`. A mismatch is one diagnostic; the expression then takes
@@ -142,11 +160,6 @@ impl ExpressionTyping<'_, '_> {
                 let LiteralKind::Float { raw, .. } = &lit.kind else { return None };
                 self.check_float_literal(file, node.span, raw, expected);
                 self.state.literals.literal_of(file, node.span, raw, expected);
-                Some(expected.clone())
-            }
-            // `-1.5` where a float type other than `f64` is expected: the minus takes the expected type.
-            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: operand } if expected.is_other_float() && self.bare_float_literal(*operand) => {
-                self.check_as(*operand, expected, code);
                 Some(expected.clone())
             }
             // `-256` where an `i16` is expected: the minus takes the expected type, and a literal
@@ -355,28 +368,16 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The expressions that give `expr`, which stands in an event position, its value, and so stand in one too (§13 rule 8: an
-    /// `Event` is chosen by an `if` or a `match`, held in an aggregate, passed and returned): the last expression of a block and of
-    /// each arm, the value of each `break` of a `loop`, the parts of a tuple and an array, the aggregate a part is taken from, the arguments of a call.
+    /// `Event` is chosen by an `if` or a `match`, held in an aggregate, passed and returned): the sources of its value, the parts of a
+    /// tuple and an array, the aggregate a part is taken from, the arguments of a call.
     fn event_position_parts(&self, expr: BodyExpressionId) -> Vec<BodyExpressionId> {
         match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Block(block) => self.block_value(block).into_iter().collect(),
-            BodyExpressionKind::If { then, else_: Some(else_), .. } => self.block_value(then).into_iter().chain([*else_]).collect(),
-            BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| arm.body).collect(),
-            BodyExpressionKind::Loop { body } => BodyWalk::new(self.state.design).breaks_of_loop(body),
             BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => items.clone(),
             BodyExpressionKind::ArrayRepeat { element, .. } => vec![*element],
             // the aggregate an event is taken from may be written in place
             BodyExpressionKind::Field { expression, .. } | BodyExpressionKind::Index { expression, .. } => vec![*expression],
             BodyExpressionKind::Call { arguments, class: CallClass::Function | CallClass::Unclassified, .. } | BodyExpressionKind::MethodCall { arguments, .. } => arguments.iter().map(|argument| argument.value).collect(),
-            _ => Vec::new(),
-        }
-    }
-
-    /// The last expression of `block`, written with no `;`: the one that gives the block its value.
-    pub(super) fn block_value(&self, block: &BlockNode) -> Option<BodyExpressionId> {
-        match self.state.design.statement_node(*block.statements.last()?).kind {
-            BodyStatementKind::Expression { expression, semi: false } => Some(expression),
-            _ => None,
+            _ => BodyWalk::new(self.state.design).value_sources(expr),
         }
     }
 
@@ -546,7 +547,7 @@ impl ExpressionTyping<'_, '_> {
             }
             BinaryOperator::And | BinaryOperator::Or => self.carriers().logical(whole, op == BinaryOperator::And, lhs, rhs),
             BinaryOperator::Eq | BinaryOperator::Ne => {
-                let (first, second) = self.literal_last(lhs, rhs);
+                let (first, second) = self.in_typing_order(lhs, rhs);
                 let first_ty = self.infer(first);
                 // a struct or an enum with an `impl` of `PartialEq` takes `==` from it, whatever its `Out` (Appendix H.10)
                 if let (Some(ty), Some(operator), true) = (&first_ty, OperatorTrait::of_binary(op), first == lhs)
@@ -587,7 +588,7 @@ impl ExpressionTyping<'_, '_> {
             BinaryOperator::Rem | BinaryOperator::BitXor | BinaryOperator::BitAnd | BinaryOperator::BitOr => {
                 let bitwise = op != BinaryOperator::Rem;
                 let waits = self.operands_wait_for_use(whole, lhs, rhs);
-                let (first, _) = self.literal_last(lhs, rhs);
+                let (first, _) = self.in_typing_order(lhs, rhs);
                 let mark = self.state.diagnostics.count();
                 // `%` of two floats of one width is the truncated remainder (§1.5.22); a struct, an enum or a type parameter takes the operator from the `impl` of its trait; a built-in type does when the
                 // project writes an `impl` of the trait for it and the right operand is no bare literal (Appendix H.10)
@@ -634,21 +635,20 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// The two operands of an operator that takes one type: the operand that is not a bare
-    /// integer literal is typed first and the other is checked against it (local literal
-    /// typing). `Some` of that type when `accepts` it; otherwise both operands are held to `f64`,
+    /// The two operands of an operator that takes one type, typed in the order `in_typing_order` gives, the second checked
+    /// against the first. `Some` of that type when `accepts` it; otherwise both operands are held to `f64`,
     /// as the M1 operators always were, and `None` comes back. An `ordering` operator (`<`, `<=`,
     /// `>`, `>=`) also takes an enum that derives `PartialOrd` (§2 rule 5), compared in
     /// declaration order; the result is then that enum.
     fn operands(&mut self, lhs: BodyExpressionId, rhs: BodyExpressionId, ordering: bool, accepts: impl Fn(&CheckedType) -> bool) -> Option<CheckedType> {
-        let (first, _) = self.literal_last(lhs, rhs);
+        let (first, _) = self.in_typing_order(lhs, rhs);
         let first_ty = self.infer(first);
         self.operands_of(first_ty, lhs, rhs, ordering, accepts)
     }
 
     /// [`ExpressionTyping::operands`] with the type of the first operand already inferred.
     fn operands_of(&mut self, first_ty: Option<CheckedType>, lhs: BodyExpressionId, rhs: BodyExpressionId, ordering: bool, accepts: impl Fn(&CheckedType) -> bool) -> Option<CheckedType> {
-        let (first, second) = self.literal_last(lhs, rhs);
+        let (first, second) = self.in_typing_order(lhs, rhs);
         match first_ty {
             Some(t) if accepts(&t) => {
                 self.check(second, &t);
@@ -681,24 +681,25 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// `(lhs, rhs)`, or `(rhs, lhs)` when only `lhs` is a bare integer literal: the order in which
-    /// two operands of one type are typed.
-    pub(super) fn literal_last(&mut self, lhs: BodyExpressionId, rhs: BodyExpressionId) -> (BodyExpressionId, BodyExpressionId) {
-        // an item read through a template takes its type from the other operand, as a bare literal does (§8.4.8)
-        let (lhs_read, rhs_read) = (self.modules().template_read_of(lhs).is_some(), self.modules().template_read_of(rhs).is_some());
-        if lhs_read != rhs_read {
-            return if lhs_read { (rhs, lhs) } else { (lhs, rhs) };
+    /// The two operands of one type in the order they are typed: the one that says more of that type first, so the other is
+    /// checked against it (`OperandType`); as written when neither says more.
+    pub(super) fn in_typing_order(&mut self, lhs: BodyExpressionId, rhs: BodyExpressionId) -> (BodyExpressionId, BodyExpressionId) {
+        if self.operand_type(lhs) > self.operand_type(rhs) { (rhs, lhs) } else { (lhs, rhs) }
+    }
+
+    /// What the operand `expr` says of its type by itself.
+    fn operand_type(&mut self, expr: BodyExpressionId) -> OperandType {
+        if self.modules().template_read_of(expr).is_some() {
+            return OperandType::TemplateRead;
         }
-        // a form with no type until its position gives one (`None`, `[]`, a `panic`) takes the type of the other operand (§1.4.4)
-        let waits = |this: &mut Self, e: BodyExpressionId| this.is_panic_call(e) || this.waiting_form(e).is_some_and(|form| form.needs_its_expected_type());
-        let (lhs_waits, rhs_waits) = (waits(self, lhs), waits(self, rhs));
-        if lhs_waits != rhs_waits {
-            return if lhs_waits { (rhs, lhs) } else { (lhs, rhs) };
+        if self.is_panic_call(expr) || self.waiting_form(expr).is_some_and(|form| form.needs_its_expected_type()) {
+            return OperandType::Waiting;
         }
-        let bare = |this: &mut Self, e: BodyExpressionId| this.expressions().integer_literal_text(e).is_some_and(|t| NumberLiteral::new(&t).integer_suffix_text().is_empty());
-        // a bare float literal takes the type of the other operand (`2.0 * b` with `b: f16`), unless that operand is a bare integer
-        // literal: `1 + 1.0` is typed from the float, so the integer literal is the one that does not convert
-        if bare(self, lhs) && !bare(self, rhs) || self.bare_float_literal(lhs) && !self.bare_float_literal(rhs) && !bare(self, rhs) { (rhs, lhs) } else { (lhs, rhs) }
+        match self.open_literal(expr) {
+            Some(OpenLiteralKind::Integer) => OperandType::IntegerLiteral,
+            Some(OpenLiteralKind::Float) => OperandType::FloatLiteral,
+            None => OperandType::Own,
+        }
     }
 
     /// Whether `expr` is a call of `panic`, whose result its position types.
@@ -974,16 +975,12 @@ impl ExpressionTyping<'_, '_> {
     /// Whether the value of `block` takes its type from another arm: an integer literal with no
     /// suffix, or `None`.
     fn block_waits(&mut self, block: &BlockNode) -> bool {
-        let Some(last) = block.statements.last() else { return false };
-        match &self.state.design.statement_node(*last).kind {
-            BodyStatementKind::Expression { expression: expr, semi: false } => self.integer_literal_waits(*expr) || self.is_open_unit_variant(*expr),
-            _ => false,
-        }
+        self.state.design.block_tail(block).is_some_and(|value| self.integer_literal_waits(value) || self.is_open_unit_variant(value))
     }
 
     /// Whether `expr` is an integer literal with no suffix, through parentheses: its type is the one its position gives.
     pub(super) fn integer_literal_waits(&self, expr: BodyExpressionId) -> bool {
-        self.integer_literal_text(expr).is_some_and(|t| NumberLiteral::new(&t).integer_suffix_text().is_empty())
+        self.open_literal(expr) == Some(OpenLiteralKind::Integer)
     }
 
     /// The read `expr` of the `const` `decl`, of the written type `value_type`: visible where it is read, read through a type

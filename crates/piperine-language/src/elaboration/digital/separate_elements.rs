@@ -201,11 +201,11 @@ impl DigitalLowering<'_, '_, '_> {
     /// module, of a sub-array or of an element. The outer `None` when it names no array of resolved carriers, `Some(None)` after
     /// a diagnostic.
     pub(in crate::elaboration) fn separate_argument(&mut self, scope: &ElaboratorScope, argument: BodyExpressionId) -> Option<Option<SeparateRun>> {
-        let mut at = self.peel_parentheses(argument);
+        let mut at = self.state.design.inside_parentheses(argument);
         let mut indexes = Vec::new();
         while let BodyExpressionKind::Index { expression: inner, index } = self.state.design.expression_node(at).kind.clone() {
             indexes.push(index);
-            at = self.peel_parentheses(inner);
+            at = self.state.design.inside_parentheses(inner);
         }
         indexes.reverse();
         if let Some(place) = self.structure().bundle_leaf(scope, at) {

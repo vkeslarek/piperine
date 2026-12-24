@@ -14,7 +14,7 @@ use super::control::ValueLoopFrame;
 use crate::elaboration::digital::references::ReferenceSelection;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Span;
-use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyStatementKind};
+use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId};
 use crate::types::CheckedType;
 
 /// What a `return` of the function being lowered must give.
@@ -185,10 +185,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The statements of the inlined `body` and its tail value, a block-like statement just before the tail followed by the
     /// test of a `return` that ran in one of its loops.
     fn lower_inlined_body(&mut self, scope: &mut ElaboratorScope, body: &BlockNode) -> Option<(Vec<StatementId>, Option<LoweredExpr>)> {
-        let tail = match body.statements.last().map(|s| self.state.design.statement_node(*s).kind.clone()) {
-            Some(BodyStatementKind::Expression { expression, semi: false }) => Some(expression),
-            _ => None,
-        };
+        let tail = self.state.design.block_tail(body);
         let statements = if tail.is_some() { &body.statements[..body.statements.len() - 1] } else { &body.statements[..] };
         let (mut inner, last) = self.lower_statements(scope, statements)?;
         // the statement before the tail is the value of the statements lowered here when it is written without a `;`

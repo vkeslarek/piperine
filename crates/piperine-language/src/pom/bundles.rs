@@ -125,6 +125,31 @@ enum ChainStep {
     Index(BodyExpressionId),
 }
 
+/// What a place is of the place it is a part of ([`Design::place_part`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PlacePart {
+    /// The element `index` of `whole`.
+    Element {
+        /// The place the element is of.
+        whole: BodyExpressionId,
+        /// The index written.
+        index: BodyExpressionId,
+    },
+    /// The field `name` of the value `whole` holds.
+    Field {
+        /// The place the field is of.
+        whole: BodyExpressionId,
+        /// The name of the field.
+        name: String,
+    },
+    /// A part of no other place: the root a place starts at. Of a field of an array of bundles (`rx[k].valid`) the root is the
+    /// array its leaf is, and `elements` are the indexes of that array the field names, outermost first.
+    Whole {
+        /// The indexes the root itself names.
+        elements: Vec<BodyExpressionId>,
+    },
+}
+
 impl Design {
     /// Records the leaves of the bundle port or signal `owner`, an array of bundles of `levels` element levels.
     pub(super) fn add_bundle_leaves(&mut self, owner: DeclarationId, leaves: Vec<BundleLeaf>, levels: usize) {
@@ -234,6 +259,18 @@ impl Design {
     /// array of bundles, `lanes[1]`), with its element indexes.
     pub(crate) fn bundle_place(&self, expr: BodyExpressionId) -> Option<BundlePlace> {
         self.bundle_place_through(expr, BundlePlace { declaration: self.bundle_chain_root(expr)?, elements: Vec::new() })
+    }
+
+    /// What `place`, written without parentheses around it, is of the place it is a part of. A carrier is no part of another: a
+    /// field of a bundle port or signal is the carrier its leaf stands for, and so is a port or a signal of an instance.
+    pub(crate) fn place_part(&self, place: BodyExpressionId) -> PlacePart {
+        match &self.expression_node(place).kind {
+            BodyExpressionKind::Index { expression, index } => PlacePart::Element { whole: *expression, index: *index },
+            BodyExpressionKind::Field { .. } if let Some(leaf) = self.bundle_place(place).filter(|leaf| self.leaf_owner(leaf.declaration).is_some()) => PlacePart::Whole { elements: leaf.elements },
+            BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } if matches!(self.declaration_data(*item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => PlacePart::Whole { elements: Vec::new() },
+            BodyExpressionKind::Field { expression, name, .. } => PlacePart::Field { whole: *expression, name: name.text.clone() },
+            _ => PlacePart::Whole { elements: Vec::new() },
+        }
     }
 
     /// What the chain of fields and indexes `expr` starts at (`rx` of `rx[k].valid`, the call of `pick(a, b).valid`), through
@@ -409,10 +446,7 @@ impl Design {
     /// The bundle port, signal, nested group or element of an array of bundles `expr` names (`s`, `o.inner`, `lanes[1]`), through
     /// parentheses: what a connection passes.
     pub(crate) fn bundle_named(&self, expr: BodyExpressionId) -> Option<BundlePlace> {
-        let mut expr = expr;
-        while let BodyExpressionKind::Parenthesized(inner) = &self.expression_node(expr).kind {
-            expr = *inner;
-        }
+        let expr = self.inside_parentheses(expr);
         match &self.expression_node(expr).kind {
             BodyExpressionKind::Path(path) => match self.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) if self.is_bundle_owner(decl) => Some(BundlePlace { declaration: decl, elements: Vec::new() }),

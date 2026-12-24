@@ -368,7 +368,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// `site_shadow.rs` puts the `BoundStep` at the top of the block, under the conditions the call is reached through
     /// (§14.10.2). `Some(false)` after a diagnostic, `None` for any other expression.
     pub(in crate::elaboration) fn lower_bound_step(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId) -> Option<bool> {
-        let expr = self.peel_parentheses(expr);
+        let expr = self.state.design.inside_parentheses(expr);
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Call { arguments: args, .. } = &node.kind else { return None };
         if self.state.types.core_item(expr) != Some(LanguageItem::BoundStep) {

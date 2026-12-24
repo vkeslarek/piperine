@@ -81,7 +81,7 @@ impl Elaboration<'_, '_> {
         let mut followed = BTreeSet::new();
         let mut open = vec![argument];
         while let Some(expression) = open.pop() {
-            for name in self.expressions_in(expression).into_iter().filter_map(|inside| self.declaration_of_path(inside)) {
+            for name in self.expressions_in(expression).into_iter().filter_map(|inside| self.state.design.path_declaration(inside)) {
                 if matches!(self.state.design.declaration_data(name).kind, DeclarationKind::Signal(_)) {
                     found.insert(name);
                 } else if self.is_bound_to_a_node(name) && followed.insert(name) {
@@ -90,7 +90,7 @@ impl Elaboration<'_, '_> {
                         None => found.extend(self.signals_of(module)),
                     }
                     if self.state.types.is_assigned(name) {
-                        open.extend(self.assignment_reads(name));
+                        open.extend(self.state.design.assignment_reads(name));
                     }
                 }
             }
@@ -114,20 +114,20 @@ impl Elaboration<'_, '_> {
 
     /// The end the node argument `argument` of a contribution is, a `let` of a node followed to what it was given.
     fn contributed_end(&self, argument: BodyExpressionId) -> ContributedEnd {
-        let mut at = self.peel_parentheses(argument);
+        let mut at = self.state.design.inside_parentheses(argument);
         let mut followed = BTreeSet::new();
-        while let Some(name) = self.declaration_of_path(at)
+        while let Some(name) = self.state.design.named_by(at)
             && self.is_bound_to_a_node(name)
             && !self.state.types.is_assigned(name)
             && followed.insert(name)
             && let Some(value) = self.let_initializer(name)
         {
-            at = self.peel_parentheses(value);
+            at = self.state.design.inside_parentheses(value);
         }
         if self.is_reference(at) || self.state.design.names_none(at) {
             return ContributedEnd::Reference;
         }
-        match self.declaration_of_path(at) {
+        match self.state.design.named_by(at) {
             Some(name) if matches!(self.state.design.declaration_data(name).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => ContributedEnd::Node(name),
             _ => ContributedEnd::Open,
         }

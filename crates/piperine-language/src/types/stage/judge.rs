@@ -59,6 +59,8 @@ pub(in crate::types) struct PositionSites {
     /// The expressions whose params are structural (§8.1.2): those at a † row, and the reads a row of T1 names that are no site
     /// of the judge (`structural.rs`). Kept after the judge has taken the sites.
     structural_roots: Vec<BodyExpressionId>,
+    /// The heads of the placements through a template, each a † row too: elaboration folds the template with what its block binds.
+    template_heads: Vec<BodyExpressionId>,
     /// The values bound to params (row 8), which elaboration folds. Kept after the judge has taken the sites.
     bound_values: Vec<BodyExpressionId>,
     /// The argument each placement or call gave a value input, with the input: what a limited position of the callee reads
@@ -105,10 +107,16 @@ impl PositionSites {
         self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code: Some(code), words, placed: false, input: None, when_none: None });
     }
 
-    /// Record that `expression` stands at a † row of T1 without being a site of the judge (the template at the head of a
-    /// placement, row 4): a param it reads is structural.
+    /// Record that `expression` stands at a † row of T1 without being a site of the judge (the count of an array repeat, row 1): a
+    /// param it reads is structural.
     pub(in crate::types) fn note_structural_read(&mut self, expression: BodyExpressionId) {
         self.structural_roots.push(expression);
+    }
+
+    /// Record that `head` is the template at the head of a placement (row 4): a structural read.
+    pub(in crate::types) fn note_template_head(&mut self, head: BodyExpressionId) {
+        self.note_structural_read(head);
+        self.template_heads.push(head);
     }
 
     /// Record that `function`, the `resolve` of the `impl` written `head`, MUST be pure (§4 rule 8): the judge reports `E0203` when
@@ -194,6 +202,11 @@ impl PositionSites {
         &self.structural_roots
     }
 
+    /// The heads of the placements through a template, in order of recording.
+    pub(in crate::types) fn template_heads(&self) -> &[BodyExpressionId] {
+        &self.template_heads
+    }
+
     /// The values bound to params, in order of expression.
     pub(in crate::types) fn bound_values(&self) -> &[BodyExpressionId] {
         &self.bound_values
@@ -264,6 +277,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let mut roots = std::mem::take(&mut taken.structural_roots);
         roots.extend(taken.sites.values().filter(|site| site.row.structural).map(|site| site.expression));
         self.checker.state.positions.structural_roots = roots;
+        self.checker.state.positions.template_heads = std::mem::take(&mut taken.template_heads);
         self.checker.state.positions.bound_values = taken.sites.values().filter(|site| site.row.number == 8).map(|site| site.expression).collect();
         self.checker.state.positions.default_owners = std::mem::take(&mut taken.default_owners);
         // kept for the reads of whether a `max` is given, which follow a value input to the arguments (`structural_sites.rs`)

@@ -18,8 +18,8 @@ pub(crate) enum StructureUse {
 impl StructureUse {
     /// The use of the choice `choice` as `design` writes it.
     pub(crate) fn of(design: &Design, choice: BodyExpressionId) -> StructureUse {
-        let holds = |call: BodyExpressionId| match &design.expression_node(Self::peeled(design, call)).kind {
-            BodyExpressionKind::Call { arguments, .. } => arguments.iter().any(|argument| Self::peeled(design, argument.value) == choice),
+        let holds = |call: BodyExpressionId| match &design.expression_node(design.inside_parentheses(call)).kind {
+            BodyExpressionKind::Call { arguments, .. } => arguments.iter().any(|argument| design.inside_parentheses(argument.value) == choice),
             _ => false,
         };
         let written = (0..design.statement_count() as u32).any(|index| matches!(&design.statement_node(BodyStatementId(index)).kind, BodyStatementKind::Contribution { left, .. } if holds(*left)));
@@ -42,7 +42,7 @@ impl StructureUse {
     /// The expressions whose method makes an event of the `on` head `head`: the receiver of each disjunct's call, through
     /// parentheses, `||`, `&&` and a `let` of the module body.
     pub(crate) fn event_receivers(design: &Design, head: BodyExpressionId) -> Vec<BodyExpressionId> {
-        match &design.expression_node(Self::peeled(design, head)).kind {
+        match &design.expression_node(design.inside_parentheses(head)).kind {
             BodyExpressionKind::Binary { op: BinaryOperator::Or | BinaryOperator::And, left, right } => {
                 let mut receivers = Self::event_receivers(design, *left);
                 receivers.extend(Self::event_receivers(design, *right));
@@ -55,27 +55,19 @@ impl StructureUse {
 
     /// `expression` peeled, or the value of the module-body `let` it names.
     fn named(design: &Design, expression: BodyExpressionId) -> BodyExpressionId {
-        let peeled = Self::peeled(design, expression);
+        let peeled = design.inside_parentheses(expression);
         let BodyExpressionKind::Path(path) = &design.expression_node(peeled).kind else { return peeled };
         let Some(PomResolution::Declaration(read)) = design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return peeled };
-        ConstEval::body_let_value(design, read).map_or(peeled, |value| Self::peeled(design, value))
+        ConstEval::body_let_value(design, read).map_or(peeled, |value| design.inside_parentheses(value))
     }
 
     /// Whether the call `call` places a module: its head names one, an alias of one, or a template written in place.
     fn places(design: &Design, call: BodyExpressionId) -> bool {
         let BodyExpressionKind::Call { callee, .. } = &design.expression_node(call).kind else { return false };
-        match &design.expression_node(Self::peeled(design, *callee)).kind {
+        match &design.expression_node(design.inside_parentheses(*callee)).kind {
             BodyExpressionKind::Struct { class: StructClass::Template(_), .. } => true,
             BodyExpressionKind::Path(path) => matches!(design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Declaration(named)) if matches!(design.declaration_data(named).kind, DeclarationKind::Module(_) | DeclarationKind::Alias(_))),
             _ => false,
-        }
-    }
-
-    /// `expression` with the parentheses around it removed.
-    fn peeled(design: &Design, expression: BodyExpressionId) -> BodyExpressionId {
-        match &design.expression_node(expression).kind {
-            BodyExpressionKind::Parenthesized(inner) => Self::peeled(design, *inner),
-            _ => expression,
         }
     }
 }

@@ -189,13 +189,13 @@ impl ModuleTyping<'_, '_> {
         }
         // a generated node is an array of nodes, one level for each generation `for` around it (§8.2.23)
         if let Some(node @ CheckedType::Node(_)) = ty.as_ref()
-            && !self.generation_loops(decl).is_empty()
+            && !self.state.design.generation_loops(decl).is_empty()
         {
             let held = self.generated_type(decl, node.clone());
             self.state.result.carriers.insert(decl, held);
         }
         if let Some(condition) = signal.where_ {
-            let generated = !self.generation_loops(decl).is_empty();
+            let generated = !self.state.design.generation_loops(decl).is_empty();
             self.carriers().signal_where(decl, ty.as_ref(), generated, condition);
         }
         let (Some(ty), Some(init)) = (ty, signal.initial_value) else { return };
@@ -342,6 +342,7 @@ impl ModuleTyping<'_, '_> {
             BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => {
                 if let Some(base) = self.state.design.template_base(*callee) {
                     self.expressions().template_base_type(*callee, base);
+                    self.state.positions.note_template_head(*callee);
                     through_value = true;
                 }
                 let written = self.state.design.rebound_fields(fields, params.as_deref().unwrap_or(&[]));
@@ -441,7 +442,7 @@ impl ModuleTyping<'_, '_> {
         if !matches!(self.expressions().infer(callee), Some(CheckedType::Module(found)) if found.declaration == module) {
             return false;
         }
-        self.state.positions.note_structural_read(callee);
+        self.state.positions.note_template_head(callee);
         // through the `let`s that hold it (`let t = if sel { .. } else { .. };`): a choice of templates the run makes is no
         // const expression either
         if let Some(read) = self.run_read(callee, &mut Vec::new()) {

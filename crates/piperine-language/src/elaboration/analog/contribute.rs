@@ -124,7 +124,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The signed leaves of `expr`, negated when `negated`, appended in source order.
     fn flatten(&self, rules: &LeafRules, expr: BodyExpressionId, negated: bool, out: &mut Vec<ChainTerm>) {
-        let inner = self.peel_parentheses(expr);
+        let inner = self.state.design.inside_parentheses(expr);
         if let Some(call) = self.whole_addend(rules, inner) {
             out.push(ChainTerm { negated, expression: call, ddt: true });
             return;
@@ -151,7 +151,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// Whether `expr` has a `ddt` call among the leaves of its top-level chain of `+`, `-` and
     /// unary `-`.
     fn holds_ddt_leaf(&self, rules: &LeafRules, expr: BodyExpressionId) -> bool {
-        let inner = self.peel_parentheses(expr);
+        let inner = self.state.design.inside_parentheses(expr);
         if self.whole_addend(rules, inner).is_some() {
             return true;
         }
