@@ -287,7 +287,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The bundle type a port, signal or group `decl` is declared with.
-    fn declared_bundle_type(&mut self, decl: DeclarationId) -> Option<CheckedType> {
+    pub(super) fn declared_bundle_type(&mut self, decl: DeclarationId) -> Option<CheckedType> {
         let ty = match &self.state.design.declaration_data(decl).kind {
             DeclarationKind::Port(port) => port.value_type,
             DeclarationKind::Signal(signal) => signal.value_type,

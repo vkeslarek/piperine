@@ -137,6 +137,30 @@ module Top() {
 digital for Top { on settle() { emit(\"seen\", counted: v(b)); } }
 ";
 
+/// A signal the `analog` block defines, for which the solver holds no unknown.
+const DEFINED_SIGNAL: &str = "\
+module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+module Top() {
+    signal a: Electrical;
+    signal square: VSignal;
+    let source = Vdc(a) { dc: 1.5 };
+}
+analog for Top { v(square) +> 2.0 * v(a) * v(a); }
+";
+
+/// An array of nets no run can list, with one element written from a value that has a derivative.
+const LONG_ARRAY: &str = "\
+module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+module Top() {
+    signal a: Electrical;
+    signal bus: [Bit<f64>; 1 << 28] = [0.0; 1 << 28];
+    let source = Vdc(a);
+}
+digital for Top { on at(1u) { bus[1000000] <- 3.0 * v(a); } }
+";
+
 /// A net written from a value with no derivative, and written again from one that has it.
 const WRITTEN_AGAIN: &str = "\
 module Vdc(p: Electrical) { dc: f64 = 1.0; }
@@ -660,6 +684,47 @@ fn a_net_whose_commits_are_never_delayed_has_a_derivative_again_once_it_is_writt
     let [doubted, written] = run.entries() else { panic!("one entry of each record: {:?}", run.entries()) };
     assert_eq!(doubted.value.as_ref().err().map(NoGradient::code), Some("P0010"), "{doubted:?}");
     GradientRun::entry_holds(written, 5.0);
+}
+
+#[test]
+fn a_printed_signal_with_no_unknown_has_its_derivative() {
+    // square = 2 v^2 at v = dc = 1.5: d/d(dc) = 4 v = 6 in an operating point and in every row of a transient at rest
+    let design = WrittenDesign::of(DEFINED_SIGNAL);
+    let at_rest = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), gradients: Written::list(&["source.dc"]), ..RequestOverrides::default() };
+    let open = |spec: &RunSpec| GradientRun::of(Session::open(&design.project, spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));
+    for value in open(&design.spec(at_rest)).column("d(Top.square)/d(Top.source.dc)") {
+        GradientRun::holds(6.0, value, "a row of the transient");
+    }
+    let point = open(&design.point(&["source.dc"], &[]));
+    let row = point.table.rows.iter().find(|row| row[0] == TableCell::Text("Top.square".into())).unwrap_or_else(|| panic!("no row of the signal in {:?}", point.table));
+    GradientRun::holds(6.0, GradientRun::real(&row[2]), "the operating point");
+}
+
+#[test]
+fn an_element_of_an_array_too_long_to_list_has_its_own_column() {
+    // bus[1000000] is 0 until 1 us and 3 v(a) after it, 3 by the source; no other element of the 2^28 is looked at
+    let design = WrittenDesign::of(LONG_ARRAY);
+    let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), print: Written::list(&["bus[1000000]"]), gradients: Written::list(&["source.dc"]), ..RequestOverrides::default() };
+    let run = GradientRun::of(Session::open(&design.project, &design.spec(overrides), &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));
+    let column = run.column("d(Top.bus[1000000])/d(Top.source.dc)");
+    assert_eq!(column.first(), Some(&0.0));
+    GradientRun::holds(3.0, *column.last().expect("a row"), "the last row");
+}
+
+#[test]
+fn an_array_too_long_to_list_is_refused_whole_by_its_name() {
+    // one column for each of the 2^28 elements is no table: refused before anything compiles, as the default table leaves it out
+    let design = WrittenDesign::of(LONG_ARRAY);
+    let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), print: Written::list(&["bus"]), gradients: Written::list(&["source.dc"]), ..RequestOverrides::default() };
+    let (code, message) = design.refusal(&design.spec(overrides));
+    assert_eq!(code, "P0010", "{message}");
+    assert!(message.contains("`Top.bus`") && message.contains("268435456 elements"), "{message}");
+    // with no `print` the array is left out, with its warning, and the rest of the table has its columns
+    let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), gradients: Written::list(&["source.dc"]), ..RequestOverrides::default() };
+    let session = Session::open(&design.project, &design.spec(overrides), &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    assert!(session.warnings().iter().any(|warning| warning.contains("`Top.bus`")), "{:?}", session.warnings());
+    let run = GradientRun::of(session);
+    assert_eq!(run.table.columns, ["time", "Top.a", "d(Top.a)/d(Top.source.dc)"]);
 }
 
 #[test]

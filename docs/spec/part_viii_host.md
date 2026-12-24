@@ -508,6 +508,9 @@ diagnostic stands in the place of the number, and it is never 0.
 
 **What has no gradient yet.** Each is refused by name with `P0010`, and none is given as 0.
 
+- An array of carriers that hold a real, printed whole, when it is longer than the arrays the
+  default table shows (1024 elements): the request is refused before the design is built, naming the
+  array and its length. One of its elements is printed with its derivatives (**PARA REVISAO**).
 - A reaction that carries `IRREVERSIBLE` (a firmware, ABI §8.5) and writes a real carrier that a
   gradient would cross: it cannot be called again to be differenced. The run goes on, and what the
   reaction writes when a value it reads moves has no derivative, naming the instance (**PARA

@@ -337,7 +337,8 @@ impl<'a> BodyPlanBuilder<'a> {
     // ---- terms and inputs ---------------------------------------------------------------------
 
     /// Every term, in the order the shape lists them: the branch terms, the derivative sites'
-    /// rate and state terms, then the delay sites', then the convolution sites', then the last-accepted sites'.
+    /// rate and state terms, then the delay sites', then the convolution sites', then the last-accepted sites', then
+    /// the readouts of the explicit nodes the host reads.
     fn terms(&mut self, pins: &PlanPins) -> Result<Vec<PlanTerm>, PlanError> {
         let mut terms = Vec::new();
         self.branch_terms(pins, &mut terms)?;
@@ -345,6 +346,7 @@ impl<'a> BodyPlanBuilder<'a> {
         BodyPlan::delay_terms(&mut self.shape, self.body, pins, &mut terms);
         BodyPlan::convolution_terms(&mut self.shape, self.body, pins, &mut terms);
         BodyPlan::last_accepted_terms(&mut self.shape, self.body, pins, &mut terms);
+        BodyPlan::signal_terms(&mut self.shape, self.body, &mut terms);
         Ok(terms)
     }
 
@@ -419,7 +421,7 @@ impl<'a> BodyPlanBuilder<'a> {
 
     // ---- functions ----------------------------------------------------------------------------
 
-    /// Functions: one per site, then the terms and the operating-point variables, then one per check, bound step and derivative
+    /// Functions: one per site, then the terms, the operating-point variables and the readouts, then one per check, bound step and derivative
     /// tolerance, then the digital ones and the delay bounds, last the one that computes the prepared values.
     fn functions(&mut self, pins: &PlanPins, terms: &[PlanTerm]) -> Vec<FunctionPlan> {
         let body = self.body;
@@ -429,6 +431,7 @@ impl<'a> BodyPlanBuilder<'a> {
         BodyPlan::noise_functions(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
         BodyPlan::terms_function(&mut self.shape, pins, terms, body, &self.prepared, &self.gradient, &mut functions);
         BodyPlan::operating_point_function(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
+        BodyPlan::signals_function(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
         self.check_functions(pins, terms, &mut functions);
         self.cap_functions(pins, terms, &mut functions);
         functions.extend(PlanDigital::functions(&mut self.shape, pins, body, &self.gradient));

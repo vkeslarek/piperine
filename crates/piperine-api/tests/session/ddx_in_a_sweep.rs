@@ -11,12 +11,17 @@ use piperine_parity::sinks::Ignore;
 struct SweptDerivative;
 
 impl SweptDerivative {
-    /// The magnitude of the source's current at 1 kHz where the device contributes `contribution`.
-    fn current(contribution: &str) -> f64 {
+    /// [`Self::current`] of a device whose current is the `ddt` of a carrier of `charge`.
+    fn charged(charge: &str) -> f64 {
+        SweptDerivative::current("signal q: Tracked;", &format!("potential(q) +> {charge}; i(p, gnd) +> ddt(q);"))
+    }
+
+    /// The magnitude of the source's current at 1 kHz where the device declares `items` and contributes `contribution`.
+    fn current(items: &str, contribution: &str) -> f64 {
         let source = format!(
             "module Src(p: Electrical, n: Electrical) {{}}
 analog for Src {{ v(p, n) +> 0.5 + ac_stim(1.0, 0.0); }}
-module D(p: Electrical, w: Electrical) {{}}
+module D(p: Electrical, w: Electrical) {{ {items} }}
 analog for D {{ {contribution} i(w, gnd) +> 0.0; }}
 module Top() {{ signal a: Electrical; let s = Src(a, gnd); let d = D(a, a); }}
 "
@@ -46,15 +51,15 @@ module Top() {{ signal a: Electrical; let s = Src(a, gnd); let d = D(a, a); }}
 
 #[test]
 fn a_ddx_value_responds_in_a_sweep() {
-    let slope = SweptDerivative::current("let g = 1.0 + v(w, gnd) * v(w, gnd); i(p, gnd) +> ddx(g * v(p, gnd), v(p, gnd)) * v(p, gnd);");
+    let slope = SweptDerivative::current("", "let g = 1.0 + v(w, gnd) * v(w, gnd); i(p, gnd) +> ddx(g * v(p, gnd), v(p, gnd)) * v(p, gnd);");
     assert!((slope - 1.75).abs() < 1e-12, "g + 2 w v is 1.75, found {slope}");
 }
 
 #[test]
 fn a_charge_written_as_a_ddx_has_its_capacitance_in_a_sweep() {
     let omega = 2.0 * std::f64::consts::PI * 1e3;
-    let charge = SweptDerivative::current("i(p, gnd) +> ddt(2e-6 * v(p, gnd));");
-    let energy = SweptDerivative::current("i(p, gnd) +> ddt(ddx(1e-6 * v(p, gnd) * v(p, gnd), v(p, gnd)));");
+    let charge = SweptDerivative::charged("2e-6 * v(p, gnd)");
+    let energy = SweptDerivative::charged("ddx(1e-6 * v(p, gnd) * v(p, gnd), v(p, gnd))");
     assert!((charge - omega * 2e-6).abs() < 1e-12 * charge, "the plain capacitor: {charge}");
     assert!((energy - charge).abs() < 1e-12 * charge, "the energy form gives {energy}, the charge {charge}");
 }

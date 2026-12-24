@@ -434,6 +434,13 @@ fn a_bound_met_through_a_supertrait_compares_its_arguments() {
     let control = "trait Q2<V> { fn zz(self) -> u8; }\nimpl<V, N: Discrete<V>> Q2<V> for N { fn zz(self) -> u8 { 1 } }\n\
                    module Top<W: Nature + Resolve<Driven>>(w: W) { let x = w.zz(); }\n";
     assert_eq!(GenericSources::standard_codes(control), ["E0181"], "{control}");
+    // the other side: what the receiver holds, as its own type or its own bound writes it, is given by the use (§3.2.18 step 1)
+    let blanket = control.split("module Top").next().unwrap_or_default();
+    for given in ["module Top(in b: Bit<u8>) { let x = b.zz(); }", "fn read<W: Discrete<u8>>(w: W) -> u8 { w.zz() }", "fn read<T: Repr, W: Discrete<T>>(w: W) -> u8 { w.zz() }"] {
+        assert_eq!(GenericSources::standard_codes(&format!("{blanket}{given}\n")), Vec::<String>::new(), "{given}");
+    }
+    let clause = "fn read<W: Resolve<Driven>>(w: W) -> u8 { w.zz() }";
+    assert_eq!(GenericSources::standard_codes(&format!("{blanket}{clause}\n")), ["E0181"], "{clause}");
 }
 
 #[test]

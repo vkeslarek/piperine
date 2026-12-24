@@ -1,5 +1,6 @@
 //! The structure of one body: its params, nodes, branches, children and the records that tie them together.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -37,6 +38,9 @@ pub struct BodyData {
     /// The names of the elements of each array of carriers whose element `k` is not `name[k]`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) element_names: Vec<ElementNames>,
+    /// The carriers whose initial value holds whoever drives them (`Body::keeps_initial_value`), by index.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(crate) kept_initial_values: BTreeSet<u32>,
     /// The window of an array of carriers each child's port is given, parallel to `child_carriers`: `None` for a port
     /// bound whole or to a scalar carrier.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
