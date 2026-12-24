@@ -16,6 +16,7 @@ impl AbiSource {
     pub const FILES: &'static [(&'static str, &'static str)] = &[
         ("caller.rs", include_str!("../../piperine-abi/src/caller.rs")),
         ("caller/created_shape.rs", include_str!("../../piperine-abi/src/caller/created_shape.rs")),
+        ("caller/failure_message.rs", include_str!("../../piperine-abi/src/caller/failure_message.rs")),
         ("caller/status_rule.rs", include_str!("../../piperine-abi/src/caller/status_rule.rs")),
         ("device.rs", include_str!("../../piperine-abi/src/device.rs")),
         ("function_kind.rs", include_str!("../../piperine-abi/src/function_kind.rs")),
