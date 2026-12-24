@@ -6,7 +6,7 @@ use std::rc::Rc;
 use piperine_digital_solver::error::DigitalError;
 use piperine_embedded::chip::{Chip, ProvidesPwm};
 use piperine_embedded::configuration::{Hertz, PwmConfig};
-use piperine_embedded::description::{ChipDescription, CostTable, PinFunction, PinId};
+use piperine_embedded::description::{ChipDescription, ChipLimits, CostTable, PinFunction, PinId};
 use piperine_embedded::hal::delay::DelayNs;
 use piperine_embedded::hal::pwm::SetDutyCycle;
 use piperine_mcu::piperine_abi::layout::TextLeaf;
@@ -258,6 +258,23 @@ impl SimulatedFirmware for TwoUsers {
     }
 }
 
+/// The chip with no room for any firmware.
+const CRAMPED: ChipDescription = ChipDescription { limits: ChipLimits { flash_bytes: Some(1), ..ChipDescription::GENERIC.limits }, ..CHIP };
+
+/// Prints, and waits.
+struct Oversized;
+
+impl SimulatedFirmware for Oversized {
+    const DESCRIPTION: &'static ChipDescription = &CRAMPED;
+
+    fn run(mut chip: Simulated) -> ! {
+        writeln!(chip.console(), "ran").expect("a line cannot fail");
+        loop {
+            chip.delay_ms(1);
+        }
+    }
+}
+
 /// The chip with a cost of its own for each kind of call.
 const UNEVEN: ChipDescription = ChipDescription { costs: CostTable { pin_write: 7, pin_read: 11, register: 13, poll: 0, loop_pass: 17 }, ..ChipDescription::GENERIC };
 
@@ -487,6 +504,25 @@ fn a_pad_given_to_two_peripherals_names_the_pad_and_both() {
             assert_eq!(message, "the firmware panicked at t = 4e-8 s: pin 5 (GPIO5) is given to two users: a PWM channel, then an ADC input");
         }
         other => panic!("the firmware's fault, not {other:?}"),
+    }
+}
+
+#[test]
+fn a_firmware_over_a_limit_runs_unless_the_limits_are_enforced() {
+    // The flash is known at the start, before the firmware runs: its record is one of the first instant.
+    let bench = KernelRun::of::<Oversized>(1_000);
+    assert_eq!(bench.lines("top.mcu"), KernelRun::lines(&[(10, "ran")]), "a warning stops nothing");
+    let records = bench.commits_through("top.mcu", McuShape::get().pins.sites.limits.position());
+    assert!(records.len() >= 4, "flash, static RAM, heap and a first stack: {records:?}");
+    assert!(records.iter().all(|(made, due)| made == due), "each is written at the meeting it is told at: {records:?}");
+    let mut bench = Bench::with(vec![Core::of::<Oversized>("top.mcu", &[("enforce_limits", 1.0)]).expect("the core creates")]);
+    match bench.start(true) {
+        Err(DigitalError::Fault { code, message, .. }) => {
+            assert_eq!(code, McuFault::LIMITS);
+            assert!(message.starts_with("the firmware takes more memory than its chip has, at t = 0e0 s: flash: "), "{message}");
+            assert!(message.ends_with(" over the chip's 1"), "{message}");
+        }
+        other => panic!("the fault of the limits, not {other:?}"),
     }
 }
 

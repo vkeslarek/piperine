@@ -69,17 +69,18 @@ pub(crate) struct Core {
 }
 
 impl Core {
-    /// An instance of the core running `F` at `path`, with the bench's params changed by `params`.
+    /// An instance of the core running `F` at `path`, with the bench's params changed by `params`; a flag is 1.
     pub(crate) fn of<F: SimulatedFirmware>(path: &str, params: &[(&str, f64)]) -> Result<Core, CallError> {
         let known = McuShape::get().pins.params;
         let mut values: Vec<(u32, Vec<u8>)> = Vec::new();
         for (name, value) in PARAMS.iter().filter(|(name, _)| !params.iter().any(|(given, _)| given == name)).chain(params) {
-            let pin = match *name {
-                "lookahead" => known.lookahead,
-                "watchdog" => known.watchdog,
-                other => panic!("no timing param `{other}`"),
+            let (pin, bytes) = match *name {
+                "lookahead" => (known.lookahead, value.to_le_bytes().to_vec()),
+                "watchdog" => (known.watchdog, value.to_le_bytes().to_vec()),
+                "enforce_limits" => (known.enforce_limits, vec![u8::from(*value != 0.0)]),
+                other => panic!("the bench gives no param `{other}`"),
             };
-            values.push((pin.position(), value.to_le_bytes().to_vec()));
+            values.push((pin.position(), bytes));
         }
         let values: Vec<(u32, &[u8])> = values.iter().map(|(pin, bytes)| (*pin, bytes.as_slice())).collect();
         let handle = DeviceHandle::create(Core::device_type::<F>(), &values)?;
