@@ -602,8 +602,17 @@ impl DigitalLowering<'_, '_, '_> {
         let (name, body) = self.inlined_body(scope, inlined.function)?;
         let mut out = Vec::new();
         // every argument is read where the call stands, before any parameter is bound: a recursion passes its own
-        for argument in self.inlined_arguments(scope, &mut out, inlined, &name)? {
+        let bindings = self.scope_bindings(scope);
+        let arguments = self.inlined_arguments(scope, &mut out, inlined, &name)?;
+        for (argument, slot) in arguments.into_iter().zip(inlined.slots) {
+            let parameter = argument.parameter();
+            let chooses = matches!(argument, InlinedArgument::Value { .. }) && self.state.types.is_structural_argument(parameter) && !self.state.types.is_assigned(parameter);
+            let constant = slot.filter(|_| chooses).and_then(|slot| self.state.constants.value(slot, &bindings).ok());
             argument.bind(scope);
+            // the index of a node the parameter gives is the constant of its argument
+            if let Some(constant) = constant {
+                scope.values.unrolled.bind(parameter, constant);
+            }
         }
         Some((out, body))
     }

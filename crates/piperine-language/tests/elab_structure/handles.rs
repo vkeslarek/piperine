@@ -477,3 +477,20 @@ fn an_index_of_named_nodes_the_run_gives_or_past_the_end_has_its_code() {
     assert_eq!(NamedNodes::refused("let xs = nodes;", "i(xs[sig]) +> 1.0;"), ["E0188"]);
     assert_eq!(NamedNodes::refused("let xs = [a, nodes[0]];", "i(xs[5]) +> 1.0;"), ["E0104"]);
 }
+
+#[test]
+fn the_index_of_a_node_is_the_argument_the_function_is_given() {
+    // §3.1.4, §3.1.5: a function that takes a node is written out where it is called, so an index it reads is the argument there: a
+    // constant and a param fold, a param is structural (row 4 †), through a `let` and a second function too. Each was `E0188`
+    let items = "fn pick(xs: [Electrical; 4], k: usize) -> f64 { let j = k + 1; v(xs[j]) }\nfn twice(xs: [Electrical; 4], m: usize) -> f64 { pick(xs, m) + pick(xs, 0) }\n";
+    for (body, analog) in [("", "i(a) +> pick(nodes, 1);"), ("", "i(a) +> pick(nodes, n);"), ("", "i(a) +> twice(nodes, n);"), ("let y = pick(nodes, n);", "i(a) +> y;")] {
+        let ir = SourceElaboration::ir(&format!("{items}{}", NamedNodes::source(body, analog)), "Top");
+        assert!(ir.to_string().contains("probe(\"nodes[2]\", gnd)"), "{body} {analog}: {ir}");
+        let top = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
+        let read = analog.contains(", n)") || body.contains(", n)");
+        assert_eq!(top.params().iter().any(|param| param.name == "n" && param.structural), read, "{body} {analog}");
+    }
+    // an argument the run gives still names no node
+    let found = SourceElaboration::run(&format!("{items}{}", NamedNodes::source("", "i(a) +> pick(nodes, sig);")), "Top").expect_err("a node the run chooses");
+    assert_eq!(SourceElaboration::codes(&found), ["E0188"]);
+}

@@ -23,6 +23,7 @@ use super::inference::{StageCause, StageInference, StageTable};
 use super::purity::{PureFunction, PurityRule};
 use super::input_positions::InputPositions;
 use super::rows::RowRules;
+use super::structural_arguments::StructuralArguments;
 use super::structural_sites::StructuralSites;
 use super::{Admits, Emits, InstancePlacement, PositionRow, Stage, StageLink, POSITIONS};
 
@@ -299,6 +300,12 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let pure_functions = std::mem::take(&mut taken.pure_functions);
         let mut roots = std::mem::take(&mut taken.structural_roots);
         roots.extend(taken.sites.values().filter(|site| site.row.structural).map(|site| site.expression));
+        // an argument stands where the parameter it is given to is read (rows 4 and 18)
+        let choosing = taken.sites.values().filter(|site| matches!(site.row.number, 4 | 18)).map(|site| site.expression).collect();
+        let state = &mut self.checker.state;
+        let through = StructuralArguments::read_by(state.design, &state.result, state.analog.bindings(), choosing);
+        roots.extend(through.arguments);
+        state.result.structural_arguments = through.parameters;
         self.checker.state.positions.structural_roots = roots;
         self.checker.state.positions.template_heads = std::mem::take(&mut taken.template_heads);
         self.checker.state.positions.bound_values = taken.sites.values().filter(|site| site.row.number == 8).map(|site| site.expression).collect();
