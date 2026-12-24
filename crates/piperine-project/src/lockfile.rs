@@ -129,23 +129,22 @@ impl Lockfile {
             .collect()
     }
 
-    /// Why this lockfile is not `resolved`, the one a resolution would write in its place: each package that differs, by
-    /// name, or that only the text does.
-    pub(crate) fn staleness(&self, resolved: &Lockfile) -> String {
-        let unwanted: BTreeSet<String> = Lockfile::changes(self, resolved).into_iter().filter(|c| c.after.is_none()).map(|c| c.name).collect();
-        let differing: BTreeSet<String> = resolved.packages.iter().filter(|p| !self.packages.contains(p)).map(|p| p.name.clone()).collect();
-        let listed = |names: &BTreeSet<String>| names.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ");
-        let mut reasons = Vec::new();
-        if !unwanted.is_empty() {
-            reasons.push(format!("no dependency asks for {}", listed(&unwanted)));
-        }
-        if !differing.is_empty() {
-            reasons.push(format!("it does not record {} as resolved", listed(&differing)));
-        }
-        if reasons.is_empty() {
-            reasons.push("its text is not the one a resolution writes".to_string());
-        }
-        reasons.join(", and ")
+    /// What this lockfile says otherwise than `resolved`, the one a resolution would write in its place: each package
+    /// that differs, by name. `None` when both hold the same entries; the order, the comments and the line ends of the
+    /// text say nothing.
+    pub(crate) fn staleness(&self, resolved: &Lockfile) -> Option<String> {
+        let wanted = resolved.commits();
+        let absent = self.packages.iter().filter(|p| !resolved.packages.contains(p));
+        let (altered, unwanted): (Vec<_>, Vec<_>) = absent.partition(|p| wanted.contains_key(&(p.name.as_str(), p.source.as_str())));
+        let unrecorded = resolved.packages.iter().filter(|p| !self.packages.contains(p));
+        let unwanted: BTreeSet<&str> = unwanted.into_iter().map(|p| p.name.as_str()).collect();
+        let differing: BTreeSet<&str> = altered.into_iter().chain(unrecorded).map(|p| p.name.as_str()).collect();
+        let reasons: Vec<String> = [("no dependency asks for", unwanted), ("it does not match what resolves for", differing)]
+            .into_iter()
+            .filter(|(_, names)| !names.is_empty())
+            .map(|(reason, names)| format!("{reason} {}", names.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ")))
+            .collect();
+        (!reasons.is_empty()).then(|| reasons.join(", and "))
     }
 
     /// The commit of each entry, keyed by name and source.

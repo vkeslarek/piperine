@@ -256,23 +256,43 @@ fn locked_refuses_a_stale_entry_and_writes_nothing() {
 }
 
 #[test]
-fn locked_refuses_a_lockfile_a_resolution_would_write_again() {
+fn locked_refuses_an_entry_that_says_otherwise() {
     let (_tmp, base) = PackageDirectory::workspace();
     let util = Upstream::new(&base, "util");
     let app = Application::new(&base, &[&util.line("")]);
-    let exact = format!("version = 1\n{}", util.entry("", &util.first));
+    let second = util.advance("second");
+    let entry = util.entry("", &util.first);
     for (text, reason) in [
-        // The package at that commit is 1.0.0.
-        (exact.replace("1.0.0", "0.9.0"), "it does not record `util` as resolved"),
-        (format!("# by hand\n{exact}"), "its text is not the one a resolution writes"),
+        // The package at that commit is `util` 1.0.0.
+        (format!("version = 1\n{}", entry.replace("1.0.0", "0.9.0")), "it does not match what resolves for `util`"),
+        (format!("version = 1\n{}", entry.replace("name = \"util\"", "name = \"utility\"")), "no dependency asks for `utility`, and it does not match what resolves for `util`"),
+        (format!("version = 1\n{entry}{}", util.entry("?branch=dev", &util.first)), "no dependency asks for `util`"),
+        // Two commits of one source.
+        (format!("version = 1\n{entry}{}", util.entry("", &second)), "it does not match what resolves for `util`"),
     ] {
         app.write_lock(&text);
         let error = app.refuse(Policy::locked());
-        assert_eq!(error.code(), "E0176", "{reason}");
+        assert_eq!(error.code(), "E0176", "{text}");
         assert_eq!(error.diagnostic.message, format!("the lockfile is out of date and `--locked` forbids changing it: {reason}"));
         assert_eq!(app.lock(), Some(text));
     }
-    // Without the switch the same lockfile is written again.
+}
+
+#[test]
+fn locked_reads_what_the_lockfile_says_and_not_its_bytes() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let (util, cells) = (Upstream::new(&base, "util"), Upstream::new(&base, "cells"));
+    let app = Application::new(&base, &[&util.line(""), &cells.line("")]);
+    let (first, second) = (cells.entry("", &cells.first), util.entry("", &util.first));
+    let exact = format!("version = 1\n{first}{second}");
+    for text in [exact.replace('\n', "\r\n"), format!("# by hand\n{exact}"), format!("version = 1\n{second}{first}")] {
+        app.write_lock(&text);
+        let graph = app.resolve(Policy::locked());
+        assert_eq!((Reading::commit(&graph, "util"), Reading::commit(&graph, "cells")), (util.first.clone(), cells.first.clone()));
+        assert_eq!(graph.lock_changes, Vec::<LockChange>::new());
+        assert_eq!(app.lock(), Some(text));
+    }
+    // Without the switch the lockfile is written as the resolver writes it.
     app.resolve(ResolverOptions::default());
     assert_eq!(app.lock(), Some(exact));
 }

@@ -41,7 +41,7 @@ impl LockUpdate {
 pub struct ResolverOptions {
     /// The recorded commits to ignore, resolving those references again and rewriting the lockfile.
     pub update: LockUpdate,
-    /// The lockfile is never written: a resolution that would change or create it is `E0176`.
+    /// The lockfile is never written: a resolution that would change what it says, or create it, is `E0176`.
     pub locked: bool,
     /// No repository is fetched: a commit that is not cached is `E0172`.
     pub offline: bool,
@@ -315,14 +315,16 @@ impl Resolver {
         Err(vec![Resolver::lockfile_fault(dir, message, "to be kept as it is")])
     }
 
-    /// Refuses the lockfile of `--locked` that a resolution would write again: `recorded` is the one read, `resolved`
-    /// what the walk recorded.
+    /// Refuses the lockfile of `--locked` whose entries a resolution would change: `recorded` is the one read,
+    /// `resolved` what the walk recorded.
     fn require_exact_lockfile(root: &Path, recorded: &Lockfile, resolved: &Lockfile) -> Result<(), Errors> {
-        if Resolver::pending_lockfile(root, resolved).is_none() {
-            return Ok(());
+        match recorded.staleness(resolved) {
+            None => Ok(()),
+            Some(reason) => {
+                let message = format!("the lockfile is out of date and `--locked` forbids changing it: {reason}");
+                Err(vec![Resolver::lockfile_fault(root, message, "out of date")])
+            }
         }
-        let message = format!("the lockfile is out of date and `--locked` forbids changing it: {}", recorded.staleness(resolved));
-        Err(vec![Resolver::lockfile_fault(root, message, "out of date")])
     }
 
     /// An `E0176` at the start of the lockfile of the package at `dir`.
@@ -341,20 +343,16 @@ impl Resolver {
         PackageError { file, text, diagnostic }
     }
 
-    /// The text `Piperine.lock` must be given to hold `lockfile`; `None` when it holds it already, and for a graph
-    /// without a git package that has no lockfile.
-    fn pending_lockfile(root: &Path, lockfile: &Lockfile) -> Option<String> {
-        let existing = std::fs::read_to_string(root.join(LOCKFILE)).ok();
-        if lockfile.packages.is_empty() && existing.is_none() {
-            return None;
-        }
-        Some(lockfile.render()).filter(|text| existing.as_ref() != Some(text))
-    }
-
-    /// Write `Piperine.lock` beside the root manifest when its text changes.
+    /// Write `Piperine.lock` beside the root manifest when its text changes; none is made for a
+    /// graph without a git package.
     fn write_lockfile(root: &Path, lockfile: &Lockfile) -> Result<(), Errors> {
         let file = root.join(LOCKFILE);
-        if let Some(text) = Resolver::pending_lockfile(root, lockfile) {
+        let existing = std::fs::read_to_string(&file).ok();
+        if lockfile.packages.is_empty() && existing.is_none() {
+            return Ok(());
+        }
+        let text = lockfile.render();
+        if existing.as_deref() != Some(text.as_str()) {
             std::fs::write(&file, &text).map_err(|e| {
                 let message = format!("cannot write the lockfile `{}`: {e}", file.display());
                 vec![Lockfile::error(&file, String::new(), Span::new(0, 0), message, "unwritable")]
