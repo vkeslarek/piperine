@@ -4,13 +4,21 @@
 //! firmware makes its first call at tick 0, so the timer it makes there starts its periods at 0. A level is given with the
 //! tick it starts at: 0 low, 1 high.
 
-use piperine_embedded::chip::{ProvidesBreakInput, ProvidesPowerPwm, ProvidesPwm};
-use piperine_embedded::configuration::{Hertz, PwmConfig};
+use std::fmt::Write;
+
+use piperine_embedded::capture::{CaptureConfig, EdgeCapture};
+use piperine_embedded::chip::{ProvidesBreakInput, ProvidesCapture, ProvidesEncoder, ProvidesGpio, ProvidesPowerPwm, ProvidesPwm, ProvidesTimer};
+use piperine_embedded::configuration::{Duration, Edge, Hertz, Level, PwmConfig};
 use piperine_embedded::configuration_error::{ConfigError, ConfigQuantity};
 use piperine_embedded::description::{ChipDescription, ClockRates, PeripheralKind, PinId};
+use piperine_embedded::encoder::{EncoderConfig, EncoderPins, QuadratureEncoder};
 use piperine_embedded::hal::delay::DelayNs;
+use piperine_embedded::hal::digital::OutputPin;
 use piperine_embedded::hal::pwm::SetDutyCycle;
 use piperine_embedded::power_pwm::{Alignment, BreakConfig, BreakInput, DeadTime, LegPins, PowerPwm, PowerPwmConfig, UpdatePoint};
+use piperine_embedded::timer::PeriodicTimer;
+use piperine_mcu::drivers::encoder::SimulatedEncoder;
+use piperine_mcu::drivers::gpio::SimulatedOutput;
 use piperine_mcu::drivers::power_pwm::SimulatedPowerPwm;
 use piperine_mcu::drivers::pwm::{DutyOutOfRange, SimulatedPwm};
 use piperine_mcu::firmware::SimulatedFirmware;
@@ -64,6 +72,11 @@ impl PadTrace {
     /// The levels of pad `pin` that start after tick `from`.
     fn levels_after(&self, pin: u64, from: u64) -> Vec<(u64, u8)> {
         self.levels(pin).into_iter().filter(|(tick, _)| *tick > from).collect()
+    }
+
+    /// The lines the firmware printed.
+    fn lines(&self) -> Vec<String> {
+        self.0.lines("top.mcu").into_iter().map(|(_, text)| text).collect()
     }
 
     /// The levels driven on pad `pin`: the last of each tick, at the ticks it is another than before.
@@ -517,4 +530,178 @@ fn a_break_already_active_when_it_is_enabled_trips_at_once() {
     let trace = PadTrace::tied::<ActiveBreak>(5_000);
     assert_eq!(trace.levels(0), [(0, 0)]);
     assert_eq!(trace.levels(1), [(0, 0), (50, 1), (500, 0)]);
+}
+
+/// A periodic timer of 1000 ticks made at 0, and what it says at each instant.
+struct PeriodicTicks;
+
+impl SimulatedFirmware for PeriodicTicks {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let refused = chip.timer(CHIP.timer(1), Duration::nanoseconds(0)).err();
+        assert_eq!(refused, Some(ConfigError::OutOfRange { what: ConfigQuantity::Period, asked: 0, limit: 1 }));
+        let mut timer = chip.timer(CHIP.timer(0), Duration::nanoseconds(1_000)).expect("timer 0 is free");
+        assert!(chip.timer(CHIP.timer(0), Duration::nanoseconds(1_000)).is_err(), "timer 0 is taken");
+        timer.wait();
+        let first = chip.clock().now().0;
+        Moment::reach(&chip, 2_500);
+        timer.wait();
+        let second = chip.clock().now().0;
+        let (at_once, _) = (timer.elapsed(), Moment::reach(&chip, 5_500));
+        let (late, again) = (timer.elapsed(), timer.elapsed());
+        writeln!(chip.console(), "{first} {second} {at_once} {late} {again}").expect("a line cannot fail");
+        Moment::idle(chip)
+    }
+}
+
+#[test]
+fn a_periodic_timer_ends_each_period_at_its_tick() {
+    // Started at 0, it ends at 1000 k. The first wait ends at 1000. At 2500 the end of 2000 has gone by: the wait is for the
+    // one of 3000, which it takes. At 5500 those of 4000 and 5000 have gone by, said once.
+    assert_eq!(PadTrace::of::<PeriodicTicks>(8_000).lines(), ["1000 3000 false true false"]);
+}
+
+/// The kit's PWM of 200 kHz at a quarter, on the wire of pads 2 and 10, captured from pad 10 with the clock divided by
+/// `PRESCALE`, at the falling edges if `FALLING`.
+struct CapturedPwm<const PRESCALE: u16, const FALLING: bool>;
+
+impl<const PRESCALE: u16, const FALLING: bool> SimulatedFirmware for CapturedPwm<PRESCALE, FALLING> {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let config = PwmConfig::default().with_frequency(Hertz::kilo(200));
+        let mut pwm = chip.pwm(CHIP.timer(0), PinId(2), &config).expect("pad 2 is a PWM");
+        pwm.set_duty_cycle(125).expect("the duty is in range");
+        let refused = chip.capture(CHIP.timer(1), PinId(10), &CaptureConfig::default().with_prescale(0)).err();
+        assert_eq!(refused, Some(ConfigError::OutOfRange { what: ConfigQuantity::Prescale, asked: 0, limit: 1 }));
+        let edge = if FALLING { Edge::Falling } else { Edge::Rising };
+        let config = CaptureConfig::default().with_prescale(PRESCALE).with_edge(edge);
+        let mut capture = chip.capture(CHIP.timer(1), PinId(10), &config).expect("pad 10 is an input");
+        let mut edges = [None; 4];
+        for (edge, at) in edges.iter_mut().zip([4_900, 5_100, 6_300, 10_100]) {
+            Moment::reach(&chip, at);
+            *edge = capture.edge();
+        }
+        let (period, high) = (capture.period_counts(), capture.high_counts());
+        writeln!(chip.console(), "{edges:?} {period:?} {high:?}").expect("a line cannot fail");
+        Moment::idle(chip)
+    }
+}
+
+/// An encoder on pads 11 and 12, on the wires of the outputs of pads 3 and 4.
+struct WiredEncoder {
+    /// The encoder.
+    encoder: SimulatedEncoder,
+    /// The output on the wire of its input a.
+    a: SimulatedOutput,
+    /// The output on the wire of its input b.
+    b: SimulatedOutput,
+}
+
+impl WiredEncoder {
+    /// The encoder with a filter of `filter_ns`, both inputs low.
+    fn of(chip: &mut Simulated, filter_ns: u32) -> WiredEncoder {
+        let a = chip.output(PinId(3), Level::Low).expect("pad 3 is an output");
+        let b = chip.output(PinId(4), Level::Low).expect("pad 4 is an output");
+        let pins = EncoderPins { a: PinId(11), b: PinId(12) };
+        let encoder = chip.encoder(CHIP.timer(1), pins, &EncoderConfig::default().with_filter_ns(filter_ns)).expect("pads 11 and 12 are inputs");
+        WiredEncoder { encoder, a, b }
+    }
+
+    /// Puts the input a, or b, to `level` at `at`, and gives the count 50 ticks later.
+    fn put(&mut self, chip: &Simulated, at: u64, is_a: bool, level: bool) -> i32 {
+        Moment::reach(chip, at);
+        let output = if is_a { &mut self.a } else { &mut self.b };
+        output.set_state(level.into()).expect("a write cannot fail");
+        Moment::reach(chip, at + 50);
+        self.encoder.count()
+    }
+}
+
+/// A cycle up, one down, a reset in the middle of one, with no filter.
+struct EncoderTurns;
+
+impl SimulatedFirmware for EncoderTurns {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let mut wired = WiredEncoder::of(&mut chip, 0);
+        let up = [(true, true), (false, true), (true, false), (false, false)];
+        let down = [(false, true), (true, true), (false, false), (true, false)];
+        let mut counts = Vec::new();
+        for (step, (is_a, level)) in (0u64..).zip(up.into_iter().chain(down).chain(down)) {
+            counts.push(wired.put(&chip, 1_000 + 100 * step, is_a, level));
+        }
+        wired.encoder.reset();
+        counts.push(wired.put(&chip, 3_000, true, true));
+        writeln!(chip.console(), "{counts:?} {}", wired.encoder.illegal_jumps()).expect("a line cannot fail");
+        Moment::idle(chip)
+    }
+}
+
+/// The input a high for 60 ticks from 1000, then from 3000 on, with a filter of 100 ns.
+struct FilteredEncoder;
+
+impl SimulatedFirmware for FilteredEncoder {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let mut wired = WiredEncoder::of(&mut chip, 100);
+        wired.put(&chip, 1_000, true, true);
+        wired.put(&chip, 1_060, true, false);
+        Moment::reach(&chip, 2_000);
+        let glitch = wired.encoder.count();
+        let early = wired.put(&chip, 3_000, true, true);
+        Moment::reach(&chip, 3_099);
+        let (before, after) = (wired.encoder.count(), wired.encoder.count());
+        writeln!(chip.console(), "{glitch} {early} {before} {after}").expect("a line cannot fail");
+        Moment::idle(chip)
+    }
+}
+
+/// Both inputs of the encoder on two channels of one timer, which rise at 10 000 and fall at 15 000 together.
+struct EncoderJumps;
+
+impl SimulatedFirmware for EncoderJumps {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let config = PwmConfig::default().with_frequency(Hertz::kilo(100));
+        let mut a = chip.pwm(CHIP.timer(0), PinId(3), &config).expect("pad 3 is a PWM");
+        let mut b = chip.pwm(CHIP.timer(0), PinId(4), &config).expect("pad 4 is a PWM");
+        a.set_duty_cycle(500).expect("the duty is in range");
+        b.set_duty_cycle(500).expect("the duty is in range");
+        let pins = EncoderPins { a: PinId(11), b: PinId(12) };
+        let encoder = chip.encoder(CHIP.timer(1), pins, &EncoderConfig::default()).expect("pads 11 and 12 are inputs");
+        Moment::reach(&chip, 16_000);
+        writeln!(chip.console(), "{} {}", encoder.count(), encoder.illegal_jumps()).expect("a line cannot fail");
+        Moment::idle(chip)
+    }
+}
+
+#[test]
+fn a_capture_latches_its_tick_and_an_encoder_follows_the_order() {
+    // 100 MHz over 200 kHz is 500 counts of 10 ticks. The duty written at 10 is in force from 5000: the wire rises at 5000 and
+    // 10 000, counts 500 and 1000, and falls at 6250, count 625. Each edge is given once.
+    let captured = PadTrace::tied::<CapturedPwm<1, false>>(10_300).lines();
+    assert_eq!(captured, ["[None, Some(500), None, Some(1000)] Some(500) Some(125)"]);
+    let captured = PadTrace::tied::<CapturedPwm<1, true>>(10_300).lines();
+    assert_eq!(captured, ["[None, None, Some(625), None] Some(500) Some(125)"]);
+    // Divided by 4 a count is 40 ticks: 5000 is 125, 10 000 is 250, and 6250 is 156.25, so 156 and 31 counts high.
+    let captured = PadTrace::tied::<CapturedPwm<4, false>>(10_300).lines();
+    assert_eq!(captured, ["[None, Some(125), None, Some(250)] Some(125) Some(31)"]);
+    // (a, b) from (0, 0): up it is (1, 0), (1, 1), (0, 1), (0, 0), and down (0, 1), (1, 1), (1, 0), (0, 0). A cycle up, two
+    // down; then, reset to 0, a rises first: one up.
+    let turned = PadTrace::tied::<EncoderTurns>(3_300).lines();
+    assert_eq!(turned, ["[1, 2, 3, 4, 3, 2, 1, 0, -1, -2, -3, -4, 1] 0"]);
+}
+
+#[test]
+fn an_encoder_filters_its_inputs_and_counts_no_jump() {
+    // A level of 60 ticks is under the filter of 100. One from 3000 counts at 3100: not at 3050 nor at 3099, and the second
+    // call is at 3109.
+    assert_eq!(PadTrace::tied::<FilteredEncoder>(3_300).lines(), ["0 0 0 1"]);
+    // Both inputs change at 10 000 and at 15 000: two jumps, and no count.
+    assert_eq!(PadTrace::tied::<EncoderJumps>(16_300).lines(), ["0 2"]);
 }
