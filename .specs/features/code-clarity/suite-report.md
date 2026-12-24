@@ -54,7 +54,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-abi` | 2 | 101 | 101 | 0 | 4884 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 77 | 0 | 2817 | 0 |
 | `piperine-analog-solver` | 3 | 91 | 62 | 0 | 2926 | 0 |
-| `piperine-api` | 6 | 965 | 210 | 0 | 28502 | 172 |
+| `piperine-api` | 6 | 968 | 210 | 0 | 28597 | 172 |
 | `piperine-cli` | 3 | 170 | 19 | 0 | 4420 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 546 | 0 |
 | `piperine-digital-solver` | 3 | 249 | 9 | 0 | 7758 | 0 |
@@ -75,7 +75,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-solver` | 7 | 441 | 43 | 1 | 14460 | 1 |
 | `piperine-transpile` | 6 | 243 | 97 | 1 | 14085 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **84** | **7073** | **895** | **5** | **217031** | **1377** |
+| **total** | **84** | **7076** | **895** | **5** | **217126** | **1377** |
 
 ## Difference
 
@@ -87,7 +87,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-abi` | -9 | +49 | +0 |
 | `piperine-abi-macros` | +1 | +4 | +0 |
 | `piperine-analog-solver` | -10 | +25 | +0 |
-| `piperine-api` | -20 | +737 | -211 |
+| `piperine-api` | -20 | +740 | -211 |
 | `piperine-cli` | -7 | -25 | -72 |
 | `piperine-device-fixtures` | +1 | +4 | +0 |
 | `piperine-digital-solver` | -13 | +85 | +0 |
@@ -108,7 +108,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-solver` | -49 | +97 | -2 |
 | `piperine-transpile` | -23 | +126 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-290** | **+3014** | **-825** |
+| **total** | **-290** | **+3017** | **-825** |
 
 The suite is 84 targets, not 374, with 6 752 integration tests, not 4 059, the unit tests rising from 306 to 861 (tests that
 moved into `src/`), and 5 targets of three tests or fewer, not 89 (every total is the sum of its rows, which the `suite` guard checks). The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.
