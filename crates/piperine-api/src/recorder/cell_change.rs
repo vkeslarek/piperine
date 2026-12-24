@@ -25,7 +25,7 @@ impl CellChange {
     pub(super) fn of(column: &Column, element: Option<usize>, bytes: &[u8]) -> Result<Option<CellChange>, Failure> {
         let cell = match (column, element) {
             (Column::Net { value_type, .. }, None) => TableCell::decode(value_type, bytes)?,
-            (Column::Param { value_type, .. }, None) => TableCell::decode_param(value_type, bytes)?,
+            (Column::Param { path, value_type, .. }, None) => TableCell::of_param(path, value_type, bytes)?,
             (Column::Shaped { shape, leaf, .. } | Column::Array { shape, leaf, .. }, None) => Probe::shown(shape, leaf.as_deref(), bytes)?,
             (Column::Array { shape, leaf, .. }, Some(element)) => return CellChange::of_element(shape, leaf.as_deref(), element, bytes),
             _ => return Ok(None),
