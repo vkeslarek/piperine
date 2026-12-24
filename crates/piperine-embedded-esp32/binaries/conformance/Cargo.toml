@@ -1,0 +1,15 @@
+# The conformance suite on the ESP32-WROOM-32E. It is outside the workspace: another toolchain (`+esp`) and another target,
+# so nothing here builds it, and it has its own lock. Untested: it was written from the public documentation of the crates.
+[package]
+name = "piperine-embedded-esp32-conformance"
+version = "0.1.0"
+edition = "2024"
+description = "The conformance suite of piperine-embedded on an ESP32-WROOM-32E"
+publish = false
+
+[dependencies]
+esp-hal = { version = "=1.3.0", features = ["esp32", "unstable"] }
+piperine-embedded = { path = "../../../piperine-embedded" }
+piperine-embedded-esp32 = { path = "../..", features = ["chip"] }
+
+[workspace]

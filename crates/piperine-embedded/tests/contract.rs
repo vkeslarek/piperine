@@ -7,12 +7,15 @@ mod refused_build;
 #[path = "contract/second_chip.rs"]
 mod second_chip;
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use piperine_embedded::adc::{AdcConfig, AdcSequence, AsyncOneShot, OneShot, SampleStream, TriggeredAdc};
 use piperine_embedded::asynch::{ProvidesAsyncAdc, ProvidesAsyncGpio, ProvidesAsyncI2c, ProvidesAsyncSpi, ProvidesAsyncUart};
 use piperine_embedded::bus::{BitOrder, CanConfig, CanPins, I2cConfig, I2cPins, Parity, SpiConfig, SpiPins, StopBits, UartConfig};
 use piperine_embedded::calendar::Calendar;
 use piperine_embedded::capture::{CaptureConfig, EdgeCapture};
 use piperine_embedded::configuration::Edge;
+use piperine_embedded::conformance::{I2cJumpers, Jig, PwmJumpers, Suite};
 use piperine_embedded::dac::{AnalogOutput, DacConfig};
 use piperine_embedded::description::{ChipDescription, PeripheralKind, PinFunction};
 use piperine_embedded::encoder::{EncoderConfig, EncoderPins, QuadratureEncoder};
@@ -26,7 +29,10 @@ use piperine_embedded::{
     ProvidesCan, ProvidesCapture, ProvidesDac, ProvidesEncoder, ProvidesGpio, ProvidesI2c, ProvidesInterrupts, ProvidesPowerPwm, ProvidesPwm,
     ProvidesRandom, ProvidesSpi, ProvidesTimer, ProvidesTriggeredAdc, ProvidesUart, ProvidesWatchdog, Pull, PwmConfig,
 };
-use second_chip::{SecondChip, SecondPins};
+use second_chip::{IDLE, SecondChip, SecondPins};
+
+/// The source of the suite, whose documentation of `Jig` is the table of jumpers.
+const CONFORMANCE: &str = include_str!("../src/conformance.rs");
 
 /// The generic chip, as a constant of a firmware's wiring.
 const GENERIC: ChipDescription = ChipDescription::GENERIC;
@@ -340,4 +346,80 @@ fn what_the_description_lacks_is_an_error_naming_it() {
         assert_eq!(error.to_string(), message);
     }
     assert_eq!(small.check(PinId(1), PinFunction::Adc { converter: 0, channel: 1 }), Ok(()));
+}
+
+/// A run of the suite on the second chip, which never returns: it ends at the panic of its idle pause.
+struct SuiteRun;
+
+impl SuiteRun {
+    /// The lines the suite wrote to the console of `jig`.
+    fn lines(jig: &Jig) -> Vec<String> {
+        let chip = SecondChip::default();
+        let console = chip.console.clone();
+        let ended: std::thread::Result<()> = catch_unwind(AssertUnwindSafe(|| Suite::run(chip, jig)));
+        let panic = ended.expect_err("the suite never returns");
+        assert_eq!(panic.downcast_ref::<String>().map(String::as_str), Some(IDLE), "it ends idle");
+        console.text().lines().map(str::to_string).collect()
+    }
+
+    /// Every jumper, each on pins of its own of the generic chip.
+    fn whole_jig() -> Jig {
+        Jig::with_console(SecondPins::uart(GENERIC.uart_port(0)))
+            .with_gpio_loop(GENERIC.output_pin(10), GENERIC.input_pin(11))
+            .with_pulls(GENERIC.input_pin(12), GENERIC.input_pin(13))
+            .with_open_drain(GENERIC.open_drain_pin(14))
+            .with_adc_loop(GENERIC.output_pin(15), GENERIC.adc_pin(0))
+            .with_pwm(PwmJumpers {
+                timer: GENERIC.power_timer(0),
+                legs: LegPins { high: GENERIC.output_pin(16), low: GENERIC.output_pin(17) },
+                sense_high: GENERIC.input_pin(18),
+                sense_low: GENERIC.input_pin(19),
+            })
+            .with_uart_loop(SecondPins::uart(GENERIC.uart_port(1)))
+            .with_i2c(I2cJumpers {
+                pins: I2cPins { bus: GENERIC.i2c_bus(0), sda: GENERIC.open_drain_pin(20), scl: GENERIC.open_drain_pin(21) },
+                target: 0x44,
+                absent: 0x13,
+            })
+    }
+}
+
+#[test]
+fn the_suite_reports_a_line_per_check() {
+    let lines = SuiteRun::lines(&SuiteRun::whole_jig());
+    // The second chip has nothing wired: an input reads its pull, so the two pulls pass; a released open drain reads its
+    // pull-up and a driven one reads low, so it passes; no I2C device answers, so the absent address passes and the
+    // target fails. The loop reads low for high, the converter reads 0 while the pin is high, the sense inputs never
+    // rise and the looped port receives nothing.
+    let passed = ["gpio.pulls", "gpio.open_drain", "i2c.absent_address_is_not_acknowledged"];
+    assert_eq!(lines.len(), Suite::CHECKS.len(), "a line per check: {lines:#?}");
+    for (line, check) in lines.iter().zip(Suite::CHECKS) {
+        if passed.contains(&check) {
+            assert_eq!(line, &format!("PASS {check}"));
+        } else {
+            assert!(line.starts_with(&format!("FAIL {check}: ")), "{line}");
+        }
+    }
+    // A jig with a console alone: every check fails for the jumper it lacks, and all of them are reported.
+    let lines = SuiteRun::lines(&Jig::with_console(SecondPins::uart(GENERIC.uart_port(0))));
+    let jumpers = ["gpio_loop", "pulls", "open_drain", "adc_loop", "pwm", "pwm", "pwm", "uart_loop", "i2c", "i2c"];
+    let expected: Vec<String> =
+        Suite::CHECKS.iter().zip(jumpers).map(|(check, jumper)| format!("FAIL {check}: the jig names no jumper `{jumper}`")).collect();
+    assert_eq!(lines, expected);
+}
+
+#[test]
+fn every_jumper_of_the_jig_is_documented() {
+    let from = CONFORMANCE.find("pub struct Jig {").expect("the jig");
+    let body = &CONFORMANCE[from..];
+    let body = &body[..body.find("\n}").expect("its end")];
+    let fields: Vec<&str> = body.lines().filter_map(|line| line.trim().strip_prefix("pub ")?.split_once(':')).map(|(name, _)| name).collect();
+    assert_eq!(fields.len(), 8, "{fields:?}");
+    let table: Vec<&str> = CONFORMANCE[..from].lines().filter(|line| line.starts_with("/// | `")).collect();
+    for field in fields {
+        assert!(table.iter().any(|row| row.starts_with(&format!("/// | `{field}` |"))), "`{field}` has a row in the table of jumpers");
+    }
+    for check in Suite::CHECKS {
+        assert!(table.iter().any(|row| row.contains(&format!("`{check}`"))), "`{check}` is in the table");
+    }
 }

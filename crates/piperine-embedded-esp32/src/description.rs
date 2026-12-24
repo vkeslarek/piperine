@@ -13,6 +13,9 @@
 //! Costs are provisional: nothing was timed on the chip.
 
 use piperine_embedded::adc::Reference;
+use piperine_embedded::bus::{I2cPins, UartPins};
+use piperine_embedded::conformance::{I2cJumpers, Jig, PwmJumpers};
+use piperine_embedded::power_pwm::LegPins;
 use piperine_embedded::configuration::Hertz;
 use piperine_embedded::description::{
     AdcLimits, Architecture, ChipDescription, ChipLimits, ClockRates, CostTable, DacLimits, PeripheralCounts, PinDescription, PinFunction, PinId, SupplyBank,
@@ -117,3 +120,33 @@ pub const ESP32_WROOM_32E: ChipDescription = ChipDescription {
     },
     costs: CostTable::UNCALIBRATED,
 };
+
+/// The jumpers of the conformance suite on this module, the same on a bench and in the simulator's board.
+pub struct Esp32Jig;
+
+impl Esp32Jig {
+    /// The serial port 0 to the host (GPIO1 sends, GPIO3 receives); GPIO18 to GPIO35; pulls on GPIO27 (up) and GPIO26
+    /// (down) with nothing wired; GPIO25 open-drain with nothing wired; GPIO23 to GPIO34 (the ADC); the PWM on GPIO16 and
+    /// GPIO17, read on GPIO32 and GPIO33; the serial port 2 looped (GPIO13 to GPIO14); I2C 0 on GPIO21 and GPIO22 with
+    /// pull-ups, a device at 0x44 and none at 0x13.
+    pub const WIRED: Jig = Jig::with_console(UartPins { port: CHIP.uart_port(0), tx: CHIP.output_pin(1), rx: CHIP.input_pin(3) })
+        .with_gpio_loop(CHIP.output_pin(18), CHIP.input_pin(35))
+        .with_pulls(CHIP.input_pin(27), CHIP.input_pin(26))
+        .with_open_drain(CHIP.open_drain_pin(25))
+        .with_adc_loop(CHIP.output_pin(23), CHIP.adc_pin(34))
+        .with_pwm(PwmJumpers {
+            timer: CHIP.power_timer(0),
+            legs: LegPins { high: CHIP.output_pin(16), low: CHIP.output_pin(17) },
+            sense_high: CHIP.input_pin(32),
+            sense_low: CHIP.input_pin(33),
+        })
+        .with_uart_loop(UartPins { port: CHIP.uart_port(2), tx: CHIP.output_pin(13), rx: CHIP.input_pin(14) })
+        .with_i2c(I2cJumpers {
+            pins: I2cPins { bus: CHIP.i2c_bus(0), sda: CHIP.open_drain_pin(21), scl: CHIP.open_drain_pin(22) },
+            target: 0x44,
+            absent: 0x13,
+        });
+}
+
+/// The description, for the constants of the jig.
+const CHIP: ChipDescription = ESP32_WROOM_32E;
