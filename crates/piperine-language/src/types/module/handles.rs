@@ -1,7 +1,7 @@
 //! Handles (part I §3.1.5): a function parameter of a nature type, and `self` of an
 //! `impl` on a nature, stands for the carrier the caller passes. A handle is read (a discrete one gives its
 //! value), probed (`v(a)`, `temp(self)`), passed on to another function and has carrier methods called on it
-//! (`a.prev()`); it is never returned or stored (`E0133`, `handles` rules below). A closure may capture one (§1.5.14), and does not
+//! (`a.prev()`); it is never handed back as a value (`E0112`, §3 rule 7) or stored (`E0133`, `handles` rules below). A closure may capture one (§1.5.14), and does not
 //! carry it out of the call.
 //!
 //! The type of a handle is the type of the carrier: `CheckedType::Node` for a continuous nature, `CheckedType::Carrier` for a
@@ -110,10 +110,32 @@ impl ModuleTyping<'_, '_> {
     /// The expression of a handle that `expr` evaluates to: the handle's own path, or the one a source of its value
     /// is (§3.1.5: storing a handle through a value position is storing it).
     pub(super) fn handle_held(&self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
+        self.handles_held(expr).into_iter().next()
+    }
+
+    /// Every expression of a handle that `expr` may evaluate to ([`Self::handle_held`]), in the order written.
+    fn handles_held(&self, expr: BodyExpressionId) -> Vec<BodyExpressionId> {
         if self.handle_named(expr).is_some_and(|decl| self.is_node_handle(decl)) {
-            return Some(expr);
+            return vec![expr];
         }
-        crate::pom::BodyWalk::new(self.state.design).value_sources(expr).into_iter().find_map(|source| self.handle_held(source))
+        crate::pom::BodyWalk::new(self.state.design).value_sources(expr).into_iter().flat_map(|source| self.handles_held(source)).collect()
+    }
+
+    /// `E0112` for each handle the body of `function` hands back, by its tail or a `return`, where its result `ret` is of a type with
+    /// `Repr`: a reference is no value of one (§3 rule 7, P2.9). Whether `ret` is such a type.
+    fn check_handles_handed_back(&mut self, function: DeclarationId, ret: Option<&CheckedType>) -> bool {
+        let Some(ret) = ret.filter(|ret| self.trait_typing().repr_levels(ret).is_some()) else { return false };
+        let DeclarationKind::Fn(FnData { body: Some(body), .. }) = &self.state.design.declaration_data(function).kind else { return true };
+        let values: Vec<BodyExpressionId> = self.returned_values(body).into_iter().chain(self.state.design.block_tail(body)).collect();
+        let held: Vec<BodyExpressionId> = values.into_iter().flat_map(|value| self.handles_held(value)).collect();
+        let file = self.state.design.declaration_data(function).file;
+        for expr in held {
+            let name = self.handle_named(expr).and_then(|decl| self.state.design.declaration_data(decl).name.as_ref().map(|name| name.text.clone())).unwrap_or_default();
+            let message = format!("the reference `{name}` is handed back as a value of `{}`: a reference is read, probed and passed on, never carried (§3 rule 7)", ret.source_name(self.state.design));
+            let span = self.state.design.expression_node(expr).span;
+            self.coded(file, "E0112", span, message, "a reference where a value is");
+        }
+        true
     }
 
     /// What a read of the handle `decl` is: the value of a discrete carrier (§3.1.6), the array of the values of an array of them
@@ -166,7 +188,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// `E0133` for every use of a handle in `function` that stores it where a value is needed (§3.1.5, D12): a `return` of a
-    /// function whose result `ret` is no reference, a struct field or a tuple or array element holding one, an assignment or a commit
+    /// function whose result `ret` is no reference and no value (one that is a value is `E0112`, `check_handles_handed_back`), a struct field or a tuple or array element holding one, an assignment or a commit
     /// writing through one, or a closure that carries it out of the call: one the function returns, and one whose own value it is.
     /// Passing it, returning it as a reference, binding it to a `let` and reading it in a closure called there keep it a reference
     /// (§1.5.14).
@@ -175,6 +197,7 @@ impl ModuleTyping<'_, '_> {
         if self.state.result.handles.is_empty() {
             return;
         }
+        let returns_value = self.check_handles_handed_back(function, ret);
         let file = self.state.design.declaration_data(function).file;
         let mut found: Vec<(Span, BodyExpressionId, &'static str)> = Vec::new();
         let mut written: Vec<BodyExpressionId> = Vec::new();
@@ -187,7 +210,7 @@ impl ModuleTyping<'_, '_> {
                 BodyExpressionKind::Tuple(items) => found.extend(items.iter().filter(|item| self.handle_held(**item).is_some()).map(|item| (self.state.design.expression_node(*item).span, *item, "stored in a tuple element"))),
                 BodyExpressionKind::Array(items) => found.extend(items.iter().filter(|item| self.handle_held(**item).is_some()).map(|item| (self.state.design.expression_node(*item).span, *item, "stored in an array element"))),
                 BodyExpressionKind::ArrayRepeat { element: elem, .. } if self.handle_held(*elem).is_some() => found.push((self.state.design.expression_node(*elem).span, *elem, "stored in an array element")),
-                BodyExpressionKind::Return(Some(value)) if !returns_reference && self.handle_held(*value).is_some() => found.push((self.state.design.expression_node(*value).span, *value, "returned")),
+                BodyExpressionKind::Return(Some(value)) if !returns_reference && !returns_value && self.handle_held(*value).is_some() => found.push((self.state.design.expression_node(*value).span, *value, "returned")),
                 BodyExpressionKind::Assign { left: lhs, .. } if self.handle_named(*lhs).is_some() => found.push((self.state.design.expression_node(*lhs).span, *lhs, "written through")),
                 BodyExpressionKind::Assign { left: lhs, .. } if self.bundle_handle_root(*lhs).is_some() => written.push(*lhs),
                 BodyExpressionKind::Closure { body, .. } => {

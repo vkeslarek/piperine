@@ -338,7 +338,9 @@ impl FunctionLowering<'_, '_, '_> {
         let Some(recorded) = self.state.types.instantiation(expression).cloned() else { return (function, Substitution::new()) };
         let node = self.state.design.expression_node(expression);
         let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
-        let arguments = recorded.arguments.iter().map(|value| self.concrete_argument(value, file, span)).collect::<Option<Vec<_>>>().unwrap_or_default();
+        // the function's own parameters after those of its generic `impl` (§3.8.5)
+        let own = self.state.types.method_arguments(expression).map(<[_]>::to_vec).unwrap_or_default();
+        let arguments = recorded.arguments.iter().chain(&own).map(|value| self.concrete_argument(value, file, span)).collect::<Option<Vec<_>>>().unwrap_or_default();
         (function, self.instance_substitution(function, &arguments))
     }
 

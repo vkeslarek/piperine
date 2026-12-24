@@ -382,7 +382,9 @@ impl ExpressionTyping<'_, '_> {
                 AssociatedLookup::AsNamed => None,
             };
         }
-        if self.method_writers(callee, &owner_type, name) < 2 {
+        // a derive writes the method too, with no `impl` to name it by (H.8)
+        let derived = self.trait_of_function(function).and_then(|declared| design.language_items().item(declared)).and_then(DerivedTrait::of_item).is_some_and(|which| self.trait_typing().has_by_parts(&owner_type, which));
+        if self.method_writers(callee, &owner_type, name) < 2 && !derived {
             return None;
         }
         let (first, rest) = args.split_first()?;
@@ -416,7 +418,10 @@ impl ExpressionTyping<'_, '_> {
             _ => false,
         };
         match self.method_of(receiver, &received, name.text).filter(|_| same_owner) {
-            Some((item, _)) => self.method_call_of(expr, receiver, &received, item, rest),
+            Some((item, own)) => match self.function_by_parts(item, &own, rest) {
+                Some(function) => self.structural_method_call(expr, (receiver, &received), function, rest)?,
+                None => self.found_method_call(expr, (receiver, &received), item, rest),
+            },
             None => {
                 let (file, span) = (self.file_of_expression(receiver), self.state.design.expression_node(receiver).span);
                 self.mismatch(file, span, owner_type, &received);

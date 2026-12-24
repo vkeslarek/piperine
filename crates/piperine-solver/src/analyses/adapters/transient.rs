@@ -8,7 +8,7 @@ use piperine_digital_solver::engine::EngineCheckpoint;
 use super::digital::Settled;
 use crate::analyses::transient::{DeviceMark, DeviceRun, TransientSolver};
 use crate::circuit::result::{ReentryState, TransientStep};
-use crate::protocol::{AcceptedSolution, AnalogSide, AttemptOutcome, DeliveredChange, HostCrossing, ProposalBound, Restart, SideObservation, SideOrigin};
+use crate::protocol::{AcceptedSolution, AnalogSide, AttemptOutcome, DeliveredChange, EventNetId, HostCrossing, ProposalBound, Restart, SideObservation, SideOrigin};
 
 /// The analog side of a transient: the transient driver and the assembly.
 pub(crate) struct TransientSide<'s, 'a> {
@@ -41,6 +41,25 @@ impl AnalogSide for TransientSide<'_, '_> {
 
     fn has_unknowns(&self) -> bool {
         self.tran.device_has_unknowns()
+    }
+
+    fn only_observes(&self) -> bool {
+        self.tran.device_only_observes()
+    }
+
+    fn observe(&mut self, changes: &[DeliveredChange]) {
+        let bound = self.tran.device_bound();
+        for change in changes {
+            bound.analog.set_discrete(change.slot.0, &change.bytes);
+        }
+    }
+
+    fn refresh_variables(&mut self) -> Result<()> {
+        self.tran.device_refresh_variables(&self.run)
+    }
+
+    fn close_crossings(&mut self, closed: &[EventNetId]) {
+        self.run.close_crossings(closed);
     }
 
     /// The step's end; the stop's tick (`stop`) when the step ends at the stop, which may be exact and lie just

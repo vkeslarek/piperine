@@ -74,11 +74,19 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// The bundle `decl` typed where it is declared: the type each field writes, as a module that names the bundle types it.
+    /// The bundle `decl` typed where it is declared: the type each field writes, as a module that names the bundle types it, and the
+    /// initial value of a field, a position of row 10 used or not. One of a field over a parameter of the bundle is of the type each
+    /// use gives it, so it is judged there.
     fn declared_bundle(&mut self, decl: DeclarationId) {
         for child in self.state.design.declaration_data(decl).children.clone() {
             if let DeclarationKind::Field(field) = &self.state.design.declaration_data(child).kind {
-                self.modules().bundle_type(field.value_type);
+                let (written, initial, directed) = (field.value_type, field.initial_value, field.direction.is_some());
+                let ty = self.modules().bundle_type(written);
+                if let (true, Some(initial)) = (directed && ty.is_some_and(|ty| !ty.has_param()), initial)
+                    && let Some(carrier) = self.carriers().port_type(written)
+                {
+                    self.modules().signal_initial_value(child, &carrier, initial);
+                }
             }
         }
     }
@@ -183,7 +191,7 @@ impl ExpressionTyping<'_, '_> {
     /// param stays an expression the elaborator folds per body variant (§8.1.2, QC2).
     pub(in crate::types) fn array_type(&mut self, file: FileId, span: Span, elem: BodyTypeId, len: BodyExpressionId) -> Option<CheckedType> {
         let element = self.lower_type(elem);
-        let length = self.array_length(file, span, len)?;
+        let length = self.array_length(file, len)?;
         let element = element?;
         // an array of carriers or of nodes (CV-23): `CheckedType::Array` over a `Carrier` or a `Node` element, which no value is
         if element.is_carrier_element() {
@@ -232,12 +240,12 @@ impl ExpressionTyping<'_, '_> {
 
     /// The length `len` of an array type: a number the checker folds, a length over const parameters, or one that reads a
     /// module param; else `E0188` naming it (§1.2.5).
-    pub(in crate::types) fn array_length(&mut self, file: FileId, span: Span, len: BodyExpressionId) -> Option<Length> {
+    pub(in crate::types) fn array_length(&mut self, file: FileId, len: BodyExpressionId) -> Option<Length> {
         // the position is noted first, so a length that is later than `const` is judged whether or not it types (`E0188` beside the type's own fault)
         self.state.positions.note(len, 1, "the length of an array type");
         let Some(length) = self.constant_length(file, len)? else {
             let what = self.expression_name(len);
-            self.coded(file, "E0188", span, format!("the length of an array type is a constant, and {what} is not one the checker folds (§1.2.5)"), "not a constant");
+            self.checker.does_not_fold(file, "E0188", len, format!("the length of an array type is a constant, and {what} is not one the checker folds (§1.2.5)"), "not a constant");
             return None;
         };
         Some(length)
@@ -503,8 +511,8 @@ impl ExpressionTyping<'_, '_> {
         Some(CheckedType::array(element, items.len() as u64))
     }
 
-    /// `[x; N]` (§1.2.5): `x` is `Copy`; `N` a const expression the checker folds or evaluates, else `E0180`
-    /// naming it (the specification gives no code of its own, D6).
+    /// `[x; N]` (§1.2.5): `x` is `Copy`; `N` a const expression the checker folds or evaluates, else `E0188`
+    /// naming it, an array length being of row 1 of T1, and `E0180` for what is no integer.
     pub(super) fn array_repeat(&mut self, expr: BodyExpressionId, element: BodyExpressionId, len: BodyExpressionId, expected: Option<&CheckedType>) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let ty = match expected {
@@ -516,9 +524,7 @@ impl ExpressionTyping<'_, '_> {
         };
         // `[x; N + 1]`: a length over const parameters is generic, folded at an instantiation (§3.8.3)
         let Some(length) = self.constant_length(file, len)? else {
-            let span = self.state.design.expression_node(len).span;
-            let what = self.expression_name(len);
-            self.mismatch_text(file, span, "a constant array length", &what);
+            self.repeat_not_folded(file, len);
             return None;
         };
         // the elaborator evaluates the count, a lone `N` or `T::WIDTH` too, and reads the type the check gave it
@@ -533,6 +539,20 @@ impl ExpressionTyping<'_, '_> {
         }
         let ty = ty?;
         Some(CheckedType::Array(Box::new(ty), length))
+    }
+
+    /// The count `count` of an array repeat gives no length: `E0188` for an integer (Appendix B.2.1, row 1), `E0180` for what is no
+    /// integer.
+    fn repeat_not_folded(&mut self, file: FileId, count: BodyExpressionId) {
+        let what = self.expression_name(count);
+        if self.infer(count).is_some_and(|found| found.is_integer()) {
+            self.state.positions.note(count, 1, "the length of an array");
+            let message = format!("the length of an array is a constant, and {what} is not one the checker folds (§1.2.5)");
+            self.checker.does_not_fold(file, "E0188", count, message, "not a constant");
+        } else {
+            let span = self.state.design.expression_node(count).span;
+            self.mismatch_text(file, span, "a constant array length", &what);
+        }
     }
 
     /// `e[i]` reads an element of an array (§1.5.9); an index is
@@ -553,6 +573,10 @@ impl ExpressionTyping<'_, '_> {
                 return None;
             }
         };
+        // a node is hardware, named at elaboration wherever it is read (Appendix B.2.1, row 4)
+        if matches!(element.innermost(), CheckedType::Node(_)) {
+            self.state.positions.note_chosen_index(index, "the index of an array of nodes");
+        }
         Some(element)
     }
 

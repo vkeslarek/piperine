@@ -24,6 +24,11 @@ impl RowRule for CoreInputs {
     fn judges_written(&self) -> bool {
         true
     }
+
+    /// The analysis calls the two closures of the kernel, so a record one writes is written in the position.
+    fn calls_content(&self) -> bool {
+        true
+    }
 }
 
 /// The arguments of a function over a carrier that stand at a parameter written `#[stage(analysis)]`, recorded once the call is bound.

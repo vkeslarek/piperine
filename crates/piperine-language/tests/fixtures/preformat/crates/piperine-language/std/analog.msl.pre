@@ -319,8 +319,8 @@ pub module slew(x: f64, rise: Option<f64>, fall: Option<f64>) -> f64 {
 
 analog for slew {
     potential(xin) +> x;
-    potential(climb) +> dx - r;
-    potential(fall_away) +> -dx - f;
+    potential(climb) +> if rise.is_some() { dx - r } else { -1.0 };
+    potential(fall_away) +> if fall.is_some() { -dx - f } else { -1.0 };
     potential(gap) +> pos(y) - x;
     potential(gap_back) +> x - pos(y);
     match mode {
@@ -412,7 +412,9 @@ digital<N, D> for zi_nd<N, D> {
         for k in 1..N {
             xs[k] <- xs[k - 1];
         }
-        ys[0] <- acc;
+        if D > 0 {
+            ys[0] <- acc;
+        }
         for k in 1..D {
             ys[k] <- ys[k - 1];
         }

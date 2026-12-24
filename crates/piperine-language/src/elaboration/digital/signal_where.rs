@@ -50,7 +50,11 @@ impl DigitalLowering<'_, '_, '_> {
     pub(super) fn guarded_commit(&mut self, scope: &mut ElaboratorScope, commit: SignalCommit, place: (crate::msl::Span, &IrOrigin)) -> Option<LoweredStmt> {
         let SignalCommit { carrier, value, after, target } = commit;
         let Some((signal, condition)) = self.signal_where(scope.values.frame, carrier) else {
-            return Some(self.statement(Statement::Commit { carrier, value, after, target }));
+            let (span, origin) = place;
+            if !self.positions_within_limit(scope, carrier, target.as_ref(), span) {
+                return None;
+            }
+            return Some(self.commit_at_positions(scope, SignalCommit { carrier, value, after, target }, origin));
         };
         let (span, origin) = place;
         if target.is_some() {

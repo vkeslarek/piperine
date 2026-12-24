@@ -19,6 +19,16 @@ impl<'d, 't> Elaboration<'d, 't> {
         at
     }
 
+    /// The expression the name `name` of a node, of a carrier or of an array of them stands for in `scope`: what a handle is bound to,
+    /// or what a `let` of the body of a module names (Part III §8.2.12) when that is a node or an array of nodes, which has no value a
+    /// read could give (Part I §3.1.6).
+    pub(in crate::elaboration) fn named_hardware(&self, scope: &ElaboratorScope, name: DeclarationId) -> Option<BodyExpressionId> {
+        scope.digital.handles.get(&name).copied().or_else(|| {
+            let value = self.body_let_value(name)?;
+            matches!(self.typed(value)?.innermost(), CheckedType::Node(_) | CheckedType::AnyNode).then_some(value)
+        })
+    }
+
     /// Whether `ty` is the type of a bundle.
     pub(in crate::elaboration) fn is_bundle(&self, ty: Option<&CheckedType>) -> bool {
         matches!(ty, Some(CheckedType::Struct(nominal)) if self.state.design.is_bundle_struct(nominal.declaration))

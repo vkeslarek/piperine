@@ -449,7 +449,7 @@ impl StructureLowering<'_, '_, '_> {
         // a template fixed the lengths of its values where it was folded
         let template_lengths = through.as_ref().map_or_else(Vec::new, |template| template.lengths_beside(&fields));
         let ports: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_))).collect();
-        let (bound, ok) = self.bind_child_ports(scope, &name, &ports, args);
+        let (bound, ok) = self.bind_child_ports(scope, (&name, through.is_some()), &ports, args);
         let PortBindings { terminals, carriers, windows } = bound;
         let instance = if self.is_generic_module(module) { Some(self.placement_instance(scope, call, module)?) } else { None };
         let caller = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
@@ -543,8 +543,9 @@ impl StructureLowering<'_, '_, '_> {
         self.analog().lower_terminal(scope, item).map(|terminal| vec![terminal])
     }
 
-    /// The bindings of the child `name`'s `ports` to the placement's arguments, and whether every port bound (`false` after a diagnostic).
-    fn bind_child_ports(&mut self, scope: &mut ElaboratorScope, name: &str, ports: &[DeclarationId], args: &[crate::pom::BodyArgument]) -> (PortBindings, bool) {
+    /// The bindings of the child `name`'s `ports` to the placement's arguments, and whether every port bound (`false` after a
+    /// diagnostic). `through_a_template` tells a child whose module only this elaboration knows.
+    fn bind_child_ports(&mut self, scope: &mut ElaboratorScope, (name, through_a_template): (&str, bool), ports: &[DeclarationId], args: &[crate::pom::BodyArgument]) -> (PortBindings, bool) {
         let mut ok = true;
         let mut bound = PortBindings { terminals: Vec::new(), carriers: Vec::new(), windows: Vec::new() };
         for (port, arg) in ports.iter().zip(args) {
@@ -579,11 +580,13 @@ impl StructureLowering<'_, '_, '_> {
             if self.state.types.carrier(*port).is_some() {
                 match self.lower_carrier_argument(scope, name, *port, arg.value) {
                     Some((carrier, window)) => {
-                        if matches!(&self.state.design.declaration_data(*port).kind, DeclarationKind::Port(data) if data.direction == Some(crate::pom::Direction::Out)) {
-                            self.state.digital.structure.handed.push((carrier, window));
-                            let span = self.state.design.expression_node(arg.value).span;
-                            let reach = crate::elaboration::digital::drive_overlaps::ElementReach::of_window(window);
-                            self.state.digital.structure.drive_sites.push(crate::elaboration::digital::drive_overlaps::DriveSite { carrier, reach, fields: Vec::new(), way: crate::elaboration::digital::drive_overlaps::DriveWay::Handed, file: scope.values.file, span });
+                        let out = matches!(&self.state.design.declaration_data(*port).kind, DeclarationKind::Port(data) if data.direction == Some(crate::pom::Direction::Out));
+                        if out && through_a_template && !self.may_hand_over(scope, carrier, arg.value) {
+                            ok = false;
+                            continue;
+                        }
+                        if out {
+                            self.hand_to_child(scope, (carrier, window), arg.value);
                         }
                         carriers.push(Some(carrier));
                         windows.push(window);
@@ -599,6 +602,36 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         (bound, ok)
+    }
+
+    /// Records the drive of the carrier `carrier`, or of the elements of it in `window`, as the one of a child that has it at an `out`
+    /// port, given by the argument `arg` of its placement (§5.2.6).
+    fn hand_to_child(&mut self, scope: &ElaboratorScope, (carrier, window): (u32, Option<piperine_ir::CarrierWindow>), arg: BodyExpressionId) {
+        use crate::elaboration::digital::drive_overlaps::{DriveSite, DriveWay, ElementReach};
+        let span = self.state.design.expression_node(arg).span;
+        let site = DriveSite { carrier, reach: ElementReach::of_window(window), fields: Vec::new(), way: DriveWay::Handed, file: scope.values.file, span };
+        self.state.digital.structure.handed.push((carrier, window));
+        self.state.digital.structure.drive_sites.push(site);
+    }
+
+    /// Whether this body may hand the carrier `carrier`, the argument `arg`, to an `out` port of a child placed through a template: the
+    /// port's direction is known here only, so the rules the checker holds a named module to are held here. An `in` port is the
+    /// placer's to drive (`E0314`, §8.1.11), and a signal with a `where` is its own module's (`E0318`, §5.1.11).
+    fn may_hand_over(&mut self, scope: &ElaboratorScope, carrier: u32, arg: BodyExpressionId) -> bool {
+        let frame = self.state.structure.frames.get(scope.values.frame);
+        let Some(declaration) = frame.and_then(|frame| frame.carriers.iter().find(|(_, held)| **held == carrier).map(|(declaration, _)| *declaration)) else { return true };
+        let (code, message, label) = match &self.state.design.declaration_data(declaration).kind {
+            DeclarationKind::Port(port) if port.direction == Some(crate::pom::Direction::In) => {
+                ("E0314", "an `in` port of the parent is connected to an `out` port of the module the template names: the parent may not hand over what it does not drive (§8.1.11)", "an `in` port at an `out` port")
+            }
+            DeclarationKind::Signal(signal) if signal.where_.is_some() => {
+                ("E0318", "a signal with a `where` is connected to an `out` port of the module the template names: its `where` is checked at the commits of the module that declares it, so that module drives it (§5.1.11)", "a signal with a `where` at an `out` port")
+            }
+            _ => return true,
+        };
+        let span = self.state.design.expression_node(arg).span;
+        self.report(scope.values.file, Diagnostic::new(code, message, span, label));
+        false
     }
 
     /// The given parameters and the key values of the child at `index`: from its template value when it is placed through one, from
@@ -679,9 +712,14 @@ impl StructureLowering<'_, '_, '_> {
         }
         match &self.state.design.declaration_data(port).kind {
             DeclarationKind::Port(p) if p.direction == Some(crate::pom::Direction::In) => self.digital().anonymous_definition(scope, instance, port, arg).map(|carrier| (carrier, None)),
-            // the checker refuses an expression at an `out` port (`E0314`)
+            // the checker refuses an expression at an `out` port of a named module; one a template names is known here (§8.1.11)
+            DeclarationKind::Port(p) if p.direction == Some(crate::pom::Direction::Out) => {
+                let message = "an expression is connected to an `out` port: it takes only a carrier the parent may hand to one driver (§8.1.11)";
+                self.report(scope.values.file, Diagnostic::new("E0314", message, node.span, "expression at an `out` port"));
+                None
+            }
             _ => {
-                self.internal_error("an expression at an `out` carrier port reached elaboration");
+                self.internal_error("an expression at a carrier port with no direction reached elaboration");
                 None
             }
         }

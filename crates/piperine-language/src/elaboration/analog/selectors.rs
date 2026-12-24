@@ -17,14 +17,16 @@
 //!
 //! `check_selector_rule` then applies §11 rule 3 to the lowered conditions: a branch that has a
 //! potential contribution anywhere in the module has a kind that is constant during a solve, so no
-//! condition enclosing a contribution to it, potential or flow, may read a probe (`E0414`), through whatever locals it reads it
-//! (`probe_flow.rs`).
+//! condition enclosing a contribution to it, potential or flow, may read a value later than `solve` (`E0414`), through whatever
+//! locals it reads it (`probe_flow.rs`), nor write a record (`E0601`): row 16 of T1 (Appendix B.2.1).
 
 use super::AnalogLowering;
 use super::probe_flow::ProbeFlow;
 use crate::elaboration::value::state::OuterCall;
 
-use piperine_ir::{BranchKind, Condition, Expression, ExpressionId as LoweredExpr, QuantityRole, StatementId, Terminal};
+use std::collections::BTreeSet;
+
+use piperine_ir::{BranchKind, Condition, Expression, ExpressionId as LoweredExpr, QuantityRole, Statement, StatementId, Terminal};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::{Diagnostic, Span};
@@ -155,7 +157,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let mut flow = ProbeFlow::through(self, scope, block);
         let reads: Vec<Option<String>> = selected.iter().map(|record| record.conditions.iter().find_map(|condition| flow.condition(condition.expression))).collect();
-        for (record, read) in selected.into_iter().zip(reads) {
+        for (record, read) in selected.iter().zip(reads) {
             let Some(probe) = read else { continue };
             let name = self.branch_name(scope, record.branch);
             let message = format!("a condition enclosing a contribution to the branch {name} reads {probe}: the kind of a branch with a potential contribution is constant during a solve (§11 rule 3)");
@@ -163,6 +165,7 @@ impl AnalogLowering<'_, '_, '_> {
             self.report(record.file, Diagnostic::new("E0414", message, record.span, "this contribution is selected by a probe"));
             self.label_call(before, record.file, record.called_from);
         }
+        self.check_selector_records(&selected);
     }
 
     /// What the lowered form `form` reads of the solve itself, as a diagnostic names it: what no selector of a potential-capable
@@ -175,7 +178,42 @@ impl AnalogLowering<'_, '_, '_> {
             Expression::Delay(_) => Some("a `delay` result".to_string()),
             Expression::Noise(_) => Some("a `noise` value".to_string()),
             Expression::Limit { .. } => Some("a `limit` value".to_string()),
+            Expression::Convolution(_) => Some("a `convolve` result".to_string()),
+            Expression::Stimulus { .. } => Some("an `ac_stim` value".to_string()),
             _ => None,
+        }
+    }
+
+    /// Whether evaluating `condition` writes a record: an `emit` written in it or in a function it calls. A local it reads is
+    /// evaluated where it is bound.
+    fn writes_a_record(&self, condition: LoweredExpr) -> bool {
+        let mut pending = vec![condition];
+        while let Some(at) = pending.pop() {
+            let Some(form) = self.state.builder.expression_kind(at) else { continue };
+            pending.extend(form.operands());
+            for statement in form.statements().iter().filter_map(|statement| self.state.builder.statement_kind(*statement)) {
+                if matches!(statement, Statement::Trace { .. }) {
+                    return true;
+                }
+                pending.extend(statement.operands());
+            }
+        }
+        false
+    }
+
+    /// `E0601` for a condition that writes a record where it encloses one of `selected`, once at the first contribution it
+    /// selects (Appendix B.2.1, row 16).
+    fn check_selector_records(&mut self, selected: &[&ContributionRecord]) {
+        let mut judged = BTreeSet::new();
+        for record in selected {
+            let written = record.conditions.iter().any(|condition| judged.insert(condition.expression) && self.writes_a_record(condition.expression));
+            if !written {
+                continue;
+            }
+            let message = "a condition that selects a contribution to a branch with a potential contribution writes a record: `emit` is no part of a selector (§19 rule 10, Appendix B.2.1, row 16)".to_string();
+            let before = self.state.diagnostics.len();
+            self.report(record.file, Diagnostic::new("E0601", message, record.span, "`emit` out of place"));
+            self.label_call(before, record.file, record.called_from);
         }
     }
 }

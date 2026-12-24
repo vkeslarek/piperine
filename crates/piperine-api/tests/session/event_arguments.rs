@@ -19,6 +19,12 @@ impl ArmedDesign {
         let source = format!(
             "{declared}module Top() {{\n{params}    signal sel: Bit<u8> = 0;\n}}\ndigital for Top {{\n    on at(10n) {{ sel <- 1; }}\n    on at({argument}) {{ emit(\"fired\", t: now()); }}\n}}\n"
         );
+        Self::fired_in(&source, argument)
+    }
+
+    /// The instants, in seconds, at which `fired` was emitted by a transient of 60 ns over the module `Top` of `source`, whose signal
+    /// `sel` is printed; `argument` names the case in a failure.
+    fn fired_in(source: &str, argument: &str) -> Vec<f64> {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("armed.msl");
         std::fs::write(&file, source).expect("write");
@@ -82,4 +88,27 @@ fn sm15_ac1_an_at_whose_argument_matches_an_enum_payload_and_adds_to_it_fires_at
     let declared = "enum Mode { After(f64), Never }\n";
     ArmedDesign::assert_fires_after(declared, "match m { Mode::After(t) => t + 1n, Mode::Never => 1n }", &[3e-9]);
     ArmedDesign::assert_fires_after(declared, "match (if sel > 0 { Mode::After(20n) } else { Mode::Never }) { Mode::After(t) => t + 5n, Mode::Never => 5n }", &[5e-9, 25e-9]);
+}
+
+/// A closure and a loop in the argument, over the carrier: each binds names of its own, and `at` is re-armed all the same.
+#[test]
+fn an_at_whose_argument_runs_a_closure_or_a_loop_runs_again_when_the_carrier_changes() {
+    ArmedDesign::assert_fires("[1n, 4n].iter().map(|k| k * (if sel > 0 { 5.0 } else { 1.0 })).sum()", &[5e-9, 25e-9]);
+    ArmedDesign::assert_fires("{ let late = { let t = 5n; for k in 0..4 { t += (sel as f64) * 5n; } t }; late }", &[5e-9, 25e-9]);
+}
+
+/// An event watches the definition of an explicit node (§13 rule 12): one that runs a closure or a loop, whose names are the event's own,
+/// crosses zero once as the ramp `v(a)` passes 0.5 V, at 5 ns.
+#[test]
+fn an_event_that_watches_a_definition_with_a_closure_or_a_loop_fires_at_its_crossing() {
+    for definition in ["[1.0, 2.0].iter().map(|k| k * v(a)).sum() - 1.5", "{ let s = -1.5; for k in 0..3 { s += v(a); } s }", "Some(0.5).map(|h| v(a) - h).unwrap_or(-1.0)"] {
+        for event in ["above", "cross"] {
+            let source = format!(
+                "module Top() {{ signal a: Electrical; signal t: Tracked; signal sel: Bit<u8> = 0; }}\nanalog for Top {{ v(a) +> now() * 1e8; potential(t) +> {definition}; }}\n\
+                 digital for Top {{ on {event}(t) {{ emit(\"fired\", t: now()); }} }}\n"
+            );
+            let found = ArmedDesign::fired_in(&source, definition);
+            assert!(matches!(found.as_slice(), [at] if (4e-9..6e-9).contains(at)), "{event} of {definition}: {found:?}");
+        }
+    }
 }

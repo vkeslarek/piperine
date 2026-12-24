@@ -28,6 +28,17 @@ fn logic_lays_out_two_planes() {
 }
 
 #[test]
+fn a_pattern_call_and_a_logic_call_in_a_function_give_their_values() {
+    // §22.1.4: 3 matches `0000001x` wherever the call stands (`arm` takes its `false` arm, 3 holding no X), and
+    // `logic("0000001x")` is `binary` 11111110 over `value` 00000010
+    let bit = |value: u8| vec![value];
+    RUN.assert_commits("positions_reaction.msl", &["d0", "d1", "d2", "d3", "d4", "w"], &[bit(1), bit(0), bit(1), bit(1), bit(1), vec![254, 2]]);
+    let nodes = ["n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7"];
+    let found = RUN.operating_point("positions_nodes.msl", "NodesBench", &nodes);
+    assert!(found.iter().all(|volts| (volts - 1.0).abs() < 1e-9), "{found:?}");
+}
+
+#[test]
 fn at_gives_the_state_of_one_level() {
     // §22.1.1 rule 3 (EU-07 AC 4): `{ binary: 0b0011, value: 0b0101 }` has level 0 `1`, level 1 `0`, level 2 `Z`, level 3 `X`;
     // `LogicState` is `X`, `L`, `H`, `Z` in tag order 0 to 3

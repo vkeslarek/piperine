@@ -47,7 +47,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The generation `for`s of `decl` the reader `expr` is not inside: the levels of its array the reader sees whole.
-    fn outside_loops(&self, decl: DeclarationId, expr: BodyExpressionId) -> Vec<DeclarationId> {
+    pub(super) fn outside_loops(&self, decl: DeclarationId, expr: BodyExpressionId) -> Vec<DeclarationId> {
         let inside = self.generation_loops_at(self.state.design.expression_node(expr).owner);
         self.state.design.generation_loops(decl).into_iter().filter(|generation| !inside.contains(generation)).collect()
     }

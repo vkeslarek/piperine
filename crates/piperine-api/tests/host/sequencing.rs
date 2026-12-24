@@ -478,6 +478,19 @@ fn a_continued_run_keeps_its_queue_and_state() {
 }
 
 #[test]
+fn a_stop_that_gives_more_rows_than_the_limit_is_p0010() {
+    // a row each 50 ns: 1 s is 20 000 000 rows, over the limit of 10 000 000; the refusal leaves the session as it was
+    let mut session = Pieces::mixed(1e-6);
+    let mut records = Kept::default();
+    let first = Pieces::run(&mut session, &mut records);
+    let (code, message) = Pieces::refusal(session.continue_to(1.0));
+    assert_eq!(code, "P0010", "{message}");
+    assert!(message.contains("`print_step`") && message.contains("10000000"), "{message}");
+    session.continue_to(2e-6).unwrap_or_else(|f| panic!("{f}"));
+    assert!(Pieces::run(&mut session, &mut records).rows.len() > first.rows.len());
+}
+
+#[test]
 fn a_run_shares_its_rows_and_a_continuation_leaves_them() {
     // HIII-10 AC 38: the table a run returned and the session's hold one storage; the rows of the continuation go to another
     let mut session = Pieces::mixed(1e-6);

@@ -7,13 +7,13 @@
 //! What a row adds to its data is a rule of its own under `rows/` (`RowRule`): the code of a clause of the row, or that the
 //! row judges an excess written in place. Until a row's rule says so, an excess written in place is still judged by that
 //! row's own check where it is typed, and the judge reports only the one it alone sees, an excess reached through a call. The
-//! "Places" column is read the same way: a row whose rule says `judges_placements` has each instance placed in its position
-//! reported with the code of its cell.
+//! "Places" column needs no rule: each instance placed in a position whose cell is no is reported with the code of the cell,
+//! else the code of the site.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::msl::Span;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, FileId, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, DesignDiagnostic, FileId, PomResolution};
 use crate::types::check::Checker;
 use crate::types::Callee;
 
@@ -23,6 +23,8 @@ use super::inference::{StageCause, StageInference, StageTable};
 use super::purity::{PureFunction, PurityRule};
 use super::input_positions::InputPositions;
 use super::rows::RowRules;
+use super::structural_arguments::StructuralArguments;
+use super::structural_sites::StructuralSites;
 use super::{Admits, Emits, InstancePlacement, PositionRow, Stage, StageLink, POSITIONS};
 
 /// One expression standing at a position of T1: its row, the code of the clause of the row it is, and the words that name the
@@ -59,6 +61,8 @@ pub(in crate::types) struct PositionSites {
     /// The expressions whose params are structural (§8.1.2): those at a † row, and the reads a row of T1 names that are no site
     /// of the judge (`structural.rs`). Kept after the judge has taken the sites.
     structural_roots: Vec<BodyExpressionId>,
+    /// The const expressions a fold refused, with the code it gave: what the judge finds in one is the reason, said in its place.
+    unfolded: BTreeMap<BodyExpressionId, &'static str>,
     /// The heads of the placements through a template, each a † row too: elaboration folds the template with what its block binds.
     template_heads: Vec<BodyExpressionId>,
     /// The values bound to params (row 8), which elaboration folds. Kept after the judge has taken the sites.
@@ -77,7 +81,7 @@ pub(in crate::types) struct PositionSites {
     /// The value inputs whose written default was refused (`E0311`): what a position of the callee reads through them is
     /// derived from that fault and not said again at a caller's argument.
     refused_inputs: BTreeSet<DeclarationId>,
-    /// The events a reaction body reads, each the whole expression read: a call in one that places a `cross` or an `at` is
+    /// The events a guard or a reaction body reads, each the whole expression read: a call in one that places a `cross` or an `at` is
     /// judged once every call has its callee (§13 rule 10).
     reaction_events: BTreeSet<BodyExpressionId>,
 }
@@ -113,10 +117,23 @@ impl PositionSites {
         self.structural_roots.push(expression);
     }
 
+    /// Record that a fold refused the const expression `expression` with `code`.
+    pub(in crate::types) fn note_unfolded(&mut self, expression: BodyExpressionId, code: &'static str) {
+        self.unfolded.insert(expression, code);
+    }
+
     /// Record that `head` is the template at the head of a placement (row 4): a structural read.
     pub(in crate::types) fn note_template_head(&mut self, head: BodyExpressionId) {
+        self.note_clause(head, 4, "E0362", "the template at the head of a placement");
+        // an expression already at another position keeps it, and is a structural read all the same
         self.note_structural_read(head);
         self.template_heads.push(head);
+    }
+
+    /// Record that `index` names a node or an element of an array of carriers where one is named at elaboration, `words` (row 4).
+    pub(in crate::types) fn note_chosen_index(&mut self, index: BodyExpressionId, words: &'static str) {
+        self.note_clause(index, 4, "E0188", words);
+        self.note_structural_read(index);
     }
 
     /// Record that `function`, the `resolve` of the `impl` written `head`, MUST be pure (§4 rule 8): the judge reports `E0203` when
@@ -219,7 +236,7 @@ impl PositionSites {
         self.sites.entry(expression).and_modify(|site| site.placed = true).or_insert(PositionSite { expression, row: position, code: position.code(), words, placed: true, input: None, when_none: None });
     }
 
-    /// Record that a reaction body reads the event `expression`.
+    /// Record that a guard or a reaction body reads the event `expression`.
     pub(in crate::types) fn note_reaction_event(&mut self, expression: BodyExpressionId) {
         self.reaction_events.insert(expression);
     }
@@ -258,12 +275,16 @@ pub(in crate::types) struct PositionJudge<'c, 'd> {
     /// The expressions already reported at their position: a value read through a `let` whose value is one of these is the
     /// same fault, said once where the value is bound and not again where it is read.
     reported_values: BTreeSet<BodyExpressionId>,
+    /// The placements already reported: one stands in every position written around it, and is one fault.
+    reported_placements: BTreeSet<BodyExpressionId>,
+    /// The const expressions a fold refused, with the code it gave.
+    unfolded: BTreeMap<BodyExpressionId, &'static str>,
 }
 
 impl<'c, 'd> PositionJudge<'c, 'd> {
     /// A judge over `checker`, after every declaration is typed.
     pub(in crate::types) fn new(checker: &'c mut Checker<'d>) -> Self {
-        PositionJudge { checker, reported_values: BTreeSet::new() }
+        PositionJudge { checker, reported_values: BTreeSet::new(), reported_placements: BTreeSet::new(), unfolded: BTreeMap::new() }
     }
 
     /// Judge every recorded position: the code of its row for an expression later than the row admits, `E0601` for one
@@ -272,17 +293,27 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let given = std::mem::take(&mut self.checker.state.positions.given_inputs);
         let state = &mut self.checker.state;
         InputPositions::new(state.design, state.analog.bindings(), &state.result.expressions, &state.result.callees).note_arguments(&mut state.positions, &given);
+        for count in StructuralSites::new(state.design, &state.result, &given).trip_counts() {
+            state.positions.note(count, 18, "the trip count of a loop whose body places or contributes");
+        }
         let mut taken = std::mem::take(&mut self.checker.state.positions);
         let pure_functions = std::mem::take(&mut taken.pure_functions);
         let mut roots = std::mem::take(&mut taken.structural_roots);
         roots.extend(taken.sites.values().filter(|site| site.row.structural).map(|site| site.expression));
+        // an argument stands where the parameter it is given to is read (rows 4 and 18)
+        let choosing = taken.sites.values().filter(|site| matches!(site.row.number, 4 | 18)).map(|site| site.expression).collect();
+        let state = &mut self.checker.state;
+        let through = StructuralArguments::read_by(state.design, &state.result, state.analog.bindings(), choosing);
+        roots.extend(through.arguments);
+        state.result.structural_arguments = through.parameters;
         self.checker.state.positions.structural_roots = roots;
         self.checker.state.positions.template_heads = std::mem::take(&mut taken.template_heads);
         self.checker.state.positions.bound_values = taken.sites.values().filter(|site| site.row.number == 8).map(|site| site.expression).collect();
         self.checker.state.positions.default_owners = std::mem::take(&mut taken.default_owners);
         // kept for the reads of whether a `max` is given, which follow a value input to the arguments (`structural_sites.rs`)
         self.checker.state.positions.given_inputs = given;
-        self.judge_reaction_events(&taken);
+        let reaction_events = std::mem::take(&mut taken.reaction_events);
+        self.unfolded = std::mem::take(&mut taken.unfolded);
         let mut sites: Vec<PositionSite> = taken.sites.into_values().collect();
         sites.sort_by_key(|site| {
             let span = self.checker.state.design.expression_node(site.expression).span;
@@ -304,14 +335,86 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             let covered = reported.iter().any(|(reported_file, row, outer, root)| {
                 *reported_file == file && *row == site.row.number && outer.start <= span.start && span.end <= outer.end && self.reaches_outside_closures(*root, site.expression)
             });
-            if !self.judge_placements(site) && !covered && self.judge_stage(&table, site, &sites) {
+            if !self.in_place_of_the_fold(site, |judge| judge.judge_placements(site)) && !covered && self.judge_stage(&table, site, &sites) {
                 reported.push((file, site.row.number, span, site.expression));
                 self.reported_values.insert(site.expression);
             }
             if site.row.emits == Emits::No {
-                EmissionJudge::new(self.checker, &table).judge_site(site.expression);
+                self.judge_effect(&table, site);
             }
         }
+        self.judge_reaction_events(&reaction_events);
+    }
+
+    /// Judges the effect of what stands at `site`. An `emit` in an expression no later than its row admits is why it does not fold;
+    /// one that is later too has both faults.
+    fn judge_effect(&mut self, table: &StageTable, site: &PositionSite) {
+        let stage = ContentStage::new(table).of(site.expression);
+        if Self::limit(site.row).zip(stage).is_some_and(|(limit, stage)| stage > limit) {
+            return self.judge_emission(table, site);
+        }
+        self.in_place_of_the_fold(site, |judge| {
+            judge.judge_emission(table, site);
+            judge.emission_said_inside(site)
+        });
+    }
+
+    /// Runs `judge` on `site` with what a fold said of its expression taken back, and says it again unless `judge` found the reason,
+    /// which it returns: one fault is said once.
+    fn in_place_of_the_fold(&mut self, site: &PositionSite, judge: impl FnOnce(&mut Self) -> bool) -> bool {
+        let withdrawn = self.withdraw_fold(site);
+        let found = judge(self);
+        if !found {
+            for fault in withdrawn {
+                self.checker.report(fault.file, fault.diagnostic);
+            }
+        }
+        found
+    }
+
+    /// Takes back what a fold said of the expression of `site`, or of the part of it that it folds.
+    fn withdraw_fold(&mut self, site: &PositionSite) -> Vec<DesignDiagnostic> {
+        if self.unfolded.is_empty() {
+            return Vec::new();
+        }
+        let file = self.checker.file_of_expression(site.expression);
+        let outer = self.checker.state.design.expression_node(site.expression).span;
+        let mut withdrawn = Vec::new();
+        for (expression, code) in &self.unfolded {
+            let span = self.checker.state.design.expression_node(*expression).span;
+            if self.checker.file_of_expression(*expression) == file && outer.start <= span.start && span.end <= outer.end {
+                withdrawn.extend(self.checker.state.diagnostics.withdraw(file, code, span));
+            }
+        }
+        withdrawn
+    }
+
+    /// Whether an `E0601` stands inside the expression of `site`.
+    fn emission_said_inside(&self, site: &PositionSite) -> bool {
+        let file = self.checker.file_of_expression(site.expression);
+        let span = self.checker.state.design.expression_node(site.expression).span;
+        self.checker.state.diagnostics.list.iter().any(|found| {
+            let primary = found.diagnostic.span();
+            found.file == file && found.diagnostic.code == "E0601" && span.start <= primary.start && primary.end <= span.end
+        })
+    }
+
+    /// `E0601` for an `emit` the expression of `site` reaches, and, at a row whose reader calls what stands there, for one a function
+    /// value it holds reaches, unless the position around it said so.
+    fn judge_emission(&mut self, table: &StageTable, site: &PositionSite) {
+        let called = RowRules::of(site.row.number).any(|rule| rule.calls_content()) && !self.emission_said_around(site);
+        let mut judge = EmissionJudge::new(self.checker, table);
+        judge.judge_site(site.expression);
+        if called {
+            judge.judge_called_content(site.expression);
+        }
+    }
+
+    /// Whether an `E0601` already stands at an expression written around the one of `site`.
+    fn emission_said_around(&self, site: &PositionSite) -> bool {
+        let file = self.checker.file_of_expression(site.expression);
+        let span = self.checker.state.design.expression_node(site.expression).span;
+        self.checker.state.diagnostics.list.iter().any(|found| found.file == file && found.diagnostic.code == "E0601" && found.diagnostic.primary.0.start <= span.start && span.end <= found.diagnostic.primary.0.end)
     }
 
     /// Whether `inner` is written in `outer` without a closure literal between them: a closure's body is a position of its own
@@ -346,47 +449,45 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         }
     }
 
-    /// Report each instance placed in the expression of `site`, written there, when the row refuses placements and a rule
-    /// of the row says the judge is the one to say so: the code the "Places" cell names, else the row's own. A placement in
-    /// a closure literal is a position of its own (row 24). Whether any was found: such an expression is not judged again for its
-    /// stage, the placement being the fault.
+    /// Report each instance placed in the expression of `site`, written there, when the "Places" cell of the row is no: the code
+    /// the cell names, else the site's. A placement in a closure literal is a position of its own (row 24). Whether any was found:
+    /// such an expression is not judged again for its stage, the placement being the fault. A row that admits what the call
+    /// site admits holds an `at` its call places (§13 rule 10), so there the placements are those the check recorded.
     fn judge_placements(&mut self, site: &PositionSite) -> bool {
-        if !site.placed && !RowRules::of(site.row.number).any(|rule| rule.judges_placements()) {
-            return false;
-        }
         let code = match site.row.places {
-            InstancePlacement::Refused(code, _) => code,
-            InstancePlacement::No => match site.code {
-                Some(code) => code,
-                None => return false,
-            },
-            InstancePlacement::Allowed | InstancePlacement::NotApplicable => return false,
+            InstancePlacement::Refused(code, _) => Some(code),
+            InstancePlacement::No => site.code,
+            InstancePlacement::Allowed | InstancePlacement::NotApplicable => None,
         };
+        let Some(code) = code.filter(|_| site.placed || site.row.admits != Admits::CallSite) else { return false };
         let placed = if site.placed { self.placed_here(site.expression) } else { self.placements_in(site.expression) };
         for (expression, name) in &placed {
-            let message = format!("`{name}` is placed in {}, which admits no instance (Appendix B.2.1, row {})", site.words, site.row.number);
-            let file = self.checker.file_of_expression(*expression);
-            let span = self.checker.state.design.expression_node(*expression).span;
-            self.checker.coded(file, code, span, message, "an instance where none may be placed");
+            if self.reported_placements.insert(*expression) {
+                let message = format!("`{name}` is placed in {}, which admits no instance (Appendix B.2.1, row {})", site.words, site.row.number);
+                self.report_placement(*expression, code, message);
+            }
         }
         !placed.is_empty()
     }
 
-    /// `E0350` for each call, in an event a reaction body reads, that places an `at` there: one a `fn` with an `Event`
-    /// result places where it is called (§13 rule 10), and one written as an operand. One recorded as a placement of `taken` is
-    /// reported there.
-    fn judge_reaction_events(&mut self, taken: &PositionSites) {
+    /// `E0350` for each call, in an event a guard or a reaction body reads, that places an `at` there: one a `fn` with an `Event`
+    /// result places where it is called (§13 rule 10), and one written as an operand, unless its position reported it.
+    fn judge_reaction_events(&mut self, reaction_events: &BTreeSet<BodyExpressionId>) {
         let sources = self.checker.state.result.event_sources();
-        let placed: BTreeSet<BodyExpressionId> = taken.reaction_events.iter().flat_map(|read| sources.placed_in(*read)).collect();
+        let placed: BTreeSet<BodyExpressionId> = reaction_events.iter().flat_map(|read| sources.placed_in(*read)).collect();
         for call in placed {
-            if taken.sites.get(&call).is_some_and(|site| site.placed) {
-                continue;
+            if self.reported_placements.insert(call) {
+                let message = "this call places an `at` in the guard or the body of a reaction, which admits no instance (§13 rule 10, Appendix B.2.1, row 22)".to_string();
+                self.report_placement(call, "E0350", message);
             }
-            let file = self.checker.file_of_expression(call);
-            let span = self.checker.state.design.expression_node(call).span;
-            let message = "this call places an `at` in a reaction body, which admits no instance (§13 rule 10, Appendix B.2.1, row 22)".to_string();
-            self.checker.coded(file, "E0350", span, message, "an instance where none may be placed");
         }
+    }
+
+    /// Reports the placement `placement` with `code`.
+    fn report_placement(&mut self, placement: BodyExpressionId, code: &'static str, message: String) {
+        let file = self.checker.file_of_expression(placement);
+        let span = self.checker.state.design.expression_node(placement).span;
+        self.checker.coded(file, code, span, message, "an instance where none may be placed");
     }
 
     /// The placement `expression` is itself, with the name of the module it places.
@@ -439,7 +540,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     fn judge_stage(&mut self, table: &StageTable, site: &PositionSite, sites: &[PositionSite]) -> bool {
         let content = ContentStage::new(table);
         let (Some(limit), Some(stage)) = (Self::limit(site.row), content.of(site.expression)) else { return false };
-        if stage <= limit {
+        if stage <= limit || RowRules::of(site.row.number).any(|rule| !rule.judges_stage()) {
             return false;
         }
         let judges_written = RowRules::of(site.row.number).any(|rule| rule.judges_written());

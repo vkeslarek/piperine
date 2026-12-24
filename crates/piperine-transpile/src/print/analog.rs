@@ -192,6 +192,7 @@ impl<'a> AnalogPrinter<'a> {
             }
             PlanSource::Crossed(k) => Text::generated(&format!("cross{k}_changed")),
             PlanSource::Timer(k) => Text::generated(&format!("at{k}_changed")),
+            PlanSource::Reached(k) => Text::generated(&format!("at{k}_reached")),
             PlanSource::Temperature => ExpressionPrinter::environment_name(ValueEnvironment::Temperature).to_string(),
             PlanSource::TemperatureGiven => ExpressionPrinter::environment_name(ValueEnvironment::TemperatureGiven).to_string(),
             PlanSource::Gmin => ExpressionPrinter::environment_name(ValueEnvironment::Gmin).to_string(),
@@ -200,6 +201,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanSource::LimitAge(k) => site(self.body.limits(), k, "age"),
             PlanSource::Static => Text::generated("is_static"),
             PlanSource::Time => Text::generated("time"),
+            PlanSource::Resolution => Text::generated("resolution"),
             PlanSource::Fired(k) => Text::generated(&format!("event{k}_fired")),
             PlanSource::Settle => Text::generated("settle_changed"),
             PlanSource::Frequency => ExpressionPrinter::environment_name(ValueEnvironment::Frequency).to_string(),
@@ -281,9 +283,8 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::ElementDrive(k) => format!("drive:{k}[element]"),
             PlanTarget::Watch(k) => format!("cross:{k}"),
             PlanTarget::Timer(k) => format!("at:{k}"),
-            PlanTarget::Rearm { event, carrier } => {
-                format!("at:{event}.{}", self.body.carriers().get(carrier as usize).map_or_else(|| carrier.to_string(), |x| x.name.clone()))
-            }
+            PlanTarget::Reached(k) => format!("at:{k}:reached"),
+            PlanTarget::Rearm { event, cause } => format!("at:{event}.{}", cause.name(self.body)),
             PlanTarget::Record(r) => self.body.streams().get(r as usize).map_or_else(|| format!("stream {r}"), |x| x.name.clone()),
             PlanTarget::Cap(site) => format!("cap:{site}"),
             PlanTarget::Ttol(k) => format!("ttol:{k}"),

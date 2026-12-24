@@ -39,6 +39,10 @@ impl CarrierTyping<'_, '_> {
             self.broken_invariant(file, span, "a commit outside a reaction body passed the placement check");
             return;
         }
+        if self.names_a_range(place, "commit") {
+            self.committed_value(file, None, value, after);
+            return;
+        }
         // a commit through a bound reference writes the carriers the reference may stand for (§3.1.6, P2.8), and one to an element
         // of a `let` of an array of carriers that element of the array it stands for, or the carrier written there
         if let Some(binding) = self.modules().reference_binding_named(place) {

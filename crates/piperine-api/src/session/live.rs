@@ -13,7 +13,7 @@ use crate::params::Params;
 use crate::record::Record;
 use crate::record_file::RecordLines;
 use crate::recorder::Recorder;
-use crate::request::RequestAnalysis;
+use crate::request::{PointLimit, RequestAnalysis};
 use crate::run_control::{Instant, RunPast, SessionCall, SessionState, Stop, StopReason, Wait};
 use crate::run_sink::RunSink;
 use crate::statistics::TransientStatistics;
@@ -166,6 +166,7 @@ impl Session {
     /// go on from the last instant. The table is then the whole run's: its first rows are those already given. The corners of
     /// a `source` that lay after the old stop are taken up.
     ///
+    /// `P0010` for a stop that gives the print grid more rows than a run holds.
     /// `E0806` for a stop that is not after the last instant, `P0012` unless the transient got to its stop, and after a `finish`
     /// of the model; each leaves the session as it was.
     pub fn continue_to(&mut self, stop: f64) -> Result<(), Failure> {
@@ -176,6 +177,13 @@ impl Session {
         if !is_later {
             let message = format!("`continue_to` is given the stop {stop:e} s, which is not after the last instant of the run, {:e} s", at.time);
             return Err(Failure::Host { code: "E0806", message });
+        }
+        // with a table file the rows leave as they settle
+        if let RequestAnalysis::Transient { print_step: Some(step), from, .. } = &self.spec.analysis
+            && self.spec.options.table_file.is_none()
+            && let Some(message) = PointLimit::rows(&self.spec.name, *step, stop - from.unwrap_or(0.0))
+        {
+            return Err(Failure::Host { code: "P0010", message });
         }
         run.transient.extend(stop, None).map_err(|error| Failure::Solver { analysis: "transient", error })?;
         run.recorder.extend_stop(stop);

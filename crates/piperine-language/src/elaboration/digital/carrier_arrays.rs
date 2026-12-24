@@ -350,8 +350,9 @@ impl DigitalLowering<'_, '_, '_> {
             self.lengths_agree(init, &lengths, shape)?;
             let value = self.carrier_initial_value_over(repeated, bindings)?;
             let value = self.values().ir_constant(value, element);
-            // a value with no level of the array's own is each element's
-            return Some(if lengths.is_empty() { ElementStarts::Each(vec![value; shape.count() as usize]) } else { ElementStarts::Every(value) });
+            // one value for every element, whatever the length (§5.1.8): `[x; K]`, or the value of a field of an array of bundles; the
+            // shape with no level is the one element of a generated array
+            return Some(if shape.dims.is_empty() { ElementStarts::Each(vec![value]) } else { ElementStarts::Every(value) });
         }
         let value = self.carrier_initial_value_over(init, bindings)?;
         let lengths = self.lengths_of(value, self.levels_written(init) - held);

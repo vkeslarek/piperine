@@ -571,6 +571,79 @@ impl Structural {
     }
 }
 
+/// A design whose structure a leaf of a composite param selects: 1 V, 1 S to `b`, and from `b` to ground one conductance `2 * p.0` for each
+/// of `p.1` and 1 S for each of `n[1]`: `b` rests at `1 / (1 + 2 * p.0 * p.1 + n[1])`.
+/// `Own` has an `analog` block too, so its params have pins: `c` rests at `1 / (1 + p.0 + p.1)`.
+struct StructuralLeaves;
+
+impl StructuralLeaves {
+    const SOURCE: &'static str = "module Source(a: Electrical) { dc: f64 = 1.0; }\nanalog for Source { v(a, gnd) +> dc; }\n\
+        module Conductance(a: Electrical, b: Electrical) { g: f64 = 1.0; }\nanalog for Conductance { i(a, b) +> v(a, b) * g; }\n\
+        module Mid(a: Electrical, b: Electrical) {\n    p: (f64, i8) = (1.0, 1);\n    n: [i8; 2] = [5, 0];\n    g: f64 = 2.0 * p.0;\n    \
+        for k in 0..(p.1 as usize) { let branch = Conductance(a, b) { g: g }; }\n    for k in 0..(n[1] as usize) { let more = Conductance(a, b); }\n}\n\
+        module Own(a: Electrical, b: Electrical) { p: (f64, i8) = (1.0, 1); for k in 0..(p.1 as usize) { let branch = Conductance(a, b); } }\n\
+        analog for Own { i(a, b) +> v(a, b) * p.0; }\n\
+        module Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    signal c: Electrical;\n    let source = Source(a);\n    \
+        let series = Conductance(a, b);\n    let m = Mid(b, gnd);\n    let other = Conductance(a, c);\n    let own = Own(c, gnd);\n}\n";
+
+    /// The session of the operating point, `b` and `c` printed, with the `--param` numbers `numbers` and texts `texts`.
+    fn open(numbers: &[(&str, f64)], texts: &[(&str, &str)]) -> Result<Session, Failure> {
+        let params = numbers.iter().map(|(entry, value)| (entry.to_string(), *value)).collect();
+        let param_texts = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
+        let overrides = RequestOverrides { params, param_texts, print: vec!["b".to_string(), "c".to_string()], ..SessionOpening::flags("op", Some("Top")) };
+        SessionOpening::open(StructuralLeaves::SOURCE, &overrides, &CompileCache::shared().settings())
+    }
+
+    /// The voltages of `b` and `c` with those params.
+    fn volts(numbers: &[(&str, f64)], texts: &[(&str, &str)]) -> Result<[f64; 2], Failure> {
+        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut session = StructuralLeaves::open(numbers, texts)?;
+        let table = session.run(&mut Ignore)?;
+        Ok([0, 1].map(|row| match &table.rows[row][1] {
+            TableCell::Real(value) => *value,
+            other => panic!("a real, found {other:?}"),
+        }))
+    }
+}
+
+#[test]
+fn a_leaf_of_a_structural_param_selects_the_structure() {
+    // §23.1 rules 2 and 3: a `--param` of one leaf of a param that selects the structure reaches elaboration as the whole param does,
+    // and what reads the other leaf, the default of `g`, follows it
+    let near = |wanted: [f64; 2], got: Result<[f64; 2], Failure>| {
+        let got = got.unwrap_or_else(|f| panic!("{f}"));
+        assert!(wanted.iter().zip(got).all(|(wanted, got)| (got - wanted).abs() < 1e-9), "wanted {wanted:?}, got {got:?}");
+    };
+    let written = 1.0 / 3.0;
+    near([written, written], StructuralLeaves::volts(&[], &[]));
+    near([1.0 / 7.0, written], StructuralLeaves::volts(&[("Top.m.p.1", 3.0)], &[]));
+    near([1.0 / 7.0, written], StructuralLeaves::volts(&[], &[("Top.m.p.1", "3")]));
+    near([1.0 / 9.0, written], StructuralLeaves::volts(&[("Top.m.p.0", 4.0)], &[]));
+    near([1.0 / 25.0, written], StructuralLeaves::volts(&[("Top.m.p.0", 4.0)], &[("Top.m.p.1", "3")]));
+    near([1.0 / 5.0, written], StructuralLeaves::volts(&[("Top.m.n[1]", 2.0)], &[]));
+    // three branches of 1 S and the 1 S of the `analog` block below 1 S: 0.2 V, and the other leaf alone, 3 S and 1 S: 0.2 V
+    near([written, 0.2], StructuralLeaves::volts(&[("Top.own.p.1", 3.0)], &[]));
+    near([written, 0.2], StructuralLeaves::volts(&[], &[("Top.own.p.0", "3")]));
+}
+
+#[test]
+fn a_leaf_of_a_structural_param_is_refused_by_name() {
+    // Part VIII §23.1: no leaf of that name is `E0801`, a value the leaf does not hold is `E0802`, and a `set` once the session is open is
+    // `E0803`, as of the whole param (rule 7)
+    for (entry, text, code) in [("Top.m.p.2", "1", "E0801"), ("Top.m.p.1", "1.5", "E0802")] {
+        match StructuralLeaves::volts(&[], &[(entry, text)]) {
+            Err(Failure::Diagnostics { found, .. }) => assert!(found.iter().any(|d| d.diagnostic.code == code && d.diagnostic.message.contains(entry)), "{entry}={text}: {found:?}"),
+            other => panic!("{entry}={text}: {code}, found {other:?}"),
+        }
+    }
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut session = StructuralLeaves::open(&[], &[]).unwrap_or_else(|f| panic!("{f}"));
+    match session.set("Top.m.p.1", HostValue::Real(2.0), At::Start) {
+        Err(Failure::Host { code: "E0803", message }) => assert!(message.contains("`Top.m.p` is a structural param") || message.contains("Top.m.p.1"), "{message}"),
+        other => panic!("E0803, found {other:?}"),
+    }
+}
+
 #[test]
 fn a_structural_params_text_selects_its_variant() {
     // PI-02 AC 3, PI-03 AC 2 and AC 4, D24: the text of a `--param` of a structural param reaches elaboration as that value, read by the
@@ -972,6 +1045,22 @@ fn e0502_says_whether_an_at_or_a_commit_scheduled_the_time() {
     }
 }
 
+/// An RC of 1 us that a step charges, watched for the crossing of 0.321 V.
+struct CrossingRc;
+
+impl CrossingRc {
+    /// The time of the one crossing a transient of 1 us locates with the session's `ttol`.
+    fn found_at(ttol: Option<f64>, settings: &Settings) -> f64 {
+        let source = format!("{DEVICES}pub module Capacitor(p: Electrical, n: Electrical) {{ signal q: Charge; c: f64 = 1.0; }}\nanalog for Capacitor {{ charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }}\nmodule Step(p: Electrical, n: Electrical, in go: Bit) {{}}\nanalog for Step {{ v(p, n) +> if go {{ 1.0 }} else {{ 0.0 }}; }}\nmodule Raise(out q: Bit = false) {{}}\ndigital for Raise {{ on at(1e-15) {{ q <- true; }} }}\nmodule Watch(a: Electrical) {{ signal over: Tracked; }}\nanalog for Watch {{ potential(over) +> v(a) - 0.321; }}\ndigital for Watch {{ on cross(over) {{ emit(\"hit\", k: 1); }} }}\nmodule Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    signal go: Bit;\n    let k = Raise(go);\n    let v1 = Step(a, gnd, go);\n    let r1 = Resistor(a, b) {{ r: 1k }};\n    let c1 = Capacitor(b, gnd) {{ c: 1.0e-9 }};\n    let w = Watch(b);\n}}\n");
+        let overrides = RequestOverrides { stop: Some(1e-6), ttol, ..SessionOpening::flags("transient", Some("Top")) };
+        let mut session = SessionOpening::open(&source, &overrides, settings).unwrap_or_else(|failure| panic!("{failure}"));
+        let mut records = Kept::default();
+        session.run(&mut records).unwrap_or_else(|failure| panic!("{failure}"));
+        assert_eq!(records.0.len(), 1, "{:?}", records.0);
+        records.0[0].time.expect("a time")
+    }
+}
+
 #[test]
 fn a_looser_ttol_locates_a_crossing_later() {
     // Appendix C.2.1: `ttol` is the session's crossing time tolerance. The source steps to 1 V at the first tick and
@@ -981,15 +1070,7 @@ fn a_looser_ttol_locates_a_crossing_later() {
     // stops once the bracket is under 10 ns, past the crossing by more than 1 ns and by no more than 10 ns
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let settings = CompileCache::shared().settings();
-    let source = format!("{DEVICES}pub module Capacitor(p: Electrical, n: Electrical) {{ signal q: Charge; c: f64 = 1.0; }}\nanalog for Capacitor {{ charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }}\nmodule Step(p: Electrical, n: Electrical, in go: Bit) {{}}\nanalog for Step {{ v(p, n) +> if go {{ 1.0 }} else {{ 0.0 }}; }}\nmodule Raise(out q: Bit = false) {{}}\ndigital for Raise {{ on at(1e-15) {{ q <- true; }} }}\nmodule Watch(a: Electrical) {{ signal over: Tracked; }}\nanalog for Watch {{ potential(over) +> v(a) - 0.321; }}\ndigital for Watch {{ on cross(over) {{ emit(\"hit\", k: 1); }} }}\nmodule Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    signal go: Bit;\n    let k = Raise(go);\n    let v1 = Step(a, gnd, go);\n    let r1 = Resistor(a, b) {{ r: 1k }};\n    let c1 = Capacitor(b, gnd) {{ c: 1.0e-9 }};\n    let w = Watch(b);\n}}\n");
-    let found = |ttol: Option<f64>| {
-        let overrides = RequestOverrides { stop: Some(1e-6), ttol, ..SessionOpening::flags("transient", Some("Top")) };
-        let mut session = SessionOpening::open(&source, &overrides, &settings).unwrap_or_else(|failure| panic!("{failure}"));
-        let mut records = Kept::default();
-        session.run(&mut records).unwrap_or_else(|failure| panic!("{failure}"));
-        assert_eq!(records.0.len(), 1, "{:?}", records.0);
-        records.0[0].time.expect("a time")
-    };
+    let found = |ttol: Option<f64>| CrossingRc::found_at(ttol, &settings);
     let analytic = -1e-6 * (1.0_f64 - 0.321).ln();
     let (default, loose) = (found(None), found(Some(1e-8)));
     assert!((default - analytic).abs() < 1e-10, "by default the crossing is at {default:e}, analytically {analytic:e}");
@@ -999,7 +1080,8 @@ fn a_looser_ttol_locates_a_crossing_later() {
 #[test]
 fn core03_ac3_where_run_key_ttol_dt_min_given() {
     // CORE-03 AC 3, Appendix C.2.1: `dt_min` is the smallest step the transient takes and `ttol` the session's
-    // crossing time tolerance. An RC to 1 us with `dt_min = max_step = 0.1 us` takes no step under 0.1 us;
+    // crossing time tolerance: a `ttol` of 10 ns locates a crossing more than 1 ns after the default does.
+    // An RC to 1 us with `dt_min = max_step = 0.1 us` takes no step under 0.1 us;
     // a value that is not finite and positive is refused before anything compiles, naming the key
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let settings = CompileCache::shared().settings();
@@ -1012,6 +1094,8 @@ fn core03_ac3_where_run_key_ttol_dt_min_given() {
     session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{failure}"));
     let smallest = session.outcome().statistics.as_ref().expect("a transient ran").analog().min_time_step;
     assert!(smallest >= 1e-7 * (1.0 - 1e-9), "no step is under dt_min: {smallest:e}");
+    let (default, loose) = (CrossingRc::found_at(None, &settings), CrossingRc::found_at(Some(1e-8), &settings));
+    assert!(loose - default > 1e-9, "the `ttol` given is the one the crossing is located with: {loose:e} against {default:e}");
     for (ttol, dt_min, key) in [(Some(0.0), None, "ttol"), (Some(f64::INFINITY), None, "ttol"), (None, Some(-1e-15), "dt_min"), (None, Some(f64::NAN), "dt_min"), (None, Some(1e-6), "dt_min")] {
         match run(ttol, dt_min) {
             Err(Failure::Host { code: "P0010", message }) => assert!(message.contains(&format!("`{key}`")), "{key}: {message}"),

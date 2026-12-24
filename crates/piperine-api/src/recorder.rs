@@ -24,6 +24,7 @@ use piperine_solver::prelude::{NetId, StepObserver, StepView, StopTick};
 
 use cell_change::CellChange;
 
+use crate::composite::ArrayPart;
 use crate::failure::Failure;
 use crate::probe::{Column, Probe};
 use crate::run_control::{Instant, Progress};
@@ -281,7 +282,7 @@ impl Recorder {
         self.stop = Some(stop);
         if let (Some(grid), Some(end)) = (self.grid.as_mut(), finished) {
             // the last multiple the end has got to: the one after the last not past `end` may lie on its tick
-            let after = (end / grid.step + 1e-9).floor() as u64 + 1;
+            let after = ((end / grid.step + 1e-9).floor() as u64).saturating_add(1);
             let last = if stop.reaches(end, after as f64 * grid.step) { after } else { after - 1 };
             grid.step_limit = grid.step_limit.min(last);
         }
@@ -523,8 +524,13 @@ impl Tap {
         match column {
             Column::Unknown { index } => Ok(step.unknown(*index).map(TableCell::Real)),
             Column::Net { id, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::decode(ty, bytes)).transpose(),
-            Column::Shaped { id, shape, leaf, .. } => step.net_bytes(NetId(*id)).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose(),
-            Column::Array { id, shape, leaf, .. } => step.net_bytes(NetId(*id)).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose(),
+            Column::Shaped { id, shape, leaf, .. } => step.net(NetId(*id)).map(|bytes| Probe::shown(shape, leaf.as_deref(), bytes)).transpose(),
+            Column::Array { id, shape, leaf, .. } => {
+                // the bytes of the elements the column shows and no other; a change names them by their place in the whole
+                let part = ArrayPart::of(shape, leaf.as_deref());
+                let read = step.net_window(NetId(*id), part.range().start, part.shape.width());
+                read.map(|bytes| Probe::shown(&part.shape, part.leaf.as_deref(), &bytes)).transpose()
+            }
             Column::Param { id, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::decode_param(ty, bytes)).transpose(),
             Column::Held { held } => Ok(Some(held.cell_at(step.time()))),
             Column::Empty => Ok(Some(Probe::empty_array())),

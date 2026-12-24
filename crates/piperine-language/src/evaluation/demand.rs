@@ -23,6 +23,11 @@ impl DemandChain {
         Some(DemandChain { links })
     }
 
+    /// The declarations of the chain, the reached one first and last.
+    pub fn links(&self) -> &[DeclarationId] {
+        &self.links
+    }
+
     /// The chain as a message writes it: each declaration's name in backquotes, joined by `->`.
     pub fn spelled(&self, design: &Design) -> String {
         let named = |decl: &DeclarationId| design.declaration_data(*decl).name.as_ref().map_or_else(|| "`_`".to_string(), |name| format!("`{}`", name.text));
