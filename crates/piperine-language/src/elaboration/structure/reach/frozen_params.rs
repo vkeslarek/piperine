@@ -2,6 +2,8 @@
 //! literal or a default param as a constant, so a host's later write of it reaches the child and not the read. The IR lists
 //! them for the body that reads, and the host refuses that write. A host's run param reaches the read through the fold, which needs
 //! the path of the reader: the top has one, and an instance below it that reads such a param has a body of its own (`BodyKey::host`).
+//! A param at its default was computed from the params the default reads, so those are listed with it (§8.1.16): a write of one
+//! recomputes the default in the child and not in the read.
 
 use std::collections::BTreeSet;
 
@@ -43,13 +45,19 @@ impl StructureLowering<'_, '_, '_> {
             return;
         }
         let instance = self.state.structure.frames[frame].prefix.trim_end_matches('.').to_string();
-        for param in params {
+        let mut pending: Vec<DeclarationId> = params.into_iter().collect();
+        let mut next = 0;
+        while let Some(param) = pending.get(next).copied() {
+            next += 1;
             if !self.state.structure.frames[frame].params.contains_key(&param) {
                 continue;
             }
             if self.list_frozen_param(&instance, param) {
                 self.refuse_unread_leaves(frame, param);
                 self.freeze_what_gives(frame, param);
+                if self.state.structure.frames[frame].defaulted_params.contains(&param) {
+                    pending.extend(self.params_its_default_reads(param));
+                }
             }
         }
     }
@@ -67,11 +75,20 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Lists the params of `instance` the constant its item `item` is was computed from.
     pub(super) fn freeze_params_of_the_instance(&mut self, instance: &InstanceReading, item: DeclarationId) {
-        for param in self.params_an_item_depends_on(item) {
-            if instance.params.get(param).is_some() {
-                self.list_frozen_param(&instance.path, param);
+        let mut pending: Vec<DeclarationId> = self.params_an_item_depends_on(item).into_iter().collect();
+        let mut next = 0;
+        while let Some(param) = pending.get(next).copied() {
+            next += 1;
+            if instance.params.get(param).is_some() && self.list_frozen_param(&instance.path, param) && instance.defaulted.contains(&param) {
+                pending.extend(self.params_its_default_reads(param));
             }
         }
+    }
+
+    /// The params the default of `param` reads, all of its own module.
+    fn params_its_default_reads(&self, param: DeclarationId) -> Vec<DeclarationId> {
+        let DeclarationKind::Param(declared) = &self.state.design.declaration_data(param).kind else { return Vec::new() };
+        declared.default.map_or_else(Vec::new, |default| self.params_a_fold_reads(default))
     }
 
     /// `E0802` for a leaf the host gave of the param `param` of the child of the reach frame `frame` that the frame cannot hold.

@@ -2,13 +2,14 @@
 //! derives from a param a host sets (X9; LRM 23.1 rule 6). A
 //! placement `Child(..) { r: rr }` gives the child a param that is an expression over its
 //! parent's; the circuit holds each param as a net, so a `set` of `rr` alone would leave `r` at
-//! the value it folded to at elaboration. `Params::set` walks the design's `DerivePlan` from the
+//! the value it folded to at elaboration. A param nothing bound holds its default (§8.1.16), which follows the params it
+//! reads in the same way until the host gives the param (§8.1.17). `Params::set` walks the design's `DerivePlan` from the
 //! changed param down (a parent before its children), asks the compiled device for each value,
 //! and hands every changed param to the caller's writer as one, in instance order. A writer that
 //! refuses them takes none: the set changes nothing.
 
 use piperine_ir::{TypeConstant, Ir, ValueType};
-use piperine_plan::{DeriveBinding, DeriveParamReads, CompositeLayout, DerivePlan, PinLayout};
+use piperine_plan::{DeriveBinding, DeriveParamReads, DeriveSource, CompositeLayout, DerivePlan, PinLayout};
 use piperine_solver::prelude::ParamValue;
 use piperine_transpile::Compiled;
 
@@ -16,8 +17,8 @@ use crate::composite::CellShape;
 use crate::failure::Failure;
 use crate::leaf_input::{LeafEncoding, LeafInput};
 
-/// What recomputes a derived param (§8.1.19, §8.1.23): the compiled device's generated function `k`, over the pin bytes of the
-/// parent's params one after another in declaration order, each as wide as its pin, giving the `width` pin bytes of the child's param. A param
+/// What recomputes a derived param (§8.1.16, §8.1.19, §8.1.23): the compiled device's generated function `k`, over the pin bytes of the
+/// params of the instance its expression reads, one after another in declaration order, each as wide as its pin, giving the `width` pin bytes of the child's param. A param
 /// crosses as the typed value it is, never as an `f64`.
 pub trait Derive {
     /// The pin bytes of derived param `k`, or why there are none.
@@ -159,7 +160,8 @@ pub struct Params {
     /// The integers a host gave that no `f64` holds exactly, by `(instance, param)`: the table's own value is the
     /// nearest `f64`.
     exact: std::collections::BTreeMap<(String, String), i128>,
-    /// The params a `set` of the host wrote since elaboration, by `(instance, param)`: their origin is the host (§21 rule 11).
+    /// The params a `set` of the host wrote since elaboration, by `(instance, param)`: their origin is the host (§21 rule 11), and
+    /// none of them holds its default any more (§8.1.17).
     host_set: std::collections::BTreeSet<(String, String)>,
 }
 
@@ -501,7 +503,8 @@ impl Params {
         Failure::Host { code: "E0803", message: format!("`{label}` is a `str` param: a param of an elaboration-value type is fixed at elaboration, so a host cannot set it") }
     }
 
-    /// `E0803` for a `str` param, and `E0802` for a param a placement gives: a host sets the param it derives from instead.
+    /// `E0803` for a `str` param, and `E0802` for a param a placement gives: a host sets the param it derives from instead. A
+    /// param that holds its default is set like any other: the default is what stands when nothing else was given (§8.1.17).
     fn refuse_derived(&self, instance: &str, param: &str) -> Result<(), Failure> {
         if self.slot(instance).is_some_and(|s| s.params.iter().any(|(n, ty, _)| n == param && *ty == ValueType::Text)) {
             return Err(Params::fixed_text(&format!("{instance}.{param}")));
@@ -516,7 +519,9 @@ impl Params {
     }
 
     /// `given`, the params the host writes together, and every param recomputed from them down the plan, a parent
-    /// before its children: every value is in place before anything is derived from it.
+    /// before its children and a param before the later ones of its instance: every value is in place before anything is
+    /// derived from it. A default follows what it reads only while its param holds it: one the host gave, in this write or
+    /// before it, stays as given.
     pub(crate) fn changes_together(&self, given: Vec<Changed>, derive: &dyn Derive) -> Result<Vec<Changed>, Failure> {
         let mut changes = given;
         if changes.iter().all(|change| self.plan.readers(&change.instance, &change.param).is_empty()) {
@@ -527,7 +532,9 @@ impl Params {
         working.apply(&changes);
         for binding in self.plan.bindings() {
             let read_changed = binding.reads.iter().any(|r| changes.iter().any(|c| c.instance == binding.parent && &c.param == r));
-            if !read_changed {
+            // `working` took what this write gives, so its host-given params are those of the session and of the write
+            let given_by_host = binding.source == DeriveSource::Default && working.is_host_set(&binding.child, &binding.param);
+            if !read_changed || given_by_host {
                 continue;
             }
             let inputs = working.parent_bytes(&binding.parent)?;
@@ -620,6 +627,12 @@ impl Params {
         self.host_set.contains(&(instance.to_string(), param.to_string()))
     }
 
+    /// Whether the param holds a default that follows the params it reads (§8.1.16): nothing bound it at elaboration, and the
+    /// host has not given it since.
+    pub fn holds_default(&self, instance: &str, param: &str) -> bool {
+        self.plan.defaulting(instance, param).is_some() && !self.is_host_set(instance, param)
+    }
+
     /// The exact integer a host gave the param, when no `f64` holds it.
     pub fn exact_integer(&self, instance: &str, param: &str) -> Option<i128> {
         self.exact.get(&(instance.to_string(), param.to_string())).copied()
@@ -634,6 +647,7 @@ impl Params {
 #[cfg(test)]
 mod tests {
     use piperine_ir::{BinaryOp, BodyId, BodySpec, Child, ChildValue, Expression, InstanceSpec, IrBuilder, IrOrigin, BodyParam, IrReal};
+    use piperine_ir_fixtures::live_defaults::LiveDefaults;
 
     use super::*;
 
@@ -781,5 +795,113 @@ mod tests {
                 assert_eq!(params.get(instance.path(), &param.name), Some(r.get()), "{}.{}", instance.path(), param.name);
             }
         }
+    }
+
+    /// The generated functions of `LiveDefaults::placed()`: `Top.m.r = 4.0 * t`, and over the params `r, g, g2` of a `Mid`
+    /// `g = 1.0 / r`, `g2 = 2.0 * g` and `l.x = 3.0 * g`.
+    struct PlacedDefaults;
+
+    impl Derive for PlacedDefaults {
+        fn derive(&self, k: u32, params: &[u8], _width: usize) -> Result<Vec<u8>, String> {
+            let read = |index: usize| params.get(index * 8..index * 8 + 8).and_then(|bytes| bytes.try_into().ok()).map(f64::from_le_bytes).ok_or("no such param");
+            let value = match k {
+                0 => 4.0 * read(0)?,
+                1 => 1.0 / read(0)?,
+                2 => 2.0 * read(1)?,
+                3 => 3.0 * read(1)?,
+                _ => return Err(format!("no function {k}")),
+            };
+            Ok(value.to_le_bytes().to_vec())
+        }
+    }
+
+    impl PlacedDefaults {
+        /// The table of the design, nothing given yet.
+        fn table() -> Params {
+            Params::of(&LiveDefaults::placed())
+        }
+
+        /// What a `set` of `param` of `instance` writes, in order.
+        fn set(params: &mut Params, instance: &str, param: &str, value: f64) -> Vec<String> {
+            let mut written = Vec::new();
+            params.set(instance, param, value, &PlacedDefaults, &mut ChangeSink::accept(&mut written)).expect("set");
+            written
+        }
+
+        /// The values of `r`, `g` and `g2` of `Top.n` and of `x` of its leaf.
+        fn held(params: &Params) -> [Option<f64>; 4] {
+            [params.get("Top.n", "r"), params.get("Top.n", "g"), params.get("Top.n", "g2"), params.get("Top.n.l", "x")]
+        }
+    }
+
+    #[test]
+    fn a_set_recomputes_a_chain_of_defaults() {
+        // LPD-03: `g2` reads `g`, which reads `r`, and the placement of the leaf reads `g`: each from the values already recomputed
+        let mut params = PlacedDefaults::table();
+        assert_eq!(PlacedDefaults::set(&mut params, "Top.n", "r", 4.0), ["Top.n.r=4", "Top.n.g=0.25", "Top.n.g2=0.5", "Top.n.l.x=0.75"]);
+        assert_eq!(PlacedDefaults::held(&params), [Some(4.0), Some(0.25), Some(0.5), Some(0.75)]);
+        assert_eq!(params.get("Top.m", "g"), Some(0.25), "the other instance of the body keeps its own");
+        assert!(params.holds_default("Top.n", "g") && params.holds_default("Top.n", "g2"));
+        assert!(!params.holds_default("Top.n", "r"), "the default of `r` follows nothing");
+    }
+
+    #[test]
+    fn a_set_reaches_a_default_through_a_placement() {
+        // LPD-03: `Top.m.r` is `4.0 * t` by its placement, and the defaults of `Top.m` read it
+        let mut params = PlacedDefaults::table();
+        assert_eq!(PlacedDefaults::set(&mut params, "Top", "t", 2.0), ["Top.t=2", "Top.m.r=8", "Top.m.g=0.125", "Top.m.g2=0.25", "Top.m.l.x=0.375"]);
+        assert_eq!(PlacedDefaults::held(&params), [Some(2.0), Some(0.5), Some(1.0), Some(1.5)], "`Top.n` reads nothing of `Top`");
+    }
+
+    #[test]
+    fn a_default_the_host_gave_is_not_recomputed() {
+        // LPD-07, LPD-08: the write of `g` is taken, and what reads `g` follows it; the later write of `r` leaves `g` as given
+        let mut params = PlacedDefaults::table();
+        assert_eq!(PlacedDefaults::set(&mut params, "Top.n", "g", 1.0), ["Top.n.g=1", "Top.n.g2=2", "Top.n.l.x=3"]);
+        assert!(params.is_host_set("Top.n", "g") && !params.holds_default("Top.n", "g"));
+        assert!(params.holds_default("Top.n", "g2"), "nothing gave `g2`");
+        assert_eq!(PlacedDefaults::set(&mut params, "Top.n", "r", 4.0), ["Top.n.r=4"]);
+        assert_eq!(PlacedDefaults::held(&params), [Some(4.0), Some(1.0), Some(2.0), Some(3.0)]);
+        assert_eq!(PlacedDefaults::set(&mut params, "Top.n", "g", 0.5), ["Top.n.g=0.5", "Top.n.g2=1", "Top.n.l.x=1.5"]);
+    }
+
+    #[test]
+    fn a_default_given_with_what_it_reads_stays_as_given() {
+        // LPD-07: params given in one write are judged as one, in either order
+        let params = PlacedDefaults::table();
+        for given in [[("r", 4.0), ("g", 1.0)], [("g", 1.0), ("r", 4.0)]] {
+            let given = given.map(|(param, value)| params.given_number("Top.n", param, value).expect("a param of the design")).to_vec();
+            let changes = params.changes_together(given, &PlacedDefaults).expect("derived");
+            let mut after = params.clone();
+            after.apply(&changes);
+            assert_eq!(PlacedDefaults::held(&after), [Some(4.0), Some(1.0), Some(2.0), Some(3.0)]);
+            assert_eq!(changes.iter().filter(|change| change.param == "g").count(), 1, "`g` is written once: {changes:?}");
+        }
+    }
+
+    #[test]
+    fn a_refused_write_leaves_the_defaults_and_who_gave_them() {
+        // LPD-09: the writer refuses the write of `g`, so `g` still holds its default and follows the next write of `r`
+        let mut params = PlacedDefaults::table();
+        let before = PlacedDefaults::held(&params);
+        let mut refuse_all = |_: &[Changed]| Err(Failure::Host { code: "E0802", message: "refused".to_string() });
+        params.set("Top.n", "g", 20.0, &PlacedDefaults, &mut refuse_all).expect_err("refused");
+        assert_eq!(PlacedDefaults::held(&params), before);
+        assert!(!params.is_host_set("Top.n", "g") && params.holds_default("Top.n", "g"));
+        assert_eq!(PlacedDefaults::set(&mut params, "Top.n", "r", 4.0)[1], "Top.n.g=0.25");
+    }
+
+    #[test]
+    fn a_default_of_a_design_that_was_not_compiled_is_e0802() {
+        // LPD-13: with no compiled design the default that reads the param is named, and nothing is written
+        let mut params = PlacedDefaults::table();
+        let mut written = Vec::new();
+        let failure = params.set("Top.n", "r", 4.0, &Underived, &mut ChangeSink::accept(&mut written)).expect_err("refused");
+        match failure {
+            Failure::Host { code, message } => assert!(code == "E0802" && message.contains("Top.n.g") && message.contains("Top.n.r") && message.contains("was not compiled"), "{code}: {message}"),
+            other => panic!("a host failure, found {other}"),
+        }
+        assert!(written.is_empty());
+        assert!(!params.is_host_set("Top.n", "r"));
     }
 }

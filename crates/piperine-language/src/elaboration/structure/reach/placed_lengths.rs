@@ -2,7 +2,7 @@
 //! lowered: each under the params and the generic arguments its placement gives, whatever module it is of, the one that reads it
 //! included. A placement in generation is one instance per iteration, and a read of any of them has one length only when they agree.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::elaboration::constants::{Bindings, ConstFault, GivenParams, PlacedLength, PlacedLengths};
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -23,6 +23,8 @@ pub(super) struct InstanceReading {
     pub(super) module: DeclarationId,
     /// The value of each param that folds.
     pub(super) params: Bindings,
+    /// Those of them nothing binds, each at its default.
+    pub(super) defaulted: BTreeSet<DeclarationId>,
     /// Why each other param does not.
     unfolded: BTreeMap<DeclarationId, ConstFault>,
     /// The generic arguments.
@@ -216,6 +218,6 @@ impl StructureLowering<'_, '_, '_> {
         for (param, value) in folded.values {
             self.bind_param(&mut params, param, value);
         }
-        Some(InstanceReading { path, ordinals, module, params, unfolded: folded.unfolded, substitution })
+        Some(InstanceReading { path, ordinals, module, params, defaulted: folded.defaulted, unfolded: folded.unfolded, substitution })
     }
 }

@@ -15,7 +15,7 @@ use std::sync::Arc;
 use piperine_abi::raw::leaf;
 use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_ir::{BodyId, ChildValue, Ir};
+use piperine_ir::{BodyId, ChildValue, InstanceHandle, Ir};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
@@ -274,7 +274,8 @@ impl ParamPath {
     /// `E0803` when this param is structural ([`ParamPath::is_structural`]): its value is read once, when the body is
     /// elaborated or the extern instance created, so a write of it after the session opened (a `set` at any time, a sweep
     /// of it) would run with its old value; it is refused (§23.1 rule 7). Its value before the run is a request param, an
-    /// elaboration input. A param a read took at elaboration is refused as well ([`ParamPath::refuse_read_at_elaboration`]).
+    /// elaboration input. A param a read took at elaboration is refused as well ([`ParamPath::refuse_read_at_elaboration`]);
+    /// the message of one that is both names the reader too.
     pub fn refuse_structural(&self, ir: &Ir, external: &ExternalStructure) -> Result<(), Failure> {
         if !self.is_structural(ir, external) {
             return self.refuse_read_at_elaboration(ir);
@@ -283,11 +284,13 @@ impl ParamPath {
             true => "the descriptor of its extern module reads it when the instance is created",
             false => "its value selects the body at elaboration",
         };
-        Err(Failure::Host { code: "E0803", message: format!("`{}` is a structural param: {read}, so a write after the session opened would run the old value: give it as a request param (before `open`) or re-elaborate", self.label()) })
+        let reader = self.reader(ir).map(|reader| format!(" and it is read by `{reader}`, which took its value then")).unwrap_or_default();
+        Err(Failure::Host { code: "E0803", message: format!("`{}` is a structural param: {read}{reader}, so a write after the session opened would run the old value: give it as a request param (before `open`) or re-elaborate", self.label()) })
     }
 
-    /// The params of the children of this param's instance whose placement derives them from it
-    /// (`ChildValue::Expression` reading this param), each as `<child>.<param>`, or as the number of copies of the child it counts in; empty when none does.
+    /// The params that move when this one does: the params of the children of its instance whose placement derives them from it
+    /// (`ChildValue::Expression` reading this param), each as `<child>.<param>`, or as the number of copies of the child it counts in,
+    /// then the params of its own instance that hold a default reading it, each as `<param> (its default)`; empty when none does.
     pub fn derived(&self, ir: &Ir) -> Vec<String> {
         let Some(instance) = ir.instance_at(&self.instance) else { return Vec::new() };
         let body = instance.body();
@@ -306,7 +309,26 @@ impl ParamPath {
                 }
             }
         }
+        derived.extend(self.defaulted(ir, instance, index as u32));
         derived
+    }
+
+    /// The params of `instance` that hold a default reading the param at `index`, through other such defaults too, each as
+    /// `<param> (its default)`, in declaration order. A default reads only earlier params and the instance lists them
+    /// ascending, so one pass closes the chain.
+    fn defaulted(&self, ir: &Ir, instance: InstanceHandle<'_>, index: u32) -> Vec<String> {
+        let body = instance.body();
+        let mut moved = vec![index];
+        let mut named = Vec::new();
+        for &held in instance.live_defaults() {
+            let Some(default) = body.live_default(held) else { continue };
+            if !DeriveParamReads::of(ir, default.expression).iter().any(|read| moved.contains(read)) {
+                continue;
+            }
+            moved.push(held);
+            named.extend(body.params().get(held as usize).map(|param| format!("{} (its default)", param.name)));
+        }
+        named
     }
 }
 
@@ -686,7 +708,7 @@ impl Session {
 
     /// What the `tf`, `pz` and `sens` requests name, resolved against `ir` before anything compiles:
     /// the voltage source `input` (`E0801` for an instance with no source flow, or several, as `i(source)`), the node `output` (`E0801`), the `wrt` params (`E0801`; `P0010` for one a child
-    /// derives a param from), and for `sens` that no printed signal is a discrete net (`P0010`).
+    /// derives a param from or a held default reads), and for `sens` that no printed signal is a discrete net (`P0010`).
     fn small_signal_of(ir: &Ir, spec: &RunSpec, probes: &[Probe]) -> Result<(Option<Transfer>, Vec<ParamPath>), Failure> {
         let top = ir.top().path();
         let full = |entry: &str| [entry.to_string(), format!("{top}.{entry}")];
@@ -1247,8 +1269,40 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
+    use piperine_ir::{BodyParam, BodySpec, Expression, InstanceSpec, IrBuilder, IrOrigin, IrReal, LiveDefault, TypeConstant};
+
     use super::*;
     use crate::At;
+
+    /// A design whose top holds `r` and two defaults in a chain: `g = r`, `g2 = g`.
+    struct DefaultChain;
+
+    impl DefaultChain {
+        fn ir() -> Ir {
+            let origin = IrOrigin { file: "session.rs".into(), line: 1, column: 1 };
+            let value = TypeConstant::Real(IrReal::new(1.0));
+            let param = |name: &str| BodyParam { name: name.into(), value_type: piperine_ir::ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.0))), check: None, check_label: None, structural: false, origin: origin.clone() };
+            let mut b = IrBuilder::new();
+            let r = b.expression(Expression::Param(0), piperine_ir::ValueType::F64, origin.clone());
+            let g = b.expression(Expression::Param(1), piperine_ir::ValueType::F64, origin.clone());
+            let body = b.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param("r"), param("g"), param("g2")], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
+            b.live_default(body, LiveDefault { param: 1, expression: r }).expect("a body this builder handed out");
+            b.live_default(body, LiveDefault { param: 2, expression: g }).expect("a body this builder handed out");
+            let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![value; 3], origin: origin.clone() });
+            b.set_live_defaults(top, vec![1, 2]).expect("an instance this builder handed out");
+            b.finish(top)
+        }
+    }
+
+    #[test]
+    fn a_default_is_a_dependant_of_what_it_reads() {
+        // LPD-12: `g` holds a default reading `r`, and `g2` one reading `g`
+        let ir = DefaultChain::ir();
+        let of = |param: &str| ParamPath { instance: "Top".into(), param: param.into() }.derived(&ir);
+        assert_eq!(of("r"), ["g (its default)", "g2 (its default)"]);
+        assert_eq!(of("g"), ["g2 (its default)"]);
+        assert_eq!(of("g2"), Vec::<String>::new());
+    }
 
     /// A session over a design with a structural param, in a temporary directory.
     struct StructuralSession;

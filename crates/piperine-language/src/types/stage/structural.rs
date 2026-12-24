@@ -1,5 +1,7 @@
 //! Structural params by the position table (Part III §8.1.2): a param is structural when it is read at a position of
-//! Appendix B.2.1 marked †, and no other read makes one. The checker reads each expression recorded at such a row (the sites
+//! Appendix B.2.1 marked †, or by the default of a later param that is itself fixed at elaboration (a structural one, or one of
+//! an elaboration-value type, §8.1.19), and no other read makes one: the default of any other param is recomputed when the host
+//! sets what it reads. The checker reads each expression recorded at such a row (the sites
 //! of the judge and the template at the head of a placement), follows the names it reads through the `let`s that hold a value,
 //! and keeps the params it meets. A param that alone selects the kind of a branch (§11 rule 3) is the one reader that is not a
 //! position of this table, and elaboration marks it (`elaboration/structure/structural.rs`). Whether an optional input of a
@@ -15,7 +17,8 @@ use super::instance_item_read::InstanceItemRead;
 use crate::elaboration::GivenInput;
 use super::structural_sites::OptionalInputs;
 use crate::elaboration::ConstFault;
-use crate::evaluation::InputTags;
+use crate::evaluation::{ElaborationTypes, InputTags};
+use crate::types::{CheckedType, GenericSignature, Types};
 
 /// What expressions read, through every `let` that holds a value.
 #[derive(Default)]
@@ -70,6 +73,37 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
     /// The params read by `roots`, each an expression standing at a † row.
     pub(in crate::types) fn of_every(&self, roots: &[BodyExpressionId]) -> BTreeSet<DeclarationId> {
         self.walk(roots.to_vec(), TemplateBlocks::Skipped).params
+    }
+
+    /// The params the defaults `defaults`, each with the param it belongs to, make structural (§8.1.2): the default of a param
+    /// fixed at elaboration is folded then, so the params declared before it that it reads are fixed too, and what their defaults
+    /// read in turn. A param is fixed when `types` holds it structural or when its type is of an elaboration value.
+    pub(in crate::types) fn of_fixed_defaults(&self, types: &Types<'d>, defaults: &BTreeMap<BodyExpressionId, DeclarationId>) -> BTreeSet<DeclarationId> {
+        let mut fixed = BTreeSet::new();
+        let (mut waiting, mut settled) = (defaults.iter().map(|(default, owner)| (*default, *owner)).collect::<Vec<_>>(), false);
+        while !settled {
+            let (folded, live): (Vec<_>, Vec<_>) = waiting.into_iter().partition(|(_, owner)| fixed.contains(owner) || types.is_structural_param(*owner) || self.holds_an_elaboration_value(types, *owner));
+            for (default, owner) in &folded {
+                // the block of a template is folded with the default that writes it
+                let read = self.walk(vec![*default], TemplateBlocks::Read).params;
+                fixed.extend(read.into_iter().filter(|read| self.design.declared_before(*read, *owner)));
+            }
+            settled = folded.is_empty();
+            waiting = live;
+        }
+        fixed
+    }
+
+    /// Whether the param `param` is of an elaboration-value type (§8.1.19): a `str`, a module, a function type, a type parameter
+    /// bounded by one, or a composite that holds one.
+    fn holds_an_elaboration_value(&self, types: &Types<'d>, param: DeclarationId) -> bool {
+        let DeclarationKind::Param(declared) = &self.design.declaration_data(param).kind else { return false };
+        match types.written(declared.value_type) {
+            Some(CheckedType::Param(parameter)) => GenericSignature::is_callable(self.design, *parameter),
+            Some(CheckedType::Fn(..)) => true,
+            Some(written) => ElaborationTypes::new(types).holds(written),
+            None => false,
+        }
     }
 
     /// The params elaboration folds to place through the template heads `heads`: those they read, with those the block of a template

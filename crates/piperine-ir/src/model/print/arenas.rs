@@ -31,7 +31,8 @@ impl<'a> IrPrinter<'a> {
         }
     }
 
-    /// The `body` line: where checks, node natures, branches, children and the analog block by id.
+    /// The `body` line: where checks, live defaults (when the body has one), node natures, branches, children and the analog
+    /// block by id.
     fn body_arena_line(&mut self, i: usize, body: &BodyData) {
         let terminal = |t: &Terminal| match t {
             Terminal::Node(i) => i.to_string(),
@@ -39,6 +40,12 @@ impl<'a> IrPrinter<'a> {
             Terminal::Own(k) => format!("own{k}"),
         };
             let checks: Vec<String> = body.params.iter().map(|p| p.check.map_or("-".to_string(), |e| format!("e{}", e.0))).collect();
+            let live = if body.live_defaults.is_empty() {
+                String::new()
+            } else {
+                let defaults: Vec<String> = body.live_defaults.iter().map(|default| format!("p{}=e{}", default.param, default.expression.0)).collect();
+                format!("  live ({})", defaults.join(", "))
+            };
             let natures: Vec<String> = body.nodes.iter().map(|n| n.nature.0.to_string()).collect();
             let branches: Vec<String> = body.branches.iter().map(|b| format!("({}, {})", terminal(&b.plus), terminal(&b.minus))).collect();
             let children: Vec<String> = body
@@ -76,7 +83,7 @@ impl<'a> IrPrinter<'a> {
             self.line(
                 1,
                 &format!(
-                    "body {i}: where ({})  natures ({})  branches ({})  children ({})  analog {analog}",
+                    "body {i}: where ({}){live}  natures ({})  branches ({})  children ({})  analog {analog}",
                     checks.join(", "),
                     natures.join(", "),
                     branches.join(", "),

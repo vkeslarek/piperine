@@ -11,7 +11,7 @@ use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 use crate::model::{ParamOrigin, UnlistedObservable, 
     CarrierWindow, ElementNames, EmptyArray, NodeArray,
-    BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, Local, Merge, Reach,
+    BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, LiveDefault, Local, Merge, Reach,
     IrNatureData, TypeNames, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
 use crate::contributions::{IrContribution, Contributions};
@@ -404,6 +404,16 @@ impl<'a> Body<'a> {
         &self.data().frozen_params
     }
 
+    /// The defaults the body recomputes, in the order of their params (§8.1.16).
+    pub fn live_defaults(&self) -> &'a [LiveDefault] {
+        &self.data().live_defaults
+    }
+
+    /// The default of param `param` the body recomputes; `None` for a param with no default or one folded at elaboration.
+    pub fn live_default(&self, param: u32) -> Option<&'a LiveDefault> {
+        self.data().live_defaults.iter().find(|default| default.param == param)
+    }
+
     /// The `p.inflow()` ammeters, one per port.
     pub fn inflows(&self) -> &'a [Inflow] {
         &self.data().inflows
@@ -772,6 +782,12 @@ impl<'a> InstanceHandle<'a> {
     /// Where each param's value came from, in the body's param order, as the elaborator recorded it (§21 rule 11).
     pub fn param_origins(&self) -> &'a [ParamOrigin] {
         &self.data().param_origins
+    }
+
+    /// The indices of the params of the instance that hold their default, ascending: a host's write of what such a default reads
+    /// recomputes it (§8.1.16).
+    pub fn live_defaults(&self) -> &'a [u32] {
+        &self.data().live_defaults
     }
 
     /// The path of the alias the instance was written through, when its head names one; `None` for an instance placed by its

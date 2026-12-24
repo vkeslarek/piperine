@@ -8,7 +8,9 @@
 //! * `KeyParams` is the classification, over the reached modules with a body: a param read by a
 //!   condition that depends on params only and encloses a contribution to a branch that has a
 //!   potential contribution (*structural*), and, transitively, a param read by the value a
-//!   placement gives a key param of its child (a fixpoint), through the `let`s, the conditions and the arms of that value.
+//!   placement gives a key param of its child or by the default of a key param (one fixpoint), through the `let`s, the conditions
+//!   and the arms of that value. A param read by the default of a param that is no key is none for it: that default is recomputed
+//!   when the host sets what it reads (§8.1.2, §8.1.16), and the body holds it as an expression (`body.rs`).
 //! * A module with no key param has one body, its id the position of the module among the
 //!   unkeyed modules in first-reach order, as before this feature: no existing body moves.
 //! * A keyed module's variants take their ids on request after every unkeyed body
@@ -586,7 +588,8 @@ impl StructureLowering<'_, '_, '_> {
                 self.state.structure.keys.add(module, param, &order);
             }
         }
-        // A param read by the value a placement gives a key param of its child is a key too.
+        // A param read by the value a placement gives a key param of its child, or by the default of a key param, is a key too: each can
+        // make the other, and a kind of key only elaboration finds (a branch's kind, a trip count) has a default like any other.
         let mut changed = true;
         while changed {
             changed = false;
@@ -595,8 +598,23 @@ impl StructureLowering<'_, '_, '_> {
                 for (_, param) in self.params_that_feed_key_params(*module) {
                     changed |= self.state.structure.keys.add(*module, param, &order);
                 }
+                for param in self.params_read_by_the_defaults_of_keys(*module, &order) {
+                    changed |= self.state.structure.keys.add(*module, param, &order);
+                }
             }
         }
+    }
+
+    /// The params of `module`, in `order`, that the default of one of its key params reads: that default is folded at elaboration, so
+    /// they are fixed with it. A read of the param itself or of a later one is `E0321` (`body.rs`), and fixes nothing.
+    fn params_read_by_the_defaults_of_keys(&self, module: DeclarationId, order: &[DeclarationId]) -> Vec<DeclarationId> {
+        let mut found = Vec::new();
+        for (position, key) in order.iter().enumerate().filter(|(_, param)| self.state.structure.keys.is_key(module, **param)) {
+            let DeclarationKind::Param(declared) = &self.state.design.declaration_data(*key).kind else { continue };
+            let Some(default) = declared.default else { continue };
+            found.extend(self.params_a_fold_reads(default).into_iter().filter(|read| order[..position].contains(read)));
+        }
+        found
     }
 
     /// The operands of the operator `module` that an `Option` given to a core module reads (`delay(x, td, m)`): whether the optional
@@ -670,7 +688,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The params and the value inputs that decide the value of `expr`, one that elaboration folds, whatever its form: those read
     /// anywhere in it (a condition, an arm, a block, an argument of a call) and through every `let` it names.
-    fn params_a_fold_reads(&self, expr: BodyExpressionId) -> Vec<DeclarationId> {
+    pub(super) fn params_a_fold_reads(&self, expr: BodyExpressionId) -> Vec<DeclarationId> {
         let mut found = Vec::new();
         self.collect_choice_params(expr, &mut found, &mut Vec::new());
         self.collect_operands(expr, &mut found, &mut Vec::new());

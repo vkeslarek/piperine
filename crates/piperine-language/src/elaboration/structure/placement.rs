@@ -61,6 +61,16 @@ struct Placed {
     host_ports: Vec<HostPort>,
 }
 
+/// What the params of an instance are bound to.
+struct BoundParams {
+    /// The value of each param, in order.
+    values: Vec<TypeConstant>,
+    /// The same values by name, which the param values of its children read.
+    bindings: Bindings,
+    /// The params nothing bound, by index and ascending: each is at its default.
+    defaulted: Vec<u32>,
+}
+
 /// The instance whose children are being placed: what they bind to.
 struct Parent<'a> {
     instance: InstanceId,
@@ -113,7 +123,7 @@ impl StructureLowering<'_, '_, '_> {
     /// [`StructureLowering::place`] on the stack it runs on.
     fn place_instance(&mut self, placing: Placing, stack: &mut Vec<BodyKey>) -> Option<Placed> {
         let param_plans = self.plans_of(placing.module, placing.instance.as_ref())?.clone();
-        let (mut params, bindings) = self.bind_params(&placing, &param_plans)?;
+        let BoundParams { values: mut params, bindings, defaulted } = self.bind_params(&placing, &param_plans)?;
         // the params of the body: its own, those of the instances above it, then what its function values captured
         let first_captured = param_plans.len() + placing.inherited.len();
         params.extend(placing.inherited.iter().copied());
@@ -165,6 +175,11 @@ impl StructureLowering<'_, '_, '_> {
         let alias_path = placing.alias.map(|alias| crate::pom::Reflect::qualified_name(crate::pom::Declaration::new(self.state.design, alias)));
         let instance = self.state.builder.instance(InstanceSpec { path: placing.path.clone(), name: placing.name, body: plan.body, parent: placing.parent, nodes: nodes.clone(), params: params.clone(), origin: placing.origin });
         if let Err(error) = self.state.builder.set_param_origins(instance, origins) {
+            self.internal_error(&error.to_string());
+        }
+        // the body says which defaults the host recomputes, the placement which params of this instance hold theirs (§8.1.16)
+        let live_defaults: Vec<u32> = plan.live_defaults.iter().copied().filter(|param| defaulted.contains(param)).collect();
+        if let Err(error) = self.state.builder.set_live_defaults(instance, live_defaults) {
             self.internal_error(&error.to_string());
         }
         if let Some(alias) = alias_path
@@ -398,18 +413,22 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The value of each param of the instance, the one the host bound before the run to a key param, else the one given, else
-    /// the default (one that reads earlier params folded over their values here, §8.1.16), and the bindings its children's param
-    /// values read. A required param left out, by the placement or, for the top, by the host, is `E0319`; a false `where` is `E0317`, naming the param's path.
-    fn bind_params(&mut self, placing: &Placing, plans: &[ParamPlan]) -> Option<(Vec<TypeConstant>, Bindings)> {
+    /// the default (one that reads earlier params folded over their values here, §8.1.16), the bindings its children's param
+    /// values read, and which params took their default. A required param left out, by the placement or, for the top, by the host, is `E0319`; a false `where` is `E0317`, naming the param's path.
+    fn bind_params(&mut self, placing: &Placing, plans: &[ParamPlan]) -> Option<BoundParams> {
         let mut values = Vec::new();
         let mut bindings = Bindings::new();
+        let mut defaulted = Vec::new();
         let mut ok = true;
         for (index, param) in plans.iter().enumerate() {
             let given = placing.given.iter().find(|(i, _, _)| *i as usize == index).map(|(_, value, _)| *value);
             let bound = match self.host_override(placing.module, &placing.path, plans, index, (placing.file, placing.span)).or(given) {
                 Some(value) => Some(value),
                 None => match self.default_at(param, &bindings) {
-                    Ok(value) => value,
+                    Ok(value) => {
+                        defaulted.push(index as u32);
+                        value
+                    }
                     Err(fault) => {
                         self.const_fault(&fault, "a param default");
                         ok = false;
@@ -478,6 +497,6 @@ impl StructureLowering<'_, '_, '_> {
                 }
             }
         }
-        ok.then_some((values, bindings))
+        ok.then_some(BoundParams { values, bindings, defaulted })
     }
 }

@@ -11,7 +11,7 @@
 
 use crate::elaboration::structure::StructureLowering;
 use crate::elaboration::structure::deferred_where::DeferredCondition;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr};
 
@@ -56,7 +56,10 @@ pub(in crate::elaboration) struct PlacementParams {
     /// What is wrong with the placement.
     pub(in crate::elaboration) faults: Vec<ParamFault>,
     /// The params that hold what a host's run param bound, not what the placement gives.
-    pub(in crate::elaboration) from_host: std::collections::BTreeSet<DeclarationId>,
+    pub(in crate::elaboration) from_host: BTreeSet<DeclarationId>,
+    /// The params that fold and that nothing binds: each holds its default over the values of the params before it, those a host's
+    /// run param bound included.
+    pub(in crate::elaboration) defaulted: BTreeSet<DeclarationId>,
 }
 
 /// Where a placement is written: the param block (or the template) it gives its module, and the constants and generic arguments of
@@ -75,13 +78,6 @@ pub(in crate::elaboration) struct PlacementSite<'a> {
 }
 
 impl StructureLowering<'_, '_, '_> {
-    /// What a host's run param at the path `host` binds the param `param` of `module` to, and the value the defaults after it
-    /// read in place of `value`: a key param's recomputes them on the device too; any other is written after they are read.
-    fn host_bound(&mut self, module: DeclarationId, host: Option<&str>, name: &str, param: DeclarationId, value: TypeConstant) -> (Option<TypeConstant>, TypeConstant) {
-        let bound = host.and_then(|path| self.host_constant(path, name, param, value));
-        (bound, bound.filter(|_| self.state.structure.keys.is_key(module, param)).unwrap_or(value))
-    }
-
     /// The constant of the default `expr` over the params before it, `earlier`, which the lengths in it are written over too.
     fn default_param_constant(&mut self, expr: BodyExpressionId, earlier: &Bindings) -> Result<TypeConstant, ConstFault> {
         let outer = self.state.constants.set_frame_params(earlier.clone());
@@ -132,12 +128,16 @@ impl StructureLowering<'_, '_, '_> {
                     continue;
                 }
             };
-            let (bound, read_by_defaults) = self.host_bound(module, site.host, &name, *param, value);
-            self.bind_param(&mut bindings, *param, read_by_defaults);
+            // the defaults after a param read what a host's run param bound it to, as the device does (§8.1.16)
+            let bound = site.host.and_then(|path| self.host_constant(path, &name, *param, value));
             if bound.is_some() {
                 folded.from_host.insert(*param);
+            } else if given.is_none() && fixed.is_none() {
+                folded.defaulted.insert(*param);
             }
-            folded.values.insert(*param, bound.unwrap_or(value));
+            let held = bound.unwrap_or(value);
+            self.bind_param(&mut bindings, *param, held);
+            folded.values.insert(*param, held);
         }
         for param in &params {
             let data = self.state.design.declaration_data(*param).clone();

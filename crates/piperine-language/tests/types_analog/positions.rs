@@ -39,7 +39,7 @@ impl PositionSource {
 
 #[test]
 fn stage03_ac1_expression_exceeds_stage_position_admits_report_code() {
-    // STAGE-03 AC 1, §3 rule 0: the default of a param admits `const` and a param (row 7 †); an `analysis`-stage read there is
+    // STAGE-03 AC 1, §3 rule 0: the default of a param admits a param (row 7); an `analysis`-stage read there is
     // `E0323` and a later one `E0321`, written in place, through a function, through a `let` the function binds, through a
     // closure and as an operand, and the message names the chain from the position to what sets the stage
     let items = "fn env() -> Option<f64> { temperature() }\nfn bound() -> Option<f64> { let t = temperature(); t }\nfn clock() -> f64 { now() }\n";
@@ -49,7 +49,9 @@ fn stage03_ac1_expression_exceeds_stage_position_admits_report_code() {
     PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = 1.0 + clock(); }}"), "E0321", "1.0 + clock()", &["clock", "now"]);
     PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = {{ let f = |x: f64| x + now(); f(1.0) }}; }}"), "E0321", "{ let f = |x: f64| x + now(); f(1.0) }", &["f", "now"]);
     let (_, _, message) = PositionSource::refused(&format!("{items}module Top() {{ k: f64 = clock(); }}"));
-    assert!(message.contains("the default of a param admits at most `const` (a param read there is structural)") && message.contains("`solve`") && message.contains("row 7"), "{message}");
+    // re-pinned by live-param-defaults: a default is recomputed when a host sets a param it reads, so row 7 admits `param` and
+    // carries no †; what fixes a param read there is the param the default belongs to (§8.1.2)
+    assert!(message.contains("the default of a param admits at most `param`") && !message.contains("is structural") && message.contains("`solve`") && message.contains("row 7"), "{message}");
     // the initializer of a `const` admits `const` (row 1): `E0188`, the operand read through a function
     PositionSource::assert_refused(&format!("{items}const K: f64 = 2.0 * clock();\nmodule Top() {{ k: f64 = K; }}"), "E0188", "2.0 * clock()", &["clock", "now"]);
     // a function named as a value, given to a call or bound by a `let` and called, is read where it is called (B1 of the 5a
@@ -98,7 +100,7 @@ fn stage03_ac2_not_raise_e0122_cases_carry_code_position() {
 fn stage03_ac3_function_impl_module_called_judge_what_reads() {
     // STAGE-03 AC 3, §3.1.4: a function of an `impl` on a module type is a function like any, judged at its call: one that reads
     // the solve is no error in itself, is the code of a param default where a param default calls it (`E0321`), and checks
-    // where its call site admits the solve; one that reads the template's params checks in a param default (row 7 †)
+    // where its call site admits the solve; one that reads the template's params checks in a param default (row 7)
     let items = "module Bsim4(d: Electrical) { vth0: f64 = 0.4; }\nimpl Bsim4 { fn late(self) -> f64 { now() } fn vth(self) -> f64 { self.vth0 } }\nconst N1: Bsim4 = Bsim4 { vth0: 0.3 };\n";
     CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ }}"), "Top");
     PositionSource::assert_refused(&format!("{items}module Top() {{ vt: f64 = N1.late(); }}"), "E0321", "N1.late()", &["late", "now"]);
@@ -353,7 +355,7 @@ mod param_default_row {
 
     #[test]
     fn pos01_ac5_default_param_later_than_const_report_e0321() {
-        // POS-01 AC 5, row 7: the default of a param admits `const` (a param read there is structural): a later read is `E0321`,
+        // POS-01 AC 5, row 7: the default of a param admits a param: a later read is `E0321`,
         // `E0323` for an `analysis`-stage one, written in the default, through a function, a closure or an operand
         let items = "fn clock() -> f64 { now() }\nfn env() -> Option<f64> { temperature() }\n";
         PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = now(); }}"), "E0321", "now()", &[]);

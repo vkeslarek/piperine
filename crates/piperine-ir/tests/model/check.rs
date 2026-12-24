@@ -1,10 +1,11 @@
 //! Scope: `Ir::check`. Each test corrupts the JSON of a serialized fixture and reads the
 //! entry that names the broken item and its origin: ids out of range, wrong instance arity,
 //! misplaced or duplicated `limit`/`ac_stim` sites and contributions, wrong types in analog
-//! positions, duplicated paths. A built IR checks clean; a lone top instance prints and checks.
+//! positions, duplicated paths, live defaults that read more than the params before them. A built IR checks clean; a lone top instance prints and checks.
 
 use super::model::Library;
 use piperine_ir_fixtures::devices;
+use piperine_ir_fixtures::live_defaults::LiveDefaults;
 
 use devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
@@ -674,4 +675,117 @@ fn an_expression_with_two_parents_is_refused() {
         (vec![bind, bind], Shape::expression_builder(b).local(0))
     });
     assert!(twice.check().iter().any(|found| found.what.contains("stands in two places")), "{:?}", twice.check());
+}
+
+/// Edits of `LiveDefaults`: the body `R` whose defaults `g = 1.0 / r` and `g2 = 2.0 * g` its one instance holds.
+struct LiveEdits;
+
+impl LiveEdits {
+    /// The findings of the fixture after `edit`.
+    fn broken(edit: impl FnOnce(&mut Value)) -> Vec<Broken> {
+        let mut v = serde_json::to_value(LiveDefaults::ir()).expect("serialize");
+        edit(&mut v);
+        Json::broken(v)
+    }
+
+    /// The findings once the read of `r` in the default of `g` is `kind`.
+    fn reading(kind: Value) -> Vec<Broken> {
+        LiveEdits::broken(|v| {
+            let read = Json::expressions(v, "Param")[0];
+            Json::set_kind(v, read, kind);
+        })
+    }
+
+    /// Asserts that one of `broken` is `what`, of `item`.
+    fn named(broken: &[Broken], item: &str, what: &str) {
+        assert!(broken.iter().any(|entry| entry.item == item && entry.what == what), "{item}: {what}\n{broken:#?}");
+    }
+}
+
+#[test]
+fn a_live_default_of_no_param_is_named() {
+    let broken = LiveEdits::broken(|v| v["bodies"][0]["live_defaults"][1]["param"] = json!(7));
+    LiveEdits::named(&broken, "body R", "live default of param 7, out of range (3 params)");
+    LiveEdits::named(&broken, "instance R", "holds the default of param g2, of which body R has no live default");
+}
+
+#[test]
+fn a_param_with_two_live_defaults_is_named() {
+    let broken = LiveEdits::broken(|v| v["bodies"][0]["live_defaults"][0]["param"] = json!(2));
+    LiveEdits::named(&broken, "body R", "param g2 has two live defaults");
+}
+
+#[test]
+fn a_structural_param_with_a_live_default_is_named() {
+    let broken = LiveEdits::broken(|v| v["bodies"][0]["params"][1]["structural"] = json!(true));
+    assert_eq!(broken.len(), 1, "{broken:#?}");
+    LiveEdits::named(&broken, "body R", "param g is structural and has a live default");
+}
+
+#[test]
+fn a_live_default_out_of_the_arena_is_named() {
+    let broken = LiveEdits::broken(|v| v["bodies"][0]["live_defaults"][1]["expression"] = json!(99));
+    LiveEdits::named(&broken, "body R", "expr id 99 out of range (6 exprs)");
+}
+
+#[test]
+fn a_live_default_of_another_type_is_named() {
+    let broken = LiveEdits::broken(|v| {
+        let default = v["bodies"][0]["live_defaults"][1]["expression"].as_u64().expect("an id") as usize;
+        Json::set_kind(v, default, json!({"Bool": true}));
+        Json::value_type(v, default, "Bool");
+    });
+    LiveEdits::named(&broken, "body R default of param g2", "expression must be f64, found bool");
+}
+
+#[test]
+fn a_live_default_that_reads_a_param_not_before_it_is_named() {
+    for (read, name) in [(1, "g"), (2, "g2")] {
+        let broken = LiveEdits::reading(json!({"Param": read}));
+        assert_eq!(broken.len(), 1, "{broken:#?}");
+        LiveEdits::named(&broken, "body R default of param g", &format!("a live default reads param {name}, which is not declared before it: only the params before its own may be read"));
+    }
+}
+
+#[test]
+fn a_live_default_that_reads_more_than_params_is_named() {
+    // §8.1.16: the host recomputes a default from the params of the instance alone
+    for (kind, what) in [
+        (json!({"Carrier": 0}), "a carrier"),
+        (json!({"CarrierElement": {"carrier": 0, "index": 0}}), "a carrier"),
+        (json!({"Probe": {"plus": "Ground", "minus": "Ground"}}), "a probe"),
+        (json!({"Local": 0}), "a local, a block or a closure"),
+        (json!({"Flow": {"branch": 0}}), "a branch flow"),
+        (json!({"Environment": "Time"}), "an environment read"),
+        (json!({"Derivative": 0}), "a site of the `analog` block"),
+        (json!({"ParamPrevious": 0}), "the previous value of a param"),
+    ] {
+        let broken = LiveEdits::reading(kind);
+        LiveEdits::named(&broken, "body R default of param g", &format!("a live default reads {what}: only the params before its own may be read"));
+    }
+}
+
+#[test]
+fn a_live_default_is_one_place_of_its_expression() {
+    // an expression has one parent: the default of `g2` is not that of `g` over again
+    let broken = LiveEdits::broken(|v| v["bodies"][0]["live_defaults"][1]["expression"] = v["bodies"][0]["live_defaults"][0]["expression"].clone());
+    assert_eq!(Entries::with(&broken, "has two parents").len(), 1, "{broken:#?}");
+}
+
+#[test]
+fn an_instance_that_holds_a_default_its_body_does_not_recompute_is_named() {
+    let broken = LiveEdits::broken(|v| v["instances"][0]["live_defaults"] = json!([0, 1]));
+    assert_eq!(broken.len(), 1, "{broken:#?}");
+    LiveEdits::named(&broken, "instance R", "holds the default of param r, of which body R has no live default");
+    let broken = LiveEdits::broken(|v| v["instances"][0]["live_defaults"] = json!([1, 9]));
+    LiveEdits::named(&broken, "instance R", "holds the default of param 9, of which body R has no live default");
+}
+
+#[test]
+fn an_instance_that_lists_its_defaults_out_of_order_or_twice_is_named() {
+    for (listed, what) in [([2, 1], "lists the default of param g after that of param g2"), ([1, 1], "lists the default of param g after that of param g")] {
+        let broken = LiveEdits::broken(|v| v["instances"][0]["live_defaults"] = json!(listed));
+        assert_eq!(broken.len(), 1, "{broken:#?}");
+        LiveEdits::named(&broken, "instance R", &format!("{what}: they are held in ascending order, each once"));
+    }
 }

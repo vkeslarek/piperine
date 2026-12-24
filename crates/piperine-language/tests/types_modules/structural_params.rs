@@ -35,7 +35,7 @@ impl StructuralSource {
 
 #[test]
 fn stage05_ac1_param_read_position_admits_only_const_row() {
-    // STAGE-05 AC 1: a param read at a † row (an array length, the range of a generation `for`, the default of a later param) is structural; a param read by a body `let`, by an `if` of a reaction body or by nothing is not
+    // STAGE-05 AC 1: a param read at a † row (an array length, the range of a generation `for`) is structural; a param read by the default of a param that chooses no structure, by a body `let`, by an `if` of a reaction body or by nothing is not
     let src = "module Top() {\n\
                lanes: usize = 2; steps: usize = 2; base: usize = 1; follows: usize = base + 1; gain: f64 = 1.0; idle: f64 = 0.5;\n\
                signal rails: [Electrical; lanes];\n\
@@ -43,7 +43,9 @@ fn stage05_ac1_param_read_position_admits_only_const_row() {
                let scaled = gain * 2.0;\n\
                }";
     let found = StructuralSource::is_structural(src, &["lanes", "steps", "base", "follows", "gain", "idle"]);
-    assert_eq!(found, [true, true, true, false, false, false], "lanes, steps and base (read by the default of `follows`) are structural; follows, gain and idle are read at no † row");
+    // re-pinned by live-param-defaults: `base` was structural because the default of `follows` reads it; `follows` chooses no
+    // structure, so its default is recomputed when a host sets `base` (§8.1.16)
+    assert_eq!(found, [true, true, false, false, false, false], "lanes and steps are structural; base, follows, gain and idle are read at no † row and by no default elaboration folds");
 }
 
 #[test]
@@ -94,8 +96,8 @@ fn a_template_block_held_in_a_let_marks_as_at_the_head() {
 #[test]
 fn the_checker_and_the_key_params_agree_on_what_is_structural() {
     // STAGE-05 (T643, v6a-check finding 2): the keys of a body are the params the checker marks structural, one reader: a trip
-    // count that contributes (row 18), a node choice (row 4) and the default of a later param (row 7) are keys; a value, and a param
-    // that only its own default reads, are not
+    // count that contributes (row 18) and a node choice (row 4) are keys; a value is not, nor is a param that only the default of
+    // one that chooses no structure reads (re-pinned by live-param-defaults: `base` was a key, and is recomputed from now on)
     let src = "module Top(p: Electrical, n: Electrical) {\n\
                trips: usize = 2; sel: bool = true; base: usize = 1; follows: usize = base + 1; idle: f64 = 0.5; g: f64 = 1.0;\n\
                signal a: Electrical; signal b: Electrical;\n\
@@ -108,9 +110,11 @@ fn the_checker_and_the_key_params_agree_on_what_is_structural() {
     let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
     let keys: Vec<bool> = names.iter().map(|name| body.params().iter().any(|param| param.name == *name && param.structural)).collect();
     assert_eq!(checker, keys, "the checker and the keys agree");
-    assert_eq!(checker, [true, true, true, false, false, false]);
-    // a param that only its own default reads is no structure (§8.1.2: the default of a *later* param)
-    assert_eq!(StructuralSource::is_structural("module Top() { g: f64 = 1.0; h: f64 = g * 2.0; }", &["g", "h"]), [true, false]);
+    assert_eq!(checker, [true, true, false, false, false, false]);
+    assert_eq!(StructuralSource::is_structural("module Top() { g: f64 = 1.0; h: f64 = g * 2.0; }", &["g", "h"]), [false, false]);
+    // where `follows` is an array length its default is folded, and `base` is a key by both readers
+    let length = "module Top() { base: usize = 1; follows: usize = base + 1; signal taps: [Electrical; follows]; }";
+    assert_eq!(StructuralSource::checker_and_keys(length, &["base", "follows"]), ([true, true].to_vec(), [true, true].to_vec()), "the checker and the keys agree on a default elaboration folds");
     // v6a-check round 2, R2-3, and round 3: what only the checker reads, each claim on a source of its own so each reaches its
     // assertion. A condition that chooses between placements of a module (row 4) is structural by the checker; with `KeyParams`
     // no longer reading it, the key of `pl` falls away and the first assertion fails
@@ -210,4 +214,26 @@ fn a_template_applied_again_folds_the_params_its_let_reads() {
                let t = if sel { M { g: gain } } else { M { g: 3.0 } }; let u = t { h: other }(s); }";
     assert_eq!(StructuralSource::elaboration_codes(src), Vec::<String>::new());
     assert_eq!(StructuralSource::is_structural(src, &["sel", "gain"]), [true, false], "the block of a template is no † row");
+}
+
+#[test]
+fn a_default_of_a_structural_param_fixes_what_it_reads() {
+    // LPD-02 (§8.1.2): the rule closes over a chain, whatever the order of the reads: a default that ends in an array length fixes
+    // every param above it, and the same chain that ends in a value fixes none
+    let chain = |uses: &str| format!("module Top() {{ a: usize = 1; b: usize = a + 1; c: usize = b + 1; idle: usize = a; {uses} }}");
+    let names = ["a", "b", "c", "idle"];
+    let length = [true, true, true, false].to_vec();
+    assert_eq!(StructuralSource::checker_and_keys(&chain("signal taps: [Electrical; c];"), &names), (length.clone(), length), "`idle` reads `a` and is read by nothing");
+    let value = vec![false; 4];
+    assert_eq!(StructuralSource::checker_and_keys(&chain("let scaled = c * 2;"), &names), (value.clone(), value));
+}
+
+#[test]
+fn a_default_of_a_str_param_fixes_what_it_reads() {
+    // LPD-02 (§8.1.19): a `str` param is fixed at elaboration, so its default is folded there and `fast` with it; `gain` reads
+    // `fast` too and chooses nothing, and `scale`, which only `gain` reads, stays live
+    let src = "module Top() { fast: bool = true; scale: f64 = 2.0; label: str = if fast { \"fast\" } else { \"slow\" }; gain: f64 = if fast { scale } else { 1.0 }; }";
+    let (checker, keys) = StructuralSource::checker_and_keys(src, &["fast", "scale", "label", "gain"]);
+    assert_eq!(checker, [true, false, false, false], "a `str` param is fixed by its type, which marks no param");
+    assert_eq!(keys, [true, false, true, false], "the elaborator keys the `str` param itself");
 }

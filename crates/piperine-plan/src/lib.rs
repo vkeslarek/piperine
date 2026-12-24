@@ -32,7 +32,7 @@ mod widths;
 pub use array::ArrayPin;
 pub use child_index::ChildIndex;
 pub use composite::{CompositeLayout, CompositeLeaf};
-pub use derive::{DeriveBinding, DerivePlan, DeriveParamReads};
+pub use derive::{DeriveBinding, DeriveFunction, DerivePlan, DeriveParamReads, DeriveSource};
 pub use error::PlanError;
 pub use fusion::{
     FrameUnit, MergedFrame, MergedFrames,
