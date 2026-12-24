@@ -1124,8 +1124,8 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// An argument that cannot be the type its parameter declares, while a parameter of the call is still open, is the mismatch
-    /// of that argument (`matches_bits(x, "1")` with `x: u8` is `E0180`, not an `N` nothing gives): the open parameter is the
-    /// consequence. `None` after the diagnostic.
+    /// of that argument (`matches_bits(x, "1")` with `x: u8` is `E0180`, not an `N` nothing gives; `misfit_code`): the open parameter is
+    /// the consequence. `None` after the diagnostic.
     pub(in crate::types) fn refuse_misfit_argument(&mut self, inference: &Inference<'_>, params: &[CheckedType], args: &[BodyArgument]) -> Option<()> {
         if inference.open().is_empty() {
             return Some(());
@@ -1139,7 +1139,8 @@ impl GenericsSolver<'_, '_> {
             if !inference.agrees(declared, &found) {
                 let (file, span) = (self.file_of_expression(arg.value), self.state.design.expression_node(arg.value).span);
                 let message = format!("mismatched types: expected `{}`, found `{}`", declared.name(self.state.design), found.name(self.state.design));
-                self.coded(file, "E0180", span, message, "the argument does not fit the parameter");
+                let code = self.expressions().misfit_code(arg.value);
+                self.coded(file, code, span, message, "the argument does not fit the parameter");
                 return None;
             }
         }

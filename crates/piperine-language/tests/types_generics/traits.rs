@@ -119,9 +119,10 @@ fn methods_associated_functions_and_constants_type_check() {
     let body = "let s = Sq::make(2.0); let a = s.area(); let t = s.scaled(2.0); let n = Sq::SIDES; let p = s.perimeter(); let d = s.double();";
     let found = GenericSources::analog_types(items, body, &["s", "a", "t", "n", "p", "d"]).unwrap_or_else(|errors| panic!("{errors:?}"));
     assert_eq!(found, ["s = struct `Sq`", "a = f64", "t = struct `Sq`", "n = u32", "p = f64", "d = f64"]);
-    // an argument of another type, and a call of an associated function as a method, are refused
+    // an argument of another type (`E0161`, no candidate takes it, §3.2.18; it was `E0180` until the decision of
+    // 2026-12-24), and a call of an associated function as a method, are refused
     let wrong = GenericSources::analog_types(items, "let s = Sq::make(2.0); let t = s.scaled(true);", &["t"]).expect_err("a bool for an f64");
-    assert_eq!(wrong[0].0, "E0180", "{wrong:?}");
+    assert_eq!(wrong[0].0, "E0161", "{wrong:?}");
     let no_self = GenericSources::analog_types(items, "let s = Sq::make(2.0); let t = s.make(1.0);", &["t"]).expect_err("`make` has no `self`");
     assert!(no_self[0].0 == "E0161" && no_self[0].1.contains("associated function with no `self`"), "{no_self:?}");
 }

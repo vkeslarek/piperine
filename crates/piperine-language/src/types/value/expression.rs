@@ -56,6 +56,23 @@ impl ExpressionTyping<'_, '_> {
         self.lifted_argument(expr, expected);
     }
 
+    /// `check` of an argument no `Lift` applies to: a mismatch carries the code of the call's form (`misfit_code`).
+    pub(in crate::types) fn check_unlifted(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
+        let code = self.misfit_code(expr);
+        self.check_as(expr, expected, code);
+    }
+
+    /// The code of the refusal at `argument` when it does not meet its parameter. A method called by the dot whose argument misses is
+    /// left with no candidate, `E0161` (§3.2.18). An argument that waits for its type vetoes no candidate there, and an integer literal no
+    /// `impl` takes is refused at the literal (§1.4.9): both are `E0180`, as an argument of any other form of call is.
+    pub(in crate::types) fn misfit_code(&mut self, argument: BodyExpressionId) -> &'static str {
+        let by_the_dot = self.state.design.parent_expression(argument).is_some_and(|call| match &self.state.design.expression_node(call).kind {
+            BodyExpressionKind::MethodCall { arguments, .. } => arguments.iter().any(|given| given.value == argument),
+            _ => false,
+        });
+        if by_the_dot && !self.integer_literal_waits(argument) && !self.waits_for_its_type(argument) { "E0161" } else { "E0180" }
+    }
+
     /// `check`, where a mismatch of `expr` itself carries `code` (a rule of the specification
     /// with a code of its own, `E0318` for a `where`) instead of the plain `E0180`.
     pub(in crate::types) fn check_as(&mut self, expr: BodyExpressionId, expected: &CheckedType, code: &'static str) {

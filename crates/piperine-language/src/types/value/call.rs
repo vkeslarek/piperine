@@ -336,7 +336,7 @@ impl ExpressionTyping<'_, '_> {
                 self.analog().probe_bound_argument(*value);
             // an argument binds a bare type parameter as it is: nothing is lifted into it (§3.2.3)
             } else if parameters.bare[*slot] && !matches!(types[*slot], CheckedType::Carrier { .. }) {
-                self.check(*value, &types[*slot]);
+                self.check_unlifted(*value, &types[*slot]);
             } else {
                 self.check_argument(*value, &types[*slot]);
             }
