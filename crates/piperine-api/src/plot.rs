@@ -129,7 +129,8 @@ impl Axis {
     pub fn decades(min: f64, max: f64) -> Vec<PlotTick> {
         let first = (min.log10() - 1e-9).ceil() as i32;
         let last = (max.log10() + 1e-9).floor() as i32;
-        let decades: Vec<PlotTick> = (first..=last).map(|k| PlotTick { value: Axis::power(1, k), label: Axis::label(1, k) }).collect();
+        // a log axis spans decades, so each of its labels takes the notation its own size asks for
+        let decades: Vec<PlotTick> = (first..=last).map(|k| PlotTick { value: Axis::power(1, k), label: Axis::label(1, k, Axis::far_from_one(Axis::power(1, k))) }).collect();
         if decades.len() >= 2 { decades } else { Axis::ticks(min, max) }
     }
 
@@ -148,10 +149,12 @@ impl Axis {
     }
 
     /// The multiples `k * mantissa * 10^exponent` inside `[min, max]`, with a little slack for
-    /// the rounding of the ends.
+    /// the rounding of the ends. One notation labels them all, the one the largest asks for.
     fn multiples(min: f64, max: f64, mantissa: i64, exponent: i32) -> Vec<PlotTick> {
         let (first, last) = Axis::range(min, max, mantissa, exponent);
-        (first..=last).map(|k| PlotTick { value: Axis::power(k * mantissa, exponent), label: Axis::label(k * mantissa, exponent) }).collect()
+        let largest = Axis::power(first.abs().max(last.abs()) * mantissa, exponent);
+        let scientific = Axis::far_from_one(largest);
+        (first..=last).map(|k| PlotTick { value: Axis::power(k * mantissa, exponent), label: Axis::label(k * mantissa, exponent, scientific) }).collect()
     }
 
     /// Counts step multiples inside the axis range.
@@ -171,21 +174,35 @@ impl Axis {
         if exponent >= 0 { n as f64 * 10f64.powi(exponent) } else { n as f64 / 10f64.powi(-exponent) }
     }
 
-    /// `n * 10^exponent` as a short decimal, or `<n>e<exponent>` when that is far from 1.
-    fn label(n: i64, exponent: i32) -> String {
-        if (0..=4).contains(&exponent) {
-            return (n * 10i64.pow(exponent as u32)).to_string();
+    /// Whether a number of this size is written with an exponent: below `1e-4` or from `1e5` on, zero excepted.
+    fn far_from_one(size: f64) -> bool {
+        size != 0.0 && !(1e-4..1e5).contains(&size.abs())
+    }
+
+    /// `n * 10^exponent`, every digit of it: `0`; with `scientific`, one digit before the point and the exponent, as
+    /// `1.5e-6`; else a plain decimal, as `0.0035`. The digits are `n`'s, so no rounding stands between a label and its
+    /// tick.
+    fn label(n: i64, exponent: i32, scientific: bool) -> String {
+        if n == 0 {
+            return "0".to_string();
         }
-        if (-6..0).contains(&exponent) {
-            let digits = n.abs().to_string();
-            let places = (-exponent) as usize;
-            let padded = format!("{digits:0>width$}", width = places + 1);
-            let (whole, fraction) = padded.split_at(padded.len() - places);
-            let sign = if n < 0 { "-" } else { "" };
-            let fraction = fraction.trim_end_matches('0');
-            return if fraction.is_empty() { format!("{sign}{whole}") } else { format!("{sign}{whole}.{fraction}") };
+        let sign = if n < 0 { "-" } else { "" };
+        let all = n.unsigned_abs().to_string();
+        let digits = all.trim_end_matches('0');
+        // the power of ten of the last digit kept
+        let last = i64::from(exponent) + (all.len() - digits.len()) as i64;
+        if scientific {
+            let (first, rest) = digits.split_at(1);
+            let point = if rest.is_empty() { "" } else { "." };
+            return format!("{sign}{first}{point}{rest}e{}", last + rest.len() as i64);
         }
-        format!("{n}e{exponent}")
+        if last >= 0 {
+            return format!("{sign}{digits}{}", "0".repeat(last as usize));
+        }
+        let places = last.unsigned_abs() as usize;
+        let padded = format!("{digits:0>width$}", width = places + 1);
+        let (whole, fraction) = padded.split_at(padded.len() - places);
+        format!("{sign}{whole}.{fraction}")
     }
 
     /// A y axis over `[min, max]` widened to the enclosing ticks.
@@ -460,6 +477,30 @@ mod tests {
         // a log axis has its decades
         let decades: Vec<String> = Axis::decades(1e3, 1e7).into_iter().map(|t| t.label).collect();
         assert_eq!(decades, ["1000", "10000", "1e5", "1e6", "1e7"]);
+    }
+
+    #[test]
+    fn tick_labels_are_written_as_a_person_writes_them() {
+        let labels = |min, max| Axis::ticks(min, max).into_iter().map(|t| t.label).collect::<Vec<_>>();
+        // 0 to 5 us: a step of 0.5 us would be 11 ticks, so 1 us. One notation, zero a plain `0`
+        assert_eq!(labels(0.0, 5e-6), ["0", "1e-6", "2e-6", "3e-6", "4e-6", "5e-6"]);
+        assert_eq!(labels(0.0, 4.9e-6), ["0", "5e-7", "1e-6", "1.5e-6", "2e-6", "2.5e-6", "3e-6", "3.5e-6", "4e-6", "4.5e-6"]);
+        assert_eq!(labels(-4e-9, 4e-9), ["-4e-9", "-3e-9", "-2e-9", "-1e-9", "0", "1e-9", "2e-9", "3e-9", "4e-9"]);
+        // the largest tick decides for the axis: 2e-4 is written in full, and so is 5e-5 beside it
+        assert_eq!(labels(0.0, 1.8e-4), ["0", "0.00002", "0.00004", "0.00006", "0.00008", "0.0001", "0.00012", "0.00014", "0.00016", "0.00018"]);
+        assert_eq!(labels(0.0, 80000.0), ["0", "10000", "20000", "30000", "40000", "50000", "60000", "70000", "80000"]);
+        assert_eq!(labels(0.0, 1.8e6), ["0", "2e5", "4e5", "6e5", "8e5", "1e6", "1.2e6", "1.4e6", "1.6e6", "1.8e6"]);
+        // every digit that tells two ticks apart is written
+        assert_eq!(labels(1_000_000.0, 1_000_004.0)[..3], ["1e6", "1.0000005e6", "1.000001e6"]);
+        // each label reads back as its tick
+        for (min, max) in [(0.0, 5e-6), (-1.0, 0.8), (1e3, 9e3), (0.0, 7e9), (0.003, 0.0071), (1_000_000.0, 1_000_004.0), (-3e-12, 0.0)] {
+            for tick in Axis::ticks(min, max) {
+                assert_eq!(tick.label.parse::<f64>().expect("a number"), tick.value, "{}", tick.label);
+            }
+        }
+        // a log axis labels each decade by its own size
+        let decades: Vec<String> = Axis::decades(1e-6, 1e-3).into_iter().map(|t| t.label).collect();
+        assert_eq!(decades, ["1e-6", "1e-5", "0.0001", "0.001"]);
     }
 
     #[test]
