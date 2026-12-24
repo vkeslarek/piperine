@@ -4,7 +4,7 @@
 //! commit inside an `if` is a statement of the `if`'s block.
 
 use super::DigitalLowering;
-use super::element_commits::ElementCommitStep;
+use super::element_commits::{ElementCommitStep, PlaceTarget};
 use super::references::BoundReference;
 use super::signal_where::SignalCommit;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
@@ -34,6 +34,11 @@ impl DigitalLowering<'_, '_, '_> {
     /// `place <- value [after delay];`, appended to `out`; `false` after a diagnostic. The
     /// checker allows a commit in a reaction body only.
     pub(in crate::elaboration) fn lower_commit(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, place: BodyExpressionId, value: BodyExpressionId, after: Option<BodyExpressionId>) -> bool {
+        // an inner array the run picks whole is written element by element: what picks it is evaluated once, before the value
+        let named = self.written_element(scope, place);
+        if self.picked_array(scope, named).is_some() && self.hold_indexes(scope, out, named).is_none() {
+            return false;
+        }
         self.commit_operands(scope, out, place, CommitOperands { value: CommitOperand::Written(value), after: after.map(CommitOperand::Written) })
     }
 
@@ -46,6 +51,9 @@ impl DigitalLowering<'_, '_, '_> {
         }
         if self.is_written_array(place) {
             return self.commit_written_array(scope, out, place, operands);
+        }
+        if let Some((array, indexes)) = self.picked_array(scope, place) {
+            return self.commit_picked_array(scope, out, (place, array, &indexes), operands);
         }
         if let Some((carrier, below)) = self.place_through_a_reference(scope, place) {
             return match self.reference_at(scope, out, carrier) {
@@ -79,28 +87,29 @@ impl DigitalLowering<'_, '_, '_> {
             None => Some(None),
         };
         match (target, value, after) {
-            (Some(target), Some(value), Some(after)) => {
-                self.state.digital.structure.committed.extend(target.written_carriers());
-                if let Some(count) = target.separate {
-                    let origin = self.expression_origin(place);
-                    self.commit_separate(scope, out, (&target, count), (value, after), &origin);
-                    return true;
-                }
-                if let Some(run) = &target.run {
-                    let origin = self.expression_origin(place);
-                    self.commit_run(scope, out, (&target, run), (value, after), &origin);
-                    return true;
-                }
-                // an array takes no `where` (§5.1.11), so only the commit of one carrier is guarded
-                let at = self.expression_origin(place);
-                let span = self.state.design.expression_node(place).span;
-                let commit = SignalCommit { carrier: target.carrier, value, after, target: target.commit_target() };
-                let Some(statement) = self.guarded_commit(scope, commit, (span, &at)) else { return false };
-                out.push(statement);
-                true
-            }
+            (Some(target), Some(value), Some(after)) => self.commit_target(scope, out, (place, &target), (value, after)),
             _ => false,
         }
+    }
+
+    /// The commit of `value` after `after` to `target`, the place `place` names, appended to `out`; `false` after a diagnostic.
+    pub(super) fn commit_target(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, (place, target): (BodyExpressionId, &PlaceTarget), (value, after): (LoweredExpr, Option<LoweredExpr>)) -> bool {
+        self.state.digital.structure.committed.extend(target.written_carriers());
+        let origin = self.expression_origin(place);
+        if let Some(count) = target.separate {
+            self.commit_separate(scope, out, (target, count), (value, after), &origin);
+            return true;
+        }
+        if let Some(run) = &target.run {
+            self.commit_run(scope, out, (target, run), (value, after), &origin);
+            return true;
+        }
+        // an array takes no `where` (§5.1.11), so only the commit of one carrier is guarded
+        let span = self.state.design.expression_node(place).span;
+        let commit = SignalCommit { carrier: target.carrier, value, after, target: target.commit_target() };
+        let Some(statement) = self.guarded_commit(scope, commit, (span, &origin)) else { return false };
+        out.push(statement);
+        true
     }
 
     /// The commit of `operands` through the reference `reference`, the value and the delay evaluated once, as one commit of each

@@ -623,6 +623,35 @@ fn a_closure_of_a_function_reads_the_node_its_call_was_given() {
 }
 
 #[test]
+fn an_inner_array_the_run_picks_whole_is_read_and_committed_element_by_element() {
+    // §3.1.6, §5.1.8. `n` is 1 at 1 us, so `w[n]` is `k` = [5, 6] and `g[n]` is [9, 10]. Read: 5 + 10 * 6 = 65 and, through `total`, 11 and
+    // 19; `r` keeps the `k` it was bound to while `at` goes to 0, so its elements are 5 and 6. Then `w[n]` takes [21, 22], `g[n]` through `s`
+    // [31, 32]. At 1200n `t` is `w[0]`, whose first element is `x`: 41, and `y` stays 2. `c[n][at]`, `at` 0, is `m`: [51, 52]. `v[at - 1]`,
+    // `at` 1, is the `w[n]` that `v` was bound with, `k`: [61, 62]
+    let design = "fn total(r: [Bit<u8>; 2]) -> u8 { r[0] + r[1] }\n\
+                  module Top() { signal n: Bit<usize> = 1; signal x: Bit<u8> = 1; signal y: Bit<u8> = 2; signal k: [Bit<u8>; 2] = [5, 6]; signal m: [Bit<u8>; 2] = [3, 4];\n\
+                  signal g: [[Bit<u8>; 2]; 2] = [[7, 8], [9, 10]]; signal o: [Bit<u8>; 5] = [0; 5]; }\n\
+                  digital for Top {\n\
+                  on at(1u) { let w: [[Bit<u8>; 2]; 2] = [[x, y], k]; let whole = w[n]; let at: usize = n; let r: [Bit<u8>; 2] = w[at]; let s: [Bit<u8>; 2] = g[at]; at = 0;\n\
+                  o[0] <- whole[0] + 10 * whole[1]; o[1] <- total(w[n]); o[2] <- total(g[n]); o[3] <- r[0]; o[4] <- r[1 - at]; w[n] <- [21, 22]; s <- [31, 32]; }\n\
+                  on at(1200n) { emit(\"r\", a: x as f64, b: y as f64, c: k[0] as f64, d: k[1] as f64, e: g[0][0] as f64, f: g[1][0] as f64, g: g[1][1] as f64);\n\
+                  emit(\"r\", a: o[0] as f64, b: o[1] as f64, c: o[2] as f64, d: o[3] as f64, e: o[4] as f64);\n\
+                  let w: [[Bit<u8>; 2]; 2] = [[x, y], k]; let at: usize = 0; let t: [Bit<u8>; 2] = w[at]; t[at] <- 41;\n\
+                  let c: [[[Bit<u8>; 2]; 2]; 2] = [w, [m, k]]; c[n][at] <- [51, 52]; let v: [[Bit<u8>; 2]; 2] = [w[n], m]; at = 1; v[at - 1] <- [61, 62]; }\n\
+                  on at(1500n) { emit(\"r\", a: x as f64, b: y as f64, c: m[0] as f64, d: m[1] as f64, e: k[0] as f64, f: k[1] as f64); }\n}\n";
+    let wanted: [&[f64]; 3] = [&[1.0, 2.0, 21.0, 22.0, 7.0, 31.0, 32.0], &[65.0, 11.0, 19.0, 5.0, 6.0], &[41.0, 2.0, 51.0, 52.0, 61.0, 62.0]];
+    let records = ValueDesign::records(design);
+    assert_eq!(records.len(), wanted.len(), "{records:?}");
+    for (record, wanted) in records.iter().zip(wanted) {
+        let found: Vec<f64> = record.fields.iter().map(|(name, field)| match field {
+            RecordField::Real(value) => *value,
+            other => panic!("a real `{name}`, found {other:?}"),
+        }).collect();
+        assert_eq!(found, wanted);
+    }
+}
+
+#[test]
 fn a_closure_over_a_node_that_the_run_chooses_reads_the_node_of_each_call() {
     // §3 rule 7, §14.2.1: `p` rises 1 V a microsecond, so the arm changes at 1 us. `through` gives v(p) = 0.5, then 2e-6 * ddt(p) =
     // 2e-6 * 1e6 = 2. `h` is 100 * 0.5 = 50, then 10 * 1.5 = 15. `chosen` gives 1, then v(q), the 15 of `h`, or 7 with the node left

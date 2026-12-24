@@ -1212,7 +1212,11 @@ A **reference** is described by [§3 rule 7](#3-functions): a parameter of a nat
   `u8`, `(a, b)`, `[a, b]` and `Some(a)` are values and `T` of `fn id<T>(x: T)` called as `id(a)` is `u8`. A node has no
   value and is unaffected. An `Event` reads as the `bool` "it fired at this instant" in a reaction body or a guard, taking
   the second rank of §3.7.8; anywhere else that read is `E0441`. Through a reference, `others()` is taken from the module
-  that made the call. The amendment of 2026-11-23 to this rule goes.
+  that made the call. The amendment of 2026-11-23 to this rule goes. An index the run computes names an element of an array of
+  references as it names one of an array of carriers, an inner array whole included (`w[n]` of `[[x, y], m]`): it is
+  evaluated once, where the reference is bound or the commit written, and a commit to that array is one of each of its
+  elements ([§5.1.8](part_ii_carriers.md#51-declaring-and-reading)).
+  (PARA REVISÃO, 2026-12-23: the rule for one element, said of the inner array.)
 - **§3.1.7** A method call on a carrier expression is looked up by the one rule of [§3.7.8](#37-traits): a carrier is a
   receiver like any, rank 1 decides, so an inherent function of a nature hides a carrier method of its name.
 - **§3.1.8** An `impl` on a nature with a defaulted type argument and no argument list is the

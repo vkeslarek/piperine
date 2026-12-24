@@ -183,6 +183,9 @@ impl ValueLowering<'_, '_, '_> {
                 return self.read_held_operand(scope, expr, held);
             }
         }
+        if let Some(index) = scope.digital.array_indexes.get(&expr).copied() {
+            return self.read_held_operand(scope, expr, HeldOperand::Value(index));
+        }
         if BodyWalk::new(self.state.design).an_operand_leaves(expr) {
             let origin = self.expression_origin(expr);
             return self.lower_left_by_an_operand(scope, expr, origin);

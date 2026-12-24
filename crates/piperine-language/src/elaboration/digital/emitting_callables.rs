@@ -498,8 +498,7 @@ impl DigitalLowering<'_, '_, '_> {
             return Some(InlinedArgument::Intrinsic { parameter, source, environment });
         }
         if self.state.types.handle(parameter) && matches!(taken, Some(CheckedType::Array(..))) {
-            let target = self.array_reference(scope, argument)?;
-            self.hold_chosen_elements(scope, out, target)?;
+            let target = self.held_array_reference(scope, out, argument)?;
             return Some(InlinedArgument::Handle { parameter, target });
         }
         if self.state.types.handle(parameter) {
