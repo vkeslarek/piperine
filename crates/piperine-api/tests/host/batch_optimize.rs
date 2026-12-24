@@ -388,7 +388,8 @@ fn a_candidate_with_a_margin_that_is_no_number_has_failed() {
         for candidate in &seen.0 {
             assert_eq!(candidate.ran, if candidate.values[0] > 1.2 { Err("optimize") } else { Ok(()) }, "{candidate:?}");
         }
-        assert_eq!(report.candidates as usize, seen.ran());
+        // a candidate whose run failed is one of the candidates and counted apart (SMO-11 AC 5)
+        assert_eq!((report.candidates as usize, report.failed as usize), (seen.0.len(), seen.0.len() - seen.ran()));
         assert!(report.best[0].1 > 1.0 && report.best[0].1 <= 1.2, "{report:?}");
         assert_eq!(report.margins[0], ("peak".to_string(), report.best[0].1));
     }
