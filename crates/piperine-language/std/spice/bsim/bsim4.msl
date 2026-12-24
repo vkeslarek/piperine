@@ -3785,6 +3785,7 @@ analog for Bsim4 {
     let abulk_raw = abulk0_raw - abulk_body * size_ags * size_a0 * length_fraction * length_fraction * length_fraction * vgsteff;
     let abulk0_bounded = if abulk0_raw < 0.1 { (0.2 - abulk0_raw) / (3.0 - 20.0 * abulk0_raw) } else { abulk0_raw };
     let abulk_bounded = if abulk_raw < 0.1 { (0.2 - abulk_raw) / (3.0 - 20.0 * abulk_raw) } else { abulk_raw };
+    // `abulk_bounded` is also the factor the noise reads: ngspice stores it before `keta` scales it (b4ld.c 1410)
     let keta_factor = bounded_inverse_one_plus(size_keta * vbseff);
     let abulk = abulk_bounded * keta_factor;
     let abulk0 = abulk0_bounded * keta_factor;
@@ -4070,8 +4071,9 @@ analog for Bsim4 {
     let partition_exponent = -pigcd_value * vdseff;
     let partition_denominator = partition_exponent * partition_exponent + 2.0e-4;
     let partition_exponential = clamped_exp(partition_exponent);
-    let igcs_mode = igc * (partition_exponential - 1.0 + 1.0e-4 - partition_exponent) / partition_denominator;
-    let igcd_mode = igc * (partition_exponent * partition_exponential - (partition_exponential - 1.0 - 1.0e-4)) / partition_denominator;
+    // with igcmod 0 ngspice skips the block: the partition is not finite in deep cutoff, and 0 times it is no 0
+    let igcs_mode = if gate_channel_model != 0 { igc * (partition_exponential - 1.0 + 1.0e-4 - partition_exponent) / partition_denominator } else { 0.0 };
+    let igcd_mode = if gate_channel_model != 0 { igc * (partition_exponent * partition_exponential - (partition_exponential - 1.0 - 1.0e-4)) / partition_denominator } else { 0.0 };
     let edge_offset = vfbsd + vfbsdoff_t;
     let vgs_edge = ((vgs - edge_offset) * (vgs - edge_offset) + 1.0e-4).sqrt();
     let vgd_edge = ((vgd - edge_offset) * (vgd - edge_offset) + 1.0e-4).sqrt();
@@ -4447,7 +4449,7 @@ analog for Bsim4 {
         let eta = 1.0 - vdseff * abov_vgst2vtm;
         let t0 = 1.0 - eta;
         let t1 = 1.0 + eta;
-        let t2 = t1 + 2.0 * abulk * vtm / vgsteff;
+        let t2 = t1 + 2.0 * abulk_bounded * vtm / vgsteff;
         let t6 = leff / (leff * (1.0 + vdseff / esat_l_effective));
         let gamma_raw = t6 * (0.5 * t1 + t0 * t0 / (6.0 * t2));
         let t3 = t2 * t2;
@@ -4466,10 +4468,11 @@ analog for Bsim4 {
         let sigrat = if gamma > 0.0 && delta > 0.0 { channel_capacitance / noise_gd0 * (delta / gamma).sqrt() } else { 0.0 };
         let omega = 2.0 * f64::PI * freq();
         let omega_sigrat = omega * sigrat;
-        let gate_fraction = omega_sigrat * omega_sigrat / (1.0 + omega_sigrat * omega_sigrat);
         i(drain, source) +> white_noise(thermal_density * gamma_gd0 * (1.0 - ctnoi * ctnoi) * current_multiplier, "id");
         let drain_path = (gamma_gd0 * ctnoi * ctnoi).sqrt() * correlated;
-        let gate_path = (gamma_gd0 * gate_fraction).sqrt() * ddt(correlated_noise) / omega;
+        // the square root of ngspice's fraction (omega sigrat)^2 / (1 + (omega sigrat)^2), over the omega of the `ddt`: that omega
+        // is divided out, so that the term is finite at the operating point, where the frequency is 0
+        let gate_path = gamma_gd0.sqrt() * sigrat / (1.0 + omega_sigrat * omega_sigrat).sqrt() * ddt(correlated_noise);
         if forward {
             i(drain, source) +> drain_path;
             i(gate, source) +> gate_path;
@@ -4503,7 +4506,7 @@ analog for Bsim4 {
         let current_magnitude = mode_drain_current.abs();
         let frequency_power = freq().powf(ef);
         let strong_inversion = CHARGE * CHARGE * BOLTZMANN * current_magnitude * kelvin * ueff
-            / (1.0e10 * frequency_power * abulk * coxe * noise_leff * noise_leff)
+            / (1.0e10 * frequency_power * abulk_bounded * coxe * noise_leff * noise_leff)
             * (trap_log + trap_linear + trap_square)
             + BOLTZMANN * kelvin * current_magnitude * current_magnitude
                 / (1.0e10 * frequency_power * noise_leff * noise_leff * weff * nf)
