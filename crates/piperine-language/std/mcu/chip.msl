@@ -118,3 +118,169 @@ pub module Mcu<F: Fn(McuIo), const N: usize, const A: usize, const D: usize>(
     io.adc_bits = adc_bits;
     io.dac_bits = dac_bits;
 }
+
+/// The pins of the generic chip by name, those of `ChipDescription::GENERIC` in lower case: connections are positional, so
+/// the names are the fields of a struct of nets.
+pub struct GenericPins {
+    pub gpio0: Electrical,
+    pub gpio1: Electrical,
+    pub gpio2: Electrical,
+    pub gpio3: Electrical,
+    pub gpio4: Electrical,
+    pub gpio5: Electrical,
+    pub gpio6: Electrical,
+    pub gpio7: Electrical,
+    pub gpio8: Electrical,
+    pub gpio9: Electrical,
+    pub gpio10: Electrical,
+    pub gpio11: Electrical,
+    pub gpio12: Electrical,
+    pub gpio13: Electrical,
+    pub gpio14: Electrical,
+    pub gpio15: Electrical,
+    pub gpio16: Electrical,
+    pub gpio17: Electrical,
+    pub gpio18: Electrical,
+    pub gpio19: Electrical,
+    pub gpio20: Electrical,
+    pub gpio21: Electrical,
+    pub gpio22: Electrical,
+    pub gpio23: Electrical,
+    pub gpio24: Electrical,
+    pub gpio25: Electrical,
+    pub gpio26: Electrical,
+    pub gpio27: Electrical,
+    pub gpio28: Electrical,
+    pub gpio29: Electrical,
+    pub gpio30: Electrical,
+    pub gpio31: Electrical,
+    pub gpio32: Electrical,
+    pub gpio33: Electrical,
+    pub gpio34: Electrical,
+    pub gpio35: Electrical,
+    pub gpio36: Electrical,
+    pub gpio37: Electrical,
+    pub gpio38: Electrical,
+    pub gpio39: Electrical,
+    pub gpio40: Electrical,
+    pub gpio41: Electrical,
+    pub gpio42: Electrical,
+    pub gpio43: Electrical,
+    pub gpio44: Electrical,
+    pub gpio45: Electrical,
+    pub gpio46: Electrical,
+    pub gpio47: Electrical,
+    pub gpio48: Electrical,
+    pub gpio49: Electrical,
+    pub gpio50: Electrical,
+    pub gpio51: Electrical,
+    pub gpio52: Electrical,
+    pub gpio53: Electrical,
+    pub gpio54: Electrical,
+    pub gpio55: Electrical,
+    pub gpio56: Electrical,
+    pub gpio57: Electrical,
+    pub gpio58: Electrical,
+    pub gpio59: Electrical,
+    pub gpio60: Electrical,
+    pub gpio61: Electrical,
+    pub gpio62: Electrical,
+    pub gpio63: Electrical,
+}
+
+/// The generic chip in its package of 64 named pins: ADC input `k` on pin `k`, DAC output `k` on pin `16 + k`, the supply
+/// as the converters' reference. A chip with other numbers places `Mcu` itself.
+pub module GenericPackage<F: Fn(McuIo)>(pins: GenericPins, vdd: Electrical, vss: Electrical) {
+    /// The firmware.
+    firmware: F;
+    signal pad: [Electrical; 64];
+    pub let chip = Mcu(
+        pad,
+        [
+        pad[0],
+        pad[1],
+        pad[2],
+        pad[3],
+        pad[4],
+        pad[5],
+        pad[6],
+        pad[7],
+        pad[8],
+        pad[9],
+        pad[10],
+        pad[11],
+        pad[12],
+        pad[13],
+        pad[14],
+        pad[15],
+        ],
+        [pad[16], pad[17], pad[18], pad[19]],
+        vdd,
+        vdd,
+        vss,
+    ) { firmware: firmware };
+    let gpio0 = Short(pins.gpio0, pad[0]);
+    let gpio1 = Short(pins.gpio1, pad[1]);
+    let gpio2 = Short(pins.gpio2, pad[2]);
+    let gpio3 = Short(pins.gpio3, pad[3]);
+    let gpio4 = Short(pins.gpio4, pad[4]);
+    let gpio5 = Short(pins.gpio5, pad[5]);
+    let gpio6 = Short(pins.gpio6, pad[6]);
+    let gpio7 = Short(pins.gpio7, pad[7]);
+    let gpio8 = Short(pins.gpio8, pad[8]);
+    let gpio9 = Short(pins.gpio9, pad[9]);
+    let gpio10 = Short(pins.gpio10, pad[10]);
+    let gpio11 = Short(pins.gpio11, pad[11]);
+    let gpio12 = Short(pins.gpio12, pad[12]);
+    let gpio13 = Short(pins.gpio13, pad[13]);
+    let gpio14 = Short(pins.gpio14, pad[14]);
+    let gpio15 = Short(pins.gpio15, pad[15]);
+    let gpio16 = Short(pins.gpio16, pad[16]);
+    let gpio17 = Short(pins.gpio17, pad[17]);
+    let gpio18 = Short(pins.gpio18, pad[18]);
+    let gpio19 = Short(pins.gpio19, pad[19]);
+    let gpio20 = Short(pins.gpio20, pad[20]);
+    let gpio21 = Short(pins.gpio21, pad[21]);
+    let gpio22 = Short(pins.gpio22, pad[22]);
+    let gpio23 = Short(pins.gpio23, pad[23]);
+    let gpio24 = Short(pins.gpio24, pad[24]);
+    let gpio25 = Short(pins.gpio25, pad[25]);
+    let gpio26 = Short(pins.gpio26, pad[26]);
+    let gpio27 = Short(pins.gpio27, pad[27]);
+    let gpio28 = Short(pins.gpio28, pad[28]);
+    let gpio29 = Short(pins.gpio29, pad[29]);
+    let gpio30 = Short(pins.gpio30, pad[30]);
+    let gpio31 = Short(pins.gpio31, pad[31]);
+    let gpio32 = Short(pins.gpio32, pad[32]);
+    let gpio33 = Short(pins.gpio33, pad[33]);
+    let gpio34 = Short(pins.gpio34, pad[34]);
+    let gpio35 = Short(pins.gpio35, pad[35]);
+    let gpio36 = Short(pins.gpio36, pad[36]);
+    let gpio37 = Short(pins.gpio37, pad[37]);
+    let gpio38 = Short(pins.gpio38, pad[38]);
+    let gpio39 = Short(pins.gpio39, pad[39]);
+    let gpio40 = Short(pins.gpio40, pad[40]);
+    let gpio41 = Short(pins.gpio41, pad[41]);
+    let gpio42 = Short(pins.gpio42, pad[42]);
+    let gpio43 = Short(pins.gpio43, pad[43]);
+    let gpio44 = Short(pins.gpio44, pad[44]);
+    let gpio45 = Short(pins.gpio45, pad[45]);
+    let gpio46 = Short(pins.gpio46, pad[46]);
+    let gpio47 = Short(pins.gpio47, pad[47]);
+    let gpio48 = Short(pins.gpio48, pad[48]);
+    let gpio49 = Short(pins.gpio49, pad[49]);
+    let gpio50 = Short(pins.gpio50, pad[50]);
+    let gpio51 = Short(pins.gpio51, pad[51]);
+    let gpio52 = Short(pins.gpio52, pad[52]);
+    let gpio53 = Short(pins.gpio53, pad[53]);
+    let gpio54 = Short(pins.gpio54, pad[54]);
+    let gpio55 = Short(pins.gpio55, pad[55]);
+    let gpio56 = Short(pins.gpio56, pad[56]);
+    let gpio57 = Short(pins.gpio57, pad[57]);
+    let gpio58 = Short(pins.gpio58, pad[58]);
+    let gpio59 = Short(pins.gpio59, pad[59]);
+    let gpio60 = Short(pins.gpio60, pad[60]);
+    let gpio61 = Short(pins.gpio61, pad[61]);
+    let gpio62 = Short(pins.gpio62, pad[62]);
+    let gpio63 = Short(pins.gpio63, pad[63]);
+}

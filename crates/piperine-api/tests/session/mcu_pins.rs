@@ -1,6 +1,7 @@
 //! The pins of `std::mcu` through `Session`: levels, pulls, thresholds and currents.
 
 use piperine_api::{Project, Record, RecordField, RequestOverrides, RunSink, Session, Table, TableCell};
+use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -80,6 +81,16 @@ analog for Supply { v(p) +> volts; }
         let mut records = PinRecords::default();
         let table = PinTable(session.run(&mut records).unwrap_or_else(|f| panic!("the transient runs: {}", f.report())));
         (table, records)
+    }
+
+    /// The report of the failure a transient to `stop` ends with; a run that succeeds panics.
+    fn run_failure(&self, stop: f64) -> String {
+        self.open(stop, &[]).run(&mut Ignore).err().expect("the run fails").report()
+    }
+
+    /// The declaration of the module `Firmware` over the fixture library `library`.
+    fn firmware(library: &str) -> String {
+        format!("#[link(\"{}\")]\nextern \"cosim\" module Firmware(io: McuIo) {{}}\n", McuFixtureLibrary::path(library).display())
     }
 
     /// The session of a transient to `stop` printing `print`.
@@ -444,4 +455,64 @@ module Top() {
     for (name, wanted) in names.iter().zip([1.0, 2.0, 0.0, 1.0, 0.0, 2.0].into_iter().cycle()) {
         assert_eq!(table.at(name, 0.5e-6), wanted, "{name}");
     }
+}
+
+#[test]
+fn one_blink_on_two_chips_has_the_levels_and_edges_of_each() {
+    // `Blink` drives GPIO 0 low when it takes it (tick 0) and high after that call and a pass of the loop, at 2 µs. One
+    // chip is of 3.3 V with `ron` 25 Ω and `tr` 10 ns, the other of 5 V with 50 Ω and 100 ns, each loaded by 1 kΩ. High
+    // levels: 3.3·1000/1025 = 3.219512 V and 5·1000/1050 = 4.761905 V. The pad follows the driver's linear ramp through
+    // a resistive load, so it passes half of its level at half of `tr`: at 2.005 µs and at 2.050 µs
+    let items = format!(
+        "{firmware}\
+module Top() {{
+    signal first: [Electrical; 18]; signal second: [Electrical; 18];
+    signal small: Electrical; signal large: Electrical;
+    let low = Supply(small) {{ volts: 3.3 }};
+    let high = Supply(large) {{ volts: 5.0 }};
+    let one = Mcu(first, [first[8], first[9], first[10], first[11]], [first[16], first[17]], small, small, gnd) {{ firmware: Firmware }};
+    let two = Mcu(second, [second[8], second[9], second[10], second[11]], [second[16], second[17]], large, large, gnd) {{ firmware: Firmware, ron: 50.0, tr: 100n }};
+    let load = Resistor(first[0], gnd) {{ r: 1k }};
+    let other = Resistor(second[0], gnd) {{ r: 1k }};
+    signal half: Tracked; signal across: Tracked;
+    signal rose: Bit<f64> = 0.0; signal climbed: Bit<f64> = 0.0;
+}}
+analog for Top {{
+    potential(half) +> v(first[0]) - 1.6097560975609757;
+    potential(across) +> v(second[0]) - 2.380952380952381;
+}}
+digital for Top {{
+    on above(half) && rose == 0.0 {{ rose <- now(); }}
+    on above(across) && climbed == 0.0 {{ climbed <- now(); }}
+}}
+",
+        firmware = PinBench::firmware(McuFixtureLibrary::BLINK)
+    );
+    let table = PinBench::of("Mcu, McuIo", &items).run(10e-6, &["Top.first[0]", "Top.second[0]", "Top.rose", "Top.climbed"]);
+    let one = PadFormula::node(&[(3.3, PadFormula::RON), (0.0, 1e3), (0.0, PadFormula::RLEAK)]);
+    let two = PadFormula::node(&[(5.0, 50.0), (0.0, 1e3), (0.0, PadFormula::RLEAK)]);
+    for (name, wanted) in [("Top.first[0]", one), ("Top.second[0]", two)] {
+        let seen = table.at(name, 5e-6);
+        assert!(PadFormula::close(seen, wanted), "{name}: {seen} V, the formula {wanted} V");
+    }
+    let (rose, climbed) = (table.at("Top.rose", 10e-6), table.at("Top.climbed", 10e-6));
+    assert!((rose - 2.005e-6).abs() < 1e-9, "the first chip passes half at {rose} s");
+    assert!((climbed - 2.05e-6).abs() < 1e-9, "the second chip passes half at {climbed} s");
+}
+
+#[test]
+fn a_pad_past_the_description_fails_by_name() {
+    let items = format!(
+        "{firmware}\
+module Top() {{
+    signal pad: [Electrical; 18];
+    signal vdd: Electrical;
+    let rail = Supply(vdd) {{ volts: 3.3 }};
+    let mcu = Mcu(pad, [pad[8], pad[9], pad[10], pad[11]], [pad[16], pad[17]], vdd, vdd, gnd) {{ firmware: Firmware }};
+}}
+",
+        firmware = PinBench::firmware(McuFixtureLibrary::PINS)
+    );
+    let report = PinBench::of("Mcu, McuIo", &items).run_failure(1e-6);
+    assert!(report.contains("the chip has no pin 18"), "{report}");
 }
