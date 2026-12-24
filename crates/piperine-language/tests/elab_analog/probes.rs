@@ -33,7 +33,7 @@ impl ProbeReaders {
 
 #[test]
 fn name15_ac4_user_fn_volts_reads_electrical_vsignal_user() {
-    let volts = "fn volts<N: Potential<Voltage>>(a: N) -> f64 { potential(a, None) }";
+    let volts = "fn volts<N: Potential<Voltage>>(a: N) -> f64 { potential(a) }";
     let through_function = SourceElaboration::ir(&ProbeReaders::design(volts, "2.0 * volts({})"), "Top");
     let direct = SourceElaboration::ir(&ProbeReaders::design(volts, "2.0 * potential({})"), "Top");
     assert_eq!(through_function.to_string(), direct.to_string(), "one definition reads Electrical, VSignal and the user's Wire as a probe");

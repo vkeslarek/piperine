@@ -266,7 +266,7 @@ impl<'d, 't> Elaboration<'d, 't> {
             PomResolution::Declaration(named) => matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Module(_)) || crate::types::GenericSignature::is_callable(self.state.design, named),
             _ => false,
         };
-        (named || matches!(self.state.types.written(declared.value_type), Some(CheckedType::Fn(..)))) && self.template_array_length(param).is_none()
+        (named || matches!(self.typed_written(declared.value_type), Some(CheckedType::Fn(..)))) && self.template_array_length(param).is_none()
     }
 
     /// Whether `param` is declared with a type that holds a template or a `str` in a part ([`Self::is_held_type`]): it is structural,

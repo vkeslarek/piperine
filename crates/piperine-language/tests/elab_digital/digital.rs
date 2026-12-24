@@ -724,7 +724,7 @@ fn the_core_goldens_are_unchanged() {
 
 #[test]
 fn cross_tolerances_lower_to_the_event() {
-    // FIX-12 AC 1 and 2: `cross(a, ttol: 1p)`, `cross(a, etol: 1u)`, `cross(a, None, 1p, 1u)` and a param
+    // FIX-12 AC 1 and 2: `cross(a, ttol: 1p)`, `cross(a, etol: 1u)`, `cross(a, gnd, 1p, 1u)` and a param
     // tolerance lower onto the event; a tolerance left out stays absent (the solver's default).
     let src = "module M(a: Electrical, out q: Bit = false) { signal over: Tracked; tt: f64 = 2p; }\n\
                analog for M { potential(over) +> v(a) - 0.5; }\n\
@@ -732,8 +732,8 @@ fn cross_tolerances_lower_to_the_event() {
                  on cross(over) { q <- true; }\n\
                  on cross(over, ttol: 1p) { q <- true; }\n\
                  on cross(over, etol: 1u) { q <- true; }\n\
-                 on cross(over, None, 1p, 1u) { q <- true; }\n\
-                 on cross(over, None, tt, None) { q <- true; }\n\
+                 on cross(over, gnd, 1p, 1u) { q <- true; }\n\
+                 on cross(over, gnd, tt, None) { q <- true; }\n\
                }\n\
                module Top() { signal n: Electrical; signal q: Bit; let m = M(n, q); }";
     let ir = SourceElaboration::ir(src, "Top");
@@ -770,7 +770,7 @@ fn a_cross_with_no_etol_takes_the_abstol_of_the_nature_it_crosses() {
                analog for M { potential(over) +> v(a) - 0.5; }\n\
                digital for M {\n\
                  on cross(over) { q <- true; }\n\
-                 on cross(c, None, None, None) { q <- true; }\n\
+                 on cross(c, gnd, None, None) { q <- true; }\n\
                  on cross(gnd, c) { q <- true; }\n\
                  on Watch(over) { q <- true; }\n\
                  on risen(over) { q <- true; }\n\

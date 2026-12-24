@@ -47,9 +47,6 @@ impl<'r> ResolvedRequest<'r> {
         let swept = Session::swept_of(ir, spec)?;
         let texts = spec.param_texts.iter().map(|(entry, text)| Ok((ParamTarget::resolve_text(ir, top, entry)?, text.as_str()))).collect::<Result<Vec<_>, Failure>>()?;
         let params = spec.params.iter().map(|(entry, value)| Ok((ParamTarget::resolve(ir, top, entry)?, *value))).collect::<Result<Vec<_>, Failure>>()?;
-        for target in texts.iter().map(|(target, _)| target).chain(params.iter().map(|(target, _)| target)) {
-            target.refuse_unreached_run_param(ir)?;
-        }
         let nodeset = Session::nodeset_of(ir, spec)?;
         let (transfer, with_respect_to) = Session::small_signal_of(ir, spec, &probes)?;
         let noise = match &spec.analysis {

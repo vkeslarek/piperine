@@ -404,7 +404,7 @@ impl FunctionLowering<'_, '_, '_> {
             let Some(guard) = arm.guard else { return Some(Some(position)) };
             let before = Environment::of(scope);
             self.analog().bind_pattern(scope, arm.pattern, scrutinee)?;
-            let held = self.analog().folded_decision(scope, guard);
+            let held = self.analog().folded_choice(scope, guard);
             before.restore(scope);
             match held {
                 Some(true) => return Some(Some(position)),

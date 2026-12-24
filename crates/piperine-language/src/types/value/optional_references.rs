@@ -32,6 +32,23 @@ impl ExpressionTyping<'_, '_> {
         false
     }
 
+    /// Refuses each of `nodes`, the nodes a probe or a function over a carrier is given, that is written as a value of `Option`, `None` or `Some(..)`: `true` when there is one.
+    /// These calls judge their nodes by nature, not each by the type of its parameter, so the refusal is asked for by itself.
+    pub(in crate::types) fn refuse_optional_nodes(&mut self, nodes: impl IntoIterator<Item = BodyExpressionId>) -> bool {
+        let design = self.state.design;
+        let mut refused = false;
+        for node in nodes {
+            if !design.names_none(node) && !design.applies_some(node) {
+                continue;
+            }
+            let (file, span) = (self.file_of_expression(node), design.expression_node(node).span);
+            let message = "the node of a branch is a reference: it is named, or the second one left out, and `None` and `Some(..)` are not written for it (§3.2.8)".to_string();
+            self.coded(file, "E0180", span, message, "an optional reference has no expression");
+            refused = true;
+        }
+        refused
+    }
+
     /// The type a parameter of type `ty` has inside its function (§3.2.8): the optional of a discrete reference is read as the
     /// optional of the value its carrier holds, since the caller passes what it reads (`lift_read_reference`); every other
     /// type is itself.

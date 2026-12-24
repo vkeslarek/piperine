@@ -13,7 +13,7 @@ analog for Spellings {
 digital for Spellings {
     on cross(over, ttol: 1p) { one <- true; }
     on cross(over, etol: 1u) { two <- true; }
-    on cross(over, None, 1p, 1u) { three <- true; }
+    on cross(over, gnd, 1p, 1u) { three <- true; }
 }
 
 module SpellingsBench() {
