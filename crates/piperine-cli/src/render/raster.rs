@@ -3,7 +3,11 @@
 use std::io::{self, Write};
 use std::ops::Range;
 
+use flate2::Compression;
+use flate2::write::ZlibEncoder;
 use piperine_api::plot::Rectangle;
+
+use crate::render::bitmap_font::BitmapFont;
 
 /// Where a text's anchor is, as the SVG's `text-anchor`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +31,12 @@ pub struct Raster {
 }
 
 impl Raster {
+    /// Pixels from one character of a text to the next.
+    const ADVANCE: i64 = 6;
+
+    /// The first eight bytes of a PNG.
+    const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
+
     /// A white canvas.
     pub fn new(width: u32, height: u32) -> Raster {
         Raster { width, height, rgb: vec![0xff; width as usize * height as usize * 3] }
@@ -92,20 +102,106 @@ impl Raster {
     }
 
     /// `text` with its anchor at `at`: the start, the middle or the end; `vertical` turns it a quarter turn, as the y
-    /// axis title.
-    pub fn text(&mut self, _at: (f64, f64), _anchor: TextAnchor, _vertical: bool, _text: &str, _color: [u8; 3]) {
-        // not built yet (cli-packages T28): the image is refused before anything draws
+    /// axis title, so that it reads upward. The anchor is on the baseline, as in the SVG; a character takes
+    /// [`Raster::ADVANCE`] pixels along the text and stands on the seven above the baseline.
+    pub fn text(&mut self, at: (f64, f64), anchor: TextAnchor, vertical: bool, text: &str, color: [u8; 3]) {
+        let length = text.chars().count() as i64 * Raster::ADVANCE;
+        let start = match anchor {
+            TextAnchor::Start => 0,
+            TextAnchor::Middle => -length / 2,
+            TextAnchor::End => -length,
+        };
+        let origin = (at.0.round() as i64, at.1.round() as i64);
+        for (index, character) in text.chars().enumerate() {
+            let left = start + index as i64 * Raster::ADVANCE;
+            for (row, dots) in (0..).zip(BitmapFont::glyph(character)) {
+                for column in (0..BitmapFont::COLUMNS).filter(|column| dots & (1 << (BitmapFont::COLUMNS - 1 - column)) != 0) {
+                    // the dot's pixel along the text and, negative, above the baseline
+                    let (along, above) = (left + i64::from(column), row - i64::from(BitmapFont::ROWS));
+                    let pixel = if vertical { (origin.0 + above, origin.1 - 1 - along) } else { (origin.0 + along, origin.1 + above) };
+                    self.dot(pixel, color);
+                }
+            }
+        }
     }
 
     /// The canvas as a PNG: 8-bit RGB, one zlib stream, filter 0.
-    pub fn png(&self, _out: &mut dyn Write) -> io::Result<()> {
-        Err(io::Error::new(io::ErrorKind::Unsupported, "writing a canvas as a PNG is not built yet (cli-packages T28)"))
+    pub fn png(&self, out: &mut dyn Write) -> io::Result<()> {
+        let mut header = Vec::with_capacity(13);
+        header.extend_from_slice(&self.width.to_be_bytes());
+        header.extend_from_slice(&self.height.to_be_bytes());
+        // bit depth, colour type RGB, and the only compression, filter and interlace methods used here
+        header.extend_from_slice(&[8, 2, 0, 0, 0]);
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+        for row in self.rgb.chunks((self.width as usize * 3).max(1)) {
+            encoder.write_all(&[0])?;
+            encoder.write_all(row)?;
+        }
+        out.write_all(&Raster::SIGNATURE)?;
+        Raster::chunk(out, *b"IHDR", &header)?;
+        Raster::chunk(out, *b"IDAT", &encoder.finish()?)?;
+        Raster::chunk(out, *b"IEND", &[])
+    }
+
+    /// Writes one chunk: the length of `data`, the chunk's name, `data`, and the CRC of the name and the data.
+    fn chunk(out: &mut dyn Write, name: [u8; 4], data: &[u8]) -> io::Result<()> {
+        let length = u32::try_from(data.len()).map_err(io::Error::other)?;
+        let mut crc = crc32fast::Hasher::new();
+        crc.update(&name);
+        crc.update(data);
+        out.write_all(&length.to_be_bytes())?;
+        out.write_all(&name)?;
+        out.write_all(data)?;
+        out.write_all(&crc.finalize().to_be_bytes())
+    }
+
+    /// Colours the pixel at `at`, when it is inside the canvas.
+    fn dot(&mut self, at: (i64, i64), color: [u8; 3]) {
+        if let (Ok(x), Ok(y)) = (u32::try_from(at.0), u32::try_from(at.1))
+            && x < self.width
+            && y < self.height
+        {
+            self.paint(x, y, color);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::io::Read;
+
     use super::*;
+
+    /// A PNG read back: its chunks, and the scanlines of its `IDAT`.
+    struct Written;
+
+    impl Written {
+        fn png(raster: &Raster) -> Vec<u8> {
+            let mut bytes = Vec::new();
+            raster.png(&mut bytes).expect("a vector takes writes");
+            bytes
+        }
+
+        /// The chunks as (name, data, the CRC written).
+        fn chunks(bytes: &[u8]) -> Vec<([u8; 4], Vec<u8>, u32)> {
+            let word = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().expect("four bytes"));
+            let mut chunks = Vec::new();
+            let mut at = 8;
+            while at < bytes.len() {
+                let length = word(at) as usize;
+                chunks.push((bytes[at + 4..at + 8].try_into().expect("a name"), bytes[at + 8..at + 8 + length].to_vec(), word(at + 8 + length)));
+                at += 12 + length;
+            }
+            assert_eq!(at, bytes.len());
+            chunks
+        }
+
+        fn scanlines(bytes: &[u8]) -> Vec<u8> {
+            let mut lines = Vec::new();
+            flate2::read::ZlibDecoder::new(Written::chunks(bytes)[1].1.as_slice()).read_to_end(&mut lines).expect("a zlib stream");
+            lines
+        }
+    }
 
     /// A canvas read back as the set of its pixels that are not white.
     struct Drawn;
@@ -170,5 +266,77 @@ mod tests {
         raster.rectangle(Rectangle { left: 1.5, top: 1.5, width: 4.0, height: 3.0 }, Drawn::BLACK);
         let border: Vec<(u32, u32)> = (1..=4).flat_map(|y| (1..=5).map(move |x| (x, y))).filter(|&(x, y)| x == 1 || x == 5 || y == 1 || y == 4).collect();
         assert_eq!(Drawn::pixels(&raster), border);
+    }
+
+    #[test]
+    fn text_starts_ends_or_centres_on_its_anchor() {
+        // `-` is one row of five dots, the fourth of seven: with the baseline at y = 10 the glyph spans rows 3 to 9 and
+        // the dots are in row 6. Two characters are 12 pixels, the sixth of each blank
+        let drawn = |x: f64, anchor: TextAnchor| {
+            let mut raster = Raster::new(40, 12);
+            raster.text((x, 10.0), anchor, false, "--", Drawn::BLACK);
+            Drawn::pixels(&raster)
+        };
+        let row = |first: u32| (first..first + 5).chain(first + 6..first + 11).map(|x| (x, 6)).collect::<Vec<_>>();
+        assert_eq!(drawn(20.0, TextAnchor::Start), row(20));
+        assert_eq!(drawn(20.0, TextAnchor::Middle), row(14));
+        assert_eq!(drawn(20.0, TextAnchor::End), row(8));
+        // what falls outside is not drawn
+        assert_eq!(drawn(38.0, TextAnchor::Start), [(38, 6), (39, 6)]);
+        // 12 pixels ending at 3 start at -9: only the last two dots of the second `-`, at -3 to 1, are inside
+        assert_eq!(drawn(3.0, TextAnchor::End), [(0, 6), (1, 6)]);
+    }
+
+    #[test]
+    fn vertical_text_reads_upward() {
+        // turned a quarter turn, the fourth of the seven rows is the column 4 left of the anchor, and the text runs up
+        // from the anchor: the first `-` is rows 15 to 19, the second rows 9 to 13
+        let mut raster = Raster::new(14, 24);
+        raster.text((10.0, 20.0), TextAnchor::Start, true, "--", Drawn::BLACK);
+        assert_eq!(Drawn::pixels(&raster), (9..=13).chain(15..=19).map(|y| (6, y)).collect::<Vec<_>>());
+        // the bottom row of a glyph is on the right: `_` is next to the anchor's column
+        let mut raster = Raster::new(14, 24);
+        raster.text((10.0, 20.0), TextAnchor::Start, true, "_", Drawn::BLACK);
+        assert_eq!(Drawn::pixels(&raster), (15..=19).map(|y| (9, y)).collect::<Vec<_>>());
+        // centred on the anchor, six pixels of text are three above and three below it
+        let mut raster = Raster::new(14, 24);
+        raster.text((10.0, 12.0), TextAnchor::Middle, true, "-", Drawn::BLACK);
+        assert_eq!(Drawn::pixels(&raster), (10..=14).map(|y| (6, y)).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn the_png_has_its_signature_and_three_chunks_with_right_crcs() {
+        let bytes = Written::png(&Raster::new(300, 2));
+        assert_eq!(bytes[..8], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        let chunks = Written::chunks(&bytes);
+        assert_eq!(chunks.iter().map(|chunk| &chunk.0).collect::<Vec<_>>(), [b"IHDR", b"IDAT", b"IEND"]);
+        // 300 is 0x012c; depth 8, colour type 2, and three zeros
+        assert_eq!(chunks[0].1, [0, 0, 1, 0x2c, 0, 0, 0, 2, 8, 2, 0, 0, 0]);
+        for (name, data, written) in &chunks {
+            let mut crc = crc32fast::Hasher::new();
+            crc.update(name);
+            crc.update(data);
+            assert_eq!(*written, crc.finalize(), "{name:?}");
+        }
+        // the CRC of an empty `IEND` is the same in every PNG
+        assert_eq!(bytes[bytes.len() - 12..], [0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82]);
+    }
+
+    #[test]
+    fn the_png_inflates_to_the_canvas() {
+        let mut raster = Raster::new(2, 1);
+        raster.line((0.5, 0.5), (0.5, 0.5), 0.5, [0xff, 0, 0]);
+        assert_eq!(Written::scanlines(&Written::png(&raster)), [0x00, 0xff, 0x00, 0x00, 0xff, 0xff, 0xff]);
+        let mut raster = Raster::new(9, 7);
+        raster.line((0.5, 0.5), (8.5, 6.5), 1.5, [1, 2, 3]);
+        raster.line((8.5, 0.5), (8.5, 0.5), 0.5, [200, 100, 50]);
+        let lines = Written::scanlines(&Written::png(&raster));
+        assert_eq!(lines.len(), 7 * (1 + 9 * 3));
+        for (y, line) in (0..).zip(lines.chunks(1 + 9 * 3)) {
+            assert_eq!(line[0], 0, "filter of row {y}");
+            for (x, pixel) in (0..).zip(line[1..].chunks(3)) {
+                assert_eq!(pixel, raster.pixel(x, y), "pixel {x}, {y}");
+            }
+        }
     }
 }
