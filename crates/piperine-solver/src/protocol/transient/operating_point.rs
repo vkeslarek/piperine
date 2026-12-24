@@ -39,6 +39,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         loop {
             if unknowns {
                 rounds += 1;
+                self.observe_variables()?;
                 let accepted = self.analog.equilibrium()?;
                 let analog = &mut self.analog;
                 self.delivery.keep_traces(analysis, |out| analog.drain_traces(out));
@@ -59,6 +60,10 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
                 return Err(Self::too_many_rounds(self.options.max_rounds, &nets));
             }
             self.analog.deliver(&outcome.boundary, Restart::None);
+        }
+        // what only a variable of the host reads makes no round: the variables are read again where the rounds ended
+        if unknowns && self.observe_variables()? {
+            self.analog.refresh_variables()?;
         }
         let settled = self.run_whole_instant(at, &samples, bound, InstantMode { is_static: true, settle: true })?;
         if unknowns && !settled.boundary.is_empty() {

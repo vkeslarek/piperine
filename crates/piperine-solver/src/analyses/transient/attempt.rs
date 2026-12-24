@@ -183,9 +183,26 @@ impl TransientSolver<'_> {
         self.system.circuit.abi.analog.var(instance, name)
     }
 
-    /// Whether the circuit has an analog unknown (a circuit of devices may have none).
+    /// Whether the run evaluates the analog functions (a circuit of devices may have no unknown, and nothing of theirs to read).
     pub(crate) fn device_has_unknowns(&self) -> bool {
-        self.system.circuit.netlist().max_index().is_some()
+        self.system.circuit.evaluates_analog(self.system.context.reads_variables)
+    }
+
+    /// Whether the analog functions are evaluated for the variables the host reads alone.
+    pub(crate) fn device_only_observes(&self) -> bool {
+        !self.system.circuit.evaluates_analog(false)
+    }
+
+    /// Evaluates the variables the host reads again at the last operating-point solution, on the discrete values as they stand.
+    pub(crate) fn device_refresh_variables(&mut self, run: &DeviceRun) -> crate::circuit::result::Result<()> {
+        let Some(x) = &run.op else { return Ok(()) };
+        let amb = self.operating_point_ambient();
+        self.device_bound().analog.refresh_variables(x.as_slice().unwrap_or_default(), amb)
+    }
+
+    /// What the functions read of the operating point a transient starts from.
+    fn operating_point_ambient(&self) -> SolveEnvironment {
+        SolveEnvironment { time: self.options.start_time, is_static: true, ..self.system.ambient() }
     }
 
     /// One equilibrium round of the transient's operating point: the DC plan
@@ -225,8 +242,7 @@ impl TransientSolver<'_> {
         };
         self.system.uic_clamps = uic_clamps;
         run.op = Some(x.clone());
-        let amb = SolveEnvironment { time: self.options.start_time, is_static: true, ..self.system.ambient() };
-        Ok((x, amb))
+        Ok((x, self.operating_point_ambient()))
     }
 
     /// The solution vector `x` by variable, as a DC result holds it.

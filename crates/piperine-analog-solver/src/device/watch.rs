@@ -89,12 +89,17 @@ impl<'a> Watches<'a> {
     pub fn accept(&self, index: usize, st: &mut InstanceState, slots: &SlotView<'_>, acc: &mut WatchAccepted) -> Result<(), AnalogError> {
         self.accept_crossings(index, st, slots, acc)?;
         self.accept_step_bounds(st, acc)?;
+        self.accept_variables(st);
+        Ok(())
+    }
+
+    /// The operating-point variables take the bytes their functions wrote last.
+    pub fn accept_variables(&self, st: &mut InstanceState) {
         for (variable, plan) in self.instance.variables.iter().enumerate() {
             if let Some((fi, write)) = plan.value {
                 st.watched.variables[variable] = Some(st.functions[fi].out[write].clone());
             }
         }
-        Ok(())
     }
 
     /// The crossings that rose through zero at the accepted solution fire their event pins.

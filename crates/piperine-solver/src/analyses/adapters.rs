@@ -44,6 +44,7 @@ impl From<DigitalLandingCause> for SideLandingCause {
             DigitalLandingCause::DeclaredReach => SideLandingCause::DeclaredReach,
             DigitalLandingCause::Irreversible => SideLandingCause::Irreversible,
             DigitalLandingCause::HostWaiter => SideLandingCause::HostWaiter,
+            DigitalLandingCause::Observed => SideLandingCause::Observed,
         }
     }
 }
@@ -252,6 +253,7 @@ impl DigitalSide for DigitalSolverAdapter {
             return Err(AnalogError::simple(SolverDomain::Digital, refusal.clone()));
         }
         self.digital.start_at(DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)?;
+        self.digital.observe_again();
         for (net, bytes) in &self.on_start {
             // A param bound before the run holds that value from the start: it is no change (§5.3.1).
             if self.digital.plan().nets[net.0 as usize].param {
@@ -282,6 +284,11 @@ impl DigitalSide for DigitalSolverAdapter {
                 AdvanceStep::Final(tick) => return Ok(AdvanceOutcome::Final(tick.0)),
             }
         }
+    }
+
+    fn take_observed(&mut self) -> Result<Vec<DeliveredChange>> {
+        let changed = self.digital.take_observed();
+        self.changed_slots(changed)
     }
 
     fn fire(&mut self, net: EventNetId, at: Tick) -> Result<()> {
@@ -339,6 +346,7 @@ impl DigitalSide for DigitalSolverAdapter {
 
     fn restore(&mut self, mark: &DigitalMark) {
         self.digital.rewind(mark);
+        self.digital.observe_again();
         self.rewound = true;
     }
 
@@ -452,7 +460,23 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
     type Mark = AssemblySnapshot;
 
     fn has_unknowns(&self) -> bool {
-        self.dc.system.circuit.netlist().max_index().is_some()
+        self.dc.system.circuit.evaluates_analog(self.dc.system.context.reads_variables)
+    }
+
+    fn only_observes(&self) -> bool {
+        !self.dc.system.circuit.evaluates_analog(false)
+    }
+
+    fn observe(&mut self, changes: &[DeliveredChange]) {
+        self.deliver(changes, Restart::None);
+    }
+
+    fn refresh_variables(&mut self) -> Result<()> {
+        let Some(x) = self.solution.take() else { return Ok(()) };
+        let amb = self.dc.system.ambient();
+        let refreshed = self.bound().analog.refresh_variables(x.as_slice().unwrap_or_default(), amb);
+        self.solution = Some(x);
+        refreshed
     }
 
     fn propose(&mut self, _now: f64, _stop: f64, _next_due: Option<f64>) -> f64 {
@@ -530,6 +554,21 @@ impl AnalogSide for TransientSide<'_, '_> {
 
     fn has_unknowns(&self) -> bool {
         self.tran.device_has_unknowns()
+    }
+
+    fn only_observes(&self) -> bool {
+        self.tran.device_only_observes()
+    }
+
+    fn observe(&mut self, changes: &[DeliveredChange]) {
+        let bound = self.tran.device_bound();
+        for change in changes {
+            bound.analog.set_discrete(change.slot.0, &change.bytes);
+        }
+    }
+
+    fn refresh_variables(&mut self) -> Result<()> {
+        self.tran.device_refresh_variables(&self.run)
     }
 
     fn propose(&mut self, _now: f64, _stop: f64, next_due: Option<f64>) -> f64 {

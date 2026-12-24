@@ -61,20 +61,25 @@ impl EngineDigital {
 
     /// One iteration of the look-ahead: the next due instant strictly before `to`, run under its own
     /// sub-checkpoint, or reported when it is a landing or a finish (then it is restored, untouched).
+    /// An instant that changed a net only a variable of the host reads is a landing too, and no time point, where the engine lands on
+    /// those (`land_on_observed`) and no other cause made it one.
     pub fn advance_instant(&mut self, to: DigitalTick) -> Result<AdvanceStep, DigitalError> {
         let Some(s) = self.next_due() else { return Ok(AdvanceStep::Reached) };
         if s >= to {
             return Ok(AdvanceStep::Reached);
         }
+        self.observed.open_ahead();
         let sub = self.mark();
         let stepped = self.microsteps(s, &[], EngineHorizon::uniform(to), EngineMode::default(), true);
-        if matches!(&stepped, Ok(Stepped::Landing { .. }) | Ok(Stepped::Done(EngineOutcome { finish: true, .. }))) {
+        let observed = self.observed.lands_ahead();
+        if observed || matches!(&stepped, Ok(Stepped::Landing { .. }) | Ok(Stepped::Done(EngineOutcome { finish: true, .. }))) {
             self.rewind(&sub);
         }
         self.release(sub);
         Ok(match stepped? {
             Stepped::Landing { cause } => AdvanceStep::Landing { tick: s, cause },
             Stepped::Done(outcome) if outcome.finish => AdvanceStep::Final(s),
+            Stepped::Done(_) if observed => AdvanceStep::Landing { tick: s, cause: DigitalLandingCause::Observed },
             Stepped::Done(_) => AdvanceStep::Ran(s),
         })
     }

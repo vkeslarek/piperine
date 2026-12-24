@@ -187,6 +187,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
                 readings.retaken.extend(std::mem::take(&mut round.boundary));
                 self.analog.retake(mark);
                 self.analog.deliver(&readings.retaken, Restart::Integrator);
+                self.observe_variables()?;
                 let attempt = self.analog.attempt(self.offset(tick), true)?;
                 self.keep_analog_traces();
                 if attempt != AttemptOutcome::Converged {
@@ -196,6 +197,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
             }
             RetakeReading::ZeroWidth(values, cause) => {
                 self.analog.deliver(&values, Restart::Integrator);
+                self.observe_variables()?;
                 let solved = self.analog.zero_width()?;
                 self.keep_analog_traces();
                 self.statistics.record_zero_width(cause);

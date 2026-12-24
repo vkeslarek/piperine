@@ -1,0 +1,128 @@
+//! What the host prints never changes what the model computes (docs/spec §15, §17.2 rule 2): the same design run with and without a
+//! printed `let` has the same records at the same times, in the order they were made.
+//!
+//! Every time and value below is worked out by hand from the source; the runs last 30 ns with steps of at most 100 ns.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use piperine_api::{ApiProject, ApiRecordField, Record, RequestOverrides, Session, Table, TableCell};
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Kept;
+
+/// Nothing continuous: `twice` is a value of the host alone, 0 until 7 ns, 6 until 12 ns and 10 after.
+const DISCRETE: &str = "module Top() { signal n: Bit<u8> = 0; let twice = n as f64 * 2.0; }
+digital for Top {
+    on at(7n) { n <- 3; }
+    on at(12n) { n <- 5; }
+    on settle() { emit(\"point\", t: now()); }
+}
+";
+
+/// The same value beside an unknown, in a design whose equations read nothing of `n`.
+const BESIDE_AN_UNKNOWN: &str = "module Top() { signal a: Electrical; signal n: Bit<u8> = 0; let twice = n as f64 * 2.0; }
+analog for Top { i(a, gnd) +> 1n * ddt(v(a)) + 1e-3 * (v(a) - 1.0 - 1e8 * now()); }
+digital for Top {
+    on at(7.3n) { n <- 3; }
+    on at(12n) { n <- 5; }
+    on settle() { emit(\"point\", t: now()); }
+}
+";
+
+/// The carrier `twice` reads is written by the settle phase, so its commits land at the next time point (§15 S1).
+const WRITTEN_AT_SETTLE: &str = "module Top() { signal a: Electrical; signal n: Bit<u8> = 0; let twice = n as f64 * 2.0; }
+analog for Top { i(a, gnd) +> 1n * ddt(v(a)) + 1e-3 * (v(a) - 1.0 - 1e8 * now()); }
+digital for Top { on settle() { n <- 1; emit(\"point\", t: now(), n: n); } }
+";
+
+/// A 30 ns transient of one design.
+struct Observation {
+    /// Its records, in order.
+    records: Vec<Record>,
+    /// Its table.
+    table: Table,
+}
+
+impl Observation {
+    /// The run of `source` that prints `print`.
+    fn of(source: &str, print: &[&str]) -> Observation {
+        let dir = tempfile::tempdir().expect("tmp");
+        let file = dir.path().join("observed.msl");
+        std::fs::write(&file, source).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let print = print.iter().map(|name| name.to_string()).collect();
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(30e-9), max_step: Some(100e-9), print, ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let kept = Rc::new(RefCell::new(Kept::default()));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        let table = session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.borrow().0.clone();
+        Observation { records, table }
+    }
+
+    /// The run of `source` with no value printed, after the one that prints `name` was found to have the same records.
+    fn unmoved(source: &str, name: &str) -> Observation {
+        let unprinted = Observation::of(source, &[]);
+        let printed = Observation::of(source, &[name]);
+        assert_eq!(printed.records, unprinted.records, "printing `{name}` moves a record");
+        unprinted
+    }
+
+    /// The real field `field` of each record of the stream `stream`.
+    fn field(&self, stream: &str, field: &str) -> Vec<f64> {
+        let of_stream = self.records.iter().filter(|record| record.stream == stream);
+        of_stream.map(|record| match record.fields.iter().find(|(name, _)| name == field) {
+            Some((_, ApiRecordField::Real(value))) => *value,
+            other => panic!("a real `{field}`: {other:?}"),
+        }).collect()
+    }
+
+    /// Whether the settle phase ran within a femtosecond of `time`.
+    fn has_a_point_at(&self, time: f64) -> bool {
+        self.field("point", "t").iter().any(|point| (point - time).abs() < 1e-15)
+    }
+
+    /// Whether the settle phase ran at the start and at the stop and nowhere else.
+    fn has_the_end_points_alone(&self) -> bool {
+        self.field("point", "t").len() == 2 && self.has_a_point_at(0.0) && self.has_a_point_at(30e-9)
+    }
+
+    /// The printed value in the row at `time`.
+    fn row_at(&self, time: f64) -> f64 {
+        let row = self.table.rows.iter().find(|row| matches!(row[0], TableCell::Real(at) if (at - time).abs() < 1e-15));
+        match row.map(|row| &row[1]) {
+            Some(TableCell::Real(value)) => *value,
+            other => panic!("a real in the row at {time:e}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_printed_let_makes_no_time_point() {
+    let run = Observation::unmoved(DISCRETE, "Top.twice");
+    assert!(run.has_the_end_points_alone(), "{:?}", run.field("point", "t"));
+    let run = Observation::unmoved(BESIDE_AN_UNKNOWN, "Top.twice");
+    assert!(!run.has_a_point_at(7.3e-9) && !run.has_a_point_at(12e-9), "no equation reads `n`: {:?}", run.field("point", "t"));
+}
+
+#[test]
+fn a_printed_let_has_a_row_where_it_changes() {
+    // a row holds the value before the instant's own changes, as that of a potential does
+    let run = Observation::of(DISCRETE, &["Top.twice"]);
+    for (time, value) in [(0.0, 0.0), (7e-9, 0.0), (12e-9, 6.0), (30e-9, 10.0)] {
+        assert_eq!(run.row_at(time), value, "at {time:e}: {:?}", run.table.rows);
+    }
+    let beside = Observation::of(BESIDE_AN_UNKNOWN, &["Top.twice"]);
+    assert_eq!((beside.row_at(0.0), beside.row_at(30e-9)), (0.0, 10.0), "{:?}", beside.table.rows);
+}
+
+#[test]
+fn a_printed_let_reads_a_settle_commit_at_the_next_time_point() {
+    // the operating point holds `n <- 1`: every later solution is reached with it (§15 S2)
+    let run = Observation::unmoved(WRITTEN_AT_SETTLE, "Top.twice");
+    assert!(run.field("point", "t").len() > 1);
+    let printed = Observation::of(WRITTEN_AT_SETTLE, &["Top.twice"]);
+    let values: Vec<&TableCell> = printed.table.rows.iter().map(|row| &row[1]).collect();
+    assert_eq!(values[0], &TableCell::Real(0.0));
+    assert!(values[1..].iter().all(|value| **value == TableCell::Real(2.0)), "{values:?}");
+}
