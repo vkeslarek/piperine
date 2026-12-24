@@ -4,15 +4,15 @@
 //! no derivative. Its derivative is a central difference of that function over the table of the session, down the whole chain
 //! (`Params::moved`), as `Params::changes` recomputes it for a `set`.
 //!
-//! A difference with steps `h` and `h / 2` gives two slopes and two bends (`f(x + h) - 2 f(x) + f(x - h)`). Where the function is
-//! smooth the slopes agree, to an error that falls with `h^2`, and the bends are as 4 to 1. At a corner the bends are as 2 to 1
-//! and at a jump as 1 to 1, though a central difference still gives a number there: the mean of two slopes, or a height over
-//! `h`. That number is refused, with the name of the derived param. A step too long for the function (a param whose value is 0
-//! says nothing of its scale) shows as slopes that disagree, and a shorter one is tried; where the param hardly moves the real, a
-//! longer one.
+//! What tells a derivative from a jump and from a corner is [`CentralDifference`], the rule of both sub-solvers. What is of this file is
+//! the scale of the step: a param whose value is 0 says nothing of its own, and a real that hardly moves beside its size needs a longer
+//! step to have digits left. A difference cannot see a cast to `f16`, `f32` or `f128`, which gives 0 for a small move; the code says it,
+//! and the param is refused.
 
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 
+use piperine_abi::difference::{CentralDifference, ReadRise};
 use piperine_ir::Ir;
 use piperine_plan::GradientReads;
 use piperine_solver::prelude::{GradientParam, ParamTangent};
@@ -83,26 +83,31 @@ struct DerivedReal {
 
 impl DerivedReal {
     /// Every real of every param of the design that `path` reaches down the derive plan, a parent before its children. `P0010`
-    /// for a param that holds a float that is no `f64`: nothing carries its share of the derivative.
+    /// for a param that holds a float that is no `f64`, or that follows what moves through a cast to one: nothing carries its share of
+    /// the derivative.
     fn from(ir: &Ir, table: &Params, path: &ParamPath) -> Result<Vec<DerivedReal>, Failure> {
         let mut reached = BTreeSet::from([(path.instance.as_str(), path.param.as_str())]);
         let mut reals = Vec::new();
         for binding in table.plan().bindings() {
-            if !binding.reads.iter().any(|read| reached.contains(&(binding.parent.as_str(), read.as_str()))) {
+            let mut moving = binding.reads.iter().filter(|read| reached.contains(&(binding.parent.as_str(), read.as_str()))).peekable();
+            if moving.peek().is_none() {
                 continue;
+            }
+            if moving.any(|read| binding.rounds(ir, read)) {
+                return Err(DerivedReal::refused(&binding.child, &binding.param, path, "through a cast to `f16`, `f32` or `f128`"));
             }
             reached.insert((binding.child.as_str(), binding.param.as_str()));
             for float in FloatLeaf::of(ir, &binding.value_type) {
-                let leaf = float.offset.ok_or_else(|| DerivedReal::not_carried(&binding.child, &binding.param, path))?;
+                let leaf = float.offset.ok_or_else(|| DerivedReal::refused(&binding.child, &binding.param, path, "and holds a float that is no `f64`"))?;
                 reals.push(DerivedReal { instance: binding.child.clone(), param: binding.param.clone(), leaf });
             }
         }
         Ok(reals)
     }
 
-    /// `P0010` for the param `param` of `instance`, which derives from `path` and holds a float that is no `f64`.
-    fn not_carried(instance: &str, param: &str, path: &ParamPath) -> Failure {
-        let message = format!("`{instance}.{param}` is derived from `{}` and holds a float that is no `f64`: the run does not carry its derivative", path.label());
+    /// `P0010` for the param `param` of `instance`, which derives from `path` in the way `way`.
+    fn refused(instance: &str, param: &str, path: &ParamPath, way: &str) -> Failure {
+        let message = format!("`{instance}.{param}` is derived from `{}` {way}: the run does not carry its derivative", path.label());
         Failure::Host { code: "P0010", message }
     }
 }
@@ -120,40 +125,24 @@ struct DerivedSlopes<'a> {
 }
 
 impl DerivedSlopes<'_> {
-    /// The steps tried around a value that is not 0, as parts of the first: longer ones where the reals hardly move, then shorter
-    /// ones where the function bends within the first.
-    const TRIES: [f64; 5] = [1.0, 1e2, 1e4, 1e-2, 1e-4];
-
-    /// The steps tried around a value of 0, which says nothing of the scale of the param.
-    const TRIES_AT_ZERO: [f64; 8] = [1.0, 1e-2, 1e-4, 1e-6, 1e-8, 1e-10, 1e-12, 1e-14];
-
-    /// The steps to try around `value`, in order. The first is the cube root of the rounding of an `f64`, relative to the value,
-    /// where a central difference loses least to both of its errors.
-    fn steps(value: f64) -> Vec<f64> {
-        let (scale, tries) = if value == 0.0 { (1.0, Self::TRIES_AT_ZERO.as_slice()) } else { (value.abs(), Self::TRIES.as_slice()) };
-        tries.iter().map(|part| f64::EPSILON.cbrt() * scale * part).collect()
-    }
-
     /// The derivative of each real, in their order; `P0010` naming the first that has none.
     fn solve(&self) -> Result<Vec<f64>, Failure> {
         let centre = self.reals_at(self.value)?;
-        let mut found: Vec<RealSlope> = centre.iter().map(|_| RealSlope::default()).collect();
-        for (attempt, step) in Self::steps(self.value).into_iter().enumerate() {
-            let (long, short) = (self.pair(step)?, self.pair(0.5 * step)?);
-            for (at, slope) in found.iter_mut().enumerate().filter(|(_, slope)| !slope.is_resolved()) {
-                slope.take(centre[at], long.of(at), short.of(at), attempt == 0);
+        let known: RefCell<BTreeMap<u64, Vec<f64>>> = RefCell::new(BTreeMap::new());
+        let real_at = |real: usize, value: f64| -> Result<f64, Failure> {
+            if let Some(reals) = known.borrow().get(&value.to_bits()) {
+                return Ok(reals[real]);
             }
-            if found.iter().all(RealSlope::is_resolved) {
-                break;
-            }
-        }
-        found.iter().zip(self.reals).map(|(slope, real)| slope.derivative().ok_or_else(|| self.without_derivative(real))).collect()
-    }
-
-    /// The reals with the param `step` above its value and `step` under it.
-    fn pair(&self, step: f64) -> Result<RealPair, Failure> {
-        let (above, under) = (self.value + step, self.value - step);
-        Ok(RealPair { width: above - under, above: self.reals_at(above)?, under: self.reals_at(under)? })
+            let reals = self.reals_at(value)?;
+            let found = reals[real];
+            known.borrow_mut().insert(value.to_bits(), reals);
+            Ok(found)
+        };
+        let slope = |at: usize, real: &DerivedReal| -> Result<f64, Failure> {
+            let found = RealSlope { value: self.value, middle: centre[at] }.solve(|value| real_at(at, value))?;
+            found.ok_or_else(|| self.without_derivative(real))
+        };
+        self.reals.iter().enumerate().map(|(at, real)| slope(at, real)).collect()
     }
 
     /// The value of each real with the param at `value`.
@@ -177,119 +166,92 @@ impl DerivedSlopes<'_> {
     }
 }
 
-/// Every real with the param moved up and down by one step.
-struct RealPair {
-    /// The distance of the two values of the param, as they were rounded.
-    width: f64,
-    /// The reals at the higher value.
-    above: Vec<f64>,
-    /// The reals at the lower value.
-    under: Vec<f64>,
-}
-
-impl RealPair {
-    /// The two values of the real at `at`.
-    fn of(&self, at: usize) -> StepDifference {
-        StepDifference { width: self.width, above: self.above[at], under: self.under[at] }
-    }
-}
-
-/// One real at two values of the param.
-#[derive(Clone, Copy)]
-struct StepDifference {
-    /// The distance of the two values of the param.
-    width: f64,
-    /// The real at the higher value.
-    above: f64,
-    /// The real at the lower value.
-    under: f64,
-}
-
-impl StepDifference {
-    /// The rise from the lower value to the higher.
-    fn rise(self) -> f64 {
-        self.above - self.under
-    }
-
-    /// The slope over the two.
-    fn slope(self) -> f64 {
-        self.rise() / self.width
-    }
-
-    /// How far the two stand from a line through `centre`.
-    fn bend(self, centre: f64) -> f64 {
-        ((self.above - centre) - (centre - self.under)).abs()
-    }
-
-    /// The largest rounding of the values read, `centre` among them.
-    fn rounding(self, centre: f64) -> f64 {
-        f64::EPSILON * self.above.abs().max(self.under.abs()).max(centre.abs())
-    }
-}
-
-/// The derivative of one real as the tries find it.
-#[derive(Default)]
+/// One real as a function of the param, around the value the param has.
 struct RealSlope {
-    /// The slope of the try whose rise stands furthest over the rounding, and by how many roundings it does.
-    best: Option<(f64, f64)>,
-    /// The largest slope any try saw.
-    largest: f64,
-    /// The slope of the last try, when the function is smooth over it.
-    last: Option<f64>,
+    /// The value of the param.
+    value: f64,
+    /// The real there.
+    middle: f64,
 }
 
 impl RealSlope {
-    /// Two slopes that differ by less than this part of the rise agree. The shorter step is then off by a third of it.
-    const AGREES: f64 = 1e-6;
+    /// The first steps tried around a value that is not 0, as parts of [`CentralDifference::RELATIVE_STEP`] of it: a longer one where the
+    /// real hardly moves beside its size.
+    const LONGER: [f64; 3] = [1.0, 1e2, 1e4];
 
-    /// A bend under this many roundings is one of rounding.
-    const NOISE: f64 = 64.0;
+    /// Those tried around a value of 0: shorter ones, until one is short beside the scale of the function.
+    const SHORTER: [f64; 8] = [1.0, 1e-2, 1e-4, 1e-6, 1e-8, 1e-10, 1e-12, 1e-14];
 
     /// A rise under this many roundings has too few digits left for a derivative.
     const RESOLVED: f64 = 1e5;
 
-    /// Takes the differences over `long` and over `short`, half as wide, around `centre`. `is_first` for the first try, whose
-    /// rise alone may drown in the rounding: a shorter one may hide a corner there.
-    fn take(&mut self, centre: f64, long: StepDifference, short: StepDifference, is_first: bool) {
-        self.last = None;
-        let slope = short.slope();
-        if !(long.slope().is_finite() && slope.is_finite() && centre.is_finite()) {
-            return;
+    /// Two slopes this near, as a part of the longer step's, are of a function the step is short for.
+    const SETTLED: f64 = 1e-3;
+
+    /// The first steps to try, in order.
+    fn steps(&self) -> Vec<f64> {
+        let (scale, parts) = if self.value == 0.0 { (1.0, Self::SHORTER.as_slice()) } else { (self.value.abs(), Self::LONGER.as_slice()) };
+        parts.iter().map(|part| CentralDifference::RELATIVE_STEP * scale * part).collect()
+    }
+
+    /// The derivative of the real `real_at` gives for a value of the param; `None` where it has none. A real no step moves has the
+    /// derivative 0, and so has one whose slope falls away with the step (`x^3` at 0); one that moves by a few roundings has a
+    /// derivative no step tells.
+    fn solve<E>(&self, real_at: impl Fn(f64) -> Result<f64, E>) -> Result<Option<f64>, E> {
+        let mut rests = true;
+        for step in self.steps() {
+            let slopes = RefCell::new(Vec::new());
+            let ends = |step: f64| -> Result<(f64, f64), E> {
+                let (ahead, behind) = (real_at(self.value + step)?, real_at(self.value - step)?);
+                slopes.borrow_mut().push((ahead - behind) / (2.0 * step));
+                Ok((ahead, behind))
+            };
+            let reads = |step: f64| -> Result<Vec<ReadRise>, E> {
+                let rise = real_at(self.value + step)? - real_at(self.value - step)?;
+                Ok(vec![ReadRise { rise, value: self.value, change: 2.0 * step }])
+            };
+            let found = CentralDifference { step, middle: self.middle }.slope(ends, reads)?;
+            let seen = StepSlopes(slopes.into_inner());
+            match found {
+                Some(slope) if seen.are_settled() && self.is_resolved(slope, step) => return Ok(Some(slope)),
+                Some(slope) => rests &= slope == 0.0 || seen.fall_away(),
+                None => rests = false,
+            }
         }
-        self.largest = self.largest.max(slope.abs()).max(long.slope().abs());
-        let rounding = short.rounding(centre).max(long.rounding(centre)).max(f64::MIN_POSITIVE);
-        let rise = short.rise().abs();
-        let is_straight = short.bend(centre) <= Self::NOISE * rounding;
-        let is_smooth = if is_straight { is_first || rise >= Self::RESOLVED * rounding } else { long.bend(centre) > 3.0 * short.bend(centre) };
-        if !is_smooth {
-            return;
-        }
-        self.last = Some(slope);
-        let apart = (long.slope() - slope).abs() * short.width;
-        let clear = rise / rounding;
-        if apart <= Self::AGREES * rise + Self::NOISE * rounding && self.best.is_none_or(|(_, before)| clear > before) {
-            self.best = Some((slope, clear));
+        Ok(rests.then_some(0.0))
+    }
+
+    /// Whether the rise of a real of this slope over `step` has enough digits.
+    fn is_resolved(&self, slope: f64, step: f64) -> bool {
+        slope != 0.0 && (2.0 * step * slope).abs() >= Self::RESOLVED * f64::EPSILON * self.middle.abs()
+    }
+}
+
+/// The slopes one try saw, the longest step first.
+struct StepSlopes(Vec<f64>);
+
+impl StepSlopes {
+    /// Whether the last two are one, as those of a function the steps are short for.
+    fn are_settled(&self) -> bool {
+        match self.0.as_slice() {
+            [.., long, short] => (long - short).abs() <= RealSlope::SETTLED * long.abs(),
+            _ => false,
         }
     }
 
-    /// Whether a try gave a derivative with enough digits.
-    fn is_resolved(&self) -> bool {
-        self.best.is_some_and(|(_, clear)| clear >= Self::RESOLVED)
-    }
-
-    /// The derivative; `None` when no try gave one. A real no try moved has the derivative 0, and so has one whose slope falls
-    /// away with the step (`x^3` at 0); one that moves by a few roundings has a derivative the difference cannot tell.
-    fn derivative(&self) -> Option<f64> {
-        match (self.best, self.last) {
-            (Some((slope, clear)), _) => (clear >= Self::RESOLVED || clear == 0.0).then_some(slope),
-            (None, Some(last)) => (last.abs() <= Self::AGREES * self.largest).then_some(0.0),
-            (None, None) => None,
+    /// Whether the last is nothing beside the first: the slope goes to 0 with the step.
+    fn fall_away(&self) -> bool {
+        match self.0.as_slice() {
+            [first, .., last] => last.abs() <= CentralDifference::AGREES * first.abs(),
+            _ => false,
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::convert::Infallible;
+
     use piperine_parity::contract::ToleranceContract;
 
     use super::*;
@@ -298,17 +260,10 @@ mod tests {
     struct Written;
 
     impl Written {
-        /// The slope of `function` at `value`, by the tries of [`DerivedSlopes::solve`]; `None` where it has none.
+        /// The slope of `function` at `value`, as [`RealSlope::solve`] finds it; `None` where it has none.
         fn slope(function: impl Fn(f64) -> f64, value: f64) -> Option<f64> {
-            let pair = |step: f64| StepDifference { width: (value + step) - (value - step), above: function(value + step), under: function(value - step) };
-            let mut slope = RealSlope::default();
-            for (attempt, step) in DerivedSlopes::steps(value).into_iter().enumerate() {
-                slope.take(function(value), pair(step), pair(0.5 * step), attempt == 0);
-                if slope.is_resolved() {
-                    break;
-                }
-            }
-            slope.derivative()
+            let solved: Result<Option<f64>, Infallible> = RealSlope { value, middle: function(value) }.solve(|value| Ok(function(value)));
+            solved.unwrap_or_else(|never| match never {})
         }
 
         /// Asserts that the slope of `function` at `value` is `expected`, under the contract of a gradient.

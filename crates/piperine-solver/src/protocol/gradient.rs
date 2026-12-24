@@ -32,6 +32,11 @@ pub enum MissingGradient {
         /// What is written from it, in words.
         written: String,
     },
+    /// The code that computes the value gives no derivative where the param is, though no event is lost (`P0010`).
+    NoDerivative {
+        /// Why, in words, with the instance or the net.
+        why: String,
+    },
 }
 
 impl MissingGradient {
@@ -40,8 +45,7 @@ impl MissingGradient {
         match (self, other) {
             (MissingGradient::Grazing { cross, .. }, MissingGradient::Grazing { cross: another, .. }) => cross == another,
             (MissingGradient::EventAppears { event }, MissingGradient::EventAppears { event: another }) => event == another,
-            (MissingGradient::Rounded { .. }, MissingGradient::Rounded { .. }) => self == other,
-            (MissingGradient::Grazing { .. } | MissingGradient::EventAppears { .. } | MissingGradient::Rounded { .. }, _) => false,
+            (MissingGradient::Grazing { .. } | MissingGradient::EventAppears { .. } | MissingGradient::Rounded { .. } | MissingGradient::NoDerivative { .. }, _) => self == other,
         }
     }
 }

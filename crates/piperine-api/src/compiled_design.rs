@@ -14,6 +14,7 @@ use piperine_transpile::{Compiled, Settings, Transpiler};
 
 use crate::compile_timing::CompileTiming;
 use crate::failure::Failure;
+use crate::gradients::DesignCasts;
 use crate::host_value::HostValue;
 use crate::metadata::DeclaredItems;
 use crate::project::Project;
@@ -44,6 +45,8 @@ struct DesignParts {
     structure: DesignStructure,
     /// The reads the build differentiated against: none for a request with no gradient.
     gradient_reads: GradientReads,
+    /// Where the code of the design takes a derivative by a cast: none for a request with no gradient.
+    casts: DesignCasts,
     /// What another build of the project starts from.
     origin: Arc<DesignOrigin>,
 }
@@ -169,6 +172,11 @@ impl CompiledDesign {
         &self.parts.gradient_reads
     }
 
+    /// Where the code of the design takes a derivative by a cast.
+    pub(crate) fn casts(&self) -> &DesignCasts {
+        &self.parts.casts
+    }
+
     /// What the source of the design declares.
     pub(crate) fn declared(&self) -> &DeclaredItems {
         &self.parts.declared
@@ -201,18 +209,19 @@ impl CompiledDesign {
         let request = ResolvedRequest::of(&ir, spec, probes)?;
         let structure = DesignStructure::of(&ir, spec)?;
         let gradient_reads = request.gradients.reads(&ir);
-        let compiled = CompiledDesign::compile(&ir, &origin, spec, gradient_reads.clone(), &mut || compiling(&top))?;
+        let (compiled, casts) = CompiledDesign::compile(&ir, &origin, spec, gradient_reads.clone(), &mut || compiling(&top))?;
         let timing = CompileTiming::of(&front, compiled.report(), opening.elapsed());
-        Ok((CompiledDesign { parts: Arc::new(DesignParts { ir, compiled, top, declared, warnings, timing, structure, gradient_reads, origin }) }, request))
+        Ok((CompiledDesign { parts: Arc::new(DesignParts { ir, compiled, top, declared, warnings, timing, structure, gradient_reads, casts, origin }) }, request))
     }
 
-    /// `ir`, the design of `spec`, compiled or found in the cache, with the partials of `reads`; `compiling` is called once
+    /// `ir`, the design of `spec`, compiled or found in the cache, with the partials of `reads`, and the casts of its code; `compiling` is called once
     /// before `rustc` runs. The compiled design owns what a bind reads: the transpiler's plans are dropped here, so the two never live together with a circuit. A
     /// library of an extern module that cannot be opened or matched is a coded diagnostic at the module.
-    fn compile(ir: &Arc<Ir>, origin: &DesignOrigin, spec: &RunSpec, reads: GradientReads, compiling: &mut dyn FnMut()) -> Result<Compiled, Failure> {
+    fn compile(ir: &Arc<Ir>, origin: &DesignOrigin, spec: &RunSpec, reads: GradientReads, compiling: &mut dyn FnMut()) -> Result<(Compiled, DesignCasts), Failure> {
         let failures = LinkFailure { project: &origin.project, spec };
         let transpiler = Transpiler::differentiated(ir.clone(), reads).map_err(|e| failures.of(e))?;
-        transpiler.compile_announced(&origin.settings, compiling).map_err(|e| failures.of(e))
+        let compiled = transpiler.compile_announced(&origin.settings, compiling).map_err(|e| failures.of(e))?;
+        Ok((compiled, DesignCasts::of(&transpiler)))
     }
 
     /// The first key of `spec` that asks another design than this one, `None` when this is its design. The params are read

@@ -8,7 +8,7 @@
 use piperine_ir::Ir;
 use piperine_solver::prelude::{CircuitInstance, FlowTerm, GradientParam, GradientRequest, GradientView, MissingGradient, NetId, ObservedReal};
 
-use super::{FloatLeaf, GradientParams, NoGradient};
+use super::{DesignCasts, FloatLeaf, GradientParams, NoGradient};
 use crate::failure::Failure;
 use crate::probe::{Column, Probe};
 use crate::table::TableCell;
@@ -184,9 +184,9 @@ impl GradientColumns {
         self.params.iter().map(|param| format!("d(value)/d({param})")).collect()
     }
 
-    /// What the solver is asked for: `params` and the reals beside the unknowns.
-    pub(crate) fn request(&self, params: Vec<GradientParam>) -> GradientRequest {
-        GradientRequest { params, observed: self.observed.clone() }
+    /// What the solver is asked for: `params` and the reals beside the unknowns, in a design that rounds where `casts` says.
+    pub(crate) fn request(&self, params: Vec<GradientParam>, casts: &DesignCasts) -> GradientRequest {
+        GradientRequest { params, observed: self.observed.clone(), rounded: casts.rounded().to_vec(), described: casts.described().to_vec() }
     }
 
     /// The derivatives `view` holds, one cell for each name, whatever value the signals have.

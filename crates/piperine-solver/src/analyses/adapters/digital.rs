@@ -1,7 +1,7 @@
 //! The discrete side of the protocol over the digital engine: `DigitalSolverAdapter` converts and forwards, and keeps the
 //! analog copy's slot map.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -230,7 +230,7 @@ impl DigitalSolverAdapter {
         self.reasons = Some(reasons.clone());
         let carried = match self.digital.tangents_mut().filter(|_| later_point) {
             Some(tangents) => tangents.reseed(&seeds),
-            None => self.digital.carry_tangents(CarrierTangents::new(&seeds).with_rounded(self.rounded_sites(names, request, reasons)?)),
+            None => self.digital.carry_tangents(CarrierTangents::new(&seeds).with_rounded(self.rounded_sites(names, request, reasons)?, Self::described(names, request))),
         };
         carried.map_err(DigitalSolverAdapter::digital_error)
     }
@@ -239,17 +239,23 @@ impl DigitalSolverAdapter {
     fn rounded_sites(&self, names: &NameMap, request: &GradientRequest, reasons: &MissingReasons) -> Result<Vec<RoundedSite>> {
         let mut sites = Vec::new();
         for rounded in &request.rounded {
-            let (call, read, write) = match rounded.place {
-                RoundedPlace::Reaction { reaction, read, write } => (RoundedCall::Reaction(reaction), read, write),
-                RoundedPlace::Definition { function, read, write } => (RoundedCall::Function(function), read, write),
-                RoundedPlace::Pin(_) | RoundedPlace::Variable(_) => continue,
+            let (call, read, write, delay) = match rounded.place {
+                RoundedPlace::Reaction { reaction, read, write, delay } => (RoundedCall::Reaction(reaction), read, write, delay),
+                RoundedPlace::Definition { function, read, write } => (RoundedCall::Function(function), read, write, false),
+                RoundedPlace::Pin(_) | RoundedPlace::Probes | RoundedPlace::Time | RoundedPlace::Variable(_) => continue,
             };
             let Some(instance) = names.instances.iter().position(|path| *path == rounded.label) else {
                 return Err(AnalogError::simple(SolverDomain::Sensitivity, format!("internal error: the circuit has no instance `{}`, whose read a cast rounds", rounded.label)));
             };
-            sites.push(RoundedSite { instance: instance as u32, call, read, write, cause: TangentCause::Given(reasons.number(rounded.reason())) });
+            sites.push(RoundedSite { instance: instance as u32, call, read, write, delay, cause: TangentCause::Given(reasons.number(rounded.reason())) });
         }
         Ok(sites)
+    }
+
+    /// The positions of the instances whose code the host of `request` looked through.
+    fn described(names: &NameMap, request: &GradientRequest) -> Vec<u32> {
+        let described: HashSet<&str> = request.described.iter().map(String::as_str).collect();
+        (0u32..).zip(&names.instances).filter(|(_, path)| described.contains(path.as_str())).map(|(position, _)| position).collect()
     }
 
     /// The real of a param net that `moved` is.
@@ -270,6 +276,10 @@ impl DigitalSolverAdapter {
         let instance = match cause {
             TangentCause::Given(reason) => return Err(reason),
             TangentCause::CommitsChange { instance, .. } | TangentCause::OrderChanges { instance, .. } | TangentCause::OutputChanges { instance, .. } => instance,
+            TangentCause::CalledOnce { .. } | TangentCause::NoSlope { .. } | TangentCause::Narrow { .. } | TangentCause::InVariant { .. } => {
+                let why = cause.no_derivative(plan).unwrap_or_else(|| format!("{cause:?}"));
+                return Err(reasons.number(MissingGradient::NoDerivative { why }));
+            }
         };
         let event = plan.instances.get(instance as usize).map_or_else(|| format!("instance {instance}"), |instance| instance.path.clone());
         Err(reasons.number(MissingGradient::EventAppears { event }))

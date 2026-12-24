@@ -1,6 +1,7 @@
 //! The gradients of a run as a host reads them: what a run asked for them gives ([`Gradients`]), why one is missing
 //! ([`NoGradient`]), and which params have one ([`GradientAvailability`]).
 
+mod casts;
 mod columns;
 mod entries;
 mod float_leaves;
@@ -14,6 +15,7 @@ use piperine_solver::prelude::MissingGradient;
 
 use crate::record::{Record, SweptPoint};
 
+pub(crate) use casts::DesignCasts;
 pub(crate) use columns::{GradientColumns, GradientRows, NetTangent, RowPlace, SignalNames};
 pub(crate) use entries::{GradientEntries, RealField};
 pub(crate) use float_leaves::FloatLeaf;
@@ -77,15 +79,28 @@ pub enum NoGradient {
         /// The value, as the run names it.
         what: String,
     },
+    /// A value that moves with the param reaches another through a cast to `f16`, `f32` or `f128`, which carries no derivative (`P0010`).
+    Rounded {
+        /// What is read, in words.
+        read: String,
+        /// What is written from it, in words.
+        written: String,
+    },
+    /// The code that computes the value gives no derivative where the param is: it jumps or turns a corner there, or cannot be called
+    /// again to be differenced (`P0010`).
+    NoDerivative {
+        /// Why, in words, with the path of the instance or the net.
+        why: String,
+    },
 }
 
 impl NoGradient {
-    /// The code of the diagnostic: `E0807`, `E0808`, or `P0010` for a value whose derivative is not carried.
+    /// The code of the diagnostic: `E0807`, `E0808`, or `P0010` for a derivative the run does not carry.
     pub fn code(&self) -> &'static str {
         match self {
             NoGradient::Grazing { .. } => "E0807",
             NoGradient::EventAppears { .. } => "E0808",
-            NoGradient::NotCarried { .. } => "P0010",
+            NoGradient::NotCarried { .. } | NoGradient::Rounded { .. } | NoGradient::NoDerivative { .. } => "P0010",
         }
     }
 }
@@ -95,6 +110,8 @@ impl From<&MissingGradient> for NoGradient {
         match missing {
             MissingGradient::Grazing { cross, time } => NoGradient::Grazing { cross: cross.clone(), time: *time },
             MissingGradient::EventAppears { event } => NoGradient::EventAppears { event: event.clone() },
+            MissingGradient::Rounded { read, written } => NoGradient::Rounded { read: read.clone(), written: written.clone() },
+            MissingGradient::NoDerivative { why } => NoGradient::NoDerivative { why: why.clone() },
         }
     }
 }
@@ -105,6 +122,8 @@ impl fmt::Display for NoGradient {
             NoGradient::Grazing { cross, time } => write!(f, "{}: `{cross}` only touches its level at {time:e} s, so its time has no derivative", self.code()),
             NoGradient::EventAppears { event } => write!(f, "{}: a small change of the param makes `{event}` appear, disappear or change its order", self.code()),
             NoGradient::NotCarried { what } => write!(f, "{}: the run does not carry the derivative of `{what}`", self.code()),
+            NoGradient::Rounded { read, written } => write!(f, "{}: {read} moves with the param and reaches {written} through a cast to `f16`, `f32` or `f128`, which carries no derivative", self.code()),
+            NoGradient::NoDerivative { why } => write!(f, "{}: {why}", self.code()),
         }
     }
 }

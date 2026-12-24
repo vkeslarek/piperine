@@ -113,6 +113,8 @@ pub enum RoundedPlace {
         read: u32,
         /// The position of the write.
         write: u32,
+        /// Whether the read reaches the delay of the commit, and not what it writes.
+        delay: bool,
     },
     /// The same of a function of the discrete side.
     Definition {
@@ -123,9 +125,13 @@ pub enum RoundedPlace {
         /// The position of the write.
         write: u32,
     },
-    /// The value of a discrete pin that an analog function takes with no partial declared against it: an element of an array, the
-    /// drives of a net, the bits of a float.
+    /// The value of the discrete pin at this row, in an analog function.
     Pin(u32),
+    /// A potential, a flow or the output of a site that the instance reads, in an analog function. Whichever moves, the equations the
+    /// instance writes and its crossings have no derivative.
+    Probes,
+    /// The time or the lag of a kernel, in an analog function.
+    Time,
     /// An operating-point variable, whatever it reads.
     Variable(String),
 }
@@ -140,6 +146,9 @@ pub struct GradientRequest {
     pub observed: Vec<ObservedReal>,
     /// The reads of the design that a cast to another float rounds; the host finds them in the code.
     pub rounded: Vec<RoundedRead>,
+    /// The paths of the instances whose code the host looked through for `rounded`. Of any other the discrete side takes what it writes to
+    /// a net with an `f32` for rounded.
+    pub described: Vec<String>,
 }
 
 /// How everything the next solve reads moves with one param, at the last accepted point.
@@ -296,7 +305,11 @@ impl ForwardSensitivity {
     fn rounded_slots(request: &GradientRequest, names: &NameMap) -> Result<Vec<(u32, usize)>> {
         let mut slots = Vec::new();
         for (position, rounded) in request.rounded.iter().enumerate() {
-            let RoundedPlace::Pin(pin) = rounded.place else { continue };
+            let pin = match rounded.place {
+                RoundedPlace::Pin(pin) => pin,
+                RoundedPlace::Reaction { .. } | RoundedPlace::Definition { .. } | RoundedPlace::Variable(_) => continue,
+                RoundedPlace::Probes | RoundedPlace::Time => return Err(Self::refused(format!("{} reaches {} of `{}` through a cast to `f16`, `f32` or `f128`", rounded.read, rounded.written, rounded.label))),
+            };
             let instance = names.instances.iter().position(|path| *path == rounded.label);
             let Some(site) = instance.and_then(|instance| names.pins[instance].discrete.iter().nth(pin as usize)) else {
                 return Err(Self::internal(format!("`{}` has no discrete pin {pin}, whose read a cast rounds", rounded.label)));

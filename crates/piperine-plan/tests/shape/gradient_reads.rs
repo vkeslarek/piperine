@@ -272,7 +272,7 @@ fn a_cast_that_no_read_reaches_as_a_real_is_not_told() {
     let ended = format!("signal code: Bit<u8> = 0; }}\n{load}\ndigital for M {{ on at(1u) {{ code <- if (v(p) as f32) > 1.0 {{ 1 }} else {{ 0 }}; }} }}");
     let previous = format!("signal held: Bit<f64> = 0.0; signal before: Bit<f64> = 0.0; }}\n{load}\ndigital for M {{ on at(1u) {{ before <- held.prev(); }} }}");
     for source in [ended, previous] {
-        assert_eq!(RoundedModule::casts(&source), [], "{source}");
+        assert!(RoundedModule::casts(&source).is_empty(), "{source}");
     }
 }
 
@@ -350,7 +350,7 @@ fn a_function_value_that_casts_nothing_of_a_param_keeps_its_partial() {
         let terms = ModulePlan::function(&plan, PlanMode::Terms);
         let against: Vec<PlanSource> = terms.read_partials.iter().map(|partial| terms.reads[partial.read]).collect();
         assert_eq!(against, [PlanSource::Param(0)], "{before} {value}");
-        assert_eq!(HiddenCast::of_a_commit(before, &value), [], "{before} {value}");
+        assert!(HiddenCast::of_a_commit(before, &value).is_empty(), "{before} {value}");
     }
 }
 

@@ -45,7 +45,7 @@ impl Session {
     /// the reals `columns` reads.
     pub(super) fn gradient_request(&self, columns: &GradientColumns) -> Result<GradientRequest, Failure> {
         let seeds = GradientSeeds { ir: self.ir(), table: &self.params, derive: self.design.compiled(), reads: self.design.gradient_reads() };
-        Ok(columns.request(seeds.of(&self.gradients)?))
+        Ok(columns.request(seeds.of(&self.gradients)?, self.design.casts()))
     }
 
     /// The run about to start gives gradients, and its table has the columns `signal_columns` for them.
