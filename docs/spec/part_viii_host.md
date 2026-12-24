@@ -448,8 +448,8 @@ signals, adds `d(value)/d(<param>)`. Each point of a `dc` sweep has its own entr
 batch (`sweeps`, `mc`, `optimize`) takes `gradients` as a lone run does, and each of its points
 gives its own. A `dc` run may differentiate by the param it sweeps: the derivative at each point
 is that of a shift of the whole sweep, and a real carrier that keeps a value committed at an
-earlier point keeps its sensitivity too. A field that holds no value (a `None`) has no gradient, and
-that is not 0. A value that is not a float has none: it acts on a record through the times of
+earlier point keeps its sensitivity too. A field that holds no value (a `None`) has no
+gradient, and that is not 0. A value that is not a float has none: it acts on a record through the times of
 the events it causes. A param that reaches a device only through a param another instance
 derives from it has the derivative of the whole chain. Where a derivative cannot be given, the
 diagnostic stands in the place of the number, and it is never 0.
@@ -525,7 +525,8 @@ than it changes the values.
   response this way, with nothing written in the model.
 
 > **Resolution.** "Real type" in rule 4 is a float type (`Float<N>`). In a composite value,
-> each float-typed leaf carries its own sensitivity and every other leaf carries none.
+> each float-typed leaf carries its own sensitivity and every other leaf carries none. Only
+> `f64` carries one yet: the other float widths are refused above ("What has no gradient yet").
 
 > **Resolution.** The side of `ẋ` in 4a is the one the reaction reads: for `n = 0` the left
 > derivative at `t*`; after a jump, the derivative of the right value. Rules 4b–4g are stated
