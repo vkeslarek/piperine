@@ -867,7 +867,7 @@ impl BodyPlan {
         for set in &times {
             all.union(set);
         }
-        // and the record of each trace site, which reads what its fields read
+        // and the record of each trace site, which reads what its fields and the conditions it stands under read
         let traced: Vec<ReadSet> = (0..body.traces().len() as u32).map(|k| ReadSet::target(body, Query::Trace(k))).collect();
         for set in &traced {
             all.union(set);

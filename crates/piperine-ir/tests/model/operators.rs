@@ -230,6 +230,18 @@ fn a_trace_site_is_built_checked_printed_and_round_tripped() {
 }
 
 #[test]
+fn a_trace_of_no_value_reads_the_condition_it_stands_under() {
+    // whether the record is written is all it has: with no field and with a text alone, its site reads the time
+    for text in [false, true] {
+        let ir = Operators::tracing_no_value(text);
+        assert_eq!(ir.check(), vec![], "{ir}");
+        let body = ir.bodies().next().expect("a body");
+        let read = body.dependencies(DependencyTarget::Trace(0));
+        assert_eq!((read.environment, read.nodes), (vec![ValueEnvironment::Time], vec![]), "{ir}");
+    }
+}
+
+#[test]
 fn a_trace_out_of_range_in_a_function_or_mistyped_is_broken() {
     // A trace of a site the body does not have.
     let none = Operators::ir(|b| OperatorWrites { analog: vec![Operators::trace_the_probe(b, 0)], streams: vec![Operators::newton()], ..OperatorWrites::default() });
