@@ -153,15 +153,13 @@ impl CarrierTyping<'_, '_> {
                 self.infer_event_position(rhs);
                 None
             }
-            // a struct, an enum or a type parameter takes `||` and `&&` from its `impl` of `LogicalOr` or `LogicalAnd` (H.10)
-            (_, Some(ty)) if matches!(ty, CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Param(_)) => self.expressions().logical_operator_call(whole, is_and, &ty, rhs),
-            (_, left) => {
-                if let Some(other) = left.filter(|t| *t != CheckedType::Bool) {
-                    self.checker.mismatch(file, self.checker.state.design.expression_node(lhs).span, &CheckedType::Bool, &other);
-                }
+            // the right operand of a `bool` is a `bool`, run only when the left asks for it; an exit runs nothing after it
+            (_, Some(CheckedType::Bool | CheckedType::Never)) => {
                 self.expressions().check(rhs, &CheckedType::Bool);
                 Some(CheckedType::Bool)
             }
+            // every other type takes `||` and `&&` from its `impl` of `LogicalOr` or `LogicalAnd` (H.10)
+            (_, Some(ty)) => self.expressions().logical_operator_call(whole, is_and, &ty, rhs),
         }
     }
 
