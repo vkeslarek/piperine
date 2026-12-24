@@ -143,3 +143,106 @@ fn both_packages_run_the_same_blink() {
     assert!((module_high - 3.194578).abs() < 1e-4, "{module_high}");
     assert!((generic_high - 3.219512).abs() < 1e-4, "{generic_high}");
 }
+
+/// The example `bench_supply`: its board, its firmware library and the same firmware against a second chip.
+struct BenchSupply;
+
+impl BenchSupply {
+    /// The root of the workspace.
+    fn root() -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    /// The library of the firmware, built in a target directory of its own.
+    fn library() -> std::path::PathBuf {
+        let target = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("bench-supply");
+        let built = std::process::Command::new(env!("CARGO"))
+            .args(["build", "-p", "bench-supply-sim", "--offline", "--target-dir"])
+            .arg(&target)
+            .current_dir(BenchSupply::root())
+            .status()
+            .expect("cargo runs");
+        assert!(built.success(), "the library of the firmware builds");
+        target.join("debug/libbench_supply_sim.so")
+    }
+
+    /// A copy of the board's package in `directory`, its bench linked to `library`.
+    fn board(directory: &std::path::Path, library: &std::path::Path) {
+        let board = BenchSupply::root().join("examples/bench_supply/board");
+        for file in ["Piperine.toml", "src/lib.msl", "src/power.msl", "src/sensors.msl", "benches/board.msl"] {
+            let target = directory.join(file);
+            std::fs::create_dir_all(target.parent().expect("a directory")).expect("the directory is made");
+            let text = std::fs::read_to_string(board.join(file)).expect("a file of the board");
+            let linked = text.replace("../../../../target/debug/libbench_supply_sim.so", &library.display().to_string());
+            std::fs::write(target, linked).expect("the file is written");
+        }
+    }
+}
+
+impl BoardRun {
+    /// What the records of the stream `rx` of the UART end `instance` spell.
+    fn received(&self, instance: &str) -> String {
+        let bytes: Vec<u8> = self
+            .records
+            .iter()
+            .filter(|record| record.instance == instance && record.stream == "rx")
+            .map(|record| match record.fields.first() {
+                Some((_, RecordField::Integer(byte))) => *byte as u8,
+                other => panic!("a byte, not {other:?}"),
+            })
+            .collect();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+}
+
+#[test]
+fn the_bench_supply_regulates_and_reports() {
+    let directory = tempfile::tempdir().expect("a directory for the board");
+    BenchSupply::board(directory.path(), &BenchSupply::library());
+    let project = Project::at(directory.path()).unwrap_or_else(|failure| panic!("{}", failure.report()));
+    // The first report follows 2000 periods of 5 µs, 10 ms, and the sensor's measurement of some 10 ms more.
+    let run = BoardRun::of(&project, Some("board"), None, 25e-3, &["Board.vout"]).unwrap_or_else(|report| panic!("{report}"));
+    let text = run.received("Board.terminal");
+    let line = text.lines().next().unwrap_or_else(|| panic!("a line of telemetry: {text:?}"));
+    let (code, temperature) = line.strip_prefix("vout=").and_then(|rest| rest.split_once(" t=")).unwrap_or_else(|| panic!("{line:?}"));
+    // The loop holds the code 2482; 25 codes are 1 %.
+    let code: i32 = code.parse().unwrap_or_else(|_| panic!("a code: {line:?}"));
+    assert!((code - 2482).abs() <= 25, "{line}");
+    // The sensor at 41.5 °C answers raw = round((41.5 + 45) / 175 · 65535) = 32393. `sht4x` computes it in fixed point of
+    // 16 bits: -45 + 175 · 32393/65536 (the quotient by 65535, truncated to 16 bits, is 32393/65536) = 41.49864 °C,
+    // truncated to 14 bits and then to milli: 41498.
+    assert_eq!(temperature, "41498", "{line}");
+    // The output at the code held: 2482/4095 · 3.3 V at the pin, times (22k + 10k)/10k = 6.400 V.
+    let column = run.table.columns.iter().position(|column| column == "Board.vout").expect("the output");
+    let at_report = run.table.rows.iter().take_while(|row| matches!(row[0], TableCell::Real(time) if time <= 9.9e-3)).last();
+    let Some(TableCell::Real(volts)) = at_report.map(|row| &row[column]) else { panic!("a voltage") };
+    assert!((volts - 6.4).abs() < 0.1, "{volts}");
+}
+
+#[test]
+fn the_bench_supply_builds_for_a_second_chip() {
+    let root = std::fs::canonicalize(BenchSupply::root()).expect("the workspace");
+    let directory = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("second-chip");
+    std::fs::create_dir_all(directory.join("src")).expect("the directory of the small crate");
+    let manifest = format!(
+        "[package]\nname = \"bench-supply-second-chip\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[dependencies]\n\
+         bench-supply-firmware = {{ path = \"{root}/examples/bench_supply/firmware\" }}\n\
+         piperine-embedded = {{ path = \"{root}/crates/piperine-embedded\" }}\n\n[workspace]\n",
+        root = root.display()
+    );
+    std::fs::write(directory.join("Cargo.toml"), manifest).expect("the manifest is written");
+    // The chip of the contract test of `piperine-embedded`: not the simulator's, and with no simulator in its graph.
+    let chip = root.join("crates/piperine-embedded/tests/contract/second_chip.rs");
+    std::fs::copy(chip, directory.join("src/second_chip.rs")).expect("the chip is copied");
+    let library = "mod second_chip;\n\n/// The bench supply on the second chip.\npub fn supply() -> ! {\n    \
+                   bench_supply_firmware::Supply::run(second_chip::SecondChip::default(), &bench_supply_firmware::boards::Wiring::BENCH_SUPPLY)\n}\n";
+    std::fs::write(directory.join("src/lib.rs"), library).expect("the source is written");
+    std::fs::copy(root.join("Cargo.lock"), directory.join("Cargo.lock")).expect("the lock is copied");
+    let checked = std::process::Command::new(env!("CARGO"))
+        .args(["check", "--offline", "--quiet", "--target-dir"])
+        .arg(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("second-chip-target"))
+        .current_dir(&directory)
+        .output()
+        .expect("cargo runs");
+    assert!(checked.status.success(), "{}", String::from_utf8_lossy(&checked.stderr));
+}

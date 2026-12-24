@@ -18,7 +18,11 @@ module Board() {
     signal v3: Electrical;
     signal vin: Electrical;
     signal vout: Electrical;
+    // What the host sends the supply, and what the terminal receives back: the supply listens to nothing yet.
     signal host_tx: Bit<u8> = 0;
+    signal host_count: Bit<u32> = 0;
+    signal received: Bit<u8>;
+    signal count: Bit<u32>;
     let rail = Supply(v3, gnd) { volts: 3.3 };
     let input = Supply(vin, gnd) { volts: 12.0 };
     let mcu = Esp32Wroom32E(chip, v3, gnd) { firmware: BenchSupply };
@@ -36,5 +40,7 @@ module Board() {
     let trace_scl = Capacitor(chip.gpio22, gnd) { c: 100p };
     let heatsink = Sht4xModel(chip.gpio21, chip.gpio22, v3, gnd) { celsius: 41.5, humidity: 38.0 };
     let analyzer = I2cMonitor(chip.gpio21, chip.gpio22, v3, gnd);
-    let terminal = UartEnd(chip.gpio17, chip.gpio16, v3, gnd, host_tx) { baud: 115200.0 };
+    // The supply's RX is only pulled low by the terminal.
+    let pull_rx = Resistor(v3, chip.gpio16) { r: 10k };
+    let terminal = UartEnd(chip.gpio17, chip.gpio16, v3, gnd, host_tx, host_count, received, count) { baud: 115200.0 };
 }
