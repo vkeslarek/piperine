@@ -86,7 +86,7 @@ impl AnalogTyping<'_, '_> {
         let nodes: Vec<BodyExpressionId> = slots.into_iter().flatten().collect();
         // a function body admits what its call site admits (Appendix B.2.1, row 24): a probe there is no fault in itself, and
         // a call that reads it where a position admits less is that position's code, at the call
-        let typed = self.probe_natures(&nodes, file);
+        let typed = self.probe_natures(self.probe_function(*callee), &nodes, file)?;
         let natures: Vec<DeclarationId> = typed.iter().filter_map(|operand| match operand {
             CheckedType::Node(nature) => Some(*nature),
             _ => None,
@@ -130,10 +130,11 @@ impl AnalogTyping<'_, '_> {
 
     /// The type of each node `nodes` of a probe, in order: a node of its nature, or a nature parameter of the definition
     /// (checked once, against its bounds). An operand that stands for no known nature (`gnd`, a handle generic over a nature
-    /// left to its caller, the optional second node) is left out; one that is no node is a mismatch.
-    fn probe_natures(&mut self, nodes: &[BodyExpressionId], file: crate::pom::FileId) -> Vec<CheckedType> {
+    /// left to its caller, the optional second node) is left out; one that is no node is refused, and `None` comes back.
+    fn probe_natures(&mut self, function: Option<DeclarationId>, nodes: &[BodyExpressionId], file: crate::pom::FileId) -> Option<Vec<CheckedType>> {
         let mut natures = Vec::new();
-        for value in nodes {
+        let mut fits = true;
+        for (slot, value) in nodes.iter().enumerate() {
             match self.expressions().infer(*value) {
                 Some(node @ CheckedType::Node(_)) => natures.push(node),
                 Some(CheckedType::AnyNode) => {}
@@ -141,13 +142,25 @@ impl AnalogTyping<'_, '_> {
                 // the optional second node of a probe function: a value that may be left out, over a node
                 Some(optional) if self.is_optional_node(&optional) => {}
                 Some(other) => {
-                    let span = self.state.design.expression_node(*value).span;
-                    self.checker.mismatch_text(file, span, "a node", &other.name(self.checker.state.design));
+                    fits = false;
+                    self.refuse_probed_value(function.filter(|_| slot == 0), *value, &other, file);
                 }
                 None => {}
             }
         }
-        natures
+        fits.then_some(natures)
+    }
+
+    /// The refusal of `value`, of the type `found`, where a probe reads a node: `E0187` in the place of the carrier of `reader`, as
+    /// in every function over a carrier (§5.3.12), and the mismatch of a second node when no `reader` is given.
+    fn refuse_probed_value(&mut self, reader: Option<DeclarationId>, value: BodyExpressionId, found: &CheckedType, file: crate::pom::FileId) {
+        match reader {
+            Some(function) => self.refuse_value_for_a_carrier(function, value, found, file),
+            None => {
+                let span = self.state.design.expression_node(value).span;
+                self.checker.mismatch_text(file, span, "a node", &found.name(self.checker.state.design));
+            }
+        }
     }
 
     /// Whether the probe function `function` reads a node of the type `operand` (a node or a nature parameter): it satisfies the

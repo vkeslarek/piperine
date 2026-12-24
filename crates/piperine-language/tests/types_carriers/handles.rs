@@ -42,7 +42,8 @@ fn a_probe_of_a_handle_in_a_function_is_not_e0450() {
     assert!(found.iter().all(|(code, _)| code != "E0450") && found.iter().any(|(code, _)| code == "E0133"), "{found:?}");
     let number = "fn level(x: f64) -> f64 { potential(x) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> level(1.0); }\n";
     let found = CheckedSource::standard_findings(number);
-    assert!(found.iter().any(|(code, _)| code == "E0450" || code == "E0180"), "{found:?}");
+    // re-pinned from `E0450` or `E0180`: a value in the place of a carrier is an unsatisfied bound, `E0187` (§5.3.12)
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0187"], "{found:?}");
 }
 
 #[test]

@@ -301,6 +301,19 @@ fn sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier() {
 }
 
 #[test]
+fn a_probe_of_a_value_is_e0187_and_names_the_signal_that_replaces_it() {
+    // §5.3.12: a value stands where a probe reads a carrier, as where `ddt` does; the second node of a branch is no carrier of its
+    // own bound, and a value there is the mismatch it was
+    for (probe, code, at) in [("potential(v(n) * 2.0)", "E0187", "v(n) * 2.0"), ("v(1.0)", "E0187", "1.0"), ("v(n, 1.0)", "E0180", "1.0")] {
+        let src = format!("module Top() {{ signal n: Electrical; }}\nanalog for Top {{ i(n) +> v(n) - {probe}; }}\n");
+        let found = CheckedSource::standard_expected_diagnostics(&src);
+        assert_eq!(CheckedSource::codes(&found), [code], "{probe}: {found:?}");
+        assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{probe}");
+        assert_eq!(found[0].diagnostic.help.as_deref().is_some_and(|help| help.contains("signal q: Tracked; potential(q) +> ")), code == "E0187", "{probe}: {found:?}");
+    }
+}
+
+#[test]
 fn name03_ac5_probe_call_checked_against_p_probe_bound() {
     // checked against the `P: Probe` bound of `ddx`, a probe call is the reference to its branch (a call of `potential`,
     // `flow`, `v`, `i`, or of a function whose body is one such call); anywhere else it is its `f64` value
