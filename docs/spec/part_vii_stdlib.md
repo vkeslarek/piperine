@@ -2443,6 +2443,9 @@ pub fn target(name: str, margin: f64) {
 4. A reduction over an analysis is an explicit signal. Its `target` is re-emitted as it goes; the host keeps the last record (§19).
 5. `target` margins are the objectives and constraints of an optimization (§23.2).
 6. In a small-signal sweep no reaction runs, so no check is written (§16.2).
+7. A margin that is not finite (`NaN` or an infinity) meets nothing. In a search of §23.2 the candidate fails, and the failure names the target.
+
+> **Amendment.** (question 6, decided 2026-12-24 by delegation) §22.6.3 rule 7: a margin that is not finite meets nothing, so a division by zero is never an optimum. *(PARA REVISÃO)*
 
 #### 22.6.4 `include_str`, `parse_table`, `parse_hex`
 

@@ -193,7 +193,7 @@ SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
         f"Failure::{variant}": (f"{variant}Error", "each failure variant is one typed exception class")
         for variant in ("Package", "Diagnostics", "Request", "NoRun", "Host", "Backend", "Solver", "Io", "Cancelled", "Structure", "Infeasible")
     },
-    "Failure::NanMargin": ("InfeasibleError", "a candidate whose margin is NaN is infeasible, and the message names the target"),
+    "Failure::MarginNotFinite": ("InfeasibleError", "a candidate whose margin is not finite is infeasible, and the message names the target"),
     **{
         f"SessionBuilt::{variant}": ("Built.kind", "the build outcome is the `kind` name; `Built.source` carries the source")
         for variant in ("Compiled", "Cached")
