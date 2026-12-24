@@ -990,7 +990,7 @@ impl ValueLowering<'_, '_, '_> {
             if scope.values.unrolled_exit.is_some() {
                 break;
             }
-            if binds_an_exit || self.ends_expanded_code(scope, &out) {
+            if self.end_code_of_a_call(scope, &mut out, start) || binds_an_exit {
                 break;
             }
             // nothing follows the tail: its own exits guard no statement of this block

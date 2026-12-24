@@ -1,13 +1,22 @@
-//! The exits an optional node left out takes (§1.7.6, §1.8.14): `let n = b?;` and `let Some(n) = b else { .. };`. Whether the node is
-//! given is known where the code is lowered (`analog/optional_nodes.rs`), so the statement of one left out is the exit, and nothing
-//! after it in its block is lowered.
+//! The exits an optional node left out takes (§1.7.6, §1.8.14): `let n = b?;`, `let Some(n) = b else { .. };` and
+//! `let n = match b { Some(n) => n, None => return x };`. Whether the node is given is known where the code is lowered
+//! (`analog/optional_nodes.rs`), so the statement of one left out is the exit, and nothing after it in its block is lowered. An `if`
+//! that asks for the node (`if b.is_none() { return x; }`) folds, and is the exit its arm is (`ValueLowering::end_code_of_a_call`).
 
 use piperine_ir::{ExpressionId as LoweredExpr, IrOrigin};
 
 use super::ValueLowering;
 use crate::elaboration::analog::optional_nodes::OptionalNode;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, StatementNode};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, PatternId, StatementNode};
+
+/// The arm a choice over an optional node takes, one that is an exit.
+struct LeavingArm {
+    /// The pattern of the arm and the value it is matched to, for the names the exit reads; `None` for an `else`.
+    matched: Option<(PatternId, BodyExpressionId)>,
+    /// The exit.
+    body: BodyExpressionId,
+}
 
 impl ValueLowering<'_, '_, '_> {
     /// The optional node `expr` is the `?` of, when it is one.
@@ -37,20 +46,56 @@ impl ValueLowering<'_, '_, '_> {
         self.leaves_by_a_node(scope, read).then_some(read)
     }
 
-    /// Whether the statement `statement` leaves by an optional node left out: by its `?`, or by the pattern its `else` stands for.
+    /// The exit a `let` binds its names to: the arm the `match` or the `if let` `source` takes over an optional node, when it is written
+    /// as an exit. `None` for a choice that gives a value or does not fold.
+    fn leaving_arm(&mut self, scope: &ElaboratorScope, source: BodyExpressionId) -> Option<LeavingArm> {
+        let taken = match self.state.design.expression_node(self.peel_parentheses(source)).kind.clone() {
+            BodyExpressionKind::Match { scrutinee, arms } if self.holds_optional_node(self.typed(scrutinee).as_ref()) => {
+                let mut taken = None;
+                for arm in arms {
+                    if self.analog().holds_for(scope, arm.pattern, scrutinee)? {
+                        taken = arm.guard.is_none().then_some(LeavingArm { matched: Some((arm.pattern, scrutinee)), body: arm.body });
+                        break;
+                    }
+                }
+                taken?
+            }
+            BodyExpressionKind::If { condition, else_: Some(otherwise), .. } => {
+                let BodyExpressionKind::Let { pattern, expression } = self.state.design.expression_node(self.peel_parentheses(condition)).kind else { return None };
+                if !self.holds_optional_node(self.typed(expression).as_ref()) || self.analog().holds_for(scope, pattern, expression)? {
+                    return None;
+                }
+                LeavingArm { matched: None, body: otherwise }
+            }
+            _ => return None,
+        };
+        BodyWalk::new(self.state.design).always_leaves(taken.body).then_some(taken)
+    }
+
+    /// Whether the statement `statement` leaves by an optional node: by the `?` of one left out, by the pattern its `else` stands for, or
+    /// by the arm it takes.
     pub(super) fn leaves_by_a_node_here(&mut self, scope: &ElaboratorScope, statement: &StatementNode) -> bool {
         match &statement.kind {
-            BodyStatementKind::Let { pattern, initial_value: Some(source), else_: Some(_), .. } => self.holds_optional_node(self.typed(*source).as_ref()) && self.analog().fails_to_match(scope, *pattern, *source),
+            BodyStatementKind::Let { pattern, initial_value: Some(source), else_: Some(_), .. } => self.holds_optional_node(self.typed(*source).as_ref()) && self.analog().holds_for(scope, *pattern, *source) == Some(false),
+            BodyStatementKind::Let { initial_value: Some(source), else_: None, .. } if self.leaving_arm(scope, *source).is_some() => true,
             _ => self.leaving_operand(scope, statement).is_some(),
         }
     }
 
-    /// The exit the statement `statement` is ([`Self::leaves_by_a_node_here`]): the `return None` of its `?`, or its `else` block. `None`
-    /// after a diagnostic.
+    /// The exit the statement `statement` is ([`Self::leaves_by_a_node_here`]): the `return None` of its `?`, its `else` block, or the
+    /// arm it takes. `None` after a diagnostic.
     pub(super) fn lower_node_exit_of(&mut self, scope: &mut ElaboratorScope, statement: &StatementNode) -> Option<LoweredExpr> {
         if let BodyStatementKind::Let { else_: Some(otherwise), .. } = &statement.kind {
             let file = self.state.design.declaration_data(statement.owner).file;
             return self.lower_block(scope, file, &otherwise.statements, otherwise.span);
+        }
+        if let BodyStatementKind::Let { initial_value: Some(source), .. } = &statement.kind
+            && let Some(taken) = self.leaving_arm(scope, *source)
+        {
+            if let Some((pattern, matched)) = taken.matched {
+                self.analog().bind_matched(scope, pattern, matched)?;
+            }
+            return self.lower_expression(scope, taken.body);
         }
         let leaving = self.leaving_operand(scope, statement)?;
         let origin = self.expression_origin(leaving);

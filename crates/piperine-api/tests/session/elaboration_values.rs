@@ -578,6 +578,56 @@ fn a_function_left_without_a_node_takes_the_way_written_for_it() {
 }
 
 #[test]
+fn nothing_after_the_exit_of_a_node_left_out_reads_the_node() {
+    // §1.5.16, §3.2.8: `p` is at 5 V and `q` at 2 V, so v(p, q) is 3. Left out, each body leaves with 7 before it reads the node; given, it
+    // goes on: 3 as the tail, 3 + 1 = 4 where it adds 1, 3 + 3 = 6 where it reads the node twice and 3 * 3 = 9 over three passes.
+    let bodies = [
+        ("if b.is_none() { return 7.0; } v(a, b.unwrap())", 3.0),
+        ("if b.is_none() { return 7.0; }; let n = b.unwrap(); v(a, n)", 3.0),
+        ("if b.is_some() { } else { return 7.0; } let x = v(a, b.unwrap()); x + 1.0", 4.0),
+        ("match b { None => { return 7.0; } Some(_) => {} } v(a, b.unwrap())", 3.0),
+        ("let n = match b { Some(n) => n, None => return 7.0 }; v(a, n)", 3.0),
+        ("let n = if let Some(n) = b { n } else { return 7.0; }; v(a, n) + v(a, b.unwrap())", 6.0),
+        ("let x = match b { Some(n) => v(a, n), None => return 7.0 }; x + v(a, b.unwrap())", 6.0),
+        // the exit in a block whose value a `let` or an assignment takes
+        ("let y = { if b.is_none() { return 7.0; } v(a, b.unwrap()) }; y + 1.0", 4.0),
+        ("let y = { let Some(n) = b else { return 7.0; }; v(a, n) }; y + 1.0", 4.0),
+        ("let y = 0.0; y = { if b.is_none() { return 7.0; } v(a, b.unwrap()) }; y", 3.0),
+        // after an exit the run decides, in an arm of the run and in a loop
+        ("if v(a) > 100.0 { return 1.0; } if b.is_none() { return 7.0; } v(a, b.unwrap())", 3.0),
+        ("if v(a) > 100.0 { return 1.0; } let Some(n) = b else { return 7.0; }; v(a, n)", 3.0),
+        ("if v(a) > 1.0 { if b.is_none() { return 7.0; } return v(a, b.unwrap()); } 0.0", 3.0),
+        ("let s = 0.0; for k in 0..3 { if b.is_none() { return 7.0; } s += v(a, b.unwrap()); } s", 9.0),
+    ];
+    let count = bodies.len();
+    let functions: String = bodies.iter().enumerate().map(|(at, (body, _))| format!("fn read{at}(a: Electrical, b: Electrical?) -> f64 {{ {body} }}\n")).collect();
+    let reads: String = (0..count).map(|at| format!("potential(given[{at}]) +> read{at}(p, q); potential(left[{at}]) +> read{at}(p);\n")).collect();
+    let design = format!(
+        "module Source(p: Electrical) {{ volts: f64; }}\nanalog for Source {{ v(p) +> volts; }}\n{functions}\
+         module Reads(p: Electrical, q: Electrical, given: [VSignal; {count}], left: [VSignal; {count}]) {{ }}\nanalog for Reads {{\n{reads}}}\n\
+         module Top() {{ signal p: Electrical; signal q: Electrical; signal given: [VSignal; {count}]; signal left: [VSignal; {count}];\n\
+         let sp = Source(p) {{ volts: 5.0 }}; let sq = Source(q) {{ volts: 2.0 }}; let reads = Reads(p, q, given, left); }}\n"
+    );
+    let wanted: Vec<(String, f64)> = bodies.iter().enumerate().flat_map(|(at, (_, given))| [(format!("Top.given[{at}]"), *given), (format!("Top.left[{at}]"), 7.0)]).collect();
+    ValueDesign::assert_operating_point(&design, &wanted.iter().map(|(name, value)| (name.as_str(), *value)).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_panic_for_a_node_left_out_stops_the_run_with_its_text() {
+    // §1 rule 11, §1.5.16: the body has no `return`, and what follows its `panic` reads the node nowhere
+    for body in ["if b.is_none() { panic(\"no node\"); } v(a, b.unwrap())", "let Some(n) = b else { panic(\"no node\") }; v(a, n)"] {
+        let design = format!("fn read(a: Electrical, b: Electrical?) -> f64 {{ {body} }}\nmodule Top() {{ signal p: Electrical; signal x: VSignal; }}\nanalog for Top {{ v(p) +> 5.0; potential(x) +> read(p); }}\n");
+        let (_directory, project) = ValueDesign::project(&design);
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["x".into()], ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{body}: {failure}"));
+        let Err(failure) = session.run(&mut Ignore) else { panic!("{body}: the run gave a value") };
+        let report = failure.to_string();
+        assert!(report.contains("E0105") && report.contains("no node"), "{body}: {report}");
+    }
+}
+
+#[test]
 fn the_methods_and_the_closures_over_a_node_a_function_may_be_left_without_run_for_the_node_given() {
     // §3.2.8, §3 rule 7, H.4: `p` is at 5 V, `q` at 2 V and `r` at 1 V. `map` gives v(q) + 1 = 3 and, with the node left out, 9; with a
     // function named it gives 2 * 2 = 4. `and_then` gives v(q) = 2, above 1.5, and None, read as -1, for `r`. `or(c)` reads v(p, q) = 3
