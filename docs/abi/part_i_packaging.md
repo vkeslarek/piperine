@@ -98,8 +98,8 @@ trace. Its fields are the leaves of the record, each named by its path in the va
                                        pub text: [u8; 248] /* @8 */ }                              // size 256
 ```
 
-**2.1** A library MUST export the symbol `piperine_abi_1`, a function of no argument that returns a
-pointer to a `Library`. The library, its device types and their default shapes MUST stay valid and
+**2.1** A library MUST export the symbol `piperine_abi_1`, a function of no argument, with the C calling convention
+(`extern "C"`), that returns a pointer to a `Library`. The library, its device types and their default shapes MUST stay valid and
 unwritten until the process ends. A library MAY export symbols of other contracts; the transpiler's
 `piperine_derive_3` is one, and is not part of this specification.
 
