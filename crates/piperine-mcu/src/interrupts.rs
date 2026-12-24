@@ -248,7 +248,7 @@ impl SimulatedInterrupts {
         if self.clock.interrupts().borrow().is_enabled(source) {
             return;
         }
-        self.clock.meet();
+        self.clock.catch_up();
         let armed = self.clock.on_bus(|bus| ArmedEdge::new(pin, edge, bus));
         self.clock.interrupts().borrow_mut().enable(source, true);
         let clock = &self.clock;
@@ -269,7 +269,7 @@ impl SimulatedInterrupts {
 impl FirmwareClock {
     /// Waits for the circuit to reach the firmware time, with no cost: on return the inputs are those of this instant. A
     /// handler served in the meantime may take the firmware time further, and then the circuit is waited for again.
-    pub(crate) fn meet(&self) {
+    pub(crate) fn catch_up(&self) {
         loop {
             let instant = self.now();
             let mut met = false;
