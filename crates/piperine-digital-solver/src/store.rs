@@ -215,7 +215,7 @@ impl Store {
             .iter()
             .enumerate()
             .filter(|(_, s)| s.count > 0)
-            .map(|(i, s)| (i as u32, SparseArray::new(s.count, s.size, ArrayInitialValue::of(&s.initial_value, s.size))))
+            .map(|(i, s)| (i as u32, SparseArray::new(s.count, s.size, ArrayInitialValue::of(&s.initial_value, s.size), s.element_runs.clone())))
             .collect();
         let mut end = 0;
         let nets: Vec<NetBytes> = specs
