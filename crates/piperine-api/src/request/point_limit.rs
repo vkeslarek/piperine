@@ -17,6 +17,16 @@ impl PointLimit {
         (steps < PointLimit::MOST as f64).then(|| steps as usize + 1)
     }
 
+    /// What a print grid of `step` seconds over `span` seconds says when it has more rows than the limit; `None` within it.
+    pub(crate) fn rows(run: &str, step: f64, span: f64) -> Option<String> {
+        (span / step >= PointLimit::MOST as f64).then(|| format!("run `{run}`: `print_step` {step:e} s over {span:e} s gives more than {} rows", PointLimit::MOST))
+    }
+
+    /// The points of a grid of `points` with one more axis of `count` values; `None` above the limit.
+    pub(crate) fn product(points: usize, count: usize) -> Option<usize> {
+        points.checked_mul(count).filter(|all| *all <= PointLimit::MOST)
+    }
+
     /// The frequencies of `grid` from `from` to `to`; `None` above the limit.
     pub(crate) fn frequencies(grid: RequestGrid, from: f64, to: f64) -> Option<usize> {
         Some(grid.steps(from, to)).filter(|count| *count <= PointLimit::MOST)

@@ -173,11 +173,10 @@ impl Rules<'_> {
     /// A print grid over `span` seconds may not have more rows than the limit.
     fn rows_within_limit(&self, span: f64) -> Result<(), Failure> {
         let Some(step) = &self.keys.print_step else { return Ok(()) };
-        if span / step.value < PointLimit::MOST as f64 {
-            return Ok(());
+        match PointLimit::rows(&self.name, step.value, span) {
+            Some(message) => Err(self.fault(step.at, message, "too many rows")),
+            None => Ok(()),
         }
-        let message = format!("run `{}`: `print_step` {:e} s over {span:e} s gives more than {} rows", self.name, step.value, PointLimit::MOST);
-        Err(self.fault(step.at, message, "too many rows"))
     }
 
     /// A written `max_step` may not round to zero ticks of the resolution (§15 T2), and the smallest step, `dt_min`,
