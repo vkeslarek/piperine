@@ -1,6 +1,6 @@
-//! items: 2/1
+//! items: 2/1, 2/4, 2/11
 //! expect: run op
-//! checks: 2/1
+//! checks: 2/4, 2/11, 2/1
 
 module Top() {
     signal one: Bit<u8> = 1;
@@ -8,6 +8,13 @@ module Top() {
 
 digital for Top {
     on init() {
+        let pair = [Some(1u2), None];
+        let back: Option<[u2; 2]> = Repr::decode([1u2, 2u2].encode());
+        let back2: Option<(u2, bool)> = Repr::decode((1u2, true).encode());
+        require("2/4", back == Some([1u2, 2u2]) && back2 == Some((1u2, true)));
+        let zeros: [Option<u2>; 2] = Default::default();
+        let both: (Option<u2>, Logic<1>) = Default::default();
+        require("2/11", zeros.encode() == [false, false, false, false, false, false] && both.encode() == [false, false, false, false, false]);
         require("2/1", [1u2, 2u2].encode() == [true, false, false, true] && (1u2, true).encode() == [true, false, true]);
     }
 }

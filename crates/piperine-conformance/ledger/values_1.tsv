@@ -8,13 +8,13 @@
 1/6	value	fd2946774c8334c9	case:values_1/1-values.msl	value	
 1/7	refusable	521f292f8e9cc461	case:values_1/1-values.msl	case:values_1/1-literal-range.msl	
 1/8	refusable	edcfa6bdad6059ed	case:values_1/1-values.msl	case:values_1/1-new-string.msl;case:values_1/1-only-repr-carried.msl	
-1/9	refusable	4698de2b0acef0ab	case:values_1/1-values.msl	case:values_1/1-analysis-carried.msl	refused side holds Analysis; Event, closures and templates are not tried
+1/9	refusable	4698de2b0acef0ab	case:values_1/1-values.msl	case:values_1/1-analysis-carried.msl;case:values_1/1-closure-has-no-repr.msl;case:values_1/1-event-carried.msl;case:values_1/1-template-carried.msl	the refusals: E0187 for a closure at a `Repr` bound, E0112 for a template carried, E0441 (§13 rule 8) for an `Event` carried, E0112 for `Analysis`
 note 1/1	value	16543c15dfc0b8d2	case:values_1/1-values.msl	value	
 note 1/2	refusable	b4718c5ddf716ee7	case:values_1/1-values.msl	case:values_1/1-no-string-type.msl	
 note 1/3	definition	3cb950cbacbeca00	-	-	see 1/3
 1/10	value	dcbf06d588ce4e62	case:values_1/1-values.msl	value	
 1/11	refusable	05f1ae793d597f2b	case:values_1/1-values.msl	case:values_1/1-const-panic.msl;case:values_1/1-run-panic.msl;case:values_1/1-unused-const-panic.msl	
-1/12	value	1393e9df8fee6e29	case:values_1/1-values.msl	value	the failure of a solve on a non-finite value is §17.1, not held here
+1/12	refusable	1393e9df8fee6e29	case:values_1/1-values.msl	case:values_1/1-non-finite-solve.msl	
 1/13	value	62f03f20e47419dc	case:values_1/1-values.msl	value	
 1/14	value	ddad5096b45eb5fb	case:values_1/1-values.msl	value	
 note 1/4	value	1701ade3be043464	case:values_1/1-values.msl	value	
@@ -34,7 +34,7 @@ note 1.1/1	refusable	7e83fe6a3891a0d5	case:values_1/1.1-scalars.msl	case:values_
 1.2.2	value	79abac53845824c0	case:values_1/1.2-composites.msl	value	
 1.2.3	refusable	b03ac94d1d22e850	case:values_1/1.2-lengths-and-slices.msl	case:values_1/1.2-length-in-type.msl	
 1.2.4	refusable	ccfbb6c8afe49aa9	case:values_1/1.2-composites.msl	case:values_1/1.2-one-element-type.msl	
-1.2.5	refusable	ea489c2ebe0fa84e	case:values_1/1.2-lengths-and-slices.msl	case:values_1/1.2-no-slice.msl	
+1.2.5	refusable	ea489c2ebe0fa84e	case:values_1/1.2-lengths-and-slices.msl	case:values_1/1.2-no-slice.msl	E0900: no production of §1.2 `type` derives `[T]`; the E0900 row of A.6 takes a syntax error no other row names
 1.2.6	refusable	17bf3c80d342d4a9	case:values_1/1.2-composites.msl	case:values_1/1.2-no-reference-type.msl	
 1.2.7	value	aa80a0c90726f1bf	case:values_1/1.2-composites.msl	value	
 1.2.8	value	1d4c248081bcf67b	case:values_1/1.2-composites.msl	value	
@@ -57,7 +57,7 @@ note 1.2/1	definition	131c96123b2d681d	-	-	see 1.2.6, 1.4.6
 1.3.9	value	2746691518f46465	case:values_1/1.3-structs.msl	value	
 1.3.10	refusable	0b40bf20034585d5	case:values_1/1.3-structs.msl	case:values_1/1.3-no-partialeq.msl	
 1.3.11	value	1cb44e6572593e66	case:values_1/1.3-structs.msl	value	
-1.4.1	refusable	ff87b65554f7b153	case:values_1/1.4-typing.msl	case:values_1/1.4-unwritten-const.msl	
+1.4.1	refusable	ff87b65554f7b153	case:values_1/1.4-typing.msl	case:values_1/1.4-unwritten-const.msl	E0900: `const_item` of §3.9 requires `:` and a type; A.6 row E0900
 1.4.2	refusable	cc0fa5bc3b0efcdb	case:values_1/1.4-typing.msl	case:values_1/1.4-settled-float.msl	
 1.4.3	refusable	9fafd92dea30a6c6	case:values_1/1.4-typing.msl	case:values_1/1.1-no-implicit.msl	
 1.4.4	refusable	5770fcc6f4cc52e4	case:values_1/1.4-typing.msl	case:values_1/1.4-later-none.msl	
@@ -72,19 +72,19 @@ note 1.4/2	definition	df28b36c5b26d3fc	-	-	see 1.4.6, 1.4.7
 1.5.2	refusable	8207578722f0a858	case:values_1/1.5-expressions.msl	case:values_1/1.5-not-on-float.msl	
 1.5.3	refusable	47a4e236492b3a3a	case:values_1/1.5-expressions.msl	case:values_1/1.5-float-bits.msl	
 1.5.4	refusable	138c58a93d9782dc	case:values_1/1.5-expressions.msl	case:values_1/1.5-float-shift.msl	
-1.5.5	refusable	8fbf45a9ee86fe59	case:values_1/1.5-expressions.msl	case:values_1/1.5-bool-order.msl;case:values_1/1.5-chain.msl	
+1.5.5	refusable	8fbf45a9ee86fe59	case:values_1/1.5-expressions.msl	case:values_1/1.5-bool-order.msl;case:values_1/1.5-chain.msl	E0900: §1.5 table, level 11, `a < b < c` is a parse error; A.6 row E0900
 1.5.6	refusable	5bdf20623db142f6	case:values_1/1.5-expressions.msl	case:values_1/1.5-logic-on-integer.msl	
-1.5.7	refusable	a2ce9d2fe3676483	case:values_1/1.5-expressions.msl	case:values_1/1.5-generic-after-as.msl	
+1.5.7	refusable	a2ce9d2fe3676483	case:values_1/1.5-expressions.msl	case:values_1/1.5-generic-after-as.msl	E0900: §1.5.7 reads the `<` after `as T` as generic arguments, which `< b }` does not derive; A.6 row E0900
 1.5.8	value	932ab357da097109	case:values_1/1.5-expressions.msl	value	
 1.5.9	refusable	a99b65c688eef58b	case:values_1/1.5-expressions.msl	case:values_1/1.5-range-index-no-place.msl	
 1.5.10	refusable	4d62a058406aa7a8	case:values_1/1.5-expressions.msl	case:values_1/1.5-no-method.msl	
 1.5.11	refusable	e713de25f7490d57	case:values_1/1.5-expressions.msl	case:values_1/1.5-range-bounds.msl	
 1.5.12	refusable	3e91e5ad1255c684	case:values_1/1.5-expressions.msl	case:values_1/1.5-assign-param.msl	
 1.5.13	value	061ce9679fe9d8ab	case:values_1/1.5-expressions.msl	value	
-1.5.14	refusable	299fbcf432a23f6b	case:values_1/1.5-expressions.msl	case:values_1/1.5-closure-self.msl	
+1.5.14	refusable	299fbcf432a23f6b	case:values_1/1.5-expressions.msl	case:values_1/1.5-closure-self.msl	E0161: §1.7.3 binds a `let` name for the rest of the block, not in its own initializer, so the path does not resolve (row E0161, §3)
 1.5.15	refusable	83ad34af36484922	case:values_1/1.5-expressions.msl	case:values_1/1.5-try-no-impl.msl	
 1.5.16	value	c32d7cf31e5ff66e	case:values_1/1.5-expressions.msl	value	
-1.5.17	refusable	d908c38fc50e927a	case:values_1/1.5-expressions.msl	case:values_1/1.5-struct-in-head.msl	
+1.5.17	refusable	d908c38fc50e927a	case:values_1/1.5-expressions.msl	case:values_1/1.5-struct-in-head.msl	E0900: B.3.3 item 3, a `{` after the head of `if` opens the block, and `x: 1` is no statement; A.6 row E0900
 1.5.18	value	029f7f3c9d07f236	case:values_1/1.5-expressions.msl	value	
 1.5.19	value	df189209cf3dfa82	case:values_1/1.5-expressions.msl	value	
 1.5.20	value	ef182cef0c9f20be	case:values_1/1.5-expressions.msl	value	
@@ -122,10 +122,10 @@ note 1.5/1	definition	7141f6e98620f192	-	-	see 1.5.18, 1.5.20, 1.5.21
 1.7.10	refusable	0a1c5ee4c0b51b5d	case:values_1/1.7-statements.msl	case:values_1/1.7-commit-in-fn.msl	
 1.7.11	value	c5137d6eae80950d	case:values_1/1.7-statements.msl	value	
 1.8.1	refusable	b204a545700876f3	case:values_1/1.8-control.msl	case:values_1/1.8-condition-bool.msl	
-1.8.2	refusable	a6840f1307343804	case:values_1/1.8-control.msl	case:values_1/1.8-let-and.msl	
+1.8.2	refusable	a6840f1307343804	case:values_1/1.8-control.msl	case:values_1/1.8-let-and.msl	E0180: `cond` is `let pat = expr`, so `a && c` is the whole scrutinee, and §1.5 makes an operator with no impl E0180
 1.8.3	value	47affbd438c1fc4d	case:values_1/1.8-control.msl	value	
 1.8.4	refusable	3c2ac9559de18d0b	case:values_1/1.8-control.msl	case:values_1/1.8-arm-types.msl	
-1.8.5	refusable	3a25d8b953386bcb	case:values_1/1.8-control.msl	case:values_1/1.8-arm-comma.msl	
+1.8.5	refusable	3a25d8b953386bcb	case:values_1/1.8-control.msl	case:values_1/1.8-arm-comma.msl	E0900: `match_arm` of §1.8 requires the `,` after a non-block arm that is not last; A.6 row E0900
 1.8.6	refusable	80e7529c656f462f	case:values_1/1.8-control.msl	case:values_1/1.8-not-exhaustive.msl	
 1.8.7	refusable	e55e99d76f13456d	case:values_1/1.8-control.msl	case:values_1/1.8-while-bool.msl	
 1.8.8	value	8df81fca3e44562d	case:values_1/1.8-control.msl	value	
@@ -140,7 +140,7 @@ note 1.5/1	definition	7141f6e98620f192	-	-	see 1.5.18, 1.5.20, 1.5.21
 2/1	value	8b4ad1e3e91fe88d	case:values_1/2-arrays.msl;case:values_1/2-repr.msl	value	
 2/2	value	60cd03f7005c167f	case:values_1/2-repr.msl	value	
 2/3	refusable	d9e3d560de66330c	case:values_1/2-repr.msl	case:values_1/2-derive-needs-repr.msl	
-2/4	refusable	6c5a7c2fcaeaac17	case:values_1/2-repr.msl	case:values_1/2-field-of-written-repr.msl	decode(encode(x)) == Some(x) is a duty of the author that no program check reports; refuses holds the field rule
+2/4	refusable	6c5a7c2fcaeaac17	case:values_1/2-arrays.msl;case:values_1/2-repr.msl	case:values_1/2-field-of-written-repr.msl	
 2/5	value	43903d79d905619b	case:values_1/2-repr.msl	value	
 2/6	value	c50384ed6f328265	case:values_1/2-repr.msl	value	
 2/7	value	7eaea74bf35e2a20	case:values_1/2-repr.msl	value	
@@ -148,4 +148,4 @@ note 2/1	definition	54e320c43365b666	-	-	see 2/5, 2/6
 2/8	value	79f6fce2a86953dc	case:values_1/2-repr.msl	value	
 2/9	value	8d315fc52b74cff7	case:values_1/2-repr.msl	value	
 2/10	value	2789c04bfd0775c1	case:values_1/2-repr.msl	value	
-2/11	value	a353a7c2de3a8e8a	case:values_1/2-repr.msl	value	
+2/11	value	a353a7c2de3a8e8a	case:values_1/2-arrays.msl;case:values_1/2-repr.msl	value	

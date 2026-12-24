@@ -21,6 +21,8 @@ No silent wrong value was seen. Each program below is a case of `crates/piperine
 - **Rule:** the table of §2 lists `[T; N]` and tuples among the built-in layouts of `Repr`, whose trait has `encode`.
 - **Seen:** `E0161`, "`[u2; 2]` has no such method"; `std` writes `impl Repr` for `bool`, `UInt`, `Int` and `Float` only (Part VII §22). Either `std` lacks the two impls or §2 must say they are carried without the trait's methods.
 
+`std` gives arrays and tuples no `Repr` at all: the trait path `Repr::decode([1u2, 2u2].encode())` expected as `Option<[u2; 2]>` is `E0187`, "does not implement `Repr`" (`2-arrays.msl`, which also holds the §2 items 2/4 and 2/11 for these two kinds).
+
 ## 4. A `const` that panics and is never read is accepted (§1 rule 11, §3.9.7)
 
 - **Program:** `1-unused-const-panic.msl`, `const BAD: u8 = XS[2];` with `XS: [u8; 2]`.
@@ -30,3 +32,7 @@ No silent wrong value was seen. Each program below is a case of `crates/piperine
 ## Minor: one mistake, two diagnostics
 
 `!a` on an `f64` gives `E0180` at 5:23 and 5:24 (`1.5-not-on-float.msl`); `"a" + "b"` gives two `E0180` (`1-new-string.msl`); a struct expression in the head of an `if` gives two `E0900` (`1.5-struct-in-head.msl`). The cases list both.
+
+## Diagnostic positions: left open by the specification
+
+§0.3 rule 4 says a diagnostic **MUST** identify the source location; no rule says which token. Where the reference implementation points at another reasonable token than the lane first marked, the case's `line:column` is the implementation's: the type argument of `Bit<str>` and `Bit<Analysis>` (not `Bit`), the start of `[u8]`, the field type of a self-containing struct, the end of the generic list read after `as u8`, the pattern that binds a name twice, the field type of a derive over `str`, the operand of `as` in `W0101`, and the argument of `need` in the closure bound. These columns are not derived from a rule.

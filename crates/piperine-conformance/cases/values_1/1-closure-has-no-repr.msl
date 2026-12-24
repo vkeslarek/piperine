@@ -1,0 +1,8 @@
+//! items: 1/9
+//! expect: refuse E0187 at 7:25
+
+fn need<T: Repr>(x: T) -> u8 { 0 }
+
+module Top() {
+    signal s: Bit<u8> = need(|y: u8| y);
+}
