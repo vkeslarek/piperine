@@ -346,6 +346,52 @@ fn sm29_ac13_a_run_param_reaches_a_read_below_the_top() {
     Bench::assert_close("a leaf", 2.0, leaf.with_a_run_param("load.law.k", 4.0e-3).unwrap_or_else(|f| panic!("{f}")));
 }
 
+/// `Mid` draws `drawn` of its child `load`, a `Cell` whose param `k` is 1 mS (or `scale`, where it is passed on) and whose `twice` is `2k`.
+struct Nested;
+
+impl Nested {
+    /// The bench with the instances `body` of `Mid` on `s`.
+    fn bench(drawn: &str, body: &str) -> Bench {
+        let items = format!(
+            "pub struct Law {{ k: f64, parts: [f64; 2] }}\npub module Cell(a: Electrical) {{ pub k: f64 = 1.0e-3; pub law: Law = Law {{ k: 1.0e-3, parts: [0.0, 1.0e-3] }}; pub let twice = 2.0 * k; }}\n\
+             pub module Mid(a: Electrical) {{ scale: f64 = 1.0e-3; pub let load = Cell(a); pub let passed = Cell(a) {{ k: scale }}; }}\n\
+             analog for Mid {{ i(a, gnd) +> {drawn}; }}\n"
+        );
+        Bench::new(&items, body, "")
+    }
+}
+
+#[test]
+fn sm29_ac13_a_run_param_reaches_a_public_param_read_below_the_top() {
+    // `s = 10 / (1 + 1000·g)` with `g` what `Mid` reads: a param, a named expression made from it, a field and an element of a
+    // composite one, and one its own placement passes on
+    for (drawn, path) in [
+        ("load.k * v(a)", "mid.load.k"),
+        ("0.5 * load.twice * v(a)", "mid.load.k"),
+        ("load.law.k * v(a)", "mid.load.law.k"),
+        ("load.law.parts[1] * v(a)", "mid.load.law.parts[1]"),
+        ("passed.k * v(a)", "mid.scale"),
+    ] {
+        let bench = Nested::bench(drawn, "    let mid = Mid(s);\n");
+        Bench::assert_close(drawn, 5.0, bench.operating_point(&["s"])[0]);
+        Bench::assert_close(path, 2.0, bench.with_a_run_param(path, 4.0e-3).unwrap_or_else(|f| panic!("{path}: {f}")));
+    }
+    // the other instance of the reader keeps what is written: `(10 - s)/1k = 1m·s + 4m·s`
+    let pair = Nested::bench("load.k * v(a)", "    let mid = Mid(s);\n    let other = Mid(s);\n");
+    Bench::assert_close("one of two", 10.0 / 6.0, pair.with_a_run_param("mid.load.k", 4.0e-3).unwrap_or_else(|f| panic!("{f}")));
+}
+
+#[test]
+fn sm29_ac7_a_write_of_a_param_passed_on_to_the_child_read_is_refused() {
+    // `Top` reads `mid.passed.k`, which `Mid` gives as `scale`: a write of `mid.scale` after the session opened would reach the child alone
+    let top = |block: &str| Bench { text: Nested::bench("0.0", "    let mid = Mid(s);\n").text.replace("analog for Top {\n", &format!("analog for Top {{\n    {block}\n")) };
+    let bench = top("i(s, gnd) +> mid.passed.k * v(s);");
+    Bench::assert_close("as written", 5.0, bench.operating_point(&["s"])[0]);
+    let refusal = bench.after_a_write("mid.scale", 4.0e-3).expect_err("refused");
+    assert!(refusal.contains("`Top.mid.scale` is read by `Top`"), "{refusal}");
+    Bench::assert_close("run param", 2.0, bench.with_a_run_param("mid.scale", 4.0e-3).unwrap_or_else(|f| panic!("{f}")));
+}
+
 #[test]
 fn sm29_ac5_the_analog_block_that_places_reads_a_child_analog_let() {
     // two children of one module, each read at its own node, several names of each: `q = twice/2` and `x = v(a)`

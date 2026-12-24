@@ -377,7 +377,7 @@ impl StructureLowering<'_, '_, '_> {
         if child.is_none() {
             frame.placement = Some((binding, key.iteration.clone()));
         }
-        // a host's run param reaches the read where the reader is the top, whose paths are known (`frozen_params.rs`)
+        // a host's run param reaches the read where the path of the reader is known (`frozen_params.rs`)
         let host = self.host_path(&frame.prefix);
         // an instance of a generic module reads its names under its own arguments
         if self.is_generic_module(module) {

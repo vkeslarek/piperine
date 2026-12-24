@@ -58,7 +58,7 @@ impl StructureLowering<'_, '_, '_> {
         }
         let design = self.state.design;
         let slice = self.state.structure.blocks.slice_of_let(design, site.block, site.binding);
-        if !self.instance_forms(&slice).is_empty() || self.is_made_from_a_run_param(frame, site.binding) {
+        if !self.instance_forms(&slice).is_empty() {
             return self.publish_analog_let(scope, frame, site, origin);
         }
         if !scope.analog.in_analog_block {

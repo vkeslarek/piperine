@@ -321,16 +321,6 @@ impl ParamTarget {
         }
     }
 
-    /// `E0803` for a run param the elaboration cannot hand to a read that took the value: one read by an instance below the
-    /// top, whose body its instances share, or one leaf of a composite param.
-    fn refuse_unreached_run_param(&self, ir: &Ir) -> Result<(), Failure> {
-        let Some(reader) = self.param.reader(ir) else { return Ok(()) };
-        if reader == ir.top().path() && self.leaf.is_none() {
-            return Ok(());
-        }
-        Err(Failure::Host { code: "E0803", message: format!("`{}` is read by `{reader}`, which took its value when the design was elaborated, and a run param reaches such a read only for a whole param read by the top: give the value in the source", self.param.label()) })
-    }
-
     /// `entry` as `<instance>.<param><leaf>`: the longest instance path, then a composite param of
     /// it, then what remains as the leaf (`num[2]`, `x`, `0`, `[1]`).
     fn leaf(ir: &Ir, top: &str, entry: &str) -> Option<ParamTarget> {
@@ -484,9 +474,6 @@ impl Session {
         // every param path resolves before anything compiles: a typo costs no `rustc`
         let texts = spec.param_texts.iter().map(|(entry, text)| Ok((ParamTarget::resolve_text(&ir, ir.top().path(), entry)?, text.as_str()))).collect::<Result<Vec<_>, Failure>>()?;
         let params = spec.params.iter().map(|(entry, value)| Ok((ParamTarget::resolve(&ir, ir.top().path(), entry)?, entry, *value))).collect::<Result<Vec<_>, Failure>>()?;
-        for target in texts.iter().map(|(target, _)| target).chain(params.iter().map(|(target, _, _)| target)) {
-            target.refuse_unreached_run_param(&ir)?;
-        }
         let mut context = Session::context_of(&spec.options);
         let nodeset = Session::nodeset_of(&ir, spec)?;
         let (transfer, wrt) = Session::small_signal_of(&ir, spec, &probes)?;
