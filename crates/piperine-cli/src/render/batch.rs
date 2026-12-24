@@ -13,18 +13,20 @@ pub enum CandidateState {
     Infeasible,
     /// A `where` refused a value of it: the code of the refusal.
     NotSimulated(String),
-    /// Its run failed: the code of the failure and the first line of its error, as the run alone writes it.
+    /// Its run failed: why, on one line of the error the run alone writes ([`CandidateState::failed`]).
     Failed(String),
 }
 
 impl CandidateState {
-    /// The state of a candidate whose run failed with the error `text` of the code `code`: the first line of the text, which the
-    /// code leads when the line does not hold it.
+    /// The state of a candidate whose run failed with the error `text` of the code `code`, on one line. With a code it is the
+    /// first line of the text, which the code leads when the line does not hold it. With none it is the innermost cause, the text
+    /// after the last `Caused by: `, its lines joined; a text with no cause is its first line.
     pub fn failed(code: Option<&str>, text: &str) -> CandidateState {
-        let line = text.lines().next().unwrap_or_default();
-        CandidateState::Failed(match code {
-            Some(code) if !line.contains(code) => format!("{code}: {line}"),
-            _ => line.to_string(),
+        let first = text.lines().next().unwrap_or_default();
+        CandidateState::Failed(match (code, text.rsplit_once("Caused by: ")) {
+            (Some(code), _) if !first.contains(code) => format!("{code}: {first}"),
+            (None, Some((_, cause))) => cause.lines().map(str::trim).collect::<Vec<_>>().join(" "),
+            _ => first.to_string(),
         })
     }
 
@@ -253,21 +255,26 @@ mod tests {
             BatchLines::candidate(3, &values[..1], &[], &refused),
             "candidate 3: Top.r = 2000 | not simulated: E0802"
         );
-        // the first line of the error alone, its code where the text holds it
+        // with a code, the first line of the error alone
         let newton = CandidateState::failed(Some("E0505"), "the op analysis failed: Newton: E0505: no convergence\nCaused by: more");
         assert_eq!(
             BatchLines::candidate(4, &values[..1], &[], &newton),
             "candidate 4: Top.r = 2000 | failed: the op analysis failed: Newton: E0505: no convergence"
         );
-        // a code the line does not hold leads it, and a failure with no code is its line
+        // a code the line does not hold leads it, and a failure with no code is its innermost cause
         assert_eq!(
             CandidateState::failed(Some("E0317"), "elaborate failed with 1 diagnostic(s)"),
             CandidateState::Failed("E0317: elaborate failed with 1 diagnostic(s)".to_string())
         );
         assert_eq!(
             CandidateState::failed(None, "the transient analysis failed: Transient: at t = 9e-7 s\nCaused by: Transient: exceeded the 150 step budget"),
-            CandidateState::Failed("the transient analysis failed: Transient: at t = 9e-7 s".to_string())
+            CandidateState::Failed("Transient: exceeded the 150 step budget".to_string())
         );
+        assert_eq!(
+            CandidateState::failed(None, "outer\nCaused by: middle\nCaused by: inner\n  and its second line"),
+            CandidateState::Failed("inner and its second line".to_string())
+        );
+        assert_eq!(CandidateState::failed(None, "the margin of `room` is NaN"), CandidateState::Failed("the margin of `room` is NaN".to_string()));
     }
 
     #[test]
