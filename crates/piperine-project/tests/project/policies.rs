@@ -6,7 +6,7 @@ use crate::support;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use piperine_project::{LockChange, LockUpdate, Lockfile, PackageError, PackageGraph, Resolver, ResolverOptions};
+use piperine_project::{GitCheckout, LockChange, LockUpdate, Lockfile, PackageError, PackageGraph, Resolver, ResolverOptions};
 use support::{GitRepository, PackageDirectory};
 
 /// A git package of one file, in a repository of its own.
@@ -111,6 +111,11 @@ impl Policy {
     /// `--locked`.
     fn locked() -> ResolverOptions {
         ResolverOptions { locked: true, ..ResolverOptions::default() }
+    }
+
+    /// `--offline`.
+    fn offline() -> ResolverOptions {
+        ResolverOptions { offline: true, ..ResolverOptions::default() }
     }
 }
 
@@ -310,4 +315,145 @@ fn locked_refuses_an_update() {
         assert_eq!((error.code(), error.diagnostic.message.as_str()), ("E0176", message));
         assert_eq!(app.lock(), lock);
     }
+}
+
+#[test]
+fn a_repository_holds_the_commits_it_was_given() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let util = Upstream::new(&base, "util");
+    let repository = base.join("util-repo");
+    assert!(GitCheckout::holds(&repository, &util.first));
+    let tree = util.repository.head().unwrap().peel_to_tree().unwrap().id().to_string();
+    for (directory, commit) in [
+        (&repository, "0123456789abcdef0123456789abcdef01234567"),
+        (&repository, &util.first[..39]),
+        (&repository, "main"),
+        (&repository, ""),
+        // An object of the repository that is no commit.
+        (&repository, tree.as_str()),
+        (&base.join("nowhere"), util.first.as_str()),
+        // A directory inside a repository is not one.
+        (&repository.join("src"), util.first.as_str()),
+    ] {
+        assert!(!GitCheckout::holds(directory, commit), "{}: `{commit}`", directory.display());
+    }
+    assert!(!base.join("nowhere").exists());
+}
+
+#[test]
+fn offline_uses_a_checked_out_commit_with_the_repository_gone() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let util = Upstream::new(&base, "util");
+    let app = Application::new(&base, &[&util.line("")]);
+    app.resolve(ResolverOptions::default());
+    let lock = app.lock();
+    fs::remove_dir_all(base.join("util-repo")).unwrap();
+    let graph = app.resolve(Policy::offline());
+    assert_eq!((Reading::commit(&graph, "util"), Reading::source(&graph, "util")), (util.first.clone(), "// first\n".to_string()));
+    assert_eq!(app.lock(), lock);
+}
+
+#[test]
+fn offline_checks_out_a_commit_the_cached_repository_holds() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let util = Upstream::new(&base, "util");
+    let app = Application::new(&base, &[&util.line("")]);
+    app.resolve(ResolverOptions::default());
+    let lock = app.lock().unwrap();
+    // The cached repository goes on to the second commit; the lockfile goes back to the first, which is no longer
+    // checked out.
+    let second = util.advance("second");
+    app.resolve(ResolverOptions { update: LockUpdate::All, ..ResolverOptions::default() });
+    app.write_lock(&lock);
+    let home = app.fetched().remove(0);
+    fs::remove_dir_all(home.join(&util.first)).unwrap();
+    // The repository can be reached and has a third commit: a fetch would bring it.
+    let third = util.advance("third");
+    let graph = app.resolve(Policy::offline());
+    assert_eq!((Reading::commit(&graph, "util"), Reading::source(&graph, "util")), (util.first.clone(), "// first\n".to_string()));
+    assert!(GitCheckout::holds(&home.join("db"), &second) && !GitCheckout::holds(&home.join("db"), &third));
+    assert_eq!(app.lock(), Some(lock));
+    // And with the repository gone.
+    fs::remove_dir_all(home.join(&util.first)).unwrap();
+    fs::remove_dir_all(base.join("util-repo")).unwrap();
+    assert_eq!(Reading::source(&app.resolve(Policy::offline()), "util"), "// first\n");
+}
+
+#[test]
+fn offline_refuses_a_commit_that_is_not_cached() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let util = Upstream::new(&base, "util");
+    let app = Application::new(&base, &[&util.line("")]);
+    app.resolve(ResolverOptions::default());
+    let lock = app.lock();
+    // What `piperine clean` leaves. The repository can be reached: only the switch refuses.
+    fs::remove_dir_all(app.directory.join("target")).unwrap();
+    let error = app.refuse(Policy::offline());
+    assert_eq!((error.code(), Reading::underlined(&error)), ("E0172", "util"));
+    assert_eq!(error.diagnostic.message, format!("dependency `util` is not cached at commit `{}` and `--offline` forbids fetching it", util.first));
+    assert_eq!((app.lock(), app.fetched().len()), (lock, 0));
+    // A cached repository that lacks the commit is not fetched into either.
+    app.resolve(ResolverOptions::default());
+    let second = util.advance("second");
+    let moved = app.lock().unwrap().replace(&util.first, &second);
+    app.write_lock(&moved);
+    let error = app.refuse(Policy::offline());
+    assert_eq!(error.code(), "E0172");
+    assert!(error.diagnostic.message.contains("`util`") && error.diagnostic.message.contains(&second), "{}", error.diagnostic.message);
+    let home = app.fetched().remove(0);
+    assert!(!GitCheckout::holds(&home.join("db"), &second) && !home.join(&second).exists());
+    assert_eq!(app.lock(), Some(moved));
+}
+
+#[test]
+fn offline_refuses_a_dependency_the_lockfile_lacks() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let util = Upstream::new(&base, "util");
+    let app = Application::new(&base, &[&util.line("")]);
+    let error = app.refuse(Policy::offline());
+    assert_eq!((error.code(), Reading::underlined(&error)), ("E0172", "util"));
+    assert_eq!(error.diagnostic.message, "dependency `util` is not in the lockfile and `--offline` forbids resolving it");
+    assert_eq!((app.lock(), app.fetched().len()), (None, 0));
+    // The cached repository holds the commit a revision names: without an entry it is refused all the same.
+    app.resolve(ResolverOptions::default());
+    let lock = app.lock();
+    app.depend(&[&util.line(&format!(", rev = \"{}\"", util.first))]);
+    assert_eq!(app.refuse(Policy::offline()).code(), "E0172");
+    assert_eq!(app.lock(), lock);
+}
+
+#[test]
+fn offline_refuses_an_update() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let util = Upstream::new(&base, "util");
+    let app = Application::new(&base, &[&util.line("")]);
+    app.resolve(ResolverOptions::default());
+    let lock = app.lock();
+    let second = util.advance("second");
+    let error = app.refuse(ResolverOptions { update: LockUpdate::All, ..Policy::offline() });
+    assert_eq!((error.code(), Reading::underlined(&error)), ("E0172", "util"));
+    assert_eq!(error.diagnostic.message, "dependency `util` is to be updated and `--offline` forbids fetching it");
+    assert_eq!(app.lock(), lock);
+    assert!(!GitCheckout::holds(&app.fetched().remove(0).join("db"), &second));
+}
+
+#[test]
+fn offline_and_locked_resolve_a_filled_cache() {
+    let (_tmp, base) = PackageDirectory::workspace();
+    let (util, cells) = (Upstream::new(&base, "util"), Upstream::new(&base, "cells"));
+    let app = Application::new(&base, &[&util.line(""), &cells.line("")]);
+    app.resolve(ResolverOptions::default());
+    let lock = app.lock();
+    fs::remove_dir_all(base.join("util-repo")).unwrap();
+    fs::remove_dir_all(base.join("cells-repo")).unwrap();
+    let both = ResolverOptions { locked: true, ..Policy::offline() };
+    let graph = app.resolve(both.clone());
+    assert_eq!((Reading::commit(&graph, "util"), Reading::commit(&graph, "cells")), (util.first.clone(), cells.first.clone()));
+    assert_eq!(app.lock(), lock);
+    // With the cache cleared both switches still name the dependency and its commit.
+    fs::remove_dir_all(app.directory.join("target")).unwrap();
+    let error = app.refuse(both);
+    assert_eq!(error.code(), "E0172");
+    assert!(error.diagnostic.message.contains("`util`") && error.diagnostic.message.contains(&util.first), "{}", error.diagnostic.message);
+    assert_eq!(app.lock(), lock);
 }

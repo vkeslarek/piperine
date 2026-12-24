@@ -77,6 +77,12 @@ enum CheckoutFault {
     Git(GitError),
     /// `--locked`, and the lockfile records no commit for it.
     LockedOut,
+    /// `--offline`, and the lockfile records no commit for it.
+    OfflineUnrecorded,
+    /// `--offline`, and an update asks for the commit its reference names now.
+    OfflineUpdate,
+    /// `--offline`, and the recorded commit is neither checked out nor in the cached repository.
+    OfflineUncached(String),
 }
 
 impl From<GitError> for CheckoutFault {
@@ -92,6 +98,9 @@ impl CheckoutFault {
         let (code, message, label) = match self {
             CheckoutFault::Git(e) => ("E0172", format!("dependency `{name}` cannot be fetched: {e}"), "git could not provide this"),
             CheckoutFault::LockedOut => ("E0176", format!("dependency `{name}` is not in the lockfile and `--locked` forbids adding it"), "not in the lockfile"),
+            CheckoutFault::OfflineUnrecorded => ("E0172", format!("dependency `{name}` is not in the lockfile and `--offline` forbids resolving it"), "not in the lockfile"),
+            CheckoutFault::OfflineUpdate => ("E0172", format!("dependency `{name}` is to be updated and `--offline` forbids fetching it"), "needs its repository"),
+            CheckoutFault::OfflineUncached(commit) => ("E0172", format!("dependency `{name}` is not cached at commit `{commit}` and `--offline` forbids fetching it"), "not cached"),
         };
         Resolver::fault(dir, dependency.name_span, code, message, label, None)
     }
@@ -103,6 +112,10 @@ struct ResolverWalk {
     lock: HashMap<String, String>,
     /// `--locked`: a source without a recorded commit is refused.
     locked: bool,
+    /// `--offline`: no repository but a cached one is read.
+    offline: bool,
+    /// The git sources whose recorded commit an update ignores.
+    updated: BTreeSet<String>,
     /// The git packages of this run: what the lockfile will say.
     recorded: BTreeSet<LockedPackage>,
     /// `<root package>/target/deps`: the repositories and checkouts of git dependencies.
@@ -171,8 +184,13 @@ impl ResolverWalk {
         match self.lock.get(source) {
             // Pinned, and checked out already: the repository is not opened.
             Some(recorded) if home.join(recorded).is_dir() => Ok(recorded.clone()),
+            // The caller checks it out of `db`, which is local.
+            Some(recorded) if self.offline && GitCheckout::holds(&db, recorded) => Ok(recorded.clone()),
+            Some(recorded) if self.offline => Err(CheckoutFault::OfflineUncached(recorded.clone())),
             Some(recorded) => Ok(GitCheckout::sync_and_checkout(url, &db, &GitRef::Rev(recorded.clone()))?),
             None if self.locked => Err(CheckoutFault::LockedOut),
+            None if self.offline && self.updated.contains(source) => Err(CheckoutFault::OfflineUpdate),
+            None if self.offline => Err(CheckoutFault::OfflineUnrecorded),
             None => Ok(GitCheckout::sync_and_checkout(url, &db, reference)?),
         }
     }
@@ -256,9 +274,12 @@ impl Resolver {
             vec![Resolver::fault(dir, Span::new(0, 0), "E0170", message, "a package holds a `Piperine.toml`", None)]
         })?;
         let lock = Lockfile::load(&root).map_err(|e| vec![e])?.unwrap_or_default();
+        let (updated, kept): (Vec<&LockedPackage>, Vec<&LockedPackage>) = lock.packages.iter().partition(|_| options.update == LockUpdate::All);
         let mut walk = ResolverWalk {
-            lock: lock.packages.iter().filter(|_| options.update != LockUpdate::All).map(|p| (p.source.clone(), p.commit.clone())).collect(),
+            lock: kept.into_iter().map(|p| (p.source.clone(), p.commit.clone())).collect(),
             locked: options.locked,
+            offline: options.offline,
+            updated: updated.into_iter().map(|p| p.source.clone()).collect(),
             recorded: BTreeSet::new(), dependencies: root.join("target").join("deps"), graph: CrateGraph::new(), packages: Vec::new(), ids: HashMap::new(), stack: Vec::new(), resolved: HashMap::new() };
         if !Resolver::crate_root(&root).is_file() {
             let message = format!("the package `{}` has no crate root `{}`", manifest.package.name, Resolver::crate_root(&root).display());
@@ -303,9 +324,7 @@ impl Resolver {
 
     /// Refuses by name the options the resolver does not act on yet.
     fn refuse_unbuilt(dir: &Path, options: &ResolverOptions) -> Result<(), Errors> {
-        let unbuilt = if options.offline {
-            Some(("E0172", "`--offline` is not built yet (cli-packages T13)"))
-        } else if matches!(options.update, LockUpdate::Package(_)) {
+        let unbuilt = if matches!(options.update, LockUpdate::Package(_)) {
             Some(("E0176", "the update of one package is not built yet (cli-packages T14)"))
         } else {
             None

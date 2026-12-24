@@ -85,9 +85,9 @@ impl GitCheckout {
     }
 
     /// Whether the repository at `repository` exists and holds the commit `commit`, read without any remote.
-    pub fn holds(_repository: &Path, _commit: &str) -> bool {
-        // not built yet (cli-packages T13): no caller asks before then
-        false
+    pub fn holds(repository: &Path, commit: &str) -> bool {
+        // Shorter text would be read as an id that ends in zeros.
+        commit.len() == 40 && git2::Repository::open(repository).and_then(|db| db.find_commit(git2::Oid::from_str(commit)?).map(|_| ())).is_ok()
     }
 
     /// Clones or fetches a repository, then checks out the commit `reference` names.
