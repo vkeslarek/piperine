@@ -11,7 +11,7 @@ use piperine_ir::Ir;
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{CrateGraph, Design, DesignDiagnostic};
 use piperine_language::types::Types;
-use piperine_solver::prelude::CircuitInstance;
+use piperine_solver::prelude::{AnalysisContext, CircuitInstance};
 use piperine_transpile::print::BlockChunks;
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
@@ -118,6 +118,12 @@ impl ParityProject {
         let compiled = transpiler.compile(&settings).map_err(|e| refused("compile", e.to_string()))?;
         let circuit = compiled.circuit().map_err(|e| refused("bind", e.to_string()))?;
         Ok(Running { circuit, ir, compiled })
+    }
+
+    /// Solves the operating point of `top`: nothing, or what the first stage that refuses it says.
+    pub fn operating_point(&self, top: &str) -> Result<(), String> {
+        let mut running = self.compile(top).map_err(|refusal| refusal.to_string())?;
+        running.circuit.dc(AnalysisContext::default()).and_then(|mut point| point.solve()).map(|_| ()).map_err(|error| error.to_string())
     }
 
     /// The compiler of the environment, building into the cache the tests share: a test never writes the user's

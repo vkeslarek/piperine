@@ -1,5 +1,5 @@
 //! The scaffold's own devices, for the cells that run each analysis (`matrix.toml`): an ideal resistor, a resistor with
-//! its thermal noise, a capacitor and a source with a DC value and a small-signal stimulus.
+//! its thermal noise, a capacitor, and a voltage and a current source with a DC value and a small-signal stimulus.
 
 /// An ideal resistor.
 pub module Resistor(p: Electrical, n: Electrical) {
@@ -28,6 +28,13 @@ pub module Source(p: Electrical, n: Electrical) {
     ac: f64 = 0.0;
 }
 analog for Source { v(p, n) +> dc * source_scale() + ac_stim(ac); }
+
+/// An independent current source: a DC value scaled by source stepping, plus a small-signal stimulus.
+pub module CurrentSource(p: Electrical, n: Electrical) {
+    dc: f64 = 0.0;
+    ac: f64 = 0.0;
+}
+analog for CurrentSource { i(p, n) +> dc * source_scale() + ac_stim(ac); }
 
 /// A voltage source whose value is a sine of `amplitude` volts at `frequency` hertz, computed from the clock.
 pub module Tone(p: Electrical, n: Electrical) {
