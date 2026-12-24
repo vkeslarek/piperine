@@ -695,8 +695,8 @@ fn an_array_expression_at_an_in_port_defines_each_element_of_a_carrier_of_the_pa
         assert_eq!(drives, ["drive pair.r[0] = x[1u64]", "drive pair.r[1] = x[2u64]"], "{given}\n{printed}");
     }
     // an array no form takes apart is computed for each element, in a definition and at a port, and so is what an `if` or `match` asks
-    let pick = "fn pair(a: bool) -> [bool; 2] { [a, !a] }\n";
-    for given in ["pair(x[0])", "match x[0] { true => [x[1], x[2]], _ => pair(x[3]) }", "{ let w = [x[0], !x[1], x[2]]; w[1..3] }"] {
+    let pick = "fn with_inverse(a: bool) -> [bool; 2] { [a, !a] }\n";
+    for given in ["with_inverse(x[0])", "match x[0] { true => [x[1], x[2]], _ => with_inverse(x[3]) }", "{ let w = [x[0], !x[1], x[2]]; w[1..3] }"] {
         let ir = SourceElaboration::ir(&format!("{pick}{parts}module Top(in x: [Bit; 4]) {{ signal u: Bit; signal y: [Bit; 2]; y = {given}; let pair = Pair({given}, u); }}"), "Top");
         let printed = ir.print_structural();
         for place in ["y[0]", "y[1]", "pair.r[0]", "pair.r[1]"] {
@@ -717,9 +717,9 @@ fn an_array_expression_at_an_in_port_defines_each_element_of_a_carrier_of_the_pa
     for text in refused {
         assert_eq!(codes(&format!("{wire}{text}")), ["E0315"], "{text}");
     }
-    // a range of resolved carriers is read as values where values go
+    // a range of resolved carriers is read as values where values go; each is a carrier of its own, printed by its quoted name
     let read = SourceElaboration::ir(&format!("{wire}{parts}module Top(b: [AndWire; 4]) {{ signal u: Bit; signal y: [Bit; 2]; y = b[1..3]; let pair = Pair(b[1..3], u); }}"), "Top").print_structural();
-    for drive in ["drive y[0] = b[1]", "drive y[1] = b[2]", "drive pair.r[0] = b[1]", "drive pair.r[1] = b[2]"] {
+    for drive in ["drive y[0] = \"b[1]\"", "drive y[1] = \"b[2]\"", "drive pair.r[0] = \"b[1]\"", "drive pair.r[1] = \"b[2]\""] {
         assert!(read.lines().any(|line| line.trim() == drive), "{drive}\n{read}");
     }
 }
@@ -775,7 +775,7 @@ fn a_run_time_index_among_more_than_4096_elements_of_a_value_is_refused() {
         format!(
             "module M(in clk: Bit, out v: Bit<[u8; {length}]> = [0; {length}]) {{ signal k: Bit<u32> = 0; }}\n\
              digital for M {{ on clk.rise() {{ v[k as usize] <- 7; }} }}\n\
-             module Top() {{ signal clk: Bit; signal v: Bit<[u8; {length}]>; let m = M(clk, v); }}"
+             module Top() {{ signal clk: Bit = false; signal v: Bit<[u8; {length}]>; let m = M(clk, v); }}"
         )
     };
     SourceElaboration::ir(&source(4096), "Top");

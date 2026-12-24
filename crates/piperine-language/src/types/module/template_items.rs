@@ -62,6 +62,7 @@ impl ModuleTyping<'_, '_> {
             self.state.values.poison(binding);
             return true;
         }
+        self.state.result.expressions[expr.index()] = Some(expected.clone());
         self.state.result.template_items.insert(read, expected.clone());
         self.state.result.expressions[read.index()] = Some(expected.clone());
         // each `let` between the use and the read (`let t = c0.cs; let u = t;`) is one name of the read
@@ -69,8 +70,7 @@ impl ModuleTyping<'_, '_> {
         while let Some(local) = self.template_local_of(named) {
             self.state.modules.template_locals.remove(&local);
             let held = match self.state.design.declaration_data(local).parent {
-                // a name a tuple pattern takes in generation is the element of its iteration
-                Some(item) if matches!(self.state.design.declaration_data(item).kind, DeclarationKind::Let(_)) && !self.is_taken_from_a_tuple(local) => self.generated_type(item, expected.clone()),
+                Some(item) if matches!(self.state.design.declaration_data(item).kind, DeclarationKind::Let(_)) => self.generated_type(item, expected.clone()),
                 _ => expected.clone(),
             };
             self.state.result.locals.insert(local, held);
@@ -80,6 +80,35 @@ impl ModuleTyping<'_, '_> {
             named = value;
         }
         true
+    }
+
+    /// Settles each count of the declaration just typed that reads an item through a template where nothing else said the type of the item
+    /// (§8.4.8): a count is a `usize`. It gives that type to the open integer literal beside the item (`let k = c.n + 1;`), whose type
+    /// is the item's, and to a name taken from a tuple, which holds a value (§1.2.4). An item read alone keeps the type of its module.
+    pub(in crate::types) fn settle_counts(&mut self) {
+        let count_type = CheckedType::UnsignedInteger(64);
+        for count in std::mem::take(&mut self.state.modules.counts) {
+            let written = self.state.design.same_value(count);
+            if self.waits_as_a_part_of_a_tuple(written) {
+                self.fix_template_read(written, &count_type);
+            }
+            let Some(counted) = self.state.result.value_type(count).cloned() else { continue };
+            if self.is_open_type_of_an_item(&counted) {
+                self.expressions().meet_literals(count, &counted, &count_type);
+            }
+        }
+    }
+
+    /// Whether `ty` is the type of an integer literal nothing fixed yet, which an item read through a template has with it.
+    pub(in crate::types) fn is_open_type_of_an_item(&self, ty: &CheckedType) -> bool {
+        let open = self.state.literals.resolved(ty);
+        open.is_open_integer() && self.state.result.template_items.values().any(|item| self.state.literals.resolved(item) == open)
+    }
+
+    /// Whether `expr` names a read through a template with no type yet by a name taken from a tuple, through every `let` between.
+    fn waits_as_a_part_of_a_tuple(&self, expr: BodyExpressionId) -> bool {
+        let locals = std::iter::successors(self.template_local_of(expr), |local| self.state.analog.bindings().value_of(*local).and_then(|value| self.template_local_of(value)));
+        locals.into_iter().any(|local| self.is_taken_from_a_tuple(local))
     }
 
     /// The `let` with no type that `expr` names, bound to a read through a template.
@@ -134,16 +163,30 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// Whether `part`, a part of a tuple typed as the node a read through a template is until a context wants a value of it, stands for
-    /// such a read: one a `let` takes apart by name waits for the use of the name; any other has no type, `E0181`.
+    /// such a read: one a `let` takes apart by name waits for the use of the name, and so does a tuple the `let` takes apart that holds
+    /// one (`let ((p, q), r) = ((c0.cs, 1.0), 2.0);`); any other has no type, `E0181`.
     pub(in crate::types) fn template_part(&mut self, part: BodyExpressionId) -> TemplatePart {
         if self.template_read_of(part).is_none() {
-            return TemplatePart::None;
+            return if self.holds_waiting_part(part) { TemplatePart::Waits } else { TemplatePart::None };
         }
         if self.state.modules.template_components.contains_key(&part) {
             return TemplatePart::Waits;
         }
         self.untyped_template_operand(part);
         TemplatePart::Untyped
+    }
+
+    /// Whether `part` is a tuple a `let` takes apart with a read through a template among its own parts, at any depth, that waits for the
+    /// use of its name.
+    fn holds_waiting_part(&mut self, part: BodyExpressionId) -> bool {
+        if !self.state.modules.template_components.contains_key(&part) {
+            return false;
+        }
+        let BodyExpressionKind::Tuple(parts) = self.state.design.expression_node(self.state.design.inside_parentheses(part)).kind.clone() else { return false };
+        parts.into_iter().any(|inner| {
+            let waits = self.state.modules.template_components.contains_key(&inner) && self.template_read_of(inner).is_some();
+            waits || self.holds_waiting_part(inner)
+        })
     }
 
     /// Whether the name `local` is one a tuple pattern takes from a tuple written in its `let`.
@@ -207,7 +250,7 @@ impl ModuleTyping<'_, '_> {
     /// `E0181` at the read through a template at `span` of `file`, which no context gave a type.
     fn report_untyped_template_read(&mut self, file: FileId, span: Span) {
         let message = "the type of an item of a child placed through a template cannot be inferred here: only elaboration names its \
-                       module (§8.4.8); give it a type with a typed `let`"
+                       module (§8.4.8); use it where a type is wanted, as an argument of a function or in a typed `let` of a block"
             .to_string();
         self.report(file, Diagnostic::new("E0181", message, span, "type not inferred"));
     }

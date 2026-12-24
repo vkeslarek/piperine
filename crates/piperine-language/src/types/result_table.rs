@@ -68,6 +68,8 @@ pub struct Types<'d> {
     /// The `if`s that choose, by what the run computes, the node a probe reads: each probe of one is the probe of either arm.
     pub(super) probe_choices: BTreeSet<BodyExpressionId>,
     pub(super) widths: BTreeMap<BodyExpressionId, u32>,
+    /// The type whose level count each `WIDTH` path that reads a parameter gives (`Option::<T>::WIDTH`).
+    pub(super) open_widths: BTreeMap<BodyExpressionId, CheckedType>,
     /// The integer literals whose type has a width of the enclosing generic item (`Int<N>`), by file and span, each with
     /// whether it is the operand of a unary `-`: the check cannot judge their range, each instance does (§1.4.9, `E0909`).
     pub(super) generic_width_literals: std::collections::HashMap<(FileId, Span), bool>,
@@ -87,7 +89,7 @@ pub struct Types<'d> {
     /// where the module is placed.
     pub(super) given_terms: BTreeMap<BodyExpressionId, Vec<super::PlacedTerm>>,
     /// The parameters of the functions of the check that are handles, and the `let`s that are bound references (`references.rs`).
-    pub(super) handles: std::collections::BTreeSet<DeclarationId>,
+    pub(super) handles: super::reference_handles::ReferenceHandles,
     /// The `impl Resolve` each value written to a resolved carrier picked: by the value expression (`nature.rs`).
     pub(super) drive_impls: BTreeMap<BodyExpressionId, DeclarationId>,
     /// The `impl Resolve`s the drives of each carrier of a resolved nature picked, in source order.
@@ -140,6 +142,8 @@ pub struct Types<'d> {
     pub(super) folded_lengths: super::folded_lengths::FoldedLengths,
     /// The instances of generic functions the evaluator ran (`evaluated_instances.rs`).
     pub(super) evaluated_instances: super::evaluated_instances::EvaluatedInstances,
+    /// The parts of the types counted (`type_parts.rs`).
+    pub(super) counted_parts: super::type_parts::CountedParts,
     /// The warnings of the check (§0.2).
     pub(super) warnings: Vec<DesignDiagnostic>,
 }
@@ -242,7 +246,7 @@ pub struct ImplHeader {
 
 impl PartialEq for Types<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.probe_choices == other.probe_choices && self.widths == other.widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.emits == other.emits && self.assigned == other.assigned
+        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.probe_choices == other.probe_choices && self.widths == other.widths && self.open_widths == other.open_widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.emits == other.emits && self.assigned == other.assigned
     }
 }
 
@@ -307,6 +311,7 @@ impl<'d> Types<'d> {
             event_reads: BTreeSet::new(),
             probe_choices: BTreeSet::new(),
             widths: BTreeMap::new(),
+            open_widths: BTreeMap::new(),
             generic_width_literals: std::collections::HashMap::new(),
             layouts: BTreeMap::new(),
             enum_tags: BTreeMap::new(),
@@ -316,7 +321,7 @@ impl<'d> Types<'d> {
             given_obligations: BTreeMap::new(),
             placed_terms: BTreeMap::new(),
             given_terms: BTreeMap::new(),
-            handles: BTreeSet::new(),
+            handles: super::reference_handles::ReferenceHandles::default(),
             drive_impls: BTreeMap::new(),
             carrier_drive_impls: BTreeMap::new(),
             resolve_tables: BTreeMap::new(),
@@ -342,6 +347,7 @@ impl<'d> Types<'d> {
             settled_literals: Substitution::new(),
             folded_lengths: super::folded_lengths::FoldedLengths::default(),
             evaluated_instances: super::evaluated_instances::EvaluatedInstances::default(),
+            counted_parts: super::type_parts::CountedParts::default(),
             warnings: Vec::new(),
         }
     }
@@ -470,6 +476,11 @@ impl<'d> Types<'d> {
     /// for `uN` and `iN`, 64 for `f64`, the tag width of an enum. `None` for any other expression.
     pub fn width(&self, expr: BodyExpressionId) -> Option<u32> {
         self.widths.get(&expr).copied()
+    }
+
+    /// The type the `WIDTH` path `expr` reads the level count of, when that type reads a parameter an instance gives.
+    pub fn open_width(&self, expr: BodyExpressionId) -> Option<&CheckedType> {
+        self.open_widths.get(&expr)
     }
 
     /// The structs and enums the check reached, in declaration order of the design: the types a
@@ -821,6 +832,11 @@ impl<'d> Types<'d> {
     /// Whether the function parameter `param` is a handle: it stands for the carrier the caller passes (§3.1.5).
     pub fn handle(&self, param: DeclarationId) -> bool {
         self.handles.contains(&param)
+    }
+
+    /// Whether the parameter `param` takes a discrete reference that may be left out (§3.2.8): its body reads an optional value.
+    pub fn optional_reference(&self, param: DeclarationId) -> bool {
+        self.handles.contains_optional(&param)
     }
 
     /// What the definition of the generic function `item` defers to each instantiation: its

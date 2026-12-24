@@ -5,7 +5,7 @@
 //! - a literal or a path (`3`, `Mode::Hold`, a `const`) is `subject == value`;
 //! - a range `a..=b`, `a..b`, `a..` is `subject >= a && subject <= b` (`<` for `..b`);
 //! - a name binds the subject, `name @ p` binds it when `p` matches, `_` matches everything;
-//! - `p | q` is the disjunction, binding the names of each alternative;
+//! - `p | q` is the disjunction, each name taking its value from the first alternative that matches;
 //! - a variant pattern over an enum (`Some(p)`, `None` of `Option` among them) is `IsVariant` and each sub-pattern over
 //!   its field.
 //!
@@ -143,29 +143,63 @@ impl ValueLowering<'_, '_, '_> {
         Some(PatternTest::when(self.compared(BinaryOp::Eq, read, value, origin)))
     }
 
-    /// `p | q`: matches when an alternative does and binds the names of each. An alternative that
-    /// matches everything makes the whole one.
+    /// `p | q`: matches when an alternative does, and each name takes its value from the first alternative that matches
+    /// (§1.6.8, §1.6.13), read only where that one does. No alternative after one that matches everything is reached.
     fn test_alternatives(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, alternatives: &[PatternId], origin: IrOrigin) -> Option<PatternTest> {
-        let (mut tests, mut bindings, mut everything) = (Vec::new(), Vec::new(), false);
+        let mut reached = Vec::with_capacity(alternatives.len());
         for alternative in alternatives {
             let found = self.test_pattern(scope, subject, *alternative)?;
-            match found.test {
-                Some(test) => tests.push(test),
-                None => everything = true,
+            let everything = found.test.is_none();
+            reached.push(found);
+            if everything {
+                break;
             }
-            bindings.extend(found.bindings);
         }
-        if everything {
-            return Some(PatternTest { test: None, bindings });
+        let bindings = self.first_matching_names(&reached, *alternatives.last()?, &origin)?;
+        let mut tests = reached.into_iter().map(|found| found.test);
+        let mut whole = tests.next()?;
+        for test in tests {
+            whole = match (whole, test) {
+                (Some(left), Some(right)) => Some(self.emit(Expression::Binary { operator: BinaryOp::Or, left, right }, ValueType::Bool, origin.clone())),
+                _ => None,
+            };
         }
-        let op = BinaryOp::Or;
-        let mut tests = tests.into_iter();
-        let first = tests.next()?;
-        let test = tests.fold(first, |lhs, rhs| {
-            let ty = ValueType::Bool;
-            self.emit(Expression::Binary { operator: op, left: lhs, right: rhs }, ty, origin.clone())
-        });
-        Some(PatternTest { test: Some(test), bindings })
+        Some(PatternTest { test: whole, bindings })
+    }
+
+    /// The names of an or-pattern whose alternatives up to the first that matches everything are `reached`, each under the
+    /// declaration a read of it resolves to, which is that of the alternative `last` written last: the value of the first
+    /// alternative whose test holds, as an `if` chain that reads no other. The last reached is taken when none before it is.
+    fn first_matching_names(&mut self, reached: &[PatternTest], last: PatternId, origin: &IrOrigin) -> Option<Vec<(DeclarationId, LoweredExpr)>> {
+        let mut names = Vec::new();
+        for (name, read) in self.state.design.names_read_from(last) {
+            let mut chosen = None;
+            for found in reached.iter().rev() {
+                let taken = self.value_named(&found.bindings, &name)?;
+                chosen = Some(match (chosen, found.test) {
+                    (Some(otherwise), Some(test)) => {
+                        // the test of the whole pattern reads it too, and a value has one reader: this one computes it again
+                        let condition = self.read_again(test);
+                        let value_type = self.type_of(taken);
+                        self.emit(Expression::If { condition, then: taken, otherwise }, value_type, origin.clone())
+                    }
+                    _ => taken,
+                });
+            }
+            names.push((read, chosen?));
+        }
+        Some(names)
+    }
+
+    /// The value `bindings` gives the name `name`; `None` after the diagnostic of a name they do not bind.
+    fn value_named(&mut self, bindings: &[(DeclarationId, LoweredExpr)], name: &str) -> Option<LoweredExpr> {
+        let design = self.state.design;
+        let named = bindings.iter().find(|(binding, _)| design.declaration_data(*binding).name.as_ref().is_some_and(|written| written.text == name));
+        let value = named.map(|(_, value)| *value);
+        if value.is_none() {
+            self.internal_error("an or-pattern whose alternatives bind different names reached lowering");
+        }
+        value
     }
 
     /// `lo..=hi`, `lo..hi`, `lo..` and `..hi` over a scalar subject: the subject read again for
@@ -282,7 +316,9 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn binding_lets(&mut self, names: &[(u32, LoweredExpr)]) -> Vec<LoweredStmt> {
         let mut lets = Vec::with_capacity(names.len());
         for (local, init) in names {
-            self.bind_let(&mut lets, *local, *init);
+            // the name of an or-pattern is a choice, computed again by each block that binds it
+            let init = if self.reads_a_place(*init) { *init } else { self.own_copy(*init) };
+            self.bind_let(&mut lets, *local, init);
         }
         lets
     }

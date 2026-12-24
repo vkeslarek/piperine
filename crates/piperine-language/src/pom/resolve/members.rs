@@ -307,9 +307,9 @@ impl<'a> MemberResolution<'a> {
             let data = design.declaration_data(*c);
             match &data.kind {
                 DeclarationKind::Port(_) | DeclarationKind::Param(_) | DeclarationKind::Signal(_) if data.name.as_ref().is_some_and(|n| n.text == name) => return Some(*c),
-                DeclarationKind::Let(_) => {
-                    if let Some(b) = data.children.iter().find(|b| design.declaration_data(**b).name.as_ref().is_some_and(|n| n.text == name)) {
-                        return Some(*b);
+                DeclarationKind::Let(l) => {
+                    if let Some((_, binding)) = design.names_defined_by(l.pattern).into_iter().find(|(bound, _)| bound == name) {
+                        return Some(binding);
                     }
                 }
                 DeclarationKind::Generation(_) => {

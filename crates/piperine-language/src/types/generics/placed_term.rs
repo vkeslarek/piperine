@@ -62,6 +62,16 @@ impl CheckedType {
         found.into_inner()
     }
 
+    /// Whether a length, a width or a const argument of the type is an expression whose value an instance gives.
+    pub(in crate::types) fn has_a_term_of_the_instance(&self) -> bool {
+        let found = std::cell::Cell::new(false);
+        self.replacing_terms(&|term| {
+            found.set(found.get() || matches!(term, ConstTerm::Expression(_) | ConstTerm::Given(_) | ConstTerm::Placed(_)));
+            None
+        });
+        found.into_inner()
+    }
+
     /// The params of modules the lengths, the widths and the const arguments of the type read.
     pub(crate) fn module_params(&self, design: &Design) -> Vec<DeclarationId> {
         let found = std::cell::RefCell::new(Vec::new());

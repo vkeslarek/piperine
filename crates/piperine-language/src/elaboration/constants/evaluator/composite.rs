@@ -85,6 +85,15 @@ pub enum ConstTree {
 }
 
 impl ConstTree {
+    /// Whether the value names no entry of the evaluator that folded it, so any other reads the same value.
+    pub(in crate::elaboration) fn is_self_contained(&self) -> bool {
+        match self {
+            ConstTree::Scalar(value) => matches!(value, TypeConstant::Integer(_) | TypeConstant::Real(_) | TypeConstant::Bool(_) | TypeConstant::FloatBits(_)),
+            ConstTree::Composite { kind: CompositeKind::Function(_) | CompositeKind::Text(_) | CompositeKind::Node(_), .. } => false,
+            ConstTree::Composite { parts, .. } => parts.iter().all(ConstTree::is_self_contained),
+        }
+    }
+
     /// The value of the library's enum `Option` that holds `payload`: `Some` of it, `None` of none.
     pub fn optional(payload: Option<ConstTree>) -> ConstTree {
         ConstTree::Composite { kind: CompositeKind::optional(payload.is_some()), parts: payload.into_iter().collect() }

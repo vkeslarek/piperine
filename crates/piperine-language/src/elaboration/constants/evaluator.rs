@@ -149,7 +149,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         let owner = self.design.declaration_data(self.design.expression_node(expr).owner);
         let name = owner.name.as_ref().map_or_else(String::new, |written| written.text.clone());
         let message = format!("the required evaluation in `{name}` passes the step limit of {} steps (Appendix C.2)", self.limits.steps);
-        Err(ConstFault::Coded { expression: expr, code: "E0106", message, label: "past the step limit" })
+        Err(ConstFault::Coded { expression: expr, code: ConstFault::PAST_A_LIMIT, message, label: "past the step limit" })
     }
 
     /// Reads the module params of the frame being lowered as `params` from here on; the previous ones come back.
@@ -201,6 +201,8 @@ impl<'d, 't> ConstEval<'d, 't> {
             apart.substitution = self.substitution.clone();
             apart.given_levels = self.given_levels.clone();
             apart.frame_params = self.frame_params.clone();
+            // a param wider than 64 bits is an entry of this evaluator
+            apart.wides = self.wides.clone();
             apart.counted(expr)
         })
     }
@@ -229,6 +231,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// as it settled them.
     pub(crate) fn over_numbers(design: &'d Design, types: &'t Types<'d>, values: &FoldValues) -> Self {
         let mut evaluator = ConstEval::new(design, types);
+        evaluator.frame_params = values.params().clone();
         evaluator.substitution = types.settled_literals().clone();
         for (parameter, given) in values.types() {
             evaluator.substitution.bind(parameter, GenericValue::Type(given.clone()));
@@ -274,7 +277,7 @@ impl<'d, 't> ConstEval<'d, 't> {
                 PlacedLength::One(number) => Some(number),
                 PlacedLength::Several => None,
             },
-            ConstTerm::Width(parameter) => self.parameter_width(*parameter).map(i128::from),
+            ConstTerm::Width(ty) => self.levels_here(ty).map(i128::from),
             ConstTerm::Bool(_) | ConstTerm::Inferred(_) => None,
         }
     }
@@ -537,8 +540,12 @@ impl<'d, 't> ConstEval<'d, 't> {
     }
 
     /// The level count of `T::WIDTH` inside an instance: `T` is a type parameter the substitution replaces by a
-    /// type with a `Repr` (§2). `None` when `expr` is no such path or `T` has no argument here.
+    /// type with a `Repr` (§2), alone or in the type the path names (`Option::<T>::WIDTH`). `None` when `expr` is no such path or
+    /// `T` has no argument here.
     pub(in crate::elaboration) fn parameter_levels(&self, expr: BodyExpressionId) -> Option<u32> {
+        if let Some(open) = self.types.open_width(expr) {
+            return self.levels_here(open);
+        }
         let BodyExpressionKind::Path(path) = &self.design.expression_node(expr).kind else { return None };
         let segments = &self.design.path_node(*path).segments;
         let [owner, member] = segments.as_slice() else { return None };
@@ -547,6 +554,15 @@ impl<'d, 't> ConstEval<'d, 't> {
         }
         let PomResolution::Declaration(parameter) = owner.resolution else { return None };
         self.parameter_width(parameter)
+    }
+
+    /// The level count of `ty` in the instance being lowered; `None` while it reads a parameter nothing gives.
+    fn levels_here(&self, ty: &CheckedType) -> Option<u32> {
+        if let CheckedType::Param(parameter) = ty {
+            return self.parameter_width(*parameter);
+        }
+        let given = self.substitution.instantiate(self.types, ty);
+        if given.has_param() { None } else { self.types.repr_levels(&given) }
     }
 
     /// The level count of the type the substitution gives the type parameter `parameter`.

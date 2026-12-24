@@ -49,7 +49,7 @@ impl ExpressionTyping<'_, '_> {
             return self.cyclic_type(decl, file, span);
         }
         self.state.values.declaring.insert(decl);
-        let declared = self.declare_struct(decl, file, span);
+        let declared = self.declare_struct(decl, file, span) && self.declares_within_parts(decl, CheckedType::structure(decl));
         self.state.values.declaring.remove(&decl);
         if declared {
             Some(CheckedType::structure(decl))
@@ -217,7 +217,7 @@ impl ExpressionTyping<'_, '_> {
         }
         // `[bool; T::WIDTH]`: the level count of the type argument, known at the instantiation (§2)
         if let Some(parameter) = self.generics().width_parameter_of(len) {
-            return Some(Some(Length::Generic(ConstTerm::Width(parameter))));
+            return Some(Some(Length::Generic(ConstTerm::Width(Box::new(CheckedType::Param(parameter))))));
         }
         if ConstantReads::of(self.state.design, len).waits_for_the_elaborator() {
             return self.deferred_length(len);
@@ -259,10 +259,12 @@ impl ExpressionTyping<'_, '_> {
     fn deferred_length(&mut self, len: BodyExpressionId) -> Option<Option<Length>> {
         let file = self.file_of_expression(len);
         self.type_deferred(file, len);
-        // the length wants a count of the item of an instance placed through a template (§8.4.8)
-        self.modules().fix_template_read(len, &CheckedType::UnsignedInteger(64));
+        // an item of an instance placed through a template has the type its module gives it (§8.4.8): elaboration, which folds the length,
+        // knows the module
+        let counted = self.state.design.same_value(len);
+        let is_template_read = self.modules().template_read_of(counted).is_some();
         let typed = self.state.result.value_type(len);
-        if typed.is_some_and(|ty| !ty.is_integer()) {
+        if !is_template_read && typed.is_some_and(|ty| !ty.is_integer()) {
             return Some(None);
         }
         let is_typed = typed.is_some();

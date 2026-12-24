@@ -141,8 +141,8 @@ impl ConstEval<'_, '_> {
                         _ => Err(ConstFault::mistyped(expr, "a const argument of a template that is not an integer or a `bool`")),
                     },
                 },
-                given @ (ConstTerm::Given(_) | ConstTerm::Placed(_)) => self.number_of(&given).map(ConcreteValue::Const).ok_or_else(|| ConstFault::mistyped(expr, "a const argument of a template that does not fold")),
-                ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => Err(ConstFault::without_row(expr, "a generic argument of a template that is still a parameter")),
+                given @ (ConstTerm::Given(_) | ConstTerm::Placed(_) | ConstTerm::Width(_)) => self.number_of(&given).map(ConcreteValue::Const).ok_or_else(|| ConstFault::mistyped(expr, "a const argument of a template that does not fold")),
+                ConstTerm::Param(_) | ConstTerm::Inferred(_) => Err(ConstFault::without_row(expr, "a generic argument of a template that is still a parameter")),
             },
         }
     }

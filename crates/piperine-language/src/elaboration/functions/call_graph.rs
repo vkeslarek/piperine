@@ -12,7 +12,7 @@ use super::FunctionLowering;
 use crate::elaboration::analog::core_sites::CoreSite;
 use crate::elaboration::elaborator::{ElaboratorScope, IntrinsicReach};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, LanguageItem};
-use crate::types::{Callee, Substitution};
+use crate::types::{Callee, GenericValue, Substitution};
 
 /// What a call of a function at its generic arguments reaches, itself and through every function it calls.
 #[derive(Debug, Clone, Copy, Default)]
@@ -68,29 +68,40 @@ struct CalledFunction {
 pub(in crate::elaboration) struct CallGraph {
     /// The functions, by number.
     functions: Vec<CalledFunction>,
-    /// The numbers of each function, one per list of arguments.
-    numbers: BTreeMap<DeclarationId, Vec<usize>>,
+    /// The numbers of each function, by its list of arguments: a chain of a thousand instances finds each without comparing it with the
+    /// ones before.
+    numbers: BTreeMap<DeclarationId, BTreeMap<ArgumentList, usize>>,
 }
+
+/// The generic arguments of an instance, each beside its parameter.
+type ArgumentList = Vec<(DeclarationId, GenericValue)>;
 
 impl CallGraph {
     /// The number of `function` at the arguments `under`.
     fn number(&self, function: DeclarationId, under: &Substitution) -> Option<usize> {
-        self.numbers.get(&function)?.iter().copied().find(|number| self.functions[*number].under == *under)
+        self.numbers.get(&function)?.get(&Self::argument_list(under)).copied()
+    }
+
+    /// The arguments `under` binds.
+    fn argument_list(under: &Substitution) -> ArgumentList {
+        under.entries().map(|(parameter, value)| (parameter, value.clone())).collect()
     }
 
     /// The number of `function` at the arguments `under`, added when it is new. A function at more lists of arguments than a run may
-    /// specialise it for calls itself with other arguments without end (Appendix C.2): it stands for the first of them, so the chain is
-    /// the cycle it is, and lowering it reports the limit.
-    fn added(&mut self, function: DeclarationId, under: Substitution, limit: impl Fn(usize) -> bool) -> usize {
+    /// specialise it for, or at one that makes a type with more parts than one may have (`is_endless`), calls itself with other arguments without end
+    /// (Appendix C.2): it stands for the first of them, so the chain is the cycle it is, and lowering it reports the limit.
+    fn added(&mut self, function: DeclarationId, under: Substitution, is_endless: impl Fn(usize) -> bool) -> usize {
         if let Some(known) = self.number(function, &under) {
             return known;
         }
         let numbers = self.numbers.entry(function).or_default();
-        if let Some(first) = numbers.first().copied().filter(|_| limit(numbers.len() + 1)) {
-            return first;
+        if !numbers.is_empty() && is_endless(numbers.len() + 1)
+            && let Some(first) = numbers.values().min()
+        {
+            return *first;
         }
         let number = self.functions.len();
-        numbers.push(number);
+        numbers.insert(Self::argument_list(&under), number);
         self.functions.push(CalledFunction { function, under, own: CallReach::default(), called: Vec::new(), cyclic: None, reached: None });
         number
     }
@@ -215,6 +226,11 @@ impl FunctionLowering<'_, '_, '_> {
         let outer = self.state.constants.substitution().clone();
         let mut next = first;
         while let Some(read) = self.state.functions.calls.functions.get(next) {
+            // one first met at arguments that make a type past the limit is refused where it is lowered: what it calls is not followed
+            if self.state.types.instance_has_more_parts_than(self.state.constants.limits().type_parts, read.function, &read.under) {
+                next += 1;
+                continue;
+            }
             let (function, under) = (read.function, read.under.clone());
             self.state.constants.set_substitution(under);
             let found = self.found_in_function(function);
@@ -234,7 +250,8 @@ impl FunctionLowering<'_, '_, '_> {
     /// The number of `function` at its own arguments `under`, added when it is new.
     fn added(&mut self, function: DeclarationId, under: Substitution) -> usize {
         let limits = self.state.constants.limits();
-        self.state.functions.calls.added(function, under, |count| limits.passed_by_specialisations(count))
+        let is_too_large = self.state.types.instance_has_more_parts_than(limits.type_parts, function, &under);
+        self.state.functions.calls.added(function, under, |count| is_too_large || limits.passed_by_specialisations(count))
     }
 
     /// Of `under`, what the body of `function` reads: its own parameters and those of the `impl` or the trait it is written in, `Self`

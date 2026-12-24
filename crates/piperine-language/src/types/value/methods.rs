@@ -16,7 +16,7 @@ use crate::types::generics::GenericsSolver;
 use crate::types::traits::derives::DerivedTrait;
 use crate::types::traits::reference_ranks::ReferenceRanks;
 use crate::types::{TraitArguments, GenericSignature};
-use crate::types::{Builtin, Callee, CalleeMethod, CheckedType, ConstTerm, GenericValue, Instantiation, IntrinsicBinding, Length, MethodCandidates, Nominal, Substitution};
+use crate::types::{Builtin, Callee, CalleeMethod, CheckedType, ConstTerm, GenericBound, GenericValue, Instantiation, IntrinsicBinding, Length, MethodCandidates, Nominal, Substitution};
 
 /// How `open_receiver_choice` words the `E0181` of a call whose receiver two impls take: what is given the open float
 /// (`the method \`f\` is given to`, `the trait function \`eq\` is given`) and the label at the call.
@@ -85,7 +85,7 @@ impl ExpressionTyping<'_, '_> {
     /// the receiver's type is unified with the `impl`'s self type (`Window<T>` against `Window<f64>`), with the instantiation
     /// of the `impl` a call of the method is, and a parameter the receiver leaves open is given by the arguments `args` passed
     /// for `rest`. Empty and no instantiation for a function of an `impl` with no parameter; `E0181` naming one neither gives.
-    fn impl_substitution(&mut self, function: DeclarationId, (own, rest): (&CheckedType, &[CheckedType]), (recv_ty, args): (&CheckedType, &[BodyArgument]), (file, span): (FileId, Span)) -> Option<(Substitution, Option<Instantiation>)> {
+    fn impl_substitution(&mut self, function: DeclarationId, (own, rest): (&CheckedType, &[CheckedType]), (recv, recv_ty, args): (BodyExpressionId, &CheckedType, &[BodyArgument]), (file, span): (FileId, Span)) -> Option<(Substitution, Option<Instantiation>)> {
         let Some(owner) = self.state.design.declaration_data(function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)) && self.state.design.declaration_data(*owner).generics_span.is_some()) else { return Some((Substitution::new(), None)) };
         let signature = self.generics().generic_signature(owner);
         let mut inference = Inference::new(&signature);
@@ -99,6 +99,13 @@ impl ExpressionTyping<'_, '_> {
         inference.unify(own, recv_ty);
         // a parameter of the `impl` the receiver leaves open is given by the arguments (`k` of `a.shl(k)`, §3.8.5)
         self.generics().open_argument_types(&mut inference, &aligned, &given);
+        // and one a bound writes by what the receiver holds (`T` of `impl<T: Repr, N: Discrete<T>> Read<T> for N`)
+        self.generics().learn_through_bounds(&mut inference, &signature);
+        // the name of a param has the history of its type, which the type itself has not (§3.7.7)
+        let history = self.generics().history_of_a_param(own, recv);
+        if let Some((wanted, held)) = &history {
+            inference.unify(wanted, held);
+        }
         // an argument no type of its parameter holds (`7` for a `Float<M>`) is refused at the argument, before a parameter it
         // leaves open is (§1.4.9)
         let (owned, owned_arguments): (Vec<CheckedType>, Vec<BodyArgument>) = aligned.iter().zip(&given).filter(|(declared, _)| inference.owns_every_parameter_of(declared)).map(|(declared, argument)| (declared.clone(), argument.clone())).unzip();
@@ -108,7 +115,9 @@ impl ExpressionTyping<'_, '_> {
         // §3.8.7: the receiver's types satisfy the bounds of the `impl` (`impl<T: PartialEq, const N: usize> [T; N]`), checked
         // once the receiver and every argument have met their parameters
         let no_impl = Substitution::new();
-        let call = BoundedCall { signature: &signature, item: function, outer: &no_impl, receiver: Some((recv_ty, own)), params: &aligned, arguments: &given, substitution: &substitution, at: (file, span) };
+        let is_met = history.is_some_and(|(wanted, held)| self.generics().substitute(&substitution, &wanted) == held);
+        let judged = if is_met { self.generics().without_history_of(&signature, own) } else { signature };
+        let call = BoundedCall { signature: &judged, item: function, outer: &no_impl, receiver: Some((recv_ty, own)), params: &aligned, arguments: &given, substitution: &substitution, at: (file, span) };
         self.generics().call_bounds_hold(&call, &arguments)?;
         Some((substitution, Some(Instantiation { item: owner, arguments })))
     }
@@ -134,7 +143,7 @@ impl ExpressionTyping<'_, '_> {
             self.arity_mismatch(file, span, declared.to_string(), args);
             return None;
         };
-        if let Some(read) = self.carrier_trait_call(expr, function, first.value, rest) {
+        if let Some(read) = self.carrier_trait_call(expr, function, first.value, rest).or_else(|| self.param_name_trait_call(expr, function, first.value, rest)) {
             return read;
         }
         let read_ty = self.infer(first.value)?;
@@ -473,6 +482,9 @@ impl ExpressionTyping<'_, '_> {
     fn carrier_implements(&mut self, receiver: BodyExpressionId, function: DeclarationId) -> bool {
         let Some(trait_declaration) = self.trait_of_function(function) else { return true };
         let Some(carrier) = self.modules().carrier_named(receiver) else { return true };
+        if matches!(carrier.innermost(), CheckedType::Param(parameter) if self.generics().bounds_of(*parameter).iter().any(|bound| matches!(bound, GenericBound::Trait { declaration, .. } if *declaration == trait_declaration))) {
+            return true;
+        }
         let table = std::rc::Rc::clone(&self.state.traits);
         table.implements(carrier.innermost(), trait_declaration, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound))
     }
@@ -505,7 +517,35 @@ impl ExpressionTyping<'_, '_> {
     fn method_on(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str) -> Option<DeclarationId> {
         let lookup = std::rc::Rc::clone(&self.state.lookup);
         let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
-        match BoundCheck::new(self).method_candidates(recv_ty, name, calling_crate) {
+        let candidates = BoundCheck::new(self).method_candidates(recv_ty, name, calling_crate);
+        self.settled_method(expr, recv_ty, name, candidates)
+    }
+
+    /// The method `name` that the name of a param, `receiver`, has as a reference (§3.7.8), of the trait `of_trait` when the call names one,
+    /// with the type of the param. `None` for any other receiver and for a method the reference has not.
+    pub(super) fn param_name_method(&mut self, expr: BodyExpressionId, receiver: BodyExpressionId, name: &str, of_trait: Option<DeclarationId>) -> Option<(DeclarationId, CheckedType)> {
+        let (_, held) = self.modules().param_receiver(receiver)?;
+        let calling_crate = self.state.lookup.crate_of(self.state.design.expression_node(expr).owner);
+        let mut entries = BoundCheck::param_name_entries(self, &held, name, calling_crate);
+        entries.retain(|(entry, _)| of_trait.is_none() || self.state.traits.trait_of_impl(*entry) == of_trait);
+        let candidates = MethodCandidates::of(entries.into_iter().map(|(_, function)| function).collect());
+        self.settled_method(expr, &held, name, candidates).map(|function| (function, held))
+    }
+
+    /// `Tr::f(x, ..)` on the name `receiver` of a param that has the trait of `function` as a reference: the type of the call, as the dot
+    /// gives it. `None` for any other receiver.
+    fn param_name_trait_call(&mut self, expr: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId, rest: &[BodyArgument]) -> Option<Option<CheckedType>> {
+        let of_trait = self.trait_of_function(function)?;
+        let name = self.state.design.declaration_data(function).name.as_ref()?.text.clone();
+        let (method, held) = self.param_name_method(expr, receiver, &name, Some(of_trait))?;
+        self.infer(receiver);
+        Some(self.found_method_call(expr, (receiver, &held), method, rest))
+    }
+
+    /// The one function the `candidates` of the method `name` of the call `expr` settle on for a receiver of type `recv_ty`. `None` when
+    /// there is none, and after a diagnostic.
+    fn settled_method(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, name: &str, candidates: MethodCandidates) -> Option<DeclarationId> {
+        match candidates {
             MethodCandidates::One(function) => Some(function),
             // one default of a generic trait that several of its `impl`s give is one function: the arguments choose the `impl`
             // that runs it (`default_trait_arguments`)
@@ -547,7 +587,7 @@ impl ExpressionTyping<'_, '_> {
             let entry = self.state.design.declaration_data(*function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)));
             ImplCandidate { entry, function: *function, own: recv_ty.clone() }
         }).collect();
-        let taking = self.fitting(&given, &candidates, |this, given, candidate: &ImplCandidate| this.accepts_arguments(candidate, given, &positions));
+        let taking = self.candidates_taking(&candidates, &given, &positions);
         match taking.as_slice() {
             [one] => ArgumentChoice::Chosen(one.function),
             [] => ArgumentChoice::Untaken(items[0]),
@@ -688,24 +728,43 @@ impl ExpressionTyping<'_, '_> {
     /// of `Tr<R>` read in `impl Tr<f32>`), a generic `impl`'s parameters what the receiver and the arguments give them, and a
     /// parameter still open after that (the method's own `U`) whatever the argument holds there.
     pub(super) fn accepts_arguments(&mut self, candidate: &ImplCandidate, given: &[CheckedType], positions: &[usize]) -> bool {
-        let Some((params, _)) = self.declared_signature(candidate.function) else { return false };
+        let Some(wanted) = self.wanted_by(candidate, given, positions) else { return false };
+        // an integer literal's open type is taken by a parameter whose integer type holds its values (§1.4.2)
+        given.iter().zip(&wanted).all(|(given, wanted)| {
+            // `given` holds what each argument reads, so a parameter that takes a reference is weighed by the value it holds
+            let wanted = wanted.read_value().with_open_parameters_from(given);
+            given.fits(&wanted) && self.state.literals.admits(given, &wanted)
+        })
+    }
+
+    /// Of the `candidates`, those that take the arguments `given` at `positions` ([`Self::accepts_arguments`]). Where one written for
+    /// the values and one written for references both do (`Tr<u8>` and `Tr<Bit<u8>>`), the arguments are their values.
+    pub(super) fn candidates_taking(&mut self, candidates: &[ImplCandidate], given: &[CheckedType], positions: &[usize]) -> Vec<ImplCandidate> {
+        let taking = self.fitting(given, candidates, |this, given, candidate: &ImplCandidate| this.accepts_arguments(candidate, given, positions));
+        if taking.len() < 2 {
+            return taking;
+        }
+        let of_values: Vec<ImplCandidate> = taking.iter().filter(|candidate| self.wanted_by(candidate, given, positions).is_some_and(|wanted| !wanted.iter().any(CheckedType::is_carrier_element))).cloned().collect();
+        if of_values.is_empty() { taking } else { of_values }
+    }
+
+    /// The types the function of `candidate` wants of the arguments `given` at `positions`, under what the receiver and the arguments
+    /// give its parameters. `None` when it has no parameter at one of them.
+    fn wanted_by(&mut self, candidate: &ImplCandidate, given: &[CheckedType], positions: &[usize]) -> Option<Vec<CheckedType>> {
+        let (params, _) = self.declared_signature(candidate.function)?;
         // a function with no `self` (`SA::mk(x)`) reads its receiver as the candidate's self type and takes every argument
         let (own, wanted) = if self.takes_self(candidate.function) {
-            let Some((own, wanted)) = params.split_first() else { return false };
+            let (own, wanted) = params.split_first()?;
             (own.clone(), wanted.to_vec())
         } else {
             (candidate.own.clone(), params)
         };
         let wanted: Vec<CheckedType> = positions.iter().filter_map(|position| wanted.get(*position).cloned()).collect();
         if wanted.len() != given.len() {
-            return false;
+            return None;
         }
         let substitution = self.candidate_substitution(candidate, &own, &wanted, given);
-        // an integer literal's open type is taken by a parameter whose integer type holds its values (§1.4.2)
-        given.iter().zip(&wanted).all(|(given, wanted)| {
-            let wanted = substitution.apply(wanted).with_open_parameters_from(given);
-            given.fits(&wanted) && self.state.literals.admits(given, &wanted)
-        })
+        Some(wanted.iter().map(|wanted| substitution.apply(wanted)).collect())
     }
 
     /// What the parameters of the function of `candidate` stand for at the call, its `self` parameter declared as `own` and
@@ -727,10 +786,10 @@ impl ExpressionTyping<'_, '_> {
                 let mut inference = Inference::new(&signature);
                 // a literal receiver takes its width from an argument that has one (`impl_substitution`)
                 if candidate.own.is_open_integer() {
-                    given.iter().zip(wanted).filter(|(given, _)| !given.is_open_integer()).for_each(|(given, wanted)| inference.unify(wanted, given));
+                    given.iter().zip(wanted).filter(|(given, _)| !given.is_open_integer()).for_each(|(given, wanted)| inference.unify(&wanted.read_value(), given));
                 }
                 inference.unify(own, &candidate.own);
-                given.iter().zip(wanted).for_each(|(given, wanted)| inference.unify(wanted, given));
+                given.iter().zip(wanted).for_each(|(given, wanted)| inference.unify(&wanted.read_value(), given));
                 inference.found().clone()
             }
             _ => Substitution::new(),
@@ -788,7 +847,10 @@ impl ExpressionTyping<'_, '_> {
     fn iterator_runs_forward_only(&mut self, expr: BodyExpressionId, function: DeclarationId, recv_ty: &CheckedType) -> Option<CheckedType> {
         let design = self.state.design;
         let named = |declaration: DeclarationId| design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-        let trait_name = design.declaration_data(function).parent.and_then(|owner| self.state.traits.trait_of_impl(owner).or(Some(owner))).map_or_else(String::new, named);
+        // the trait the `impl` is of, or the trait that declares the method
+        let owner = design.declaration_data(function).parent.map(|owner| design.declaration(owner))?;
+        let of_impl = owner.as_impl().and_then(|written| written.trait_path()).and_then(|path| path.target());
+        let trait_name = named(of_impl.unwrap_or(owner).id());
         let CheckedType::Iterator { element, .. } = recv_ty else { return None };
         let (iterator, element) = (recv_ty.source_name(design), element.source_name(design));
         // at the name, as every refusal of a method is
@@ -893,7 +955,7 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         let (own, rest) = params.split_first()?;
-        let (mut substitution, instantiation) = self.impl_substitution(function, (own, rest), (recv_ty, args), (file, span))?;
+        let (mut substitution, instantiation) = self.impl_substitution(function, (own, rest), (recv, recv_ty, args), (file, span))?;
         // a call through a bound that writes the trait's arguments (`C: Convert<f64>`): they stand for the trait's parameters
         let through_bound = self.state.generics.take_bound_substitution();
         if let Some(bound) = &through_bound {
@@ -979,7 +1041,7 @@ impl ExpressionTyping<'_, '_> {
         let mut inference = Inference::new(&signature);
         for (position, given) in positions.iter().zip(&given) {
             if let Some(wanted) = wanted.get(*position) {
-                inference.unify(wanted, given);
+                inference.unify(&wanted.read_value(), given);
             }
         }
         values.iter().map(|value| inference.found().apply_value(value)).collect()
@@ -994,14 +1056,15 @@ impl ExpressionTyping<'_, '_> {
         Some(written.iter().map(|value| solved.apply_value(value)).collect())
     }
 
-    /// `ty` with the length `Self::WIDTH` of the trait `owner` replaced by the levels of the concrete `receiver` (§2): the
-    /// type stays as it is for a receiver that is a type parameter, whose width the instantiation gives.
+    /// `ty` with the length `Self::WIDTH` of the trait `owner` replaced by the levels of `receiver` (§2), and by the `WIDTH` of
+    /// `receiver` where that reads a parameter, which the instantiation gives.
     pub(super) fn settle_repr_width(&mut self, owner: DeclarationId, receiver: &CheckedType, ty: CheckedType) -> CheckedType {
         match ty {
-            CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))) if parameter == owner && !matches!(receiver, CheckedType::Param(_)) => match self.trait_typing().repr_levels(receiver) {
-                Some(levels) => CheckedType::Array(element, Length::Fixed(u64::from(levels))),
-                None => CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))),
-            },
+            CheckedType::Array(element, Length::Generic(ConstTerm::Width(held))) => {
+                let of = if *held == CheckedType::Param(owner) { receiver.clone() } else { *held };
+                let counted = if of.has_param() { None } else { self.trait_typing().repr_levels(&of) };
+                CheckedType::Array(element, counted.map_or_else(|| Length::Generic(ConstTerm::Width(Box::new(of))), |levels| Length::Fixed(u64::from(levels))))
+            }
             CheckedType::Enum(nominal) => {
                 let arguments = nominal.arguments.into_iter().map(|argument| match argument {
                     GenericValue::Type(held) => GenericValue::Type(self.settle_repr_width(owner, receiver, held)),

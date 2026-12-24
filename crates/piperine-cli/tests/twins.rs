@@ -97,6 +97,23 @@ fn the_sweep_and_transient_twins_run() {
 }
 
 #[test]
+fn the_sp_twin_runs() {
+    // HAN-03, AC 16 (host-analyses C71): the `sp` run of `sp_lpf` prints its matrix, byte for byte. Its numbers were checked
+    // before they were pinned. The circuit is R = 100 ohm in series from port 1 to port 2 and C = 1 nF from port 2 to
+    // ground, ports of z0 = 50 ohm: with Y = j 2 pi f C, S11 = (2 + 50 Y) / (4 + 150 Y) and S21 = 2 / (4 + 150 Y).
+    //   f        |S11|     arg S11     |S21|     arg S21 (degrees)
+    //   1 kHz    0.500000  -0.00450    0.500000  -0.01350
+    //   1 MHz    0.492641  -4.33113    0.486673  -13.25818
+    //   1 GHz    0.333337  -0.12158    0.002122  -89.75683
+    // Over the seven rows and the four parameters, what is pinned is within 8e-7 of the formula (the seven digits printed),
+    // and ngspice-47's `.sp` of `sp_lpf.cir` is within 6e-10 of it.
+    TwinRuns::exit_0(&["sp_lpf"]);
+    let golden = std::fs::read_to_string(Corpus::of_repository().twin("sp_lpf").expected_stdout()).expect("the golden file");
+    let after_header = TwinRuns::of("sp_lpf").stdout.split_once('\n').map(|(_, rest)| rest).unwrap_or_default();
+    assert_eq!(after_header, golden, "sp_lpf prints other bytes than the golden");
+}
+
+#[test]
 fn tran_rc_prints_the_bytes_it_printed_before_the_long_run() {
     // LR-14 AC 1: `tran_rc`'s standard output after the header line is the file
     // captured from the binary before the long run changed any code

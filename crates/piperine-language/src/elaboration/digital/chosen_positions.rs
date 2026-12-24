@@ -8,7 +8,8 @@ use piperine_ir::{CarrierRole, CommitTarget, Expression, ExpressionId as Lowered
 use super::DigitalLowering;
 use super::signal_where::SignalCommit;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::msl::{Diagnostic, Span};
+use crate::msl::Span;
+use crate::refusal::{Refusal, ValueForm};
 
 /// An index of a path that the run chooses.
 struct ChosenIndex {
@@ -32,8 +33,8 @@ impl DigitalLowering<'_, '_, '_> {
         if positions <= Self::MOST_CHOSEN_POSITIONS {
             return true;
         }
-        let message = format!("a commit at a run-time index that chooses among {positions} elements of a value: at most {} are supported", Self::MOST_CHOSEN_POSITIONS);
-        self.report(scope.values.file, Diagnostic::new("P0001", message, span, "too many elements to choose among").with_help("declare the signal as an array of carriers, `[Bit<T>; N]`"));
+        let refused = Refusal::of(ValueForm::CommitAmongManyElements).with_detail(positions.to_string()).diagnostic(span);
+        self.report(scope.values.file, refused.with_help(format!("at most {} are supported: declare the signal as an array of carriers, `[Bit<T>; N]`", Self::MOST_CHOSEN_POSITIONS)));
         false
     }
 

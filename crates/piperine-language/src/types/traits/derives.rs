@@ -113,7 +113,7 @@ impl TraitTyping<'_, '_> {
             CheckedType::Fn(..) => which == DerivedTrait::Debug,
             CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Event | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } | CheckedType::Record(_) => false,
             // what a parameter implements is what its bounds give (§3 rule 9)
-            CheckedType::Param(param) => self.generics().param_implements(*param, which),
+            CheckedType::Param(param) => BoundCheck::new(&mut *self.checker).parameter_has(*param, which.item()),
         }
     }
 
@@ -142,7 +142,7 @@ impl TraitTyping<'_, '_> {
     }
 
     /// The parts of the instance `nominal`, each named and read at its arguments: a struct's fields, an enum's variants' fields.
-    fn parts_of(&mut self, nominal: &Nominal) -> Vec<(String, CheckedType)> {
+    pub(super) fn parts_of(&mut self, nominal: &Nominal) -> Vec<(String, CheckedType)> {
         let substitution = self.generics().nominal_substitution(nominal);
         let owners: Vec<(Option<String>, DeclarationId)> = match self.state.design.declaration_data(nominal.declaration).kind {
             DeclarationKind::Enum(_) => self.expressions().variants_of(nominal.declaration).into_iter().map(|variant| (self.state.design.declaration_data(variant).name.as_ref().map(|name| name.text.clone()), variant)).collect(),
@@ -173,11 +173,12 @@ impl TraitTyping<'_, '_> {
         written && self.written_impl_takes(ty, which)
     }
 
-    /// Whether an `impl` of the trait `which` written for the head of `ty` takes `ty` itself (`BoundCheck::impl_takes`).
+    /// Whether an `impl` of the trait `which` written for the head of `ty` takes `ty` itself (`BoundCheck::impl_takes`), the bounds of its
+    /// parameters held.
     fn written_impl_takes(&mut self, ty: &CheckedType, which: DerivedTrait) -> bool {
         let table = std::rc::Rc::clone(&self.state.traits);
         let entries: Vec<DeclarationId> = table.impls().iter().filter(|entry| entry.language_trait == Some(which.item()) && table.targets(entry, ty)).map(|entry| entry.declaration).collect();
-        entries.into_iter().any(|entry| BoundCheck::new(&mut *self.checker).impl_takes(entry, ty).is_some())
+        entries.into_iter().any(|entry| BoundCheck::new(&mut *self.checker).impl_takes(entry, ty).is_some() && BoundCheck::new(&mut *self.checker).impl_bounds_hold(entry, ty))
     }
 
     /// Judges every derive of the struct or enum `decl` whose fields are `fields` (H.8 rules 4 and

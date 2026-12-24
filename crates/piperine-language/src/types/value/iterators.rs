@@ -9,6 +9,7 @@ use crate::msl::Span;
 use crate::pom::{BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PathId};
 
 use super::ExpressionTyping;
+use crate::types::generics::bounds::BoundCheck;
 use crate::types::traits::derives::DerivedTrait;
 use crate::types::CheckedType;
 
@@ -63,7 +64,7 @@ impl ExpressionTyping<'_, '_> {
     /// parameter whose bound is the total order the integers alone of a range's types have.
     fn is_iterable_element(&mut self, element: &CheckedType) -> bool {
         match element {
-            CheckedType::Param(parameter) => self.generics().param_implements(*parameter, DerivedTrait::Ord),
+            CheckedType::Param(parameter) => BoundCheck::new(self).parameter_has(*parameter, DerivedTrait::Ord.item()),
             other => other.is_integer(),
         }
     }

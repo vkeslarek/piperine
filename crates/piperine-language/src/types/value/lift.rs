@@ -366,7 +366,12 @@ impl ExpressionTyping<'_, '_> {
     /// the literals the argument carries (§1.4.4), and the lift records the parameters of a generic impl the argument gives.
     fn lift_by(&mut self, expr: BodyExpressionId, expected: &CheckedType, found: &CheckedType, only: &LiftCandidate) {
         self.meet_literals(expr, found, &only.accepts);
-        let found = self.resolved(found);
+        let mut found = self.resolved(found);
+        // a literal left open takes a width that only the instance or the placement knows as the value of any position does
+        if only.accepts.has_a_term_of_the_instance() && (self.state.literals.holds_open_integer(&found) || !found.inferred_widths().is_empty()) {
+            self.check(expr, &only.accepts);
+            found = only.accepts.clone();
+        }
         let arguments = self.lift_arguments_for(only.lift.item, (expected, &only.accepts), &found);
         self.record_lift(expr, expected, Instantiation { item: only.lift.item, arguments });
     }

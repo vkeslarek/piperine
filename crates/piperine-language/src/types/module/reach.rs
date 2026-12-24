@@ -22,9 +22,10 @@ impl ModuleTyping<'_, '_> {
             if self.state.design.is_bundle_group(place.declaration) {
                 return self.bundle_read(expr);
             }
-            // at an element of an array of bundles (`rx[k].valid`) the read is the element of the leaf's array (struct of arrays)
+            // at an element of an array of bundles (`rx[k].valid`) the read is the element of the leaf's array (struct of arrays); inside
+            // the generation that declares the bundle it is the iteration's (§8.2.23)
             self.element_indexes(&place);
-            return self.item_type(place.declaration, file, node.span).and_then(|read| read.element_at(place.elements.len()));
+            return self.item_type(place.declaration, file, node.span).and_then(|read| read.element_at(place.inside + place.elements.len()));
         }
         // a field of a `pub` bundle of a placed child (`c.bus.valid`): the leaf, reached through the child
         if let Some((bundle, place)) = self.state.design.child_bundle_place(expr).filter(|(_, place)| self.state.design.leaf_owner(place.declaration).is_some()) {
@@ -242,6 +243,22 @@ impl ModuleTyping<'_, '_> {
                 let DeclarationKind::Param(p) = self.state.design.declaration_data(decl).kind.clone() else { return None };
                 self.expressions().lower_type(p.value_type).map(|ty| (decl, ty))
             }
+            _ => None,
+        }
+    }
+
+    /// The type of the params that `value` names, one of them at `levels` 0 and an array written in place of them at each level above
+    /// (`[x, y]`, `[x; 2]`), when they are of one type (§3.1.6). `None` when a part of it names no param.
+    pub(in crate::types) fn params_named(&mut self, value: BodyExpressionId, levels: usize) -> Option<CheckedType> {
+        let Some(below) = levels.checked_sub(1) else { return self.param_receiver(value).map(|(_, held)| held) };
+        let design = self.state.design;
+        match &design.expression_node(design.inside_parentheses(value)).kind {
+            BodyExpressionKind::Array(items) => {
+                let (first, rest) = items.split_first()?;
+                let held = self.params_named(*first, below)?;
+                rest.iter().all(|item| self.params_named(*item, below).as_ref() == Some(&held)).then_some(held)
+            }
+            BodyExpressionKind::ArrayRepeat { element, .. } => self.params_named(*element, below),
             _ => None,
         }
     }

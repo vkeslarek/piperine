@@ -107,6 +107,8 @@ impl DigitalLowering<'_, '_, '_> {
             let guard = self.split_guard(&disjunct);
             (disjunct, guard)
         }).collect();
+        // every guard has taken its derivatives (`AnalogLowering::lower_guard_tests`): what is recorded from here on is of the body
+        self.state.analog.undifferentiated.clear();
         let split = guarded.len() > 1 && guarded.iter().any(|(_, guard)| !guard.continuous.is_empty());
         if !split {
             let mut on = Vec::new();
@@ -387,7 +389,7 @@ impl DigitalLowering<'_, '_, '_> {
             // a `return` in it leaves the closure the right operand of `&&` is (H.10) with the value of the whole of it
             _ if BodyWalk::new(self.state.design).leaves(expr) => {
                 let (before, origin) = (scope.values.locals.len(), self.expression_origin(expr));
-                let lowered = self.values().lower_operand_call(scope, expr, origin)?;
+                let lowered = self.analog().lower_guard_tests(scope, |values, scope| Some(vec![values.lower_operand_call(scope, expr, origin)?]))?.pop()?;
                 let conjunct = self.conjunct(scope, lowered, before);
                 d.conjuncts.push(conjunct);
                 Some(())
@@ -399,7 +401,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
             _ => {
                 let before = scope.values.locals.len();
-                let lowered = self.values().lower_expression(scope, expr)?;
+                let lowered = self.analog().lower_guard_tests(scope, |values, scope| Some(vec![values.lower_expression(scope, expr)?]))?.pop()?;
                 let conjunct = self.conjunct(scope, lowered, before);
                 d.conjuncts.push(conjunct);
                 Some(())
@@ -420,7 +422,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// Whether evaluating the lowered `expression` may fail.
-    fn can_fault(&mut self, expression: LoweredExpr) -> bool {
+    pub(in crate::elaboration) fn can_fault(&mut self, expression: LoweredExpr) -> bool {
         let state = &mut self.elaboration.state;
         state.builder.expression_can_fault(&mut state.values.fault_free, expression)
     }
@@ -511,9 +513,15 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The index among the params of the body of the param a receiver names, when it is one of the
     /// body's own (frame 0): `r.changed()` and `r.prev()` read its pin (§5.3.1).
-    pub(super) fn param_of(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<u32> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.named_place(scope, expr)).kind else { return None };
+    pub(super) fn param_of(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<u32> {
+        // an element of an array of param names written in place is the name written there (§3.1.6)
+        let named = self.written_element(scope, expr);
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(named).kind else { return None };
         let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
+        // a reference parameter of an inlined function names the param the call gives it (§3.1.6)
+        if let Some(bound) = scope.digital.handles.get(&decl).copied() {
+            return self.param_of(scope, bound);
+        }
         if scope.values.frame != 0 || !matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Param(_)) {
             return None;
         }
@@ -545,6 +553,7 @@ impl DigitalLowering<'_, '_, '_> {
         {
             return self.whole_array(scope.values.frame, decl, scope.values.file, node.span).map(|()| index);
         }
+        self.structure().elaborated_name(scope, expr)?;
         self.broken_invariant(scope.values.file, node.span, "a receiver that is not a carrier of this module reached lowering");
         None
     }

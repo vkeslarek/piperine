@@ -12,8 +12,8 @@ use piperine_ir::{AggregateData, IrOrigin, TypeConstant, NodeArray, ValueType};
 use crate::elaboration::constants::{Bindings, PlacedLength};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::generated_arrays::{AbsentElement, GeneratedPlaces};
-use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind};
-use crate::types::{Length, CheckedType};
+use crate::pom::{BundlePlace, DeclarationId, BodyExpressionId, BodyExpressionKind};
+use crate::types::{Length, CheckedType, Substitution};
 
 /// Why the length of an array type has no value.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -282,15 +282,41 @@ impl DigitalLowering<'_, '_, '_> {
     /// `E0313` when the array `argument` handed to the array port `port` of a placement is not of the port's shape,
     /// the port's lengths folded over the placed module's params `keys` (§8.1.10). A shape that does not
     /// fold, or an argument that is no declared array, is left to the bind. Whether it reported.
-    pub(in crate::elaboration) fn check_array_argument(&mut self, scope: &ElaboratorScope, port: DeclarationId, argument: BodyExpressionId, keys: &Bindings) -> bool {
-        let Some(wanted) = self.state.constants.typed_carrier_array(port).or_else(|| self.state.constants.typed_node_array(port)) else { return true };
-        let Some(wanted_shape) = self.shape_over(&wanted, keys).ok() else { return true };
-        let Some(found) = self.typed(argument).filter(|ty| matches!(ty, CheckedType::Array(..))) else { return true };
-        let Some(found_shape) = self.shape_over(&found, &self.frame_bindings(scope.values.frame)).ok() else { return true };
-        if found_shape == wanted_shape {
+    pub(in crate::elaboration) fn check_array_argument(&mut self, scope: &ElaboratorScope, (port, substitution): (DeclarationId, &Substitution), argument: BodyExpressionId, keys: &Bindings) -> bool {
+        let Some(wanted) = self.port_shape((port, substitution), keys) else { return true };
+        let Some(array) = self.typed(argument).filter(|ty| matches!(ty, CheckedType::Array(..))) else { return true };
+        let Some(found) = self.shape_over(&array, &self.frame_bindings(scope.values.frame)).ok() else { return true };
+        self.same_shape(&found, &wanted, argument)
+    }
+
+    /// `E0313` when the field `from` of a bundle of this body, given by `argument`, is an array of another shape than the field `port`
+    /// of the bundle port it joins, as [`check_array_argument`](Self::check_array_argument) reads them: the levels the element of an
+    /// array of bundles leaves. `false` when it reported.
+    pub(in crate::elaboration) fn check_leaf_shape(&mut self, scope: &ElaboratorScope, (port, substitution): (DeclarationId, &Substitution), (from, argument): (&BundlePlace, BodyExpressionId), keys: &Bindings) -> bool {
+        let Some(wanted) = self.port_shape((port, substitution), keys) else { return true };
+        let leaf = from.declaration;
+        let Some(array) = self.state.constants.typed_carrier_array(leaf).or_else(|| self.state.constants.typed_node_array(leaf)) else { return true };
+        let Some(held) = self.shape_in(&array, scope.values.frame, leaf) else { return true };
+        let named = self.iteration_levels(scope, leaf).len() + from.elements.len();
+        let found = ArrayShape::dense(held.dims.into_iter().skip(named).collect());
+        self.same_shape(&found, &wanted, argument)
+    }
+
+    /// The shape of the array port `port` of a placed module, under the generic arguments of the instance, `substitution`, and its
+    /// params `keys`. `None` for a port that is no array and for a length that does not fold.
+    fn port_shape(&mut self, (port, substitution): (DeclarationId, &Substitution), keys: &Bindings) -> Option<ArrayShape> {
+        self.under_instance(Some(substitution), |digital| {
+            let array = digital.state.constants.typed_carrier_array(port).or_else(|| digital.state.constants.typed_node_array(port))?;
+            digital.shape_over(&array, keys).ok()
+        })
+    }
+
+    /// Whether `found`, the shape of what `argument` connects, is `wanted`, the port's; `E0313` when it is not.
+    fn same_shape(&mut self, found: &ArrayShape, wanted: &ArrayShape, argument: BodyExpressionId) -> bool {
+        if found == wanted {
             return true;
         }
-        let message = format!("an array of {} is connected to a port of {}: the lengths or the shape differ (§8.1.10)", found_shape.text(), wanted_shape.text());
+        let message = format!("an array of {} is connected to a port of {}: the lengths or the shape differ (§8.1.10)", found.text(), wanted.text());
         let node = self.state.design.expression_node(argument);
         let file = self.state.design.declaration_data(node.owner).file;
         self.report(file, crate::msl::Diagnostic::new("E0313", message, node.span, "another array shape"));

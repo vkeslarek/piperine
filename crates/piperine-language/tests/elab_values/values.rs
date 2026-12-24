@@ -794,7 +794,12 @@ fn the_least_and_the_greatest_value_of_a_signed_type_exist_at_every_width() {
     let read = Read { ir: &ir };
     for (name, value, width) in [("low", -1, 1), ("high", 0, 1), ("low2", -2, 2), ("high2", 1, 2), ("low100", -(1 << 99), 100), ("high100", (1 << 99) - 1, 100)] {
         let body = read.body_of(name);
-        assert_eq!((ir.expression(body).clone(), ir.expression_type(body).clone()), (Expression::Integer(value), ValueType::Integer(width)), "{name}");
+        assert_eq!(ir.expression_type(body), &ValueType::Integer(width), "{name}");
+        // a constant wider than 64 bits is an entry of the table of wide constants, its limbs the least first
+        match ir.expression(body) {
+            Expression::Wide(id) => assert_eq!((width > 64, &ir.wide(*id).limbs), (true, &vec![value as u64, (value >> 64) as u64]), "{name}"),
+            held => assert_eq!((width > 64, held), (false, &Expression::Integer(value)), "{name}"),
+        }
     }
 }
 

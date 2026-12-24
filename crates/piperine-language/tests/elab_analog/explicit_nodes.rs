@@ -338,3 +338,26 @@ fn a_contribution_that_can_panic_is_evaluated_by_the_block_whether_or_not_anythi
     assert!(faults("if v(a, gnd) > 1.0 { panic(\"too high\") } else { 0.0 }"));
     assert!(!faults("2.0 * v(a, gnd)"), "a value that cannot fault adds nothing to a solve");
 }
+
+#[test]
+fn a_signal_over_a_param_is_explicit_where_a_let_or_the_start_alone_reads_it() {
+    // §12.1.12: what a `let` names is evaluated at its instant, with the params the `let` reads there; at the start no `set` has moved one
+    let design = |items: &str, reactions: &str| {
+        let source = format!(
+            "fn crossed(n: VSignal) -> Event {{ cross(n) }}\nfn doubled(n: VSignal) -> f64 {{ 2.0 * v(n) }}\n\
+             module Edge(a: VSignal) -> Event {{ cross(a) || (init() && v(a) > 0.0) }}\nmodule Sampler(a: VSignal) -> f64 {{ signal held: Bit<f64> = 0.0; held }}\n\
+             digital for Sampler {{ on at(2n) {{ held <- v(a); }} }}\n\
+             module M(a: Electrical, o: Electrical) {{ gain: f64 = 2.0; signal seen: Bit<u8> = 0; signal q: VSignal; {items} }}\nanalog for M {{ v(q) +> gain * v(a, gnd); }}\n\
+             digital for M {{ {reactions} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M(a, o); }}"
+        );
+        Signals::nodes(&SourceElaboration::ir(&source, "Top"))
+    };
+    assert_eq!(design("let twice = 2.0 * v(q);", "on settle() { if twice > 0.5 { emit(\"high\", v: twice); } }"), ["a", "o"], "read through a `let`");
+    assert_eq!(design("", "on Edge(q) { seen <- 1; }"), ["a", "o"], "an operator that reads it at the start alone");
+    assert_eq!(design("let sampled = Sampler(q);", "on at(3n) { if sampled > 0.5 { seen <- 1; } }"), ["a", "o", "q"], "an operator whose reaction reads it");
+    assert_eq!(design("", "on at(1n) { let rate = ddt(q); if rate > 0.5 { seen <- 1; } }"), ["a", "o"], "the rate is the one of the solution");
+    assert_eq!(design("", "on at(1n) { if last_accepted(q).unwrap_or(0.0) > 0.5 { seen <- 1; } }"), ["a", "o"], "its past is kept by the solve");
+    assert_eq!(design("", "on crossed(q) { seen <- 1; }"), ["a", "o"], "a function that locates its crossing");
+    assert_eq!(design("", "on init() { if doubled(q) > 0.5 { seen <- 1; } }"), ["a", "o", "q"], "a function that reads its value");
+    assert_eq!(design("", "on init() { if v(q) > 0.5 { seen <- 1; } }"), ["a", "o", "q"], "a reaction names it");
+}

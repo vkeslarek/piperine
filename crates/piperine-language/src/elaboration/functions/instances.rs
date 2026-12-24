@@ -144,7 +144,7 @@ impl FunctionLowering<'_, '_, '_> {
                     }
                 }
             }
-            given @ (ConstTerm::Given(_) | ConstTerm::Placed(_)) => {
+            given @ (ConstTerm::Given(_) | ConstTerm::Placed(_) | ConstTerm::Width(_)) => {
                 let folded = self.number_of(&given, &self.enclosing_values());
                 if folded.is_none() {
                     self.report(file, Diagnostic::new("E0104", "a const argument does not fold: it is negative, divides by zero or panics for these arguments".to_string(), span, "panics"));
@@ -152,7 +152,7 @@ impl FunctionLowering<'_, '_, '_> {
                 folded.map(ConcreteValue::Const)
             }
             // a float literal's width is settled by the check, so one left open is a term no instance gives
-            ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => {
+            ConstTerm::Param(_) | ConstTerm::Inferred(_) => {
                 self.internal_error("a const argument that the substitution of the instance leaves a parameter");
                 None
             }
@@ -182,9 +182,7 @@ impl FunctionLowering<'_, '_, '_> {
                 u128::try_from(*number).into_iter().for_each(|number| values.bind_number(parameter, number));
             }
         }
-        for (param, number) in self.state.structure.body_keys.integers() {
-            u128::try_from(number).into_iter().for_each(|number| values.bind_number(param, number));
-        }
+        values.bind_params(&self.state.structure.body_keys);
         values
     }
 
@@ -328,7 +326,15 @@ impl FunctionLowering<'_, '_, '_> {
     fn number_of(&self, term: &ConstTerm, values: &FoldValues) -> Option<i128> {
         match term {
             ConstTerm::Value(number) => Some(*number),
-            ConstTerm::Param(parameter) | ConstTerm::Width(parameter) => values.number(*parameter).and_then(|number| i128::try_from(number).ok()),
+            ConstTerm::Param(parameter) => values.number(*parameter).and_then(|number| i128::try_from(number).ok()),
+            ConstTerm::Width(ty) => match &**ty {
+                CheckedType::Param(parameter) if let Some(levels) = values.number(*parameter) => i128::try_from(levels).ok(),
+                open => {
+                    let given = values.substitution().instantiate(&self.state.types, open);
+                    let closed = self.state.constants.substitution().instantiate(&self.state.types, &given);
+                    if closed.has_param() { None } else { self.level_count(&closed).map(i128::from) }
+                }
+            },
             ConstTerm::Expression(expression) => self.state.types.fold_with(*expression, values.clone()).and_then(|number| i128::try_from(number).ok()),
             ConstTerm::Given(given) => {
                 let given_type = |ty: &CheckedType| {
@@ -365,15 +371,22 @@ impl FunctionLowering<'_, '_, '_> {
                 (wanted != given).then(|| (*file, Self::lengths_differ_in((*meeting, *measure), name, (wanted, given), *span)))
             }
             Obligation::Constant { expression, file, span, under } => {
-                let message = match self.state.types.fold_with(*expression, self.values_under(under, values)) {
-                    // a length or a width: `N - 1` wraps to one past the limit where `N` is 0 (§1 rule 6, Appendix C.2.1)
-                    Some(value) if value > u128::from(Length::LIMIT) => format!("a length or a width of `{name}` is {value} for these arguments, past the limit of 2^32 (Appendix C.2.1)"),
-                    Some(_) => return None,
-                    None => format!("a const expression of `{name}` does not fold: it is negative, divides by zero or panics for these arguments"),
-                };
-                Some((*file, Diagnostic::new("E0104", message, *span, "panics")))
+                let value = self.state.types.fold_with(*expression, self.values_under(under, values));
+                Self::constant_fault(name, (*file, *span), value)
             }
         }
+    }
+
+    /// `E0104` at `span` for `value`, what a const expression of `name` that is a length or a width folds to, when it has none or one
+    /// past the limit.
+    pub(super) fn constant_fault(name: &str, (file, span): (FileId, Span), value: Option<u128>) -> Option<(FileId, Diagnostic)> {
+        let message = match value {
+            // `N - 1` wraps to one past the limit where `N` is 0 (§1 rule 6, Appendix C.2.1)
+            Some(value) if value > u128::from(Length::LIMIT) => format!("a length or a width of `{name}` is {value} for these arguments, past the limit of 2^32 (Appendix C.2.1)"),
+            Some(_) => return None,
+            None => format!("a const expression of `{name}` does not fold: it is negative, divides by zero or panics for these arguments"),
+        };
+        Some((file, Diagnostic::new("E0104", message, span, "panics")))
     }
 
     /// The two values a comparison of lengths or widths met at `span` in `name` reads, `expected` and `found`, each with the value it

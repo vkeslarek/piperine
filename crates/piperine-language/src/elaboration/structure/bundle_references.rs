@@ -95,7 +95,7 @@ impl StructureLowering<'_, '_, '_> {
         };
         match bound.filter(|bound| *bound != expr) {
             Some(bound) => self.bundle_start(scope, bound),
-            None => BundleStart::Place(BundlePlace { declaration: named, elements: Vec::new() }),
+            None => BundleStart::Place(self.state.design.bundle_named_at(named, expr)),
         }
     }
 

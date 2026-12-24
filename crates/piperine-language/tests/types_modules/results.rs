@@ -257,3 +257,25 @@ fn a_module_with_a_result_takes_a_struct_operand() {
     let design = CheckedSource::standard_design_of(src);
     CheckedSource::checked(&design, src);
 }
+
+#[test]
+fn the_pattern_of_a_let_of_a_placement_is_a_name() {
+    // §8.2.14: the `let` names the instance, so a pattern that takes the result apart, or names nothing, is `E0180` at the pattern,
+    // for a module with a result and without, in the body and in an `analog` block
+    let items = "module Pair(x: f64) -> (f64, f64) { (x, 2.0 * x) }\nmodule Plain(a: Electrical) { }\n";
+    let body = |text: &str| format!("{items}module Top(p: Electrical) {{ {text} }}");
+    let block = |text: &str| format!("{items}module Top(p: Electrical) {{ }}\nanalog for Top {{ {text} }}");
+    for (src, at) in [
+        (body("let (x, y) = Pair(1.0); let sum = x + y;"), "(x, y)"),
+        (body("let (x, y) = (Pair(1.0));"), "(x, y)"),
+        (body("let (x, y) = Plain(p);"), "(x, y)"),
+        (body("let _ = Plain(p);"), "_"),
+        (block("let (x, y) = Pair(1.0); i(p) +> x + y;"), "(x, y)"),
+    ] {
+        let found = CheckedSource::standard_expected_diagnostics(&src);
+        assert_eq!(CheckedSource::codes(&found), ["E0180"], "{src}: {:?}", CheckedSource::messages(&found));
+        assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{src}");
+    }
+    // the instance named, its result is taken apart as any tuple is
+    CheckedSource::assert_standard_top_clean(&body("let pair = Pair(1.0); let (x, y) = pair; let sum = x + y;"), "Top");
+}

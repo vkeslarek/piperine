@@ -357,7 +357,12 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn carried_type(&mut self, decl: DeclarationId) -> Option<ValueType> {
         let data = self.state.design.declaration_data(decl);
         let (file, span) = (data.file, data.span);
-        let carried = match self.state.constants.typed_carrier(decl).as_ref() {
+        let typed = self.state.constants.typed_carrier(decl);
+        // the arguments of the module may build an instance no code names (`Option<T>` of `Hold::<u8>`)
+        if let Some(CheckedType::Carrier { value, .. }) = typed.as_ref().map(CheckedType::innermost) {
+            self.values().register_instances(value);
+        }
+        let carried = match typed.as_ref() {
             Some(CheckedType::Carrier { value, .. }) => self.values().value_type(value),
             // an array of carriers holds its elements' value type (`carrier_arrays.rs`)
             Some(array @ CheckedType::Array(..)) => match array.innermost() {
@@ -405,8 +410,8 @@ impl DigitalLowering<'_, '_, '_> {
             _ => true,
         };
         let init = match init {
-            // a carrier declared in generation: its initial value is one element's, folded for each iteration (§8.2.23)
-            Some(expr) if self.state.structure.generated.of(decl).is_some() => {
+            // an array made by a generation `for`: the initial value is one element's, folded for each iteration (§8.2.23)
+            Some(expr) if array.is_some() && self.state.structure.generated.of(decl).is_some() => {
                 let shape = array.clone()?;
                 Some(self.generated_array_initial_value(decl, expr, &shape, &ty)?)
             }

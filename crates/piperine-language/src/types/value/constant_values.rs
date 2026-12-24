@@ -55,7 +55,7 @@ impl ExpressionTyping<'_, '_> {
         for constant in constants {
             let DeclarationKind::Const(ConstData { value: Some(value), .. }) = &design.declaration_data(*constant).kind else { continue };
             match engine.fold_constant(*constant) {
-                Err(fault @ (ConstFault::Panic { .. } | ConstFault::Cyclic { .. } | ConstFault::Coded { code: "E0104" | "E0106", .. })) => failed.push((*constant, *value, fault)),
+                Err(fault @ (ConstFault::Panic { .. } | ConstFault::Cyclic { .. } | ConstFault::Coded { code: ConstFault::NO_VALUE | ConstFault::PAST_A_LIMIT, .. })) => failed.push((*constant, *value, fault)),
                 _ => {}
             }
         }

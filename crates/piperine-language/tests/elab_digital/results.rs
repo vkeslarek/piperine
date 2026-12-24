@@ -141,13 +141,15 @@ fn value_inputs_are_substituted_at_each_read() {
     assert!(!commits_of_dt.is_empty(), "the edge reaction commits `dt`");
     let params_read: Vec<u32> = commits_of_dt.iter().flat_map(|v| ResultReading::reach(&ir, *v)).filter_map(|e| if let Expression::Param(p) = ir.expression(e) { Some(*p) } else { None }).collect();
     assert_eq!(params_read, [tsw, tsw], "`tr` and `tf` are the caller's `tsw`");
-    // A value input read in the callee's reaction: `above`'s `e > 0.0` in `A2D` is the caller's
-    // `v(a) - vth - hyst / 2.0`, its params `A2D`'s own; the head split per disjunct is one
-    // reaction under `fired(..)` (FIX-13).
+    // An operand that is a node, read in the callee's reaction: the test `above` makes of the start, `potential(a) > 0.0`, is of the
+    // node the caller gives, `rising` and `falling` of `A2D` (§13 rule 12: a threshold is a signal first), which the block defines over
+    // `A2D`'s own params; the head split per disjunct is one reaction under `fired(..)` (FIX-13). Re-pinned: no reader outside the
+    // solve names `rising` or `falling`, so neither is an unknown; the block binds what each is contributed, which every solve
+    // evaluates (§10 rule 10), and the reaction tests that value. The thresholds, the signs and the edges are those of before.
     let ir = SourceElaboration::ir(A2D, "Top");
     let text = ir.print_structural();
-    assert!(text.contains("(fired(E1) && (((probe(a, gnd) - vth) - (hyst / 2.0)) > 0.0))) { d <- true }"), "{text}");
-    assert!(text.contains("(fired(E3) && (((vth - (hyst / 2.0)) - probe(a, gnd)) > 0.0))) { d <- false }"), "{text}");
+    assert!(text.contains("let rising = ((probe(a, gnd) - vth) - (hyst / 2.0))") && text.contains("(fired(E1) && (((probe(a, gnd) - vth) - (hyst / 2.0)) > 0.0))) { d <- true }"), "{text}");
+    assert!(text.contains("let falling = ((vth - (hyst / 2.0)) - probe(a, gnd))") && text.contains("(fired(E3) && (((vth - (hyst / 2.0)) - probe(a, gnd)) > 0.0))) { d <- false }"), "{text}");
 }
 
 #[test]
