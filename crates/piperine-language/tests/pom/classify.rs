@@ -781,6 +781,28 @@ module Top() {
     assert_eq!(fields[1].resolution, PomResolution::Unresolved);
 }
 
+/// A bundle literal that leaves a field out, continuous or discrete, is one `E0263` at the literal that names the field
+/// (§7 rule 8); a literal that names both is accepted.
+#[test]
+fn a_bundle_literal_that_leaves_a_field_out_is_e0263() {
+    let src = "\
+struct Cell { in wl: Bit = false, bl: Electrical }
+module Top() {
+    signal w: Bit = false;
+    signal b: Electrical;
+    let ok = Cell { wl: w, bl: b };
+    let x = Cell { wl: w };
+    let y = Cell { bl: b };
+}
+";
+    let design = PreludeDesign::with_prelude(src);
+    let found: Vec<(&str, &str)> = design.diagnostics().iter().map(|d| (d.diagnostic.code.as_ref(), PreludeDesign::primary_text(&design, d))).collect();
+    assert_eq!(found, [("E0263", "Cell { wl: w }"), ("E0263", "Cell { bl: b }")], "{:?}", design.diagnostics());
+    let messages: Vec<String> = design.diagnostics().iter().map(|d| d.diagnostic.message.clone()).collect();
+    assert!(messages[0].contains("leaves out the field `bl`"), "{messages:?}");
+    assert!(messages[1].contains("leaves out the field `wl`"), "{messages:?}");
+}
+
 /// An unknown field of a struct literal and of a struct pattern is
 /// one `E0186` at the name; the shorthand pattern `S { a }` still binds and links.
 #[test]

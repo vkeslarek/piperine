@@ -401,11 +401,36 @@ impl<'design> Classifier<'design> {
                 }
             }
             classes.insert(expr, class);
+            if class == StructClass::BundleLiteral {
+                self.fields_left_out(expr, target, &seen, out);
+            }
             out.structs.push(StructFacts { expression: expr, class, fields: named });
         }
         classes
     }
 
+    /// `E0263` at the bundle literal `expr` of `bundle` when it does not name every field of the `struct` (§7 rule 8):
+    /// `named` are the field names it writes.
+    fn fields_left_out(&self, expr: BodyExpressionId, bundle: DeclarationId, named: &[&str], out: &mut Classified) {
+        let left_out: Vec<String> = self
+            .design
+            .declaration_data(bundle)
+            .children
+            .iter()
+            .map(|child| self.design.declaration_data(*child))
+            .filter(|child| Self::is_field(&child.kind))
+            .filter_map(|child| child.name.as_ref())
+            .filter(|name| !named.contains(&name.text.as_str()))
+            .map(|name| format!("`{}`", name.text))
+            .collect();
+        if left_out.is_empty() {
+            return;
+        }
+        let node = self.design.expression_node(expr);
+        let bundle_name = self.design.declaration_data(bundle).name.as_ref().map_or("", |name| name.text.as_str());
+        let message = format!("this bundle literal for `{bundle_name}` leaves out the field {} (§7 rule 8)", left_out.join(", "));
+        out.diagnostics.push((self.design.declaration_data(node.owner).file, Diagnostic::new("E0263", message, node.span, "field left out")));
+    }
 
     /// The fields a struct pattern names: each links to the field of the struct or
     /// variant its path names; one that does not exist is `E0186`, as in a literal (§1.3.3).
