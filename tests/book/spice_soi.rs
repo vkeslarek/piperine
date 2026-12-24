@@ -70,23 +70,35 @@ fn an_soi_transistor_heats_itself_and_loses_current() {
 }
 
 #[test]
+fn a_bsimsoi4_transistor_runs_from_its_default_process() {
+    // spice-soi#9 (run): `b4soi.msl`, each run as its command boxes run it.
+    // spice-soi~c69b291c "The default process has a threshold of 1.21 V."
+    // spice-soi~7745ffee "Above it the two transistors are close, 0.189 mA against 0.187 mA with 2 V on the gate."
+    // spice-soi~08068bcb "Below it the floating body shows: with 1 V on the gate the floating transistor leaks 23.3 nA ..."
+    let chapter = Chapter::read();
+    let b4soi = chapter.lone("b4soi.msl", &["spice-soi#9"]);
+    let ran = b4soi.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vg.dc".to_string()), from: Some(0.0), to: Some(2.5), step: Some(0.5), print: ["floating.device.ids", "tied.device.ids", "floating.device.vth"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
+    Stated::table(&ran, 6, &[(0, "Top.floating.device.ids", 9.94113e-19), (0, "Top.tied.device.ids", 2.968864e-19), (0, "Top.floating.device.vth", 1.212073), (3, "Top.floating.device.ids", 5.990136e-05), (3, "Top.tied.device.ids", 5.740275e-05), (3, "Top.floating.device.vth", 1.212073), (5, "Top.floating.device.ids", 0.0003138268), (5, "Top.tied.device.ids", 0.0003114889), (5, "Top.floating.device.vth", 1.212073)]);
+}
+
+#[test]
 fn a_hisim2_transistor_runs_from_its_default_process() {
-    // spice-soi#9 (run): `hisim2.msl`, each run as its command boxes run it.
+    // spice-soi#12 (run): `hisim2.msl`, each run as its command boxes run it.
     // spice-soi~0ce87cf8 "The 0.1 µm transistor carries 3.88 mA with 1 V on the gate, and its transconductance flattens..."
     // spice-soi~6e5e86d6 "Hisim2 reports its values on the instance, as m1.ids."
     let chapter = Chapter::read();
-    let hisim2 = chapter.lone("hisim2.msl", &["spice-soi#9"]);
+    let hisim2 = chapter.lone("hisim2.msl", &["spice-soi#12"]);
     let ran = hisim2.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vg.dc".to_string()), from: Some(0.0), to: Some(1.5), step: Some(0.25), print: ["m1.ids", "m1.gm"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::table(&ran, 7, &[(0, "Top.m1.ids", 2.392206e-09), (0, "Top.m1.gm", 7.45602e-08), (3, "Top.m1.ids", 0.002048349), (3, "Top.m1.gm", 0.007022336), (6, "Top.m1.ids", 0.007616058), (6, "Top.m1.gm", 0.007299177)]);
 }
 
 #[test]
 fn a_high_voltage_transistor_holds_its_current_to_forty_volts() {
-    // spice-soi#12 (run): `hv.msl`, each run as its command boxes run it.
+    // spice-soi#15 (run): `hv.msl`, each run as its command boxes run it.
     // spice-soi~6e8ba00f "With 5 V on the gate the transistor saturates below 5 V of drain voltage at 0.245 mA and hold..."
     // spice-soi~fbdc2e8d "With 10 V on the gate it carries 4.6 mA."
     let chapter = Chapter::read();
-    let hv = chapter.lone("hv.msl", &["spice-soi#12"]);
+    let hv = chapter.lone("hv.msl", &["spice-soi#15"]);
     let ran = hv.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vd.dc".to_string()), from: Some(0.0), to: Some(40.0), step: Some(5.0), print: ["m1.device.ids"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::table(&ran, 9, &[(0, "Top.m1.device.ids", 0.0), (4, "Top.m1.device.ids", 0.0002474766), (8, "Top.m1.device.ids", 0.0002495837)]);
     let ran = hv.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vd.dc".to_string()), from: Some(0.0), to: Some(40.0), step: Some(10.0), print: ["m1.device.ids"].map(str::to_string).to_vec(), params: vec![("vg.dc".to_string(), 10.0)], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));

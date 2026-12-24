@@ -1679,21 +1679,28 @@ block	spice-soi#5	e57d0aaf0bef38cb	shown	-	-	-
 block	spice-soi#6	6b7e9e2ea543d7ab	shown	-	-	-
 block	spice-soi#7	a4ba78886372ee0f	shown	-	-	-
 block	spice-soi#8	a219934f5789418c	shown	-	-	-
-block	spice-soi#9	4c1d19c875f13f40	run	piperine/book::spice_soi::a_hisim2_transistor_runs_from_its_default_process	-	-
-block	spice-soi#10	e4d58e4f05aedd8d	shown	-	-	-
-block	spice-soi#11	64d8bdc256a6cd89	shown	-	-	-
-block	spice-soi#12	885a44f47629af09	run	piperine/book::spice_soi::a_high_voltage_transistor_holds_its_current_to_forty_volts	-	-
-block	spice-soi#13	f280bcfc78464063	shown	-	-	-
-block	spice-soi#14	b40b2b9fe776056d	shown	-	-	-
-block	spice-soi#15	d1376d6d44c8496a	shown	-	-	-
-block	spice-soi#16	dd60d7f0f4afb460	shown	-	-	-
+block	spice-soi#9	7a79b4fbd8d871e2	run	piperine/book::spice_soi::a_bsimsoi4_transistor_runs_from_its_default_process	-	-
+block	spice-soi#10	3f4aefd9a0e3c3c4	shown	-	-	-
+block	spice-soi#11	431dc05182da6b1e	shown	-	-	-
+block	spice-soi#12	4c1d19c875f13f40	run	piperine/book::spice_soi::a_hisim2_transistor_runs_from_its_default_process	-	-
+block	spice-soi#13	e4d58e4f05aedd8d	shown	-	-	-
+block	spice-soi#14	64d8bdc256a6cd89	shown	-	-	-
+block	spice-soi#15	885a44f47629af09	run	piperine/book::spice_soi::a_high_voltage_transistor_holds_its_current_to_forty_volts	-	-
+block	spice-soi#16	f280bcfc78464063	shown	-	-	-
+block	spice-soi#17	b40b2b9fe776056d	shown	-	-	-
+block	spice-soi#18	d1376d6d44c8496a	shown	-	-	-
+block	spice-soi#19	dd60d7f0f4afb460	shown	-	-	-
 claim	spice-soi~fb29e26a	fb29e26afb198bfc	prose	-	-	What this chapter gives you is what each is, how its terminals are written, and what to expect from it.
 claim	spice-soi~56f56ac1	56f56ac1c89b6190	holds	piperine/book::spice_soi::a_floating_body_carries_more_current_than_a_tied_one	-	The body of the floating transistor follows the drain up: 0.10 V at a drain voltage of 0.2 V, 0.50 V at 1 V.
 claim	spice-soi~36b73ac7	36b73ac7f90ef3f4	holds	piperine/book::spice_soi::a_floating_body_carries_more_current_than_a_tied_one	-	A positive body lowers the threshold, and the floating transistor carries 0.871 mA at 1 V where the tied one carries 0.641 mA, 36 % more.
 claim	spice-soi~beaa134f	beaa134f2732e8ef	holds	piperine/book::spice_soi::a_floating_body_carries_more_current_than_a_tied_one	-	The floating one is what an SOI layout gives you unless you spend area on a contact.
+claim	spice-soi~f237a423	f237a423fa4e70b7	prose	-	-	And the drain current is named ids, the name ngspice gives it.
 claim	spice-soi~86e72418	86e72418d587e447	holds	piperine/book::spice_soi::an_soi_transistor_heats_itself_and_loses_current	-	In the first table the current falls as the drain voltage rises, from 0.406 mA at 1 V to 0.353 mA at 5 V for the floating transistor.
 claim	spice-soi~f2092da5	f2092da587cb7ea0	holds	piperine/book::spice_soi::an_soi_transistor_heats_itself_and_loses_current	-	In the second table, held at ambient, the same transistor rises from 0.440 mA to 0.491 mA.
 claim	spice-soi~7c18e3ad	7c18e3ad44a4c982	holds	piperine/book::spice_soi::an_soi_transistor_heats_itself_and_loses_current	-	The heating costs it 28 % of its current at 5 V.
+claim	spice-soi~c69b291c	c69b291c7e1c705b	holds	piperine/book::spice_soi::a_bsimsoi4_transistor_runs_from_its_default_process	-	The default process has a threshold of 1.21 V.
+claim	spice-soi~7745ffee	7745ffee9e66df12	holds	piperine/book::spice_soi::a_bsimsoi4_transistor_runs_from_its_default_process	-	Above it the two transistors are close, 0.189 mA against 0.187 mA with 2 V on the gate.
+claim	spice-soi~08068bcb	08068bcb6c1ccb10	holds	piperine/book::spice_soi::a_bsimsoi4_transistor_runs_from_its_default_process	-	Below it the floating body shows: with 1 V on the gate the floating transistor leaks 23.3 nA and the tied one 17.9 nA, 23 % less.
 claim	spice-soi~0ce87cf8	0ce87cf80fbae96f	holds	piperine/book::spice_soi::a_hisim2_transistor_runs_from_its_default_process	-	The 0.1 µm transistor carries 3.88 mA with 1 V on the gate, and its transconductance flattens near 7.5 mS above that: the carriers have reached their top speed.
 claim	spice-soi~6e5e86d6	6e5e86d6ab742a43	holds	piperine/book::spice_soi::a_hisim2_transistor_runs_from_its_default_process	-	Hisim2 reports its values on the instance, as m1.ids.
 claim	spice-soi~d30cff67	d30cff67519505e0	prose	-	-	Symmetry. cosym: 1 gives the source side a drift region too, for a transistor that blocks in both directions.

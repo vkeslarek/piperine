@@ -16675,7 +16675,7 @@ module Top() {
 
 <p>A BSIM3 card has over four hundred params, but they fall into a dozen groups, and each group shapes one part of the transistor's curves. This section takes them in the order the model computes them. Each equation is the main form; the model's source in <code>std/spice/bsim/bsim3.msl</code> is the complete one, with the smoothing functions that join the regions.</p>
 
-<p><strong>Size and process.</strong> <code>tox</code> is the gate oxide thickness and sets the oxide capacitance per area, <code>cox = εox / tox</code>. <code>nch</code> is the channel doping, <code>xj</code> the junction depth. The dopings are in cm<sup>−3</sup>; as in ngspice, an <code>nch</code> above 10<sup>20</sup> or an <code>ngate</code> above 10<sup>24</sup> is read in m<sup>−3</sup>, so a card from either convention works. <code>lint</code>, <code>wint</code>, <code>xl</code>, <code>xw</code> and their size terms give the effective length and width of the bins above. <code>tnom</code> is the temperature at which the card was measured, in degrees Celsius.</p>
+<p><strong>Size and process.</strong> <code>tox</code> is the gate oxide thickness and sets the oxide capacitance per area, <code>cox = εox / tox</code>. <code>nch</code> is the channel doping, <code>xj</code> the junction depth. The dopings are in cm<sup>−3</sup>; as ngspice does, the model reads an <code>nch</code> above 10<sup>20</sup> or an <code>ngate</code> above 10<sup>24</sup> as given in m<sup>−3</sup>, so a card from either convention works. <code>lint</code>, <code>wint</code>, <code>xl</code>, <code>xw</code> and their size terms give the effective length and width of the bins above. <code>tnom</code> is the temperature at which the card was measured, in degrees Celsius.</p>
 
 <p><strong>Threshold.</strong> The threshold is <code>vth0</code> at zero body bias in a long, wide transistor, and moves with the body voltage, the length and the width: <code>Vth = vth0 + k1·(√(Φs − Vbs) − √Φs) − k2·Vbs + ΔVth,narrow − ΔVth,short − ΔVth,DIBL</code>. <code>k1</code> and <code>k2</code> are the body effect. <code>k3</code>, <code>k3b</code> and <code>w0</code> raise the threshold of a narrow transistor. <code>dvt0</code>, <code>dvt1</code> and <code>dvt2</code> lower the threshold of a short one, and <code>nlx</code> models the halo doping that raises it again. <code>eta0</code>, <code>etab</code> and <code>dsub</code> are drain-induced barrier lowering (DIBL): the threshold falls as the drain voltage rises. When the card gives no <code>vth0</code>, <code>k1</code> or <code>k2</code>, the model computes them from <code>nch</code>, <code>tox</code>, <code>vfb</code> and the doping profile params <code>gamma1</code>, <code>gamma2</code>, <code>nsub</code>, <code>xt</code> and <code>vbx</code>.</p>
 
@@ -17255,7 +17255,7 @@ Top.vd.dc    Top.floating.device.ids  Top.tied.device.ids  Top.floating.device.v
   <p>The body of the floating transistor follows the drain up: 0.10&nbsp;V at a drain voltage of 0.2&nbsp;V, 0.50&nbsp;V at 1&nbsp;V. A positive body lowers the threshold, and the floating transistor carries 0.871&nbsp;mA at 1&nbsp;V where the tied one carries 0.641&nbsp;mA, 36&nbsp;% more. The tied transistor is the bulk transistor you know. The floating one is what an SOI layout gives you unless you spend area on a contact.</p>
 </div>
 
-<p>Two things in the command are particular to the SOI and HiSIM_HV modules. The values of the transistor are read one level down, at <code>floating.device.ids</code>, because each of these modules is a terminal list around one shared device. And the drain current is named <code>ids</code>, as in ngspice.</p>
+<p>Two things in the command are particular to the SOI and HiSIM_HV modules. The values of the transistor are read one level down, at <code>floating.device.ids</code>, because each of these modules is a terminal list around one shared device. And the drain current is named <code>ids</code>, the name ngspice gives it.</p>
 
 <h4>Use case: self-heating</h4>
 
@@ -17318,6 +17318,35 @@ Top.vd.dc   Top.floating.device.id  Top.tied.device.id
 <h4>BSIMSOI 4</h4>
 
 <p><code>Bsim4Soi</code> is to the three BSIM3SOI models what BSIM4 is to BSIM3. One model covers partially and fully depleted films, chosen by <code>soimod</code>, and it brings BSIM4's gate current, gate resistance (<code>rgatemod</code>), body resistance network (<code>rbodymod</code>) and stress effects. Its terminal lists and their names are those of the table above, and its card is placed as every card of this part is: an <code>alias</code> of the module, with the size on the instance. Self-heating is switched by <code>shmod</code> with a thermal resistance <code>rth0</code>, as in the BSIM3SOI models.</p>
+
+<pre data-lang="msl">use std::spice::soi::{Bsim4Soi, Bsim4SoiBodyContact};
+use std::spice::source::VoltageSource;
+
+/// A BSIMSOI 4 transistor with the model's default process, its body floating, beside the same transistor
+/// with a body contact tied to the source.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.0 };
+    let vg = VoltageSource(g, gnd) { dc: 1.0 };
+    let floating = Bsim4Soi(d, g, gnd, gnd) { l: 0.1u, w: 1u };
+    let tied = Bsim4SoiBodyContact(d, g, gnd, gnd, gnd) { l: 0.1u, w: 1u };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run b4soi.msl --analysis dc --sweep vg.dc --from 0 --to 2.5 --step 0.5 --print floating.device.ids --print tied.device.ids --print floating.device.vth</pre>
+<pre data-lang="text">run b4soi: dc, top Top
+
+Top.vg.dc    Top.floating.device.ids  Top.tied.device.ids  Top.floating.device.vth
+0.000000e0   9.941130e-19             2.968864e-19         1.212073e0
+5.000000e-1  4.926068e-14             3.514707e-14         1.212073e0
+1.000000e0   2.327627e-8              1.789641e-8          1.212073e0
+1.500000e0   5.990136e-5              5.740275e-5          1.212073e0
+2.000000e0   1.890150e-4              1.865761e-4          1.212073e0
+2.500000e0   3.138268e-4              3.114889e-4          1.212073e0</pre>
+  <p>The default process has a threshold of 1.21&nbsp;V. Above it the two transistors are close, 0.189&nbsp;mA against 0.187&nbsp;mA with 2&nbsp;V on the gate. Below it the floating body shows: with 1&nbsp;V on the gate the floating transistor leaks 23.3&nbsp;nA and the tied one 17.9&nbsp;nA, 23&nbsp;% less. In an SOI circuit the leakage of a transistor that is off depends on its body.</p>
+</div>
 
 <h4>Limits</h4>
 
