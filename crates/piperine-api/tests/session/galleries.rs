@@ -188,7 +188,7 @@ fn proof02_ac2_feature_merges_buck_s_s1_3_3() {
 /// F.3: a word line that starts low has not fallen at `(0, 0)`, so the behavioural cell keeps `bit = false` although
 /// its bit line is precharged above `vdd / 2`: once selected at 2 ns it drives the line to 0 V, not to `vdd`.
 #[test]
-fn a_bit_line_above_half_the_supply_at_time_zero_stores_nothing_in_the_behavioural_cell() {
+fn a_bit_line_above_half_the_supply_at_time_zero_stores_nothing_in_the_behavioral_cell() {
     let program = GalleryRun::program("F.3", 0, "f3");
     assert!(program.contains("v(p) +> 0.5;"), "the harness precharges the line");
     let array = GalleryRun::transient(&program.replace("v(p) +> 0.5;", "v(p) +> 0.9;"), 6e-9, 0.5e-9, &["line[0]"]);

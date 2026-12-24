@@ -50,7 +50,7 @@ fn d1_operating_point_holds_the_first_level_also_below_a_first_time() {
 }
 
 #[test]
-fn d1_seg_is_committed_at_the_start_and_at_each_corner() {
+fn d1_segment_is_committed_at_the_start_and_at_each_corner() {
     // a second block listens: `seg.changed()` fires for the first commit, at (0, 0), and one microstep after each corner
     let listener = "digital<N> for Pwl<N> { on seg.changed() { emit(\"segment\", seg: seg); } }\n";
     let bench = PiecewiseSource::root(PiecewiseSource::RAISED, "");

@@ -144,7 +144,7 @@ note D.6/1	refusable	128a439b3f16c509	test:piperine-api/session::galleries::ever
 note E.3/1	refusable	9b8af0f4bca9f0f9	test:piperine-api/session::galleries::every_fence_of_e_runs	test:piperine-language/std::galleries::a_gallery_module_placed_with_a_count_its_where_refuses_is_e0304	
 note F.1/1	refusable	ea8addd758085802	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	case:appendices/d6_integer_literal_for_a_real_refused.msl	
 note F.2/1	refusable	01ffdda6cd797b08	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	test:piperine-language/std::galleries::a_gallery_module_placed_with_a_count_its_where_refuses_is_e0304	
-note F.3/1	value	3c72a576a013442e	test:piperine-api/session::galleries::a_bit_line_above_half_the_supply_at_time_zero_stores_nothing_in_the_behavioural_cell	value	
+note F.3/1	value	3c72a576a013442e	test:piperine-api/session::galleries::a_bit_line_above_half_the_supply_at_time_zero_stores_nothing_in_the_behavioral_cell	value	
 note F.3/2	refusable	1f4987bb49eb3ddf	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	test:piperine-api/session::galleries::f3_without_the_behaviour_of_its_cell_is_e0503	
 note F.5/1	value	3f0382e730e6fc16	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	value	
 H/1	refusable	b0f4b9365524f2d3	case:appendices/methods_and_operators_run.msl	test:piperine/book::core_std::e0161_the_inherited_library_is_a_closed_list	
