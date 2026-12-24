@@ -762,6 +762,44 @@ points = 5
     }
 
     #[test]
+    fn a_number_that_is_not_finite_is_p0010() {
+        // Part VIII §23.1: a value that is not finite and positive is refused before the run, naming the key; an infinite tolerance made
+        // every solve converge at its first guess. What bounds nothing is a key left out. So the ends of a sweep, `temp` and `tstab`.
+        let transient = "analysis = \"transient\"\nstop = 1e-3\n";
+        let periodic = "analysis = \"pss\"\n";
+        let cases = [
+            ("analysis = \"op\"\n", "reltol"),
+            ("analysis = \"op\"\n", "abstol"),
+            ("analysis = \"op\"\n", "vntol"),
+            ("analysis = \"op\"\n", "trtol"),
+            ("analysis = \"op\"\n", "resolution"),
+            ("analysis = \"op\"\n", "temp"),
+            ("analysis = \"transient\"\n", "stop"),
+            (transient, "max_step"),
+            (transient, "print_step"),
+            (periodic, "period"),
+            ("analysis = \"pss\"\nperiod = 1e-3\n", "tstab"),
+            ("analysis = \"dc\"\nsweep = \"v1.dc\"\nto = 1\nstep = 1\n", "from"),
+            ("analysis = \"dc\"\nsweep = \"v1.dc\"\nfrom = 0\nstep = 1\n", "to"),
+            ("analysis = \"ac\"\nto = 1e3\npoints = 3\n", "from"),
+            ("analysis = \"ac\"\nfrom = 1\npoints = 3\n", "to"),
+        ];
+        for (keys, key) in cases {
+            for value in ["inf", "nan"] {
+                let f = RunManifest::fault(&format!("[run.a]\n{keys}{key} = {value}\n"));
+                let (code, message, at) = RunManifest::located(&f);
+                assert_eq!((code, at), ("P0010", value), "{key} = {value}: {message}");
+                assert!(message.contains(&format!("`{key}` must be ")), "{key} = {value}: {message}");
+            }
+        }
+        // the flags and the host's keywords are judged by the same rule
+        for overrides in [RequestOverrides { reltol: Some(f64::INFINITY), ..RequestOverrides::default() }, RequestOverrides { temp: Some(f64::INFINITY), ..RequestOverrides::default() }] {
+            let asked = RequestOverrides { analysis: Some("op".into()), ..overrides };
+            assert!(matches!(RunSpec::from_flags("a", &asked), Err(Failure::Host { code: "P0010", .. })), "{asked:?}");
+        }
+    }
+
+    #[test]
     fn temp_must_be_above_absolute_zero() {
         // HII-01 AC 4: -273.15 itself is refused, a value above it (negative included) is read
         for value in ["-273.15", "-300"] {

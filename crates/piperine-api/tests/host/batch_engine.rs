@@ -288,6 +288,68 @@ fn smo03_a_structure_its_where_refuses_skips_its_points_only() {
     assert_eq!(table.rows.len(), 2);
 }
 
+/// A design whose structure one leaf of a composite param selects: 1 V, 1 S to `out`, and from `out` to ground one conductance `p.0` for each
+/// of `p.1`: `out` rests at `1 / (1 + p.0 * p.1)`.
+struct LeafStructure;
+
+impl LeafStructure {
+    const SOURCE: &'static str = "module Source(a: Electrical) { dc: f64 = 1.0; }\nanalog for Source { v(a, gnd) +> dc; }\n\
+        module Conductance(a: Electrical, b: Electrical) { g: f64 = 1.0; }\nanalog for Conductance { i(a, b) +> v(a, b) * g; }\n\
+        module Mid(a: Electrical, b: Electrical) { p: (f64, i8) = (1.0, 1); for k in 0..(p.1 as usize) { let branch = Conductance(a, b) { g: p.0 }; } }\n\
+        module Top() { signal a: Electrical; signal r#out: Electrical; let source = Source(a); let series = Conductance(a, r#out); let m = Mid(r#out, gnd); }\n";
+
+    /// The operating point of the design with the request's `params`, built.
+    fn built(params: &[(&str, f64)]) -> EngineRun {
+        let directory = tempfile::tempdir().expect("a directory for the design");
+        let file = directory.path().join("leaves.msl");
+        std::fs::write(&file, LeafStructure::SOURCE).expect("the design is written");
+        let params = params.iter().map(|(path, value)| (path.to_string(), *value)).collect();
+        let overrides = RequestOverrides { top: Some("Top".into()), params, ..EngineRun::rest() };
+        let run = EngineRun::of_file(&file, &overrides, &CompileCache::shared().settings());
+        EngineRun { _written: Some(directory), ..run }
+    }
+
+    /// Checks that `out` of `point` rests at `expected` volts.
+    fn assert_rests(point: &PointResult, expected: f64) {
+        let volts = match point.table.rows[0].last() {
+            Some(TableCell::Real(value)) => *value,
+            other => panic!("a real, found {other:?}"),
+        };
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("leaf structure", "v(out)", Coordinate::OperatingPoint), expected, volts);
+    }
+}
+
+#[test]
+fn a_sweep_of_a_leaf_that_selects_the_structure_runs_each_structure() {
+    let run = LeafStructure::built(&[]);
+    let mut watch = Watch::default();
+    run.sweep(vec![EngineRun::integers("Top.m.p.1", &[1, 3]), EngineRun::reals("Top.m.p.0", &[1.0, 4.0])], 2, &mut watch);
+    for (place, (count, g)) in [(1.0, 1.0), (1.0, 4.0), (3.0, 1.0), (3.0, 4.0)].into_iter().enumerate() {
+        LeafStructure::assert_rests(watch.ran(place), 1.0 / (1.0 + g * count));
+    }
+}
+
+#[test]
+fn a_monte_carlo_runs_on_the_structure_a_leaf_of_the_request_selects() {
+    // three branches of 1 S below a series conductance `g`, which is drawn: `out` rests at `g / (g + 3)`
+    let run = LeafStructure::built(&[("Top.m.p.1", 3.0)]);
+    let drawn = |param: &str| Vary { param: param.into(), distribution: Distribution::Uniform { lo: 2.0, hi: 4.0 }, per: DrawScope::Instance };
+    let asked = |param: &str| MonteCarlo { draws: 2, seed: 7, vary: vec![drawn(param)], constraints: Vec::new() };
+    let mut watch = Watch::default();
+    let report = asked("Top.series.g").run(&run.design, &run.spec, &BatchOptions::default(), &mut watch).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(report.draws.len(), 2);
+    for (place, draw) in report.draws.iter().enumerate() {
+        let g = draw.values[0].1;
+        assert!((2.0..=4.0).contains(&g), "{g}");
+        LeafStructure::assert_rests(watch.ran(place), g / (g + 3.0));
+    }
+    // an entry of `vary` names a whole param: a leaf is refused by name, before any draw
+    match asked("Top.m.p.0").run(&run.design, &run.spec, &BatchOptions::default(), &mut Watch::default()) {
+        Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("Top.m.p.0"), "{message}"),
+        other => panic!("E0801, found {other:?}"),
+    }
+}
+
 #[test]
 fn smo07_ac10_points_reach_the_sink_in_index_order() {
     let run = EngineRun::shared("batch_family.msl", &EngineRun::response());

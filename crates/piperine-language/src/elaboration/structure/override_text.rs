@@ -51,8 +51,29 @@ impl StructureLowering<'_, '_, '_> {
     pub(super) fn constant_with_leaf(&mut self, param: DeclarationId, value: TypeConstant, leaf: &str, given: &StructuralGiven) -> Result<TypeConstant, String> {
         let DeclarationKind::Param(declared) = &self.state.design.declaration_data(param).kind else { return Err("it is no param".to_string()) };
         let ty = self.typed_written(declared.value_type).ok_or_else(|| "its type has no leaves".to_string())?;
-        let steps: Vec<&str> = leaf.split(['.', '[']).map(|step| step.trim_end_matches(']')).filter(|step| !step.is_empty()).collect();
-        self.constant_with_part(&ty, value, &steps, given)
+        self.constant_with_part(&ty, value, &Self::leaf_steps(leaf), given)
+    }
+
+    /// The names of the parts the leaf path `leaf` (`.law.k`, `[2]`) goes through.
+    fn leaf_steps(leaf: &str) -> Vec<&str> {
+        leaf.split(['.', '[']).map(|step| step.trim_end_matches(']')).filter(|step| !step.is_empty()).collect()
+    }
+
+    /// Whether the param `param`, which holds `value`, has the leaf `leaf`. What follows an enum is a leaf of the variant it holds, which
+    /// its type does not say: it counts as one.
+    pub(super) fn has_leaf(&self, param: DeclarationId, value: TypeConstant, leaf: &str) -> bool {
+        let DeclarationKind::Param(declared) = &self.state.design.declaration_data(param).kind else { return false };
+        let Some(mut ty) = self.typed_written(declared.value_type) else { return false };
+        let mut held = value;
+        for step in Self::leaf_steps(leaf) {
+            if matches!(ty, CheckedType::Enum(_)) {
+                return true;
+            }
+            let (Some((index, part)), TypeConstant::Aggregate(id)) = (self.part_named(&ty, step), held) else { return false };
+            let Some(inner) = self.state.builder.aggregate_at(id).parts.get(index).copied() else { return false };
+            (ty, held) = (part, inner);
+        }
+        true
     }
 
     /// The value `value` of `ty` with the part `steps` lead to as the host gave it.

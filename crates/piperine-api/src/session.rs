@@ -403,6 +403,15 @@ impl Session {
         Session::give_composite(write, path, change.label(), change.bytes, input.shown())
     }
 
+    /// Gives `input`, a value of a request, to `leaf` of the composite param `path` names. A key param ([`ParamPath::selects_body`])
+    /// is an elaboration input already used, so the design holds the value and it is only checked against the leaf's type.
+    pub(crate) fn give_request_leaf(write: &mut HostWrite, ir: &Ir, path: &ParamPath, leaf: &str, input: &LeafInput) -> Result<(), Failure> {
+        if path.selects_body(ir) {
+            return write.table().leaf_change(&path.instance, &path.param, leaf, input).map(drop);
+        }
+        Session::give_leaf(write, path, leaf, input)
+    }
+
     /// Gives `text` to the param `path` names as its type reads it (D24): an integer
     /// literal, a variant name, `None` or a value of `T`. A refusal changes nothing (`E0802`). An integer an
     /// `f64` cannot hold is written as its exact pin bytes.
@@ -489,7 +498,7 @@ impl Session {
     /// the numeric request path writes it.
     pub(crate) fn give_target_text(write: &mut HostWrite, ir: &Ir, target: &ParamTarget, text: &str) -> Result<(), Failure> {
         match &target.leaf {
-            Some(leaf) => Session::give_leaf(write, &target.param, leaf, &LeafInput::Text(text.to_string())),
+            Some(leaf) => Session::give_request_leaf(write, ir, &target.param, leaf, &LeafInput::Text(text.to_string())),
             None if target.param.selects_body(ir) => ParamText::read(ir, &target.param, text).map(|_| ()),
             None => Session::give_text(write, ir, &target.param, text),
         }
@@ -1168,7 +1177,7 @@ impl Session {
         for (entry, value) in &spec.params {
             let target = ParamTarget::resolve(&ir, ir.top().path(), entry)?;
             match &target.leaf {
-                Some(leaf) => Session::give_leaf(&mut write, &target.param, leaf, &LeafInput::Number(*value))?,
+                Some(leaf) => Session::give_request_leaf(&mut write, &ir, &target.param, leaf, &LeafInput::Number(*value))?,
                 None => Session::give_number(&mut write, &target.param, *value)?,
             }
         }

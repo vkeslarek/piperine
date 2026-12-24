@@ -64,7 +64,7 @@ impl<'a> JointParams<'a> {
     fn number(&mut self, target: &ParamTarget, value: f64) -> Result<(), Failure> {
         let ParamPath { instance, param } = &target.param;
         match &target.leaf {
-            Some(leaf) => Session::give_leaf(&mut self.write, &target.param, leaf, &LeafInput::Number(value)),
+            Some(leaf) => Session::give_request_leaf(&mut self.write, self.ir, &target.param, leaf, &LeafInput::Number(value)),
             None => {
                 self.write.table().refuse_unfit(instance, param, value)?;
                 // a param that selects the body was read at elaboration: the design already holds this value
