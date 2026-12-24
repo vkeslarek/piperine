@@ -77,6 +77,14 @@ impl TangentLinear {
         factored
     }
 
+    /// The next iterate of a Newton solve whose stamps are `stamps`.
+    pub(super) fn iterate(&mut self, stamps: &[Stamp<AnalogReference, f64>]) -> Result<Vec<f64>> {
+        let mut system: FaerSparseLinearSystem<f64> = FaerSparseLinearSystem::new(self.size);
+        system.apply_stamps_from(stamps);
+        let factored = self.factor(stamps)?;
+        self.solve(&factored, &system.right_hand_side_vector)
+    }
+
     /// The solution of `matrix * x = right_side`.
     pub(super) fn solve(&mut self, matrix: &FactoredMatrix, right_side: &[f64]) -> Result<Vec<f64>> {
         self.counts.solves += 1;

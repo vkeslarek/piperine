@@ -32,7 +32,7 @@ use linear::TangentLinear;
 pub use linear::TangentCounts;
 use missing::Losses;
 pub(crate) use solved::{SolvedEquilibrium, SolvedStage, SolvedStep};
-use whole_step::{CrossedPath, CrossedPoint, StageLook, StageValue};
+use whole_step::{CrossedPath, CrossedPoint, OriginValue, StageLook, StageValue, StepOrigin};
 
 /// How one real of a param of an instance moves with a requested param.
 #[derive(Clone, Debug, PartialEq)]
@@ -243,6 +243,16 @@ impl ForwardSensitivity {
     /// The change of a param, relative to its size, at which an event that is about to appear or to vanish has no derivative
     /// (§23.3 rule 5).
     const REACH: f64 = 1e-6;
+
+    /// The width of the solve just after the start of a step, as a part of the step: nothing that is kept moves in it by what a double shows
+    /// beside the values of the step.
+    const ORIGIN_WIDTH: f64 = 1e-9;
+
+    /// The bound on the iterations of that solve.
+    const ORIGIN_ITERATIONS: usize = 50;
+
+    /// What is nothing beside the largest unknown of its kind.
+    const NOTHING: f64 = 1e-12;
 
     /// The part of the time a difference in time is relative to at least: less would drown in the last places of the time.
     const TIME_SCALE: f64 = 1e-3;
@@ -572,8 +582,7 @@ impl ForwardSensitivity {
                 (self.instant.clone(), uncertain)
             }
             _ => {
-                // the solution the values are of is replaced
-                self.state.crossed.values_mut().for_each(|crossed| crossed.replaced = true);
+                self.replace_crossed(&step, analog)?;
                 (self.instant.clone(), Vec::new())
             }
         };
@@ -685,12 +694,13 @@ impl ForwardSensitivity {
         let (solution, ambient) = step.end()?;
         let rising = analog.rising(solution, ambient)?;
         let crossed = std::mem::take(&mut self.state.crossed);
+        let mut origin = None;
         for index in 0..self.crossings.len() {
             let (place, event) = self.crossings[index].clone();
             let rose = rising.iter().find(|rising| (rising.instance, rising.watch) == place.watch);
             self.risen.extend(rose.map(|_| event));
             let known = crossed.get(&place.watch);
-            let path = self.crossed_path(&place, known.and_then(CrossedPoint::compared), (step, walk), analog)?;
+            let path = self.crossed_path((&place, known), (step, walk), &mut origin, analog)?;
             // across a jump the slope before says nothing of the curvature: the step itself does
             let before = match &path {
                 Some(path) => Some(path.middle(step.start()?)),
@@ -730,7 +740,7 @@ impl ForwardSensitivity {
     fn keep_crossed(&mut self, param: usize, time: f64, motion: &CrossingMotion) -> bool {
         let params = self.params();
         let slope = CrossingSlope { time, slope: motion.slope };
-        let point = self.state.crossed.entry(motion.watch).or_insert_with(|| CrossedPoint { slope, value: motion.value, replaced: false, fixed: vec![0.0; params] });
+        let point = self.state.crossed.entry(motion.watch).or_insert_with(|| CrossedPoint { slope, value: motion.value, fixed: vec![0.0; params] });
         point.fixed[param] = motion.fixed;
         motion.value <= 0.0 && motion.slope >= 0.0
     }
@@ -742,9 +752,15 @@ impl ForwardSensitivity {
         Ok(near.then(|| self.reasons.number(MissingGradient::EventAppears { event: of.0.path.clone() })))
     }
 
-    /// The expression of a crossing over the whole of a step no accepted slope leads to, `before` its value at the point before it; `None` in
-    /// any other step.
-    fn crossed_path(&self, place: &CrossingPlace, before: Option<f64>, (step, walk): (&SolvedStep, &StepWalk), analog: &mut Assembly) -> Result<Option<CrossedPath>> {
+    /// The expression of a crossing over the whole of a step no accepted slope leads to, `known` what it was at the point before it; `None` in
+    /// any other step. Where the first look leaves a doubt, the step is solved just after its start, once for all crossings: `origin`.
+    fn crossed_path(
+        &mut self,
+        (place, known): (&CrossingPlace, Option<&CrossedPoint>),
+        (step, walk): (&SolvedStep, &StepWalk),
+        origin: &mut Option<Option<Vec<f64>>>,
+        analog: &mut Assembly,
+    ) -> Result<Option<CrossedPath>> {
         let ([first, last], [first_look, last_look]) = (step.stages.as_slice(), walk.looks.as_slice()) else { return Ok(None) };
         let start = step.start()?;
         let mut value = |solved: &SolvedStage, look: &StageLook| {
@@ -752,8 +768,85 @@ impl ForwardSensitivity {
             let motion = analog.crossing_motion(place.watch, &at, &look.left_out, &look.rate, None)?;
             Ok(StageValue { elapsed: solved.time - start, value: motion.value, left_out: motion.fixed, slope: motion.slope })
         };
-        let stages = [value(first, first_look)?, value(last, last_look)?];
-        Ok(Some(CrossedPath::new(stages, before, step.jump == JumpPosition::Reads)))
+        let stages: [StageValue; 2] = [value(first, first_look)?, value(last, last_look)?];
+        let before = known.map(|known| (known.value, known.slope.slope));
+        let path = CrossedPath::new(stages, StepOrigin { before, after_jump: step.jump == JumpPosition::Reads });
+        if path.stays_apart() {
+            return Ok(Some(path));
+        }
+        if origin.is_none() {
+            *origin = Some(self.solve_origin(step, analog));
+        }
+        let Some(solution) = origin.as_ref().and_then(Option::as_ref) else { return Ok(Some(path)) };
+        let value = Self::crossed_value(place, (solution, SolveEnvironment { time: start, ..step.ambient }), analog)?;
+        let jumped = match known {
+            Some(known) => self.jumped((place, known), (solution, step), analog)?,
+            None => true,
+        };
+        Ok(Some(path.from_start(OriginValue { value, jumped })))
+    }
+
+    /// The solution of `step` just after its start; `None` where the iterations do not settle, which leaves the first look as it is.
+    fn solve_origin(&mut self, step: &SolvedStep, analog: &mut Assembly) -> Option<Vec<f64>> {
+        let aside = analog.set_aside();
+        analog.restore(&step.before);
+        let solved = self.iterate_origin(step, analog);
+        analog.put_back(aside);
+        solved.ok().flatten()
+    }
+
+    /// The Newton iterations of [`solve_origin`](Self::solve_origin), from the solution of the first stage.
+    fn iterate_origin(&mut self, step: &SolvedStep, analog: &mut Assembly) -> Result<Option<Vec<f64>>> {
+        let Some(first) = step.stages.first() else { return Ok(None) };
+        let width = Self::ORIGIN_WIDTH * step.time_step;
+        let mut solution = first.solution.clone();
+        for _ in 0..Self::ORIGIN_ITERATIONS {
+            let stage = step.just_after_the_start(width, solution)?;
+            let mut stamps = step.assembled_after_the_start(width, &stage, analog)?;
+            stamps.extend(self.shunts.iter().cloned());
+            let next = self.linear.iterate(&stamps)?;
+            if !self.apart(&stage.solution, &next).contains(&true) {
+                return Ok(Some(next));
+            }
+            solution = next;
+        }
+        Ok(None)
+    }
+
+    /// By unknown: whether `one` and `another` differ by more than a small part of the unknown, or of the largest of its kind where it is
+    /// near 0 itself.
+    fn apart(&self, one: &[f64], another: &[f64]) -> Vec<bool> {
+        let largest = |node: bool| one.iter().chain(another).zip(self.nodes.iter().cycle()).filter(|(_, is_node)| **is_node == node).fold(0.0, |largest: f64, (value, _)| largest.max(value.abs()));
+        let floor = [largest(false), largest(true)].map(|largest| Self::NOTHING * largest);
+        let differs = |((one, another), node): ((&f64, &f64), &bool)| (one - another).abs() > (Self::REACH * one.abs().max(another.abs())).max(floor[usize::from(*node)]);
+        one.iter().zip(another).zip(&self.nodes).map(differs).collect()
+    }
+
+    /// Whether the expression of a crossing has another value just after the start of `step`, whose solution there is `origin`, than at the
+    /// point before it: it reads an unknown that jumped, or gives another value at the old solution, for a discrete value it reads.
+    fn jumped(&self, (place, known): (&CrossingPlace, &CrossedPoint), (origin, step): (&[f64], &SolvedStep), analog: &mut Assembly) -> Result<bool> {
+        let before = (self.state.solution.as_slice(), SolveEnvironment { time: known.slope.time, ..step.ambient });
+        let jumped = self.apart(before.0, origin);
+        Ok(Self::crossed_value(place, before, analog)? != known.value || analog.crossing_reads(place.watch, &jumped, &[])?)
+    }
+
+    /// The value of the expression of a crossing at a solution.
+    fn crossed_value(place: &CrossingPlace, (solution, ambient): (&[f64], SolveEnvironment), analog: &mut Assembly) -> Result<f64> {
+        let still = vec![0.0; solution.len()];
+        let at = PointTangent { solution, ambient, time: 0.0, reads: ReadTangents { slots: &[], scale: 1.0 } };
+        Ok(analog.crossing_motion(place.watch, &at, &still, &still, None)?.value)
+    }
+
+    /// Takes the values of the crossed expressions at the zero-width solve `step`, which the run compares the next ones with.
+    fn replace_crossed(&mut self, step: &SolvedStep, analog: &mut Assembly) -> Result<()> {
+        let end = step.end()?;
+        for (place, _) in &self.crossings {
+            if let Some(crossed) = self.state.crossed.get_mut(&place.watch) {
+                crossed.value = Self::crossed_value(place, end, analog)?;
+                crossed.slope.time = end.1.time;
+            }
+        }
+        Ok(())
     }
 
     /// Why an event of a crossing that the run did not see, or saw once, may appear or vanish with a param inside a step looked at as a whole:
@@ -766,6 +859,9 @@ impl ForwardSensitivity {
         (step, walk): (&SolvedStep, &StepWalk),
         analog: &mut Assembly,
     ) -> Result<Option<u32>> {
+        if path.stays_apart() {
+            return Ok(None);
+        }
         let (turns, hides) = (path.turns(rose), path.hides_a_crossing(rose));
         if (turns.is_empty() && !hides && !cornered) || !self.moves_crossing(of, analog)? {
             return Ok(None);

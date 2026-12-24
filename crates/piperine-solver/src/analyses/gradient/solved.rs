@@ -2,7 +2,7 @@
 
 use piperine_analog_solver::device::{Assembly, AssemblySnapshot, DdtStage, JumpPosition, ReadTangents, SolveEnvironment, StageTangent, StepMotion};
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
-use piperine_analog_solver::math::integration::TrBdf2Phase;
+use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::netlist::AnalogReference;
 
@@ -105,12 +105,27 @@ impl SolvedStep {
         Ok(self.end()?.1.time - self.time_step)
     }
 
+    /// The step's first order stage of `width` seconds after its start, at `solution`, in the place of its own stages.
+    pub(crate) fn just_after_the_start(&self, width: f64, solution: Vec<f64>) -> Result<SolvedStage> {
+        Ok(SolvedStage { phase: TrBdf2Phase::Trapezoidal, time: self.start()? + width, solution })
+    }
+
+    /// The device stamps of the stage `solved`, `width` seconds wide, at its solution. The assembly stands before the step.
+    pub(crate) fn assembled_after_the_start(&self, width: f64, solved: &SolvedStage, analog: &mut Assembly) -> Result<Vec<Stamp<AnalogReference, f64>>> {
+        let stage = DdtStage { phase: solved.phase, time_step: width / TrBdf2::GAMMA, prev_time_step: 0.0, jump: JumpPosition::Reads };
+        self.stamped((solved, stage), analog)
+    }
+
     /// The device stamps of the stage `solved` at its solution. The assembly stands before the stage.
     pub(crate) fn assembled(&self, solved: &SolvedStage, analog: &mut Assembly) -> Result<Vec<Stamp<AnalogReference, f64>>> {
-        let (stage, ambient) = (self.stage_of(solved), self.ambient_of(solved));
+        self.stamped((solved, self.stage_of(solved)), analog)
+    }
+
+    /// The device stamps of `solved` taken as `stage`.
+    fn stamped(&self, (solved, stage): (&SolvedStage, DdtStage), analog: &mut Assembly) -> Result<Vec<Stamp<AnalogReference, f64>>> {
         Restamped::settled(analog, |analog| {
             let mut stamps = Vec::new();
-            analog.assemble_tran_into(&solved.solution, ambient, stage, &mut stamps)?;
+            analog.assemble_tran_into(&solved.solution, self.ambient_of(solved), stage, &mut stamps)?;
             Ok(stamps)
         })
     }

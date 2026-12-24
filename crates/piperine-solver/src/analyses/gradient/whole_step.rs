@@ -1,9 +1,11 @@
 //! A crossed expression over a whole step that no accepted slope leads to: the first after a jump, and the first of a run. The slope at the
 //! point before such a step says nothing of what the expression does in it, so the step is followed along its own interpolant.
 //!
-//! The interpolant is the cubic through the values and the slopes at the two stages, taken back to the start of the step. The stages of such
-//! a step are of first order: each value is corrected by what its solve left out, which the derivative of the solve in its own width tells
-//! beside `dx/dt`. The bound on the error of the interpolant is that correction and the cubic's own highest term.
+//! The first look is the cubic through the values and the slopes at the two stages, each value corrected by what its first-order solve left
+//! out. An expression that stays further from its level than it moves in the step is done with there. Any other is looked at again, with its
+//! value just after the start of the step, which one more solve gives: that tells a value that jumped from one that goes on, and takes the
+//! interpolant to the fourth order. How far the two interpolants lie apart, with the correction of the stages, is the estimate of the error. It
+//! is an estimate and no bound: a term of a higher order that both leave out is in neither.
 
 use piperine_analog_solver::device::CrossingSlope;
 
@@ -12,20 +14,13 @@ use piperine_analog_solver::device::CrossingSlope;
 pub(super) struct CrossedPoint {
     /// Its slope there.
     pub(super) slope: CrossingSlope,
-    /// Its value.
+    /// Its value, which the run compares the next one with.
     pub(super) value: f64,
-    /// Whether a zero-width solve replaced the solution of the point, and with it the value the run compares the next one with.
-    pub(super) replaced: bool,
     /// By param: its derivative at the fixed time of the point; 0 for a value that did not rise to the point.
     pub(super) fixed: Vec<f64>,
 }
 
 impl CrossedPoint {
-    /// The value the run compares the next one with, where it is this one.
-    pub(super) fn compared(&self) -> Option<f64> {
-        (!self.replaced).then_some(self.value)
-    }
-
     /// Whether the value rose to the point, whose time moves by `time` with the param `param`, and stands under its level by no more than a change
     /// of the param by `change` moves it: a step that falls from there makes the point a near miss.
     pub(super) fn is_near(&self, param: usize, time: f64, change: f64) -> bool {
@@ -64,7 +59,7 @@ pub(super) struct Turn {
     pub(super) at: f64,
     /// Its value.
     pub(super) value: f64,
-    /// The bound on the error of the value.
+    /// The estimate of the error of the value.
     pub(super) error: f64,
 }
 
@@ -77,31 +72,66 @@ impl Turn {
     }
 }
 
+/// What is known of a crossed expression where a step starts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct StepOrigin {
+    /// Its value and its slope at the accepted point before the step; `None` in the first step of a run.
+    pub(super) before: Option<(f64, f64)>,
+    /// Whether the step reads a jump.
+    pub(super) after_jump: bool,
+}
+
+/// A crossed expression just after the start of a step, from a solve there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct OriginValue {
+    /// Its value.
+    pub(super) value: f64,
+    /// Whether it is another value than before the jump, and no motion that goes on.
+    pub(super) jumped: bool,
+}
+
 /// A crossed expression from the start of a step to its end.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct CrossedPath {
     /// The two stages.
     stages: [StageValue; 2],
-    /// The value at the accepted point before the step, on the other side of the jump where it reads one.
-    before: Option<f64>,
-    /// Whether the step reads a jump.
-    after_jump: bool,
-    /// The cubic, with `w` the time from the end of the step in lengths of it: `value + slope w + square w^2 + cube w^2 (w - first)`.
-    square: f64,
-    /// Its highest coefficient.
-    cube: f64,
+    /// Where the step starts.
+    origin: StepOrigin,
+    /// The value just after the start; `None` in a first look, or where no solve gave it.
+    start: Option<OriginValue>,
+    /// The coefficients of the interpolant by the powers of `w`, the time from the end of the step in lengths of it.
+    powers: Vec<f64>,
+    /// The coefficient of the highest term, which is that times `w^2 (w - first)` in a first look and `w^2 (w - first)^2` in a second.
+    highest: f64,
 }
 
 impl CrossedPath {
-    /// The path through `stages`, the last of which ends the step.
-    pub(super) fn new(stages: [StageValue; 2], before: Option<f64>, after_jump: bool) -> CrossedPath {
+    /// The halvings that take a root from the length of a step to the last bit of a double.
+    const HALVINGS: usize = 60;
+
+    /// The first look at the path through `stages`, the last of which ends the step.
+    pub(super) fn new(stages: [StageValue; 2], origin: StepOrigin) -> CrossedPath {
         let [first, last] = stages;
         let width = first.elapsed / last.elapsed - 1.0;
         let (from, to) = (first.value + first.left_out, last.value + last.left_out);
         let (slope, end) = (first.slope * last.elapsed, last.slope * last.elapsed);
         let square = (from - to - end * width) / (width * width);
         let cube = (slope - end - 2.0 * square * width) / (width * width);
-        CrossedPath { stages, before, after_jump, square, cube }
+        CrossedPath { stages, origin, start: None, powers: vec![to, end, square - cube * width, cube], highest: cube }
+    }
+
+    /// The second look, with the value `start` just after the start of the step.
+    pub(super) fn from_start(mut self, start: OriginValue) -> CrossedPath {
+        let first = self.first();
+        // `w^2 (w - first)^2` is 0 with its slope at both stages, and `(1 + first)^2` at the start
+        let fourth = (start.value - Self::at(&self.powers, -1.0)) / ((1.0 + first) * (1.0 + first));
+        for (power, more) in self.powers.iter_mut().skip(2).zip([first * first, -2.0 * first]) {
+            *power += fourth * more;
+        }
+        self.powers.push(fourth);
+        self.highest = fourth;
+        self.start = Some(start);
+        self
     }
 
     /// The time from the end of the step to its first stage, in lengths of the step.
@@ -109,34 +139,61 @@ impl CrossedPath {
         self.stages[0].elapsed / self.stages[1].elapsed - 1.0
     }
 
-    /// The interpolant at `at`, with the bound on its error.
+    /// The polynomial `powers` at `w`.
+    fn at(powers: &[f64], w: f64) -> f64 {
+        powers.iter().rev().fold(0.0, |sum, power| sum * w + power)
+    }
+
+    /// The derivative of the polynomial `powers`.
+    fn derivative(powers: &[f64]) -> Vec<f64> {
+        (0u32..).zip(powers).skip(1).map(|(power, coefficient)| f64::from(power) * coefficient).collect()
+    }
+
+    /// Where the polynomial `powers` changes its sign inside the step, in order: once at most between two places where its derivative does.
+    fn sign_changes(powers: &[f64]) -> Vec<f64> {
+        if powers.len() < 2 {
+            return Vec::new();
+        }
+        let mut places = vec![-1.0];
+        places.extend(Self::sign_changes(&Self::derivative(powers)));
+        places.push(0.0);
+        places.windows(2).filter_map(|ends| Self::sign_change(powers, [ends[0], ends[1]])).collect()
+    }
+
+    /// Where the polynomial `powers`, which is monotone between `low` and `high`, changes its sign there.
+    fn sign_change(powers: &[f64], [mut low, mut high]: [f64; 2]) -> Option<f64> {
+        let from = Self::at(powers, low);
+        if from * Self::at(powers, high) >= 0.0 {
+            return None;
+        }
+        for _ in 0..Self::HALVINGS {
+            let middle = 0.5 * (low + high);
+            if from * Self::at(powers, middle) > 0.0 { low = middle } else { high = middle }
+        }
+        Some(0.5 * (low + high))
+    }
+
+    /// The interpolant at `at`, with the estimate of its error.
     fn turn(&self, at: f64) -> Turn {
+        let (w, from_first) = (at - 1.0, at - 1.0 - self.first());
+        let highest = self.highest * w * w * from_first * if self.start.is_some() { from_first } else { 1.0 };
+        Turn { at, value: Self::at(&self.powers, w), error: self.left_out() + highest.abs() }
+    }
+
+    /// The most a stage left out.
+    fn left_out(&self) -> f64 {
         let [first, last] = self.stages;
-        let from_end = at - 1.0;
-        let highest = self.cube * from_end * from_end * (from_end - self.first());
-        let value = last.value + last.left_out + last.slope * last.elapsed * from_end + self.square * from_end * from_end + highest;
-        Turn { at, value, error: first.left_out.abs().max(last.left_out.abs()) + highest.abs() }
+        first.left_out.abs().max(last.left_out.abs())
     }
 
     /// The slope of the interpolant at `at`, per second.
     pub(super) fn slope(&self, at: f64) -> f64 {
-        let (last, from_end) = (self.stages[1], at - 1.0);
-        last.slope + (2.0 * self.square * from_end + self.cube * from_end * (3.0 * from_end - 2.0 * self.first())) / last.elapsed
+        Self::at(&Self::derivative(&self.powers), at - 1.0) / self.stages[1].elapsed
     }
 
     /// The extrema of the interpolant inside the step, in order.
     fn extrema(&self) -> Vec<Turn> {
-        let last = self.stages[1];
-        let (second, first, constant) = (3.0 * self.cube, 2.0 * (self.square - self.cube * self.first()), last.slope * last.elapsed);
-        let discriminant = first * first - 4.0 * second * constant;
-        if discriminant < 0.0 {
-            return Vec::new();
-        }
-        // the root that adds two numbers of one sign, and the other from the product of both
-        let sum = -0.5 * (first + discriminant.sqrt().copysign(first));
-        let mut inside: Vec<f64> = [sum / second, constant / sum].into_iter().map(|from_end| from_end + 1.0).filter(|at| *at > 0.0 && *at < 1.0).collect();
-        inside.sort_by(f64::total_cmp);
-        inside.into_iter().map(|at| self.turn(at)).collect()
+        Self::sign_changes(&Self::derivative(&self.powers)).into_iter().map(|w| self.turn(w + 1.0)).collect()
     }
 
     /// The slope at the first stage, which with that at the end tells the curvature.
@@ -144,26 +201,57 @@ impl CrossedPath {
         CrossingSlope { time: start + self.stages[0].elapsed, slope: self.stages[0].slope }
     }
 
+    /// Whether the expression stays further from its level than it moves in the step, by what a first look knows of it.
+    pub(super) fn stays_apart(&self) -> bool {
+        let before = self.origin.before.map(|(value, _)| value);
+        let looked = std::iter::once(self.turn(0.0)).chain(self.extrema()).map(|turn| turn.value);
+        let values: Vec<f64> = before.into_iter().chain(looked).chain(self.stages.map(|stage| stage.value)).collect();
+        let (least, most) = values.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(least, most), value| (least.min(*value), most.max(*value)));
+        let nearest = values.iter().fold(f64::INFINITY, |nearest, value| nearest.min(value.abs()));
+        nearest > most - least + self.left_out()
+    }
+
+    /// The value just after the start of the step: as solved there, as it was before a jump that left it, or by the interpolant.
+    fn start(&self) -> Turn {
+        match (self.start, self.origin.before) {
+            (Some(start), Some((value, _))) if !start.jumped => Turn { at: 0.0, value, error: 0.0 },
+            (Some(start), _) => Turn { at: 0.0, value: start.value, error: 0.0 },
+            (None, _) => self.turn(0.0),
+        }
+    }
+
+    /// Whether the value may be another one after the jump the step reads than before it.
+    fn jumps(&self) -> bool {
+        self.origin.after_jump && self.start.is_none_or(|start| start.jumped)
+    }
+
     /// Whether the jump the step reads took the expression past its level, so that its crossing is at the time of the jump.
     pub(super) fn starts_past(&self) -> bool {
-        let start = self.turn(0.0);
-        self.after_jump && start.value > start.error
+        let start = self.start();
+        self.jumps() && start.value > start.error
     }
 
     /// Whether the expression ends the step under its value before it.
     pub(super) fn falls(&self) -> bool {
-        self.before.is_some_and(|before| self.stages[1].value < before)
+        self.origin.before.is_some_and(|(before, _)| self.stages[1].value < before)
+    }
+
+    /// Whether the expression turns at the start, which goes on to `next`: a value that jumped is a turn on the side it came from, and one that
+    /// did not is one only where its slope turns round. A value that goes on through its level is a crossing and no turn.
+    fn turns_at_the_start(&self, next: f64) -> bool {
+        let (start, before) = (self.start().value, self.origin.before);
+        let from_above = before.is_some_and(|(value, _)| value > 0.0);
+        let turned = before.filter(|_| !self.jumps()).is_none_or(|(_, slope)| if from_above { slope < 0.0 } else { slope >= 0.0 });
+        self.origin.after_jump && turned && if from_above { next > start } else { next < start }
     }
 
     /// Where it turns in the step: at its extrema, and at the jump when it starts as one. A step whose crossing `rose` has the event whatever
     /// the jump did, so its start is no turn.
     pub(super) fn turns(&self, rose: bool) -> Vec<Turn> {
-        let (start, mut turns) = (self.turn(0.0), self.extrema());
+        let mut turns = self.extrema();
         let next = turns.first().map_or(self.stages[1].value, |turn| turn.value);
-        let from_above = self.before.is_some_and(|before| before > 0.0);
-        let is_turn = if from_above { next > start.value } else { next < start.value };
-        if self.after_jump && !rose && is_turn {
-            turns.insert(0, start);
+        if !rose && self.turns_at_the_start(next) {
+            turns.insert(0, self.start());
         }
         turns
     }
@@ -171,8 +259,9 @@ impl CrossedPath {
     /// Whether the expression passes its level upwards inside the step more often than the run saw, which reads the ends alone: once where
     /// the crossing `rose`.
     pub(super) fn hides_a_crossing(&self, rose: bool) -> bool {
-        let inside = std::iter::once(self.turn(0.0)).chain(self.extrema()).map(|turn| turn.value);
-        let values: Vec<f64> = self.before.filter(|_| self.after_jump).into_iter().chain(inside).chain([self.stages[1].value]).collect();
+        let before = self.origin.before.filter(|_| self.jumps()).map(|(value, _)| value);
+        let inside = std::iter::once(self.start()).chain(self.extrema()).map(|turn| turn.value);
+        let values: Vec<f64> = before.into_iter().chain(inside).chain([self.stages[1].value]).collect();
         values.windows(2).filter(|pair| pair[0] <= 0.0 && pair[1] > 0.0).count() > usize::from(rose)
     }
 }
@@ -189,7 +278,16 @@ mod tests {
     /// A path from what the expression and its slope are at a time, with nothing left out of its stages.
     fn path(value: impl Fn(f64) -> f64, slope: impl Fn(f64) -> f64, before: f64) -> CrossedPath {
         let stage = |elapsed: f64| StageValue { elapsed, value: value(elapsed), left_out: 0.0, slope: slope(elapsed) };
-        CrossedPath::new([stage(FIRST * LENGTH), stage(LENGTH)], Some(before), true)
+        let origin = StepOrigin { before: Some((before, 0.0)), after_jump: true };
+        CrossedPath::new([stage(FIRST * LENGTH), stage(LENGTH)], origin).from_start(OriginValue { value: value(0.0), jumped: true })
+    }
+
+    /// A path that goes on through the start of the step, where a jump elsewhere left it.
+    fn going_on(value: impl Fn(f64) -> f64, slope: impl Fn(f64) -> f64) -> CrossedPath {
+        let mut path = path(&value, &slope, value(0.0));
+        path.origin.before = Some((value(0.0), slope(0.0)));
+        path.start = Some(OriginValue { value: value(0.0), jumped: false });
+        path
     }
 
     /// The parabola of 1e12 V/s2 whose peak, `peak` volts over the level, is `at` seconds after the jump.
@@ -227,8 +325,40 @@ mod tests {
             let turns = path.extrema();
             assert_eq!(turns.len(), 2, "{turns:?}");
             assert!((turns[position].at * LENGTH - touched).abs() < 1e-12, "{turns:?}");
-            assert!(turns[position].may_cross(0.0), "{turns:?}");
+            assert!(turns[position].may_cross(1e-9), "{turns:?}");
         }
+        // the fifth value tells a cubic from a wave of a higher order, so a level 1 mV over the peak is clear of it
+        let apart = path(|time| value(time) - value(peak) - 1e-3, slope, -1.0);
+        assert!(apart.turns(false).iter().all(|turn| !turn.may_cross(1e-6)), "{apart:?}");
+    }
+
+    #[test]
+    fn a_crossing_that_goes_on_is_no_turn_for_either_watch() {
+        // a sine of 1 kHz landed 1 ps after its zero, whose reaction starts the step
+        let rate = 2e3 * std::f64::consts::PI;
+        for sign in [1.0, -1.0] {
+            let path = going_on(|time| sign * (rate * (time + 1e-12)).sin(), |time| sign * rate * (rate * (time + 1e-12)).cos());
+            assert!(path.turns(false).is_empty() && !path.hides_a_crossing(false), "{path:?}");
+        }
+    }
+
+    #[test]
+    fn a_value_that_turns_round_or_jumps_back_at_the_start_is_a_turn() {
+        let mut corner = going_on(|time| -1e-9 - 1e3 * time, |_| -1e3);
+        corner.origin.before = Some((-1e-9, 1e3));
+        assert_eq!(corner.turns(false).len(), 1, "it rose to there and falls from there");
+        // it had crossed, the jump took it 1 mV back, and it crosses again
+        assert!(path(|time| 1e5 * time - 1e-3, |_| 1e5, 1e-9).hides_a_crossing(false));
+    }
+
+    #[test]
+    fn the_error_is_told_where_the_cubic_has_no_highest_term() {
+        // a cosine of 10 V that peaks half way between the stages, 0.3 radians in the step
+        let (peak, rate) = (0.5 * (1.0 + FIRST) * LENGTH, 0.3 / LENGTH);
+        let path = path(|time| 10.0 * (rate * (time - peak)).cos() - 10.0, |time| -10.0 * rate * (rate * (time - peak)).sin(), -1.0);
+        let turns = path.extrema();
+        assert_eq!(turns.len(), 1, "{turns:?}");
+        assert!(turns[0].value.abs() < turns[0].error, "{turns:?}");
     }
 
     #[test]
@@ -236,6 +366,7 @@ mod tests {
         // over the level between two ends under it, and at the jump alone
         assert!(parabola(1e-3, 0.15e-6).hides_a_crossing(false));
         assert!(path(|time| 0.01 - 1e6 * time, |_| -1e6, -1.0).hides_a_crossing(false));
+        assert!(path(|_| -1.0, |_| 0.0, -1.0).stays_apart());
         // the jump took it over the level, where it stays: the crossing the run has
         let jumped = path(|_| 1.0, |_| 0.0, -1.0);
         assert!(!jumped.hides_a_crossing(true) && jumped.starts_past() && jumped.turns(true).is_empty());
@@ -246,7 +377,9 @@ mod tests {
         // the charge of a current that falls as `2 (at - time)`: a backward-Euler stage leaves out half its width squared times the curvature
         let at = 0.15e-6;
         let stage = |elapsed: f64| StageValue { elapsed, value: -5e-7 + 1e12 * (2.0 * elapsed * (at - elapsed) - at * at), left_out: 1e12 * elapsed * elapsed, slope: 2e12 * (at - elapsed) };
-        let path = CrossedPath::new([stage(FIRST * LENGTH), stage(LENGTH)], Some(-1e12 * at * at), true);
+        let start = -5e-7 - 1e12 * at * at;
+        let origin = StepOrigin { before: Some((start, 2e12 * at)), after_jump: true };
+        let path = CrossedPath::new([stage(FIRST * LENGTH), stage(LENGTH)], origin).from_start(OriginValue { value: start, jumped: false });
         let turns = path.extrema();
         assert!((turns[0].value + 5e-7).abs() < 1e-9 && turns[0].may_cross(0.0), "{turns:?}");
     }
