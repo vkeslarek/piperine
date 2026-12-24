@@ -407,29 +407,29 @@ impl<'b> Differentiation<'b> {
 
     /// Applies the chain rule to a math function, returning its derivative expression.
     fn math(&mut self, f: MathFn, x: ExpressionId, whole: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
-        let digital_expression_builder = self.scalar(x)?;
-        if self.is_zero(digital_expression_builder) {
-            return Ok(digital_expression_builder);
+        let derivative = self.scalar(x)?;
+        if self.is_zero(derivative) {
+            return Ok(derivative);
         }
         Ok(match f {
             // exp(x)' = exp(x)·x'
-            MathFn::Exp => self.product_of(whole, digital_expression_builder, origin),
+            MathFn::Exp => self.product_of(whole, derivative, origin),
             // ln(x)' = x'/x
             MathFn::Ln => {
                 let x = self.again(x);
-                self.quotient(digital_expression_builder, x, origin)
+                self.quotient(derivative, x, origin)
             }
             // sqrt(x)' = x' / (2·sqrt(x))
             MathFn::Sqrt => {
                 let two = self.constant(2.0, origin);
                 let twice = self.product_with(two, whole, origin);
-                self.quotient(digital_expression_builder, twice, origin)
+                self.quotient(derivative, twice, origin)
             }
             // |x|' = signum(x)·x' (Appendix H.2): -x' at -0.0 and NaN at NaN, as `signum` is
             MathFn::Abs => {
                 let x = self.again(x);
                 let sign = self.method_of(ValueMethod::Signum, x, &[], origin);
-                self.product(sign, digital_expression_builder, origin)
+                self.product(sign, derivative, origin)
             }
         })
     }
@@ -440,26 +440,26 @@ impl<'b> Differentiation<'b> {
         if derivatives.iter().all(|d| self.is_zero(*d)) && !matches!(method, ValueMethod::Powf | ValueMethod::Powi) {
             return Ok(self.zero(origin));
         }
-        let digital_expression_builder = derivatives[0];
+        let derivative = derivatives[0];
         Ok(match method {
             // a step function of x
             ValueMethod::Floor | ValueMethod::Ceil | ValueMethod::Round | ValueMethod::Trunc | ValueMethod::Signum => self.zero(origin),
-            ValueMethod::Fract => digital_expression_builder,
+            ValueMethod::Fract => derivative,
             ValueMethod::Sin => {
                 let cos = self.method_again(ValueMethod::Cos, receiver, &[], origin);
-                self.product(cos, digital_expression_builder, origin)
+                self.product(cos, derivative, origin)
             }
             ValueMethod::Cos => {
                 let sin = self.method_again(ValueMethod::Sin, receiver, &[], origin);
                 let negative = self.negate(sin, origin);
-                self.product(negative, digital_expression_builder, origin)
+                self.product(negative, derivative, origin)
             }
             ValueMethod::Tan => {
                 // tan(x)' = (1 + tan(x)²)·x'
                 let square = self.square(whole, origin);
                 let one = self.one(origin);
                 let slope = self.sum(one, square, origin);
-                self.product(slope, digital_expression_builder, origin)
+                self.product(slope, derivative, origin)
             }
             ValueMethod::Asin | ValueMethod::Acos => {
                 // asin(x)' = x'/sqrt(1 - x²), acos(x)' = -asin(x)'
@@ -467,14 +467,14 @@ impl<'b> Differentiation<'b> {
                 let one = self.one(origin);
                 let gap = self.difference(one, square, origin);
                 let root = self.math_of(MathFn::Sqrt, gap, origin);
-                let slope = self.quotient(digital_expression_builder, root, origin);
+                let slope = self.quotient(derivative, root, origin);
                 if method == ValueMethod::Acos { self.negate(slope, origin) } else { slope }
             }
             ValueMethod::Atan => {
                 let square = self.square(receiver, origin);
                 let one = self.one(origin);
                 let norm = self.sum(one, square, origin);
-                self.quotient(digital_expression_builder, norm, origin)
+                self.quotient(derivative, norm, origin)
             }
             ValueMethod::Atan2 => {
                 // atan2(y, x)' = (x·y' - y·x') / (x² + y²)
@@ -490,24 +490,24 @@ impl<'b> Differentiation<'b> {
             }
             ValueMethod::Sinh => {
                 let cosh = self.method_again(ValueMethod::Cosh, receiver, &[], origin);
-                self.product(cosh, digital_expression_builder, origin)
+                self.product(cosh, derivative, origin)
             }
             ValueMethod::Cosh => {
                 let sinh = self.method_again(ValueMethod::Sinh, receiver, &[], origin);
-                self.product(sinh, digital_expression_builder, origin)
+                self.product(sinh, derivative, origin)
             }
             ValueMethod::Tanh => {
                 // tanh(x)' = (1 - tanh(x)²)·x'
                 let square = self.square(whole, origin);
                 let one = self.one(origin);
                 let slope = self.difference(one, square, origin);
-                self.product(slope, digital_expression_builder, origin)
+                self.product(slope, derivative, origin)
             }
             ValueMethod::Log10 | ValueMethod::Log2 => {
                 let base = if method == ValueMethod::Log10 { std::f64::consts::LN_10 } else { std::f64::consts::LN_2 };
                 let scale = self.constant(base, origin);
                 let denominator = self.product_of(receiver, scale, origin);
-                self.quotient(digital_expression_builder, denominator, origin)
+                self.quotient(derivative, denominator, origin)
             }
             ValueMethod::Hypot => {
                 // hypot(a, b)' = (a·a' + b·b') / hypot(a, b)
@@ -519,7 +519,7 @@ impl<'b> Differentiation<'b> {
                 self.quotient(numerator, whole, origin)
             }
             ValueMethod::Powf => self.power(receiver, args[0], derivatives[0], derivatives[1], whole, origin),
-            ValueMethod::Powi => self.integer_power(receiver, args[0], digital_expression_builder, origin),
+            ValueMethod::Powi => self.integer_power(receiver, args[0], derivative, origin),
             ValueMethod::Min | ValueMethod::Max => {
                 // the tangent of the operand the result is: the receiver on a tie, and when the other operand is NaN
                 let op = if method == ValueMethod::Min { BinaryOp::LessEqual } else { BinaryOp::GreaterEqual };
@@ -545,7 +545,7 @@ impl<'b> Differentiation<'b> {
                 let sign_of_receiver = self.method_again(ValueMethod::Copysign, one, &[receiver], origin);
                 let sign_of_result = self.method_again(ValueMethod::Copysign, one, &[whole], origin);
                 let signs = self.product(sign_of_receiver, sign_of_result, origin);
-                self.product(signs, digital_expression_builder, origin)
+                self.product(signs, derivative, origin)
             }
             ValueMethod::MulAdd => {
                 // mul_add(x, a, b)' = a · x' + x · a' + b'
@@ -558,30 +558,30 @@ impl<'b> Differentiation<'b> {
                 // to_degrees(x)' = x' · (180.0 / PI), to_radians(x)' = x' · (PI / 180.0)
                 let scale = if method == ValueMethod::ToDegrees { 180.0 / std::f64::consts::PI } else { std::f64::consts::PI / 180.0 };
                 let factor = self.constant(scale, origin);
-                self.product(digital_expression_builder, factor, origin)
+                self.product(derivative, factor, origin)
             }
             ValueMethod::Cbrt => {
                 // cbrt(x)' = x' / (3.0 · cbrt(x)²)
                 let square = self.square(whole, origin);
                 let three = self.constant(3.0, origin);
                 let denominator = self.product(three, square, origin);
-                self.quotient(digital_expression_builder, denominator, origin)
+                self.quotient(derivative, denominator, origin)
             }
             ValueMethod::ExpM1 => {
                 // exp_m1(x)' = exp(x) · x'
                 let read = self.again(receiver);
                 let exponential = self.math_of(MathFn::Exp, read, origin);
-                self.product(exponential, digital_expression_builder, origin)
+                self.product(exponential, derivative, origin)
             }
             ValueMethod::Ln1p => {
                 // ln_1p(x)' = x' / (1.0 + x)
                 let one = self.one(origin);
                 let read = self.again(receiver);
                 let denominator = self.sum(one, read, origin);
-                self.quotient(digital_expression_builder, denominator, origin)
+                self.quotient(derivative, denominator, origin)
             }
             // a value held to 0 where it is not finite has the tangent held the same way
-            ValueMethod::FiniteOrZero => self.method_of(ValueMethod::FiniteOrZero, digital_expression_builder, &[], origin),
+            ValueMethod::FiniteOrZero => self.method_of(ValueMethod::FiniteOrZero, derivative, &[], origin),
             // an integer method or a predicate answers no `f64`: an integer and a `bool` are constant under `ddx`
             ValueMethod::AbsDiff | ValueMethod::WrappingAdd | ValueMethod::WrappingSub | ValueMethod::WrappingMul | ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes | ValueMethod::RotateLeft | ValueMethod::RotateRight | ValueMethod::IntegerAbs | ValueMethod::Pow | ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows | ValueMethod::IsNan | ValueMethod::IsFinite | ValueMethod::IsInfinite => self.zero(origin),
         })
