@@ -65,7 +65,17 @@ pub module Esp32Wroom32E<F: Fn(McuIo)>(pins: Esp32Wroom32EPins, vdd: Electrical,
         vdd,
         vdd,
         vss,
-    ) { firmware: firmware, adc_bits: 12, ron: 33.0, rpull: 45k, rleak: 66M, vil: 0.25, vih: 0.75, tr: 5n, imax: 20m };
+    ) {
+        firmware: firmware,
+        adc_bits: 12,
+        ron: 33.0,
+        rpull: 45k,
+        rleak: 66M,
+        vil: 0.25,
+        vih: 0.75,
+        tr: 5n,
+        imax: 20m,
+    };
     let en = McuPinLeak(pins.en, vss) { rleak: 66M };
     let gpio0 = Short(pins.gpio0, pad[0]);
     let gpio1 = Short(pins.gpio1, pad[1]);

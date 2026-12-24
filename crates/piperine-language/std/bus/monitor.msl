@@ -1,6 +1,7 @@
 //! The analysers: one record per byte or frame seen on a bus.
 
 use crate::bus::line::{LineReceiver};
+
 use crate::bus::uart::{UartReceiver};
 
 /// An I2C analyser: one record (`i2c.transaction`) at each stop and repeated start, with the address, the direction,
@@ -36,8 +37,19 @@ digital for I2cMonitor {
         if settled && scl_high {
             // The clock that precedes a stop or a repeated start samples one bit of no byte.
             if addressed {
-                emit("i2c.transaction", address: address, ten_bit: ten_bit, read: read, acknowledged: acknowledged,
-                    count: length, bytes: bytes, acks: acks, started: started, more: false, incomplete: count > 1);
+                emit(
+                    "i2c.transaction",
+                    address: address,
+                    ten_bit: ten_bit,
+                    read: read,
+                    acknowledged: acknowledged,
+                    count: length,
+                    bytes: bytes,
+                    acks: acks,
+                    started: started,
+                    more: false,
+                    incomplete: count > 1,
+                );
             }
             count <- 0;
             shift <- 0;
@@ -84,8 +96,19 @@ digital for I2cMonitor {
                     acknowledged <- acknowledged && acked;
                     low_next <- false;
                 } else if length == 32 {
-                    emit("i2c.transaction", address: address, ten_bit: ten_bit, read: read, acknowledged: acknowledged,
-                        count: length, bytes: bytes, acks: acks, started: started, more: true, incomplete: false);
+                    emit(
+                        "i2c.transaction",
+                        address: address,
+                        ten_bit: ten_bit,
+                        read: read,
+                        acknowledged: acknowledged,
+                        count: length,
+                        bytes: bytes,
+                        acks: acks,
+                        started: started,
+                        more: true,
+                        incomplete: false,
+                    );
                     bytes[0] <- shift;
                     acks[0] <- acked;
                     length <- 1;

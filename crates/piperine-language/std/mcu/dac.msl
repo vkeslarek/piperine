@@ -10,7 +10,12 @@ pub module McuDacOutput(in code: Bit<u32>, pad: Electrical, reference: Electrica
     roff: f64 = 1e12 where roff > 0.0;
     tr: f64 = 10n where tr > 0.0;
     let taken = McuCode::is_taken(code);
-    let fraction = transition((McuCode::level(code) as f64) / (McuCode::full_scale(bits) as f64), 0.0, tr, tr);
+    let fraction = transition(
+        (McuCode::level(code) as f64) / (McuCode::full_scale(bits) as f64),
+        0.0,
+        tr,
+        tr,
+    );
 }
 
 analog for McuDacOutput {

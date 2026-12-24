@@ -74,7 +74,9 @@ digital for McuAdcInput {
             if v(reference, vss) <= 0.0 {
                 // A message holds no number (§22.6): the volts are the field of the record, its instance the converter.
                 emit("adc_reference", volts: v(reference, vss));
-                fatal("the reference of an ADC is at 0 V or less: see the record `adc_reference` of this converter");
+                fatal(
+                    "the reference of an ADC is at 0 V or less: see the record `adc_reference` of this converter",
+                );
             } else {
                 let (error, next) = normal(generator, offset, noise);
                 generator <- next;

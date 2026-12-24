@@ -5252,7 +5252,9 @@ digital for McuAdcInput {
             if v(reference, vss) <= 0.0 {
                 // A message holds no number (§22.6): the volts are the field of the record, its instance the converter.
                 emit("adc_reference", volts: v(reference, vss));
-                fatal("the reference of an ADC is at 0 V or less: see the record `adc_reference` of this converter");
+                fatal(
+                    "the reference of an ADC is at 0 V or less: see the record `adc_reference` of this converter",
+                );
             } else {
                 let (error, next) = normal(generator, offset, noise);
                 generator <- next;
@@ -5279,7 +5281,12 @@ pub module McuDacOutput(in code: Bit<u32>, pad: Electrical, reference: Electrica
     roff: f64 = 1e12 where roff > 0.0;
     tr: f64 = 10n where tr > 0.0;
     let taken = McuCode::is_taken(code);
-    let fraction = transition((McuCode::level(code) as f64) / (McuCode::full_scale(bits) as f64), 0.0, tr, tr);
+    let fraction = transition(
+        (McuCode::level(code) as f64) / (McuCode::full_scale(bits) as f64),
+        0.0,
+        tr,
+        tr,
+    );
 }
 
 analog for McuDacOutput {
@@ -5523,22 +5530,22 @@ pub module GenericPackage<F: Fn(McuIo)>(pins: GenericPins, vdd: Electrical, vss:
     pub let chip = Mcu(
         pad,
         [
-        pad[0],
-        pad[1],
-        pad[2],
-        pad[3],
-        pad[4],
-        pad[5],
-        pad[6],
-        pad[7],
-        pad[8],
-        pad[9],
-        pad[10],
-        pad[11],
-        pad[12],
-        pad[13],
-        pad[14],
-        pad[15],
+            pad[0],
+            pad[1],
+            pad[2],
+            pad[3],
+            pad[4],
+            pad[5],
+            pad[6],
+            pad[7],
+            pad[8],
+            pad[9],
+            pad[10],
+            pad[11],
+            pad[12],
+            pad[13],
+            pad[14],
+            pad[15],
         ],
         [pad[16], pad[17], pad[18], pad[19]],
         vdd,
@@ -5779,7 +5786,17 @@ pub module Esp32Wroom32E<F: Fn(McuIo)>(pins: Esp32Wroom32EPins, vdd: Electrical,
         vdd,
         vdd,
         vss,
-    ) { firmware: firmware, adc_bits: 12, ron: 33.0, rpull: 45k, rleak: 66M, vil: 0.25, vih: 0.75, tr: 5n, imax: 20m };
+    ) {
+        firmware: firmware,
+        adc_bits: 12,
+        ron: 33.0,
+        rpull: 45k,
+        rleak: 66M,
+        vil: 0.25,
+        vih: 0.75,
+        tr: 5n,
+        imax: 20m,
+    };
     let en = McuPinLeak(pins.en, vss) { rleak: 66M };
     let gpio0 = Short(pins.gpio0, pad[0]);
     let gpio1 = Short(pins.gpio1, pad[1]);
@@ -6369,6 +6386,7 @@ digital for CanTransceiver {
 
 ```rust
 use crate::bus::line::{LineReceiver};
+
 use crate::bus::uart::{UartReceiver};
 
 /// An I2C analyser: one record (`i2c.transaction`) at each stop and repeated start, with the address, the direction,
@@ -6404,8 +6422,19 @@ digital for I2cMonitor {
         if settled && scl_high {
             // The clock that precedes a stop or a repeated start samples one bit of no byte.
             if addressed {
-                emit("i2c.transaction", address: address, ten_bit: ten_bit, read: read, acknowledged: acknowledged,
-                    count: length, bytes: bytes, acks: acks, started: started, more: false, incomplete: count > 1);
+                emit(
+                    "i2c.transaction",
+                    address: address,
+                    ten_bit: ten_bit,
+                    read: read,
+                    acknowledged: acknowledged,
+                    count: length,
+                    bytes: bytes,
+                    acks: acks,
+                    started: started,
+                    more: false,
+                    incomplete: count > 1,
+                );
             }
             count <- 0;
             shift <- 0;
@@ -6452,8 +6481,19 @@ digital for I2cMonitor {
                     acknowledged <- acknowledged && acked;
                     low_next <- false;
                 } else if length == 32 {
-                    emit("i2c.transaction", address: address, ten_bit: ten_bit, read: read, acknowledged: acknowledged,
-                        count: length, bytes: bytes, acks: acks, started: started, more: true, incomplete: false);
+                    emit(
+                        "i2c.transaction",
+                        address: address,
+                        ten_bit: ten_bit,
+                        read: read,
+                        acknowledged: acknowledged,
+                        count: length,
+                        bytes: bytes,
+                        acks: acks,
+                        started: started,
+                        more: true,
+                        incomplete: false,
+                    );
                     bytes[0] <- shift;
                     acks[0] <- acked;
                     length <- 1;
