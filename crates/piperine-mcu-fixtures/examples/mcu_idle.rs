@@ -1,8 +1,9 @@
 //! The fixture library `mcu_idle`: a firmware that sleeps, with something more that the levels of the pads 40 and 41 choose at
 //! the start, so that two runs differ by that alone.
 //!
-//! With both low, nothing more. With 40 high, a UART, an I2C and an SPI bus taken and never used. With 41 high, a short
-//! delay over and over in place of the sleep, one meeting with the simulator each. With both high, a PWM.
+//! With both low, nothing more. With 40 high, a UART, an I2C and an SPI bus taken and never used. With 41 high, a PWM.
+//! With both high, the three buses and a short delay over and over in place of the sleep: while the UART watches its line,
+//! each call of the chip is a meeting with the simulator.
 
 use piperine_embedded::bus::{I2cConfig, I2cPins, SpiConfig, SpiPins, UartConfig, UartPins};
 use piperine_embedded::chip::{ProvidesI2c, ProvidesPwm, ProvidesSpi, ProvidesUart};
@@ -43,24 +44,22 @@ impl SimulatedFirmware for IdleBuses {
     const DESCRIPTION: &'static ChipDescription = &CHIP;
 
     fn run(mut chip: Simulated) -> ! {
-        match chip.clock().on_bus(|bus| [40, 41].map(|pin| bus.level(PadIndex::of(PinId(pin))) == PadLevel::High)) {
-            [false, false] => IdleBuses::sleep(chip, IdleBuses::SLEEP),
-            [false, true] => IdleBuses::sleep(chip, IdleBuses::SHORT),
-            [true, false] => {
-                let uart = UartPins { port: CHIP.uart_port(0), tx: CHIP.output_pin(20), rx: CHIP.input_pin(21) };
-                let _uart = chip.uart(uart, &UartConfig::default()).expect(REFUSED);
-                let i2c = I2cPins { bus: CHIP.i2c_bus(0), sda: CHIP.open_drain_pin(27), scl: CHIP.open_drain_pin(28) };
-                let _i2c = chip.i2c(i2c, &I2cConfig::default()).expect(REFUSED);
-                let spi = SpiPins { bus: CHIP.spi_bus(0), sck: CHIP.output_pin(24), mosi: Some(CHIP.output_pin(25)), miso: Some(CHIP.input_pin(26)) };
-                let _spi = chip.spi(spi, &SpiConfig::default()).expect(REFUSED);
-                IdleBuses::sleep(chip, IdleBuses::SLEEP)
-            }
-            [true, true] => {
-                let mut pwm = chip.pwm(CHIP.timer(0), CHIP.output_pin(30), &PwmConfig::default().with_frequency(Hertz::kilo(50))).expect(REFUSED);
-                pwm.set_duty_cycle_percent(50).expect("50 is a duty");
-                IdleBuses::sleep(chip, IdleBuses::SLEEP)
-            }
+        let [buses, other] = chip.clock().on_bus(|bus| [40, 41].map(|pin| bus.level(PadIndex::of(PinId(pin))) == PadLevel::High));
+        if buses {
+            let uart = UartPins { port: CHIP.uart_port(0), tx: CHIP.output_pin(20), rx: CHIP.input_pin(21) };
+            let _uart = chip.uart(uart, &UartConfig::default()).expect(REFUSED);
+            let i2c = I2cPins { bus: CHIP.i2c_bus(0), sda: CHIP.open_drain_pin(27), scl: CHIP.open_drain_pin(28) };
+            let _i2c = chip.i2c(i2c, &I2cConfig::default()).expect(REFUSED);
+            let spi = SpiPins { bus: CHIP.spi_bus(0), sck: CHIP.output_pin(24), mosi: Some(CHIP.output_pin(25)), miso: Some(CHIP.input_pin(26)) };
+            let _spi = chip.spi(spi, &SpiConfig::default()).expect(REFUSED);
+            IdleBuses::sleep(chip, if other { IdleBuses::SHORT } else { IdleBuses::SLEEP })
         }
+        if other {
+            let mut pwm = chip.pwm(CHIP.timer(0), CHIP.output_pin(30), &PwmConfig::default().with_frequency(Hertz::kilo(50))).expect(REFUSED);
+            pwm.set_duty_cycle_percent(50).expect("50 is a duty");
+            IdleBuses::sleep(chip, IdleBuses::SLEEP)
+        }
+        IdleBuses::sleep(chip, IdleBuses::SLEEP)
     }
 }
 

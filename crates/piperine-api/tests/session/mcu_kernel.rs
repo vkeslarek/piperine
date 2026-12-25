@@ -540,7 +540,8 @@ fn three_idle_buses_add_no_accepted_step() {
     // The bench has an edge each 10 ms, so the count is not of an empty run.
     assert!(alone > 100, "the edges of the bench take steps: {alone}");
     assert!(taken <= alone, "a UART, an I2C and an SPI bus, taken and idle for 1 s, take {taken} steps where the chip alone takes {alone}");
-    // The count tells a firmware that meets the simulator from one that does not: 1,000 short delays in 10 ms.
-    let short = IdleBuses::steps(20e-3, [false, true]);
+    // The count tells buses that wait from ones that make the chip meet the simulator: 1,000 short delays in 10 ms, each a
+    // meeting while the UART watches its line.
+    let short = IdleBuses::steps(20e-3, [true, true]);
     assert!(short >= 1_000, "each meeting is a step: {short}");
 }

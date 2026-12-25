@@ -35,7 +35,7 @@ impl McuFixtureLibrary {
     pub const NEWER_MINOR: &'static str = "cosim_newer_minor";
     /// The firmware library `mcu_starts`: the smallest firmware that counts its starts, alone, with a thread or with `thread::current`.
     pub const STARTS: &'static str = "mcu_starts";
-    /// The firmware library `mcu_idle`: a sleep, with idle buses, short delays or a PWM by the levels of two pads at the start.
+    /// The firmware library `mcu_idle`: a sleep, with idle buses, a PWM, or the buses and short delays by the levels of two pads at the start.
     pub const IDLE: &'static str = "mcu_idle";
     /// The library `cosim_level`: the device with real ports, which doubles a level.
     pub const LEVEL: &'static str = "cosim_level";
