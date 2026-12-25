@@ -504,7 +504,7 @@ fn numeric_rows_lower_to_methods_and_checked_operations_to_pairs() {
     assert!(real_text.contains("x.exp()"), "`exp` prints as a method:\n{real_text}");
 
     let whole: Vec<ValueMethod> = methods("whole").into_iter().map(|(m, _)| m).collect();
-    let mut want: Vec<ValueMethod> = vec![IntegerAbs, Signum, Pow, RemEuclid, SaturatingAdd, SaturatingSub, SaturatingMul, Pow, RemEuclid, SaturatingAdd];
+    let mut want: Vec<ValueMethod> = vec![Abs, Signum, Pow, RemEuclid, SaturatingAdd, SaturatingSub, SaturatingMul, Pow, RemEuclid, SaturatingAdd];
     want.sort_by_key(|m| m.name());
     assert_eq!(whole, want);
     let whole_text = read.function_text("whole");

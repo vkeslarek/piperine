@@ -1,7 +1,7 @@
 //! Method calls of a const expression: a row of Appendix H applied to the constants of its receiver and arguments (§3.7).
 
 use super::{Bindings, ConstEval, ConstFault};
-use piperine_ir::TypeConstant;
+use piperine_ir::{TypeConstant, ValueMethod};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind};
 use crate::types::{Callee, CalleeMethod, GenericSignature, GenericValue, Substitution};
 use super::control::FnValue;
@@ -145,19 +145,19 @@ impl ConstEval<'_, '_> {
         if let TypeConstant::Integer(x) = receiver {
             let ints: Vec<i128> = values.iter().filter_map(|v| if let TypeConstant::Integer(i) = v { Some(*i) } else { None }).collect();
             return match (method, ints.as_slice()) {
-                (CalleeMethod::Min, [y]) => Ok(TypeConstant::Integer(x.min(*y))),
-                (CalleeMethod::Max, [y]) => Ok(TypeConstant::Integer(x.max(*y))),
-                (CalleeMethod::Clamp, [lo, hi]) if lo > hi => Err(ConstFault::crossed_clamp(expr, &lo.to_string(), &hi.to_string())),
-                (CalleeMethod::Clamp, [lo, hi]) => Ok(TypeConstant::Integer(x.max(*lo).min(*hi))),
-                (CalleeMethod::RemEuclid, [0]) => Err(ConstFault::Panic { expression: expr, what: "a `rem_euclid` by zero".to_string() }),
-                (CalleeMethod::RemEuclid, [d]) => Ok(TypeConstant::Integer(x.rem_euclid(*d))),
-                (CalleeMethod::IntegerAbs | CalleeMethod::Signum | CalleeMethod::Pow | CalleeMethod::SaturatingAdd | CalleeMethod::SaturatingSub | CalleeMethod::SaturatingMul, _) => {
+                (CalleeMethod::Numeric(ValueMethod::Min), [y]) => Ok(TypeConstant::Integer(x.min(*y))),
+                (CalleeMethod::Numeric(ValueMethod::Max), [y]) => Ok(TypeConstant::Integer(x.max(*y))),
+                (CalleeMethod::Numeric(ValueMethod::Clamp), [lo, hi]) if lo > hi => Err(ConstFault::crossed_clamp(expr, &lo.to_string(), &hi.to_string())),
+                (CalleeMethod::Numeric(ValueMethod::Clamp), [lo, hi]) => Ok(TypeConstant::Integer(x.max(*lo).min(*hi))),
+                (CalleeMethod::Numeric(ValueMethod::RemEuclid), [0]) => Err(ConstFault::Panic { expression: expr, what: "a `rem_euclid` by zero".to_string() }),
+                (CalleeMethod::Numeric(ValueMethod::RemEuclid), [d]) => Ok(TypeConstant::Integer(x.rem_euclid(*d))),
+                (CalleeMethod::Numeric(ValueMethod::Abs | ValueMethod::Signum | ValueMethod::Pow | ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul), _) => {
                     let Some(width) = self.width(expr) else { return Err(ConstFault::without_row(expr, "this method of an integer")) };
                     match (method, ints.as_slice()) {
                         // Arithmetic wraps (§1): `(-128i8).abs()` is `-128`, `2u8.pow(9)` is 0.
-                        (CalleeMethod::IntegerAbs, []) => Ok(width.wrap(x.abs())),
-                        (CalleeMethod::Signum, []) => Ok(TypeConstant::Integer(x.signum())),
-                        (CalleeMethod::Pow, [e]) => {
+                        (CalleeMethod::Numeric(ValueMethod::Abs), []) => Ok(width.wrap(x.abs())),
+                        (CalleeMethod::Numeric(ValueMethod::Signum), []) => Ok(TypeConstant::Integer(x.signum())),
+                        (CalleeMethod::Numeric(ValueMethod::Pow), [e]) => {
                             let (mut base, mut acc, mut e) = (x, 1i128, *e);
                             while e > 0 {
                                 if e & 1 == 1 {
@@ -168,13 +168,13 @@ impl ConstEval<'_, '_> {
                             }
                             Ok(width.wrap(acc))
                         }
-                        (CalleeMethod::SaturatingAdd, [y]) => Ok(TypeConstant::Integer(width.clamp(x + *y))),
-                        (CalleeMethod::SaturatingSub, [y]) => Ok(TypeConstant::Integer(width.clamp(x - *y))),
-                        (CalleeMethod::SaturatingMul, [y]) => Ok(TypeConstant::Integer(width.clamp(x.saturating_mul(*y)))),
+                        (CalleeMethod::Numeric(ValueMethod::SaturatingAdd), [y]) => Ok(TypeConstant::Integer(width.clamp(x + *y))),
+                        (CalleeMethod::Numeric(ValueMethod::SaturatingSub), [y]) => Ok(TypeConstant::Integer(width.clamp(x - *y))),
+                        (CalleeMethod::Numeric(ValueMethod::SaturatingMul), [y]) => Ok(TypeConstant::Integer(width.clamp(x.saturating_mul(*y)))),
                         _ => Err(ConstFault::without_row(expr, "this method of an integer")),
                     }
                 }
-                (CalleeMethod::AbsDiff | CalleeMethod::WrappingAdd | CalleeMethod::WrappingSub | CalleeMethod::WrappingMul | CalleeMethod::LeadingZeros | CalleeMethod::TrailingZeros | CalleeMethod::CountOnes | CalleeMethod::RotateLeft | CalleeMethod::RotateRight | CalleeMethod::DivEuclid, _) => {
+                (CalleeMethod::Numeric(ValueMethod::AbsDiff) | CalleeMethod::WrappingAdd | CalleeMethod::WrappingSub | CalleeMethod::WrappingMul | CalleeMethod::Numeric(ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes | ValueMethod::RotateLeft | ValueMethod::RotateRight | ValueMethod::DivEuclid), _) => {
                     self.surveyed_integer_method(expr, recv, method, x, &ints)
                 }
                 _ => Err(ConstFault::without_row(expr, "this method of an integer")),
@@ -185,7 +185,7 @@ impl ConstEval<'_, '_> {
         let mut arguments = Vec::with_capacity(values.len());
         for (arg, value) in args.iter().zip(&values) {
             match value {
-                TypeConstant::Integer(_) if method == CalleeMethod::Powi => {}
+                TypeConstant::Integer(_) if method == CalleeMethod::Numeric(ValueMethod::Powi) => {}
                 _ => arguments.push(u128::from(Self::real(*arg, *value)?.to_bits())),
             }
         }
@@ -207,17 +207,17 @@ impl ConstEval<'_, '_> {
             width.wrap((((pattern << places) | (pattern >> (bits - places))) & ((1u128 << bits) - 1)) as i128)
         };
         match (method, ints) {
-            (CalleeMethod::AbsDiff, [y]) => Ok(TypeConstant::Integer((x - *y).abs())),
+            (CalleeMethod::Numeric(ValueMethod::AbsDiff), [y]) => Ok(TypeConstant::Integer((x - *y).abs())),
             (CalleeMethod::WrappingAdd, [y]) => Ok(width.wrap(x + *y)),
             (CalleeMethod::WrappingSub, [y]) => Ok(width.wrap(x - *y)),
             (CalleeMethod::WrappingMul, [y]) => Ok(width.wrap(x.wrapping_mul(*y))),
-            (CalleeMethod::LeadingZeros, []) => Ok(TypeConstant::Integer(i128::from(pattern.leading_zeros() - (128 - bits)))),
-            (CalleeMethod::TrailingZeros, []) => Ok(TypeConstant::Integer(if pattern == 0 { i128::from(bits) } else { i128::from(pattern.trailing_zeros()) })),
-            (CalleeMethod::CountOnes, []) => Ok(TypeConstant::Integer(i128::from(pattern.count_ones()))),
-            (CalleeMethod::RotateLeft, [n]) => Ok(rotated(*n as u128)),
-            (CalleeMethod::RotateRight, [n]) => Ok(rotated(u128::from(bits) - (*n as u128) % u128::from(bits))),
-            (CalleeMethod::DivEuclid, [0]) => Err(ConstFault::Panic { expression: expr, what: "a `div_euclid` by zero".to_string() }),
-            (CalleeMethod::DivEuclid, [d]) => Ok(width.wrap(x.div_euclid(*d))),
+            (CalleeMethod::Numeric(ValueMethod::LeadingZeros), []) => Ok(TypeConstant::Integer(i128::from(pattern.leading_zeros() - (128 - bits)))),
+            (CalleeMethod::Numeric(ValueMethod::TrailingZeros), []) => Ok(TypeConstant::Integer(if pattern == 0 { i128::from(bits) } else { i128::from(pattern.trailing_zeros()) })),
+            (CalleeMethod::Numeric(ValueMethod::CountOnes), []) => Ok(TypeConstant::Integer(i128::from(pattern.count_ones()))),
+            (CalleeMethod::Numeric(ValueMethod::RotateLeft), [n]) => Ok(rotated(*n as u128)),
+            (CalleeMethod::Numeric(ValueMethod::RotateRight), [n]) => Ok(rotated(u128::from(bits) - (*n as u128) % u128::from(bits))),
+            (CalleeMethod::Numeric(ValueMethod::DivEuclid), [0]) => Err(ConstFault::Panic { expression: expr, what: "a `div_euclid` by zero".to_string() }),
+            (CalleeMethod::Numeric(ValueMethod::DivEuclid), [d]) => Ok(width.wrap(x.div_euclid(*d))),
             _ => Err(ConstFault::without_row(expr, "this method of an integer")),
         }
     }

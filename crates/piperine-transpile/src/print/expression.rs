@@ -1422,7 +1422,7 @@ fn pnjlim<R: RuntimeReal>(new: R, old: R, nvt: R, vcrit: R) -> R {
             (ValueMethod::Hypot, f.clone(), vec![f.clone()], f.clone(), "x.hypot(y)"),
             (ValueMethod::RemEuclid, f.clone(), vec![f.clone()], f.clone(), "x.rem_euclid(y)"),
             (ValueMethod::Powi, f.clone(), vec![i32_.clone()], f.clone(), "x.powi(y.get() as i32)"),
-            (ValueMethod::IntegerAbs, i8_.clone(), vec![], i8_.clone(), "x.abs()"),
+            (ValueMethod::Abs, i8_.clone(), vec![], i8_.clone(), "x.abs()"),
             (ValueMethod::Signum, i8_.clone(), vec![], i8_.clone(), "x.signum()"),
             (ValueMethod::Pow, u8_.clone(), vec![u32_.clone()], u8_.clone(), "x.pow(y)"),
             (ValueMethod::RemEuclid, u8_.clone(), vec![u8_.clone()], u8_.clone(), "x.rem_euclid(y)"),

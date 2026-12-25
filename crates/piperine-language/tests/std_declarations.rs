@@ -8,6 +8,7 @@
 //! that lacks one the compiler needs (`P0004`). One is the analysis kind's (S7): a kind of analysis is written with the enum `Analysis` of
 //! `std/core.msl` (`Analysis::Dc`), a bare `Dc` names nothing, and `is_static()` tells an equilibrium solve.
 
+use piperine_ir::ValueMethod;
 use piperine_language::elaboration::Elaborator;
 use std::path::{Path, PathBuf};
 
@@ -57,7 +58,7 @@ fn an_extern_intrinsic_method_is_found_by_the_ordinary_lookup_and_lowers_by_its_
     assert_eq!(declared.findings(), Vec::<(String, String)>::new());
     assert_eq!(StdElaboration::codes(&declared), Vec::<String>::new());
     let design = declared.design();
-    let sqrt = design.language_items().method_declaration(CalleeMethod::Sqrt).expect("`std::numbers::Float::sqrt` records a row");
+    let sqrt = design.language_items().method_declaration(CalleeMethod::Numeric(ValueMethod::Sqrt)).expect("`std::numbers::Float::sqrt` records a row");
     assert!(design.declaration(sqrt).as_function().is_some_and(|function| function.is_intrinsic()));
     // a name the `impl`s do not declare is no method of the type, and `abs` is no method of an unsigned integer
     let absent = StdCrate::declaring("", &format!("{TOP}analog for Top {{ let x = 4.0.root(); let y = 3u8.abs(); }}")).with_traits();

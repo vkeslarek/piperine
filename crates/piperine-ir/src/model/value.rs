@@ -803,8 +803,8 @@ impl BinaryOp {
 }
 
 /// The value methods an expression may call: the numeric rows of Appendix H.1 (integers) and
-/// H.2 (`f64`). `Min`, `Max`, `Clamp`, `Signum`, `RemEuclid` and `DivEuclid` take either; `Floor` through
-/// `IsInfinite` are `f64` rows; `IntegerAbs` through `MulOverflows` are integer rows.
+/// H.2 (`f64`). `Min`, `Max`, `Clamp`, `Abs`, `Signum`, `RemEuclid` and `DivEuclid` take either; `Floor` through
+/// `IsInfinite` are `f64` rows; `Pow` through `MulOverflows` are integer rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ValueMethod {
     /// Smaller of the receiver and argument.
@@ -863,8 +863,6 @@ pub enum ValueMethod {
     IsFinite,
     /// Test whether the receiver is infinite.
     IsInfinite,
-    /// Integer absolute value.
-    IntegerAbs,
     /// Integer exponentiation.
     Pow,
     /// Addition clamped to the integer type's bounds.

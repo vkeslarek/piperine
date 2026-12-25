@@ -3,124 +3,26 @@
 //! (Appendix H.1 to H.3) and of the sequences and `Option` (H.4 to H.7); a call of one is found by the ordinary method lookup
 //! and records the row the table gives.
 
+use piperine_ir::ValueMethod;
+
 /// What a `Deferred` method call of the reachable set resolves to: a row of the Appendix H
 /// catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CalleeMethod {
-    /// `x.exp()` on a float.
-    Exp,
-    /// `x.ln()` on a float.
-    Ln,
-    /// `x.sqrt()` on a float.
-    Sqrt,
-    /// `x.abs()` on a float.
-    Abs,
-    /// `a.min(b)` on an integer or `f64`.
-    Min,
-    /// `a.max(b)` on an integer or `f64`.
-    Max,
-    /// `x.clamp(lo, hi)` on an integer or `f64`.
-    Clamp,
-    /// `x.floor()` on `f64`.
-    Floor,
-    /// `x.sin()` on a float.
-    Sin,
-    /// `x.cos()` on a float.
-    Cos,
-    /// `x.tan()` on a float.
-    Tan,
-    /// `x.asin()` on a float.
-    Asin,
-    /// `x.acos()` on a float.
-    Acos,
-    /// `x.atan()` on a float.
-    Atan,
-    /// `y.atan2(x)` on floats.
-    Atan2,
-    /// `x.sinh()` on a float.
-    Sinh,
-    /// `x.cosh()` on a float.
-    Cosh,
-    /// `x.tanh()` on a float.
-    Tanh,
-    /// `x.powf(e)` on floats.
-    Powf,
-    /// `x.powi(e: i32)` on `f64`.
-    Powi,
-    /// `x.log10()` on a float.
-    Log10,
-    /// `x.log2()` on a float.
-    Log2,
-    /// `x.ceil()` on a float.
-    Ceil,
-    /// `x.round()` on a float.
-    Round,
-    /// `x.trunc()` on a float.
-    Trunc,
-    /// `x.fract()` on a float.
-    Fract,
-    /// `x.signum()` on `f64` or a signed integer.
-    Signum,
-    /// `x.rem_euclid(d)` on `f64` or an integer.
-    RemEuclid,
-    /// `x.hypot(y)` on floats.
-    Hypot,
-    /// `x.is_nan()` on a float.
-    IsNan,
-    /// `x.is_finite()` on a float.
-    IsFinite,
-    /// `x.is_infinite()` on a float.
-    IsInfinite,
-    /// `x.abs()` on a signed integer.
-    IntegerAbs,
-    /// `x.pow(e: u32)` on an integer.
-    Pow,
-    /// `a.saturating_add(b)` on integers.
-    SaturatingAdd,
-    /// `a.saturating_sub(b)` on integers.
-    SaturatingSub,
-    /// `a.saturating_mul(b)` on integers.
-    SaturatingMul,
+    /// A numeric method the IR has as it is (H.1, H.2).
+    Numeric(ValueMethod),
     /// `a.checked_add(b)`: an `Option` of the wrapping sum.
     CheckedAdd,
     /// `a.checked_sub(b)` on integers.
     CheckedSub,
     /// `a.checked_mul(b)` on integers.
     CheckedMul,
-    /// `a.abs_diff(b)` on integers: the distance as the unsigned type of the width.
-    AbsDiff,
     /// `a.wrapping_add(b)` on integers.
     WrappingAdd,
     /// `a.wrapping_sub(b)` on integers.
     WrappingSub,
     /// `a.wrapping_mul(b)` on integers.
     WrappingMul,
-    /// `x.leading_zeros()` on an integer: a `u32`.
-    LeadingZeros,
-    /// `x.trailing_zeros()` on an integer: a `u32`.
-    TrailingZeros,
-    /// `x.count_ones()` on an integer: a `u32`.
-    CountOnes,
-    /// `x.rotate_left(n: u32)` on an integer.
-    RotateLeft,
-    /// `x.rotate_right(n: u32)` on an integer.
-    RotateRight,
-    /// `x.div_euclid(d)` on an integer or a float.
-    DivEuclid,
-    /// `x.copysign(s)` on floats.
-    Copysign,
-    /// `x.mul_add(a, b)` on floats.
-    MulAdd,
-    /// `x.to_degrees()` on a float.
-    ToDegrees,
-    /// `x.to_radians()` on a float.
-    ToRadians,
-    /// `x.cbrt()` on a float.
-    Cbrt,
-    /// `x.exp_m1()` on a float.
-    ExpM1,
-    /// `x.ln_1p()` on a float.
-    Ln1p,
     /// `o.unwrap()`: a fault on `None`.
     Unwrap,
     /// `a.len()` on an array (H.5).
@@ -167,90 +69,90 @@ impl CalleeMethod {
     /// Each intrinsic method of `std` by its path (the namespace of its `impl`, the head of the type the `impl` is written
     /// for, the method) with the row a call of it records.
     pub(crate) const PATHS: [(&'static str, CalleeMethod); 114] = [
-        ("numbers::Float::abs", CalleeMethod::Abs),
-        ("numbers::Float::sqrt", CalleeMethod::Sqrt),
-        ("numbers::Float::powf", CalleeMethod::Powf),
-        ("numbers::Float::powi", CalleeMethod::Powi),
-        ("numbers::Float::exp", CalleeMethod::Exp),
-        ("numbers::Float::ln", CalleeMethod::Ln),
-        ("numbers::Float::log10", CalleeMethod::Log10),
-        ("numbers::Float::log2", CalleeMethod::Log2),
-        ("numbers::Float::sin", CalleeMethod::Sin),
-        ("numbers::Float::cos", CalleeMethod::Cos),
-        ("numbers::Float::tan", CalleeMethod::Tan),
-        ("numbers::Float::asin", CalleeMethod::Asin),
-        ("numbers::Float::acos", CalleeMethod::Acos),
-        ("numbers::Float::atan", CalleeMethod::Atan),
-        ("numbers::Float::atan2", CalleeMethod::Atan2),
-        ("numbers::Float::sinh", CalleeMethod::Sinh),
-        ("numbers::Float::cosh", CalleeMethod::Cosh),
-        ("numbers::Float::tanh", CalleeMethod::Tanh),
-        ("numbers::Float::floor", CalleeMethod::Floor),
-        ("numbers::Float::ceil", CalleeMethod::Ceil),
-        ("numbers::Float::round", CalleeMethod::Round),
-        ("numbers::Float::trunc", CalleeMethod::Trunc),
-        ("numbers::Float::fract", CalleeMethod::Fract),
-        ("numbers::Float::min", CalleeMethod::Min),
-        ("numbers::Float::max", CalleeMethod::Max),
-        ("numbers::Float::clamp", CalleeMethod::Clamp),
-        ("numbers::Float::signum", CalleeMethod::Signum),
-        ("numbers::Float::rem_euclid", CalleeMethod::RemEuclid),
-        ("numbers::Float::hypot", CalleeMethod::Hypot),
-        ("numbers::Float::is_nan", CalleeMethod::IsNan),
-        ("numbers::Float::is_finite", CalleeMethod::IsFinite),
-        ("numbers::Float::is_infinite", CalleeMethod::IsInfinite),
-        ("numbers::Float::copysign", CalleeMethod::Copysign),
-        ("numbers::Float::mul_add", CalleeMethod::MulAdd),
-        ("numbers::Float::to_degrees", CalleeMethod::ToDegrees),
-        ("numbers::Float::to_radians", CalleeMethod::ToRadians),
-        ("numbers::Float::div_euclid", CalleeMethod::DivEuclid),
-        ("numbers::Float::cbrt", CalleeMethod::Cbrt),
-        ("numbers::Float::exp_m1", CalleeMethod::ExpM1),
-        ("numbers::Float::ln_1p", CalleeMethod::Ln1p),
-        ("numbers::UInt::min", CalleeMethod::Min),
-        ("numbers::UInt::max", CalleeMethod::Max),
-        ("numbers::UInt::clamp", CalleeMethod::Clamp),
-        ("numbers::UInt::pow", CalleeMethod::Pow),
-        ("numbers::UInt::rem_euclid", CalleeMethod::RemEuclid),
+        ("numbers::Float::abs", CalleeMethod::Numeric(ValueMethod::Abs)),
+        ("numbers::Float::sqrt", CalleeMethod::Numeric(ValueMethod::Sqrt)),
+        ("numbers::Float::powf", CalleeMethod::Numeric(ValueMethod::Powf)),
+        ("numbers::Float::powi", CalleeMethod::Numeric(ValueMethod::Powi)),
+        ("numbers::Float::exp", CalleeMethod::Numeric(ValueMethod::Exp)),
+        ("numbers::Float::ln", CalleeMethod::Numeric(ValueMethod::Ln)),
+        ("numbers::Float::log10", CalleeMethod::Numeric(ValueMethod::Log10)),
+        ("numbers::Float::log2", CalleeMethod::Numeric(ValueMethod::Log2)),
+        ("numbers::Float::sin", CalleeMethod::Numeric(ValueMethod::Sin)),
+        ("numbers::Float::cos", CalleeMethod::Numeric(ValueMethod::Cos)),
+        ("numbers::Float::tan", CalleeMethod::Numeric(ValueMethod::Tan)),
+        ("numbers::Float::asin", CalleeMethod::Numeric(ValueMethod::Asin)),
+        ("numbers::Float::acos", CalleeMethod::Numeric(ValueMethod::Acos)),
+        ("numbers::Float::atan", CalleeMethod::Numeric(ValueMethod::Atan)),
+        ("numbers::Float::atan2", CalleeMethod::Numeric(ValueMethod::Atan2)),
+        ("numbers::Float::sinh", CalleeMethod::Numeric(ValueMethod::Sinh)),
+        ("numbers::Float::cosh", CalleeMethod::Numeric(ValueMethod::Cosh)),
+        ("numbers::Float::tanh", CalleeMethod::Numeric(ValueMethod::Tanh)),
+        ("numbers::Float::floor", CalleeMethod::Numeric(ValueMethod::Floor)),
+        ("numbers::Float::ceil", CalleeMethod::Numeric(ValueMethod::Ceil)),
+        ("numbers::Float::round", CalleeMethod::Numeric(ValueMethod::Round)),
+        ("numbers::Float::trunc", CalleeMethod::Numeric(ValueMethod::Trunc)),
+        ("numbers::Float::fract", CalleeMethod::Numeric(ValueMethod::Fract)),
+        ("numbers::Float::min", CalleeMethod::Numeric(ValueMethod::Min)),
+        ("numbers::Float::max", CalleeMethod::Numeric(ValueMethod::Max)),
+        ("numbers::Float::clamp", CalleeMethod::Numeric(ValueMethod::Clamp)),
+        ("numbers::Float::signum", CalleeMethod::Numeric(ValueMethod::Signum)),
+        ("numbers::Float::rem_euclid", CalleeMethod::Numeric(ValueMethod::RemEuclid)),
+        ("numbers::Float::hypot", CalleeMethod::Numeric(ValueMethod::Hypot)),
+        ("numbers::Float::is_nan", CalleeMethod::Numeric(ValueMethod::IsNan)),
+        ("numbers::Float::is_finite", CalleeMethod::Numeric(ValueMethod::IsFinite)),
+        ("numbers::Float::is_infinite", CalleeMethod::Numeric(ValueMethod::IsInfinite)),
+        ("numbers::Float::copysign", CalleeMethod::Numeric(ValueMethod::Copysign)),
+        ("numbers::Float::mul_add", CalleeMethod::Numeric(ValueMethod::MulAdd)),
+        ("numbers::Float::to_degrees", CalleeMethod::Numeric(ValueMethod::ToDegrees)),
+        ("numbers::Float::to_radians", CalleeMethod::Numeric(ValueMethod::ToRadians)),
+        ("numbers::Float::div_euclid", CalleeMethod::Numeric(ValueMethod::DivEuclid)),
+        ("numbers::Float::cbrt", CalleeMethod::Numeric(ValueMethod::Cbrt)),
+        ("numbers::Float::exp_m1", CalleeMethod::Numeric(ValueMethod::ExpM1)),
+        ("numbers::Float::ln_1p", CalleeMethod::Numeric(ValueMethod::Ln1p)),
+        ("numbers::UInt::min", CalleeMethod::Numeric(ValueMethod::Min)),
+        ("numbers::UInt::max", CalleeMethod::Numeric(ValueMethod::Max)),
+        ("numbers::UInt::clamp", CalleeMethod::Numeric(ValueMethod::Clamp)),
+        ("numbers::UInt::pow", CalleeMethod::Numeric(ValueMethod::Pow)),
+        ("numbers::UInt::rem_euclid", CalleeMethod::Numeric(ValueMethod::RemEuclid)),
         ("numbers::UInt::checked_add", CalleeMethod::CheckedAdd),
         ("numbers::UInt::checked_sub", CalleeMethod::CheckedSub),
         ("numbers::UInt::checked_mul", CalleeMethod::CheckedMul),
-        ("numbers::UInt::saturating_add", CalleeMethod::SaturatingAdd),
-        ("numbers::UInt::saturating_sub", CalleeMethod::SaturatingSub),
-        ("numbers::UInt::saturating_mul", CalleeMethod::SaturatingMul),
-        ("numbers::UInt::abs_diff", CalleeMethod::AbsDiff),
+        ("numbers::UInt::saturating_add", CalleeMethod::Numeric(ValueMethod::SaturatingAdd)),
+        ("numbers::UInt::saturating_sub", CalleeMethod::Numeric(ValueMethod::SaturatingSub)),
+        ("numbers::UInt::saturating_mul", CalleeMethod::Numeric(ValueMethod::SaturatingMul)),
+        ("numbers::UInt::abs_diff", CalleeMethod::Numeric(ValueMethod::AbsDiff)),
         ("numbers::UInt::wrapping_add", CalleeMethod::WrappingAdd),
         ("numbers::UInt::wrapping_sub", CalleeMethod::WrappingSub),
         ("numbers::UInt::wrapping_mul", CalleeMethod::WrappingMul),
-        ("numbers::UInt::leading_zeros", CalleeMethod::LeadingZeros),
-        ("numbers::UInt::trailing_zeros", CalleeMethod::TrailingZeros),
-        ("numbers::UInt::count_ones", CalleeMethod::CountOnes),
-        ("numbers::UInt::rotate_left", CalleeMethod::RotateLeft),
-        ("numbers::UInt::rotate_right", CalleeMethod::RotateRight),
-        ("numbers::UInt::div_euclid", CalleeMethod::DivEuclid),
-        ("numbers::Int::abs", CalleeMethod::IntegerAbs),
-        ("numbers::Int::signum", CalleeMethod::Signum),
-        ("numbers::Int::min", CalleeMethod::Min),
-        ("numbers::Int::max", CalleeMethod::Max),
-        ("numbers::Int::clamp", CalleeMethod::Clamp),
-        ("numbers::Int::pow", CalleeMethod::Pow),
-        ("numbers::Int::rem_euclid", CalleeMethod::RemEuclid),
+        ("numbers::UInt::leading_zeros", CalleeMethod::Numeric(ValueMethod::LeadingZeros)),
+        ("numbers::UInt::trailing_zeros", CalleeMethod::Numeric(ValueMethod::TrailingZeros)),
+        ("numbers::UInt::count_ones", CalleeMethod::Numeric(ValueMethod::CountOnes)),
+        ("numbers::UInt::rotate_left", CalleeMethod::Numeric(ValueMethod::RotateLeft)),
+        ("numbers::UInt::rotate_right", CalleeMethod::Numeric(ValueMethod::RotateRight)),
+        ("numbers::UInt::div_euclid", CalleeMethod::Numeric(ValueMethod::DivEuclid)),
+        ("numbers::Int::abs", CalleeMethod::Numeric(ValueMethod::Abs)),
+        ("numbers::Int::signum", CalleeMethod::Numeric(ValueMethod::Signum)),
+        ("numbers::Int::min", CalleeMethod::Numeric(ValueMethod::Min)),
+        ("numbers::Int::max", CalleeMethod::Numeric(ValueMethod::Max)),
+        ("numbers::Int::clamp", CalleeMethod::Numeric(ValueMethod::Clamp)),
+        ("numbers::Int::pow", CalleeMethod::Numeric(ValueMethod::Pow)),
+        ("numbers::Int::rem_euclid", CalleeMethod::Numeric(ValueMethod::RemEuclid)),
         ("numbers::Int::checked_add", CalleeMethod::CheckedAdd),
         ("numbers::Int::checked_sub", CalleeMethod::CheckedSub),
         ("numbers::Int::checked_mul", CalleeMethod::CheckedMul),
-        ("numbers::Int::saturating_add", CalleeMethod::SaturatingAdd),
-        ("numbers::Int::saturating_sub", CalleeMethod::SaturatingSub),
-        ("numbers::Int::saturating_mul", CalleeMethod::SaturatingMul),
-        ("numbers::Int::abs_diff", CalleeMethod::AbsDiff),
+        ("numbers::Int::saturating_add", CalleeMethod::Numeric(ValueMethod::SaturatingAdd)),
+        ("numbers::Int::saturating_sub", CalleeMethod::Numeric(ValueMethod::SaturatingSub)),
+        ("numbers::Int::saturating_mul", CalleeMethod::Numeric(ValueMethod::SaturatingMul)),
+        ("numbers::Int::abs_diff", CalleeMethod::Numeric(ValueMethod::AbsDiff)),
         ("numbers::Int::wrapping_add", CalleeMethod::WrappingAdd),
         ("numbers::Int::wrapping_sub", CalleeMethod::WrappingSub),
         ("numbers::Int::wrapping_mul", CalleeMethod::WrappingMul),
-        ("numbers::Int::leading_zeros", CalleeMethod::LeadingZeros),
-        ("numbers::Int::trailing_zeros", CalleeMethod::TrailingZeros),
-        ("numbers::Int::count_ones", CalleeMethod::CountOnes),
-        ("numbers::Int::rotate_left", CalleeMethod::RotateLeft),
-        ("numbers::Int::rotate_right", CalleeMethod::RotateRight),
-        ("numbers::Int::div_euclid", CalleeMethod::DivEuclid),
+        ("numbers::Int::leading_zeros", CalleeMethod::Numeric(ValueMethod::LeadingZeros)),
+        ("numbers::Int::trailing_zeros", CalleeMethod::Numeric(ValueMethod::TrailingZeros)),
+        ("numbers::Int::count_ones", CalleeMethod::Numeric(ValueMethod::CountOnes)),
+        ("numbers::Int::rotate_left", CalleeMethod::Numeric(ValueMethod::RotateLeft)),
+        ("numbers::Int::rotate_right", CalleeMethod::Numeric(ValueMethod::RotateRight)),
+        ("numbers::Int::div_euclid", CalleeMethod::Numeric(ValueMethod::DivEuclid)),
         ("option::Option::unwrap", CalleeMethod::Unwrap),
         ("sequences::[T; N]::len", CalleeMethod::ArrayLen),
         ("sequences::[T; N]::is_empty", CalleeMethod::ArrayIsEmpty),

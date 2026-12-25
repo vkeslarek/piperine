@@ -165,7 +165,6 @@ impl Typing {
 
     /// Whether the receiver and the arguments have the types a method asks for.
     fn operands_fit(operands: MethodOperands, base: &ValueType, args: &[&ValueType]) -> bool {
-        let signed = matches!(base, ValueType::Integer(_));
         let float = base.is_float();
         let same = args.iter().all(|a| *a == base);
         let all = |wanted: ValueType| args.iter().all(|a| **a == wanted);
@@ -174,8 +173,7 @@ impl Typing {
             MethodOperands::Float => float,
             MethodOperands::Floats => float && same,
             MethodOperands::FloatToInteger => float && all(ValueType::Integer(32)),
-            MethodOperands::Sign => float || signed,
-            MethodOperands::Signed => signed,
+            MethodOperands::Sign => float || matches!(base, ValueType::Integer(_)),
             MethodOperands::Integer => base.is_integer(),
             MethodOperands::Integers => base.is_integer() && same,
             MethodOperands::IntegerByCount => base.is_integer() && all(ValueType::UnsignedInteger(32)),
