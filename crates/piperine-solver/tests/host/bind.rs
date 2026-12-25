@@ -7,6 +7,7 @@
 use piperine_device_fixtures::solver_devices::bind::{BoundValuesProbe, CREATES, CreateCounter, NetPins};
 
 use piperine_abi::raw::RawDeviceType;
+use piperine_abi::shape::specification::LinkageKind;
 use piperine_solver::prelude::NetKey;
 use piperine_solver::device_authoring::{ParamValue, BindPort, BoundNet};
 use piperine_solver::prelude::{AnalogReference, CircuitBuilder, Tolerances};
@@ -169,13 +170,14 @@ fn a_discrete_net_an_analog_function_reads_is_flagged() {
     let circuit = b.build().expect("bind");
     let bound = circuit.bound();
     let nets = &bound.digital.plan().nets;
-    let net = |name: &str| &nets[bound.names.nets[&NetKey::Wire(name.into())].0 as usize];
+    let net = |key: NetKey| &nets[bound.names.nets[&key].0 as usize];
+    let wire = |name: &str| net(NetKey::Wire(name.into()));
 
-    assert!(net("read").analog_reads, "an analog function reads `code`");
-    assert!(!net("unread").analog_reads, "no analog function reads `other`");
+    assert!(wire("read").analog_reads, "an analog function reads `code`");
+    assert!(!wire("unread").analog_reads, "no analog function reads `other`");
     // The parameter and the globals the function reads are the analog side's too.
-    assert!(net("global:temperature").analog_reads);
-    assert!(net("named:k").analog_reads);
+    assert!(net(NetKey::Global(LinkageKind::Temperature)).analog_reads);
+    assert!(net(NetKey::Session("k".into())).analog_reads);
     // Each flagged net has a slot in the analog copy.
     assert_eq!(bound.names.slot_nets.len(), 4, "code, r, temp and k");
 }

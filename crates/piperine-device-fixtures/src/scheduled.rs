@@ -5,6 +5,7 @@ use piperine_solver::prelude::{
     ActAt, AnalysisContext, CircuitInstance, HostHands, LiveAction, LiveOptions, LiveTransient, ParamValue, SetOutcome,
     SideObservation, Sink, StepObserver, StepView, TransientAnalysisOptions, TransientAnalysisResult, Until,
 };
+use piperine_solver::protocol::SinkInterest;
 
 /// A transient with scheduled writes.
 pub struct ScheduledRun;
@@ -14,6 +15,11 @@ struct Unread;
 
 impl Sink for Unread {
     fn observe(&mut self, _: &SideObservation) {}
+
+    /// Nothing, so the run is one a fused circuit takes too.
+    fn interest(&self) -> SinkInterest {
+        SinkInterest::Selected { nets: Vec::new(), streams: Vec::new(), traces: false, commits: false }
+    }
 }
 
 impl StepObserver for Unread {
