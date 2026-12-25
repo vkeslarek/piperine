@@ -37,3 +37,14 @@ Base: old chapter 4 (`content.html` 1221-1540). Design: the package `receiver` o
 - "Generic hardware" table: its three rows are taught where they are used (`natures`, `digital`, `modules`).
 - The Status box (D7) and the mistakes rows E0101 (`&dyn`), E0905 (lifetimes), E0900 (`impl Trait`, `<T as Tr>`),
   E0903 (`type`): appendix B.
+
+## Added (2026-12-25, asked by the user): "A blank for a nature"
+
+After the four rules of a closure. Kit `/var/tmp/book-kit/piperine` (commit 8180cdbc0); files in
+`/var/tmp/lanes/book-nodes/n35/`. Three new blocks at the end of the forms, generics#12 to generics#14.
+
+- **generics#12** `above.msl` (`fn above<N: Continuous>(a: N, level: f64) -> bool`, `Ramp`, `Asker`, `AboveTop`).
+  `piperine run above.msl --analysis transient --stop 2e-6 --stream above --print-step 1e-6` (generics#13) prints
+  generics#14 (the page shows lines 1 and 2): record `node=true half=false` at 1.5e-6.
+- Claims: `above(clk, 1.0)` with `clk` an `in` port of `Bit` is E0187, "`Bit<bool>` does not satisfy the bound
+  `Continuous` of `N` in `above`" (`n35/bit.msl`). The bound of the library's `v` is `N: Potential<Voltage>` (spec §6 rule 4).

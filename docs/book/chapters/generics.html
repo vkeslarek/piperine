@@ -274,6 +274,40 @@ time
 <li><strong>It is called by position.</strong> A call through a function value takes its arguments in order; the named and optional arguments of <a class="ch" href="#types-depth">chapter 34</a> belong to functions called by their name.</li>
 </ul>
 
+<p><strong>A blank for a nature.</strong> A function may take a node (<a class="ch" href="#natures">chapter 4</a>), and the nature of that node may be a blank too. The bound then says what the function does with the node. <code>Continuous</code> is met by every nature that has a potential, so a function bounded by it may call <code>potential</code>:</p>
+
+<!-- cli-file: above.msl -->
+<pre data-lang="msl">/// True while the potential of `a` is above `level`.
+fn above<N: Continuous>(a: N, level: f64) -> bool { potential(a) > level }
+
+/// A voltage that rises from 0 V at `slope` volts per second.
+module Ramp(p: Electrical) { slope: f64 = 1M; }
+analog for Ramp { v(p) +> slope * now(); }
+
+/// Asks one question of a node and of a quantity the module tracks.
+module Asker(a: Electrical) { signal half: Tracked; }
+analog for Asker { potential(half) +> v(a) / 2.0; }
+digital for Asker {
+    on at(1.5u) { emit("above", node: above(a, 1.0), half: above(half, 1.0)); }
+}
+
+module AboveTop() {
+    signal x: Electrical;
+    let src = Ramp(x);
+    let ask = Asker(x);
+}</pre>
+
+<pre data-lang="sh">piperine run above.msl --analysis transient --stop 2e-6 --stream above --print-step 1e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run above.msl --analysis transient --stop 2e-6 --stream above --print-step 1e-6" data-cli-lines="1-2">run above: transient, top AboveTop
+@1.500000e-6 AboveTop.ask above node=true half=false
+
+time         AboveTop.x
+0.000000e0   0.000000e0
+1.000000e-6  1.000000e0
+2.000000e-6  2.000000e0</pre>
+
+<p>At 1.5&nbsp;µs the node is at 1.5&nbsp;V and the tracked half of it at 0.75. One function served an <code>Electrical</code> node and a <code>Tracked</code> signal, and the compiler built a copy for each. A narrower bound asks for more and gives more: <code>N: Potential&lt;Voltage&gt;</code> is met only by a nature whose potential is a voltage, and it is the bound of the library's <code>v</code>. A <code>Bit</code> meets neither, so <code>above(clk, 1.0)</code> is refused: "<code>Bit&lt;bool&gt;</code> does not satisfy the bound <code>Continuous</code> of <code>N</code> in <code>above</code>" (E0187).</p>
+
 <h3>The traits the library brings</h3>
 
 <p>A few traits come with the standard library, and the compiler writes most of their implementations for you. That is what <code>#[derive(…)]</code> does: each name in its list is a trait, and the attribute asks for the standard implementation. The last two rows are the language's own bounds, not traits you implement.</p>
