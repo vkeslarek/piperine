@@ -4,7 +4,7 @@
 
 
 use piperine_ir::TypeConstant;
-use piperine_language::pom::{BodyTypeId, BodyTypeKind, DeclarationId, DeclarationKind, Design, LanguageItem};
+use piperine_language::pom::{BodyTypeId, BodyTypeKind, DeclarationId, DeclarationKind, Design, LanguageItem, PomResolution};
 use piperine_language::types::{CheckedType, Types};
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::elaboration::SourceElaboration;
@@ -200,7 +200,7 @@ fn call01_ac2_optional_parameter_left_out_value_omittable_omitted() {
         .map(DeclarationId)
         .filter(|declaration| design.is_declared_in_std(*declaration))
         .filter(|declaration| match &design.declaration_data(*declaration).kind {
-            DeclarationKind::Impl(data) => data.trait_.is_some_and(|path| design.path_node(path).segments.last().is_some_and(|segment| design.language_items().names(segment.resolution, LanguageItem::Omittable))),
+            DeclarationKind::Impl(data) => data.trait_.is_some_and(|path| design.path_node(path).segments.last().is_some_and(|segment| design.language_items().declaration(LanguageItem::OmittableOmitted).and_then(|function| design.declaration_data(function).parent).map(PomResolution::Declaration) == Some(segment.resolution))),
             _ => false,
         })
         .map(|declaration| BoundCalls::implemented_for(&design, declaration))

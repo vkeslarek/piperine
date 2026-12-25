@@ -7,7 +7,7 @@ use crate::evaluation::{ConstPosition, DemandChain};
 
 use crate::refusal::{Refusal, RefusedForm};
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyExpressionId, FileId, LanguageItem};
+use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyExpressionId, FileId};
 
 use super::attributes::AttributeCatalogue;
 use super::generics::tables::GenericsTables;
@@ -537,13 +537,6 @@ impl<'d> Checker<'d> {
         if self.state.diagnostics.count() == 0 {
             self.coded(file, "P0004", span, format!("internal error: {what}"), "this is a bug in the checker, not in the model");
         }
-    }
-
-    /// `P0004` at `span`: the compiler needs the language item `item` and the standard library does not declare it at
-    /// its path (a defect of that standard library, not of the model).
-    pub(super) fn missing_language_item(&mut self, file: FileId, span: Span, item: LanguageItem) {
-        let message = format!("internal error: the standard library declares no `std::{}`, which the compiler needs here", item.path());
-        self.coded(file, "P0004", span, message, "this is a bug in the standard library, not in the model");
     }
 
     /// `E0180`: a plain type mismatch at `span`, naming both types.

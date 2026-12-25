@@ -5,7 +5,7 @@
 //! and no call is recorded; with none the operator is `E0180` naming the missing `impl`.
 
 use crate::msl::Span;
-use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, FileId, LanguageItem, PomResolution};
+use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, Design, FileId, LanguageItem, PomResolution};
 
 use super::ExpressionTyping;
 use super::expression::OperandType;
@@ -17,7 +17,7 @@ use super::methods::ImplCandidate;
 
 /// An operator whose meaning on a library type is a trait function (H.10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum OperatorTrait {
+pub(crate) enum OperatorTrait {
     /// `a & b`.
     BitAnd,
     /// `a | b`.
@@ -57,57 +57,54 @@ pub(super) enum OperatorTrait {
 }
 
 impl OperatorTrait {
+    /// Each binary operator a trait names, with its row: the one table read both ways.
+    const BINARY: [(BinaryOperator, OperatorTrait); 16] = [
+        (BinaryOperator::BitAnd, Self::BitAnd),
+        (BinaryOperator::BitOr, Self::BitOr),
+        (BinaryOperator::BitXor, Self::BitXor),
+        (BinaryOperator::Shl, Self::Shl),
+        (BinaryOperator::Shr, Self::Shr),
+        (BinaryOperator::Eq, Self::Eq),
+        (BinaryOperator::Ne, Self::Ne),
+        (BinaryOperator::Add, Self::Add),
+        (BinaryOperator::Sub, Self::Sub),
+        (BinaryOperator::Mul, Self::Mul),
+        (BinaryOperator::Div, Self::Div),
+        (BinaryOperator::Rem, Self::Rem),
+        (BinaryOperator::LessThan, Self::LessThan),
+        (BinaryOperator::LessEqual, Self::LessEqual),
+        (BinaryOperator::GreaterThan, Self::GreaterThan),
+        (BinaryOperator::GreaterEqual, Self::GreaterEqual),
+    ];
+
     /// The trait of a binary operator, `None` for an operator no trait names (§1.5, H.10 rule 5).
     pub(super) fn of_binary(op: BinaryOperator) -> Option<OperatorTrait> {
-        match op {
-            BinaryOperator::BitAnd => Some(Self::BitAnd),
-            BinaryOperator::BitOr => Some(Self::BitOr),
-            BinaryOperator::BitXor => Some(Self::BitXor),
-            BinaryOperator::Shl => Some(Self::Shl),
-            BinaryOperator::Shr => Some(Self::Shr),
-            BinaryOperator::Eq => Some(Self::Eq),
-            BinaryOperator::Ne => Some(Self::Ne),
-            BinaryOperator::Add => Some(Self::Add),
-            BinaryOperator::Sub => Some(Self::Sub),
-            BinaryOperator::Mul => Some(Self::Mul),
-            BinaryOperator::Div => Some(Self::Div),
-            BinaryOperator::Rem => Some(Self::Rem),
-            BinaryOperator::LessThan => Some(Self::LessThan),
-            BinaryOperator::LessEqual => Some(Self::LessEqual),
-            BinaryOperator::GreaterThan => Some(Self::GreaterThan),
-            BinaryOperator::GreaterEqual => Some(Self::GreaterEqual),
-            _ => None,
-        }
+        Self::BINARY.iter().find(|(written, _)| *written == op).map(|(_, operator)| *operator)
+    }
+
+    /// The binary operator this is written with, `None` for a unary one.
+    pub(crate) fn binary(self) -> Option<BinaryOperator> {
+        Self::BINARY.iter().find(|(_, operator)| *operator == self).map(|(written, _)| *written)
+    }
+
+    /// The operator whose trait function is the library item `item`, `None` for any other item.
+    pub(crate) fn of_function(item: LanguageItem) -> Option<OperatorTrait> {
+        Self::BINARY.iter().map(|(_, operator)| *operator).chain([Self::Not, Self::Neg]).find(|operator| operator.function_item() == item)
+    }
+
+    /// The trait of the operator (H.10): the one that declares the function it calls. `None` in a `std` without it.
+    fn trait_declaration(self, design: &Design) -> Option<DeclarationId> {
+        design.declaration_data(design.language_items().declaration(self.function_item())?).parent
     }
 
     /// Whether the operator is one of `PartialEq` or `PartialOrd`, which give a `bool` for two operands of one type.
     fn is_comparison(self) -> bool {
-        matches!(self.trait_item(), LanguageItem::PartialEq | LanguageItem::PartialOrd)
+        matches!(self, Self::Eq | Self::Ne | Self::LessThan | Self::LessEqual | Self::GreaterThan | Self::GreaterEqual)
     }
 
     /// Whether the operator is `<<` or `>>`, whose right operand is an amount of its own type.
     fn is_shift(self) -> bool {
         matches!(self, Self::Shl | Self::Shr)
-    }
-
-    /// The library trait of the operator (H.10), whose name messages give.
-    pub(super) fn trait_item(self) -> LanguageItem {
-        match self {
-            Self::BitAnd => LanguageItem::BitAnd,
-            Self::BitOr => LanguageItem::BitOr,
-            Self::BitXor => LanguageItem::BitXor,
-            Self::Not => LanguageItem::Not,
-            Self::Shl => LanguageItem::Shl,
-            Self::Shr => LanguageItem::Shr,
-            Self::Eq | Self::Ne => LanguageItem::PartialEq,
-            Self::Add => LanguageItem::Add,
-            Self::Sub => LanguageItem::Sub,
-            Self::Mul => LanguageItem::Mul,
-            Self::Div => LanguageItem::Div,
-            Self::Rem => LanguageItem::Rem,
-            Self::Neg => LanguageItem::Neg,
-            Self::LessThan | Self::LessEqual | Self::GreaterThan | Self::GreaterEqual => LanguageItem::PartialOrd,
-        }
     }
 
     /// The trait function the operator calls, as a library item (`BitAnd::bitand`).
@@ -199,7 +196,7 @@ impl ExpressionTyping<'_, '_> {
             return Some(left);
         }
         self.check(other, &left);
-        if operator.trait_item() == LanguageItem::PartialEq {
+        if matches!(operator, OperatorTrait::Eq | OperatorTrait::Ne) {
             self.trait_typing().reach_part_equal_functions(&left);
         }
         // beside an item read through a template the literal has the type of the item, which its module gives (§8.4.8): no default chooses it
@@ -237,7 +234,7 @@ impl ExpressionTyping<'_, '_> {
         }
         let functions = self.operator_functions(operator, ty);
         functions.into_iter().any(|function| self.is_run_by_the_engine(function))
-            || DerivedTrait::of_item(operator.trait_item()).is_some_and(|which| self.trait_typing().has_by_parts(ty, which))
+            || operator.trait_declaration(self.state.design).and_then(|declared| self.state.design.language_items().item(declared)).and_then(DerivedTrait::of_item).is_some_and(|which| self.trait_typing().has_by_parts(ty, which))
     }
 
     /// Whether the engine gives the body of `function` (`extern "intrinsic"`).
@@ -259,7 +256,7 @@ impl ExpressionTyping<'_, '_> {
         let written: Vec<DeclarationId> = functions.iter().copied().filter(|function| !self.is_run_by_the_engine(*function)).collect();
         let Some(rhs) = rhs.filter(|_| !written.is_empty()) else { return true };
         if written.len() == functions.len() {
-            return self.parts_take(operator.trait_item(), ty, rhs);
+            return operator.trait_declaration(self.state.design).and_then(|declared| self.state.design.language_items().item(declared)).is_some_and(|item| self.parts_take(item, ty, rhs));
         }
         // a bare literal is of the engine's own type, and is typed when it meets the operand beside it
         self.integer_literal_text(rhs).is_some() || !self.a_written_impl_takes(&written, ty, rhs)
@@ -448,7 +445,7 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn bound_gives_operator(&mut self, param: DeclarationId, operator: OperatorTrait) -> bool {
         let design = self.state.design;
         let Some(name) = design.language_items().declaration(operator.function_item()).and_then(|function| design.declaration_data(function).name.as_ref().map(|name| name.text.clone())) else { return false };
-        let own_trait = design.language_items().declaration(operator.trait_item());
+        let own_trait = operator.trait_declaration(design);
         let given = self.generics().trait_member_candidates(param, AssociatedName::function(&name));
         given.iter().any(|(function, _)| self.trait_of_function(*function) == own_trait)
     }
@@ -629,7 +626,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The name of the library trait of `operator`, for messages.
     fn operator_trait_name(&self, operator: OperatorTrait) -> String {
-        self.state.design.language_items().declaration(operator.trait_item()).and_then(|decl| self.state.design.declaration_data(decl).name.as_ref()).map_or_else(|| format!("{:?}", operator.trait_item()), |name| name.text.clone())
+        operator.trait_declaration(self.state.design).and_then(|decl| self.state.design.declaration_data(decl).name.as_ref()).map_or_else(|| format!("{operator:?}"), |name| name.text.clone())
     }
 
     /// `E0180`: no `impl` of the operator's trait serves the operands. `missing` is true when the left type has

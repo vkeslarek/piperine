@@ -186,14 +186,6 @@ impl Design {
         self.file_data(self.declaration_data(declaration).file).crate_id == self.std_crate
     }
 
-    /// Whether `declaration` is a function of a trait `impl` written in `std`: when it is `extern "intrinsic"` the engine gives
-    /// its body, its signature being all there is to check (§3.7.7, P1.11).
-    pub fn is_function_of_a_trait_impl_in_std(&self, declaration: DeclarationId) -> bool {
-        let data = self.declaration_data(declaration);
-        let Some(parent) = data.parent.filter(|_| self.is_declared_in_std(declaration)) else { return false };
-        matches!(&self.declaration_data(parent).kind, DeclarationKind::Impl(implementation) if implementation.trait_.is_some())
-    }
-
     /// Whether `declaration` is a core function or a core module of `std` (§14): one the compiler knows by the identity of its
     /// declaration. What it declares of stages is read from its `#[stage]` and nowhere else.
     pub fn is_core_primitive(&self, declaration: DeclarationId) -> bool {

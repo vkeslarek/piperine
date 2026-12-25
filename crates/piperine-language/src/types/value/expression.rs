@@ -667,7 +667,7 @@ impl ExpressionTyping<'_, '_> {
         if let CheckedType::Param(param) = source {
             return self.bound_gives_cast(*param, target);
         }
-        let (Some(trait_declaration), Some(function)) = (design.language_items().declaration(LanguageItem::As), design.language_items().declaration(LanguageItem::AsCastFunction)) else { return false };
+        let Some((function, trait_declaration)) = design.language_items().declaration(LanguageItem::AsCastFunction).and_then(|function| Some((function, design.declaration_data(function).parent?))) else { return false };
         let name = design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         // the impls that apply to the source: written for it, or blanket with every bound met (an enum without fields, `EnumWithoutFields`)
         let table = std::rc::Rc::clone(&self.state.traits);
@@ -688,7 +688,7 @@ impl ExpressionTyping<'_, '_> {
     /// (`T: EnumWithoutFields` and the blanket `As<UInt<M>>` of `std`), the `cast` with the target its argument.
     fn bound_gives_cast(&mut self, param: DeclarationId, target: &CheckedType) -> bool {
         let design = self.state.design;
-        let (Some(trait_declaration), Some(function)) = (design.language_items().declaration(LanguageItem::As), design.language_items().declaration(LanguageItem::AsCastFunction)) else { return false };
+        let Some((function, trait_declaration)) = design.language_items().declaration(LanguageItem::AsCastFunction).and_then(|function| Some((function, design.declaration_data(function).parent?))) else { return false };
         let name = design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let given = self.generics().trait_member_candidates(param, crate::types::AssociatedName::function(&name));
         let written = given.into_iter().any(|(item, arguments)| {

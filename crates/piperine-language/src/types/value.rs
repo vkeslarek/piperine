@@ -25,7 +25,7 @@ mod lowering;
 mod loops;
 mod methods;
 mod omission;
-mod operators;
+pub(crate) mod operators;
 mod optional_references;
 mod placeholders;
 mod plain;

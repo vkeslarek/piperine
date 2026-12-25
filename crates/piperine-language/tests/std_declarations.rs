@@ -11,7 +11,7 @@
 use piperine_language::elaboration::Elaborator;
 use std::path::{Path, PathBuf};
 
-use piperine_language::pom::{CalleeMethod, Design, LanguageItem, Reflect, StandardLibrary};
+use piperine_language::pom::{CalleeMethod, DeclarationId, DeclarationKind, Design, LanguageItem, Reflect, StandardLibrary};
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::std_crate::StdCrate;
 use piperine_language_fixtures::spec_tables::SpecTables;
@@ -745,6 +745,27 @@ fn every_kept_special_case_has_its_written_reason() {
     // `std` of the form `Kept S<n>: <reason>`, in `std/lib.msl`.
     let missing = WrittenReason::without_reason(&WrittenReason::std_texts(), &WrittenReason::cases());
     assert!(missing.is_empty(), "no written reason in std for: {missing:?}");
+}
+
+#[test]
+fn every_intrinsic_function_of_std_has_what_runs_it() {
+    // The checker types any `extern "intrinsic"` function by its declared signature, so this is what holds that the engine
+    // runs each one of `std`: a language item, a row of the method table, or a function of a trait (its own or an `impl`'s).
+    let design = Design::builder().source("top.msl", "").build();
+    let items = design.language_items();
+    let unbound: Vec<String> = (0..design.declaration_count() as u32)
+        .map(DeclarationId)
+        .filter(|declaration| design.is_declared_in_std(*declaration))
+        .filter(|declaration| matches!(&design.declaration_data(*declaration).kind, DeclarationKind::Fn(function) if function.is_intrinsic()))
+        .filter(|declaration| items.item(*declaration).is_none() && items.method(*declaration).is_none())
+        .filter(|declaration| !design.declaration_data(*declaration).parent.is_some_and(|parent| match &design.declaration_data(parent).kind {
+            DeclarationKind::Trait(_) => true,
+            DeclarationKind::Impl(implementation) => implementation.trait_.is_some(),
+            _ => false,
+        }))
+        .filter_map(|declaration| design.declaration_data(declaration).name.as_ref().map(|name| name.text.clone()))
+        .collect();
+    assert_eq!(unbound, Vec::<String>::new());
 }
 
 #[test]

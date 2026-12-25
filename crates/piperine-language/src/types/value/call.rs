@@ -261,7 +261,7 @@ impl ExpressionTyping<'_, '_> {
         }
         if self.state.design.declaration_data(function).generics_span.is_some() {
             let typed = self.generics().generic_call(expr, callee, function, args);
-            self.check_text_reader_call(expr, function, args, typed.as_ref());
+            self.check_text_reader_call(function, args, typed.as_ref());
             return typed;
         }
         if let Some(owner) = self.generic_impl_of(function) {

@@ -28,8 +28,6 @@ pub enum LanguageItem {
     LogicFunction,
     /// `std::values::matches_bits`, the pattern test of §22.1.4.
     MatchesBits,
-    /// `std::logic::Logic`, the four-state struct of §22.1.
-    Logic,
     /// `std::records::RecordValue`, the trait of a type a record field can carry (§3.2.13).
     RecordValue,
     /// `std::core::RecordFields`, the trait of the anonymous record type of a call's fields (§3.2.13).
@@ -66,38 +64,10 @@ pub enum LanguageItem {
     Debug,
     /// `std::traits::Hash` (H.8 rule 5).
     Hash,
-    /// `std::traits::BitAnd`, `a & b` (H.10).
-    BitAnd,
-    /// `std::traits::BitOr`, `a | b` (H.10).
-    BitOr,
-    /// `std::traits::BitXor`, `a ^ b` (H.10).
-    BitXor,
-    /// `std::traits::Not`, `!a` (H.10).
-    Not,
     /// `std::traits::LogicalOr`, `a || b` (H.10).
     LogicalOr,
     /// `std::traits::LogicalAnd`, `a && b` (H.10).
     LogicalAnd,
-    /// `std::traits::Try`, `x?` (H.10).
-    Try,
-    /// `std::core::As`, `x as T` (§1.4.5).
-    As,
-    /// `std::traits::Shl`, `a << k` (H.10).
-    Shl,
-    /// `std::traits::Shr`, `a >> k` (H.10).
-    Shr,
-    /// `std::traits::Add`, `a + b` (H.10).
-    Add,
-    /// `std::traits::Sub`, `a - b` (H.10).
-    Sub,
-    /// `std::traits::Mul`, `a * b` (H.10).
-    Mul,
-    /// `std::traits::Div`, `a / b` (H.10).
-    Div,
-    /// `std::traits::Rem`, `a % b` (H.10).
-    Rem,
-    /// `std::traits::Neg`, `-a` (H.10).
-    Neg,
     /// `std::traits::Resolve`, the drives of a discrete nature combined (§4 rule 8).
     Resolve,
     /// `std::core::Discrete`, the capability of a nature whose carriers hold a value (§4 rule 2).
@@ -112,12 +82,8 @@ pub enum LanguageItem {
     Integer,
     /// `std::traits::Default::default`, the default value (H.8 rule 4).
     DefaultFunction,
-    /// `std::traits::Omittable`, a type whose parameter may be left out (§3.2.2).
-    Omittable,
     /// `std::traits::Omittable::omitted`, the value of a left-out parameter (§3.2.2).
     OmittableOmitted,
-    /// `std::traits::Lift`, the one implicit conversion of an argument (§3.2.3).
-    Lift,
     /// `std::traits::Lift::lift`, the parameter value an argument becomes (§3.2.3).
     LiftLift,
     /// `std::traits::Resolve::resolve`, the function that combines the drives of a discrete net (§4 rule 8).
@@ -279,13 +245,12 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 128] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 111] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
         (LanguageItem::LogicFunction, "values::logic", ItemShape::Function),
         (LanguageItem::MatchesBits, "values::matches_bits", ItemShape::Function),
-        (LanguageItem::Logic, "logic::Logic", ItemShape::Struct),
         (LanguageItem::RecordValue, "records::RecordValue", ItemShape::Trait),
         (LanguageItem::RecordFields, "core::RecordFields", ItemShape::Trait),
         (LanguageItem::EnumWithoutFields, "core::EnumWithoutFields", ItemShape::Trait),
@@ -304,22 +269,8 @@ impl LanguageItem {
         (LanguageItem::Default, "traits::Default", ItemShape::Trait),
         (LanguageItem::Debug, "traits::Debug", ItemShape::Trait),
         (LanguageItem::Hash, "traits::Hash", ItemShape::Trait),
-        (LanguageItem::BitAnd, "traits::BitAnd", ItemShape::Trait),
-        (LanguageItem::BitOr, "traits::BitOr", ItemShape::Trait),
-        (LanguageItem::BitXor, "traits::BitXor", ItemShape::Trait),
-        (LanguageItem::Not, "traits::Not", ItemShape::Trait),
         (LanguageItem::LogicalOr, "traits::LogicalOr", ItemShape::Trait),
         (LanguageItem::LogicalAnd, "traits::LogicalAnd", ItemShape::Trait),
-        (LanguageItem::Try, "traits::Try", ItemShape::Trait),
-        (LanguageItem::As, "core::As", ItemShape::Trait),
-        (LanguageItem::Shl, "traits::Shl", ItemShape::Trait),
-        (LanguageItem::Shr, "traits::Shr", ItemShape::Trait),
-        (LanguageItem::Add, "traits::Add", ItemShape::Trait),
-        (LanguageItem::Sub, "traits::Sub", ItemShape::Trait),
-        (LanguageItem::Mul, "traits::Mul", ItemShape::Trait),
-        (LanguageItem::Div, "traits::Div", ItemShape::Trait),
-        (LanguageItem::Rem, "traits::Rem", ItemShape::Trait),
-        (LanguageItem::Neg, "traits::Neg", ItemShape::Trait),
         (LanguageItem::Resolve, "traits::Resolve", ItemShape::Trait),
         (LanguageItem::DiscreteCapability, "core::Discrete", ItemShape::Trait),
         (LanguageItem::PotentialCapability, "core::Potential", ItemShape::Trait),
@@ -327,9 +278,7 @@ impl LanguageItem {
         (LanguageItem::TableRow, "io::TableRow", ItemShape::Trait),
         (LanguageItem::Integer, "io::Integer", ItemShape::Trait),
         (LanguageItem::DefaultFunction, "traits::Default::default", ItemShape::Function),
-        (LanguageItem::Omittable, "traits::Omittable", ItemShape::Trait),
         (LanguageItem::OmittableOmitted, "traits::Omittable::omitted", ItemShape::Function),
-        (LanguageItem::Lift, "traits::Lift", ItemShape::Trait),
         (LanguageItem::LiftLift, "traits::Lift::lift", ItemShape::Function),
         (LanguageItem::ResolveFunction, "traits::Resolve::resolve", ItemShape::Function),
         (LanguageItem::Prelude, "prelude", ItemShape::Namespace),
@@ -429,12 +378,6 @@ impl LanguageItem {
             LanguageItem::Check => Some(piperine_ir::ReservedStream::Checks),
             _ => None,
         }
-    }
-
-    /// Whether this item is an `extern` function whose signature the checker types as it is declared: the writers of the
-    /// reserved streams and `include_str`, which the engine runs (§19, §20).
-    pub fn is_typed_as_declared(self) -> bool {
-        self.reserved_stream().is_some() || self == LanguageItem::IncludeStr
     }
 
     /// Whether this item is one of the five functions of `std` that read the characters of a `str` (§22.1.4, §22.2.15, §22.6.4):

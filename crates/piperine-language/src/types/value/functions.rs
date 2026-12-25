@@ -2,7 +2,7 @@
 //! the initializer of a `const`.
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BlockNode, DeclarationData, DeclarationId, DeclarationKind, FileId, FnParamData, LanguageItem};
+use crate::pom::{BlockNode, DeclarationData, DeclarationId, DeclarationKind, FileId, FnParamData};
 
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
@@ -85,15 +85,9 @@ impl ExpressionTyping<'_, '_> {
             // is checked once at its definition (Q1 (c))
             self.generics().generic_signature(decl);
         }
-        // a generic `extern "intrinsic"` function (the library's `logic`, `matches_bits`, `parse_table`) is typed through
-        // the generic path like any generic function; a core function of `std/core.msl` (§14) by its declared signature;
-        // `finish`, `check` and `include_str`, which the engine runs, are typed as any function (§19 rule 4, §20), and so is
-        // an `extern "intrinsic"` function of a trait `impl` in `std`, whose body the engine gives; the
-        // other `extern` functions keep their refusal
-        let items = self.state.design.language_items();
-        let typed_as_declared = items.method(decl).is_some() || items.item(decl).is_some_and(LanguageItem::is_typed_as_declared);
-        let intrinsic_of_std = f.is_intrinsic() && self.state.design.is_function_of_a_trait_impl_in_std(decl);
-        if f.abi.is_some() && data.generics_span.is_none() && !typed_as_declared && !intrinsic_of_std && !self.state.design.is_core_primitive(decl) {
+        // an `extern "intrinsic"` function is the engine's, typed by its declared signature; outside `std` it is `E0125`, and a
+        // guard holds that each one of `std` has what runs it. Any other `extern` function is refused.
+        if f.abi.is_some() && !f.is_intrinsic() {
             self.refuse(data.file, data.span, ValueForm::ExternFunction);
             ok = false;
         }
