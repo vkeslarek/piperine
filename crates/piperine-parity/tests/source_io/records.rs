@@ -2,7 +2,8 @@
 //! MSL source: the function writes one record per site, and a user function with a named variadic
 //! forwards its caller's fields to it.
 
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
 use piperine_api::{RecordField, Record};
 use piperine_ir::ReservedStream;
@@ -24,6 +25,29 @@ impl Written {
     fn generated(file: &str) -> String {
         let ir = std::sync::Arc::new(RUN.project(file).elaborate("Bench").unwrap_or_else(|rejection| panic!("{rejection}")));
         piperine_transpile::Transpiler::new(ir).expect("the model transpiles").source().expect("its source")
+    }
+
+    /// The directory of the workspace crate `name`.
+    fn crate_root(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(name)
+    }
+
+    /// The workspace crates a user runs: the command line, the Python host and the MCU, with every crate their
+    /// `[dependencies]` reach. A tool of the tests is none of them.
+    fn shipped_crates() -> BTreeSet<String> {
+        let mut shipped = BTreeSet::new();
+        let mut reached: Vec<String> = ["piperine-cli", "piperine-python", "piperine-mcu"].map(String::from).to_vec();
+        while let Some(name) = reached.pop() {
+            if shipped.contains(&name) {
+                continue;
+            }
+            let manifest = std::fs::read_to_string(Written::crate_root(&name).join("Cargo.toml")).unwrap_or_else(|error| panic!("{name}: {error}"));
+            let manifest: toml::Table = manifest.parse().unwrap_or_else(|error| panic!("{name}: {error}"));
+            let dependencies = manifest.get("dependencies").and_then(toml::Value::as_table);
+            reached.extend(dependencies.into_iter().flat_map(|table| table.keys()).filter(|key| Written::crate_root(key).is_dir()).cloned());
+            shipped.insert(name);
+        }
+        shipped
     }
 
     /// The sites under `directory` that spell `"sim"` or `"checks"` outside a comment and before the file's test module,
@@ -116,20 +140,14 @@ fn an_emit_given_a_reserved_stream_is_refused_at_elaboration() {
 
 #[test]
 fn the_texts_of_the_reserved_streams_are_in_one_file() {
-    // the names `sim` and `checks` are spelled once, in `piperine-ir`'s `ReservedStream`; every other source of the
-    // workspace finds the streams through it (a line of a test module or a comment is no source of the name)
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    // the names `sim` and `checks` are spelled once, in `piperine-ir`'s `ReservedStream`; every other source the hosts are
+    // built from finds the streams through it (a line of a test module or a comment is no source of the name)
     let mut found = Vec::new();
-    for entry in std::fs::read_dir(&crates).expect("the crates") {
-        let crate_root = entry.expect("a crate").path();
-        let source_root = crate_root.join("src");
-        // the repository guards name files called `checks`, not the stream
-        if source_root.is_dir() && !crate_root.ends_with("piperine-repository-guards") {
-            Written::spelling_sites(&source_root, &mut found);
-        }
+    let shipped = Written::shipped_crates();
+    assert!(["piperine-ir", "piperine-solver", "piperine-api"].iter().all(|name| shipped.contains(*name)), "the closure holds the pipeline: {shipped:?}");
+    for name in &shipped {
+        Written::spelling_sites(&Written::crate_root(name).join("src"), &mut found);
     }
-    // `checks` is also an entry of the header of a conformance case, which is no stream
-    let owners = ["piperine-ir/src/reserved.rs", "piperine-conformance/src/case_file.rs"];
-    let spelled: Vec<String> = found.into_iter().filter(|site| !owners.iter().any(|owner| site.starts_with(owner))).collect();
+    let spelled: Vec<String> = found.into_iter().filter(|site| !site.starts_with("piperine-ir/src/reserved.rs")).collect();
     assert!(spelled.is_empty(), "the reserved streams are named by `ReservedStream`, not by their texts: {spelled:?}");
 }
