@@ -1,19 +1,122 @@
 <section id="exploring" class="chapter">
-<p class="ch-num">Chapter 35</p>
+<p class="ch-num">Chapter 14</p>
 <h2>One circuit, many points</h2>
 
 <div class="callout goal">
   <p class="callout-label">Goal</p>
-  <p>By the end of this chapter you can write what "good" means for a circuit as margins the model computes, sweep one param and two, read the result as a map of where a design can exist, and check a design at the corners of what you do not control. You know what a grid costs, and when it stops being the right tool.</p>
+  <p><strong>You can already</strong> build a bench, run its transient, read its records, and say what the solver did on the way (<a class="ch" href="#mixed">chapter 9</a> and <a class="ch" href="#simulation">chapter 10</a>). <strong>By the end of this chapter</strong> you have written the four wishes of an amplifier stage as margins the model computes, drawn from 754 runs the map of where a design can exist, found a window that a coarse sweep missed with a loop that decides, and judged one design at nine corners of its transistor. <strong>It prepares</strong> <a class="ch" href="#slopes">chapter 15</a>, which gets from one run what the map took hundreds to show, and <a class="ch" href="#sizing">chapter 16</a> and <a class="ch" href="#tolerances">chapter 17</a>, where a search and then random parts read the same four margins.</p>
 </div>
 
-<p>Parts 1 to 3 got you to a model that runs. This part is about the next question: which values make the design right? Its five chapters are one path. You say what is good and look around (this chapter). You ask which part moves which result (chapter 36). You let a search choose the values (chapter 37). You ask whether the answer survives parts that are not exact (chapter 38). Then one design, a converter, goes down the whole path from its requirements to values you can build (chapter 39).</p>
+<p>Part 1 got you to a model that runs. This part is about the next question: which values make the design right? Its five chapters are one path. You say what is good and look around (this chapter). You ask which part moves which result (<a class="ch" href="#slopes">chapter 15</a>). You let a search choose the values (<a class="ch" href="#sizing">chapter 16</a>). You ask whether the answer survives parts that are not exact (<a class="ch" href="#tolerances">chapter 17</a>). Then one design, the converter of <a class="ch" href="#mixed">chapter 9</a>, goes down the whole path from its requirements to values you can build (<a class="ch" href="#converter">chapter 18</a>).</p>
 
-<p>Chapter 11 showed the three loops over runs, the grid, the Monte Carlo run and the search, on a divider you could solve with a pencil. You need that chapter and chapter 10, and nothing after them. The circuit of this chapter is small too, and it stays with you until chapter 38: a one-transistor amplifier stage with four wishes that pull against each other.</p>
+<p>You need nothing after those two chapters: no device of the library is used here, and Part 3 can wait. The chapter starts on the divider of <a class="ch" href="#simulation">chapter 10</a>, where a pencil checks every number, and then moves to the circuit that stays with you until <a class="ch" href="#tolerances">chapter 17</a>: a one-transistor amplifier stage with four wishes that pull against each other.</p>
+
+<h3>The same circuit at many values</h3>
+
+<p>The divider of <a class="ch" href="#simulation">chapter 10</a> holds its middle node at 4&nbsp;V. What does it hold with another lower resistor, and what with twice the supply? You answered the first half there with a loop of your own, one session for each value of <code>r2</code>.</p>
+
+<p>That loop is yours, and it can do anything a program can. But most loops over runs are one of three: the same analysis over a grid of values, the same analysis with parts that are not exact, and a search for the values that work best. For these you do not write the loop. You write a key in the run, and the command, the Python host and the host library all read it. This chapter is about the first of the three; the search is <a class="ch" href="#sizing">chapter 16</a>, and the parts that are not exact are <a class="ch" href="#tolerances">chapter 17</a>.</p>
+
+<p>Put the divider in a project called <code>tune</code>. The parts go in the crate root:</p>
+
+<!-- cli-file: tune/src/lib.msl -->
+<pre data-lang="msl">/// Ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// Ideal capacitor.
+pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+/// A constant voltage from `p` to `n`.
+pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }</pre>
+
+<!-- cli-file: tune/benches/divider.msl -->
+<pre data-lang="msl">use tune::{Resistor, Vsource};
+
+/// 5 V into 1 kΩ over 4 kΩ.
+module Divider() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = Vsource(a, gnd) { dc: 5.0 };
+    let r1 = Resistor(a, b) { r: 1k };
+    let r2 = Resistor(b, gnd) { r: 4k };
+}</pre>
+
+<p>Now ask for the three values of <code>r2</code>, and for a second thing at the same time: each of them with the source at 5&nbsp;V and at 10&nbsp;V. The manifest says it in one key, <code>sweeps</code>, a list with one entry for each <strong>axis</strong>: a param and the values it takes.</p>
+
+<!-- cli-file: tune/Piperine.toml -->
+<pre data-lang="toml">[package]
+name = "tune"
+version = "0.1.0"
+
+[run.grid]
+bench = "benches/divider.msl"
+analysis = "op"
+print = ["b"]
+sweeps = [
+    { param = "r2.r", values = [1e3, 4e3, 16e3] },
+    { param = "v1.dc", from = 5.0, to = 10.0, step = 5.0 },
+]</pre>
+
+<div class="ways">
+<pre data-lang="sh">piperine run grid --jobs 4</pre>
+<pre data-lang="text" data-cli-output="piperine run grid --jobs 4" data-cli-project="tune">run grid: op, top Divider, 6 points, 4 at once
+Divider.r2.r  Divider.v1.dc  signal     value
+1.000000e3    5.000000e0     Divider.b  2.500000e0
+1.000000e3    1.000000e1     Divider.b  5.000000e0
+4.000000e3    5.000000e0     Divider.b  4.000000e0
+4.000000e3    1.000000e1     Divider.b  8.000000e0
+1.600000e4    5.000000e0     Divider.b  4.705882e0
+1.600000e4    1.000000e1     Divider.b  9.411765e0</pre>
+<pre data-lang="python" data-host-run="grid" data-host-project="tune">import piperine
+
+table = piperine.Project.open(".").sweep("grid")
+for r2, dc, b in zip(table["Divider.r2.r"], table["Divider.v1.dc"], table["value"]):
+    print(f"r2 = {r2 / 1e3:.0f} k, v1 = {dc:.0f} V: b = {b:.3f} V")</pre>
+<pre data-lang="rust" data-host-run="grid" data-host-project="tune">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, TableCell, Unwatched};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::at(Path::new("."))?;
+    let spec = project.request(Some("grid"), &RequestOverrides::default())?;
+    let design = CompiledDesign::build(&project, &spec, &Settings::from_environment()?)?;
+    let batch = Batch::of(&spec)?.ok_or("the run has no batch key")?;
+    if let BatchReport::Sweep(table) = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched)? {
+        for row in &table.rows {
+            if let (TableCell::Real(r2), TableCell::Real(dc), TableCell::Real(b)) = (&row[0], &row[1], &row[3]) {
+                println!("r2 = {:.0} k, v1 = {dc:.0} V: b = {b:.3} V", r2 / 1e3);
+            }
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p>The two programs print:</p>
+
+<p>The two programs print:</p>
+
+<pre data-lang="text" data-host-output="grid">r2 = 1 k, v1 = 5 V: b = 2.500 V
+r2 = 1 k, v1 = 10 V: b = 5.000 V
+r2 = 4 k, v1 = 5 V: b = 4.000 V
+r2 = 4 k, v1 = 10 V: b = 8.000 V
+r2 = 16 k, v1 = 5 V: b = 4.706 V
+r2 = 16 k, v1 = 10 V: b = 9.412 V</pre>
+
+<p>Three values times two values make six points. The first axis is the outer one, so <code>r2</code> holds still while <code>v1</code> goes through its values. The answer is one table, with a column for each axis, named by the param's full path, in front of the columns the analysis always gives. Every row is the divider rule, the supply times <code>r2</code> over <code>r1 + r2</code>: a half, four fifths and sixteen seventeenths of 5&nbsp;V, and then of 10&nbsp;V. On the command line a <code>--sweeps</code> flag per axis says the same, for example <code>--sweeps r2.r=1e3,4e3,16e3</code>.</p>
+
+<p>What does the key save over your own loop? The design is compiled once, each point only writes its values into that compiled design, and the points run side by side on the cores of the machine. The number that run at once is the key <code>jobs</code>, or <code>--jobs</code>; without it there is one for each core. There are never more threads than points, nor more than 256, and the results are the same whatever it is. A param that chooses the structure, such as the number of stages of the ladder of <a class="ch" href="#modules">chapter 5</a>, costs more: each distinct value is elaborated and compiled once.</p>
+
+<p>The key also says what happens to a point that cannot run. A point whose value breaks a <code>where</code> is not simulated; it is reported, and the others go on. A value its param cannot hold at all is a mistake in the request, and you hear of it before any point runs. The same goes for one param on two axes, and for an axis over the param a <code>dc</code> analysis already steps. If every point was left out, <code>piperine test</code> does not pass the sweep: nothing was simulated.</p>
+
+<p>A divider has nothing to decide: every point of that grid is as good as the next. The rest of the chapter takes the same key to a circuit where the points differ in what matters, whether the design is any good.</p>
 
 <h3>The circuit: an amplifier stage</h3>
 
-<p>The first circuit is one transistor and one resistor: a common-source stage. The gate sits at a bias voltage <code>vg</code>. The transistor turns that voltage into a current, and the drain resistor <code>rd</code> turns the current back into a voltage. A small change at the gate comes out larger, and upside down, at the drain. A load of 1&nbsp;pF hangs on the drain.</p>
+<p>The circuit is one transistor and one resistor: a common-source stage. The gate sits at a bias voltage <code>vg</code>. The transistor turns that voltage into a current, and the drain resistor <code>rd</code> turns the current back into a voltage. A small change at the gate comes out larger, and upside down, at the drain. A load of 1&nbsp;pF hangs on the drain.</p>
 
 <figure class="fig" id="fig-sizing-stage">
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 284" role="img" aria-labelledby="fig-sizing-stage-t">
@@ -53,7 +156,7 @@
 <figcaption>The stage. The search will choose <code>vg</code> and <code>rd</code>; everything else is given.</figcaption>
 </figure>
 
-<p>Start a project called <code>stage</code>. The parts go in the crate root. The transistor is a model of a few lines, enough for this chapter: below its threshold <code>vt</code> it is off; above it, the current grows with the square of the <em>overdrive</em>, the gate voltage less the threshold.</p>
+<p>Start a project called <code>stage</code>. The parts go in the crate root. The transistor is a model of a few lines, enough for this chapter: below its threshold <code>vt</code> it is off; above it, the current grows with the square of the <strong>overdrive</strong>, the gate voltage less the threshold. Part 3 has the transistor models a foundry gives numbers for, and <a class="ch" href="#spice-bsim">chapter 26</a> puts one of them in this stage. Nothing in this part depends on which model it is.</p>
 
 <!-- cli-file: stage/src/lib.msl -->
 <pre data-lang="msl">/// Ideal resistor.
@@ -111,7 +214,7 @@ analog for Stage {
     v(gate) +> vg + if stepped { 1m } else { 0.0 };
 }</pre>
 
-<p>The values <code>vg</code>&nbsp;=&nbsp;0.9&nbsp;V and <code>rd</code>&nbsp;=&nbsp;5&nbsp;kΩ are a first guess, the kind you make to see the circuit work. The signals <code>stepped</code>, <code>rest</code> and <code>early</code> are for the next section, and the <code>where</code> clauses for chapter 37.</p>
+<p>The values <code>vg</code>&nbsp;=&nbsp;0.9&nbsp;V and <code>rd</code>&nbsp;=&nbsp;5&nbsp;kΩ are a first guess, the kind you make to see the circuit work. The signals <code>stepped</code>, <code>rest</code> and <code>early</code> are for the next section, and the <code>where</code> clauses for <a class="ch" href="#sizing">chapter 16</a>.</p>
 
 <p>Here is what is asked of the stage. Read it as a designer would write it on paper, before any tool:</p>
 
@@ -184,16 +287,224 @@ stop = 1e-6</pre>
   target Stage.power margin=1.999875e-1
 1 runs, 1 passed, 0 failed</pre>
 
-<p>Four margins, and the first guess is judged. The gain margin is −0.60: the gain is 4, far from 10. The other three have room: the drain moves fast, it rests at 2.5&nbsp;V, and the stage draws 160&nbsp;µA of the 200&nbsp;µA allowed. Note the first word, too. The run passes, with a wish missed by 60&nbsp;%. A <code>target</code> only reports. It never fails a run; what a margin means is decided by whoever reads it, and in chapter 37 that reader is the search.</p>
+<p>Four margins, and the first guess is judged. The gain margin is −0.60: the gain is 4, far from 10. The other three have room: the drain moves fast, it rests at 2.5&nbsp;V, and the stage draws 160&nbsp;µA of the 200&nbsp;µA allowed. Note the first word, too. The run passes, with a wish missed by 60&nbsp;%. A <code>target</code> only reports. It never fails a run; what a margin means is decided by whoever reads it, and in <a class="ch" href="#sizing">chapter 16</a> that reader is the search.</p>
+
+<p>Hold the four numbers against a pencil before you trust the bench. The overdrive is 0.9&nbsp;V less 0.5&nbsp;V, so the transistor carries <code>k</code>&nbsp;/&nbsp;2&nbsp;·&nbsp;(0.4&nbsp;V)², which is 160&nbsp;µA, and the drain rests at 3.3&nbsp;V&nbsp;−&nbsp;160&nbsp;µA&nbsp;·&nbsp;5&nbsp;kΩ&nbsp;=&nbsp;2.5&nbsp;V. A small change at the gate changes the current by <code>k</code> times the overdrive, 0.8&nbsp;mA for each volt, and the resistor turns that into a gain of 0.8&nbsp;mA/V&nbsp;·&nbsp;5&nbsp;kΩ&nbsp;=&nbsp;4. So the margins should be 4&nbsp;/&nbsp;10&nbsp;−&nbsp;1&nbsp;=&nbsp;−0.6 for <code>gain</code>, 2.5&nbsp;/&nbsp;1.2&nbsp;−&nbsp;1&nbsp;=&nbsp;1.0833 for <code>bias</code> and 1&nbsp;−&nbsp;160&nbsp;/&nbsp;200&nbsp;=&nbsp;0.2 for <code>power</code>. The run printed −0.5995, 1.0833 and 0.19999.</p>
+
+<p>The differences have causes you can name. The bench steps the gate by a whole millivolt, and over a whole millivolt the square law gives a little more than its slope at rest: a gain of 4.005. And the last term of the transistor, <code>1n * vds</code>, adds 2.5&nbsp;nA to the 160&nbsp;µA.</p>
+
+<p>The <code>speed</code> margin is the one to keep an eye on. The drain settles with the time constant 5&nbsp;kΩ&nbsp;·&nbsp;1&nbsp;pF&nbsp;=&nbsp;5&nbsp;ns, so after 50&nbsp;ns a share of e<sup>−10</sup> of the move is left, and the margin should be 0.9991. The run says 0.99996. What is left of a move of 4&nbsp;mV after ten time constants is a fifth of a microvolt, less than the solver is asked to resolve. Here that costs nothing, since the margin is near one either way. The day it costs a design comes in <a class="ch" href="#sizing">chapter 16</a>.</p>
 
 <div class="callout good">
   <p class="callout-label">target or require</p>
   <p><code>require(name, pass)</code> is the other way a model judges itself, and it takes a yes or a no. Use it for what has no "how much": a handshake that must complete, a flag that must never rise. For a wish with a number in it, write a <code>target</code>. With a yes or a no, two candidates that both fail look the same, and a search cannot tell which one is closer to passing. With a margin it can.</p>
 </div>
 
-<p>To see what a margin is, move one param by hand and watch all four. This is a sweep of chapter 11, with <code>rd</code> from 2&nbsp;kΩ to 18&nbsp;kΩ and <code>vg</code> left at 0.9&nbsp;V. The figure draws what it printed:</p>
+<p>To see what a margin is, move one param by hand and watch all four. This is the sweep of the first section as a flag, with <code>rd</code> from 2&nbsp;kΩ to 18&nbsp;kΩ in steps of 500&nbsp;Ω and <code>vg</code> left at 0.9&nbsp;V: 33 runs.</p>
 
-<pre data-lang="sh">piperine run look --reltol 1e-6 --sweeps rd=2e3:18e3:5e2</pre>
+<pre data-lang="sh">piperine run look --reltol 1e-6 --sweeps rd=2e3:18e3:5e2 --print rest --from 950e-9 --print-step 100e-9 --jobs 4</pre>
+<pre data-lang="text" data-cli-output="piperine run look --reltol 1e-6 --sweeps rd=2e3:18e3:5e2 --print rest --from 950e-9 --print-step 100e-9 --jobs 4" data-cli-project="stage" data-cli-lines="1-6">run look: transient, top Stage, 33 points, 4 at once
+point 0 (Stage.rd = 2000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-8.398003e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.999997e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.483328e0
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999851e-1
+point 1 (Stage.rd = 2500):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-7.997505e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=1.000000e0
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.416661e0
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999855e-1
+point 2 (Stage.rd = 3000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-7.597007e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.999994e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.349993e0
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999859e-1
+point 3 (Stage.rd = 3500):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-7.196510e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=1.000003e0
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.283325e0
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999863e-1
+point 4 (Stage.rd = 4000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-6.796013e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.999961e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.216658e0
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999867e-1
+point 5 (Stage.rd = 4500):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-6.395516e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.998844e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.149990e0
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999871e-1
+point 6 (Stage.rd = 5000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-5.995020e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.994445e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.083323e0
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999875e-1
+point 7 (Stage.rd = 5500):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-5.594524e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.982831e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.016656e0
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999879e-1
+point 8 (Stage.rd = 6000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-5.194029e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.958860e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=9.499883e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999883e-1
+point 9 (Stage.rd = 6500):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-4.793534e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.916663e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=8.833211e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999887e-1
+point 10 (Stage.rd = 7000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-4.393039e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.850261e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=8.166540e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999891e-1
+point 11 (Stage.rd = 7500):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-3.992545e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.753857e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=7.499869e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999895e-1
+point 12 (Stage.rd = 8000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-3.592051e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.622081e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=6.833199e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999899e-1
+point 13 (Stage.rd = 8500):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-3.191558e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.450184e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=6.166529e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999903e-1
+point 14 (Stage.rd = 9000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-2.791065e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.234272e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=5.499861e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999907e-1
+point 15 (Stage.rd = 9500):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-2.390572e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=8.971313e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=4.833192e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999911e-1
+point 16 (Stage.rd = 10000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-1.990080e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=8.659203e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=4.166525e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999915e-1
+point 17 (Stage.rd = 10500):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-1.589588e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=8.296744e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=3.499858e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999919e-1
+point 18 (Stage.rd = 11000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-1.189097e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=7.882772e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=2.833192e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999923e-1
+point 19 (Stage.rd = 11500):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-7.886059e-2
+@9.000000e-7 Stage checks kind="target" name="speed" margin=7.418196e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=2.166527e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999927e-1
+point 20 (Stage.rd = 12000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-3.881153e-2
+@9.000000e-7 Stage checks kind="target" name="speed" margin=6.904101e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.499862e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999931e-1
+point 21 (Stage.rd = 12500):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=1.237485e-3
+@9.000000e-7 Stage checks kind="target" name="speed" margin=6.341305e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=8.331979e-2
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999935e-1
+point 22 (Stage.rd = 13000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=4.128646e-2
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.731888e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.665345e-2
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999939e-1
+point 23 (Stage.rd = 13500):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=8.133540e-2
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.077336e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-5.001282e-2
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999943e-1
+point 24 (Stage.rd = 14000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=1.213843e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=4.380343e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-1.166790e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999947e-1
+point 25 (Stage.rd = 14500):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=1.614332e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=3.642946e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-1.833452e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999951e-1
+point 26 (Stage.rd = 15000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=2.014820e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=2.867961e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-2.500112e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999955e-1
+point 27 (Stage.rd = 15500):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=2.415308e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=2.057722e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-3.166773e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999959e-1
+point 28 (Stage.rd = 16000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=2.815795e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=1.214827e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-3.833432e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999963e-1
+point 29 (Stage.rd = 16500):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=3.216282e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=3.417815e-2
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-4.500091e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999967e-1
+point 30 (Stage.rd = 17000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=3.616769e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=-5.589495e-2
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-5.166749e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999971e-1
+point 31 (Stage.rd = 17500):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=4.017255e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=-1.484952e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-5.833406e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999975e-1
+point 32 (Stage.rd = 18000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=4.417740e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=-2.433933e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-6.500063e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999979e-1
+Stage.rd    time         Stage.rest
+2.000000e3  1.000000e-6  2.979994e0
+2.500000e3  1.000000e-6  2.899993e0
+3.000000e3  1.000000e-6  2.819992e0
+3.500000e3  1.000000e-6  2.739990e0
+4.000000e3  1.000000e-6  2.659989e0
+4.500000e3  1.000000e-6  2.579988e0
+5.000000e3  1.000000e-6  2.499988e0
+5.500000e3  1.000000e-6  2.419987e0
+6.000000e3  1.000000e-6  2.339986e0
+6.500000e3  1.000000e-6  2.259985e0
+7.000000e3  1.000000e-6  2.179985e0
+7.500000e3  1.000000e-6  2.099984e0
+8.000000e3  1.000000e-6  2.019984e0
+8.500000e3  1.000000e-6  1.939984e0
+9.000000e3  1.000000e-6  1.859983e0
+9.500000e3  1.000000e-6  1.779983e0
+1.000000e4  1.000000e-6  1.699983e0
+1.050000e4  1.000000e-6  1.619983e0
+1.100000e4  1.000000e-6  1.539983e0
+1.150000e4  1.000000e-6  1.459983e0
+1.200000e4  1.000000e-6  1.379983e0
+1.250000e4  1.000000e-6  1.299984e0
+1.300000e4  1.000000e-6  1.219984e0
+1.350000e4  1.000000e-6  1.139985e0
+1.400000e4  1.000000e-6  1.059985e0
+1.450000e4  1.000000e-6  9.799858e-1
+1.500000e4  1.000000e-6  8.999865e-1
+1.550000e4  1.000000e-6  8.199873e-1
+1.600000e4  1.000000e-6  7.399882e-1
+1.650000e4  1.000000e-6  6.599891e-1
+1.700000e4  1.000000e-6  5.799901e-1
+1.750000e4  1.000000e-6  4.999913e-1
+1.800000e4  1.000000e-6  4.199924e-1</pre>
+
+<p>Each point prints its four margins under a line that names it; the listing shows the first of the 33. The flags after the axis keep the table at the end of the output short, and are read further down. The figure draws the margins of all the points:</p>
 
 <figure class="fig" id="fig-sizing-margins">
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="fig-sizing-margins-t">
@@ -249,15 +560,773 @@ stop = 1e-6</pre>
 <figcaption>The four margins of the sweep, with <code>vg</code> at 0.9&nbsp;V. Each point of each curve is one run.</figcaption>
 </figure>
 
-<p>Each curve crosses zero where its wish is met exactly. Gain needs <code>rd</code> above 12.5&nbsp;kΩ. Bias needs it below 13.1&nbsp;kΩ. Between the two there is a narrow window where every margin is positive. A candidate in that window is <strong>feasible</strong>: it breaks nothing. Outside it, a candidate is <strong>infeasible</strong>. With <code>vg</code> held at 0.9&nbsp;V the window is narrow and the gain in it barely passes 10. To do better, both params have to move together.</p>
+<p>Each curve crosses zero where its wish is met exactly. Gain needs <code>rd</code> above 12.5&nbsp;kΩ: the pencil's 0.8&nbsp;mA/V times 12.5&nbsp;kΩ is a gain of 10. Bias needs it below 13.1&nbsp;kΩ: 160&nbsp;µA through 13.125&nbsp;kΩ leaves 1.2&nbsp;V at the drain. Between the two there is a narrow window where every margin is positive. A candidate in that window is <strong>feasible</strong>: it breaks nothing. Outside it, a candidate is <strong>infeasible</strong>. With <code>vg</code> held at 0.9&nbsp;V the window is narrow and the gain in it barely passes 10. To do better, both params have to move together.</p>
 
 <h3>Two params: a map</h3>
 
 <p>A sweep takes as many axes as you give it, and every combination of their values is one run. Two axes make a grid, and a grid of margins is a map: it shows where a design can exist at all. Sweep the bias from 0.6&nbsp;V to 1.1&nbsp;V in steps of 20&nbsp;mV, and the resistor from 2&nbsp;kΩ to 30&nbsp;kΩ in steps of 1&nbsp;kΩ:</p>
 
-<pre data-lang="sh">piperine run look --reltol 1e-6 --sweeps vg=0.6:1.1:0.02 --sweeps rd=2e3:30e3:1e3</pre>
+<pre data-lang="sh">piperine run look --reltol 1e-6 --sweeps vg=0.6:1.1:0.02 --sweeps rd=2e3:30e3:1e3 --stream sim --print rest --from 950e-9 --print-step 100e-9 --jobs 4</pre>
+<pre data-lang="text" data-cli-output="piperine run look --reltol 1e-6 --sweeps vg=0.6:1.1:0.02 --sweeps rd=2e3:30e3:1e3 --stream sim --print rest --from 950e-9 --print-step 100e-9 --jobs 4" data-cli-project="stage" data-cli-lines="1-4">run look: transient, top Stage, 754 points, 4 at once
+Stage.vg     Stage.rd    time         Stage.rest
+6.000000e-1  2.000000e3  1.000000e-6  3.279993e0
+6.000000e-1  3.000000e3  1.000000e-6  3.269990e0
+6.000000e-1  4.000000e3  1.000000e-6  3.259987e0
+6.000000e-1  5.000000e3  1.000000e-6  3.249984e0
+6.000000e-1  6.000000e3  1.000000e-6  3.239981e0
+6.000000e-1  7.000000e3  1.000000e-6  3.229977e0
+6.000000e-1  8.000000e3  1.000000e-6  3.219974e0
+6.000000e-1  9.000000e3  1.000000e-6  3.209971e0
+6.000000e-1  1.000000e4  1.000000e-6  3.199968e0
+6.000000e-1  1.100000e4  1.000000e-6  3.189965e0
+6.000000e-1  1.200000e4  1.000000e-6  3.179962e0
+6.000000e-1  1.300000e4  1.000000e-6  3.169959e0
+6.000000e-1  1.400000e4  1.000000e-6  3.159956e0
+6.000000e-1  1.500000e4  1.000000e-6  3.149953e0
+6.000000e-1  1.600000e4  1.000000e-6  3.139950e0
+6.000000e-1  1.700000e4  1.000000e-6  3.129947e0
+6.000000e-1  1.800000e4  1.000000e-6  3.119944e0
+6.000000e-1  1.900000e4  1.000000e-6  3.109941e0
+6.000000e-1  2.000000e4  1.000000e-6  3.099938e0
+6.000000e-1  2.100000e4  1.000000e-6  3.089935e0
+6.000000e-1  2.200000e4  1.000000e-6  3.079932e0
+6.000000e-1  2.300000e4  1.000000e-6  3.069929e0
+6.000000e-1  2.400000e4  1.000000e-6  3.059927e0
+6.000000e-1  2.500000e4  1.000000e-6  3.049924e0
+6.000000e-1  2.600000e4  1.000000e-6  3.039921e0
+6.000000e-1  2.700000e4  1.000000e-6  3.029918e0
+6.000000e-1  2.800000e4  1.000000e-6  3.019915e0
+6.000000e-1  2.900000e4  1.000000e-6  3.009913e0
+6.000000e-1  3.000000e4  1.000000e-6  2.999910e0
+6.200000e-1  2.000000e3  1.000000e-6  3.271193e0
+6.200000e-1  3.000000e3  1.000000e-6  3.256790e0
+6.200000e-1  4.000000e3  1.000000e-6  3.242387e0
+6.200000e-1  5.000000e3  1.000000e-6  3.227984e0
+6.200000e-1  6.000000e3  1.000000e-6  3.213581e0
+6.200000e-1  7.000000e3  1.000000e-6  3.199178e0
+6.200000e-1  8.000000e3  1.000000e-6  3.184775e0
+6.200000e-1  9.000000e3  1.000000e-6  3.170371e0
+6.200000e-1  1.000000e4  1.000000e-6  3.155968e0
+6.200000e-1  1.100000e4  1.000000e-6  3.141565e0
+6.200000e-1  1.200000e4  1.000000e-6  3.127162e0
+6.200000e-1  1.300000e4  1.000000e-6  3.112760e0
+6.200000e-1  1.400000e4  1.000000e-6  3.098357e0
+6.200000e-1  1.500000e4  1.000000e-6  3.083954e0
+6.200000e-1  1.600000e4  1.000000e-6  3.069551e0
+6.200000e-1  1.700000e4  1.000000e-6  3.055148e0
+6.200000e-1  1.800000e4  1.000000e-6  3.040745e0
+6.200000e-1  1.900000e4  1.000000e-6  3.026342e0
+6.200000e-1  2.000000e4  1.000000e-6  3.011940e0
+6.200000e-1  2.100000e4  1.000000e-6  2.997537e0
+6.200000e-1  2.200000e4  1.000000e-6  2.983134e0
+6.200000e-1  2.300000e4  1.000000e-6  2.968732e0
+6.200000e-1  2.400000e4  1.000000e-6  2.954329e0
+6.200000e-1  2.500000e4  1.000000e-6  2.939927e0
+6.200000e-1  2.600000e4  1.000000e-6  2.925524e0
+6.200000e-1  2.700000e4  1.000000e-6  2.911121e0
+6.200000e-1  2.800000e4  1.000000e-6  2.896719e0
+6.200000e-1  2.900000e4  1.000000e-6  2.882316e0
+6.200000e-1  3.000000e4  1.000000e-6  2.867914e0
+6.400000e-1  2.000000e3  1.000000e-6  3.260793e0
+6.400000e-1  3.000000e3  1.000000e-6  3.241190e0
+6.400000e-1  4.000000e3  1.000000e-6  3.221587e0
+6.400000e-1  5.000000e3  1.000000e-6  3.201984e0
+6.400000e-1  6.000000e3  1.000000e-6  3.182381e0
+6.400000e-1  7.000000e3  1.000000e-6  3.162778e0
+6.400000e-1  8.000000e3  1.000000e-6  3.143175e0
+6.400000e-1  9.000000e3  1.000000e-6  3.123572e0
+6.400000e-1  1.000000e4  1.000000e-6  3.103969e0
+6.400000e-1  1.100000e4  1.000000e-6  3.084366e0
+6.400000e-1  1.200000e4  1.000000e-6  3.064763e0
+6.400000e-1  1.300000e4  1.000000e-6  3.045160e0
+6.400000e-1  1.400000e4  1.000000e-6  3.025558e0
+6.400000e-1  1.500000e4  1.000000e-6  3.005955e0
+6.400000e-1  1.600000e4  1.000000e-6  2.986352e0
+6.400000e-1  1.700000e4  1.000000e-6  2.966750e0
+6.400000e-1  1.800000e4  1.000000e-6  2.947147e0
+6.400000e-1  1.900000e4  1.000000e-6  2.927544e0
+6.400000e-1  2.000000e4  1.000000e-6  2.907942e0
+6.400000e-1  2.100000e4  1.000000e-6  2.888339e0
+6.400000e-1  2.200000e4  1.000000e-6  2.868737e0
+6.400000e-1  2.300000e4  1.000000e-6  2.849134e0
+6.400000e-1  2.400000e4  1.000000e-6  2.829532e0
+6.400000e-1  2.500000e4  1.000000e-6  2.809930e0
+6.400000e-1  2.600000e4  1.000000e-6  2.790327e0
+6.400000e-1  2.700000e4  1.000000e-6  2.770725e0
+6.400000e-1  2.800000e4  1.000000e-6  2.751123e0
+6.400000e-1  2.900000e4  1.000000e-6  2.731521e0
+6.400000e-1  3.000000e4  1.000000e-6  2.711919e0
+6.600000e-1  2.000000e3  1.000000e-6  3.248794e0
+6.600000e-1  3.000000e3  1.000000e-6  3.223190e0
+6.600000e-1  4.000000e3  1.000000e-6  3.197587e0
+6.600000e-1  5.000000e3  1.000000e-6  3.171984e0
+6.600000e-1  6.000000e3  1.000000e-6  3.146381e0
+6.600000e-1  7.000000e3  1.000000e-6  3.120778e0
+6.600000e-1  8.000000e3  1.000000e-6  3.095175e0
+6.600000e-1  9.000000e3  1.000000e-6  3.069572e0
+6.600000e-1  1.000000e4  1.000000e-6  3.043970e0
+6.600000e-1  1.100000e4  1.000000e-6  3.018367e0
+6.600000e-1  1.200000e4  1.000000e-6  2.992764e0
+6.600000e-1  1.300000e4  1.000000e-6  2.967161e0
+6.600000e-1  1.400000e4  1.000000e-6  2.941559e0
+6.600000e-1  1.500000e4  1.000000e-6  2.915956e0
+6.600000e-1  1.600000e4  1.000000e-6  2.890354e0
+6.600000e-1  1.700000e4  1.000000e-6  2.864751e0
+6.600000e-1  1.800000e4  1.000000e-6  2.839149e0
+6.600000e-1  1.900000e4  1.000000e-6  2.813547e0
+6.600000e-1  2.000000e4  1.000000e-6  2.787944e0
+6.600000e-1  2.100000e4  1.000000e-6  2.762342e0
+6.600000e-1  2.200000e4  1.000000e-6  2.736740e0
+6.600000e-1  2.300000e4  1.000000e-6  2.711138e0
+6.600000e-1  2.400000e4  1.000000e-6  2.685536e0
+6.600000e-1  2.500000e4  1.000000e-6  2.659934e0
+6.600000e-1  2.600000e4  1.000000e-6  2.634332e0
+6.600000e-1  2.700000e4  1.000000e-6  2.608730e0
+6.600000e-1  2.800000e4  1.000000e-6  2.583128e0
+6.600000e-1  2.900000e4  1.000000e-6  2.557526e0
+6.600000e-1  3.000000e4  1.000000e-6  2.531924e0
+6.800000e-1  2.000000e3  1.000000e-6  3.235194e0
+6.800000e-1  3.000000e3  1.000000e-6  3.202790e0
+6.800000e-1  4.000000e3  1.000000e-6  3.170387e0
+6.800000e-1  5.000000e3  1.000000e-6  3.137984e0
+6.800000e-1  6.000000e3  1.000000e-6  3.105581e0
+6.800000e-1  7.000000e3  1.000000e-6  3.073178e0
+6.800000e-1  8.000000e3  1.000000e-6  3.040776e0
+6.800000e-1  9.000000e3  1.000000e-6  3.008373e0
+6.800000e-1  1.000000e4  1.000000e-6  2.975970e0
+6.800000e-1  1.100000e4  1.000000e-6  2.943568e0
+6.800000e-1  1.200000e4  1.000000e-6  2.911165e0
+6.800000e-1  1.300000e4  1.000000e-6  2.878763e0
+6.800000e-1  1.400000e4  1.000000e-6  2.846360e0
+6.800000e-1  1.500000e4  1.000000e-6  2.813958e0
+6.800000e-1  1.600000e4  1.000000e-6  2.781555e0
+6.800000e-1  1.700000e4  1.000000e-6  2.749153e0
+6.800000e-1  1.800000e4  1.000000e-6  2.716751e0
+6.800000e-1  1.900000e4  1.000000e-6  2.684349e0
+6.800000e-1  2.000000e4  1.000000e-6  2.651947e0
+6.800000e-1  2.100000e4  1.000000e-6  2.619545e0
+6.800000e-1  2.200000e4  1.000000e-6  2.587143e0
+6.800000e-1  2.300000e4  1.000000e-6  2.554741e0
+6.800000e-1  2.400000e4  1.000000e-6  2.522339e0
+6.800000e-1  2.500000e4  1.000000e-6  2.489938e0
+6.800000e-1  2.600000e4  1.000000e-6  2.457536e0
+6.800000e-1  2.700000e4  1.000000e-6  2.425135e0
+6.800000e-1  2.800000e4  1.000000e-6  2.392733e0
+6.800000e-1  2.900000e4  1.000000e-6  2.360332e0
+6.800000e-1  3.000000e4  1.000000e-6  2.327930e0
+7.000000e-1  2.000000e3  1.000000e-6  3.219994e0
+7.000000e-1  3.000000e3  1.000000e-6  3.179990e0
+7.000000e-1  4.000000e3  1.000000e-6  3.139987e0
+7.000000e-1  5.000000e3  1.000000e-6  3.099985e0
+7.000000e-1  6.000000e3  1.000000e-6  3.059982e0
+7.000000e-1  7.000000e3  1.000000e-6  3.019979e0
+7.000000e-1  8.000000e3  1.000000e-6  2.979976e0
+7.000000e-1  9.000000e3  1.000000e-6  2.939974e0
+7.000000e-1  1.000000e4  1.000000e-6  2.899971e0
+7.000000e-1  1.100000e4  1.000000e-6  2.859969e0
+7.000000e-1  1.200000e4  1.000000e-6  2.819966e0
+7.000000e-1  1.300000e4  1.000000e-6  2.779964e0
+7.000000e-1  1.400000e4  1.000000e-6  2.739962e0
+7.000000e-1  1.500000e4  1.000000e-6  2.699960e0
+7.000000e-1  1.600000e4  1.000000e-6  2.659957e0
+7.000000e-1  1.700000e4  1.000000e-6  2.619955e0
+7.000000e-1  1.800000e4  1.000000e-6  2.579954e0
+7.000000e-1  1.900000e4  1.000000e-6  2.539952e0
+7.000000e-1  2.000000e4  1.000000e-6  2.499950e0
+7.000000e-1  2.100000e4  1.000000e-6  2.459948e0
+7.000000e-1  2.200000e4  1.000000e-6  2.419947e0
+7.000000e-1  2.300000e4  1.000000e-6  2.379945e0
+7.000000e-1  2.400000e4  1.000000e-6  2.339944e0
+7.000000e-1  2.500000e4  1.000000e-6  2.299943e0
+7.000000e-1  2.600000e4  1.000000e-6  2.259941e0
+7.000000e-1  2.700000e4  1.000000e-6  2.219940e0
+7.000000e-1  2.800000e4  1.000000e-6  2.179939e0
+7.000000e-1  2.900000e4  1.000000e-6  2.139938e0
+7.000000e-1  3.000000e4  1.000000e-6  2.099937e0
+7.200000e-1  2.000000e3  1.000000e-6  3.203194e0
+7.200000e-1  3.000000e3  1.000000e-6  3.154791e0
+7.200000e-1  4.000000e3  1.000000e-6  3.106388e0
+7.200000e-1  5.000000e3  1.000000e-6  3.057985e0
+7.200000e-1  6.000000e3  1.000000e-6  3.009582e0
+7.200000e-1  7.000000e3  1.000000e-6  2.961179e0
+7.200000e-1  8.000000e3  1.000000e-6  2.912777e0
+7.200000e-1  9.000000e3  1.000000e-6  2.864374e0
+7.200000e-1  1.000000e4  1.000000e-6  2.815972e0
+7.200000e-1  1.100000e4  1.000000e-6  2.767570e0
+7.200000e-1  1.200000e4  1.000000e-6  2.719167e0
+7.200000e-1  1.300000e4  1.000000e-6  2.670765e0
+7.200000e-1  1.400000e4  1.000000e-6  2.622363e0
+7.200000e-1  1.500000e4  1.000000e-6  2.573961e0
+7.200000e-1  1.600000e4  1.000000e-6  2.525560e0
+7.200000e-1  1.700000e4  1.000000e-6  2.477158e0
+7.200000e-1  1.800000e4  1.000000e-6  2.428756e0
+7.200000e-1  1.900000e4  1.000000e-6  2.380355e0
+7.200000e-1  2.000000e4  1.000000e-6  2.331953e0
+7.200000e-1  2.100000e4  1.000000e-6  2.283552e0
+7.200000e-1  2.200000e4  1.000000e-6  2.235151e0
+7.200000e-1  2.300000e4  1.000000e-6  2.186750e0
+7.200000e-1  2.400000e4  1.000000e-6  2.138349e0
+7.200000e-1  2.500000e4  1.000000e-6  2.089948e0
+7.200000e-1  2.600000e4  1.000000e-6  2.041547e0
+7.200000e-1  2.700000e4  1.000000e-6  1.993146e0
+7.200000e-1  2.800000e4  1.000000e-6  1.944746e0
+7.200000e-1  2.900000e4  1.000000e-6  1.896345e0
+7.200000e-1  3.000000e4  1.000000e-6  1.847945e0
+7.400000e-1  2.000000e3  1.000000e-6  3.184794e0
+7.400000e-1  3.000000e3  1.000000e-6  3.127191e0
+7.400000e-1  4.000000e3  1.000000e-6  3.069588e0
+7.400000e-1  5.000000e3  1.000000e-6  3.011985e0
+7.400000e-1  6.000000e3  1.000000e-6  2.954382e0
+7.400000e-1  7.000000e3  1.000000e-6  2.896780e0
+7.400000e-1  8.000000e3  1.000000e-6  2.839177e0
+7.400000e-1  9.000000e3  1.000000e-6  2.781575e0
+7.400000e-1  1.000000e4  1.000000e-6  2.723973e0
+7.400000e-1  1.100000e4  1.000000e-6  2.666371e0
+7.400000e-1  1.200000e4  1.000000e-6  2.608769e0
+7.400000e-1  1.300000e4  1.000000e-6  2.551167e0
+7.400000e-1  1.400000e4  1.000000e-6  2.493565e0
+7.400000e-1  1.500000e4  1.000000e-6  2.435963e0
+7.400000e-1  1.600000e4  1.000000e-6  2.378362e0
+7.400000e-1  1.700000e4  1.000000e-6  2.320761e0
+7.400000e-1  1.800000e4  1.000000e-6  2.263159e0
+7.400000e-1  1.900000e4  1.000000e-6  2.205558e0
+7.400000e-1  2.000000e4  1.000000e-6  2.147957e0
+7.400000e-1  2.100000e4  1.000000e-6  2.090356e0
+7.400000e-1  2.200000e4  1.000000e-6  2.032755e0
+7.400000e-1  2.300000e4  1.000000e-6  1.975155e0
+7.400000e-1  2.400000e4  1.000000e-6  1.917554e0
+7.400000e-1  2.500000e4  1.000000e-6  1.859954e0
+7.400000e-1  2.600000e4  1.000000e-6  1.802353e0
+7.400000e-1  2.700000e4  1.000000e-6  1.744753e0
+7.400000e-1  2.800000e4  1.000000e-6  1.687153e0
+7.400000e-1  2.900000e4  1.000000e-6  1.629553e0
+7.400000e-1  3.000000e4  1.000000e-6  1.571953e0
+7.600000e-1  2.000000e3  1.000000e-6  3.164794e0
+7.600000e-1  3.000000e3  1.000000e-6  3.097191e0
+7.600000e-1  4.000000e3  1.000000e-6  3.029588e0
+7.600000e-1  5.000000e3  1.000000e-6  2.961985e0
+7.600000e-1  6.000000e3  1.000000e-6  2.894383e0
+7.600000e-1  7.000000e3  1.000000e-6  2.826780e0
+7.600000e-1  8.000000e3  1.000000e-6  2.759178e0
+7.600000e-1  9.000000e3  1.000000e-6  2.691576e0
+7.600000e-1  1.000000e4  1.000000e-6  2.623974e0
+7.600000e-1  1.100000e4  1.000000e-6  2.556372e0
+7.600000e-1  1.200000e4  1.000000e-6  2.488770e0
+7.600000e-1  1.300000e4  1.000000e-6  2.421169e0
+7.600000e-1  1.400000e4  1.000000e-6  2.353567e0
+7.600000e-1  1.500000e4  1.000000e-6  2.285966e0
+7.600000e-1  1.600000e4  1.000000e-6  2.218365e0
+7.600000e-1  1.700000e4  1.000000e-6  2.150763e0
+7.600000e-1  1.800000e4  1.000000e-6  2.083163e0
+7.600000e-1  1.900000e4  1.000000e-6  2.015562e0
+7.600000e-1  2.000000e4  1.000000e-6  1.947961e0
+7.600000e-1  2.100000e4  1.000000e-6  1.880361e0
+7.600000e-1  2.200000e4  1.000000e-6  1.812760e0
+7.600000e-1  2.300000e4  1.000000e-6  1.745160e0
+7.600000e-1  2.400000e4  1.000000e-6  1.677560e0
+7.600000e-1  2.500000e4  1.000000e-6  1.609960e0
+7.600000e-1  2.600000e4  1.000000e-6  1.542360e0
+7.600000e-1  2.700000e4  1.000000e-6  1.474760e0
+7.600000e-1  2.800000e4  1.000000e-6  1.407161e0
+7.600000e-1  2.900000e4  1.000000e-6  1.339561e0
+7.600000e-1  3.000000e4  1.000000e-6  1.271962e0
+7.800000e-1  2.000000e3  1.000000e-6  3.143194e0
+7.800000e-1  3.000000e3  1.000000e-6  3.064791e0
+7.800000e-1  4.000000e3  1.000000e-6  2.986388e0
+7.800000e-1  5.000000e3  1.000000e-6  2.907985e0
+7.800000e-1  6.000000e3  1.000000e-6  2.829583e0
+7.800000e-1  7.000000e3  1.000000e-6  2.751181e0
+7.800000e-1  8.000000e3  1.000000e-6  2.672779e0
+7.800000e-1  9.000000e3  1.000000e-6  2.594377e0
+7.800000e-1  1.000000e4  1.000000e-6  2.515975e0
+7.800000e-1  1.100000e4  1.000000e-6  2.437573e0
+7.800000e-1  1.200000e4  1.000000e-6  2.359172e0
+7.800000e-1  1.300000e4  1.000000e-6  2.280770e0
+7.800000e-1  1.400000e4  1.000000e-6  2.202369e0
+7.800000e-1  1.500000e4  1.000000e-6  2.123968e0
+7.800000e-1  1.600000e4  1.000000e-6  2.045567e0
+7.800000e-1  1.700000e4  1.000000e-6  1.967167e0
+7.800000e-1  1.800000e4  1.000000e-6  1.888766e0
+7.800000e-1  1.900000e4  1.000000e-6  1.810366e0
+7.800000e-1  2.000000e4  1.000000e-6  1.731965e0
+7.800000e-1  2.100000e4  1.000000e-6  1.653565e0
+7.800000e-1  2.200000e4  1.000000e-6  1.575165e0
+7.800000e-1  2.300000e4  1.000000e-6  1.496766e0
+7.800000e-1  2.400000e4  1.000000e-6  1.418366e0
+7.800000e-1  2.500000e4  1.000000e-6  1.339967e0
+7.800000e-1  2.600000e4  1.000000e-6  1.261567e0
+7.800000e-1  2.700000e4  1.000000e-6  1.183168e0
+7.800000e-1  2.800000e4  1.000000e-6  1.104769e0
+7.800000e-1  2.900000e4  1.000000e-6  1.026370e0
+7.800000e-1  3.000000e4  1.000000e-6  9.479716e-1
+8.000000e-1  2.000000e3  1.000000e-6  3.119994e0
+8.000000e-1  3.000000e3  1.000000e-6  3.029991e0
+8.000000e-1  4.000000e3  1.000000e-6  2.939988e0
+8.000000e-1  5.000000e3  1.000000e-6  2.849986e0
+8.000000e-1  6.000000e3  1.000000e-6  2.759983e0
+8.000000e-1  7.000000e3  1.000000e-6  2.669981e0
+8.000000e-1  8.000000e3  1.000000e-6  2.579979e0
+8.000000e-1  9.000000e3  1.000000e-6  2.489978e0
+8.000000e-1  1.000000e4  1.000000e-6  2.399976e0
+8.000000e-1  1.100000e4  1.000000e-6  2.309975e0
+8.000000e-1  1.200000e4  1.000000e-6  2.219973e0
+8.000000e-1  1.300000e4  1.000000e-6  2.129972e0
+8.000000e-1  1.400000e4  1.000000e-6  2.039971e0
+8.000000e-1  1.500000e4  1.000000e-6  1.949971e0
+8.000000e-1  1.600000e4  1.000000e-6  1.859970e0
+8.000000e-1  1.700000e4  1.000000e-6  1.769970e0
+8.000000e-1  1.800000e4  1.000000e-6  1.679970e0
+8.000000e-1  1.900000e4  1.000000e-6  1.589970e0
+8.000000e-1  2.000000e4  1.000000e-6  1.499970e0
+8.000000e-1  2.100000e4  1.000000e-6  1.409970e0
+8.000000e-1  2.200000e4  1.000000e-6  1.319971e0
+8.000000e-1  2.300000e4  1.000000e-6  1.229972e0
+8.000000e-1  2.400000e4  1.000000e-6  1.139973e0
+8.000000e-1  2.500000e4  1.000000e-6  1.049974e0
+8.000000e-1  2.600000e4  1.000000e-6  9.599750e-1
+8.000000e-1  2.700000e4  1.000000e-6  8.699765e-1
+8.000000e-1  2.800000e4  1.000000e-6  7.799782e-1
+8.000000e-1  2.900000e4  1.000000e-6  6.899800e-1
+8.000000e-1  3.000000e4  1.000000e-6  5.999820e-1
+8.200000e-1  2.000000e3  1.000000e-6  3.095194e0
+8.200000e-1  3.000000e3  1.000000e-6  2.992791e0
+8.200000e-1  4.000000e3  1.000000e-6  2.890388e0
+8.200000e-1  5.000000e3  1.000000e-6  2.787986e0
+8.200000e-1  6.000000e3  1.000000e-6  2.685584e0
+8.200000e-1  7.000000e3  1.000000e-6  2.583182e0
+8.200000e-1  8.000000e3  1.000000e-6  2.480780e0
+8.200000e-1  9.000000e3  1.000000e-6  2.378379e0
+8.200000e-1  1.000000e4  1.000000e-6  2.275977e0
+8.200000e-1  1.100000e4  1.000000e-6  2.173576e0
+8.200000e-1  1.200000e4  1.000000e-6  2.071175e0
+8.200000e-1  1.300000e4  1.000000e-6  1.968774e0
+8.200000e-1  1.400000e4  1.000000e-6  1.866374e0
+8.200000e-1  1.500000e4  1.000000e-6  1.763974e0
+8.200000e-1  1.600000e4  1.000000e-6  1.661573e0
+8.200000e-1  1.700000e4  1.000000e-6  1.559173e0
+8.200000e-1  1.800000e4  1.000000e-6  1.456774e0
+8.200000e-1  1.900000e4  1.000000e-6  1.354374e0
+8.200000e-1  2.000000e4  1.000000e-6  1.251975e0
+8.200000e-1  2.100000e4  1.000000e-6  1.149576e0
+8.200000e-1  2.200000e4  1.000000e-6  1.047177e0
+8.200000e-1  2.300000e4  1.000000e-6  9.447783e-1
+8.200000e-1  2.400000e4  1.000000e-6  8.423798e-1
+8.200000e-1  2.500000e4  1.000000e-6  7.399815e-1
+8.200000e-1  2.600000e4  1.000000e-6  6.375834e-1
+8.200000e-1  2.700000e4  1.000000e-6  5.351855e-1
+8.200000e-1  2.800000e4  1.000000e-6  4.327879e-1
+8.200000e-1  2.900000e4  1.000000e-6  3.303904e-1
+8.200000e-1  3.000000e4  1.000000e-6  2.788331e-1
+8.400000e-1  2.000000e3  1.000000e-6  3.068794e0
+8.400000e-1  3.000000e3  1.000000e-6  2.953191e0
+8.400000e-1  4.000000e3  1.000000e-6  2.837589e0
+8.400000e-1  5.000000e3  1.000000e-6  2.721986e0
+8.400000e-1  6.000000e3  1.000000e-6  2.606384e0
+8.400000e-1  7.000000e3  1.000000e-6  2.490783e0
+8.400000e-1  8.000000e3  1.000000e-6  2.375181e0
+8.400000e-1  9.000000e3  1.000000e-6  2.259580e0
+8.400000e-1  1.000000e4  1.000000e-6  2.143979e0
+8.400000e-1  1.100000e4  1.000000e-6  2.028378e0
+8.400000e-1  1.200000e4  1.000000e-6  1.912777e0
+8.400000e-1  1.300000e4  1.000000e-6  1.797177e0
+8.400000e-1  1.400000e4  1.000000e-6  1.681576e0
+8.400000e-1  1.500000e4  1.000000e-6  1.565977e0
+8.400000e-1  1.600000e4  1.000000e-6  1.450377e0
+8.400000e-1  1.700000e4  1.000000e-6  1.334777e0
+8.400000e-1  1.800000e4  1.000000e-6  1.219178e0
+8.400000e-1  1.900000e4  1.000000e-6  1.103579e0
+8.400000e-1  2.000000e4  1.000000e-6  9.879802e-1
+8.400000e-1  2.100000e4  1.000000e-6  8.723817e-1
+8.400000e-1  2.200000e4  1.000000e-6  7.567834e-1
+8.400000e-1  2.300000e4  1.000000e-6  6.411853e-1
+8.400000e-1  2.400000e4  1.000000e-6  5.255874e-1
+8.400000e-1  2.500000e4  1.000000e-6  4.099898e-1
+8.400000e-1  2.600000e4  1.000000e-6  3.131441e-1
+8.400000e-1  2.700000e4  1.000000e-6  2.790604e-1
+8.400000e-1  2.800000e4  1.000000e-6  2.568381e-1
+8.400000e-1  2.900000e4  1.000000e-6  2.396466e-1
+8.400000e-1  3.000000e4  1.000000e-6  2.254747e-1
+8.600000e-1  2.000000e3  1.000000e-6  3.040794e0
+8.600000e-1  3.000000e3  1.000000e-6  2.911191e0
+8.600000e-1  4.000000e3  1.000000e-6  2.781589e0
+8.600000e-1  5.000000e3  1.000000e-6  2.651987e0
+8.600000e-1  6.000000e3  1.000000e-6  2.522385e0
+8.600000e-1  7.000000e3  1.000000e-6  2.392783e0
+8.600000e-1  8.000000e3  1.000000e-6  2.263182e0
+8.600000e-1  9.000000e3  1.000000e-6  2.133581e0
+8.600000e-1  1.000000e4  1.000000e-6  2.003980e0
+8.600000e-1  1.100000e4  1.000000e-6  1.874379e0
+8.600000e-1  1.200000e4  1.000000e-6  1.744779e0
+8.600000e-1  1.300000e4  1.000000e-6  1.615179e0
+8.600000e-1  1.400000e4  1.000000e-6  1.485579e0
+8.600000e-1  1.500000e4  1.000000e-6  1.355980e0
+8.600000e-1  1.600000e4  1.000000e-6  1.226380e0
+8.600000e-1  1.700000e4  1.000000e-6  1.096781e0
+8.600000e-1  1.800000e4  1.000000e-6  9.671826e-1
+8.600000e-1  1.900000e4  1.000000e-6  8.375841e-1
+8.600000e-1  2.000000e4  1.000000e-6  7.079858e-1
+8.600000e-1  2.100000e4  1.000000e-6  5.783879e-1
+8.600000e-1  2.200000e4  1.000000e-6  4.487901e-1
+8.600000e-1  2.300000e4  1.000000e-6  3.343383e-1
+8.600000e-1  2.400000e4  1.000000e-6  2.940329e-1
+8.600000e-1  2.500000e4  1.000000e-6  2.686435e-1
+8.600000e-1  2.600000e4  1.000000e-6  2.492571e-1
+8.600000e-1  2.700000e4  1.000000e-6  2.334176e-1
+8.600000e-1  2.800000e4  1.000000e-6  2.199993e-1
+8.600000e-1  2.900000e4  1.000000e-6  2.083682e-1
+8.600000e-1  3.000000e4  1.000000e-6  1.981226e-1
+8.800000e-1  2.000000e3  1.000000e-6  3.011194e0
+8.800000e-1  3.000000e3  1.000000e-6  2.866791e0
+8.800000e-1  4.000000e3  1.000000e-6  2.722389e0
+8.800000e-1  5.000000e3  1.000000e-6  2.577987e0
+8.800000e-1  6.000000e3  1.000000e-6  2.433585e0
+8.800000e-1  7.000000e3  1.000000e-6  2.289184e0
+8.800000e-1  8.000000e3  1.000000e-6  2.144783e0
+8.800000e-1  9.000000e3  1.000000e-6  2.000382e0
+8.800000e-1  1.000000e4  1.000000e-6  1.855981e0
+8.800000e-1  1.100000e4  1.000000e-6  1.711581e0
+8.800000e-1  1.200000e4  1.000000e-6  1.567181e0
+8.800000e-1  1.300000e4  1.000000e-6  1.422782e0
+8.800000e-1  1.400000e4  1.000000e-6  1.278382e0
+8.800000e-1  1.500000e4  1.000000e-6  1.133983e0
+8.800000e-1  1.600000e4  1.000000e-6  9.895842e-1
+8.800000e-1  1.700000e4  1.000000e-6  8.451856e-1
+8.800000e-1  1.800000e4  1.000000e-6  7.007874e-1
+8.800000e-1  1.900000e4  1.000000e-6  5.563894e-1
+8.800000e-1  2.000000e4  1.000000e-6  4.119918e-1
+8.800000e-1  2.100000e4  1.000000e-6  3.268706e-1
+8.800000e-1  2.200000e4  1.000000e-6  2.923210e-1
+8.800000e-1  2.300000e4  1.000000e-6  2.678872e-1
+8.800000e-1  2.400000e4  1.000000e-6  2.486242e-1
+8.800000e-1  2.500000e4  1.000000e-6  2.326673e-1
+8.800000e-1  2.600000e4  1.000000e-6  2.190577e-1
+8.800000e-1  2.700000e4  1.000000e-6  2.072203e-1
+8.800000e-1  2.800000e4  1.000000e-6  1.967767e-1
+8.800000e-1  2.900000e4  1.000000e-6  1.874610e-1
+8.800000e-1  3.000000e4  1.000000e-6  1.790785e-1
+9.000000e-1  2.000000e3  1.000000e-6  2.979994e0
+9.000000e-1  3.000000e3  1.000000e-6  2.819992e0
+9.000000e-1  4.000000e3  1.000000e-6  2.659989e0
+9.000000e-1  5.000000e3  1.000000e-6  2.499988e0
+9.000000e-1  6.000000e3  1.000000e-6  2.339986e0
+9.000000e-1  7.000000e3  1.000000e-6  2.179985e0
+9.000000e-1  8.000000e3  1.000000e-6  2.019984e0
+9.000000e-1  9.000000e3  1.000000e-6  1.859983e0
+9.000000e-1  1.000000e4  1.000000e-6  1.699983e0
+9.000000e-1  1.100000e4  1.000000e-6  1.539983e0
+9.000000e-1  1.200000e4  1.000000e-6  1.379983e0
+9.000000e-1  1.300000e4  1.000000e-6  1.219984e0
+9.000000e-1  1.400000e4  1.000000e-6  1.059985e0
+9.000000e-1  1.500000e4  1.000000e-6  8.999865e-1
+9.000000e-1  1.600000e4  1.000000e-6  7.399882e-1
+9.000000e-1  1.700000e4  1.000000e-6  5.799901e-1
+9.000000e-1  1.800000e4  1.000000e-6  4.199924e-1
+9.000000e-1  1.900000e4  1.000000e-6  3.365312e-1
+9.000000e-1  2.000000e4  1.000000e-6  2.999988e-1
+9.000000e-1  2.100000e4  1.000000e-6  2.739031e-1
+9.000000e-1  2.200000e4  1.000000e-6  2.533207e-1
+9.000000e-1  2.300000e4  1.000000e-6  2.363049e-1
+9.000000e-1  2.400000e4  1.000000e-6  2.218335e-1
+9.000000e-1  2.500000e4  1.000000e-6  2.092864e-1
+9.000000e-1  2.600000e4  1.000000e-6  1.982521e-1
+9.000000e-1  2.700000e4  1.000000e-6  1.884409e-1
+9.000000e-1  2.800000e4  1.000000e-6  1.796395e-1
+9.000000e-1  2.900000e4  1.000000e-6  1.716860e-1
+9.000000e-1  3.000000e4  1.000000e-6  1.644539e-1
+9.200000e-1  2.000000e3  1.000000e-6  2.947194e0
+9.200000e-1  3.000000e3  1.000000e-6  2.770792e0
+9.200000e-1  4.000000e3  1.000000e-6  2.594390e0
+9.200000e-1  5.000000e3  1.000000e-6  2.417988e0
+9.200000e-1  6.000000e3  1.000000e-6  2.241587e0
+9.200000e-1  7.000000e3  1.000000e-6  2.065186e0
+9.200000e-1  8.000000e3  1.000000e-6  1.888785e0
+9.200000e-1  9.000000e3  1.000000e-6  1.712385e0
+9.200000e-1  1.000000e4  1.000000e-6  1.535985e0
+9.200000e-1  1.100000e4  1.000000e-6  1.359585e0
+9.200000e-1  1.200000e4  1.000000e-6  1.183186e0
+9.200000e-1  1.300000e4  1.000000e-6  1.006787e0
+9.200000e-1  1.400000e4  1.000000e-6  8.303884e-1
+9.200000e-1  1.500000e4  1.000000e-6  6.539902e-1
+9.200000e-1  1.600000e4  1.000000e-6  4.775924e-1
+9.200000e-1  1.700000e4  1.000000e-6  3.607910e-1
+9.200000e-1  1.800000e4  1.000000e-6  3.167361e-1
+9.200000e-1  1.900000e4  1.000000e-6  2.865852e-1
+9.200000e-1  2.000000e4  1.000000e-6  2.632715e-1
+9.200000e-1  2.100000e4  1.000000e-6  2.442493e-1
+9.200000e-1  2.200000e4  1.000000e-6  2.282333e-1
+9.200000e-1  2.300000e4  1.000000e-6  2.144609e-1
+9.200000e-1  2.400000e4  1.000000e-6  2.024340e-1
+9.200000e-1  2.500000e4  1.000000e-6  1.918061e-1
+9.200000e-1  2.600000e4  1.000000e-6  1.823246e-1
+9.200000e-1  2.700000e4  1.000000e-6  1.737990e-1
+9.200000e-1  2.800000e4  1.000000e-6  1.660817e-1
+9.200000e-1  2.900000e4  1.000000e-6  1.590560e-1
+9.200000e-1  3.000000e4  1.000000e-6  1.526281e-1
+9.400000e-1  2.000000e3  1.000000e-6  2.912794e0
+9.400000e-1  3.000000e3  1.000000e-6  2.719192e0
+9.400000e-1  4.000000e3  1.000000e-6  2.525590e0
+9.400000e-1  5.000000e3  1.000000e-6  2.331988e0
+9.400000e-1  6.000000e3  1.000000e-6  2.138387e0
+9.400000e-1  7.000000e3  1.000000e-6  1.944786e0
+9.400000e-1  8.000000e3  1.000000e-6  1.751186e0
+9.400000e-1  9.000000e3  1.000000e-6  1.557586e0
+9.400000e-1  1.000000e4  1.000000e-6  1.363986e0
+9.400000e-1  1.100000e4  1.000000e-6  1.170387e0
+9.400000e-1  1.200000e4  1.000000e-6  9.767883e-1
+9.400000e-1  1.300000e4  1.000000e-6  7.831898e-1
+9.400000e-1  1.400000e4  1.000000e-6  5.895917e-1
+9.400000e-1  1.500000e4  1.000000e-6  4.097342e-1
+9.400000e-1  1.600000e4  1.000000e-6  3.454450e-1
+9.400000e-1  1.700000e4  1.000000e-6  3.074548e-1
+9.400000e-1  1.800000e4  1.000000e-6  2.794085e-1
+9.400000e-1  1.900000e4  1.000000e-6  2.571114e-1
+9.400000e-1  2.000000e4  1.000000e-6  2.386701e-1
+9.400000e-1  2.100000e4  1.000000e-6  2.230261e-1
+9.400000e-1  2.200000e4  1.000000e-6  2.095144e-1
+9.400000e-1  2.300000e4  1.000000e-6  1.976843e-1
+9.400000e-1  2.400000e4  1.000000e-6  1.872140e-1
+9.400000e-1  2.500000e4  1.000000e-6  1.778650e-1
+9.400000e-1  2.600000e4  1.000000e-6  1.694550e-1
+9.400000e-1  2.700000e4  1.000000e-6  1.618416e-1
+9.400000e-1  2.800000e4  1.000000e-6  1.549113e-1
+9.400000e-1  2.900000e4  1.000000e-6  1.485721e-1
+9.400000e-1  3.000000e4  1.000000e-6  1.427485e-1
+9.600000e-1  2.000000e3  1.000000e-6  2.876794e0
+9.600000e-1  3.000000e3  1.000000e-6  2.665192e0
+9.600000e-1  4.000000e3  1.000000e-6  2.453590e0
+9.600000e-1  5.000000e3  1.000000e-6  2.241989e0
+9.600000e-1  6.000000e3  1.000000e-6  2.030388e0
+9.600000e-1  7.000000e3  1.000000e-6  1.818787e0
+9.600000e-1  8.000000e3  1.000000e-6  1.607187e0
+9.600000e-1  9.000000e3  1.000000e-6  1.395587e0
+9.600000e-1  1.000000e4  1.000000e-6  1.183988e0
+9.600000e-1  1.100000e4  1.000000e-6  9.723893e-1
+9.600000e-1  1.200000e4  1.000000e-6  7.607909e-1
+9.600000e-1  1.300000e4  1.000000e-6  5.491929e-1
+9.600000e-1  1.400000e4  1.000000e-6  3.956205e-1
+9.600000e-1  1.500000e4  1.000000e-6  3.404343e-1
+9.600000e-1  1.600000e4  1.000000e-6  3.039618e-1
+9.600000e-1  1.700000e4  1.000000e-6  2.763237e-1
+9.600000e-1  1.800000e4  1.000000e-6  2.541240e-1
+9.600000e-1  1.900000e4  1.000000e-6  2.356785e-1
+9.600000e-1  2.000000e4  1.000000e-6  2.199996e-1
+9.600000e-1  2.100000e4  1.000000e-6  2.064487e-1
+9.600000e-1  2.200000e4  1.000000e-6  1.945853e-1
+9.600000e-1  2.300000e4  1.000000e-6  1.840908e-1
+9.600000e-1  2.400000e4  1.000000e-6  1.747274e-1
+9.600000e-1  2.500000e4  1.000000e-6  1.663120e-1
+9.600000e-1  2.600000e4  1.000000e-6  1.587012e-1
+9.600000e-1  2.700000e4  1.000000e-6  1.517802e-1
+9.600000e-1  2.800000e4  1.000000e-6  1.454561e-1
+9.600000e-1  2.900000e4  1.000000e-6  1.396523e-1
+9.600000e-1  3.000000e4  1.000000e-6  1.343054e-1
+9.800000e-1  2.000000e3  1.000000e-6  2.839194e0
+9.800000e-1  3.000000e3  1.000000e-6  2.608792e0
+9.800000e-1  4.000000e3  1.000000e-6  2.378390e0
+9.800000e-1  5.000000e3  1.000000e-6  2.147989e0
+9.800000e-1  6.000000e3  1.000000e-6  1.917588e0
+9.800000e-1  7.000000e3  1.000000e-6  1.687188e0
+9.800000e-1  8.000000e3  1.000000e-6  1.456788e0
+9.800000e-1  9.000000e3  1.000000e-6  1.226389e0
+9.800000e-1  1.000000e4  1.000000e-6  9.959900e-1
+9.800000e-1  1.100000e4  1.000000e-6  7.655916e-1
+9.800000e-1  1.200000e4  1.000000e-6  5.351936e-1
+9.800000e-1  1.300000e4  1.000000e-6  3.961643e-1
+9.800000e-1  1.400000e4  1.000000e-6  3.417968e-1
+9.800000e-1  1.500000e4  1.000000e-6  3.047394e-1
+9.800000e-1  1.600000e4  1.000000e-6  2.764589e-1
+9.800000e-1  1.700000e4  1.000000e-6  2.537109e-1
+9.800000e-1  1.800000e4  1.000000e-6  2.348214e-1
+9.800000e-1  1.900000e4  1.000000e-6  2.187889e-1
+9.800000e-1  2.000000e4  1.000000e-6  2.049580e-1
+9.800000e-1  2.100000e4  1.000000e-6  1.928732e-1
+9.800000e-1  2.200000e4  1.000000e-6  1.822044e-1
+9.800000e-1  2.300000e4  1.000000e-6  1.727041e-1
+9.800000e-1  2.400000e4  1.000000e-6  1.641819e-1
+9.800000e-1  2.500000e4  1.000000e-6  1.564885e-1
+9.800000e-1  2.600000e4  1.000000e-6  1.495045e-1
+9.800000e-1  2.700000e4  1.000000e-6  1.431333e-1
+9.800000e-1  2.800000e4  1.000000e-6  1.372955e-1
+9.800000e-1  2.900000e4  1.000000e-6  1.319251e-1
+9.800000e-1  3.000000e4  1.000000e-6  1.269669e-1
+1.000000e0   2.000000e3  1.000000e-6  2.799994e0
+1.000000e0   3.000000e3  1.000000e-6  2.549992e0
+1.000000e0   4.000000e3  1.000000e-6  2.299991e0
+1.000000e0   5.000000e3  1.000000e-6  2.049990e0
+1.000000e0   6.000000e3  1.000000e-6  1.799989e0
+1.000000e0   7.000000e3  1.000000e-6  1.549989e0
+1.000000e0   8.000000e3  1.000000e-6  1.299990e0
+1.000000e0   9.000000e3  1.000000e-6  1.049991e0
+1.000000e0   1.000000e4  1.000000e-6  7.999920e-1
+1.000000e0   1.100000e4  1.000000e-6  5.499940e-1
+1.000000e0   1.200000e4  1.000000e-6  4.060083e-1
+1.000000e0   1.300000e4  1.000000e-6  3.484746e-1
+1.000000e0   1.400000e4  1.000000e-6  3.092726e-1
+1.000000e0   1.500000e4  1.000000e-6  2.794737e-1
+1.000000e0   1.600000e4  1.000000e-6  2.556111e-1
+1.000000e0   1.700000e4  1.000000e-6  2.358825e-1
+1.000000e0   1.800000e4  1.000000e-6  2.192064e-1
+1.000000e0   1.900000e4  1.000000e-6  2.048748e-1
+1.000000e0   2.000000e4  1.000000e-6  1.923963e-1
+1.000000e0   2.100000e4  1.000000e-6  1.814154e-1
+1.000000e0   2.200000e4  1.000000e-6  1.716661e-1
+1.000000e0   2.300000e4  1.000000e-6  1.629445e-1
+1.000000e0   2.400000e4  1.000000e-6  1.550909e-1
+1.000000e0   2.500000e4  1.000000e-6  1.479783e-1
+1.000000e0   2.600000e4  1.000000e-6  1.415038e-1
+1.000000e0   2.700000e4  1.000000e-6  1.355833e-1
+1.000000e0   2.800000e4  1.000000e-6  1.301472e-1
+1.000000e0   2.900000e4  1.000000e-6  1.251372e-1
+1.000000e0   3.000000e4  1.000000e-6  1.205044e-1
+1.020000e0   2.000000e3  1.000000e-6  2.759194e0
+1.020000e0   3.000000e3  1.000000e-6  2.488793e0
+1.020000e0   4.000000e3  1.000000e-6  2.218391e0
+1.020000e0   5.000000e3  1.000000e-6  1.947990e0
+1.020000e0   6.000000e3  1.000000e-6  1.677590e0
+1.020000e0   7.000000e3  1.000000e-6  1.407190e0
+1.020000e0   8.000000e3  1.000000e-6  1.136791e0
+1.020000e0   9.000000e3  1.000000e-6  8.663922e-1
+1.020000e0   1.000000e4  1.000000e-6  5.959940e-1
+1.020000e0   1.100000e4  1.000000e-6  4.249580e-1
+1.020000e0   1.200000e4  1.000000e-6  3.604956e-1
+1.020000e0   1.300000e4  1.000000e-6  3.175602e-1
+1.020000e0   1.400000e4  1.000000e-6  2.853361e-1
+1.020000e0   1.500000e4  1.000000e-6  2.597724e-1
+1.020000e0   1.600000e4  1.000000e-6  2.387971e-1
+1.020000e0   1.700000e4  1.000000e-6  2.211804e-1
+1.020000e0   1.800000e4  1.000000e-6  2.061239e-1
+1.020000e0   1.900000e4  1.000000e-6  1.930780e-1
+1.020000e0   2.000000e4  1.000000e-6  1.816473e-1
+1.020000e0   2.100000e4  1.000000e-6  1.715380e-1
+1.020000e0   2.200000e4  1.000000e-6  1.625259e-1
+1.020000e0   2.300000e4  1.000000e-6  1.544367e-1
+1.020000e0   2.400000e4  1.000000e-6  1.471319e-1
+1.020000e0   2.500000e4  1.000000e-6  1.405001e-1
+1.020000e0   2.600000e4  1.000000e-6  1.344507e-1
+1.020000e0   2.700000e4  1.000000e-6  1.289088e-1
+1.020000e0   2.800000e4  1.000000e-6  1.238121e-1
+1.020000e0   2.900000e4  1.000000e-6  1.191082e-1
+1.020000e0   3.000000e4  1.000000e-6  1.147529e-1
+1.040000e0   2.000000e3  1.000000e-6  2.716795e0
+1.040000e0   3.000000e3  1.000000e-6  2.425193e0
+1.040000e0   4.000000e3  1.000000e-6  2.133591e0
+1.040000e0   5.000000e3  1.000000e-6  1.841991e0
+1.040000e0   6.000000e3  1.000000e-6  1.550391e0
+1.040000e0   7.000000e3  1.000000e-6  1.258791e0
+1.040000e0   8.000000e3  1.000000e-6  9.671923e-1
+1.040000e0   9.000000e3  1.000000e-6  6.755939e-1
+1.040000e0   1.000000e4  1.000000e-6  4.554621e-1
+1.040000e0   1.100000e4  1.000000e-6  3.786759e-1
+1.040000e0   1.200000e4  1.000000e-6  3.299993e-1
+1.040000e0   1.300000e4  1.000000e-6  2.942576e-1
+1.040000e0   1.400000e4  1.000000e-6  2.663069e-1
+1.040000e0   1.500000e4  1.000000e-6  2.436193e-1
+1.040000e0   1.600000e4  1.000000e-6  2.247290e-1
+1.040000e0   1.700000e4  1.000000e-6  2.087009e-1
+1.040000e0   1.800000e4  1.000000e-6  1.948992e-1
+1.040000e0   1.900000e4  1.000000e-6  1.828715e-1
+1.040000e0   2.000000e4  1.000000e-6  1.722849e-1
+1.040000e0   2.100000e4  1.000000e-6  1.628875e-1
+1.040000e0   2.200000e4  1.000000e-6  1.544845e-1
+1.040000e0   2.300000e4  1.000000e-6  1.469226e-1
+1.040000e0   2.400000e4  1.000000e-6  1.400790e-1
+1.040000e0   2.500000e4  1.000000e-6  1.338543e-1
+1.040000e0   2.600000e4  1.000000e-6  1.281668e-1
+1.040000e0   2.700000e4  1.000000e-6  1.229490e-1
+1.040000e0   2.800000e4  1.000000e-6  1.181441e-1
+1.040000e0   2.900000e4  1.000000e-6  1.137045e-1
+1.040000e0   3.000000e4  1.000000e-6  1.095896e-1
+1.060000e0   2.000000e3  1.000000e-6  2.672795e0
+1.060000e0   3.000000e3  1.000000e-6  2.359193e0
+1.060000e0   4.000000e3  1.000000e-6  2.045592e0
+1.060000e0   5.000000e3  1.000000e-6  1.731991e0
+1.060000e0   6.000000e3  1.000000e-6  1.418391e0
+1.060000e0   7.000000e3  1.000000e-6  1.104792e0
+1.060000e0   8.000000e3  1.000000e-6  7.911937e-1
+1.060000e0   9.000000e3  1.000000e-6  5.049098e-1
+1.060000e0   1.000000e4  1.000000e-6  4.048162e-1
+1.060000e0   1.100000e4  1.000000e-6  3.474322e-1
+1.060000e0   1.200000e4  1.000000e-6  3.067038e-1
+1.060000e0   1.300000e4  1.000000e-6  2.754904e-1
+1.060000e0   1.400000e4  1.000000e-6  2.505166e-1
+1.060000e0   1.500000e4  1.000000e-6  2.299538e-1
+1.060000e0   1.600000e4  1.000000e-6  2.126648e-1
+1.060000e0   1.700000e4  1.000000e-6  1.978907e-1
+1.060000e0   1.800000e4  1.000000e-6  1.850998e-1
+1.060000e0   1.900000e4  1.000000e-6  1.739056e-1
+1.060000e0   2.000000e4  1.000000e-6  1.640188e-1
+1.060000e0   2.100000e4  1.000000e-6  1.552178e-1
+1.060000e0   2.200000e4  1.000000e-6  1.473295e-1
+1.060000e0   2.300000e4  1.000000e-6  1.402164e-1
+1.060000e0   2.400000e4  1.000000e-6  1.337679e-1
+1.060000e0   2.500000e4  1.000000e-6  1.278937e-1
+1.060000e0   2.600000e4  1.000000e-6  1.225193e-1
+1.060000e0   2.700000e4  1.000000e-6  1.175830e-1
+1.060000e0   2.800000e4  1.000000e-6  1.130326e-1
+1.060000e0   2.900000e4  1.000000e-6  1.088242e-1
+1.060000e0   3.000000e4  1.000000e-6  1.049204e-1
+1.080000e0   2.000000e3  1.000000e-6  2.627195e0
+1.080000e0   3.000000e3  1.000000e-6  2.290793e0
+1.080000e0   4.000000e3  1.000000e-6  1.954392e0
+1.080000e0   5.000000e3  1.000000e-6  1.617992e0
+1.080000e0   6.000000e3  1.000000e-6  1.281592e0
+1.080000e0   7.000000e3  1.000000e-6  9.451934e-1
+1.080000e0   8.000000e3  1.000000e-6  6.087951e-1
+1.080000e0   9.000000e3  1.000000e-6  4.425150e-1
+1.080000e0   1.000000e4  1.000000e-6  3.713489e-1
+1.080000e0   1.100000e4  1.000000e-6  3.234716e-1
+1.080000e0   1.200000e4  1.000000e-6  2.877958e-1
+1.080000e0   1.300000e4  1.000000e-6  2.597851e-1
+1.080000e0   1.400000e4  1.000000e-6  2.370455e-1
+1.080000e0   1.500000e4  1.000000e-6  2.181397e-1
+1.080000e0   1.600000e4  1.000000e-6  2.021329e-1
+1.080000e0   1.700000e4  1.000000e-6  1.883830e-1
+1.080000e0   1.800000e4  1.000000e-6  1.764303e-1
+1.080000e0   1.900000e4  1.000000e-6  1.659355e-1
+1.080000e0   2.000000e4  1.000000e-6  1.566417e-1
+1.080000e0   2.100000e4  1.000000e-6  1.483502e-1
+1.080000e0   2.200000e4  1.000000e-6  1.409045e-1
+1.080000e0   2.300000e4  1.000000e-6  1.341797e-1
+1.080000e0   2.400000e4  1.000000e-6  1.280746e-1
+1.080000e0   2.500000e4  1.000000e-6  1.225064e-1
+1.080000e0   2.600000e4  1.000000e-6  1.174066e-1
+1.080000e0   2.700000e4  1.000000e-6  1.127178e-1
+1.080000e0   2.800000e4  1.000000e-6  1.083920e-1
+1.080000e0   2.900000e4  1.000000e-6  1.043882e-1
+1.080000e0   3.000000e4  1.000000e-6  1.006715e-1
+1.100000e0   2.000000e3  1.000000e-6  2.579995e0
+1.100000e0   3.000000e3  1.000000e-6  2.219993e0
+1.100000e0   4.000000e3  1.000000e-6  1.859993e0
+1.100000e0   5.000000e3  1.000000e-6  1.499993e0
+1.100000e0   6.000000e3  1.000000e-6  1.139993e0
+1.100000e0   7.000000e3  1.000000e-6  7.799945e-1
+1.100000e0   8.000000e3  1.000000e-6  4.999985e-1
+1.100000e0   9.000000e3  1.000000e-6  4.043846e-1
+1.100000e0   1.000000e4  1.000000e-6  3.458613e-1
+1.100000e0   1.100000e4  1.000000e-6  3.039697e-1
+1.100000e0   1.200000e4  1.000000e-6  2.718878e-1
+1.100000e0   1.300000e4  1.000000e-6  2.463044e-1
+1.100000e0   1.400000e4  1.000000e-6  2.253259e-1
+1.100000e0   1.500000e4  1.000000e-6  2.077616e-1
+1.100000e0   1.600000e4  1.000000e-6  1.928133e-1
+1.100000e0   1.700000e4  1.000000e-6  1.799213e-1
+1.100000e0   1.800000e4  1.000000e-6  1.686789e-1
+1.100000e0   1.900000e4  1.000000e-6  1.587825e-1
+1.100000e0   2.000000e4  1.000000e-6  1.499998e-1
+1.100000e0   2.100000e4  1.000000e-6  1.421503e-1
+1.100000e0   2.200000e4  1.000000e-6  1.350907e-1
+1.100000e0   2.300000e4  1.000000e-6  1.287063e-1
+1.100000e0   2.400000e4  1.000000e-6  1.229035e-1
+1.100000e0   2.500000e4  1.000000e-6  1.176056e-1
+1.100000e0   2.600000e4  1.000000e-6  1.127490e-1
+1.100000e0   2.700000e4  1.000000e-6  1.082803e-1
+1.100000e0   2.800000e4  1.000000e-6  1.041545e-1
+1.100000e0   2.900000e4  1.000000e-6  1.003333e-1
+1.100000e0   3.000000e4  1.000000e-6  9.678411e-2</pre>
 
-<p>The flag <code>--reltol 1e-6</code> is the one of the sweep above. It asks the solver for more exact voltages, and chapter 37 shows why these margins need it.</p>
+<p>The flag <code>--stream sim</code> keeps three thousand lines of margins off the terminal: it prints only the reserved stream <code>sim</code>, which is empty in this design. The runs write their margins all the same, and a program will read them in a moment.</p>
+
+<p>The flag <code>--reltol 1e-6</code> is the one of the sweep above. It asks the solver for more exact voltages, the tolerance of <a class="ch" href="#simulation">chapter 10</a>, and <a class="ch" href="#sizing">chapter 16</a> shows why these margins need it.</p>
 
 <p>That is 26 values times 29 values: 754 runs, each with its four margins. The figure paints each run as one cell:</p>
 
@@ -1059,6 +2128,92 @@ stop = 1e-6</pre>
 
 <p>Read the map before any number. Most of the plane breaks a limit: too much current on the right, a drain that rests too low or moves too slowly at the top. A third of the cells, 254, break none of the three limits, and in 246 of those the gain is under 10: they fill the lower left. The cells where all four margins are positive are a thin sliver between the two regions: 8 cells of 754. The best of them is <code>vg</code>&nbsp;=&nbsp;0.86&nbsp;V and <code>rd</code>&nbsp;=&nbsp;16&nbsp;kΩ, with a gain margin of 0.15, a gain of 11.5.</p>
 
+<p>Counts like these are not read off a picture. A program makes them. A sweep hands each point to a function of yours as it finishes, with the values of the point and the margins its run wrote, and the program keeps what it wants of the 754:</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="map" data-host-project="stage">import piperine
+
+cells = []
+
+
+def keep(index, values, point):
+    cells.append((values, dict(point.verdict.targets)))
+
+
+project = piperine.Project.open(".")
+axes = [piperine.Axis.linear("vg", 0.6, 1.1, 0.02), piperine.Axis.linear("rd", 2e3, 30e3, 1e3)]
+project.sweep("look", axes=axes, on_point=keep, reltol=1e-6)
+
+limits = [m for _, m in cells if min(m["Stage.speed"], m["Stage.bias"], m["Stage.power"]) &gt; 0]
+good = [(v, m) for v, m in cells if min(m.values()) &gt; 0]
+print(f"{len(cells)} cells")
+print(f"{len(limits)} keep speed, bias and power; {sum(m['Stage.gain'] &lt;= 0 for m in limits)} of them miss the gain")
+print(f"{len(good)} meet all four wishes")
+values, margins = max(good, key=lambda cell: cell[1]["Stage.gain"])
+print(f"best: vg = {values['Stage.vg']:.2f} V, rd = {values['Stage.rd'] / 1e3:.0f} k, gain margin {margins['Stage.gain']:.3f}")</pre>
+<pre data-lang="rust" data-host-run="map" data-host-project="stage">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchSink, CompiledDesign, Failure, HostValue, PointResult, Project, RequestOverrides, Settings, TargetMargin};
+
+/// One cell of the map: its two values and the margins its run wrote.
+struct Cell {
+    vg: f64,
+    rd: f64,
+    margins: Vec&lt;TargetMargin&gt;,
+}
+
+impl Cell {
+    /// The margin `name` of this cell.
+    fn margin(&amp;self, name: &amp;str) -&gt; f64 {
+        TargetMargin::worst(&amp;self.margins, name).unwrap_or(f64::NAN)
+    }
+
+    /// Whether every margin of `names` is positive here.
+    fn keeps(&amp;self, names: &amp;[&amp;str]) -&gt; bool {
+        names.iter().all(|name| self.margin(name) &gt; 0.0)
+    }
+}
+
+/// Keeps every point of the sweep as a cell.
+#[derive(Default)]
+struct Map {
+    cells: Vec&lt;Cell&gt;,
+}
+
+impl BatchSink for Map {
+    fn point(&amp;mut self, _index: u32, values: &amp;[(String, HostValue)], result: &amp;Result&lt;PointResult, Failure&gt;) {
+        if let (Ok(point), [(_, HostValue::Real(vg)), (_, HostValue::Real(rd))]) = (result, values) {
+            self.cells.push(Cell { vg: *vg, rd: *rd, margins: point.verdict.targets().to_vec() });
+        }
+    }
+}
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = Project::at(Path::new("."))?;
+    let grid = RequestOverrides { sweeps: vec!["vg=0.6:1.1:0.02".into(), "rd=2e3:30e3:1e3".into()], reltol: Some(1e-6), ..RequestOverrides::default() };
+    let spec = project.request(Some("look"), &amp;grid)?;
+    let design = CompiledDesign::build(&amp;project, &amp;spec, &amp;Settings::from_environment()?)?;
+    let mut map = Map::default();
+    Batch::of(&amp;spec)?.ok_or("the run has no batch key")?.run(&amp;design, &amp;spec, &amp;BatchOptions::default(), &amp;mut map)?;
+
+    let limits: Vec&lt;&amp;Cell&gt; = map.cells.iter().filter(|cell| cell.keeps(&amp;["speed", "bias", "power"])).collect();
+    let good: Vec&lt;&amp;Cell&gt; = limits.iter().copied().filter(|cell| cell.keeps(&amp;["gain"])).collect();
+    println!("{} cells", map.cells.len());
+    println!("{} keep speed, bias and power; {} of them miss the gain", limits.len(), limits.len() - good.len());
+    println!("{} meet all four wishes", good.len());
+    let best = good.iter().max_by(|one, other| one.margin("gain").total_cmp(&amp;other.margin("gain"))).ok_or("no cell meets all four")?;
+    println!("best: vg = {:.2} V, rd = {:.0} k, gain margin {:.3}", best.vg, best.rd / 1e3, best.margin("gain"));
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="map">754 cells
+254 keep speed, bias and power; 246 of them miss the gain
+8 meet all four wishes
+best: vg = 0.86 V, rd = 16 k, gain margin 0.154</pre>
+
+<p>In Python the function is the argument <code>on_point</code>; in Rust it is the method <code>point</code> of a type you lend the batch. Both get the point's values by full path and its verdict, whose <code>targets</code> are the last margin each <code>target</code> wrote. The axes are given in the program here, and could as well be a <code>sweeps</code> key of the run, as in <code>grid</code>. From the shell, drop <code>--stream sim</code> and add <code>--records map.jsonl</code>: every record of every point goes to that file, one line of JSON each, for a tool of your own to count.</p>
+
 <p>Three things a map tells you that no single run can:</p>
 
 <ul>
@@ -1069,7 +2224,7 @@ stop = 1e-6</pre>
 
 <h4>What a grid costs, and what it misses</h4>
 
-<p>A grid is honest and expensive. Its cost is the product of its axes: 754 runs for two params at this step, and with a third param swept as finely it would be some twenty thousand. Each run here is a transient of a microsecond, so the map is cheap. A converter that switches for a hundred periods in each run is not, and six params are out of reach of any grid. That is the limit of this chapter's tool, and the reason for chapter 37.</p>
+<p>A grid is honest and expensive. Its cost is the product of its axes: 754 runs for two params at this step, and with a third param swept as finely it would be some twenty thousand. Each run here is a transient of a microsecond, so the map is cheap. A converter that switches for a hundred periods in each run is not, and six params are out of reach of any grid. That is the limit of this chapter's tool, and the reason for <a class="ch" href="#sizing">chapter 16</a>.</p>
 
 <p>A grid also sees only its own points. Go back to one param and take a coarse step, 4&nbsp;kΩ, with <code>vg</code> at 0.9&nbsp;V:</p>
 
@@ -1116,6 +2271,108 @@ Stage.rd    time         Stage.rest
   <p class="callout-label">Common mistake</p>
   <p>Reading "no point passes" as "no design passes". A sweep answers for the points it ran. Before you give a circuit up, look at how the margins move from one point to the next: here <code>gain</code> goes from negative to positive between 10&nbsp;kΩ and 14&nbsp;kΩ while <code>bias</code> goes the other way, so somewhere between the two both may be positive. Sweep that stretch again with a finer step.</p>
 </div>
+
+<h4>A loop that decides</h4>
+
+<p>Where exactly does the window begin and end? A finer sweep would find it, and would spend nearly all of its runs where nothing happens. The other way is to let each run choose the next. Take a stretch where a margin changes sign, run its middle, and keep the half that still holds the change. Twelve halvings bring the 4&nbsp;kΩ between two grid points down to one ohm. That is a decision after every run, which no sweep makes. This loop is yours:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run look --reltol 1e-6 --param rd=12e3 --print rest --from 950e-9 --print-step 100e-9</pre>
+<pre data-lang="text" data-cli-output="piperine run look --reltol 1e-6 --param rd=12e3 --print rest --from 950e-9 --print-step 100e-9" data-cli-project="stage">run look: transient, top Stage
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-3.881153e-2
+@9.000000e-7 Stage checks kind="target" name="speed" margin=6.904101e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.499862e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999931e-1
+
+time         Stage.rest
+1.000000e-6  1.379983e0</pre>
+<pre data-lang="python" data-host-run="window" data-host-project="stage">import piperine
+
+project = piperine.Project.open(".")
+runs = 0
+
+
+def margin(name, rd):
+    """The margin `name` of the stage with the drain resistor `rd`."""
+    global runs
+    runs += 1
+    with project.session("look", params={"rd": rd}, reltol=1e-6) as session:
+        session.run()
+        return dict(session.verdict().targets)[name]
+
+
+def edge(name, low, high):
+    """The resistor, to an ohm, at which the margin `name` changes sign between `low` and `high`."""
+    met_low = margin(name, low) &gt; 0
+    while high - low &gt; 1.0:
+        middle = (low + high) / 2
+        if (margin(name, middle) &gt; 0) == met_low:
+            low = middle
+        else:
+            high = middle
+    return (low + high) / 2
+
+
+gain = edge("Stage.gain", 10e3, 14e3)
+bias = edge("Stage.bias", 10e3, 14e3)
+print(f"gain is met above {gain / 1e3:.3f} k")
+print(f"bias is met below {bias / 1e3:.3f} k")
+print(f"the window is {(bias - gain) / 1e3:.3f} k wide, found in {runs} runs")</pre>
+<pre data-lang="rust" data-host-run="window" data-host-project="stage">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, TargetMargin, Unobserved};
+
+/// The stage of `look`, run once for each resistor it is asked about.
+struct Stage {
+    project: Project,
+    settings: Settings,
+    runs: u32,
+}
+
+impl Stage {
+    /// The margin `name` of the stage with the drain resistor `rd`.
+    fn margin(&amp;mut self, name: &amp;str, rd: f64) -&gt; Result&lt;f64, Box&lt;dyn std::error::Error&gt;&gt; {
+        self.runs += 1;
+        let flags = RequestOverrides { params: vec![("rd".into(), rd)], reltol: Some(1e-6), ..RequestOverrides::default() };
+        let spec = self.project.request(Some("look"), &amp;flags)?;
+        let mut session = Session::open(&amp;self.project, &amp;spec, &amp;self.settings)?;
+        session.run(&amp;mut Unobserved)?;
+        Ok(TargetMargin::worst(session.verdict().targets(), name).ok_or("no such margin")?)
+    }
+
+    /// The resistor, to an ohm, at which the margin `name` changes sign between `low` and `high`.
+    fn edge(&amp;mut self, name: &amp;str, mut low: f64, mut high: f64) -&gt; Result&lt;f64, Box&lt;dyn std::error::Error&gt;&gt; {
+        let met_low = self.margin(name, low)? &gt; 0.0;
+        while high - low &gt; 1.0 {
+            let middle = (low + high) / 2.0;
+            if (self.margin(name, middle)? &gt; 0.0) == met_low {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        Ok((low + high) / 2.0)
+    }
+}
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let mut stage = Stage { project: Project::at(Path::new("."))?, settings: Settings::from_environment()?, runs: 0 };
+    let gain = stage.edge("gain", 10e3, 14e3)?;
+    let bias = stage.edge("bias", 10e3, 14e3)?;
+    println!("gain is met above {:.3} k", gain / 1e3);
+    println!("bias is met below {:.3} k", bias / 1e3);
+    println!("the window is {:.3} k wide, found in {} runs", (bias - gain) / 1e3, stage.runs);
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="window">gain is met above 12.485 k
+bias is met below 13.125 k
+the window is 0.640 k wide, found in 26 runs</pre>
+
+<p>Twenty-six runs, thirteen for each edge: one at the low end and twelve halvings. A sweep that places a point on every ohm between 10&nbsp;kΩ and 14&nbsp;kΩ takes four thousand. The upper edge is the 13.125&nbsp;kΩ of the pencil. The lower one is 12.485&nbsp;kΩ and not 12.5, for the reason you met at the first guess: the bench measures the gain with a step of a whole millivolt and reads a little more than the formula, 4.005 where the formula says 4, so the gain of ten is reached a little sooner. The window is 640&nbsp;Ω wide, 5&nbsp;% of the resistor, and a resistor is a part with a tolerance. <a class="ch" href="#tolerances">Chapter 17</a> asks what that does to a design placed in it.</p>
+
+<p>Note what the program did not need: a new key, or a rule of the manifest for "find where it changes". A session with params, a run and a verdict are enough, and the rest is the language you already program in.</p>
 
 <h3>Conditions you do not choose: corners</h3>
 
@@ -1221,11 +2478,11 @@ Stage.m1.vt  Stage.m1.k   time         Stage.rest
 <thead><tr><th>Way</th><th>What it asks</th><th>Where</th></tr></thead>
 <tbody>
 <tr><td>A grid of corners, as here</td><td>Is this one design good at each extreme, one at a time?</td><td>this chapter</td></tr>
-<tr><td>Random draws</td><td>Of a thousand units built with real parts, how many are good?</td><td>chapter 38</td></tr>
-<tr><td>Corners as instances of one bench</td><td>Which values are good at every extreme at once? A search needs this form.</td><td>chapter 39</td></tr>
+<tr><td>Random draws</td><td>Of a thousand units built with real parts, how many are good?</td><td><a class="ch" href="#tolerances">chapter 17</a></td></tr>
+<tr><td>Corners as instances of one bench</td><td>Which values are good at every extreme at once? A search needs this form.</td><td><a class="ch" href="#converter">chapter 18</a></td></tr>
 </tbody></table></div>
 
-<p>A grid of corners grows like any grid: three values of two params are nine runs, and of six params 729. And the extremes of every param at once are a pessimist's world, since few real units have every part at its worst end together. That is the case for the random draws of chapter 38.</p>
+<p>A grid of corners grows like any grid: three values of two params are nine runs, and of six params 729. And the extremes of every param at once are a pessimist's world, since few real units have every part at its worst end together. That is the case for the random draws of <a class="ch" href="#tolerances">chapter 17</a>.</p>
 
 <h3>The forms of an axis</h3>
 
@@ -1239,15 +2496,18 @@ Stage.m1.vt  Stage.m1.k   time         Stage.rest
 <tr><td><code>{ param = "rd", scale = "log", from = 1e3, to = 1e6, points = 4 }</code></td><td>manifest only</td><td><code>points</code> values with equal ratios between neighbours: here one for each decade.</td></tr>
 </tbody></table></div>
 
-<p>The first axis is the outer one. The result comes in the forms you know from single runs: the table on the terminal, <code>--csv</code> for a file with the same columns, and <code>--plot</code> for a picture in which every point of the sweep is a curve of its own, named by its values. For the drain's step at four resistors, one picture with four curves:</p>
+<p>The result comes in the forms you know from single runs: the table on the terminal, <code>--csv</code> for a file with the same columns, <code>--records</code> for the records, and <code>--plot</code> for a picture in which every point of the sweep is a curve of its own, named by its values. For the drain's step at four resistors, <code>--plot step.svg</code> on a sweep of <code>rd</code> from 6&nbsp;kΩ to 18&nbsp;kΩ draws one picture with four curves.</p>
 
-<pre data-lang="sh">piperine run look --reltol 1e-6 --sweeps rd=6e3:18e3:4e3 --print drain --from 150e-9 --plot step.svg</pre>
-
-<p>Two things a sweep is not. It is not the <code>dc</code> analysis, which steps one param inside a single analysis and solves an operating point at each value; a sweep repeats a whole run, of any analysis, at each point. And it does not choose anything: it reports. When what you want from the loop is a decision at each step, try this value only if the last one failed, or stop at the first that passes, write the loop yourself in a host program (chapter 23).</p>
+<p>Two things a sweep is not. It is not the <code>dc</code> analysis, which steps one param inside a single analysis and solves an operating point at each value; a sweep repeats a whole run, of any analysis, at each point. And it does not choose anything: it reports. When what you want from the loop is a decision at each step, try this value only if the last one failed, or stop at the first that passes, write the loop yourself, as you did for the window.</p>
 
 <div class="callout try">
   <p class="callout-label">Try it</p>
-  <p>The map used a step of 1&nbsp;kΩ and found a best gain margin of 0.15. Sweep again around the best cell only, <code>vg</code> from 0.84&nbsp;V to 0.88&nbsp;V in steps of 5&nbsp;mV and <code>rd</code> from 15&nbsp;kΩ to 17&nbsp;kΩ in steps of 250&nbsp;Ω. How many runs is that, and does the best margin move? Then run <code>corners</code> at that design, with <code>--param vg=…</code> and <code>--param rd=…</code>. How many of the nine does it pass?</p>
+  <p>The map used a step of 1&nbsp;kΩ and found a best gain margin of 0.15. Sweep again around the best cell only, <code>vg</code> from 0.84&nbsp;V to 0.88&nbsp;V in steps of 5&nbsp;mV and <code>rd</code> from 15&nbsp;kΩ to 17&nbsp;kΩ in steps of 250&nbsp;Ω. How many runs is that, and does the best margin move? (Nine values of each: 81 runs. The best cell is now <code>vg</code>&nbsp;=&nbsp;0.855&nbsp;V and <code>rd</code>&nbsp;=&nbsp;16.5&nbsp;kΩ, with a gain margin of 0.173 where the coarse map had 0.154.)</p>
+  <p>Then run <code>corners</code> at that design, with <code>--param vg=0.855</code> and <code>--param rd=16.5e3</code>. How many of the nine does it pass? (Four: the middle, and three corners where the threshold and the current factor are off in the same direction, so that their effects on the current cancel. A strong transistor still sinks the drain, and a weak one still loses the gain.)</p>
 </div>
+
+<h3>Where this goes</h3>
+
+<p>You can now say in the model what good means, and look at it along one param, across two, and at the corners of what you do not choose. The map cost 754 runs for two params, and it answered more than a designer usually asks. At one design the question is smaller: if this part moves a little, which wish gains and which loses? A single run can answer that, with slopes, and that is <a class="ch" href="#slopes">chapter 15</a>. After it, <a class="ch" href="#sizing">chapter 16</a> lets a search walk the map for you, and <a class="ch" href="#tolerances">chapter 17</a> trades the nine corners for the units a factory would really build.</p>
 </section>
 
