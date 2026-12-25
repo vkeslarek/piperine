@@ -17,6 +17,7 @@ use piperine_ir::{AggregateId, TypeConstant};
 use super::kept_region::KeptRegion;
 use super::{Bindings, CompositeKind, ConstEval, ConstFault};
 use crate::pom::{BodyExpressionId, DeclarationId};
+use crate::types::CheckedType;
 
 /// The state of one probe: the unknown values made and the params read as values on some path.
 #[derive(Debug, Default)]
@@ -41,6 +42,9 @@ pub(super) struct PresenceProbe {
     pub(super) beside_the_run: Vec<DeclarationId>,
     /// Whether the evaluation names nodes (`nodes.rs`): it takes the one way a choice goes, past what it does not know and nothing reads.
     pub(super) names_nodes: bool,
+    /// The type of the hardware asked for where the check gave the names of it the type a read of them has: an array of carriers given
+    /// as a reference (§3.1.6).
+    pub(super) reference: Option<CheckedType>,
 }
 
 impl PresenceProbe {

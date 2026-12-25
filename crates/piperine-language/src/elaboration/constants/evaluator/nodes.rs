@@ -67,6 +67,8 @@ impl ConstEval<'_, '_> {
     pub(in crate::elaboration) fn value_with_nodes(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<ConstTree, ConstFault> {
         let outer = std::mem::take(&mut self.locals);
         let value = self.naming_nodes(|this| {
+            let asked = this.typed(expr).filter(|ty| matches!(ty, CheckedType::Array(..)));
+            this.probe.iter_mut().for_each(|probe| probe.reference = asked.clone());
             this.hold_what_it_writes(expr, bindings);
             let tree = this.tree(expr, bindings)?;
             this.all_known(&tree).map(|()| tree)
@@ -87,7 +89,7 @@ impl ConstEval<'_, '_> {
     /// The hardware `expr` names, where the evaluation names it. A field or an element of what a local or a choice stands for keeps that
     /// as its one part. `None` for a value, and for what gives hardware once it is run: a choice, a block, a call, a local.
     pub(super) fn named_node(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
-        if !self.names_nodes() || !self.typed(expr).is_some_and(|ty| self.is_hardware(&ty)) {
+        if !self.names_nodes() || !self.typed(expr).is_some_and(|ty| self.is_hardware(&ty) || self.is_asked_as_a_reference(expr, &ty)) {
             return None;
         }
         let bundle = match &self.design.expression_node(expr).kind {
@@ -120,6 +122,13 @@ impl ConstEval<'_, '_> {
     /// Whether `expr` is a name the evaluation holds a value of.
     fn held_name(&self, expr: BodyExpressionId, bindings: &Bindings) -> bool {
         self.design.path_declaration(expr).is_some_and(|name| self.locals.contains_key(&name) || bindings.get(name).is_some())
+    }
+
+    /// Whether `expr`, whose type is `ty`, names the array of carriers the evaluation is asked for: the check gives it the type a read of
+    /// it has, for whoever takes a reference keeps the reference.
+    fn is_asked_as_a_reference(&self, expr: BodyExpressionId, ty: &CheckedType) -> bool {
+        let names = matches!(self.design.expression_node(expr).kind, BodyExpressionKind::Path(_) | BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. });
+        names && self.probe.as_ref().is_some_and(|probe| probe.reference.as_ref() == Some(ty))
     }
 
     /// Whether a value of type `ty` is hardware: a node, a carrier, a bundle, or an array of one.
