@@ -1,0 +1,1719 @@
+<!-- ===================================================== 8 -->
+<section id="digital" class="chapter">
+<p class="ch-num">Chapter 8</p>
+<h2>Digital behavior</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> write a reaction that commits a value and prints a record, as the blinking counter of <a class="ch" href="#values">chapter 3</a> did, and give a signal an enum, a struct or an <code>Option</code> as its type (<a class="ch" href="#types">chapter 6</a>). <strong>By the end of this chapter</strong> you have a debounced button and a PWM generator that you can predict edge by edge, each with a check, and a verdict on both from <code>piperine test</code> and from a program. <strong>It prepares</strong> <a class="ch" href="#mixed">chapter 9</a>, where this logic closes a loop around an analog circuit.</p>
+</div>
+
+<p>A <code>digital</code> block holds <strong>reactions</strong>. A reaction <code>on ev { body }</code> runs its body once, to completion, each time the event <code>ev</code> fires. Inside it, <code>q &lt;- x;</code> is a <strong>commit</strong>: it writes this module's drive of <code>q</code>, and the write takes effect a moment later, never during the reaction. <a class="ch" href="#values">Chapter 3</a> used both. This chapter makes "a moment later" exact, because everything that makes clocked logic predictable follows from it.</p>
+
+<h3>Reads see the past: when is <code>full</code> high?</h3>
+
+<p>Start with a counter that also raises a flag while it holds its last value, 255. The first line of the reaction is a debug print of the state.</p>
+
+<!-- cli-file: count.msl -->
+<pre data-lang="msl">/// A free-running clock of frequency `f`.
+module Osc(out clk: Bit = false) {
+    f: f64 = 1M where f > 0.0;
+}
+digital for Osc {
+    on clk.changed() { clk <- !clk after 0.5 / f; }
+}
+
+/// Counts rising edges, and raises `full` while the count is 255.
+module Counter(in clk: Bit, out count: Bit<u8> = 0, out full: Bit = false) {}
+digital for Counter {
+    on clk.rise() {
+        emit("state", t: now(), count: count, full: full);
+        count <- count + 1;
+        full  <- count == 254;
+    }
+}
+
+module Count() {
+    signal clk: Bit;
+    signal count: Bit<u8>;
+    signal full: Bit;
+    let osc = Osc(clk) { f: 1M };
+    let ctr = Counter(clk, count, full);
+}</pre>
+
+<ul>
+<li><strong><code>Osc</code></strong> is the clock of <a class="ch" href="#values">chapter 3</a> with its frequency as a param. Every file of this chapter that needs a clock starts with these seven lines, and the listings below leave them out.</li>
+<li><strong><code>full &lt;- count == 254;</code></strong> compares with 254, and the flag is to be high at 255. The next paragraph says why.</li>
+</ul>
+
+<p>Why 254 and not 255? Because <strong>every read in a reaction sees the values from before the edge</strong>, exactly like the D inputs of real flip-flops. On the edge where <code>count</code> reads 254, the first commit schedules 255 and the second schedules <code>full = true</code>; both land together. So <code>full</code> is high exactly while <code>count</code> is 255. With a 1&nbsp;MHz clock the edges come at 0.5, 1.5, 2.5&nbsp;µs and so on, and the count reads 254 on the edge at 254.5&nbsp;µs.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the file as <code>count.msl</code>. <code>--from</code> keeps the table to the last rows; the command prints 257 <code>state</code> records before it, and these are the first two and the last four:</p>
+<pre data-lang="sh">piperine run count.msl --analysis transient --stop 257e-6 --print count --print full --from 254e-6 --print-step 1e-6 --stream state</pre>
+<pre data-lang="text" data-cli-output="piperine run count.msl --analysis transient --stop 257e-6 --print count --print full --from 254e-6 --print-step 1e-6 --stream state" data-cli-lines="1-3">run count: transient, top Count
+@5.000000e-7 Count.ctr state t=5.000000e-7 count=0 full=false
+@1.500000e-6 Count.ctr state t=1.500000e-6 count=1 full=false
+@2.500000e-6 Count.ctr state t=2.500000e-6 count=2 full=false
+@3.500000e-6 Count.ctr state t=3.500000e-6 count=3 full=false
+@4.500000e-6 Count.ctr state t=4.500000e-6 count=4 full=false
+@5.500000e-6 Count.ctr state t=5.500000e-6 count=5 full=false
+@6.500000e-6 Count.ctr state t=6.500000e-6 count=6 full=false
+@7.500000e-6 Count.ctr state t=7.500000e-6 count=7 full=false
+@8.500000e-6 Count.ctr state t=8.500000e-6 count=8 full=false
+@9.500000e-6 Count.ctr state t=9.500000e-6 count=9 full=false
+@1.050000e-5 Count.ctr state t=1.050000e-5 count=10 full=false
+@1.150000e-5 Count.ctr state t=1.150000e-5 count=11 full=false
+@1.250000e-5 Count.ctr state t=1.250000e-5 count=12 full=false
+@1.350000e-5 Count.ctr state t=1.350000e-5 count=13 full=false
+@1.450000e-5 Count.ctr state t=1.450000e-5 count=14 full=false
+@1.550000e-5 Count.ctr state t=1.550000e-5 count=15 full=false
+@1.650000e-5 Count.ctr state t=1.650000e-5 count=16 full=false
+@1.750000e-5 Count.ctr state t=1.750000e-5 count=17 full=false
+@1.850000e-5 Count.ctr state t=1.850000e-5 count=18 full=false
+@1.950000e-5 Count.ctr state t=1.950000e-5 count=19 full=false
+@2.050000e-5 Count.ctr state t=2.050000e-5 count=20 full=false
+@2.150000e-5 Count.ctr state t=2.150000e-5 count=21 full=false
+@2.250000e-5 Count.ctr state t=2.250000e-5 count=22 full=false
+@2.350000e-5 Count.ctr state t=2.350000e-5 count=23 full=false
+@2.450000e-5 Count.ctr state t=2.450000e-5 count=24 full=false
+@2.550000e-5 Count.ctr state t=2.550000e-5 count=25 full=false
+@2.650000e-5 Count.ctr state t=2.650000e-5 count=26 full=false
+@2.750000e-5 Count.ctr state t=2.750000e-5 count=27 full=false
+@2.850000e-5 Count.ctr state t=2.850000e-5 count=28 full=false
+@2.950000e-5 Count.ctr state t=2.950000e-5 count=29 full=false
+@3.050000e-5 Count.ctr state t=3.050000e-5 count=30 full=false
+@3.150000e-5 Count.ctr state t=3.150000e-5 count=31 full=false
+@3.250000e-5 Count.ctr state t=3.250000e-5 count=32 full=false
+@3.350000e-5 Count.ctr state t=3.350000e-5 count=33 full=false
+@3.450000e-5 Count.ctr state t=3.450000e-5 count=34 full=false
+@3.550000e-5 Count.ctr state t=3.550000e-5 count=35 full=false
+@3.650000e-5 Count.ctr state t=3.650000e-5 count=36 full=false
+@3.750000e-5 Count.ctr state t=3.750000e-5 count=37 full=false
+@3.850000e-5 Count.ctr state t=3.850000e-5 count=38 full=false
+@3.950000e-5 Count.ctr state t=3.950000e-5 count=39 full=false
+@4.050000e-5 Count.ctr state t=4.050000e-5 count=40 full=false
+@4.150000e-5 Count.ctr state t=4.150000e-5 count=41 full=false
+@4.250000e-5 Count.ctr state t=4.250000e-5 count=42 full=false
+@4.350000e-5 Count.ctr state t=4.350000e-5 count=43 full=false
+@4.450000e-5 Count.ctr state t=4.450000e-5 count=44 full=false
+@4.550000e-5 Count.ctr state t=4.550000e-5 count=45 full=false
+@4.650000e-5 Count.ctr state t=4.650000e-5 count=46 full=false
+@4.750000e-5 Count.ctr state t=4.750000e-5 count=47 full=false
+@4.850000e-5 Count.ctr state t=4.850000e-5 count=48 full=false
+@4.950000e-5 Count.ctr state t=4.950000e-5 count=49 full=false
+@5.050000e-5 Count.ctr state t=5.050000e-5 count=50 full=false
+@5.150000e-5 Count.ctr state t=5.150000e-5 count=51 full=false
+@5.250000e-5 Count.ctr state t=5.250000e-5 count=52 full=false
+@5.350000e-5 Count.ctr state t=5.350000e-5 count=53 full=false
+@5.450000e-5 Count.ctr state t=5.450000e-5 count=54 full=false
+@5.550000e-5 Count.ctr state t=5.550000e-5 count=55 full=false
+@5.650000e-5 Count.ctr state t=5.650000e-5 count=56 full=false
+@5.750000e-5 Count.ctr state t=5.750000e-5 count=57 full=false
+@5.850000e-5 Count.ctr state t=5.850000e-5 count=58 full=false
+@5.950000e-5 Count.ctr state t=5.950000e-5 count=59 full=false
+@6.050000e-5 Count.ctr state t=6.050000e-5 count=60 full=false
+@6.150000e-5 Count.ctr state t=6.150000e-5 count=61 full=false
+@6.250000e-5 Count.ctr state t=6.250000e-5 count=62 full=false
+@6.350000e-5 Count.ctr state t=6.350000e-5 count=63 full=false
+@6.450000e-5 Count.ctr state t=6.450000e-5 count=64 full=false
+@6.550000e-5 Count.ctr state t=6.550000e-5 count=65 full=false
+@6.650000e-5 Count.ctr state t=6.650000e-5 count=66 full=false
+@6.750000e-5 Count.ctr state t=6.750000e-5 count=67 full=false
+@6.850000e-5 Count.ctr state t=6.850000e-5 count=68 full=false
+@6.950000e-5 Count.ctr state t=6.950000e-5 count=69 full=false
+@7.050000e-5 Count.ctr state t=7.050000e-5 count=70 full=false
+@7.150000e-5 Count.ctr state t=7.150000e-5 count=71 full=false
+@7.250000e-5 Count.ctr state t=7.250000e-5 count=72 full=false
+@7.350000e-5 Count.ctr state t=7.350000e-5 count=73 full=false
+@7.450000e-5 Count.ctr state t=7.450000e-5 count=74 full=false
+@7.550000e-5 Count.ctr state t=7.550000e-5 count=75 full=false
+@7.650000e-5 Count.ctr state t=7.650000e-5 count=76 full=false
+@7.750000e-5 Count.ctr state t=7.750000e-5 count=77 full=false
+@7.850000e-5 Count.ctr state t=7.850000e-5 count=78 full=false
+@7.950000e-5 Count.ctr state t=7.950000e-5 count=79 full=false
+@8.050000e-5 Count.ctr state t=8.050000e-5 count=80 full=false
+@8.150000e-5 Count.ctr state t=8.150000e-5 count=81 full=false
+@8.250000e-5 Count.ctr state t=8.250000e-5 count=82 full=false
+@8.350000e-5 Count.ctr state t=8.350000e-5 count=83 full=false
+@8.450000e-5 Count.ctr state t=8.450000e-5 count=84 full=false
+@8.550000e-5 Count.ctr state t=8.550000e-5 count=85 full=false
+@8.650000e-5 Count.ctr state t=8.650000e-5 count=86 full=false
+@8.750000e-5 Count.ctr state t=8.750000e-5 count=87 full=false
+@8.850000e-5 Count.ctr state t=8.850000e-5 count=88 full=false
+@8.950000e-5 Count.ctr state t=8.950000e-5 count=89 full=false
+@9.050000e-5 Count.ctr state t=9.050000e-5 count=90 full=false
+@9.150000e-5 Count.ctr state t=9.150000e-5 count=91 full=false
+@9.250000e-5 Count.ctr state t=9.250000e-5 count=92 full=false
+@9.350000e-5 Count.ctr state t=9.350000e-5 count=93 full=false
+@9.450000e-5 Count.ctr state t=9.450000e-5 count=94 full=false
+@9.550000e-5 Count.ctr state t=9.550000e-5 count=95 full=false
+@9.650000e-5 Count.ctr state t=9.650000e-5 count=96 full=false
+@9.750000e-5 Count.ctr state t=9.750000e-5 count=97 full=false
+@9.850000e-5 Count.ctr state t=9.850000e-5 count=98 full=false
+@9.950000e-5 Count.ctr state t=9.950000e-5 count=99 full=false
+@1.005000e-4 Count.ctr state t=1.005000e-4 count=100 full=false
+@1.015000e-4 Count.ctr state t=1.015000e-4 count=101 full=false
+@1.025000e-4 Count.ctr state t=1.025000e-4 count=102 full=false
+@1.035000e-4 Count.ctr state t=1.035000e-4 count=103 full=false
+@1.045000e-4 Count.ctr state t=1.045000e-4 count=104 full=false
+@1.055000e-4 Count.ctr state t=1.055000e-4 count=105 full=false
+@1.065000e-4 Count.ctr state t=1.065000e-4 count=106 full=false
+@1.075000e-4 Count.ctr state t=1.075000e-4 count=107 full=false
+@1.085000e-4 Count.ctr state t=1.085000e-4 count=108 full=false
+@1.095000e-4 Count.ctr state t=1.095000e-4 count=109 full=false
+@1.105000e-4 Count.ctr state t=1.105000e-4 count=110 full=false
+@1.115000e-4 Count.ctr state t=1.115000e-4 count=111 full=false
+@1.125000e-4 Count.ctr state t=1.125000e-4 count=112 full=false
+@1.135000e-4 Count.ctr state t=1.135000e-4 count=113 full=false
+@1.145000e-4 Count.ctr state t=1.145000e-4 count=114 full=false
+@1.155000e-4 Count.ctr state t=1.155000e-4 count=115 full=false
+@1.165000e-4 Count.ctr state t=1.165000e-4 count=116 full=false
+@1.175000e-4 Count.ctr state t=1.175000e-4 count=117 full=false
+@1.185000e-4 Count.ctr state t=1.185000e-4 count=118 full=false
+@1.195000e-4 Count.ctr state t=1.195000e-4 count=119 full=false
+@1.205000e-4 Count.ctr state t=1.205000e-4 count=120 full=false
+@1.215000e-4 Count.ctr state t=1.215000e-4 count=121 full=false
+@1.225000e-4 Count.ctr state t=1.225000e-4 count=122 full=false
+@1.235000e-4 Count.ctr state t=1.235000e-4 count=123 full=false
+@1.245000e-4 Count.ctr state t=1.245000e-4 count=124 full=false
+@1.255000e-4 Count.ctr state t=1.255000e-4 count=125 full=false
+@1.265000e-4 Count.ctr state t=1.265000e-4 count=126 full=false
+@1.275000e-4 Count.ctr state t=1.275000e-4 count=127 full=false
+@1.285000e-4 Count.ctr state t=1.285000e-4 count=128 full=false
+@1.295000e-4 Count.ctr state t=1.295000e-4 count=129 full=false
+@1.305000e-4 Count.ctr state t=1.305000e-4 count=130 full=false
+@1.315000e-4 Count.ctr state t=1.315000e-4 count=131 full=false
+@1.325000e-4 Count.ctr state t=1.325000e-4 count=132 full=false
+@1.335000e-4 Count.ctr state t=1.335000e-4 count=133 full=false
+@1.345000e-4 Count.ctr state t=1.345000e-4 count=134 full=false
+@1.355000e-4 Count.ctr state t=1.355000e-4 count=135 full=false
+@1.365000e-4 Count.ctr state t=1.365000e-4 count=136 full=false
+@1.375000e-4 Count.ctr state t=1.375000e-4 count=137 full=false
+@1.385000e-4 Count.ctr state t=1.385000e-4 count=138 full=false
+@1.395000e-4 Count.ctr state t=1.395000e-4 count=139 full=false
+@1.405000e-4 Count.ctr state t=1.405000e-4 count=140 full=false
+@1.415000e-4 Count.ctr state t=1.415000e-4 count=141 full=false
+@1.425000e-4 Count.ctr state t=1.425000e-4 count=142 full=false
+@1.435000e-4 Count.ctr state t=1.435000e-4 count=143 full=false
+@1.445000e-4 Count.ctr state t=1.445000e-4 count=144 full=false
+@1.455000e-4 Count.ctr state t=1.455000e-4 count=145 full=false
+@1.465000e-4 Count.ctr state t=1.465000e-4 count=146 full=false
+@1.475000e-4 Count.ctr state t=1.475000e-4 count=147 full=false
+@1.485000e-4 Count.ctr state t=1.485000e-4 count=148 full=false
+@1.495000e-4 Count.ctr state t=1.495000e-4 count=149 full=false
+@1.505000e-4 Count.ctr state t=1.505000e-4 count=150 full=false
+@1.515000e-4 Count.ctr state t=1.515000e-4 count=151 full=false
+@1.525000e-4 Count.ctr state t=1.525000e-4 count=152 full=false
+@1.535000e-4 Count.ctr state t=1.535000e-4 count=153 full=false
+@1.545000e-4 Count.ctr state t=1.545000e-4 count=154 full=false
+@1.555000e-4 Count.ctr state t=1.555000e-4 count=155 full=false
+@1.565000e-4 Count.ctr state t=1.565000e-4 count=156 full=false
+@1.575000e-4 Count.ctr state t=1.575000e-4 count=157 full=false
+@1.585000e-4 Count.ctr state t=1.585000e-4 count=158 full=false
+@1.595000e-4 Count.ctr state t=1.595000e-4 count=159 full=false
+@1.605000e-4 Count.ctr state t=1.605000e-4 count=160 full=false
+@1.615000e-4 Count.ctr state t=1.615000e-4 count=161 full=false
+@1.625000e-4 Count.ctr state t=1.625000e-4 count=162 full=false
+@1.635000e-4 Count.ctr state t=1.635000e-4 count=163 full=false
+@1.645000e-4 Count.ctr state t=1.645000e-4 count=164 full=false
+@1.655000e-4 Count.ctr state t=1.655000e-4 count=165 full=false
+@1.665000e-4 Count.ctr state t=1.665000e-4 count=166 full=false
+@1.675000e-4 Count.ctr state t=1.675000e-4 count=167 full=false
+@1.685000e-4 Count.ctr state t=1.685000e-4 count=168 full=false
+@1.695000e-4 Count.ctr state t=1.695000e-4 count=169 full=false
+@1.705000e-4 Count.ctr state t=1.705000e-4 count=170 full=false
+@1.715000e-4 Count.ctr state t=1.715000e-4 count=171 full=false
+@1.725000e-4 Count.ctr state t=1.725000e-4 count=172 full=false
+@1.735000e-4 Count.ctr state t=1.735000e-4 count=173 full=false
+@1.745000e-4 Count.ctr state t=1.745000e-4 count=174 full=false
+@1.755000e-4 Count.ctr state t=1.755000e-4 count=175 full=false
+@1.765000e-4 Count.ctr state t=1.765000e-4 count=176 full=false
+@1.775000e-4 Count.ctr state t=1.775000e-4 count=177 full=false
+@1.785000e-4 Count.ctr state t=1.785000e-4 count=178 full=false
+@1.795000e-4 Count.ctr state t=1.795000e-4 count=179 full=false
+@1.805000e-4 Count.ctr state t=1.805000e-4 count=180 full=false
+@1.815000e-4 Count.ctr state t=1.815000e-4 count=181 full=false
+@1.825000e-4 Count.ctr state t=1.825000e-4 count=182 full=false
+@1.835000e-4 Count.ctr state t=1.835000e-4 count=183 full=false
+@1.845000e-4 Count.ctr state t=1.845000e-4 count=184 full=false
+@1.855000e-4 Count.ctr state t=1.855000e-4 count=185 full=false
+@1.865000e-4 Count.ctr state t=1.865000e-4 count=186 full=false
+@1.875000e-4 Count.ctr state t=1.875000e-4 count=187 full=false
+@1.885000e-4 Count.ctr state t=1.885000e-4 count=188 full=false
+@1.895000e-4 Count.ctr state t=1.895000e-4 count=189 full=false
+@1.905000e-4 Count.ctr state t=1.905000e-4 count=190 full=false
+@1.915000e-4 Count.ctr state t=1.915000e-4 count=191 full=false
+@1.925000e-4 Count.ctr state t=1.925000e-4 count=192 full=false
+@1.935000e-4 Count.ctr state t=1.935000e-4 count=193 full=false
+@1.945000e-4 Count.ctr state t=1.945000e-4 count=194 full=false
+@1.955000e-4 Count.ctr state t=1.955000e-4 count=195 full=false
+@1.965000e-4 Count.ctr state t=1.965000e-4 count=196 full=false
+@1.975000e-4 Count.ctr state t=1.975000e-4 count=197 full=false
+@1.985000e-4 Count.ctr state t=1.985000e-4 count=198 full=false
+@1.995000e-4 Count.ctr state t=1.995000e-4 count=199 full=false
+@2.005000e-4 Count.ctr state t=2.005000e-4 count=200 full=false
+@2.015000e-4 Count.ctr state t=2.015000e-4 count=201 full=false
+@2.025000e-4 Count.ctr state t=2.025000e-4 count=202 full=false
+@2.035000e-4 Count.ctr state t=2.035000e-4 count=203 full=false
+@2.045000e-4 Count.ctr state t=2.045000e-4 count=204 full=false
+@2.055000e-4 Count.ctr state t=2.055000e-4 count=205 full=false
+@2.065000e-4 Count.ctr state t=2.065000e-4 count=206 full=false
+@2.075000e-4 Count.ctr state t=2.075000e-4 count=207 full=false
+@2.085000e-4 Count.ctr state t=2.085000e-4 count=208 full=false
+@2.095000e-4 Count.ctr state t=2.095000e-4 count=209 full=false
+@2.105000e-4 Count.ctr state t=2.105000e-4 count=210 full=false
+@2.115000e-4 Count.ctr state t=2.115000e-4 count=211 full=false
+@2.125000e-4 Count.ctr state t=2.125000e-4 count=212 full=false
+@2.135000e-4 Count.ctr state t=2.135000e-4 count=213 full=false
+@2.145000e-4 Count.ctr state t=2.145000e-4 count=214 full=false
+@2.155000e-4 Count.ctr state t=2.155000e-4 count=215 full=false
+@2.165000e-4 Count.ctr state t=2.165000e-4 count=216 full=false
+@2.175000e-4 Count.ctr state t=2.175000e-4 count=217 full=false
+@2.185000e-4 Count.ctr state t=2.185000e-4 count=218 full=false
+@2.195000e-4 Count.ctr state t=2.195000e-4 count=219 full=false
+@2.205000e-4 Count.ctr state t=2.205000e-4 count=220 full=false
+@2.215000e-4 Count.ctr state t=2.215000e-4 count=221 full=false
+@2.225000e-4 Count.ctr state t=2.225000e-4 count=222 full=false
+@2.235000e-4 Count.ctr state t=2.235000e-4 count=223 full=false
+@2.245000e-4 Count.ctr state t=2.245000e-4 count=224 full=false
+@2.255000e-4 Count.ctr state t=2.255000e-4 count=225 full=false
+@2.265000e-4 Count.ctr state t=2.265000e-4 count=226 full=false
+@2.275000e-4 Count.ctr state t=2.275000e-4 count=227 full=false
+@2.285000e-4 Count.ctr state t=2.285000e-4 count=228 full=false
+@2.295000e-4 Count.ctr state t=2.295000e-4 count=229 full=false
+@2.305000e-4 Count.ctr state t=2.305000e-4 count=230 full=false
+@2.315000e-4 Count.ctr state t=2.315000e-4 count=231 full=false
+@2.325000e-4 Count.ctr state t=2.325000e-4 count=232 full=false
+@2.335000e-4 Count.ctr state t=2.335000e-4 count=233 full=false
+@2.345000e-4 Count.ctr state t=2.345000e-4 count=234 full=false
+@2.355000e-4 Count.ctr state t=2.355000e-4 count=235 full=false
+@2.365000e-4 Count.ctr state t=2.365000e-4 count=236 full=false
+@2.375000e-4 Count.ctr state t=2.375000e-4 count=237 full=false
+@2.385000e-4 Count.ctr state t=2.385000e-4 count=238 full=false
+@2.395000e-4 Count.ctr state t=2.395000e-4 count=239 full=false
+@2.405000e-4 Count.ctr state t=2.405000e-4 count=240 full=false
+@2.415000e-4 Count.ctr state t=2.415000e-4 count=241 full=false
+@2.425000e-4 Count.ctr state t=2.425000e-4 count=242 full=false
+@2.435000e-4 Count.ctr state t=2.435000e-4 count=243 full=false
+@2.445000e-4 Count.ctr state t=2.445000e-4 count=244 full=false
+@2.455000e-4 Count.ctr state t=2.455000e-4 count=245 full=false
+@2.465000e-4 Count.ctr state t=2.465000e-4 count=246 full=false
+@2.475000e-4 Count.ctr state t=2.475000e-4 count=247 full=false
+@2.485000e-4 Count.ctr state t=2.485000e-4 count=248 full=false
+@2.495000e-4 Count.ctr state t=2.495000e-4 count=249 full=false
+@2.505000e-4 Count.ctr state t=2.505000e-4 count=250 full=false
+@2.515000e-4 Count.ctr state t=2.515000e-4 count=251 full=false
+@2.525000e-4 Count.ctr state t=2.525000e-4 count=252 full=false
+@2.535000e-4 Count.ctr state t=2.535000e-4 count=253 full=false
+@2.545000e-4 Count.ctr state t=2.545000e-4 count=254 full=false
+@2.555000e-4 Count.ctr state t=2.555000e-4 count=255 full=true
+@2.565000e-4 Count.ctr state t=2.565000e-4 count=0 full=false
+
+time         Count.count  Count.full
+2.540000e-4  254          false
+2.550000e-4  255          true
+2.560000e-4  0            false
+2.570000e-4  1            false</pre>
+<pre data-lang="text" data-cli-output="piperine run count.msl --analysis transient --stop 257e-6 --print count --print full --from 254e-6 --print-step 1e-6 --stream state" data-cli-lines="255-264">run count: transient, top Count
+@5.000000e-7 Count.ctr state t=5.000000e-7 count=0 full=false
+@1.500000e-6 Count.ctr state t=1.500000e-6 count=1 full=false
+@2.500000e-6 Count.ctr state t=2.500000e-6 count=2 full=false
+@3.500000e-6 Count.ctr state t=3.500000e-6 count=3 full=false
+@4.500000e-6 Count.ctr state t=4.500000e-6 count=4 full=false
+@5.500000e-6 Count.ctr state t=5.500000e-6 count=5 full=false
+@6.500000e-6 Count.ctr state t=6.500000e-6 count=6 full=false
+@7.500000e-6 Count.ctr state t=7.500000e-6 count=7 full=false
+@8.500000e-6 Count.ctr state t=8.500000e-6 count=8 full=false
+@9.500000e-6 Count.ctr state t=9.500000e-6 count=9 full=false
+@1.050000e-5 Count.ctr state t=1.050000e-5 count=10 full=false
+@1.150000e-5 Count.ctr state t=1.150000e-5 count=11 full=false
+@1.250000e-5 Count.ctr state t=1.250000e-5 count=12 full=false
+@1.350000e-5 Count.ctr state t=1.350000e-5 count=13 full=false
+@1.450000e-5 Count.ctr state t=1.450000e-5 count=14 full=false
+@1.550000e-5 Count.ctr state t=1.550000e-5 count=15 full=false
+@1.650000e-5 Count.ctr state t=1.650000e-5 count=16 full=false
+@1.750000e-5 Count.ctr state t=1.750000e-5 count=17 full=false
+@1.850000e-5 Count.ctr state t=1.850000e-5 count=18 full=false
+@1.950000e-5 Count.ctr state t=1.950000e-5 count=19 full=false
+@2.050000e-5 Count.ctr state t=2.050000e-5 count=20 full=false
+@2.150000e-5 Count.ctr state t=2.150000e-5 count=21 full=false
+@2.250000e-5 Count.ctr state t=2.250000e-5 count=22 full=false
+@2.350000e-5 Count.ctr state t=2.350000e-5 count=23 full=false
+@2.450000e-5 Count.ctr state t=2.450000e-5 count=24 full=false
+@2.550000e-5 Count.ctr state t=2.550000e-5 count=25 full=false
+@2.650000e-5 Count.ctr state t=2.650000e-5 count=26 full=false
+@2.750000e-5 Count.ctr state t=2.750000e-5 count=27 full=false
+@2.850000e-5 Count.ctr state t=2.850000e-5 count=28 full=false
+@2.950000e-5 Count.ctr state t=2.950000e-5 count=29 full=false
+@3.050000e-5 Count.ctr state t=3.050000e-5 count=30 full=false
+@3.150000e-5 Count.ctr state t=3.150000e-5 count=31 full=false
+@3.250000e-5 Count.ctr state t=3.250000e-5 count=32 full=false
+@3.350000e-5 Count.ctr state t=3.350000e-5 count=33 full=false
+@3.450000e-5 Count.ctr state t=3.450000e-5 count=34 full=false
+@3.550000e-5 Count.ctr state t=3.550000e-5 count=35 full=false
+@3.650000e-5 Count.ctr state t=3.650000e-5 count=36 full=false
+@3.750000e-5 Count.ctr state t=3.750000e-5 count=37 full=false
+@3.850000e-5 Count.ctr state t=3.850000e-5 count=38 full=false
+@3.950000e-5 Count.ctr state t=3.950000e-5 count=39 full=false
+@4.050000e-5 Count.ctr state t=4.050000e-5 count=40 full=false
+@4.150000e-5 Count.ctr state t=4.150000e-5 count=41 full=false
+@4.250000e-5 Count.ctr state t=4.250000e-5 count=42 full=false
+@4.350000e-5 Count.ctr state t=4.350000e-5 count=43 full=false
+@4.450000e-5 Count.ctr state t=4.450000e-5 count=44 full=false
+@4.550000e-5 Count.ctr state t=4.550000e-5 count=45 full=false
+@4.650000e-5 Count.ctr state t=4.650000e-5 count=46 full=false
+@4.750000e-5 Count.ctr state t=4.750000e-5 count=47 full=false
+@4.850000e-5 Count.ctr state t=4.850000e-5 count=48 full=false
+@4.950000e-5 Count.ctr state t=4.950000e-5 count=49 full=false
+@5.050000e-5 Count.ctr state t=5.050000e-5 count=50 full=false
+@5.150000e-5 Count.ctr state t=5.150000e-5 count=51 full=false
+@5.250000e-5 Count.ctr state t=5.250000e-5 count=52 full=false
+@5.350000e-5 Count.ctr state t=5.350000e-5 count=53 full=false
+@5.450000e-5 Count.ctr state t=5.450000e-5 count=54 full=false
+@5.550000e-5 Count.ctr state t=5.550000e-5 count=55 full=false
+@5.650000e-5 Count.ctr state t=5.650000e-5 count=56 full=false
+@5.750000e-5 Count.ctr state t=5.750000e-5 count=57 full=false
+@5.850000e-5 Count.ctr state t=5.850000e-5 count=58 full=false
+@5.950000e-5 Count.ctr state t=5.950000e-5 count=59 full=false
+@6.050000e-5 Count.ctr state t=6.050000e-5 count=60 full=false
+@6.150000e-5 Count.ctr state t=6.150000e-5 count=61 full=false
+@6.250000e-5 Count.ctr state t=6.250000e-5 count=62 full=false
+@6.350000e-5 Count.ctr state t=6.350000e-5 count=63 full=false
+@6.450000e-5 Count.ctr state t=6.450000e-5 count=64 full=false
+@6.550000e-5 Count.ctr state t=6.550000e-5 count=65 full=false
+@6.650000e-5 Count.ctr state t=6.650000e-5 count=66 full=false
+@6.750000e-5 Count.ctr state t=6.750000e-5 count=67 full=false
+@6.850000e-5 Count.ctr state t=6.850000e-5 count=68 full=false
+@6.950000e-5 Count.ctr state t=6.950000e-5 count=69 full=false
+@7.050000e-5 Count.ctr state t=7.050000e-5 count=70 full=false
+@7.150000e-5 Count.ctr state t=7.150000e-5 count=71 full=false
+@7.250000e-5 Count.ctr state t=7.250000e-5 count=72 full=false
+@7.350000e-5 Count.ctr state t=7.350000e-5 count=73 full=false
+@7.450000e-5 Count.ctr state t=7.450000e-5 count=74 full=false
+@7.550000e-5 Count.ctr state t=7.550000e-5 count=75 full=false
+@7.650000e-5 Count.ctr state t=7.650000e-5 count=76 full=false
+@7.750000e-5 Count.ctr state t=7.750000e-5 count=77 full=false
+@7.850000e-5 Count.ctr state t=7.850000e-5 count=78 full=false
+@7.950000e-5 Count.ctr state t=7.950000e-5 count=79 full=false
+@8.050000e-5 Count.ctr state t=8.050000e-5 count=80 full=false
+@8.150000e-5 Count.ctr state t=8.150000e-5 count=81 full=false
+@8.250000e-5 Count.ctr state t=8.250000e-5 count=82 full=false
+@8.350000e-5 Count.ctr state t=8.350000e-5 count=83 full=false
+@8.450000e-5 Count.ctr state t=8.450000e-5 count=84 full=false
+@8.550000e-5 Count.ctr state t=8.550000e-5 count=85 full=false
+@8.650000e-5 Count.ctr state t=8.650000e-5 count=86 full=false
+@8.750000e-5 Count.ctr state t=8.750000e-5 count=87 full=false
+@8.850000e-5 Count.ctr state t=8.850000e-5 count=88 full=false
+@8.950000e-5 Count.ctr state t=8.950000e-5 count=89 full=false
+@9.050000e-5 Count.ctr state t=9.050000e-5 count=90 full=false
+@9.150000e-5 Count.ctr state t=9.150000e-5 count=91 full=false
+@9.250000e-5 Count.ctr state t=9.250000e-5 count=92 full=false
+@9.350000e-5 Count.ctr state t=9.350000e-5 count=93 full=false
+@9.450000e-5 Count.ctr state t=9.450000e-5 count=94 full=false
+@9.550000e-5 Count.ctr state t=9.550000e-5 count=95 full=false
+@9.650000e-5 Count.ctr state t=9.650000e-5 count=96 full=false
+@9.750000e-5 Count.ctr state t=9.750000e-5 count=97 full=false
+@9.850000e-5 Count.ctr state t=9.850000e-5 count=98 full=false
+@9.950000e-5 Count.ctr state t=9.950000e-5 count=99 full=false
+@1.005000e-4 Count.ctr state t=1.005000e-4 count=100 full=false
+@1.015000e-4 Count.ctr state t=1.015000e-4 count=101 full=false
+@1.025000e-4 Count.ctr state t=1.025000e-4 count=102 full=false
+@1.035000e-4 Count.ctr state t=1.035000e-4 count=103 full=false
+@1.045000e-4 Count.ctr state t=1.045000e-4 count=104 full=false
+@1.055000e-4 Count.ctr state t=1.055000e-4 count=105 full=false
+@1.065000e-4 Count.ctr state t=1.065000e-4 count=106 full=false
+@1.075000e-4 Count.ctr state t=1.075000e-4 count=107 full=false
+@1.085000e-4 Count.ctr state t=1.085000e-4 count=108 full=false
+@1.095000e-4 Count.ctr state t=1.095000e-4 count=109 full=false
+@1.105000e-4 Count.ctr state t=1.105000e-4 count=110 full=false
+@1.115000e-4 Count.ctr state t=1.115000e-4 count=111 full=false
+@1.125000e-4 Count.ctr state t=1.125000e-4 count=112 full=false
+@1.135000e-4 Count.ctr state t=1.135000e-4 count=113 full=false
+@1.145000e-4 Count.ctr state t=1.145000e-4 count=114 full=false
+@1.155000e-4 Count.ctr state t=1.155000e-4 count=115 full=false
+@1.165000e-4 Count.ctr state t=1.165000e-4 count=116 full=false
+@1.175000e-4 Count.ctr state t=1.175000e-4 count=117 full=false
+@1.185000e-4 Count.ctr state t=1.185000e-4 count=118 full=false
+@1.195000e-4 Count.ctr state t=1.195000e-4 count=119 full=false
+@1.205000e-4 Count.ctr state t=1.205000e-4 count=120 full=false
+@1.215000e-4 Count.ctr state t=1.215000e-4 count=121 full=false
+@1.225000e-4 Count.ctr state t=1.225000e-4 count=122 full=false
+@1.235000e-4 Count.ctr state t=1.235000e-4 count=123 full=false
+@1.245000e-4 Count.ctr state t=1.245000e-4 count=124 full=false
+@1.255000e-4 Count.ctr state t=1.255000e-4 count=125 full=false
+@1.265000e-4 Count.ctr state t=1.265000e-4 count=126 full=false
+@1.275000e-4 Count.ctr state t=1.275000e-4 count=127 full=false
+@1.285000e-4 Count.ctr state t=1.285000e-4 count=128 full=false
+@1.295000e-4 Count.ctr state t=1.295000e-4 count=129 full=false
+@1.305000e-4 Count.ctr state t=1.305000e-4 count=130 full=false
+@1.315000e-4 Count.ctr state t=1.315000e-4 count=131 full=false
+@1.325000e-4 Count.ctr state t=1.325000e-4 count=132 full=false
+@1.335000e-4 Count.ctr state t=1.335000e-4 count=133 full=false
+@1.345000e-4 Count.ctr state t=1.345000e-4 count=134 full=false
+@1.355000e-4 Count.ctr state t=1.355000e-4 count=135 full=false
+@1.365000e-4 Count.ctr state t=1.365000e-4 count=136 full=false
+@1.375000e-4 Count.ctr state t=1.375000e-4 count=137 full=false
+@1.385000e-4 Count.ctr state t=1.385000e-4 count=138 full=false
+@1.395000e-4 Count.ctr state t=1.395000e-4 count=139 full=false
+@1.405000e-4 Count.ctr state t=1.405000e-4 count=140 full=false
+@1.415000e-4 Count.ctr state t=1.415000e-4 count=141 full=false
+@1.425000e-4 Count.ctr state t=1.425000e-4 count=142 full=false
+@1.435000e-4 Count.ctr state t=1.435000e-4 count=143 full=false
+@1.445000e-4 Count.ctr state t=1.445000e-4 count=144 full=false
+@1.455000e-4 Count.ctr state t=1.455000e-4 count=145 full=false
+@1.465000e-4 Count.ctr state t=1.465000e-4 count=146 full=false
+@1.475000e-4 Count.ctr state t=1.475000e-4 count=147 full=false
+@1.485000e-4 Count.ctr state t=1.485000e-4 count=148 full=false
+@1.495000e-4 Count.ctr state t=1.495000e-4 count=149 full=false
+@1.505000e-4 Count.ctr state t=1.505000e-4 count=150 full=false
+@1.515000e-4 Count.ctr state t=1.515000e-4 count=151 full=false
+@1.525000e-4 Count.ctr state t=1.525000e-4 count=152 full=false
+@1.535000e-4 Count.ctr state t=1.535000e-4 count=153 full=false
+@1.545000e-4 Count.ctr state t=1.545000e-4 count=154 full=false
+@1.555000e-4 Count.ctr state t=1.555000e-4 count=155 full=false
+@1.565000e-4 Count.ctr state t=1.565000e-4 count=156 full=false
+@1.575000e-4 Count.ctr state t=1.575000e-4 count=157 full=false
+@1.585000e-4 Count.ctr state t=1.585000e-4 count=158 full=false
+@1.595000e-4 Count.ctr state t=1.595000e-4 count=159 full=false
+@1.605000e-4 Count.ctr state t=1.605000e-4 count=160 full=false
+@1.615000e-4 Count.ctr state t=1.615000e-4 count=161 full=false
+@1.625000e-4 Count.ctr state t=1.625000e-4 count=162 full=false
+@1.635000e-4 Count.ctr state t=1.635000e-4 count=163 full=false
+@1.645000e-4 Count.ctr state t=1.645000e-4 count=164 full=false
+@1.655000e-4 Count.ctr state t=1.655000e-4 count=165 full=false
+@1.665000e-4 Count.ctr state t=1.665000e-4 count=166 full=false
+@1.675000e-4 Count.ctr state t=1.675000e-4 count=167 full=false
+@1.685000e-4 Count.ctr state t=1.685000e-4 count=168 full=false
+@1.695000e-4 Count.ctr state t=1.695000e-4 count=169 full=false
+@1.705000e-4 Count.ctr state t=1.705000e-4 count=170 full=false
+@1.715000e-4 Count.ctr state t=1.715000e-4 count=171 full=false
+@1.725000e-4 Count.ctr state t=1.725000e-4 count=172 full=false
+@1.735000e-4 Count.ctr state t=1.735000e-4 count=173 full=false
+@1.745000e-4 Count.ctr state t=1.745000e-4 count=174 full=false
+@1.755000e-4 Count.ctr state t=1.755000e-4 count=175 full=false
+@1.765000e-4 Count.ctr state t=1.765000e-4 count=176 full=false
+@1.775000e-4 Count.ctr state t=1.775000e-4 count=177 full=false
+@1.785000e-4 Count.ctr state t=1.785000e-4 count=178 full=false
+@1.795000e-4 Count.ctr state t=1.795000e-4 count=179 full=false
+@1.805000e-4 Count.ctr state t=1.805000e-4 count=180 full=false
+@1.815000e-4 Count.ctr state t=1.815000e-4 count=181 full=false
+@1.825000e-4 Count.ctr state t=1.825000e-4 count=182 full=false
+@1.835000e-4 Count.ctr state t=1.835000e-4 count=183 full=false
+@1.845000e-4 Count.ctr state t=1.845000e-4 count=184 full=false
+@1.855000e-4 Count.ctr state t=1.855000e-4 count=185 full=false
+@1.865000e-4 Count.ctr state t=1.865000e-4 count=186 full=false
+@1.875000e-4 Count.ctr state t=1.875000e-4 count=187 full=false
+@1.885000e-4 Count.ctr state t=1.885000e-4 count=188 full=false
+@1.895000e-4 Count.ctr state t=1.895000e-4 count=189 full=false
+@1.905000e-4 Count.ctr state t=1.905000e-4 count=190 full=false
+@1.915000e-4 Count.ctr state t=1.915000e-4 count=191 full=false
+@1.925000e-4 Count.ctr state t=1.925000e-4 count=192 full=false
+@1.935000e-4 Count.ctr state t=1.935000e-4 count=193 full=false
+@1.945000e-4 Count.ctr state t=1.945000e-4 count=194 full=false
+@1.955000e-4 Count.ctr state t=1.955000e-4 count=195 full=false
+@1.965000e-4 Count.ctr state t=1.965000e-4 count=196 full=false
+@1.975000e-4 Count.ctr state t=1.975000e-4 count=197 full=false
+@1.985000e-4 Count.ctr state t=1.985000e-4 count=198 full=false
+@1.995000e-4 Count.ctr state t=1.995000e-4 count=199 full=false
+@2.005000e-4 Count.ctr state t=2.005000e-4 count=200 full=false
+@2.015000e-4 Count.ctr state t=2.015000e-4 count=201 full=false
+@2.025000e-4 Count.ctr state t=2.025000e-4 count=202 full=false
+@2.035000e-4 Count.ctr state t=2.035000e-4 count=203 full=false
+@2.045000e-4 Count.ctr state t=2.045000e-4 count=204 full=false
+@2.055000e-4 Count.ctr state t=2.055000e-4 count=205 full=false
+@2.065000e-4 Count.ctr state t=2.065000e-4 count=206 full=false
+@2.075000e-4 Count.ctr state t=2.075000e-4 count=207 full=false
+@2.085000e-4 Count.ctr state t=2.085000e-4 count=208 full=false
+@2.095000e-4 Count.ctr state t=2.095000e-4 count=209 full=false
+@2.105000e-4 Count.ctr state t=2.105000e-4 count=210 full=false
+@2.115000e-4 Count.ctr state t=2.115000e-4 count=211 full=false
+@2.125000e-4 Count.ctr state t=2.125000e-4 count=212 full=false
+@2.135000e-4 Count.ctr state t=2.135000e-4 count=213 full=false
+@2.145000e-4 Count.ctr state t=2.145000e-4 count=214 full=false
+@2.155000e-4 Count.ctr state t=2.155000e-4 count=215 full=false
+@2.165000e-4 Count.ctr state t=2.165000e-4 count=216 full=false
+@2.175000e-4 Count.ctr state t=2.175000e-4 count=217 full=false
+@2.185000e-4 Count.ctr state t=2.185000e-4 count=218 full=false
+@2.195000e-4 Count.ctr state t=2.195000e-4 count=219 full=false
+@2.205000e-4 Count.ctr state t=2.205000e-4 count=220 full=false
+@2.215000e-4 Count.ctr state t=2.215000e-4 count=221 full=false
+@2.225000e-4 Count.ctr state t=2.225000e-4 count=222 full=false
+@2.235000e-4 Count.ctr state t=2.235000e-4 count=223 full=false
+@2.245000e-4 Count.ctr state t=2.245000e-4 count=224 full=false
+@2.255000e-4 Count.ctr state t=2.255000e-4 count=225 full=false
+@2.265000e-4 Count.ctr state t=2.265000e-4 count=226 full=false
+@2.275000e-4 Count.ctr state t=2.275000e-4 count=227 full=false
+@2.285000e-4 Count.ctr state t=2.285000e-4 count=228 full=false
+@2.295000e-4 Count.ctr state t=2.295000e-4 count=229 full=false
+@2.305000e-4 Count.ctr state t=2.305000e-4 count=230 full=false
+@2.315000e-4 Count.ctr state t=2.315000e-4 count=231 full=false
+@2.325000e-4 Count.ctr state t=2.325000e-4 count=232 full=false
+@2.335000e-4 Count.ctr state t=2.335000e-4 count=233 full=false
+@2.345000e-4 Count.ctr state t=2.345000e-4 count=234 full=false
+@2.355000e-4 Count.ctr state t=2.355000e-4 count=235 full=false
+@2.365000e-4 Count.ctr state t=2.365000e-4 count=236 full=false
+@2.375000e-4 Count.ctr state t=2.375000e-4 count=237 full=false
+@2.385000e-4 Count.ctr state t=2.385000e-4 count=238 full=false
+@2.395000e-4 Count.ctr state t=2.395000e-4 count=239 full=false
+@2.405000e-4 Count.ctr state t=2.405000e-4 count=240 full=false
+@2.415000e-4 Count.ctr state t=2.415000e-4 count=241 full=false
+@2.425000e-4 Count.ctr state t=2.425000e-4 count=242 full=false
+@2.435000e-4 Count.ctr state t=2.435000e-4 count=243 full=false
+@2.445000e-4 Count.ctr state t=2.445000e-4 count=244 full=false
+@2.455000e-4 Count.ctr state t=2.455000e-4 count=245 full=false
+@2.465000e-4 Count.ctr state t=2.465000e-4 count=246 full=false
+@2.475000e-4 Count.ctr state t=2.475000e-4 count=247 full=false
+@2.485000e-4 Count.ctr state t=2.485000e-4 count=248 full=false
+@2.495000e-4 Count.ctr state t=2.495000e-4 count=249 full=false
+@2.505000e-4 Count.ctr state t=2.505000e-4 count=250 full=false
+@2.515000e-4 Count.ctr state t=2.515000e-4 count=251 full=false
+@2.525000e-4 Count.ctr state t=2.525000e-4 count=252 full=false
+@2.535000e-4 Count.ctr state t=2.535000e-4 count=253 full=false
+@2.545000e-4 Count.ctr state t=2.545000e-4 count=254 full=false
+@2.555000e-4 Count.ctr state t=2.555000e-4 count=255 full=true
+@2.565000e-4 Count.ctr state t=2.565000e-4 count=0 full=false
+
+time         Count.count  Count.full
+2.540000e-4  254          false
+2.550000e-4  255          true
+2.560000e-4  0            false
+2.570000e-4  1            false</pre>
+</div>
+
+<p>Each record is the state the reaction <em>found</em>. The edge at 254.5&nbsp;µs found 254 and no flag; it committed 255 and the flag, and the table row at 255&nbsp;µs shows both. Exactly one record of the 257 has <code>full=true</code>, the one at 255.5&nbsp;µs. Put the <code>emit</code> first, last or in the middle: it prints the same thing, because nothing changes while a reaction runs. This is the habit to build: one <code>emit("state", …)</code> at the top of a clocked reaction gives you the whole history of the block, one row per edge.</p>
+
+<h3>The instant after: who sees <code>full</code> change, and when?</h3>
+
+<p>The counter commits <code>full</code> on the edge at 254.5&nbsp;µs. A second module that waits for <code>full</code> to change will react at that same time, yet after the counter. There must be an order inside one time. Add a module that watches the flag, and place it in the bench:</p>
+
+<!-- cli-file: count.msl -->
+<pre data-lang="msl">/// Reports each change of `full`: what it was, and what it is.
+module Watch(in full: Bit) {}
+digital for Watch {
+    on full.changed() { emit("seen", was: full.prev(), full: full); }
+}</pre>
+<pre data-lang="msl">    let w = Watch(full);                  // a new line in Count</pre>
+
+<ul>
+<li><strong><code>full.prev()</code></strong> is the value <code>full</code> had before its most recent change. Every digital signal keeps one previous value, and that is all the past it has.</li>
+</ul>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run count.msl --analysis transient --stop 257e-6 --print full --print-step 257e-6 --stream seen</pre>
+<pre data-lang="text" data-cli-output="piperine run count.msl --analysis transient --stop 257e-6 --print full --print-step 257e-6 --stream seen">run count: transient, top Count
+@0.000000e0 Count.w seen was=false full=false
+@2.545000e-4 Count.w seen was=false full=true
+@2.555000e-4 Count.w seen was=true full=false
+
+time         Count.full
+0.000000e0   false
+2.570000e-4  false</pre>
+  <p>The printed time is the same as the counter's edge. The order within it is in the records file. Write one with <code>--records count.jsonl</code> in place of <code>--stream seen</code>; these are its lines 256 to 259:</p>
+<pre data-lang="sh">piperine run count.msl --analysis transient --stop 257e-6 --print full --print-step 257e-6 --records count.jsonl</pre>
+<pre data-lang="text" data-cli-file-output="count.jsonl" data-cli-lines="256-259">{"time":0.0,"microstep":0,"instance":"Count.w","stream":"seen","analysis":"op","fields":{"was":false,"full":false}}
+{"time":5.000000000000001e-7,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":5.000000000000001e-7,"count":0,"full":false}}
+{"time":1.5e-6,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":1.5e-6,"count":1,"full":false}}
+{"time":2.5e-6,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":2.5e-6,"count":2,"full":false}}
+{"time":3.5000000000000004e-6,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":3.5000000000000004e-6,"count":3,"full":false}}
+{"time":4.5e-6,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":4.5e-6,"count":4,"full":false}}
+{"time":5.500000000000001e-6,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":5.500000000000001e-6,"count":5,"full":false}}
+{"time":6.5000000000000004e-6,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":6.5000000000000004e-6,"count":6,"full":false}}
+{"time":7.5e-6,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":7.5e-6,"count":7,"full":false}}
+{"time":8.5e-6,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":8.5e-6,"count":8,"full":false}}
+{"time":9.5e-6,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":9.5e-6,"count":9,"full":false}}
+{"time":1.0500000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":1.0500000000000001e-5,"count":10,"full":false}}
+{"time":1.1500000000000002e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":1.1500000000000002e-5,"count":11,"full":false}}
+{"time":1.25e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":1.25e-5,"count":12,"full":false}}
+{"time":1.3500000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":1.3500000000000001e-5,"count":13,"full":false}}
+{"time":1.4500000000000002e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":1.4500000000000002e-5,"count":14,"full":false}}
+{"time":1.55e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":1.55e-5,"count":15,"full":false}}
+{"time":1.65e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":1.65e-5,"count":16,"full":false}}
+{"time":1.7500000000000002e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":1.7500000000000002e-5,"count":17,"full":false}}
+{"time":1.8500000000000002e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":1.8500000000000002e-5,"count":18,"full":false}}
+{"time":1.9500000000000003e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":1.9500000000000003e-5,"count":19,"full":false}}
+{"time":2.05e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":2.05e-5,"count":20,"full":false}}
+{"time":2.15e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":2.15e-5,"count":21,"full":false}}
+{"time":2.25e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":2.25e-5,"count":22,"full":false}}
+{"time":2.3500000000000002e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":2.3500000000000002e-5,"count":23,"full":false}}
+{"time":2.4500000000000003e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":2.4500000000000003e-5,"count":24,"full":false}}
+{"time":2.5500000000000003e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":2.5500000000000003e-5,"count":25,"full":false}}
+{"time":2.65e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":2.65e-5,"count":26,"full":false}}
+{"time":2.75e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":2.75e-5,"count":27,"full":false}}
+{"time":2.85e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":2.85e-5,"count":28,"full":false}}
+{"time":2.9500000000000002e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":2.9500000000000002e-5,"count":29,"full":false}}
+{"time":3.0500000000000003e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":3.0500000000000003e-5,"count":30,"full":false}}
+{"time":3.15e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":3.15e-5,"count":31,"full":false}}
+{"time":3.2500000000000004e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":3.2500000000000004e-5,"count":32,"full":false}}
+{"time":3.35e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":3.35e-5,"count":33,"full":false}}
+{"time":3.4500000000000005e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":3.4500000000000005e-5,"count":34,"full":false}}
+{"time":3.55e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":3.55e-5,"count":35,"full":false}}
+{"time":3.65e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":3.65e-5,"count":36,"full":false}}
+{"time":3.7500000000000003e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":3.7500000000000003e-5,"count":37,"full":false}}
+{"time":3.85e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":3.85e-5,"count":38,"full":false}}
+{"time":3.9500000000000005e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":3.9500000000000005e-5,"count":39,"full":false}}
+{"time":4.05e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":4.05e-5,"count":40,"full":false}}
+{"time":4.1500000000000006e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":4.1500000000000006e-5,"count":41,"full":false}}
+{"time":4.25e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":4.25e-5,"count":42,"full":false}}
+{"time":4.35e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":4.35e-5,"count":43,"full":false}}
+{"time":4.4500000000000004e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":4.4500000000000004e-5,"count":44,"full":false}}
+{"time":4.55e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":4.55e-5,"count":45,"full":false}}
+{"time":4.6500000000000005e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":4.6500000000000005e-5,"count":46,"full":false}}
+{"time":4.75e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":4.75e-5,"count":47,"full":false}}
+{"time":4.8500000000000007e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":4.8500000000000007e-5,"count":48,"full":false}}
+{"time":4.9500000000000004e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":4.9500000000000004e-5,"count":49,"full":false}}
+{"time":5.05e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":5.05e-5,"count":50,"full":false}}
+{"time":5.1500000000000005e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":5.1500000000000005e-5,"count":51,"full":false}}
+{"time":5.25e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":5.25e-5,"count":52,"full":false}}
+{"time":5.3500000000000006e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":5.3500000000000006e-5,"count":53,"full":false}}
+{"time":5.45e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":5.45e-5,"count":54,"full":false}}
+{"time":5.550000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":5.550000000000001e-5,"count":55,"full":false}}
+{"time":5.6500000000000005e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":5.6500000000000005e-5,"count":56,"full":false}}
+{"time":5.75e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":5.75e-5,"count":57,"full":false}}
+{"time":5.8500000000000006e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":5.8500000000000006e-5,"count":58,"full":false}}
+{"time":5.95e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":5.95e-5,"count":59,"full":false}}
+{"time":6.050000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":6.050000000000001e-5,"count":60,"full":false}}
+{"time":6.15e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":6.15e-5,"count":61,"full":false}}
+{"time":6.25e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":6.25e-5,"count":62,"full":false}}
+{"time":6.35e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":6.35e-5,"count":63,"full":false}}
+{"time":6.450000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":6.450000000000001e-5,"count":64,"full":false}}
+{"time":6.55e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":6.55e-5,"count":65,"full":false}}
+{"time":6.65e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":6.65e-5,"count":66,"full":false}}
+{"time":6.75e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":6.75e-5,"count":67,"full":false}}
+{"time":6.850000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":6.850000000000001e-5,"count":68,"full":false}}
+{"time":6.950000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":6.950000000000001e-5,"count":69,"full":false}}
+{"time":7.05e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":7.05e-5,"count":70,"full":false}}
+{"time":7.15e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":7.15e-5,"count":71,"full":false}}
+{"time":7.25e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":7.25e-5,"count":72,"full":false}}
+{"time":7.350000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":7.350000000000001e-5,"count":73,"full":false}}
+{"time":7.450000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":7.450000000000001e-5,"count":74,"full":false}}
+{"time":7.55e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":7.55e-5,"count":75,"full":false}}
+{"time":7.65e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":7.65e-5,"count":76,"full":false}}
+{"time":7.75e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":7.75e-5,"count":77,"full":false}}
+{"time":7.850000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":7.850000000000001e-5,"count":78,"full":false}}
+{"time":7.950000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":7.950000000000001e-5,"count":79,"full":false}}
+{"time":8.05e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":8.05e-5,"count":80,"full":false}}
+{"time":8.15e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":8.15e-5,"count":81,"full":false}}
+{"time":8.250000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":8.250000000000001e-5,"count":82,"full":false}}
+{"time":8.350000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":8.350000000000001e-5,"count":83,"full":false}}
+{"time":8.450000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":8.450000000000001e-5,"count":84,"full":false}}
+{"time":8.55e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":8.55e-5,"count":85,"full":false}}
+{"time":8.65e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":8.65e-5,"count":86,"full":false}}
+{"time":8.750000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":8.750000000000001e-5,"count":87,"full":false}}
+{"time":8.850000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":8.850000000000001e-5,"count":88,"full":false}}
+{"time":8.950000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":8.950000000000001e-5,"count":89,"full":false}}
+{"time":9.05e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":9.05e-5,"count":90,"full":false}}
+{"time":9.15e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":9.15e-5,"count":91,"full":false}}
+{"time":9.250000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":9.250000000000001e-5,"count":92,"full":false}}
+{"time":9.350000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":9.350000000000001e-5,"count":93,"full":false}}
+{"time":9.45e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":9.45e-5,"count":94,"full":false}}
+{"time":9.55e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":9.55e-5,"count":95,"full":false}}
+{"time":9.65e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":9.65e-5,"count":96,"full":false}}
+{"time":9.750000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":9.750000000000001e-5,"count":97,"full":false}}
+{"time":9.850000000000001e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":9.850000000000001e-5,"count":98,"full":false}}
+{"time":9.95e-5,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":9.95e-5,"count":99,"full":false}}
+{"time":0.0001005,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001005,"count":100,"full":false}}
+{"time":0.00010150000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00010150000000000001,"count":101,"full":false}}
+{"time":0.00010250000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00010250000000000001,"count":102,"full":false}}
+{"time":0.00010350000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00010350000000000001,"count":103,"full":false}}
+{"time":0.0001045,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001045,"count":104,"full":false}}
+{"time":0.0001055,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001055,"count":105,"full":false}}
+{"time":0.00010650000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00010650000000000001,"count":106,"full":false}}
+{"time":0.00010750000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00010750000000000001,"count":107,"full":false}}
+{"time":0.00010850000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00010850000000000001,"count":108,"full":false}}
+{"time":0.0001095,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001095,"count":109,"full":false}}
+{"time":0.0001105,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001105,"count":110,"full":false}}
+{"time":0.00011150000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00011150000000000001,"count":111,"full":false}}
+{"time":0.00011250000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00011250000000000001,"count":112,"full":false}}
+{"time":0.00011350000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00011350000000000001,"count":113,"full":false}}
+{"time":0.0001145,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001145,"count":114,"full":false}}
+{"time":0.00011550000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00011550000000000002,"count":115,"full":false}}
+{"time":0.00011650000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00011650000000000001,"count":116,"full":false}}
+{"time":0.00011750000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00011750000000000001,"count":117,"full":false}}
+{"time":0.00011850000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00011850000000000001,"count":118,"full":false}}
+{"time":0.0001195,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001195,"count":119,"full":false}}
+{"time":0.00012050000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00012050000000000002,"count":120,"full":false}}
+{"time":0.00012150000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00012150000000000001,"count":121,"full":false}}
+{"time":0.0001225,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001225,"count":122,"full":false}}
+{"time":0.00012350000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00012350000000000002,"count":123,"full":false}}
+{"time":0.00012450000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00012450000000000002,"count":124,"full":false}}
+{"time":0.00012550000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00012550000000000001,"count":125,"full":false}}
+{"time":0.0001265,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001265,"count":126,"full":false}}
+{"time":0.0001275,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001275,"count":127,"full":false}}
+{"time":0.0001285,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001285,"count":128,"full":false}}
+{"time":0.0001295,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001295,"count":129,"full":false}}
+{"time":0.0001305,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001305,"count":130,"full":false}}
+{"time":0.0001315,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001315,"count":131,"full":false}}
+{"time":0.00013250000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00013250000000000002,"count":132,"full":false}}
+{"time":0.00013350000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00013350000000000002,"count":133,"full":false}}
+{"time":0.00013450000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00013450000000000002,"count":134,"full":false}}
+{"time":0.00013550000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00013550000000000001,"count":135,"full":false}}
+{"time":0.0001365,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001365,"count":136,"full":false}}
+{"time":0.0001375,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001375,"count":137,"full":false}}
+{"time":0.0001385,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001385,"count":138,"full":false}}
+{"time":0.0001395,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001395,"count":139,"full":false}}
+{"time":0.0001405,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001405,"count":140,"full":false}}
+{"time":0.00014150000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00014150000000000002,"count":141,"full":false}}
+{"time":0.00014250000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00014250000000000002,"count":142,"full":false}}
+{"time":0.00014350000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00014350000000000002,"count":143,"full":false}}
+{"time":0.00014450000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00014450000000000002,"count":144,"full":false}}
+{"time":0.0001455,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001455,"count":145,"full":false}}
+{"time":0.0001465,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001465,"count":146,"full":false}}
+{"time":0.0001475,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001475,"count":147,"full":false}}
+{"time":0.0001485,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001485,"count":148,"full":false}}
+{"time":0.0001495,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001495,"count":149,"full":false}}
+{"time":0.0001505,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001505,"count":150,"full":false}}
+{"time":0.00015150000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00015150000000000002,"count":151,"full":false}}
+{"time":0.00015250000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00015250000000000002,"count":152,"full":false}}
+{"time":0.00015350000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00015350000000000002,"count":153,"full":false}}
+{"time":0.00015450000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00015450000000000001,"count":154,"full":false}}
+{"time":0.0001555,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001555,"count":155,"full":false}}
+{"time":0.0001565,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001565,"count":156,"full":false}}
+{"time":0.0001575,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001575,"count":157,"full":false}}
+{"time":0.0001585,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001585,"count":158,"full":false}}
+{"time":0.0001595,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001595,"count":159,"full":false}}
+{"time":0.00016050000000000003,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00016050000000000003,"count":160,"full":false}}
+{"time":0.00016150000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00016150000000000002,"count":161,"full":false}}
+{"time":0.00016250000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00016250000000000002,"count":162,"full":false}}
+{"time":0.00016350000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00016350000000000002,"count":163,"full":false}}
+{"time":0.00016450000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00016450000000000001,"count":164,"full":false}}
+{"time":0.0001655,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001655,"count":165,"full":false}}
+{"time":0.0001665,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001665,"count":166,"full":false}}
+{"time":0.0001675,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001675,"count":167,"full":false}}
+{"time":0.0001685,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001685,"count":168,"full":false}}
+{"time":0.0001695,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001695,"count":169,"full":false}}
+{"time":0.00017050000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00017050000000000002,"count":170,"full":false}}
+{"time":0.00017150000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00017150000000000002,"count":171,"full":false}}
+{"time":0.00017250000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00017250000000000002,"count":172,"full":false}}
+{"time":0.00017350000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00017350000000000002,"count":173,"full":false}}
+{"time":0.0001745,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001745,"count":174,"full":false}}
+{"time":0.0001755,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001755,"count":175,"full":false}}
+{"time":0.0001765,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001765,"count":176,"full":false}}
+{"time":0.0001775,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001775,"count":177,"full":false}}
+{"time":0.0001785,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001785,"count":178,"full":false}}
+{"time":0.00017950000000000003,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00017950000000000003,"count":179,"full":false}}
+{"time":0.00018050000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00018050000000000002,"count":180,"full":false}}
+{"time":0.00018150000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00018150000000000002,"count":181,"full":false}}
+{"time":0.00018250000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00018250000000000002,"count":182,"full":false}}
+{"time":0.00018350000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00018350000000000002,"count":183,"full":false}}
+{"time":0.0001845,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001845,"count":184,"full":false}}
+{"time":0.0001855,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001855,"count":185,"full":false}}
+{"time":0.0001865,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001865,"count":186,"full":false}}
+{"time":0.0001875,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001875,"count":187,"full":false}}
+{"time":0.0001885,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001885,"count":188,"full":false}}
+{"time":0.00018950000000000003,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00018950000000000003,"count":189,"full":false}}
+{"time":0.00019050000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00019050000000000002,"count":190,"full":false}}
+{"time":0.00019150000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00019150000000000002,"count":191,"full":false}}
+{"time":0.00019250000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00019250000000000002,"count":192,"full":false}}
+{"time":0.00019350000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00019350000000000001,"count":193,"full":false}}
+{"time":0.0001945,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001945,"count":194,"full":false}}
+{"time":0.0001955,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001955,"count":195,"full":false}}
+{"time":0.0001965,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001965,"count":196,"full":false}}
+{"time":0.0001975,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0001975,"count":197,"full":false}}
+{"time":0.00019850000000000003,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00019850000000000003,"count":198,"full":false}}
+{"time":0.00019950000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00019950000000000002,"count":199,"full":false}}
+{"time":0.00020050000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00020050000000000002,"count":200,"full":false}}
+{"time":0.00020150000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00020150000000000002,"count":201,"full":false}}
+{"time":0.00020250000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00020250000000000002,"count":202,"full":false}}
+{"time":0.0002035,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002035,"count":203,"full":false}}
+{"time":0.0002045,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002045,"count":204,"full":false}}
+{"time":0.0002055,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002055,"count":205,"full":false}}
+{"time":0.0002065,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002065,"count":206,"full":false}}
+{"time":0.00020750000000000003,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00020750000000000003,"count":207,"full":false}}
+{"time":0.00020850000000000003,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00020850000000000003,"count":208,"full":false}}
+{"time":0.00020950000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00020950000000000002,"count":209,"full":false}}
+{"time":0.00021050000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00021050000000000002,"count":210,"full":false}}
+{"time":0.00021150000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00021150000000000002,"count":211,"full":false}}
+{"time":0.00021250000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00021250000000000002,"count":212,"full":false}}
+{"time":0.0002135,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002135,"count":213,"full":false}}
+{"time":0.0002145,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002145,"count":214,"full":false}}
+{"time":0.0002155,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002155,"count":215,"full":false}}
+{"time":0.0002165,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002165,"count":216,"full":false}}
+{"time":0.00021750000000000003,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00021750000000000003,"count":217,"full":false}}
+{"time":0.00021850000000000003,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00021850000000000003,"count":218,"full":false}}
+{"time":0.00021950000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00021950000000000002,"count":219,"full":false}}
+{"time":0.00022050000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00022050000000000002,"count":220,"full":false}}
+{"time":0.00022150000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00022150000000000002,"count":221,"full":false}}
+{"time":0.00022250000000000001,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00022250000000000001,"count":222,"full":false}}
+{"time":0.0002235,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002235,"count":223,"full":false}}
+{"time":0.0002245,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002245,"count":224,"full":false}}
+{"time":0.0002255,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002255,"count":225,"full":false}}
+{"time":0.00022650000000000003,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00022650000000000003,"count":226,"full":false}}
+{"time":0.00022750000000000003,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00022750000000000003,"count":227,"full":false}}
+{"time":0.00022850000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00022850000000000002,"count":228,"full":false}}
+{"time":0.00022950000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00022950000000000002,"count":229,"full":false}}
+{"time":0.00023050000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00023050000000000002,"count":230,"full":false}}
+{"time":0.00023150000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00023150000000000002,"count":231,"full":false}}
+{"time":0.0002325,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002325,"count":232,"full":false}}
+{"time":0.0002335,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002335,"count":233,"full":false}}
+{"time":0.0002345,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002345,"count":234,"full":false}}
+{"time":0.0002355,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002355,"count":235,"full":false}}
+{"time":0.00023650000000000003,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00023650000000000003,"count":236,"full":false}}
+{"time":0.00023750000000000003,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00023750000000000003,"count":237,"full":false}}
+{"time":0.00023850000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00023850000000000002,"count":238,"full":false}}
+{"time":0.00023950000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00023950000000000002,"count":239,"full":false}}
+{"time":0.00024050000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00024050000000000002,"count":240,"full":false}}
+{"time":0.00024150000000000002,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00024150000000000002,"count":241,"full":false}}
+{"time":0.0002425,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002425,"count":242,"full":false}}
+{"time":0.0002435,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002435,"count":243,"full":false}}
+{"time":0.00024450000000000003,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00024450000000000003,"count":244,"full":false}}
+{"time":0.0002455,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002455,"count":245,"full":false}}
+{"time":0.00024650000000000003,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00024650000000000003,"count":246,"full":false}}
+{"time":0.0002475,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002475,"count":247,"full":false}}
+{"time":0.0002485,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002485,"count":248,"full":false}}
+{"time":0.0002495,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002495,"count":249,"full":false}}
+{"time":0.0002505,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002505,"count":250,"full":false}}
+{"time":0.00025150000000000004,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00025150000000000004,"count":251,"full":false}}
+{"time":0.0002525,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002525,"count":252,"full":false}}
+{"time":0.00025350000000000004,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00025350000000000004,"count":253,"full":false}}
+{"time":0.0002545,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002545,"count":254,"full":false}}
+{"time":0.0002545,"microstep":1,"instance":"Count.w","stream":"seen","analysis":"transient","fields":{"was":false,"full":true}}
+{"time":0.00025550000000000003,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.00025550000000000003,"count":255,"full":true}}
+{"time":0.00025550000000000003,"microstep":1,"instance":"Count.w","stream":"seen","analysis":"transient","fields":{"was":true,"full":false}}
+{"time":0.0002565,"microstep":0,"instance":"Count.ctr","stream":"state","analysis":"transient","fields":{"t":0.0002565,"count":0,"full":false}}</pre>
+</div>
+
+<p>Each record carries a <code>time</code> and a <code>microstep</code>. Time in digital MSL advances in <strong>microsteps</strong>: at one time <code>t</code>, the instants <code>(t, 0)</code>, <code>(t, 1)</code>, <code>(t, 2)</code>, … follow each other until nothing is left to do. A commit made at microstep <em>n</em> applies at microstep <em>n</em>&nbsp;+&nbsp;1. The counter reacted to the clock at <code>(254.5&nbsp;µs,&nbsp;0)</code>; its commit made <code>full</code> change at <code>(254.5&nbsp;µs,&nbsp;1)</code>, and there the watcher ran. No time passed between the two, and still one is strictly after the other.</p>
+
+<p>The first <code>seen</code> record, at time 0, has <code>was=false full=false</code>. At the first instant of a run, <code>(0,&nbsp;0)</code>, <code>changed()</code> fires once for every signal: each one "arrives" at its initial value, and its <code>prev()</code> is that same value. This is what starts <code>Osc</code>, whose only reaction waits for its own clock to change. <code>rise()</code> and <code>fall()</code> do not fire there, since a signal that starts high has not risen. A model that wants an action at the start, whatever its signals hold, writes <code>on init() { … }</code>.</p>
+
+<p>Five rules govern a microstep. This list is the part of the chapter to come back to.</p>
+
+<ul>
+<li><strong>Reads see the past.</strong> Every read sees the values at the start of the microstep. All the commits of a microstep apply together. That is why statement order inside a reaction rarely matters.</li>
+<li><strong>The last write wins.</strong> When two commits hit the same signal in the same microstep, source order decides. All writers of one drive are in one module, so you can see the order in one file.</li>
+<li><strong>Modules never race.</strong> A one-driver signal has one writer, and a resolved one combines its drives in a fixed order. No result depends on which module the simulator happened to run first.</li>
+<li><strong>Delays are transport.</strong> <code>q &lt;- x after d;</code> applies <code>d</code> seconds later. A new commit from the same statement removes that statement's pending commits due at or after it.</li>
+<li><strong>A reaction never waits.</strong> There is no way to pause in the middle of a body. A sequence over time is visible state, such as a counter.</li>
+</ul>
+
+<p>The second and the fourth rule fit in one small run. One reaction makes a pulse and commits twice to the same signal:</p>
+
+<!-- cli-file: pulse.msl -->
+<pre data-lang="msl">/// One pulse of width `w` at `t0`, and a second commit that lands in the same microstep.
+module Pulse() {
+    w: f64 = 2u;
+    signal p: Bit = false;
+    signal n: Bit<u8> = 0;
+}
+digital for Pulse {
+    on at(1u) { p <- true; p <- false after w; n <- 1; n <- 2; }
+    on p.changed() && now() > 0.0 { emit("edge", t: now(), p: p, n: n); }
+}</pre>
+
+<pre data-lang="sh">piperine run pulse.msl --analysis transient --stop 5e-6 --print p --print n --print-step 5e-6 --stream edge</pre>
+<pre data-lang="text" data-cli-output="piperine run pulse.msl --analysis transient --stop 5e-6 --print p --print n --print-step 5e-6 --stream edge">run pulse: transient, top Pulse
+@1.000000e-6 Pulse edge t=1.000000e-6 p=true n=2
+@3.000000e-6 Pulse edge t=3.000000e-6 p=false n=2
+
+time         Pulse.p  Pulse.n
+0.000000e0   false    0
+5.000000e-6  false    2</pre>
+
+<p><code>p &lt;- true; p &lt;- false after w;</code> is a pulse: up at 1&nbsp;µs, down 2&nbsp;µs later, from two commits written side by side. And <code>n</code> is 2, never 1: of two commits to one signal in one microstep, the one written last stays. The reaction on the edge reads <code>n=2</code> already at 1&nbsp;µs, because it runs one microstep after the commits, when both <code>p</code> and <code>n</code> have landed.</p>
+
+<h3>A pipeline in one reaction: when does the first product arrive?</h3>
+
+<p>"Reads see the past" is what makes a pipeline short to write. A multiply-accumulate unit takes a pair of numbers per clock, multiplies them, and adds the product to a running sum, in three stages. One reaction describes all three, in any statement order, because every right-hand side reads the registers as they were before the edge:</p>
+
+<!-- cli-file: mac.msl -->
+<pre data-lang="msl">/// Multiply and accumulate in three stages: capture, multiply, add.
+module MacPipe(in clk: Bit, in a: Bit<i16>, in b: Bit<i16>, in valid_in: Bit,
+               out acc: Bit<i40> = 0, out valid_out: Bit = false) {
+    signal a1: Bit<i16> = 0;
+    signal b1: Bit<i16> = 0;
+    signal v1: Bit = false;
+    signal p2: Bit<i32> = 0;
+    signal v2: Bit = false;
+}
+
+digital for MacPipe {
+    on clk.rise() {
+        a1 <- a; b1 <- b; v1 <- valid_in;                    // stage 1
+        p2 <- (a1 as i32) * (b1 as i32); v2 <- v1;           // stage 2
+        if v2 { acc <- acc + p2 as i40; } valid_out <- v2;   // stage 3
+    }
+}
+
+/// The bench: three pairs, one per clock, starting at 1 µs.
+module Mac() {
+    signal clk: Bit;
+    signal a: Bit<i16> = 0;
+    signal b: Bit<i16> = 0;
+    signal valid: Bit = false;
+    pub signal acc: Bit<i40>;
+    signal done: Bit;
+    let osc = Osc(clk) { f: 1M };
+    let pipe = MacPipe(clk, a, b, valid, acc, done);
+}
+digital for Mac {
+    on at(1u) { a <- 1; b <- 2; valid <- true; }
+    on at(2u) { a <- 3; b <- 4; }
+    on at(3u) { a <- 5; b <- 6; }
+    on at(4u) { valid <- false; }
+}</pre>
+
+<ul>
+<li><strong><code>(a1 as i32) * (b1 as i32)</code></strong> widens before it multiplies, so the product of two 16-bit numbers fits. <code>acc</code> is 40 bits wide: <code>Bit&lt;i40&gt;</code> is a type like any other.</li>
+<li><strong>Stage 2 reads <code>a1</code></strong> on the same edge on which stage 1 commits it. It gets the old <code>a1</code>, which is what a register between two stages does.</li>
+</ul>
+
+<p>The bench offers 1&nbsp;×&nbsp;2, 3&nbsp;×&nbsp;4 and 5&nbsp;×&nbsp;6, one pair per clock from 1&nbsp;µs on. The first pair is captured on the edge at 1.5&nbsp;µs, multiplied at 2.5&nbsp;µs and added at 3.5&nbsp;µs. So the sum should read 2 from then on, then 14, then 44.</p>
+
+<pre data-lang="sh">piperine run mac.msl --analysis transient --stop 7e-6 --print acc --print done --print-step 1e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run mac.msl --analysis transient --stop 7e-6 --print acc --print done --print-step 1e-6">run mac: transient, top Mac
+
+time         Mac.acc  Mac.done
+0.000000e0   0        false
+1.000000e-6  0        false
+2.000000e-6  0        false
+3.000000e-6  0        false
+4.000000e-6  2        true
+5.000000e-6  14       true
+6.000000e-6  44       true
+7.000000e-6  44       false</pre>
+
+<p>Three edges of latency, then one result per clock: 2, 14, 44. <code>done</code> falls back at the row of 7&nbsp;µs, three edges after <code>valid</code> went low at 4&nbsp;µs. Swap the three lines of the reaction and run again: the table does not change.</p>
+
+<h3>Logic with no reaction: a latch from two gates</h3>
+
+<p>A module drives a signal in one of two ways, never both: with one <code>=</code> definition in the body, or with commits from its reactions. Use a definition for combinational logic and delays, and commits for state. A definition is recomputed in the same microstep its inputs change, so it never lags. Two NOR gates that feed each other hold a bit, and need no reaction at all:</p>
+
+<!-- cli-file: latch.msl -->
+<pre data-lang="msl">/// Cross-coupled NOR gates with gate delay: pure structure.
+module SrLatch(in s: Bit, in r: Bit, out q: Bit = false, out qn: Bit = true) {
+    tpd: f64 = 10p where tpd > 0.0;
+    q  = !(r | qn) after tpd;
+    qn = !(s | q)  after tpd;
+}
+
+/// Reports each change of an output of the latch.
+module LatchWatch(in q: Bit, in qn: Bit) {}
+digital for LatchWatch {
+    on q.changed() || qn.changed() { emit("out", t: now(), q: q, qn: qn); }
+}
+
+/// The bench: a set pulse at 1 ns, a reset pulse at 3 ns.
+module Latch() {
+    signal s: Bit = false;
+    signal r: Bit = false;
+    signal q: Bit;
+    signal qn: Bit;
+    let latch = SrLatch(s, r, q, qn);
+    let watch = LatchWatch(q, qn);
+}
+digital for Latch {
+    on at(1n) { s <- true; }
+    on at(2n) { s <- false; }
+    on at(3n) { r <- true; }
+    on at(4n) { r <- false; }
+}</pre>
+
+<ul>
+<li><strong><code>q = !(r | qn) after tpd;</code></strong> is a gate with a delay: <code>q</code> takes the value of the expression <code>tpd</code> seconds after the expression changes.</li>
+<li><strong><code>on q.changed() || qn.changed()</code></strong> is one reaction for two events. It runs once when either fires, and once when both fire together.</li>
+<li><strong>Four timed reactions</strong> in the bench are the stimulus. They may all commit to <code>s</code> and <code>r</code> because they are in one module, the one that owns those signals.</li>
+</ul>
+
+<p>Predict it gate by gate. <code>s</code> rises at 1&nbsp;ns. One gate delay later <code>qn</code> falls; one more and <code>q</code> rises. Between the two, for 10&nbsp;ps, both outputs are low.</p>
+
+<pre data-lang="sh">piperine run latch.msl --analysis transient --stop 5e-9 --print q --print qn --print-step 1e-9 --stream out</pre>
+<pre data-lang="text" data-cli-output="piperine run latch.msl --analysis transient --stop 5e-9 --print q --print qn --print-step 1e-9 --stream out">run latch: transient, top Latch
+@0.000000e0 Latch.watch out t=0.000000e0 q=false qn=true
+@1.010000e-9 Latch.watch out t=1.010000e-9 q=false qn=false
+@1.020000e-9 Latch.watch out t=1.020000e-9 q=true qn=false
+@3.010000e-9 Latch.watch out t=3.010000e-9 q=false qn=false
+@3.020000e-9 Latch.watch out t=3.020000e-9 q=false qn=true
+
+time         Latch.q  Latch.qn
+0.000000e0   false    true
+1.000000e-9  false    true
+2.000000e-9  true     false
+3.000000e-9  true     false
+4.000000e-9  false    true
+5.000000e-9  false    true</pre>
+
+<p>Set takes two gate delays, 1.01&nbsp;ns and 1.02&nbsp;ns, and so does reset. The latch keeps its bit from 2&nbsp;ns to 3&nbsp;ns with both inputs low: the loop holds it. Take the two <code>after</code> away and there is a loop with no delay in it, which has no order to be computed in:</p>
+
+<pre data-lang="diag">E0339
+
+  × undelayed definitions of `q`, `qn` depend on each other: a loop through one-driver carriers (§8.2.3)
+   ╭─[loop.msl:2:5]
+ 1 │ module SrLatch(in s: Bit, in r: Bit, out q: Bit, out qn: Bit) {
+ 2 │     q  = !(r | qn);
+   ·     ┬
+   ·     ╰── a loop of definitions
+ 3 │     qn = !(s | q);
+   ╰────</pre>
+
+<h3>Events: which input is early, and by how much?</h3>
+
+<p>The head of a reaction is an <strong>event</strong>. These are the ones you will use:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Event</th><th>Fires when</th></tr></thead>
+<tbody>
+<tr><td><code>s.changed()</code></td><td><code>s</code> changed in this microstep</td></tr>
+<tr><td><code>clk.rise()</code>, <code>clk.fall()</code></td><td>a change of <code>clk</code> that ends high; one that ends low</td></tr>
+<tr><td><code>at(t)</code></td><td>time reaches <code>t</code></td></tr>
+<tr><td><code>every(t0, period)</code>, <code>init()</code></td><td>at <code>t0</code> and then once per <code>period</code>; at the start of the run</td></tr>
+<tr><td><code>cross(a)</code></td><td>the potential of <code>a</code>, a node or a signal, goes from <code>≤ 0</code> to <code>&gt; 0</code>, located by the solver (<a class="ch" href="#analog">chapter 7</a>)</td></tr>
+<tr><td><code>above(a)</code></td><td>like <code>cross(a)</code>, and also at time 0 if <code>a</code> already starts above</td></tr>
+<tr><td><code>settle()</code></td><td>once per time point, after the instant has gone quiet</td></tr>
+</tbody></table></div>
+
+<p>Events combine with <code>a || b</code> (either fires) and <code>ev &amp;&amp; c</code>, where <code>c</code> is a <code>bool</code> guard: the reaction runs when <code>ev</code> fires <em>and</em> <code>c</code> is true at that moment. A plain <code>bool</code> alone is not an event (E0430): <code>on enable { … }</code> has no "when". Inside a reaction, an event used as a <code>bool</code> tells you whether it fired in this microstep. A phase detector, the block of a phase-locked loop that says which of two clocks is early, needs exactly that:</p>
+
+<!-- cli-file: pfd.msl -->
+<pre data-lang="msl">/// Three-state phase detector: two events in one reaction, each tested as a bool.
+module Pfd3(in fref: Bit, in fvco: Bit, out up: Bit, out dn: Bit) {
+    signal state: Bit<i2> = 0;
+    up = state == 1;
+    dn = state == -1;
+}
+digital for Pfd3 {
+    on fref.rise() || fvco.rise() {
+        let s = state;
+        if fref.rise() && s < 1 { s += 1; }    // which one fired?
+        if fvco.rise() && s > -1 { s -= 1; }   // both at once: up first, then down
+        state <- s;
+    }
+}
+
+/// The bench: a 1 MHz reference and a slower oscillator, 800 kHz.
+module Phase() {
+    signal fref: Bit;
+    signal fvco: Bit;
+    signal up: Bit;
+    signal dn: Bit;
+    let reference = Osc(fref) { f: 1M };
+    let vco = Osc(fvco) { f: 800k };
+    let pfd = Pfd3(fref, fvco, up, dn);
+}
+digital for Phase {
+    on up.changed() && now() > 0.0 { emit("up", t: now(), up: up); }
+}</pre>
+
+<ul>
+<li><strong><code>let s = state;</code> and <code>s += 1;</code></strong> Inside a reaction, a <code>let</code> local may be assigned, and it lives for one run of the body. Only signals follow the "reads see the past" rule.</li>
+<li><strong><code>Bit&lt;i2&gt;</code></strong> is a two-bit signed number: it holds &minus;1, 0 and 1, the three states.</li>
+<li><strong><code>on up.changed() &amp;&amp; now() &gt; 0.0</code></strong> uses a guard to skip the firing at <code>(0,&nbsp;0)</code>.</li>
+</ul>
+
+<p>The reference rises at 0.5, 1.5, 2.5&nbsp;µs. The slower clock has a period of 1.25&nbsp;µs and rises at 0.625, 1.875, 3.125&nbsp;µs. Each reference edge raises <code>up</code>, and the next edge of the slow clock takes it down. So <code>up</code> should be high for 0.125&nbsp;µs, then 0.375, then 0.625: the lag grows by the difference of the periods, 0.25&nbsp;µs per cycle.</p>
+
+<pre data-lang="sh">piperine run pfd.msl --analysis transient --stop 4e-6 --print dn --print-step 4e-6 --stream up</pre>
+<pre data-lang="text" data-cli-output="piperine run pfd.msl --analysis transient --stop 4e-6 --print dn --print-step 4e-6 --stream up">run pfd: transient, top Phase
+@5.000000e-7 Phase up t=5.000000e-7 up=true
+@6.250000e-7 Phase up t=6.250000e-7 up=false
+@1.500000e-6 Phase up t=1.500000e-6 up=true
+@1.875000e-6 Phase up t=1.875000e-6 up=false
+@2.500000e-6 Phase up t=2.500000e-6 up=true
+@3.125000e-6 Phase up t=3.125000e-6 up=false
+@3.500000e-6 Phase up t=3.500000e-6 up=true
+
+time         Phase.dn
+0.000000e0   false
+4.000000e-6  false</pre>
+
+<p>The pulses are 0.125, 0.375 and 0.625&nbsp;µs wide, and <code>dn</code> never rises: the reference is early, by more each cycle.</p>
+
+<h3>A debounced button: how long until a press counts?</h3>
+
+<p>A mechanical button bounces for a few milliseconds. The classic fix samples it with a slow clock and accepts a new level only after it has been seen on several consecutive samples.</p>
+
+<!-- cli-file: debounce.msl -->
+<pre data-lang="msl">/// `clean` follows `raw` once `raw` has differed from it on `n` consecutive clock edges.
+module Debounce(in clk: Bit, in raw: Bit, out clean: Bit = false) {
+    n: u8 = 4 where n >= 1;
+    /// Consecutive samples that differ from `clean`.
+    signal run: Bit<u8> = 0;
+}
+digital for Debounce {
+    on clk.rise() {
+        emit("state", t: now(), raw: raw, run: run, clean: clean);
+        let level = raw;                        // the button, a plain bool: high or low
+        if level == clean {
+            run <- 0;
+        } else if run + 1 >= n {
+            clean <- level;
+            run <- 0;
+            emit("flip", t: now(), to: level);
+        } else {
+            run <- run + 1;
+        }
+    }
+}
+
+/// The bench: a clock, the debouncer, and a button that bounces.
+module Press() {
+    signal clk: Bit;
+    signal button: Bit = false;
+    pub signal pressed: Bit;
+    let osc = Osc(clk) { f: 1k };
+    let db = Debounce(clk, button, pressed) { n: 4 };
+}
+digital for Press {
+    on at(2.0m) { button <- true; }
+    on at(2.2m) { button <- false; }
+    on at(2.4m) { button <- true; }
+}</pre>
+
+<p>Read the reaction as a hardware designer would read RTL:</p>
+
+<ul>
+<li><strong><code>signal run: Bit&lt;u8&gt; = 0;</code></strong> is the state register: how many samples in a row disagreed with the output.</li>
+<li><strong><code>let level = raw;</code></strong> reads the button as what it is, a <code>bool</code>: high or low. There is no third state to decide on, so the reaction compares it with <code>clean</code> and nothing else.</li>
+<li><strong>The three arms</strong> are: agreement resets the run; the <code>n</code>-th disagreement flips the output; any other disagreement extends the run. Each arm commits <code>run</code> exactly once, so there is nothing for "last write wins" to decide.</li>
+<li><strong>Two streams.</strong> <code>state</code> is the row-per-edge debug stream. <code>flip</code> records only the interesting moments. Keeping them apart lets a host listen to <code>flip</code> alone.</li>
+</ul>
+
+<p>The bench plays the finger. The button starts low, bounces high at 2.0&nbsp;ms, low at 2.2&nbsp;ms, and high for good at 2.4&nbsp;ms. The clock is 1&nbsp;kHz, so it samples at 0.5, 1.5, 2.5&nbsp;ms and so on, and never sees the bounce. The first high sample is at 2.5&nbsp;ms, and the fourth in a row at 5.5&nbsp;ms: that edge should flip the output, about 3&nbsp;ms after the finger came to rest.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the file as <code>debounce.msl</code>, with <code>Osc</code> on top, and ask for the row-per-edge stream. The table is left to its default here, every signal of the bench at the start and at the end:</p>
+<pre data-lang="sh">piperine run debounce.msl --analysis transient --stop 7e-3 --stream state</pre>
+<pre data-lang="text" data-cli-output="piperine run debounce.msl --analysis transient --stop 7e-3 --stream state">run debounce: transient, top Press
+@5.000000e-4 Press.db state t=5.000000e-4 raw=false run=0 clean=false
+@1.500000e-3 Press.db state t=1.500000e-3 raw=false run=0 clean=false
+@2.500000e-3 Press.db state t=2.500000e-3 raw=true run=0 clean=false
+@3.500000e-3 Press.db state t=3.500000e-3 raw=true run=1 clean=false
+@4.500000e-3 Press.db state t=4.500000e-3 raw=true run=2 clean=false
+@5.500000e-3 Press.db state t=5.500000e-3 raw=true run=3 clean=false
+@6.500000e-3 Press.db state t=6.500000e-3 raw=true run=0 clean=true
+
+time         Press.clk  Press.button  Press.pressed
+0.000000e0   false      false         false
+7.000000e-3  false      true          true</pre>
+  <p>Then the interesting stream only:</p>
+<pre data-lang="sh">piperine run debounce.msl --analysis transient --stop 7e-3 --stream flip</pre>
+<pre data-lang="text" data-cli-output="piperine run debounce.msl --analysis transient --stop 7e-3 --stream flip" data-cli-lines="1-2">run debounce: transient, top Press
+@5.500000e-3 Press.db flip t=5.500000e-3 to=true
+
+time         Press.clk  Press.button  Press.pressed
+0.000000e0   false      false         false
+7.000000e-3  false      true          true</pre>
+</div>
+
+<p>One flip, at 5.5&nbsp;ms, as predicted. The <code>run</code> column lags by one edge, as it must: each row is the state the reaction found. The row at 5.5&nbsp;ms reads <code>run=3 clean=false</code>, and the flip it decided shows in the row after it. When you debug a state machine this way, read a row as "given this state and these inputs, the block decided…" and look for the decision in the next row.</p>
+
+<h3>A PWM generator: when does a new duty take effect?</h3>
+
+<p>A PWM generator is a counter that wraps every <code>period</code> clocks, and an output that is high while the count is below a duty word. Two details make it a good one: the duty word is latched once per cycle, so a change never splits a pulse, and the output is a register, so it never glitches.</p>
+
+<!-- cli-file: pwm.msl -->
+<pre data-lang="msl">/// Counter-based PWM: `period` clocks per cycle, high for `duty` of them.
+module Pwm(in clk: Bit, in duty: Bit<u16>, out pwm: Bit = false, out wrap: Bit) {
+    period: u16 = 100 where period >= 2;
+    signal count: Bit<u16> = 0;
+    /// The duty word in use for this cycle.
+    signal width: Bit<u16> = 0;
+    wrap = count == 0;                          // a definition: high during the first count
+}
+digital for Pwm {
+    on clk.rise() {
+        let last = count == period - 1;
+        let next = if last { 0 } else { count + 1 };
+        let w = if last { duty } else { width };    // latch at the wrap
+        count <- next;
+        width <- w;
+        pwm <- next < w;
+        if last { emit("cycle", t: now(), duty: w); }
+    }
+}
+
+/// The bench: 25 % duty, changed to 60 % in the middle of the third cycle.
+module PwmBench() {
+    signal clk: Bit;
+    signal duty: Bit<u16> = 25;
+    pub signal pwm: Bit;
+    signal wrap: Bit;
+    let osc = Osc(clk) { f: 1M };
+    let pulse = Pwm(clk, duty, pwm, wrap) { period: 100 };
+}
+digital for PwmBench {
+    on at(250u) { duty <- 60; }
+}</pre>
+
+<p>The pattern in this reaction is worth copying. First compute everything the next state needs into locals (<code>last</code>, <code>next</code>, <code>w</code>), from the current state. Then commit. Because the output is computed from <code>next</code> and <code>w</code>, not from <code>count</code> and <code>width</code>, <code>pwm</code> changes in the same microstep as the counter it belongs to.</p>
+
+<p><code>wrap</code> is a definition, so it has no initial value of its own: it is always <code>count == 0</code>. With a 1&nbsp;MHz clock and 100 counts the PWM runs at 10&nbsp;kHz, and the count reads 99 on the edges at 99.5, 199.5, 299.5&nbsp;µs. The <code>cycle</code> stream has one record per period, carrying the duty word that period will use. The bench changes <code>duty</code> from 25 to 60 at 250&nbsp;µs, in the middle of the third cycle, so the record at 299.5&nbsp;µs should be the first to show 60.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the file as <code>pwm.msl</code>, with <code>Osc</code> on top:</p>
+<pre data-lang="sh">piperine run pwm.msl --analysis transient --stop 450e-6 --stream cycle</pre>
+<pre data-lang="text" data-cli-output="piperine run pwm.msl --analysis transient --stop 450e-6 --stream cycle">run pwm: transient, top PwmBench
+@9.950000e-5 PwmBench.pulse cycle t=9.950000e-5 duty=25
+@1.995000e-4 PwmBench.pulse cycle t=1.995000e-4 duty=25
+@2.995000e-4 PwmBench.pulse cycle t=2.995000e-4 duty=60
+@3.995000e-4 PwmBench.pulse cycle t=3.995000e-4 duty=60
+
+time         PwmBench.clk  PwmBench.duty  PwmBench.pwm  PwmBench.wrap
+0.000000e0   false         25             false         true
+4.500000e-4  false         60             true          false</pre>
+</div>
+
+<p>The <code>cycle</code> records come at 99.5, 199.5, 299.5 and 399.5&nbsp;µs, with <code>duty=25</code> twice and then <code>duty=60</code>: the change made at 250&nbsp;µs shows up at the next wrap, never earlier. Add <code>--plot pwm.svg</code> to see the pulses widen: a digital signal is drawn as a step trace in a lane of its own.</p>
+
+<h3>From print to check</h3>
+
+<p>Once a debug print has shown you what "right" looks like, turn it into a check. The library's <code>require(name, pass)</code> writes a record to the reserved <code>checks</code> stream; the host reports each one as a pass or a failure, and there is no third verdict. For the debouncer, "right" is one flip and a pressed output at the end. The bench gains a counter of flips and one reaction that judges:</p>
+
+<!-- cli-file: debounce.msl -->
+<pre data-lang="msl">    signal flips: Bit<u8> = 0;            // in the body of Press
+
+    on pressed.changed() && now() > 0.0 { flips <- flips + 1; }
+    on at(7m) { require("one_flip", flips == 1); require("pressed", pressed); }</pre>
+
+<pre data-lang="sh">piperine run debounce.msl --analysis transient --stop 7e-3 --print pressed --print-step 7e-3 --stream checks --all-checks</pre>
+<pre data-lang="text" data-cli-output="piperine run debounce.msl --analysis transient --stop 7e-3 --print pressed --print-step 7e-3 --stream checks --all-checks">run debounce: transient, top Press
+@5.000000e-4 Press.db state t=5.000000e-4 raw=false run=0 clean=false
+@1.500000e-3 Press.db state t=1.500000e-3 raw=false run=0 clean=false
+@2.500000e-3 Press.db state t=2.500000e-3 raw=true run=0 clean=false
+@3.500000e-3 Press.db state t=3.500000e-3 raw=true run=1 clean=false
+@4.500000e-3 Press.db state t=4.500000e-3 raw=true run=2 clean=false
+@5.500000e-3 Press.db flip t=5.500000e-3 to=true
+@5.500000e-3 Press.db state t=5.500000e-3 raw=true run=3 clean=false
+@6.500000e-3 Press.db state t=6.500000e-3 raw=true run=0 clean=true
+@7.000000e-3 Press checks kind="require" name="one_flip" pass=true
+@7.000000e-3 Press checks kind="require" name="pressed" pass=true
+
+time         Press.pressed
+0.000000e0   false
+7.000000e-3  true</pre>
+
+<p>A passing check is silent unless you ask with <code>--all-checks</code>. For the PWM, the check is a module of its own, which watches the generator from outside, as a second instrument on the bench would. It counts the high clocks of each cycle and compares them with a limit at each wrap. It also ends the run: <code>finish()</code> writes to the reserved <code>sim</code> stream and ends the analysis at that instant.</p>
+
+<!-- cli-file: pwm.msl -->
+<pre data-lang="msl">/// Checks a PWM from outside: the high time of each cycle never exceeds a limit, and stops after `cycles`.
+module PwmCheck(in clk: Bit, in wrap: Bit, in pwm: Bit) {
+    limit: u16 = 90;
+    cycles: u32 = 20;
+    signal high: Bit<u16> = 0;      // high clocks seen in this cycle
+    signal seen: Bit<u32> = 0;      // cycles completed
+}
+digital for PwmCheck {
+    on clk.rise() {
+        if wrap {
+            require("duty_limit", high <= limit);
+            high <- if pwm { 1 } else { 0 };
+            seen <- seen + 1;
+            if seen + 1 >= cycles { finish(); }
+        } else if pwm {
+            high <- high + 1;
+        }
+    }
+}</pre>
+<pre data-lang="msl">    let chk = PwmCheck(clk, wrap, pwm);   // a new line in PwmBench</pre>
+
+<p>A check is an ordinary reaction: it runs when its event fires and reads what any reaction reads. The library also has ready-made monitors built this way, such as <code>Never(clk, bad)</code> and <code>Setup(clk, d, late) { ts: 100p }</code>; <a class="ch" href="#core-std">chapter 40</a> lists them.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>The duty goes to 60 counts and the limit is 90, so every check passes and the run stops by itself at the twentieth cycle, well before its <code>--stop</code>:</p>
+<pre data-lang="sh">piperine run pwm.msl --analysis transient --stop 3e-3 --print pwm --print-step 1e-3 --stream checks --stream sim</pre>
+<pre data-lang="text" data-cli-output="piperine run pwm.msl --analysis transient --stop 3e-3 --print pwm --print-step 1e-3 --stream checks --stream sim">run pwm: transient, top PwmBench
+@1.900500e-3 PwmBench.chk sim finish=true
+
+time         PwmBench.pwm
+0.000000e0   false
+1.000000e-3  true</pre>
+  <p>Now tighten the limit to 50 from the command line. The cycles that run at 60 counts fail, each with its time. These are the first three lines and the last seven of the output:</p>
+<pre data-lang="sh">piperine run pwm.msl --analysis transient --stop 3e-3 --print pwm --print-step 1e-3 --stream checks --stream sim --param chk.limit=50</pre>
+<pre data-lang="text" data-cli-output="piperine run pwm.msl --analysis transient --stop 3e-3 --print pwm --print-step 1e-3 --stream checks --stream sim --param chk.limit=50" data-cli-lines="1-3">run pwm: transient, top PwmBench
+@4.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@5.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@6.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@7.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@8.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@9.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.000500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.100500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.200500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.300500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.400500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.500500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.600500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.700500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.800500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.900500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.900500e-3 PwmBench.chk sim finish=true
+
+time         PwmBench.pwm
+0.000000e0   false
+1.000000e-3  true</pre>
+<pre data-lang="text" data-cli-output="piperine run pwm.msl --analysis transient --stop 3e-3 --print pwm --print-step 1e-3 --stream checks --stream sim --param chk.limit=50" data-cli-lines="16-22">run pwm: transient, top PwmBench
+@4.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@5.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@6.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@7.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@8.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@9.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.000500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.100500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.200500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.300500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.400500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.500500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.600500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.700500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.800500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.900500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.900500e-3 PwmBench.chk sim finish=true
+
+time         PwmBench.pwm
+0.000000e0   false
+1.000000e-3  true</pre>
+</div>
+
+<p>The first failure is at 400.5&nbsp;µs, and that is the right place. The check at a wrap judges the cycle that has ended. The first cycle at 60 counts began at 299.5&nbsp;µs, and it is judged one period later. Sixteen of the twenty checks fail.</p>
+
+<p>In a project, a run with its checks is a test. Put the modules in <code>src/lib.msl</code>, each with <code>pub</code> in front, and each bench in a file of its own that starts with a <code>use</code> line, such as <code>use logic::{Osc, Pwm, PwmCheck};</code>. The manifest names the runs, as it did for the RC filter of <a class="ch" href="#welcome">chapter 1</a>. The third run repeats the second with the tight limit, to show what a failure looks like:</p>
+
+<pre data-lang="toml">[package]
+name = "logic"
+version = "0.1.0"
+
+[run.press]
+bench = "benches/press.msl"
+analysis = "transient"
+stop = 7e-3
+
+[run.duty]
+bench = "benches/duty.msl"
+analysis = "transient"
+stop = 3e-3
+
+[run.tight]
+bench = "benches/duty.msl"
+analysis = "transient"
+stop = 3e-3
+params = { "chk.limit" = 50 }</pre>
+
+<pre data-lang="sh">piperine test</pre>
+<pre data-lang="text" data-cli-output="piperine test" data-cli-project="logic">PASS press (2 checks)
+PASS duty (20 checks)
+FAIL tight (16 of 20 checks failed)
+@4.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@5.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@6.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@7.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@8.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@9.005000e-4 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.000500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.100500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.200500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.300500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.400500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.500500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.600500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.700500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.800500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+@1.900500e-3 PwmBench.chk checks kind="require" name="duty_limit" pass=false
+3 runs, 2 passed, 1 failed</pre>
+
+<p>One line per run: <code>PASS</code> with the number of checks, or <code>FAIL</code> with the failing records under it. A run with no failing check passes; nothing else is weighed. <a class="ch" href="#packages">Chapter 13</a> has the rest of the manifest.</p>
+
+<p>A program asks for the same judgment and gets it as a value, the <strong>verdict</strong>. The RC project of <a class="ch" href="#welcome">chapter 1</a> is such a project: its monitor has one <code>require</code>, so the run <code>step</code> has one check to judge.</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine test step</pre>
+<pre data-lang="text" data-cli-output="piperine test step" data-cli-project="rc">PASS step (1 checks)
+1 runs, 1 passed, 0 failed</pre>
+<pre data-lang="python" data-host-run="verdict" data-host-project="rc">import piperine
+
+with piperine.Session(".", "step") as session:
+    session.run()
+    verdict = session.verdict()
+
+print("PASS" if verdict.passed else "FAIL", f"({verdict.checks} checks, {len(verdict.failed)} failed)")</pre>
+<pre data-lang="rust" data-host-run="verdict" data-host-project="rc" data-host-lines="9-12">use std::path::Path;
+
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::at(Path::new("."))?;
+    let spec = project.request(Some("step"), &RequestOverrides::default())?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let mut verdict = Verdict::new();
+    session.run(&mut verdict)?;
+    println!("{} ({} checks, {} failed)", if verdict.passed() { "PASS" } else { "FAIL" }, verdict.checks(), verdict.failed().len());
+    Ok(())
+}</pre>
+</div>
+
+<p>In Python, <code>session.verdict()</code> judges the run that has just completed. In Rust the verdict is the sink you met in <a class="ch" href="#welcome">chapter 1</a>: this time the program keeps a handle on it, and reads it when the run is over. Either way it holds what <code>piperine test</code> prints: whether the run <code>passed</code>, how many <code>checks</code> it wrote, passing ones included, and the records of the ones that <code>failed</code>. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="verdict">PASS (1 checks, 0 failed)</pre>
+
+<p>Give the programs the name <code>"duty"</code> in the project of this chapter and they judge the PWM in the same way. One line turns this into a regression test: <code>assert session.verdict().passed</code> in a function of <code>tests/test_piperine.py</code>, the file <code>piperine py init</code> wrote in <a class="ch" href="#welcome">chapter 1</a>, and <code>.venv/bin/python -m pytest</code> runs it with every other test of the project. In Rust the same line is an <code>assert!</code> in a <code>#[test]</code>.</p>
+
+<h3>A wire that may be unknown: what does a reader see when nobody drives?</h3>
+
+<p>Every signal so far held a plain value: a <code>bool</code> is true or false, a <code>u8</code> is one of 256 numbers, and an <code>if</code> on it runs exactly one branch. Digital design also needs two things a plain number cannot say: "this wire is not driven" and "this value is not determined". MSL does not give every value a hidden mood for them. When a model needs one, the type says so in its declaration. <code>Option&lt;T&gt;</code>, from <a class="ch" href="#types">chapter 6</a>, answers "is there a value at all?". The second such type answers "what does the wire carry?":</p>
+
+<p><strong><code>Logic</code></strong> is four-state logic. Each level of a <code>Logic</code> is <code>0</code>, <code>1</code>, <code>x</code> (not determined) or <code>z</code> (not driven). <code>Logic</code> alone has one level and <code>Logic&lt;4&gt;</code> has four. The type is not special to the language: it is a library struct, and its operators are written in the library as ordinary functions. They follow four-state tables, level by level. In the tables, <code>x</code> stands for an <code>x</code> or a <code>z</code> operand, and a result is never <code>z</code>:</p>
+
+<div class="table-wrap"><table class="codes">
+<thead><tr><th><code>a &amp; b</code></th><th>0</th><th>1</th><th>x</th><th></th><th><code>a | b</code></th><th>0</th><th>1</th><th>x</th><th></th><th><code>a ^ b</code></th><th>0</th><th>1</th><th>x</th></tr></thead>
+<tbody>
+<tr><td><b>0</b></td><td>0</td><td>0</td><td>0</td><td></td><td><b>0</b></td><td>0</td><td>1</td><td>x</td><td></td><td><b>0</b></td><td>0</td><td>1</td><td>x</td></tr>
+<tr><td><b>1</b></td><td>0</td><td>1</td><td>x</td><td></td><td><b>1</b></td><td>1</td><td>1</td><td>1</td><td></td><td><b>1</b></td><td>1</td><td>0</td><td>x</td></tr>
+<tr><td><b>x</b></td><td>0</td><td>x</td><td>x</td><td></td><td><b>x</b></td><td>x</td><td>1</td><td>x</td><td></td><td><b>x</b></td><td>x</td><td>x</td><td>x</td></tr>
+</tbody></table></div>
+
+<p>A 0 still decides an <code>&amp;</code> and a 1 still decides an <code>|</code>, whatever stands on the other side. <code>!a</code> turns 0 into 1, 1 into 0, and <code>x</code> and <code>z</code> into <code>x</code>. A shift moves the levels with their states and fills with 0. A <code>Logic</code> and a binary value mix level by level: <code>a &amp; 0b1111u4</code> converts the binary operand first, and the conversion is total, because every number is four-state logic with no <code>x</code> in it. The way back can fail, so it returns an <code>Option</code>: <code>a.to_bits()</code> is <code>Some(n)</code> when every level is 0 or 1 and <code>None</code> otherwise.</p>
+
+<p>Now the question. A module compares a known pattern with an input that nothing drives:</p>
+
+<!-- cli-file: peek.msl -->
+<pre data-lang="msl">module Peek(in clk: Bit, in a: Bit<Logic<4>>, in b: Bit<Logic<4>>) {}
+digital for Peek {
+    on clk.rise() {
+        emit("compare", eq: a == b, same: same(a, b), sure: (a == b).is_high());
+    }
+}
+
+module PeekTop(in b: Bit<Logic<4>>) {
+    signal clk: Bit;
+    let osc = Osc(clk);
+    let peek = Peek(clk, logic("1010"), b);
+}</pre>
+
+<ul>
+<li><strong><code>logic("1010")</code></strong> writes a four-state value one character per level, highest level first, from <code>0</code>, <code>1</code>, <code>x</code> and <code>z</code>.</li>
+<li><strong><code>in b: Bit&lt;Logic&lt;4&gt;&gt;</code> on the top</strong> is an input that the run leaves alone. A four-state signal with no initial value starts at <code>xxxx</code>: not determined.</li>
+<li><strong><code>a == b</code></strong> on two <code>Logic</code> values is itself a <code>Logic</code>. It is <code>x</code> when a compared level is <code>x</code> or <code>z</code>, since nobody can say whether they are equal.</li>
+</ul>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save it as <code>peek.msl</code>, with <code>Osc</code> on top. The file has no module without ports, so name the top:</p>
+<pre data-lang="sh">piperine run peek.msl --top PeekTop --analysis transient --stop 3e-6 --stream compare</pre>
+<pre data-lang="text" data-cli-output="piperine run peek.msl --top PeekTop --analysis transient --stop 3e-6 --stream compare">run peek: transient, top PeekTop
+@5.000000e-7 PeekTop.peek compare eq=x same=false sure=false
+@1.500000e-6 PeekTop.peek compare eq=x same=false sure=false
+@2.500000e-6 PeekTop.peek compare eq=x same=false sure=false
+
+time         PeekTop.b  PeekTop.clk  PeekTop.peek.a
+0.000000e0   xxxx       false        1010
+3.000000e-6  xxxx       false        1010</pre>
+</div>
+
+<p>Each edge compares <code>1010</code> with <code>xxxx</code>: <code>a == b</code> prints <code>x</code>, <code>same(a, b)</code> is false and <code>sure</code> is false. The table prints a four-state cell as its characters, highest level first.</p>
+
+<p>The reader of an unknown wire sees that it is unknown, and has to say what to do about it. An <code>if</code>, a <code>while</code>, a guard and the operands of <code>&amp;&amp;</code> and <code>||</code> take a <code>bool</code> and nothing else, so a <code>Logic</code> cannot decide by itself:</p>
+
+<pre data-lang="msl">    on clk.rise() { if a == b { hit <- true; } }</pre>
+<pre data-lang="diag">E0180
+
+  × mismatched types: expected `bool`, found `struct `Logic<1>``
+   ╭─[iflogic.msl:3:24]
+ 2 │ digital for Peek {
+ 3 │     on clk.rise() { if a == b { hit <- true; } }
+   ·                        ───┬──
+   ·                           ╰── expected `bool`, found `struct `Logic<1>``
+ 4 │ }
+   ╰────</pre>
+
+<p>The four ways to turn a <code>Logic</code> into a decision are all functions that return a <code>bool</code> or an <code>Option</code>:</p>
+
+<ul>
+<li><code>x.is_high()</code>, <code>x.is_low()</code>, <code>x.is_x()</code> and <code>x.is_z()</code> are true exactly when every level is 1, 0, <code>x</code> or <code>z</code>.</li>
+<li><code>same(a, b)</code> is true when every level holds the same one of the four states in both: two <code>x</code> levels are the same, and an <code>x</code> is not a <code>z</code>.</li>
+<li><code>match x.at(0) { … }</code> covers the four states of level 0 with four arms.</li>
+<li><code>x.to_bits()</code> and <code>x.to_bit()</code> give an <code>Option</code>, which a <code>match</code> or <code>if let</code> opens.</li>
+</ul>
+
+<p>That is why the debouncer read its button as a <code>Bit</code>: a model takes <code>Logic</code> where "unknown" is something it must handle, and a plain type everywhere else.</p>
+
+<h3>A cable with directions: does a handshake lose a word?</h3>
+
+<p>A producer has words to send and a consumer is not always free. The usual answer is a handshake of two wires beside the data: the producer raises <code>valid</code> while it offers a word, the consumer raises <code>ready</code> while it can take one, and a word moves on each clock edge that finds both high. Three wires that always travel together deserve one name. A <code>struct</code> whose fields are all signals is a <strong>bundle</strong>: a cable. Directions are written once, from the producer's side, and <code>flip</code> gives the consumer's view. Here is the cable, and a register slice that sits in the middle of one:</p>
+
+<!-- cli-file: stream.msl -->
+<pre data-lang="msl">struct Stream<T: Repr> { out valid: Bit, in ready: Bit, out data: Bit<T> }
+impl<T> Stream<T> {
+    /// A transfer happens on this clock edge.
+    pub fn beat(self, clk: Bit) -> Event { clk.rise() && self.valid && self.ready }
+}
+
+module Slice<T: Repr + Default>(in clk: Bit, rx: flip Stream<T>, tx: Stream<T>) {
+    signal full: Bit = false;
+    signal buf: Bit<T>;
+    tx.data = buf;
+    tx.valid = full;
+    rx.ready = !full || tx.ready;
+}
+digital<T> for Slice<T> {
+    on rx.beat(clk) { buf <- rx.data; full <- true; }
+    on clk.rise() && !(rx.valid && rx.ready) && tx.ready { full <- false; }
+}</pre>
+
+<ul>
+<li><strong><code>struct Stream&lt;T: Repr&gt;</code></strong> is generic in the type of its word. <code>Repr</code> is the capability of a type to sit on a signal.</li>
+<li><strong><code>tx: Stream&lt;T&gt;</code> and <code>rx: flip Stream&lt;T&gt;</code></strong> For <code>tx</code>, a plain <code>Stream</code>, the slice drives <code>valid</code> and <code>data</code> and reads <code>ready</code>. For <code>rx</code>, flipped, it is the other way around, which is why the body may define <code>rx.ready</code>.</li>
+<li><strong><code>rx.beat(clk)</code></strong> A bundle can carry methods, and this one returns an event: the clock edge on which a word moves. A reaction waits for it like for any event.</li>
+<li><strong><code>digital&lt;T&gt; for Slice&lt;T&gt;</code></strong> repeats the generic name of its module. <a class="ch" href="#generics">Chapter 35</a> has the rules of generic modules.</li>
+</ul>
+
+<p>The bench is a producer that offers 1, 2, 3, … and a consumer that is free on every second clock only:</p>
+
+<!-- cli-file: stream.msl -->
+<pre data-lang="msl">/// Offers the numbers 1, 2, 3, … and moves on at each transfer.
+module Producer(in clk: Bit, tx: Stream<Option<u8>>) {
+    signal next: Bit<u8> = 1;
+    tx.valid = true;
+    tx.data = Some(next);
+}
+digital for Producer { on tx.beat(clk) { next <- next + 1; } }
+
+/// Accepts a word on every second clock, and reports each one it takes.
+module Consumer(in clk: Bit, rx: flip Stream<Option<u8>>) {
+    signal open: Bit = false;
+    rx.ready = open;
+}
+digital for Consumer {
+    on clk.rise() { open <- !open; }
+    on rx.beat(clk) { emit("took", t: now(), word: rx.data); }
+}
+
+module Link() {
+    signal clk: Bit;
+    signal a: Stream<Option<u8>>;
+    signal b: Stream<Option<u8>>;
+    let osc = Osc(clk) { f: 1M };
+    let source = Producer(clk, a);
+    let slice = Slice::<Option<u8>>(clk, a, b);
+    let sink = Consumer(clk, b);
+}</pre>
+
+<p>The word is an <code>Option&lt;u8&gt;</code>, so the slice's buffer starts at <code>None</code>: empty, and it says so. The slice loads the first word on the edge at 0.5&nbsp;µs. The consumer opens after that edge, so the edge at 1.5&nbsp;µs finds <code>valid</code> and <code>ready</code> high and moves the word on. Then the consumer is closed for one clock. One word every 2&nbsp;µs, in order, none twice:</p>
+
+<pre data-lang="sh">piperine run stream.msl --analysis transient --stop 8e-6 --print clk --print-step 8e-6 --stream took</pre>
+<pre data-lang="text" data-cli-output="piperine run stream.msl --analysis transient --stop 8e-6 --print clk --print-step 8e-6 --stream took">run stream: transient, top Link
+@1.500000e-6 Link.sink took t=1.500000e-6 word=Some(1)
+@3.500000e-6 Link.sink took t=3.500000e-6 word=Some(2)
+@5.500000e-6 Link.sink took t=5.500000e-6 word=Some(3)
+@7.500000e-6 Link.sink took t=7.500000e-6 word=Some(4)
+
+time         Link.clk
+0.000000e0   false
+8.000000e-6  false</pre>
+
+<p>The producer runs at twice the consumer's pace and no word is lost or repeated: while the slice is full and the consumer closed, <code>rx.ready</code> is low and the producer holds its word. Nobody wrote that rule in a reaction. It is the definition <code>rx.ready = !full || tx.ready</code>, recomputed in the microstep its inputs change.</p>
+
+<h3>One line, several drivers: who answered?</h3>
+
+<p>On an I²C bus every device may pull the data line low and none drives it high; a resistor does that. After each byte the sender lets go of the line for one clock and looks: a line that reads low means a receiver pulled it, an acknowledge. <a class="ch" href="#natures">Chapter 4</a> built such a line: a nature with an <code>impl Resolve</code>, the one function from all the drives to the value the line holds. Here the reader is clocked logic, and it asks the line two things, its level and how strongly it is held:</p>
+
+<!-- cli-file: i2c.msl -->
+<pre data-lang="msl">/// The nature of the data line: a level and a strength, the strongest drive wins.
+pub nature Sda; impl Discrete<Driven> for Sda {}
+
+impl Resolve<Driven> for Sda {
+    fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) }
+}
+
+/// An open-drain pin: pulls the line low, or lets go of it.
+module OpenDrainPin(sda: Sda, in pull_low: Bit) {
+    sda = if pull_low { Driven::strong(false) } else { Driven::Z };
+}
+
+/// Samples the line on each clock edge.
+module Sampler(in clk: Bit, sda: Sda, out low: Bit = false) {}
+digital for Sampler {
+    on clk.rise() {
+        emit("sample", t: now(), level: sda.v, strength: sda.s);
+        low <- sda.v.is_low();
+    }
+}
+
+/// The bench: a master and a slave on one line, and a pull-up.
+module I2cBus() {
+    signal clk: Bit;
+    signal m: Bit = false;
+    signal s: Bit = false;
+    signal low: Bit;
+    signal sda: Sda;
+    let osc = Osc(clk) { f: 1M };
+    let master = OpenDrainPin(sda, m);
+    let slave = OpenDrainPin(sda, s);
+    let rp = Pullup(sda);                  // Driven::pull(true)
+    let reader = Sampler(clk, sda, low);
+}
+digital for I2cBus {
+    on at(1u) { m <- true; }
+    on at(2u) { s <- true; }
+    on at(3u) { m <- false; }
+    on at(4u) { s <- false; }
+}</pre>
+
+<ul>
+<li><strong><code>Driven</code></strong> is a level and a strength. <code>Driven::strong(false)</code> pulls low, <code>Driven::Z</code> lets go, and the library's <code>Pullup</code> drives <code>Driven::pull(true)</code>.</li>
+<li><strong><code>sda.v</code> and <code>sda.s</code></strong> read the resolved value: the level, a <code>Logic</code>, and the strength of the drive that won. <code>sda.v.is_low()</code> is a decision on a <code>Logic</code>, as in the last section.</li>
+<li><strong>No direction on <code>sda</code>.</strong> A port of a resolved nature may be driven by any module that sees it.</li>
+</ul>
+
+<div class="table-wrap"><table>
+<thead><tr><th><code>master</code></th><th><code>slave</code></th><th><code>rp</code></th><th><code>sda</code></th></tr></thead>
+<tbody>
+<tr><td>Z</td><td>Z</td><td>pull 1</td><td>1 at <code>Pull</code></td></tr>
+<tr><td>strong 0</td><td>Z</td><td>pull 1</td><td>0 at <code>Strong</code></td></tr>
+<tr><td>strong 0</td><td>strong 0</td><td>pull 1</td><td>0 at <code>Strong</code></td></tr>
+<tr><td>Z</td><td>Z</td><td>(no <code>Pullup</code> instance)</td><td>z at <code>HighZ</code></td></tr>
+</tbody></table></div>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save it as <code>i2c.msl</code>, with <code>Osc</code> on top. The master pulls from 1&nbsp;µs to 3&nbsp;µs and the slave from 2&nbsp;µs to 4&nbsp;µs:</p>
+<pre data-lang="sh">piperine run i2c.msl --analysis transient --stop 5e-6 --print sda --print low --print-step 5e-6 --stream sample</pre>
+<pre data-lang="text" data-cli-output="piperine run i2c.msl --analysis transient --stop 5e-6 --print sda --print low --print-step 5e-6 --stream sample">run i2c: transient, top I2cBus
+@5.000000e-7 I2cBus.reader sample t=5.000000e-7 level=1 strength=Pull
+@1.500000e-6 I2cBus.reader sample t=1.500000e-6 level=0 strength=Strong
+@2.500000e-6 I2cBus.reader sample t=2.500000e-6 level=0 strength=Strong
+@3.500000e-6 I2cBus.reader sample t=3.500000e-6 level=0 strength=Strong
+@4.500000e-6 I2cBus.reader sample t=4.500000e-6 level=1 strength=Pull
+
+time         I2cBus.sda                          I2cBus.low
+0.000000e0   Driven { v: 1, s: Strength::Pull }  false
+5.000000e-6  Driven { v: 1, s: Strength::Pull }  false</pre>
+</div>
+
+<p>The sample at 3.5&nbsp;µs is the acknowledge: the master has let go and the line still reads 0 at <code>Strong</code>, so somebody else holds it. At 4.5&nbsp;µs everybody has let go and the pull-up wins, since <code>Strong</code> beats <code>Pull</code> and <code>Pull</code> beats nothing at all. Two drivers pulling at once, at 2.5&nbsp;µs, are no conflict: they agree. The other nets of this family, a wired AND of plain bits, a tri-state bus with a keeper, and what two strong drives that disagree give, are in <a class="ch" href="#nets">chapter 37</a>.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table class="codes">
+  <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+  <tbody>
+  <tr><td>E0430</td><td><code>on clk { … }</code></td><td>A <code>Bit</code> is a level, not an event. Say which change: <code>on clk.rise() { … }</code></td></tr>
+  <tr><td>E0221</td><td><code>wrap = count == 0;</code> and also <code>wrap &lt;- true;</code></td><td>One signal, one way of driving it. Keep the definition or the commits.</td></tr>
+  <tr><td>E0338</td><td><code>out wrap: Bit = false</code> with <code>wrap = count == 0;</code></td><td>A signal driven by an undelayed definition has no initial value: the definition is its value.</td></tr>
+  <tr><td>E0339</td><td><code>q = !(r | qn); qn = !(s | q);</code></td><td>A loop of definitions with no delay. Break it with <code>after</code>.</td></tr>
+  <tr><td>E0432</td><td><code>count &lt;- count + 1.0;</code></td><td>The committed type must be the signal's. <code>count</code> is a <code>u8</code>: commit <code>count + 1</code>.</td></tr>
+  <tr><td>E0434</td><td><code>count &lt;- 0;</code> directly in <code>digital for M { … }</code></td><td>A <code>digital</code> block holds only reactions. For a start value use <code>= 0</code> on the signal, or <code>on init() { … }</code>.</td></tr>
+  <tr><td>E0350</td><td><code>on clk.rise() { let e = above(a); … }</code></td><td>An instance cannot be placed inside a reaction. Name it in the body, <code>let e = above(a);</code>, and read <code>e</code>.</td></tr>
+  <tr><td>E0180</td><td><code>if a == b { … }</code> on two <code>Logic</code> values</td><td>The comparison is a <code>Logic</code>, and an <code>if</code> takes a <code>bool</code>. Say how to decide: <code>same(a, b)</code> or <code>(a == b).is_high()</code>.</td></tr>
+  <tr><td>E0501</td><td><code>on clk.changed() { clk &lt;- !clk; }</code></td><td>A run error: with no delay the microsteps at one time never go quiet. Add <code>after 0.5 / f</code>.</td></tr>
+  </tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Change the bench of the debouncer so that <code>button</code> goes high at 2.0&nbsp;ms and low again at 4.0&nbsp;ms. Write down the <code>run</code> column of the <code>state</code> stream up to 6.5&nbsp;ms, and say whether a <code>flip</code> record appears. (<code>run</code> reads 0, 0, 0, 1, 2, 0, 0: the samples at 2.5 and 3.5&nbsp;ms extend the run, the low sample at 4.5&nbsp;ms resets it. No flip, and both checks of the bench fail.)</p>
+  <p>Then make <code>Pwm</code> emit the time of each falling edge of its output, with a second reaction: <code>on pwm.fall() { emit("fall", t: now()); }</code>. Predict the three records of the 450&nbsp;µs run. (124.5, 224.5 and 359.5&nbsp;µs. Each is one wrap plus the duty in clocks: 99.5&nbsp;+&nbsp;25, 199.5&nbsp;+&nbsp;25 and 299.5&nbsp;+&nbsp;60.)</p>
+  <p>In <code>PeekTop</code>, replace <code>logic("1010")</code> with <code>logic("10xz")</code>, and add two fields to the <code>emit</code>: <code>own: same(a, a)</code> and <code>masked: a &amp; 0b1111u4</code>. What do they print? (<code>own=true</code>: each level holds the same state on both sides, even <code>x</code> and <code>z</code>. <code>masked=10xx</code>: the 1 and the 0 are decided, the <code>x</code> and the <code>z</code> are not.)</p>
+  <p>Last, delete the <code>Pullup</code> line of <code>I2cBus</code>. What does the sample at 0.5&nbsp;µs read? (<code>level=z strength=HighZ</code>: with every pin released nothing holds the line, and <code>is_low()</code> is false on a <code>z</code>.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>You can write clocked logic and say, before you run it, what each edge will find and what the next one will see. You can print its state, turn the print into a check, and let a command or a program give the verdict. All of it happened on signals that only logic touches. <a class="ch" href="#mixed">Chapter 9</a> puts the two halves together: a comparator turns a voltage into an event, the PWM of this chapter drives a switch, and the instant, with its microsteps, gains the step in which the circuit is solved.</p>
+
+<p>Some of what you met here has a chapter of its own further on. <a class="ch" href="#generics">Chapter 35</a> writes generic modules such as <code>Slice</code> and a flip-flop for any type. <a class="ch" href="#nets">Chapter 37</a> covers the nets with several drivers. <a class="ch" href="#core-std">Chapter 40</a> lists the events and the monitors of the library.</p>
+</section>
