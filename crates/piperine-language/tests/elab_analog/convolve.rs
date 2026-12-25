@@ -1,6 +1,6 @@
 //! Scope: the elaboration of `convolve` (Part IV §14.14): one convolution site per call, read as
 //! `convolution<k>.value`; `ddx` holds its result constant (§14.14.4); `steady` and the closures read only what is
-//! constant during an analysis besides their own parameters, else `E0458` at the argument (§14.14.1); the
+//! constant during an analysis besides their own parameters, else `E0188` at the argument (§14.14.1); the
 //! tolerances are fixed once per analysis (§14.14.2); a loop whose trip count does not fold is `E0416`.
 
 use piperine_ir::{Expression, Ir};
@@ -79,8 +79,7 @@ fn ddx_through_a_convolve_holds_its_result_constant() {
 #[test]
 fn a_kernel_a_response_or_a_steady_gain_that_varies_is_e0458() {
     // §14.14.1: what `steady` and the closures read besides their own parameters and `let`s is constant during an
-    // analysis; `now()`, a probe in `steady` or a capture of a block `let` that reads a probe is `E0458` naming the
-    // placement's module
+    // analysis; `now()`, a probe in `steady` or a capture of a block `let` that reads a probe is `E0188`
     let varying = [
         ConvolveDesign::contribution("|lag| lag + now()", "1.0", RESPONSE, ""),
         ConvolveDesign::contribution(KERNEL, "1.0", "|f| (now(), f)", ""),
@@ -89,15 +88,16 @@ fn a_kernel_a_response_or_a_steady_gain_that_varies_is_e0458() {
     ];
     for src in varying {
         let (codes, messages) = ConvolveDesign::refused(&src);
-        assert_eq!(codes, ["E0458"], "{src} {messages:?}");
+        assert_eq!(codes, ["E0188"], "{src} {messages:?}");
         // re-pinned by T227 from "module `M`" and "§14.14.1": the checker's position judge says it (row 5, by the content
         // stage) before elaboration, its message naming the position and the stage admitted
         assert!(messages[0].contains("admits at most `analysis`") && messages[0].contains("row 5"), "{}", messages[0]);
     }
-    // a probe written in a closure is `E0458` (§14.14.2, `a body admits what its call site admits`, T223): re-pinned from `E0450`,
+    // `E0458` is retired: every late staged argument is `E0188`.
+    // a probe written in a closure is `E0188` (§14.14.2, `a body admits what its call site admits`, T223): re-pinned from `E0450`,
     // which a probe in a closure no longer is, and said once, by the checker, whose message names the module
     let (codes, messages) = ConvolveDesign::refused(&ConvolveDesign::contribution("|lag| lag * v(a, gnd)", "1.0", RESPONSE, ""));
-    assert_eq!(codes, ["E0458"], "{messages:?}");
+    assert_eq!(codes, ["E0188"], "{messages:?}");
     // params, constants and the temperature are constant during an analysis
     let w = ConvolveDesign::design(&format!("let w = 2.0 * tau; v(o, gnd) +> convolve(a, |lag| lag * w, 1.0, {RESPONSE}, b: gnd);"));
     // a block `let` a closure reads is its source expression, so a constant one is no capture that varies
@@ -112,10 +112,10 @@ fn a_kernel_a_response_or_a_steady_gain_that_varies_is_e0458() {
 fn a_tolerance_that_is_not_a_constant_or_a_param_is_p0001() {
     // §14.14.2: `reltol` and `abstol` are fixed once per analysis, as a `delay`'s `max` is. Re-pinned by T227 from `P0001`
     // ("a `convolve` reltol that is not a constant or a param", a refusal by the form written): the tolerance is judged by its
-    // stage (row 5), so one that probes is `E0458` naming the probe, and one constant during the analysis is accepted
+    // stage (row 5), so one that probes is `E0188` (`E0458` retired) naming the probe, and one constant during the analysis is accepted
     // (`types_analog` `convolve::elab05_ac2_…`). The name stays: older ledgers cite it.
     let (codes, messages) = ConvolveDesign::refused(&ConvolveDesign::contribution(KERNEL, "1.0", RESPONSE, ", v(a, gnd)"));
-    assert_eq!(codes, ["E0458"], "{messages:?}");
+    assert_eq!(codes, ["E0188"], "{messages:?}");
     assert!(messages[0].contains("admits at most `analysis`") && messages[0].contains("`v`") && messages[0].contains("row 5"), "{}", messages[0]);
 }
 

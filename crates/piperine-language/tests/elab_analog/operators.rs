@@ -162,13 +162,14 @@ fn ddx_against_a_flow_with_no_potential_contribution_differentiates_the_expressi
 }
 
 #[test]
-fn a_delay_whose_delay_varies_is_e0188() {
+fn a_delay_without_max_whose_delay_varies_is_e0452() {
+    // the name stays: the conformance ledger cites it; `E0452` is retired, the code is `E0188`
     // AO-02 AC 5 (§14.6.2): the `td` of a `delay` is `#[stage(analysis)]`: params, constants, `temperature()`. One that reads a
     // probe or `now()` is `E0188`, the code of every staged argument; a `delay_within` reads any `td` under its `max`.
     for td in ["v(a, gnd) * 1n", "now()", "freq()"] {
         let err = SourceElaboration::run(&Sources::design(&format!("v(o, gnd) +> delay(a, {td}, b: gnd);")), "Top").expect_err(td);
         assert_eq!(SourceElaboration::codes(&err), ["E0188"], "{td}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
-        assert!(err[0].diagnostic.message.contains("`td`"), "{td}: {}", err[0].diagnostic.message);
+        assert!(err[0].diagnostic.message.contains("the argument of the parameter `td` admits at most `analysis`") && err[0].diagnostic.message.contains("row 5"), "{td}: {}", err[0].diagnostic.message);
     }
     for td in ["1n", "k * 1n", "temperature().unwrap_or(1.0) * 1p"] {
         let ir = SourceElaboration::ir(&Sources::design(&format!("v(o, gnd) +> delay(a, {td}, b: gnd);")), "Top");
@@ -182,15 +183,15 @@ fn a_delay_whose_delay_varies_is_e0188() {
     // a `max` that reads a probe is later than `analysis`
     let err = SourceElaboration::run(&Sources::design("v(o, gnd) +> delay_within(a, 1n, v(a, gnd), b: gnd);"), "Top").expect_err("a max on a probe");
     assert_eq!(SourceElaboration::codes(&err), ["E0188"]);
-    assert!(err[0].diagnostic.message.contains("`max`"), "{}", err[0].diagnostic.message);
+    assert!(err[0].diagnostic.message.contains("the argument of the parameter `max` admits at most `analysis`") && err[0].diagnostic.message.contains("row 5"), "{}", err[0].diagnostic.message);
     // a `td` or a `max` reached through a value input is `E0188` too, at the caller's argument; given a param, the design
     // elaborates
-    for lag in ["module Lag(x: f64, t: f64) -> f64 { signal held: Tracked; delay(held, t) }\nanalog for Lag { potential(held) +> x; }", "module Lag(x: f64, t: f64) -> f64 { signal held: Tracked; delay_within(held, 1n, t) }\nanalog for Lag { potential(held) +> x; }"] {
+    for (lag, parameter) in [("module Lag(x: f64, t: f64) -> f64 { signal held: Tracked; delay(held, t) }\nanalog for Lag { potential(held) +> x; }", "td"), ("module Lag(x: f64, t: f64) -> f64 { signal held: Tracked; delay_within(held, 1n, t) }\nanalog for Lag { potential(held) +> x; }", "max")] {
         let src = |given: &str| Sources::design("v(o, gnd) +> y;").replace("{ k: f64 = 2.0; }", &format!("{{ k: f64 = 2.0; let y = Lag(v(a, gnd), {given}); }}")) + "\n" + lag;
         let err = SourceElaboration::run(&src("v(a, gnd) * 1n"), "Top").expect_err(lag);
         assert_eq!(SourceElaboration::codes(&err), ["E0188"], "{lag}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         let message = &err[0].diagnostic.message;
-        assert!(message.contains("`t`"), "{lag}: {message}");
+        assert!(message.contains(&format!("the argument of the value input `t`, read as the argument of the parameter `{parameter}` in the callee")) && message.contains("row 5"), "{message}");
         assert!(SourceElaboration::run(&src("k * 1n"), "Top").is_ok(), "{lag} given a param");
     }
 }
@@ -295,7 +296,7 @@ fn a_definition_or_an_at_argument_reaching_frequency_through_a_fn_is_refused_by_
     assert!(SourceElaboration::codes(&err).iter().any(|c| c == "E0336"), "{:?}", SourceElaboration::codes(&err));
     let at = "fn when() -> f64 { 1.0e-9 + freq() }\nmodule R(out q: Bit<f64> = 0.0) { }\ndigital for R { on at(when()) { q <- 1.0; } }\nmodule Top() { signal q: Bit<f64>; let r = R(q); }";
     let err = SourceElaboration::run(at, "Top").expect_err("an at argument reading freq");
-    assert!(SourceElaboration::codes(&err).iter().any(|c| c == "E0442"), "{:?}", SourceElaboration::codes(&err));
+    assert!(SourceElaboration::codes(&err).iter().any(|c| c == "E0188"), "{:?}", SourceElaboration::codes(&err));
 }
 
 #[test]
