@@ -1863,3 +1863,10 @@ mod unfolded_reasons {
         }
     }
 }
+
+#[test]
+fn the_kind_of_analysis_is_any_constant() {
+    // the parameter of `analysis` is `#[stage(const)] Analysis`: a `const` and a parenthesized variant are kinds as a written one is
+    let source = "const K: Analysis = Analysis::Ac;\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> if analysis(K) { 1.0 } else if analysis((Analysis::Dc)) { 2.0 } else { 0.0 }; }\n";
+    CheckedSource::assert_standard_top_clean(source, "Top");
+}

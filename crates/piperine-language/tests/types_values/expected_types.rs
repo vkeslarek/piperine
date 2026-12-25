@@ -792,3 +792,10 @@ fn w<const N: usize>(x: Int<N>) -> f64 { lf(x) }";
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0187"], "{top}: {found:?}");
     }
 }
+
+#[test]
+fn a_param_default_is_lifted_as_a_placement_value_is() {
+    // §3.2.3: a default is a place where a value is lifted
+    let source = "struct VR { v: f64 }\nimpl Lift<f64> for VR { fn lift(x: f64) -> VR { VR { v: x } } }\nmodule Cell(o: Electrical) { r: VR = 2e3; }\nanalog for Cell { v(o) +> r.v; }\nmodule Top() { signal o: Electrical; let c = Cell(o); }\n";
+    CheckedSource::assert_standard_top_clean(source, "Top");
+}

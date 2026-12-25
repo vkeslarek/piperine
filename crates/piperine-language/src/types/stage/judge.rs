@@ -376,6 +376,15 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         if called {
             judge.judge_called_content(site.expression);
         }
+        // a closure written in a definition is called there or nowhere, so an `emit` it holds is written in the definition
+        // (§19 rule 10), called or not
+        if site.row.admits == Admits::Stage(Stage::Discrete) && !self.emission_said_inside(site) {
+            let mut inside = Vec::new();
+            BodyWalk::new(self.checker.state.design).descendants_depth_first(site.expression, &mut inside);
+            if let Some(first) = inside.into_iter().find(|expression| table.emission(*expression).is_some()) {
+                EmissionJudge::new(self.checker, table).judge_site(first);
+            }
+        }
     }
 
     /// Whether an `E0601` already stands at an expression written around the one of `site`.

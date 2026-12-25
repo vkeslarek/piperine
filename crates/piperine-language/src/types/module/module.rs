@@ -101,14 +101,15 @@ impl ModuleTyping<'_, '_> {
             }
         });
         if let (Some(ty), Some(default)) = (&ty, param.default) {
-            // a param of a type parameter that has a default type takes a default value of that type (§8.4.3)
+            // a default is lifted to the type of its param as a placement's value is (§3.2.3), and a param of a type parameter that
+            // has a default type takes a default value of that type (§8.4.3)
             let expected = match ty {
                 CheckedType::Param(parameter) => self.generics().type_default_of(*parameter).unwrap_or_else(|| ty.clone()),
                 _ => ty.clone(),
             };
             self.state.positions.note(default, 7, "the default of a param");
             self.state.positions.note_default_owner(default, decl);
-            self.within(TypeCheckContext::Const, |this| this.expressions().check(default, &expected));
+            self.within(TypeCheckContext::Const, |this| this.expressions().check_argument(default, &expected));
             self.default_reads_later_param(decl, default);
         }
         // the value nothing binds is folded from the body of `omitted` (§8.1.17), so the check reaches it

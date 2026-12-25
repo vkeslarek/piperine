@@ -500,6 +500,10 @@ fn emit_where_it_is_not_allowed_is_e0601() {
         // the operand is a `bool` function, so the only fault is the emission (with `require`'s `()` as the operand, the type fault
         // would come first and the emission at the same span would be dropped, one diagnostic per span)
         (format!("{items}module Top(in a: Bit, out q: Bit) {{ q = !check(true); }}"), "check(true)", "E0601"),
+        // a closure written in a definition is called there or nowhere: what it would emit is written in the definition, called
+        // or not (an uncalled one was the internal error `P0004`)
+        (format!("{items}module Top() {{ signal a: Bit; a = {{ let f = |q: bool| -> bool {{ let y = check(q); y }}; true }}; }}"), "check(q)", "E0601"),
+        (format!("module Top() {{ signal a: Bit; a = {{ let f = |q: u8| -> u8 {{ emit(\"t\", x: q); q }}; true }}; }}"), "emit(\"t\", x: q)", "E0601"),
     ] {
         let d = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!(CheckedSource::codes(&d)[0], code, "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
