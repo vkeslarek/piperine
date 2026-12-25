@@ -455,7 +455,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with ll 5.5e-16, lw 3.2e-14, lwl 1.8e-21, wl 1.65e-14, ww 9.6e-13 and the exponents lln, lwn, wln, wwn 1.1: each offset about 1e-8 m of l or 3e-7 m of w), vds 1.5 V: the drain current from subthreshold to strong inversion"
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with ll 5.5e-16, lw 3.2e-14, lwl 1.8e-21, wl 1.65e-14, ww 9.6e-13, wwl 5.3e-20 and the exponents lln, lwn, wln, wwn 1.1: each offset about 1e-8 m of l or 3e-7 m of w), vds 1.5 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
 case = "geometry_offsets"
 quantities = ["i(vd)"]
@@ -763,7 +763,7 @@ quantities = ["v(d)", "v(p)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod with cgdo 5e-10, cgso 2e-10, cgdl 1e-9, cgsl 4e-10 and ckappa 0.1), the overlaps of the two sides unlike, the drain fed from 2 V through 10 kOhm and the gate from 0.7 V through 100 kOhm: the gate and drain voltages, magnitude and phase"
+condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod with dlc 1e-8, cgdo 5e-10, cgso 2e-10, cgdl 1e-9, cgsl 4e-10 and ckappa 0.1), the overlaps of the two sides unlike, the drain fed from 2 V through 10 kOhm and the gate from 0.7 V through 100 kOhm: the gate and drain voltages, magnitude and phase"
 analysis = "ac"
 case = "ac_overlaps_unlike"
 quantities = ["v(g)", "v(d)"]

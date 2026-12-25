@@ -10,5 +10,5 @@ module NoiseBaseShot() {
     let v1 = Source { dc: 2.0, ac: 1.0 }(vin, gnd);
     let r1 = Resistor { r: 100k }(vin, b);
     let v2 = Source { dc: 3.0 }(c, gnd);
-    let q1 = Bjt { is: 1e-16, bf: 100.0, cje: 1p, tf: 1n }(c, b, gnd, gnd);
+    let q1 = Bjt { is: 2e-16, bf: 100.0, cje: 1p, tf: 1n }(c, b, gnd, gnd);
 }

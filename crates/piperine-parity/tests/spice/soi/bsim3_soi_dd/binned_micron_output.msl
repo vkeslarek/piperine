@@ -14,6 +14,7 @@ alias N1 = Bsim3SoiDd {
     mobmod: 0,
     capmod: 3,
     shmod: 0,
+    pngate: 1e+17,
     paramchk: 0,
     wint: 0.0,
     lint: -2e-08,

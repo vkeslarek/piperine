@@ -1,4 +1,4 @@
-//! Twin of `geometry_offsets.cir`: an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with ll 5.5e-16, lw 3.2e-14, lwl 1.8e-21, wl 1.65e-14, ww 9.6e-13 and the exponents lln, lwn, wln, wwn 1.1: each offset about 1e-8 m of l or 3e-7 m of w), vds 1.5 V.
+//! Twin of `geometry_offsets.cir`: an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with ll 5.5e-16, lw 3.2e-14, lwl 1.8e-21, wl 1.65e-14, ww 9.6e-13, wwl 5.3e-20 and the exponents lln, lwn, wln, wwn 1.1: each offset about 1e-8 m of l or 3e-7 m of w), vds 1.5 V.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -127,6 +127,7 @@ alias N1BodyContact = Bsim3SoiDdBodyContact {
     ww: 9.6e-13,
     wln: 1.1,
     wwn: 1.1,
+    wwl: 5.3e-20,
 };
 
 module GeometryOffsets() {

@@ -12,6 +12,7 @@ M1 d g s e N1 w=1e-05 l=2.5e-07
 + mobmod=0
 + capmod=3
 + shmod=0
++ pngate=1e+17
 + paramchk=0
 + wint=0
 + lint=-2e-08

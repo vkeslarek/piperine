@@ -1,4 +1,4 @@
-//! Twin of `ac_overlaps_unlike.cir`: the capacitances of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod with cgdo 5e-10, cgso 2e-10, cgdl 1e-9, cgsl 4e-10 and ckappa 0.1), the overlaps of the two sides unlike, the drain fed from 2 V through 10 kOhm and the gate from 0.7 V through 100 kOhm.
+//! Twin of `ac_overlaps_unlike.cir`: the capacitances of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod with dlc 1e-8, cgdo 5e-10, cgso 2e-10, cgdl 1e-9, cgsl 4e-10 and ckappa 0.1), the overlaps of the two sides unlike, the drain fed from 2 V through 10 kOhm and the gate from 0.7 V through 100 kOhm.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -112,6 +112,7 @@ alias N1 = Bsim3SoiDd {
     uc1: Some(-5.6e-11),
     prt: 760.0,
     at: 22400.0,
+    dlc: Some(1e-08),
     cgso: Some(2e-10),
     cgdo: Some(5e-10),
     cjswg: 5e-10,

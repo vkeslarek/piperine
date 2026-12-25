@@ -1,4 +1,4 @@
-* the capacitances of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod with cgdo 5e-10, cgso 2e-10, cgdl 1e-9, cgsl 4e-10 and ckappa 0.1), the overlaps of the two sides unlike, the drain fed from 2 V through 10 kOhm and the gate from 0.7 V through 100 kOhm
+* the capacitances of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod with dlc 1e-8, cgdo 5e-10, cgso 2e-10, cgdl 1e-9, cgsl 4e-10 and ckappa 0.1), the overlaps of the two sides unlike, the drain fed from 2 V through 10 kOhm and the gate from 0.7 V through 100 kOhm
 VIN vgate 0 DC 0.7 AC 1.0
 RG vgate g 100000.0
 VDD dd 0 DC 2.0
@@ -112,6 +112,7 @@ M1 d g s e N1 w=1e-05 l=2.5e-07
 + uc1=-5.6e-11
 + prt=760
 + at=22400
++ dlc=1e-08
 + cgso=2e-10
 + cgdo=5e-10
 + cjswg=5e-10
