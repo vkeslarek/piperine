@@ -4,8 +4,8 @@
 
 use super::DigitalLowering;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, BodyExpressionKind};
+use crate::refusal::{Refusal, ValueForm};
 use piperine_ir::{Carrier, CarrierRole};
 
 impl DigitalLowering<'_, '_, '_> {
@@ -30,8 +30,8 @@ impl DigitalLowering<'_, '_, '_> {
                 let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
                 if self.state.constants.value(index, &bindings).is_err() {
                     let span = self.state.design.expression_node(index).span;
-                    let message = "`changed()` and `prev()` of a part an index of the run names is not supported: write the index as a constant, or read the history of the whole carrier".to_string();
-                    self.report(scope.values.file, Diagnostic::new("P0001", message, span, "an index of the run"));
+                    let refused = Refusal::of(ValueForm::HistoryOfRunTimePart).diagnostic(span);
+                    self.report(scope.values.file, refused);
                     return None;
                 }
                 self.folded_part(scope, expression)

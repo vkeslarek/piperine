@@ -129,7 +129,7 @@ Works, by probe: `ddt` of a flow and of a potential (capacitor, inductor, couple
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
 | L121 | a commit at run-time indexes that choose among more than 4096 elements of one value (`v[k] <- x` for `v: Bit<[u8; 8192]>`; an array of carriers has no such bound), owner `user` | §12.1.7 | `P0001`: "a commit at a run-time index that chooses among 8192 elements of a value" | S |
-| L127 | `changed()` and `prev()` of a part an index of the run names (`v[k].changed()` for `v: Bit<[u8; 4]>` and a `k` a reaction computes), owner `user`; a part a constant index or a field names has its history | §5.1.7, §13 rule 13 | `P0001`: "`changed()` and `prev()` of a part an index of the run names is not supported" | S |
+| L127 | `changed()` and `prev()` of a part an index of the run names (`v[k].changed()` for `v: Bit<[u8; 4]>` and a `k` a reaction computes), owner `user`; a part a constant index or a field names has its history | §5.1.7, §13 rule 13 | `P0001`: "`changed()` and `prev()` of a part an index of the run names is not supported yet" | S |
 
 Works, by probe: commits with and without `after`, transport per statement (a pulse from two
 commits), `at(0.0)` at `(0, 1)` and a negative `at` never, `every`, `cross` located within 0.1 ps
