@@ -80,7 +80,7 @@ impl DrivenCells {
         let TableCell::Composite(composite) = cell else { panic!("a `Driven` cell, found {cell:?}") };
         let CompositeCell::Struct { name, fields, .. } = composite.as_ref() else { panic!("a `Driven` cell, found {cell:?}") };
         match (name.as_str(), fields.as_slice()) {
-            ("Driven", [(_, CompositeCell::Scalar(TableCell::Text(level))), (_, CompositeCell::Variant { variant, .. })]) => format!("{level} {variant}"),
+            ("Driven", [(_, CompositeCell::Scalar(TableCell::Logic(level))), (_, CompositeCell::Variant { variant, .. })]) => format!("{level} {variant}"),
             _ => panic!("a `Driven` cell, found {cell:?}"),
         }
     }

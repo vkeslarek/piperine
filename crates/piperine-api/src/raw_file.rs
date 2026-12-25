@@ -618,7 +618,7 @@ mod tests {
         assert!(plot.points[0][1][0] == 3.0 && plot.points[0][2][0].is_nan(), "{plot:?}");
         let lane = CellShape::Struct { name: "Lane".into(), declaration: "Lane".into(), form: TypeFieldsForm::Named, fields: vec![("v".into(), bus)] };
         let named = Probe::Shaped { path: "Top.l".into(), shape: lane, leaf: Some("v[1]".into()), written: None };
-        assert_eq!(Written::value(named, TableCell::Text("10".into())), 2.0);
+        assert_eq!(Written::value(named, TableCell::Logic("10".into())), 2.0);
     }
 
     #[test]
