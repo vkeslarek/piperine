@@ -78,6 +78,78 @@ pub(crate) enum DevicePlanSource {
     TermOutput(usize),
 }
 
+/// When the bytes of a read can differ from those of its function's last call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReadChange {
+    /// Never: they are zero.
+    Never,
+    /// Only after a discrete slot changes (`Assembly::set_discrete`): a param, which a host's `set` changes between the
+    /// analyses of a session, or a value the discrete side commits.
+    Discrete,
+    /// At any call: the iterate, the values the limits and the terms hold, the coordinates of the solve.
+    Solve,
+}
+
+impl DevicePlanSource {
+    /// When the bytes read from this source can change.
+    pub(crate) fn change(self) -> ReadChange {
+        match self {
+            DevicePlanSource::Zero => ReadChange::Never,
+            DevicePlanSource::Slot(_) | DevicePlanSource::Previous(_) => ReadChange::Discrete,
+            DevicePlanSource::Unknown(_)
+            | DevicePlanSource::LimitValue(_)
+            | DevicePlanSource::LimitPrevious(_)
+            | DevicePlanSource::LimitAge(_)
+            | DevicePlanSource::Ambient(_)
+            | DevicePlanSource::KernelLag
+            | DevicePlanSource::TermOutput(_) => ReadChange::Solve,
+        }
+    }
+}
+
+/// One read placed in the packed bytes of its function.
+#[derive(Debug)]
+pub(crate) struct PackedRead {
+    /// Where its bytes come from.
+    pub source: DevicePlanSource,
+    /// Which of the packed bytes are its own.
+    pub cell: std::ops::Range<usize>,
+}
+
+/// The packed bytes of a function's reads, one after the other, split once, at bind, by when each read can change
+/// ([`DevicePlanSource::change`]): a read that never does is in neither list and stays zero.
+#[derive(Debug)]
+pub(crate) struct ReadLayout {
+    /// The length of the packed bytes.
+    pub length: usize,
+    /// The reads that change only with the discrete slots.
+    pub discrete: Vec<PackedRead>,
+    /// The reads packed again at every call.
+    pub solve: Vec<PackedRead>,
+}
+
+impl ReadLayout {
+    /// The layout of `reads`, each the source and byte length of one, by read position.
+    fn of(reads: &[(DevicePlanSource, usize)]) -> ReadLayout {
+        let mut layout = ReadLayout { length: 0, discrete: Vec::new(), solve: Vec::new() };
+        for &(source, length) in reads {
+            let read = PackedRead { source, cell: layout.length..layout.length + length };
+            layout.length += length;
+            match source.change() {
+                ReadChange::Never => {}
+                ReadChange::Discrete => layout.discrete.push(read),
+                ReadChange::Solve => layout.solve.push(read),
+            }
+        }
+        layout
+    }
+
+    /// Every read whose bytes are not always zero.
+    pub(crate) fn changing(&self) -> impl Iterator<Item = &PackedRead> {
+        self.discrete.iter().chain(&self.solve)
+    }
+}
+
 /// A coordinate of the solve a function reads (ABI §7.1, the call's own aspects).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AmbientRead {
@@ -129,6 +201,8 @@ pub(crate) struct FnPlan {
     pub origin: String,
     /// The source and byte length of each read, by read position.
     pub reads: Vec<(DevicePlanSource, usize)>,
+    /// Where `reads` lie in the bytes a call takes.
+    pub layout: ReadLayout,
     /// The byte length of each write, by write position.
     pub write_lengths: Vec<usize>,
     /// One byte per partial: 1 when a Newton solve seeds it (against a
@@ -1039,6 +1113,7 @@ impl AnalogPlan {
             function_index: function.position(),
             name: specification.name.into(),
             origin: specification.origin.into(),
+            layout: ReadLayout::of(&reads),
             reads,
             write_lengths: specification.writes.iter().map(|typed| typed.byte_length as usize).collect(),
             seed,

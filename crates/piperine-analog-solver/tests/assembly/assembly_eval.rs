@@ -48,6 +48,30 @@ fn a_clean_function_is_not_called() {
 }
 
 #[test]
+fn a_function_reads_the_slots_as_they_stand_after_a_mark_is_put_back() {
+    let m = FixtureModules::all();
+    let (net, n) = Circuits::netlist(1, &[]);
+    let src = Circuits::tagged("i1", m.source, 203, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0), Discrete(0)]);
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![src], &net).expect("bind"));
+    assembly.set_discrete(0, &Circuits::real_bytes(1e-3));
+    let x = [0.5];
+    assembly.evaluate(&x, EvalCircuits::dc()).expect("evaluate");
+
+    // the slot changes, no solve reads it yet, and a mark keeps that state through one that does
+    assembly.set_discrete(0, &Circuits::real_bytes(2e-3));
+    let mark = assembly.set_aside();
+    assembly.evaluate(&x, EvalCircuits::dc()).expect("evaluate");
+    assembly.put_back(mark);
+    assembly.evaluate(&x, EvalCircuits::dc()).expect("evaluate");
+    let calls = RecordedCall::recorded(203);
+    assert_eq!(calls.len(), 3, "the call put back read the old value, so the function runs again");
+    assert_eq!(Circuits::real_of(&calls[2].reads[0]), 2e-3);
+
+    assembly.evaluate(&x, EvalCircuits::dc()).expect("evaluate");
+    assert_eq!(RecordedCall::recorded(203).len(), 3, "nothing changed since");
+}
+
+#[test]
 fn setting_a_discrete_slot_makes_its_readers_dirty() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &[]);
