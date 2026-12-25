@@ -522,8 +522,8 @@ block	spice-diode#10	67c4e0a613d641c1	run	piperine/book::spice_diode::a_stored_c
 block	spice-diode#11	9e7c215d4147c6bd	shown	-	-	-
 block	spice-diode#12	179dda174f4a61c0	shown	-	-	-
 block	spice-diode#13	c8182ec936f710bd	run	piperine/book::spice_diode::a_diode_warms_by_its_power_times_its_thermal_resistance	-	-
-block	spice-diode#14	1c76b008f5130cf4	shown	-	-	-
-block	spice-diode#15	daff7708505dc2c9	shown	-	-	-
+block	spice-diode#14	b27e61b72bb3567f	shown	-	-	-
+block	spice-diode#15	45db9eb632f99805	shown	-	-	-
 block	bipolar#1	082cdcccb53695ff	run	piperine/book::spice_gummel_poon::the_gummel_poon_parameters_bend_the_ebers_moll_curves	-	-
 block	bipolar#2	f4d5f1be0d9594a5	shown	-	-	-
 block	bipolar#3	af2e1d6030945da7	shown	-	-	-
@@ -552,8 +552,8 @@ block	bipolar#25	3bd180a8df255af4	shown	-	-	-
 block	bipolar#26	632d67bd4b9194fb	run	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	-
 block	bipolar#27	04a8bed173c31a93	shown	-	-	-
 block	spice-jfet#1	c23e282d14f23699	run	piperine/book::spice_jfet::a_jfet_saturates_at_beta_times_the_square_of_its_overdrive	-	-
-block	spice-jfet#2	3f44429eabedcd3d	shown	-	-	-
-block	spice-jfet#3	ece3190b52ceb43a	shown	-	-	-
+block	spice-jfet#2	46e17768e3b3a04f	shown	-	-	-
+block	spice-jfet#3	f9f6782adceea31d	shown	-	-	-
 block	spice-jfet#4	51d09d50ccf56d44	run	piperine/book::spice_jfet::a_jfet_with_a_source_resistor_regulates_its_current	-	-
 block	spice-jfet#5	4da5daa1eb636f74	shown	-	-	-
 block	spice-jfet#6	40a95d3e9b9dbb07	shown	-	-	-

@@ -15354,19 +15354,18 @@ module Heating() {
 
 <div class="callout run">
   <p class="callout-label">Run it</p>
-<pre data-lang="sh">piperine run heating.msl --analysis transient --stop 0.8 --print-step 0.1 --print a --print rise --print d1.id</pre>
+<pre data-lang="sh">piperine run heating.msl --analysis transient --stop 0.8 --from 0.1 --print-step 0.1 --print a --print rise --print d1.id</pre>
 <pre data-lang="text">run heating: transient, top Heating
 
-time         Heating.a     Heating.rise   Heating.d1.id
-0.000000e0   8.066349e-27  -1.741761e-42  8.227656e-39
-1.000000e-1  9.536837e-1   4.613003e1     4.046316e0
-2.000000e-1  9.360360e-1   6.529587e1     4.063964e0
-3.000000e-1  9.298523e-1   7.195213e1     4.070148e0
-4.000000e-1  9.277021e-1   7.425983e1     4.072298e0
-5.000000e-1  9.269551e-1   7.506065e1     4.073045e0
-6.000000e-1  9.266962e-1   7.533822e1     4.073304e0
-7.000000e-1  9.266063e-1   7.543453e1     4.073394e0
-8.000000e-1  9.265751e-1   7.546793e1     4.073425e0</pre>
+time         Heating.a    Heating.rise  Heating.d1.id
+1.000000e-1  9.536837e-1  4.613003e1    4.046316e0
+2.000000e-1  9.360360e-1  6.529587e1    4.063964e0
+3.000000e-1  9.298523e-1  7.195213e1    4.070148e0
+4.000000e-1  9.277021e-1  7.425983e1    4.072298e0
+5.000000e-1  9.269551e-1  7.506065e1    4.073045e0
+6.000000e-1  9.266962e-1  7.533822e1    4.073304e0
+7.000000e-1  9.266063e-1  7.543453e1    4.073394e0
+8.000000e-1  9.265751e-1  7.546793e1    4.073425e0</pre>
 </div>
 
 <p>The diode carries about 4.07&nbsp;A and drops 0.927&nbsp;V at the end, so it dissipates 3.77&nbsp;W, and its junction settles 75.5&nbsp;K above ambient: the power times the 20&nbsp;K/W. It gets there with a time constant of <code>rth0 · cth0</code>, 0.1&nbsp;s. The forward drop falls as the junction warms, from 0.972&nbsp;V at 50&nbsp;ms to 0.927&nbsp;V, by the same law that separated the three diodes of the first listing.</p>
@@ -16150,16 +16149,15 @@ module Curves() {
 <div class="callout run">
   <p class="callout-label">Run it</p>
   <p>The listing has four transistors with gate voltages from 0&nbsp;V down to −1.2&nbsp;V. Sweep the drain:</p>
-<pre data-lang="sh">piperine run jfet.msl --analysis dc --sweep vd.dc --from 0 --to 10 --step 2 --print j1.id --print j2.id --print j3.id --print j4.id</pre>
+<pre data-lang="sh">piperine run jfet.msl --analysis dc --sweep vd.dc --from 2 --to 10 --step 2 --print j1.id --print j2.id --print j3.id --print j4.id</pre>
 <pre data-lang="text">run jfet: dc, top Curves
 
-Curves.vd.dc  Curves.j1.id   Curves.j2.id  Curves.j3.id  Curves.j4.id
-0.000000e0    -8.077202e-30  5.999273e-13  9.999909e-13  1.399997e-12
-2.000000e0    2.159220e-3    1.102619e-3   3.972942e-4   4.418287e-5
-4.000000e0    2.169077e-3    1.107657e-3   3.991110e-4   4.438509e-5
-6.000000e0    2.178933e-3    1.112694e-3   4.009277e-4   4.458731e-5
-8.000000e0    2.188789e-3    1.117732e-3   4.027445e-4   4.478953e-5
-1.000000e1    2.198644e-3    1.122769e-3   4.045612e-4   4.499175e-5</pre>
+Curves.vd.dc  Curves.j1.id  Curves.j2.id  Curves.j3.id  Curves.j4.id
+2.000000e0    2.159220e-3   1.102619e-3   3.972942e-4   4.418287e-5
+4.000000e0    2.169077e-3   1.107657e-3   3.991110e-4   4.438509e-5
+6.000000e0    2.178933e-3   1.112694e-3   4.009277e-4   4.458731e-5
+8.000000e0    2.188789e-3   1.117732e-3   4.027445e-4   4.478953e-5
+1.000000e1    2.198644e-3   1.122769e-3   4.045612e-4   4.499175e-5</pre>
 </div>
 
 
