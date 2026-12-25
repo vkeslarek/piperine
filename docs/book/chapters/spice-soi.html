@@ -1,0 +1,546 @@
+<section id="spice-soi" class="chapter">
+<p class="ch-num">Chapter 27</p>
+<h2>MOSFETs: silicon on insulator, and HiSIM</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>You can already place a BSIM transistor from a card, sweep its curves and read its values back (<a class="ch" href="#spice-bsim">chapter 26</a>). By the end of this chapter you can say what a silicon-on-insulator transistor does that a bulk one does not, choose among the SOI models of the library and among their terminal lists, find with a pencil how hot such a transistor runs, and place a HiSIM high-voltage transistor as a switch. It prepares you to open a foundry's SOI or high-voltage kit and know which module each of its cards belongs to.</p>
+</div>
+
+<p>The body of every MOSFET so far was tied to something: the wafer, a well, a supply. What does a transistor do when nothing holds its body? That is the transistor of a silicon-on-insulator process, and the first half of this chapter. The second half asks the opposite question of a transistor built to stand 40&nbsp;V on a chip: what limits it when it is fully on?</p>
+
+<p>The models are those that are not BSIM3 or BSIM4 and are still in use: the silicon-on-insulator models, in <code>std::spice::soi</code>, and the HiSIM models, in <code>std::spice::hisim</code>. A foundry's kit decides for you which one you use. What this chapter gives you is what each is, how its terminals are written, and what to expect from it.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Module</th><th>ngspice</th><th>What it is</th><th>Choose it when</th></tr></thead>
+<tbody>
+<tr><td><code>Soi3</code></td><td>level 60</td><td>STAG, the SOI model of the University of Southampton: compact, with self-heating built in</td><td>You have a STAG card, or want an SOI transistor from a dozen numbers.</td></tr>
+<tr><td><code>Bsim3SoiFd</code></td><td>level 55</td><td>BSIM3SOI for a fully depleted film</td><td>The kit's card is level 55.</td></tr>
+<tr><td><code>Bsim3SoiDd</code></td><td>level 56</td><td>BSIM3SOI with dynamic depletion: the film goes from partly to fully depleted with the bias</td><td>The kit's card is level 56.</td></tr>
+<tr><td><code>Bsim3SoiPd</code></td><td>level 57</td><td>BSIM3SOI for a partially depleted film, the most used of the three</td><td>The kit's card is level 57, the usual case of an older SOI process.</td></tr>
+<tr><td><code>Bsim4Soi</code></td><td>levels 10 and 58</td><td>BSIMSOI 4: the successor of the three, on BSIM4's equations</td><td>The process is recent: gate current, stress and a body network are in the card.</td></tr>
+<tr><td><code>Hisim2</code></td><td>level 68</td><td>HiSIM 2, a bulk MOSFET model built on the surface potential</td><td>The kit gives HiSIM cards for its ordinary transistors.</td></tr>
+<tr><td><code>HisimHv1</code>, <code>HisimHv2</code></td><td>level 73</td><td>HiSIM_HV, versions 1 and 2: the high-voltage and LDMOS transistor</td><td>The transistor has a drift region and stands tens of volts.</td></tr>
+</tbody></table></div>
+
+<h3>Silicon on insulator</h3>
+
+<h4>What it is</h4>
+
+<p>A bulk transistor sits in the wafer, and its body is the wafer, or a well in it, tied to a supply. A silicon-on-insulator transistor sits in a thin film of silicon on top of a layer of oxide, the <em>buried oxide</em>. Each transistor is an island. That removes most of the junction capacitance and all of the latch-up, and it changes three things a model must know.</p>
+
+<ul>
+<li><strong>The body floats.</strong> The silicon under the gate has no connection unless the layout adds one. Its voltage is set by the small currents that flow into and out of it: the leakage of the two junctions, and the holes made by impact ionisation near the drain. As the drain voltage rises the body charges up, the threshold falls, and the current steps up. On an output curve this is the <em>kink</em>. In a transient the body voltage depends on what the transistor did before, the <em>history effect</em>.</li>
+<li><strong>There is a second gate.</strong> The wafer under the buried oxide acts on the film from below as a weak gate. The SOI models have a terminal for it.</li>
+<li><strong>The transistor heats itself.</strong> Oxide conducts heat a hundred times worse than silicon, and the island sits on it. A transistor that dissipates warms by tens of kelvin within microseconds, and its current falls.</li>
+</ul>
+
+<p>A film thick enough to keep a neutral region under the channel is <em>partially depleted</em>, and shows the floating-body effects in full. A thin film is <em>fully depleted</em>: the gate controls all of it, and the kink is gone.</p>
+
+<h4>The terminals</h4>
+
+<p>Every SOI module has the same first four ports: drain, gate, source and the back gate, the wafer under the buried oxide. In the BSIM models the back gate is named <code>e</code>. A netlist adds optional nodes after these four, and each list of nodes is a module of its own here:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Module</th><th>Ports</th><th>The body</th></tr></thead>
+<tbody>
+<tr><td><code>Bsim3SoiPd</code></td><td><code>(d, g, s, e)</code></td><td>Floats, as an internal node.</td></tr>
+<tr><td><code>Bsim3SoiPdBodyContact</code></td><td><code>(d, g, s, e, p)</code></td><td>Tied to the contact <code>p</code>, through the body resistance when <code>rbody</code> or <code>rbsh</code> is given.</td></tr>
+<tr><td><code>Bsim3SoiPdBodyNode</code></td><td><code>(d, g, s, e, p, b)</code></td><td>The contact <code>p</code> and the body itself, <code>b</code>, to connect or to read.</td></tr>
+<tr><td><code>Bsim3SoiPdSelfHeating</code>, <code>Bsim3SoiPdBodyContactSelfHeating</code>, <code>Bsim3SoiPdBodyNodeSelfHeating</code></td><td>the same, and <code>t</code></td><td>The same three, with the temperature as a thermal port.</td></tr>
+</tbody></table></div>
+
+<p><code>Bsim3SoiFd</code>, <code>Bsim3SoiDd</code> and <code>Bsim4Soi</code> have the same six forms with the same suffixes. <code>Soi3</code> has three: <code>Soi3(d, gf, s, gb)</code> with the front and the back gate, <code>Soi3Body</code> with the body as a fifth port, and <code>Soi3BodySelfHeating</code> with the temperature as a sixth.</p>
+
+<h4>Use case: a floating body against a tied one</h4>
+
+<p>How much current does a floating body add? Place the same transistor twice, once with nothing on its body and once with a contact tied to the source, and sweep the drain. Save the listing as <code>pd.msl</code>:</p>
+
+<!-- cli-file: pd.msl -->
+<pre data-lang="msl">use std::spice::soi::{Bsim3SoiPd, Bsim3SoiPdBodyContact};
+use std::spice::source::VoltageSource;
+
+/// A partially depleted transistor with the model's default process and some impact ionisation, its body
+/// floating, beside the same transistor with a body contact tied to the source.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.0 };
+    let vg = VoltageSource(g, gnd) { dc: 1.8 };
+    let floating = Bsim3SoiPd(d, g, gnd, gnd) { l: 0.25u, w: 10u, alpha0: 1e-9 };
+    let tied = Bsim3SoiPdBodyContact(d, g, gnd, gnd, gnd) { l: 0.25u, w: 10u, alpha0: 1e-9 };
+}</pre>
+
+<p>The two transistors are the same, and a body contact is the only difference. <code>alpha0</code> is the impact ionisation coefficient, as in BSIM3 (<a class="ch" href="#spice-bsim">chapter 26</a>): the default process has none, and without it the body of this example has little to charge it.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run pd.msl --analysis dc --sweep vd.dc --from 0 --to 1 --step 0.2 --print floating.device.ids --print tied.device.ids --print floating.device.vbs</pre>
+<pre data-lang="text">run pd: dc, top Top
+
+Top.vd.dc    Top.floating.device.ids  Top.tied.device.ids  Top.floating.device.vbs
+0.000000e0   0.000000e0               0.000000e0           0.000000e0
+2.000000e-1  4.201441e-4              3.873866e-4          9.764258e-2
+4.000000e-1  6.109931e-4              5.111179e-4          1.979419e-1
+6.000000e-1  7.295395e-4              5.615905e-4          3.001500e-1
+8.000000e-1  8.301368e-4              6.024115e-4          4.007688e-1
+1.000000e0   8.711668e-4              6.408765e-4          4.966005e-1</pre>
+  <p>The body of the floating transistor follows the drain up: 0.10&nbsp;V at a drain voltage of 0.2&nbsp;V, 0.50&nbsp;V at 1&nbsp;V. A positive body lowers the threshold, and the floating transistor carries 0.871&nbsp;mA at 1&nbsp;V where the tied one carries 0.641&nbsp;mA, 36&nbsp;% more. The tied transistor is the bulk transistor you know. The floating one is what an SOI layout gives you unless you spend area on a contact.</p>
+</div>
+
+<p>Six rows show a larger current and no kink. The kink is further up. Go on from 1&nbsp;V:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run pd.msl --analysis dc --sweep vd.dc --from 1 --to 1.8 --step 0.2 --print floating.device.ids --print tied.device.ids --print floating.device.vbs</pre>
+<pre data-lang="text" data-cli-output="piperine run pd.msl --analysis dc --sweep vd.dc --from 1 --to 1.8 --step 0.2 --print floating.device.ids --print tied.device.ids --print floating.device.vbs">run pd: dc, top Top
+
+Top.vd.dc   Top.floating.device.ids  Top.tied.device.ids  Top.floating.device.vbs
+1.000000e0  8.711668e-4              6.408765e-4          4.966004e-1
+1.200000e0  7.011749e-4              6.786393e-4          5.786510e-1
+1.400000e0  8.485239e-4              7.162828e-4          6.767614e-1
+1.600000e0  1.074378e-3              7.540637e-4          7.705532e-1
+1.800000e0  1.653768e-3              7.921124e-4          8.578166e-1</pre>
+</div>
+
+<figure class="fig" id="fig-spice-soi-kink">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="fig-spice-soi-kink-t">
+<title id="fig-spice-soi-kink-t">The drain current of a floating-body transistor and of the same transistor with its body tied, against the drain voltage</title>
+<line x1="64" y1="248" x2="618" y2="248" class="ax" marker-end="url(#ar-mu)"/>
+<line x1="64" y1="248" x2="64" y2="14" class="ax" marker-end="url(#ar-mu)"/>
+<text x="337" y="292" class="mu sm" text-anchor="middle">drain voltage, V</text>
+<text x="70" y="16" class="mu sm">drain current, mA</text>
+<line x1="64.0" y1="248" x2="64.0" y2="253" class="ax"/>
+<text x="64.0" y="268" class="mu sm" text-anchor="middle">0</text>
+<line x1="124.7" y1="248" x2="124.7" y2="253" class="ax"/>
+<text x="124.7" y="268" class="mu sm" text-anchor="middle">0.2</text>
+<line x1="185.3" y1="248" x2="185.3" y2="253" class="ax"/>
+<text x="185.3" y="268" class="mu sm" text-anchor="middle">0.4</text>
+<line x1="246.0" y1="248" x2="246.0" y2="253" class="ax"/>
+<text x="246.0" y="268" class="mu sm" text-anchor="middle">0.6</text>
+<line x1="306.7" y1="248" x2="306.7" y2="253" class="ax"/>
+<text x="306.7" y="268" class="mu sm" text-anchor="middle">0.8</text>
+<line x1="367.3" y1="248" x2="367.3" y2="253" class="ax"/>
+<text x="367.3" y="268" class="mu sm" text-anchor="middle">1</text>
+<line x1="428.0" y1="248" x2="428.0" y2="253" class="ax"/>
+<text x="428.0" y="268" class="mu sm" text-anchor="middle">1.2</text>
+<line x1="488.7" y1="248" x2="488.7" y2="253" class="ax"/>
+<text x="488.7" y="268" class="mu sm" text-anchor="middle">1.4</text>
+<line x1="549.3" y1="248" x2="549.3" y2="253" class="ax"/>
+<text x="549.3" y="268" class="mu sm" text-anchor="middle">1.6</text>
+<line x1="610.0" y1="248" x2="610.0" y2="253" class="ax"/>
+<text x="610.0" y="268" class="mu sm" text-anchor="middle">1.8</text>
+<line x1="59" y1="248.0" x2="64" y2="248.0" class="ax"/>
+<text x="55" y="252.0" class="mu sm" text-anchor="end">0</text>
+<line x1="59" y1="187.4" x2="64" y2="187.4" class="ax"/>
+<text x="55" y="191.4" class="mu sm" text-anchor="end">0.5</text>
+<line x1="59" y1="126.9" x2="64" y2="126.9" class="ax"/>
+<text x="55" y="130.9" class="mu sm" text-anchor="end">1</text>
+<line x1="59" y1="66.3" x2="64" y2="66.3" class="ax"/>
+<text x="55" y="70.3" class="mu sm" text-anchor="end">1.5</text>
+<polyline points="64.0,248.0 79.2,231.7 94.3,218.0 109.5,206.5 124.7,197.1 139.8,189.5 155.0,183.3 170.2,178.3 185.3,174.0 200.5,170.1 215.7,166.5 230.8,163.0 246.0,159.6 261.2,156.4 276.3,153.2 291.5,150.2 306.7,147.5 321.8,145.0 337.0,143.1 352.2,142.1 367.3,142.5 382.5,145.5 397.7,153.5 412.8,166.5 428.0,163.1 443.2,159.1 458.3,154.9 473.5,150.3 488.7,145.2 503.8,139.7 519.0,133.5 534.2,126.3 549.3,117.9 564.5,107.5 579.7,94.1 594.8,75.7 610.0,47.7" class="ln s-ana w2" fill="none"/>
+<text x="618" y="51.7" class="t-ana sm">body floating</text>
+<polyline points="64.0,248.0 79.2,232.1 94.3,219.2 109.5,208.9 124.7,201.1 139.8,195.3 155.0,191.2 170.2,188.3 185.3,186.1 200.5,184.3 215.7,182.8 230.8,181.3 246.0,180.0 261.2,178.7 276.3,177.5 291.5,176.2 306.7,175.0 321.8,173.9 337.0,172.7 352.2,171.5 367.3,170.4 382.5,169.2 397.7,168.1 412.8,166.9 428.0,165.8 443.2,164.7 458.3,163.5 473.5,162.4 488.7,161.3 503.8,160.1 519.0,159.0 534.2,157.8 549.3,156.7 564.5,155.5 579.7,154.4 594.8,153.2 610.0,152.1" class="ln s-dig w2" fill="none"/>
+<text x="618" y="156.1" class="t-dig sm">body tied</text>
+</svg>
+<figcaption>The drain current of the two transistors of <code>pd.msl</code> with 1.8&#8239;V on the gate, from a run of the sweep to 1.8&#8239;V in steps of 0.05&#8239;V. The tied transistor rises along a straight line. The floating one runs above it, dips near 1.1&#8239;V, and from 1.4&#8239;V turns upward: the kink.</figcaption>
+</figure>
+
+<p>The tied transistor adds 38&nbsp;µA for each 0.2&nbsp;V, a straight line. The floating one does three things. Up to 1&nbsp;V it runs above the tied one, by more as the body rises. Near 1.1&nbsp;V it dips: with this default process the model's saturation voltage falls as the body passes half a volt, and the current with it. From 1.4&nbsp;V it turns upward, 1.07&nbsp;mA at 1.6&nbsp;V and 1.65&nbsp;mA at 1.8&nbsp;V, twice the tied current. That last bend is the kink. The body is then at 0.86&nbsp;V, enough to forward-bias the junction to the source, and the film has become a bipolar transistor with the body as its base.</p>
+
+<p>A card extracted from silicon has its own numbers for each of these three stretches. What carries over from the default process is the order of cause and effect: the drain charges the body, the body lowers the threshold, and past a diode drop the body feeds a bipolar current.</p>
+
+<p>How much of this is the impact ionisation, and how much would a floating body do without it? One sweep answers for one <code>alpha0</code>. Several values, each with a sweep and a search down its rows, are a program. It asks, for four values of <code>alpha0</code>, from which drain voltage the floating transistor carries twice the tied one's current:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run pd.msl --analysis dc --sweep vd.dc --from 0 --to 2 --step 0.05 --param floating.alpha0=3e-10 --param tied.alpha0=3e-10 --print floating.device.ids --print tied.device.ids</pre>
+<pre data-lang="python" data-host-run="runaway">import piperine
+
+columns = ["floating.device.ids", "tied.device.ids"]
+for alpha0 in (0.0, 1e-10, 3e-10, 1e-9):
+    with piperine.Session("pd.msl", analysis="dc", sweep="vd.dc", **{"from": 0.0, "to": 2.0, "step": 0.05},
+                          params={"floating.alpha0": alpha0, "tied.alpha0": alpha0}, print=columns) as session:
+        table = session.run()
+    drain = table["Top.vd.dc"]
+    floating, tied = (table[f"Top.{name}"] for name in columns)
+    twice = [row for row in range(len(drain)) if floating[row] &gt; 2.0 * tied[row]]
+    where = f"twice the tied current from {drain[twice[0]]:.2f} V" if twice else "never twice the tied current"
+    print(f"alpha0 {alpha0 * 1e10:2.0f}e-10: {where}; at 1 V {floating[20] / tied[20]:.3f} times")</pre>
+<pre data-lang="rust" data-host-run="runaway">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, TableCell, Verdict};
+
+/// The real number of a cell; a sweep's table holds nothing else.
+fn real(cell: &amp;TableCell) -&gt; f64 {
+    if let TableCell::Real(value) = cell { *value } else { f64::NAN }
+}
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = Project::file(Path::new("pd.msl"))?;
+    let settings = Settings::from_environment()?;
+    for alpha0 in [0.0, 1e-10, 3e-10, 1e-9] {
+        let flags = RequestOverrides {
+            analysis: Some("dc".into()),
+            sweep: Some("vd.dc".into()),
+            from: Some(0.0),
+            to: Some(2.0),
+            step: Some(0.05),
+            params: vec![("floating.alpha0".into(), alpha0), ("tied.alpha0".into(), alpha0)],
+            print: vec!["floating.device.ids".into(), "tied.device.ids".into()],
+            ..RequestOverrides::default()
+        };
+        let spec = project.request(None, &amp;flags)?;
+        let table = Session::open(&amp;project, &amp;spec, &amp;settings)?.run(&amp;mut Verdict::new())?;
+
+        // Each row: the drain voltage, the floating transistor's current, the tied one's.
+        let twice = table.rows.iter().find(|row| real(&amp;row[1]) &gt; 2.0 * real(&amp;row[2]));
+        let place = match twice {
+            Some(row) =&gt; format!("twice the tied current from {:.2} V", real(&amp;row[0])),
+            None =&gt; "never twice the tied current".to_string(),
+        };
+        let at_one_volt = &amp;table.rows[20];
+        println!("alpha0 {:2.0}e-10: {place}; at 1 V {:.3} times", alpha0 * 1e10, real(&amp;at_one_volt[1]) / real(&amp;at_one_volt[2]));
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p>A param of both transistors is bound by its path, and the sweep's own flags have the names of the command line; <code>from</code> is a word of Python, so it goes in through a dictionary. Both programs print:</p>
+
+<pre data-lang="text" data-host-output="runaway">alpha0  0e-10: never twice the tied current; at 1 V 1.030 times
+alpha0  1e-10: never twice the tied current; at 1 V 1.352 times
+alpha0  3e-10: twice the tied current from 1.95 V; at 1 V 1.381 times
+alpha0 10e-10: twice the tied current from 1.80 V; at 1 V 1.359 times</pre>
+
+<p>With no impact ionisation the floating transistor is the tied one within 3&nbsp;%: its body rests at 36&nbsp;mV, where the leakages of its two junctions balance. Any ionisation at all lifts the current at 1&nbsp;V by about 35&nbsp;%, and ten times more of it changes that figure little: the body rises until the junction to the source carries the holes away, and a diode's voltage moves only 60&nbsp;mV for ten times the current. What <code>alpha0</code> does set is where the bipolar transistor takes over: 1.95&nbsp;V, then 1.80&nbsp;V.</p>
+
+<p>Two things in the command are particular to the SOI and HiSIM_HV modules. The values of the transistor are read one level down, at <code>floating.device.ids</code>, because each of these modules is a terminal list around one shared device. And the drain current is named <code>ids</code>, the name ngspice gives it.</p>
+
+<h4>Use case: self-heating</h4>
+
+<p>How hot does a transistor run on its island, and what does that cost in current? Save the listing as <code>soi3.msl</code>:</p>
+
+<!-- cli-file: soi3.msl -->
+<pre data-lang="msl">use std::spice::soi::{Soi3, Soi3Body};
+use std::spice::source::VoltageSource;
+
+/// A process card of the STAG model: a film of 200 nm on a buried oxide of 400 nm.
+alias Film = Soi3 {
+    tof: 10n, tob: 400n, tb: 200n, nsub: 1e17, u0: 500.0, vto: 0.6, theta: 0.05, lambda: 2e-8,
+    rd: 10.0, rs: 10.0, js: 1e-10, l: 1u, w: 10u,
+};
+
+/// The same card on the module that brings the body out as a fifth port.
+alias Tied = Soi3Body {
+    tof: 10n, tob: 400n, tb: 200n, nsub: 1e17, u0: 500.0, vto: 0.6, theta: 0.05, lambda: 2e-8,
+    rd: 10.0, rs: 10.0, js: 1e-10, l: 1u, w: 10u,
+};
+
+/// One transistor with its body floating and one with its body tied to the source, at the same bias.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 3.0 };
+    let vg = VoltageSource(g, gnd) { dc: 1.5 };
+    let floating = Film(d, g, gnd, gnd);
+    let tied = Tied(d, g, gnd, gnd, gnd);
+}</pre>
+
+<p><code>Soi3</code> has three required params, the thicknesses of the front oxide <code>tof</code>, the buried oxide <code>tob</code> and the film <code>tb</code>. From them and the transistor's area it computes a thermal resistance to the wafer, so self-heating is on unless you switch it off. The thermal resistance is the param <code>rt</code>, in kelvin per watt, and beside it is the thermal capacitance <code>ct</code>, in joules per kelvin. A card that gives <code>rt</code> replaces the computed value, and <code>rt: 0.0</code> holds the transistor at ambient.</p>
+
+<p>The computed value can be had with a pencil, which is the reason to look at it first. The heat leaves through the buried oxide: 400&nbsp;nm thick, under a transistor of 10&nbsp;µm by 1&nbsp;µm, of a material that conducts 1.4&nbsp;W per metre and kelvin. Thickness over conductivity times area is 28&nbsp;600&nbsp;K/W, or 28.6&nbsp;K for each milliwatt. With 3&nbsp;V on the drain and about 0.38&nbsp;mA, the transistor dissipates 1.1&nbsp;mW, so expect it some 32&nbsp;K above its surroundings. Ask the model:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run soi3.msl --analysis op --print floating.device.id --print floating.device.power --print floating.device.junction_kelvin --print tied.device.id --print tied.device.power --print tied.device.junction_kelvin</pre>
+<pre data-lang="text" data-cli-output="piperine run soi3.msl --analysis op --print floating.device.id --print floating.device.power --print floating.device.junction_kelvin --print tied.device.id --print tied.device.power --print tied.device.junction_kelvin">run soi3: op, top Top
+
+signal                               value
+Top.floating.device.id               3.773501e-4
+Top.floating.device.power            1.132050e-3
+Top.floating.device.junction_kelvin  3.324943e2
+Top.tied.device.id                   3.492301e-4
+Top.tied.device.power                1.047690e-3
+Top.tied.device.junction_kelvin      3.300840e2</pre>
+</div>
+
+<p>The floating transistor is at 332.49&nbsp;K. The run is at 27&nbsp;°C, 300.15&nbsp;K, so the rise is 32.34&nbsp;K: 1.132&nbsp;mW times 28.57&nbsp;K per milliwatt. The tied one dissipates a little less and sits 29.93&nbsp;K up. Now sweep the drain, and watch what the rise does to the curve:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run soi3.msl --analysis dc --sweep vd.dc --from 1 --to 5 --step 1 --print floating.device.id --print tied.device.id</pre>
+<pre data-lang="text">run soi3: dc, top Top
+
+Top.vd.dc   Top.floating.device.id  Top.tied.device.id
+1.000000e0  4.061821e-4             3.676714e-4
+2.000000e0  3.916298e-4             3.577831e-4
+3.000000e0  3.773501e-4             3.492301e-4
+4.000000e0  3.646194e-4             3.417253e-4
+5.000000e0  3.534402e-4             3.350630e-4</pre>
+  <p>And the same sweep with <code>rt</code> set to zero on both, which holds the transistors at ambient:</p>
+<pre data-lang="sh">piperine run soi3.msl --analysis dc --sweep vd.dc --from 1 --to 5 --step 1 --param floating.rt=0.0 --param tied.rt=0.0 --print floating.device.id --print tied.device.id</pre>
+<pre data-lang="text">run soi3: dc, top Top
+
+Top.vd.dc   Top.floating.device.id  Top.tied.device.id
+1.000000e0  4.396416e-4             3.869017e-4
+2.000000e0  4.558125e-4             3.944877e-4
+3.000000e0  4.686563e-4             4.020701e-4
+4.000000e0  4.803421e-4             4.096488e-4
+5.000000e0  4.914421e-4             4.172239e-4</pre>
+</div>
+
+<p>In the first table the current falls as the drain voltage rises, from 0.406&nbsp;mA at 1&nbsp;V to 0.353&nbsp;mA at 5&nbsp;V for the floating transistor. A negative output conductance in DC is the signature of self-heating: more voltage is more power, a warmer channel, a lower mobility. In the second table, held at ambient, the same transistor rises from 0.440&nbsp;mA to 0.491&nbsp;mA. The heating costs it 28&nbsp;% of its current at 5&nbsp;V. In both tables the floating transistor carries more than the tied one, by its body voltage.</p>
+
+<p>The size of the loss can be checked too. At 5&nbsp;V the tied transistor is 47.9&nbsp;K up, at 348.0&nbsp;K. The mobility of the carriers falls with the absolute temperature to the power 1.5, the usual figure for silicon, and 348.0 over 300.15, to that power, is 1.25: the current should fall to 0.80 of its cold value. The two tables give 0.3351&nbsp;mA over 0.4172&nbsp;mA, 0.80. The floating transistor loses more, 0.72, because its body voltage changes with the temperature as well.</p>
+
+<p>Self-heating has a time constant, the product of <code>rt</code> and the thermal capacitance <code>ct</code>. A fast edge sees the cold transistor and a slow one the warm transistor, so a DC curve does not predict a switching waveform. That is the reason the temperature is a node of these models and not a number.</p>
+
+<h4>BSIMSOI 4</h4>
+
+<p><code>Bsim4Soi</code> is to the three BSIM3SOI models what BSIM4 is to BSIM3. One model covers partially and fully depleted films, chosen by <code>soimod</code>, and it brings BSIM4's gate current, gate resistance (<code>rgatemod</code>), body resistance network (<code>rbodymod</code>) and stress effects. Its terminal lists and their names are those of the table above, and its card is placed as every card of this part is (<a class="ch" href="#spice">chapter 19</a>): an <code>alias</code> of the module, with the size on the instance. Self-heating is switched by <code>shmod</code> with a thermal resistance <code>rth0</code>, as in the BSIM3SOI models.</p>
+
+<p>Does the floating body matter in a transistor that is off? Save the listing as <code>b4soi.msl</code> and sweep the gate:</p>
+
+<!-- cli-file: b4soi.msl -->
+<pre data-lang="msl">use std::spice::soi::{Bsim4Soi, Bsim4SoiBodyContact};
+use std::spice::source::VoltageSource;
+
+/// A BSIMSOI 4 transistor with the model's default process, its body floating, beside the same transistor
+/// with a body contact tied to the source.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.0 };
+    let vg = VoltageSource(g, gnd) { dc: 1.0 };
+    let floating = Bsim4Soi(d, g, gnd, gnd) { l: 0.1u, w: 1u };
+    let tied = Bsim4SoiBodyContact(d, g, gnd, gnd, gnd) { l: 0.1u, w: 1u };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run b4soi.msl --analysis dc --sweep vg.dc --from 0 --to 2.5 --step 0.5 --print floating.device.ids --print tied.device.ids --print floating.device.vth</pre>
+<pre data-lang="text">run b4soi: dc, top Top
+
+Top.vg.dc    Top.floating.device.ids  Top.tied.device.ids  Top.floating.device.vth
+0.000000e0   9.941130e-19             2.968864e-19         1.212073e0
+5.000000e-1  4.926068e-14             3.514707e-14         1.212073e0
+1.000000e0   2.327627e-8              1.789641e-8          1.212073e0
+1.500000e0   5.990136e-5              5.740275e-5          1.212073e0
+2.000000e0   1.890150e-4              1.865761e-4          1.212073e0
+2.500000e0   3.138268e-4              3.114889e-4          1.212073e0</pre>
+  <p>The default process has a threshold of 1.21&nbsp;V. Above it the two transistors are close, 0.189&nbsp;mA against 0.187&nbsp;mA with 2&nbsp;V on the gate. Below it the floating body shows: with 1&nbsp;V on the gate the floating transistor leaks 23.3&nbsp;nA and the tied one 17.9&nbsp;nA, 23&nbsp;% less. In an SOI circuit the leakage of a transistor that is off depends on its body.</p>
+</div>
+
+<h4>Limits</h4>
+
+<p>What the SOI models leave out, and where their answers are their own:</p>
+
+<ul>
+<li>A floating body can have more than one operating point, and with strong impact ionisation its current runs away: the parasitic bipolar transistor of the film turns on, as the upper end of the figure shows. The model computes what its card says. If a sweep of yours shows a current of amperes in a small transistor, look at the body voltage first.</li>
+<li>The history effect needs a transient: an operating point and a DC sweep give the body the voltage it settles to, which a switching circuit may never reach. None of the models knows the layout around the island: the heat of a neighbour arrives only through a thermal port you connect.</li>
+<li>In ngspice 47 a p-channel SOI transistor with self-heating converges to a current that is off by a term in the temperature rise, because the code's current and its matrix disagree. Here the current is the model's. A self-heating result for that case differs from ngspice's on purpose, and so does a DC sweep with self-heating, where ngspice carries a temperature from each point into the next.</li>
+<li>ngspice keeps some computed values in the card and shares them between transistors of one size, so its result can depend on how many transistors use a card. Here each transistor computes its own.</li>
+<li>ngspice 47 runs <code>Soi3</code> only with all six nodes given. The four- and five-port modules here have no ngspice run to be compared with; they are the six-port device with its body or its temperature node left inside.</li>
+</ul>
+
+<p>The five SOI models are compared with ngspice in 1034 cases: 131 for <code>Bsim3SoiPd</code>, 102 for <code>Bsim3SoiFd</code>, 113 for <code>Bsim3SoiDd</code>, 603 for <code>Bsim4Soi</code> and 85 for <code>Soi3</code>. The differences named above are cases of their own, each recorded with its cause.</p>
+
+<h3>HiSIM</h3>
+
+<h4>What it is</h4>
+
+<p>HiSIM, from Hiroshima University, is built differently from BSIM. BSIM computes a threshold voltage and builds the current from the gate voltage above it, with smoothing functions between the regions. HiSIM solves for the <em>surface potential</em>, the voltage at the silicon surface at the source and drain ends of the channel, and derives the current and all charges from those two numbers. There are no regions to join, so the current and its derivatives are smooth everywhere. The price is an iteration inside the model at every evaluation.</p>
+
+<p><code>Hisim2</code> is the model for ordinary bulk transistors. Where a BSIM card has selectors ending in <code>mod</code>, a HiSIM card has flags beginning with <code>co</code>: <code>corsrd</code> for the series resistances, <code>coiigs</code> for the gate current, <code>cogidl</code> for the drain-edge leakage, <code>coisub</code> for the substrate current, <code>conqs</code> for the non-quasi-static charge, <code>coflick</code> and <code>cothrml</code> for the noise.</p>
+
+<p>Save the smallest listing as <code>hisim2.msl</code> and sweep its gate:</p>
+
+<!-- cli-file: hisim2.msl -->
+<pre data-lang="msl">use std::spice::hisim::Hisim2;
+use std::spice::source::VoltageSource;
+
+/// A HiSIM2 transistor with the model's default process.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.5 };
+    let vg = VoltageSource(g, gnd) { dc: 1.0 };
+    let m1 = Hisim2(d, g, gnd, gnd) { l: 0.1u, w: 10u };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run hisim2.msl --analysis dc --sweep vg.dc --from 0 --to 1.5 --step 0.25 --print m1.ids --print m1.gm</pre>
+<pre data-lang="text">run hisim2: dc, top Top
+
+Top.vg.dc    Top.m1.ids   Top.m1.gm
+0.000000e0   2.392206e-9  7.456020e-8
+2.500000e-1  5.989780e-6  1.778282e-4
+5.000000e-1  5.272269e-4  4.561709e-3
+7.500000e-1  2.048349e-3  7.022336e-3
+1.000000e0   3.881107e-3  7.507014e-3
+1.250000e0   5.765885e-3  7.505220e-3
+1.500000e0   7.616058e-3  7.299177e-3</pre>
+</div>
+
+<p>The default process has an oxide of 3&nbsp;nm. The 0.1&nbsp;µm transistor carries 3.88&nbsp;mA with 1&nbsp;V on the gate, and its transconductance flattens near 7.5&nbsp;mS above that: the carriers have reached their top speed. <code>Hisim2</code> reports its values on the instance, as <code>m1.ids</code>.</p>
+
+<h4>The high-voltage model</h4>
+
+<p>A high-voltage MOSFET on a chip, an LDMOS, is a normal channel followed by a long, lightly doped <em>drift region</em> that takes the voltage. It is the integrated relative of the power MOSFET of <a class="ch" href="#spice-mos">chapter 25</a>, and it has the same two difficulties: the drift region is a resistance that depends on the bias, and the device heats. HiSIM_HV extends HiSIM's surface-potential core with both.</p>
+
+<ul>
+<li><strong>The drift region</strong> is described by its lengths <code>ldrift1</code> and <code>ldrift2</code>, the overlap <code>loverld</code> and its doping <code>nover</code>, and the resistance params <code>rd</code>, <code>rdvd</code> and <code>rdvg11</code> and their companions, with <code>corsrd</code> choosing how the resistance enters the equations.</li>
+<li><strong>Symmetry.</strong> <code>cosym: 1</code> gives the source side a drift region too, for a transistor that blocks in both directions.</li>
+<li><strong>Self-heating</strong> is switched by <code>coselfheat</code>, with <code>rth0</code> and <code>cth0</code>. <code>rth0</code> is a thermal resistance for a centimetre of width, in K·cm/W: the transistor's is <code>rth0</code> over its width.</li>
+<li><strong>Terminal lists.</strong> <code>HisimHv1(d, g, s, b)</code> is the plain transistor. <code>HisimHv1Substrate</code> adds the substrate under the well as a fifth port, <code>HisimHv1SelfHeating</code> adds the temperature, and <code>HisimHv1SubstrateSelfHeating</code> adds both. <code>HisimHv2</code>, the second version of the model, has the same four forms and a revised drift region.</li>
+</ul>
+
+<p>Save the plain transistor as <code>hv.msl</code> and sweep its drain to 40&nbsp;V:</p>
+
+<!-- cli-file: hv.msl -->
+<pre data-lang="msl">use std::spice::hisim::HisimHv1;
+use std::spice::source::VoltageSource;
+
+/// A high-voltage transistor with the model's default process: 50 µm wide, 5 µm long.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 10.0 };
+    let vg = VoltageSource(g, gnd) { dc: 5.0 };
+    let m1 = HisimHv1(d, g, gnd, gnd) { l: 5u, w: 50u };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run hv.msl --analysis dc --sweep vd.dc --from 0 --to 40 --step 5 --print m1.device.ids</pre>
+<pre data-lang="text">run hv: dc, top Top
+
+Top.vd.dc   Top.m1.device.ids
+0.000000e0  0.000000e0
+5.000000e0  2.449007e-4
+1.000000e1  2.459800e-4
+1.500000e1  2.467939e-4
+2.000000e1  2.474766e-4
+2.500000e1  2.480771e-4
+3.000000e1  2.486197e-4
+3.500000e1  2.491189e-4
+4.000000e1  2.495837e-4</pre>
+  <p>And with 10&nbsp;V on the gate, by <code>--param</code>:</p>
+<pre data-lang="sh">piperine run hv.msl --analysis dc --sweep vd.dc --from 0 --to 40 --step 10 --param vg.dc=10 --print m1.device.ids</pre>
+<pre data-lang="text">run hv: dc, top Top
+
+Top.vd.dc   Top.m1.device.ids
+0.000000e0  0.000000e0
+1.000000e1  4.580089e-3
+2.000000e1  4.605589e-3
+3.000000e1  4.622459e-3
+4.000000e1  4.636082e-3</pre>
+</div>
+
+<p>The default process has an oxide of 30&nbsp;nm and a threshold of a few volts. With 5&nbsp;V on the gate the transistor saturates below 5&nbsp;V of drain voltage at 0.245&nbsp;mA and holds that current to 40&nbsp;V, rising by 2&nbsp;%. With 10&nbsp;V on the gate it carries 4.6&nbsp;mA.</p>
+
+<h4>Use case: a low-side switch on a 40&nbsp;V rail</h4>
+
+<p>A switch is judged by two numbers: the voltage it leaves across itself when on, and how warm it gets. Both can be predicted from one more sweep of <code>hv.msl</code>, at low drain voltage with 10&nbsp;V on the gate:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run hv.msl --analysis dc --sweep vd.dc --from 0 --to 1 --step 0.25 --param vg.dc=10 --print m1.device.ids</pre>
+<pre data-lang="text" data-cli-output="piperine run hv.msl --analysis dc --sweep vd.dc --from 0 --to 1 --step 0.25 --param vg.dc=10 --print m1.device.ids">run hv: dc, top Top
+
+Top.vd.dc    Top.m1.device.ids
+0.000000e0   0.000000e0
+2.500000e-1  4.987710e-4
+5.000000e-1  9.630773e-4
+7.500000e-1  1.394730e-3
+1.000000e0   1.795311e-3</pre>
+</div>
+
+<p>At 1&nbsp;V the transistor passes 1.80&nbsp;mA: an on-resistance of 557&nbsp;&Omega;, most of it the drift region. It is 501&nbsp;&Omega; at 0.25&nbsp;V; the resistance grows with the voltage across it, as the list above said. Now the switch. The transistor pulls a load of 20&nbsp;k&Omega; down from 40&nbsp;V, and the module with the thermal port puts its temperature rise on a node. Save it as <code>hvswitch.msl</code>:</p>
+
+<!-- cli-file: hvswitch.msl -->
+<pre data-lang="msl">use std::spice::hisim::HisimHv1SelfHeating;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+/// A low-side switch on a 40 V rail: a high-voltage transistor of the model's default process, 50 µm wide and
+/// 5 µm long, with its temperature rise on the node `rise`, and a load of 20 kΩ.
+module Switch() {
+    signal rail: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal rise: Thermal;
+    let v1 = VoltageSource(rail, gnd) { dc: 40.0 };
+    let vg = VoltageSource(g, gnd) { dc: 10.0 };
+    let load = Resistor(rail, d) { r: 20k };
+    let m1 = HisimHv1SelfHeating(d, g, gnd, gnd, rise) { l: 5u, w: 50u, coselfheat: 1 };
+}</pre>
+
+<p>Before the run, the pencil. 20&nbsp;k&Omega; and 557&nbsp;&Omega; divide 40&nbsp;V: 1.08&nbsp;V on the drain, with 1.95&nbsp;mA through both. That is 2.1&nbsp;mW in the transistor. The default <code>rth0</code> is 0.1&nbsp;K·cm/W and the width is 50&nbsp;µm, 0.005&nbsp;cm, so the thermal resistance is 20&nbsp;K/W, and the rise is 0.042&nbsp;K.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run hvswitch.msl --analysis op --print d --print m1.device.ids --print rise</pre>
+<pre data-lang="text" data-cli-output="piperine run hvswitch.msl --analysis op --print d --print m1.device.ids --print rise">run hvswitch: op, top Switch
+
+signal                value
+Switch.d              1.098742e0
+Switch.m1.device.ids  1.945063e-3
+Switch.rise           4.273390e-2</pre>
+</div>
+
+<p>The drain is at 1.099&nbsp;V and the rise is 0.0427&nbsp;K. An on switch is cool. What heats a switch is a load it cannot pull down. Sweep the load's resistance from 2&nbsp;k&Omega; up:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run hvswitch.msl --analysis dc --sweep load.r --from 2000 --to 20000 --step 3000 --print d --print m1.device.ids --print rise</pre>
+<pre data-lang="text" data-cli-output="piperine run hvswitch.msl --analysis dc --sweep load.r --from 2000 --to 20000 --step 3000 --print d --print m1.device.ids --print rise">run hvswitch: dc, top Switch
+
+Switch.load.r  Switch.d    Switch.m1.device.ids  Switch.rise
+2.000000e3     3.084360e1  4.578202e-3           2.823596e0
+5.000000e3     1.712776e1  4.574447e-3           1.566687e0
+8.000000e3     4.097662e0  4.487792e-3           3.677155e-1
+1.100000e4     2.305988e0  3.426728e-3           1.580083e-1
+1.400000e4     1.679907e0  2.737149e-3           9.194475e-2
+1.700000e4     1.327421e0  2.274858e-3           6.038181e-2
+2.000000e4     1.098742e0  1.945063e-3           4.273390e-2</pre>
+</div>
+
+<p>The transistor saturates at 4.6&nbsp;mA with 10&nbsp;V on its gate, as the second table of <code>hv.msl</code> showed, and 40&nbsp;V over 4.6&nbsp;mA is 8.7&nbsp;k&Omega;. A load above that is switched: the drain stays within a few volts of ground. A load below it is not: at 2&nbsp;k&Omega; the transistor holds its 4.58&nbsp;mA with 30.8&nbsp;V across it, 141&nbsp;mW, and 20&nbsp;K/W makes that the 2.82&nbsp;K of the first row. A real switch is drawn far wider, and its currents grow with the width; the two checks stay the same.</p>
+
+<h4>Limits</h4>
+
+<ul>
+<li>The thermal resistance is one number for the whole transistor. A wide switch heats unevenly, and its hottest finger is not in the model.</li>
+<li>A transient that starts from initial conditions begins, in ngspice 47, from no state of the device, whatever the conditions say. Here it begins from the given voltages, so the first steps of such a run differ from ngspice's.</li>
+<li>Below a body bias of −10.5&nbsp;V ngspice's <code>Hisim2</code> holds the bias and extends the current along a line. Here the model is evaluated at the bias given.</li>
+</ul>
+
+<p>The HiSIM models are compared with ngspice in 2423 cases: 863 for <code>Hisim2</code>, 749 for <code>HisimHv1</code> and 811 for <code>HisimHv2</code>.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <ul>
+  <li><strong>Reading <code>floating.ids</code>.</strong> The SOI and HiSIM_HV modules hold their values one level down: <code>--print floating.ids</code> is refused with <code>E0801</code>, "names nothing in the design". Write <code>floating.device.ids</code>. <code>Hisim2</code> is the exception, with <code>m1.ids</code>.</li>
+  <li><strong>A fifth node on the four-port module.</strong> <code>Bsim3SoiPd(d, g, s, e, p)</code> is refused with <code>E0312</code>, "has 4 port(s), found 5 connection(s)". A netlist chooses the body's form by the number of nodes; here the module's name does: <code>Bsim3SoiPdBodyContact</code>.</li>
+  <li><strong>Taking the back gate for the body.</strong> The fourth port is the wafer under the buried oxide. Grounding it does not tie the body.</li>
+  <li><strong>Expecting <code>Soi3</code> to stay cool.</strong> Its self-heating is on with no param set, so its DC curves fall with the drain voltage. Set <code>rt: 0.0</code> to compare with a hand calculation at ambient.</li>
+  <li><strong>Reading <code>rth0</code> of HiSIM_HV as kelvin per watt.</strong> It is divided by the width in centimetres: 0.1 on a 50&nbsp;µm transistor is 20&nbsp;K/W.</li>
+  </ul>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <ol>
+  <li>Double the buried oxide of the floating STAG transistor with <code>--param floating.tob=800e-9</code> and run the operating point of <code>soi3.msl</code>. Predict the temperature first: the thermal resistance doubles, the current falls a little. The run prints 0.980&nbsp;mW and 356.16&nbsp;K, a rise of 56.0&nbsp;K: 57.1&nbsp;K per milliwatt.</li>
+  <li>Run the operating point of <code>pd.msl</code> with <code>--param floating.alpha0=0 --param tied.alpha0=0</code>. The floating transistor carries 0.660&nbsp;mA against 0.641&nbsp;mA, and its body is at 36&nbsp;mV: without impact ionisation there is almost nothing to charge it.</li>
+  <li>Short the load of the switch and give the transistor a package ten times worse: <code>--param load.r=0.001 --param m1.rth0=1</code> on the operating point of <code>hvswitch.msl</code>. By hand: 200&nbsp;K/W, 40&nbsp;V and a little over 4&nbsp;mA, some 33&nbsp;K. The run prints 4.149&nbsp;mA and a rise of 33.18&nbsp;K; the current is a tenth below the 4.64&nbsp;mA of the cold transistor.</li>
+  </ol>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>Every param of the SOI and HiSIM modules, with its default and its unit, is in <a class="ch" href="#spice-reference">appendix A</a>. This chapter ends the transistors of the library. <a class="ch" href="#spice-lines">Chapter 28</a> has what connects them when the wire is long: the transmission lines. The thermal port met here twice, on the STAG transistor and on the high-voltage switch, is an ordinary node of the nature <code>Thermal</code> (<a class="ch" href="#natures">chapter 4</a>): a heat sink, or the neighbour that warms a transistor, is a network you connect to it.</p>
+
+</section>
