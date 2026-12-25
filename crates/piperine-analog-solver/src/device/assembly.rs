@@ -26,7 +26,7 @@ use super::limit::{LimitState, Limits};
 use super::slot_view::SlotView;
 use super::small_signal::{ComplexStamps, NoiseColumn, SmallSignal, StimulusColumn, TermLinearization};
 use super::watch::{RunWarning, VariableValue, WatchAccepted, TraceRecord, Watched, Watches};
-use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole, TermPlan};
+use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole, ReadLayout, TermPlan};
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::integration::DdtState;
 use crate::math::linear::Stamp;
@@ -72,8 +72,10 @@ pub(crate) struct AssemblyHeld {
 /// The last call of one function.
 #[derive(Clone, Debug)]
 pub(crate) struct FnState {
-    /// The bytes of every read at the last call, concatenated.
+    /// The bytes of every read, concatenated (`FnPlan::layout`): between two calls, those of the last one.
     read: Vec<u8>,
+    /// The revision of the discrete slots its reads of them hold; 0 before they are first packed.
+    packed_revision: u64,
     /// Whether `out` and `jac` hold a call's results.
     valid: bool,
     /// The message of the panic of the last call, of a function that only observes (`FnPlan::observes`).
@@ -98,12 +100,9 @@ impl FnState {
     /// Calls function `f` of `inst` unless its read bytes are those of its last call (F3);
     /// whether it was called and gave its results. Its `TRACE` buffers start each call empty (A5). The panic of a function that only
     /// observes is kept in `panicked` and is no error (§21 rule 6).
-    pub fn call(&mut self, inst: &DeviceInstancePlan, f: &FnPlan, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>) -> Result<bool, AnalogError> {
-        scratch.clear();
-        for (source, len) in &f.reads {
-            ctx.push(*source, *len, scratch);
-        }
-        if (self.valid || self.panicked.is_some()) && self.read == *scratch {
+    pub fn call(&mut self, inst: &DeviceInstancePlan, f: &FnPlan, ctx: &AssemblyReads<'_>) -> Result<bool, AnalogError> {
+        let changed = ctx.repack(&f.layout, &mut self.read, &mut self.packed_revision);
+        if (self.valid || self.panicked.is_some()) && !changed {
             return Ok(false);
         }
         for (slot, _) in &f.traces {
@@ -111,14 +110,12 @@ impl FnState {
         }
         self.jacobian.fill(0.0);
         (self.valid, self.panicked) = (false, None);
-        if let Err(e) = inst.handle.evaluate_packed(f.function_index, scratch, &mut self.out, &f.seed, &mut self.jacobian) {
+        if let Err(e) = inst.handle.evaluate_packed(f.function_index, &self.read, &mut self.out, &f.seed, &mut self.jacobian) {
             self.panicked = e.panic().filter(|_| f.observes).map(str::to_string);
             if self.panicked.is_none() {
                 return Err(AnalogError::device(format!("instance `{}`: function `{}` ({}): {e}", inst.path, f.name, f.origin)));
             }
         }
-        self.read.clear();
-        self.read.extend_from_slice(scratch);
         self.valid = self.panicked.is_none();
         Ok(self.valid)
     }
@@ -237,7 +234,7 @@ impl InstanceState {
     /// its kernel function is called at the lag to each sample and at the step (ABI Annex D). A kernel
     /// value that is not finite fails the solve naming the term (E0507). `reads` gives everything but the
     /// limits' held values, which are this instance's.
-    fn convolution_step(&mut self, inst: &DeviceInstancePlan, ti: usize, jump: bool, reads: &AssemblyReads<'_>, scratch: &mut Vec<u8>) -> Result<ConvolutionStep, AnalogError> {
+    fn convolution_step(&mut self, inst: &DeviceInstancePlan, ti: usize, jump: bool, reads: &AssemblyReads<'_>) -> Result<ConvolutionStep, AnalogError> {
         let t = &inst.terms[ti];
         let gain = self.steady_gain(t).unwrap_or(f64::NAN);
         let Some((kf, kw)) = t.kernel.second_integral else {
@@ -248,7 +245,7 @@ impl InstanceState {
         let held: &[AssemblyHeld] = held;
         convolution[ti].step(reads.ambient.time, gain, jump, |lag| {
             let at = AssemblyReads { lag, held, ..*reads };
-            functions[kf].call(inst, &inst.functions[kf], &at, scratch)?;
+            functions[kf].call(inst, &inst.functions[kf], &at)?;
             let value = functions[kf].f64(kw);
             if value.is_finite() {
                 Ok(value)
@@ -364,7 +361,9 @@ pub struct Assembly {
     pub(super) written: Vec<bool>,
     pub(super) previous: Vec<Vec<u8>>,
     pub(crate) state: Vec<InstanceState>,
-    pub(super) scratch: Vec<u8>,
+    /// The revision of `slots` and `previous`, which grows whenever `set_discrete` changes them: a function packs its reads of them
+    /// again when it holds another one ([`AssemblyReads::repack`]).
+    pub(super) discrete_revision: u64,
     /// `TRACE` records not yet drained; never part of a snapshot (A5).
     pub(super) traces: Vec<TraceRecord>,
     /// The warnings of accepted solutions not yet drained; never part of a snapshot.
@@ -395,7 +394,8 @@ impl Assembly {
                     .functions
                     .iter()
                     .map(|f| FnState {
-                        read: Vec::new(),
+                        read: vec![0; f.layout.length],
+                        packed_revision: 0,
                         valid: false,
                         panicked: None,
                         out: f.write_lengths.iter().map(|n| vec![0; *n]).collect(),
@@ -412,7 +412,7 @@ impl Assembly {
                 watched: Watched::of(inst),
             })
             .collect();
-        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, plan, state, scratch: Vec::new(), traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false }
+        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, plan, state, discrete_revision: 1, traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false }
     }
 
     /// Sets the run's compaction tolerances, which a `CONVOLUTION` term that names none of its own
@@ -446,6 +446,7 @@ impl Assembly {
         if self.slots[s] != bytes {
             std::mem::swap(&mut self.slots[s], &mut self.previous[s]);
             self.slots[s].copy_from_slice(bytes);
+            self.discrete_revision += 1;
         }
     }
 
@@ -476,8 +477,8 @@ impl Assembly {
             let rest = (0..inst.functions.len()).filter(|function| !inst.functions[*function].limits && need.calls(&inst.functions[*function]));
             for fi in inst.limit_order.iter().copied().chain(rest) {
                 let f = &inst.functions[fi];
-                let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held, outputs: &st.outputs, lag: 0.0 };
-                if st.functions[fi].call(inst, f, &ctx, &mut self.scratch)? {
+                let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, held: &st.held, outputs: &st.outputs, lag: 0.0 };
+                if st.functions[fi].call(inst, f, &ctx)? {
                     Watches::new(inst).record_traces(f, &st.functions[fi], self.iteration, &mut self.traces);
                 }
                 if f.limits {
@@ -506,7 +507,7 @@ impl Assembly {
 
     /// What the functions of an instance in `state` read at the solution `solution`.
     pub(super) fn reads_at<'a>(&'a self, solution: &'a [f64], ambient: SolveEnvironment, state: &'a InstanceState) -> AssemblyReads<'a> {
-        AssemblyReads { solution, ambient, slots: &self.slots, previous: &self.previous, held: &state.held, outputs: &state.outputs, lag: 0.0 }
+        AssemblyReads { solution, ambient, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, held: &state.held, outputs: &state.outputs, lag: 0.0 }
     }
 
     /// Why a transient cannot run the circuit, when a differentiating `ddt` reads the derivative another forms
@@ -596,8 +597,8 @@ impl Assembly {
         for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
             for (function, _) in inst.variables.iter().filter_map(|variable| variable.value) {
                 let f = &inst.functions[function];
-                let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held, outputs: &st.outputs, lag: 0.0 };
-                st.functions[function].call(inst, f, &ctx, &mut self.scratch)?;
+                let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, held: &st.held, outputs: &st.outputs, lag: 0.0 };
+                st.functions[function].call(inst, f, &ctx)?;
             }
             Watches::new(inst).accept_variables(st, &mut self.warnings);
         }
@@ -874,8 +875,8 @@ impl Assembly {
     fn prepare_convolutions(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
         for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
             for ti in (0..inst.terms.len()).filter(|ti| inst.terms[*ti].operator == TermOperator::Convolution && !inst.terms[*ti].unlinked) {
-                let reads = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &[], outputs: &[], lag: 0.0 };
-                st.convolution_step(inst, ti, self.jump_read, &reads, &mut self.scratch)?;
+                let reads = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, held: &[], outputs: &[], lag: 0.0 };
+                st.convolution_step(inst, ti, self.jump_read, &reads)?;
             }
         }
         Ok(())
@@ -1173,6 +1174,8 @@ pub(crate) struct AssemblyReads<'a> {
     pub ambient: SolveEnvironment,
     pub slots: &'a [Vec<u8>],
     pub previous: &'a [Vec<u8>],
+    /// `Assembly::discrete_revision` of `slots` and `previous`.
+    pub revision: u64,
     pub held: &'a [AssemblyHeld],
     /// Per term, its output (`TermPlan::keeps_output`).
     pub outputs: &'a [f64],
@@ -1183,31 +1186,60 @@ pub(crate) struct AssemblyReads<'a> {
 impl AssemblyReads<'_> {
     /// The bytes of every read of function `f`, one after the other.
     pub fn bytes_of(&self, f: &FnPlan) -> Vec<u8> {
-        let mut bytes = Vec::new();
-        for (source, len) in &f.reads {
-            self.push(*source, *len, &mut bytes);
+        let mut bytes = vec![0; f.layout.length];
+        for read in f.layout.changing() {
+            self.place(read.source, &mut bytes[read.cell.clone()]);
         }
         bytes
     }
 
-    /// Appends the bytes of one read of `len` bytes to `buf`.
-    fn push(&self, source: DevicePlanSource, len: usize, buf: &mut Vec<u8>) {
-        let f = |v: f64| v.to_le_bytes();
-        match source {
-            DevicePlanSource::Unknown(i) => buf.extend_from_slice(&f(self.solution[i])),
-            DevicePlanSource::Zero => buf.resize(buf.len() + len, 0),
-            DevicePlanSource::Slot(s) => buf.extend_from_slice(&self.slots[s]),
-            DevicePlanSource::Previous(s) => buf.extend_from_slice(&self.previous[s]),
-            DevicePlanSource::LimitValue(i) => buf.extend_from_slice(&f(self.held[i].value)),
-            DevicePlanSource::LimitPrevious(i) => buf.extend_from_slice(&f(self.held[i].last)),
-            DevicePlanSource::LimitAge(i) => buf.push(self.held[i].age),
-            DevicePlanSource::Ambient(AmbientRead::Equilibrium) => buf.push(u8::from(self.ambient.is_static)),
-            DevicePlanSource::Ambient(AmbientRead::Time) => buf.extend_from_slice(&f(self.ambient.time)),
-            DevicePlanSource::Ambient(AmbientRead::Frequency) => buf.extend_from_slice(&f(self.ambient.frequency)),
-            DevicePlanSource::Ambient(AmbientRead::MinimumConductance) => buf.extend_from_slice(&f(self.ambient.gmin)),
-            DevicePlanSource::Ambient(AmbientRead::SourceScale) => buf.extend_from_slice(&f(self.ambient.source_scale)),
-            DevicePlanSource::KernelLag => buf.extend_from_slice(&f(self.lag)),
-            DevicePlanSource::TermOutput(i) => buf.extend_from_slice(&f(self.outputs[i])),
+    /// Brings `bytes`, the reads of a function as `layout` places them, up to date: the reads of discrete slots only when
+    /// the slots changed since `revision`, which it takes to theirs, and the reads of the solve always. Whether any byte changed.
+    fn repack(&self, layout: &ReadLayout, bytes: &mut [u8], revision: &mut u64) -> bool {
+        let mut changed = false;
+        if *revision != self.revision {
+            for read in &layout.discrete {
+                changed |= self.place(read.source, &mut bytes[read.cell.clone()]);
+            }
+            *revision = self.revision;
         }
+        for read in &layout.solve {
+            changed |= self.place(read.source, &mut bytes[read.cell.clone()]);
+        }
+        changed
+    }
+
+    /// Writes the bytes `source` holds into `cell`, the cell of one read; whether they differ from those it held.
+    fn place(&self, source: DevicePlanSource, cell: &mut [u8]) -> bool {
+        let real = |cell: &mut [u8], value: f64| Self::replace(cell, &value.to_le_bytes());
+        match source {
+            DevicePlanSource::Unknown(i) => real(cell, self.solution[i]),
+            DevicePlanSource::Zero => {
+                let changed = cell.iter().any(|byte| *byte != 0);
+                cell.fill(0);
+                changed
+            }
+            DevicePlanSource::Slot(s) => Self::replace(cell, &self.slots[s]),
+            DevicePlanSource::Previous(s) => Self::replace(cell, &self.previous[s]),
+            DevicePlanSource::LimitValue(i) => real(cell, self.held[i].value),
+            DevicePlanSource::LimitPrevious(i) => real(cell, self.held[i].last),
+            DevicePlanSource::LimitAge(i) => Self::replace(cell, &[self.held[i].age]),
+            DevicePlanSource::Ambient(AmbientRead::Equilibrium) => Self::replace(cell, &[u8::from(self.ambient.is_static)]),
+            DevicePlanSource::Ambient(AmbientRead::Time) => real(cell, self.ambient.time),
+            DevicePlanSource::Ambient(AmbientRead::Frequency) => real(cell, self.ambient.frequency),
+            DevicePlanSource::Ambient(AmbientRead::MinimumConductance) => real(cell, self.ambient.gmin),
+            DevicePlanSource::Ambient(AmbientRead::SourceScale) => real(cell, self.ambient.source_scale),
+            DevicePlanSource::KernelLag => real(cell, self.lag),
+            DevicePlanSource::TermOutput(i) => real(cell, self.outputs[i]),
+        }
+    }
+
+    /// Makes `cell` hold `bytes`; whether it did not already.
+    fn replace(cell: &mut [u8], bytes: &[u8]) -> bool {
+        if cell == bytes {
+            return false;
+        }
+        cell.copy_from_slice(bytes);
+        true
     }
 }

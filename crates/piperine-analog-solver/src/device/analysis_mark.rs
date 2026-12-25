@@ -22,8 +22,8 @@ pub struct AnalysisMark {
     previous: Vec<Vec<u8>>,
     /// Per instance: the last call of every function, the limits, the histories of the terms and the watches.
     state: Vec<InstanceState>,
-    /// The reads of the last function called.
-    scratch: Vec<u8>,
+    /// The revision of the slots, which the functions of `state` hold theirs against.
+    discrete_revision: u64,
     /// The trace records not yet drained.
     traces: Vec<TraceRecord>,
     /// The warnings not yet drained.
@@ -45,13 +45,13 @@ impl Assembly {
     /// histories and the watches of the last accepted solution; its trace records and warnings are its own. Taken before the
     /// analysis builds a solver: reading the pattern of a matrix calls the devices.
     pub fn set_aside(&mut self) -> AnalysisMark {
-        let Assembly { plan: _, slots, written, previous, state, scratch, traces, warnings, iteration, stage, compaction, tolerances, jump_read } = self;
+        let Assembly { plan: _, slots, written, previous, state, discrete_revision, traces, warnings, iteration, stage, compaction, tolerances, jump_read } = self;
         AnalysisMark {
             slots: slots.clone(),
             written: written.clone(),
             previous: previous.clone(),
             state: state.clone(),
-            scratch: scratch.clone(),
+            discrete_revision: *discrete_revision,
             traces: std::mem::take(traces),
             warnings: std::mem::take(warnings),
             iteration: *iteration,
@@ -64,12 +64,12 @@ impl Assembly {
 
     /// Puts back what `set_aside` kept, byte for byte; no device is called.
     pub fn put_back(&mut self, mark: AnalysisMark) {
-        let AnalysisMark { slots, written, previous, state, scratch, traces, warnings, iteration, stage, compaction, tolerances, jump_read } = mark;
+        let AnalysisMark { slots, written, previous, state, discrete_revision, traces, warnings, iteration, stage, compaction, tolerances, jump_read } = mark;
         self.slots = slots;
         self.written = written;
         self.previous = previous;
         self.state = state;
-        self.scratch = scratch;
+        self.discrete_revision = discrete_revision;
         self.traces = traces;
         self.warnings = warnings;
         self.iteration = iteration;
