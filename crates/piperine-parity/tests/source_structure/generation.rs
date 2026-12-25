@@ -3,6 +3,8 @@
 //! solver. Every expected value is computed here by Rust from the rule the test cites, never read back from the model.
 #![cfg(unix)]
 
+use piperine_api::TableCell;
+use piperine_parity::host::HostRun;
 use piperine_parity::probe::NodeVoltages;
 use std::path::{Path, PathBuf};
 
@@ -346,16 +348,22 @@ fn ref07_ac1_row_out_port_given_part_of_an_array_drives_those_elements() {
     // starts at [false, true] and which commits element 1 at 2 ns and element 0 at 3 ns; the elements no port holds keep `true`
     let built = BuiltDesign::of(&GenerationModels::project("structure_forms.msl"), "WindowRig");
     let seen = built.run(4e-9, 1e-9);
+    // the initial commit of an array changes every element and writes none (§5.1.8), so a start is read as a host reads it
+    let start_of = |net: &str| {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/generation/structure_forms.msl");
+        let table = HostRun::of(&path, "WindowRig", "op").keys(|keys| (keys.top, keys.print) = (Some("WindowRig".into()), vec![net.into()])).table();
+        table.rows[0].last().cloned().expect("a cell")
+    };
     for (net, start, changes) in [
-        ("lines[0]", 0u8, vec![(1_000_000_i64, vec![1u8])]),
-        ("lines[1]", 1, vec![]),
-        ("grid[0][0]", 1, vec![]),
-        ("grid[0][1]", 1, vec![]),
-        ("grid[1][0]", 0, vec![(3_000_000, vec![1])]),
-        ("grid[1][1]", 1, vec![(2_000_000, vec![0])]),
+        ("lines[0]", false, vec![(1_000_000_i64, vec![1u8])]),
+        ("lines[1]", true, vec![]),
+        ("grid[0][0]", true, vec![]),
+        ("grid[0][1]", true, vec![]),
+        ("grid[1][0]", false, vec![(3_000_000, vec![1])]),
+        ("grid[1][1]", true, vec![(2_000_000, vec![0])]),
     ] {
         let path = format!("WindowRig.{net}");
-        assert_eq!(NetChanges::value_at(&NetChanges::series(&seen, &path), 0), [start], "{net} starts at the value of its driver");
+        assert_eq!(start_of(net), TableCell::Bool(start), "{net} starts at the value of its driver");
         assert_eq!(NetChanges::transient(&seen, &path), changes, "{net}");
     }
 }
