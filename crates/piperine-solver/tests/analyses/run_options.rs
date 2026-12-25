@@ -1,12 +1,12 @@
-//! The options of a run reach every small-signal analysis: `gshunt` in the system the analysis solves and not in its operating
-//! point alone, and the convergence policy in the operating point inside it.
+//! The options of a run reach every analysis about an operating point: `gshunt` in the system a small-signal analysis solves and
+//! not in its operating point alone, and the convergence policy in the operating point inside each, `sens` among them.
 
 use piperine_device_fixtures::circuit::{AcCurrentSource, NoisyResistor, K_B};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{
-    AcSweepAnalysisOptions, AnalogError, AnalogVariable, AnalysisContext, CircuitBuilder, CircuitInstance, NodeIdentifier, NoiseAnalysisOptions, PoleZeroOptions, Policy, SpOptions, SpPort,
-    Tolerances, TransferFunctionAnalysisOptions, TransferInput,
+    AcSweepAnalysisOptions, AnalogError, AnalogVariable, AnalysisContext, CircuitBuilder, CircuitInstance, NodeIdentifier, NoiseAnalysisOptions, PoleZeroOptions, Policy,
+    SensitivityAnalysisOptions, SpOptions, SpPort, Tolerances, TransferFunctionAnalysisOptions, TransferInput,
 };
 
 /// One node a kilohm, a microfarad and an ac source of 1 A hang from.
@@ -74,6 +74,14 @@ impl OneNode {
         let options = SpOptions { ports: vec![SpPort { number: 1, node: self.node.clone(), reference_impedance: 50.0 }], sweep: OneNode::slow() };
         Ok(self.circuit.sp(options, context)?.solve_sweep()?.scattering[0][[0, 0]].re)
     }
+
+    /// The derivative of the node's potential by the resistance.
+    fn sens(&mut self, context: AnalysisContext) -> Result<f64, AnalogError> {
+        let node = AnalogVariable::Node(self.node.clone());
+        let output = self.circuit.nets().into_iter().find(|net| net.analog_variable().is_some_and(|variable| **variable == node)).expect("the net of the node").clone();
+        let options = SensitivityAnalysisOptions::new(vec![output.clone()], vec![("r1".into(), "r".into())]);
+        Ok(self.circuit.sensitivity(options, context)?.solve()?.get(output.label(), "r1", "r").expect("the derivative by the resistance"))
+    }
 }
 
 #[test]
@@ -108,8 +116,8 @@ fn the_policy_of_the_run_is_that_of_the_operating_point_inside_an_analysis() {
             CircuitBuilding::add_diode(builder, "d1", 1.0e-14, top, &ground);
         })
     };
-    let analyses: [(&str, fn(&mut OneNode, AnalysisContext) -> Result<f64, AnalogError>); 5] =
-        [("ac", OneNode::ac), ("noise", OneNode::noise), ("tf", OneNode::tf), ("pz", OneNode::pz), ("sp", OneNode::sp)];
+    let analyses: [(&str, fn(&mut OneNode, AnalysisContext) -> Result<f64, AnalogError>); 6] =
+        [("ac", OneNode::ac), ("noise", OneNode::noise), ("tf", OneNode::tf), ("pz", OneNode::pz), ("sp", OneNode::sp), ("sens", OneNode::sens)];
     for (name, analysis) in analyses {
         analysis(&mut diode(), AnalysisContext::default()).unwrap_or_else(|error| panic!("{name} with the default policy: {error}"));
         let refusal = analysis(&mut diode(), starved()).expect_err(name).to_string();
