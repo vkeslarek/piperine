@@ -486,7 +486,7 @@ rounds 2 and 9; `W0301` was in the model as the code of open question 18). SM-18
 
 ---
 
-## Exceptions that remain (10)
+## Exceptions that remain (9)
 
 Everything the amended spec states that is not a consequence of P1 to P5 or a row of T1 to T3. Four stand only
 because a decision was kept (1, 3, 12, 13); the user kept them on 2026-12-11 (open question 2), with 10, which
@@ -496,7 +496,7 @@ changed on 2026-12-11: the draft's exceptions 1 and 2 left the list (below) and 
 
 | # | Exception | Why no principle absorbs it |
 | --- | --- | --- |
-| 1 | An `Option<H>` of a reference has no expression, so a carrier port is never optional | Decided (CD-102); P2 alone would accept `None` and `Some(n)` |
+| 1 | **Deleted by the simplification wave** (user decision on finding 31): an optional reference takes `None` and `Some(n)` (it was: it has no expression) | P2 and §3.2.10 cover it |
 | 2 | Two natures connect when they are one type; two continuous natures also when both implement `Potential<Q>` for one `Q` and, where both implement `Flow`, `Flow<Q>` for one `Q` (amendment A4 restates it on the traits) | Two notions of "same nature"; a definition of the carriers |
 | 3 | An alias cannot target an intrinsic module, a function, a type or a nature (`E0380`) | Decided (CD-33); P5.5 alone would allow `alias A = ddt {}` |
 | 4 | The `std` privilege: `extern "intrinsic"` and `#[stage]` in `std` alone; intrinsic traits take impls in `std` alone; no crate is named `std`; arrays and tuples count as `std`'s for inherent impls; one link table to engine bodies, of which one fact is semantic (the body of `emit` is what "emits") | Something must say where the engine's items are declared |

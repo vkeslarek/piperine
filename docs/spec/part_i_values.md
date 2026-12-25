@@ -1307,7 +1307,7 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
 - **§3.2.3** When an argument does not unify with its parameter's type `P` and exactly one impl `P: Lift<U>` accepts it,
   it is passed as `Lift::lift(x)`: `idt(x, 0.5)` passes `Some(0.5)`. `std` declares `trait Lift<U> { fn lift(x: U) -> Self; }`;
   `impl<T> Lift<T> for Option<T>` is its one `std` impl. `Lift` is **the only implicit conversion in the language**. It is consulted
-  only at an argument of a call, a connection of a placement and a value of a param block; only after unification fails; in one
+  only at an argument of a call, a connection of a placement, a value of a param block and a param's default; only after unification fails; in one
   step, never in a chain; never for a receiver, an operand of an operator or of `?`, a `let`, a result or a field; and never when
   the parameter's type is a bare type parameter. Two impls accepting one argument are `E0181`; none, with the types differing,
   `E0180`. `Lift` does not enter method lookup, so it cannot make an `E0164`. `Default` and `From` are not reused for these roles.
@@ -1319,8 +1319,9 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
   arguments of the rule: a value of the block that does not unify and has a `Lift` is lifted, as a call's. A module param may have a
   default, `r: f64 = 1k`.
 - **§3.2.7** A parameter that is optional and followed by a required one is passed positionally.
-- **§3.2.8** An optional parameter of a callee whose type is a reference (`H?`, `H` a reference type) has no expression:
-  it is bound by a reference or left out, and `None` or `Some(n)` written for it is `E0180` (exception 1; P2.12).
+- **§3.2.8** An optional parameter whose type is a reference (`H?`, `H` a reference type) follows §3.2.10 like every
+  optional parameter: a reference is lifted, `None` is the parameter left out, `Some(n)` is `n`. Whether it is given is known
+  at elaboration (§3.1.5); one only the run chooses is `E0133`.
 - **§3.2.9** A named argument **MUST** name an optional parameter that no earlier argument of
   the call has bound. Named arguments may come in any order.
 - **§3.2.10** An argument that unifies with `Option<T>` is passed as it is: `idt(x, Some(0.5))` is legal and `None` for a `T?`
