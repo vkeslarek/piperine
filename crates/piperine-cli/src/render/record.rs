@@ -10,7 +10,7 @@ pub struct RecordLine;
 
 impl RecordLine {
     /// `@<time> <instance> <stream> <field>=<value> ...` (`@<swept param>=<value> ..` at a point of a `dc` sweep, §19 rule 1), one space between fields; a text in
-    /// double quotes, an absent `Option` value as `None`.
+    /// double quotes and escaped as a literal of the language is, an absent `Option` value as `None`.
     pub fn write(record: &Record, out: &mut dyn Write) -> io::Result<()> {
         write!(out, "@{} {} {}", record.stamp(), record.instance, record.stream)?;
         for (name, field) in &record.fields {
@@ -20,7 +20,7 @@ impl RecordLine {
                 RecordField::Integer(v) => RenderNumber::text(&TableCell::Integer(*v)),
                 RecordField::Float(v) => RenderNumber::text(&TableCell::Float(*v)),
                 RecordField::Wide(v) => RenderNumber::text(&TableCell::Wide(v.clone())),
-                RecordField::Text(v) => format!("\"{v}\""),
+                RecordField::Text(v) => format!("{v:?}"),
                 RecordField::Variant(v) => v.clone(),
                 RecordField::Composite(v) => RenderNumber::text(&TableCell::Composite(v.clone())),
             };
@@ -68,5 +68,15 @@ mod tests {
         let lost = SampleRecord::record(5e-7, "AdderTop.add", "lost", vec![("t", RecordField::Real(5e-7)), ("a", RecordField::Integer(3)), ("b", absent)]);
         assert_eq!(SampleRecord::line(&lost), "@5.000000e-7 AdderTop.add lost t=5.000000e-7 a=3 b=None\n");
         assert_eq!(SampleRecord::line(&SampleRecord::record(0.0, "Top", "tick", vec![])), "@0.000000e0 Top tick\n");
+    }
+
+    #[test]
+    fn a_text_field_is_escaped_as_a_literal() {
+        // a quote and a newline of a `str` do not end the field or the line
+        let record = Record { time: Some(0.0), point: None, microstep: 0, instance: "Top".into(), stream: "s".into(), fields: vec![("m".into(), RecordField::Text("a \"b\"\nc".into()))], iteration: None, analysis: None };
+        let mut out = Vec::new();
+        RecordLine::write(&record, &mut out).expect("writing to memory");
+        let line = String::from_utf8(out).expect("UTF-8");
+        assert!(line.ends_with(" m=\"a \\\"b\\\"\\nc\"\n") && line.lines().count() == 1, "{line:?}");
     }
 }

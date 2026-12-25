@@ -56,7 +56,7 @@ impl CarrierWrite<'_> {
         let width = |ty: &ValueType| if NumberCell::is_number_width(ty) { None } else { CellShape::of(self.ir, ty).map(|shape| shape.width()) };
         let packed = match &read {
             ParamText::Whole(scalar) => width(self.value_type).and_then(|width| scalar.packed(self.value_type, width)),
-            ParamText::Option { leaves } => self.leaves(leaves).map_err(|why| self.refused(value, &format!(": {why}")))?,
+            ParamText::Leaves { leaves } => self.leaves(leaves).map_err(|why| self.refused(value, &format!(": {why}")))?,
             _ => None,
         };
         packed.ok_or_else(|| self.refused(value, ""))

@@ -542,15 +542,15 @@ impl Session {
                 (None, ParamScalar::Integer(value)) => write.table().given_integer(&path.instance, &path.param, value)?,
                 (None, _) => return Ok(()),
             },
-            ParamText::Option { leaves } => return Session::give_option(write, path, &leaves, shown),
+            ParamText::Leaves { leaves } => return Session::give_leaves(write, path, &leaves, shown),
         };
         write.give(path.label(), shown, change);
         Ok(())
     }
 
-    /// Gives the leaves of the `Option` param `path` names, each tag down to the payload (`shown` is what the host gave): all
+    /// Gives the leaves of the param `path` names, an `Option`'s each tag down to the payload (`shown` is what the host gave): all
     /// on a copy of the table, so the param changes once, whole.
-    fn give_option(write: &mut HostWrite, path: &ParamPath, leaves: &[(String, LeafInput)], shown: String) -> Result<(), Failure> {
+    fn give_leaves(write: &mut HostWrite, path: &ParamPath, leaves: &[(String, LeafInput)], shown: String) -> Result<(), Failure> {
         let mut working = write.table().clone();
         let mut bytes = Vec::new();
         for (leaf, input) in leaves {
@@ -568,7 +568,7 @@ impl Session {
         path.refuse_unfit_number(ir, write.table(), value)?;
         let leaves = Session::param_type(ir, path).and_then(|ty| OptionType::some_leaves(ir, &ty, "", LeafInput::Number(value)));
         if let Some(leaves) = leaves {
-            return Session::give_option(write, path, &leaves, format!("Some({value})"));
+            return Session::give_leaves(write, path, &leaves, format!("Some({value})"));
         }
         let change = write.table().given_number(&path.instance, &path.param, value)?;
         write.give(path.label(), change.shown(), change);

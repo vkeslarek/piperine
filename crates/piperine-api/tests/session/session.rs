@@ -440,6 +440,23 @@ fn an_enum_param_set_by_variant_name() {
 }
 
 #[test]
+fn a_unit_enum_of_a_wide_tag_is_shown_and_set_by_its_variant_names() {
+    // PI-02 AC 3 at any width: a tag of 2^63 and more is read exactly, and an enum of more than 64 bits is set by name
+    let source = "#[repr(u64)]\n#[derive(Repr, PartialEq)]\nenum Big { A = 1, B = 0x8000_0000_0000_0001, C = 0x8000_0000_0000_0002 }\n\
+                  #[repr(u128)]\n#[derive(Repr, PartialEq)]\nenum Huge { A = 1, B = 0x1_0000_0000_0000_0001 }\n\
+                  module Leaf() { m: Big = Big::C; h: Huge = Huge::A; signal y: Bit<u8> = 0; }\n\
+                  module Top() { let l = Leaf(); }\n";
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let overrides = SessionOpening::flags("op", Some("Top"));
+    let mut session = SessionOpening::open(source, &overrides, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(Typed::shown(&session, "m"), piperine_api::TableCell::Text("C".into()));
+    session.set("Top.l.m", HostValue::Text("B".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(Typed::shown(&session, "m"), piperine_api::TableCell::Text("B".into()));
+    session.set("Top.l.h", HostValue::Text("Huge::B".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(Typed::shown(&session, "h"), piperine_api::TableCell::Text("B".into()));
+}
+
+#[test]
 fn an_unknown_variant_is_e0802_listing_the_variants() {
     // PI-02 AC 4: a name `Mode` does not declare is E0802 naming the param and listing the variants.
     let mut session = Typed::session();

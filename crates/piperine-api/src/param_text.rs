@@ -4,7 +4,7 @@
 //! four-state pattern of §22.1.4 (`10xz`) for a `Logic<N>`.
 //! Anything else is `E0802` naming the param and the value, and for an enum listing its variants.
 
-use piperine_ir::{Ir, ValueType};
+use piperine_ir::{Ir, ModelTypeKind, TypeVariantData, ValueType};
 use piperine_language::elaboration::LiteralText;
 use piperine_language::types::LogicPattern;
 
@@ -55,9 +55,10 @@ pub enum ParamText {
         /// The pin's bytes, the value read from the text in its own format.
         bytes: Vec<u8>,
     },
-    /// An `Option` param, `None` or `Some` of the payload, nested `Option`s included: the leaves of its pin to write, each tag
-    /// down to the payload, by the names of `piperine_plan::CompositeLayout` (`tag`, `Some.0.tag`, `Some.0.Some.0`).
-    Option {
+    /// A param written by leaves: an `Option`, `None` or `Some` of the payload, nested `Option`s included, each tag down to
+    /// the payload, by the names of `piperine_plan::CompositeLayout` (`tag`, `Some.0.tag`, `Some.0.Some.0`); or a unit enum
+    /// of more than 64 bits, its `tag`.
+    Leaves {
         /// The leaves and what each takes.
         leaves: Vec<(String, LeafInput)>,
     },
@@ -97,18 +98,19 @@ impl ParamText {
         match ty {
             number if NumberCell::is_number_width(number) => reading.exact(number).map(|bytes| ParamText::Exact { bytes }),
             ValueType::Text => Err(crate::params::Params::fixed_text(&reading.label)),
-            option if OptionType::variants(ir, option).is_some() => reading.option(option, "").map(|leaves| ParamText::Option { leaves }),
+            option if OptionType::variants(ir, option).is_some() => reading.option(option, "").map(|leaves| ParamText::Leaves { leaves }),
             other if ir.hand_written_levels(other).is_some() => Err(reading.refused(CellShape::HAND_WRITTEN.to_string())),
             other if CellShape::of(ir, other).and_then(|shape| shape.logic_planes()).is_some() => reading.pattern(other),
+            other if ir.is_composite_value(other) && reading.unit_tag_levels(other).is_some() => reading.wide_variant(other).map(|leaves| ParamText::Leaves { leaves }),
             other if ir.is_composite_value(other) => Err(reading.refused("a composite param, an enum with fields included, is set by its leaves, `<param>.<leaf>`".to_string())),
             other => reading.scalar(other).map(ParamText::Whole),
         }
     }
 
-    /// What this text writes to the leaves of an `Option` param's pin, each tag then the payload, each exactly (an integer
-    /// payload as its digits, never through an `f64`); `None` for a text that is no `Option`.
-    pub fn option_inputs(&self) -> Option<&[(String, LeafInput)]> {
-        let ParamText::Option { leaves } = self else { return None };
+    /// What this text writes to the leaves of a param's pin, each tag then the payload, each exactly (an integer as its
+    /// digits, never through an `f64`); `None` for a text that is not written by leaves.
+    pub fn leaf_inputs(&self) -> Option<&[(String, LeafInput)]> {
+        let ParamText::Leaves { leaves } = self else { return None };
         Some(leaves)
     }
 }
@@ -173,6 +175,24 @@ impl ParamTextReading<'_> {
                 Err(self.refused(format!("`{name}` has no such variant: the variants are {}", names.join(", "))))
             }
         }
+    }
+
+    /// The bits of the tag of the enum `ty` when no variant of it has fields; `None` for any other type.
+    fn unit_tag_levels(&self, ty: &ValueType) -> Option<u32> {
+        let ValueType::Enum(id) = ty else { return None };
+        match &self.ir.types().get(id.index())?.kind {
+            ModelTypeKind::Enum { tag_levels, variants } if variants.iter().all(|variant| variant.fields.is_empty()) => Some(*tag_levels),
+            _ => None,
+        }
+    }
+
+    /// The one leaf a variant of the unit enum `ty`, too wide for one value, writes: its `tag`, the pattern of its
+    /// discriminant (§1.3.7).
+    fn wide_variant(&self, ty: &ValueType) -> Result<Vec<(String, LeafInput)>, Failure> {
+        let discriminant = self.variant(ty)?;
+        let levels = self.unit_tag_levels(ty).ok_or_else(|| self.refused("it is no enum".to_string()))?;
+        let pattern = TypeVariantData::pattern_of(discriminant, levels) as u128;
+        Ok(vec![("tag".to_string(), LeafInput::Text(pattern.to_string()))])
     }
 
     /// The leaves of the `Option` `ty`, whose leaf names start with `prefix`, for the text `None`, or a value of the payload

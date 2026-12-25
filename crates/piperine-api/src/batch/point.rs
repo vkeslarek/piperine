@@ -215,15 +215,15 @@ impl StructuralValue {
             Ok(ParamText::Whole(ParamTextScalar::Integer(value))) => value.unsigned_abs() < 1 << 53 && elaborated.get(instance, param) == Some(value as f64),
             Ok(ParamText::Exact { bytes }) => elaborated.exact_bytes(instance, param) == Some(bytes.as_slice()),
             Ok(ParamText::Pattern { bytes }) => elaborated.composite_bytes(instance, param) == Some(bytes.as_slice()),
-            Ok(option @ ParamText::Option { .. }) => self.is_held_option(&option, elaborated),
+            Ok(leaves @ ParamText::Leaves { .. }) => self.is_held_by_leaves(&leaves, elaborated),
             Err(_) => false,
         }
     }
 
-    /// Whether `elaborated` has `option` for this param: writing its leaves leaves the param's bytes as they are.
-    fn is_held_option(&self, option: &ParamText, elaborated: &Params) -> bool {
+    /// Whether `elaborated` has `text` for this param: writing its leaves leaves the param's bytes as they are.
+    fn is_held_by_leaves(&self, text: &ParamText, elaborated: &Params) -> bool {
         let (instance, param) = (self.target.param.instance.as_str(), self.target.param.param.as_str());
-        let Some(leaves) = option.option_inputs() else { return false };
+        let Some(leaves) = text.leaf_inputs() else { return false };
         leaves.iter().all(|(leaf, input)| elaborated.leaf_change(instance, param, leaf, input).is_ok_and(|change| change.bytes == change.old))
     }
 }
