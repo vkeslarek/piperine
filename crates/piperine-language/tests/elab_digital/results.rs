@@ -240,7 +240,7 @@ fn the_standard_library_digital_to_analog_gives_transition_the_level_of_its_inpu
     let x = ResultReading::index_of(&m, "r.x");
     assert!(m.drives().iter().any(|v| v.carrier == x), "the drive of `r.x`");
     let bound = m.drive_locals().iter().map(|local| local.name.as_str()).collect::<Vec<_>>();
-    assert_eq!(bound, ["b", "match$0"], "the subject is held once and `b` is a local of the drives, as in a body:\n{}", ir.print_structural());
+    assert_eq!(bound, ["match$0", "b"], "the subject is held once and `b` is a local of the drives, as in a body:\n{}", ir.print_structural());
 }
 
 #[test]
