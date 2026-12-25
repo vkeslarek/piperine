@@ -20,7 +20,7 @@ use crate::metadata::DeclaredItems;
 use crate::project::Project;
 use crate::request::{RequestAnalysis, RunSpec};
 use crate::session::observables::ObservablePath;
-use crate::session::{FrontEnd, LinkFailure, ParamPath, ParamTarget, ResolvedRequest, Session, SessionBuilt};
+use crate::session::{FrontEnd, LinkFailure, ParamTarget, ResolvedRequest, Session, SessionBuilt};
 
 /// A design elaborated, compiled and loaded once. `Send + Sync`; a clone is another handle on the same design.
 #[derive(Clone)]
@@ -269,8 +269,8 @@ impl DesignStructure {
         }
         // the run starts at the first point of its sweep, whose value an initial value that reads the param holds
         if let RequestAnalysis::Dc { sweep, from, .. } = &spec.analysis {
-            let swept = ParamPath::resolve(ir, top, sweep)?;
-            if swept.gives_an_initial_value(ir) {
+            let swept = ParamTarget::resolve(ir, top, sweep)?;
+            if swept.param.gives_an_initial_value(ir) {
                 bound.insert(swept.label(), HostValue::Real(*from).shown());
             }
         }

@@ -1352,6 +1352,14 @@ impl StructuralOverrides {
         Self::names(entry, (top, instance, param)).then_some(StructuralGiven::Number(*value))
     }
 
+    /// The leaf of `param` of the instance at `instance` a `dc` run sweeps, with its value at the first point; `None` when it sweeps
+    /// no leaf of it.
+    fn leaf_at_first_point(&self, instance: &str, param: &str) -> Option<(String, StructuralGiven)> {
+        let (entry, value) = self.first_point.as_ref()?;
+        let leaf = Self::below(entry, &format!("{instance}.{param}")).filter(|leaf| leaf.starts_with(['.', '[']))?;
+        Some((leaf.to_string(), StructuralGiven::Number(*value)))
+    }
+
     /// Whether `entry` names `param` of the instance at `instance`, in full or relative to `top`.
     fn names(entry: &str, (top, instance, param): (&str, &str, &str)) -> bool {
         let (path, name) = entry.rsplit_once('.').unwrap_or((top, entry));
@@ -1407,7 +1415,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// `value`, what the source or the host gives the param `plan` of the instance `path` of `module`, with the leaves of it the host
-    /// bound before the run, in the order given: a key param takes a leaf as it takes a whole value, before anything reads it (§23.1
+    /// bound before the run, in the order given, and last the leaf a `dc` run sweeps, when an initial value reads the param: a key param takes a leaf as it takes a whole value, before anything reads it (§23.1
     /// rule 2). A param that is no key has its leaves written after elaboration. `None` after the diagnostic of a leaf no value can be
     /// read into, which names it: `E0801` for one the type does not have, `E0802` for the others.
     pub(super) fn with_host_leaves(&mut self, module: DeclarationId, path: &str, plan: &super::body::ParamPlan, value: TypeConstant, at: (FileId, crate::msl::Span)) -> Option<TypeConstant> {
@@ -1415,7 +1423,8 @@ impl StructureLowering<'_, '_, '_> {
             return Some(value);
         }
         let mut held = value;
-        for (leaf, given) in self.state.overrides.leaves_given_to(path, &plan.name) {
+        let swept = self.state.overrides.leaf_at_first_point(path, &plan.name).filter(|_| self.state.structure.keys.is_initial(plan.declaration));
+        for (leaf, given) in self.state.overrides.leaves_given_to(path, &plan.name).into_iter().chain(swept) {
             if self.refuse_fixed_param(path, plan, &given, at) {
                 return None;
             }
