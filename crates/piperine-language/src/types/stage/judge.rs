@@ -4,11 +4,12 @@
 //! the message naming the chain of `let`s, functions and results it is read through. The same pass asks the one effect of
 //! every row whose "Emits" is no (`effect.rs`).
 //!
-//! What a row adds to its data is a rule of its own under `rows/` (`RowRule`): the code of a clause of the row, or that the
-//! row judges an excess written in place. Until a row's rule says so, an excess written in place is still judged by that
-//! row's own check where it is typed, and the judge reports only the one it alone sees, an excess reached through a call. The
-//! "Places" column needs no rule: each instance placed in a position whose cell is no is reported with the code of the cell,
-//! else the code of the site.
+//! The "Places" column needs no rule: each instance placed in a position whose cell is no is reported with the code of the
+//! cell, else the code of the site.
+//!
+//! An excess written in the position is the judge's too: no check where a form is typed says it. Rows 21 and 23 record no
+//! later read (the faults of a connection are kind checks, `E0314`, `E0315`; the `analog` block admits every stage), and no
+//! check records a site of row 16, whose judge is the selector rule of elaboration (`elaboration/analog/selectors.rs`).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -22,7 +23,7 @@ use super::content::ContentStage;
 use super::inference::{StageCause, StageInference, StageTable};
 use super::purity::{PureFunction, PurityRule};
 use super::input_positions::InputPositions;
-use super::rows::{DelayPresence, RowRules};
+use super::delay_row::DelayPresence;
 use super::structural_arguments::StructuralArguments;
 use super::structural_sites::StructuralSites;
 use super::{Admits, Emits, InstancePlacement, PositionRow, Stage, StageLink, POSITIONS};
@@ -418,7 +419,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     /// `E0601` for an `emit` the expression of `site` reaches, and, at a row whose reader calls what stands there, for one a function
     /// value it holds reaches, unless the position around it said so.
     fn judge_emission(&mut self, table: &StageTable, site: &PositionSite) {
-        let called = RowRules::of(site.row.number).any(|rule| rule.calls_content()) && !self.emission_said_around(site);
+        let called = site.row.calls_content && !self.emission_said_around(site);
         let mut judge = EmissionJudge::new(self.checker, table);
         judge.judge_site(site.expression);
         if called {
@@ -556,19 +557,18 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     fn judge_stage(&mut self, table: &StageTable, site: &PositionSite, sites: &[PositionSite]) -> bool {
         let content = ContentStage::new(table);
         let (Some(limit), Some(stage)) = (Self::limit(site.row), content.of(site.expression)) else { return false };
-        if stage <= limit || RowRules::of(site.row.number).any(|rule| !rule.judges_stage()) {
+        if stage <= limit || !site.row.judged {
             return false;
         }
-        let judges_written = RowRules::of(site.row.number).any(|rule| rule.judges_written());
         let chain = if table.stage(site.expression).is_some_and(|own| own <= limit) {
             let chain = content.chain(site.expression);
-            if !self.held_reaches(&chain, judges_written, site, sites, table) {
+            if !self.held_reaches(&chain, site, sites, table) {
                 return false;
             }
             chain
         } else {
             let reach = self.reach(table, site.expression, limit);
-            if reach.call.is_none() && !(reach.written && judges_written) {
+            if reach.call.is_none() && !reach.written {
                 return false;
             }
             self.chain_left(table, site.expression, limit)
@@ -580,7 +580,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             return true;
         }
         // a row with no code admits `linearized`, the last stage, so no expression exceeds it
-        let Some(code) = RowRules::of(site.row.number).find_map(|rule| rule.code(site, stage)).or(site.code) else { return false };
+        let Some(code) = site.row.analysis_code.filter(|_| stage == Stage::Analysis).or(site.code) else { return false };
         let structural = if site.row.structural { " (a param read there is structural)" } else { "" };
         let message = format!(
             "{} admits at most `{}`{structural}, and this expression is `{}`: {} (Appendix B.2.1, row {})",
@@ -598,9 +598,9 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
 
     /// Whether the judge says an excess of the content of `site` that only a call of a function value it holds reads, whose
     /// `chain` is given: always when it is read through a function or a module, never through a `const` (judged where it is
-    /// written, row 1), and when it is written in the value or a `let` it reads only once the row judges what is written, and
-    /// unless a position nested in this one (the body of a closure, row 24) already says the leaf.
-    fn held_reaches(&self, chain: &[StageLink], judges_written: bool, site: &PositionSite, sites: &[PositionSite], table: &StageTable) -> bool {
+    /// written, row 1), and when it is written in the value or a `let` it reads unless a position nested in this one (the body
+    /// of a closure, row 24) already says the leaf.
+    fn held_reaches(&self, chain: &[StageLink], site: &PositionSite, sites: &[PositionSite], table: &StageTable) -> bool {
         let design = self.checker.state.design;
         for link in chain {
             match link {
@@ -609,7 +609,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
                     DeclarationKind::Const(_) => return false,
                     _ => {}
                 },
-                StageLink::Leaf { expression, .. } => return judges_written && !self.said_inside(*expression, site, sites, table),
+                StageLink::Leaf { expression, .. } => return !self.said_inside(*expression, site, sites, table),
             }
         }
         false

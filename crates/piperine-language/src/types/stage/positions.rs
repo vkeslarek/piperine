@@ -1,7 +1,7 @@
 //! The position table as data (Part I §3, Appendix B.2.1, P4): the rows of T1, one `PositionRow` each, written as the spec
 //! writes them. A row says what its position admits (the latest stage), whether `emit` and a placement may stand there, and
-//! which code reports an expression that exceeds it. The table is data only: each row family of phase 5b plugs its judge in
-//! beside it (`judge.rs`, `rows/`), and a guard (`stages::the_position_table_is_the_spec_table`) holds it to the spec's
+//! which code reports an expression that exceeds it. The table is data only: one judge (`judge.rs`) reads them,
+//! and a guard (`stages::the_position_table_is_the_spec_table`) holds it to the spec's
 //! table, cell by cell. The `E0231` of row 11 is not the judge's: the run and the elaborator report it (§5.1.11), the judge
 //! reports the row's first code.
 
@@ -68,6 +68,14 @@ pub struct PositionRow {
     pub places: InstancePlacement,
     /// The codes the "Code when exceeded" cell names, in the order it writes them; the first is the row's own.
     pub codes: &'static [&'static str],
+    /// The code of the cell for an excess of stage `analysis` exactly, when the cell names one apart from the row's own.
+    pub analysis_code: Option<&'static str>,
+    /// Whether the judge reports the stage of what stands here: false where elaboration alone knows it, per placement and per
+    /// iteration.
+    pub judged: bool,
+    /// Whether what reads the position calls the function values that stand there: a function that emits is then an `emit` of
+    /// the position, as it is where a call names it.
+    pub calls_content: bool,
 }
 
 impl PositionRow {
@@ -100,7 +108,7 @@ impl PositionRow {
 
     /// One clause of row 5: what a parameter of `stage` admits.
     const fn clause(stage: Stage, structural: bool, places: InstancePlacement, codes: &'static [&'static str]) -> PositionRow {
-        PositionRow { number: 5, position: "argument of a parameter declared `#[stage(S)]`", structural, admits: Admits::Stage(stage), emits: Emits::No, places, codes }
+        PositionRow { number: 5, position: "argument of a parameter declared `#[stage(S)]`", structural, admits: Admits::Stage(stage), emits: Emits::No, places, codes, analysis_code: None, judged: true, calls_content: true }
     }
 
     /// The code that reports an expression exceeding the row; `None` for a row that admits every stage and so reports none (the
@@ -157,6 +165,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::Refused("E0352", ""),
         codes: &["E0188", "E0127"],
+        analysis_code: None,
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 2,
@@ -166,6 +177,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::No,
         codes: &["E0103"],
+        analysis_code: None,
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 3,
@@ -175,6 +189,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::No,
         codes: &["E0340"],
+        analysis_code: None,
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 4,
@@ -184,6 +201,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::No,
         codes: &["E0362", "E0188", "E0133"],
+        analysis_code: None,
+        judged: false,
+        calls_content: false,
     },
     PositionRow {
         number: 5,
@@ -193,6 +213,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::Refused("E0352", "where the code is `E0188`"),
         codes: &["E0188", "E0602", "E0607", "E0444", "E0510", "E0458"],
+        analysis_code: None,
+        judged: true,
+        calls_content: true,
     },
     PositionRow {
         number: 6,
@@ -202,6 +225,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::No,
         codes: &["E0611"],
+        analysis_code: None,
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 7,
@@ -211,6 +237,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::Refused("E0352", ""),
         codes: &["E0321", "E0323"],
+        analysis_code: Some("E0323"),
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 8,
@@ -220,6 +249,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::Refused("E0352", ""),
         codes: &["E0321", "E0323"],
+        analysis_code: Some("E0323"),
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 9,
@@ -229,6 +261,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::No,
         codes: &["E0318", "E0304", "E0802"],
+        analysis_code: None,
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 10,
@@ -238,6 +273,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::No,
         codes: &["E0210", "E0323"],
+        analysis_code: Some("E0323"),
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 11,
@@ -247,6 +285,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::No,
         codes: &["E0318", "E0231"],
+        analysis_code: None,
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 12,
@@ -256,6 +297,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::Allowed,
         codes: &["E0336"],
+        analysis_code: None,
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 13,
@@ -265,6 +309,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::Allowed,
         codes: &["E0316"],
+        analysis_code: None,
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 14,
@@ -274,6 +321,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::Allowed,
         codes: &["E0442"],
+        analysis_code: None,
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 15,
@@ -283,6 +333,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::Allowed,
         codes: &["E0452"],
+        analysis_code: None,
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 16,
@@ -292,6 +345,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::NotApplicable,
         codes: &["E0414", "E0415", "E0418"],
+        analysis_code: None,
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 18,
@@ -301,6 +357,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::NotApplicable,
         codes: &["E0416"],
+        analysis_code: None,
+        judged: false,
+        calls_content: false,
     },
     PositionRow {
         number: 20,
@@ -310,6 +369,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::Allowed,
         codes: &[],
+        analysis_code: None,
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 21,
@@ -319,6 +381,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::No,
         places: InstancePlacement::No,
         codes: &["E0133", "E0314", "E0315"],
+        analysis_code: None,
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 22,
@@ -328,6 +393,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::Allowed,
         places: InstancePlacement::Refused("E0350", "an event source included"),
         codes: &["E0450"],
+        analysis_code: None,
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 23,
@@ -337,6 +405,9 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::Trace,
         places: InstancePlacement::Allowed,
         codes: &[],
+        analysis_code: None,
+        judged: true,
+        calls_content: false,
     },
     PositionRow {
         number: 24,
@@ -346,5 +417,8 @@ pub const POSITIONS: [PositionRow; 22] = [
         emits: Emits::AsCallSite,
         places: InstancePlacement::Refused("E0350", ""),
         codes: &[],
+        analysis_code: None,
+        judged: true,
+        calls_content: false,
     },
 ];

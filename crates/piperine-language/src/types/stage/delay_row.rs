@@ -9,24 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::types::{Callee, CheckedType};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, Design, PomResolution};
 
-use super::super::judge::PositionSites;
-use super::super::{BindingValues, OptionalValue, OptionalValues, Stage, StageTable};
-use super::RowRule;
-
-/// The rule of the row that admits `analysis` for the `td` of a `delay`.
-pub(super) struct DelayRow;
-
-impl RowRule for DelayRow {
-    /// Row 15.
-    fn rows(&self) -> &'static [u8] {
-        &[15]
-    }
-
-    /// The judge reports a `td` written in the call: the lowering of `delay` no longer says it.
-    fn judges_written(&self) -> bool {
-        true
-    }
-}
+use super::judge::PositionSites;
+use super::{BindingValues, OptionalValue, OptionalValues, Stage, StageTable};
 
 /// The arguments of a `delay` call, recorded once the call is bound.
 pub(in crate::types) struct DelayArguments;
@@ -65,7 +49,7 @@ impl DelayArguments {
 }
 
 /// What decides whether the `max` of a `delay` is given, read against the stage the decision may have (§8.1.2).
-pub(in crate::types::stage) struct DelayPresence<'s> {
+pub(super) struct DelayPresence<'s> {
     /// The design the `max` is written in.
     design: &'s Design,
     /// The value a `let` stands for.
@@ -80,14 +64,14 @@ pub(in crate::types::stage) struct DelayPresence<'s> {
 
 impl<'s> DelayPresence<'s> {
     /// A reader over `design`, with the types and the callees the check found.
-    pub(in crate::types::stage) fn new(design: &'s Design, bindings: &'s BindingValues, (types, calls): (&'s [Option<CheckedType>], &'s BTreeMap<BodyExpressionId, Callee>), (table, limit): (&'s StageTable, Stage)) -> Self {
+    pub(super) fn new(design: &'s Design, bindings: &'s BindingValues, (types, calls): (&'s [Option<CheckedType>], &'s BTreeMap<BodyExpressionId, Callee>), (table, limit): (&'s StageTable, Stage)) -> Self {
         DelayPresence { design, bindings, values: OptionalValues::new(design, bindings, types, calls), table, limit }
     }
 
     /// The first expression later than the limit that decides whether `maximum` is `Some` or `None`: a condition, a scrutinee or a
     /// guard on the way to its value, or a call whose result is either. `None` when no later one decides it, one that is `Some` or
     /// `None` in every reading included.
-    pub(in crate::types::stage) fn later_decider(&self, maximum: BodyExpressionId) -> Option<BodyExpressionId> {
+    pub(super) fn later_decider(&self, maximum: BodyExpressionId) -> Option<BodyExpressionId> {
         let mut pending = vec![maximum];
         let mut visited = BTreeSet::new();
         while let Some(part) = pending.pop() {
