@@ -202,7 +202,8 @@ argument, a generation range or condition, an array length, a param default and 
 - **§8.1.2** A param is **structural** when it is read in a position that admits only `const`
   (Appendix B.2.1, the rows marked with a dagger): generation (§8.2.7), a const generic
   argument, an array length, an integer or float width, a discriminant, the default of a later param that is itself fixed at
-  elaboration (a structural param, or a param of an elaboration-value type, §8.1.19), the template at the head of a placement and
+  elaboration (a structural param, or a param of an elaboration-value type, §8.1.19) or that reads an item of a template
+  (`(M { g: gain }).g`: a template has a value at elaboration alone), the template at the head of a placement and
   every condition, index and call that
   chooses structure, the trip count of a loop whose body places or contributes (§8.3.4). The index of a generation `for` may stand
   in each of these positions too, as its value in the iteration (§3.9.2); what the loop declares is an array, whose elements have one

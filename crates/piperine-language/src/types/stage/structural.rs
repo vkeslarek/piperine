@@ -1,7 +1,7 @@
 //! Structural params by the position table (Part III §8.1.2): a param is structural when it is read at a position of
 //! Appendix B.2.1 marked †, or by the default of a later param that is itself fixed at elaboration (a structural one, or one of
-//! an elaboration-value type, §8.1.19), and no other read makes one: the default of any other param is recomputed when the host
-//! sets what it reads. The checker reads each expression recorded at such a row (the sites
+//! an elaboration-value type, §8.1.19) or that reads an item of a template, and no other read makes one: the default of any
+//! other param is recomputed when the host sets what it reads. The checker reads each expression recorded at such a row (the sites
 //! of the judge and the template at the head of a placement), follows the names it reads through the `let`s that hold a value,
 //! and keeps the params it meets. A param that alone selects the kind of a branch (§11 rule 3) is the one reader that is not a
 //! position of this table, and elaboration marks it (`elaboration/structure/structural.rs`). Whether an optional input of a
@@ -29,6 +29,8 @@ struct PositionReads {
     instance_items: Vec<BodyExpressionId>,
     /// The items those reads name, where the check knows them.
     items: BTreeSet<DeclarationId>,
+    /// Whether an item of a template is read (`(M { g: gain }).g`, `cell.g` of a param of module type).
+    reads_a_template: bool,
 }
 
 /// What the positions that need a constant read of the instances a module places (§8.2.8): elaboration gives each its value before
@@ -45,6 +47,8 @@ pub(in crate::types) struct InstanceReads {
 pub(in crate::types) struct StructuralParams<'a, 'd> {
     /// The design the expressions are read in.
     design: &'d Design,
+    /// The check the expressions have their types from.
+    types: &'a Types<'d>,
     /// The stage table, which knows what the value of a `const`, a function or a module reads.
     table: &'a StageTable,
     /// The value each binding stands for.
@@ -70,8 +74,8 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
     const CALLER_CHAIN: usize = 16;
 
     /// A reader over `table` and `bindings`, the design checked as `types`.
-    pub(in crate::types) fn new(design: &'d Design, types: &'a crate::types::Types<'d>, table: &'a StageTable, bindings: &'a BindingValues) -> Self {
-        StructuralParams { design, table, bindings, templates: TemplateItems::new(design, types, bindings) }
+    pub(in crate::types) fn new(design: &'d Design, types: &'a Types<'d>, table: &'a StageTable, bindings: &'a BindingValues) -> Self {
+        StructuralParams { design, types, table, bindings, templates: TemplateItems::new(design, types, bindings) }
     }
 
     /// The params read by `roots`, each an expression standing at a † row. One of `heads`, the templates at the head of a placement,
@@ -91,10 +95,15 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
 
     /// The params the defaults `defaults`, each with the param it belongs to, make structural (§8.1.2): the default of a param
     /// fixed at elaboration is folded then, so the params declared before it that it reads are fixed too, and what their defaults
-    /// read in turn. A param is fixed when `types` holds it structural or when its type is of an elaboration value.
-    pub(in crate::types) fn of_fixed_defaults(&self, types: &Types<'d>, defaults: &BTreeMap<BodyExpressionId, DeclarationId>) -> BTreeSet<DeclarationId> {
+    /// read in turn. A param is fixed when the check holds it structural or when its type is of an elaboration value. A default that
+    /// reads an item of a template is folded as well, whatever its param is: a template has a value at elaboration alone (§8.1.19).
+    pub(in crate::types) fn of_fixed_defaults(&self, defaults: &BTreeMap<BodyExpressionId, DeclarationId>) -> BTreeSet<DeclarationId> {
         let by_owner: BTreeMap<DeclarationId, BodyExpressionId> = defaults.iter().map(|(default, owner)| (*owner, *default)).collect();
-        let mut pending: Vec<DeclarationId> = by_owner.keys().copied().filter(|owner| types.is_structural_param(*owner) || self.holds_an_elaboration_value(types, *owner)).collect();
+        let is_folded = |(owner, default): (&DeclarationId, &BodyExpressionId)| {
+            let folded = self.types.is_structural_param(*owner) || self.holds_an_elaboration_value(*owner) || self.walk(vec![*default], TemplateBlocks::Read).reads_a_template;
+            folded.then_some(*owner)
+        };
+        let mut pending: Vec<DeclarationId> = by_owner.iter().filter_map(is_folded).collect();
         let mut folded: BTreeSet<DeclarationId> = pending.iter().copied().collect();
         let (mut fixed, mut order) = (BTreeSet::new(), DeclarationOrder::default());
         // each default is folded once, however long the chain of params is
@@ -113,14 +122,29 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
         fixed
     }
 
+    /// Whether `expression` reads an item of a template: of a template literal, or of a value whose type is a module or a type
+    /// parameter that stands for one.
+    fn is_read_of_a_template(&self, expression: BodyExpressionId) -> bool {
+        let BodyExpressionKind::Field { expression: receiver, .. } = &self.design.expression_node(expression).kind else { return false };
+        let receiver = self.design.inside_parentheses(*receiver);
+        if matches!(self.design.expression_node(receiver).kind, BodyExpressionKind::Struct { class: StructClass::Template(_), .. }) {
+            return true;
+        }
+        match self.types.value_type(receiver) {
+            Some(CheckedType::Module(_)) => true,
+            Some(CheckedType::Param(parameter)) => GenericSignature::is_callable(self.design, *parameter),
+            _ => false,
+        }
+    }
+
     /// Whether the param `param` is of an elaboration-value type (§8.1.19): a `str`, a module, a function type, a type parameter
     /// bounded by one, or a composite that holds one.
-    fn holds_an_elaboration_value(&self, types: &Types<'d>, param: DeclarationId) -> bool {
+    fn holds_an_elaboration_value(&self, param: DeclarationId) -> bool {
         let DeclarationKind::Param(declared) = &self.design.declaration_data(param).kind else { return false };
-        match types.written(declared.value_type) {
+        match self.types.written(declared.value_type) {
             Some(CheckedType::Param(parameter)) => GenericSignature::is_callable(self.design, *parameter),
             Some(CheckedType::Fn(..)) => true,
-            Some(written) => ElaborationTypes::new(types).holds(written),
+            Some(written) => ElaborationTypes::new(self.types).holds(written),
             None => false,
         }
     }
@@ -178,6 +202,7 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
                     continue;
                 }
             }
+            found.reads_a_template |= self.is_read_of_a_template(at);
             let kind = &self.design.expression_node(at).kind;
             // `t { h: other }` applies the template `t` holds
             if let Some(declaration) = self.design.path_declaration(at).or_else(|| self.design.template_base(at)) {

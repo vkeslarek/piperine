@@ -255,7 +255,7 @@ impl<'d> Checker<'d> {
         let deciding = StructuralParams::new(self.state.design, &result, &result.stages, self.state.analog.bindings()).deciding_presence(&result, &optional_inputs);
         result.structural_params.extend(deciding);
         // every other rule has marked its params: what the default of one fixed at elaboration reads is fixed too (§8.1.2)
-        let read_by_defaults = StructuralParams::new(self.state.design, &result, &result.stages, self.state.analog.bindings()).of_fixed_defaults(&result, self.state.positions.default_owners());
+        let read_by_defaults = StructuralParams::new(self.state.design, &result, &result.stages, self.state.analog.bindings()).of_fixed_defaults(self.state.positions.default_owners());
         result.structural_params.extend(read_by_defaults);
         Ok(result)
     }
