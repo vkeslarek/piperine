@@ -363,7 +363,8 @@ expression" survive only as a reading of that order: a **discrete expression** i
   expressions.
 - **§8.2.14** A `let` whose expression is the placement of a module **names the instance**, whether the module has a result
   or not and whether it takes operands or not (§8.3.3, SM-11): `let v1 = VoltageSource(a, gnd) { dc: Some(1.0) };`
-  names the instance `v1`. Its pattern **MUST** be an identifier (`E0180`, *PARA REVISÃO*). For a module with no result, the name is then used only as
+  names the instance `v1`. Its pattern **MUST** be an identifier (`E0180`), so the result of a module is taken apart in a second
+  `let`: `let taken = M(x);`, then `let (a, b) = taken;`. For a module with no result, the name is then used only as
   the head of `inst.name` (§8.2.8); for a module with a result, the name reads the result (P5.4) and member access applies to
   that value. The name is the instance's path component, which the host reads (§21).
 - **§8.2.15** A `let` whose expression contains placements places each of them once, at the `let`,

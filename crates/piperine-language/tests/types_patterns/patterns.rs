@@ -80,6 +80,24 @@ fn a_module_body_let_of_a_placement_is_a_name() {
 }
 
 #[test]
+fn the_refusal_of_a_pattern_over_a_placement_writes_the_right_way() {
+    // §8.2.14: the instance is named first, and its result, when it has one, is taken apart after; what the message writes is accepted
+    let items = "module Pair(in x: Bit<u8>) -> (u8, u8) { (x, 2) } module Bare(in x: Bit<u8>) { } fn pair(x: u8) -> (u8, u8) { (x, 2) }";
+    let outcome = |body: &str| CheckedSource::outcome(&format!("{items} module Top() {{ signal x: Bit<u8> = 1; {body} }}"));
+    let rule = "a `let` of the placement of a module names the instance, so its pattern is a name (§8.2.14): name the instance first, ";
+    for (body, way) in [
+        ("let (a, b) = Pair(x);", "`let taken = Pair(x);`, then take its result apart: `let (a, b) = taken;`"),
+        ("let (a,\n  b) = Pair(\n  x);", "`let taken = Pair( x);`, then take its result apart: `let (a, b) = taken;`"),
+        ("let _ = Bare(x);", "`let taken = Bare(x);`"),
+    ] {
+        assert_eq!(outcome(body), [("E0180".to_string(), format!("{rule}{way}"))], "{body}");
+    }
+    for body in ["let taken = Pair(x); let (a, b) = taken;", "let taken = Bare(x);", "let (a, b) = pair(3);"] {
+        assert_eq!(outcome(body), [], "{body}");
+    }
+}
+
+#[test]
 fn a_literal_an_alternative_binds_takes_the_type_of_the_others() {
     // §1.6.8 with §1.4.4: the types the alternatives give a name are one, so an open literal has the type of its fellows, whichever comes
     // first, and only two literals alone have their default; types that differ stay `E0184`
