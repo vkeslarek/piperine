@@ -1,5 +1,5 @@
 //! Scope: a host write of a value to a discrete net, between analyses and during a transient: `CircuitInstance::write_net` is an initial value of every later analysis,
-//! and `TransientSolver::schedule_write` commits at its time. The nets are an inverter's, whose
+//! and `LiveTransient::act` commits at its time. The nets are an inverter's, whose
 //! output is unknown while its input is, so a write is seen at the output.
 
 use piperine_device_fixtures::scheduled::ScheduledRun;
