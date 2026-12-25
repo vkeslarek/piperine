@@ -43,3 +43,21 @@ hardware constructs: eleven concepts" of old chapter 5 (lines 1718-1738). Progra
 ## Needs from others
 - The row "reserved, unused" points to appendix B by `href="#coming-from"`; `order.txt` needs that id (see
   `coming-from.notes.md`).
+
+## The table "Every error code of the Book" (added at the coordinator's request; chapter 12 promises it)
+- One row per code that a chapter's "Common mistakes" table names, sorted by code: what happened, the usual fix, the
+  chapters that show it. 73 rows on 2026-12-25, taken from the mistakes tables of the chapter files that exist
+  (`part1a`: welcome, language, values, natures, modules, types; `part1b`: analog, mixed; `part1c`: analyses, errors;
+  `part2`: slopes; `part5`: types-depth) and, for chapters not yet rewritten, from `content.html` (digital,
+  simulation, packages, generics, cli, core-std). The rows of the unwritten chapters are checked again before the
+  hand-back; the source data is the list in this section's history (regenerate by reading every
+  `<table class="codes">`).
+- A test must assert: every code of every `<table class="codes">` of the Book is a row here, each row's chapter links
+  are chapters whose table names the code, and every code is in appendix E of the spec's error list.
+- The sentence on the first two digits (`01` values and names … `09` the source text) is the part of the spec that
+  owns each range (Parts I to VIII and Appendix A); `P` codes are §0.3 rule 7.
+- **Codes that change this week** (rows to re-pin when the checker lands): the codes of an argument that is later than
+  the stage its position admits give way to `E0188` (Appendix B.2.1 rows 1 and 5). `E0452` is not a row here; its
+  kin that are rows: `E0458` (a `convolve` kernel that reads the solve), `E0611` (a path of `include_str` that is
+  not constant), `E0340` (a generation range that is not constant), `E0442` (`at` over a probe). `E0187` for "no
+  first value" and `E0161` are the spec's current codes; chapter rows that still carry older ones were not copied.
