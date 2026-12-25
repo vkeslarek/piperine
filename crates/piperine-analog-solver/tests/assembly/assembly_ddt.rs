@@ -92,24 +92,18 @@ fn an_rc_step_reads_one_minus_exp() {
 
 #[test]
 fn the_truncation_estimate_falls_with_the_error_of_the_step() {
-    // The capacitor of an RC charges as v(t + h) = 1 - (1 - v(t))·exp(-h/RC), so the error of the last step alone is known from the
-    // voltage it started at. The tolerance is 1 A over the step and nothing else, so the estimate in coulombs is the ratio times h.
-    // Halving the step divides both by about 8; the straight line through the first two points of the step, h²·q'', falls by 4
-    // only, and its ratio doubles at each halving.
-    let (tau, capacitance) = (1.0e-3, DdtCircuits::CAPACITANCE);
-    let tolerances = Tolerances { reltol: 0.0, abstol: 1.0, ..Tolerances::default() };
-    let ratios: Vec<f64> = [10, 20, 40, 80]
-        .into_iter()
-        .map(|steps| {
-            let h = tau / steps as f64;
-            let (voltages, states) = DdtCircuits::rc_charge(tau, h, steps);
-            let exact = 1.0 - (1.0 - voltages[steps - 1]) * (-h / tau).exp();
-            let error = capacitance * (voltages[steps] - exact).abs();
-            TrBdf2::state_lte(&states, &tolerances, h) * h / error
-        })
-        .collect();
-    assert!(ratios.iter().all(|ratio| (0.5..2.0).contains(ratio)), "estimate over error at each halving: {ratios:?}");
-    assert!(ratios.windows(2).all(|pair| (pair[1] / pair[0] - 1.0).abs() < 0.1), "the ratio moves with the step: {ratios:?}");
+    // The straight line through the first two points of a step errs as h² where the method errs as h³: its ratio doubles at each
+    // halving. The estimate of the method keeps one ratio.
+    let ratios: Vec<f64> = [10, 20, 40, 80].map(|steps| DdtCircuits::estimate_over_error(1.0 / steps as f64, steps, TrBdf2::state_lte)).to_vec();
+    DdtCircuits::assert_one_ratio(&ratios);
+}
+
+#[test]
+fn the_estimate_of_a_restarted_step_falls_with_its_error() {
+    // The first step of a run integrates its first stage as backward Euler and errs as h²: the estimate of an ordinary step
+    // would fall as h³ and miss it.
+    let ratios: Vec<f64> = [10, 20, 40, 80].map(|parts| DdtCircuits::estimate_over_error(1.0 / parts as f64, 1, TrBdf2::restart_lte)).to_vec();
+    DdtCircuits::assert_one_ratio(&ratios);
 }
 
 #[test]
@@ -225,8 +219,8 @@ fn the_ddt_history_holds_the_charge_at_the_solution() {
 fn the_assembly_reports_each_ddt_state_after_a_step() {
     // The operating point's two equilibrium rows, then one step driven by hand: the trapezoidal
     // stage (restarted, prev_h = 0: backward Euler over γh) at x_g, the BDF2 stage at x_1. Each
-    // state is the term's value at t_n, t_{n+γ}, t_{n+1} and its companion current at t_n (0: the
-    // operating point is no stage) and t_{n+1}: c0·q_{n+1} + c1·q_{n+γ} + c2·q_n of
+    // state is the term's value at t_n, t_{n+γ}, t_{n+1} and its companion current there: 0 at t_n (the
+    // operating point is no stage) and, at t_{n+1}, c0·q_{n+1} + c1·q_{n+γ} + c2·q_n of
     // `phase_coefficients(Bdf2, h)` (ABI §6), computed here.
     let (x_op, x_g, x_1) = ([0.50, 0.10], [0.62, 0.11], [0.80, 0.15]);
     let h = 2e-6;
@@ -248,7 +242,11 @@ fn the_assembly_reports_each_ddt_state_after_a_step() {
         let (c0, c1, c2) = TrBdf2::phase_coefficients(TrBdf2Phase::Bdf2, h);
         let i_end = c0 * q(&x_1) + c1 * q(&x_g) + c2 * q(&x_op);
         assert_eq!(states[0].charge, [q(&x_op), q(&x_g), q(&x_1)], "the state at t_n, t_n+γ, t_n+1");
-        assert_eq!(states[0].current, [0.0, i_end], "the current at t_n (the operating point) and t_n+1");
+        // the first stage restarts (prev_h = 0), so its current is the secant of backward Euler
+        let i_stage = (q(&x_g) - q(&x_op)) / (TrBdf2::GAMMA * h);
+        let [i_start, i_gamma, i_last] = states[0].current;
+        assert_eq!([i_start, i_last], [0.0, i_end], "the current at t_n (the operating point) and t_n+1");
+        AssemblySolves::close(i_gamma, i_stage, 1e-12, "the current at t_n+γ");
         assert_eq!(states[0].abstol, expected_abstol, "the term's own abstol, when it has one");
     }
 }
@@ -295,6 +293,24 @@ impl DdtCircuits {
             prev_time_step = dt;
         }
         (voltages, assembly.ddt_states())
+    }
+
+    /// The error `estimate` gives the last of `steps` steps of `part` time constants of [`rc_charge`](Self::rc_charge), over the
+    /// error the step made. The capacitor charges as `v(t + h) = 1 − (1 − v(t))·exp(−h/RC)`, so that error is known from the
+    /// voltage the step started at. The tolerance is 1 A over the step and nothing else, so an estimate is its ratio times `h`.
+    fn estimate_over_error(part: f64, steps: usize, estimate: fn(&[DdtState], &Tolerances, f64) -> f64) -> f64 {
+        let tau = 1.0e-3;
+        let h = part * tau;
+        let tolerances = Tolerances { reltol: 0.0, abstol: 1.0, ..Tolerances::default() };
+        let (voltages, states) = Self::rc_charge(tau, h, steps);
+        let exact = 1.0 - (1.0 - voltages[steps - 1]) * (-part).exp();
+        estimate(&states, &tolerances, h) * h / (Self::CAPACITANCE * (voltages[steps] - exact).abs())
+    }
+
+    /// Fails unless the estimate is within a factor of two of the error, and stays there as the step is halved.
+    fn assert_one_ratio(ratios: &[f64]) {
+        assert!(ratios.iter().all(|ratio| (0.5..2.0).contains(ratio)), "estimate over error at each halving: {ratios:?}");
+        assert!(ratios.windows(2).all(|pair| (pair[1] / pair[0] - 1.0).abs() < 0.1), "the ratio moves with the step: {ratios:?}");
     }
 
     /// A capacitor between unknowns 0 and 1.
