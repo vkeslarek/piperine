@@ -58,7 +58,9 @@ fn a_none_second_node_is_the_node_left_out_however_it_is_spelt() {
     assert!(left_out.contains("e0: f64 = probe n0 gnd"), "{left_out}");
     assert_eq!(GroundReader::ir("", "v(a, gnd)"), left_out);
     for spelling in ["None", "(None)", "{ None }"] {
-        assert_eq!(GroundReader::ir("", &format!("v(a, {spelling})")), left_out, "in place, {spelling}");
+        // the branch of the body, not the whole text: writing `None` also names the optional type in the table
+        let written = GroundReader::ir("", &format!("v(a, {spelling})"));
+        assert!(written.contains("e0: f64 = probe n0 gnd") && !written.contains("e1: f64 = probe"), "in place, {spelling}: {written}");
         let helper = format!("fn grounded<N: Potential<Voltage>>(a: N) -> f64 {{ potential(a, {spelling}) }}");
         assert_eq!(GroundReader::codes(&helper, "grounded(a)"), Vec::<String>::new(), "in a `fn`, {spelling}");
     }
