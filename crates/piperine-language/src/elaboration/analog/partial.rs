@@ -273,10 +273,10 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// Catches the metadata of the expressions a pass built straight in the IR (`Differentiation`)
+    /// Catches the metadata of the expressions a pass built straight in the IR (`Differentiation`, `HostSources`)
     /// up with the builder: the type, the continuity and the origin of each, in id order, which
     /// `emit` keeps parallel to the builder's arena; then the continuity of each statement, which `statement` keeps so.
-    fn adopt_built_expressions(&mut self) {
+    pub(in crate::elaboration) fn adopt_built_expressions(&mut self) {
         for index in self.state.values.expression_types.len()..self.state.builder.expression_count() {
             let id = piperine_ir::ExpressionId(index as u32);
             let (Some(kind), Some(ty), Some(origin)) = (self.state.builder.expression_kind(id).cloned(), self.state.builder.expression_type(id).cloned(), self.state.builder.expression_origin(id).cloned()) else { continue };

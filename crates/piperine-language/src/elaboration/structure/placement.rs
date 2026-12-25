@@ -102,6 +102,7 @@ impl StructureLowering<'_, '_, '_> {
         let path = placing.path.clone();
         let placed = self.place(placing, &mut Vec::new())?;
         HostSources::new(&mut self.state.builder).place(placed.instance, &path, &placed.host_ports);
+        self.analog().adopt_built_expressions();
         Some(placed.instance)
     }
 
