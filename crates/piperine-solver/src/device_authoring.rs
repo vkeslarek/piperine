@@ -11,7 +11,7 @@ pub use crate::circuit::instance::CircuitInstance;
 // Bind: what a netlist of device instances is made of.
 pub use crate::circuit::bind::{BindBound, Hold, NameMap, NetKey, NetName, ParamValue, BindPort, BoundNet};
 // What a host names about a device
-pub use crate::circuit::introspect::{ProbeSelection, IntrospectValue, ValueKind};
+pub use crate::circuit::introspect::{IntrospectValue, ValueKind};
 // Naming
 pub use piperine_analog_solver::math::linear::{AsIndex, Stamp};
 pub use piperine_analog_solver::math::initial_value::InitialValue;

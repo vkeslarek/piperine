@@ -228,11 +228,6 @@ impl TransientAnalysisResult {
 pub struct TransientStep {
     time: f64,
     values: HashMap<Arc<AnalogVariable>, f64>,
-    /// Opt-in per-step device runtime banks (state, vars), keyed by device
-    /// label. Recorded only when the run enables
-    /// `TransientAnalysisOptions::record_device_state`; lets a host recompute
-    /// a stateful device's branch current at this step (`Trace.i`).
-    device_state: HashMap<String, (Vec<f64>, Vec<f64>)>,
     /// Opt-in: what each operating-point variable gave at this step, by instance path and name
     /// (`TransientAnalysisOptions::record_operating_point_variables`).
     operating_point_variables: HashMap<(String, String), VariableValue>,
@@ -420,12 +415,11 @@ impl AnalogResume {
 }
 
 impl TransientStep {
-    /// Records analog values at a time without digital or device state.
+    /// Records analog values at a time, without the discrete nets.
     pub fn new(time: f64, values: HashMap<Arc<AnalogVariable>, f64>) -> Self {
         Self {
             time,
             values,
-            device_state: HashMap::new(),
             operating_point_variables: HashMap::new(),
             term_values: HashMap::new(),
             digital: None,
@@ -515,27 +509,6 @@ impl TransientStep {
     /// The flow of a term at this step; `None` when the run did not record it.
     pub fn term_value(&self, term: &FlowTerm) -> Option<f64> {
         self.term_values.get(term).copied()
-    }
-
-    /// Attach the per-step device runtime banks (label → (state, vars)).
-    pub fn with_device_state(mut self, device_state: HashMap<String, (Vec<f64>, Vec<f64>)>) -> Self {
-        self.device_state = device_state;
-        self
-    }
-
-    /// This step's recorded runtime banks (state, vars) for the device
-    /// labelled `label`, or `None` when recording was off (or the device has
-    /// no runtime banks).
-    pub fn device_state(&self, label: &str) -> Option<&(Vec<f64>, Vec<f64>)> {
-        self.device_state.get(label)
-    }
-
-    /// The labels of devices recorded into this step's `device_state`. Used
-    /// by the selective-recording contract: a `ProbeSelection`
-    /// requesting one device yields exactly that device's label here.
-    /// Kept for a host that lists the device state a step holds (`tests/probe_selection.rs`).
-    pub fn device_state_keys(&self) -> impl Iterator<Item = &str> {
-        self.device_state.keys().map(String::as_str)
     }
 
     /// The recorded value of an analog variable, if present.

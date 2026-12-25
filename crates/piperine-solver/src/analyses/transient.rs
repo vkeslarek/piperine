@@ -132,14 +132,6 @@ impl<'a> TransientSolver<'a> {
     ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
-        if options.keep == Keep::Last && (options.record_device_state || !options.probe_selection.requests.is_empty()) {
-            return Err(piperine_analog_solver::error::AnalogError::simple(
-                piperine_analog_solver::error::SolverDomain::Transient,
-                "`Keep::Last` keeps one step and cannot record device state: drop `record_device_state` \
-                 and the `probe_selection`, or keep every step",
-            ));
-        }
-        Self::validate_probe_selection(circuit, &options.probe_selection)?;
         for asked in &options.record_terms {
             circuit.abi.analog.term_index(&asked.instance, &asked.term)?;
         }
@@ -202,33 +194,6 @@ impl<'a> TransientSolver<'a> {
         self.options.cancel.clone().or_else(|| self.system.context.cancel.clone())
     }
 
-    /// Validate the `ProbeSelection` against the assembled circuit at setup
-    /// time. Each `(instance path, observable name)` request must
-    /// name an instance that exists and a term or `VAR` watch of its shape —
-    /// otherwise fail loud with a named error before the run starts, not
-    /// silently record nothing.
-    fn validate_probe_selection(
-        circuit: &CircuitInstance,
-        selection: &crate::circuit::introspect::ProbeSelection,
-    ) -> crate::circuit::result::Result<()> {
-        let bound = &circuit.abi;
-        for (label, observable) in &selection.requests {
-            let Some((terms, vars)) = bound.analog.observable_names(label) else {
-                return Err(piperine_analog_solver::error::AnalogError::simple(
-                    piperine_analog_solver::error::SolverDomain::Device,
-                    format!("device `{label}` not found"),
-                ));
-            };
-            if !terms.contains(&observable.as_str()) && !vars.contains(&observable.as_str()) {
-                return Err(piperine_analog_solver::error::AnalogError::simple(
-                    piperine_analog_solver::error::SolverDomain::Device,
-                    format!("device `{label}` has no observable `{observable}`"),
-                ));
-            }
-        }
-        Ok(())
-    }
-
     /// Start the integration from a previously captured step — analog
     /// solution and digital snapshot — instead of a DC operating point
     /// (full-state re-entry, the PSS shooting seam). Pair with
@@ -263,21 +228,9 @@ impl<'a> TransientSolver<'a> {
         self.system.circuit.abi.initial_holds().into_iter().map(|hold| InitialValue { reference: hold.reference, value: hold.value }).collect()
     }
 
-    /// Record an accepted step's snapshot when it falls inside the
-    /// `record_from` window. Runtime banks committed by the digital settle
-    /// (idt/operator state) post-date the in-step snapshot — re-attach so
-    /// the recorded state matches this point. Device-state recording is
-    /// gated by either `record_device_state` (full-bank shorthand) or a
-    /// non-empty `probe_selection` (selective recording —).
+    /// Keeps an accepted step's snapshot when it falls inside the `record_from` window.
     fn record_step(&self, steps: &mut Vec<TransientStep>, t_next: f64, snapshot: TransientStep) {
         if self.options.keep == Keep::Every && t_next >= self.options.record_from {
-            let snapshot = if self.options.record_device_state
-                || !self.options.probe_selection.requests.is_empty()
-            {
-                snapshot.with_device_state(self.collect_device_banks())
-            } else {
-                snapshot
-            };
             steps.push(snapshot);
         }
     }
@@ -299,7 +252,7 @@ impl<'a> TransientSolver<'a> {
         self.full_snapshot(time)
     }
 
-    /// The step at `time`: every unknown's value, with the recorded device state when the options ask for it.
+    /// The step at `time`: every unknown's value.
     fn full_snapshot(&self, time: f64) -> TransientStep {
         let mut values = HashMap::new();
         let netlist = self.system.circuit.netlist();
@@ -312,13 +265,7 @@ impl<'a> TransientSolver<'a> {
             }
         }
 
-        let step = TransientStep::new(time, values);
-        if !self.options.record_device_state
-            && self.options.probe_selection.requests.is_empty()
-        {
-            return step;
-        }
-        step.with_device_state(self.collect_device_banks())
+        TransientStep::new(time, values)
     }
 
     /// The last of `steps`, when it is the step at `time`, with the operating-point variables of the solution just accepted
@@ -360,46 +307,6 @@ impl<'a> TransientSolver<'a> {
         }
         variables
     }
-
-    /// The recorded device state: the terms' values and the `VAR` watches'
-    /// values of every instance (`record_device_state`), or only those the
-    /// `probe_selection` requested. Empty `probe_selection` +
-    /// `record_device_state = false` records nothing.
-    fn collect_device_banks(&self) -> HashMap<String, (Vec<f64>, Vec<f64>)> {
-        let bound = &self.system.circuit.abi;
-        Self::collect_instance_banks(bound, &self.options.probe_selection)
-    }
-
-    /// The recorded `(terms, VARs)` of each device instance: the terms' last
-    /// values and the `VAR` watches' accepted values, all of them when the
-    /// selection is empty (`record_device_state`), else the requested ones.
-    fn collect_instance_banks(
-        bound: &crate::circuit::bind::BindBound,
-        selection: &crate::circuit::introspect::ProbeSelection,
-    ) -> HashMap<String, (Vec<f64>, Vec<f64>)> {
-        let mut device_state = HashMap::new();
-        let selective = !selection.requests.is_empty();
-        for path in &bound.names.instances {
-            if selective && !selection.requests.iter().any(|(d, _)| d == path) {
-                continue;
-            }
-            let Some((terms, vars)) = bound.analog.observable_names(path) else { continue };
-            let wanted = |name: &str| !selective || selection.contains(path, name);
-            let state: Vec<f64> =
-                terms.iter().filter(|n| wanted(n)).filter_map(|n| bound.analog.term_value(path, n)).collect();
-            let vars: Vec<f64> = vars
-                .iter()
-                .filter(|n| wanted(n))
-                .filter_map(|n| bound.analog.var(path, n))
-                .filter_map(|b| b.get(..8).and_then(|b| b.try_into().ok()).map(f64::from_le_bytes))
-                .collect();
-            if selective || !state.is_empty() || !vars.is_empty() {
-                device_state.insert(path.clone(), (state, vars));
-            }
-        }
-        device_state
-    }
-
 }
 
 /// The protocol a transient of devices runs: the discrete side and this solver's analog side.

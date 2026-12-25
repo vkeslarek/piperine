@@ -21,7 +21,6 @@ pub mod limiting_report;
 pub mod live_params;
 pub mod noise_report;
 pub mod parity_baseline;
-pub mod probe_selection;
 pub mod protocol_crossings;
 pub mod protocol_host;
 pub mod protocol_real;
