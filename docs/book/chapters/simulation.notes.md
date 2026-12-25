@@ -95,5 +95,5 @@ first 40 µs with `--stop 400e-6`); `E0505` of `stuck.msl`. All unchanged.
 ## Not done in this chapter
 
 - Host box `steps` (after the step-count table): `/var/tmp/book-part3-runs/sim-host/steps.py` and `steps.rs` with the
-  chapter's `buck.msl` and `buckpwm.msl`, run with the kit; both print the four lines of `steps.py.out` (rows 869, 851,
+  chapter's `buck.msl` and `buckpwm.msl`, run with the kit; both print the four lines of `steps.py.out` (the command tab carries `--stream sim`, so only the line of the file is printed; rows 869, 851,
   870, as the table; rejected 1, 1, 4; instants 868, 201, 204).
