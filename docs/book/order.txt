@@ -1,0 +1,61 @@
+# The order of the Book: its parts and its chapters (spec.md of book-excellence, "The arc"). build.py and the Book reader of
+# the tests read it. A chapter's text is docs/book/chapters/<id>.html when that file exists, else the section of that id of
+# content.html. The number of a chapter is its position here.
+#   part <id> | <title> | <lead>     opens a part
+#   <id>                             a chapter, numbered
+#   +<id>                            a section that belongs to the chapter before it and takes no number of its own
+#   appendix <id> <page>             an appendix on a page of its own
+part part-circuits | Circuits | Run a circuit and watch it, then learn the language one design at a time: analog, digital, both together, and what the solver does with them.
+welcome
+language
+values
+natures
+modules
+types
+analog
+digital
+mixed
+simulation
+analyses
+errors
+packages
+part part-design | From a model to a design | Turn a model that runs into values you can trust: say what is good, look around, ask which part moves which result, search, and check the answer against parts that are not exact.
+exploring
+slopes
+sizing
+tolerances
+converter
+part part-spice | The SPICE library | The device models of std::spice, one chapter for each kind of device: what a model captures, when to choose it, how to place it and what it reports.
+spice
+spice-passive
+spice-sources
+spice-diode
+bipolar
+spice-jfet
+spice-mos
+spice-bsim
+spice-soi
+spice-lines
+part part-firmware | Firmware in the loop | A microcontroller in the circuit: firmware that measures, acts, talks to other parts, survives a fault, and is built for more than one target.
+mcu-first
+mcu-measure
+mcu-buses
+mcu-time
+mcu-targets
+part part-models | Models for others | Write models that others can reuse: typed sets of params, generic parts, templates, nets with many drivers, and devices written by hand.
+types-depth
+generics
+templates
+nets
+device-authoring
+part part-reference | Reference | Where to look things up: the cheat sheet, the libraries, the command line, the host library, the solver, the insides of Piperine and the device interface.
+cheatsheet
+core-std
+cli
+host
+solver
+pom
++compiler
++structure
+abi
+appendix spice-reference params.html

@@ -25,8 +25,9 @@ def on_pre_build(config, **kwargs):
 
 
 def on_post_build(config, **kwargs):
-    """Writes the Book into the built site as book/index.html."""
-    body = (BOOK_SOURCES / "index.html").read_text(encoding="utf-8")
-    target = pathlib.Path(config["site_dir"]) / "book" / "index.html"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(DOCUMENT_HEAD + body + DOCUMENT_TAIL, encoding="utf-8")
+    """Writes the Book's pages into the built site, under book/."""
+    for page in ("index.html", "params.html"):
+        body = (BOOK_SOURCES / page).read_text(encoding="utf-8")
+        target = pathlib.Path(config["site_dir"]) / "book" / page
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(DOCUMENT_HEAD + body + DOCUMENT_TAIL, encoding="utf-8")
