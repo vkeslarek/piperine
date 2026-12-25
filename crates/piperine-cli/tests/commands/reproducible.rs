@@ -12,10 +12,10 @@ struct ReproducibleProject {
 impl ReproducibleProject {
     /// `app` naming `lib` in its manifest, and nothing resolved: no lockfile and no checkout.
     fn declared() -> ReproducibleProject {
-        let family = PackageFamily::with_app("");
+        let family = PackageFamily::with_application("");
         let url = family.repository("lib", "lib");
         family.package("app", "app", &format!("\n[dependencies]\nlib = {{ git = \"{url}\" }}\n\n[run.main]\nanalysis = \"op\"\ntop = \"Top\"\n"));
-        std::fs::write(family.app().join("src/lib.msl"), "module Top() {}\n").expect("the crate root");
+        std::fs::write(family.application().join("src/lib.msl"), "module Top() {}\n").expect("the crate root");
         ReproducibleProject { family, url }
     }
 
@@ -47,7 +47,7 @@ fn locked_writes_no_lockfile() {
     // CLP-05 AC 1
     let project = ReproducibleProject::declared();
     project.family.refused(&["tree", "--locked"], 1);
-    assert!(!project.family.app().join("Piperine.lock").exists());
+    assert!(!project.family.application().join("Piperine.lock").exists());
 }
 
 #[test]
@@ -76,19 +76,19 @@ fn offline_fails_a_dependency_that_is_not_locked() {
     let project = ReproducibleProject::declared();
     let err = project.family.refused(&["check", "--offline"], 1);
     assert!(err.contains("E0172") && err.contains("`lib`"), "{err}");
-    assert!(!project.family.app().join("Piperine.lock").exists());
+    assert!(!project.family.application().join("Piperine.lock").exists());
 }
 
 #[test]
 fn add_under_locked_fails_and_restores_the_manifest() {
     // CLP-05 AC 1, CLP-01 AC 6
-    let family = PackageFamily::with_app("");
+    let family = PackageFamily::with_application("");
     let url = family.repository("lib", "lib");
     let before = family.read("Piperine.toml");
     let err = family.refused(&["add", "--git", &url, "--locked"], 1);
     assert!(err.contains("E0176") && err.contains("`lib`"), "{err}");
     assert_eq!(family.read("Piperine.toml"), before);
-    assert!(!family.app().join("Piperine.lock").exists());
+    assert!(!family.application().join("Piperine.lock").exists());
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn offline_fails_clean_and_repl_when_a_dependency_is_not_locked() {
         let err = project.family.refused(&[command, "--offline"], 1);
         assert!(err.contains("E0172") && err.contains("`lib`"), "{command}: {err}");
     }
-    assert!(!project.family.app().join("Piperine.lock").exists());
+    assert!(!project.family.application().join("Piperine.lock").exists());
 }
 
 #[test]
@@ -127,11 +127,11 @@ fn update_is_refused_under_locked_and_under_offline() {
 fn remove_under_locked_or_offline_fails_and_restores_the_manifest() {
     // CLP-05 AC 1 and 4, CLP-01 AC 6: with `extra` gone `lib` stays and must be resolved; with `lib` gone its entry
     // leaves the lockfile
-    let family = PackageFamily::with_app("");
+    let family = PackageFamily::with_application("");
     let lib = family.repository("lib", "lib");
     family.package("extra", "extra", "");
     family.package("app", "app", &format!("\n[dependencies]\nlib = {{ git = \"{lib}\" }}\nextra = {{ path = \"../extra\" }}\n"));
-    std::fs::write(family.app().join("src/lib.msl"), "module Top() {}\n").expect("the crate root");
+    std::fs::write(family.application().join("src/lib.msl"), "module Top() {}\n").expect("the crate root");
     let before = family.read("Piperine.toml");
     let err = family.refused(&["remove", "extra", "--offline"], 1);
     assert!(err.contains("E0172") && err.contains("`lib`"), "{err}");

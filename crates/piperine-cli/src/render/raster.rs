@@ -309,7 +309,7 @@ mod tests {
     }
 
     #[test]
-    fn the_png_has_its_signature_and_three_chunks_with_right_crcs() {
+    fn the_png_has_its_signature_and_three_chunks_with_right_checksums() {
         let bytes = Written::png(&Raster::new(300, 2));
         assert_eq!(bytes[..8], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
         let chunks = Written::chunks(&bytes);

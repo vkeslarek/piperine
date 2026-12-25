@@ -401,3 +401,11 @@ vbsusr	the body voltage a card gives a silicon-on-insulator transistor, as ngspi
 zener	a diode held in its breakdown
 bsimsoi	the BSIM transistor on an insulator of ngspice, before its version number
 j	the imaginary unit, as electrical engineering writes it
+png	the Portable Network Graphics image format
+repl	the read, evaluate and print loop of the shell
+ascii	the 7-bit text code, and the text form of a raw file
+utc	coordinated universal time
+rgb	a colour as red, green and blue
+asctime	the date form of the C function of that name, as a raw file writes it
+notype	the variable type of a raw file for a value with no unit
+plotname	the header line of a raw file that names the analysis
