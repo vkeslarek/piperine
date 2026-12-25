@@ -816,7 +816,7 @@ fn an_item_with_two_initial_values_is_named() {
     // twice live, and live beside a constant
     let broken = StartEdits::broken(|body| body["live_starts"][1]["item"] = json!({"Carrier": 0}));
     LiveEdits::named(&broken, "body Holder", "carrier held has two initial values");
-    let broken = StartEdits::broken(|body| body["carriers"][0]["initial_value"] = json!({"Real": 1.0}));
+    let broken = StartEdits::broken(|body| body["carriers"][0]["initial_value"] = json!({"Real": 1.0_f64.to_bits()}));
     LiveEdits::named(&broken, "body Holder", "carrier held has two initial values");
 }
 
