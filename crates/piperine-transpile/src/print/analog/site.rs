@@ -293,7 +293,7 @@ impl<'a> AnalogPrinter<'a> {
         body.push(format!("let ok_ = Self::{name}_check_block::<f64>({});", self.block_arguments(&reads)));
         for (j, w) in f.writes.iter().enumerate() {
             match w {
-                PlanTarget::Check(_) => body.push(FrameAccess::write(j, "if ok_ { HIGH } else { LOW }")),
+                PlanTarget::Check(_) => body.push(FrameAccess::write_operation(j, "if ok_ { HIGH } else { LOW }")),
                 other => return Err(self.unsupported(&format!("the write {other:?} of the check of {name}"))),
             }
         }

@@ -771,14 +771,14 @@ impl<'a> AnalogPrinter<'a> {
 
     /// Writes the generic terms block: the inputs of the history sites, then the contributions.
     fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, inputs: &InputBindings, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
-        let mut params: Vec<String> = Vec::with_capacity(reads.len());
+        let mut params: Vec<(String, String)> = Vec::with_capacity(reads.len());
         for (_, s) in reads {
-            params.push(format!("{}: {}", self.read_name(*s), self.block_type(*s)?));
+            params.push((self.read_name(*s), self.block_type(*s)?));
         }
         // E0418 is a fault of the solve at the iterate: the evaluation at 0 that gives an affine
         // term its constant and slopes reads every pin as 0 and must not raise it
         if self.block_faults() {
-            params.push(format!("{}: bool", Self::exclusive()));
+            params.push((Self::exclusive(), "bool".to_string()));
         }
         // the records of the trace sites
         if !self.body.traces().is_empty() {
@@ -804,16 +804,16 @@ impl<'a> AnalogPrinter<'a> {
         tail = inputs.after_block.iter().cloned().chain(tail).collect();
         let outputs = self.outputs(f, &defined, &mut tail)?;
         tail.push(if self.block_faults() { format!("Ok([{}])", outputs.join(", ")) } else { format!("[{}]", outputs.join(", ")) });
+        let signature = params.iter().map(|(name, ty)| format!("{name}: {ty}")).collect::<Vec<_>>().join(", ");
         // a block over the bound is printed in runs, each a function of its own (`chunks.rs`)
         if BlockChunks::splits(&units, self.block_bound) {
-            let named: Vec<(String, String)> = params.iter().filter_map(|param| param.split_once(": ").map(|(name, ty)| (name.to_string(), ty.to_string()))).collect();
-            let block = BlockChunks::new(self, &BlockParts { params: &named, declared: &declared, prelude: &lines, units: &units, tail: &tail })?;
-            t.line(&format!("fn terms_block<R: RuntimeReal>({}) -> {returns} {{", params.join(", ")));
+            let block = BlockChunks::new(self, &BlockParts { params: &params, declared: &declared, prelude: &lines, units: &units, tail: &tail })?;
+            t.line(&format!("fn terms_block<R: RuntimeReal>({signature}) -> {returns} {{"));
             return block.print(t);
         }
         lines.extend(BlockChunks::whole(units));
         lines.extend(tail);
-        t.line(&format!("fn terms_block<R: RuntimeReal>({}) -> {returns} {{", params.join(", ")));
+        t.line(&format!("fn terms_block<R: RuntimeReal>({signature}) -> {returns} {{"));
         t.indented(|t| {
             for l in &lines {
                 t.line(l);
@@ -891,8 +891,8 @@ impl<'a> AnalogPrinter<'a> {
     fn slice_unit(&self, id: StatementId, read: &BTreeSet<u32>) -> Result<BlockUnit, TranspileError> {
         let unit = self.block_unit(id)?;
         match (self.ir.statement(id), unit) {
-            (Statement::Let { local, .. }, BlockUnit::Lines(lines)) if !read.contains(local) => {
-                Ok(BlockUnit::Lines(lines.into_iter().map(|line| if line.starts_with("let ") { format!("#[allow(unused_variables)] {line}") } else { line }).collect()))
+            (Statement::Let { local, .. }, BlockUnit::Lines(lines)) if !read.contains(local) && self.plan.prepared().omitted(id).is_none() => {
+                Ok(BlockUnit::Lines(lines.into_iter().map(|line| format!("#[allow(unused_variables)] {line}")).collect()))
             }
             (_, unit) => Ok(unit),
         }

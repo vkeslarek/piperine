@@ -11,8 +11,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{BodyId, InstanceId, NatureId, IrNetId, NodeId};
 use crate::real::IrReal;
-use crate::model::reading::carrier_uses::CarrierUsesMemo;
-use crate::model::reading::path_index::PathIndexMemo;
+use crate::model::reading::carrier_uses::CarrierUses;
+use crate::model::reading::memo::Memo;
+use crate::model::reading::path_index::PathIndex;
 
 pub(crate) mod check;
 pub(crate) mod print;
@@ -97,10 +98,13 @@ pub struct Ir {
     /// The memo of where each carrier is met by others (`Body::is_reached`, `Body::is_bound_by_child`): derived, so
     /// outside equality and serialization.
     #[serde(skip)]
-    pub(crate) carrier_uses: CarrierUsesMemo,
+    pub(crate) carrier_uses: Memo<CarrierUses>,
     /// The memo of where each path stands (`Ir::instance_at`, `Ir::node_at`, `Ir::net_at`): derived, as `carrier_uses`.
     #[serde(skip)]
-    pub(crate) paths: PathIndexMemo,
+    pub(crate) paths: Memo<PathIndex>,
+    /// The memo of the broken invariants (`Ir::check`): derived, as `carrier_uses`.
+    #[serde(skip)]
+    pub(crate) broken: Memo<Vec<check::Broken>>,
 }
 
 /// The authored path of a node that a merge (a fixed zero-potential branch) removed from the arena,

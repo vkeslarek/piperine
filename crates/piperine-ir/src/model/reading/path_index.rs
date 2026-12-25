@@ -2,7 +2,6 @@
 //! quadratic.
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
 
 use crate::model::Ir;
 
@@ -23,7 +22,7 @@ pub(crate) struct PathIndex {
 
 impl PathIndex {
     /// The index of `ir`; of two entries with one path the first stands.
-    fn of(ir: &Ir) -> PathIndex {
+    pub(crate) fn of(ir: &Ir) -> PathIndex {
         let mut index = PathIndex::default();
         for (at, instance) in ir.instances.iter().enumerate() {
             index.instances.entry(instance.path.clone()).or_insert(at as u32);
@@ -43,30 +42,5 @@ impl PathIndex {
             index.aliases.entry(alias.path.clone()).or_insert(at);
         }
         index
-    }
-}
-
-/// The memo of [`PathIndex`]. It is derived data: it never takes part in equality, cloning or serialization.
-#[derive(Debug, Default)]
-pub(crate) struct PathIndexMemo {
-    index: OnceLock<PathIndex>,
-}
-
-impl PathIndexMemo {
-    /// The index of `ir`, built on the first call.
-    pub(crate) fn of(&self, ir: &Ir) -> &PathIndex {
-        self.index.get_or_init(|| PathIndex::of(ir))
-    }
-}
-
-impl Clone for PathIndexMemo {
-    fn clone(&self) -> Self {
-        PathIndexMemo::default()
-    }
-}
-
-impl PartialEq for PathIndexMemo {
-    fn eq(&self, _: &Self) -> bool {
-        true
     }
 }

@@ -701,9 +701,9 @@ impl<'a> ExpressionPrinter<'a> {
         let atom = |text: String| Ok(ExpressionPiece::new(text, Precedence::Atom));
         match self.ir.expression(e) {
             Expression::Real(r) if self.plain => {
-                let text = Text::real(r.get());
-                let prec = if text.starts_with('-') { Precedence::Unary } else { Precedence::Atom };
-                Ok(ExpressionPiece::new(text, prec))
+                // the sign of a finite literal is written; one that is not finite is a name
+                let is_negative = r.get().is_finite() && r.get().is_sign_negative();
+                Ok(ExpressionPiece::new(Text::real(r.get()), if is_negative { Precedence::Unary } else { Precedence::Atom }))
             }
             Expression::Real(r) => atom(format!("R::constant({})", Text::real(r.get()))),
             Expression::Bool(b) => atom(b.to_string()),
@@ -1016,9 +1016,8 @@ impl<'a> ExpressionPrinter<'a> {
             written => written,
         };
         if self.plain && matches!(literal, Expression::Real(r) if r.get().is_finite()) {
-            let text = format!("{}f64", piece.at(Precedence::Low));
-            let precedence = if text.starts_with('-') { Precedence::Unary } else { Precedence::Atom };
-            return Ok(ExpressionPiece::new(text, precedence).at(Precedence::Atom));
+            let precedence = piece.precedence;
+            return Ok(ExpressionPiece::new(format!("{}f64", piece.text), precedence).at(Precedence::Atom));
         }
         if self.is_plain_real_of_open_type(receiver) {
             return Ok(format!("({} as f64)", piece.at(Precedence::Atom)));

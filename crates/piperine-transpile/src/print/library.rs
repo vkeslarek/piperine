@@ -312,10 +312,10 @@ impl LibraryPrinter {
             uses.insert(path);
         }
         // a function reads and writes its frame by position (`print/frame.rs`)
-        if functions.iter().any(|f| f.contains("ReadPosition::at(")) {
+        if plan.functions().iter().any(|f| !f.reads.is_empty()) {
             uses.insert("piperine_abi::shape::index::ReadPosition");
         }
-        if functions.iter().any(|f| f.contains("WritePosition::at(")) {
+        if plan.functions().iter().any(|f| !f.writes.is_empty()) {
             uses.insert("piperine_abi::shape::index::WritePosition");
         }
         // a trace's record is written through `Carried`; a session parameter's pin is decoded in place

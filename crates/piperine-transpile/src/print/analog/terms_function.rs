@@ -171,7 +171,7 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
                 let fold: String = slopes.map(|(_, slot)| format!(" + at_zero_[{w}].derivatives[{slot}] * {}", self.names[*slot])).collect();
                 let sum = if fold.is_empty() { "0.0".to_string() } else { format!("(0.0{fold})") };
                 t.line(&format!("// term {w} `{name}`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0"));
-                t.line(&FrameAccess::write(w, &format!("at_zero_[{w}].value + {sum}")));
+                t.line(&FrameAccess::write_operation(w, &format!("at_zero_[{w}].value + {sum}")));
             } else {
                 self.value_at_iterate(t, w);
             }
@@ -224,7 +224,7 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
         t.line("}");
         for w in self.affine_writes() {
             t.line(&format!("// term {w} `{}`: affine, c + Σ g·x from the evaluations at 0, folded from 0.0", self.writes[w]));
-            t.line(&FrameAccess::write(w, &format!("constant_{w}_ + slopes_{w}_")));
+            t.line(&FrameAccess::write_operation(w, &format!("constant_{w}_ + slopes_{w}_")));
         }
     }
 
