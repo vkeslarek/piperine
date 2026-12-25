@@ -76,6 +76,9 @@ module Top() {
     k = { let r = 1u8; for at in 0..4 { let x = if at == 2 { break; } else { 3u8 }; r += 1; } r };
     l = { let f = |q: u8| -> u8 { let x = { let y = if q > 5 { return 1; } else { 3u8 }; y }; 2 }; f(n) };
 }
+";
+    Evaluated::assert_signals(source, &[("a", 1), ("b", 1), ("d", 1), ("e", 1), ("g", 1), ("h", 1), ("i", 1), ("j", 1), ("k", 3), ("l", 1)]);
+}
 
 /// A fault in a step of a definition fails the run `E0105` though nothing reads what the step computes.
 #[test]
@@ -105,6 +108,9 @@ fn a_dead_step_of_a_definition_builds() {
     d = { let x = 1u8; if s { x = 2; } a };
     e = { let x = 1u8; if s.prev() { x = 2; } a };
 }
+";
+    Evaluated::assert_signals(source, &[("d", 3), ("e", 3)]);
+}
 
 /// A chain of `let`s, three reads a link, is computed once a link.
 #[test]
@@ -121,6 +127,9 @@ fn a_let_in_the_argument_of_an_event_leaves() {
 digital for Top {
     on at({ let f = || -> Option<f64> { let x = o?; Some(1n) }; f().unwrap_or(1.5n) }) { n <- 1; }
     on at(1.2n) { seen <- n; }
+}
+";
+    Evaluated::assert_signals(source, &[("seen", 0), ("n", 1)]);
 }
 
 /// Each variant of an enum with fields, those without fields among them, comes back from its own levels, in a constant and
@@ -157,4 +166,33 @@ digital for Top {
         s <- f(2); emit(\"end\", x: 0u16);
         let y = [[1u16, 2], [3, 4]]; y[e(1) as usize][e(0) as usize] -= e(3); emit(\"t\", x: y[1][0]); emit(\"end\", x: 0u16);
     }
+}
+";
+    assert_eq!(Evaluated::orders(source), [vec![1, 2], vec![1, 2], vec![1, 0, 3, 0]]);
+    Evaluated::assert_signals(source, &[("r", 4), ("s", 4)]);
+}
+
+/// The receiver of each intrinsic method, then its arguments as written.
+#[test]
+fn the_receiver_of_an_intrinsic_method_runs_before_its_arguments() {
+    let statements = [
+        ("let a = (e(2)..e(5)).contains(e(3));", vec![2, 5, 3]),
+        ("let a = (e(2)..=e(5)).contains(e(3));", vec![2, 5, 3]),
+        ("let r = e(2)..e(5); let a = r.contains(e(3));", vec![2, 5, 3]),
+        ("let a = (e(2)..e(5)).is_empty();", vec![2, 5]),
+        ("let a = [e(2), e(4)].contains(e(3));", vec![2, 4, 3]),
+        ("let a = [e(2), e(4)].get(e(0) as usize);", vec![2, 4, 0]),
+        ("let a = [e(2), e(4)].iter().fold(e(1), |s: u16, v: u16| s + v);", vec![2, 4, 1]),
+        ("let a = (e(2)..e(4)).fold(e(1), |s: u16, v: u16| s + v);", vec![2, 4, 1]),
+        ("let a = e(2).checked_add(e(3));", vec![2, 3]),
+        ("let a = e(2).wrapping_add(e(3));", vec![2, 3]),
+        ("let a = e(2).min(e(3));", vec![2, 3]),
+        ("let a = e(5).clamp(e(2), e(7));", vec![5, 2, 7]),
+        ("let a = (e(2) == 2).then_some(e(3));", vec![2, 3]),
+    ];
+    let body: String = statements.iter().map(|(statement, _)| format!("        {statement} emit(\"end\", x: 0u16);\n")).collect();
+    let source = format!("fn e(x: u16) -> u16 {{ emit(\"t\", x: x); x }}\nmodule Top() {{}}\ndigital for Top {{\n    on at(1n) {{\n{body}    }}\n}}\n");
+    let found = Evaluated::orders(&source);
+    let wanted: Vec<Vec<i128>> = statements.iter().map(|(_, order)| order.clone()).collect();
+    assert_eq!(found, wanted, "{source}");
 }
