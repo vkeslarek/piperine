@@ -114,10 +114,8 @@ impl<'d, 't> ConstEval<'d, 't> {
             BodyExpressionKind::Break(value) => self.exit(expr, FaultExit::Break, *value, bindings),
             BodyExpressionKind::Continue => self.exit(expr, FaultExit::Continue, None, bindings),
             BodyExpressionKind::Return(value) => self.exit(expr, FaultExit::Return, *value, bindings),
-            // `?` the checker resolved to the `impl` function of `Try` for a model's own type
+            // `?` is the call of the `impl` function of `Try` the checker resolved, `Option`'s own of `std` included
             BodyExpressionKind::Try(operand) if let Some(Callee::Method(function)) = self.types.callee(expr) => self.exec_try(expr, function, *operand, bindings).map(Some),
-            // `?` of an `Option`: its payload, or the innermost function or closure returns `None`
-            BodyExpressionKind::Try(operand) if self.typed(*operand).is_some_and(|ty| ty.is_optional(self.design)) => self.exec_option_try(expr, *operand, bindings).map(Some),
             _ => self.fold(expr, bindings).map(Some),
         }
     }
