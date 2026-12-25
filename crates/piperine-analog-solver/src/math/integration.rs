@@ -327,7 +327,7 @@ mod tests {
     }
 
     #[test]
-    fn a_state_far_above_its_own_tolerance_is_tested_relatively() {
+    fn a_state_far_above_its_own_tolerance_is_tested_against_its_size() {
         // v = [1, 1, 1.01] V: Milne's difference is 0.01 V and the bound reltol·1.01 = 1.01e-3 V, over the 1e-6 V of the
         // state: 9.9009901, as without a tolerance of its own.
         let state = DdtState { charge: [1.0, 1.0, 1.01], current: [0.0, 0.0], abstol: Some(1e-6) };
