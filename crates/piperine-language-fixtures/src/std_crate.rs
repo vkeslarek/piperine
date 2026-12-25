@@ -44,7 +44,7 @@ impl StdCrate {
         if self.namespaces.iter().any(|(name, text)| name == "core" && *text == PomSource::primitives()) {
             self = self.with_namespace("core", &PomSource::primitives_under_traits());
         }
-        self.prelude.push_str("\npub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\n");
+        self.prelude.push_str("\npub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\npub use crate::numbers::*;\n");
         self.with_namespace("traits", traits).with_namespace("option", option).with_namespace("numbers", numbers).with_namespace("sequences", sequences)
     }
 
