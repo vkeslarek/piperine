@@ -1342,6 +1342,16 @@ mod input_positions {
             assert_eq!(CallerSource::limit_seeds(&src, &[]), SeedPresence::given("1e-6"), "{before}");
             assert_eq!(CallerSource::limit_seeds(&src, &[("Top.k", "false")]), SeedPresence::left_out(), "{before}");
         }
+        // an `if` over `r` that contributes chooses nothing of the local, so `r` stays settable
+        let params = "k: bool = true; r: f64 = 1.0;";
+        let chosen = SeedPresence::top(params, "let held = Some(1u); if r > 0.0 { i(a, o) +> v(a); } if k { held = Some(2u); } else { held = None; }", "held");
+        assert_eq!(CallerSource::structural(&chosen, &["k", "r"]), [true, false]);
+        assert_eq!(CallerSource::limit_seeds(&chosen, &[]), SeedPresence::given("2e-6"));
+        assert_eq!(CallerSource::limit_seeds(&chosen, &[("Top.k", "false")]), SeedPresence::left_out());
+        // an assignment after the `limit` does not reach it
+        let after = format!("module Top(a: Electrical, o: Electrical) {{ {params} }}\nanalog for Top {{ let held = Some(1u); v(o) +> {}; if k {{ held = None; }} }}", SeedPresence::call("a", "held"));
+        assert_eq!(CallerSource::structural(&after, &["k", "r"]), [false, false]);
+        assert_eq!(CallerSource::limit_seeds(&after, &[]), SeedPresence::given("1e-6"));
     }
 
     #[test]
