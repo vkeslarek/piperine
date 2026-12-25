@@ -81,7 +81,9 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
         let frame: Vec<PlanSource> = reads.iter().map(|(_, source)| *source).collect();
         let binds = printer.bind_held(&frame, reads)?;
         t.line("#[inline(never)]");
-        t.line("fn prepared_faults(reads_: &runtime::HeldReads) -> Result<runtime::PreparedFaults, Fault> {");
+        // values that read nothing can fault too: the function then reads none of the bytes it is given
+        let held = if binds.is_empty() { "_reads" } else { "reads_" };
+        t.line(&format!("fn prepared_faults({held}: &runtime::HeldReads) -> Result<runtime::PreparedFaults, Fault> {{"));
         t.indented(|t| {
             binds.iter().for_each(|line| t.line(line));
             t.line(&format!("Ok(Self::prepared_block::<f64>({}).1)", printer.block_arguments(reads)));
