@@ -682,15 +682,18 @@ impl ValueLowering<'_, '_, '_> {
             CalleeMethod::RangeContains => self.lower_range_contains(scope, recv, args[0], origin),
             CalleeMethod::RangeIsEmpty => self.lower_range_is_empty(scope, recv, origin),
             CalleeMethod::ArrayContains => {
-                let sought = self.lower_expression(scope, args[0])?;
+                // the receiver, then the value sought (§1.5.18)
+                let sequence = Sequence { source: IteratorSource::Array(recv), adaptors: Vec::new() };
                 let mut stmts = Vec::new();
+                let prepared = self.prepare(scope, (&sequence, SequenceReading::InOrder), &mut stmts, &origin)?;
+                let sought = self.lower_expression(scope, args[0])?;
                 let local = self.hold(scope, &mut stmts, "sought", sought);
                 let element = match self.typed(recv) {
                     Some(CheckedType::Array(element, _)) => *element,
                     _ => self.typed(args[0])?,
                 };
                 let sought = SearchedElement { local, call: expr, element };
-                self.lower_consumer(scope, stmts, Sequence { source: IteratorSource::Array(recv), adaptors: Vec::new() }, Consumer::Contains(sought), ty, origin)
+                self.lower_consumer(scope, stmts, prepared, Consumer::Contains(sought), ty, origin)
             }
             CalleeMethod::IteratorSum | CalleeMethod::IteratorCount | CalleeMethod::IteratorFold | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll => {
                 let consumer = match (method, args) {
@@ -706,12 +709,14 @@ impl ValueLowering<'_, '_, '_> {
                 };
                 let sequence = self.sequence(scope, recv)?;
                 let mut stmts = Vec::new();
+                let prepared = self.prepare(scope, (&sequence, SequenceReading::InOrder), &mut stmts, &origin)?;
                 if let Consumer::Fold(_) = consumer {
+                    // the first value of a `fold` is its argument: computed after the receiver (§1.5.18)
                     let init = self.lower_expression(scope, args[0])?;
                     let local = self.hold_mutable(scope, &mut stmts, "acc", init);
-                    return self.lower_consumer_with(scope, stmts, sequence, consumer, Some(local), ty, origin);
+                    return self.lower_consumer_with(scope, stmts, prepared, consumer, Some(local), ty, origin);
                 }
-                self.lower_consumer(scope, stmts, sequence, consumer, ty, origin)
+                self.lower_consumer(scope, stmts, prepared, consumer, ty, origin)
             }
             // an adaptor gives an iterator, which has no value type: refused before its row is looked at
             other => {
@@ -722,14 +727,13 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A consumer with no accumulator of its own to start from.
-    fn lower_consumer(&mut self, scope: &mut ElaboratorScope, prelude: Vec<LoweredStmt>, sequence: Sequence, consumer: Consumer, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        self.lower_consumer_with(scope, prelude, sequence, consumer, None, ty, origin)
+    fn lower_consumer(&mut self, scope: &mut ElaboratorScope, prelude: Vec<LoweredStmt>, prepared: Prepared, consumer: Consumer, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        self.lower_consumer_with(scope, prelude, prepared, consumer, None, ty, origin)
     }
 
     /// The loop of a consumer: the accumulator (`started` when the row gave its first value) is the
-    /// block's value. `prelude` holds what was evaluated before the sequence.
-    fn lower_consumer_with(&mut self, scope: &mut ElaboratorScope, mut stmts: Vec<LoweredStmt>, sequence: Sequence, consumer: Consumer, started: Option<u32>, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let prepared = self.prepare(scope, (&sequence, SequenceReading::InOrder), &mut stmts, &origin)?;
+    /// block's value. `stmts` holds what was evaluated, the sequence `prepared` first and then the row's argument.
+    fn lower_consumer_with(&mut self, scope: &mut ElaboratorScope, mut stmts: Vec<LoweredStmt>, prepared: Prepared, consumer: Consumer, started: Option<u32>, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         // a type that is no number is summed by its written `impl Add`, from the `ZERO` of its written `impl Zero`
         let written = match consumer {
             Consumer::Sum(call) if !matches!(ty, ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::UnsignedInteger(_) | ValueType::Integer(_)) => Some(self.written_sum(scope, call, &ty, &origin)?),
@@ -842,7 +846,7 @@ impl ValueLowering<'_, '_, '_> {
         let Some((lo, hi, inclusive)) = self.range_parts(scope, recv) else { return self.held_range_contains(scope, recv, sought, origin) };
         // the bounds and the value sought are evaluated once each, in the order they are written (§1.5.18)
         let (mut statements, mut tests) = (Vec::new(), Vec::new());
-        let writes = [lo, hi, Some(sought)].into_iter().flatten().any(|operand| self.assigns(operand));
+        let writes = [lo, hi, Some(sought)].into_iter().flatten().any(|operand| self.assigns(operand) || self.has_effect(operand));
         let low = match lo {
             Some(lo) => Some(self.held_operand(scope, &mut statements, ("low", lo), writes, &origin)?),
             None => None,
@@ -877,7 +881,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The operand `operand`, named after `what`, read where the result needs it: held in `statements` when one of the operands
-    /// beside it assigns a local (`writes`) or it may fail, for it is evaluated in its order whatever the others give. A scope that
+    /// beside it assigns a local or has an effect (`writes`) or it may fail, for it is evaluated in its order whatever the others give. A scope that
     /// holds no locals reads it in place. `None` after a diagnostic.
     fn held_operand(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, (what, operand): (&str, BodyExpressionId), writes: bool, origin: &IrOrigin) -> Option<LoweredExpr> {
         let value = self.lower_expression(scope, operand)?;
@@ -939,7 +943,7 @@ impl ValueLowering<'_, '_, '_> {
             (CalleeMethod::ArrayGet, _, [index]) => {
                 // the array and then the index are evaluated once each (§1.5.18)
                 let mut statements = Vec::new();
-                let writes = self.assigns(recv) || self.assigns(*index);
+                let writes = [recv, *index].into_iter().any(|operand| self.assigns(operand) || self.has_effect(operand));
                 let array = self.held_value(scope, &mut statements, ("array", array), writes, &origin);
                 let wanted = self.reread_operand(scope, &mut statements, ("index", *index), &origin)?;
                 let limit = self.emit(Expression::Integer(i128::from(count)), usize_ty.clone(), origin.clone());

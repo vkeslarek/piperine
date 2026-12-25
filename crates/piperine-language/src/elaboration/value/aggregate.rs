@@ -331,7 +331,8 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         }
         let mut statements = Vec::new();
-        let taken_apart = scope.digital.no_locals;
+        // the elements of carriers are read one by one, so what reads the range reads no other element
+        let taken_apart = scope.digital.no_locals || self.reads_only_carriers(whole);
         let whole = if taken_apart || high - low < 2 { whole } else { self.read_once(scope, &mut statements, "ranged", whole, &origin) };
         let parts: Vec<LoweredExpr> = (low..high)
             .map(|k| {
@@ -345,6 +346,15 @@ impl ValueLowering<'_, '_, '_> {
             .collect();
         let range = self.emit(Expression::Array(parts), ValueType::Array(Box::new(element), high - low), origin.clone());
         Some(self.after(statements, range, &origin))
+    }
+
+    /// Whether `value` is a carrier, or the array of carriers an array of them is read as (one whose elements are resolved).
+    fn reads_only_carriers(&self, value: LoweredExpr) -> bool {
+        match self.state.builder.expression_kind(value) {
+            Some(Expression::Carrier(_)) => true,
+            Some(Expression::Array(items)) => items.iter().all(|item| matches!(self.state.builder.expression_kind(*item), Some(Expression::Carrier(_)))),
+            _ => false,
+        }
     }
 
     /// The value of the bound `bound` of a range index. `None` after `E0104`: the check left it to this instance, where it is below 0 or

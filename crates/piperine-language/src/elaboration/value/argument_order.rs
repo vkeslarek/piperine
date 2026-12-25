@@ -7,8 +7,8 @@ use piperine_ir::{ExpressionId as LoweredExpr, StatementId as LoweredStmt};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::ValueLowering;
 use crate::elaboration::value::operand_exits::ExitArms;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk};
-use crate::types::{Callee, RecordArgument};
+use crate::pom::{BinaryOperator, BodyExpressionId, BodyExpressionKind, BodyWalk};
+use crate::types::{Callee, CalleeMethod, RecordArgument};
 
 impl ValueLowering<'_, '_, '_> {
     /// Whether the arguments of the call `call` must be held before it is lowered: one is written before an argument of an earlier
@@ -40,7 +40,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Whether running `argument` may write a place or a record, or fault in code of its own: it holds an assignment, a block or a
     /// choice (whose statements may), or a call of a function.
-    fn has_effect(&self, argument: BodyExpressionId) -> bool {
+    pub(super) fn has_effect(&self, argument: BodyExpressionId) -> bool {
         let mut inside = Vec::new();
         BodyWalk::new(self.state.design).descendants_depth_first(argument, &mut inside);
         inside.into_iter().any(|expression| match self.state.design.expression_node(expression).kind {
@@ -49,6 +49,23 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Call { .. } => !matches!(self.state.types.callee(expression), Some(Callee::Core(_))),
             // an operator that runs a written `impl`
             _ => self.state.types.callee(expression).is_some(),
+        })
+    }
+
+    /// Whether running `expression` does nothing but give its value: it writes nothing, runs no code of its own, cannot leave
+    /// the code around it (`return`, `break`, `?`) and cannot fault (an index, a division). Only such an expression may run
+    /// later than it is written, or not at all.
+    pub(super) fn only_gives_its_value(&mut self, expression: BodyExpressionId) -> bool {
+        let mut inside = Vec::new();
+        let design = self.state.design;
+        BodyWalk::new(design).descendants_depth_first(expression, &mut inside);
+        inside.into_iter().all(|at| match design.expression_node(at).kind {
+            BodyExpressionKind::Binary { op: BinaryOperator::Div | BinaryOperator::Rem, .. } => false,
+            BodyExpressionKind::Literal(_) | BodyExpressionKind::Path(_) | BodyExpressionKind::Parenthesized(_) | BodyExpressionKind::Field { .. } => true,
+            BodyExpressionKind::Unary { .. } | BodyExpressionKind::Binary { .. } | BodyExpressionKind::Cast { .. } => self.state.types.callee(at).is_none(),
+            BodyExpressionKind::Tuple(_) | BodyExpressionKind::Array(_) | BodyExpressionKind::Range { .. } => true,
+            BodyExpressionKind::MethodCall { .. } => self.state.constants.called_row(at) == Some(CalleeMethod::ArrayLen),
+            _ => false,
         })
     }
 

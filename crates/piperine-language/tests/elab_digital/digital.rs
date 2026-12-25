@@ -824,7 +824,12 @@ fn a_cross_tolerance_that_is_not_constant_is_p0001() {
     assert_eq!(events.len(), 1, "one event: {events:?}");
     match events[0].source {
         EventSource::Cross { ttol, etol, .. } => {
-            assert_eq!(ttol.map(|t| ir.expression(t)), Some(&Expression::Real(IrReal::new(1e-12))), "the block's value is the ttol");
+            // the `let` of a value is a local, as in a body: the block binds `t` and gives it
+            let Some(Expression::Block { statements, value: Some(value) }) = ttol.map(|t| ir.expression(t)) else { panic!("a block: {ttol:?}") };
+            let [statement] = statements.as_slice() else { panic!("one `let`: {statements:?}") };
+            let piperine_ir::Statement::Let { local, initial_value: bound } = ir.statement(*statement) else { panic!("a `let`") };
+            assert_eq!(ir.expression(*bound), &Expression::Real(IrReal::new(1e-12)), "the `let` binds the constant");
+            assert_eq!(ir.expression(*value), &Expression::Local(*local), "the block's value is the ttol");
             assert_eq!(etol, None, "no etol");
         }
         ref other => panic!("a cross: {other:?}"),

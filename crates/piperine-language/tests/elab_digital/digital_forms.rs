@@ -63,9 +63,10 @@ fn a_loop_and_a_closure_run_inside_a_definition() {
     for name in ["t", "k"] {
         assert!(names.contains(&name), "`{name}` is a local of the drives: {names:?}");
     }
-    // a definition that binds nothing keeps no table of its own
+    // a `let` of a definition is a local of the drives' table, as in a body: its initializer runs once, where it is written
     let plain = SourceElaboration::ir("module Top() { signal a: Bit<u8> = 3; signal s: Bit<u8>; s = { let t = a + 1; t + t }; }", "Top");
-    assert!(plain.bodies().all(|body| body.drive_locals().is_empty()), "a `let` is read as the value it holds");
+    let held: Vec<&str> = plain.bodies().flat_map(|body| body.drive_locals().iter().map(|local| local.name.as_str())).collect();
+    assert_eq!(held, ["t"], "the `let` is one local");
 }
 
 #[test]

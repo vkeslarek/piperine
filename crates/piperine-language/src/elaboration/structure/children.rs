@@ -213,7 +213,7 @@ impl StructureLowering<'_, '_, '_> {
         // the child is no code of the block: it reads no local of it, and a node, a carrier or an iterator a `let` of the block names
         // is what the name stands for
         let mut named = ElaboratorScope::sub_scope(scope);
-        (named.digital.no_locals, named.values.inline_lets) = (true, true);
+        named.digital.no_locals = true;
         named.values.let_sources = scope.values.let_sources.clone();
         named.digital.handles = scope.digital.handles.clone();
         named.digital.element_nodes = scope.digital.element_nodes.clone();

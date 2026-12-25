@@ -229,8 +229,8 @@ fn the_standard_library_digital_to_analog_gives_transition_the_level_of_its_inpu
     assert_eq!(reached.iter().filter(|e| ir.expression(**e) == &Expression::Carrier(d)).count(), 1, "`d` is read once");
     let text = ir.print_structural();
     assert!(text.contains("drive ramp.x = if d { 1.0 } else { 0.0 }"), "{text}");
-    // A binding inside `Some` reads `Some`'s field where the name is read, as any pattern's binding in a definition does: T250
-    // (C148) deleted the refusal `a binding inside \`Some\` in a definition` with the `Option` pair, so it lowers with no local.
+    // A binding inside `Some` is a local of the drives' table, as any pattern's binding in a definition is: T250 (C148) deleted
+    // the refusal `a binding inside \`Some\` in a definition` with the `Option` pair.
     let src = "module M(in d: Bit, a: Electrical) { let r = transition(match Some(d) { Some(b) => if b { 1.0 } else { 0.0 }, None => 0.5 }, 0.0, 1n, 1n); }\n\
                analog for M { i(a) +> v(a) * r; }\n\
                module Top() { signal d: Bit = false; signal a: Electrical; let m = M(d, a); }";
@@ -238,8 +238,9 @@ fn the_standard_library_digital_to_analog_gives_transition_the_level_of_its_inpu
     assert_eq!(ir.check(), vec![]);
     let m = ResultReading::body(&ir, "M");
     let x = ResultReading::index_of(&m, "r.x");
-    let drive = m.drives().iter().find(|v| v.carrier == x).expect("the drive of `r.x`");
-    assert!(!ResultReading::reach(&ir, drive.value).iter().any(|e| matches!(ir.expression(*e), Expression::Local(_))), "no local in the drive:\n{}", ir.print_structural());
+    assert!(m.drives().iter().any(|v| v.carrier == x), "the drive of `r.x`");
+    let bound = m.drive_locals().iter().map(|local| local.name.as_str()).collect::<Vec<_>>();
+    assert_eq!(bound, ["match$0", "b"], "the subject is held once and `b` is a local of the drives, as in a body:\n{}", ir.print_structural());
 }
 
 #[test]

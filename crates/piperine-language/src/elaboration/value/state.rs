@@ -172,16 +172,13 @@ pub(in crate::elaboration) struct ValueScope {
     /// what the iteration places (`unroll.rs`).
     pub(in crate::elaboration) loop_ordinals: Vec<u64>,
     /// The source expression of each `let` that holds no value of its own and stands for its source: an iterator, a function that
-    /// holds a site, an event, and any `let` of code that binds no local (`inline_lets`).
+    /// holds a site, a sequence, an event.
     pub(in crate::elaboration) let_sources: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The initializer of each local a plain `let` bound: a condition that reads the local reads
     /// what it holds (`analog/probe_flow.rs`).
     pub(in crate::elaboration) local_initializers: BTreeMap<u32, LoweredExpr>,
     /// The names each function or closure that reaches a site was bound among, by the name bound (`intrinsic_reach.rs`).
     pub(in crate::elaboration) callable_environments: BTreeMap<DeclarationId, std::rc::Rc<crate::elaboration::digital::emitting_callables::CapturedNames>>,
-    /// Whether a plain `let` binds no local and stands for its source expression at each read: the argument of an event is an
-    /// expression of its own, which has no local to bind one to (§13 rule 4).
-    pub(in crate::elaboration) inline_lets: bool,
     /// The loops the code being lowered sits in, innermost last (`control.rs`).
     pub(in crate::elaboration) loops: Vec<ValueLoopFrame>,
     /// What a `return` of the function being lowered gives (`returns.rs`); `None` outside a function
@@ -244,7 +241,6 @@ impl ValueScope {
             let_sources: BTreeMap::new(),
             local_initializers: BTreeMap::new(),
             callable_environments: BTreeMap::new(),
-            inline_lets: false,
             loops: Vec::new(),
             result: None,
             unrolled_loops: Vec::new(),

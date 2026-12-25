@@ -135,7 +135,7 @@ pub(super) struct DependencyWalk<'a> {
     /// Per `limit` site: what its input alone reads, what a function evaluated at a solution reads in its place.
     limit_inputs: Vec<Sources>,
     stimuli: Vec<Sources>,
-    /// While a reaction is walked: the sources of every expression it evaluates.
+    /// While a reaction, a drive or an event is walked: the sources of every expression it evaluates.
     reads: Option<Sources>,
     /// While a statement of the `analog` block is walked: what the values it computes read, each `let`, assignment,
     /// discarded value and condition inside it (a site's own input is the site's, not the statement's).

@@ -720,7 +720,7 @@ impl ValueLowering<'_, '_, '_> {
                 self.analog().in_callable_environment(scope, Some(decl), |analog, scope| analog.values().lower_expression(scope, source))
             }
             // A `let` that holds no value of its own stands for its source expression, in code that binds no local
-            None if (scope.digital.no_locals || scope.values.inline_lets || self.holds_function_in_a_module_body(decl)) && scope.values.let_sources.contains_key(&decl) => self.read_let_source(scope, decl),
+            None if (scope.digital.no_locals || self.holds_function_in_a_module_body(decl)) && scope.values.let_sources.contains_key(&decl) => self.read_let_source(scope, decl),
             None => {
                 self.broken_invariant(scope.values.file, span, "a name with no value here reached lowering");
                 None
@@ -999,16 +999,15 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The statements of a block in order and its value (the last expression without `;`).
-    /// `None` after the diagnostics of every statement that could not be lowered. A block that runs a loop or assigns runs over its
-    /// locals in every code it is lowered in: where a `let` stands for its source (a drive, an event), the source of a `let` that is
-    /// assigned is not its value, and a read before an assignment is not one after it.
+    /// `None` after the diagnostics of every statement that could not be lowered. A block that binds or assigns a name, or runs a
+    /// loop, holds locals in every code it is lowered in.
     pub(in crate::elaboration) fn lower_statements(&mut self, scope: &mut ElaboratorScope, stmts: &[BodyStatementId]) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
-        if !(scope.values.inline_lets || scope.digital.no_locals) || !self.runs_in_order(scope, stmts) {
+        if !scope.digital.no_locals || !self.runs_in_order(scope, stmts) {
             return self.lower_block_statements(scope, stmts);
         }
-        let rules = (std::mem::replace(&mut scope.values.inline_lets, false), std::mem::replace(&mut scope.digital.no_locals, false));
+        scope.digital.no_locals = false;
         let lowered = self.lower_block_statements(scope, stmts);
-        (scope.values.inline_lets, scope.digital.no_locals) = rules;
+        scope.digital.no_locals = true;
         lowered
     }
 
@@ -1181,11 +1180,6 @@ impl ValueLowering<'_, '_, '_> {
                 true
             }
             _ if self.holds_optional_node(self.typed(init).as_ref()) => self.analog().bind_matched(scope, pat, init).is_some(),
-            // In the argument of an event a `let` stands for its source expression: nothing binds a local (SM-15)
-            BodyPatternKind::Identifier { binding, sub: None, .. } if scope.values.inline_lets => {
-                self.bind_source(scope, binding, init);
-                true
-            }
             BodyPatternKind::Identifier { binding, sub: None, .. } => {
                 let local = self.bind_local(scope, binding);
                 let name = self.state.design.declaration_data(binding).name.as_ref().map(|n| n.text.clone());
@@ -1211,8 +1205,6 @@ impl ValueLowering<'_, '_, '_> {
             }
             // `let (a, b) = (x, y);` is one local per component; any other value is bound once and
             // taken apart by its pattern (`aggregate.rs`).
-            // In the argument of an event a tuple `let` of names stands for the source expression of each name (SM-15)
-            BodyPatternKind::Tuple(pats) if scope.values.inline_lets && self.is_component_let(&pats, init) => self.inline_tuple_let(scope, &pats, init),
             BodyPatternKind::Tuple(pats) if self.is_component_let(&pats, init) => self.lower_tuple_let(scope, out, &pats, init, file, span),
             _ => self.lower_destructuring_let(scope, out, pat, init),
         }

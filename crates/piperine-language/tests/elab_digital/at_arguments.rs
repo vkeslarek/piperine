@@ -5,11 +5,11 @@ use piperine_language_fixtures::elaboration::SourceElaboration;
 
 #[test]
 fn sm15_ac1_argument_holds_let_match_over_discrete_values() {
-    // SM-15 AC 1: `at` is armed at the value of the argument expression
+    // SM-15 AC 1: `at` is armed at the value of the argument expression, whose `let`s are locals of it, as in a body
     let head = "#[derive(Repr, PartialEq)]\nenum Pick { Early, Late }\n";
     let arguments = [
-        ("{ let t = 2n; t * 2.0 }", "event E0 at (2e-9 * 2.0)"),
-        ("{ let (t, u) = (2n, 1n); t + u }", "event E0 at (2e-9 + 1e-9)"),
+        ("{ let t = 2n; t * 2.0 }", "event E0 at { let t = 2e-9; (t * 2.0) }"),
+        ("{ let (t, u) = (2n, 1n); t + u }", "event E0 at { let t = 2e-9; let u = 1e-9; (t + u) }"),
         ("if mode > 1 { 3n } else { 4n }", "event E0 at if (mode > 1u64) { 3e-9 } else { 4e-9 }"),
         ("match pick { Pick::Early => 5n, Pick::Late => 6n }", "event E0 at if matches!(pick, Pick::Early) { 5e-9 } else { 6e-9 }"),
     ];

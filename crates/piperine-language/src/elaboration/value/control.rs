@@ -51,12 +51,16 @@ impl ValueLowering<'_, '_, '_> {
             self.broken_invariant(scope.values.file, node.span, "an assignment to a place whose type has no value in the IR reached lowering");
             return false;
         }
+        // `place op= value` evaluates each index once, before the old value and `value` (§1.5.12): the target reads it twice and the
+        // value may assign what it names, so where either has an effect the index is held first
+        let method = matches!(self.state.types.callee(expr), Some(Callee::Method(_)));
+        if op.is_some() && (method || crate::pom::BodyWalk::new(self.state.design).operands(expr).into_iter().any(|operand| self.has_effect(operand))) {
+            self.hold_indexes(scope, out, &mut place, node.span);
+        }
         // `a &= b` on a library type is `a = a & b`: the call of the operator's `impl` function (Appendix H.10 rule 4)
         if op.is_some()
             && let Some(Callee::Method(function)) = self.state.types.callee(expr)
         {
-            // the element written is the one the call's receiver was read from, whatever the call's argument writes (§1.5.12)
-            self.hold_indexes(scope, out, &mut place, node.span);
             let origin = self.expression_origin(expr);
             let Some(value) = self.lower_method_call(scope, expr, function, lhs, &[rhs], origin) else { return false };
             out.push(self.statement(Statement::Assign { place, operator: None, value }));

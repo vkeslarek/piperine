@@ -47,7 +47,6 @@ impl StructureLowering<'_, '_, '_> {
         // the event is the reader's: only its names are the block's
         child.analog.in_analog_code = scope.analog.in_analog_code;
         child.values.position = scope.values.position;
-        child.values.inline_lets = scope.values.inline_lets;
         child.digital.no_locals = scope.digital.no_locals;
         child.digital.in_reaction = scope.digital.in_reaction;
         child.digital.event_parts = std::mem::take(&mut scope.digital.event_parts);

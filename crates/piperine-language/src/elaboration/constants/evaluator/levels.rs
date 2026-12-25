@@ -303,7 +303,9 @@ impl ConstEval<'_, '_> {
         let Some(position) = tag.discriminants.iter().position(|discriminant| piperine_ir::TypeVariantData::pattern_of(*discriminant, tag.tag_levels) == read) else { return Ok(None) };
         let variant = self.variants_of(nominal.declaration)[position];
         let fields = self.field_types(nominal, variant);
-        if fields.is_empty() {
+        // the form the evaluator holds a value of the enum in (`aggregates.rs`): its position where no variant has a field, and
+        // else the variant with its parts, a variant without fields among them
+        if !self.enum_has_fields(variant) {
             return Ok(Some(TypeConstant::Integer(position as i128)));
         }
         let payload = levels.get(tag.tag_levels as usize..).unwrap_or(&[]);

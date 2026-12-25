@@ -61,7 +61,7 @@ impl StructureLowering<'_, '_, '_> {
             return self.publish_analog_let(scope, frame, site, origin);
         }
         if !scope.analog.in_analog_block {
-            return self.read_analog_let_in_place(scope, frame, site, slice, ty, origin);
+            return self.read_analog_let_in_place(scope, frame, site, slice, origin);
         }
         if !scope.analog.reached_lets.contains_key(&(frame, site.binding)) {
             self.hold_analog_lets(scope, frame, site)?;
@@ -124,24 +124,20 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The read of the `let` outside every `analog` block: the statements it needs are lowered there, over the locals of the code
-    /// that reads it, and give the local that holds it. In the argument of an event, which binds no local, each `let` stands for its
-    /// source.
-    fn read_analog_let_in_place(&mut self, scope: &mut ElaboratorScope, frame: usize, site: AnalogLetSite, slice: Rc<AnalogSlice>, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    /// that reads it, and give the local that holds it.
+    fn read_analog_let_in_place(&mut self, scope: &mut ElaboratorScope, frame: usize, site: AnalogLetSite, slice: Rc<AnalogSlice>, origin: IrOrigin) -> Option<LoweredExpr> {
         let DeclarationKind::Behavior(behavior) = &self.state.design.declaration_data(site.block).kind else { return None };
         let statements = behavior.body.clone();
         let entry = self.enter_frame(scope, frame);
         let mut child = self.child_block_scope(scope, frame, site.block);
         child.analog.slice = Some(slice);
-        (child.digital.no_locals, child.values.inline_lets) = (scope.values.inline_lets, scope.values.inline_lets);
+        child.digital.no_locals = scope.digital.no_locals;
         child.values.locals = std::mem::take(&mut scope.values.locals);
-        let before = child.values.locals.len();
         let lowered = self.values().lower_statements(&mut child, &statements);
-        let bound = child.values.locals.len() > before;
         scope.values.locals = std::mem::take(&mut child.values.locals);
         let read = match lowered {
-            Some(_) if scope.values.inline_lets && !bound => self.values().lower_binding_path(&mut child, site.binding, site.expression, ty, origin),
             // the code that reads binds no local: the child computes the value
-            Some(_) if scope.values.inline_lets => {
+            Some(_) if scope.digital.no_locals => {
                 self.leave_frame(scope, entry);
                 return self.publish_analog_let(scope, frame, site, origin);
             }
