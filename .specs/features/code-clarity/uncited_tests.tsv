@@ -2727,3 +2727,67 @@ piperine-language	(unit tests) elaboration/constants/shared_table.rs	a_shared_ta
 piperine-language	(unit tests) elaboration/constants/shared_table.rs	a_copy_changes_alone_and_equal_entries_make_equal_tables	kept: asserts that a changed copy leaves its original as it was and that the order of insertion does not tell two tables apart; its nearest test in the file, a_shared_table_holds_what_an_ordered_map_holds, asserts one table and no copy
 piperine-language	(unit tests) elaboration/constants/shared_table.rs	a_join_has_both_tables_and_the_second_one_wins	kept: asserts the entries of each join of seven tables apart, nested and interleaved; its nearest test in the file, a_join_with_a_changed_copy_costs_the_change, asserts the work of a join
 piperine-language	(unit tests) elaboration/constants/shared_table.rs	a_join_with_a_changed_copy_costs_the_change	kept: asserts that a join of 10 000 entries with a copy that has one more compares only the path to it; its nearest test in the file, a_join_has_both_tables_and_the_second_one_wins, asserts the entries of a join
+piperine-api	(unit tests) plot.rs	tick_labels_are_written_as_a_person_writes_them	kept: asserts the labels of a linear axis are in one notation for the whole axis, decided by its largest tick, zero a plain 0
+piperine-api	(unit tests) raw_file.rs	a_logic_is_its_number_and_nan_with_an_unknown_level	kept: asserts a logic value of the raw file is its number, past 2^64 the nearest f64, and NaN with any unknown or floating bit, also in an array and a field of Some
+piperine-api	(unit tests) raw_file.rs	an_analysis_with_no_scale_is_refused_naming_it	kept: asserts a raw file of an analysis with no scale (tf) is refused with P0010 naming `raw` and the analysis
+piperine-api	(unit tests) raw_file.rs	an_operating_point_that_prints_nothing_is_refused	kept: asserts a raw file of an operating point that prints nothing is refused, since ngspice cannot load one with no variable
+piperine-api	session	a_typed_path_is_written_relative_to_the_manifest	kept: asserts a path typed from another directory is written relative to the manifest, also when the directory is not there yet
+piperine-api	session	a_typed_path_through_a_link_names_the_directory_the_system_reads	kept: asserts a typed path through a symbolic link names the directory the system reads, not the one the text spells
+piperine-cli	(unit tests) commands/external.rs	a_name_with_a_separator_does_not_leave_the_directory	kept: asserts a command name with a path separator finds no external program outside the directories of PATH
+piperine-cli	(unit tests) render/png.rs	the_ticks_labels_and_titles_are_drawn	kept: asserts the PNG draws each axis tick, its label and both axis titles at their places
+piperine-cli	(unit tests) render/svg.rs	a_lane_of_the_widest_integers_is_drawn	kept: asserts a lane whose integers span more than an i128 draws the ends as low and high and zero half way
+piperine-cli	(unit tests) render/svg.rs	a_lane_value_holds_until_the_next_abscissa_even_an_unknown_one	kept: asserts a lane value is drawn up to the next abscissa when the next value is unknown, and the path starts again at the next known one
+piperine-cli	(unit tests) render/text_plot.rs	a_narrow_spike_reaches_the_row_of_its_maximum	kept: asserts a spike narrower than a terminal column holds every row up to its maximum
+piperine-cli	(unit tests) render/text_plot.rs	a_pulse_narrower_than_a_column_is_seen_in_its_lane	kept: asserts a pulse narrower than a column is marked in its boolean lane and the note under the plot says what the mark is
+piperine-cli	(unit tests) render/text_plot.rs	an_integer_lane_is_high_above_the_middle_of_its_range	kept: asserts an integer lane is high only above the middle of its range
+piperine-cli	(unit tests) render/text_plot.rs	two_signals_are_drawn_whole	kept: asserts the whole terminal plot of two signals, line by line
+piperine-cli	commands	a_fatal_during_run_fails_the_line_and_the_shell_goes_on	kept: asserts a fatal during `run` fails that line, keeps the rows up to it and the shell reads the next line
+piperine-cli	commands	a_line_that_is_not_utf8_fails_and_the_shell_goes_on	kept: asserts a line that is not UTF-8 fails by name and the shell goes on
+piperine-cli	commands	a_program_a_signal_ends_is_exit_1_and_said	kept: asserts an external program ended by a signal is exit 1 and the message says so
+piperine-cli	commands	a_program_that_cannot_start_is_exit_1_naming_it	kept: asserts an external program that cannot start is exit 1 naming its file
+piperine-cli	commands	a_project_that_does_not_load_fails_before_the_input_is_read	kept: asserts `repl` on a project that does not load fails with E0170 before any input line is read
+piperine-cli	commands	a_raw_and_a_plot_cannot_both_be_standard_output	kept: asserts `raw` and `plot` both `-` are refused with P0010 before the compile
+piperine-cli	commands	a_raw_of_dash_is_standard_output_and_holds_nothing_else	kept: asserts `--raw -` writes the file's bytes alone to standard output, in both forms, and the report to standard error
+piperine-cli	commands	a_run_key_of_dash_is_standard_output_too	kept: asserts a manifest run whose `csv` or `records` is `-` writes the same bytes to standard output
+piperine-cli	commands	a_str_param_is_refused_by_set_as_by_param	kept: asserts `set` of a `str` param in the shell is refused with the code `--param` is refused with
+piperine-cli	commands	a_sweep_writes_a_csv_of_dash_to_standard_output_alone	kept: asserts a sweep's `--csv -` writes the file's bytes alone to standard output and the report to standard error
+piperine-cli	commands	a_sweep_writes_records_of_dash_to_standard_output_alone	kept: asserts a sweep's `--records -` writes the records alone to standard output and the report to standard error
+piperine-cli	commands	add_of_a_url_that_is_not_the_package_name_writes_the_package_name	kept: asserts `add --git` of a URL whose last segment is not the package name writes `package` in the entry
+piperine-cli	commands	add_reads_a_relative_path_from_the_directory_it_is_typed_in	kept: asserts `add --path` reads a relative path from the directory it is typed in
+piperine-cli	commands	add_under_another_key_writes_the_package_name	kept: asserts `add` under another key writes the package name for a path and a git source, and the next command resolves
+piperine-cli	commands	add_with_project_reads_a_relative_path_from_the_directory_it_is_typed_in	kept: asserts with `--project` a relative path of `add` is still read from the directory it is typed in
+piperine-cli	commands	add_writes_an_absolute_path_as_given	kept: asserts `add --path` writes an absolute path as given
+piperine-cli	commands	an_empty_path_entry_is_not_the_working_directory	kept: asserts an empty entry of PATH is not the working directory when an external program is looked up
+piperine-cli	commands	any_two_outputs_of_dash_are_refused_by_name	kept: asserts any two of raw, csv, records and plot written as `-` are refused with P0010 naming both, before the compile
+piperine-cli	commands	list_leaves_out_a_program_a_built_in_command_shadows	kept: asserts `--list` leaves out an external program a built-in command or alias shadows
+piperine-cli	commands	offline_fails_clean_and_repl_when_a_dependency_is_not_locked	kept: asserts `clean` and `repl` under `--offline` fail with E0172 on a dependency the lockfile lacks and write no lockfile
+piperine-cli	commands	raw_on_a_sweep_exits_1_before_the_compile	kept: asserts a raw file of a swept run is refused with P0010 before the compile
+piperine-cli	commands	remove_under_locked_or_offline_fails_and_restores_the_manifest	kept: asserts `remove` under `--offline` or `--locked` that cannot resolve restores the manifest, and one that can drops the lockfile entry
+piperine-cli	commands	set_gives_the_value_param_gives_for_every_type	kept: asserts `set` in the shell gives each param type, wide integers and f128 included, the value `--param` gives it
+piperine-cli	commands	set_on_a_finished_operating_point_is_refused	kept: asserts `set` on a finished operating point is refused with P0012
+piperine-cli	commands	set_on_a_finished_transient_holds_from_the_next_continue	kept: asserts `set` on a finished transient holds from the next `continue`, checked against the RC decay
+piperine-cli	commands	set_reads_a_nan_and_a_radix_literal_as_param_does	kept: asserts `set` reads a NaN and a radix literal as `--param` does
+piperine-cli	commands	update_is_refused_under_locked_and_under_offline	kept: asserts `update` is refused with E0176 under `--locked` and E0172 under `--offline`, the lockfile unchanged
+piperine-project	project	a_default_branch_whose_name_is_not_utf8_is_followed	kept: asserts a default branch whose name is not UTF-8 is followed by an update
+piperine-project	project	a_failed_update_writes_nothing	kept: asserts an update that fails on one repository leaves the lockfile as it was, and the update of the other package alone succeeds
+piperine-project	project	a_key_that_is_not_the_package_name_is_written_with_package	kept: asserts a key that differs from the package name is written with `package`, after the reference key, and an equal one is not
+piperine-project	project	a_manifest_made_read_only_is_not_replaced	kept: asserts a read-only manifest is not replaced and the error is E0170 with the system's reason
+piperine-project	project	a_reference_name_that_is_not_utf8_is_passed_over	kept: asserts a reference whose name is not UTF-8 does not stop the resolution of the others
+piperine-project	project	a_repository_holds_the_commits_it_was_given	kept: asserts only an existing commit object of a cached repository counts as held
+piperine-project	project	a_resolution_reports_what_it_changed_in_the_lockfile	kept: asserts a resolution reports the lockfile entries it added, removed or moved, and none when nothing changed
+piperine-project	project	a_write_that_fails_leaves_the_old_file_whole	kept: asserts a write of the manifest that fails leaves the old bytes and no temporary file
+piperine-project	project	dotted_keys_inside_an_inline_table_are_edited_as_one_dependency	kept: asserts dotted keys inside an inline table are added to and removed as one dependency
+piperine-project	project	locked_reads_what_the_lockfile_says_and_not_its_bytes	kept: asserts `--locked` accepts a lockfile by what it says, whatever its line ends, comments and order, and leaves its bytes
+piperine-project	project	locked_refuses_an_entry_that_says_otherwise	kept: asserts `--locked` refuses each entry that disagrees with what resolves, naming why
+piperine-project	project	locked_refuses_an_update	kept: asserts `--locked` refuses an update of all and of one package with E0176, the lockfile unchanged
+piperine-project	project	locked_refuses_what_a_path_dependency_adds	kept: asserts `--locked` refuses what a path dependency adds, at that dependency's manifest, and fetches nothing
+piperine-project	project	offline_refuses_an_update	kept: asserts `--offline` refuses an update with E0172 and fetches nothing
+piperine-project	project	open_of_a_missing_file_or_of_no_toml_is_e0170	kept: asserts opening a missing manifest or one that is no TOML is E0170
+piperine-project	project	remove_from_a_multi_line_inline_table_takes_the_comments_above_the_entry	kept: asserts removing from a multi-line inline table takes the comments above the removed entry and no other
+piperine-project	project	the_lockfile_holds_the_url_as_the_manifest_writes_it	kept: asserts the lockfile holds a git URL as the manifest writes it
+piperine-project	project	two_repositories_of_like_paths_are_resolved_apart	kept: asserts two repositories whose paths read the same with `/` as `_` are checked out apart
+piperine-project	project	two_urls_never_share_a_cache_directory	kept: asserts the cache directory of a URL is one stable name that differs between different URLs and not between two spellings of one
+piperine-project	project	update_follows_a_new_default_branch	kept: asserts an update follows a default branch that changed in the repository
+piperine-project	project	update_of_one_package_moves_each_of_its_sources	kept: asserts an update of one package moves every source that package is asked for from
+piperine-project	project	update_refuses_a_branch_that_is_gone	kept: asserts an update of a branch that is gone is E0172 naming it, the lockfile unchanged
+piperine-api	session	removing_an_absent_name_through_the_host_lists_the_dependencies	kept: asserts `remove` of an absent name through the host is P0010 listing the dependencies in manifest order, or saying there is none

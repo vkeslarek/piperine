@@ -179,11 +179,20 @@ impl FrozenSvg {
 
 #[test]
 fn an_svg_plot_is_the_bytes_it_was() {
-    // CLP-08 AC 5: whole files, of one run and of a sweep's family, frozen under `tests/plots`
+    // CLP-08 AC 5: whole files, of one run, of a sweep's family and of a lane that becomes unknown, frozen under
+    // `tests/plots`
     let project = ProjectDirectory::rc_copy();
     PiperineProcess::stdout_of(&PiperineProcess::piperine_shared(project.path(), &["run", "step", "--plot", "step.svg"]));
     FrozenSvg::holds(&project.path().join("step.svg"), include_str!("../plots/step.svg"));
     let (_held, directory) = ProjectDirectory::copy_of(&ProjectDirectory::fixture("batches"), "batches");
     PiperineProcess::stdout_of(&PiperineProcess::piperine_in(&directory, &["run", "family", "--plot", "family.svg"]));
     FrozenSvg::holds(&directory.join("family.svg"), include_str!("../plots/family.svg"));
+    let (_lane_held, lane) = ProjectDirectory::copy_of(&ProjectDirectory::fixture("fading_lane"), "fading_lane");
+    PiperineProcess::stdout_of(&PiperineProcess::piperine_in(&lane, &["run", "lane", "--plot", "lane.svg"]));
+    FrozenSvg::holds(&lane.join("lane.svg"), include_str!("../plots/lane.svg"));
+    // by hand: the area is 710 wide from 70 and the run 4 us, so 1, 2 and 3 us are at 247.50, 425.00 and 602.50; the
+    // 10 of 1 us is drawn up to 2 us, where the value is `None`, and the path starts again at 3 us
+    let svg = ProjectDirectory::read(&lane.join("lane.svg"));
+    let path = svg.lines().find(|line| line.starts_with("<path class=\"lane\" data-signal=\"Top.n.Some.0\"")).expect("a lane for the value of n");
+    assert!(path.contains("L247.50 406.00 L425.00 406.00 M602.50 "), "{path}");
 }

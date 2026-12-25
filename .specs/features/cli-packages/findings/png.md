@@ -10,7 +10,7 @@
 - Tick labels: one notation for a linear axis, taken from its largest tick: an exponent below `1e-4` or from `1e5` on
   (`0, 1e-6, 2e-6`), else a plain decimal. A log axis labels each decade by its own size (`0.001, 0.0001, 1e-5`). One
   common exponent said once was not taken: the three renderers and `Plot` would each need a place for it.
-- `the_palette_is_the_svgs` reads `svg.rs` with `include_str!` from the line that starts `const PALETTE`: a rewrap of
+- `the_palette_is_that_of_the_svg` reads `svg.rs` with `include_str!` from the line that starts `const PALETTE`: a rewrap of
   that line in `svg.rs` turns it red.
 
 ## Faults found and fixed here (asked by the coordinator)

@@ -1,0 +1,10 @@
+[package]
+name = "fading_lane"
+version = "0.1.0"
+
+[run.lane]
+analysis = "transient"
+top = "Top"
+stop = 4e-6
+print_step = 1e-6
+print = ["n"]

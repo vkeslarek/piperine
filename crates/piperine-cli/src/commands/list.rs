@@ -56,7 +56,7 @@ mod tests {
         ListCommand.write(OsStr::new(""), &mut out).expect("a vector takes writes");
         let text = String::from_utf8(out).expect("text");
         let names: Vec<&str> = text.lines().filter_map(|line| line.split_whitespace().next()).collect();
-        assert_eq!(names, ["check", "build", "run", "test", "new", "clean", "fmt", "info", "add", "remove", "tree", "update", "repl", "py"], "{text}");
+        assert_eq!(names, ["check", "build", "run", "test", "new", "clean", "fmt", "info", "add", "remove", "tree", "update", "repl", "abi-check", "py"], "{text}");
         assert!(text.lines().any(|line| line.starts_with("clean ") && line.ends_with("Remove the project's target directory")), "{text}");
     }
 }

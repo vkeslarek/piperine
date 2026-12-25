@@ -234,7 +234,7 @@ The user's answers Q1 (a), Q2 (a) and Q3 (a) stand as written above. Everything 
 2. WHEN `plot` is `-` THEN the system SHALL draw the plot as text on standard output after the table, at most 100 columns wide, as A18 lays it out (CLP-08)
 3. IF `plot` names a path with an extension other than `.svg` and `.png` THEN the system SHALL report `P0010` naming the key and the two extensions (CLP-08)
 4. WHEN a sweep gives `plot` THEN the family of its points SHALL be drawn in the format the path names, as one run's plot is (CLP-08)
-5. WHILE `plot` names a `.svg` path the bytes of the `.svg` SHALL be as before, except the tick labels of an axis, written in one notation per linear axis (ac4ed03d3) (CLP-08; amended 2026-12-24, ruling of the orchestrator)
+5. WHILE `plot` names a `.svg` path the bytes of the `.svg` SHALL be as before, except three repairs: the tick labels of an axis (ac4ed03d3), the last value of a digital lane drawn up to the instant it becomes unknown (68b21bde2), and lanes whose integers span more than an i128 (4426a9fda) (CLP-08; amended 2026-12-24, ruling of the orchestrator)
 
 **Independent Test**: in `examples/rc`, `piperine run step --plot out.png` writes a PNG whose width and height are the SVG's, 800 by 480.
 
