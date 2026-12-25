@@ -54,6 +54,7 @@ mod moves;
 mod natures;
 mod packages;
 mod pom;
+mod references;
 mod simulation;
 mod sizing;
 mod solver;
