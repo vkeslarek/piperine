@@ -904,6 +904,8 @@ fn blinky_runs_to_its_stop_in_the_book() {
 #[test]
 fn abi_check_prints_a_verdict_per_section() {
     // CONF-13 AC 2: the command and its output, of a library that keeps the ABI and of one that breaks a section, and what the part says of them
+    // device-authoring~e1de6922 "The function current has a value it refuses, so the check saw it fail and judged it."
+    // device-authoring~106759a8 "The switch BREAK_PARTIAL gives one partial of the current the wrong sign, the fault this chapter called the hardest to see."
     let html = BookHtml::content();
     let (from, to) = BookHtml::span_of(&html, "device-authoring");
     let checks: Vec<&Checked> = HeldListings::checked().iter().filter(|c| c.at >= from && c.at < to && c.command.starts_with("piperine abi-check")).collect();
