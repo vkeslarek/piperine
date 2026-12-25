@@ -329,7 +329,7 @@ impl GenericsSolver<'_, '_> {
             return self.expressions().infer(value);
         }
         let result = (!self.mentions_open_parameter(&result, inference)).then_some(&*result);
-        self.expressions().closure_typed(closure, &parameters, result)?;
+        self.expressions().closure_typed_in_place(value, &parameters, result);
         self.state.result.expressions[closure.index()].clone()
     }
 

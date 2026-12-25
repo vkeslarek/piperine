@@ -799,3 +799,13 @@ fn a_param_default_is_lifted_as_a_placement_value_is() {
     let source = "struct VR { v: f64 }\nimpl Lift<f64> for VR { fn lift(x: f64) -> VR { VR { v: x } } }\nmodule Cell(o: Electrical) { r: VR = 2e3; }\nanalog for Cell { v(o) +> r.v; }\nmodule Top() { signal o: Electrical; let c = Cell(o); }\n";
     CheckedSource::assert_standard_top_clean(source, "Top");
 }
+
+#[test]
+fn a_closure_at_the_end_of_a_block_reads_the_names_of_the_block() {
+    // a block value was typed as its closure alone, so a name of the block had no type: the internal error `P0004`
+    let law = "module Law<F: Fn(f64) -> f64, G: Fn(f64) -> f64>(a: Electrical) { f: F; g: G; }\nanalog<F, G> for Law<F, G> { i(a, gnd) +> f(v(a, gnd)) + g(v(a, gnd)); }";
+    let placed = format!("{law}\nmodule Top() {{ signal x: Electrical; let i = Law {{ f: {{ let k = 2.0; |u| u * k }}, g: {{ let k = 3.0; |u| u * k }} }}(x); }}\n");
+    CheckedSource::assert_standard_top_clean(&placed, "Top");
+    let called = "module Top() { signal o: Electrical; }\nanalog for Top { v(o) +> { let k = 2.0; |u| u * k }(1.0); }\n";
+    CheckedSource::assert_standard_top_clean(called, "Top");
+}

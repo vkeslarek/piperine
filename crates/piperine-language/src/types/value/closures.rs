@@ -37,6 +37,27 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// Types the closure `expr` stands for, its parameters of the types `declared`, where it stands: after the statements of the
+    /// blocks around it, whose names it reads, and `expr` takes its type. What [`Self::closure_typed`] gives of the closure;
+    /// `None`, with nothing done, for an `expr` that stands for none.
+    pub(in crate::types) fn closure_typed_in_place(&mut self, expr: BodyExpressionId, declared: &[CheckedType], result: Option<&CheckedType>) -> Option<CheckedType> {
+        let typed = match self.state.design.expression_node(expr).kind.clone() {
+            BodyExpressionKind::Closure { .. } => return self.closure_typed(expr, declared, result),
+            BodyExpressionKind::Parenthesized(inner) => self.closure_typed_in_place(inner, declared, result),
+            BodyExpressionKind::Block(block) => {
+                let (last, before) = block.statements.split_last()?;
+                self.statements(before, None);
+                let crate::pom::BodyStatementKind::Expression { expression: inner, semi: false } = self.state.design.statement_node(*last).kind else { return None };
+                self.closure_typed_in_place(inner, declared, result)
+            }
+            _ => None,
+        };
+        if let Some(closure) = self.closure_expression(expr) {
+            self.state.result.expressions[expr.index()] = self.state.result.expressions[closure.index()].clone();
+        }
+        typed
+    }
+
     /// Whether the closure `expr` stands for has a parameter whose type is not all written: none written, or one that holds a
     /// `_`, which inference fills as it fills a `let`'s (§1.2.12, §1.4.4).
     pub(super) fn has_open_parameter(&self, expr: BodyExpressionId) -> bool {
