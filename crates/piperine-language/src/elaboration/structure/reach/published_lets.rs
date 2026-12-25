@@ -20,7 +20,6 @@ use super::slots::ReachedSlot;
 use crate::elaboration::analog::AnalogLowering;
 use crate::elaboration::elaborator::{Elaboration, ElaboratorScope};
 use crate::elaboration::structure::StructureLowering;
-use crate::elaboration::structure::body::NodePlan;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationId, Design, FileId};
 
@@ -251,8 +250,8 @@ impl StructureLowering<'_, '_, '_> {
         let nature = self.published_nature();
         let name = format!("{prefix}{}", self.published_name(binding, part));
         let origin = self.state.locator.declaration(binding);
-        let spec = BodyNode { name: name.clone(), nature, role, initial_value: None, origin: origin.clone() };
-        self.state.digital.structure.nodes.push((spec, NodePlan { name, role, nature, initial_value: None, origin }));
+        let spec = BodyNode { name, nature, role, initial_value: None, origin };
+        self.state.digital.structure.nodes.push(spec);
         Terminal::Node(self.state.digital.structure.nodes.len() as u32 - 1)
     }
 

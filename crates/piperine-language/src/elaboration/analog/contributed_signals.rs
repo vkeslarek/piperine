@@ -223,7 +223,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Whether the node `node` of the body is of a signal-flow nature.
     pub(super) fn is_signal_flow_node(&self, node: u32) -> bool {
-        let Some((node, _)) = self.state.digital.structure.nodes.get(node as usize) else { return false };
+        let Some(node) = self.state.digital.structure.nodes.get(node as usize) else { return false };
         let declared = self.state.analog.natures.iter().find(|(_, nature)| **nature == node.nature);
         declared.is_some_and(|(declaration, _)| self.state.design.nature_kind(*declaration) == NatureKind::SignalFlow)
     }

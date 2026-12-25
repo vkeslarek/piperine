@@ -22,7 +22,6 @@
 use crate::elaboration::structure::StructureLowering;
 use piperine_ir::{BodyNode, Carrier, CarrierRole, ExpressionId as LoweredExpr, NodeRole, IrOrigin, Terminal, ValueType};
 
-use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::digital::carriers::CarrierFrame;
 use crate::elaboration::structure::hoist::PlacementKey;
@@ -493,9 +492,8 @@ impl StructureLowering<'_, '_, '_> {
         for flat in 0..count {
             let element = format!("{name}{}", shape.subscripts(u64::from(flat)));
             let origin = self.state.locator.declaration(decl);
-            let spec = BodyNode { name: format!("{prefix}{element}"), nature, role: NodeRole::Reached, initial_value: None, origin: origin.clone() };
-            let plan = NodePlan { name: format!("{prefix}{element}"), role: NodeRole::Reached, nature, initial_value: None, origin };
-            self.state.digital.structure.nodes.push((spec, plan));
+            let spec = BodyNode { name: format!("{prefix}{element}"), nature, role: NodeRole::Reached, initial_value: None, origin };
+            self.state.digital.structure.nodes.push(spec);
             self.state.digital.structure.reaches.push(ReachedSlot { child, kind: ReachedKind::Node, slot: first + flat, name: format!("{below}{element}") });
         }
         self.state.structure.frames[frame].nodes.insert(decl, Terminal::Node(first));
@@ -587,9 +585,8 @@ impl StructureLowering<'_, '_, '_> {
         let declared = data.name.as_ref().map_or("", |n| n.text.as_str());
         let name = format!("{}{declared}", self.state.structure.frames[frame].prefix);
         let origin = self.state.locator.declaration(decl);
-        let spec = BodyNode { name: name.clone(), nature, role: NodeRole::Reached, initial_value: None, origin: origin.clone() };
-        let plan = NodePlan { name, role: NodeRole::Reached, nature, initial_value: None, origin };
-        self.state.digital.structure.nodes.push((spec, plan));
+        let spec = BodyNode { name: name.clone(), nature, role: NodeRole::Reached, initial_value: None, origin };
+        self.state.digital.structure.nodes.push(spec);
         let node = self.state.digital.structure.nodes.len() as u32 - 1;
         self.state.digital.structure.reaches.push(ReachedSlot { child, kind: ReachedKind::Node, slot: node, name: format!("{below}{declared}") });
         let terminal = Terminal::Node(node);
