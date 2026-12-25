@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use piperine_ir::{CarrierRole, ValueType};
 use piperine_digital_solver::plan::DigitalPlan;
+use piperine_plan::DriveLayout;
 use piperine_solver::prelude::{ActAt, LiveAction, LiveTransient, ParamValue, SetOutcome};
 
 use crate::composite::CellShape;
@@ -211,9 +212,10 @@ impl Session {
         }
         let (net, value_type, resolved) = self.top_input(port)?;
         let mut bytes = CarrierWrite { ir: self.ir(), name: port, role: "port", value_type: &value_type }.bytes(&value)?;
-        // a drive of a resolved net is present: its `driving` byte follows the value (ABI §4.2)
+        // a drive of a resolved net is present: its `driving` byte follows the value (ABI §9.1)
         if resolved {
-            bytes.push(1);
+            let layout = DriveLayout::of(self.ir(), &value_type).ok_or_else(|| Failure::Backend(format!("{named}: no drive net holds its type")))?;
+            bytes = layout.present(bytes);
         }
         let time = self.action_time(at, &named)?;
         let value = ParamValue::Bytes(bytes);

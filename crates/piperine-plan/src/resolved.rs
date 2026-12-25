@@ -32,11 +32,16 @@ impl DriveLayout {
     /// The bytes of a drive net that holds `value` of the driven type `driven` as a present drive: the value's bytes,
     /// then `driving` 1; `None` for a value no pin holds.
     pub fn initial_value_bytes(&self, ir: &Ir, driven: &ValueType, value: piperine_ir::TypeConstant) -> Option<Vec<u8>> {
-        let mut bytes = PinLayout::bytes_in(ir, driven, value)?;
-        bytes.resize(self.driving_at as usize, 0);
-        bytes.push(1);
-        bytes.resize(self.size() as usize, 0);
-        Some(bytes)
+        Some(self.present(PinLayout::bytes_in(ir, driven, value)?))
+    }
+
+    /// The bytes of a drive net that holds a present drive of the value whose bytes are `value`: they, then `driving` 1, then
+    /// the padding the alignment asks for.
+    pub fn present(&self, mut value: Vec<u8>) -> Vec<u8> {
+        value.resize(self.driving_at as usize, 0);
+        value.push(1);
+        value.resize(self.size() as usize, 0);
+        value
     }
 
     /// The offset of the `driving` byte inside a drive net.
