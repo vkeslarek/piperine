@@ -14,3 +14,5 @@ Base: `content.html` lines 8-466. A touch: no listing changed, none added.
 - **Try it, first answer (already stated; checked):** `piperine run step --param c1.c=2.2e-9` prints
   `@1.524897e-6 Step.mon trip v=5.000000e-1`.
 - References are now by id: `#language`, `#values`, `#analog`, `#cli`, `#host`, `#exploring`.
+
+- **Corrected (2026-12-25):** the 0.04 ns between the run (693.107 ns) and the theory (693.147 ns) is the waveform's error at the default `reltol`, not the time tolerance of the crossing (1 ps); the sentence now says so and points to `simulation` (10).
