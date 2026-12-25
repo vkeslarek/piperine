@@ -648,6 +648,7 @@ fn a_choice_of_a_float_width_settles_it() {
 
 #[test]
 fn an_operator_whose_receiver_two_impls_take_is_e0181_naming_their_self_types() {
+    // (the `||` message re-pinned by finding 24: a row of the operator table, so it names the right operand as every binary one)
     // §1.4.2, §1.5 (merge point 4g round 2): impls of one operator for `Og<f32>` and `Og<f64>` both take a receiver whose field is
     // an open float literal when nothing else fixes it; the operator is `E0181` naming each impl by the self type it reads the
     // receiver as (before the fix it named both "of `Og<f32>`"), for a binary operator, a scalar right operand, a unary one and
@@ -658,7 +659,7 @@ fn an_operator_whose_receiver_two_impls_take_is_e0181_naming_their_self_types() 
         ("(Og { v: 1.0 } + Og { v: 2.0 }).v", impls("`Add<Og<f32>>`", "`Add<Og<f64>>`", "+")),
         ("(Og { v: 3.0 } * 2.0).v", impls("`Mul<f32>`", "`Mul<f64>`", "*")),
         ("(-Og { v: 1.0 }).v", impls("`Neg`", "`Neg`", "-")),
-        ("(Oh { lit: true, v: 1.0 } || Oh { lit: true, v: 2.0 }).v", "the impls `LogicalOr` for `Oh<f32>` and `LogicalOr` for `Oh<f64>` each take the operands of `||`, whose float widths nothing fixes: the operator is ambiguous (§1.4.2)".to_string()),
+        ("(Oh { lit: true, v: 1.0 } || Oh { lit: true, v: 2.0 }).v", "the impls `LogicalOr<Oh<f32>>` for `Oh<f32>` and `LogicalOr<Oh<f64>>` for `Oh<f64>` each take the operands of `||`, whose float widths nothing fixes: the operator is ambiguous (§1.4.2)".to_string()),
         ("if equal(Og { v: 2.0 }, Og { v: 1.0 }) { 1.0 } else { 0.0 }", "the bounds of `T` take a float literal whose width nothing fixes as each of `Og<f32>`, `Og<f64>`: its type is ambiguous (§1.4.4)".to_string()),
         ("sum2(Og { v: 2.0 }, Og { v: 1.0 }).v", "the bounds of `T` take a float literal whose width nothing fixes as each of `Og<f32>`, `Og<f64>`: its type is ambiguous (§1.4.4)".to_string()),
         // every call form runs one check of its bounds, so each is the bound's `E0181` when every argument leaves the width

@@ -545,11 +545,10 @@ fn stage_of_a_cycle_rises_when_it_is_decided_again() {
 
 #[test]
 fn stage_of_an_optional_value_passed_down_a_chain_of_lets_is_read_once() {
-    // T758: the `max` of a `delay` is read by its value through `a0` to `a40`, each naming the one before in both branches:
-    // read once per name the check ends, read once per path it takes 2^40 reads. The `max` is left out, so `td` is checked
-    // at its own position and the check is clean
+    // T758: the `interp` of a `delay` is read through `a0` to `a40`, each naming the one before in both branches: read once per
+    // name the check ends, read once per path it takes 2^40 reads (re-pinned by finding 9: the optional `max` it was is gone)
     let chain: String = (1..=40).map(|at| format!("let a{at} = if c {{ a{} }} else {{ a{} }}; ", at - 1, at - 1)).collect();
-    let src = format!("module Top(p: Electrical) {{ c: bool = true; }}\nanalog for Top {{ let a0: f64? = None; {chain}i(p) +> delay(p, 1n, a40); }}\n");
+    let src = format!("module Top(p: Electrical) {{ c: bool = true; }}\nanalog for Top {{ let a0: DelayInterpolation? = None; {chain}i(p) +> delay(p, 1n, a40); }}\n");
     CheckedSource::assert_standard_top_clean(&src, "Top");
 }
 

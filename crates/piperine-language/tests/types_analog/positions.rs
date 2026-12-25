@@ -704,9 +704,9 @@ mod linearized_forms {
         // a `fn` called from the `analog` block or from a body `let` (rows 20, 23 and 24 of B.2.1)
         for (form, _) in FORMS {
             let value = if form.starts_with("bound_step") { "{ bound_step(1.0); 1.0 }" } else { form };
-            let analog = format!("let x = {value}; v(p) +> {value}; let n = noise({value}); potential(s) +> {value}; let d = delay(s, 1n, 2n); let w = white_noise({value}); let l = last_accepted(s);");
+            let analog = format!("let x = {value}; v(p) +> {value}; let n = noise({value}); potential(s) +> {value}; let d = delay_within(s, 1n, 2n); let w = white_noise({value}); let l = last_accepted(s);");
             CheckedSource::assert_standard_top_clean(&format!("module Top(p: Electrical) {{ signal s: Tracked; }}\nanalog for Top {{ {analog} }}"), "Top");
-            let body = format!("module twice(x: f64) -> f64 {{ x * 2.0 }}\nfn f(p: Electrical) -> f64 {{ {value} }}\nmodule Top(p: Electrical) {{ signal s: Tracked; let x = {value}; let y = twice({value}); let d = delay(s, 1n, 2n); let l = last_accepted(s); let z = f(p); }}\nanalog for Top {{ potential(s) +> {value}; v(p) +> x + y + d + f(p) + z; }}");
+            let body = format!("module twice(x: f64) -> f64 {{ x * 2.0 }}\nfn f(p: Electrical) -> f64 {{ {value} }}\nmodule Top(p: Electrical) {{ signal s: Tracked; let x = {value}; let y = twice({value}); let d = delay_within(s, 1n, 2n); let l = last_accepted(s); let z = f(p); }}\nanalog for Top {{ potential(s) +> {value}; v(p) +> x + y + d + f(p) + z; }}");
             CheckedSource::assert_standard_top_clean(&body, "Top");
         }
         CheckedSource::assert_standard_top_clean("module Top(p: Electrical) { }\nanalog for Top { bound_step(1.0); }", "Top");
@@ -864,7 +864,7 @@ mod one_fault_once {
     fn a_value_input_default_is_said_once() {
         // T655 (merge-5 verification, later item 4): a default written on a value input is one fault (`E0311`)
         let lag = "module Lag(x: Electrical, t: f64, m: f64 = 1u) -> f64 { delay_within(x, t, m) }\n";
-        let src = format!("{lag}module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> Lag(a, v(a) * 1n); }}");
+        let src = format!("{lag}module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> Lag(a, v(a) * 1n, 1u); }}");
         let found = FaultSource::diagnostics_of(&src);
         assert_eq!(found.iter().map(|(code, _, _)| code.as_str()).collect::<Vec<_>>(), ["E0311"], "{found:?}");
     }
@@ -1311,11 +1311,12 @@ mod placements {
     #[test]
     fn a_row_that_places_none_refuses_an_instance_with_its_code() {
         // Appendix B.2.1, "Places": rows 6, 17 and 19 say no and name no code of their own, so the code is the row's
-        // (`E0188`, re-pinned by finding 28 from a code per item); each position was accepted
+        // (`E0188`, re-pinned by finding 28 from a code per item); each position was accepted. The path of `include_str` is row 5 since
+        // finding 28, whose refusal of an instance is that of any `const` position (`E0352`)
         let analog = |statement: &str| format!("{ITEMS}module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ {statement} }}");
         let head = |tolerance: &str| format!("{ITEMS}module Top(a: Electrical, out q: Bit = false) {{ }}\ndigital for Top {{ on cross(a, {tolerance}: Twice(1n)) {{ q <- true; }} }}");
         for (src, code, at) in [
-            (format!("{ITEMS}module Top() {{ let t = include_str(if Twice(1.0) > 0.5 {{ \"one.txt\" }} else {{ \"two.txt\" }}); }}"), "E0188", "Twice(1.0)"),
+            (format!("{ITEMS}module Top() {{ let t = include_str(if Twice(1.0) > 0.5 {{ \"one.txt\" }} else {{ \"two.txt\" }}); }}"), "E0352", "Twice(1.0)"),
             (head("ttol"), "E0188", "Twice(1n)"),
             (head("etol"), "E0188", "Twice(1n)"),
             (analog("v(o) +> convolve(a, |lag: f64| lag, Twice(1.0), |f: f64| (1.0, 0.0));"), "E0188", "Twice(1.0)"),
