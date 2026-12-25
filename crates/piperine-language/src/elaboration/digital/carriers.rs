@@ -10,14 +10,14 @@
 use super::DigitalLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, EventSource, FrozenParam, Hoisted, Projection, DigitalReaction, Stream, Terminal, ValueType};
+use piperine_ir::{BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, EventSource, FrozenParam, Hoisted, Projection, DigitalReaction, Stream, Terminal, ValueType};
 
 use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::analog::core_sites::CoreSite;
 use crate::elaboration::analog::histories::{CarrierHistories, HistoryBranch};
 use crate::pom::{DeclarationId, DeclarationKind, Direction, BodyExpressionId};
-use crate::types::{Length, Nominal, CheckedType};
+use crate::types::CheckedType;
 
 /// What a body holds besides its analog block, in the order the IR numbers it.
 #[derive(Default)]
@@ -495,36 +495,23 @@ impl DigitalLowering<'_, '_, '_> {
         self.default_constant(&value, stored)
     }
 
-    /// The constant `Default::default()` of the type `ty`, held as `stored`: the defaults of the parts of a tuple, an array or a struct that derives
-    /// `Default` (H.8 rule 4). `None` for a type that has no default.
+    /// The constant `Default::default()` of the type `ty`, held as `stored`: the evaluator's own default of the type, which runs the
+    /// `impl` it chooses for it (H.8 rule 4). `None` for a type that has no default, and after a diagnostic.
     pub(in crate::elaboration) fn default_constant(&mut self, ty: &CheckedType, stored: &ValueType) -> Option<TypeConstant> {
-        let (variant, parts) = match (ty, stored) {
-            (CheckedType::Unit, ValueType::Unit) => (None, Vec::new()),
-            (CheckedType::Tuple(items), ValueType::Tuple(held)) => (None, items.iter().zip(held).map(|(item, held)| self.default_constant(item, held)).collect::<Option<Vec<_>>>()?),
-            (CheckedType::Array(element, Length::Fixed(length)), ValueType::Array(held, _)) => {
-                let one = self.default_constant(element, held)?;
-                (None, vec![one; usize::try_from(*length).ok()?])
+        let tree = match self.state.constants.default_tree(ty) {
+            Ok(tree) => tree?,
+            Err(fault) => {
+                self.const_fault(&fault, "the value a type gives by itself");
+                return None;
             }
-            // a type with a hand-written `impl Default` starts at what its `default` returns (`Logic<N>`: every level X)
-            (CheckedType::Struct(nominal) | CheckedType::Enum(nominal), _) if self.state.impls.has_written_default(ty) => return self.written_default(ty, nominal, stored),
-            (CheckedType::Struct(nominal), ValueType::Struct(id)) if self.state.types.derives(nominal.declaration, crate::pom::LanguageItem::Default) => {
-                let fields: Vec<CheckedType> = self.values().fields_of_instance(nominal.declaration, nominal).into_iter().map(|field| field.value_type).collect();
-                let held = self.state.values.type_arena.field_types(*id).to_vec();
-                (None, fields.iter().zip(&held).map(|(field, held)| self.default_constant(field, held)).collect::<Option<Vec<_>>>()?)
-            }
-            _ => return None,
         };
-        Some(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: stored.clone(), variant, parts })))
-    }
-
-    /// The constant a hand-written `impl Default` gives the struct `nominal`, held as `stored`: what its `default` returns
-    /// for the arguments of the `impl` (`N` of a `Logic<N>`). `None` after a diagnostic, for a body that does not fold.
-    fn written_default(&mut self, ty: &CheckedType, nominal: &Nominal, stored: &ValueType) -> Option<TypeConstant> {
-        // the impl the type's own choice gives (`chosen_impl`), as the value path reads it: never the first impl of the head
-        let function = self.state.constants.written_default(ty)?.item;
-        let arguments = nominal.arguments.iter().map(crate::elaboration::functions::instances::ConcreteValue::of).collect::<Option<Vec<_>>>()?;
-        let substitution = self.instance_substitution(function, &arguments);
-        self.returned_constant(function, substitution, stored)
+        match self.values().typed_tree(&tree, stored) {
+            Ok(value) => Some(value),
+            Err(why) => {
+                self.internal_error(why);
+                None
+            }
+        }
     }
 
     /// The constant the function `function` of no parameter returns under `substitution`, held as `stored`: the value of a call of

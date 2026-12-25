@@ -813,7 +813,8 @@ impl<'d, 't> ConstEval<'d, 't> {
         // `S::default()`, `T::default()`, `Default::default()` where a type is expected: the default of that type in this instance,
         // its written `impl` first, else built from its parts (`dispatch.rs`)
         if let Some(own) = self.default_read(expr) {
-            return self.default_of_type(expr, &own, bindings);
+            let value = self.default_of_type(Some(expr), &own)?;
+            return value.ok_or_else(|| ConstFault::internal(expr, &format!("the default of `{}` has no `impl Default` to run (H.8 rule 4)", own.name(self.design))));
         }
         // `W::f(..)`, `Self::f(..)`, `S::f(..)`: the function of the `impl` the instance chooses, or the trait's default for that
         // `impl`, run under what the dispatch binds, as a trait's constant is read (§3.7.1, §3.7.8)

@@ -2,7 +2,7 @@
 //! the `impl` of the concrete type the instance being evaluated names, or the trait's own default body; a trait's constant
 //! read through a type (`W::GIVEN`) is dispatched the same way.
 
-use super::{Bindings, ConstEval, ConstFault};
+use super::{ConstEval, ConstFault};
 use piperine_ir::TypeConstant;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem};
 use super::CompositeKind;
@@ -66,35 +66,58 @@ impl ConstEval<'_, '_> {
         Some(AssociatedItem { item: written, substitution: found })
     }
 
-    /// The default of `own` at `expr` (H.8 rule 4): the `default` of its written `impl Default` (std's for an `Option`); else `()`
+    /// The default of `own` (H.8 rule 4): the `default` of its written `impl Default` (std's for an `Option`); else `()`
     /// for the unit type, and the default of each part, through the part's own `impl`, for a tuple, an array and a struct that
-    /// derives `Default`. A type with none of these passed the check only by a defect of the checker: an internal error, never
-    /// a zero.
-    pub(super) fn default_of_type(&mut self, expr: BodyExpressionId, own: &CheckedType, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    /// derives `Default`. `None` for a type that has no default. This is the one place that builds the value: the call of
+    /// `default` a constant reads gives `at`, where its faults are said, and what a carrier starts at (`default_tree`) none,
+    /// so a written `default` says them at the value its body returns.
+    pub(super) fn default_of_type(&mut self, at: Option<BodyExpressionId>, own: &CheckedType) -> Result<Option<TypeConstant>, ConstFault> {
         if let Some(written) = self.written_default(own) {
+            let Some(expr) = at.or_else(|| self.returned_expression(written.item)) else { return Err(ConstFault::NoValue { declaration: written.item }) };
             let outer = self.set_substitution(written.substitution);
             let result = self.apply_function(expr, written.item, Vec::new());
             self.set_substitution(outer);
-            return result;
+            return result.map(Some);
         }
         match own {
             // `()` is a tuple of no item, as its value is written (H.8 rule 4)
-            CheckedType::Unit => Ok(self.make(CompositeKind::Tuple, Vec::new())),
-            CheckedType::Tuple(items) => {
-                let parts = items.iter().map(|item| self.default_of_type(expr, item, bindings)).collect::<Result<Vec<_>, _>>()?;
-                Ok(self.make(CompositeKind::Tuple, parts))
-            }
+            CheckedType::Unit => Ok(Some(self.make(CompositeKind::Tuple, Vec::new()))),
+            CheckedType::Tuple(items) => Ok(self.default_of_types(at, items)?.map(|parts| self.make(CompositeKind::Tuple, parts))),
             CheckedType::Array(element, Length::Fixed(count)) => {
-                let count = Self::array_count(expr, u128::from(*count))?;
-                let part = self.default_of_type(expr, element, bindings)?;
-                Ok(self.make(CompositeKind::Array, vec![part; count]))
+                let count = match at {
+                    Some(expr) => Self::array_count(expr, u128::from(*count))?,
+                    None => match usize::try_from(*count) {
+                        Ok(count) => count,
+                        Err(_) => return Ok(None),
+                    },
+                };
+                Ok(self.default_of_type(at, element)?.map(|part| self.make(CompositeKind::Array, vec![part; count])))
             }
             CheckedType::Struct(nominal) if self.types.derives(nominal.declaration, LanguageItem::Default) => {
-                let fields = self.types.instance_fields(nominal.declaration, nominal);
-                let parts = fields.iter().map(|field| self.default_of_type(expr, &field.value_type, bindings)).collect::<Result<Vec<_>, _>>()?;
-                Ok(self.make(CompositeKind::Struct, parts))
+                let fields: Vec<CheckedType> = self.types.instance_fields(nominal.declaration, nominal).into_iter().map(|field| field.value_type).collect();
+                Ok(self.default_of_types(at, &fields)?.map(|parts| self.make(CompositeKind::Struct, parts)))
             }
-            other => Err(ConstFault::internal(expr, &format!("the default of `{}` has no `impl Default` to run (H.8 rule 4)", other.name(self.design)))),
+            _ => Ok(None),
+        }
+    }
+
+    /// The default of each of `types`, in order; `None` when one of them has none.
+    fn default_of_types(&mut self, at: Option<BodyExpressionId>, types: &[CheckedType]) -> Result<Option<Vec<TypeConstant>>, ConstFault> {
+        let mut parts = Vec::with_capacity(types.len());
+        for own in types {
+            let Some(part) = self.default_of_type(at, own)? else { return Ok(None) };
+            parts.push(part);
+        }
+        Ok(Some(parts))
+    }
+
+    /// The expression the last statement of the function `function` writes, its value.
+    fn returned_expression(&self, function: DeclarationId) -> Option<BodyExpressionId> {
+        let DeclarationKind::Fn(written) = &self.design.declaration_data(function).kind else { return None };
+        let last = *written.body.as_ref()?.statements.last()?;
+        match self.design.statement_node(last).kind {
+            crate::pom::BodyStatementKind::Expression { expression, .. } => Some(expression),
+            _ => None,
         }
     }
 
