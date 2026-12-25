@@ -484,27 +484,13 @@ where
     /// companion row of `1 / h` carries it: it would move by more than the tolerance at each iteration. The second solve
     /// brings the error to the last digits of each unknown's own row. The iterate is a function of the stamps alone and not of
     /// the iterate before it: the same stamps give the same bits, so an iteration that one node needs does not move another.
-    ///
-    /// A row that leaves no more than the last digit of its own terms is balanced, and corrects nothing: what it leaves is the
-    /// rounding of the voltages it was read at. A flow of 1e-11 A through 1 ohm from 20 V would take the last digit of
-    /// those 20 V, 1e-15 A, for its own.
     fn solve_stamped(&self) -> crate::error::Result<Array1<f64>> {
         self.linear_system.solve_refined(&self.symbolic, |solution| {
             let mut left = vec![0.0; solution.len()];
             let mut rounded_away = vec![0.0; solution.len()];
-            let mut magnitude = vec![0.0; solution.len()];
-            Self::for_each_term(&self.stamps, solution.view(), |row, term| {
-                Self::add_exactly(&mut left[row], &mut rounded_away[row], -term);
-                magnitude[row] += term.abs();
-            });
-            for (row, left) in left.iter_mut().enumerate() {
-                *left += rounded_away[row];
-                if left.abs() <= f64::EPSILON * magnitude[row] {
-                    *left = 0.0;
-                }
-            }
-            let unbalanced = left.iter().any(|value| *value != 0.0);
-            (unbalanced && left.iter().all(|value| value.is_finite())).then_some(left)
+            Self::for_each_term(&self.stamps, solution.view(), |row, term| Self::add_exactly(&mut left[row], &mut rounded_away[row], -term));
+            left.iter_mut().zip(&rounded_away).for_each(|(left, rounded_away)| *left += *rounded_away);
+            left.iter().all(|value| value.is_finite()).then_some(left)
         })
     }
 
