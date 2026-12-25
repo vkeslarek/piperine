@@ -40,9 +40,9 @@ impl ConstEval<'_, '_> {
         Ok(CountedRange::Values(values))
     }
 
-    /// The elements of the iterator, array or range `value` is, in order. A range without both
-    /// bounds, or over floats, is not an iterator (H.6 rule 3).
-    pub(super) fn elements_of(&mut self, expr: BodyExpressionId, value: TypeConstant) -> Result<Vec<TypeConstant>, ConstFault> {
+    /// The elements of the iterator, array or range `value` is, in order. `iterated` is the expression whose value `value` is,
+    /// and `expr` the one a fault names. A range without both bounds, or over floats, is not an iterator (H.6 rule 3).
+    pub(super) fn elements_of(&mut self, expr: BodyExpressionId, iterated: BodyExpressionId, value: TypeConstant) -> Result<Vec<TypeConstant>, ConstFault> {
         let (kind, parts) = self.parts_of(expr, value, "an iteration over a value")?;
         match kind {
             CompositeKind::Array => Ok(parts),
@@ -54,15 +54,15 @@ impl ConstEval<'_, '_> {
                     }
                     Ok((first..end).map(|v| TypeConstant::Integer(v)).collect())
                 }
-                (first, last) => self.wide_elements(expr, (first, last), inclusive),
+                (first, last) => self.wide_elements(expr, iterated, (first, last), inclusive),
             },
             _ => Err(ConstFault::mistyped(expr, "an iteration over a value that is not an array, a range or an iterator")),
         }
     }
 
     /// The integers of a range whose bounds are wider than 64 bits, in order, at most 2^24 of them as of any range.
-    fn wide_elements(&mut self, expr: BodyExpressionId, (first, last): (TypeConstant, TypeConstant), inclusive: bool) -> Result<Vec<TypeConstant>, ConstFault> {
-        let ty = self.range_element(expr).ok_or_else(|| ConstFault::internal(expr, "a range the checker gave no element type"))?;
+    fn wide_elements(&mut self, expr: BodyExpressionId, iterated: BodyExpressionId, (first, last): (TypeConstant, TypeConstant), inclusive: bool) -> Result<Vec<TypeConstant>, ConstFault> {
+        let ty = self.range_element(iterated).ok_or_else(|| ConstFault::internal(expr, "a range the checker gave no element type"))?;
         self.wide_values(expr, &ty, (first, last), inclusive)?.ok_or_else(|| ConstFault::Panic { expression: expr, what: "an iteration over more than 2^24 values (§1 rule 11)".to_string() })
     }
 
@@ -157,16 +157,16 @@ impl ConstEval<'_, '_> {
         let known = |value: bool| Ok(TypeConstant::Bool(value));
         let count = |value: usize| Ok(TypeConstant::Integer(value as i128));
         match method {
-            CalleeMethod::ArrayLen => count(self.elements_of(expr, receiver)?.len()),
-            CalleeMethod::ArrayIsEmpty => known(self.elements_of(expr, receiver)?.is_empty()),
+            CalleeMethod::ArrayLen => count(self.elements_of(expr, recv, receiver)?.len()),
+            CalleeMethod::ArrayIsEmpty => known(self.elements_of(expr, recv, receiver)?.is_empty()),
             CalleeMethod::ArrayIter => {
-                let elements = self.elements_of(expr, receiver)?;
+                let elements = self.elements_of(expr, recv, receiver)?;
                 Ok(self.make(CompositeKind::Array, elements))
             }
             CalleeMethod::ArrayContains => {
                 let sought = self.fold(args[0], bindings)?;
                 let own = self.element_type(recv, args[0]);
-                for element in self.elements_of(expr, receiver)? {
+                for element in self.elements_of(expr, recv, receiver)? {
                     if self.equal_as(expr, own.as_ref(), element, sought)? {
                         return known(true);
                     }
@@ -174,15 +174,15 @@ impl ConstEval<'_, '_> {
                 known(false)
             }
             CalleeMethod::ArrayFirst => {
-                let elements = self.elements_of(expr, receiver)?;
+                let elements = self.elements_of(expr, recv, receiver)?;
                 Ok(self.optional(elements.first().copied()))
             }
             CalleeMethod::ArrayLast => {
-                let elements = self.elements_of(expr, receiver)?;
+                let elements = self.elements_of(expr, recv, receiver)?;
                 Ok(self.optional(elements.last().copied()))
             }
             CalleeMethod::ArrayGet => {
-                let elements = self.elements_of(expr, receiver)?;
+                let elements = self.elements_of(expr, recv, receiver)?;
                 let folded = self.fold(args[0], bindings)?;
                 match self.saturated_integer(args[0], folded) {
                     Some(at) => Ok(self.optional(usize::try_from(at).ok().and_then(|at| elements.get(at)).copied())),
@@ -207,32 +207,32 @@ impl ConstEval<'_, '_> {
             }
             CalleeMethod::IteratorMap | CalleeMethod::IteratorFilter | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll => {
                 let function = self.closure_argument(expr, args[0], bindings)?;
-                let elements = self.elements_of(expr, receiver)?;
+                let elements = self.elements_of(expr, recv, receiver)?;
                 self.adapt(expr, method, &function, elements, bindings)
             }
             CalleeMethod::IteratorFold => {
                 let mut accumulator = self.fold(args[0], bindings)?;
                 let function = self.closure_argument(expr, args[1], bindings)?;
-                for element in self.elements_of(expr, receiver)? {
+                for element in self.elements_of(expr, recv, receiver)? {
                     accumulator = self.call_with(expr, &function, vec![accumulator, element], bindings)?;
                 }
                 Ok(accumulator)
             }
-            CalleeMethod::IteratorSum => self.sum(expr, receiver),
-            CalleeMethod::IteratorCount => count(self.elements_of(expr, receiver)?.len()),
+            CalleeMethod::IteratorSum => self.sum(expr, recv, receiver),
+            CalleeMethod::IteratorCount => count(self.elements_of(expr, recv, receiver)?.len()),
             CalleeMethod::IteratorZip => {
                 let other = self.fold(args[0], bindings)?;
-                let (first, second) = (self.elements_of(expr, receiver)?, self.elements_of(args[0], other)?);
+                let (first, second) = (self.elements_of(expr, recv, receiver)?, self.elements_of(args[0], args[0], other)?);
                 let pairs = first.into_iter().zip(second).map(|(a, b)| self.make(CompositeKind::Tuple, vec![a, b])).collect();
                 Ok(self.make(CompositeKind::Array, pairs))
             }
             CalleeMethod::IteratorEnumerate => {
-                let elements = self.elements_of(expr, receiver)?;
+                let elements = self.elements_of(expr, recv, receiver)?;
                 let pairs = elements.into_iter().enumerate().map(|(k, x)| self.make(CompositeKind::Tuple, vec![TypeConstant::Integer(k as i128), x])).collect();
                 Ok(self.make(CompositeKind::Array, pairs))
             }
             CalleeMethod::IteratorRev => {
-                let mut elements = self.elements_of(expr, receiver)?;
+                let mut elements = self.elements_of(expr, recv, receiver)?;
                 elements.reverse();
                 Ok(self.make(CompositeKind::Array, elements))
             }
@@ -281,8 +281,8 @@ impl ConstEval<'_, '_> {
 
     /// `sum()`: the elements added with `+` to `T::ZERO` (H.7 rule 9), a written `impl Add` of the element type run as `a + b`
     /// runs it.
-    pub(super) fn sum(&mut self, expr: BodyExpressionId, receiver: TypeConstant) -> Result<TypeConstant, ConstFault> {
-        let elements = self.elements_of(expr, receiver)?;
+    pub(super) fn sum(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, receiver: TypeConstant) -> Result<TypeConstant, ConstFault> {
+        let elements = self.elements_of(expr, recv, receiver)?;
         let own = self.typed(expr);
         let add = own.as_ref().and_then(|own| self.written_item(LanguageItem::AddFunction, own)).filter(|add| !self.is_intrinsic_function(add.item));
         let mut total = self.zero_of(expr, own.as_ref())?;
