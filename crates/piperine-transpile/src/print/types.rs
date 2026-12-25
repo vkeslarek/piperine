@@ -244,14 +244,12 @@ impl<'a> TypeItems<'a> {
                     TypeFieldsForm::Unit => t.line(&format!("pub struct {name};")),
                 }
             }
-            ModelTypeKind::Enum { tag_levels, variants } => {
+            ModelTypeKind::Enum { variants, .. } => {
                 // Rust allows a written discriminant only where no variant holds a field.
                 let unit_only = variants.iter().all(|v| v.fields.is_empty());
-                // a unit enum whose tag has more than 64 levels writes each pattern under `repr(u128)`
-                let wide = *tag_levels > 64;
-                let explicit = unit_only && (wide || variants.iter().all(|v| isize::try_from(v.discriminant).is_ok()));
-                if wide && explicit {
-                    t.line("#[repr(u128)]");
+                // one an `isize` does not hold is written under `repr(i128)`: a variant left without its own would count its position
+                if unit_only && variants.iter().any(|v| isize::try_from(v.discriminant).is_err()) {
+                    t.line("#[repr(i128)]");
                 }
                 t.line(&format!("pub enum {name}{generic} {{"));
                 let mut lines = Vec::new();
@@ -262,8 +260,7 @@ impl<'a> TypeItems<'a> {
                     let parts: Vec<(String, String)> = parts.into_iter().zip(&variant.fields).map(|((field, ty), (_, held))| if reach.is_indirect(id, held) { (field, format!("std::rc::Rc<{ty}>")) } else { (field, ty) }).collect();
                     let label = Text::identifier(&variant.name);
                     let tail = match variant.form {
-                        TypeFieldsForm::Unit if explicit && wide => format!(" = {}", TypeVariantData::pattern_of(variant.discriminant, *tag_levels)),
-                        TypeFieldsForm::Unit if explicit => format!(" = {}", variant.discriminant),
+                        TypeFieldsForm::Unit if unit_only => format!(" = {}", variant.discriminant),
                         TypeFieldsForm::Unit => String::new(),
                         TypeFieldsForm::Tuple => format!("({})", parts.iter().map(|(_, ty)| ty.clone()).collect::<Vec<_>>().join(", ")),
                         TypeFieldsForm::Named => format!(" {{ {} }}", parts.iter().map(|(field, ty)| format!("{field}: {ty}")).collect::<Vec<_>>().join(", ")),
@@ -581,9 +578,9 @@ impl TypeItems<'_> {
         let data = self.ir.type_data(id);
         let head = self.head(id);
         let tag_bytes = TagWidth::of(tag_levels);
-        // a tag over 64 levels is a `u128`, the pattern of its levels (§1.3.7); a narrower one is written as its discriminant
+        // a tag is the pattern of its levels (§1.3.7), a `u128` over 64 levels and a `u64` below
         let wide = tag_levels > 64;
-        let tag_of = |discriminant: i128| if wide { format!("{}u128", TypeVariantData::pattern_of(discriminant, tag_levels)) } else { discriminant.to_string() };
+        let tag_of = |discriminant: i128| format!("{}{}", TypeVariantData::pattern_of(discriminant, tag_levels), if wide { "u128" } else { "" });
         let mut shapes = Vec::new();
         for variant in variants {
             let name = format!("{}::{}", self.name(id), Text::identifier(&variant.name));
@@ -645,7 +642,7 @@ impl TypeItems<'_> {
             t.indented(|t| {
                 for (variant, shape) in &shapes {
                     let parts: Vec<String> = (0..variant.fields.len()).map(|k| format!("runtime::pin::Carried::to_levels({})", Text::generated(&format!("field{k}")))).collect();
-                    let tag = if wide { tag_of(variant.discriminant) } else { format!("{}u64", variant.discriminant) };
+                    let tag = format!("{}{}", tag_of(variant.discriminant), if wide { "" } else { "u64" });
                     t.line(&format!("{} => ({tag}, runtime::pin::LevelWords::concatenate::<{}>([{}])),", shape.pattern, parts.len(), parts.join(", ")));
                 }
             });

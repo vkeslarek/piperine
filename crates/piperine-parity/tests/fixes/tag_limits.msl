@@ -1,0 +1,201 @@
+// The tag of an enum at the limits of its widths (§1.3.7, §2 rule 5): `Wide<N>` is `#[repr(uN)]` with 0, `2^(N-1)` and `2^N - 1`,
+// so `A` and `M` differ in the highest level alone; `Count<V>` has V variants and no `repr`, so 7, 8 or 9 levels;
+// `Below<N>` is `#[repr(uN)]` with 0, `-2^(N-1)` and -1. `Step` is a
+// register of the type: each rising edge takes it from A to M to L to A. `Read` reads it through a port: a `match` gives 1, 2 or
+// 3, a comparison adds 10 on M, the cast to `u128` adds 20 on L, `prev()` adds 100 after A, and a thousand of the tag modulo 2^16. `Held` reads a param in `analog`.
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Osc(out clk: Bit = false) { f: f64 = 500M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+#[derive(Repr, PartialEq)]
+#[repr(u63)]
+enum Wide63 { A = 0, M = 0x4000000000000000, L = 0x7FFFFFFFFFFFFFFF }
+fn code_wide63(e: Wide63) -> f64 { (if (e as u128) == 0x7FFFFFFFFFFFFFFF { 20.0 } else { 0.0 }) + (match e { Wide63::A => 1.0, Wide63::M => 2.0, Wide63::L => 3.0 }) + (if e == Wide63::M { 10.0 } else { 0.0 }) + ((e as u16) as f64) * 1000.0 }
+module StepWide63(in clk: Bit, out e: Bit<Wide63> = Wide63::A) {}
+digital for StepWide63 { on clk.rise() { e <- if e == Wide63::A { Wide63::M } else if e == Wide63::M { Wide63::L } else { Wide63::A }; } }
+module ReadWide63(in e: Bit<Wide63>, out lv: Bit<f64> = -1.0) {}
+digital for ReadWide63 { on e.changed() { lv <- code_wide63(e) + (if e.prev() == Wide63::A { 100.0 } else { 0.0 }); } }
+module HeldWide63(p: Electrical) { held: Wide63 = Wide63::L; }
+analog for HeldWide63 { v(p, gnd) +> code_wide63(held); }
+
+#[derive(Repr, PartialEq)]
+#[repr(u64)]
+enum Wide64 { A = 0, M = 0x8000000000000000, L = 0xFFFFFFFFFFFFFFFF }
+fn code_wide64(e: Wide64) -> f64 { (if (e as u128) == 0xFFFFFFFFFFFFFFFF { 20.0 } else { 0.0 }) + (match e { Wide64::A => 1.0, Wide64::M => 2.0, Wide64::L => 3.0 }) + (if e == Wide64::M { 10.0 } else { 0.0 }) + ((e as u16) as f64) * 1000.0 }
+module StepWide64(in clk: Bit, out e: Bit<Wide64> = Wide64::A) {}
+digital for StepWide64 { on clk.rise() { e <- if e == Wide64::A { Wide64::M } else if e == Wide64::M { Wide64::L } else { Wide64::A }; } }
+module ReadWide64(in e: Bit<Wide64>, out lv: Bit<f64> = -1.0) {}
+digital for ReadWide64 { on e.changed() { lv <- code_wide64(e) + (if e.prev() == Wide64::A { 100.0 } else { 0.0 }); } }
+module HeldWide64(p: Electrical) { held: Wide64 = Wide64::L; }
+analog for HeldWide64 { v(p, gnd) +> code_wide64(held); }
+
+#[derive(Repr, PartialEq)]
+#[repr(u65)]
+enum Wide65 { A = 0, M = 0x10000000000000000, L = 0x1FFFFFFFFFFFFFFFF }
+fn code_wide65(e: Wide65) -> f64 { (if (e as u128) == 0x1FFFFFFFFFFFFFFFF { 20.0 } else { 0.0 }) + (match e { Wide65::A => 1.0, Wide65::M => 2.0, Wide65::L => 3.0 }) + (if e == Wide65::M { 10.0 } else { 0.0 }) + ((e as u16) as f64) * 1000.0 }
+module StepWide65(in clk: Bit, out e: Bit<Wide65> = Wide65::A) {}
+digital for StepWide65 { on clk.rise() { e <- if e == Wide65::A { Wide65::M } else if e == Wide65::M { Wide65::L } else { Wide65::A }; } }
+module ReadWide65(in e: Bit<Wide65>, out lv: Bit<f64> = -1.0) {}
+digital for ReadWide65 { on e.changed() { lv <- code_wide65(e) + (if e.prev() == Wide65::A { 100.0 } else { 0.0 }); } }
+module HeldWide65(p: Electrical) { held: Wide65 = Wide65::L; }
+analog for HeldWide65 { v(p, gnd) +> code_wide65(held); }
+
+#[derive(Repr, PartialEq)]
+#[repr(u127)]
+enum Wide127 { A = 0, M = 0x40000000000000000000000000000000, L = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF }
+fn code_wide127(e: Wide127) -> f64 { (if (e as u128) == 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF { 20.0 } else { 0.0 }) + (match e { Wide127::A => 1.0, Wide127::M => 2.0, Wide127::L => 3.0 }) + (if e == Wide127::M { 10.0 } else { 0.0 }) + ((e as u16) as f64) * 1000.0 }
+module StepWide127(in clk: Bit, out e: Bit<Wide127> = Wide127::A) {}
+digital for StepWide127 { on clk.rise() { e <- if e == Wide127::A { Wide127::M } else if e == Wide127::M { Wide127::L } else { Wide127::A }; } }
+module ReadWide127(in e: Bit<Wide127>, out lv: Bit<f64> = -1.0) {}
+digital for ReadWide127 { on e.changed() { lv <- code_wide127(e) + (if e.prev() == Wide127::A { 100.0 } else { 0.0 }); } }
+module HeldWide127(p: Electrical) { held: Wide127 = Wide127::L; }
+analog for HeldWide127 { v(p, gnd) +> code_wide127(held); }
+
+#[derive(Repr, PartialEq)]
+#[repr(u128)]
+enum Wide128 { A = 0, M = 0x80000000000000000000000000000000, L = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF }
+fn code_wide128(e: Wide128) -> f64 { (if (e as u128) == 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF { 20.0 } else { 0.0 }) + (match e { Wide128::A => 1.0, Wide128::M => 2.0, Wide128::L => 3.0 }) + (if e == Wide128::M { 10.0 } else { 0.0 }) + ((e as u16) as f64) * 1000.0 }
+module StepWide128(in clk: Bit, out e: Bit<Wide128> = Wide128::A) {}
+digital for StepWide128 { on clk.rise() { e <- if e == Wide128::A { Wide128::M } else if e == Wide128::M { Wide128::L } else { Wide128::A }; } }
+module ReadWide128(in e: Bit<Wide128>, out lv: Bit<f64> = -1.0) {}
+digital for ReadWide128 { on e.changed() { lv <- code_wide128(e) + (if e.prev() == Wide128::A { 100.0 } else { 0.0 }); } }
+module HeldWide128(p: Electrical) { held: Wide128 = Wide128::L; }
+analog for HeldWide128 { v(p, gnd) +> code_wide128(held); }
+
+#[derive(Repr, PartialEq)]
+enum Count127 { A, M, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40, V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52, V53, V54, V55, V56, V57, V58, V59, V60, V61, V62, V63, V64, V65, V66, V67, V68, V69, V70, V71, V72, V73, V74, V75, V76, V77, V78, V79, V80, V81, V82, V83, V84, V85, V86, V87, V88, V89, V90, V91, V92, V93, V94, V95, V96, V97, V98, V99, V100, V101, V102, V103, V104, V105, V106, V107, V108, V109, V110, V111, V112, V113, V114, V115, V116, V117, V118, V119, V120, V121, V122, V123, V124, V125, L }
+fn code_count127(e: Count127) -> f64 { (if (e as u128) == 0x7E { 20.0 } else { 0.0 }) + (match e { Count127::A => 1.0, Count127::M => 2.0, Count127::L => 3.0, _ => 9.0 }) + (if e == Count127::M { 10.0 } else { 0.0 }) + ((e as u16) as f64) * 1000.0 }
+module StepCount127(in clk: Bit, out e: Bit<Count127> = Count127::A) {}
+digital for StepCount127 { on clk.rise() { e <- if e == Count127::A { Count127::M } else if e == Count127::M { Count127::L } else { Count127::A }; } }
+module ReadCount127(in e: Bit<Count127>, out lv: Bit<f64> = -1.0) {}
+digital for ReadCount127 { on e.changed() { lv <- code_count127(e) + (if e.prev() == Count127::A { 100.0 } else { 0.0 }); } }
+module HeldCount127(p: Electrical) { held: Count127 = Count127::L; }
+analog for HeldCount127 { v(p, gnd) +> code_count127(held); }
+
+#[derive(Repr, PartialEq)]
+enum Count128 { A, M, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40, V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52, V53, V54, V55, V56, V57, V58, V59, V60, V61, V62, V63, V64, V65, V66, V67, V68, V69, V70, V71, V72, V73, V74, V75, V76, V77, V78, V79, V80, V81, V82, V83, V84, V85, V86, V87, V88, V89, V90, V91, V92, V93, V94, V95, V96, V97, V98, V99, V100, V101, V102, V103, V104, V105, V106, V107, V108, V109, V110, V111, V112, V113, V114, V115, V116, V117, V118, V119, V120, V121, V122, V123, V124, V125, V126, L }
+fn code_count128(e: Count128) -> f64 { (if (e as u128) == 0x7F { 20.0 } else { 0.0 }) + (match e { Count128::A => 1.0, Count128::M => 2.0, Count128::L => 3.0, _ => 9.0 }) + (if e == Count128::M { 10.0 } else { 0.0 }) + ((e as u16) as f64) * 1000.0 }
+module StepCount128(in clk: Bit, out e: Bit<Count128> = Count128::A) {}
+digital for StepCount128 { on clk.rise() { e <- if e == Count128::A { Count128::M } else if e == Count128::M { Count128::L } else { Count128::A }; } }
+module ReadCount128(in e: Bit<Count128>, out lv: Bit<f64> = -1.0) {}
+digital for ReadCount128 { on e.changed() { lv <- code_count128(e) + (if e.prev() == Count128::A { 100.0 } else { 0.0 }); } }
+module HeldCount128(p: Electrical) { held: Count128 = Count128::L; }
+analog for HeldCount128 { v(p, gnd) +> code_count128(held); }
+
+#[derive(Repr, PartialEq)]
+enum Count129 { A, M, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40, V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52, V53, V54, V55, V56, V57, V58, V59, V60, V61, V62, V63, V64, V65, V66, V67, V68, V69, V70, V71, V72, V73, V74, V75, V76, V77, V78, V79, V80, V81, V82, V83, V84, V85, V86, V87, V88, V89, V90, V91, V92, V93, V94, V95, V96, V97, V98, V99, V100, V101, V102, V103, V104, V105, V106, V107, V108, V109, V110, V111, V112, V113, V114, V115, V116, V117, V118, V119, V120, V121, V122, V123, V124, V125, V126, V127, L }
+fn code_count129(e: Count129) -> f64 { (if (e as u128) == 0x80 { 20.0 } else { 0.0 }) + (match e { Count129::A => 1.0, Count129::M => 2.0, Count129::L => 3.0, _ => 9.0 }) + (if e == Count129::M { 10.0 } else { 0.0 }) + ((e as u16) as f64) * 1000.0 }
+module StepCount129(in clk: Bit, out e: Bit<Count129> = Count129::A) {}
+digital for StepCount129 { on clk.rise() { e <- if e == Count129::A { Count129::M } else if e == Count129::M { Count129::L } else { Count129::A }; } }
+module ReadCount129(in e: Bit<Count129>, out lv: Bit<f64> = -1.0) {}
+digital for ReadCount129 { on e.changed() { lv <- code_count129(e) + (if e.prev() == Count129::A { 100.0 } else { 0.0 }); } }
+module HeldCount129(p: Electrical) { held: Count129 = Count129::L; }
+analog for HeldCount129 { v(p, gnd) +> code_count129(held); }
+
+#[derive(Repr, PartialEq)]
+enum Count255 { A, M, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40, V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52, V53, V54, V55, V56, V57, V58, V59, V60, V61, V62, V63, V64, V65, V66, V67, V68, V69, V70, V71, V72, V73, V74, V75, V76, V77, V78, V79, V80, V81, V82, V83, V84, V85, V86, V87, V88, V89, V90, V91, V92, V93, V94, V95, V96, V97, V98, V99, V100, V101, V102, V103, V104, V105, V106, V107, V108, V109, V110, V111, V112, V113, V114, V115, V116, V117, V118, V119, V120, V121, V122, V123, V124, V125, V126, V127, V128, V129, V130, V131, V132, V133, V134, V135, V136, V137, V138, V139, V140, V141, V142, V143, V144, V145, V146, V147, V148, V149, V150, V151, V152, V153, V154, V155, V156, V157, V158, V159, V160, V161, V162, V163, V164, V165, V166, V167, V168, V169, V170, V171, V172, V173, V174, V175, V176, V177, V178, V179, V180, V181, V182, V183, V184, V185, V186, V187, V188, V189, V190, V191, V192, V193, V194, V195, V196, V197, V198, V199, V200, V201, V202, V203, V204, V205, V206, V207, V208, V209, V210, V211, V212, V213, V214, V215, V216, V217, V218, V219, V220, V221, V222, V223, V224, V225, V226, V227, V228, V229, V230, V231, V232, V233, V234, V235, V236, V237, V238, V239, V240, V241, V242, V243, V244, V245, V246, V247, V248, V249, V250, V251, V252, V253, L }
+fn code_count255(e: Count255) -> f64 { (if (e as u128) == 0xFE { 20.0 } else { 0.0 }) + (match e { Count255::A => 1.0, Count255::M => 2.0, Count255::L => 3.0, _ => 9.0 }) + (if e == Count255::M { 10.0 } else { 0.0 }) + ((e as u16) as f64) * 1000.0 }
+module StepCount255(in clk: Bit, out e: Bit<Count255> = Count255::A) {}
+digital for StepCount255 { on clk.rise() { e <- if e == Count255::A { Count255::M } else if e == Count255::M { Count255::L } else { Count255::A }; } }
+module ReadCount255(in e: Bit<Count255>, out lv: Bit<f64> = -1.0) {}
+digital for ReadCount255 { on e.changed() { lv <- code_count255(e) + (if e.prev() == Count255::A { 100.0 } else { 0.0 }); } }
+module HeldCount255(p: Electrical) { held: Count255 = Count255::L; }
+analog for HeldCount255 { v(p, gnd) +> code_count255(held); }
+
+#[derive(Repr, PartialEq)]
+enum Count256 { A, M, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40, V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52, V53, V54, V55, V56, V57, V58, V59, V60, V61, V62, V63, V64, V65, V66, V67, V68, V69, V70, V71, V72, V73, V74, V75, V76, V77, V78, V79, V80, V81, V82, V83, V84, V85, V86, V87, V88, V89, V90, V91, V92, V93, V94, V95, V96, V97, V98, V99, V100, V101, V102, V103, V104, V105, V106, V107, V108, V109, V110, V111, V112, V113, V114, V115, V116, V117, V118, V119, V120, V121, V122, V123, V124, V125, V126, V127, V128, V129, V130, V131, V132, V133, V134, V135, V136, V137, V138, V139, V140, V141, V142, V143, V144, V145, V146, V147, V148, V149, V150, V151, V152, V153, V154, V155, V156, V157, V158, V159, V160, V161, V162, V163, V164, V165, V166, V167, V168, V169, V170, V171, V172, V173, V174, V175, V176, V177, V178, V179, V180, V181, V182, V183, V184, V185, V186, V187, V188, V189, V190, V191, V192, V193, V194, V195, V196, V197, V198, V199, V200, V201, V202, V203, V204, V205, V206, V207, V208, V209, V210, V211, V212, V213, V214, V215, V216, V217, V218, V219, V220, V221, V222, V223, V224, V225, V226, V227, V228, V229, V230, V231, V232, V233, V234, V235, V236, V237, V238, V239, V240, V241, V242, V243, V244, V245, V246, V247, V248, V249, V250, V251, V252, V253, V254, L }
+fn code_count256(e: Count256) -> f64 { (if (e as u128) == 0xFF { 20.0 } else { 0.0 }) + (match e { Count256::A => 1.0, Count256::M => 2.0, Count256::L => 3.0, _ => 9.0 }) + (if e == Count256::M { 10.0 } else { 0.0 }) + ((e as u16) as f64) * 1000.0 }
+module StepCount256(in clk: Bit, out e: Bit<Count256> = Count256::A) {}
+digital for StepCount256 { on clk.rise() { e <- if e == Count256::A { Count256::M } else if e == Count256::M { Count256::L } else { Count256::A }; } }
+module ReadCount256(in e: Bit<Count256>, out lv: Bit<f64> = -1.0) {}
+digital for ReadCount256 { on e.changed() { lv <- code_count256(e) + (if e.prev() == Count256::A { 100.0 } else { 0.0 }); } }
+module HeldCount256(p: Electrical) { held: Count256 = Count256::L; }
+analog for HeldCount256 { v(p, gnd) +> code_count256(held); }
+
+#[derive(Repr, PartialEq)]
+enum Count257 { A, M, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40, V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52, V53, V54, V55, V56, V57, V58, V59, V60, V61, V62, V63, V64, V65, V66, V67, V68, V69, V70, V71, V72, V73, V74, V75, V76, V77, V78, V79, V80, V81, V82, V83, V84, V85, V86, V87, V88, V89, V90, V91, V92, V93, V94, V95, V96, V97, V98, V99, V100, V101, V102, V103, V104, V105, V106, V107, V108, V109, V110, V111, V112, V113, V114, V115, V116, V117, V118, V119, V120, V121, V122, V123, V124, V125, V126, V127, V128, V129, V130, V131, V132, V133, V134, V135, V136, V137, V138, V139, V140, V141, V142, V143, V144, V145, V146, V147, V148, V149, V150, V151, V152, V153, V154, V155, V156, V157, V158, V159, V160, V161, V162, V163, V164, V165, V166, V167, V168, V169, V170, V171, V172, V173, V174, V175, V176, V177, V178, V179, V180, V181, V182, V183, V184, V185, V186, V187, V188, V189, V190, V191, V192, V193, V194, V195, V196, V197, V198, V199, V200, V201, V202, V203, V204, V205, V206, V207, V208, V209, V210, V211, V212, V213, V214, V215, V216, V217, V218, V219, V220, V221, V222, V223, V224, V225, V226, V227, V228, V229, V230, V231, V232, V233, V234, V235, V236, V237, V238, V239, V240, V241, V242, V243, V244, V245, V246, V247, V248, V249, V250, V251, V252, V253, V254, V255, L }
+fn code_count257(e: Count257) -> f64 { (if (e as u128) == 0x100 { 20.0 } else { 0.0 }) + (match e { Count257::A => 1.0, Count257::M => 2.0, Count257::L => 3.0, _ => 9.0 }) + (if e == Count257::M { 10.0 } else { 0.0 }) + ((e as u16) as f64) * 1000.0 }
+module StepCount257(in clk: Bit, out e: Bit<Count257> = Count257::A) {}
+digital for StepCount257 { on clk.rise() { e <- if e == Count257::A { Count257::M } else if e == Count257::M { Count257::L } else { Count257::A }; } }
+module ReadCount257(in e: Bit<Count257>, out lv: Bit<f64> = -1.0) {}
+digital for ReadCount257 { on e.changed() { lv <- code_count257(e) + (if e.prev() == Count257::A { 100.0 } else { 0.0 }); } }
+module HeldCount257(p: Electrical) { held: Count257 = Count257::L; }
+analog for HeldCount257 { v(p, gnd) +> code_count257(held); }
+#[derive(Repr, PartialEq)]
+#[repr(u5)]
+enum Below5 { A = 0, M = -16, L = -1 }
+fn code_below5(e: Below5) -> f64 { (if (e as u128) == 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF { 20.0 } else { 0.0 }) + (match e { Below5::A => 1.0, Below5::M => 2.0, Below5::L => 3.0 }) + (if e == Below5::M { 10.0 } else { 0.0 }) + ((e as u16) as f64) * 1000.0 }
+module StepBelow5(in clk: Bit, out e: Bit<Below5> = Below5::A) {}
+digital for StepBelow5 { on clk.rise() { e <- if e == Below5::A { Below5::M } else if e == Below5::M { Below5::L } else { Below5::A }; } }
+module ReadBelow5(in e: Bit<Below5>, out lv: Bit<f64> = -1.0) {}
+digital for ReadBelow5 { on e.changed() { lv <- code_below5(e) + (if e.prev() == Below5::A { 100.0 } else { 0.0 }); } }
+module HeldBelow5(p: Electrical) { held: Below5 = Below5::L; }
+analog for HeldBelow5 { v(p, gnd) +> code_below5(held); }
+
+#[derive(Repr, PartialEq)]
+#[repr(u8)]
+enum Below8 { A = 0, M = -128, L = -1 }
+fn code_below8(e: Below8) -> f64 { (if (e as u128) == 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF { 20.0 } else { 0.0 }) + (match e { Below8::A => 1.0, Below8::M => 2.0, Below8::L => 3.0 }) + (if e == Below8::M { 10.0 } else { 0.0 }) + ((e as u16) as f64) * 1000.0 }
+module StepBelow8(in clk: Bit, out e: Bit<Below8> = Below8::A) {}
+digital for StepBelow8 { on clk.rise() { e <- if e == Below8::A { Below8::M } else if e == Below8::M { Below8::L } else { Below8::A }; } }
+module ReadBelow8(in e: Bit<Below8>, out lv: Bit<f64> = -1.0) {}
+digital for ReadBelow8 { on e.changed() { lv <- code_below8(e) + (if e.prev() == Below8::A { 100.0 } else { 0.0 }); } }
+module HeldBelow8(p: Electrical) { held: Below8 = Below8::L; }
+analog for HeldBelow8 { v(p, gnd) +> code_below8(held); }
+
+#[derive(Repr, PartialEq)]
+#[repr(u64)]
+enum Below64 { A = 0, M = -(1i128 << 63), L = -1 }
+fn code_below64(e: Below64) -> f64 { (if (e as u128) == 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF { 20.0 } else { 0.0 }) + (match e { Below64::A => 1.0, Below64::M => 2.0, Below64::L => 3.0 }) + (if e == Below64::M { 10.0 } else { 0.0 }) + ((e as u16) as f64) * 1000.0 }
+module StepBelow64(in clk: Bit, out e: Bit<Below64> = Below64::A) {}
+digital for StepBelow64 { on clk.rise() { e <- if e == Below64::A { Below64::M } else if e == Below64::M { Below64::L } else { Below64::A }; } }
+module ReadBelow64(in e: Bit<Below64>, out lv: Bit<f64> = -1.0) {}
+digital for ReadBelow64 { on e.changed() { lv <- code_below64(e) + (if e.prev() == Below64::A { 100.0 } else { 0.0 }); } }
+module HeldBelow64(p: Electrical) { held: Below64 = Below64::L; }
+analog for HeldBelow64 { v(p, gnd) +> code_below64(held); }
+
+#[derive(Repr, PartialEq)]
+#[repr(u70)]
+enum Below70 { A = 0, M = -(1i128 << 69), L = -1 }
+fn code_below70(e: Below70) -> f64 { (if (e as u128) == 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF { 20.0 } else { 0.0 }) + (match e { Below70::A => 1.0, Below70::M => 2.0, Below70::L => 3.0 }) + (if e == Below70::M { 10.0 } else { 0.0 }) + ((e as u16) as f64) * 1000.0 }
+module StepBelow70(in clk: Bit, out e: Bit<Below70> = Below70::A) {}
+digital for StepBelow70 { on clk.rise() { e <- if e == Below70::A { Below70::M } else if e == Below70::M { Below70::L } else { Below70::A }; } }
+module ReadBelow70(in e: Bit<Below70>, out lv: Bit<f64> = -1.0) {}
+digital for ReadBelow70 { on e.changed() { lv <- code_below70(e) + (if e.prev() == Below70::A { 100.0 } else { 0.0 }); } }
+module HeldBelow70(p: Electrical) { held: Below70 = Below70::L; }
+analog for HeldBelow70 { v(p, gnd) +> code_below70(held); }
+
+module Bench() {
+    signal clk: Bit; let o = Osc(clk);
+    signal e_wide63: Bit<Wide63>; let step_wide63 = StepWide63(clk, e_wide63); signal lv_wide63: Bit<f64>; let read_wide63 = ReadWide63(e_wide63, lv_wide63);
+    signal a_wide63: Electrical; let load_wide63 = Resistor { r: 1k }(a_wide63, gnd); let held_wide63 = HeldWide63(a_wide63);
+    signal e_wide64: Bit<Wide64>; let step_wide64 = StepWide64(clk, e_wide64); signal lv_wide64: Bit<f64>; let read_wide64 = ReadWide64(e_wide64, lv_wide64);
+    signal a_wide64: Electrical; let load_wide64 = Resistor { r: 1k }(a_wide64, gnd); let held_wide64 = HeldWide64(a_wide64);
+    signal e_wide65: Bit<Wide65>; let step_wide65 = StepWide65(clk, e_wide65); signal lv_wide65: Bit<f64>; let read_wide65 = ReadWide65(e_wide65, lv_wide65);
+    signal a_wide65: Electrical; let load_wide65 = Resistor { r: 1k }(a_wide65, gnd); let held_wide65 = HeldWide65(a_wide65);
+    signal e_wide127: Bit<Wide127>; let step_wide127 = StepWide127(clk, e_wide127); signal lv_wide127: Bit<f64>; let read_wide127 = ReadWide127(e_wide127, lv_wide127);
+    signal a_wide127: Electrical; let load_wide127 = Resistor { r: 1k }(a_wide127, gnd); let held_wide127 = HeldWide127(a_wide127);
+    signal e_wide128: Bit<Wide128>; let step_wide128 = StepWide128(clk, e_wide128); signal lv_wide128: Bit<f64>; let read_wide128 = ReadWide128(e_wide128, lv_wide128);
+    signal a_wide128: Electrical; let load_wide128 = Resistor { r: 1k }(a_wide128, gnd); let held_wide128 = HeldWide128(a_wide128);
+    signal e_count127: Bit<Count127>; let step_count127 = StepCount127(clk, e_count127); signal lv_count127: Bit<f64>; let read_count127 = ReadCount127(e_count127, lv_count127);
+    signal a_count127: Electrical; let load_count127 = Resistor { r: 1k }(a_count127, gnd); let held_count127 = HeldCount127(a_count127);
+    signal e_count128: Bit<Count128>; let step_count128 = StepCount128(clk, e_count128); signal lv_count128: Bit<f64>; let read_count128 = ReadCount128(e_count128, lv_count128);
+    signal a_count128: Electrical; let load_count128 = Resistor { r: 1k }(a_count128, gnd); let held_count128 = HeldCount128(a_count128);
+    signal e_count129: Bit<Count129>; let step_count129 = StepCount129(clk, e_count129); signal lv_count129: Bit<f64>; let read_count129 = ReadCount129(e_count129, lv_count129);
+    signal a_count129: Electrical; let load_count129 = Resistor { r: 1k }(a_count129, gnd); let held_count129 = HeldCount129(a_count129);
+    signal e_count255: Bit<Count255>; let step_count255 = StepCount255(clk, e_count255); signal lv_count255: Bit<f64>; let read_count255 = ReadCount255(e_count255, lv_count255);
+    signal a_count255: Electrical; let load_count255 = Resistor { r: 1k }(a_count255, gnd); let held_count255 = HeldCount255(a_count255);
+    signal e_count256: Bit<Count256>; let step_count256 = StepCount256(clk, e_count256); signal lv_count256: Bit<f64>; let read_count256 = ReadCount256(e_count256, lv_count256);
+    signal a_count256: Electrical; let load_count256 = Resistor { r: 1k }(a_count256, gnd); let held_count256 = HeldCount256(a_count256);
+    signal e_count257: Bit<Count257>; let step_count257 = StepCount257(clk, e_count257); signal lv_count257: Bit<f64>; let read_count257 = ReadCount257(e_count257, lv_count257);
+    signal a_count257: Electrical; let load_count257 = Resistor { r: 1k }(a_count257, gnd); let held_count257 = HeldCount257(a_count257);
+    signal e_below5: Bit<Below5>; let step_below5 = StepBelow5(clk, e_below5); signal lv_below5: Bit<f64>; let read_below5 = ReadBelow5(e_below5, lv_below5);
+    signal a_below5: Electrical; let load_below5 = Resistor { r: 1k }(a_below5, gnd); let held_below5 = HeldBelow5(a_below5);
+    signal e_below8: Bit<Below8>; let step_below8 = StepBelow8(clk, e_below8); signal lv_below8: Bit<f64>; let read_below8 = ReadBelow8(e_below8, lv_below8);
+    signal a_below8: Electrical; let load_below8 = Resistor { r: 1k }(a_below8, gnd); let held_below8 = HeldBelow8(a_below8);
+    signal e_below64: Bit<Below64>; let step_below64 = StepBelow64(clk, e_below64); signal lv_below64: Bit<f64>; let read_below64 = ReadBelow64(e_below64, lv_below64);
+    signal a_below64: Electrical; let load_below64 = Resistor { r: 1k }(a_below64, gnd); let held_below64 = HeldBelow64(a_below64);
+    signal e_below70: Bit<Below70>; let step_below70 = StepBelow70(clk, e_below70); signal lv_below70: Bit<f64>; let read_below70 = ReadBelow70(e_below70, lv_below70);
+    signal a_below70: Electrical; let load_below70 = Resistor { r: 1k }(a_below70, gnd); let held_below70 = HeldBelow70(a_below70);
+}

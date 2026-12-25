@@ -189,8 +189,8 @@ impl ExpressionPrinter<'_> {
                 match (from, signed) {
                     (ValueType::Bool, false) => format!("{path}::from_u64(u64::from({operand}))"),
                     (ValueType::Bool, true) => format!("{path}::from_i64(i64::from({operand}))"),
-                    (ValueType::Enum(_), false) => format!("{path}::from_u64((({operand}) as i64) as u64)"),
-                    (ValueType::Enum(_), true) => format!("{path}::from_i64(({operand}) as i64)"),
+                    (ValueType::Enum(_), false) => format!("{path}::from_u128((({operand}) as i128) as u128)"),
+                    (ValueType::Enum(_), true) => format!("{path}::from_i128(({operand}) as i128)"),
                     (other, _) => return Err(self.unsupported(e, &format!("a cast from {other} to {to}"))),
                 }
             }
