@@ -297,8 +297,8 @@ fn a_named_optional_argument_types() {
     let src = CheckedSource::source(OPTIONALS, "let r = f(1.0, 2.0);");
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("a plain value for an Option");
-    assert!(types.implicit_some(CheckedSource::expression_of(&design, &src, "2.0")), "a plain value for an `Option<T>` is read as `Some`");
-    assert!(!types.implicit_some(CheckedSource::expression_of(&design, &src, "1.0")), "the required argument is no `Some`");
+    assert!(types.lifted(CheckedSource::expression_of(&design, &src, "2.0")).is_some(), "a plain value for an `Option<T>` is read as `Some`");
+    assert!(!types.lifted(CheckedSource::expression_of(&design, &src, "1.0")).is_some(), "the required argument is no `Some`");
 }
 
 #[test]

@@ -48,7 +48,7 @@ impl BoundCalls {
             .iter()
             .map(|slot| match slot {
                 None => "None".to_string(),
-                Some(value) if types.implicit_some(*value) => format!("Some({})", &self.source[design.expression_node(*value).span.range()]),
+                Some(value) if types.lifted(*value).is_some() => format!("Some({})", &self.source[design.expression_node(*value).span.range()]),
                 Some(value) => self.source[design.expression_node(*value).span.range()].to_string(),
             })
             .collect()
