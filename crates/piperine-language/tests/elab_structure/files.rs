@@ -204,6 +204,11 @@ impl TableModelSource {
 struct Trees;
 
 impl Trees {
+    /// The value of the enum `Option` that holds `held`: `None`, its first variant, or `Some`, its second.
+    pub fn option(held: Option<ConstTree>) -> ConstTree {
+        ConstTree::Composite { kind: CompositeKind::Variant(u32::from(held.is_some())), parts: held.into_iter().collect() }
+    }
+
     /// The tree of the real `value`.
     pub fn real(value: f64) -> ConstTree {
         ConstTree::Scalar(TypeConstant::Real(IrReal::new(value)))
@@ -331,7 +336,7 @@ fn each_cell_of_a_table_row_is_read_at_its_own_type() {
     let root = scratch.write("mix.msl", source);
     let ConstTree::Composite { parts, .. } = PackageElaboration::folded(&root, "T").expect("folds") else { panic!("an array") };
     let pair = |a: i128, b: [i128; 2]| ConstTree::Composite { kind: CompositeKind::Struct, parts: vec![Trees::integer(a), Trees::array(vec![Trees::integer(b[0]), Trees::integer(b[1])])] };
-    let option = |held: Vec<ConstTree>| ConstTree::optional(held.into_iter().next());
+    let option = |held: Vec<ConstTree>| Trees::option(held.into_iter().next());
     assert_eq!(parts[0], Trees::tuple(vec![pair(-5, [1, 2]), option(Vec::new())]));
     assert_eq!(parts[1], Trees::tuple(vec![pair(7, [3, 4]), option(vec![Trees::integer(9)])]));
 }
@@ -370,11 +375,11 @@ fn an_option_cell_of_several_columns_is_none_in_each_or_none_in_all() {
     scratch.write("two.tbl", "none none\n1 2\n");
     let root = scratch.write("two.msl", &IncludedSource::source("T", "[Option<(f64, f64)>; 2]", "parse_table", "two.tbl"));
     let ConstTree::Composite { parts, .. } = PackageElaboration::folded(&root, "T").expect("folds") else { panic!("an array") };
-    assert_eq!(parts[0], ConstTree::optional(None));
+    assert_eq!(parts[0], Trees::option(None));
     // an `Option` is an ordinary variant of the enum of `std`: `None` its first with no part, `Some` its second with one
     assert_eq!(parts[0], ConstTree::Composite { kind: CompositeKind::Variant(0), parts: Vec::new() });
     assert!(matches!(&parts[1], ConstTree::Composite { kind: CompositeKind::Variant(1), parts } if parts.len() == 1), "{:?}", parts[1]);
-    assert_eq!(parts[1], ConstTree::optional(Some(Trees::tuple(vec![Trees::real(1.0), Trees::real(2.0)]))));
+    assert_eq!(parts[1], Trees::option(Some(Trees::tuple(vec![Trees::real(1.0), Trees::real(2.0)]))));
     scratch.write("mixed.tbl", "none 2\n1 2\n");
     let found = PackageElaboration::refused(&scratch, &IncludedSource::source("T", "[Option<(f64, f64)>; 2]", "parse_table", "mixed.tbl"));
     assert_eq!(found[0].0, "E0706", "{found:?}");
@@ -393,7 +398,7 @@ fn a_nested_option_cell_reads_its_own_none() {
     scratch.write("nested.tbl", "none 2\nnone none\n1 2\n");
     let root = scratch.write("nested.msl", &IncludedSource::source("T", "[Option<(Option<f64>, f64)>; 3]", "parse_table", "nested.tbl"));
     let ConstTree::Composite { parts, .. } = PackageElaboration::folded(&root, "T").expect("folds") else { panic!("an array") };
-    let option = |held: Vec<ConstTree>| ConstTree::optional(held.into_iter().next());
+    let option = |held: Vec<ConstTree>| Trees::option(held.into_iter().next());
     assert_eq!(parts[0], option(vec![Trees::tuple(vec![option(Vec::new()), Trees::real(2.0)])]), "`none 2` is Some((None, 2))");
     assert_eq!(parts[1], option(Vec::new()), "`none none` is None at the outermost Option");
     assert_eq!(parts[2], option(vec![Trees::tuple(vec![option(vec![Trees::real(1.0)]), Trees::real(2.0)])]), "`1 2` is Some((Some(1), 2))");
@@ -421,7 +426,7 @@ fn an_option_of_no_column_is_no_table_row() {
     // an `Option` with a leaf beside an empty array is a row: one column, `none` for `None`
     scratch.write("kept.tbl", "1 none\n");
     let root = scratch.write("kept.msl", &IncludedSource::source("T", "[(f64, Option<(f64, [f64; 0])>); 1]", "parse_table", "kept.tbl"));
-    let option = ConstTree::optional(None);
+    let option = Trees::option(None);
     assert_eq!(PackageElaboration::folded(&root, "T").expect("folds"), Trees::array(vec![Trees::tuple(vec![Trees::real(1.0), option])]));
 }
 
