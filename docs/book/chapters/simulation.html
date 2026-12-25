@@ -947,7 +947,7 @@ time         Step.vin    Step.vout
 
 <div class="callout">
   <p class="callout-label">What makes an instant a landing</p>
-  <p>The rule of the language is about what <em>can</em> happen, and is decided from the structure of the design before the run: a time is a time point when a reaction that runs in it can probe a voltage, or can change a carrier that an analog model reads.</p>
+  <p>The rule of the language is about what <em>can</em> happen, and is decided from the structure of the design before the run: a time at which something is due is a time point when what is due changes a carrier that an analog model reads, or when a reaction that runs there probes a voltage or can change such a carrier.</p>
   <p>The solver looks at what does happen. It runs the instant ahead, and lands on it only when a carrier that an analog model reads really changed, or when a reaction that ran reads a voltage. It steps over the others, because no model can tell the difference. A reaction on <code>settle()</code> could tell, since it runs once per time point, and so could a host program that waits or probes at that time: with one of those the solver lands on every time point the rule gives.</p>
 </div>
 
@@ -1369,7 +1369,7 @@ piperine run buckpwm.msl --analysis transient --stop 1e-3 --print vout --param c
 
 <p>The finer count does take longer, and the reason is not in the table. The digital side still runs 100&nbsp;000 reactions for each millisecond. Each costs far less than a time step, and there are a great many of them. That cost follows the clock, and no setting of the solver removes it.</p>
 
-<p>The last two rows are the same file with one word changed. The bench of <code>buckpwm.msl</code> checks the output <code>on wrap.rise()</code>, once in each period. Write that check as <code>on settle()</code>, as the bench of <code>buck.msl</code> does, and the count follows the clock: 55&nbsp;287 and 555&nbsp;163 steps, nearly three for each edge, rising and falling, and 640 times the work for the fine count. A <code>settle</code> reaction runs once at every time point, so it can tell whether the solver stopped at one or stepped over it. With one in the design, in any module, the solver lands on every instant the language's rule calls a time point, and here that is every edge of the clock.</p>
+<p>The last two rows are the same file with one word changed. The bench of <code>buckpwm.msl</code> checks the output <code>on wrap.rise()</code>, once in each period. Write that check as <code>on settle()</code>, as the bench of <code>buck.msl</code> does, and the count follows the clock: 55&nbsp;287 and 555&nbsp;163 steps, 640 times the work for the fine count. A <code>settle</code> reaction runs once at every time point, so it can tell whether the solver stopped at one or stepped over it. With one in the design, in any module, the solver lands on every instant the language's rule calls a time point. The PWM's reaction on the clock can change <code>hs</code>, which the power stage reads, so the clock's edges are such instants whether <code>hs</code> changes at them or not.</p>
 
 <p>What you can do about it, in order of effect:</p>
 

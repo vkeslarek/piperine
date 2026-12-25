@@ -68,13 +68,25 @@ first 40 µs with `--stop 400e-6`); `E0505` of `stuck.msl`. All unchanged.
    stiff at a switching edge or has a discontinuity the stepper cannot land on". The same sentence is printed for the
    divider with `--max-steps 20` (`accepted 20, rejected 0`). The diagnosis should follow the numbers: few rejections
    and no floor hit is a long run or a run with many landings.
-2. **With a `settle()` reaction the solver lands on the falling edges of the clock too** (rows every 5 ns for a
-   100 MHz clock), although the only reaction on a falling edge is the oscillator's own, which changes nothing an
-   analog model reads. The Book's rule ("a time is a time point when a reaction that runs in it can probe a voltage,
-   or can change a carrier that an analog model reads") would give the rising edges only. Either the rule in the
-   callout "What makes an instant a landing" is narrower than the spec's, or the solver lands more often than it
-   must. The chapter says "here that is every edge of the clock" and gives no reason. Smallest source: `buckpwm.msl`
-   with the bench's check on `settle()`, `--stop 1e-6 --print vout --csv steps.csv`.
+2. **With a `settle()` reaction the solver lands on the falling edges of the clock too, which the spec does not
+   ask for.** The rule is Part V §17.2, static semantics rule 2 ("The solver lands exactly on every instant that can
+   touch it"): a scheduled time is a time point when what is due at `(t, 0)` changes a carrier or param that `analog`
+   reads, or when a reaction that *counts* there (its event fires at `(t, 0)`, a dynamic test) probes or can change
+   such a carrier; "a commit whose delay always advances time by at least one tick changes nothing at the instant
+   that makes it". At a falling edge of `Osc.clk` the only reaction whose event fires is the oscillator's own
+   `on clk.changed() { clk <- !clk after 0.5 / f; }`, a delayed commit; `Pwm`'s `on clk.rise()` does not fire. So the
+   falling edges are not time points, and the rising ones are (the PWM's reaction can change `hs`). The CSV of
+   `buckpwm.msl` with the bench's check on `settle()` has a row every 5 ns for a 100 MHz clock: both edges. If the
+   solver is repaired, the last two rows of the chapter's table (55 287 and 555 163) will about halve, and the `dt`
+   and the time of the budget message will move. The prose no longer says "for each edge, rising and falling"; it
+   gives the two counts and the factor 640, which T30 re-pins. Smallest source: `buckpwm.msl` with
+   `on settle()` in `digital for CountedBuck`, `--stop 1e-6 --print vout --csv steps.csv`.
+
+   **The callout "What makes an instant a landing" was narrower than that rule** and is corrected in this chapter. Old:
+   "a time is a time point when a reaction that runs in it can probe a voltage, or can change a carrier that an analog
+   model reads". New: "a time at which something is due is a time point when what is due changes a carrier that an
+   analog model reads, or when a reaction that runs there probes a voltage or can change such a carrier" (rule 2's
+   first two bullets; the third, a host action that probes, is the callout's last sentence).
 3. **Chapter 1 (part1a) explains the 0.04 ns of the RC crossing as the solver's time tolerance** ("the solver locates
    the crossing to within its time tolerance, here 0.04 ns early"). The time tolerance is 1 ps; the 0.04 ns are the
    waveform's error at the default `reltol` (they shrink to 0.0005 ns at `--reltol 1e-5`). Chapter 10 says so; the
