@@ -590,7 +590,9 @@ impl ExpressionTyping<'_, '_> {
     fn carrier_lookup(&mut self, expr: BodyExpressionId, node: &ExpressionNode) -> ControlFlow<(), CarrierCall> {
         let BodyExpressionKind::MethodCall { receiver: recv, method, .. } = &node.kind else { return ControlFlow::Continue(CarrierCall::NoCarrier) };
         let name = method.text.as_str();
-        if self.modules().param_receiver(*recv).is_some() {
+        // §5.1.7: a part of a carrier's value has the history of `Changes` too, which the engine gives it
+        let is_history = self.state.design.language_items().declaration(LanguageItem::ChangesChanged).and_then(|function| self.state.design.declaration_data(function).parent).is_some_and(|changes| self.state.traits.item(changes, name).is_some());
+        if self.modules().param_receiver(*recv).is_some() || (is_history && self.modules().is_carrier_part(*recv)) {
             let changes = self.state.design.language_items().declaration(LanguageItem::ChangesChanged).and_then(|function| self.state.design.declaration_data(function).parent);
             let found = changes.and_then(|changes| self.state.traits.item(changes, name)).and_then(|function| self.carrier_builtin_of(function));
             return ControlFlow::Continue(found.map_or(CarrierCall::NoCarrier, CarrierCall::Found));

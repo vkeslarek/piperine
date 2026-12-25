@@ -232,6 +232,12 @@ impl CarrierTyping<'_, '_> {
         match self.modules().carrier_named(recv) {
             Some(CheckedType::Carrier { value, .. }) => Ok(*value),
             Some(other) => self.history_of_parameter(&other).ok_or(Some(other)),
+            None if self.modules().is_carrier_part(recv) => {
+                let held = self.expressions().receiver_once(recv).ok_or(None)?;
+                let part = self.state.design.inside_parentheses(recv);
+                self.state.result.part_histories.insert(part);
+                Ok(held)
+            }
             None => Err(None),
         }
     }

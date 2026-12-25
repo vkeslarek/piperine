@@ -146,6 +146,30 @@ analog for Top {
     OperatingPoint::assert_nodes(source, &[("x", 3.0), ("y", 3.0), ("z", 10.0), ("o", 12.0)]);
 }
 
+/// `changed()` and `prev()` are given to a field or an element of a carrier of a composite value (§5.1.7), in an event
+/// head and in the body it guards, nested and through the trait: the part's change at 1 ns counts once.
+#[test]
+fn a_part_of_a_composite_carrier_has_a_history() {
+    Required::pass(
+        "#[derive(Repr, PartialEq)] struct S { a: u7, b: bool }
+#[derive(Repr, PartialEq)] struct O { s: S, c: u8 }
+module Top() {
+    signal s: Bit<S> = S { a: 1, b: false }; signal o: Bit<O> = O { s: S { a: 1, b: false }, c: 0 }; signal v: Bit<[u8; 2]> = [0; 2];
+    signal n: Bit<u8> = 0; signal m: Bit<u8> = 0; signal e: Bit<u8> = 0; signal d: Bit<u8> = 0; signal was: Bit<u7> = 0;
+}
+digital for Top {
+    on at(1n) { s.a <- 3; o.s.a <- 4; v[1] <- 3; }
+    on s.a.changed() && now() > 0.0 { n <- n + 1; was <- s.a.prev(); }
+    on Changes::changed(s.a) && now() > 0.0 { m <- m + 1; }
+    on v[1].changed() && now() > 0.0 { e <- e + 1; }
+    on o.s.a.changed() && now() > 0.0 { d <- d + 1; }
+    on at(2n) { require(\"once\", n == 1 && m == 1 && e == 1 && d == 1); require(\"before\", was == 1); }
+}
+",
+        &["once", "before"],
+    );
+}
+
 /// `.iter()` over instances a `for` names (§8.4.6) reads as the `for` over them does: instances with a result give their
 /// results, `v(a) * 2 = 6` twice, and a part of one reads them; instances with no result are values no run holds, `E0112`
 /// by either form.
@@ -165,4 +189,15 @@ analog for Top {{ v(a) +> 3.0; let r = {read}; }}
         );
         Required::refused(&source, &["E0112"]);
     }
+}
+
+/// A part an index of the run chooses has no history: it is refused by name.
+#[test]
+fn a_part_a_run_time_index_names_has_no_history() {
+    Required::refused(
+        "module Top() { signal v: Bit<[u8; 2]> = [0; 2]; signal k: Bit<u8> = 0; signal n: Bit<u8> = 0; }
+digital for Top { on v[k].changed() { n <- n + 1; } }
+",
+        &["P0001"],
+    );
 }

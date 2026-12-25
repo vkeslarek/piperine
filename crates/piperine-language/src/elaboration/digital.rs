@@ -19,6 +19,7 @@ pub(super) mod events;
 pub(super) mod components;
 pub(super) mod kept_initial_values;
 pub(super) mod loops;
+pub(super) mod part_histories;
 mod reactions;
 pub(super) mod recorded_calls;
 pub(super) mod records;

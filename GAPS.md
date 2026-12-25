@@ -22,14 +22,14 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 14 solver and performance points, 6 host gaps, 0 unproven. An entry
+**Counts.** 1 silent, 1 broken, 7 loud, 0 spec holes, 14 solver and performance points, 6 host gaps, 0 unproven. An entry
 leaves this file in the commit that closes it; the decision and the test that closed it are in `.specs/STATE.md` and the feature's folder.
 
 | Section | Ids |
 | ------- | --- |
 | §2 Broken | B3 |
 | §3 Silent (read this first) | L120 |
-| §4 Loud | L12, L33, L121, L122, L125, L126; §4.9: what `std::spice` does not provide |
+| §4 Loud | L12, L33, L121, L122, L125, L126, L127; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | none |
 | §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34 |
 | §7 Host surface | H15, H22, H23, H24, H25, H26 |
@@ -129,6 +129,7 @@ Works, by probe: `ddt` of a flow and of a potential (capacitor, inductor, couple
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
 | L121 | a commit at run-time indexes that choose among more than 4096 elements of one value (`v[k] <- x` for `v: Bit<[u8; 8192]>`; an array of carriers has no such bound), owner `user` | §12.1.7 | `P0001`: "a commit at a run-time index that chooses among 8192 elements of a value" | S |
+| L127 | `changed()` and `prev()` of a part an index of the run names (`v[k].changed()` for `v: Bit<[u8; 4]>` and a `k` a reaction computes), owner `user`; a part a constant index or a field names has its history | §5.1.7, §13 rule 13 | `P0001`: "`changed()` and `prev()` of a part an index of the run names is not supported" | S |
 
 Works, by probe: commits with and without `after`, transport per statement (a pulse from two
 commits), `at(0.0)` at `(0, 1)` and a negative `at` never, `every`, `cross` located within 0.1 ps

@@ -531,6 +531,10 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The carrier of the body a receiver names, in the frame of `scope`.
     pub(super) fn carrier_of(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<u32> {
+        let written = self.state.design.inside_parentheses(expr);
+        if self.state.types.is_part_history(written) {
+            return self.history_carrier(scope, written);
+        }
         let expr = self.written_element(scope, expr);
         let node = self.state.design.expression_node(expr).clone();
         // a call that returns the reference it was given is that carrier
