@@ -29,6 +29,7 @@ use std::rc::Rc;
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, Local, StatementId as LoweredStmt, Terminal, UnaryOp, ValueType};
 
 use super::AnalogLowering;
+use super::core_sites::CoreSite;
 use super::contributed_signals::ContributedSignals;
 use super::explicit_elements::ExplicitElement;
 use super::explicit_readers::PotentialSources;
@@ -501,7 +502,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     pub(super) fn makes_a_place(&self, value: BodyExpressionId) -> bool {
         self.inside(value).into_iter().any(|expression| match self.elaboration.state.types.callee(expression) {
             Some(Callee::Module(_)) => true,
-            Some(Callee::Core(item)) => matches!(item, LanguageItem::Limit | LanguageItem::Noise | LanguageItem::AcStim | LanguageItem::BoundStep),
+            Some(Callee::Core(item)) => CoreSite::of(Some(item)).is_some_and(CoreSite::has_one_place),
             // a function, or a closure a `let` names, that limits: its site is of the block that calls it
             Some(Callee::Function(function) | Callee::Method(function) | Callee::Bound { item: function }) => self.elaboration.function_reach(function).limits,
             // one the run chooses may be such a closure

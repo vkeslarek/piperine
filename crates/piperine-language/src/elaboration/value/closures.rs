@@ -10,12 +10,13 @@ use super::ValueLowering;
 use super::patterns::PatternSubject;
 use crate::elaboration::analog::expansion::Environment;
 use crate::elaboration::analog::AnalogLowering;
+use crate::elaboration::analog::core_sites::CoreSite;
 use crate::elaboration::digital::DigitalLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::types::CheckedType;
-use crate::pom::{BodyClosureParam, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, LanguageItem, PatternId, PomResolution};
+use crate::pom::{BodyClosureParam, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution};
 
 impl ValueLowering<'_, '_, '_> {
     /// `|params| body`, its captured mutable locals copied first.
@@ -176,13 +177,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn value_makes_a_site(&self, source: BodyExpressionId) -> bool {
         let mut inside = vec![source];
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(source, &mut inside);
-        self.with_called_code(&inside).into_iter().any(|expression| Self::makes_a_site(self.state.types.core_item(expression)))
-    }
-
-    /// Whether a call of the core item `item` makes a site the block hoists (`analog/site_shadow.rs`). A `ddt` and a `last_accepted`
-    /// read a state of their branch where they stand.
-    fn makes_a_site(item: Option<LanguageItem>) -> bool {
-        matches!(item, Some(LanguageItem::Limit | LanguageItem::Delay | LanguageItem::Convolve | LanguageItem::AcStim | LanguageItem::Noise))
+        self.with_called_code(&inside).into_iter().any(|expression| CoreSite::of(self.state.types.core_item(expression)).is_some_and(CoreSite::is_hoisted))
     }
 
     /// The mutable locals `body` reads that were declared outside it: each gets a copy, the name

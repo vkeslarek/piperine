@@ -111,7 +111,7 @@ impl AnalogLowering<'_, '_, '_> {
             return true;
         }
         let node_element = |expr: &BodyExpressionId| matches!(self.state.design.expression_node(*expr).kind, BodyExpressionKind::Index { expression: base, .. } if self.indexes_nodes(base));
-        inside.iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some()) || inside.iter().any(|expr| self.functions().gives_event(*expr))
+        inside.iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some_and(CoreSite::has_a_copy_per_iteration)) || inside.iter().any(|expr| self.functions().gives_event(*expr))
     }
 
     /// Whether an element of `base` is a node, however the array is written: a signal or a port array, one of a child or of a

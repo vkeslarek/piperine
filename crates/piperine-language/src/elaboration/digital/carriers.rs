@@ -261,7 +261,7 @@ impl CarrierFrame {
                 CoreSite::Noise => self.noise_sources.retain(|call, _| !inside.contains(call)),
                 CoreSite::Delay => self.delays.retain(|(call, _), _| !inside.contains(call)),
                 CoreSite::Convolution => self.convolutions.retain(|(call, _), _| !inside.contains(call)),
-                CoreSite::Derivative | CoreSite::LastAccepted | CoreSite::Limit => {}
+                CoreSite::Derivative | CoreSite::LastAccepted | CoreSite::Limit | CoreSite::Stimulus | CoreSite::BoundStep => {}
             }
         }
     }
