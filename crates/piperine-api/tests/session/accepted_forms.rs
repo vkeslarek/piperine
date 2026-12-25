@@ -212,6 +212,23 @@ digital for Top {
     );
 }
 
+/// A field of a tuple is a place (§12.1.7): a commit and a definition write it, nested and as `.0.1`.
+#[test]
+fn a_tuple_field_is_a_place() {
+    Required::pass(
+        "module Top() {
+    signal t: Bit<(u8, f64)> = (1, 0.5); signal n: Bit<((u8, u8), u8)> = ((1, 2), 3); signal d: Bit<(u8, u8)>;
+    d.0 = 4; d.1 = 5;
+}
+digital for Top {
+    on at(1n) { t.1 <- 2.5; n.0.1 <- 9; }
+    on at(2n) { require(\"commit\", t.0 == 1 && t.1 == 2.5 && n.0.0 == 1 && n.0.1 == 9 && n.1 == 3); require(\"definition\", d.0 == 4 && d.1 == 5); }
+}
+",
+        &["commit", "definition"],
+    );
+}
+
 /// `.iter()` over instances a `for` names (§8.4.6) reads as the `for` over them does: instances with a result give their
 /// results, `v(a) * 2 = 6` twice, and a part of one reads them; instances with no result are values no run holds, `E0112`
 /// by either form.

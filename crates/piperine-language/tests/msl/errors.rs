@@ -956,8 +956,9 @@ fn dangling_doc_comment_has_its_own_message() {
 
 #[test]
 fn commit_target_must_be_a_place() {
-    // POL-14 AC 1: seven non-places (a tuple index is none: B.3.2 `place` has `.IDENT` only) give one E0900 over the left side; four places are clean.
-    for lhs in ["-q", "a + b", "f(q)", "q.x()", "q as u8", "q.0", "a.b.1"] {
+    // POL-14 AC 1: five non-places give one E0900 over the left side; the places are clean. A tuple index is a step of a place as a
+    // field name is (B.3.2 `place`, amended at the end of spec-closure: a field of a carrier's value is a place, §12.1.7).
+    for lhs in ["-q", "a + b", "f(q)", "q.x()", "q as u8"] {
         let src = format!("digital for M {{ on e {{ {lhs} <- 1; }} }}");
         let found = ParsedFaults::faults(&src);
         assert_eq!(found.len(), 1, "{lhs}: {found:?}");
@@ -977,7 +978,7 @@ fn commit_target_must_be_a_place() {
             r.body.statements
         );
     }
-    for lhs in ["q", "q[0]", "st.n", "a.b[2].c"] {
+    for lhs in ["q", "q[0]", "st.n", "a.b[2].c", "q.0", "a.b.1", "n.0.1", "q.1[0]"] {
         let src = format!("digital for M {{ on e {{ {lhs} <- 1; }} }}");
         assert!(ParsedFaults::faults(&src).is_empty(), "{lhs}: {:?}", ParsedFaults::faults(&src));
     }
@@ -993,8 +994,8 @@ fn parenthesized_place_is_rejected_in_both_forms() {
         assert!(found[0].2.starts_with("expected a place"), "{}", found[0].2);
     }
     assert!(ParsedFaults::faults("module M() { q.f[1] = 1; }").is_empty());
-    // The definition rejects a tuple index too, so both forms agree.
-    assert_eq!(ParsedFaults::faults("module M() { q.0 = 1; }").len(), 1);
+    // The definition takes a tuple index too, so both forms agree.
+    assert!(ParsedFaults::faults("module M() { q.0 = 1; }").is_empty());
 }
 
 #[test]
@@ -1552,14 +1553,14 @@ fn diag01_ac1_source_holds_uppercase_radix_prefix_0x_prefixed() {
 
 #[test]
 fn diag01_ac4_q_0_1_written_among_items_module() {
-    // DIAG-01 AC 4 (B.3.3 item 4): a tuple index is no place, so a definition or a commit of one is `E0900`
-    // "expected a place" among the items of a module body too
-    for src in ["module M() { q.0 = 1; }", "module M() { q.0 <- 1; }"] {
-        let found = ParsedFaults::faults(src);
-        assert_eq!(found.len(), 1, "{src}: {found:?}");
-        assert_eq!((found[0].0.as_str(), found[0].1.as_str()), ("E0900", "q.0"), "{src}");
-        assert!(found[0].2.starts_with("expected a place"), "{}", found[0].2);
-    }
+    // B.3.3 item 4: a tuple index is a step of a place, so a definition or a commit of one stands where any place does: among
+    // the items of a module body the commit is refused for where it stands, not for its left side
+    assert!(ParsedFaults::faults("module M() { q.0 = 1; }").is_empty());
+    let found = ParsedFaults::faults("module M() { q.0 <- 1; }");
+    let named = ParsedFaults::faults("module M() { q.f <- 1; }");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!((&found[0].0, &found[0].2), (&named[0].0, &named[0].2), "a tuple index reads as a field name does");
+    assert!(!found[0].2.starts_with("expected a place"), "{}", found[0].2);
 }
 
 #[test]

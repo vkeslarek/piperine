@@ -394,21 +394,26 @@ impl ExpressionGrammar {
 
     /// `.name`, `.name(args)`, `.0` or `.0.1`.
     fn method_or_field<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Postfix, Extra<'a>> + Clone + use<'a, I> {
-        let tuple_index = select! { Token::Integer(s) => s }.validate(|name: String, e, emitter| {
-            if !Self::is_tuple_index(&name) {
-                emitter.emit(Rich::custom(e.span(), Self::no_tuple_index(&name)));
-            }
-            Identifier { name, raw: false, span: Location(e.span()) }
-        });
         TokenInput::punctuation(Punctuation::Dot).ignore_then(TokenInput::first_of(vec![
             TokenInput::identifier()
                 .then(TypeGrammar::generic_arguments(handles, true).or_not())
                 .then(Self::arguments(handles))
                 .map(|((name, g), a)| Postfix::Method(name, g, a))
                 .boxed(),
-            TokenInput::identifier().or(tuple_index).map(Postfix::Field).boxed(),
+            Self::field_name().map(Postfix::Field).boxed(),
             Self::nested_tuple_index().map(|(a, b)| Postfix::Field2(a, b)).boxed(),
         ]))
+    }
+
+    /// The name a dot selects: an identifier or a tuple index.
+    pub(super) fn field_name<'a, I: In<'a>>() -> impl Parser<'a, I, Identifier, Extra<'a>> + Clone {
+        let tuple_index = select! { Token::Integer(s) => s }.validate(|name: String, e, emitter| {
+            if !Self::is_tuple_index(&name) {
+                emitter.emit(Rich::custom(e.span(), Self::no_tuple_index(&name)));
+            }
+            Identifier { name, raw: false, span: Location(e.span()) }
+        });
+        TokenInput::identifier().or(tuple_index)
     }
 
     /// Whether `text` is the spelling of a tuple index: decimal digits with no `_`, no suffix and no leading zero (A.8
@@ -423,7 +428,7 @@ impl ExpressionGrammar {
     }
 
     /// `0.1` after a dot: two tuple indexes lexed as one float.
-    fn nested_tuple_index<'a, I: In<'a>>() -> impl Parser<'a, I, (Identifier, Identifier), Extra<'a>> + Clone {
+    pub(super) fn nested_tuple_index<'a, I: In<'a>>() -> impl Parser<'a, I, (Identifier, Identifier), Extra<'a>> + Clone {
         select! { Token::Float { raw, .. } => raw }.try_map(|raw: String, span: Span| {
             match raw.split_once('.') {
                 Some((a, b)) if !a.is_empty() && !b.is_empty() && Self::is_tuple_index(a) && Self::is_tuple_index(b) =>

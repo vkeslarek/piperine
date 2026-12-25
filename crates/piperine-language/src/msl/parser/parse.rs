@@ -154,7 +154,7 @@ impl SourceParser {
             SyntaxExpressionKind::Path(_) => true,
             SyntaxExpressionKind::Index { expression: expr, .. } => SourceParser::is_place(expr),
             // `.IDENT` only: a tuple index (`q.0`) names no carrier member.
-            SyntaxExpressionKind::Field { expression: expr, name } => !name.name.starts_with(|c: char| c.is_ascii_digit()) && SourceParser::is_place(expr),
+            SyntaxExpressionKind::Field { expression: expr, .. } => SourceParser::is_place(expr),
             _ => false,
         }
     }

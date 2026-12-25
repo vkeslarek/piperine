@@ -134,7 +134,7 @@ impl ModuleGrammar {
             .boxed()
     }
 
-    /// A `place`: a path followed by `[expr]` and `.name` steps. It names a
+    /// A `place`: a path followed by `[expr]`, `.name` and `.0` steps. It names a
     /// carrier, an element of one or a field of one.
     fn place<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, SyntaxExpression> {
         /// An index or field selection appended to a place during parsing.
@@ -142,6 +142,8 @@ impl ModuleGrammar {
         enum SyntaxPlaceStep {
             Index(SyntaxExpression),
             Field(Identifier),
+            /// `.0.1`, two tuple indexes lexed as one float.
+            Fields(Identifier, Identifier),
         }
         let step = TokenInput::first_of(vec![
             h.expression
@@ -149,7 +151,8 @@ impl ModuleGrammar {
                 .delimited_by(TokenInput::punctuation(Punctuation::LeftBracket), TokenInput::punctuation(Punctuation::RightBracket))
                 .map(SyntaxPlaceStep::Index)
                 .boxed(),
-            TokenInput::punctuation(Punctuation::Dot).ignore_then(TokenInput::identifier()).map(SyntaxPlaceStep::Field).boxed(),
+            TokenInput::punctuation(Punctuation::Dot).ignore_then(ExpressionGrammar::field_name()).map(SyntaxPlaceStep::Field).boxed(),
+            TokenInput::punctuation(Punctuation::Dot).ignore_then(ExpressionGrammar::nested_tuple_index()).map(|(first, second)| SyntaxPlaceStep::Fields(first, second)).boxed(),
         ]);
         // A parenthesized place is parsed so that its one diagnostic names it.
         let paren = h
@@ -170,6 +173,10 @@ impl ModuleGrammar {
                 let kind = match step {
                     SyntaxPlaceStep::Index(i) => SyntaxExpressionKind::Index { expression: Box::new(lhs), index: Box::new(i) },
                     SyntaxPlaceStep::Field(name) => SyntaxExpressionKind::Field { expression: Box::new(lhs), name },
+                    SyntaxPlaceStep::Fields(first, name) => {
+                        let inner = SyntaxExpression { kind: SyntaxExpressionKind::Field { expression: Box::new(lhs), name: first }, span: Location(e.span()) };
+                        SyntaxExpressionKind::Field { expression: Box::new(inner), name }
+                    }
                 };
                 SyntaxExpression { kind, span: Location(e.span()) }
             })
