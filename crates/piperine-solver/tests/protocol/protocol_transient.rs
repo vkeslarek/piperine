@@ -583,7 +583,7 @@ fn the_step_after_a_settle_commit_is_a_landing_and_restarts() {
             Call::Attempt { to: 3.0, landing: false },
         ]
     );
-    assert_eq!(ScriptedLog::calls(&log, |c| matches!(c, Call::Deliver(..))), [Call::Deliver(vec![TransientAttempts::boundary()], Restart::Integrator)]);
+    assert_eq!(ScriptedLog::calls(&log, |c| matches!(c, Call::Deliver(..))), [Call::Deliver(vec![TransientAttempts::boundary()], Restart::IntegratorSettled)]);
 }
 
 #[test]
@@ -628,6 +628,21 @@ fn a_motion_beside_another_change_is_read_with_the_restart() {
     Protocol::new(d, a, ProtocolOptions::new(SPT)).transient(4.0).unwrap();
     let delivered = ScriptedLog::calls(&log, |c| matches!(c, Call::Deliver(..)));
     assert_eq!(delivered, [Call::Deliver(vec![changed], Restart::Integrator), Call::Deliver(vec![TransientAttempts::boundary()], Restart::Integrator)]);
+}
+
+#[test]
+fn a_settle_commit_that_jumps_is_delivered_as_one() {
+    // §15 S3: alone it asks for the restart of a settle commit, which the step control cuts or not by what the last step
+    // read (§15.2 rule 6); beside another change of the instant it is read with that change, by a cut step
+    let changed = DeliveredChange { slot: AnalogCopySlot(4), bytes: vec![2] };
+    for (boundary, restart) in [(Vec::new(), Restart::IntegratorSettled), (vec![changed], Restart::Integrator)] {
+        let (log, mut d, mut a) = TransientAttempts::sides();
+        d.instants.push_back(InstantOutcome { boundary, ..TransientAttempts::settle_outcome() });
+        a.proposals.extend([2.0, 4.0]);
+        Protocol::new(d, a, ProtocolOptions::new(SPT)).transient(4.0).unwrap();
+        let delivered = ScriptedLog::calls(&log, |c| matches!(c, Call::Deliver(..)));
+        assert_eq!(delivered.last(), Some(&Call::Deliver(vec![TransientAttempts::boundary()], restart)));
+    }
 }
 
 #[test]

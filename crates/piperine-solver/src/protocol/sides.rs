@@ -324,6 +324,9 @@ pub enum Restart {
     /// A value the analog side reads jumped at the accepted time: the next
     /// step starts first-order from the jump, as at a breakpoint.
     Integrator,
+    /// The jump came from a settle commit: as `Integrator`, but the step after a step that read a jump
+    /// too keeps the size the controller gives it.
+    IntegratorSettled,
     /// The jump came from a host write to a `PARAM` or `GLOBAL` net: restart,
     /// and the next step is at most 1e-3 of the last one.
     IntegratorSmall,

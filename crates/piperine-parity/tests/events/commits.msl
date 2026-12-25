@@ -113,3 +113,47 @@ module TripBench() {
     let resistance = Tripped(a, m, b, r);
     let load = Load(m);
 }
+
+/// 1 nF charged through 1 kOhm.
+module ChargedFrom(o: Electrical, b: Electrical) { signal q: Charge; }
+analog for ChargedFrom {
+    i(o, b) +> v(o, b) / 1e3;
+    charge(q) +> 1e-9 * v(b);
+    i(b) +> ddt(q);
+}
+
+/// An integer that every settle phase steps by 1 mV.
+module CountingBench() {
+    signal o: Electrical; signal b: Electrical = 0.0;
+    signal n: Bit<i32> = 0;
+    let charging = ChargedFrom(o, b);
+}
+analog for CountingBench { v(o) +> (n as f64) * 1e-3; }
+digital for CountingBench { on settle() { n <- n + 1; } }
+
+/// An integer that the settle phases step by 1 mV and by 100 mV in turn.
+module LeapingBench() {
+    signal o: Electrical; signal b: Electrical = 0.0;
+    signal n: Bit<i32> = 0; signal k: Bit<i32> = 0;
+    let charging = ChargedFrom(o, b);
+}
+analog for LeapingBench { v(o) +> (n as f64) * 1e-3; }
+digital for LeapingBench { on settle() { k <- k + 1; n <- if k % 2 == 0 { n + 1 } else { n + 100 }; } }
+
+/// Three flags of a third of a volt each, one toggled by each settle phase in turn.
+module InTurnBench() {
+    signal o: Electrical; signal b: Electrical = 0.0;
+    signal n: Bit = false; signal m: Bit = false; signal l: Bit = false; signal k: Bit<i32> = 0;
+    let charging = ChargedFrom(o, b);
+}
+analog for InTurnBench { v(o) +> ((if n { 1.0 } else { 0.0 }) + (if m { 1.0 } else { 0.0 }) + (if l { 1.0 } else { 0.0 })) / 3.0; }
+digital for InTurnBench { on settle() { k <- k + 1; if k % 3 == 0 { n <- !n; } else if k % 3 == 1 { m <- !m; } else { l <- !l; } } }
+
+/// A flag that settle phase 40 sets.
+module FlippingBench() {
+    signal o: Electrical; signal b: Electrical = 0.0;
+    signal n: Bit = false; signal k: Bit<i32> = 0;
+    let charging = ChargedFrom(o, b);
+}
+analog for FlippingBench { v(o) +> if n { 1.0 } else { 0.0 }; }
+digital for FlippingBench { on settle() { k <- k + 1; if k == 40 { n <- true; } } }

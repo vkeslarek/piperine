@@ -628,7 +628,7 @@ impl EngineDigital {
     /// The settle phase of the instant `at` ended: records what its commits will change (§15 S3).
     fn end_settle_phase(&mut self, at: DigitalTick, is_static: bool) {
         let boundary = self.settle_commits.boundary(&self.plan.nets, &self.store);
-        self.settle_commits.end_phase(at, is_static, &boundary, &self.plan, &self.store, &mut self.settled_reals);
+        self.settle_commits.end_phase(at, is_static, &boundary, &self.plan, &self.store, &mut self.change_measures);
     }
 
     /// In a look-ahead, the landing the time-point test (ABI Annex D) finds after a microstep's functions, if any,

@@ -54,6 +54,7 @@ use crate::protocol::{Ended, NetId, Protocol, ProtocolOptions, StepStatistics};
 
 use scheduled_sets::{HostCommits, ScheduledWrite};
 use step_control::TimeLoop;
+pub(crate) use step_control::StepKind;
 
 #[cfg(test)]
 mod step_tests {

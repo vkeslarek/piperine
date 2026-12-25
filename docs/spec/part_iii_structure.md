@@ -1330,5 +1330,7 @@ digital for SweptResistor { on at(tsweep) { done <- true; } }
 | C | discrete carrier, committed from `settle` | no: due at the next one | no | none |
 | D | `now()`, with a carrier change at the corner | at the corner | at the corner | none |
 
-In case C, a host `set` of `r0` during the run does not re-commit `r`'s initial value (§9 rule 4 step 2);
+In case C, the commit costs no restart while `r` changes at every time point by about as much as at the one before (§15 S3);
+a flag that toggles at every time point is followed too, at the cost of short steps and within the truncation tolerance of
+the run (0.7 mV of 1 V, in 2 813 steps, on an RC of 1 µs over 5 µs). *(PARA REVISÃO)* A host `set` of `r0` during the run does not re-commit `r`'s initial value (§9 rule 4 step 2);
 the next `settle` commit reads the new `r0`.

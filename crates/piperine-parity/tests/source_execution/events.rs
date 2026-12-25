@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use piperine_api::{RecordField, Record, Streams};
 use piperine_parity::project::ParityProject;
-use piperine_solver::prelude::{NodeIdentifier, Solver};
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, Solver};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
 use piperine_parity::mixed_design;
@@ -162,6 +162,41 @@ impl Scenario {
     }
 }
 
+/// A bench of `commits.msl` whose carrier drives `o`, and 1 nF at `b` through 1 kOhm from it.
+struct Driven {
+    /// The time points, each its instant in seconds, `o` and `b`.
+    points: Vec<[f64; 3]>,
+}
+
+impl Driven {
+    /// `top` run for 5 us.
+    fn run(top: &str) -> Driven {
+        let built = Scenario::of("commits.msl", top).built;
+        let node = |name: &str| NodeIdentifier::Anonymous(built.ir.node_at(&format!("{top}.{name}")).expect("a node of the bench").id().index());
+        let (_, result) = built.run_with(5e-6, 5e-8);
+        let points = result.iter().map(|point| [point.time(), point.get_node(&node("o")).expect("v(o)"), point.get_node(&node("b")).expect("v(b)")]);
+        Driven { points: points.collect() }
+    }
+
+    /// The largest value of `o` less the smallest.
+    fn span(&self) -> f64 {
+        let values = || self.points.iter().map(|[_, o, _]| *o);
+        values().fold(f64::MIN, f64::max) - values().fold(f64::MAX, f64::min)
+    }
+
+    /// How far `b` goes from its closed form: over the step to a time point `o` holds the value it has there (§15 S3), so
+    /// `b` goes from its value toward `o` by `1 - e^(-h / 1 us)`.
+    fn worst_error(&self) -> f64 {
+        let mut exact = self.points[0][2];
+        let steps = self.points.windows(2).map(|step| {
+            let [[before, _, _], [at, o, b]] = [step[0], step[1]];
+            exact = o + (exact - o) * (-(at - before) / 1e-6).exp();
+            (exact - b).abs()
+        });
+        steps.fold(0.0, f64::max)
+    }
+}
+
 #[test]
 fn settle_runs_once_per_accepted_time_point() {
     // §15 step 4, §13 rule 17: the settle phase runs once at every time point, so a reaction on
@@ -310,6 +345,28 @@ fn a_settle_commit_that_sets_a_value_apart_restarts_the_step() {
     assert!(steps[read - 1] > 693 * NS && steps[read - 2] <= 694 * NS, "made at the first time point past 1 V: {:?}", &steps[read - 2..=read]);
     let (last, reading) = (steps[read - 1] - steps[read - 2], steps[read] - steps[read - 1]);
     assert!(10 * reading <= last + 10, "the step that reads the jump, {reading} ticks, is at most a tenth of the last, {last}");
+}
+
+#[test]
+fn a_carrier_of_any_type_that_changes_at_every_time_point_is_followed() {
+    // §15 S3, §15.2 rule 6: an integer that counts, steps of 1 and 100 in turn, and three flags that toggle one after the other, so that
+    // no two time points in a row change the same one. The run ends (a cut at every point would leave it at 1 fs), and the capacitor
+    // follows the closed form as near as the truncation test of one step lets it: `trtol * reltol` of what the carrier spans (§17.2)
+    let tolerances = AnalysisContext::default().tolerances;
+    for top in ["CountingBench", "LeapingBench", "InTurnBench"] {
+        let run = Driven::run(top);
+        let (worst, bound) = (run.worst_error(), tolerances.trtol * tolerances.reltol * run.span());
+        assert!(worst <= bound, "{top}: {worst:e} V from the closed form, over {bound:e} V");
+    }
+}
+
+#[test]
+fn a_flag_that_flips_once_restarts_the_step() {
+    // §15 S3: the flag has no change before it, so it is a jump, read by a step of at most a tenth of the last one
+    let run = Driven::run("FlippingBench");
+    let read = run.points.iter().position(|[_, o, _]| *o == 1.0).expect("the flag is read");
+    let step = |at: usize| run.points[at][0] - run.points[at - 1][0];
+    assert!(step(read) <= 0.1 * step(read - 1) + 1e-15, "{:e} s after {:e} s", step(read), step(read - 1));
 }
 
 #[test]

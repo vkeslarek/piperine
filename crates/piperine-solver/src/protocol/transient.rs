@@ -747,7 +747,13 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// points before and the instant changed nothing else `analog` reads.
     pub(super) fn deliver_settle_boundary(&mut self, unknowns: bool, outcome: &InstantOutcome) -> Result<()> {
         if unknowns && !outcome.settle_boundary.is_empty() {
-            let restart = if outcome.settle_jumps() || !outcome.boundary.is_empty() { Restart::Integrator } else { Restart::None };
+            let restart = if !outcome.boundary.is_empty() {
+                Restart::Integrator
+            } else if outcome.settle_jumps() {
+                Restart::IntegratorSettled
+            } else {
+                Restart::None
+            };
             self.deliver(&outcome.settle_boundary, restart)?;
             self.settle_delivered = true;
         }

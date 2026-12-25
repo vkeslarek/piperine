@@ -13,6 +13,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+use crate::change_measure::ChangeMeasures;
 use crate::engine::instant::{ReachedNets, SettleSlots, SettledNets};
 use crate::engine::observed::ObservedNets;
 use crate::fused::FusedPasses;
@@ -25,7 +26,6 @@ use crate::plan::{DigitalBinding, DigitalPlan, NetWriter};
 use crate::queue::{Instant, Pending, PendingKind, Queue, QueueMark, QueueWriter};
 use crate::run::{InstantEnvironment, DirtyContent, DirtyOrder, FunctionRun};
 use crate::settle::SettleCommits;
-use crate::settle_motion::SettledReals;
 use crate::store::{Store, StoreMark};
 use crate::tangent::CarrierTangents;
 use crate::tangent::commit::CommitTangents;
@@ -247,8 +247,8 @@ pub struct EngineDigital {
     pub(crate) opened_by_settle: Option<(DigitalTick, bool)>,
     /// The commits of the settle phase held for the next time point (§15 S1).
     pub(crate) settle_commits: SettleCommits,
-    /// Where the nets those commits write hold reals.
-    pub(crate) settled_reals: SettledReals,
+    /// How a change of each net those commits write is measured.
+    pub(crate) change_measures: ChangeMeasures,
     /// Numbers the commits of a microstep (ABI §9.2).
     pub(crate) call: u32,
     pub(crate) running: bool,
@@ -313,7 +313,7 @@ impl EngineDigital {
             now: DigitalTick(0),
             opened_by_settle: None,
             settle_commits: SettleCommits::default(),
-            settled_reals: SettledReals::default(),
+            change_measures: ChangeMeasures::default(),
             call: 0,
             running: false,
             waited: Vec::new(),
