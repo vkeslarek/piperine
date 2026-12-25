@@ -142,7 +142,7 @@ fn a_node_a_flow_and_a_net_resolve_to_their_columns() {
     let mut session = ProbeSession::bench_session(&dir);
     let probes: Vec<Probe> = ["a", "i(v1)", "flag"].iter().map(|e| Probe::resolve(Advanced::ir(&session), "Top", e).unwrap_or_else(|f| panic!("{f}"))).collect();
     let circuit = Advanced::circuit(&mut session).expect("the bound circuit");
-    let (Column::Unknown { index: node_at }, Column::Unknown { index: flow_at }) =
+    let (Column::Unknown { index: Some(node_at), .. }, Column::Unknown { index: Some(flow_at), .. }) =
         (probes[0].column(circuit).unwrap_or_else(|f| panic!("{f}")), probes[1].column(circuit).unwrap_or_else(|f| panic!("{f}")))
     else {
         panic!("a node and a flow are unknowns of the solution")
@@ -159,7 +159,7 @@ fn a_probe_with_no_value_in_the_circuit_is_a_failure_naming_it() {
     let mut session = ProbeSession::bench_session(&dir);
     let circuit = Advanced::circuit(&mut session).expect("the bound circuit");
     let net = Probe::Net { path: "Top.nope".into(), value_type: ValueType::Bool, written: None };
-    let node = Probe::Node { path: "Top.ghost".into(), id: piperine_solver::prelude::NodeIdentifier::Anonymous(9999) };
+    let node = Probe::Node { path: "Top.ghost".into(), id: piperine_solver::prelude::NodeIdentifier::Anonymous(9999), minus: piperine_solver::prelude::NodeIdentifier::Gnd };
     for probe in [net, node] {
         match probe.column(circuit) {
             Err(Failure::Backend(message)) => assert!(message.contains(&probe.label()), "{message}"),
@@ -181,14 +181,14 @@ fn a_merged_node_is_printed_as_the_node_that_survives() {
     let ir = ProbeDesign::elaborated(&file, "Top");
     let (a, b) = (Probe::resolve(&ir, "Top", "a").expect("a"), Probe::resolve(&ir, "Top", "b").expect("b"));
     match (&a, &b) {
-        (Probe::Node { id: survivor, .. }, Probe::Node { id, path }) => {
+        (Probe::Node { id: survivor, .. }, Probe::Node { id, path, .. }) => {
             assert_eq!(id, survivor);
             assert_eq!(path, "Top.b");
         }
         other => panic!("two nodes, found {other:?}"),
     }
     match Probe::resolve(&ir, "Top", "c") {
-        Ok(Probe::Node { id, path }) => assert!(id.is_ground() && path == "Top.c", "{path}: {id:?}"),
+        Ok(Probe::Node { id, path, .. }) => assert!(id.is_ground() && path == "Top.c", "{path}: {id:?}"),
         other => panic!("a node that is ground, found {other:?}"),
     }
 }

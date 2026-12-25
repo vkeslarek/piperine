@@ -108,7 +108,7 @@ mod tests {
     #[test]
     fn the_window_keeps_one_period_of_steps() {
         // HAN-05 AC 3: 10 000 steps of 1 us at 1 kHz leave the 1000 steps of a period, its two ends and the one before
-        let mut window = FourierWindow::new(FourierRequest::new(1e3), vec![Column::Unknown { index: 0 }], vec!["v".into()]);
+        let mut window = FourierWindow::new(FourierRequest::new(1e3), vec![Column::Unknown { index: Some(0), minus: None }], vec!["v".into()]);
         for index in 0..10_000 {
             window.step(f64::from(index) * 1e-6, &|_| Ok(Some(TableCell::Real(1.0))));
         }

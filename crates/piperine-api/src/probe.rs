@@ -19,13 +19,15 @@ use crate::session::paths::PrunedPlacement;
 /// A column's signal, with its full path and what the solver knows it by.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Probe {
-    /// The potential of the node at `path`. A node the design merges with ground is probed as any other (§21): its
-    /// potential is 0, and no solution holds it (`Probe::is_ground`).
+    /// The potential of a node against another: `v(a,b)`, and `v(a)`, the potential against ground. A node the design merges
+    /// with ground is probed as any other (§21): its potential is 0, and no solution holds it (`Probe::is_ground`).
     Node {
-        /// Full node path.
+        /// Full node path; `v(<a>,<b>)` with the full paths for a difference.
         path: String,
         /// Node identifier used by the solver, ground for a node that is ground.
         id: NodeIdentifier,
+        /// The node the potential is read against, ground for `v(a)`.
+        minus: NodeIdentifier,
     },
     /// The value of the discrete net at `path`, of type `ty`.
     Net {
@@ -112,10 +114,12 @@ pub enum Probe {
 /// Where a probe's value sits in a run, found before the run starts.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Column {
-    /// The index of a node or a flow in the analog solution.
+    /// The index of a node or a flow in the analog solution, less the index it is read against.
     Unknown {
-        /// Index in the analog solution.
-        index: usize,
+        /// Index into the solution, `None` for ground.
+        index: Option<usize>,
+        /// Index of the node the potential is read against, `None` for ground and for a flow.
+        minus: Option<usize>,
     },
     /// A discrete net, by its id in the digital plan and its path, with its type.
     Net {
@@ -248,10 +252,12 @@ impl Probe {
     pub fn resolve(ir: &Ir, top: &str, entry: &str) -> Result<Probe, Failure> {
         let full = |path: &str| [path.to_string(), format!("{top}.{path}")];
         if let Some(Potential { plus, minus }) = Potential::read(entry) {
-            if minus.is_some() {
-                return Err(Probe::nothing(entry, "a difference of potentials is read by the `output` of a `noise` run and by a wait on a crossing: print each node"));
-            }
             let found = Probe::resolve(ir, top, plus)?;
+            if let Some(minus) = minus {
+                let (path, id) = found.solved_node(entry, plus)?;
+                let (against, minus) = Probe::resolve(ir, top, minus)?.solved_node(entry, minus)?;
+                return Ok(Probe::Node { path: format!("v({path},{against})"), id, minus });
+            }
             return if matches!(found, Probe::Node { .. }) || found.is_explicit_node() { Ok(found) } else { Err(Probe::nothing(entry, &format!("`{plus}` is not a node"))) };
         }
         if let Some(inner) = entry.strip_prefix("i(").and_then(|rest| rest.strip_suffix(')')) {
@@ -263,7 +269,7 @@ impl Probe {
         }
         for path in full(entry) {
             if let Some(node) = ir.node_at(&path) {
-                return Ok(Probe::Node { id: NodeIdentifier::Anonymous(node.id().index()), path });
+                return Ok(Probe::Node { id: NodeIdentifier::Anonymous(node.id().index()), minus: NodeIdentifier::Gnd, path });
             }
             // the net of a carrier the elaborator made for its own use is no name of the source (`CarrierRole::Internal`)
             if let Some(net) = ir.net_at(&path).filter(|net| !Probe::is_internal(net)) {
@@ -284,7 +290,7 @@ impl Probe {
                 return Ok(Probe::of_net(ir, &ty, net.path().to_string(), Some(leaf)));
             }
             if ir.is_ground_alias(&path) {
-                return Ok(Probe::Node { id: NodeIdentifier::Gnd, path });
+                return Ok(Probe::Node { id: NodeIdentifier::Gnd, minus: NodeIdentifier::Gnd, path });
             }
         }
         // a field of an element of an array of bundles is the element of the field's array (struct of arrays): `Top.lanes[1].a`
@@ -334,10 +340,25 @@ impl Probe {
         Err(Probe::missing(ir, top, entry, "no node, net, param, operating-point variable or `i(<instance>)` of that path"))
     }
 
-    /// Whether this is a node that is ground, by a merge or by the connection of its port: its potential is 0 at every solution,
-    /// and it is no unknown of one.
+    /// The path and the node of this probe, resolved for the side `written` of the difference `entry`: `E0801` for one the
+    /// solver holds no unknown for.
+    fn solved_node(&self, entry: &str, written: &str) -> Result<(String, NodeIdentifier), Failure> {
+        match self {
+            Probe::Node { path, id, .. } => Ok((path.clone(), id.clone())),
+            found if found.is_explicit_node() => Err(Probe::nothing(entry, &format!("the solver holds no unknown for `{written}`, whose value follows from others: it is read against `gnd` alone"))),
+            _ => Err(Probe::nothing(entry, &format!("`{written}` is not a node"))),
+        }
+    }
+
+    /// Whether this is a potential between nodes that are ground, by a merge or by the connection of a port: it is 0 at every
+    /// solution, and it is no unknown of one.
     pub(crate) fn is_ground(&self) -> bool {
-        matches!(self, Probe::Node { id, .. } if id.is_ground())
+        matches!(self, Probe::Node { id, minus, .. } if id.is_ground() && minus.is_ground())
+    }
+
+    /// The potential of the node `id` against `minus`, each as `held` reads it: the one difference every analysis forms.
+    pub(crate) fn potential<T: Default + std::ops::Sub<Output = T>>(id: &NodeIdentifier, minus: &NodeIdentifier, held: impl Fn(&NodeIdentifier) -> Option<T>) -> Option<T> {
+        Some(Probe::potential_at(id, held(id))? - Probe::potential_at(minus, held(minus))?)
     }
 
     /// What a solution holds for the node `id`: the zero of `T` for ground, which no solution holds, else `held`.
@@ -348,8 +369,8 @@ impl Probe {
     /// The probe of the port at `path` that `entry` names, which stands for `target`: its column is named by the port.
     fn of_port(ir: &Ir, top: &str, (entry, path): (&str, String), target: PortTarget) -> Result<Probe, Failure> {
         match target {
-            PortTarget::Node(id) => Ok(Probe::Node { id: NodeIdentifier::Anonymous(id), path }),
-            PortTarget::Ground => Ok(Probe::Node { id: NodeIdentifier::Gnd, path }),
+            PortTarget::Node(id) => Ok(Probe::Node { id: NodeIdentifier::Anonymous(id), minus: NodeIdentifier::Gnd, path }),
+            PortTarget::Ground => Ok(Probe::Node { id: NodeIdentifier::Gnd, minus: NodeIdentifier::Gnd, path }),
             PortTarget::Net(net) => match Probe::resolve(ir, top, &net) {
                 Ok(Probe::Net { path: net, value_type, .. }) => Ok(Probe::Net { path: net, value_type, written: Some(path) }),
                 Ok(found) => Ok(found.written_as(path)),
@@ -479,7 +500,7 @@ impl Probe {
     /// This probe with its column named `written`: a node's path, a net leaf's written name; any other probe as it is.
     fn written_as(self, written: String) -> Probe {
         match self {
-            Probe::Node { id, .. } => Probe::Node { path: written, id },
+            Probe::Node { id, minus, .. } => Probe::Node { path: written, id, minus },
             Probe::Shaped { path, shape, leaf, .. } => Probe::Shaped { path, shape, leaf, written: Some(written) },
             other => other,
         }
@@ -862,9 +883,18 @@ impl Probe {
     pub(crate) fn column_in(&self, circuit: &CircuitInstance, plan: &DigitalPlan) -> Result<Column, Failure> {
         let none = |why: &str| Failure::Backend(format!("`{}` has no value in the circuit: {why}", self.label()));
         match self {
-            Probe::Node { id, .. } if id.is_ground() => Ok(Column::Constant { cell: TableCell::Real(0.0) }),
-            Probe::Node { id, .. } => Probe::unknown(circuit, AnalogVariable::Node(id.clone())).ok_or_else(|| none("no unknown of the solution is that node")),
-            Probe::Flow { branch, .. } => Probe::unknown(circuit, AnalogVariable::Branch(branch.clone())).ok_or_else(|| none("no unknown of the solution is that branch current")),
+            Probe::Node { .. } if self.is_ground() => Ok(Column::Constant { cell: TableCell::Real(0.0) }),
+            Probe::Node { id, minus, .. } => {
+                let place = |node: &NodeIdentifier| {
+                    if node.is_ground() {
+                        return Ok(None);
+                    }
+                    let found = Probe::unknown(circuit, AnalogVariable::Node(node.clone())).ok_or_else(|| none("no unknown of the solution is that node"))?;
+                    Ok(Some(found))
+                };
+                Ok(Column::Unknown { index: place(id)?, minus: place(minus)? })
+            }
+            Probe::Flow { branch, .. } => Probe::unknown(circuit, AnalogVariable::Branch(branch.clone())).map(|index| Column::Unknown { index: Some(index), minus: None }).ok_or_else(|| none("no unknown of the solution is that branch current")),
             Probe::Term { instance, .. } => Ok(Column::Term { instance: instance.clone(), terms: self.flow_terms(circuit)? }),
             Probe::Empty { .. } => Ok(Column::Empty),
             Probe::Constant { cell, .. } => Ok(Column::Constant { cell: cell.clone() }),
@@ -932,8 +962,8 @@ impl Probe {
     }
 
     /// Resolves an analog variable to its circuit unknown column, if present.
-    fn unknown(circuit: &CircuitInstance, variable: AnalogVariable) -> Option<Column> {
-        circuit.netlist().reference_for(&variable)?.index().map(|index| Column::Unknown { index })
+    fn unknown(circuit: &CircuitInstance, variable: AnalogVariable) -> Option<usize> {
+        circuit.netlist().reference_for(&variable)?.index()
     }
 
     /// The branch whose private flow unknown is the current of a source among `branches`: its potential branch, else a branch whose

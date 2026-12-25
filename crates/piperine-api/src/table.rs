@@ -52,7 +52,7 @@ pub enum TableCell {
 }
 
 /// Columns and rows; every row has one cell per column.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Table {
     /// Column names in row order.
     pub columns: Vec<String>,
@@ -259,7 +259,7 @@ impl Table {
             .enumerate()
             .map(|(at, probe)| {
                 let value = match probe {
-                    Probe::Node { id, .. } => Probe::potential_at(id, result.get_node(id)).map(TableCell::Real),
+                    Probe::Node { id, minus, .. } => Probe::potential(id, minus, |node| result.get_node(node)).map(TableCell::Real),
                     Probe::Flow { branch, .. } => result.get_branch(branch.clone()).map(TableCell::Real),
                     Probe::Net { path, value_type: ty, .. } => net(path, None).map(|bytes| TableCell::decode(ty, &bytes)).transpose()?,
                     Probe::Param { path, value_type: ty } => net(path, None).map(|bytes| TableCell::of_param(path, ty, &bytes)).transpose()?,
@@ -374,7 +374,7 @@ impl Table {
                         continue;
                     }
                     let phasor = match probe {
-                        Probe::Node { id, .. } => Probe::potential_at(id, step.get_node(id).copied()),
+                        Probe::Node { id, minus, .. } => Probe::potential(id, minus, |node| step.get_node(node).copied()),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()).copied(),
                         Probe::Term { .. } | Probe::OperatingPointVariable { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_phasor(term)).sum(),
                         Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Empty { .. } | Probe::Constant { .. } => None,
@@ -463,7 +463,7 @@ impl Table {
                 let mut row = vec![TableCell::Real(step.time())];
                 for (at, probe) in probes.iter().enumerate() {
                     let value = match probe {
-                        Probe::Node { id, .. } => Probe::potential_at(id, step.get_node(id)).map(TableCell::Real),
+                        Probe::Node { id, minus, .. } => Probe::potential(id, minus, |node| step.get_node(node)).map(TableCell::Real),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()).map(TableCell::Real),
                         Probe::Net { path, value_type: ty, .. } => step.digital_named(path).map(|bytes| TableCell::decode(ty, bytes)).transpose()?,
                         // a composite param is the host's own value; any other shaped probe reads its net
@@ -715,8 +715,8 @@ mod tests {
         // HII-06 AC 1: `param`, then `d(<signal>)` per printed signal; one row per `wrt` entry in
         // the order given, each cell the derivative the result holds under that signal's net
         let probes = [
-            Probe::Node { path: "Top.out".into(), id: NodeIdentifier::Anonymous(2) },
-            Probe::Node { path: "Top.mid".into(), id: NodeIdentifier::Anonymous(3) },
+            Probe::Node { path: "Top.out".into(), id: NodeIdentifier::Anonymous(2), minus: NodeIdentifier::Gnd },
+            Probe::Node { path: "Top.mid".into(), id: NodeIdentifier::Anonymous(3), minus: NodeIdentifier::Gnd },
         ];
         let outputs = ["v(n2)".to_string(), "v(n3)".to_string()];
         let wrt = [ParamPath { instance: "Top.r2".into(), param: "r".into() }, ParamPath { instance: "Top.r1".into(), param: "r".into() }];

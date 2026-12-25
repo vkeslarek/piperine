@@ -278,7 +278,9 @@ impl RawVector {
     fn of_signal(signal: &str, probes: &[Probe], place: RawPlace) -> RawVector {
         let shown = ShownLeaf::of(signal, probes);
         let (name, kind) = match shown.as_ref().map(|shown| shown.probe) {
-            Some(Probe::Node { .. }) => (format!("v({signal})"), RawKind::Voltage),
+            // the label of a difference is written `v(a,b)` already
+            Some(Probe::Node { minus, .. }) if minus.is_ground() => (format!("v({signal})"), RawKind::Voltage),
+            Some(Probe::Node { .. }) => (signal.to_string(), RawKind::Voltage),
             Some(Probe::Flow { .. } | Probe::Term { .. }) => (signal.to_string(), RawKind::Current),
             _ => (signal.to_string(), RawKind::NoType),
         };
@@ -439,7 +441,7 @@ mod tests {
     impl Written {
         /// The node `path`.
         fn node(path: &str) -> Probe {
-            Probe::Node { path: path.into(), id: NodeIdentifier::Anonymous(0) }
+            Probe::Node { path: path.into(), id: NodeIdentifier::Anonymous(0), minus: NodeIdentifier::Gnd }
         }
 
         /// The current of the instance `path`, which has a potential branch.
