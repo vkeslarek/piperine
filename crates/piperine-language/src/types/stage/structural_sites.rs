@@ -156,8 +156,8 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
         self.types.value_type(expression).is_some_and(|ty| ty.is_optional(self.design))
     }
 
-    /// The optional inputs of the core modules (the `max` of a `delay`): whether each is given is a choice of structure (row 15 †,
-    /// §8.1.2), which the evaluator reads (`evaluation/presence.rs`). One that forwards a value input of its module is the
+    /// The optional inputs of the core modules (the seed of a `limit`): whether each is given is a choice of structure
+    /// (§8.1.2), which the evaluator reads (`evaluation/presence.rs`). One that forwards a value input of its module is the
     /// argument each caller gives that input, the caller's own params deciding it there (the argument map of the placements).
     pub(in crate::types) fn optional_inputs(&self) -> OptionalInputs {
         let mut arguments: BTreeMap<DeclarationId, Vec<Option<BodyExpressionId>>> = BTreeMap::new();

@@ -120,6 +120,31 @@ fn the_checker_and_the_key_params_agree_on_what_is_structural() {
                let maybe = if pl { Leaf(s) } else { Leaf(s) };\n\
                }";
     assert_eq!(StructuralSource::checker_and_keys(placements, &["pl", "idle"]), ([true, false].to_vec(), [true, false].to_vec()), "the checker and the keys agree on `pl`");
+    // whether the seed of a `limit` is given is a choice of structure (§8.1.2): `mc`, `pm` and `k` decide it; `pv` and `w` only feed the value of
+    // a given seed (the argument of `Some`, a payload a function returns, the function `map` applies), so they are not structural
+    let limit = |seed: &str| format!("limit(s, |new, old| 0.5 * (new + old), {seed})");
+    let seeds = format!(
+        "fn mk(b: bool, w: f64) -> Option<f64> {{ if b {{ Some(w) }} else {{ None }} }}\n\
+         module Top(s: Electrical, o: Electrical) {{\n\
+         pm: Option<f64> = Some(1u); mc: bool = true; pv: f64 = 2.0; k: bool = true; w: f64 = 1n; idle: f64 = 0.5;\n\
+         }}\n\
+         analog for Top {{ v(o) +> {} + {} + {} + {}; }}",
+        limit("if mc { pm } else { None }"), limit("Some(pv * 1n)"), limit("mk(k, w)"), limit("pm.map(|x| x * w)")
+    );
+    let expected = [true, true, false, true, false, false].to_vec();
+    assert_eq!(StructuralSource::checker_and_keys(&seeds, &["pm", "mc", "pv", "k", "w", "idle"]), (expected.clone(), expected), "the checker and the keys agree on the seed");
+}
+
+#[test]
+fn an_optional_input_that_compares_an_option_whole_is_decided_by_the_param_it_compares() {
+    // §8.1.2: a param compared whole (`==`, `!=`, `>` against `None` or `Some(1u)`) is read as a value, so it decides whether the seed is given
+    for seed in ["if pm == None { None } else { Some(1u) }", "if pm == Some(1u) { Some(1u) } else { None }", "if pm > None { Some(1u) } else { None }", "if pm != None { Some(1u) } else { None }"] {
+        for pm in ["None", "Some(1u)"] {
+            let src = format!("module Top(a: Electrical, o: Electrical) {{ pm: Option<f64> = {pm}; }}\nanalog for Top {{ v(o) +> limit(a, |new, old| 0.5 * (new + old), {seed}); }}");
+            assert_eq!(StructuralSource::is_structural(&src, &["pm"]), [true], "{seed}");
+            assert_eq!(StructuralSource::elaboration_codes(&src), Vec::<String>::new(), "{seed}");
+        }
+    }
 }
 
 #[test]

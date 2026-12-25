@@ -1,5 +1,5 @@
 //! An optional input of a core module whose value the checker judged against its position (Appendix B.2.1): the tolerances of
-//! `cross` (row 5), the `max` of `delay` (row 15), the two tolerances of `convolve` (row 5). One left out or given `None`
+//! `cross` and of `convolve` (row 5), the seed of `limit`. One left out or given `None`
 //! keeps the solver's default; `Some(x)` is `x`; a value input of a placed module is what its caller gave, read in the caller's
 //! frame. Whatever value the checker let stand is lowered as any expression, a function of params included: no form is
 //! refused here, and a value later than the position admits never reaches elaboration.

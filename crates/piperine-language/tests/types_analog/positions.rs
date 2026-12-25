@@ -1158,6 +1158,20 @@ mod input_positions {
             }
         }
 
+        /// For each `limit` site of `src` elaborated, its seed as the text of the IR prints it, `None` where none is given; the codes of the
+        /// refusal instead. The host binds each `(<instance>.<param>, text)` of `texts` before the run.
+        fn limit_seeds(src: &str, texts: &[(&str, &str)]) -> Result<Vec<Option<String>>, Vec<String>> {
+            use piperine_language_fixtures::elaboration::SourceElaboration;
+            use piperine_language::elaboration::{Elaborator, StructuralOverrides};
+            let texts: Vec<(String, String)> = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
+            let design = SourceElaboration::design(src);
+            let seed = |line: &str| line.split_once(", seed ").map(|(_, rest)| rest.split(')').next().unwrap_or("").to_string());
+            match Elaborator::new(&design).run_with("Top", &StructuralOverrides::none().with_texts(&texts)) {
+                Ok(ir) => Ok(ir.to_string().lines().filter(|line| line.contains("limit L")).map(seed).collect()),
+                Err(found) => Err(found.iter().map(|found| found.diagnostic.code.to_string()).collect()),
+            }
+        }
+
         /// For each param named in `names` of `src` (checked over the embedded library), whether the checker marks it structural.
         fn structural(src: &str, names: &[&str]) -> Vec<bool> {
             let design = CheckedSource::standard_design_of(src);
@@ -1220,6 +1234,147 @@ mod input_positions {
             CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(a, now())"), "E0188", "now()", "t", 5, &["now"]);
             CheckedSource::assert_standard_top_clean(&CallerSource::analog(lag, "Lag(a, sc(tau))"), "Top");
         }
+    }
+
+    /// Whether the optional seed of a `limit` is given, a choice of structure (§8.1.2).
+    struct SeedPresence;
+
+    impl SeedPresence {
+        /// The call `limit(<input>, .., <seed>)`.
+        fn call(input: &str, seed: &str) -> String {
+            format!("limit({input}, |new, old| 0.5 * (new + old), {seed})")
+        }
+
+        /// `Top` with the params `params` and the statements `before`, contributing a `limit` of the seed `seed`.
+        fn top(params: &str, before: &str, seed: &str) -> String {
+            format!("module Top(a: Electrical, o: Electrical) {{ {params} }}\nanalog for Top {{ {before} v(o) +> {}; }}", Self::call("a", seed))
+        }
+
+        /// A module that limits its first input with the seed `seed`, which reads its value input `m`.
+        fn forwarding(seed: &str) -> String {
+            format!("module Lag(x: Electrical, m: Option<f64>) -> f64 {{ {} }}", Self::call("x", seed))
+        }
+
+        /// One site whose seed is `seed`.
+        fn given(seed: &str) -> Result<Vec<Option<String>>, Vec<String>> {
+            Ok(vec![Some(seed.to_string())])
+        }
+
+        /// One site with no seed.
+        fn left_out() -> Result<Vec<Option<String>>, Vec<String>> {
+            Ok(vec![None])
+        }
+    }
+
+    #[test]
+    fn an_optional_input_is_given_by_its_value_however_it_is_passed_on() {
+        // §8.1.2: a param, a `const`, a `let`, an `if`, a `match`, a block, a function and a method, each `Some` or `None` in this instance
+        let items = "const NO_SEED: Option<f64> = None;\nconst SEED: Option<f64> = Some(1u);\nfn id(m: Option<f64>) -> Option<f64> { m }\nfn pick(b: bool) -> Option<f64> { if b { Some(1u) } else { None } }\n";
+        let params = "pn: Option<f64> = None; ps: Option<f64> = Some(1u); k: bool = true; n: usize = 1; let ln = None::<f64>; let ls = Some(1u);";
+        for (none, some) in [
+            ("pn", "ps"), ("NO_SEED", "SEED"), ("ln", "ls"), ("if !k { Some(1u) } else { None }", "if k { Some(1u) } else { None }"), ("match n { 2 => Some(1u), _ => None }", "match n { 1 => Some(1u), _ => None }"),
+            ("{ ln }", "{ Some(1u) }"), ("id(None)", "id(Some(1u))"), ("pick(!k)", "pick(k)"), ("None::<f64>.or(None)", "None::<f64>.or(Some(1u))"),
+        ] {
+            for (seed, expected) in [(none, SeedPresence::left_out()), (some, SeedPresence::given("1e-6"))] {
+                let direct = format!("{items}{}", SeedPresence::top(params, "", seed));
+                CheckedSource::assert_standard_top_clean(&direct, "Top");
+                assert_eq!(CallerSource::limit_seeds(&direct, &[]), expected, "{seed}");
+                let through = format!("{items}{}\nmodule Top(a: Electrical, o: Electrical) {{ {params} }}\nanalog for Top {{ v(o) +> Lag(a, {seed}); }}", SeedPresence::forwarding("m"));
+                assert_eq!(CallerSource::limit_seeds(&through, &[]), expected, "{seed}, through a value input");
+            }
+        }
+    }
+
+    #[test]
+    fn an_optional_input_a_param_holds_is_decided_in_each_instance() {
+        // the value is what the placement binds, the default only where it leaves the param out; the host binds it as well
+        let cell = format!("module Cell(a: Electrical, o: Electrical) {{ pm: Option<f64> = Some(1u); }}\nanalog for Cell {{ v(o) +> {}; }}\n", SeedPresence::call("a", "pm"));
+        let top = |placements: &str| format!("{cell}module Top(a: Electrical, o: Electrical) {{ {placements} }}");
+        assert_eq!(CallerSource::limit_seeds(&top("let i = Cell(a, o);"), &[]), SeedPresence::given("1e-6"));
+        assert_eq!(CallerSource::limit_seeds(&top("let i = Cell { pm: None }(a, o);"), &[]), SeedPresence::left_out());
+        let mut two = CallerSource::limit_seeds(&top("let i = Cell { pm: Some(2u) }(a, o); let j = Cell { pm: None }(a, o);"), &[]).expect("two instances");
+        two.sort();
+        assert_eq!(two, [None, Some("2e-6".to_string())]);
+        let own = SeedPresence::top("pm: Option<f64> = Some(1u);", "", "pm");
+        assert_eq!(CallerSource::limit_seeds(&own, &[("Top.pm", "None")]), SeedPresence::left_out());
+    }
+
+    #[test]
+    fn a_param_that_decides_an_optional_input_on_some_path_is_structural() {
+        // §8.1.2: every arm past an unknown is explored, not only the one the defaults pick: `j` decides where `k` is `false`; `w` feeds nothing
+        let top = |k: &str, j: &str, seed: &str| SeedPresence::top(&format!("k: bool = {k}; j: bool = {j}; w: f64 = 1.0;"), "", seed);
+        for seed in ["if k { Some(1u) } else if j { Some(2u) } else { None }", "if k || j { Some(2u) } else { None }"] {
+            assert_eq!(CallerSource::structural(&top("true", "true", seed), &["k", "j", "w"]), [true, true, false], "{seed}");
+            assert_eq!(CallerSource::limit_seeds(&top("true", "true", seed), &[("Top.k", "false")]), SeedPresence::given("2e-6"), "{seed}");
+            assert_eq!(CallerSource::limit_seeds(&top("true", "false", seed), &[("Top.k", "false")]), SeedPresence::left_out(), "{seed}");
+        }
+        // `b || w > 0.0`: `w` decides on the path where `b` is `false`
+        let either = format!("fn either(b: bool, w: f64) -> Option<f64> {{ if b || w > 0.0 {{ Some(1u) }} else {{ None }} }}\n{}", top("true", "true", "either(k, w)"));
+        assert_eq!(CallerSource::structural(&either, &["k", "j", "w"]), [true, false, true]);
+        // both arms give one, and `k` is structural still, `w` not
+        assert_eq!(CallerSource::structural(&top("true", "true", "if k { Some(w) } else { Some(w * 2.0) }"), &["k", "w"]), [true, false]);
+    }
+
+    #[test]
+    fn a_match_that_decides_an_optional_input_reads_every_arm_test_and_guard() {
+        // §8.1.2: the pattern test and the guard of a later arm are reads that decide
+        let pair = SeedPresence::top("k: bool = true; j: bool = true;", "", "match (k, j) { (true, _) => Some(1u), (_, true) => Some(2u), _ => None }");
+        assert_eq!(CallerSource::structural(&pair, &["k", "j"]), [true, true]);
+        assert_eq!(CallerSource::limit_seeds(&pair, &[]), SeedPresence::given("1e-6"));
+        assert_eq!(CallerSource::limit_seeds(&pair, &[("Top.k", "false")]), SeedPresence::given("2e-6"));
+        let guarded = |pm: &str| SeedPresence::top(&format!("pm: Option<f64> = {pm}; w: f64 = 2.0;"), "", "match pm { Some(x) if x > w => Some(1u), _ => None }");
+        assert_eq!(CallerSource::structural(&guarded("Some(3.0)"), &["pm", "w"]), [true, true]);
+        assert_eq!(CallerSource::limit_seeds(&guarded("Some(3.0)"), &[]), SeedPresence::given("1e-6"));
+        assert_eq!(CallerSource::limit_seeds(&guarded("Some(1u)"), &[]), SeedPresence::left_out());
+        let counted = SeedPresence::top("n: u32 = 1; j: bool = true;", "", "match n { 1 => Some(1u), 2 if j => Some(2u), _ => None }");
+        assert_eq!(CallerSource::structural(&counted, &["n", "j"]), [true, true]);
+        assert_eq!(CallerSource::limit_seeds(&counted, &[("Top.n", "2")]), SeedPresence::given("2e-6"));
+    }
+
+    #[test]
+    fn an_optional_input_held_in_a_let_of_the_analog_block_is_what_the_flow_left_in_it() {
+        // a `let`, one destructured by a tuple pattern, and a local the body assigns under a param
+        let params = "k: bool = true;";
+        for before in ["let held = if k { Some(1u) } else { None };", "let (first, second) = (k, 1); let held = if first { Some(1u) } else { None };", "let held = Some(1u); if !k { held = None; }"] {
+            let src = SeedPresence::top(params, before, "held");
+            CheckedSource::assert_standard_top_clean(&src, "Top");
+            assert_eq!(CallerSource::structural(&src, &["k"]), [true], "{before}");
+            assert_eq!(CallerSource::limit_seeds(&src, &[]), SeedPresence::given("1e-6"), "{before}");
+            assert_eq!(CallerSource::limit_seeds(&src, &[("Top.k", "false")]), SeedPresence::left_out(), "{before}");
+        }
+    }
+
+    #[test]
+    fn an_optional_input_a_caller_gives_is_decided_by_the_callers_params() {
+        // §8.1.2: the argument of a value input decides in the caller's frame, forwarded whole, read below the top, and through a module between
+        for seed in ["m", "m.or(None)", "if m.is_some() { m } else { None }"] {
+            let lag = SeedPresence::forwarding(seed);
+            let mid = "module Mid(x: Electrical, n: Option<f64>) -> f64 { Lag(x, n) }";
+            for callee in ["Lag", "Mid"] {
+                let src = format!("{lag}\n{mid}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = true; w: f64 = 1u; idle: f64 = 0.5; }}\nanalog for Top {{ v(o) +> {callee}(a, if k {{ Some(w) }} else {{ None }}); }}");
+                CheckedSource::assert_standard_top_clean(&src, "Top");
+                assert_eq!(CallerSource::structural(&src, &["k", "w", "idle"]), [true, false, false], "{seed}, {callee}");
+                assert!(matches!(CallerSource::limit_seeds(&src, &[]).as_deref(), Ok([Some(_)])), "{seed}, {callee}: {:?}", CallerSource::limit_seeds(&src, &[]));
+                assert_eq!(CallerSource::limit_seeds(&src, &[("Top.k", "false")]), SeedPresence::left_out(), "{seed}, {callee}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_optional_input_whose_presence_the_run_decides_is_e0452_at_the_argument() {
+        // §8.1.2: refused by name where the argument stands; a value that reads the run is legal
+        use piperine_language_fixtures::elaboration::SourceElaboration;
+        let unsettled = "if temperature().is_some() { Some(1u) } else { None }";
+        let direct = SeedPresence::top("", "", unsettled);
+        let forwarded = format!("{}\nmodule Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> Lag(a, {unsettled}); }}", SeedPresence::forwarding("m"));
+        for src in [direct, forwarded] {
+            CheckedSource::assert_standard_top_clean(&src, "Top");
+            let found = SourceElaboration::run(&src, "Top").err().unwrap_or_default();
+            let said: Vec<(&str, &str)> = found.iter().map(|d| (&*d.diagnostic.code, CheckedSource::snippet(&src, d))).collect();
+            assert_eq!(said, [("E0452", unsettled)], "{src}");
+        }
+        let valued = SeedPresence::top("", "", "Some(temperature().unwrap_or(300.0) * 1n)");
+        assert!(matches!(CallerSource::limit_seeds(&valued, &[]).as_deref(), Ok([Some(_)])));
     }
 
     #[test]
