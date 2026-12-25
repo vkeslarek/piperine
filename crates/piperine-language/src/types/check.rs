@@ -243,7 +243,6 @@ impl<'d> Checker<'d> {
         let needed: Vec<BodyExpressionId> = roots.iter().chain(self.state.positions.bound_values()).copied().collect();
         let instance_reads = reader.instance_reads(&needed);
         let template_params = reader.of_template_heads(self.state.positions.template_heads());
-        let emits = self.state.modules.emitting();
         let mut warnings = self.state.diagnostics.warnings;
         Self::in_source_order(&mut warnings);
         let mut result = self.state.result;
@@ -255,7 +254,6 @@ impl<'d> Checker<'d> {
         result.structural_params = structural_params;
         result.template_params = template_params;
         result.instance_reads = instance_reads;
-        result.emits = emits;
         result.assigned = self.state.values.into_assigned();
         // whether an optional input of a core module is given is read by the evaluator over the checked design (row 15 †)
         let deciding = StructuralParams::new(self.state.design, &result, &result.stages, self.state.analog.bindings()).deciding_presence(&result, &optional_inputs);

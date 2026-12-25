@@ -121,7 +121,7 @@ impl CarriedCandidates<'_, '_> {
         let DeclarationKind::Fn(signature) = &data.kind else { return false };
         let in_impl = data.parent.is_some_and(|owner| matches!(self.design.declaration_data(owner).kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)));
         let optional = signature.return_type.and_then(|ret| self.types.written(ret)).is_some_and(|ty| ty.is_optional(self.design));
-        let inlined = self.types.emits(function).is_some() || self.design.named_variadic(function).is_some() || self.parameters(function).any(|parameter| matches!(self.types.local(parameter), Some(CheckedType::Str | CheckedType::Carrier { .. } | CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_))) || matches!(self.types.local(parameter), Some(CheckedType::Struct(nominal)) if self.design.is_bundle_struct(nominal.declaration)));
+        let inlined = self.types.function_emits(self.design, function) || self.design.named_variadic(function).is_some() || self.parameters(function).any(|parameter| matches!(self.types.local(parameter), Some(CheckedType::Str | CheckedType::Carrier { .. } | CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_))) || matches!(self.types.local(parameter), Some(CheckedType::Struct(nominal)) if self.design.is_bundle_struct(nominal.declaration)));
         signature.body.is_some() && signature.abi.is_none() && data.generics_span.is_some() && !in_impl && !optional && !inlined
     }
 
