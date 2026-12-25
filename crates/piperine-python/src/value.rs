@@ -21,7 +21,7 @@ impl PythonValue {
             TableCell::Integer(value) => value.into_py_any(py),
             TableCell::Float(value) => PythonValue::float(py, value.format, value.bits),
             TableCell::Wide(value) => PythonValue::wide(py, value),
-            TableCell::Text(value) => value.into_py_any(py),
+            TableCell::Text(value) | TableCell::Logic(value) => value.into_py_any(py),
             TableCell::Composite(value) => PythonValue::composite(py, value),
             TableCell::Absent => PythonValue::facade(py, "ABSENT").map(|value| value.unbind()),
         }
@@ -73,6 +73,14 @@ impl PythonValue {
                 TypeFieldsForm::Named | TypeFieldsForm::Unit => PythonValue::mapping(py, fields.iter().map(|(name, part)| (name.as_str(), part))),
             },
             CompositeCell::Tuple(parts) | CompositeCell::Array(parts) => PythonValue::tuple(py, parts.iter()),
+            // an `Option` is `None` or the facade's `Some` of its payload
+            CompositeCell::Variant { fields, optional: true, .. } => match fields.as_slice() {
+                [(_, inner)] => {
+                    let value = PythonValue::composite(py, inner)?;
+                    Ok(PythonValue::facade(py, "Some")?.call1((value,))?.unbind())
+                }
+                _ => Ok(py.None()),
+            },
             CompositeCell::Variant { variant, form, fields, .. } => {
                 let payload = match form {
                     TypeFieldsForm::Unit => return variant.into_py_any(py),
@@ -82,11 +90,6 @@ impl PythonValue {
                 let mapping = PyDict::new(py);
                 mapping.set_item(variant, payload)?;
                 Ok(mapping.into_any().unbind())
-            }
-            CompositeCell::Option(None) => Ok(py.None()),
-            CompositeCell::Option(Some(inner)) => {
-                let value = PythonValue::composite(py, inner)?;
-                Ok(PythonValue::facade(py, "Some")?.call1((value,))?.unbind())
             }
         }
     }

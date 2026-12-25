@@ -640,7 +640,7 @@ impl Session {
         for (path, value) in point {
             joint.value(path, value)?;
         }
-        let ResolvedRequest { probes, mut streams, swept, params: _, texts: _, nodeset, transfer, noise, gradients } = request;
+        let ResolvedRequest { probes, mut streams, swept, params: _, nodeset, transfer, noise, gradients } = request;
         if streams.awaits_external() {
             streams.add_external(ExternalRecords::of(ir, compiled)?);
             streams.keep(&spec.streams)?;

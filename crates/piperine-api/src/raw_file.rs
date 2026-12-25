@@ -262,8 +262,6 @@ struct RawVector {
     variable: RawVariable,
     /// The signal it shows, as the table names it.
     signal: String,
-    /// Whether the signal is a `Logic<N>`, whose cell is a pattern of `0`, `1`, `x` and `z`.
-    logic: bool,
     /// Where its values are.
     place: RawPlace,
 }
@@ -276,7 +274,7 @@ impl RawVector {
         while let Some(column) = table.columns.get(at) {
             let phasor = if form.complex { RawVector::phasor_signal(column, table.columns.get(at + 1)) } else { None };
             if let (0, Some(variable)) = (at, form.scale_variable(column)) {
-                vectors.push(RawVector { variable, signal: column.clone(), logic: false, place: RawPlace::Value(0) });
+                vectors.push(RawVector { variable, signal: column.clone(), place: RawPlace::Value(0) });
             } else if let Some(signal) = phasor {
                 vectors.push(RawVector::of_signal(signal, probes, RawPlace::Phasor(at)));
                 at += 1;
@@ -297,8 +295,7 @@ impl RawVector {
             Some(Probe::Flow { .. } | Probe::Term { .. }) => (signal.to_string(), RawKind::Current),
             _ => (signal.to_string(), RawKind::NoType),
         };
-        let logic = shown.is_some_and(|shown| shown.is_logic());
-        RawVector { variable: RawVariable { name, kind }, signal: signal.to_string(), logic, place }
+        RawVector { variable: RawVariable { name, kind }, signal: signal.to_string(), place }
     }
 
     /// The signal whose magnitude and phase are the columns `first` and `second` of an `ac` table; `None` for any other pair.
@@ -335,7 +332,7 @@ impl RawVector {
             Some(TableCell::Float(value)) => Ok(value.nearest_f64()),
             Some(TableCell::Wide(value)) => Ok(value.nearest_f64()),
             Some(TableCell::Absent) => Ok(f64::NAN),
-            Some(TableCell::Text(pattern)) if self.logic => Ok(RawVector::levels(pattern)),
+            Some(TableCell::Logic(pattern)) => Ok(RawVector::levels(pattern)),
             Some(TableCell::Text(text)) => Err(self.refused(text)),
             Some(TableCell::Composite(_)) | None => Err(Failure::Backend(format!("a row holds no value for `{}`", self.signal))),
         }
@@ -380,44 +377,6 @@ impl<'a> ShownLeaf<'a> {
     /// What follows `name` in `path` when `path` is `name` or a part of it.
     fn below<'p>(path: &'p str, name: &str) -> Option<&'p str> {
         path.strip_prefix(name).filter(|rest| rest.is_empty() || rest.starts_with(['.', '[']))
-    }
-
-    /// Whether the leaf is a `Logic<N>` of the standard library.
-    fn is_logic(&self) -> bool {
-        match self.probe {
-            // the leaf the entry named stands before the one the column adds
-            Probe::Shaped { shape, leaf, .. } => ShownLeaf::is_logic_at(shape, &format!("{}{}", leaf.as_deref().unwrap_or(""), self.leaf)),
-            Probe::OperatingPointVariable { shape: Some(shape), .. } => ShownLeaf::is_logic_at(shape, self.leaf),
-            _ => false,
-        }
-    }
-
-    /// Whether the part of `shape` at `path`, named as `CompositeCell::leaves` names it, is a `Logic<N>`.
-    fn is_logic_at(shape: &CellShape, path: &str) -> bool {
-        if shape.logic_levels().is_some() {
-            return path.is_empty();
-        }
-        let name = path.strip_prefix('.').unwrap_or(path);
-        match shape {
-            CellShape::Scalar(_) | CellShape::Text(_) | CellShape::Levels(_) => false,
-            CellShape::Struct { fields, .. } => ShownLeaf::is_logic_field(fields, name),
-            CellShape::Tuple(parts) => parts.iter().enumerate().any(|(k, part)| ShownLeaf::is_logic_part(part, name, &k.to_string())),
-            CellShape::Array(element, _) => path.strip_prefix('[').and_then(|rest| rest.split_once(']')).is_some_and(|(_, rest)| ShownLeaf::is_logic_at(element, rest)),
-            CellShape::Enum { variants, .. } => variants.iter().any(|variant| {
-                ShownLeaf::below(name, &variant.name).and_then(|rest| rest.strip_prefix('.')).is_some_and(|field| ShownLeaf::is_logic_field(&variant.fields, field))
-            }),
-            CellShape::Option(inner) => ShownLeaf::is_logic_part(inner, name, "Some.0"),
-        }
-    }
-
-    /// Whether `path` is a `Logic<N>` in one of `fields`.
-    fn is_logic_field(fields: &[(String, CellShape)], path: &str) -> bool {
-        fields.iter().any(|(name, part)| ShownLeaf::is_logic_part(part, path, name))
-    }
-
-    /// Whether `path` goes through the part `name`, of shape `part`, to a `Logic<N>`.
-    fn is_logic_part(part: &CellShape, path: &str, name: &str) -> bool {
-        ShownLeaf::below(path, name).is_some_and(|rest| ShownLeaf::is_logic_at(part, rest))
     }
 }
 
@@ -655,7 +614,7 @@ mod tests {
 
     #[test]
     fn a_logic_is_its_number_and_nan_with_an_unknown_level() {
-        let read = |levels: u32, pattern: &str| Written::value(Written::shaped("Top.q", Written::logic(levels)), TableCell::Text(pattern.into()));
+        let read = |levels: u32, pattern: &str| Written::value(Written::shaped("Top.q", Written::logic(levels)), TableCell::Logic(pattern.into()));
         assert_eq!(read(4, "1010"), 10.0);
         assert_eq!(read(1, "0"), 0.0);
         // 2^64 + 1 is no `f64`; the nearest is 2^64
@@ -664,7 +623,7 @@ mod tests {
         assert!(read(4, "z010").is_nan());
         // an element of an array, a field of `Some`, and the leaf an entry names
         let bus = CellShape::Array(Box::new(Written::logic(2)), 2);
-        let bits = |pattern: &str| CompositeCell::Scalar(TableCell::Text(pattern.into()));
+        let bits = |pattern: &str| CompositeCell::Scalar(TableCell::Logic(pattern.into()));
         let value = CompositeCell::Array(vec![bits("11"), bits("1x")]);
         let plot = Written::at_zero(Written::shaped("Top.v", bus.clone()), TableCell::Composite(Box::new(value))).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!(Written::variables(&plot)[1..], [("Top.v[0]", RawKind::NoType), ("Top.v[1]", RawKind::NoType)]);

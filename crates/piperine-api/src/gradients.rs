@@ -157,16 +157,23 @@ impl From<&MissingGradient> for NoGradient {
     }
 }
 
+impl NoGradient {
+    /// Why there is no derivative, without the code.
+    pub(crate) fn reason(&self) -> String {
+        match self {
+            NoGradient::Grazing { cross, time } => format!("`{cross}` only touches its level at {time:e} s, so its time has no derivative"),
+            NoGradient::EventAppears { event } => format!("a small change of the param makes `{event}` appear, disappear, change its order or commit another value"),
+            NoGradient::EventUndecided { event } => format!("whether a small change of the param makes `{event}` appear cannot be told: in the first step after a jump, or of the run, the step does not resolve where its value meets the level"),
+            NoGradient::NotCarried { what } => format!("the run does not carry the derivative of `{what}`"),
+            NoGradient::Rounded { read, written } => format!("{read} moves with the param and reaches {written} through a cast to `f16`, `f32` or `f128`, which carries no derivative"),
+            NoGradient::NoDerivative { why } => format!("{why}"),
+        }
+    }
+}
+
 impl fmt::Display for NoGradient {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            NoGradient::Grazing { cross, time } => write!(f, "{}: `{cross}` only touches its level at {time:e} s, so its time has no derivative", self.code()),
-            NoGradient::EventAppears { event } => write!(f, "{}: a small change of the param makes `{event}` appear, disappear, change its order or commit another value", self.code()),
-            NoGradient::EventUndecided { event } => write!(f, "{}: whether a small change of the param makes `{event}` appear cannot be told: in the first step after a jump, or of the run, the step does not resolve where its value meets the level", self.code()),
-            NoGradient::NotCarried { what } => write!(f, "{}: the run does not carry the derivative of `{what}`", self.code()),
-            NoGradient::Rounded { read, written } => write!(f, "{}: {read} moves with the param and reaches {written} through a cast to `f16`, `f32` or `f128`, which carries no derivative", self.code()),
-            NoGradient::NoDerivative { why } => write!(f, "{}: {why}", self.code()),
-        }
+        write!(f, "{}: {}", self.code(), self.reason())
     }
 }
 

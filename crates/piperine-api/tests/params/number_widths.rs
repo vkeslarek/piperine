@@ -128,7 +128,7 @@ impl WidthDesign {
         let value = session.metadata().params.into_iter().find(|param| param.path == format!("Top.{path}")).unwrap_or_else(|| panic!("no param `{path}`")).value;
         match value {
             TableCell::Composite(composite) => match *composite {
-                CompositeCell::Option(Some(payload)) => match *payload {
+                CompositeCell::Variant { optional: true, mut fields, .. } if fields.len() == 1 => match fields.remove(0).1 {
                     CompositeCell::Scalar(cell) => cell,
                     other => panic!("{path}: a scalar, found {other:?}"),
                 },

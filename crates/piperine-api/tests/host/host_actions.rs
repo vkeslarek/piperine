@@ -132,7 +132,7 @@ fn a_drive_of_the_wrong_type_is_e0802() {
     // HII-12 AC 4: `clk` is a bit and `level` a u8: a real, an integer for the bit and 300 for
     // the u8 are not their types; the refusal names the port
     let mut s = ActionSession::transient(1e-6, &[]);
-    for (port, value) in [("clk", HostValue::Real(1.0)), ("clk", HostValue::Integer(1)), ("level", HostValue::Integer(300)), ("level", HostValue::Bool(true)), ("level", HostValue::Pattern("1".into()))] {
+    for (port, value) in [("clk", HostValue::Real(1.0)), ("clk", HostValue::Integer(1)), ("level", HostValue::Integer(300)), ("level", HostValue::Bool(true))] {
         match s.drive(port, value, At::Start).expect_err(port) {
             Failure::Host { code: "E0802", message } => assert!(message.contains(port), "{message}"),
             other => panic!("E0802, found {other}"),

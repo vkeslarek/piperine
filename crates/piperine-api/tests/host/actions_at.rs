@@ -178,25 +178,24 @@ fn one_set_and_one_drive_replace_four_calls() {
     let mut session = open("op");
     session.set("load.g", HostValue::Real(2e-3), At::Start).expect("a real");
     session.set("Top.n", HostValue::Integer(9), At::Start).expect("an integer, exact");
-    session.set("Top.pat", HostValue::Pattern("10xz".into()), At::Now).expect("a pattern; now is before the run");
+    session.set("Top.pat", HostValue::Text("10xz".into()), At::Now).expect("a pattern; now is before the run");
     session.drive("level", HostValue::Integer(7), At::Start).expect("an integer port");
-    session.drive("bus", HostValue::Pattern("z01x".into()), At::Start).expect("a four-state port");
+    session.drive("bus", HostValue::Text("z01x".into()), At::Start).expect("a four-state port");
     session.drive("p", HostValue::Real(3.0), At::Start).expect("a sourced node port");
     let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let cell = |name: &str| table.rows.iter().find(|row| row[0] == TableCell::Text(name.to_string())).unwrap_or_else(|| panic!("no {name} in {table:?}"))[1].clone();
     assert_eq!(cell("Top.held"), TableCell::Integer(9));
-    assert_eq!(cell("Top.kept"), TableCell::Text("10xz".into()));
+    assert_eq!(cell("Top.kept"), TableCell::Logic("10xz".into()));
     assert_eq!(cell("Top.level"), TableCell::Integer(7));
-    assert_eq!(cell("Top.bus"), TableCell::Text("z01x".into()));
+    assert_eq!(cell("Top.bus"), TableCell::Logic("z01x".into()));
     assert!((Actions::real(&cell("Top.p")) - 3.0).abs() < 1e-9, "{table:?}");
 
     let mut session = open("transient");
     let sets = [
         ("Top.nothing", HostValue::Real(1.0), At::Start, "E0801"),
         ("Top.n", HostValue::Text("six".into()), At::Start, "E0802"),
-        ("Top.n", HostValue::Pattern("1010".into()), At::Start, "E0802"),
         ("load.g", HostValue::Real(-1.0), At::Time(5e-7), "E0802"),
-        ("Top.pat", HostValue::Pattern("10".into()), At::Start, "E0702"),
+        ("Top.pat", HostValue::Text("10".into()), At::Start, "E0702"),
         ("load.g", HostValue::Real(1.0), At::Time(-1e-9), "E0806"),
         ("load.g", HostValue::Real(1.0), At::Time(2e-6), "E0806"),
     ];
@@ -207,8 +206,7 @@ fn one_set_and_one_drive_replace_four_calls() {
         ("nothing", HostValue::Bool(true), At::Start, "E0801"),
         ("held", HostValue::Integer(1), At::Start, "E0804"),
         ("level", HostValue::Integer(300), At::Start, "E0802"),
-        ("level", HostValue::Pattern("1010".into()), At::Start, "E0802"),
-        ("bus", HostValue::Pattern("10xq".into()), At::Start, "E0702"),
+        ("bus", HostValue::Text("10xq".into()), At::Start, "E0702"),
         ("p", HostValue::Real(f64::NAN), At::Start, "E0802"),
         ("p", HostValue::Bool(true), At::Start, "E0802"),
         ("p", HostValue::Real(1.0), At::Time(-1.0), "E0806"),
