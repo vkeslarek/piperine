@@ -26,7 +26,7 @@ pub(crate) enum CoreSite {
 }
 
 impl CoreSite {
-    /// The sites a frame keeps a table of by call, or makes afresh ([`Self::has_a_copy_per_iteration`]).
+    /// Every site.
     pub(in crate::elaboration) const ALL: [CoreSite; 8] = [CoreSite::Delay, CoreSite::Convolution, CoreSite::LastAccepted, CoreSite::Limit, CoreSite::Derivative, CoreSite::Noise, CoreSite::Stimulus, CoreSite::BoundStep];
 
     /// The site a call to the core item `callee` (`Types::core_item`) makes; `None` for a callee that makes none.
