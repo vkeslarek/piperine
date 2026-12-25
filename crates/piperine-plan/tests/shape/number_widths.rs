@@ -186,6 +186,7 @@ fn a_record_field_of_a_new_scalar_is_laid_out_after_its_alignment() {
     use piperine_ir::{Stream, StreamField};
     let stream = Stream {
         name: "samples".into(),
+        operator: None,
         fields: vec![
             StreamField { name: "valid".into(), value_type: ValueType::Bool },
             StreamField { name: "value".into(), value_type: ValueType::F128 },

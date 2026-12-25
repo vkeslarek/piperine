@@ -329,14 +329,13 @@ impl FusedUnitPlan {
         })
     }
 
-    /// Adds the `RECORD` port of the stream of `member` whose record pin is `name` (`{member path}.{stream}`).
+    /// Adds the `RECORD` port of the stream of `member` whose record pin is `name` (`{member path}.{pin}`).
     fn record_port(inputs: &FusionInputs<'_>, builder: &mut ShapeBuilder, ports: &mut Vec<UnitPinBinding>, member: InstanceId, name: &str) -> Result<DiscretePinIndex, PlanError> {
         let instance = inputs.ir.instance(member);
         let body = instance.body();
-        let stream_name = name.strip_prefix(&format!("{}.", instance.path())).unwrap_or(name);
-        let found = body.streams().iter().enumerate().find(|(_, s)| s.name == stream_name);
-        let (stream, held) = found.ok_or_else(|| PlanError::new(body.name(), format!("no stream {stream_name}")))?;
-        let record = RecordLayout::in_ir(inputs.ir, held).ok_or_else(|| PlanError::new(body.name(), format!("stream {stream_name} holds a field no pin holds")))?;
+        let found = body.streams().iter().enumerate().find(|(_, stream)| format!("{}.{}", instance.path(), stream.pin()) == name);
+        let (stream, held) = found.ok_or_else(|| PlanError::new(body.name(), format!("no stream {name}")))?;
+        let record = RecordLayout::in_ir(inputs.ir, held).ok_or_else(|| PlanError::new(body.name(), format!("stream {name} holds a field no pin holds")))?;
         let fields = record.abi_fields();
         let layout = ShapeLayout { size: record.size, align: record.align, fields: List::from_slice(&fields) };
         let pin = DiscretePinSpecification::new(name, &layout, Linkage::port(ports.len() as u32)).flag(DiscretePinFlag::RecordStream);

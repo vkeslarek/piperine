@@ -31,10 +31,7 @@ impl<'s> DcSweepRunner<'s> {
         let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
         let swept = session.swept.clone().ok_or_else(|| Failure::Backend("a dc run resolved no param to sweep".into()))?;
         // a request the host wrote itself has not passed by the request rules
-        let count = PointLimit::sweep(from, to, step).ok_or_else(|| Failure::Host {
-            code: "P0010",
-            message: format!("`step` {step:e} from {from} to {to} gives more than {} points", PointLimit::MOST),
-        })?;
+        let count = PointLimit::sweep(from, to, step).map_err(|fault| fault.of_a_host())?;
         let mut points = Vec::with_capacity(count);
         let (label, at, finished) = (Arc::<str>::from(swept.label()), delivery.point.clone(), delivery.finished.clone());
         // the terms of each printed branch that is no potential branch: a resistive one, a charge one or both

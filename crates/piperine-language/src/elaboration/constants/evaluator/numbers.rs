@@ -301,7 +301,10 @@ impl ConstEval<'_, '_> {
             (CalleeMethod::IsFinite, []) => Ok(TypeConstant::Bool(x.is_finite())),
             (CalleeMethod::IsInfinite, []) => Ok(TypeConstant::Bool(x.is_infinite())),
             (CalleeMethod::Powi, []) => exponent.map_or_else(|| Err(ConstFault::without_row(expr, "`powi` by a non-constant exponent")), |e| float(x.power_integer(e))),
-            (CalleeMethod::Clamp, [low, high]) => x.clamp(T::from_pattern(*low), T::from_pattern(*high)).map_or_else(|| Err(Self::panic(expr, "a `clamp` whose bounds are crossed or NaN")), float),
+            (CalleeMethod::Clamp, [low, high]) => {
+                let (low, high) = (T::from_pattern(*low), T::from_pattern(*high));
+                x.clamp(low, high).map_or_else(|| Err(ConstFault::crossed_float_clamp(expr, &low.shown(), &high.shown())), float)
+            },
             (_, []) => x.unary(method).map_or_else(|| Err(ConstFault::without_row(expr, "this method of a float")), float),
             (_, [first, second]) => x.ternary(method, T::from_pattern(*first), T::from_pattern(*second)).map_or_else(|| Err(ConstFault::without_row(expr, "this method of a float")), float),
             (_, [other]) => x.binary(method, T::from_pattern(*other)).map_or_else(|| Err(ConstFault::without_row(expr, "this method of a float")), float),
@@ -320,7 +323,7 @@ impl ConstEval<'_, '_> {
             }
             (CalleeMethod::Min, [y]) => x.minimum(y),
             (CalleeMethod::Max, [y]) => x.maximum(y),
-            (CalleeMethod::Clamp, [low, high]) => x.clamp(low, high).ok_or_else(|| Self::panic(expr, "a `clamp` whose lower bound is above its upper bound"))?,
+            (CalleeMethod::Clamp, [low, high]) => x.clamp(low, high).ok_or_else(|| ConstFault::crossed_clamp(expr, &low.to_decimal_string(), &high.to_decimal_string()))?,
             (CalleeMethod::RemEuclid, [d]) => x.remainder_euclid(d).ok_or_else(|| Self::panic(expr, "a `rem_euclid` by zero"))?,
             (CalleeMethod::IntegerAbs, []) => x.absolute(),
             (CalleeMethod::Signum, []) => x.signum(),

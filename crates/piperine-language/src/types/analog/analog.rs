@@ -269,7 +269,7 @@ impl AnalogTyping<'_, '_> {
             self.expressions().arity_mismatch(file, span, 1, args);
             return None;
         };
-        let resolution = match &self.state.design.expression_node(arg.value).kind {
+        let resolution = match &self.state.design.expression_node(self.state.design.inside_parentheses(arg.value)).kind {
             BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map(|s| s.resolution),
             _ => None,
         };

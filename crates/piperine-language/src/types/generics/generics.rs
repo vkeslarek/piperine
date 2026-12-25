@@ -7,7 +7,9 @@
 use std::collections::BTreeSet;
 
 use crate::msl::Span;
-use crate::pom::{DeclarationId, NumberFamily, PrimitiveType, DeclarationKind, Design, BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PathId, PomResolution, BodyTypeId};
+use crate::msl::ast::LiteralKind;
+use crate::msl::lexer::NumberLiteral;
+use crate::pom::{DeclarationId, NumberFamily, PrimitiveType, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, BodyTypeKind, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PathId, PomResolution, BodyTypeId};
 use crate::types::{ConstTerm, GenericValue};
 use crate::types::traits::derives::DerivedTrait;
 
@@ -276,14 +278,41 @@ impl GenericSignature {
         }
     }
 
-    /// The type of a const parameter, `None` when it is neither an integer type nor `bool`.
+    /// The type of a const parameter, `None` when it is neither an integer type nor `bool`. A width written as an argument
+    /// (`UInt<8>`) is a number of 1 to 128, as the widths of the names (`u8`) are, or a `const` of one.
     fn const_type(design: &Design, ty: BodyTypeId) -> Option<ConstType> {
-        let resolution = design.type_resolution(ty);
-        match design.language_items().primitive(resolution)? {
-            PrimitiveType::Bool => Some(ConstType::Bool),
-            PrimitiveType::Number { family: family @ (NumberFamily::Unsigned | NumberFamily::Signed), width: Some(width) } => {
-                Some(ConstType::Integer(format!("{}{width}", if family == NumberFamily::Unsigned { 'u' } else { 'i' })))
-            }
+        let (family, width) = match design.language_items().primitive(design.type_resolution(ty))? {
+            PrimitiveType::Bool => return Some(ConstType::Bool),
+            PrimitiveType::Number { family, width: Some(width) } => (family, u128::from(width)),
+            PrimitiveType::Number { family, width: None } => (family, Self::written_width(design, ty)?),
+            _ => return None,
+        };
+        let letter = match family {
+            NumberFamily::Unsigned => 'u',
+            NumberFamily::Signed => 'i',
+            NumberFamily::Float => return None,
+        };
+        (1..=128).contains(&width).then(|| ConstType::Integer(format!("{letter}{width}")))
+    }
+
+    /// The width the one argument of the number type `ty` writes: an integer literal, or the `const` whose value is one.
+    fn written_width(design: &Design, ty: BodyTypeId) -> Option<u128> {
+        let BodyTypeKind::Path(path) = design.type_node(ty).kind else { return None };
+        let Some(GenericArgumentsNode::Angle { arguments, .. }) = &design.path_node(path).segments.last()?.arguments else { return None };
+        let [argument] = arguments.as_slice() else { return None };
+        let written = design.same_value(design.constant_argument(argument)?);
+        let value = match design.resolution_named_by(written) {
+            PomResolution::Declaration(named) => match &design.declaration_data(named).kind {
+                DeclarationKind::Const(constant) => design.same_value(constant.value?),
+                _ => return None,
+            },
+            _ => written,
+        };
+        match &design.expression_node(value).kind {
+            BodyExpressionKind::Literal(literal) => match &literal.kind {
+                LiteralKind::Integer(text) => NumberLiteral::new(text).integer_value(),
+                _ => None,
+            },
             _ => None,
         }
     }

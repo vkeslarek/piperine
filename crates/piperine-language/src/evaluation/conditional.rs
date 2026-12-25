@@ -65,28 +65,14 @@ impl<'a, 'd> ConditionalPosition<'a, 'd> {
     /// Every statement of `arm`, nested ones included, and every expression.
     fn contents(&self, arm: &ConditionalArm) -> (Vec<BodyStatementId>, Vec<BodyExpressionId>) {
         let walk = BodyWalk::new(self.design);
-        let mut expressions = Vec::new();
-        let mut statements = match arm {
-            ConditionalArm::Block(block) => walk.nested_statements(block),
-            ConditionalArm::Expression(expression) => {
-                walk.descendants_depth_first(*expression, &mut expressions);
-                Vec::new()
-            }
+        let (statements, written) = match arm {
+            ConditionalArm::Block(block) => (walk.nested_statements(block), block.iter().flat_map(|statement| walk.statement_children(*statement)).collect()),
+            ConditionalArm::Expression(expression) => (walk.statements_in(*expression), vec![*expression]),
         };
-        for statement in statements.clone() {
-            for own in walk.statement_own_expressions(statement) {
-                walk.descendants_depth_first(own, &mut expressions);
-            }
+        let mut expressions = Vec::new();
+        for expression in written {
+            walk.descendants_depth_first(expression, &mut expressions);
         }
-        // the blocks an arm's expression opens hold statements of their own
-        let mut opened = Vec::new();
-        for expression in &expressions {
-            match &self.design.expression_node(*expression).kind {
-                BodyExpressionKind::Block(block) | BodyExpressionKind::If { then: block, .. } | BodyExpressionKind::While { body: block, .. } | BodyExpressionKind::Loop { body: block } | BodyExpressionKind::For { body: block, .. } => opened.extend(block.statements.iter().copied()),
-                _ => {}
-            }
-        }
-        statements.extend(walk.nested_statements(&opened));
         (statements, expressions)
     }
 }

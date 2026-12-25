@@ -264,7 +264,7 @@ impl Operators {
 impl Operators {
     /// The stream `newton` with the field `x: f64`.
     pub fn newton() -> Stream {
-        Stream { name: "newton".into(), fields: vec![StreamField { name: "x".into(), value_type: ValueType::F64 }] }
+        Stream { name: "newton".into(), operator: None, fields: vec![StreamField { name: "x".into(), value_type: ValueType::F64 }] }
     }
 
     /// `emit("newton", x: v(a), who: "diode")` as the trace of site `site`.
@@ -294,7 +294,7 @@ impl Operators {
             let then = b.expression(Expression::Block { statements: vec![trace], value: None }, ValueType::Unit, Self::at());
             let otherwise = b.expression(Expression::Block { statements: vec![], value: None }, ValueType::Unit, Self::at());
             let branch = b.expression(Expression::If { condition, then, otherwise }, ValueType::Unit, Self::at());
-            let stream = Stream { name: "late".into(), fields: vec![] };
+            let stream = Stream { name: "late".into(), operator: None, fields: vec![] };
             OperatorWrites { analog: vec![b.statement(Statement::Expression(branch))], streams: vec![stream], traces: vec![Self::trace_site()], ..OperatorWrites::default() }
         })
     }

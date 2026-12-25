@@ -102,6 +102,14 @@ impl<'e, 'd, 't> Evaluator<'e, 'd, 't> {
         text.map(|(_, text)| text)
     }
 
+    /// The text the `Option<str>` `expression` holds under `environment`, `None` when it holds none.
+    pub fn known_optional_text(&mut self, expression: BodyExpressionId, environment: &EvaluationEnvironment) -> Result<Option<std::sync::Arc<str>>, ConstFault> {
+        let outer = self.engine.set_substitution(environment.substitution.clone());
+        let text = self.engine.optional_text_of_expression(expression, &environment.bindings);
+        self.engine.set_substitution(outer);
+        text
+    }
+
     /// The value of the `const` item `constant`: its initializer evaluated at the const position of an initializer, once (a
     /// `const` whose value reads the instance it is read for, once per read, §3.7.1).
     pub fn constant(&mut self, constant: DeclarationId) -> Result<KnownValue, ConstFault> {

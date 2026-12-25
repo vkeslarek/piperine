@@ -89,7 +89,7 @@ impl<'a> IrPrinter<'a> {
         }
         for stream in &body.streams {
             let fields: Vec<String> = stream.fields.iter().map(|f| format!("{}: {}", IrPrinter::name(&f.name), f.value_type)).collect();
-            self.line(1, &format!("stream {} ({})", IrPrinter::name(&stream.name), fields.join(", ")));
+            self.line(1, &format!("stream {} ({})", IrPrinter::name(&stream.pin()), fields.join(", ")));
         }
     }
 
@@ -168,7 +168,7 @@ impl<'a> IrPrinter<'a> {
             }
         }
         for (i, site) in body.traces.iter().enumerate() {
-            let stream = body.streams.get(site.stream as usize).map_or(format!("<bad stream {}>", site.stream), |s| format!("{:?}", s.name));
+            let stream = body.streams.get(site.stream as usize).map_or(format!("<bad stream {}>", site.stream), |s| format!("{:?}", s.pin()));
             let at = self.at(&site.origin);
             self.line(1, &format!("trace{i} {stream}{at}"));
         }

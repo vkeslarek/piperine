@@ -127,10 +127,8 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
     fn places_core_sites(&self, statements: &[BodyStatementId]) -> bool {
         let walk = BodyWalk::new(self.design);
         let mut below = Vec::new();
-        for statement in walk.nested_statements(statements) {
-            for expression in walk.statement_own_expressions(statement) {
-                walk.descendants_depth_first(expression, &mut below);
-            }
+        for expression in statements.iter().flat_map(|statement| walk.statement_children(*statement)) {
+            walk.descendants_depth_first(expression, &mut below);
         }
         let sources = self.types.event_sources();
         below.into_iter().any(|expression| matches!(self.types.callee(expression), Some(Callee::Core(item)) if CoreSite::of(Some(item)).is_some()) || sources.may_give(expression))
@@ -146,7 +144,7 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
     fn places(&self, statements: &[BodyStatementId], roots: impl Iterator<Item = BodyExpressionId>, counted: impl Fn(&Self, DeclarationId) -> bool) -> bool {
         let walk = BodyWalk::new(self.design);
         let mut pending: Vec<BodyExpressionId> = roots.collect();
-        pending.extend(walk.nested_statements(statements).into_iter().chain(statements.iter().copied()).flat_map(|statement| walk.statement_own_expressions(statement)));
+        pending.extend(statements.iter().flat_map(|statement| walk.statement_children(*statement)));
         let mut visited = std::collections::BTreeSet::new();
         while let Some(at) = pending.pop() {
             if !visited.insert(at) {

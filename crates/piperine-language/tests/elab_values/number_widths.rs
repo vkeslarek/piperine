@@ -378,10 +378,10 @@ fn a_const_panic_of_a_new_width_names_the_expression() {
         ("p: UInt<200> = 7 / (3 - 3);", "an integer division by zero"),
         ("p: Int<100> = 7 % (3 - 3);", "an integer remainder by zero"),
         ("p: UInt<70> = 7u70.rem_euclid(3u70 - 3u70);", "a `rem_euclid` by zero"),
-        ("p: UInt<70> = 7u70.clamp(9u70, 2u70);", "a `clamp` whose lower bound is above its upper bound"),
-        ("p: f32 = ONE.clamp(TWO, ONE);", "a `clamp` whose bounds are crossed or NaN"),
-        ("p: f16 = ONE.clamp(TWO, ONE);", "a `clamp` whose bounds are crossed or NaN"),
-        ("p: f128 = ONE.clamp(TWO, ONE);", "a `clamp` whose bounds are crossed or NaN"),
+        ("p: UInt<70> = 7u70.clamp(9u70, 2u70);", "`clamp` with a lower bound 9 above the upper bound 2"),
+        ("p: f32 = ONE.clamp(TWO, ONE);", "`clamp` with a lower bound 2.0 above the upper bound 1.0, or a NaN bound"),
+        ("p: f16 = ONE.clamp(TWO, ONE);", "`clamp` with a lower bound 2.0 above the upper bound 1.0, or a NaN bound"),
+        ("p: f128 = ONE.clamp(TWO, ONE);", "`clamp` with a lower bound 0x40000000000000000000000000000000 above the upper bound 0x3fff0000000000000000000000000000, or a NaN bound"),
         ("p: UInt<70> = 1 << (0 - 1i8);", "a shift by a negative amount"),
     ] {
         let ty = if params.contains("f32") { "f32" } else if params.contains("f16") { "f16" } else { "f128" };

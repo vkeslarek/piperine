@@ -8,6 +8,7 @@ use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, 
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::inference::AmbiguousCall;
 use crate::types::{CheckedType, Instantiation};
+use crate::types::result_table::LiftedArgument;
 
 use super::literal_variables::LiteralVariables;
 use super::tables::{LiftAlternatives, LiftChoice, LiftSite};
@@ -384,6 +385,6 @@ impl ExpressionTyping<'_, '_> {
             self.state.result.somes.insert(expr);
         }
         self.reach(lift.item);
-        self.state.result.lifts.insert(expr, lift);
+        self.state.result.lifts.insert(expr, LiftedArgument { lift, given: expected.clone() });
     }
 }

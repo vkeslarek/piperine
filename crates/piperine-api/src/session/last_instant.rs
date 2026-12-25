@@ -290,19 +290,12 @@ impl Session {
     /// A `dc` request: the writes of each point, derived params included, as a `dc` run alone makes them, over a copy of
     /// `table`.
     fn instant_sweep(&self, probes: Vec<Probe>, mut table: Params, sweep: &str, (from, to, step): (f64, f64, f64)) -> Result<InstantJob, Failure> {
-        if step == 0.0 || !step.is_finite() || (to - from) * step < 0.0 {
-            let message = format!("a `dc` sweep from {from} to {to} takes a step that is not 0 and points toward `to`, not {step}");
-            return Err(Failure::Host { code: "P0010", message });
-        }
         let ir = self.design.ir().clone();
         let target = ParamTarget::resolve(&ir, ir.top().path(), sweep)?;
         target.param.refuse_structural(&ir, self.design.compiled().external_structure())?;
         target.refuse_rounded_steps(&ir, from, to, step)?;
         // the points of a `dc` run (`DcSweepRunner`), counted the same way
-        let count = PointLimit::sweep(from, to, step).ok_or_else(|| Failure::Host {
-            code: "P0010",
-            message: format!("`step` {step:e} from {from} to {to} gives more than {} points", PointLimit::MOST),
-        })?;
+        let count = PointLimit::sweep(from, to, step).map_err(|fault| fault.of_a_host())?;
         let values: Vec<f64> = (0..count).map(|k| from + k as f64 * step).collect();
         let mut writes = Vec::with_capacity(count);
         let mut points = Vec::with_capacity(count);

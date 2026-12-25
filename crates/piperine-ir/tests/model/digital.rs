@@ -1025,7 +1025,7 @@ impl Verdict {
         b.carrier(body, Buck::carrier("m", ValueAliases::unsigned(8), CarrierRole::In, None, Verdict::F, 1, 16)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("done", ValueType::Bool, CarrierRole::In, None, Verdict::F, 1, 32)).expect("a body this builder handed out");
         let stream = b
-            .stream(body, Stream { name: "s".into(), fields: vec![StreamField { name: "v".into(), value_type: ValueType::Text }] })
+            .stream(body, Stream { name: "s".into(), operator: None, fields: vec![StreamField { name: "v".into(), value_type: ValueType::Text }] })
             .expect("a body this builder handed out");
         let rise = Buck::rise(&mut b, body, 1, Verdict::F, 3, 8);
         let pass = b.text("pass");
@@ -1063,4 +1063,14 @@ fn a_text_field_carries_its_leaf_index() {
     assert!(!ir.holds_text(&ValueType::Bool));
     let printed = ir.to_string();
     assert!(printed.contains("text 1 = \"pass\"\n"), "{printed}");
+}
+
+#[test]
+fn a_stream_is_named_by_its_writer_and_its_name() {
+    // §19 rule 16: the dot of a name addresses no instance, so an operator's `trip` and the body's own `held.trip` share no pin
+    let stream = |name: &str, operator: Option<&str>| Stream { name: name.into(), operator: operator.map(str::to_string), fields: Vec::new() };
+    let (of_the_operator, of_the_body) = (stream("trip", Some("held")), stream("held.trip", None));
+    assert_ne!(of_the_operator.pin(), of_the_body.pin());
+    assert_eq!((of_the_operator.writer("Top"), of_the_body.writer("Top")), ("Top.held".to_string(), "Top".to_string()));
+    assert_eq!((of_the_operator.path("Top"), of_the_body.path("Top")), ("Top.held.trip".to_string(), "Top.held.trip".to_string()));
 }

@@ -39,6 +39,15 @@ pub enum RecordArgument {
     },
 }
 
+/// An argument passed through a `lift` (§3.2.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct LiftedArgument {
+    /// The `lift` function, with the arguments of its `impl`.
+    pub(super) lift: Instantiation,
+    /// The type it gives: the type of the parameter.
+    pub(super) given: CheckedType,
+}
+
 /// The types of everything one top module reaches.
 ///
 /// Equality compares the tables, not the borrowed design.
@@ -57,7 +66,7 @@ pub struct Types<'d> {
     /// The `omitted` function each parameter left out of a call takes its value from (§3.2.2), by the call and the slot.
     pub(super) omissions: BTreeMap<(BodyExpressionId, usize), Instantiation>,
     /// The `lift` function each argument that did not unify with its parameter is passed through (§3.2.3), by the argument.
-    pub(super) lifts: BTreeMap<BodyExpressionId, Instantiation>,
+    pub(super) lifts: BTreeMap<BodyExpressionId, LiftedArgument>,
     pub(super) carriers: BTreeMap<DeclarationId, CheckedType>,
     /// The reads of a signal's own name inside its `where` (§5.1.11): each is the value being committed.
     pub(super) committed_reads: BTreeSet<BodyExpressionId>,
@@ -259,11 +268,11 @@ impl Types<'_> {
         for ty in self.expressions.iter_mut().flatten() {
             *ty = settled.apply(ty);
         }
-        let types = self.locals.values_mut().chain(self.carriers.values_mut()).chain(self.written.values_mut()).chain(self.template_items.values_mut());
+        let types = self.locals.values_mut().chain(self.carriers.values_mut()).chain(self.written.values_mut()).chain(self.template_items.values_mut()).chain(self.lifts.values_mut().map(|lifted| &mut lifted.given));
         for ty in types {
             *ty = settled.apply(ty);
         }
-        let instantiations = self.instantiations.values_mut().chain(self.lifts.values_mut()).chain(self.omissions.values_mut());
+        let instantiations = self.instantiations.values_mut().chain(self.lifts.values_mut().map(|lifted| &mut lifted.lift)).chain(self.omissions.values_mut());
         for instantiation in instantiations {
             instantiation.arguments = instantiation.arguments.iter().map(|argument| settled.apply_value(argument)).collect();
         }
@@ -421,7 +430,12 @@ impl<'d> Types<'d> {
     /// The `lift` function the argument `expr` is passed through (§3.2.3), with the arguments of its `impl` when that is
     /// generic: `None` for an argument passed as it is.
     pub fn lifted(&self, expr: BodyExpressionId) -> Option<&Instantiation> {
-        self.lifts.get(&expr)
+        self.lifts.get(&expr).map(|lifted| &lifted.lift)
+    }
+
+    /// The type of what the `lift` of the argument `expr` gives; `None` for an argument passed as it is.
+    pub fn lifted_type(&self, expr: BodyExpressionId) -> Option<&CheckedType> {
+        self.lifts.get(&expr).map(|lifted| &lifted.given)
     }
 
     /// The value of the slot `slot` of the call `call` that the call leaves out (§3.2.2): the `omitted` function of the

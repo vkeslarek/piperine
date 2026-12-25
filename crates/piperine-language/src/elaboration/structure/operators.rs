@@ -26,7 +26,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The path of the operator `frame` below the body: its prefix without the dot that ends it.
-    fn operator_name(&self, frame: usize) -> String {
+    pub(in crate::elaboration) fn operator_name(&self, frame: usize) -> String {
         let prefix = &self.state.structure.frames[frame].prefix;
         prefix.strip_suffix('.').unwrap_or(prefix).to_string()
     }

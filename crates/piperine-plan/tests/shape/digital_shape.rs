@@ -800,7 +800,7 @@ fn every_record_layout_holds_its_declared_fields_only() {
                 ],
             ),
         ] {
-            b.stream(body, Stream { name: name.into(), fields }).expect("a body this builder handed out");
+            b.stream(body, Stream { name: name.into(), operator: None, fields }).expect("a body this builder handed out");
         }
         body
     });

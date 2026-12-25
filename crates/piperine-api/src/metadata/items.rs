@@ -120,7 +120,7 @@ impl SiteInfo {
                         EmitField::Text { name, .. } => Some((name.clone(), "str".to_string())),
                     })
                     .collect();
-                sites.push(SiteInfo { stream: format!("{}.{}", instance.path(), stream.name), fields });
+                sites.push(SiteInfo { stream: stream.path(instance.path()), fields });
             }
         }
         sites

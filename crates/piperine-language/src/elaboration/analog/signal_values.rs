@@ -635,10 +635,8 @@ impl AnalogLowering<'_, '_, '_> {
     /// takes the value, and nothing is contributed. A contribution to anything else is none of the copy's. `false` after a diagnostic.
     pub(super) fn assign_signal_copy(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, target: BodyExpressionId, value: BodyExpressionId) -> bool {
         let Some((role, plus, minus)) = self.contribution_target(scope, target) else { return false };
-        let Some(copy) = &mut scope.analog.copy else {
-            self.internal_error("a reader of a `let` runs a contribution");
-            return false;
-        };
+        // the code of a `let` a parent reads computes the `let` alone, whatever a block inside it contributes
+        let Some(copy) = &mut scope.analog.copy else { return true };
         let node = Terminal::Node(copy.node);
         if role != QuantityRole::Potential || (plus != node && minus != node) {
             return true;

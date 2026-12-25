@@ -351,17 +351,7 @@ impl Rules<'_> {
         let step = keys.step.as_ref().ok_or_else(|| self.missing("step", "dc"))?;
         self.finite("from", from)?;
         self.finite("to", to)?;
-        if step.value == 0.0 || !step.value.is_finite() {
-            return Err(self.fault(step.at, format!("run `{}`: `step` must not be 0", self.name), "a step of 0"));
-        }
-        if (to.value - from.value) * step.value < 0.0 {
-            let message = format!("run `{}`: `step` {} points away from `to` ({} to {})", self.name, step.value, from.value, to.value);
-            return Err(self.fault(step.at, message, "points away from `to`"));
-        }
-        if PointLimit::sweep(from.value, to.value, step.value).is_none() {
-            let message = format!("run `{}`: `step` {:e} from {} to {} gives more than {} points", self.name, step.value, from.value, to.value, PointLimit::MOST);
-            return Err(self.fault(step.at, message, "too many points"));
-        }
+        PointLimit::sweep(from.value, to.value, step.value).map_err(|fault| self.fault(step.at, format!("run `{}`: {}", self.name, fault.message()), fault.label()))?;
         Ok(RequestAnalysis::Dc { sweep: sweep.value.clone(), from: from.value, to: to.value, step: step.value })
     }
 

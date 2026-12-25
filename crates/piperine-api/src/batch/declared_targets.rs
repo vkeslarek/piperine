@@ -24,12 +24,11 @@ impl DeclaredTargets {
                 return None;
             }
             for (stream, fields) in body.emit_sites() {
-                let (operator, stream) = body.stream_instance(&body.streams().get(stream as usize)?.name);
-                if !ReservedStream::Checks.is(stream) || DeclaredTargets::text(fields, "kind")? != "target" {
+                let stream = body.streams().get(stream as usize)?;
+                if !ReservedStream::Checks.is(&stream.name) || DeclaredTargets::text(fields, "kind")? != "target" {
                     continue;
                 }
-                let writer = operator.map_or_else(|| instance.path().to_string(), |operator| format!("{}.{operator}", instance.path()));
-                declared.add(writer, DeclaredTargets::text(fields, "name")?);
+                declared.add(stream.writer(instance.path()), DeclaredTargets::text(fields, "name")?);
             }
         }
         Some(declared)

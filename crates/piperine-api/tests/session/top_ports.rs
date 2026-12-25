@@ -57,3 +57,17 @@ fn a_connected_in_port_holds_the_connection_from_the_start() {
                   module Top(out q: Bit<u8>) { signal s: Bit<u8> = 5; let leaf = Leaf(s, q); }";
     assert_eq!(TopPort::value(design, None), TableCell::Integer(5));
 }
+
+#[test]
+fn a_whole_number_a_host_drives_is_a_value_of_a_real_carrier() {
+    // the host's 3 is 3.0 on every float width, as the text `3` of a param is
+    for ty in ["f64", "f32", "f16", "f128"] {
+        let design = format!("module Top(in x: Bit<{ty}>, out q: Bit<bool>) {{ q = x == 3.0; }}");
+        assert_eq!(TopPort::value(&design, Some(3)), TableCell::Bool(true), "{ty}");
+        assert_eq!(TopPort::value(&design, Some(4)), TableCell::Bool(false), "{ty}");
+    }
+    match TopPort::read("module Top(in x: Bit<bool>, out q: Bit<bool>) { q = x; }", Some(1)) {
+        Err(Failure::Host { code: "E0802", .. }) => {}
+        other => panic!("E0802 for a number on a `bool`, found {other:?}"),
+    }
+}

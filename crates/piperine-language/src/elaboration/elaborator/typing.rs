@@ -14,6 +14,11 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.state.constants.typed(expr).map(|ty| self.with_hand_written_widths(&ty))
     }
 
+    /// The type of what `expr` folds to, through its lift (`ConstEval::folded_type`), read as [`Self::typed`] reads its own.
+    pub(in crate::elaboration) fn folded_type(&self, expr: BodyExpressionId) -> Option<CheckedType> {
+        self.state.constants.folded_type(expr).map(|ty| self.with_hand_written_widths(&ty))
+    }
+
     /// The type of the binding `binding` under the substitution.
     pub(in crate::elaboration) fn typed_local(&self, binding: DeclarationId) -> Option<CheckedType> {
         self.state.constants.typed_local(binding).map(|ty| self.with_hand_written_widths(&ty))

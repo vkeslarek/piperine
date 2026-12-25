@@ -66,7 +66,7 @@ impl Run {
     fn changes(&self, path: &str) -> Vec<(i64, Vec<u8>)> {
         self.observations
             .iter()
-            .filter(|o| o.path == path && !self.streams.paths().contains(&path))
+            .filter(|o| o.path == path && !self.streams.paths().iter().any(|stream| stream == path))
             .filter_map(|o| match &o.kind {
                 ObservationKind::Change { bytes } => Some((Run::tick(o), bytes.clone())),
                 _ => None,

@@ -856,6 +856,7 @@ impl ModuleTyping<'_, '_> {
                 } else if self.is_resolved(port) {
                     self.expression_at_a_combined_port(file, span);
                 } else {
+                    self.state.positions.note(arg, 13, "an argument of an `in` port");
                     self.expressions().check_as(arg, &port.read_value(), "E0337");
                 }
             }

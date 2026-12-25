@@ -422,6 +422,13 @@ impl DynamicInteger {
         Some(if negative { -value } else { value })
     }
 
+    /// The value as decimal digits, with a leading `-` when negative.
+    pub fn to_decimal_string(&self) -> String {
+        let (negative, magnitude) = self.exact();
+        let digits = magnitude.to_decimal_string();
+        if negative { format!("-{digits}") } else { digits }
+    }
+
     /// A shift amount: the value saturated to a `u64`; `None` for a negative value.
     pub fn shift_amount(&self) -> Option<u64> {
         let (negative, magnitude) = self.exact();

@@ -15,7 +15,7 @@ use piperine_ir::{Addend, BinaryOp, BranchKind, Expression, ExpressionId as Lowe
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BehaviorKind, BindingOrigin, BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, ProbeRole};
+use crate::pom::{BehaviorKind, BindingOrigin, BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, PomResolution, ProbeRole};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The flow of the branch between `plus` and `minus` of the instance of `owner` as a read of its local, negated when the read names the branch
@@ -184,18 +184,30 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// The branches whose flow an expression of `module` reads: a call of a flow quantity that is no left side of a
-    /// contribution.
+    /// The branches whose flow the code of `module` reads: a call of a flow quantity that is no left side of a contribution, written in
+    /// the module or in a function it calls. One given a parameter, of a function or of a closure, names its branch at each call alone:
+    /// it may be any branch the module gives a flow.
     fn flow_read_branches(&mut self, scope: &ElaboratorScope, module: DeclarationId) -> Vec<(Terminal, Terminal)> {
-        let written: std::collections::BTreeSet<BodyExpressionId> = self.contribution_targets(module).into_iter().collect();
-        let mut found = Vec::new();
-        for expression in self.module_expressions(module) {
-            let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(expression).kind.clone() else { continue };
-            if !written.contains(&expression) && self.quantity_role(callee) == Some(ProbeRole::Flow) && !self.names_a_closure_parameter(expression) {
-                found.extend(self.branches_named(scope, expression));
-            }
-        }
-        found
+        let written: std::collections::BTreeSet<BodyExpressionId> = self.contribution_targets(module).into_iter().filter(|target| self.reads_a_flow(*target)).collect();
+        let own = self.module_expressions(module);
+        let code = self.with_called_code(&own);
+        let (own, called) = code.split_at(own.len());
+        let read: Vec<BodyExpressionId> = own.iter().copied().filter(|expression| self.reads_a_flow(*expression) && !written.contains(expression)).collect();
+        let (through_a_parameter, named): (Vec<_>, Vec<_>) = read.into_iter().partition(|expression| self.names_a_closure_parameter(*expression));
+        let any = !through_a_parameter.is_empty() || called.iter().any(|expression| self.reads_a_flow(*expression) && !self.is_code_of_a_flow_probe(*expression));
+        let probes = named.into_iter().chain(written.into_iter().filter(|_| any));
+        probes.flat_map(|probe| self.branches_named(scope, probe)).collect()
+    }
+
+    /// Whether `expression` is a call of a flow quantity.
+    fn reads_a_flow(&self, expression: BodyExpressionId) -> bool {
+        matches!(&self.state.design.expression_node(expression).kind, BodyExpressionKind::Call { callee, .. } if self.quantity_role(*callee) == Some(ProbeRole::Flow))
+    }
+
+    /// Whether `expression` is code of a function that is a flow quantity itself (`i`): a call of it is the probe.
+    fn is_code_of_a_flow_probe(&self, expression: BodyExpressionId) -> bool {
+        let owner = self.state.design.expression_node(expression).owner;
+        self.state.design.probe_role(PomResolution::Declaration(owner)) == Some(ProbeRole::Flow)
     }
 
     /// Whether the probe `probe` is given a parameter of a closure: it names no branch of the module, each call of the closure does.

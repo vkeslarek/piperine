@@ -211,62 +211,51 @@ impl StructureLowering<'_, '_, '_> {
 
     /// What `slice` reads that a reader cannot compute: a branch flow is the reader's own branch there, and a module, a noise
     /// source or an `ac_stim` would be placed a second time. The body `let`s the slice reads and the functions it calls are
-    /// walked too; a `bound_step` a function reaches is not repeated, the child's own block places it.
+    /// read too, those an `impl` writes for a trait among them; a `bound_step` a function reaches is not repeated, the child's own
+    /// block places it.
     pub(super) fn instance_forms(&mut self, slice: &AnalogSlice) -> BTreeSet<InstanceForm> {
         let mut found = BTreeSet::new();
-        let mut pending: Vec<BodyExpressionId> = slice.kept_expressions().to_vec();
-        let mut walked = BTreeSet::new();
-        while let Some(root) = pending.pop() {
-            // a stimulus behind a call a trait dispatches, which the walk below has no body of
-            if self.expression_reach(root).holds_stimulus {
-                found.insert(InstanceForm::Source);
+        for expression in self.with_called_code(&self.code_of_slice(slice)) {
+            if self.state.types.builtin(expression) == Some(Builtin::Inflow) {
+                found.insert(InstanceForm::Flow);
             }
-            let mut inside = Vec::new();
-            BodyWalk::new(self.state.design).descendants_depth_first(root, &mut inside);
-            for expression in inside {
-                if self.state.types.builtin(expression) == Some(Builtin::Inflow) {
-                    found.insert(InstanceForm::Flow);
+            match self.state.types.callee(expression) {
+                Some(Callee::Module(_)) => {
+                    found.insert(InstanceForm::Module);
                 }
-                match self.state.types.callee(expression) {
-                    Some(Callee::Module(_)) => {
-                        found.insert(InstanceForm::Module);
-                    }
-                    Some(Callee::Core(LanguageItem::Noise | LanguageItem::AcStim)) => {
-                        found.insert(InstanceForm::Source);
-                    }
-                    Some(Callee::Function(function) | Callee::Method(function) | Callee::Bound { item: function }) => self.walk_function(function, &mut walked, &mut pending),
-                    _ => {}
+                Some(Callee::Core(LanguageItem::Noise | LanguageItem::AcStim)) => {
+                    found.insert(InstanceForm::Source);
                 }
-                match &self.state.design.expression_node(expression).kind {
-                    BodyExpressionKind::Call { callee, class, .. } if !matches!(class, CallClass::Instance { .. }) => {
-                        if self.names_flow_probe(*callee) {
-                            found.insert(InstanceForm::Flow);
-                        }
-                    }
-                    BodyExpressionKind::Path(path) => {
-                        let Some(PomResolution::Declaration(binding)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { continue };
-                        self.walk_function(binding, &mut walked, &mut pending);
-                        if let Some(value) = self.body_let_source(binding).filter(|_| !self.is_placement_binding(binding))
-                            && walked.insert(binding)
-                        {
-                            pending.push(value);
-                        }
-                    }
-                    _ => {}
-                }
+                _ => {}
+            }
+            if let BodyExpressionKind::Call { callee, class, .. } = &self.state.design.expression_node(expression).kind
+                && !matches!(class, CallClass::Instance { .. })
+                && self.names_flow_probe(*callee)
+            {
+                found.insert(InstanceForm::Flow);
             }
         }
         found
     }
 
-    /// Adds to `pending`, once, the expressions of the body of `declaration` when it is a function.
-    fn walk_function(&self, declaration: DeclarationId, walked: &mut BTreeSet<DeclarationId>, pending: &mut Vec<BodyExpressionId>) {
-        if let DeclarationKind::Fn(function) = &self.state.design.declaration_data(declaration).kind
-            && let Some(body) = &function.body
-            && walked.insert(declaration)
-        {
-            pending.extend(self.body_expressions(body));
+    /// Every expression `slice` keeps, and those of the body `let`s it reads, however long the chain.
+    fn code_of_slice(&self, slice: &AnalogSlice) -> Vec<BodyExpressionId> {
+        let walk = BodyWalk::new(self.state.design);
+        let mut code = Vec::new();
+        let mut pending: Vec<BodyExpressionId> = slice.kept_expressions().to_vec();
+        let mut read = BTreeSet::new();
+        while let Some(root) = pending.pop() {
+            let start = code.len();
+            walk.descendants_depth_first(root, &mut code);
+            for binding in code[start..].iter().filter_map(|expression| self.state.design.path_declaration(*expression)) {
+                if let Some(value) = self.body_let_source(binding).filter(|_| !self.is_placement_binding(binding))
+                    && read.insert(binding)
+                {
+                    pending.push(value);
+                }
+            }
         }
+        code
     }
 
     /// Whether `callee` is the path of a probe of a flow (`i`, `flow`, or a probe written over them).

@@ -150,10 +150,10 @@ pub struct PortInfo {
     pub docs: Vec<String>,
 }
 
-/// A record stream of an instance: its pin path and its value fields with their types.
+/// A record stream of an instance: its path and its value fields with their types.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StreamInfo {
-    /// Full pin path of the stream.
+    /// Full path of the stream: the instance whose code writes it, and its name.
     pub path: String,
     /// Value field names and their types.
     pub fields: Vec<(String, String)>,
@@ -357,7 +357,7 @@ impl Metadata {
         for instance in ir.instances() {
             for stream in instance.body().streams() {
                 let fields = stream.fields.iter().map(|f| (f.name.clone(), ir.written(&f.value_type))).collect();
-                streams.push(StreamInfo { path: format!("{}.{}", instance.path(), stream.name), fields });
+                streams.push(StreamInfo { path: stream.path(instance.path()), fields });
             }
         }
         streams
