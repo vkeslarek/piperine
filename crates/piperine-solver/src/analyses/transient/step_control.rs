@@ -210,9 +210,9 @@ impl TransientSolver<'_> {
         // Its seed is the line through x_n and x_{n+γ}, on the same condition as phase 1's. From x_{n+γ} alone the first update
         // is of the order of the step: it passes the update test at once and leaves a nonlinear charge an error of the order of
         // the step squared, which the steps of a run add up to the first order. From the line it is of the order of the step
-        // squared, and one iteration is enough for a second-order rule.
+        // squared, and one iteration is enough for a second-order rule. An unknown that jumped at x_n is left where phase 1 put it.
         if use_predictor && self.system.prev_time_step > 0.0 {
-            self.solver.set_predictor_ratio((1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA);
+            self.solver.follow_line_that_held((1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA);
         }
         self.solver.solve_with_strategy(
             &mut self.system, self.plan.newton(), &tolerances, &policy,

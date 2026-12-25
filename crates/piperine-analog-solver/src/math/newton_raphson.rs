@@ -197,6 +197,10 @@ where
     /// rows instead of plain `x₀`. Consumed (taken) by the solve; `None`
     /// seeds from the latest point as before.
     predictor_ratio: Option<f64>,
+    /// Whether the armed predictor moves only the unknowns that the line of the solve before predicted.
+    follows_last_line: bool,
+    /// The seed of the last solve, when it was a line.
+    last_line: Option<Array1<f64>>,
     _marker: std::marker::PhantomData<A>,
 }
 
@@ -239,6 +243,8 @@ where
             total_iterations: 0,
             timer: SolveTimer::new(false),
             predictor_ratio: None,
+            follows_last_line: false,
+            last_line: None,
             _marker: std::marker::PhantomData,
         })
     }
@@ -493,6 +499,19 @@ where
     /// arming after breakpoints/rejections (no valid history).
     pub fn set_predictor_ratio(&mut self, ratio: f64) {
         self.predictor_ratio = Some(ratio);
+        self.follows_last_line = false;
+    }
+
+    /// The part of an unknown's move a line may miss and still have predicted it.
+    const LINE_HELD: f64 = 0.5;
+
+    /// As [`set_predictor_ratio`](Self::set_predictor_ratio), for a solve that follows another within one step: the line moves
+    /// only the unknowns the line of that solve predicted, those it left nearer to their solution than to where they started
+    /// by half. An unknown that jumps where the step starts, as one that holds a sample does, has no line to follow across the
+    /// jump, and stays at its latest value.
+    pub fn follow_line_that_held(&mut self, ratio: f64) {
+        self.predictor_ratio = Some(ratio);
+        self.follows_last_line = true;
     }
 
     /// Snapshot the solution-history buffer before a candidate step. Each
@@ -594,10 +613,21 @@ where
     /// predictor and two history rows exist; else the latest
     /// accepted point; else zeros (cold start).
     fn seed_guess(&mut self) -> Array1<f64> {
+        let last_line = self.last_line.take().filter(|_| self.follows_last_line);
         let predictor = self.predictor_ratio.take();
         match (predictor, self.state.view(0), self.state.view(1)) {
             (Some(r), Some(x0), Some(x1)) if r.is_finite() => {
-                &x0 + &((&x0 - &x1) * r)
+                let mut moves = &x0 - &x1;
+                if let Some(line) = last_line {
+                    for ((moved, solution), predicted) in moves.iter_mut().zip(&x0).zip(&line) {
+                        if (solution - predicted).abs() >= Self::LINE_HELD * moved.abs() {
+                            *moved = 0.0;
+                        }
+                    }
+                }
+                let seed = &x0 + &(moves * r);
+                self.last_line = Some(seed.clone());
+                seed
             }
             (_, Some(x0), _) => x0.to_owned(),
             _ => Array1::zeros(self.state.size()),
@@ -822,6 +852,21 @@ mod tests {
             }
         }
         assert!(unsettled.is_empty(), "{} of 360 solves do not settle, the first: {}", unsettled.len(), unsettled[0]);
+    }
+
+    #[test]
+    fn a_second_line_leaves_an_unknown_that_jumped_where_the_first_solve_put_it() {
+        let mut system = Diagonal::new(vec![1.0, 1.0], |_, _| 0.0);
+        let mut solver = Solver::new(&mut system, 2, 3).expect("a pattern");
+        for row in [[1.0, 1.0], [2.0, 1.0]] {
+            solver.state.push(&Array1::from(row.to_vec()).view());
+        }
+        solver.set_predictor_ratio(1.0);
+        assert_eq!(solver.seed_guess().to_vec(), [3.0, 1.0], "both unknowns follow their line");
+        // the solve finds the first where its line said, and the second jumped from 1 to 5
+        solver.state.push(&Array1::from(vec![3.0, 5.0]).view());
+        solver.follow_line_that_held(0.5);
+        assert_eq!(solver.seed_guess().to_vec(), [3.5, 5.0], "the second has no line across its jump");
     }
 
     /// The solver the timing tests inspect after one solve.
