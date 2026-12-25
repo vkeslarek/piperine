@@ -486,7 +486,7 @@ rounds 2 and 9; `W0301` was in the model as the code of open question 18). SM-18
 
 ---
 
-## Exceptions that remain (11)
+## Exceptions that remain (10)
 
 Everything the amended spec states that is not a consequence of P1 to P5 or a row of T1 to T3. Four stand only
 because a decision was kept (1, 3, 12, 13); the user kept them on 2026-12-11 (open question 2), with 10, which
@@ -503,7 +503,7 @@ changed on 2026-12-11: the draft's exceptions 1 and 2 left the list (below) and 
 | 5 | The named variadic `..name: F` with `F: RecordFields` | The one signature form of `emit` |
 | 6 | Four traits whose impls are not MSL text: `Fn`, `RecordFields`, `Probe`; `Nature` from a `nature` declaration (amendment A4: `Discrete<V>`, `Potential<Q>`, `Flow<Q>` are impls a model writes, `Continuous` and `Conservative` blanket impls of `std`). Also `Changes<V>` for a param name and a field or element of a carrier, `As<uN>` for an enum without fields, and `RecordValue` for a struct or enum with no `#[derive]`. The `Probe` impl carries one fact: a probe call against a `Probe` bound is the reference to its branch | No MSL text can write them |
 | 7 | What `std::core` cannot say about its own integers: the prelude answers a family of names (`uN`, `iN`, `fN`), and the header of `UInt` names itself (`const N: usize`, `usize` being `UInt<64>`) | A declaration cannot quantify over names |
-| 8 | `delay` without `max` needs a `td` constant during an analysis (`E0452`) | The bound on one argument depends on whether another is given |
+| 8 | **Deleted by the simplification wave**: `delay` and `delay_within` declare the stage of each time (it was: `delay` without `max` needs a `td` constant during an analysis, `E0452`) | No bound depends on whether another argument is given |
 | 9 | `inflow()` needs a port (`E0243`) | The one condition of a carrier method its trait bound cannot state |
 | 10 | **Deleted by amendment A4 (2026-12-11).** It read: a generic over `N: Nature` is checked at each instantiation for probes and carrier methods (CD-2). `potential` and `flow` now carry the bounds `Continuous` and `Conservative`, so such a generic is checked in its definition like every other. The numbers of the other exceptions are kept | The user's sentence of 2026-12-11, later than CD-2: "Pq não ter o tipo Electrical e poder aplicar apenas em impl AnalogNature ou algo assim?" |
 | 11 | A param that alone selects the kind of a branch is structural (§11 rule 3) | No `const` position reads it; kept as today |

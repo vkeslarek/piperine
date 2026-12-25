@@ -184,7 +184,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `potential`, `flow` | `fn` | §22.8.2 | §14.1 |
 | `now`, `freq`, `gmin`, `source_scale`, `is_static`, `is_operating_point` | `fn` | §22.8.2 | §14.4 |
 | `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
-| `ddt`, `delay`, `convolve` | `fn` over a carrier, result `f64` | §22.8.2 | §14.5, §14.6, §14.14 |
+| `ddt`, `delay`, `delay_within`, `convolve` | `fn` over a carrier, result `f64` | §22.8.2 | §14.5, §14.6, §14.14 |
 | `limit` | `fn` over a carrier, result `f64` | §22.8.2 | §14.7 |
 | `cross` | `fn` over a carrier, result `Event` | §22.8.1 | §13, §14.9 |
 | `noise` | core module, result `f64` | §22.8.4 | §14.8 |

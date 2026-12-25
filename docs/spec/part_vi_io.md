@@ -220,7 +220,7 @@ expression of stage `const` (Appendix B.2.1, row 5, `#[stage(const)]`). There is
 
 **Static semantics.**
 
-1. `include_str` is legal wherever an expression is, because its result has stage `const` when its path does (Appendix B.2.1, row 5). A path later than `const`, written there or reached through a function, is `E0188`. `E0610` and `E0611` are retired.
+1. `include_str` is legal wherever an expression is, because its result has stage `const` when its path does (Appendix B.2.1, row 5). A path later than `const`, written there or reached through a function, is `E0188`. `E0610` is retired. `E0611` is retired.
 2. The path is relative to the source file that contains the `include_str`.
 3. The file is read once, at elaboration. Its content is part of the elaborated design. A
    later change to the file has no effect until the host re-elaborates.

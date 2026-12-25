@@ -1537,8 +1537,7 @@ Each of the first six removes an exception (open question 14); the seventh row i
 ### Not a change
 
 `ddx`, `ac_stim` and `bound_step` in a reaction are refused today and stay refused (`E0450`); in a body `let`, an operand or a `fn` they become legal (SM-23, a row of the table above).
-A field or a variant named `gnd` is legal and stays legal; an item named `gnd`, a `mod` included, is `E0457` and stays
-so. `Sink(if p > 0.0 { a } else { b })` with `p` a param is legal and stays legal, `p` structural. A commit to an
+A field or a variant named `gnd` is legal and stays legal; an item named `gnd`, a `mod` included, was `E0457`; `gnd` is a keyword since (the simplification wave), so it is `E0903`. `Sink(if p > 0.0 { a } else { b })` with `p` a param is legal and stays legal, `p` structural. A commit to an
 element chosen at run time (`mem.msl`), an emitted struct or enum with `#[derive(Repr)]` (`rv.msl`), `ddx` of an
 operand (`vi.msl`, 5), `ddx` through `as f32` (`f32.msl`, 0), an inherent function beside a trait function on a nature
 (`am.msl`), a nature with several `impl Resolve` (`rs1.msl`), a `u8` carrier an undelayed definition drives with no

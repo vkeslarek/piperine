@@ -540,7 +540,7 @@ solved value, times the param, with the rounding of the value.
     jump of less than `1e-6` of the value is not told, nor is a difference between the sides that is
     less than the rounding of the solve in every unknown.
   - On a row of a `transient` the loss is of that row, unless a term keeps the value for a later step
-    (`ddt`, `delay`, `convolve`, `last_accepted`): what that term gives then has none to the end of
+    (`ddt`, `delay`, `delay_within`, `convolve`, `last_accepted`): what that term gives then has none to the end of
     the run.
 - A diagnostic replaces the number of every record and signal that depends on the named event,
   through whatever reads it, and of no other: the rest of the design keeps its numbers. The

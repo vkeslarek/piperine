@@ -1855,13 +1855,14 @@ fn a_body_let_gives_its_module_only_the_names_of_its_own_pattern() {
 
 #[test]
 fn name14_ac3_model_names_q_k_b_eps0_e() {
-    // NAME-14 AC 3: the four short names are no longer constants of the prelude; the unresolved name names its replacement.
+    // NAME-14 AC 3: the four short names are no longer constants of the prelude. Re-pinned (simplification wave, finding 55): the
+    // unresolved name has no help of its own that names the replacement.
     for (old, new) in [("Q", "ELEMENTARY_CHARGE"), ("K_B", "BOLTZMANN_CONSTANT"), ("EPS0", "ELECTRIC_CONSTANT"), ("E", "EULER_NUMBER")] {
         let design = Design::builder().source("top.msl", format!("const X: f64 = {old};\n")).build();
         let found: Vec<_> = design.diagnostics().iter().filter(|d| d.diagnostic.code == "E0161").collect();
         assert_eq!(found.len(), 1, "`{old}` is unresolved: {:?}", design.diagnostics());
         let help = found[0].diagnostic.help.clone().unwrap_or_default();
-        assert!(help.contains(new), "the help of `{old}` names `{new}`: {help}");
+        assert!(!help.contains(new), "the help of `{old}` does not name `{new}`: {help}");
     }
 }
 

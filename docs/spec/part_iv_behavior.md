@@ -151,7 +151,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
   takes potential contributions only, from exactly one module (§6).
 - **§11 rule 12** An `analog` block holds value statements (`let`, assignments to locals,
   `if`, `match`, `for`, calls, `bound_step` among them, §14.10), contributions and `emit` (§19). A loop that
-  contains a contribution, a placement or a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `convolve`, a `last_accepted`, an `ac_stim`)
+  contains a contribution, a placement or a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `delay_within`, a `convolve`, a `last_accepted`, an `ac_stim`)
   **MUST** have a constant trip count (§8.3.4); it is unrolled, one copy per iteration, and each copy is a site of its own. So
   **MUST** a loop whose `ddx` reads its own result through what the loop carries (§14.2.3). `bound_step` is not one of them: a loop of
   any trip count may call it, and the cap is the smallest `dt` its passes ask for (§14.10.2).
@@ -222,7 +222,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 | `E0414` | a selector of a potential-capable branch depends on a probe (§11 rule 3) | elaboration |
 | `E0415` | potential and flow contributions to one branch both enabled, the selectors being params only (§11 rule 2) | elaboration |
 | `E0418` | potential and flow contributions to one branch enabled in one solve (§11 rule 2) | run |
-| `E0416` | a contribution, a placement (§8.3.4), a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `convolve`, a `last_accepted`, an `ac_stim`; §8.3.6), or a `ddx` that reads its own result through what the loop carries (§14.2.3), or a function value whose body belongs to the code that calls it (§14.2.1), inside a loop whose trip count is not a constant (§11 rule 12) | elaboration |
+| `E0416` | a contribution, a placement (§8.3.4), a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `delay_within`, a `convolve`, a `last_accepted`, an `ac_stim`; §8.3.6), or a `ddx` that reads its own result through what the loop carries (§14.2.3), or a function value whose body belongs to the code that calls it (§14.2.1), inside a loop whose trip count is not a constant (§11 rule 12) | elaboration |
 | `E0417` | the right side of `+>` is not `f64` | elaboration |
 | §6 | a second potential driver of a signal-flow node (`E0242`) | elaboration |
 | §17.1 | a non-finite value in a solve (`E0507`) | run |
@@ -908,8 +908,8 @@ them. A function over a carrier is declared like `potential` (`N: Continuous`) a
   It takes no param block, has no `pub` items, and an alias cannot target it (`E0380`; exception 3). A placement of one is an
   instance like any (P5.3): bound by a `let` it has the name of the `let`; otherwise it is anonymous, with the path component
   `<module>#[<k>]` the host reads (§21 rule 3). Its result is a named value that the placer may read any number of times (P5.4).
-- **§14 rule 3a** **A function over a carrier places nothing.** The functions over a carrier are `ddt`, `delay`, `last_accepted`,
-  `convolve`, `limit` and `cross`; a rule that says "a function over a carrier" means these six. They are intrinsic
+- **§14 rule 3a** **A function over a carrier places nothing.** The functions over a carrier are `ddt`, `delay`, `delay_within`,
+  `last_accepted`, `convolve`, `limit` and `cross`; a rule that says "a function over a carrier" means these seven. They are intrinsic
   functions (§3 rule 10), bounded by `N: Continuous` as `potential` is; their first parameter and `b` name a branch as a probe's
   nodes do. They add no instance and no path, and stand in a `fn`, a closure and a reaction body wherever a probe stands. An `f64`
   expression in the place of the carrier is `E0187` (§5.3.12). Over a node that a run-time condition chooses, each call reads the

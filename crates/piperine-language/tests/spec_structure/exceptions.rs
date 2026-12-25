@@ -15,7 +15,7 @@ struct StatedException {
 
 impl StatedException {
     /// The exceptions in force.
-    const IN_FORCE: [StatedException; 11] = [
+    const IN_FORCE: [StatedException; 10] = [
         StatedException { number: 1, page: "part_i_values.md", rule: "- **§3.2.8**" },
         StatedException { number: 2, page: "part_ii_carriers.md", rule: "- **§4 rule 13.**" },
         StatedException { number: 3, page: "part_iv_behavior.md", rule: "- **§14 rule 3**" },
@@ -23,7 +23,6 @@ impl StatedException {
         StatedException { number: 5, page: "part_i_values.md", rule: "- **§3.2.11**" },
         StatedException { number: 6, page: "part_i_values.md", rule: "- **§3.7.7**" },
         StatedException { number: 7, page: "part_i_values.md", rule: "- **§3.4.8**" },
-        StatedException { number: 8, page: "part_iv_behavior.md", rule: "- **§14.6.2**" },
         StatedException { number: 9, page: "part_ii_carriers.md", rule: "- **§6 rule 5.**" },
         StatedException { number: 11, page: "part_iii_structure.md", rule: "- **§8.1.2**" },
         StatedException { number: 13, page: "part_ii_carriers.md", rule: "- **§6 rule 1.**" },
@@ -61,17 +60,17 @@ impl StatedException {
 }
 
 #[test]
-fn exc01_ac1_spec_state_eleven_exceptions_design_exception_section() {
+fn exc01_ac1_spec_state_ten_exceptions_design_exception_section() {
     let stated: Vec<u32> = StatedException::IN_FORCE.iter().map(|exception| exception.number).collect();
     assert_eq!(StatedException::listed(), stated, "the design's list is the complete list");
     for exception in &StatedException::IN_FORCE {
         let text = StatedException::rule(exception.page, exception.rule);
         assert!(StatedException::names(&text, exception.number), "{} states exception {}: {text}", exception.rule, exception.number);
     }
-    // 10 (amendment A4) and 12 (SM-23) are deleted: no page states them as in force
+    // 8 (the two signatures of `delay`), 10 (amendment A4) and 12 (SM-23) are deleted: no page states them as in force
     for page in ["part_i_values.md", "part_ii_carriers.md", "part_iii_structure.md", "part_iv_behavior.md", "part_v_execution.md", "part_vi_io.md", "part_vii_stdlib.md"] {
         let text = StatedException::text(&format!("docs/spec/{page}"));
-        for number in [10, 12] {
+        for number in [8, 10, 12] {
             let left = text.lines().find(|line| StatedException::names(line, number) && !line.contains(&format!("Exception {number} is gone")));
             assert_eq!(left, None, "{page} still states exception {number}");
         }

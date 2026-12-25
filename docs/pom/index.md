@@ -42,7 +42,7 @@ Design::builder()
   declaring file, following Rust's layout. An unreadable root gives an empty root and one
   `E0161`.
 * Every file keeps its text. The POM is lossless: the syntax tree of a file can be rebuilt from
-  the design alone, spans included (the walk is `SourceRebuild` of `piperine-language-fixtures`,
+  the design alone, spans included (the walk lives in `piperine-language-fixtures`,
   which the POM's tests hold against the parser).
 
 ## A quick tour

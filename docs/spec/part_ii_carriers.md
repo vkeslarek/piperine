@@ -595,7 +595,7 @@ the flow of a branch.
   the solve ([§8.3.5](part_iii_structure.md#83-instances-inside-expressions)) is **explicit**: its potential is that
   expression, and a read of the node is a read of the expression. The solver holds no unknown and no matrix row for an explicit
   node that only its own module reads; it keeps the history of the expression for the functions that read its past in time
-  (`ddt`, `delay`, `last_accepted`, `convolve`, §14), one history for the node whatever the number of its readers. `cross` reads
+  (`ddt`, `delay`, `delay_within`, `last_accepted`, `convolve`, §14), one history for the node whatever the number of its readers. `cross` reads
   the node's last two solutions and keeps one state per crossing (§14.9); `limit` keeps one last value per limiting site
   (§14.7.2a). `last_accepted(q)` has no direct dependence on `q` (§14.15.3), so a node defined from its own
   last value is explicit. A node whose contribution reads the node's own potential within the solve keeps its unknown. The test
