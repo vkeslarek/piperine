@@ -105,7 +105,11 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
 4. Made before the run, a host drive is an initial value like the model's own, and a `set`
    binds the param without a change (§16 step 2). Made during the run, either happens at a
    scheduled time: a drive is a commit that enters that instant at step 2 of §15; a `set`
-   is a host commit due at `(t, 0)`, collected at step 2 of §15 (§15.2).
+   is a host commit due at `(t, 0)`, collected at step 2 of §15 (§15.2). The row at the instant of a
+   `set` shows the param's new value, whether or not a device holds the param; a quantity the solver had accepted at that instant
+   keeps the value it was accepted with. A probe is a path, `i(<instance>)` or `v(<node>)`, wherever a probe is read. A difference
+   of two potentials, `v(<node>, <node>)`, is read by the `output` of a `noise` run and by a wait on a crossing; `print` refuses it
+   (`E0801`). A column printed as `v(<node>)` is named by the node's path. *(PARA REVISÃO)*
 5. Monte Carlo is a host loop. It assigns a distribution to any param by path, draws per
    instance or globally, and sets the values before the run: a structural value before
    elaboration, and any other as a `set` of rule 4. A point of a sweep of the host, a draw

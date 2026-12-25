@@ -294,7 +294,7 @@ a host procedure over them (§16.3). One `analog` block serves every analysis. W
 
 - **§11.1.1** `Analysis` is a closed enum of `std::core` with four variants, written with their enum:
   `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac`, `Analysis::Noise` (a model that wants the bare
-  names writes `use std::core::Analysis::*;`). `fn analysis(a: Analysis) -> bool` is an environment
+  names writes `use std::core::Analysis::*;`). `fn analysis(#[stage(const)] a: Analysis) -> bool` is an environment
   function (§14.4). A solve is not an analysis: `fn is_static() -> bool` tells an equilibrium solve.
 
   | | True during | Constant during an analysis |
@@ -604,10 +604,10 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
   probe and an `Event` stand, `a.rise()` of a discrete carrier among them. `E0443` is retired. `settle()` is a core function with an `Event` result (§22.8.1); the
   bare name `settle` is that function, `fn() -> Event`, and no event (`E0430` as the head of an `on`); `s.changed()` is a
   core method of the trait `Changes<V>` (P1.5).
-- **§13 rule 11** The argument of `at` has stage at most `discrete` (Appendix B.2.1, row 14): no probe, no `now()`, no
+- **§13 rule 11** The argument of `at` has stage at most `discrete` (it is declared `#[stage(discrete)]`, Appendix B.2.1, row 5): no probe, no `now()`, no
   `freq()`, no `gmin()`, no `source_scale()`, no `is_static()`, no `is_operating_point()`, no result of `last_accepted`. The stage is judged where the
   excess is written or reached through a function, a `let` or an operand: after operands are substituted, the instance
-  is checked as if the caller's expression were written there (§8.3.9). The code is `E0442`; the message names the chain.
+  is checked as if the caller's expression were written there (§8.3.9). The code is `E0188`; the message names the chain.
 - **§13 rule 12** The first argument of `cross` is a carrier or a node of a nature `N: Continuous`, with an optional second for a
   branch: it crosses the potential, `a - b`. A threshold, a difference with a constant and a quantity that is not a potential (a
   flow, a function of probes) are a signal first, and `cross` is taken of it: `on cross(inp, inn) { out <- true; }` is the
@@ -622,7 +622,7 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
   ran decides when its commits are due (§12.1.17).
 - **§13 rule 21** **`cross` tolerances are `param` values.** The `ttol` and `etol` of `cross` are `#[stage(param)]` parameters
   of the intrinsic function: an expression there has stage at most `param` (a constant, a param, a function of them). A carrier,
-  a probe or an `analysis`-stage read (`temperature()`, `simparam(..)`) is `E0444`, written there or reached through a function,
+  a probe or an `analysis`-stage read (`temperature()`, `simparam(..)`) is `E0188`, written there or reached through a function,
   a `let` or an operand (Appendix B.2.1, row 5). A `None` (a left-out argument) uses the default (§17.3). A value that is
   not finite and positive and is known at elaboration is `E0510` at elaboration; a param the host set to such a value is
   `E0510` in the run. They are `param` values like any: a host `set` of a param they read takes effect as every `set` does
@@ -632,8 +632,8 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
   and a reaction body (rule 2) the code is `E0441`, for `cross(a)` as for `a.rise()`; where `!` or `bool && Event` is written
   outside them it is `E0180`, naming the missing impl (rule 1); a position that admits less than `discrete` gives both its own
   code (P4.4). `cross` has no code of its own for a position. Its stage is `continuous` where an edge's is `discrete`, so a
-  position that admits `discrete` and not `continuous` (a definition, row 12; the argument of `at`, row 14) refuses `cross` alone,
-  with the code of that position (`E0336`, `E0442`). A `let` of an `analog` block that holds nothing but a `cross` names its event,
+  position that admits `discrete` and not `continuous` (a definition, row 12; the argument of `at`, row 5) refuses `cross` alone,
+  with the code of that position (`E0336`, `E0188`). A `let` of an `analog` block that holds nothing but a `cross` names its event,
   as it names that of an `at` *(PARA REVISÃO)*. In a reaction body or a guard `cross` is read as a `bool`, "it fired in this
   microstep" (rule 2): every crossing written in a design, in a `fn` or a reaction body included, is located by the solver whether
   or not an `on` waits on it (§14.9), so the read is true exactly at the instants that crossing is located.
@@ -747,8 +747,6 @@ Any of them is restricted to an analysis with a guard: `init() && analysis(Analy
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0441` | an `Event` read as a `bool` outside a guard or a reaction body (`cross(a)` included); an `Event` committed where the type is not `bool`, or carried (§13 rule 8) | elaboration |
-| `E0442` | the argument of `at` is later than `discrete`, written there or reached through a function, a `let` or an operand (§13 rule 11) | elaboration |
-| `E0444` | the `ttol` or `etol` of `cross` reads a value later than `param`: a carrier, a probe or an `analysis`-stage read (§13 rule 21) | elaboration |
 | §12.1 | a `bool` as the head of `on` (`E0430`) | elaboration |
 | §5.3 | `changed()` or `prev()` on a node (`E0230`) | elaboration |
 | §13 rule 1 | `!` on an `Event`, `bool && Event`, outside a guard or a reaction body (`E0180`) | elaboration |
@@ -848,7 +846,7 @@ analog for Window { potential(over) +> v(inp) - 0.5; }
 digital for Window { on up { hit <- true; } }
 ```
 
-`cross(over, ttol: v(inp), etol: etol)` with a probe as `ttol` is `E0444`, and so is a `let` that reads a carrier passed as
+`cross(over, ttol: v(inp), etol: etol)` with a probe as `ttol` is `E0188`, and so is a `let` that reads a carrier passed as
 `etol` (§13 rule 21).
 
 ---
@@ -866,7 +864,8 @@ library (§22), written in the language over this section.
 | `temperature()`, `simparam(name) -> Option<f64>`, `analysis(a)` for an analysis kind | `fn` | environment, constant during an analysis | `analysis` | 14.4 |
 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`, `is_operating_point()` | `fn` | environment of the solve (§16.2) | `solve` | 14.4 |
 | `ddt(a, b: Option<N>)` | `fn` over a carrier `N: Continuous` | time derivative of the potential of the branch; its history is the carrier's (§5.3.12) and a state of the jump rule (§15.2) | `continuous` | 14.5 |
-| `delay(a, td, max: Option<f64>, order: Option<DelayInterpolation>, b: Option<N>)` | `fn` over a carrier | the potential of the branch as it was `td` ago | `continuous`; `td` at most `analysis` when `max` is left out, `max` at most `analysis`, `order` `const` | 14.6 |
+| `delay(a, td, order: Option<DelayInterpolation>, b: Option<N>)` | `fn` over a carrier | the potential of the branch as it was `td` ago | `continuous`; `td` at most `analysis`, `order` `const` | 14.6 |
+| `delay_within(a, td, max, order: Option<DelayInterpolation>, b: Option<N>)` | `fn` over a carrier | the potential of the branch as it was `td` ago, `td` limited to `max` | `continuous`; `max` at most `analysis`, `order` `const` | 14.6 |
 | `limit(a, f, seed: Option<f64>, b: Option<N>)` | `fn` over a carrier | the potential of the branch with its Newton step bounded (§18) | `continuous` | 14.7 |
 | `noise(psd, name: Option<str>)` | module | noise source | `continuous` | 14.8 |
 | `convolve(a, second_integral, steady, response, reltol: Option<f64>, abstol: Option<f64>, b: Option<N>)` | `fn` over a carrier | the potential of the branch convolved with a kernel over its accepted history | `continuous`; `second_integral`, `steady`, `response`, `reltol`, `abstol` at most `analysis` (Appendix B.2.1, row 5) | 14.14 |
@@ -920,8 +919,8 @@ them. A function over a carrier is declared like `potential` (`N: Continuous`) a
   position admits `solve` (not in a definition, §8.2.5, nor the argument of `at`). No environment function stands in a `const`
   context (§8.1.21).
 - **§14 rule 5** The operands of `noise`, and the arguments of the functions of rule 3a other than the carrier
-  (`td`, `max`, the kernel of `convolve`, the `f` and `seed` of `limit`), are expressions read by the solver, of any stage up to `linearized` (Appendix B.2.1,
-  row 20 in a module body, row 23 in `analog`; §14.2.1) or the earlier stage rows 5 and 15 give. A position takes any
+  (the `td` of `delay_within`, the kernel of `convolve`, the `f` and `seed` of `limit`), are expressions read by the solver, of any stage up to `linearized` (Appendix B.2.1,
+  row 20 in a module body, row 23 in `analog`; §14.2.1) or the earlier stage row 5 gives. A position takes any
   expression of its type and stage: `let`, `if let`, `match`, loops, a call of any function and an `Option` binding are legal
   wherever a block is (P3.6). A `Logic` reaches one through a function (§11 rule 13). `idt(e)` takes any `f64` expression and adds
   no unknown for it. The carrier is not an operand: a quantity that is not the potential of one is first a signal
@@ -953,12 +952,11 @@ them. A function over a carrier is declared like `potential` (`N: Continuous`) a
 | --- | --- | --- |
 | `E0450` | an expression of stage `linearized` in a reaction body, written there or reached through a function or a `let` (Appendix B.2.1, row 22; §14.2.1); `emit` is `E0601`. A `linearized` read in a definition is `E0336` (Appendix B.2.1, row 12). *(PARA REVISÃO: the reaction is the one position kept, SM-23, user-approved 2026-12-22)* | elaboration |
 | `E0451` | the second argument of `ddx` is not a potential or flow probe of a branch (§14.2.2) | elaboration |
-| `E0452` | `delay` without `max` whose `td` is later than `analysis`, a `max` later than `analysis`, or a `max` whose presence is not settled before the run (§14.6.2, §8.1.2; Appendix B.2.1, row 15) | elaboration |
+| `E0452` | whether an optional input of an intrinsic item is given is not settled before the run (§8.1.2) | elaboration |
 | `E0453` | `delay` with `td < 0`, or `max` not positive | run |
 | `E0454` | `noise` with a negative or non-finite `psd` in a `Noise` sweep | run |
 | §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`, Appendix B.2.1, row 5); a transient of a circuit with a chain of derivatives (`E0512`) | run, or elaboration for a known value |
-| §13 rule 21 | the `ttol` or `etol` of `cross` reads a value later than `param` (`E0444`) | elaboration |
-| `E0458` | a `second_integral`, `steady`, `response`, `reltol` or `abstol` of `convolve` whose content stage is later than `analysis` (§14.14.1, §14.14.2; Appendix B.2.1, row 5; P2.6) | elaboration |
+| §13 rule 21 | the `ttol` or `etol` of `cross` reads a value later than `param` (`E0188`) | elaboration |
 | `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer or through a `ddt`, or through a value of an instance that reads a branch flow or places a module, or the `ddx` forms a derivative of an order above 8 (§14.2.3) *(PARA REVISÃO: the `ddt`, the signal and the order)* | elaboration |
 | §8.1 | an environment function in a const context (`E0323`, `E0188`) | elaboration |
 | §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
@@ -1175,20 +1173,20 @@ same.
 
 ### 14.6 `delay`
 
-`fn delay<N: Continuous>(a: N, td: f64, max: Option<f64>, #[stage(const)] order: Option<DelayInterpolation>, b: Option<N>) -> f64`
-is the potential of the branch from `a` to `b` as it was `td` ago. `b` is last and is passed by name, `delay(a, td, b: n)`
+`fn delay<N: Continuous>(a: N, #[stage(analysis)] td: f64, #[stage(const)] order: Option<DelayInterpolation>, b: Option<N>) -> f64`
+is the potential of the branch from `a` to `b` as it was `td` ago.
+`fn delay_within<N: Continuous>(a: N, td: f64, #[stage(analysis)] max: f64, #[stage(const)] order: Option<DelayInterpolation>, b: Option<N>) -> f64`
+is that potential with `td` limited to `max`. `b` is last and is passed by name, `delay(a, td, b: n)`
 *(PARA REVISÃO: `order` stands before `b`)*.
 
 **Static semantics**
 
-- **§14.6.1** `a` is a carrier (§14 rule 3a); `td` and `max` are `f64` expressions (§14 rule 5), read at stage at most `continuous`.
-- **§14.6.2** Without `max`, `td` **MUST** have stage at most `analysis` (Appendix B.2.1, row 15; exception 8): an expression
-  over params, constants and the environment constant during an analysis. The test is the stage of the expression and never
-  what the compiler happens to know, so a `td` that reaches a probe, a carrier or the environment of the solve through a
-  function, a `let` or an operand is `E0452` at the argument; the message names the chain. With `max`, `td` **MAY** be any
-  expression of stage at most `continuous`, and its value is limited to `max`. `max` itself sizes the delay line, so it
-  **MUST** have stage at most `analysis` by the same test (row 15): a function's result or `temperature()` is legal, a `max`
-  that reaches a probe, a carrier or the environment of the solve is `E0452`. *(PARA REVISÃO, pending user review)*
+- **§14.6.1** `a` is a carrier (§14 rule 3a); `td` and `max` are `f64` expressions (§14 rule 5).
+- **§14.6.2** `delay(a, td)` keeps a line as long as `td`, which is declared `#[stage(analysis)]`: an expression over params,
+  constants and the environment constant during an analysis. `delay_within(a, td, max)` reads a `td` of stage at most
+  `continuous`, limited to `max`, which sizes the delay line and is declared `#[stage(analysis)]`. The test is the stage of the
+  expression and never what the compiler happens to know. An argument later than its parameter admits is `E0188`
+  (Appendix B.2.1, row 5); the message names the chain. *(PARA REVISÃO, pending user review)*
 - **§14.6.2a** `order` is an argument of a `#[stage(const)]` parameter (Appendix B.2.1, row 5): a constant, or an expression
   over params, which it makes structural (§8.1.2), folded at elaboration. It is a variant of `std::core::DelayInterpolation`;
   left out or `None` it is `Linear` (SM-25).
@@ -1368,10 +1366,10 @@ analog for Lowpass { v(b) +> y; }
   `const`, of a `steady` expression, and of the leaves a selector reaches. It **MUST** be at most `analysis`: params,
   constants and the environment constant during an analysis, since the device describes the kernel once per analysis
   (ABI §7.3, condition 4). A `steady` or a closure whose content stage is later (a probe, a carrier, a core result or the
-  environment of the solve), reached through a function or a `let` as well, is `E0458` at the argument (Appendix B.2.1,
-  row 5). A probe or a `linearized` read written in a closure is its content, so it is `E0458` at the argument (SM-23: the body of the closure admits what its call site admits).
+  environment of the solve), reached through a function or a `let` as well, is `E0188` at the argument (Appendix B.2.1,
+  row 5). A probe or a `linearized` read written in a closure is its content, so it is `E0188` at the argument (SM-23: the body of the closure admits what its call site admits).
 - **§14.14.2** `reltol` and `abstol`, when given, have stage at most `analysis` (Appendix B.2.1, row 5); a later stage is
-  `E0458`.
+  `E0188`.
 - **§14.14.3** `convolve` places nothing and stands where a probe stands (§14 rule 3a). Its result is a continuous
   expression with a direct dependence on `x` (§8.3.6).
 - **§14.14.4** For `ddx` the result of `convolve` is held constant (§14.2.3).
@@ -1415,7 +1413,7 @@ analog for Lowpass { v(b) +> y; }
 
 - **§14.15.1** `a` is a carrier; an `f64` expression is `E0187` (§5.3.12). The result has stage `solve`, so it is read wherever a
   position admits `solve`, a body `let`, an operand or an `analog` statement among them, and not in a definition or the
-  argument of `at` (`E0336`, `E0442`). Of a signal whose expression reads a `ddx` it is the partial derivative at the accepted
+  argument of `at` (`E0336`, `E0188`). Of a signal whose expression reads a `ddx` it is the partial derivative at the accepted
   solution.
 - **§14.15.2** It places nothing: it is a function over a carrier, callable in a `fn`, a closure and a reaction body (§14 rule 3a).
 - **§14.15.3** The result has **no direct dependence** on the potential (§8.3.5): it is the value of a previous point, so a

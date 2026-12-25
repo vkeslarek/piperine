@@ -2990,7 +2990,7 @@ pub extern "intrinsic" fn simparam(
 
 /// Whether the analysis is of the kind `kind` (§11.1.1).
 #[stage(analysis)]
-pub extern "intrinsic" fn analysis(kind: Analysis) -> bool;
+pub extern "intrinsic" fn analysis(#[stage(const)] kind: Analysis) -> bool;
 
 /// The located event: fires when the potential of the branch from `a` to `b`, `b` left out the reference, goes from `<= 0` to
 /// `> 0` between two successive solutions, `ttol` and `etol` its tolerances (§13, §14.9). `etol` left out is the `ABSTOL` of the
@@ -3112,13 +3112,25 @@ pub mod solve {
     #[stage(continuous)]
     pub extern "intrinsic" fn ddt<N: Continuous>(a: N, b: Option<N>) -> f64;
 
-    /// The potential of the branch as it was `td` ago, `td` at most `max` when `max` is given, its history read between
-    /// accepted points by `order`, `Linear` when left out (§14.6).
+    /// The potential of the branch as it was `td` ago, its history read between accepted points by `order`, `Linear` when
+    /// left out; the line kept is as long as `td` (§14.6).
     #[stage(continuous)]
     pub extern "intrinsic" fn delay<N: Continuous>(
         a: N,
+        #[stage(analysis)]
         td: f64,
-        max: Option<f64>,
+        #[stage(const)]
+        order: Option<DelayInterpolation>,
+        b: Option<N>,
+    ) -> f64;
+
+    /// The potential of the branch as it was `td` ago, `td` limited to `max`, which is the length of the line kept (§14.6).
+    #[stage(continuous)]
+    pub extern "intrinsic" fn delay_within<N: Continuous>(
+        a: N,
+        td: f64,
+        #[stage(analysis)]
+        max: f64,
         #[stage(const)]
         order: Option<DelayInterpolation>,
         b: Option<N>,
@@ -3268,7 +3280,7 @@ pub extern "intrinsic" fn emit<F: RecordFields>(
 ```
 
 1. `emit` writes one record to the stream `stream` (§19): a site. Its fields are the named variadic's, written or forwarded (§3.2.15), in the order written.
-2. The stream is a text known at elaboration (§1.2.9): its parameter is declared `#[stage(const)]` (§22.8), and a stream that is not is `E0602` (Appendix B.2.1, row 5), one that is not identifiers joined by `.` is `E0607` (§19 rule 16). Calling `emit` is the effect *emits* (§3 table), which a call carries through the functions it reaches; where `emit` may not stand it is `E0601` (§19 rule 10).
+2. The stream is a text known at elaboration (§1.2.9): its parameter is declared `#[stage(const)]` (§22.8), and a stream that is not is `E0188` (Appendix B.2.1, row 5), one that is not identifiers joined by `.` is `E0607` (§19 rule 16). Calling `emit` is the effect *emits* (§3 table), which a call carries through the functions it reaches; where `emit` may not stand it is `E0601` (§19 rule 10).
 3. Every rule of §19 holds for it: where it may stand (rule 10), its field types (rule 11, `RecordValue`), and the reserved streams (rules 4, 14, 15). The streams are global: a name is one stream for the design (§19).
 
 ### 22.10 Arrays, ranges and iterators

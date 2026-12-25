@@ -195,13 +195,13 @@ fn the_include_str_table_runs() {
 }
 
 #[test]
-fn e0611_is_raised_for_an_include_str_path_that_reads_the_solve() {
-    // packages~64f2111d: "E0611 include_str(pick()) where pick reads the solve": the path is read at elaboration, so it admits
+fn e0188_is_raised_for_an_include_str_path_that_reads_the_solve() {
+    // packages~64f2111d: "E0188 include_str(pick()) where pick reads the solve": the path is read at elaboration, so it admits
     // `const` (section 20 rule 1, POS-01 AC 4, row 6 of Appendix B.2.1); `E0610` is retired
     let source = "fn pick() -> str { if now() > 0.0 { \"a\" } else { \"b\" } }\nfn read() -> f64 { let t = include_str(pick()); 1.0 }\nmodule Top() { signal a: Electrical; let x = read(); }\n";
     let model = Model::package(&Manifest::of("iv", "", "Top")).with_source("src/lib.msl", source).with_source("src/iv.tbl", "0 0\n");
     let given = Refusal::of(model.run(RequestOverrides::default()), "packages~64f2111d");
-    assert!(given.iter().any(|(code, _)| code == "E0611"), "{given:?}");
+    assert!(given.iter().any(|(code, _)| code == "E0188"), "{given:?}");
     assert!(given.iter().all(|(code, _)| code != "E0610"), "{given:?}");
 }
 

@@ -1023,7 +1023,7 @@ claim	mixed~42ab6e1d	42ab6e1dc13757db	holds	piperine/book::mixed_design::e0250_a
 claim	mixed~54ec481d	54ec481dcbd17267	holds	piperine/book::mixed_design::e0430_a_comparison_is_a_bool_and_the_crossing_is_the_event	-	E0430
 claim	mixed~4bcf1b1d	4bcf1b1dc68707b8	holds	piperine/book::mixed_design::e0336_a_definition_cannot_read_a_probe	-	E0336
 claim	mixed~4bc81b1d	4bc81b1dc680e90a	holds	piperine/book::mixed_design::e0316_an_in_port_takes_a_digital_expression_only	-	E0316
-claim	mixed~54d4401d	54d4401dcbbcd2ee	holds	piperine/book::mixed_design::e0442_at_takes_a_discrete_time	-	E0442
+claim	mixed~54d4401d	54d4401dcbbcd2ee	holds	piperine/book::mixed_design::e0188_at_takes_a_discrete_time	-	E0442
 claim	mixed~fa428686	fa4286868655967a	holds	piperine/book::mixed_design::e0430_a_comparison_is_a_bool_and_the_crossing_is_the_event	-	For "when the voltage reaches…" use above.
 claim	mixed~4bd60d1d	4bd60d1dc68d0e9c	holds	piperine/book::mixed_design::e0350_every_is_not_placed_in_a_fn_and_a_named_tick_runs	-	E0350
 claim	mixed~98e4dc1b	98e4dc1b05705b28	holds	piperine/book::mixed_design::an_every_written_inside_a_reaction_is_e0350	-	on every(0.0, 10u) { … } written inside another reaction, or every called in a fn
@@ -1053,7 +1053,7 @@ claim	packages~39a5cf1d	39a5cf1dbc00bd57	holds	piperine/book::packages::e0162_on
 claim	packages~39a5ce1d	39a5ce1dbc00bba4	holds	piperine/book::packages::a_local_namespace_and_a_dependency_of_one_name_make_the_use_ambiguous	-	E0163
 claim	packages~39a2cc1d	39a2cc1dbbfe8267	holds	piperine/book::packages::e0171_a_manifest_has_only_package_and_dependencies	-	E0171
 claim	packages~39a2c81d	39a2c81dbbfe7b9b	holds	piperine/book::packages::e0175_the_crate_root_is_always_src_lib_msl	-	E0175
-claim	packages~64f2111d	64f2111dd48641f8	holds	piperine/book::packages::e0611_is_raised_for_an_include_str_path_that_reads_the_solve	-	E0611
+claim	packages~64f2111d	64f2111dd48641f8	holds	piperine/book::packages::e0188_is_raised_for_an_include_str_path_that_reads_the_solve	-	E0611
 claim	packages~628751c4	628751c46bfd735c	prose	-	-	A path names an item through the namespaces that hold it, with :: between the segments. use gives an item a short name in the namespace that writes it, pub makes an item visible outside its namespace, and pub use passes a name on under the namespace that re-exports it. crate is the root of your crate, self is the current namespace and super the one above it.
 claim	packages~7694a927	7694a927b1476808	holds	piperine/book::packages::nature_str_and_the_core_primitives_are_items_of_std_in_the_prelude	-	Everything else that looks built in, Nature, str and the core primitives like ddt and cross, is an ordinary item of std that reaches you through the prelude.
 claim	core-std~7ba6d22f	7ba6d22fc830c69e	holds	piperine/book::core_std::e0903_a_core_name_cannot_be_redefined	-	It needs no import and cannot be redefined: an item or a binding with that name is error E0457.
@@ -1079,8 +1079,8 @@ claim	core-std~8280f379	8280f379d610274e	prose	-	-	So the model gives K, which i
 claim	core-std~1c9b15cc	1c9b15cc1df6fb8e	prose	-	-	The model gives all three:
 claim	core-std~be29c0f5	be29c0f57d1e311a	holds	piperine/book::core_std::the_convolve_low_pass_follows_its_ramp_and_its_rc_response	-	With tau = 1m and a ramp of 1000 V/s at a, b follows the ramp one time constant late and bends in at the start: 1000·(t − tau·(1 − exp(−t/tau))), 0.368 V at 1 ms.
 claim	core-std~bf666c08	bf666c08ba067cbb	holds	piperine/book::core_std::the_convolve_low_pass_follows_its_ramp_and_its_rc_response	-	In an AC sweep at 1/(2π·tau), about 159 Hz, its gain is 1/√2 and its phase −45°, as the RC network's.
-claim	core-std~8a52b690	8a52b690bbed4d77	holds	piperine/book::core_std::a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag	-	A closure that reads now(), or a steady that reads a voltage, is error E0458. convolve adds no time point of its own: a kernel that is zero until a lag T looks back exactly T, and a model that needs its steps short caps them with bound_step.
-claim	core-std~54d7bc1d	54d7bc1dcbbfdb79	holds	piperine/book::core_std::a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag	-	E0458
+claim	core-std~8a52b690	8a52b690bbed4d77	holds	piperine/book::core_std::a_varying_convolve_is_e0188_and_a_late_kernel_looks_back_its_lag	-	A closure that reads now(), or a steady that reads a voltage, is error E0458. convolve adds no time point of its own: a kernel that is zero until a lag T looks back exactly T, and a model that needs its steps short caps them with bound_step.
+claim	core-std~54d7bc1d	54d7bc1dcbbfdb79	holds	piperine/book::core_std::a_varying_convolve_is_e0188_and_a_late_kernel_looks_back_its_lag	-	E0458
 claim	core-std~dcd47b1a	dcd47b1a69dacf84	holds	piperine/book::core_std::a_panic_fails_the_run_with_its_message	-	In std::core: fails the run with its message.
 claim	core-std~a1e1672e	a1e1672e501dbb89	holds	piperine/book::core_std::a_panic_fails_the_run_with_its_message	-	Fails the run with its message.
 claim	core-std~71e1a500	71e1a500ea25207d	holds	piperine/book::values::e0187_a_value_has_no_past_for_ddt_to_read	-	A value has no history, so an expression in their first place is E0187: give it a signal first.
@@ -1121,7 +1121,7 @@ claim	errors~e692f0c1	e692f0c139004c64	holds	piperine/book::errors::e0343_is_an_
 claim	errors~54e53c1d	54e53c1dcbcb3f55	holds	piperine/book::errors::e0410_is_a_left_side_of_a_contribution_that_is_not_a_probe	-	E0410
 claim	errors~54ec4a1d	54ec4a1dcbd175cd	holds	piperine/book::errors::e0432_is_a_commit_of_the_wrong_type	-	E0432
 claim	errors~64ee8d1d	64ee8d1dd4832bd5	holds	piperine/book::errors::e0601_is_an_emit_outside_a_reaction_analog_or_fn	-	E0601
-claim	errors~64ee8a1d	64ee8a1dd48326bc	holds	piperine/book::errors::e0602_is_an_emit_whose_stream_is_no_text_known_at_elaboration	-	E0602
+claim	errors~64ee8a1d	64ee8a1dd48326bc	holds	piperine/book::errors::e0188_is_an_emit_whose_stream_is_no_text_known_at_elaboration	-	E0602
 claim	errors~64ee8b1d	64ee8b1dd483286f	holds	piperine/book::errors::e0603_is_a_check_reached_from_analog	-	E0603
 claim	errors~5c44f01d	5c44f01dcf9af364	holds	piperine/book::errors::e0501_is_microsteps_that_never_go_quiet	-	E0501
 claim	errors~5c44f21d	5c44f21dcf9af6ca	holds	piperine/book::errors::e0503_is_a_singular_solve_that_names_the_node_or_the_branches	-	E0503
@@ -1537,8 +1537,8 @@ claim	core-std~dcd47b1a	dcd47b1a69dacf84	holds	piperine/book::core_std::a_panic_
 claim	core-std~a1e1672e	a1e1672e501dbb89	holds	piperine/book::core_std::a_panic_fails_the_run_with_its_message	-	Fails the run with its message.
 claim	core-std~bf666c08	bf666c08ba067cbb	holds	piperine/book::core_std::the_convolve_low_pass_follows_its_ramp_and_its_rc_response	-	In an AC sweep at 1/(2π·tau), about 159 Hz, its gain is 1/√2 and its phase −45°, as the RC network's.
 claim	core-std~71e1a500	71e1a500ea25207d	holds	piperine/book::values::e0187_a_value_has_no_past_for_ddt_to_read	-	A value has no history, so an expression in their first place is E0187: give it a signal first.
-claim	core-std~8a52b690	8a52b690bbed4d77	holds	piperine/book::core_std::a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag	-	A closure that reads now(), or a steady that reads a voltage, is error E0458. convolve adds no time point of its own: a kernel that is zero until a lag T looks back exactly T, and a model that needs its steps short caps them with bound_step.
-claim	core-std~54d7bc1d	54d7bc1dcbbfdb79	holds	piperine/book::core_std::a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag	-	E0458
+claim	core-std~8a52b690	8a52b690bbed4d77	holds	piperine/book::core_std::a_varying_convolve_is_e0188_and_a_late_kernel_looks_back_its_lag	-	A closure that reads now(), or a steady that reads a voltage, is error E0458. convolve adds no time point of its own: a kernel that is zero until a lag T looks back exactly T, and a model that needs its steps short caps them with bound_step.
+claim	core-std~54d7bc1d	54d7bc1dcbbfdb79	holds	piperine/book::core_std::a_varying_convolve_is_e0188_and_a_late_kernel_looks_back_its_lag	-	E0458
 claim	core-std~dcd47b1a	dcd47b1a69dacf84	holds	piperine/book::core_std::a_panic_fails_the_run_with_its_message	-	In std::core: fails the run with its message.
 claim	core-std~a1e1672e	a1e1672e501dbb89	holds	piperine/book::core_std::a_panic_fails_the_run_with_its_message	-	Fails the run with its message.
 claim	errors~cc8e3f8d	cc8e3f8daf5d3ebb	holds	piperine/book::errors::e0210_is_found_on_the_initial_value_of_the_worked_example	-	E0210 on = 0.

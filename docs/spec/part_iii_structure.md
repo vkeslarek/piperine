@@ -205,11 +205,10 @@ argument, a generation range or condition, an array length, a param default and 
   (§8.1.16), the template at the head of a placement and every condition, index and call that
   chooses structure, the trip count of a loop whose body places or contributes (§8.3.4). The index of a generation `for` may stand
   in each of these positions too, as its value in the iteration (§3.9.2); what the loop declares is an array, whose elements have one
-  type (§8.2.23) *(PARA REVISÃO)*. Whether the
-  `max` of a `delay` is given (`Some` or `None`) is a choice of structure decided at elaboration, so a param
-  read to decide it is structural, the value of a given `max` stays at row 15 (`analysis`, §14.6.2), and a
-  `max` whose presence is not settled before the run is `E0452` at the `td`. A param read to decide it is
-  one that a branch toward the `max` reads (a condition, a scrutinee, a pattern test or a guard of an arm,
+  type (§8.2.23) *(PARA REVISÃO)*. Whether an
+  optional argument of an intrinsic item is given (`Some` or `None`) is a choice of structure decided at elaboration, so a param
+  read to decide it is structural, and one that is not settled before the run is `E0452`. A param read to decide it is
+  one that a branch toward the argument reads (a condition, a scrutinee, a pattern test or a guard of an arm,
   an operand of `&&` or `||`) on some path, whatever the other params hold, and it is structural even
   when every arm gives the same presence: `if k { Some(w) } else { Some(w * 2.0) }` makes `k` structural
   and not `w`. Nothing

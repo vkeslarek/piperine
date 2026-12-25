@@ -161,7 +161,6 @@ section that owns each.
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0601` | `emit` written, or reached through a function or a function value (a closure, a function named as a value) called there or given to a call, outside a reaction and `analog`; `emit("s");` as a statement of a module body is `E0404` (§10 rule 8). | elaboration |
-| `E0602` | The stream of an `emit` is not a `str` known at elaboration (Appendix B.2.1, row 5), reported when the call is elaborated. | elaboration |
 | `E0603` | A site reached from `analog` writes `sim` or `checks`, or an `emit` names either. | elaboration |
 | `E0604` | A field name is repeated in one `emit`, or in one call of a function that declares a named variadic (§3.2.12), forwarded fields included. | elaboration |
 | `E0605` | A field's type conflicts with another site of the same stream **anywhere in the design** (rule 12). | elaboration |
@@ -217,11 +216,11 @@ pub extern "intrinsic" fn include_str(#[stage(const)] path: str) -> str;   // §
 ```
 
 `include_str` is a call of a `std` function (§3.2) whose argument is a `str` known at elaboration: a literal, a `const`, or any
-expression of stage `const` (Appendix B.2.1, row 6, `#[stage(const)]`). There is no `!` form (Appendix A.1 rule 4).
+expression of stage `const` (Appendix B.2.1, row 5, `#[stage(const)]`). There is no `!` form (Appendix A.1 rule 4).
 
 **Static semantics.**
 
-1. `include_str` is legal wherever an expression is, because its result has stage `const` when its path does (Appendix B.2.1, row 6). A path later than `const`, written there or reached through a function, is `E0611`. `E0610` is retired.
+1. `include_str` is legal wherever an expression is, because its result has stage `const` when its path does (Appendix B.2.1, row 5). A path later than `const`, written there or reached through a function, is `E0188`. `E0610` and `E0611` are retired.
 2. The path is relative to the source file that contains the `include_str`.
 3. The file is read once, at elaboration. Its content is part of the elaborated design. A
    later change to the file has no effect until the host re-elaborates.
@@ -241,7 +240,6 @@ during a run. Data that changes between runs is a param, set by the host (§23).
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0611` | The argument of `include_str` is not a `str` known at elaboration (Appendix B.2.1, row 6). | elaboration |
 | `E0612` | The file cannot be read. The report names the resolved path. | elaboration |
 | `E0613` | The file is not valid UTF-8. | elaboration |
 | `E0614` | A parsed array does not fit the type it is read at (rule 5). The report names the file and the row. | elaboration |
