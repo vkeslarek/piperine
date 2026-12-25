@@ -1,0 +1,91 @@
+# rc, rectifier, bsim4, vbic: maximum and rms error against the reference, counts, CPU time (shared machine)
+rc          h=4.00e-11 rule  3 max error 4.995e-04 V rms 1.869e-04  iterations 630 evaluations 631 refused 0 accepted 171 rejected 1  1.5 s
+rc          h=4.00e-11 rule  0 max error 4.995e-04 V rms 1.869e-04  iterations 630 evaluations 631 refused 0 accepted 171 rejected 1  1.5 s
+rc          h=4.00e-11 rule  4 max error 4.995e-04 V rms 1.869e-04  iterations 688 evaluations 690 refused 0 accepted 171 rejected 1  1.5 s
+rc          h=4.00e-11 rule  8 max error 4.995e-04 V rms 1.869e-04  iterations 601 evaluations 602 refused 0 accepted 171 rejected 1  1.7 s
+rc          h=4.00e-11 rule 16 max error 4.995e-04 V rms 1.869e-04  iterations 630 evaluations 690 refused 0 accepted 171 rejected 1  1.6 s
+rc          h=4.00e-11 rule 32 max error 4.995e-04 V rms 1.869e-04  iterations 630 evaluations 690 refused 0 accepted 171 rejected 1  1.3 s
+rc          h=2.00e-11 rule  3 max error 1.895e-04 V rms 5.565e-05  iterations 837 evaluations 838 refused 0 accepted 278 rejected 1  1.4 s
+rc          h=2.00e-11 rule  0 max error 1.895e-04 V rms 5.565e-05  iterations 837 evaluations 838 refused 0 accepted 278 rejected 1  1.4 s
+rc          h=2.00e-11 rule  4 max error 1.895e-04 V rms 5.565e-05  iterations 1116 evaluations 1118 refused 0 accepted 278 rejected 1  1.6 s
+rc          h=2.00e-11 rule  8 max error 1.895e-04 V rms 5.565e-05  iterations 641 evaluations 642 refused 0 accepted 278 rejected 1  1.5 s
+rc          h=2.00e-11 rule 16 max error 1.895e-04 V rms 5.565e-05  iterations 837 evaluations 1118 refused 0 accepted 278 rejected 1  1.6 s
+rc          h=2.00e-11 rule 32 max error 1.895e-04 V rms 5.565e-05  iterations 837 evaluations 1118 refused 0 accepted 278 rejected 1  1.4 s
+rectifier reference failed run c: transient, top Rectifier
+compiling run `c` (top Rectifier) with rustc
+PROBE iterations 2036 evaluations 2052 refused 0 accepted 0 rejected 10
+error: the transient analysis failed: Transient: E0508: the step fails at the smallest step (Newton failed to converge after 500 iterations) at t = 1.1641532182693482e-15 s: flow of Rectifier.d1 (d0.rate)
+
+bsim4 reference failed run c: transient, top Trnqsmod0
+compiling run `c` (top Trnqsmod0) with rustc
+PROBE iterations 99193 evaluations 99196 refused 0 accepted 19343 rejected 7
+error: the transient analysis failed: Transient: E0508: the step fails at the smallest step (Newton failed to converge after 500 iterations) at t = 8.36090003451147e-10 s: flow of Trnqsmod0.m1 (b16.flow)
+
+rc          h=2.00e-13 rule  3 max error 5.035e-07 V rms 2.312e-07  iterations 51624 evaluations 51625 refused 0 accepted 25004 rejected 0  2.59 cpu s
+rc          h=2.00e-13 rule  0 max error 5.035e-07 V rms 2.312e-07  iterations 51624 evaluations 51625 refused 0 accepted 25004 rejected 0  2.58 cpu s
+rc          h=2.00e-13 rule  4 max error 5.035e-07 V rms 2.312e-07  iterations 100016 evaluations 100018 refused 0 accepted 25004 rejected 0  3.52 cpu s
+rc          h=2.00e-13 rule  8 max error 5.035e-07 V rms 2.312e-07  iterations 50044 evaluations 50045 refused 0 accepted 25004 rejected 0  2.52 cpu s
+rc          h=2.00e-13 rule 16 max error 5.035e-07 V rms 2.312e-07  iterations 51624 evaluations 100018 refused 0 accepted 25004 rejected 0  2.90 cpu s
+rc          h=2.00e-13 rule 32 max error 5.035e-07 V rms 2.312e-07  iterations 51624 evaluations 100018 refused 0 accepted 25004 rejected 0  2.97 cpu s
+rectifier   h=1.00e-05 rule  3 max error 1.688e-03 V rms 4.463e-04  iterations 5078 evaluations 5094 refused 0 accepted 1068 rejected 1  1.77 cpu s
+rectifier   h=1.00e-05 rule  0 max error 1.688e-03 V rms 4.463e-04  iterations 5078 evaluations 5094 refused 0 accepted 1068 rejected 1  1.77 cpu s
+rectifier   h=1.00e-05 rule  4 max error 1.706e-03 V rms 4.420e-04  iterations 5211 evaluations 5227 refused 0 accepted 1068 rejected 1  1.76 cpu s
+rectifier   h=1.00e-05 rule  8 max error 1.704e-03 V rms 4.465e-04  iterations 3550 evaluations 3566 refused 0 accepted 1068 rejected 1  1.67 cpu s
+rectifier   h=1.00e-05 rule 16 max error 1.688e-03 V rms 4.463e-04  iterations 5078 evaluations 5227 refused 0 accepted 1068 rejected 1  1.72 cpu s
+rectifier   h=1.00e-05 rule 32 max error 1.706e-03 V rms 4.420e-04  iterations 5152 evaluations 5227 refused 74 accepted 1068 rejected 1  1.70 cpu s
+rectifier   h=5.00e-06 rule  3 max error 5.570e-04 V rms 1.951e-04  iterations 5730 evaluations 5746 refused 0 accepted 1310 rejected 1  1.84 cpu s
+rectifier   h=5.00e-06 rule  0 max error 5.570e-04 V rms 1.951e-04  iterations 5730 evaluations 5746 refused 0 accepted 1310 rejected 1  1.75 cpu s
+rectifier   h=5.00e-06 rule  4 max error 5.580e-04 V rms 1.959e-04  iterations 6319 evaluations 6335 refused 0 accepted 1310 rejected 1  1.89 cpu s
+rectifier   h=5.00e-06 rule  8 max error 5.560e-04 V rms 1.953e-04  iterations 3806 evaluations 3822 refused 0 accepted 1310 rejected 1  1.72 cpu s
+rectifier   h=5.00e-06 rule 16 max error 5.570e-04 V rms 1.951e-04  iterations 5730 evaluations 6335 refused 0 accepted 1310 rejected 1  1.79 cpu s
+rectifier   h=5.00e-06 rule 32 max error 5.580e-04 V rms 1.959e-04  iterations 5896 evaluations 6335 refused 166 accepted 1310 rejected 1  1.81 cpu s
+bsim4       h=5.00e-11 rule  3 max error 2.060e-04 V rms 1.791e-05  iterations 1169 evaluations 1172 refused 0 accepted 444 rejected 1  11.45 cpu s
+bsim4       h=5.00e-11 rule  0 max error 1.260e-04 V rms 2.246e-05  iterations 1180 evaluations 1183 refused 0 accepted 447 rejected 1  11.54 cpu s
+bsim4       h=5.00e-11 rule  4 max error 2.060e-04 V rms 1.791e-05  iterations 1872 evaluations 1875 refused 0 accepted 444 rejected 1  11.94 cpu s
+bsim4       h=5.00e-11 rule  8 max error 1.260e-04 V rms 2.246e-05  iterations 1111 evaluations 1114 refused 0 accepted 447 rejected 1  11.61 cpu s
+bsim4       h=5.00e-11 rule 16 max error 1.260e-04 V rms 2.246e-05  iterations 1180 evaluations 1886 refused 0 accepted 447 rejected 1  11.16 cpu s
+bsim4       h=5.00e-11 rule 32 max error 1.260e-04 V rms 2.246e-05  iterations 1180 evaluations 1886 refused 0 accepted 447 rejected 1  11.40 cpu s
+bsim4       h=2.50e-11 rule  3 max error 8.100e-05 V rms 8.729e-06  iterations 2032 evaluations 2035 refused 0 accepted 833 rejected 1  12.42 cpu s
+bsim4       h=2.50e-11 rule  0 max error 8.100e-05 V rms 8.729e-06  iterations 2032 evaluations 2035 refused 0 accepted 833 rejected 1  12.50 cpu s
+bsim4       h=2.50e-11 rule  4 max error 8.100e-05 V rms 8.729e-06  iterations 3455 evaluations 3458 refused 0 accepted 833 rejected 1  13.03 cpu s
+bsim4       h=2.50e-11 rule  8 max error 8.100e-05 V rms 8.729e-06  iterations 1920 evaluations 1923 refused 0 accepted 833 rejected 1  12.97 cpu s
+bsim4       h=2.50e-11 rule 16 max error 8.100e-05 V rms 8.729e-06  iterations 2032 evaluations 3458 refused 0 accepted 833 rejected 1  13.06 cpu s
+bsim4       h=2.50e-11 rule 32 max error 8.100e-05 V rms 8.729e-06  iterations 2035 evaluations 3458 refused 3 accepted 833 rejected 1  12.77 cpu s
+vbic        h=4.00e-12 rule  3 max error 4.740e-03 V rms 5.077e-04  iterations 64015 evaluations 64021 refused 0 accepted 30754 rejected 0  47.05 cpu s
+vbic        h=4.00e-12 rule  0 max error 4.740e-03 V rms 5.077e-04  iterations 64015 evaluations 64021 refused 0 accepted 30754 rejected 0  47.50 cpu s
+vbic        h=4.00e-12 rule  4 max error 8.000e-06 V rms 4.326e-07  iterations 123017 evaluations 123023 refused 0 accepted 30754 rejected 0  70.15 cpu s
+vbic        h=4.00e-12 rule  8 max error 8.000e-06 V rms 6.180e-07  iterations 61591 evaluations 61597 refused 0 accepted 30754 rejected 0  50.79 cpu s
+vbic        h=4.00e-12 rule 16 max error 4.740e-03 V rms 5.077e-04  iterations 64015 evaluations 123023 refused 0 accepted 30754 rejected 0  53.33 cpu s
+vbic        h=4.00e-12 rule 32 max error 8.000e-06 V rms 4.326e-07  iterations 90711 evaluations 123023 refused 26696 accepted 30754 rejected 0  61.05 cpu s
+vbic        h=2.00e-12 rule  3 max error 2.800e-03 V rms 3.034e-04  iterations 125675 evaluations 125681 refused 0 accepted 61504 rejected 0  88.36 cpu s
+vbic        h=2.00e-12 rule  0 max error 2.800e-03 V rms 3.034e-04  iterations 125675 evaluations 125681 refused 0 accepted 61504 rejected 0  84.17 cpu s
+vbic        h=2.00e-12 rule  4 max error 2.000e-06 V rms 1.283e-07  iterations 246017 evaluations 246023 refused 0 accepted 61504 rejected 0  145.71 cpu s
+vbic        h=2.00e-12 rule  8 max error 2.000e-06 V rms 1.397e-07  iterations 123066 evaluations 123072 refused 0 accepted 61504 rejected 0  97.11 cpu s
+vbic        h=2.00e-12 rule 16 max error 2.800e-03 V rms 3.034e-04  iterations 125675 evaluations 246023 refused 0 accepted 61504 rejected 0  93.35 cpu s
+vbic        h=2.00e-12 rule 32 max error 2.000e-06 V rms 1.314e-07  iterations 180459 evaluations 246023 refused 54786 accepted 61504 rejected 0  106.33 cpu s
+# examples/buck, startup, 600 us, largest step 10 ns (half: 5 ns, ref: 1 ns)
+full3 iterations 705806 evaluations 705808 refused 0 accepted 210188 rejected 2468 cpu 38.95 s, peak 60128 KB
+full0 iterations 706267 evaluations 706269 refused 0 accepted 210287 rejected 2479 cpu 43.89 s, peak 60460 KB
+full4 iterations 857143 evaluations 857145 refused 0 accepted 210038 rejected 2480 cpu 50.99 s, peak 60320 KB
+full8 iterations 562030 evaluations 562032 refused 0 accepted 210242 rejected 2459 cpu 38.29 s, peak 60104 KB
+full16 iterations 706267 evaluations 858055 refused 0 accepted 210287 rejected 2479 cpu 45.54 s, peak 60340 KB
+full32 iterations 774567 evaluations 858159 refused 68347 accepted 210310 rejected 2473 cpu 50.49 s, peak 59656 KB
+ref iterations 2964803 evaluations 2964805 refused 0 accepted 738121 rejected 1573 cpu 159.33 s, peak 60600 KB
+half0 iterations 875718 evaluations 875720 refused 0 accepted 267565 rejected 2222 cpu 55.37 s, peak 60096 KB
+half4 iterations 1085465 evaluations 1085467 refused 0 accepted 267431 rejected 2232 cpu 64.60 s, peak 60352 KB
+half8 iterations 674248 evaluations 674250 refused 0 accepted 267442 rejected 2224 cpu 51.25 s, peak 60236 KB
+# the same, |vout - ref|: maximum, rms
+full3 1.046e-03 8.536e-05
+full0 1.010e-05 3.914e-06
+full4 1.760e-05 6.918e-06
+full8 2.130e-05 9.217e-06
+full16 1.010e-05 3.914e-06
+full32 1.920e-05 7.246e-06
+half0 1.660e-05 5.512e-06
+half4 3.337e-03 1.290e-03
+half8 2.200e-05 7.326e-06
+# the whole cell storage_time in its matrix
+rule 0 failed, 6.0761e-4 against a bound of 6.0050e-4
+rule 4 passed, 400034 comparisons, 616 s
+rule 8 passed, 400034 comparisons, 440 s
+rules 16 and 32 not run in the matrix

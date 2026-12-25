@@ -1,0 +1,17 @@
+diff --git a/crates/piperine-solver/src/analyses/transient/step_control.rs b/crates/piperine-solver/src/analyses/transient/step_control.rs
+index dd8261bde..fe8c8f908 100644
+--- a/crates/piperine-solver/src/analyses/transient/step_control.rs
++++ b/crates/piperine-solver/src/analyses/transient/step_control.rs
+@@ -207,6 +207,12 @@ impl TransientSolver<'_> {
+         self.system.phase = TrBdf2Phase::Bdf2;
+         self.system.time_step = dt;
+         self.system.time = origin + t_next;
++        // The second stage starts from the line through the step's start and its first stage, as the first starts from the line
++        // through the last two points: from the first stage alone its update is of the order of the step, passes the update test
++        // at once and leaves each charge an error of the order of the step squared, which the run adds up to the first order.
++        if use_predictor && self.system.prev_time_step > 0.0 {
++            self.solver.set_predictor_ratio((1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA);
++        }
+         self.solver.solve_with_strategy(
+             &mut self.system, self.plan.newton(), &tolerances, &policy,
+         )?;
