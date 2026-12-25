@@ -6,6 +6,7 @@
 use piperine_abi::shape::specification::TermOperator;
 
 use super::{Assembly, AssemblyReads, InstanceState, SolveEnvironment};
+use crate::device::convolution::CompactionTolerances;
 use crate::device::ddt::{DdtStage, JumpPosition};
 use crate::device::delay::DelayStamp;
 use crate::device::limit::Limits;
@@ -26,6 +27,8 @@ struct OutputReads<'a> {
     slots: SlotView<'a>,
     /// The discrete slots before their last change.
     previous: &'a [Vec<u8>],
+    /// The run's compaction tolerances.
+    compaction: CompactionTolerances,
 }
 
 impl Assembly {
@@ -33,7 +36,7 @@ impl Assembly {
     /// equilibrium), each after the outputs it reads. The histories are those of the solutions before `x`: none moves.
     pub(super) fn settle_outputs(&mut self, x: &[f64], ambient: SolveEnvironment, stage: Option<DdtStage>) -> Result<(), AnalogError> {
         let slots = SlotView { bytes: &self.slots, written: &self.written };
-        let reads = OutputReads { solution: x, ambient, stage, slots, previous: &self.previous };
+        let reads = OutputReads { solution: x, ambient, stage, slots, previous: &self.previous, compaction: self.compaction };
         for (instance, state) in self.plan.instances.iter().zip(self.state.iter_mut()) {
             for &term in &instance.output_order {
                 state.outputs[term] = state.settled_output(instance, term, &reads, &mut self.scratch)?;
@@ -100,7 +103,11 @@ impl InstanceState {
     fn convolved_output(&mut self, instance: &DeviceInstancePlan, (position, value): (usize, f64), at: (DdtStage, &OutputReads<'_>), scratch: &mut Vec<u8>) -> Result<f64, AnalogError> {
         let (stage, reads) = at;
         let read = AssemblyReads { solution: reads.solution, ambient: reads.ambient, slots: reads.slots.bytes, previous: reads.previous, held: &[], outputs: &[], lag: 0.0 };
-        let step = self.convolution_step(instance, position, stage.jump == JumpPosition::Reads, &read, scratch)?;
+        let jump = stage.jump == JumpPosition::Reads;
+        if jump {
+            self.convolution[position].find_jump(reads.ambient.time, value, reads.slots.compaction_of(&instance.terms[position], reads.compaction));
+        }
+        let step = self.convolution_step(instance, position, jump, &read, scratch)?;
         Ok(step.past + step.weight * value)
     }
 }

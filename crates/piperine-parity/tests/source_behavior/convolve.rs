@@ -81,6 +81,31 @@ fn a_convolve_low_pass_equals_its_rc_network_in_a_transient() {
 }
 
 #[test]
+fn a_jump_elsewhere_in_the_design_leaves_a_convolution_as_it_is() {
+    // §14.14.6: the ramp does not jump where the clock does, so the piecewise linear history is the ramp and the closed form
+    // is exact at every point, those the clock makes among them
+    let tau = 1e-3;
+    let points = Convolved::transient("ClockedLowpassBench", ["o", "src"], 3e-3, 20e-6);
+    assert!(points.len() > 100, "the transient takes steps");
+    for (t, convolved, input) in points {
+        let exact = 1000.0 * (t - tau * (1.0 - (-t / tau).exp()));
+        assert!((convolved - exact).abs() <= 1e-9 * (1.0 + input), "{convolved} against {exact} at {t}");
+    }
+}
+
+#[test]
+fn a_convolution_steps_where_its_own_input_jumps() {
+    // §14.14.6: 1 V from 100 us on, through the low-pass: 1 - exp(-(t - 100 us) / tau). The slope of the kernel at a jump is a
+    // central difference of relative width 1e-4, so the value is good to 1e-7
+    let points = Convolved::transient("SteppedLowpassBench", ["o", "o"], 190e-6, 10e-6);
+    assert!(points.iter().filter(|(t, ..)| *t > 101e-6).count() > 3);
+    for (t, convolved, _) in points {
+        let exact = 1.0 - (-(t - 100e-6).max(0.0) / 1e-3).exp();
+        assert!((convolved - exact).abs() <= 1e-7, "{convolved} against {exact} at {t}");
+    }
+}
+
+#[test]
 fn a_convolve_low_pass_equals_its_rc_network_in_a_sweep() {
     // §14.14.8: in a sweep the result is `response(f) · x`, `1/(1 + j w tau)` of the unit stimulus, as the RC network's
     for (frequency, (re, im), (rc_re, rc_im)) in Convolved::sweep("LowpassBench", ["o", "rc"], &[10.0, 159.15494309189535, 1e3, 1e5]) {

@@ -579,7 +579,7 @@ impl DigitalSide for DigitalSolverAdapter {
         let host_events = out.host_events.iter().map(|n| EventNetId(n.0)).collect();
         let settle_boundary = self.changed_slots(out.settle_boundary)?;
         let host_stop = out.host_stop.map(|stop| HostStop { fired: stop.fired, microstep: stop.microstep });
-        Ok(InstantOutcome { boundary, host_param_write: out.host_param_write, finish: out.finish, host_events, settle_boundary, passing, host_stop })
+        Ok(InstantOutcome { boundary, host_param_write: out.host_param_write, finish: out.finish, host_events, settle_boundary, settle_continues: out.settle_continues, passing, host_stop })
     }
 
     fn land_settle_commits(&mut self, tick: Tick) {

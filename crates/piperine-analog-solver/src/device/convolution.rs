@@ -43,7 +43,7 @@ impl CompactionTolerances {
 pub(crate) struct ConvolutionStep {
     /// The solve time this step was computed for.
     time: f64,
-    /// Whether it was computed for a step that reads a jump.
+    /// Whether it was computed for a value that jumps.
     jump: bool,
     /// The part of `y` the history gives, with the present value's line through the last sample.
     pub past: f64,
@@ -60,7 +60,7 @@ pub(super) enum ConvolutionAdmission {
     ReplacesNewest,
     /// It joins the newest sample at that one's time, as the value after a jump.
     JoinsNewest,
-    /// It joins the newest sample at that one's time, and follows at its own: the step read a jump.
+    /// It joins the newest sample at that one's time, and follows at its own: the value jumped in the step.
     FollowsJump,
     /// It follows the newest sample.
     Follows {
@@ -173,11 +173,14 @@ pub(crate) struct Convolved {
     corridor: (f64, f64),
     /// The history part of the last solve time, computed once per time.
     step: Option<ConvolutionStep>,
+    /// The solve times of the step being taken at which the value was found to jump ([`Self::find_jump`]), and that of the
+    /// last accepted one.
+    jumps: Vec<f64>,
 }
 
 impl Default for Convolved {
     fn default() -> Self {
-        Self { samples: Vec::new(), corridor: Self::OPEN, step: None }
+        Self { samples: Vec::new(), corridor: Self::OPEN, step: None, jumps: Vec::new() }
     }
 }
 
@@ -187,12 +190,46 @@ impl Convolved {
     /// rounding of `K`, about `ε·K/δ`, stays near `1e-12` of `K'`.
     const JUMP_DIFFERENCE: f64 = 1e-4;
 
+    /// A value jumps in a step that reads a jump when it changes more than this many times what its last slope gives over the
+    /// step, as a settle commit does (docs/spec §15 S3).
+    const JUMP_RATIO: f64 = 10.0;
+
     /// A corridor no dropped sample narrows.
     const OPEN: (f64, f64) = (f64::NEG_INFINITY, f64::INFINITY);
 
     /// The kept samples, oldest first.
     pub fn samples(&self) -> &[(f64, f64)] {
         &self.samples
+    }
+
+    /// Whether the value jumped in the solve at `now` of a step that reads a jump of the design (`jump`).
+    pub(super) fn jumps_at(&self, now: f64, jump: bool) -> bool {
+        jump && self.jumps.contains(&now)
+    }
+
+    /// Whether the value `x` of the solution at `now`, of a step that reads a jump, jumped with it and was not known to: the solve
+    /// took it as moving in a line from the last sample, and is to be made again with the jump. A jump of the design is one of
+    /// this value when it changed by more than `tolerances` allow a sample to move, and by more than `JUMP_RATIO` times what the last piece
+    /// of the history that has a width gives over the step. A value found to jump at `now` stays so for that time.
+    pub(super) fn find_jump(&mut self, now: f64, x: f64, tolerances: CompactionTolerances) -> bool {
+        if self.jumps.contains(&now) {
+            return false;
+        }
+        let used = self.samples.iter().rposition(|(time, _)| *time < now).map_or(1, |last| last + 1);
+        let Some(&(last_time, last_value)) = self.samples.get(used - 1) else { return false };
+        let slope = self.samples[..used].windows(2).rev().find(|piece| piece[1].0 > piece[0].0).map_or(0.0, |piece| (piece[1].1 - piece[0].1) / (piece[1].0 - piece[0].0));
+        let change = (x - last_value).abs();
+        let jumped = change > tolerances.allowed(x) && change > Self::JUMP_RATIO * slope.abs() * (now - last_time);
+        if jumped {
+            self.jumps.retain(|time| *time > last_time);
+            self.jumps.push(now);
+        }
+        jumped
+    }
+
+    /// Takes the jumps `other`, a later state of this history, found in the step it was solved for.
+    pub(super) fn take_jumps(&mut self, other: &Convolved) {
+        self.jumps.clone_from(&other.jumps);
     }
 
     /// Records the value `x` of an accepted solution at `t`. An equilibrium solution starts the history
@@ -202,7 +239,7 @@ impl Convolved {
     /// value from before the jump (§15.2.5). Otherwise the newest sample is dropped when the line from
     /// the sample before it to the new one passes within `tolerances` of it and of every sample dropped
     /// since that one (the first is never dropped, nor a sample at a jump).
-    /// A step that read a jump (`jump`) took the value as constant since the newest sample, from which
+    /// A step in which the value jumped (`jump`, [`Self::jumps_at`]) took the value as constant since the newest sample, from which
     /// it jumped: the history keeps that jump as a pair of samples at the newest one's time.
     pub fn accept(&mut self, t: f64, x: f64, equilibrium: bool, jump: bool, tolerances: CompactionTolerances) {
         self.step = None;
@@ -282,8 +319,8 @@ impl Convolved {
     /// The step of a transient solve at `now`: computed once per time from the steady gain `gain`
     /// and `kernel`, which gives `K` at a lag. The present value replaces a sample at `now` or later
     /// (a zero-width solve), unless that sample is the operating point's. The piece of a jump has no
-    /// width: its slope is `K'` at its lag, the limit of the secant, by a central difference. A step that
-    /// reads a jump (`jump`) takes the present value as constant since the newest sample, from which it
+    /// width: its slope is `K'` at its lag, the limit of the secant, by a central difference. A step in
+    /// which the value jumps (`jump`, [`Self::jumps_at`]) takes the present value as constant since the newest sample, from which it
     /// jumped: its weight is `K'(h)`, the response to a unit step `h` ago, in place of `K(h)/h`.
     pub fn step(&mut self, now: f64, gain: f64, jump: bool, mut kernel: impl FnMut(f64) -> Result<f64, AnalogError>) -> Result<ConvolutionStep, AnalogError> {
         if let Some(step) = self.step_at(now, jump) {
@@ -404,7 +441,7 @@ impl ConvolutionStamp<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{AnalogError, KernelMotion, KernelRead, KernelValue};
+    use super::{AnalogError, CompactionTolerances, Convolved, KernelMotion, KernelRead, KernelValue};
 
     /// A second integral written by hand, which no param moves.
     struct Written<F>(F);
@@ -437,6 +474,48 @@ mod tests {
 
     /// An impulse at a delay of 1, integrated twice.
     const IMPULSE: fn(f64) -> f64 = |lag| (lag - 1.0).max(0.0);
+
+    /// The history the jump tests start from.
+    struct Tested;
+
+    impl Tested {
+        /// Tolerances under which only a sample on the line is dropped.
+        const EXACT: CompactionTolerances = CompactionTolerances { relative: 0.0, absolute: 0.0 };
+
+        /// A history that moves in a line of slope 2 from 0 to its newest sample `(3, 6)`.
+        fn ramp() -> Convolved {
+            let mut history = Convolved::default();
+            for t in 0..4 {
+                history.accept(f64::from(t), 2.0 * f64::from(t), t == 0, false, Self::EXACT);
+            }
+            history
+        }
+    }
+
+    #[test]
+    fn a_value_that_goes_on_as_it_moved_does_not_jump() {
+        // over half a second the line gives 1: up to 10 is the motion, whatever else of the design jumped
+        for change in [0.0, 1.0, -1.0, 10.0] {
+            let mut history = Tested::ramp();
+            assert!(!history.find_jump(3.5, 6.0 + change, Tested::EXACT), "a change of {change}");
+            assert!(!history.jumps_at(3.5, true));
+        }
+    }
+
+    #[test]
+    fn a_value_that_leaves_its_line_jumps_once_and_the_history_steps() {
+        let mut history = Tested::ramp();
+        assert!(history.find_jump(3.5, 16.5, Tested::EXACT), "10.5 is more than ten times 1");
+        assert!(!history.find_jump(3.5, 16.5, Tested::EXACT), "known: the solve is not made again");
+        assert!(history.jumps_at(3.5, true) && !history.jumps_at(3.5, false) && !history.jumps_at(4.0, true));
+        history.accept(3.5, 16.5, false, history.jumps_at(3.5, true), Tested::EXACT);
+        let end = history.samples()[history.samples().len() - 3..].to_vec();
+        assert_eq!(end, [(3.0, 6.0), (3.0, 16.5), (3.5, 16.5)]);
+        // the slope after it is that of the last piece with a width, which is 0: a change within the tolerance is none
+        let loose = CompactionTolerances { relative: 0.0, absolute: 0.1 };
+        assert!(!history.find_jump(4.0, 16.55, loose), "0.05 of the allowed 0.1");
+        assert!(history.find_jump(4.0, 16.7, loose));
+    }
 
     #[test]
     fn an_impulse_beside_the_lag_of_a_jump_is_refused_wherever_it_lies() {

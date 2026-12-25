@@ -175,7 +175,8 @@ impl Assembly {
                     TermOperator::Convolution => {
                         let value = convolved.next().ok_or_else(|| self.refusal(instance, term, "has no accepted value to record the tangent of"))?;
                         let tolerances = slots.compaction_of(term, self.compaction);
-                        let admission = state.convolution[position].admission(at.ambient.time, value, at.ambient.equilibrium, self.jump_read, tolerances);
+                        let history = &state.convolution[position];
+                        let admission = history.admission(at.ambient.time, value, at.ambient.equilibrium, history.jumps_at(at.ambient.time, self.jump_read), tolerances);
                         kept.admit_convolved(admission, sample);
                     }
                     _ => kept.last_accepted = sample.value,
@@ -401,7 +402,8 @@ impl Assembly {
         let samples = &motion.history.term(index, position).samples;
         let moves = ConvolutionMotion { now: SampleTangent { time: motion.time, value: flow }, gain: gain_moves, samples };
         let jump = motion.stage.jump == JumpPosition::Reads;
-        self.state[index].convolution[position].motion(motion.now, (gain, value), jump, &moves, moved.kernel(kernel))
+        let history = &self.state[index].convolution[position];
+        history.motion(motion.now, (gain, value), history.jumps_at(motion.now, jump), &moves, moved.kernel(kernel))
     }
 
     /// The steady gain of the `CONVOLUTION` term at `place`, and how it moves.
