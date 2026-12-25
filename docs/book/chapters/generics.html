@@ -184,7 +184,7 @@ time         RampBench.x  RampBench.clk  RampBench.ttl  RampBench.own
 <ul>
 <li><strong>One implementation per pair.</strong> A trait is implemented at most once for a type.</li>
 <li><strong>Written next to one of the two.</strong> <code>impl Tr for T</code> stands in the crate that declares the trait or in the crate that declares the type, never in a third. (A crate is one tree of source files; <a class="ch" href="#packages">chapter 13</a>.)</li>
-<li><strong>A trait is not a type.</strong> There is no variable "of type <code>Receiver</code>" that could hold a <code>Family</code> now and a <code>Ratio</code> later. A trait is named in three places only: after <code>impl</code>, inside <code>#[derive(…)]</code>, and as a requirement on a generic parameter, which the next part introduces. When a value must be one of several kinds while the model runs, the type for that is an enum.</li>
+<li><strong>A trait is not a type.</strong> There is no variable "of type <code>LogicFamily</code>" that could hold a <code>Family</code> now and a <code>Ratio</code> later. A trait is named in three places only: after <code>impl</code>, inside <code>#[derive(…)]</code>, and as the bound of a blank, as in <code>F: LogicFamily</code>. When a value must be one of several kinds while the model runs, the type for that is an enum.</li>
 </ul>
 
 <p>The second rule is why the bench could write <code>impl LogicFamily for Ratio</code>: it declares <code>Ratio</code>. It could not write an <code>impl</code> of your trait for your <code>Family</code>.</p>
@@ -286,7 +286,7 @@ time
 <tr><td><code>Default</code></td><td><code>T::default()</code>, the value of "nothing yet": <code>None</code> for an <code>Option</code>, <code>x</code> on every level for a <code>Logic</code>, and for a struct, a tuple or an array the default of each part. Numbers and <code>bool</code> have none.</td><td>derived on a struct whose fields all have it</td></tr>
 <tr><td><code>Repr</code></td><td>A layout as bits, which is what allows a signal to carry the type. <a class="ch" href="#types">Chapter 6</a>.</td><td>derived, or written for a special encoding</td></tr>
 <tr><td><code>Nature</code></td><td>Marks a kind of signal. <a class="ch" href="#natures">Chapter 4</a>.</td><td>by declaring a <code>nature</code></td></tr>
-<tr><td><code>Fn(A, B) -&gt; R</code></td><td>Can be called with those arguments. The last part of this chapter.</td><td>every function and closure has it</td></tr>
+<tr><td><code>Fn(A, B) -&gt; R</code></td><td>Can be called with those arguments. The closures above.</td><td>every function and closure has it</td></tr>
 </tbody></table></div>
 
 <p>The built-in types have what fits them. Numbers have <code>PartialEq</code> and <code>PartialOrd</code>; <code>bool</code> has <code>PartialEq</code> and no order; neither has <code>Default</code>. An <code>Option&lt;T&gt;</code> has <code>Default</code> whatever <code>T</code> is, and a tuple or an array has each trait when its parts do.</p>
@@ -311,7 +311,7 @@ time
 <ol class="steps">
 <li><strong>Each copy is checked as if you had written it by hand.</strong> The bounds are checked at the use, and so is every <code>where</code>. An error is reported when the design is built and points at the use that caused it, never at a later moment of the run.</li>
 <li><strong>Equal arguments are the same thing.</strong> Two uses with the same arguments share one copy, and <code>Receiver&lt;Family&gt;</code> placed in two files is one module. <code>Window&lt;f64&gt;</code> and <code>Window&lt;u8&gt;</code> are different types, and <code>[f64; 3]</code> and <code>[f64; 4]</code> too.</li>
-<li><strong>Nothing generic is left when the run starts.</strong> There is no lookup of a type or of a method while the model runs, so a generic function costs what the hand-written copy would cost. A size is a plain number by then: the loop of <code>dot</code> for three taps is three multiplications and three additions.</li>
+<li><strong>Nothing generic is left when the run starts.</strong> There is no lookup of a type or of a method while the model runs, so a generic function costs what the hand-written copy would cost. A size is a plain number by then: the loop of <code>worst</code> for a table of four has exactly four turns.</li>
 <li><strong>A design that never uses an item never builds it.</strong> A library may offer a generic module for every width without any cost to the designs that place only one.</li>
 </ol>
 

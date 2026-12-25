@@ -250,7 +250,7 @@ scale(v, limit: 1.0)        // skips k by naming limit</pre>
 <tr><td><code>n @ 0..=9</code></td><td>what the pattern after <code>@</code> fits</td><td><code>n</code>, the whole value</td></tr>
 <tr><td><code>Level::High</code>, <code>None</code>, a constant</td><td>that variant, or the value of the constant</td><td>none</td></tr>
 <tr><td><code>Some(v)</code>, <code>Shape::Circle(r)</code></td><td>that variant, when its fields fit</td><td>what the fields introduce</td></tr>
-<tr><td><code>Reading { volts, .. }</code></td><td>a struct, field by field; <code>..</code> stands for the fields not written</td><td>what the fields introduce</td></tr>
+<tr><td><code>Levels { low, .. }</code></td><td>a struct, field by field; <code>..</code> stands for the fields not written</td><td>what the fields introduce</td></tr>
 <tr><td><code>(a, b)</code></td><td>a tuple, part by part</td><td>what the parts introduce</td></tr>
 <tr><td><code>[first, .., last]</code></td><td>an array, element by element</td><td>what the elements introduce</td></tr>
 </tbody></table></div>
@@ -259,7 +259,7 @@ scale(v, limit: 1.0)        // skips k by naming limit</pre>
 
 <ul>
 <li><strong>In a <code>match</code></strong>, the arms are tried top to bottom, the first that fits runs, and together they must cover every value of the type. An arm may add a condition, <code>n if n &gt; 4 =&gt; …</code>, which is tried after the pattern fits.</li>
-<li><strong>In a <code>let</code></strong>, the pattern must fit every value, because there is nothing else to run: <code>let (lo, hi) = pair;</code> and <code>let Reading { volts, .. } = r;</code> always fit. <code>let Some(v) = o else { return 0.0; };</code> takes a pattern that may not fit, and its <code>else</code> block must leave the function.</li>
+<li><strong>In a <code>let</code></strong>, the pattern must fit every value, because there is nothing else to run: <code>let (lo, hi) = pair;</code> and <code>let Levels { low, .. } = levels;</code> always fit. <code>let Some(v) = o else { return 0.0; };</code> takes a pattern that may not fit, and its <code>else</code> block must leave the function.</li>
 <li><strong>In an <code>if let</code></strong>, the pattern may or may not fit, and the <code>else</code> block is what runs when it does not.</li>
 </ul>
 
