@@ -160,4 +160,4 @@ note 8.6/2	definition	abc276d03455a020	-	-	see 8.6.10
 9/5	value	b63aa2ff028edbce	test:piperine-api/session::gradients::each_param_says_whether_it_has_a_gradient_and_why_not;test:piperine-plan/shape::gradient_reads::a_param_that_reaches_a_contribution_a_probe_or_an_event_has_a_gradient	value	
 9/3	value	86562ac8ceef1ae2	case:structure/discrete_change_is_a_jump_run.msl	value	
 9/4	value	81aeb9db39064b6e	test:piperine-api/host::derived::a_timed_set_recomputes_at_the_same_instant;test:piperine-api/session::bindings::a_timed_set_fires_changed_once_at_its_time	value	
-9/6	value	db5a77412a2b0c9e	case:structure/discrete_change_is_a_jump_run.msl	value	
+9/6	value	c32e5ff6d02b180d	case:structure/discrete_change_is_a_jump_run.msl;test:piperine-parity/source_execution::events::a_carrier_of_any_type_that_changes_at_every_time_point_is_followed	value	
