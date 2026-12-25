@@ -145,7 +145,7 @@ impl ValueLowering<'_, '_, '_> {
         }) else {
             return Err(ConstFault::mistyped(expr, "an implicit `Some` of a value with no value type"));
         };
-        self.import_tree(expr, &ConstTree::optional(Some(payload)), &option)
+        self.import_tree(expr, &ConstTree::optional(self.state.design, Some(payload)), &option)
     }
 
     /// `tree` as a constant of type `ty`; a tree that does not have the type is a fault at `expr`.

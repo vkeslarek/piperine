@@ -656,7 +656,7 @@ impl DigitalLowering<'_, '_, '_> {
             given.push(match slot {
                 Some(argument) => self.inlined_argument(scope, out, name, (*parameter, taken), argument),
                 // a node left out is no value a local holds
-                None if self.is_optional_node(taken.as_ref()) => Some(OptionalNode::left_out(*parameter)),
+                None if self.is_optional_node(taken.as_ref()) => Some(OptionalNode::left_out(self.state.design, *parameter)),
                 None => self.omitted_argument(scope, out, name, *parameter, (inlined.call, index)),
             });
         }

@@ -27,8 +27,7 @@ impl ConstTree {
     /// What a value of the library's enum `Option` holds: the payload of `Some`, or nothing. `None` for a value of another form.
     pub(in crate::elaboration) fn as_optional(&self) -> Option<Option<&ConstTree>> {
         match self {
-            ConstTree::Composite { kind, parts } if *kind == CompositeKind::optional(true) => Some(parts.first()),
-            ConstTree::Composite { kind, .. } if *kind == CompositeKind::optional(false) => Some(None),
+            ConstTree::Composite { kind: CompositeKind::Variant(_), parts } => Some(parts.first()),
             _ => None,
         }
     }

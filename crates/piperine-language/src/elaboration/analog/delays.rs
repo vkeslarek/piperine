@@ -138,7 +138,7 @@ impl AnalogLowering<'_, '_, '_> {
         let written = self.state.constants.tree(order, &bindings);
         // a plain variant given to the `Option` port is its `Some` (§3.2.3)
         let written = match written {
-            Ok(variant) if self.state.types.implicit_some(order) => Ok(ConstTree::optional(Some(variant))),
+            Ok(variant) if self.state.types.implicit_some(order) => Ok(ConstTree::optional(self.state.design, Some(variant))),
             other => other,
         };
         let tag = match written {

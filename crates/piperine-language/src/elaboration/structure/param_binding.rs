@@ -26,7 +26,7 @@ impl StructureLowering<'_, '_, '_> {
         let omitted = self.state.constants.omitted(ty)?;
         // `None` of an `Option` whose payload holds a text or a template (`templates.rs`)
         if self.is_held_type(ty) && ty.optional_payload(self.state.design).is_some() {
-            return Some(self.held_constant(ConstTree::optional(None)));
+            return Some(self.held_constant(ConstTree::optional(self.state.design, None)));
         }
         let stored = self.values().value_type(ty)?;
         self.digital().returned_constant(omitted.item, omitted.substitution, &stored)

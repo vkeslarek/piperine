@@ -13,7 +13,7 @@ use crate::elaboration::digital::emitting_callables::InlinedArgument;
 use crate::elaboration::elaborator::{Elaboration, ElaboratorScope};
 use crate::elaboration::value::ValueLowering;
 use crate::msl::Diagnostic;
-use crate::pom::{BodyArm, BodyExpressionId, BodyExpressionKind, DeclarationId, PatternId, PomResolution};
+use crate::pom::{BodyArm, BodyExpressionId, BodyExpressionKind, DeclarationId, Design, PatternId, PomResolution};
 use crate::types::{CheckedType, GenericValue};
 
 /// What an optional node is where it is read.
@@ -35,8 +35,8 @@ impl OptionalNode {
     }
 
     /// The parameter `parameter` of a call that leaves it out.
-    pub(in crate::elaboration) fn left_out(parameter: DeclarationId) -> InlinedArgument {
-        InlinedArgument::HeldNodes { parameter, value: ConstTree::optional(None) }
+    pub(in crate::elaboration) fn left_out(design: &Design, parameter: DeclarationId) -> InlinedArgument {
+        InlinedArgument::HeldNodes { parameter, value: ConstTree::optional(design, None) }
     }
 }
 
@@ -108,7 +108,7 @@ impl AnalogLowering<'_, '_, '_> {
         // a node written for the parameter is given (§3.2.8)
         if !self.holds_optional_node(self.typed(source).as_ref()) {
             let node = self.functions().handle_argument_target(scope, source);
-            return InlinedArgument::HeldNodes { parameter: name, value: ConstTree::optional(Some(ConstTree::node(node))) };
+            return InlinedArgument::HeldNodes { parameter: name, value: ConstTree::optional(self.state.design, Some(ConstTree::node(node))) };
         }
         if let Some(bound) = self.bound_node(scope, source) {
             return self.optional_argument(scope, name, bound);

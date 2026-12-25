@@ -192,7 +192,7 @@ impl AnalogLowering<'_, '_, '_> {
         for (index, ((param, local), slot)) in parameters.iter().zip(slots).enumerate() {
             let argument = match (local.as_ref(), *slot) {
                 (held, Some(arg)) if self.holds_optional_node(held) => ExpansionArgument::HeldNodes(self.optional_argument(scope, *param, arg)),
-                (held, None) if self.is_optional_node(held) => ExpansionArgument::HeldNodes(OptionalNode::left_out(*param)),
+                (held, None) if self.is_optional_node(held) => ExpansionArgument::HeldNodes(OptionalNode::left_out(self.state.design, *param)),
                 // a parameter left out is `Omittable::omitted()` of its type (§3.2.2)
                 (_, None) => ExpansionArgument::Value { param: *param, value: self.values().lower_omitted(scope, call, index)?, folded: None },
                 (Some(held), Some(arg)) if self.digital().holds_event(held) => ExpansionArgument::Event { param: *param, binding: self.digital().event_bound_here(scope, arg) },
