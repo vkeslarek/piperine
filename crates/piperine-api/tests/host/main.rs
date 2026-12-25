@@ -1,4 +1,4 @@
-//! What a Rust host does to a session from outside: the sets and drives of a top's ports, four-state patterns, sources on node ports, the params derived from the one a host sets, the composite values, arrays of carriers and number widths a host reads and writes, and the seven twins as typed tables at full precision (the oracle of the Python host). A session's refusal of a request that asks a batch, and the fixtures of the batches each run alone, are here too. Each former target is a module of this one.
+//! What a Rust host does to a session from outside: the sets and drives of a top's ports, four-state patterns, sources on node ports, the params derived from the one a host sets, the composite values, arrays of carriers and number widths a host reads and writes, and the seven twins as typed tables at full precision (the oracle of the Python host). A session's refusal of a request that asks a batch, and the fixtures of the batches each run alone, are here too. The stack a run works on and the thread its sink is called on are in `run_stack`. Each former target is a module of this one.
 
 mod actions_at;
 mod batch_contract;
@@ -21,6 +21,7 @@ mod last_instant;
 mod number_widths;
 mod observe;
 mod reads;
+mod run_stack;
 mod sequencing;
 mod twins;
 mod waits;
