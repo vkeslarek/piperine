@@ -1,0 +1,144 @@
+<!-- ===================================================== 44 -->
+<section id="pom" class="chapter">
+<p class="ch-num">Chapter 44</p>
+<h2>Inside Piperine</h2>
+
+<p>This chapter is for the day you build a tool on Piperine, or want to know where a piece of behavior lives. It has three sections. The first is the <strong>object model</strong>: what a program sees when it reads your source. The second follows a source file <strong>from source to solver</strong>, stage by stage, with the error each stage reports and the Rust that runs in the end. The third names <strong>the crates</strong>. Nothing here is needed to model a circuit; each entry says which chapter of the Book uses what it describes.</p>
+
+<h3>The object model</h3>
+
+<p>Everything before this chapter was about writing models. The object model is about reading them by program. You need it when you build a tool, and it helps even when you do not, because it is the precise version of a question you ask all the time while debugging: "who drives this signal?"</p>
+
+<p>The <strong>Piperine Object Model</strong>, the POM, is the in-memory model of a set of MSL sources. One call turns source text into an immutable <code>Design</code>, and every later stage starts from it: the type checker, the elaborator, an editor. It is the Rust library <code>piperine_language::pom</code>. You ask a module for its ports, a signal for the module it is declared in, an instance for the module it places.</p>
+
+<h4>The promise: it mirrors your source</h4>
+
+<blockquote class="pull">The POM's navigability mirrors the source. What you read back from a <code>Design</code> is the structure the author wrote.</blockquote>
+
+<p>Modules, instances and hierarchy come back as you wrote them. A generation <code>for</code> stays one <code>for</code>, never unrolled; a <code>let</code> stays a <code>let</code>. Name resolution only <em>adds</em> links between nodes. Anything that needs another shape, such as flattening, is a separate artifact built from the design. You never have to reverse-engineer an elaborator to find your own module.</p>
+
+<pre data-lang="text">sources ──► parse ──► lower ──► resolve ──► index ──► Design
+(text)      syntax    arenas    names,       reverse   (immutable,
+            tree      of nodes  classes,     tables    Send + Sync,
+                                members                serializable)</pre>
+
+<h4>A short tour</h4>
+
+<p>Take <code>Front</code>, a comparator with hysteresis that drives a flip-flop. It is an ordinary mixed module, of the kind <a class="ch" href="#mixed">chapter 9</a> builds:</p>
+
+<!-- cli-file: front.msl -->
+<pre data-lang="msl">/// A comparator with hysteresis that drives a flip-flop.
+module Front(vin: Electrical, in clk: Bit, out q: Bit = false) {
+    vth: f64 = 0.6;
+    hyst: f64 = 50m;
+    signal above_th: Bit = false;        // state: a signal
+    signal d: Bit;
+    signal over: Tracked;                // two values followed over time
+    signal under: Tracked;
+    d = above_th;                        // structure: a combinational definition
+}
+
+analog for Front {
+    potential(over) +> v(vin) - vth - hyst / 2.0;
+    potential(under) +> vth - hyst / 2.0 - v(vin);
+}
+
+digital for Front {
+    on above(over) { above_th <- true; }              // an analog event
+    on above(under) { above_th <- false; }
+    on clk.rise() { q <- d; }                                    // a digital event
+}</pre>
+
+<p>It runs like any module. Place it in a top with 1&nbsp;V on its input, above the upper threshold of 0.625&nbsp;V, and a clock edge at 1&nbsp;µs, and <code>q</code> goes high on that edge:</p>
+
+<!-- cli-file: front.msl -->
+<pre data-lang="msl">module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+module Top() { signal vin: Electrical; signal clk: Bit = false; signal q: Bit; let s = Vdc(vin); let f = Front(vin, clk, q); }
+digital for Top { on at(1u) { clk <- true; } }</pre>
+<pre data-lang="sh">piperine run front.msl --top Top --analysis transient --stop 2e-6 --print q --print-step 1e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run front.msl --top Top --analysis transient --stop 2e-6 --print q --print-step 1e-6">run front: transient, top Top
+
+time         Top.q
+0.000000e0   false
+1.000000e-6  true
+2.000000e-6  true</pre>
+
+<p>A Rust program reads the same source with the crate <code>piperine-language</code> of a Piperine checkout as a dependency. Three lines build the design. <code>src</code> is the text of <code>Front</code>, and the names it uses, <code>Electrical</code>, <code>Bit</code>, <code>Tracked</code> and <code>above</code>, come from the standard library the crate embeds:</p>
+
+<pre data-lang="rust">use piperine_language::pom::{Design, Reflect};
+
+let design = Design::builder().source("front.msl", src).build();
+assert!(design.diagnostics().is_empty());</pre>
+
+<p>With the design built, you ask it questions:</p>
+
+<pre data-lang="rust">// The structure is what was written, by name.
+let front = design.module("Front").unwrap();
+let ports: Vec<_> = front.ports().iter().map(|p| p.name().unwrap()).collect();
+assert_eq!(ports, ["vin", "clk", "q"]);
+assert_eq!(front.params().len(), 2);
+assert_eq!(front.signals().len(), 4);
+
+// A signal knows where it is declared.
+let d = front.signal("d").unwrap();
+assert_eq!(d.declared_in().unwrap().name(), Some("Front"));
+assert_eq!(d.qualified_name(), "Front.d");
+
+// The `above(..)` calls are instances of a module, and the behavior block belongs to `Front`.
+assert_eq!(front.instances().len(), 2);
+let block = &front.digital_blocks()[0];
+let events: Vec<_> = block.reactions().iter().map(|r| r.event().text()).collect();
+assert_eq!(events[2], "clk.rise()");
+
+// Reverse queries: who writes `d`, and who writes `q`.
+assert_eq!(d.writers().len(), 1);                        // the definition `d = above_th;`
+assert_eq!(front.port("q").unwrap().writers().len(), 1); // the commit `q <- d;`</pre>
+
+<p>One line of the tour is a surprise: <code>Front</code> has two instances, and its body places none. An event that the solver must watch for, such as <code>above</code>, is a module of the library, and the call in the head of a reaction places it. That is why the object model lists it with the instances, and why <a class="ch" href="#digital">chapter 8</a> has the error E0350 for the same call written inside a reaction.</p>
+
+<h4>What it is and is not</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Property</th><th>What it means</th><th>What it buys a tool</th></tr></thead>
+<tbody>
+<tr><td>Always builds</td><td><code>build()</code> returns a <code>Design</code> however broken the input. Parse errors keep the recovered tree and go to <code>diagnostics()</code>, sorted by file, offset and code.</td><td>An editor can answer questions about a file that is half typed.</td></tr>
+<tr><td>Lossless</td><td>Every file keeps its text and syntax tree, and the tree can be rebuilt from the POM alone, spans included.</td><td>A formatter or a refactoring writes back exactly what it did not touch.</td></tr>
+<tr><td>A plain value</td><td>A <code>Design</code> is <code>Clone</code>, comparable with <code>==</code>, <code>Send + Sync</code> and serializable to JSON.</td><td>Keep a design per version, compare two, share one between threads, hand one to a tool in another language.</td></tr>
+<tr><td>No type checking, evaluation, elaboration or simulation</td><td>Constants and <code>where</code> clauses stay expressions; generics are not instantiated. The POM says what was written and what each name refers to.</td><td>A question about the source has one answer, whatever the params of a run.</td></tr>
+<tr><td>No mutation</td><td>Edit the source and build again.</td><td>A handle you hold never changes under you.</td></tr>
+</tbody></table></div>
+
+<p>With packages, a design is built over a graph of crates, each kept as authored, and names resolve across crates by the rules of <a class="ch" href="#packages">chapter 13</a>.</p>
+
+<h4>Where to look in the guide</h4>
+
+<p>The full reference of the object model is the guide <code>docs/pom/</code> of the repository. Each page answers one kind of question:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>You want to know</th><th>Page</th><th>The language side is taught in</th></tr></thead>
+<tbody>
+<tr><td>how a design is built, from text, from disk or over crates</td><td><code>docs/pom/index.md</code></td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td>which type holds a module, a signal, a reaction, an expression</td><td><code>docs/pom/model.md</code></td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td>which question each handle answers: <code>ports()</code>, <code>writers()</code>, <code>declared_in()</code></td><td><code>docs/pom/reflection.md</code></td><td><a class="ch" href="#natures">chapter 4</a>, <a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td>how a name finds its declaration: scopes, <code>use</code>, the prelude, members of a type</td><td><code>docs/pom/resolution.md</code></td><td><a class="ch" href="#language">chapter 2</a>, <a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td>which node each construct of the grammar becomes</td><td><code>docs/pom/mapping.md</code></td><td><a class="ch" href="#cheatsheet">chapter 39</a></td></tr>
+</tbody></table></div>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table>
+  <thead><tr><th>You expected</th><th>What the object model does</th></tr></thead>
+  <tbody>
+  <tr><td>A generation <code>for</code> over 8 cells gives 8 instances to walk.</td><td>It gives one <code>for</code> with one placement inside, as written. The unrolled list belongs to elaboration.</td></tr>
+  <tr><td><code>build()</code> fails on a syntax error.</td><td>It always returns a <code>Design</code>. Check <code>diagnostics()</code> before you trust the answers.</td></tr>
+  <tr><td>A param shows its value.</td><td>It shows its default <em>expression</em>. Nothing is evaluated here.</td></tr>
+  <tr><td>A type error is reported.</td><td>The object model resolves names; it does not check types. An E0432 or E0417 comes from a later stage.</td></tr>
+  </tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>For the <code>Front</code> module above, predict <code>front.signal("above_th").unwrap().writers().len()</code>. (Two: one commit in each of the first two reactions.)</p>
+</div>
+</section>

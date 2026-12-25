@@ -1,0 +1,57 @@
+<!-- ===================================================== 44, third section -->
+<section id="structure" class="chapter">
+<p class="ch-num">Chapter 44</p>
+<h2>Where each step lives</h2>
+
+<p>Piperine is a set of Rust crates, each with one job. Your source goes down through them in a straight line, from text to numbers, and no crate knows about the ones above it: the solver never sees MSL, and the language never sees the solver. This section names the crates so that you know where a piece of behavior lives.</p>
+
+<pre class="mermaid">
+flowchart TD
+  CLI["piperine-cli<br/>the piperine command"] --> API["piperine-api<br/>projects, runs, results"]
+  PY["piperine-python<br/>the Python host"] --> API
+  API --> LANG["piperine-language<br/>parse, object model, types, elaboration"]
+  API --> PROJ["piperine-project<br/>manifest, dependencies, lockfile"]
+  LANG --> IR["piperine-ir<br/>the elaborated design"]
+  IR --> PLAN["piperine-plan<br/>one plan per body"]
+  PLAN --> RUST["piperine-transpile<br/>generated Rust"]
+  RUST --> ABI["piperine-abi<br/>the device interface"]
+  ABI --> SOLVER["piperine-solver<br/>time, events, analyses"]
+  SOLVER --> ANALOG["piperine-analog-solver<br/>Newton, TR-BDF2"]
+  SOLVER --> DIGITAL["piperine-digital-solver<br/>nets, microsteps"]
+</pre>
+
+<h3>The crates</h3>
+
+<p>The last column is the chapter that uses what the crate does. <code>ARCHITECTURE.md</code> in the repository lists the same path for contributors, with the type that owns each step.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Crate</th><th>What it does</th><th>Used in</th></tr></thead>
+<tbody>
+<tr><td><code>piperine-cli</code></td><td>The <code>piperine</code> command. It reads the command line, calls <code>piperine-api</code> and lays out the text; every rule of what a run prints and judges lives in the library.</td><td><a class="ch" href="#cli">chapter 41</a></td></tr>
+<tr><td><code>piperine-api</code></td><td>The library a Rust program uses to drive Piperine: a <code>Project</code> found from its <code>Piperine.toml</code>, the runs it describes, a <code>Session</code> that compiles one run's top and runs its analysis, and the result as a table of values and the records your models emit. The package <code>piperine</code> at the root of the repository is this library under the name a program depends on.</td><td><a class="ch" href="#host">chapter 42</a></td></tr>
+<tr><td><code>piperine-python</code></td><td>The Python host: the module <code>piperine</code> a Python program imports, over the same library.</td><td><a class="ch" href="#host">chapter 42</a></td></tr>
+<tr><td><code>piperine-project</code></td><td>Reads <code>Piperine.toml</code>, finds the crates your project depends on and pins them in the lockfile.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td><code>piperine-language</code></td><td>The language. It parses your files, builds the object model with every name resolved, checks types and places, and elaborates the design: parameters folded, instances walked, one body per variant. It holds the standard library, which is written in MSL, and the formatter behind <code>piperine fmt</code>, which keeps every comment.</td><td>Part 1; <a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td><code>piperine-ir</code></td><td>The elaborated design as an object model of its own: the bodies, the flat table of instances, the nets. It knows neither the language nor the solver, and prints in a stable form for reading.</td><td>this chapter</td></tr>
+<tr><td><code>piperine-plan</code></td><td>Turns each body into the shape the solver expects: its pins, terms, functions and the order of their reads. The transpiler prints what the plan holds.</td><td><a class="ch" href="#abi">chapter 45</a></td></tr>
+<tr><td><code>piperine-transpile</code></td><td>It prints the design as Rust, compiles it once with <code>rustc</code>, keeps the result in a cache and loads it. The generated source stays on disk for you to read.</td><td>this chapter</td></tr>
+<tr><td><code>piperine-abi</code></td><td>The device interface: what a device is, how the solver calls it and what it may read and write. It depends on nothing else, so any device, compiled from MSL or not, plugs in the same way. Its specification is <code>docs/abi/</code>.</td><td><a class="ch" href="#abi">chapter 45</a></td></tr>
+<tr><td><code>piperine-abi-macros</code></td><td>The attributes that write the bookkeeping of a device written in Rust. It is the one crate that defines macros, and no generated code, solver or test fixture uses them.</td><td><a class="ch" href="#device-authoring">chapter 38</a></td></tr>
+<tr><td><code>piperine-abi-conformance</code></td><td>The checks a device library is held to from outside, behind <code>piperine abi-check</code>.</td><td><a class="ch" href="#device-authoring">chapter 38</a></td></tr>
+<tr><td><code>piperine-numbers</code></td><td>Integers of any width and the float types beside <code>f64</code>, computed exactly. The generated code carries it along as source.</td><td><a class="ch" href="#language">chapter 2</a></td></tr>
+<tr><td><code>piperine-mcu</code></td><td>The microcontroller: a firmware written in Rust against <code>embedded-hal</code>, run in step with a transient.</td><td><a class="ch" href="#mcu-first">chapter 29</a></td></tr>
+<tr><td><code>piperine-solver</code></td><td>Owns time and events, runs the analyses and alternates between the two sides below.</td><td><a class="ch" href="#simulation">chapter 10</a>, <a class="ch" href="#solver">chapter 43</a></td></tr>
+<tr><td><code>piperine-analog-solver</code></td><td>The continuous side: Newton iterations, linear algebra, TR-BDF2 integration and the location of crossings. It knows nothing digital.</td><td><a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td><code>piperine-digital-solver</code></td><td>The discrete side: nets, the commit queue, instants and microsteps. It knows nothing analog.</td><td><a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#simulation">chapter 10</a></td></tr>
+</tbody></table></div>
+
+<p>The other crates of the repository only test these: the comparison with ngspice (<code>piperine-parity</code>), the conformance suite of the specification (<code>piperine-conformance</code>), the guards over the repository, and the crates whose names end in <code>-fixtures</code>.</p>
+
+<h3>Three rules that hold it together</h3>
+
+<ul>
+<li><strong>Each layer hands the next a finished model.</strong> The object model, the elaborated design, the plan and the device are each built once and not changed by the layer that reads them.</li>
+<li><strong>The device interface is the only door into the solver.</strong> Generated Rust and any device you bring yourself meet the solver through the same calls.</li>
+<li><strong>The two sides of the solver never call each other.</strong> Everything that crosses between analog and digital is an event the owner of time carries.</li>
+</ul>
+</section>

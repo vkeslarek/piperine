@@ -1,0 +1,328 @@
+<!-- ===================================================== 43 -->
+<section id="solver" class="chapter">
+<p class="ch-num">Chapter 43</p>
+<h2>The solver: every analysis and option</h2>
+
+<p>This chapter is for looking things up: which analyses there are, which keys each one reads, and every option of a run with its default, its range and what it changes. It teaches none of it. <a class="ch" href="#simulation">Chapter 10</a> explains what the solver does, with a picture for every idea, and <a class="ch" href="#analyses">chapter 11</a> uses the analyses on one design; each table here names the place that teaches its rows. The keys that choose the design and the output of a run, such as <code>bench</code>, <code>print</code> and <code>csv</code>, are in <a class="ch" href="#cli">chapter 41</a>, and the same request built by a program in <a class="ch" href="#host">chapter 42</a>.</p>
+
+<h3>The analyses</h3>
+
+<p>A run is one top module and one analysis. The analysis is the key <code>analysis</code> of a run table, or the flag <code>--analysis</code>, and each analysis reads keys of its own. A key that the chosen analysis does not read is refused with P0010 before anything runs, so a setting is never silently ignored:</p>
+
+<pre data-lang="sh">piperine run filter.msl --analysis op --stop 1</pre>
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis op --stop 1" data-cli-stream="stderr">error: P0010: run `filter`: `stop` is not read by a `op` run</pre>
+
+<div class="table-wrap"><table>
+<thead><tr><th><code>analysis</code></th><th>What it computes</th><th>Keys it needs</th><th>Keys it may take</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>op</code></td><td>The operating point, the equilibrium: every <code>ddt</code> is zero and the digital side has settled.</td><td>none</td><td><code>gradients</code></td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td><code>dc</code></td><td>A DC sweep: an operating point at each value of one param.</td><td><code>sweep</code>, <code>from</code>, <code>to</code>, <code>step</code></td><td><code>plot</code>, <code>gradients</code></td><td><a class="ch" href="#modules">chapter 5</a>, <a class="ch" href="#spice-diode">chapter 22</a></td></tr>
+<tr><td><code>ac</code></td><td>The small-signal response over frequency, linearized at the operating point.</td><td><code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>plot</code></td><td><a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>noise</code></td><td>The noise density at one output over frequency, and its total over the band.</td><td><code>output</code>, <code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>input</code></td><td><a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>transient</code></td><td>The response over time, with an adaptive step.</td><td><code>stop</code></td><td><code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>fourier</code>, <code>harmonics</code>, <code>plot</code>, <code>gradients</code></td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td><code>tf</code></td><td>The transfer function at DC: gain, input resistance and output resistance.</td><td><code>input</code>, <code>output</code></td><td></td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>pz</code></td><td>The poles and zeros of a transfer function.</td><td><code>input</code>, <code>output</code></td><td></td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>sens</code></td><td>The sensitivity: how the printed signals move with each named param, at the operating point.</td><td><code>wrt</code></td><td></td><td><a class="ch" href="#cli">chapter 41</a>; for slopes of a whole run, <a class="ch" href="#slopes">chapter 15</a></td></tr>
+<tr><td><code>pss</code></td><td>The periodic steady state: one period repeated until the state at its end equals the state at its start.</td><td><code>period</code></td><td><code>tstab</code>, <code>max_step</code>, <code>print_step</code>, <code>fourier</code>, <code>harmonics</code>, <code>plot</code></td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>sp</code></td><td>The scattering parameters: the S matrix of a circuit seen from its ports, over frequency.</td><td><code>ports</code>, <code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>z0</code></td><td><a class="ch" href="#cli">chapter 41</a></td></tr>
+</tbody></table></div>
+
+<p>There is no distortion analysis of its own: <code>--analysis disto</code> is refused with P0010, and the message names what takes its place, the key <code>fourier</code> on a <code>transient</code> or a <code>pss</code> run. Every analysis also takes the options of the section "Every option of a run", the keys of a batch (<code>sweeps</code>, <code>mc</code>, <code>vary</code>, <code>optimize</code>, <code>jobs</code>), and <code>raw</code>, except that <code>tf</code>, <code>pz</code>, <code>sens</code> and <code>sp</code> refuse <code>raw</code>: their result is no vector over a scale.</p>
+
+<h3>One command for each analysis</h3>
+
+<p>One small circuit serves every command of this chapter: 5&nbsp;V into 1&nbsp;kΩ and 1&nbsp;µF. Save it as <code>filter.msl</code>, anywhere. A lone file needs no project: the flags describe the run.</p>
+
+<!-- cli-file: filter.msl -->
+<pre data-lang="msl">/// A resistor with its thermal noise: a current source of density 4 k T / r.
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor {
+    i(p, n) +> v(p, n) / r + noise(4.0 * BOLTZMANN_CONSTANT * temperature().unwrap_or(AMBIENT_TEMPERATURE) / r, "thermal");
+}
+
+module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+/// A DC source that is also the small-signal stimulus of an AC analysis.
+module Source(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Source { v(p, n) +> dc + ac_stim(1.0, 0.0); }
+
+/// 5 V into 1 kΩ and 1 µF: a time constant of 1 ms, a corner at 159 Hz.
+module Filter() {
+    signal vin: Electrical;
+    signal vout: Electrical = 0.0;
+    let v1 = Source(vin, gnd) { dc: 5.0 };
+    let r1 = Resistor(vin, vout) { r: 1k };
+    let c1 = Capacitor(vout, gnd) { c: 1u };
+}</pre>
+
+<p><strong><code>op</code>.</strong> No key but the analysis. Every signal of the top is printed unless <code>--print</code> names some.</p>
+
+<pre data-lang="sh">piperine run filter.msl --analysis op</pre>
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis op">run filter: op, top Filter
+
+signal       value
+Filter.vin   5.000000e0
+Filter.vout  5.000000e0</pre>
+
+<p>At equilibrium no current flows into the capacitor, so the output sits at the source. The <code>= 0.0</code> on <code>vout</code> is not a constraint here: it only gives Newton's starting guess, and this circuit has one answer whatever the guess. Where a transient starts, it is held.</p>
+
+<p><strong><code>dc</code>.</strong> <code>sweep</code> is the path of a param, and the points are <code>from</code>, <code>from + step</code>, and so on while not past <code>to</code>. Each point is an operating point of its own.</p>
+
+<pre data-lang="sh">piperine run filter.msl --analysis dc --sweep v1.dc --from 0 --to 5 --step 2.5 --print vout</pre>
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis dc --sweep v1.dc --from 0 --to 5 --step 2.5 --print vout">run filter: dc, top Filter
+
+Filter.v1.dc  Filter.vout
+0.000000e0    0.000000e0
+2.500000e0    2.500000e0
+5.000000e0    5.000000e0</pre>
+
+<p><strong><code>ac</code>.</strong> <code>from</code> and <code>to</code> are frequencies in hertz. The grid is logarithmic with <code>per_decade</code> points per decade, or linear with <code>points</code> points in all; a run gives exactly one of the two. The stimulus is whatever the design marks with <code>ac_stim</code>.</p>
+
+<pre data-lang="sh">piperine run filter.msl --analysis ac --from 10 --to 1e4 --per-decade 1 --print vout</pre>
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis ac --from 10 --to 1e4 --per-decade 1 --print vout">run filter: ac, top Filter
+
+freq        mag(Filter.vout)  phase(Filter.vout)
+1.000000e1  9.980319e-1       -3.595274e0
+1.000000e2  8.467330e-1       -3.214191e1
+1.000000e3  1.571767e-1       -8.095694e1
+1.000000e4  1.591348e-2       -8.908819e1</pre>
+
+<p>The corner is at 1&nbsp;/&nbsp;(2π&nbsp;·&nbsp;1&nbsp;kΩ&nbsp;·&nbsp;1&nbsp;µF)&nbsp;=&nbsp;159&nbsp;Hz, so at 100&nbsp;Hz the gain is 1&nbsp;/&nbsp;√(1&nbsp;+&nbsp;0.628²)&nbsp;=&nbsp;0.847, the second row.</p>
+
+<p><strong><code>transient</code>.</strong> <code>stop</code> is the end time, in seconds, and the only key it needs. The run starts at time zero from the initial values the design gives, here <code>vout</code> at 0&nbsp;V. Without <code>print_step</code> the table has one row per accepted step.</p>
+
+<pre data-lang="sh">piperine run filter.msl --analysis transient --stop 5e-3 --print-step 1e-3 --print vout</pre>
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis transient --stop 5e-3 --print-step 1e-3 --print vout">run filter: transient, top Filter
+
+time         Filter.vout
+0.000000e0   0.000000e0
+1.000000e-3  3.160611e0
+2.000000e-3  4.323395e0
+3.000000e-3  4.751116e0
+4.000000e-3  4.908450e0
+5.000000e-3  4.966326e0</pre>
+
+<p>After one time constant, 1&nbsp;ms, the exact value is 5&nbsp;·&nbsp;(1&nbsp;&minus;&nbsp;e<sup>&minus;1</sup>)&nbsp;=&nbsp;3.1606&nbsp;V; the row reads 3.160611.</p>
+
+<p><strong><code>tf</code> and <code>pz</code>.</strong> <code>input</code> names an instance, the source that excites, and <code>output</code> a node. <code>tf</code> gives three numbers at DC; <code>pz</code> lists the poles and zeros of the same transfer, in rad/s.</p>
+
+<pre data-lang="sh">piperine run filter.msl --analysis tf --input v1 --output vout</pre>
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis tf --input v1 --output vout">run filter: tf, top Filter
+
+quantity          value
+gain              1.000000e0
+input_impedance   1.000000e20
+output_impedance  1.000000e3</pre>
+<pre data-lang="sh">piperine run filter.msl --analysis pz --input v1 --output vout</pre>
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis pz --input v1 --output vout">run filter: pz, top Filter
+
+kind  real         imag
+pole  -1.000000e3  0.000000e0</pre>
+
+<p>The one pole is at &minus;1/RC. The input impedance is the number the solver has for an open circuit: at DC the capacitor passes nothing.</p>
+
+<p><strong><code>sens</code>.</strong> <code>wrt</code> names params, each by its path; the table has the derivative of every printed signal by each.</p>
+
+<pre data-lang="sh">piperine run filter.msl --analysis sens --wrt v1.dc --wrt r1.r --print vout</pre>
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis sens --wrt v1.dc --wrt r1.r --print vout">run filter: sens, top Filter
+
+param         d(Filter.vout)
+Filter.v1.dc  1.000000e0
+Filter.r1.r   0.000000e0</pre>
+
+<p><strong><code>noise</code>.</strong> <code>output</code> names what the noise is read at and <code>input</code> a source to refer it to; the grid is the one of <code>ac</code>. Each frequency has a row with the output density <code>onoise</code> in V/&radic;Hz, and <code>inoise</code>, the same density divided by the gain from the input, when <code>input</code> is given. The band totals follow the rows, in volts. Only the resistor makes noise here, so the input-referred density is flat at √(4kT&nbsp;·&nbsp;1&nbsp;kΩ)&nbsp;=&nbsp;4.071&nbsp;nV/&radic;Hz.</p>
+
+<pre data-lang="sh">piperine run filter.msl --analysis noise --input v1 --output vout --from 10 --to 1e4 --per-decade 1</pre>
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis noise --input v1 --output vout --from 10 --to 1e4 --per-decade 1">run filter: noise, top Filter
+
+freq        onoise        inoise
+1.000000e1  4.063359e-9   4.071372e-9
+1.000000e2  3.447365e-9   4.071372e-9
+1.000000e3  6.399250e-10  4.071372e-9
+1.000000e4  6.478970e-11  4.071372e-9
+onoise_total  5.699734e-8
+inoise_total  4.069336e-7</pre>
+
+<p>A total is a sum over the rows of the grid, so it depends on the grid. Four points give 57.0&nbsp;nV here; with <code>--per-decade 20</code> the same band gives 62.7&nbsp;nV, which is what √(kT/C)&nbsp;=&nbsp;64.4&nbsp;nV leaves between 10&nbsp;Hz and 10&nbsp;kHz. Ask for a total with ten points per decade or more.</p>
+
+<p><strong><code>sp</code>.</strong> <code>ports</code> names the nodes where waves enter and leave. The circuit is linearized at its operating point, with each port joined to ground through its reference impedance <code>z0</code>, 50&nbsp;Ω unless given, and excited one port at a time.</p>
+
+<pre data-lang="sh">piperine run filter.msl --analysis sp --ports vout --from 10 --to 1e4 --per-decade 1</pre>
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis sp --ports vout --from 10 --to 1e4 --per-decade 1">run filter: sp, top Filter
+
+freq        mag(S11)     phase(S11)
+1.000000e1  9.047628e-1  -3.609011e-1
+1.000000e2  9.048516e-1  -3.607821e0
+1.000000e3  9.129618e-1  -3.495589e1
+1.000000e4  9.908441e-1  -1.446940e2</pre>
+
+<p>At low frequency the port sees the 1&nbsp;kΩ resistor to the source, and (1000&nbsp;&minus;&nbsp;50)&nbsp;/&nbsp;(1000&nbsp;+&nbsp;50)&nbsp;=&nbsp;0.905 is the first row.</p>
+
+<p><strong><code>pss</code>.</strong> <code>period</code> is the period of the drive. The solver first runs a transient of length <code>tstab</code>, then repeats one period until it closes on itself; the table is one period of that orbit. It needs a design with a periodic source, which this filter has not: <a class="ch" href="#analyses">chapter 11</a> runs one, with its Fourier table. A current through a capacitor is 0&nbsp;A in the row at time 0, which is the operating point's; a Fourier window that begins at time 0 takes in that row, so ask for two periods or more.</p>
+
+<h3>Every option of a run</h3>
+
+<p>An option is given in one of three places, and means the same in each: as a key of the run's table in <code>Piperine.toml</code>, as a flag of <code>piperine run</code>, or as a field of the request a host program builds. A flag is the key with <code>-</code> for <code>_</code> (<code>max_step</code>, <code>--max-step</code>), and it wins over the key. An option that is not given keeps the default of the tables below; a run that gives none is a run with every default. A value outside the range of its option is refused with P0010 before the design is compiled.</p>
+
+<pre data-lang="toml">[run.step]
+analysis = "transient"
+stop     = 5e-3
+max_step = 10e-6        # the same as --max-step 10e-6
+reltol   = 1e-4</pre>
+
+<p>What each option costs and buys is measured in "What the knobs actually do" of <a class="ch" href="#simulation">chapter 10</a>.</p>
+
+<h4>Accuracy</h4>
+
+<p>These four are accepted by every analysis. A Newton iteration has converged when two tests hold for every unknown at once: the unknown moved by no more than <code>reltol</code> times its magnitude plus an absolute floor, and the equation it belongs to balances within the same bound. A third test looks at the devices: no <code>limit</code> is still holding a value. The same numbers scale the error a time step may make.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Option</th><th>Default</th><th>Range</th><th>What it sets</th></tr></thead>
+<tbody>
+<tr><td><code>reltol</code></td><td>1e-3</td><td>&gt; 0</td><td>The relative tolerance of every unknown, in Newton and in the step error.</td></tr>
+<tr><td><code>vntol</code></td><td>1e-6 (1 µV)</td><td>&gt; 0</td><td>The absolute tolerance of a node potential, in volts. A nature's own <code>abstol</code> can tighten it for the nodes of that nature; it never loosens it.</td></tr>
+<tr><td><code>abstol</code></td><td>1e-12 (1 pA)</td><td>&gt; 0</td><td>The absolute tolerance of a branch flow, in amperes. A nature's own flow <code>abstol</code> can tighten it for the branches of that nature; it never loosens it.</td></tr>
+<tr><td><code>trtol</code></td><td>7</td><td>&gt; 0</td><td>How many times its target the estimated error of a time step may be before the step is rejected. It acts in <code>transient</code> and <code>pss</code>.</td></tr>
+</tbody></table></div>
+
+<h4>Time and steps</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Option</th><th>Read by</th><th>Default</th><th>Range</th><th>What it sets</th></tr></thead>
+<tbody>
+<tr><td><code>stop</code></td><td><code>transient</code></td><td>required</td><td>&gt; 0</td><td>The end time, in seconds. A transient always starts at time zero.</td></tr>
+<tr><td><code>from</code></td><td><code>transient</code></td><td>0</td><td>0 ≤ <code>from</code> &lt; <code>stop</code></td><td>The first time the result keeps. The solver still integrates from zero; the steps before <code>from</code> are computed and not kept.</td></tr>
+<tr><td><code>max_step</code></td><td><code>transient</code>, <code>pss</code></td><td>none</td><td>&gt; 0, and at least one tick</td><td>The longest step, and the first one. Without it a transient starts with a step of <code>stop</code>/1000 and takes none longer than <code>stop</code>/100.</td></tr>
+<tr><td><code>print_step</code></td><td><code>transient</code>, <code>pss</code></td><td>none</td><td>&gt; 0, at least one tick, and no more than 10&nbsp;000&nbsp;000 rows</td><td>The spacing of the table's rows, each value interpolated between the two steps around it. Without it the table has one row per accepted step. It never changes the steps the solver takes.</td></tr>
+<tr><td><code>max_steps</code></td><td><code>transient</code>, <code>pss</code></td><td>2000000</td><td>≥ 1</td><td>The budget of step attempts, accepted or rejected. A run that uses it up stops with an error that says where it was.</td></tr>
+<tr><td><code>period</code></td><td><code>pss</code></td><td>required</td><td>&gt; 0</td><td>The period of the drive, in seconds.</td></tr>
+<tr><td><code>tstab</code></td><td><code>pss</code></td><td>0</td><td>≥ 0</td><td>The length of the transient that runs before the first period is tried.</td></tr>
+<tr><td><code>dt_min</code></td><td><code>transient</code>, <code>pss</code></td><td>1e-15 s (1 fs)</td><td>&gt; 0, and no longer than the longest step</td><td>The shortest step.</td></tr>
+<tr><td><code>ttol</code></td><td><code>transient</code>, <code>pss</code></td><td>1e-12 s (1 ps)</td><td>&gt; 0</td><td>How close in time a located crossing must be, for every <code>cross</code> that does not say. Per crossing: <code>cross(a, ttol: 1n)</code>.</td></tr>
+</tbody></table></div>
+
+<p>The shortest step is the last resort. A step that fails at that length ends the run with E0508, or E0504 when the step follows a digital change. This is what a run that exhausts a small budget prints:</p>
+
+<pre data-lang="sh">piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout</pre>
+<pre data-lang="text" data-cli-output="piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2-3">compiling run `filter` (top Filter) with rustc
+error: the transient analysis failed: Transient: at t = 6.02857418308e-4 s
+Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.000000e-3 s (11.06% of the run) with dt = 5.000e-5 s (accepted 20, rejected 0, step floor hits 0, smallest dt seen 5.000e-6 s). The timestep has collapsed: the circuit is either stiff at a switching edge or has a discontinuity the stepper cannot land on. Raise `max_steps` to let it run longer, or soften the discontinuity (a source that jumps, a hard step across a capacitor, a switch with no transition time).</pre>
+
+<p>The numbers in the message are the ones to read. Here every attempt was accepted and the step had grown from 5&nbsp;µs to 50&nbsp;µs, which is <code>stop</code>/1000 and <code>stop</code>/100: the run was healthy and the budget was too small for it. Many rejections at a step near the floor mean the opposite, a jump the solver cannot land on. "Reading a failure" in <a class="ch" href="#simulation">chapter 10</a> goes through both cases.</p>
+
+<h4>The operating point and the environment</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Option</th><th>Default</th><th>Range</th><th>What it sets</th></tr></thead>
+<tbody>
+<tr><td><code>nodeset</code></td><td>empty</td><td>a node path and a value each</td><td>The first guess of the named nodes, in volts, for every operating point the run takes: the one an <code>ac</code>, a <code>tf</code> or a <code>transient</code> starts from included. A circuit with one equilibrium ends at it whatever the guess; a circuit with several ends at the one the guess is nearest to (<a class="ch" href="#analyses">chapter 11</a>). A path that names no node is E0801.</td></tr>
+<tr><td><code>maxrounds</code></td><td>20</td><td>≥ 1</td><td>How many times an operating point of a mixed design may alternate between the analog solve and the digital reactions before it fails with E0506 (<a class="ch" href="#mixed">chapter 9</a>).</td></tr>
+<tr><td><code>temp</code></td><td>none</td><td>&gt; −273.15</td><td>The temperature of the run, in degrees Celsius. Models read it in kelvin through <code>temperature()</code>, an <code>Option</code> that is <code>None</code> when the run gives no <code>temp</code>. A model that writes <code>temperature().unwrap_or(AMBIENT_TEMPERATURE)</code> then reads 300.15&nbsp;K, which is 27&nbsp;&deg;C (<a class="ch" href="#analog">chapter 7</a>).</td></tr>
+<tr><td><code>simparam</code></td><td>empty</td><td>a name and a number each; no name of an option</td><td>The session parameters of the run. A design reads one with <code>simparam("name")</code>, an <code>Option</code> that is <code>None</code> for a name the run does not give.</td></tr>
+</tbody></table></div>
+
+<p>An <strong>initial value</strong> is not an option of a run: it belongs to the design. <code>signal vout: Electrical = 0.0;</code> starts a transient with that node at 0&nbsp;V, as the transient above shows in its first row, and the operating point uses it only as Newton's starting guess (a <code>nodeset</code> takes precedence), which is why the first listing does not show 0&nbsp;V. Use an initial value to say where a transient begins, and <code>nodeset</code> to help an operating point that has more than one answer.</p>
+
+<h4>The digital engine</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Option</th><th>Default</th><th>Range</th><th>What it sets</th></tr></thead>
+<tbody>
+<tr><td><code>resolution</code></td><td>1e-15 (1 fs)</td><td>&gt; 0</td><td>The length of one tick, in seconds. Every time in a run is a whole number of ticks, so two events closer than a tick are at the same time.</td></tr>
+<tr><td><code>maxmicro</code></td><td>1000</td><td>≥ 1</td><td>How many microsteps one instant may take before the run fails with E0501 (<a class="ch" href="#digital">chapter 8</a>).</td></tr>
+</tbody></table></div>
+
+<h4>The keys of the analyses</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Key</th><th>Read by</th><th>Range</th><th>What it sets</th></tr></thead>
+<tbody>
+<tr><td><code>sweep</code></td><td><code>dc</code></td><td>the path of a param</td><td>The param the sweep steps.</td></tr>
+<tr><td><code>from</code>, <code>to</code></td><td><code>dc</code></td><td>any two finite values</td><td>The first value and the bound of the sweep.</td></tr>
+<tr><td><code>step</code></td><td><code>dc</code></td><td>not 0, and pointing from <code>from</code> toward <code>to</code></td><td>The increment. A negative step sweeps downward.</td></tr>
+<tr><td><code>from</code>, <code>to</code></td><td><code>ac</code>, <code>noise</code>, <code>sp</code></td><td><code>from</code> &gt; 0, <code>to</code> ≥ <code>from</code></td><td>The first and the last frequency, in hertz.</td></tr>
+<tr><td><code>per_decade</code></td><td><code>ac</code>, <code>noise</code>, <code>sp</code></td><td>&gt; 0</td><td>A logarithmic grid with this many points per decade.</td></tr>
+<tr><td><code>points</code></td><td><code>ac</code>, <code>noise</code>, <code>sp</code></td><td>&gt; 0</td><td>A linear grid with this many points in all. A run gives <code>per_decade</code> or <code>points</code>, never both. A grid holds at most 10&nbsp;000&nbsp;000 frequencies.</td></tr>
+<tr><td><code>input</code></td><td><code>tf</code>, <code>pz</code>, <code>noise</code></td><td>an instance; a name that is none is E0801</td><td>The source that excites, or that the noise is referred to.</td></tr>
+<tr><td><code>output</code></td><td><code>tf</code>, <code>pz</code>, <code>noise</code></td><td>the path of a node; for <code>noise</code> also <code>v(a, b)</code>, or <code>i(instance)</code> of a voltage source</td><td>What is measured.</td></tr>
+<tr><td><code>wrt</code></td><td><code>sens</code></td><td>one or more param paths</td><td>The params to differentiate by.</td></tr>
+<tr><td><code>fourier</code></td><td><code>transient</code>, <code>pss</code></td><td>&gt; 0, and one period fits in the run</td><td>The fundamental of the Fourier tables, in hertz. Every printed signal gets the table of its harmonics and its distortion (<a class="ch" href="#analyses">chapter 11</a>).</td></tr>
+<tr><td><code>harmonics</code></td><td><code>transient</code>, <code>pss</code></td><td>1 to 99</td><td>The harmonics each Fourier table lists, 9 by default. It needs <code>fourier</code>.</td></tr>
+<tr><td><code>ports</code></td><td><code>sp</code></td><td>one or more node paths</td><td>The ports, in order, each against ground.</td></tr>
+<tr><td><code>z0</code></td><td><code>sp</code></td><td>&gt; 0; one for all ports, or one for each</td><td>The reference impedance, in ohms, 50 by default.</td></tr>
+<tr><td><code>gradients</code></td><td><code>op</code>, <code>dc</code>, <code>transient</code></td><td>one or more param paths</td><td>The params every signal and record of the run is differentiated by (<a class="ch" href="#slopes">chapter 15</a>).</td></tr>
+<tr><td><code>exclude_gradients</code></td><td>all</td><td>one or more param paths</td><td>Params that get no gradient in this run (<a class="ch" href="#slopes">chapter 15</a>).</td></tr>
+</tbody></table></div>
+
+<h4>The keys of a batch</h4>
+
+<p>These turn one run into many. Part 2 of the Book is about them; the row says where.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Key</th><th>Range</th><th>What it sets</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>sweeps</code></td><td>a list of axes, the outermost first; each a <code>param</code> with <code>from</code>, <code>to</code> and <code>step</code>, or with <code>values</code>, or with <code>from</code>, <code>to</code>, <code>points</code> and <code>scale = "log"</code></td><td>The params a sweep steps over. One param is one axis.</td><td><a class="ch" href="#exploring">chapter 14</a></td></tr>
+<tr><td><code>mc</code></td><td><code>draws</code> ≥ 1; <code>seed</code>, 0 by default; <code>constraints</code></td><td>A Monte Carlo run. It needs <code>vary</code>.</td><td><a class="ch" href="#tolerances">chapter 17</a></td></tr>
+<tr><td><code>vary</code></td><td>a list of entries: a <code>param</code>, a <code>dist</code> (<code>normal</code> or <code>uniform</code>), its spread (<code>rel</code>, <code>sigma</code>, or <code>lo</code> with <code>hi</code>) and <code>per</code> (<code>instance</code> or <code>global</code>)</td><td>The params drawn. It needs <code>mc</code>.</td><td><a class="ch" href="#tolerances">chapter 17</a></td></tr>
+<tr><td><code>optimize</code></td><td>a table of <code>vary</code>, <code>objectives</code>, <code>constraints</code>, <code>combine</code>, <code>method</code>, <code>objective</code> and <code>max_iterations</code>; a key of the manifest only, with no flag</td><td>The sizing of params.</td><td><a class="ch" href="#sizing">chapter 16</a></td></tr>
+<tr><td><code>jobs</code></td><td>≥ 1; at most 256 are used</td><td>The points run at once, one per core by default. The results do not depend on it.</td><td><a class="ch" href="#exploring">chapter 14</a></td></tr>
+</tbody></table></div>
+
+<p>The remaining keys of a run choose the design and the output, and have nothing to do with the solver: <code>bench</code>, <code>top</code>, <code>params</code>, <code>print</code>, <code>streams</code>, <code>csv</code>, <code>records</code>, <code>plot</code>, <code>raw</code>, <code>raw_format</code>, <code>all_checks</code>. <a class="ch" href="#cli">Chapter 41</a> documents each with an example.</p>
+
+<h3>What is fixed</h3>
+
+<p>Some numbers that other simulators expose are not options here. They are listed so that you know their values.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Quantity</th><th>Value</th><th>Where a design can change it</th></tr></thead>
+<tbody>
+<tr><td><code>gmin</code></td><td>1e-12 S</td><td>Nowhere. It is the smallest conductance a junction model adds, and a model reads it with <code>gmin()</code>.</td></tr>
+<tr><td><code>etol</code></td><td>the <code>abstol</code> of the nature's potential; for a voltage, the run's <code>vntol</code></td><td>Per crossing: <code>cross(a, etol: 1m)</code>. How close to zero the potential must be.</td></tr>
+<tr><td>Newton iterations in one solve</td><td>500</td><td>Nowhere. The next one ends the solve: E0505 at an operating point, E0508 in a step.</td></tr>
+<tr><td>integration method</td><td>TR-BDF2</td><td>Nowhere. There is one method.</td></tr>
+<tr><td>rescue of an operating point</td><td>gmin stepping, then source stepping</td><td>Nowhere. Both are tried, in that order, whenever the direct solve fails.</td></tr>
+<tr><td>a held node</td><td>a conductance of 10<sup>12</sup> S to its initial value</td><td>Nowhere. It holds each node written with <code>= value</code> through the operating point of a transient, and is removed before the first step.</td></tr>
+<tr><td>rows or points of one analysis</td><td>at most 10&nbsp;000&nbsp;000</td><td>Nowhere. A <code>print_step</code> or a grid that asks for more is P0010.</td></tr>
+</tbody></table></div>
+
+<p><code>reltol</code>, <code>vntol</code>, <code>abstol</code>, <code>gmin</code> and <code>trtol</code> have ngspice's defaults with ngspice's meanings. On the same circuit the two simulators are expected to agree to within these tolerances, and the section "Compared with ngspice" of <a class="ch" href="#pom">chapter 44</a> says how that is held.</p>
+
+<h3>The solver's rules, one line each</h3>
+
+<p>These are the rules a result can depend on. Each is explained where the last column says; this table is for finding the rule again.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Rule</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td>Time is a whole number of ticks, so two events at "the same time" are at the same time.</td><td><a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td>A step the solver takes back leaves nothing: no record, no commit, no crossing. A Newton trace is the one output that shows rejected work.</td><td><a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td>The analog side is solved on the digital values from before the instant; what the instant changes reaches it in the next solve.</td><td><a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td>A crossing is located to within <code>etol</code> of zero or within <code>ttol</code> of its time. One that falls in the step right after a jump fires at that step's end.</td><td><a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td>A crossing is looked for at the stages of a step. A wave that turns and turns back inside one step is not seen: give a <code>max_step</code> below the width of the narrowest pulse, or a <code>bound_step</code> in the source.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td>Several commits to one signal in one microstep are applied in order and the signal is written once: <code>x &lt;- 1; x &lt;- 0;</code> on a signal that was 0 changes nothing, and <code>changed()</code> does not fire.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td>An instant must go quiet: after <code>maxmicro</code> microsteps the run stops with E0501 and names the signals that keep changing.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td>A loop of resolved drives is iterated a bounded number of passes; one that still moves stops the run with E0511, naming the drives.</td><td><a class="ch" href="#nets">chapter 37</a></td></tr>
+<tr><td>A reaction may read <code>temperature()</code>, <code>gmin()</code> and <code>source_scale()</code>; it gets the values in force at that instant, the ones the analog side uses.</td><td><a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td>A host that changes a param or a source inside a transient makes the solver land on that time; the change is checked against the device's own rules first, and a refused change leaves the circuit as it was.</td><td><a class="ch" href="#host">chapter 42</a></td></tr>
+</tbody></table></div>
+
+<h3>The errors of a run</h3>
+
+<div class="table-wrap"><table class="codes">
+<thead><tr><th>Code</th><th>What stopped</th><th>The option that bounds it</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td>P0010</td><td>The request: a key the analysis does not read, a value outside its range, a key that needs another.</td><td></td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td>E0801</td><td>The request names a node, an instance or a param the design has not.</td><td></td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td>E0501</td><td>The microsteps of one instant do not go quiet.</td><td><code>maxmicro</code></td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td>E0503</td><td>A solve is singular: a node or a branch has no single answer.</td><td></td><td><a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td>E0504</td><td>The step that follows a digital change does not converge.</td><td><code>dt_min</code></td><td><a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td>E0505</td><td>An operating point does not converge, after Newton, gmin stepping and source stepping.</td><td><code>nodeset</code> helps</td><td><a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td>E0506</td><td>The rounds of a mixed operating point do not settle.</td><td><code>maxrounds</code></td><td><a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td>E0507</td><td>A value that is not finite appears in a solve.</td><td></td><td><a class="ch" href="#errors">chapter 12</a></td></tr>
+<tr><td>E0508</td><td>A transient step cannot be completed at the shortest step.</td><td><code>dt_min</code></td><td><a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td>E0511</td><td>A loop of resolved drives still moves after its passes.</td><td></td><td><a class="ch" href="#nets">chapter 37</a></td></tr>
+<tr><td>no code</td><td>The step budget is spent: "exceeded the … step budget".</td><td><code>max_steps</code></td><td><a class="ch" href="#simulation">chapter 10</a></td></tr>
+</tbody></table></div>
+</section>
