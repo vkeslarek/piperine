@@ -33,7 +33,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use piperine_ir::{ValueAnalysisKind,
-    BinaryOp, Body, ValueEnvironment, Expression, ExpressionId, FunctionId, Ir, Local, MathFn, ValueMethod, IrOrigin, StatementId, TypeData,
+    BinaryOp, Body, ValueEnvironment, Expression, ExpressionId, FunctionId, Ir, Local, ValueMethod, IrOrigin, StatementId, TypeData,
     PresencePart, Terminal, UnaryOp, ValueType,
 };
 
@@ -764,21 +764,6 @@ impl<'a> ExpressionPrinter<'a> {
                 let printed = args.iter().map(|a| self.expression(*a)).collect::<Result<Vec<_>, TranspileError>>()?;
                 Ok(ExpressionPiece::new(self.call_text(*function, printed), Precedence::Atom))
             }
-            Expression::Math { function: f, arguments: args } => {
-                let [arg] = args.as_slice() else {
-                    return Err(self.unsupported(e, "a math function with other than one argument"));
-                };
-                if self.carries_a_width(self.ir.expression_type(*arg)) {
-                    return self.width_function(*arg, &format!("{f:?}"));
-                }
-                let name = match f {
-                    MathFn::Exp => "exp",
-                    MathFn::Ln => "ln",
-                    MathFn::Sqrt => "sqrt",
-                    MathFn::Abs => "abs",
-                };
-                atom(format!("{}.{name}()", self.receiver_text(*arg)?))
-            }
             Expression::Table { abscissa: x, order, table, control } => self.table_piece(e, *x, table, control, *order),
             // a closure is a function value, the `Rc<dyn Fn>` every function value is, printed as that type
             Expression::Closure { .. } => self.typed_function_value(e, self.closure_value(e)?),
@@ -1037,7 +1022,7 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(ExpressionPiece::new(format!("{}.{name}({})", self.receiver_text(receiver)?, printed.join(", ")), Precedence::Atom))
     }
 
-    /// The receiver of a method or of `exp`, `ln`, `sqrt` and `abs` as an atom. A real literal in plain code, negated or not, is
+    /// The receiver of a method as an atom. A real literal in plain code, negated or not, is
     /// written with its width, `0.5f64`: rustc cannot pick the float type of a method called on a bare literal (`E0689`), and
     /// the width is the one the check settled, whether the source wrote it as a suffix or not. Any other plain real that may be
     /// made of literals alone, arithmetic of them or a local that holds them, is cast to it, `(x as f64)`. The literals of

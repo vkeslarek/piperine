@@ -6,7 +6,7 @@
 use crate::machine::{Machine, Point, Value};
 use crate::tangent_pass::{Program, TangentPass};
 use piperine_ir::{
-    BinaryOp, BodyNode, BodySpec, Branch, BranchKind, BuildFunctionSpec, Derives, Differentiation, EmitField, Expression, ExpressionId, FunctionId, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, IrTypeId, Local, MathFn,
+    BinaryOp, BodyNode, BodySpec, Branch, BranchKind, BuildFunctionSpec, Derives, Differentiation, EmitField, Expression, ExpressionId, FunctionId, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, IrTypeId, Local, 
     ModelTypeKind, NotDifferentiable, NodeRef, NodeRole, BodyParam, Place, Projection, SignalValues, Statement, StatementId, TypeConstant, TypeData, TypeFieldsForm, TypeVariantData, Terminal, ValueMethod, ValueType, Variable,
 };
 use piperine_ir_fixtures::devices::Devices;
@@ -375,7 +375,7 @@ fn eval08_ac2_e_reads_struct_tuple_array_enum_option() {
         let option = ValueType::Enum(types.option);
         let (u, zero, v) = (s.local(0, ValueType::F64), s.real(0.0), s.local(0, ValueType::F64));
         let positive = s.binary(BinaryOp::GreaterThan, u, zero);
-        let root = s.add(Expression::Math { function: MathFn::Sqrt, arguments: vec![v] }, ValueType::F64);
+        let root = s.add(Expression::Method { method: piperine_ir::ValueMethod::Sqrt, receiver: v, arguments: vec![] }, ValueType::F64);
         let some = s.add(Expression::VariantOf { value_type: types.option, variant: 1, fields: vec![root] }, option.clone());
         let none = s.add(Expression::VariantOf { value_type: types.option, variant: 0, fields: vec![] }, option.clone());
         let chosen = s.choice(positive, some, none);
@@ -1000,10 +1000,10 @@ impl MethodRow {
     /// How the method is written in the IR.
     fn form(&self) -> Option<MethodForm> {
         Some(match self.name.as_str() {
-            "abs" => MethodForm::Math(MathFn::Abs),
-            "sqrt" => MethodForm::Math(MathFn::Sqrt),
-            "exp" => MethodForm::Math(MathFn::Exp),
-            "ln" => MethodForm::Math(MathFn::Ln),
+            "abs" => MethodForm::Method(ValueMethod::Abs),
+            "sqrt" => MethodForm::Method(ValueMethod::Sqrt),
+            "exp" => MethodForm::Method(ValueMethod::Exp),
+            "ln" => MethodForm::Method(ValueMethod::Ln),
             "powf" => MethodForm::Method(ValueMethod::Powf),
             "powi" => MethodForm::Method(ValueMethod::Powi),
             "log10" => MethodForm::Method(ValueMethod::Log10),
@@ -1069,8 +1069,6 @@ impl MethodRow {
 
 /// How a float method is written in the IR.
 enum MethodForm {
-    /// A built-in mathematical function.
-    Math(MathFn),
     /// A method of a value.
     Method(ValueMethod),
 }
@@ -1118,7 +1116,6 @@ impl MethodForm {
     fn call(&self, s: &mut Writer<'_>, operands: &[Operand]) -> ExpressionId {
         let written: Vec<ExpressionId> = operands.iter().map(|operand| operand.write(s)).collect();
         match self {
-            MethodForm::Math(function) => s.add(Expression::Math { function: *function, arguments: vec![written[0]] }, ValueType::F64),
             MethodForm::Method(method) => s.add(Expression::Method { method: *method, receiver: written[0], arguments: written[1..].to_vec() }, ValueType::F64),
         }
     }
@@ -1178,7 +1175,7 @@ fn the_tangent_of_abs_is_signum_times_the_tangent_at_negative_zero_and_nan() {
     let tangent = |x: f64| Bench::value(x, |b| {
         let mut s = Writer::new(b);
         let argument = s.variable();
-        s.add(Expression::Math { function: MathFn::Abs, arguments: vec![argument] }, ValueType::F64)
+        s.add(Expression::Method { method: piperine_ir::ValueMethod::Abs, receiver: argument, arguments: vec![] }, ValueType::F64)
     }).real();
     assert_eq!(tangent(2.0), 1.0);
     assert_eq!(tangent(-2.0), -1.0);

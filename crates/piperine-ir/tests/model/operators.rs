@@ -24,7 +24,7 @@ use crate::machine::{Machine, Point};
 use crate::tangents::Bench;
 use piperine_ir::{
     BodySpec, Branch, BranchKind, ConvolutionSite, EmitField, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, InstanceSpec, NodeRef, NodeRole, IrReal, Statement, DependencyTarget, Terminal, ValueType,
-    BodyNode, PartialDerivative, TableControl, TableDegree, ValueExtrapolation, BinaryOp as Op2, ValueEnvironment, MathFn, ValueMethod, NotDifferentiable, Variable, UnaryOp, Local,
+    BodyNode, PartialDerivative, TableControl, TableDegree, ValueExtrapolation, BinaryOp as Op2, ValueEnvironment, ValueMethod, NotDifferentiable, Variable, UnaryOp, Local,
 };
 
 #[test]
@@ -316,7 +316,7 @@ impl Calculus {
         Operators::expression_builder(b).real(v)
     }
 
-    fn math(b: &mut IrBuilder, f: MathFn, arg: ExpressionId) -> ExpressionId {
+    fn math(b: &mut IrBuilder, f: ValueMethod, arg: ExpressionId) -> ExpressionId {
         Operators::expression_builder(b).math(f, arg)
     }
 
@@ -348,11 +348,11 @@ fn each_form_differentiates_by_the_rule_of_its_row() {
         ("k / x", 0.7, |b| { let (k, x) = (Calculus::gain(b), Calculus::variable(b)); Calculus::binary(b, Op2::Div, k, x) }, |x, k| -k / (x * x)),
         ("x / (x + k)", 0.7, |b| { let (x, y, k) = (Calculus::variable(b), Calculus::variable(b), Calculus::gain(b)); let s = Calculus::binary(b, Op2::Add, y, k); Calculus::binary(b, Op2::Div, x, s) }, |x, k| k / ((x + k) * (x + k))),
         ("-x", 0.7, |b| { let x = Calculus::variable(b); b.expression(Expression::Unary { operator: UnaryOp::Neg, expression: x }, ValueType::F64, Operators::at()) }, |_, _| -1.0),
-        ("exp(k*x)", 0.7, |b| { let (k, x) = (Calculus::gain(b), Calculus::variable(b)); let p = Calculus::binary(b, Op2::Mul, k, x); Calculus::math(b, MathFn::Exp, p) }, |x, k| k * (k * x).exp()),
-        ("ln(x)", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, MathFn::Ln, x) }, |x, _| 1.0 / x),
-        ("sqrt(x)", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, MathFn::Sqrt, x) }, |x, _| 0.5 / x.sqrt()),
-        ("abs(x), x > 0", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, MathFn::Abs, x) }, |_, _| 1.0),
-        ("abs(x), x < 0", -0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, MathFn::Abs, x) }, |_, _| -1.0),
+        ("exp(k*x)", 0.7, |b| { let (k, x) = (Calculus::gain(b), Calculus::variable(b)); let p = Calculus::binary(b, Op2::Mul, k, x); Calculus::math(b, ValueMethod::Exp, p) }, |x, k| k * (k * x).exp()),
+        ("ln(x)", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, ValueMethod::Ln, x) }, |x, _| 1.0 / x),
+        ("sqrt(x)", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, ValueMethod::Sqrt, x) }, |x, _| 0.5 / x.sqrt()),
+        ("abs(x), x > 0", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, ValueMethod::Abs, x) }, |_, _| 1.0),
+        ("abs(x), x < 0", -0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, ValueMethod::Abs, x) }, |_, _| -1.0),
         ("sin", 0.7, |b| { let x = Calculus::variable(b); Calculus::method(b, ValueMethod::Sin, x, vec![]) }, |x, _| x.cos()),
         ("cos", 0.7, |b| { let x = Calculus::variable(b); Calculus::method(b, ValueMethod::Cos, x, vec![]) }, |x, _| -x.sin()),
         ("tan", 0.7, |b| { let x = Calculus::variable(b); Calculus::method(b, ValueMethod::Tan, x, vec![]) }, |x, _| 1.0 / (x.cos() * x.cos())),

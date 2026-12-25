@@ -8,7 +8,7 @@
 
 use crate::elaboration::analog::AnalogLowering;
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, FunctionId, Local, MathFn, ValueMethod as IrMethod, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, FunctionId, Local, ValueMethod as IrMethod, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::digital::records::InlinedCall;
 use crate::elaboration::digital::references::{ReferenceName, ReferenceSelection};
@@ -82,10 +82,14 @@ impl ValueTypes<'_, '_> {
 
 impl ValueLowering<'_, '_, '_> {
     /// The IR method a numeric row of Appendix H lowers to; `None` for the rows that lower
-    /// elsewhere (`exp`, `ln`, `sqrt`, `abs` of `f64` are `Math`; `checked_*` and the `Option`
-    /// and `bool` rows are pairs).
+    /// elsewhere (`checked_*` and the `Option` and `bool`
+    /// rows are pairs).
     pub(super) fn ir_method(method: CalleeMethod) -> Option<IrMethod> {
         Some(match method {
+            CalleeMethod::Exp => IrMethod::Exp,
+            CalleeMethod::Ln => IrMethod::Ln,
+            CalleeMethod::Sqrt => IrMethod::Sqrt,
+            CalleeMethod::Abs => IrMethod::Abs,
             CalleeMethod::Min => IrMethod::Min,
             CalleeMethod::Max => IrMethod::Max,
             CalleeMethod::Clamp => IrMethod::Clamp,
@@ -510,15 +514,11 @@ impl ValueLowering<'_, '_, '_> {
         if row.is_sequence_row() {
             return self.lower_sequence_method(scope, expr, row, recv, args, ty, origin);
         }
-        let f = match row {
-            CalleeMethod::Exp => MathFn::Exp,
-            CalleeMethod::Ln => MathFn::Ln,
-            CalleeMethod::Sqrt => MathFn::Sqrt,
-            CalleeMethod::Abs => MathFn::Abs,
+        match row {
             // an integer's `+`, `-` and `*` wrap: these rows are those operators
-            CalleeMethod::WrappingAdd => return self.lower_wrapping(scope, BinaryOp::Add, (recv, args), ty, origin),
-            CalleeMethod::WrappingSub => return self.lower_wrapping(scope, BinaryOp::Sub, (recv, args), ty, origin),
-            CalleeMethod::WrappingMul => return self.lower_wrapping(scope, BinaryOp::Mul, (recv, args), ty, origin),
+            CalleeMethod::WrappingAdd => self.lower_wrapping(scope, BinaryOp::Add, (recv, args), ty, origin),
+            CalleeMethod::WrappingSub => self.lower_wrapping(scope, BinaryOp::Sub, (recv, args), ty, origin),
+            CalleeMethod::WrappingMul => self.lower_wrapping(scope, BinaryOp::Mul, (recv, args), ty, origin),
             row if Self::ir_method(row).is_some() => {
                 let method = Self::ir_method(row)?;
                 let receiver = self.lower_expression(scope, recv);
@@ -527,14 +527,12 @@ impl ValueLowering<'_, '_, '_> {
                     lowered.push(self.lower_expression(scope, *arg));
                 }
                 let (receiver, args) = (receiver?, lowered.into_iter().collect::<Option<Vec<_>>>()?);
-                return Some(self.emit(Expression::Method { method, receiver, arguments: args }, ty, origin));
+                Some(self.emit(Expression::Method { method, receiver, arguments: args }, ty, origin))
             }
-            CalleeMethod::Unwrap => return self.lower_unwrap(scope, recv, ty, origin),
+            CalleeMethod::Unwrap => self.lower_unwrap(scope, recv, ty, origin),
             // the rows whose result is a `T?` (`checked_*`, `then`, `then_some`, `first`, `last`, `get`)
-            _ => return self.lower_option_row(scope, expr, row, recv, args, ty, origin),
-        };
-        let recv = self.lower_expression(scope, recv)?;
-        Some(self.emit(Expression::Math { function: f, arguments: vec![recv] }, ty, origin))
+            _ => self.lower_option_row(scope, expr, row, recv, args, ty, origin),
+        }
     }
 
     /// `recv.wrapping_<op>(other)`: the operator, which wraps.

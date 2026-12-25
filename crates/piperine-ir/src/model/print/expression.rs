@@ -357,11 +357,6 @@ impl<'a> IrPrinter<'a> {
                 };
                 next.extend([text(format!("{name}(")), PrintPiece::Expression(*x), text(format!(", \"{}\", {})", control.text(), IrPrinter::samples(table)))]);
             }
-            Expression::Math { function: f, arguments: args } => {
-                next.push(text(format!("{}(", IrPrinter::math_name(*f))));
-                IrPrinter::list(next, args);
-                next.push(text(")".into()));
-            }
             Expression::Closure { params, body } => {
                 let names: Vec<String> = params.iter().map(|p| IrPrinter::local(scope, *p)).collect();
                 next.extend([text(format!("|{}| ", names.join(", "))), PrintPiece::Expression(*body)]);
@@ -537,7 +532,7 @@ impl<'a> IrPrinter<'a> {
         let value_type = |id: &ExpressionId| ir.expressions.get(id.index()).map(|e| e.value_type.clone());
         match kind {
             Expression::Environment(ValueEnvironment::Static | ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven) | Expression::Fired(_) => Some(ValueType::Bool),
-            Expression::Real(_) | Expression::Math { .. } | Expression::Table { .. } | Expression::Probe { .. } | Expression::Environment(_) | Expression::Limit { .. } | Expression::Stimulus { .. } | Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) => {
+            Expression::Real(_) | Expression::Table { .. } | Expression::Probe { .. } | Expression::Environment(_) | Expression::Limit { .. } | Expression::Stimulus { .. } | Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) => {
                 Some(ValueType::F64)
             }
             Expression::SessionParameter { part: PresencePart::Present, .. } => Some(ValueType::Bool),

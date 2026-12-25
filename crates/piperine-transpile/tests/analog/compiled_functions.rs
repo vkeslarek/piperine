@@ -12,7 +12,7 @@ use piperine_abi::shape::view::ShapeView;
 use piperine_abi::verify::VerifyVerdict;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, TypeConstant, ValueEnvironment, FunctionId, BuildFunctionSpec, IrBuilder,
-    Local, MathFn, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, IrReal, AnalogSite, Statement, Terminal, ValueType,
+    Local, ValueMethod, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, IrReal, AnalogSite, Statement, Terminal, ValueType,
 };
 use piperine_parity::compiled::PreparedReads;
 use piperine_transpile::Transpiler;
@@ -279,7 +279,7 @@ impl Names {
         let s3 = e.builder.statement(Statement::Let { local: 3, initial_value: init });
         let (l, milli) = (e.local(3), e.real(1e-3));
         let m = e.binary(BinaryOp::Mul, l, milli);
-        let ex = e.math(MathFn::Exp, m);
+        let ex = e.math(ValueMethod::Exp, m);
         let p = e.param(2);
         let init = e.binary(BinaryOp::Mul, ex, p);
         let s4 = e.builder.statement(Statement::Let { local: 4, initial_value: init });
@@ -330,11 +330,11 @@ impl Names {
         let init = e.binary(BinaryOp::Mul, p, call);
         let let_nvt = e.builder.statement(Statement::Let { local: nvt, initial_value: init });
         let (l, l2, two) = (e.local(nvt), e.local(nvt), e.real(2.0));
-        let root = e.math(MathFn::Sqrt, two);
+        let root = e.math(ValueMethod::Sqrt, two);
         let p = e.param(is);
         let denom = e.binary(BinaryOp::Mul, root, p);
         let ratio = e.binary(BinaryOp::Div, l2, denom);
-        let ln = e.math(MathFn::Ln, ratio);
+        let ln = e.math(ValueMethod::Ln, ratio);
         let init = e.binary(BinaryOp::Mul, l, ln);
         let let_vcrit = e.builder.statement(Statement::Let { local: vcrit, initial_value: init });
         let x = e.probe(Terminal::Node(0), Terminal::Node(1));
@@ -346,7 +346,7 @@ impl Names {
         let let_vd = e.builder.statement(Statement::Let { local: vd, initial_value: init });
         let (p, v, nv) = (e.param(is), e.local(vd), e.local(nvt));
         let ratio = e.binary(BinaryOp::Div, v, nv);
-        let ex = e.math(MathFn::Exp, ratio);
+        let ex = e.math(ValueMethod::Exp, ratio);
         let one = e.real(1.0);
         let minus = e.binary(BinaryOp::Sub, ex, one);
         let init = e.binary(BinaryOp::Mul, p, minus);

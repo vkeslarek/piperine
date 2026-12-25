@@ -6,7 +6,7 @@
 use crate::devices::Devices;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, TypeConstant, Drive, Event,
-    EventSource, Expression, ExpressionId, FunctionId, IrBuilder, PresencePart, MathFn, ValueMethod, NatureId, NodeRole, Operator, IrOrigin, BodyParam,
+    EventSource, Expression, ExpressionId, FunctionId, IrBuilder, PresencePart, ValueMethod, NatureId, NodeRole, Operator, IrOrigin, BodyParam,
     QuantityRole, DigitalReaction, IrReal, Statement, StatementId, Terminal, UnaryOp, ValueType,
 };
 
@@ -146,8 +146,8 @@ impl<'b> DigitalExpressionBuilder<'b> {
     }
 
     /// A math function of one argument.
-    pub fn math(&mut self, f: MathFn, arg: ExpressionId, ty: ValueType) -> ExpressionId {
-        self.emit(Expression::Math { function: f, arguments: vec![arg] }, ty)
+    pub fn math(&mut self, f: ValueMethod, arg: ExpressionId, ty: ValueType) -> ExpressionId {
+        self.emit(Expression::Method { method: f, receiver: arg, arguments: Vec::new() }, ty)
     }
 
     /// A read of carrier `i`, which holds `ty`.

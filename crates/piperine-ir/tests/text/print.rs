@@ -179,7 +179,10 @@ impl Rewrite {
                     Rewrite::id(&mut fields["function"], functions);
                     Rewrite::ids(&mut fields["arguments"], expressions);
                 }
-                "Math" => Rewrite::ids(&mut fields["arguments"], expressions),
+                "Method" => {
+                    Rewrite::id(&mut fields["receiver"], expressions);
+                    Rewrite::ids(&mut fields["arguments"], expressions);
+                }
                 "Closure" => Rewrite::id(&mut fields["body"], expressions),
                 "Limit" => ["unlimited", "limiter", "seed"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
                 "Stimulus" => ["magnitude", "phase"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),

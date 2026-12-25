@@ -170,7 +170,7 @@ impl TermsLaboratory {
         let c = e.real(0.3);
         let linear = e.binary(BinaryOp::Add, scaled, c);
         let vp = e.probe(Terminal::Node(0), Terminal::Ground);
-        let curved = e.math(piperine_ir::MathFn::Exp, vp);
+        let curved = e.math(piperine_ir::ValueMethod::Exp, vp);
         let direct = |value| Addend { operator: Operator::Direct, negated: false, value };
         let first = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![direct(linear)] });
         let second = b.statement(Statement::Contribute { branch: 1, quantity: QuantityRole::Flow, addends: vec![direct(curved)] });

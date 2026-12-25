@@ -47,7 +47,6 @@ impl<'a> TypeCheck<'a> {
             Expression::If { condition: cond, then, otherwise } => self.if_form(walk, visit, *cond, [*then, *otherwise]),
             Expression::Block { statements, value } => self.block(walk, visit, statements, *value),
             Expression::Call { function, arguments: args } => self.call(walk, visit, *function, args),
-            Expression::Math { arguments: args, .. } => self.math(walk, visit, args),
             Expression::Table { abscissa: x, table, .. } => self.table_model(walk, visit, *x, table),
             Expression::Closure { params, body } => self.closure(walk, visit, params, *body),
             Expression::Dispatch { value, arms } => self.dispatch(walk, visit, *value, arms),
@@ -254,22 +253,6 @@ impl<'a> TypeCheck<'a> {
                 for (a, p) in args.iter().zip(&f.params) {
                     self.want(walk, *a, &p.value_type, "argument of a call");
                 }
-            }
-        }
-        walk.pending.extend(args.iter().map(|a| WalkStep::Expression(*a, visit.position)));
-    }
-
-    /// A math function: typed by its operand (H.2), a float of any width giving a float of that
-    /// width, `f64` otherwise; it takes one argument.
-    fn math(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, args: &[ExpressionId]) {
-        if visit.first {
-            let operand = args.first().and_then(|a| self.reader.type_of(*a)).filter(|t| t.is_other_float()).cloned().unwrap_or(ValueType::F64);
-            self.own(walk, &visit.origin, visit.recorded_type, &operand);
-            if args.len() != 1 {
-                self.wrong(walk, visit.origin.clone(), format!("a math function takes 1 argument, found {}", args.len()));
-            }
-            for a in args {
-                self.want(walk, *a, &operand, "argument of a math function");
             }
         }
         walk.pending.extend(args.iter().map(|a| WalkStep::Expression(*a, visit.position)));

@@ -3,7 +3,7 @@
 use crate::differentiate::Variable;
 use crate::ids::{ExpressionId, StatementId};
 use crate::model::{
-    BinaryOp, BodyData, ChildValue, EmitField, ValueEnvironment, EventSource, Expression, MathFn, PresencePart, ValueMethod, NodeRef, Operator, Projection, QuantityRole, Statement, Terminal, UnaryOp,
+    BinaryOp, BodyData, ChildValue, EmitField, ValueEnvironment, EventSource, Expression, PresencePart, ValueMethod, NodeRef, Operator, Projection, QuantityRole, Statement, Terminal, UnaryOp,
 };
 use crate::real::IrReal;
 
@@ -211,7 +211,6 @@ impl<'a> IrPrinter<'a> {
                 format!("block ({}) {}", statements.join(", "), opt(value))
             }
             Expression::Call { function, arguments: args } => format!("call fn {} ({})", function.0, ids(args)),
-            Expression::Math { function: f, arguments: args } => format!("{} ({})", IrPrinter::math_name(*f), ids(args)),
             Expression::Table { abscissa: x, order, table, control } => {
                 let name = match order {
                     0 => "table".to_string(),
@@ -421,16 +420,6 @@ impl<'a> IrPrinter<'a> {
     pub(super) fn samples(table: &[(IrReal, IrReal)]) -> String {
         let pairs: Vec<String> = table.iter().map(|(abscissa, value)| format!("({}, {})", IrPrinter::real(*abscissa), IrPrinter::real(*value))).collect();
         format!("[{}]", pairs.join(", "))
-    }
-
-    /// The name of a math function.
-    pub(super) fn math_name(f: MathFn) -> &'static str {
-        match f {
-            MathFn::Exp => "exp",
-            MathFn::Ln => "ln",
-            MathFn::Sqrt => "sqrt",
-            MathFn::Abs => "abs",
-        }
     }
 
     /// The name of an environment query.

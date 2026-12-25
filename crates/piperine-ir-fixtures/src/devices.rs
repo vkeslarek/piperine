@@ -4,7 +4,7 @@
 
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Child, TypeConstant, ValueEnvironment, Expression,
-    ExpressionId, FunctionId, BuildFunctionSpec, InstanceId, InstanceSpec, Ir, IrBuilder, Local, MathFn,
+    ExpressionId, FunctionId, BuildFunctionSpec, InstanceId, InstanceSpec, Ir, IrBuilder, Local, ValueMethod,
     NatureId, NodeRef, NodeRole, NodeSpec, Operator, IrOrigin, BodyParam, IrQuantity, QuantityRole, IrReal,
     AnalogSite, Statement, Terminal, UnaryOp, ValueType, IrTypeId, TypeData, TypeVariantData, TypeFieldsForm, ModelTypeKind, Derives,
     GenericInstance,
@@ -114,9 +114,9 @@ impl<'b> ExpressionBuilder<'b> {
     }
 
     /// A math function applied to `arg`.
-    pub fn math(&mut self, f: MathFn, arg: ExpressionId) -> ExpressionId {
+    pub fn math(&mut self, f: ValueMethod, arg: ExpressionId) -> ExpressionId {
         let o = self.origin();
-        self.builder.expression(Expression::Math { function: f, arguments: vec![arg] }, ValueType::F64, o)
+        self.builder.expression(Expression::Method { method: f, receiver: arg, arguments: Vec::new() }, ValueType::F64, o)
     }
 
     /// A closure over the parameters `params` with body `body`.
@@ -305,7 +305,7 @@ impl Devices {
         let n = e.local(new);
         let o = e.local(old);
         let diff = e.binary(BinaryOp::Sub, n, o);
-        let abs = e.math(MathFn::Abs, diff);
+        let abs = e.math(ValueMethod::Abs, diff);
         let two = e.real(2.0);
         let nv = e.local(nvt);
         let lim = e.binary(BinaryOp::Mul, two, nv);
@@ -336,7 +336,7 @@ impl Devices {
         let a = e.local(4);
         let two2 = e.real(2.0);
         let am2 = e.binary(BinaryOp::Sub, a, two2);
-        let ln = e.math(MathFn::Ln, am2);
+        let ln = e.math(ValueMethod::Ln, am2);
         let inner = e.binary(BinaryOp::Add, two, ln);
         let scaled = e.binary(BinaryOp::Mul, nv, inner);
         let up = e.binary(BinaryOp::Add, o, scaled);
@@ -346,7 +346,7 @@ impl Devices {
         let two2 = e.real(2.0);
         let a = e.local(4);
         let m = e.binary(BinaryOp::Sub, two2, a);
-        let ln = e.math(MathFn::Ln, m);
+        let ln = e.math(ValueMethod::Ln, m);
         let inner = e.binary(BinaryOp::Add, two, ln);
         let scaled = e.binary(BinaryOp::Mul, nv, inner);
         let down = e.binary(BinaryOp::Sub, o, scaled);
@@ -357,7 +357,7 @@ impl Devices {
         let n = e.local(new);
         let nv2 = e.local(nvt);
         let q = e.binary(BinaryOp::Div, n, nv2);
-        let ln = e.math(MathFn::Ln, q);
+        let ln = e.math(ValueMethod::Ln, q);
         let nonpos_branch = e.binary(BinaryOp::Mul, nv, ln);
         let junction = e.if_f64(old_pos, positive_branch, nonpos_branch);
 
@@ -535,11 +535,11 @@ impl Devices {
         let l = e.local(nvt);
         let l2 = e.local(nvt);
         let two = e.real(2.0);
-        let root = e.math(MathFn::Sqrt, two);
+        let root = e.math(ValueMethod::Sqrt, two);
         let p = e.param(is);
         let denom = e.binary(BinaryOp::Mul, root, p);
         let ratio = e.binary(BinaryOp::Div, l2, denom);
-        let ln = e.math(MathFn::Ln, ratio);
+        let ln = e.math(ValueMethod::Ln, ratio);
         let init = e.binary(BinaryOp::Mul, l, ln);
         let let_vcrit = b.statement(Statement::Let { local: vcrit, initial_value: init });
         // let vd = limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);
@@ -557,7 +557,7 @@ impl Devices {
         let v = e.local(vd);
         let nv = e.local(nvt);
         let ratio = e.binary(BinaryOp::Div, v, nv);
-        let expression_builder = e.math(MathFn::Exp, ratio);
+        let expression_builder = e.math(ValueMethod::Exp, ratio);
         let one = e.real(1.0);
         let minus = e.binary(BinaryOp::Sub, expression_builder, one);
         let init = e.binary(BinaryOp::Mul, p, minus);
@@ -661,7 +661,7 @@ impl Devices {
         let mut e = ExpressionBuilder::new(b, "all.msl", 5, 1);
         let y = e.local(1);
         let neg = e.unary(UnaryOp::Neg, y);
-        let abs = e.math(MathFn::Abs, neg);
+        let abs = e.math(ValueMethod::Abs, neg);
         let block = e.block(vec![blk_let], Some(abs), ValueType::F64);
         let block_stmt = b.statement(Statement::Expression(block));
         let unit_stmt = b.statement(Statement::Expression(unit));
@@ -671,9 +671,9 @@ impl Devices {
         let a1 = e.real(1.0);
         let a2 = e.real(2.0);
         let pick = e.if_f64(cond, a1, a2);
-        let ln = e.math(MathFn::Ln, pick);
-        let expression_builder = e.math(MathFn::Exp, ln);
-        let sq = e.math(MathFn::Sqrt, expression_builder);
+        let ln = e.math(ValueMethod::Ln, pick);
+        let expression_builder = e.math(ValueMethod::Exp, ln);
+        let sq = e.math(ValueMethod::Sqrt, expression_builder);
         let call_arg = e.local(0);
         let called = e.call(function, vec![call_arg]);
         let temp = e.environment(ValueEnvironment::Temperature);

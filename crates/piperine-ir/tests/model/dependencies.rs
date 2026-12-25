@@ -8,7 +8,7 @@ use piperine_ir_fixtures::devices;
 use devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Dependencies, ValueEnvironment, ExpressionId,
-    BuildFunctionSpec, Ir, IrBuilder, Local, MathFn, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole,
+    BuildFunctionSpec, Ir, IrBuilder, Local, ValueMethod, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole,
     AnalogSite, Statement, DependencyTarget, Terminal, UnaryOp, ValueType, Expression, Place,
 };
 
@@ -308,7 +308,7 @@ fn affine_means_probes_meet_only_linear_operators() {
     assert!(!Row::affine(|b| {
         let mut e = Row::expression_builder(b);
         let v = Row::value(&mut e);
-        (vec![], e.math(MathFn::Exp, v))
+        (vec![], e.math(ValueMethod::Exp, v))
     }));
     // an `if` on a constant: if k0 > 0.0 { v } else { -v }
     assert!(Row::affine(|b| {
@@ -404,7 +404,7 @@ fn a_limit_read_and_a_constant_if_keep_the_class() {
         let (k, z) = (e.param(0), e.real(0.0));
         let cond = e.binary(BinaryOp::GreaterThan, k, z);
         let v = Row::value(&mut e);
-        let then = e.math(MathFn::Exp, v);
+        let then = e.math(ValueMethod::Exp, v);
         let other = Row::value(&mut e);
         (vec![], e.if_f64(cond, then, other))
     }));

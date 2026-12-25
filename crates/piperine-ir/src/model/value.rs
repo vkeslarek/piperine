@@ -76,13 +76,6 @@ pub enum Expression {
         /// Arguments in parameter order.
         arguments: Vec<ExpressionId>
     },
-    /// A call to a built-in mathematical function.
-    Math {
-        /// The mathematical function.
-        function: MathFn,
-        /// Arguments in parameter order.
-        arguments: Vec<ExpressionId>
-    },
     /// A closure represented by local parameter slots and a body expression.
     Closure {
         /// Local indices receiving the arguments.
@@ -460,7 +453,7 @@ impl Expression {
             Expression::Binary { left: a, right: b, .. } => vec![*a, *b],
             Expression::If { condition: cond, then, otherwise } => vec![*cond, *then, *otherwise],
             Expression::Block { value, .. } => value.iter().copied().collect(),
-            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => args.clone(),
+            Expression::Call { arguments: args, .. } => args.clone(),
             Expression::Closure { body, .. } => vec![*body],
             Expression::Method { receiver, arguments: args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
             Expression::Limit { unlimited: x, limiter: f, seed, .. } => [*x, *f].into_iter().chain(*seed).collect(),
@@ -490,7 +483,7 @@ impl Expression {
             Expression::Block { statements: body, .. } | Expression::Loop { body } | Expression::While { body, .. } | Expression::ForRange { body, .. } => body,
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => &[],
             Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Fired(_) | Expression::SessionParameter { .. } | Expression::Others(_) | Expression::Resolve { .. } => &[],
-            Expression::Unary { .. } | Expression::Binary { .. } | Expression::Cast { .. } | Expression::LevelCast { .. } | Expression::Method { .. } | Expression::If { .. } | Expression::Call { .. } | Expression::Math { .. } | Expression::Closure { .. } | Expression::Limit { .. } | Expression::Stimulus { .. } => &[],
+            Expression::Unary { .. } | Expression::Binary { .. } | Expression::Cast { .. } | Expression::LevelCast { .. } | Expression::Method { .. } | Expression::If { .. } | Expression::Call { .. } | Expression::Closure { .. } | Expression::Limit { .. } | Expression::Stimulus { .. } => &[],
             Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Dispatch { .. } | Expression::Panic { .. } | Expression::Ddx { .. } => &[],
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } => &[],
             Expression::Table { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => &[],
@@ -527,7 +520,6 @@ impl Expression {
             Expression::If { .. } => Expression::If { condition: at(0), then: at(1), otherwise: at(2) },
             Expression::Block { statements, .. } => Expression::Block { statements: statements.clone(), value: operands.first().copied() },
             Expression::Call { function, .. } => Expression::Call { function: *function, arguments: after(0) },
-            Expression::Math { function, .. } => Expression::Math { function: *function, arguments: after(0) },
             Expression::Closure { params, .. } => Expression::Closure { params: params.clone(), body: at(0) },
             Expression::Method { method, .. } => Expression::Method { method: *method, receiver: at(0), arguments: after(1) },
             Expression::Limit { site, seed, .. } => Expression::Limit { site: *site, unlimited: at(0), limiter: at(1), seed: seed.map(|_| at(2)) },
@@ -821,8 +813,7 @@ impl BinaryOp {
 
 /// The value methods an expression may call: the numeric rows of Appendix H.1 (integers) and
 /// H.2 (`f64`). `Min`, `Max`, `Clamp`, `Signum`, `RemEuclid` and `DivEuclid` take either; `Floor` through
-/// `IsInfinite` are `f64` rows; `IntegerAbs` through `MulOverflows` are integer rows (`f64`'s `abs`
-/// is `MathFn::Abs`).
+/// `IsInfinite` are `f64` rows; `IntegerAbs` through `MulOverflows` are integer rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ValueMethod {
     /// Smaller of the receiver and argument.
@@ -919,6 +910,14 @@ pub enum ValueMethod {
     ToDegrees,
     /// Degrees to radians.
     ToRadians,
+    /// `e` to the receiver.
+    Exp,
+    /// Natural logarithm.
+    Ln,
+    /// Square root.
+    Sqrt,
+    /// A float's magnitude.
+    Abs,
     /// Real cube root.
     Cbrt,
     /// `exp(x) - 1`, exact near zero.
@@ -936,19 +935,6 @@ impl ValueMethod {
     pub fn name(self) -> &'static str {
         self.facts().name
     }
-}
-
-/// A mathematical function applied to expression arguments.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum MathFn {
-    /// Exponential function.
-    Exp,
-    /// Natural logarithm.
-    Ln,
-    /// Square root.
-    Sqrt,
-    /// Floating-point absolute value.
-    Abs,
 }
 
 /// Ordered as declared: the order of `Dependencies::environment`.

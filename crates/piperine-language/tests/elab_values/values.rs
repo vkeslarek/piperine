@@ -32,7 +32,7 @@ impl<'a> Read<'a> {
                 Expression::Unwrap { expression, .. } => stack.push(*expression),
                 Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
                 Expression::Method { receiver, arguments: args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
-                Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => stack.extend(args.iter().copied()),
+                Expression::Call { arguments: args, .. } => stack.extend(args.iter().copied()),
                 Expression::Block { statements: stmts, value } => {
                     for s in stmts {
                         if let piperine_ir::Statement::Let { initial_value: init, .. } | piperine_ir::Statement::Expression(init) = self.ir.statement(*s) {
@@ -500,7 +500,7 @@ fn numeric_rows_lower_to_methods_and_checked_operations_to_pairs() {
     for call in ["x.sin()", "x.atan2(y)", "x.powi(3i32)", "x.rem_euclid(y)", "x.is_nan()"] {
         assert!(real_text.contains(call), "`{call}` in:\n{real_text}");
     }
-    assert!(read.reach(read.body_of("real")).iter().any(|e| matches!(ir.expression(*e), Expression::Math { function: piperine_ir::MathFn::Exp, .. })), "`exp` stays `Math`");
+    assert!(read.reach(read.body_of("real")).iter().any(|e| matches!(ir.expression(*e), Expression::Method { method: ValueMethod::Exp, .. })), "`exp` is a method");
 
     let whole: Vec<ValueMethod> = methods("whole").into_iter().map(|(m, _)| m).collect();
     let mut want: Vec<ValueMethod> = vec![IntegerAbs, Signum, Pow, RemEuclid, SaturatingAdd, SaturatingSub, SaturatingMul, Pow, RemEuclid, SaturatingAdd];

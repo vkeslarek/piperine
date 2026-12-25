@@ -165,14 +165,14 @@ fn a_math_function_is_typed_by_its_operand() {
     for value_type in [ValueType::F32, ValueType::F16, ValueType::F128] {
         let typed = Widths::ir(|b| {
             let operand = Widths::expression(b, Expression::FloatBits(0), value_type.clone(), 3);
-            let root = Widths::expression(b, Expression::Math { function: piperine_ir::MathFn::Sqrt, arguments: vec![operand] }, value_type.clone(), 3);
+            let root = Widths::expression(b, Expression::Method { method: piperine_ir::ValueMethod::Sqrt, receiver: operand, arguments: vec![] }, value_type.clone(), 3);
             let value = Widths::expression(b, Expression::Cast { expression: root, to: ValueType::F64 }, ValueType::F64, 3);
             (vec![], value)
         });
         assert_eq!(typed.check(), vec![], "sqrt of a {value_type} is a {value_type}");
         let mismatched = Widths::ir(|b| {
             let operand = Widths::expression(b, Expression::FloatBits(0), value_type.clone(), 3);
-            let value = Widths::expression(b, Expression::Math { function: piperine_ir::MathFn::Sqrt, arguments: vec![operand] }, ValueType::F64, 3);
+            let value = Widths::expression(b, Expression::Method { method: piperine_ir::ValueMethod::Sqrt, receiver: operand, arguments: vec![] }, ValueType::F64, 3);
             (vec![], value)
         });
         assert!(!mismatched.check().is_empty(), "sqrt of a {value_type} is not an f64");
