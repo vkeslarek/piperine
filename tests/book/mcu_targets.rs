@@ -27,17 +27,15 @@ impl BenchSupply {
         Repository::text(&format!("{}/{path}", Self::EXAMPLE))
     }
 
-    /// Builds the simulator's target, as `mcu-targets#7` does, and copies the board, without the `[project]` table
-    /// of its manifest, as the chapter says its run did.
+    /// Builds the simulator's target, as `mcu-targets#7` does, and copies the board, whose line that names the
+    /// library is given the place where this build put it.
     fn board() -> BoardRun {
         Repository::build(&Repository::root().join("Cargo.toml"), &["-p", "bench-supply-sim"]);
-        let manifest = Self::file("board/Piperine.toml");
-        let manifest = manifest.split("\n\n").filter(|table| !table.starts_with("[project]")).collect::<Vec<_>>().join("\n\n");
         let bench = Self::file("board/benches/board.msl");
         assert!(bench.contains(Self::LINK), "the board names the library");
         let bench = bench.replace(Self::LINK, &Repository::library("bench-supply-sim").display().to_string());
         BoardRun::with(&[
-            ("Piperine.toml", &manifest),
+            ("Piperine.toml", &Self::file("board/Piperine.toml")),
             ("benches/board.msl", &bench),
             ("src/lib.msl", &Self::file("board/src/lib.msl")),
             ("src/power.msl", &Self::file("board/src/power.msl")),

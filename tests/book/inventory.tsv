@@ -3447,7 +3447,7 @@ claim	mcu-targets~05df215c	05df215cbbd624d3	prose	-	-	So it has that module's pi
 claim	mcu-targets~a92f9f57	a92f9f5703d38d50	prose	-	-	The package Esp32Wroom32E carries the module's numbers: a 12-bit converter on the pins that have one, the driver's resistance, the brown-out level.
 claim	mcu-targets~4ec2d579	4ec2d5797bad23be	prose	-	-	The run board is a transient of 50 ms.
 # Taken from two 30 ms runs of the board of chapter 44 (the shown command with `--stop 30e-3`, gains changed by hand for the strong set; /var/tmp/mcu-bin/outputs/supply_8_1_9.csv and supply_6_1_4.csv), not asserted by a test: the run takes over twenty minutes.
-claim	mcu-targets~f9733766	f9733766d6e61fbb	prose	-	-	The run was taken to 30 ms, with the output voltage every microsecond into a file:
+claim	mcu-targets~a6522960	a65229609f002356	prose	-	-	The output shown below comes from a shorter run, stopped at 30 ms, with the output voltage every microsecond into a file:
 claim	mcu-targets~7678d11d	7678d11d64eadfe7	holds	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	The firmware asks for a measurement at 10.08 ms, reads it at 19.28 ms, and the line takes 1.5 ms to cross the serial wire at 115200 baud.
 claim	mcu-targets~79255f18	79255f18f8c369e2	holds	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	The output reaches 6.4 V in under 4 ms (the plots of chapter 41 show the start) and then holds 6.40 V within about 45 mV.
 claim	mcu-targets~4b6c424d	4b6c424dcbdc7410	holds	piperine/book::mcu_targets::the_chapter_bench_supply_run_prints_its_table	-	With a steady load the pause for the sensor does not show: from 10 to 19.3 ms the output stays between 6.394 and 6.404 V, the band it had come to rest in.
