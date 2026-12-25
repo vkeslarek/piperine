@@ -77,7 +77,8 @@ impl ConstEval<'_, '_> {
 
     /// `Name(a, b)` of a tuple struct or a variant with positional fields.
     pub(super) fn constructor_value(&mut self, expr: BodyExpressionId, owner: DeclarationId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let parts = args.iter().map(|arg| self.carried(*arg, bindings)).collect::<Result<Vec<_>, _>>()?;
+        // a probe reads no payload until something reads it (`presence.rs`)
+        let parts = args.iter().map(|arg| self.payload_of(|this| this.carried(*arg, bindings))).collect::<Result<Vec<_>, _>>()?;
         self.owned(expr, owner, parts)
     }
 
@@ -120,20 +121,6 @@ impl ConstEval<'_, '_> {
                 Some(self.make(CompositeKind::Variant(position as u32), Vec::new()))
             }
             _ => None,
-        }
-    }
-
-    /// Whether a path resolves to the declaration of the language item `item`.
-    pub(super) fn names_item(&self, path: crate::pom::PathId, item: LanguageItem) -> bool {
-        self.design.path_node(path).segments.last().is_some_and(|segment| self.design.language_items().names(segment.resolution, item))
-    }
-
-    /// Whether a callee expression names the language item `item`, through parentheses.
-    pub(super) fn callee_names_item(&self, callee: BodyExpressionId, item: LanguageItem) -> bool {
-        match &self.design.expression_node(callee).kind {
-            BodyExpressionKind::Path(path) => self.names_item(*path, item),
-            BodyExpressionKind::Parenthesized(inner) => self.callee_names_item(*inner, item),
-            _ => false,
         }
     }
 

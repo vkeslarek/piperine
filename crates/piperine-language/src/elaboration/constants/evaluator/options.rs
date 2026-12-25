@@ -1,26 +1,13 @@
-//! `Option`s in a const expression (part I §3.2.10): `Some` and `None` as constants, the rows of Appendix H that read them,
+//! `Option`s in a const expression (part I §3.2.10): the rows of Appendix H that read them
 //! and the rows that make one from a value that is no `Option` (`checked_add`, `bool::then`).
 
 use piperine_ir::{TypeConstant};
 use piperine_numbers::dynamic::DynamicInteger;
 use super::{Bindings, ConstEval, ConstFault};
-use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
+use crate::pom::BodyExpressionId;
 use crate::types::CalleeMethod;
 
 impl ConstEval<'_, '_> {
-    /// `Some(x)` or `None` named as a value; `None` for any other call or name.
-    pub(super) fn option_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
-        match &self.design.expression_node(expr).kind.clone() {
-            BodyExpressionKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.optional(None))),
-            BodyExpressionKind::Call { callee, arguments: args, .. } if self.callee_names_item(*callee, LanguageItem::OptionSome) && args.len() == 1 => {
-                // the payload: a probe does not need it (`presence.rs`)
-                let inner = self.payload_of(|this| this.carried(args[0].value, bindings));
-                Some(inner.map(|inner| self.optional(Some(inner))))
-            }
-            _ => None,
-        }
-    }
-
     /// `unwrap` of an `Option` (H.4 rule 2), the intrinsic method of `Option`: the payload of `Some`, a panic on `None`;
     /// `None` for any other method.
     pub(super) fn option_row(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {

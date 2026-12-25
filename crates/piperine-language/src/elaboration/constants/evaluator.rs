@@ -578,10 +578,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         match &kind {
             BodyExpressionKind::Literal(lit) => self.literal(expr, &lit.kind),
             BodyExpressionKind::Parenthesized(inner) => self.fold(*inner, bindings),
-            BodyExpressionKind::Path(_) => match self.option_value(expr, bindings) {
-                Some(none) => none,
-                None => self.path(expr, bindings),
-            },
+            BodyExpressionKind::Path(_) => self.path(expr, bindings),
             BodyExpressionKind::Tuple(items) => self.tuple_value(items, bindings),
             BodyExpressionKind::Array(items) => self.array_value(items, bindings),
             BodyExpressionKind::ArrayRepeat { element: elem, len } => self.repeat_value(expr, *elem, *len, bindings),
@@ -601,7 +598,6 @@ impl<'d, 't> ConstEval<'d, 't> {
             BodyExpressionKind::If { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::For { .. } | BodyExpressionKind::Assign { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Break(_) | BodyExpressionKind::Continue | BodyExpressionKind::Return(_) => self.exec_value(expr, bindings),
             // `?`, the call of an `impl` of `Try`, which may leave (`control.rs`)
             BodyExpressionKind::Try(_) if matches!(self.types.callee(expr), Some(crate::types::Callee::Method(_))) => self.exec_value(expr, bindings),
-            BodyExpressionKind::Call { .. } if let Some(some) = self.option_value(expr, bindings) => some,
             BodyExpressionKind::Call { callee, arguments: args, .. } if let Some(owner) = self.constructed(*callee) => self.constructor_value(expr, owner, &args.iter().map(|a| a.value).collect::<Vec<_>>(), bindings),
             BodyExpressionKind::Call { arguments: args, .. } => self.call(expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), bindings),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } => self.method(expr, *recv, &args.iter().map(|a| a.value).collect::<Vec<_>>(), bindings),
