@@ -1,0 +1,31 @@
+/// Samples `vin` on each rising edge of `clk` and holds it on `vout`.
+module SampleHold(vin: Electrical, vout: Electrical, in clk: Bit) {
+    signal held: Bit<f64> = 0.0;
+}
+digital for SampleHold { on clk.rise() { held <- v(vin); } }
+analog  for SampleHold { v(vout) +> held; }
+
+/// A sine voltage source.
+module Vsin(p: Electrical, n: Electrical) { amp: f64 = 1.0; f: f64 = 1k where f > 0.0; }
+analog for Vsin {
+    v(p, n) +> amp * (2.0 * PI * f * now()).sin();
+    bound_step(0.02 / f);
+}
+
+/// A free-running clock.
+module Clock(out clk: Bit = false) { f: f64 = 8k where f > 0.0; }
+digital for Clock { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// A 1 kHz sine sampled at 8 kHz.
+module Bench() {
+    signal vin: Electrical;
+    signal vout: Electrical;
+    signal clk: Bit;
+    let src = Vsin(vin, gnd) { f: 1k };
+    let osc = Clock(clk) { f: 8k };
+    let sh = SampleHold(vin, vout, clk);
+    let load = Resistor(vout, gnd) { r: 1k };
+}

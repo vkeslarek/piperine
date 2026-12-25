@@ -1,0 +1,11 @@
+use std::spice::bsim::Bsim4;
+use std::spice::source::VoltageSource;
+
+/// One BSIM4 transistor of the model's default process, 10 µm by 1 µm.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.0 };
+    let vg = VoltageSource(g, gnd) { dc: 1.0 };
+    let m1 = Bsim4(d, g, gnd, gnd) { l: 1u, w: 10u };
+}

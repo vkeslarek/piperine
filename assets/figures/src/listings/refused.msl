@@ -1,0 +1,9 @@
+module Reg<T: Repr>(in clk: Bit, in d: Bit<T>, out q: Bit<T>) {}
+digital<T> for Reg<T> { on clk.rise() { q <- d; } }
+
+module Bench() {
+    signal clk: Bit = false;
+    signal d: Bit<u8> = 7;
+    signal q: Bit<u8>;
+    let reg = Reg(clk, d, q);
+}

@@ -1,0 +1,25 @@
+use std::spice::bipolar::Bjt;
+use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::VoltageSource;
+
+/// `.model Q2N2222 NPN(is=14.34f bf=255.9 vaf=74.03 ikf=0.2847 ise=14.34f ne=1.307 br=6.092 rb=10 rc=1 cjc=7.306p cje=22.01p tf=411.1p tr=46.91n)`
+alias Q2n2222 = Bjt { is: 14.34f, bf: 255.9, vaf: 74.03, ikf: 0.2847, ise: 14.34f, ne: 1.307, br: 6.092,
+                      rb: 10.0, rc: 1.0, cjc: 7.306p, cje: 22.01p, tf: 411.1p, tr: 46.91n };
+
+/// A common-emitter stage: 12 V supply, a divider at the base, a bypassed emitter resistor.
+module Amplifier() {
+    signal vcc: Electrical;
+    signal input: Electrical;
+    signal base: Electrical;
+    signal collector: Electrical;
+    signal emitter: Electrical;
+    let supply = VoltageSource(vcc, gnd) { dc: 12.0 };
+    let vin = VoltageSource(input, gnd) { dc: 0.0, acmag: 1.0 };
+    let cin = Capacitor(input, base) { c: 10u };
+    let r1 = Resistor(vcc, base) { r: 47k };
+    let r2 = Resistor(base, gnd) { r: 10k };
+    let rc = Resistor(vcc, collector) { r: 4.7k };
+    let re = Resistor(emitter, gnd) { r: 1k };
+    let ce = Capacitor(emitter, gnd) { c: 100u };
+    let q1 = Q2n2222(collector, base, emitter, gnd);
+}
