@@ -82,15 +82,6 @@ impl CarrierTyping<'_, '_> {
     fn carried_type(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
         let node = self.state.design.type_node(ty).clone();
         let file = self.state.design.declaration_data(node.owner).file;
-        if let PomResolution::Declaration(d) = self.state.design.type_resolution(ty)
-            && matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Enum(_))
-            && !self.expressions().derives(d, crate::pom::LanguageItem::Repr)
-            && self.state.traits.hand_written_repr(&CheckedType::enumeration(d)).is_none()
-        {
-            let name = self.state.design.declaration_data(d).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-            self.no_repr(file, node.span, &format!("enum `{name}`"));
-            return None;
-        }
         let value = self.expressions().lower_type(ty)?;
         match &value {
             CheckedType::Event => {

@@ -592,27 +592,32 @@ fn elab07_ac3_event_read_bool_outside_guard_reaction_body() {
 
 #[test]
 fn elab11_ac1_none_some_n_written_parameter_type_option() {
-    // ELAB-11 AC 1 (§3.2.8, exception 1): `None` and `Some(n)` written for an optional reference parameter are `E0180`
-    for argument in ["None", "Some(a)", "Some(1)", "(None)"] {
+    // ELAB-11 AC 1 (§3.2.10): `None` is written for an optional reference parameter as for any optional one (re-pinned from
+    // `E0180`, finding 31). `Some(..)` of a discrete carrier stays `E0180`: its payload is typed as the value read, not the reference
+    let held = |argument: &str| {
         let src = format!("fn held(c: Bit<u8>?) -> u8 {{ 0 }}\nmodule Top(in clk: Bit, in a: Bit<u8>, out d: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ d <- held({argument}); }} }}\n");
-        let found = CheckedSource::standard_findings(&src);
-        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0180"], "{argument}: {found:?}");
+        CheckedSource::standard_findings(&src).into_iter().map(|(code, _)| code).collect::<Vec<_>>()
+    };
+    for argument in ["a", "None", "(None)"] {
+        assert_eq!(held(argument), Vec::<String>::new(), "{argument}");
+    }
+    for argument in ["Some(a)", "Some(1)"] {
+        assert_eq!(held(argument), ["E0180"], "{argument}");
     }
 }
 
 #[test]
-fn elab11_ac1_the_second_node_of_a_branch_is_not_written_as_an_option() {
-    // ELAB-11 AC 1 (§3.2.8, exception 1): the `b` of `limit`, of the other functions over a carrier, of a probe and of a function of
-    // the user is an optional reference; bare or left out it is taken, as `None` or in `Some` it is `E0180`, whatever its nature
+fn elab11_ac1_the_second_node_of_a_branch_is_written_as_an_option() {
+    // ELAB-11 AC 1 (§3.2.10): the `b` of `limit`, of the other functions over a carrier, of a probe and of a function of the user
+    // is an optional reference: named, left out, `None` or `Some(node)` (re-pinned from `E0180`, finding 31)
     let codes = |call: &str| {
-        let source = format!("fn across(a: Electrical, b: Option<Electrical>) -> f64 {{ v(a, b) }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; signal held: Tracked; }}\nanalog for Top {{ i(a) +> {call}; }}\n");
+        let source = format!("fn across(a: Electrical, b: Option<Electrical>) -> f64 {{ v(a, b) }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ i(a) +> {call}; }}\n");
         CheckedSource::standard_findings(&source).into_iter().map(|(code, _)| code).collect::<Vec<_>>()
     };
     for (left_out, second) in [("limit(a, |new, old| new", ", b: "), ("ddt(a", ", "), ("delay(a, 1n", ", b: "), ("v(a", ", "), ("potential(a", ", "), ("across(a", ", ")] {
         assert_eq!(codes(&format!("{left_out})")), Vec::<String>::new(), "{left_out}");
-        assert_eq!(codes(&format!("{left_out}{second}o)")), Vec::<String>::new(), "{left_out}");
-        for written in ["Some(o)", "(Some(o))", "Some(held)", "None", "(None)"] {
-            assert_eq!(codes(&format!("{left_out}{second}{written})")), ["E0180"], "{left_out}{second}{written}");
+        for written in ["o", "Some(o)", "(Some(o))", "None", "(None)"] {
+            assert_eq!(codes(&format!("{left_out}{second}{written})")), Vec::<String>::new(), "{left_out}{second}{written}");
         }
     }
 }

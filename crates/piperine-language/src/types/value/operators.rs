@@ -5,7 +5,7 @@
 //! and no call is recorded; with none the operator is `E0180` naming the missing `impl`.
 
 use crate::msl::Span;
-use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, FileId, LanguageItem, PomResolution};
+use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, Design, FileId, LanguageItem, PomResolution};
 
 use super::ExpressionTyping;
 use super::expression::OperandType;
@@ -17,7 +17,7 @@ use super::methods::ImplCandidate;
 
 /// An operator whose meaning on a library type is a trait function (H.10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum OperatorTrait {
+pub(crate) enum OperatorTrait {
     /// `a & b`.
     BitAnd,
     /// `a | b`.
@@ -54,60 +54,61 @@ pub(super) enum OperatorTrait {
     GreaterThan,
     /// `a >= b`.
     GreaterEqual,
+    /// `a && b`, whose right operand is passed as a closure.
+    LogicalAnd,
+    /// `a || b`, whose right operand is passed as a closure.
+    LogicalOr,
 }
 
 impl OperatorTrait {
+    /// Each binary operator a trait names, with its row: the one table read both ways.
+    const BINARY: [(BinaryOperator, OperatorTrait); 16] = [
+        (BinaryOperator::BitAnd, Self::BitAnd),
+        (BinaryOperator::BitOr, Self::BitOr),
+        (BinaryOperator::BitXor, Self::BitXor),
+        (BinaryOperator::Shl, Self::Shl),
+        (BinaryOperator::Shr, Self::Shr),
+        (BinaryOperator::Eq, Self::Eq),
+        (BinaryOperator::Ne, Self::Ne),
+        (BinaryOperator::Add, Self::Add),
+        (BinaryOperator::Sub, Self::Sub),
+        (BinaryOperator::Mul, Self::Mul),
+        (BinaryOperator::Div, Self::Div),
+        (BinaryOperator::Rem, Self::Rem),
+        (BinaryOperator::LessThan, Self::LessThan),
+        (BinaryOperator::LessEqual, Self::LessEqual),
+        (BinaryOperator::GreaterThan, Self::GreaterThan),
+        (BinaryOperator::GreaterEqual, Self::GreaterEqual),
+    ];
+
     /// The trait of a binary operator, `None` for an operator no trait names (§1.5, H.10 rule 5).
     pub(super) fn of_binary(op: BinaryOperator) -> Option<OperatorTrait> {
-        match op {
-            BinaryOperator::BitAnd => Some(Self::BitAnd),
-            BinaryOperator::BitOr => Some(Self::BitOr),
-            BinaryOperator::BitXor => Some(Self::BitXor),
-            BinaryOperator::Shl => Some(Self::Shl),
-            BinaryOperator::Shr => Some(Self::Shr),
-            BinaryOperator::Eq => Some(Self::Eq),
-            BinaryOperator::Ne => Some(Self::Ne),
-            BinaryOperator::Add => Some(Self::Add),
-            BinaryOperator::Sub => Some(Self::Sub),
-            BinaryOperator::Mul => Some(Self::Mul),
-            BinaryOperator::Div => Some(Self::Div),
-            BinaryOperator::Rem => Some(Self::Rem),
-            BinaryOperator::LessThan => Some(Self::LessThan),
-            BinaryOperator::LessEqual => Some(Self::LessEqual),
-            BinaryOperator::GreaterThan => Some(Self::GreaterThan),
-            BinaryOperator::GreaterEqual => Some(Self::GreaterEqual),
-            _ => None,
-        }
+        Self::BINARY.iter().find(|(written, _)| *written == op).map(|(_, operator)| *operator)
+    }
+
+    /// The binary operator this is written with, `None` for a unary one.
+    pub(crate) fn binary(self) -> Option<BinaryOperator> {
+        Self::BINARY.iter().find(|(_, operator)| *operator == self).map(|(written, _)| *written)
+    }
+
+    /// The operator whose trait function is the library item `item`, `None` for any other item.
+    pub(crate) fn of_function(item: LanguageItem) -> Option<OperatorTrait> {
+        Self::BINARY.iter().map(|(_, operator)| *operator).chain([Self::Not, Self::Neg]).find(|operator| operator.function_item() == item)
+    }
+
+    /// The trait of the operator (H.10): the one that declares the function it calls. `None` in a `std` without it.
+    fn trait_declaration(self, design: &Design) -> Option<DeclarationId> {
+        design.declaration_data(design.language_items().declaration(self.function_item())?).parent
     }
 
     /// Whether the operator is one of `PartialEq` or `PartialOrd`, which give a `bool` for two operands of one type.
     fn is_comparison(self) -> bool {
-        matches!(self.trait_item(), LanguageItem::PartialEq | LanguageItem::PartialOrd)
+        matches!(self, Self::Eq | Self::Ne | Self::LessThan | Self::LessEqual | Self::GreaterThan | Self::GreaterEqual)
     }
 
     /// Whether the operator is `<<` or `>>`, whose right operand is an amount of its own type.
     fn is_shift(self) -> bool {
         matches!(self, Self::Shl | Self::Shr)
-    }
-
-    /// The library trait of the operator (H.10), whose name messages give.
-    pub(super) fn trait_item(self) -> LanguageItem {
-        match self {
-            Self::BitAnd => LanguageItem::BitAnd,
-            Self::BitOr => LanguageItem::BitOr,
-            Self::BitXor => LanguageItem::BitXor,
-            Self::Not => LanguageItem::Not,
-            Self::Shl => LanguageItem::Shl,
-            Self::Shr => LanguageItem::Shr,
-            Self::Eq | Self::Ne => LanguageItem::PartialEq,
-            Self::Add => LanguageItem::Add,
-            Self::Sub => LanguageItem::Sub,
-            Self::Mul => LanguageItem::Mul,
-            Self::Div => LanguageItem::Div,
-            Self::Rem => LanguageItem::Rem,
-            Self::Neg => LanguageItem::Neg,
-            Self::LessThan | Self::LessEqual | Self::GreaterThan | Self::GreaterEqual => LanguageItem::PartialOrd,
-        }
     }
 
     /// The trait function the operator calls, as a library item (`BitAnd::bitand`).
@@ -131,6 +132,8 @@ impl OperatorTrait {
             Self::LessEqual => LanguageItem::LessEqualFunction,
             Self::GreaterThan => LanguageItem::GreaterThanFunction,
             Self::GreaterEqual => LanguageItem::GreaterEqualFunction,
+            Self::LogicalAnd => LanguageItem::LogicalAndFunction,
+            Self::LogicalOr => LanguageItem::LogicalOrFunction,
         }
     }
 
@@ -155,6 +158,8 @@ impl OperatorTrait {
             Self::LessEqual => "<=",
             Self::GreaterThan => ">",
             Self::GreaterEqual => ">=",
+            Self::LogicalAnd => "&&",
+            Self::LogicalOr => "||",
         }
     }
 }
@@ -199,7 +204,7 @@ impl ExpressionTyping<'_, '_> {
             return Some(left);
         }
         self.check(other, &left);
-        if operator.trait_item() == LanguageItem::PartialEq {
+        if matches!(operator, OperatorTrait::Eq | OperatorTrait::Ne) {
             self.trait_typing().reach_part_equal_functions(&left);
         }
         // beside an item read through a template the literal has the type of the item, which its module gives (§8.4.8): no default chooses it
@@ -237,7 +242,7 @@ impl ExpressionTyping<'_, '_> {
         }
         let functions = self.operator_functions(operator, ty);
         functions.into_iter().any(|function| self.is_run_by_the_engine(function))
-            || DerivedTrait::of_item(operator.trait_item()).is_some_and(|which| self.trait_typing().has_by_parts(ty, which))
+            || operator.trait_declaration(self.state.design).and_then(|declared| self.state.design.language_items().item(declared)).and_then(DerivedTrait::of_item).is_some_and(|which| self.trait_typing().has_by_parts(ty, which))
     }
 
     /// Whether the engine gives the body of `function` (`extern "intrinsic"`).
@@ -259,7 +264,7 @@ impl ExpressionTyping<'_, '_> {
         let written: Vec<DeclarationId> = functions.iter().copied().filter(|function| !self.is_run_by_the_engine(*function)).collect();
         let Some(rhs) = rhs.filter(|_| !written.is_empty()) else { return true };
         if written.len() == functions.len() {
-            return self.parts_take(operator.trait_item(), ty, rhs);
+            return operator.trait_declaration(self.state.design).and_then(|declared| self.state.design.language_items().item(declared)).is_some_and(|item| self.parts_take(item, ty, rhs));
         }
         // a bare literal is of the engine's own type, and is typed when it meets the operand beside it
         self.integer_literal_text(rhs).is_some() || !self.a_written_impl_takes(&written, ty, rhs)
@@ -347,95 +352,65 @@ impl ExpressionTyping<'_, '_> {
         None
     }
 
-    /// `lhs || rhs` or `lhs && rhs` where `lhs` has the type `lhs_ty`, which is no `bool` and no `Event`: the call `LogicalOr::logical_or(lhs, || rhs)`
-    /// (`LogicalAnd::logical_and` for `&&`) of the one `impl` for `lhs_ty`, whose `Rhs` the right operand is checked against and whose
-    /// `Out` the expression has (H.10). `E0180` naming the trait when `lhs_ty` has no `impl`, and for a type parameter the bound to
-    /// write; `None` after a diagnostic.
-    pub(in crate::types) fn logical_operator_call(&mut self, whole: BodyExpressionId, is_and: bool, lhs_ty: &CheckedType, rhs: BodyExpressionId) -> Option<CheckedType> {
+    /// `lhs || rhs` or `lhs && rhs` where `lhs` has the type `lhs_ty`, which is no `bool` and no `Event`: the call
+    /// `LogicalOr::logical_or(lhs, || rhs)` of the one `impl` for `lhs_ty` (H.10). It differs from every other operator in one
+    /// thing: the right operand is typed as the result of the closure it is passed in, the trait's `Rhs`. `None` after a
+    /// diagnostic.
+    pub(in crate::types) fn logical_operator_call(&mut self, whole: BodyExpressionId, operator: OperatorTrait, lhs_ty: &CheckedType, rhs: BodyExpressionId) -> Option<CheckedType> {
         let (file, span) = (self.file_of_expression(whole), self.state.design.expression_node(whole).span);
-        let (trait_item, function_item, symbol) = if is_and { (LanguageItem::LogicalAnd, LanguageItem::LogicalAndFunction, "&&") } else { (LanguageItem::LogicalOr, LanguageItem::LogicalOrFunction, "||") };
-        let trait_declaration = self.state.design.language_items().declaration(trait_item);
-        let headers = match lhs_ty {
-            CheckedType::Param(param) => self.bound_logical_headers(*param, function_item, trait_declaration),
-            _ => self.state.traits.library_functions(function_item, lhs_ty).into_iter().filter_map(|function| {
-                let owner = self.state.design.declaration_data(function).parent?;
-                let (_, arguments) = BoundCheck::new(self).impl_header(owner, trait_declaration?, lhs_ty)?;
-                Some((function, arguments))
-            }).collect(),
-        };
+        let headers = self.logical_headers(operator, lhs_ty);
         // only the impls that take the receiver: a struct whose field is an open float literal is taken by the impl of each width
-        let headers: Vec<(DeclarationId, Vec<GenericValue>)> = headers.into_iter().filter(|(function, _)| self.receiver_taken_by(*function, lhs_ty).is_some()).collect();
-        let Some(rhs_ty) = self.infer(rhs) else { return None };
-        let taking: Vec<&(DeclarationId, Vec<GenericValue>)> = headers.iter().filter(|(_, arguments)| matches!(arguments.first(), Some(GenericValue::Type(wanted)) if rhs_ty.fits(wanted) && self.state.literals.admits(&rhs_ty, wanted))).collect();
-        let name = lhs_ty.source_name(self.state.design);
-        let trait_name = self.state.design.language_items().declaration(trait_item).and_then(|decl| self.state.design.declaration_data(decl).name.as_ref()).map_or_else(String::new, |name| name.text.clone());
-        match taking.as_slice() {
-            [(function, arguments)] => {
-                // the chosen impl settles the receiver's open widths, in the one write of a choice, as any operator's does
-                if !matches!(lhs_ty, CheckedType::Param(_)) && let Some(own) = self.receiver_taken_by(*function, lhs_ty) {
-                    self.receiver_settled(lhs_ty, own);
-                }
-                // the call the expression makes is the `impl`'s function, whose closure argument the lowering builds from `rhs`; through a
-                // bound it is the trait's function, which the instance dispatches to the `impl` of its type (rule of every operator)
-                let callee = if matches!(lhs_ty, CheckedType::Param(_)) { Callee::Bound { item: *function } } else { Callee::Method(*function) };
-                self.state.result.callees.insert(whole, callee);
-                self.reach(*function);
-                // through a bound every `impl` of the trait function may be the one an instance picks, as for any method (`method_call_of`)
-                if matches!(lhs_ty, CheckedType::Param(_)) {
-                    let implementations = self.state.traits.implementations_of(*function);
-                    implementations.into_iter().for_each(|item| self.reach(item));
-                }
-                match arguments.get(1) {
-                    Some(GenericValue::Type(out)) => Some(out.clone()),
-                    _ => Some(lhs_ty.clone()),
-                }
-            }
-            [] => {
-                let message = if matches!(lhs_ty, CheckedType::Param(_)) {
-                    format!("mismatched types: `{name}` has no `{trait_name}`, so `{symbol}` does not apply to it: add `{name}: {trait_name}` to its bounds (Appendix H.10)")
-                } else if headers.is_empty() {
-                    format!("mismatched types: `{name}` has no `{trait_name}`, so `{symbol}` does not apply to it (Appendix H.10)")
-                } else {
-                    format!("mismatched types: no `impl {trait_name}` of `{name}` takes `{}` as its right operand (Appendix H.10)", rhs_ty.source_name(self.state.design))
-                };
-                self.coded(file, "E0180", span, message, "an operator no `impl` gives");
-                None
-            }
-            several => {
-                let functions: Vec<DeclarationId> = several.iter().map(|(function, _)| *function).collect();
-                self.ambiguous_logical_operator(file, span, (symbol, &trait_name), lhs_ty, &functions);
-                None
-            }
+        let headers: Vec<(ImplCandidate, Vec<GenericValue>)> = headers.into_iter().filter_map(|(function, arguments)| {
+            let own = self.receiver_taken_by(function, lhs_ty)?;
+            Some((ImplCandidate { entry: None, function, own }, arguments))
+        }).collect();
+        let rhs_ty = self.infer(rhs)?;
+        let mut taking: Vec<&(ImplCandidate, Vec<GenericValue>)> = headers.iter().filter(|(_, arguments)| matches!(arguments.first(), Some(GenericValue::Type(wanted)) if rhs_ty.fits(wanted) && self.state.literals.admits(&rhs_ty, wanted))).collect();
+        if taking.len() > 1 {
+            let accepting: Vec<ImplCandidate> = taking.iter().map(|(candidate, _)| candidate.clone()).collect();
+            self.two_operator_impls(span, file, operator, lhs_ty, &accepting);
+            return None;
+        }
+        let Some((ImplCandidate { function, own, .. }, arguments)) = taking.pop() else {
+            self.operator_refused(file, span, operator, lhs_ty, Some(rhs), headers.is_empty());
+            return None;
+        };
+        // the chosen impl settles the receiver's open widths, in the one write of a choice, as any operator's does
+        let through_bound = matches!(lhs_ty, CheckedType::Param(_));
+        if !through_bound {
+            self.receiver_settled(lhs_ty, own.clone());
+        }
+        // the call the expression makes is the `impl`'s function, whose closure argument the lowering builds from `rhs`; through a
+        // bound it is the trait's function, which the instance dispatches to the `impl` of its type (rule of every operator)
+        let function = *function;
+        self.state.result.callees.insert(whole, if through_bound { Callee::Bound { item: function } } else { Callee::Method(function) });
+        self.reach(function);
+        // through a bound every `impl` of the trait function may be the one an instance picks, as for any method (`method_call_of`)
+        if through_bound {
+            let implementations = self.state.traits.implementations_of(function);
+            implementations.into_iter().for_each(|item| self.reach(item));
+        }
+        match arguments.get(1) {
+            Some(GenericValue::Type(out)) => Some(out.clone()),
+            _ => Some(lhs_ty.clone()),
         }
     }
 
-    /// The function of the logical trait (`function_item`) with the arguments the bounds of the type parameter `param` give the trait
-    /// (`Rhs`, `Out`, the defaults filled): what an `impl` header is for a concrete type, so an operator through a bound takes the
-    /// bound's trait as every other operator does.
-    fn bound_logical_headers(&mut self, param: DeclarationId, function_item: LanguageItem, trait_declaration: Option<DeclarationId>) -> Vec<(DeclarationId, Vec<GenericValue>)> {
+    /// Each function of the logical trait of `operator` that `lhs_ty` has, with the arguments it has the trait with (`Rhs`,
+    /// `Out`, the defaults filled): an `impl` header for a concrete type, a bound's arguments for a type parameter.
+    fn logical_headers(&mut self, operator: OperatorTrait, lhs_ty: &CheckedType) -> Vec<(DeclarationId, Vec<GenericValue>)> {
         let design = self.state.design;
-        let Some(name) = design.language_items().declaration(function_item).and_then(|function| design.declaration_data(function).name.as_ref().map(|name| name.text.clone())) else { return Vec::new() };
-        let given = self.generics().trait_member_candidates(param, AssociatedName::function(&name));
-        given.into_iter().filter(|(function, _)| self.trait_of_function(*function) == trait_declaration).filter_map(|(function, arguments)| Some((function, arguments?.values))).collect()
-    }
-
-    /// `E0181` for `symbol` on `lhs_ty`: the `impl` functions `functions` of `trait_name` all take the operands. Impls for two
-    /// float widths of the receiver (`H<f32>` and `H<f64>`) are named by the self types they read it as (§1.4.2).
-    fn ambiguous_logical_operator(&mut self, file: FileId, span: Span, (symbol, trait_name): (&str, &str), lhs_ty: &CheckedType, functions: &[DeclarationId]) {
-        let owns: Vec<CheckedType> = functions.iter().filter_map(|function| self.receiver_taken_by(*function, lhs_ty)).collect();
-        if owns.windows(2).all(|pair| pair[0] == pair[1]) {
-            let name = lhs_ty.source_name(self.state.design);
-            self.ambiguous_operator_named(file, span, symbol, &name, trait_name);
-            return;
+        let trait_declaration = operator.trait_declaration(design);
+        if let CheckedType::Param(param) = lhs_ty {
+            let Some(name) = design.language_items().declaration(operator.function_item()).and_then(|function| design.declaration_data(function).name.as_ref().map(|name| name.text.clone())) else { return Vec::new() };
+            let given = self.generics().trait_member_candidates(*param, AssociatedName::function(&name));
+            return given.into_iter().filter(|(function, _)| self.trait_of_function(*function) == trait_declaration).filter_map(|(function, arguments)| Some((function, arguments?.values))).collect();
         }
-        let named: Vec<String> = owns.iter().map(|own| format!("`{trait_name}` for `{}`", own.source_name(self.state.design))).collect();
-        let message = format!("the impls {} each take the operands of `{symbol}`, whose float widths nothing fixes: the operator is ambiguous (§1.4.2)", named.join(" and "));
-        self.coded(file, "E0181", span, message, "an operator two impls give");
-    }
-
-    /// `E0181` for `symbol` on `name`: two `impl`s of `trait_name` take the operands.
-    fn ambiguous_operator_named(&mut self, file: FileId, span: Span, symbol: &str, name: &str, trait_name: &str) {
-        self.coded(file, "E0181", span, format!("`{symbol}` on `{name}` is given by two `impl {trait_name}` that both take its operands, and nothing says which one is wanted (D-6)"), "an operator two impls give");
+        self.operator_functions(operator, lhs_ty).into_iter().filter_map(|function| {
+            let owner = self.state.design.declaration_data(function).parent?;
+            let (_, arguments) = BoundCheck::new(self).impl_header(owner, trait_declaration?, lhs_ty)?;
+            Some((function, arguments))
+        }).collect()
     }
 
     /// The functions of the trait of `operator` that the type `ty` has as a project's `impl`s.
@@ -448,7 +423,7 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn bound_gives_operator(&mut self, param: DeclarationId, operator: OperatorTrait) -> bool {
         let design = self.state.design;
         let Some(name) = design.language_items().declaration(operator.function_item()).and_then(|function| design.declaration_data(function).name.as_ref().map(|name| name.text.clone())) else { return false };
-        let own_trait = design.language_items().declaration(operator.trait_item());
+        let own_trait = operator.trait_declaration(design);
         let given = self.generics().trait_member_candidates(param, AssociatedName::function(&name));
         given.iter().any(|(function, _)| self.trait_of_function(*function) == own_trait)
     }
@@ -611,7 +586,14 @@ impl ExpressionTyping<'_, '_> {
         let one_self = accepting.windows(2).all(|pair| pair[0].own == pair[1].own);
         let design = self.state.design;
         let named: Vec<String> = accepting.iter().map(|ImplCandidate { function, own, .. }| {
-            let rhs = self.declared_signature(*function).and_then(|(params, _)| params.get(1).map(|rhs| rhs.source_name(design)));
+            // the right operand of a logical operator is passed as a closure: what the `impl` takes is the closure's result
+            let rhs = self.declared_signature(*function).and_then(|(params, _)| params.get(1).cloned()).map(|rhs| match rhs {
+                CheckedType::Param(parameter) => match self.generics().callable_of(parameter) {
+                    Some(CheckedType::Fn(_, result, _)) => result.source_name(design),
+                    _ => rhs.source_name(design),
+                },
+                other => other.source_name(design),
+            });
             let written = rhs.map_or_else(|| trait_name.clone(), |rhs| format!("{trait_name}<{rhs}>"));
             if one_self { format!("`{written}`") } else { format!("`{written}` for `{}`", own.source_name(design)) }
         }).collect();
@@ -629,7 +611,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The name of the library trait of `operator`, for messages.
     fn operator_trait_name(&self, operator: OperatorTrait) -> String {
-        self.state.design.language_items().declaration(operator.trait_item()).and_then(|decl| self.state.design.declaration_data(decl).name.as_ref()).map_or_else(|| format!("{:?}", operator.trait_item()), |name| name.text.clone())
+        operator.trait_declaration(self.state.design).and_then(|decl| self.state.design.declaration_data(decl).name.as_ref()).map_or_else(|| format!("{operator:?}"), |name| name.text.clone())
     }
 
     /// `E0180`: no `impl` of the operator's trait serves the operands. `missing` is true when the left type has

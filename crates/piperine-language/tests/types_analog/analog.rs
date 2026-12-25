@@ -195,11 +195,12 @@ fn frequency_analysis_kinds_and_bound_step_type() {
     // an argument that is no kind of analysis is a mismatch (§8.5.6)
     let (_, d) = ElectricalSource::diagnostics("", "let x = analysis(Some);");
     assert_eq!(CheckedSource::codes(&d), ["E0180"]);
-    assert!(d[0].diagnostic.message.contains("a variant of `Analysis`"), "{}", d[0].diagnostic.message);
+    // (the messages re-pinned by finding 28: the parameter's type is the whole rule)
+    assert!(d[0].diagnostic.message.contains("expected `Analysis`, found `Option<T>`"), "{}", d[0].diagnostic.message);
     // and so is the name of a module (Appendix G.68)
     let (_, d) = ElectricalSource::diagnostics("module Tran(a: Electrical) {}", "let x = analysis(Tran);");
     assert_eq!(CheckedSource::codes(&d), ["E0180"]);
-    assert!(d[0].diagnostic.message.contains("found `Tran, a `module` item"), "{}", d[0].diagnostic.message);
+    assert!(d[0].diagnostic.message.contains("expected `Analysis`, found `module `Tran``"), "{}", d[0].diagnostic.message);
 
     // §8.2.5: `freq()` is continuous, so a definition may not read it (`E0336`); `analysis(Analysis::Dc)` is
     // constant during an analysis (§14.4.1), so it may be read there.
@@ -267,7 +268,7 @@ fn a_declared_stage_is_the_result_stage() {
     // `at` takes a discrete time (§13 rule 11). A result declared `#[stage(solve)]` reads the solve
     let src = "module Top(p: Electrical) { let e = at(ddt(p)); }";
     let found = MarkedCore::diagnostics("#[stage(solve)]", src);
-    assert_eq!(CheckedSource::codes(&found), ["E0442"], "{found:?}");
+    assert_eq!(CheckedSource::codes(&found), ["E0188"], "{found:?}");
     // a call of an item that declares its stage has the later of that stage and its inputs that write no limit: the carrier is a
     // reference and has no stage, so a result declared `#[stage(param)]` is one, whatever node it reads
     let found = MarkedCore::diagnostics("#[stage(param)]", src);
@@ -275,7 +276,7 @@ fn a_declared_stage_is_the_result_stage() {
     // an input that is an expression is folded in: `noise` declared so over `v(p)` is still `continuous`
     let marked = |attribute: &str, src: &str| MarkedCore::with_attribute("#[stage(continuous)]\n    pub extern \"intrinsic\" module noise(", &format!("{attribute}\n    pub extern \"intrinsic\" module noise("), src);
     let found = marked("#[stage(param)]", "module Top(p: Electrical) { let e = at(noise(v(p), None)); }");
-    assert_eq!(CheckedSource::codes(&found), ["E0442"], "{found:?}");
+    assert_eq!(CheckedSource::codes(&found), ["E0188"], "{found:?}");
     let found = marked("#[stage(param)]", "module Top(p: Electrical) { let e = at(noise(1.0, None)); }");
     assert!(found.is_empty(), "{found:?}");
 }

@@ -5,7 +5,7 @@
 
 
 use piperine_language::pom::{Design, BodyExpressionId, BodyExpressionKind};
-use piperine_language::types::{Builtin, CheckedType, Types, WrittenStream};
+use piperine_language::types::{Builtin, CheckedType, Types};
 use piperine_language_fixtures::buck::BuckSource;
 use piperine_language_fixtures::checked::CheckedSource;
 
@@ -209,7 +209,7 @@ fn a_continuous_at_is_e0442() {
     ] {
         let src = format!("module Top(p: Electrical) {{ {body} }}");
         let d = CheckedSource::standard_expected_diagnostics(&src);
-        assert_eq!(CheckedSource::codes(&d), ["E0442"], "{body}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert_eq!(CheckedSource::codes(&d), ["E0188"], "{body}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(&src, &d[0]), at, "{body}");
     }
     // A time that reads carriers and params is discrete.
@@ -421,14 +421,17 @@ fn emit_is_typed_in_a_reaction() {
     // DIG-05 AC 11 (§19 rules 10 and 11): `emit("conv", code: q, ok: true)` in a reaction has the
     // fields of a value type; `log` and `require` of the stdlib type-check when a reaction calls
     // them, the buck's `Supervisor` and the stdlib's `Never` among them; a string literal is `&str`.
-    let src = "module Top(in clk: Bit, in d: Bit<u10>) { }\ndigital for Top {\n    on clk.rise() {\n        let q = d;\n        emit(\"conv\", code: q, ok: true);\n        log(Severity::Warning, \"top: fault\");\n        require(\"in_range\", q < 1000);\n    }\n}";
+    let src = "fn twice(x: f64) -> f64 { x * 2.0 }\nmodule Top(in clk: Bit, in d: Bit<u10>) { }\ndigital for Top {\n    on clk.rise() {\n        let q = d;\n        emit(\"conv\", code: q, ok: true);\n        log(Severity::Warning, \"top: fault\");\n        require(\"in_range\", q < 1000);\n    }\n}";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
     assert_eq!(types.value_type(CheckedSource::expressions_reading(&design, &types, src, "emit(\"conv\", code: q, ok: true)")[0]), Some(&CheckedType::Unit));
     assert_eq!(types.value_type(CheckedSource::expressions_reading(&design, &types, src, "\"top: fault\"")[0]), Some(&CheckedType::Str));
     let (log, require) = (CheckedSource::standard_function(&design, "log"), CheckedSource::standard_function(&design, "require"));
-    assert_eq!(types.emits(log).map(|s| s.iter().cloned().collect::<Vec<_>>()), Some(vec![WrittenStream::Named("log".to_string())]));
-    assert_eq!(types.emits(require).map(|s| s.iter().cloned().collect::<Vec<_>>()), Some(vec![WrittenStream::Named("checks".to_string())]));
+    // re-pinned (finding 40): the check answers whether a function emits, by the stage inference, and exports no stream table; the
+    // streams `log` and `require` write are held by the run's records and by `E0603`
+    assert!(types.function_emits(&design, log) && types.function_emits(&design, require));
+    let silent = CheckedSource::declaration(&design, "twice", |kind| matches!(kind, piperine_language::pom::DeclarationKind::Fn(_)));
+    assert!(!types.function_emits(&design, silent));
     assert!(types.reached().contains(&log) && types.reached().contains(&require));
     // The stdlib's own monitor places and checks: `Never` is `on clk.rise() { require(..) }`.
     let src = "module Top(in clk: Bit, in bad: Bit) { let n = Never(clk, bad); }";
@@ -500,6 +503,10 @@ fn emit_where_it_is_not_allowed_is_e0601() {
         // the operand is a `bool` function, so the only fault is the emission (with `require`'s `()` as the operand, the type fault
         // would come first and the emission at the same span would be dropped, one diagnostic per span)
         (format!("{items}module Top(in a: Bit, out q: Bit) {{ q = !check(true); }}"), "check(true)", "E0601"),
+        // a closure written in a definition is called there or nowhere: what it would emit is written in the definition, called
+        // or not (an uncalled one was the internal error `P0004`)
+        (format!("{items}module Top() {{ signal a: Bit; a = {{ let f = |q: bool| -> bool {{ let y = check(q); y }}; true }}; }}"), "check(q)", "E0601"),
+        (format!("module Top() {{ signal a: Bit; a = {{ let f = |q: u8| -> u8 {{ emit(\"t\", x: q); q }}; true }}; }}"), "emit(\"t\", x: q)", "E0601"),
     ] {
         let d = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!(CheckedSource::codes(&d)[0], code, "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());

@@ -71,7 +71,8 @@ fn delay_noise_and_simparam_type_and_wait_for_lowering() {
     // left out, given, or `None`; the elaborator refuses it with `P0001` until its lowering task.
     for body in [
         "let x: f64 = delay(a, 1n);",
-        "let x: f64 = delay(a, 1n, 2n);",
+        "let x: f64 = delay_within(a, 1n, 2n);",
+        "let x: f64 = delay_within(a, 1n, 2n, None);",
         "let x: f64 = delay(a, 1n, None);",
         "let x: f64 = noise(1e-18);",
         "let x: f64 = noise(1e-18, \"thermal\");",

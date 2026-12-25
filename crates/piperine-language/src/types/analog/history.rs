@@ -55,18 +55,14 @@ impl AnalogTyping<'_, '_> {
     }
 
     /// Whether the slots `carriers` of the call `call` of `function` hold nodes of one nature (`E0240`) that satisfies the bounds of the
-    /// first parameter (`E0187`); a value in the place of the carrier is `E0187`, and one in the place of `b` is no node, `E0180`,
-    /// as is a node written `None` or `Some(..)` (§3.2.8).
+    /// first parameter (`E0187`); a value in the place of the carrier is `E0187`, and one in the place of `b` is no node, `E0180`.
     fn reads_carriers(&mut self, call: BodyExpressionId, function: DeclarationId, carriers: &[usize], slots: &[Option<BodyExpressionId>]) -> bool {
-        if self.expressions().refuse_optional_nodes(carriers.iter().filter_map(|slot| slots[*slot])) {
-            return false;
-        }
         let file = self.file_of_expression(call);
         let named: Vec<(usize, BodyExpressionId)> = carriers.iter().filter_map(|slot| Some((*slot, slots[*slot]?))).collect();
         let mut natures = Vec::new();
         let mut fits = true;
         for (slot, value) in named {
-            match self.expressions().infer(value) {
+            match self.expressions().node_operand(value, &natures) {
                 Some(CheckedType::AnyNode) => {}
                 Some(node) if matches!(node, CheckedType::Node(_)) || self.modules().is_nature_parameter(&node) => natures.push(node),
                 Some(optional) if self.is_optional_node(&optional) => {}

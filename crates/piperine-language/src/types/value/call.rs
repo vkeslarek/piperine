@@ -174,8 +174,8 @@ impl ExpressionTyping<'_, '_> {
     /// `(if c { f } else { g })(x)`): its value is called by the type it has (§1.5). A function type takes the arguments; any other
     /// type is `E0180`. A callee that did not type has its own diagnostic.
     fn value_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
-        if let Some(closure) = self.closure_expression(callee).filter(|closure| self.has_open_parameter(*closure)) {
-            return self.closure_called_where_written(callee, closure, args);
+        if self.closure_expression(callee).is_some_and(|closure| self.has_open_parameter(closure)) {
+            return self.closure_called_where_written(callee, args);
         }
         let callee_type = match self.infer(callee) {
             // a value of a type parameter bound by `Fn(A) -> R` is called through the bound, a field or a local alike (§3.8.6)
@@ -214,13 +214,10 @@ impl ExpressionTyping<'_, '_> {
     /// types from the arguments of this call, as a closure bound by `let` takes them from its first call (§1.4.4): the
     /// arguments are typed first, then the closure's body against them. The callee `callee`, the closure through parentheses
     /// or a block, has the closure's type; the call has its result.
-    fn closure_called_where_written(&mut self, callee: BodyExpressionId, closure: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
+    fn closure_called_where_written(&mut self, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         let given: Vec<Option<CheckedType>> = args.iter().map(|argument| self.infer(argument.value)).collect();
         let declared: Vec<CheckedType> = given.into_iter().collect::<Option<_>>()?;
-        let result = self.closure_typed(closure, &declared, None)?;
-        let typed = self.state.result.expressions[closure.index()].clone();
-        self.state.result.expressions[callee.index()] = typed;
-        Some(result)
+        self.closure_typed_in_place(callee, &declared, None)
     }
 
     /// A call of a function of the reachable set: arguments against the declared parameters,
@@ -261,7 +258,7 @@ impl ExpressionTyping<'_, '_> {
         }
         if self.state.design.declaration_data(function).generics_span.is_some() {
             let typed = self.generics().generic_call(expr, callee, function, args);
-            self.check_text_reader_call(expr, function, args, typed.as_ref());
+            self.check_text_reader_call(function, args, typed.as_ref());
             return typed;
         }
         if let Some(owner) = self.generic_impl_of(function) {

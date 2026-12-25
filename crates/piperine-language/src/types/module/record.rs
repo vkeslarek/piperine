@@ -58,12 +58,7 @@ pub(in crate::types) struct Records {
     open: Vec<DeclarationId>,
 }
 
-impl Records {
-    /// The streams of every function that writes one.
-    pub(super) fn emitting(&self) -> BTreeMap<DeclarationId, BTreeSet<WrittenStream>> {
-        self.streams.iter().filter(|(_, s)| !s.is_empty()).map(|(f, s)| (*f, s.clone())).collect()
-    }
-}
+impl Records {}
 
 impl ModuleTyping<'_, '_> {
     /// A call of the `std` function `emit` (§19), its fields typed by the call (§3.2.12, §3.2.13): held to the rules of a

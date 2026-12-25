@@ -30,6 +30,7 @@ mod type_parts;
 pub(crate) use self::attributes::AttributeCatalogue;
 pub(crate) use self::carrier::coverage::ElementCoverage;
 pub(crate) use self::evaluated_instances::EvaluatedInstance;
+pub(crate) use self::value::operators::OperatorTrait;
 pub(crate) use self::value::lengths::{RangeLength, WrittenNumber};
 pub(crate) use self::module::streams::StreamFieldConflict;
 pub use self::pattern::logic_pattern::{LogicPattern, PatternFault};

@@ -5,7 +5,7 @@
 use super::ConstEval;
 use super::dispatch::AssociatedItem;
 use crate::pom::{BinaryOperator, BodyExpressionId, DeclarationId, DeclarationKind, LanguageItem, SyntaxUnaryOperator};
-use crate::types::{Callee, CheckedType};
+use crate::types::{OperatorTrait, Callee, CheckedType};
 
 /// What the instance runs for the operator at one expression.
 pub(in crate::elaboration) enum OperatorImplementation {
@@ -31,35 +31,13 @@ impl CalledOperator {
     /// The operator the trait function `item` is of, over `operands`; `None` for a function of no operator, or other operands than it
     /// takes. `||` and `&&` are no such function: the impls of `bool` are MSL.
     fn of(item: LanguageItem, operands: &[BodyExpressionId]) -> Option<CalledOperator> {
-        match (item, operands) {
-            (LanguageItem::NegFunction, [operand]) => Some(CalledOperator::Unary(SyntaxUnaryOperator::Neg, *operand)),
-            (LanguageItem::NotFunction, [operand]) => Some(CalledOperator::Unary(SyntaxUnaryOperator::Not, *operand)),
-            (_, [left, right]) => Self::binary(item).map(|operator| CalledOperator::Binary(operator, *left, *right)),
+        let operator = OperatorTrait::of_function(item)?;
+        match (operator, operands) {
+            (OperatorTrait::Neg, [operand]) => Some(CalledOperator::Unary(SyntaxUnaryOperator::Neg, *operand)),
+            (OperatorTrait::Not, [operand]) => Some(CalledOperator::Unary(SyntaxUnaryOperator::Not, *operand)),
+            (_, [left, right]) => operator.binary().map(|binary| CalledOperator::Binary(binary, *left, *right)),
             _ => None,
         }
-    }
-
-    /// The binary operator the trait function `item` is of.
-    fn binary(item: LanguageItem) -> Option<BinaryOperator> {
-        Some(match item {
-            LanguageItem::AddFunction => BinaryOperator::Add,
-            LanguageItem::SubFunction => BinaryOperator::Sub,
-            LanguageItem::MulFunction => BinaryOperator::Mul,
-            LanguageItem::DivFunction => BinaryOperator::Div,
-            LanguageItem::RemFunction => BinaryOperator::Rem,
-            LanguageItem::BitAndFunction => BinaryOperator::BitAnd,
-            LanguageItem::BitOrFunction => BinaryOperator::BitOr,
-            LanguageItem::BitXorFunction => BinaryOperator::BitXor,
-            LanguageItem::ShlFunction => BinaryOperator::Shl,
-            LanguageItem::ShrFunction => BinaryOperator::Shr,
-            LanguageItem::EqualFunction => BinaryOperator::Eq,
-            LanguageItem::NotEqualFunction => BinaryOperator::Ne,
-            LanguageItem::LessThanFunction => BinaryOperator::LessThan,
-            LanguageItem::LessEqualFunction => BinaryOperator::LessEqual,
-            LanguageItem::GreaterThanFunction => BinaryOperator::GreaterThan,
-            LanguageItem::GreaterEqualFunction => BinaryOperator::GreaterEqual,
-            _ => return None,
-        })
     }
 }
 

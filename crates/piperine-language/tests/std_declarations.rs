@@ -11,7 +11,7 @@
 use piperine_language::elaboration::Elaborator;
 use std::path::{Path, PathBuf};
 
-use piperine_language::pom::{CalleeMethod, Design, LanguageItem, Reflect, StandardLibrary};
+use piperine_language::pom::{CalleeMethod, DeclarationId, DeclarationKind, Design, LanguageItem, Reflect, StandardLibrary};
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::std_crate::StdCrate;
 use piperine_language_fixtures::spec_tables::SpecTables;
@@ -51,7 +51,7 @@ fn an_extern_intrinsic_method_is_found_by_the_ordinary_lookup_and_lowers_by_its_
     // T100 found `extern "intrinsic"` on a method `P0001`. T112 makes it the general form of §3 rule 10: the methods of
     // `std/numbers.msl` are declared so, found as any method of an `impl` is and typed from their signatures; each lowers
     // by the row of its path (`CalleeMethod`). An intrinsic method the simulator gives no body (`root`, no
-    // row) is still `P0001` "`extern` function" at its call, as an intrinsic module with none is.
+    // row) is a defect of `std`.
     let body = "let x = 4.0.sqrt(); let y = 2.0f32.powi(3); let z = 5u8.checked_add(3); let w = (-3i16).abs(); let v = true.then_some(1.0);";
     let declared = StdCrate::declaring("", &format!("{TOP}analog for Top {{ {body} }}")).with_traits();
     assert_eq!(declared.findings(), Vec::<(String, String)>::new());
@@ -62,23 +62,24 @@ fn an_extern_intrinsic_method_is_found_by_the_ordinary_lookup_and_lowers_by_its_
     // a name the `impl`s do not declare is no method of the type, and `abs` is no method of an unsigned integer
     let absent = StdCrate::declaring("", &format!("{TOP}analog for Top {{ let x = 4.0.root(); let y = 3u8.abs(); }}")).with_traits();
     assert_eq!(absent.codes(), ["E0161", "E0161"]);
-    let unbound = StdCrate::declaring("impl f64 { pub extern \"intrinsic\" fn root(self) -> f64; }", &format!("{TOP}analog for Top {{ let x = 4.0.root(); }}"));
-    assert_eq!(unbound.codes(), ["P0001"]);
-    assert!(unbound.findings()[0].1.contains("`extern` function"), "{:?}", unbound.findings());
+    let unbound = StdCrate::declaring("impl f64 { pub extern \"intrinsic\" fn root(self) -> f64; }", &format!("{TOP}analog for Top {{ let x = 4.0.root(); }}")).with_traits();
+    // no row runs it: a defect of that standard library, `P0004` at elaboration (re-pinned from `P0001` at the check, finding 33)
+    assert_eq!(unbound.codes(), Vec::<String>::new(), "{:?}", unbound.findings());
+    assert_eq!(StdElaboration::codes(&unbound), ["P0004"]);
     let in_root = StdCrate::declaring("", &format!("impl f64 {{ extern \"intrinsic\" fn root(self) -> f64; }}\n{TOP}"));
     assert_eq!(in_root.codes(), ["E0125"]);
 }
 
 #[test]
-fn an_extern_intrinsic_function_declares_in_std_and_only_there_but_a_call_is_refused_p0001() {
-    // checks today: the declaration, accepted in std and `E0125` elsewhere. missing: a call of one is `P0001` "`extern`
-    // function" (the real std's five are language items, found by their `std` path since T101; T105 declares
-    // the functions of §14 and gives every intrinsic call its lowering).
+fn an_extern_intrinsic_function_declares_in_std_and_only_there_and_an_unbound_one_is_an_internal_error() {
+    // An intrinsic of `std` nothing runs is a defect of that library: the guard `every_intrinsic_function_of_std_has_what_runs_it`
+    // holds that the real one has none, and a call of one here is `P0004` at elaboration (re-pinned from `P0001` at the check,
+    // finding 33: the list of known externs is gone)
     let declared = StdCrate::declaring("pub extern \"intrinsic\" fn root(x: f64) -> f64;", TOP);
     assert_eq!(declared.codes(), Vec::<String>::new(), "{:?}", declared.findings());
     let called = StdCrate::declaring("pub extern \"intrinsic\" fn root(x: f64) -> f64;", &format!("{TOP}analog for Top {{ let x = root(4.0); }}"));
-    assert_eq!(called.codes(), ["P0001"]);
-    assert!(called.findings()[0].1.contains("`extern` function"), "{:?}", called.findings());
+    assert_eq!(called.codes(), Vec::<String>::new(), "{:?}", called.findings());
+    assert_eq!(StdElaboration::codes(&called), ["P0004"]);
     let in_root = StdCrate::declaring("", &format!("extern \"intrinsic\" fn root(x: f64) -> f64;\n{TOP}"));
     assert_eq!(in_root.codes(), ["E0125"]);
 }
@@ -308,12 +309,13 @@ fn a_model_may_declare_its_own_ddt() {
 
 #[test]
 fn a_std_without_a_language_item_is_an_internal_error() {
-    // T101: a `std` that declares `values::logic` but no `logic::Logic` lacks a language item the call of `logic`
-    // needs: `P0004`, a defect of that standard library, never a fallback.
+    // T101: a `std` that declares `values::logic` with a `Logic` that is not `logic::Logic` cannot have its call lowered:
+    // `P0004`, a defect of that standard library, never a fallback (re-pinned from the check to elaboration, finding 33: the
+    // item `Logic` is gone and the declared result type is the check's answer)
     let values = "pub struct Logic<const N: usize> { pub value: UInt<N> }\npub extern \"intrinsic\" fn logic<const N: usize>(pattern: str) -> Logic<N>;\n";
     let source = StdCrate::declaring("pub use crate::values::*;\n", &format!("{TOP}analog for Top {{ let x = logic(\"01\"); }}")).with_namespace("values", values);
-    assert_eq!(source.codes(), ["P0004"]);
-    assert!(source.findings()[0].1.contains("`std::logic::Logic`"), "{:?}", source.findings());
+    assert_eq!(source.codes(), Vec::<String>::new(), "{:?}", source.findings());
+    assert_eq!(StdElaboration::codes(&source), ["P0004"]);
 }
 
 #[test]
@@ -748,6 +750,27 @@ fn every_kept_special_case_has_its_written_reason() {
 }
 
 #[test]
+fn every_intrinsic_function_of_std_has_what_runs_it() {
+    // The checker types any `extern "intrinsic"` function by its declared signature, so this is what holds that the engine
+    // runs each one of `std`: a language item, a row of the method table, or a function of a trait (its own or an `impl`'s).
+    let design = Design::builder().source("top.msl", "").build();
+    let items = design.language_items();
+    let unbound: Vec<String> = (0..design.declaration_count() as u32)
+        .map(DeclarationId)
+        .filter(|declaration| design.is_declared_in_std(*declaration))
+        .filter(|declaration| matches!(&design.declaration_data(*declaration).kind, DeclarationKind::Fn(function) if function.is_intrinsic()))
+        .filter(|declaration| items.item(*declaration).is_none() && items.method(*declaration).is_none())
+        .filter(|declaration| !design.declaration_data(*declaration).parent.is_some_and(|parent| match &design.declaration_data(parent).kind {
+            DeclarationKind::Trait(_) => true,
+            DeclarationKind::Impl(implementation) => implementation.trait_.is_some(),
+            _ => false,
+        }))
+        .filter_map(|declaration| design.declaration_data(declaration).name.as_ref().map(|name| name.text.clone()))
+        .collect();
+    assert_eq!(unbound, Vec::<String>::new());
+}
+
+#[test]
 fn every_language_item_is_found_by_its_declaration_and_no_path_is_on_two_items() {
     // P16-3, P16-7, NAME-01 AC 4: a reader asks what a declaration is (its language item), never its spelling. One path
     // names one item, and the embedded `std` declares one declaration per item, each the item it is.
@@ -853,7 +876,7 @@ fn a_kept_case_without_a_reason_is_found() {
 fn include_str_is_a_std_function() {
     // §20 (code-clarity T123): `include_str` is the `extern "intrinsic" fn include_str(#[stage(const)] path: str) -> str` of
     // `std::io`, a language item like `parse_table`; a call of it is a `str` wherever an expression is (`E0610` is retired), a
-    // path later than `const` is `E0611`, and the form `include_str!(` is the macro `E0901`. Re-pinned (T620): the parameter
+    // path later than `const` is `E0188`, and the form `include_str!(` is the macro `E0901`. Re-pinned (T620): the parameter
     // is written `#[stage(const)]`, as §20 declares it
     let design = Design::builder().build();
     assert!(design.language_items().declaration(LanguageItem::IncludeStr).is_some(), "std declares include_str");
@@ -863,10 +886,10 @@ fn include_str_is_a_std_function() {
     assert!(CheckedSource::standard_outcome(in_const).is_empty(), "{:?}", CheckedSource::standard_outcome(in_const));
     let outside = "fn read() -> f64 { let t = include_str(\"data.txt\"); 1.0 }\nmodule Top() { signal a: Electrical; let x = read(); }\n";
     assert!(CheckedSource::standard_outcome(outside).is_empty(), "{:?}", CheckedSource::standard_outcome(outside));
-    // re-pinned: a path read from the run is later than `const`, so it is `E0611`; the path of a `const` is no fault of the check
+    // re-pinned: a path read from the run is later than `const`, so it is `E0188` (from `E0611`, finding 28); the path of a `const` is no fault of the check
     // (the elaborator reads it, T620)
     let not_const = "fn pick() -> str { if now() > 0.0 { \"a\" } else { \"b\" } }\nfn read() -> f64 { let t = include_str(pick()); 1.0 }\nmodule Top() { let x = read(); }\n";
-    assert_eq!(CheckedSource::standard_expected_diagnostics(not_const).iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0611"]);
+    assert_eq!(CheckedSource::standard_expected_diagnostics(not_const).iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0188"]);
     let parsed = piperine_language::msl::parser::SourceParser::parse("const T: str = include_str!(\"data.txt\");");
     assert_eq!(parsed.diagnostics.iter().map(|d| d.code.to_string()).collect::<Vec<_>>(), ["E0901"]);
     assert!(parsed.diagnostics[0].help.as_deref().is_some_and(|help| help.contains("include_str(…)")), "{:?}", parsed.diagnostics[0].help);

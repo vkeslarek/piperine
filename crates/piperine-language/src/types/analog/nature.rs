@@ -188,7 +188,7 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
         let (file, span) = (design.declaration_data(decl).file, design.declaration_data(decl).span);
         let items: Vec<DeclarationId> = design.declaration_data(decl).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::Fn(_) | DeclarationKind::Const(_))).collect();
         let named = |item: DeclarationId| design.declaration_data(item).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-        let Some(function) = items.iter().copied().find(|item| design.is_library_name(&named(*item), crate::pom::LanguageItem::ResolveFunction) && matches!(design.declaration_data(*item).kind, DeclarationKind::Fn(_))) else {
+        let Some(function) = self.checker.state.traits.library_item(decl, crate::pom::LanguageItem::ResolveFunction).filter(|item| matches!(design.declaration_data(*item).kind, DeclarationKind::Fn(_))) else {
             self.refuse(file, span, &format!("{head} defines no `resolve` (§4 rule 8)"));
             return;
         };

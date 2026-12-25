@@ -7,7 +7,7 @@ use crate::evaluation::{ConstPosition, DemandChain};
 
 use crate::refusal::{Refusal, RefusedForm};
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyExpressionId, FileId, LanguageItem};
+use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyExpressionId, FileId};
 
 use super::attributes::AttributeCatalogue;
 use super::generics::tables::GenericsTables;
@@ -243,7 +243,6 @@ impl<'d> Checker<'d> {
         let needed: Vec<BodyExpressionId> = roots.iter().chain(self.state.positions.bound_values()).copied().collect();
         let instance_reads = reader.instance_reads(&needed);
         let template_params = reader.of_template_heads(self.state.positions.template_heads());
-        let emits = self.state.modules.emitting();
         let mut warnings = self.state.diagnostics.warnings;
         Self::in_source_order(&mut warnings);
         let mut result = self.state.result;
@@ -255,7 +254,6 @@ impl<'d> Checker<'d> {
         result.structural_params = structural_params;
         result.template_params = template_params;
         result.instance_reads = instance_reads;
-        result.emits = emits;
         result.assigned = self.state.values.into_assigned();
         // whether an optional input of a core module is given is read by the evaluator over the checked design (row 15 †)
         let deciding = StructuralParams::new(self.state.design, &result, &result.stages, self.state.analog.bindings()).deciding_presence(&result, &optional_inputs);
@@ -537,13 +535,6 @@ impl<'d> Checker<'d> {
         if self.state.diagnostics.count() == 0 {
             self.coded(file, "P0004", span, format!("internal error: {what}"), "this is a bug in the checker, not in the model");
         }
-    }
-
-    /// `P0004` at `span`: the compiler needs the language item `item` and the standard library does not declare it at
-    /// its path (a defect of that standard library, not of the model).
-    pub(super) fn missing_language_item(&mut self, file: FileId, span: Span, item: LanguageItem) {
-        let message = format!("internal error: the standard library declares no `std::{}`, which the compiler needs here", item.path());
-        self.coded(file, "P0004", span, message, "this is a bug in the standard library, not in the model");
     }
 
     /// `E0180`: a plain type mismatch at `span`, naming both types.

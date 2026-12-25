@@ -51,9 +51,9 @@ impl TraitTyping<'_, '_> {
             }
             // the arguments are compared by the one comparison, types and constants by position, the defaults filled with `Self`
             // the type the `impl` is written for, and the parameters of both `impl`s free (§3.7.6, §3.8.10): `impl A<2, u8>` and
-            // `impl A<3, u8>` of one type are two instances of `A`, `impl<T> A<T>` and `impl A<u8>` overlap; for a library trait
+            // `impl A<3, u8>` of one type are two instances of `A`, `impl<T> A<T>` and `impl A<u8>` overlap; for a trait of `std`
             // the one argument that tells two `impl`s apart is the `Rhs` (H.10 rule 2), or the source of a `From`
-            let first_only = current.language_trait.is_some();
+            let first_only = self.state.design.is_declared_in_std(trait_declaration);
             if !crate::types::generics::bounds::BoundCheck::new(self).impl_arguments_overlap((earlier.declaration, decl), trait_declaration, first_only) {
                 continue;
             }

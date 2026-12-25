@@ -769,7 +769,7 @@ impl GenericsSolver<'_, '_> {
                 && !parameters.iter().any(|parameter| self.mentions_open_parameter(parameter, inference))
             {
                 // only the result is open (`map<U, F: Fn(T) -> U>`): the closure takes its parameters from the bound and its body gives the result
-                self.expressions().closure_typed(closure, parameters, None);
+                self.expressions().closure_typed_in_place(arg.value, parameters, None);
                 // a body that gives no type was refused where it is written: the open result is no second mistake
                 let typed = Some(self.state.result.expressions[closure.index()].clone()?);
                 if self.closure_result_mismatch(closure, &expected, typed.as_ref())
