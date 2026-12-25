@@ -800,7 +800,7 @@ fn a_cross_with_no_etol_takes_the_abstol_of_the_nature_it_crosses() {
 #[test]
 fn a_cross_tolerance_that_is_not_constant_is_p0001() {
     // FIX-12 AC 4, re-pinned by T228 (D-3, row 5 of T1; the name is kept, older ledgers cite it): a tolerance that reads a carrier or a probe is later than `param` and
-    // is `E0444` at the checker, no longer the `P0001` of the form refusal; a block with a local of a constant is stage `const`,
+    // is `E0188` at the checker, the code of every staged argument (row 5 of T1), no longer the `P0001` of the form refusal; a block with a local of a constant is stage `const`,
     // which row 5 admits: it was `P0001` and is accepted now, the design elaborating with the block's value as the event's
     // `ttol` (asserted below; nothing refuses the `let` inside the tolerance)
     for tolerance in ["v(a)", "c"] {
@@ -811,7 +811,7 @@ fn a_cross_tolerance_that_is_not_constant_is_p0001() {
              module Top() {{ signal n: Electrical; signal c: Bit<f64> = 0.0; signal q: Bit; let m = M(n, c, q); }}"
         );
         let err = SourceElaboration::run(&src, "Top").expect_err(tolerance);
-        assert_eq!(SourceElaboration::codes(&err), ["E0444"], "{tolerance}");
+        assert_eq!(SourceElaboration::codes(&err), ["E0188"], "{tolerance}");
         assert!(err[0].diagnostic.message.contains("the argument of the parameter `ttol` admits at most `param`"), "{tolerance}: {}", err[0].diagnostic.message);
     }
     let block = "module M(a: Electrical, out q: Bit = false) { signal over: Tracked; }\n\

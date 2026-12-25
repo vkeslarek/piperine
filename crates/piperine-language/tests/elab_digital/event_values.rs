@@ -319,7 +319,7 @@ fn a_watched_derivative_is_taken() {
 #[test]
 fn a_waited_time_and_a_tolerance_that_bind_a_name_are_the_events_own() {
     // §13 rules 3, 4 and 21: the argument of `at` is any expression of stage `discrete`, and a tolerance of `cross` one of stage `param`,
-    // named by a `let` of the module or not; a tolerance that reads a carrier through the `let` is `E0444`
+    // named by a `let` of the module or not; a tolerance that reads a carrier through the `let` is `E0188`
     let values: [fn(&str) -> String; 2] = [
         |read| format!("[1n, 2n].iter().map(|k| k * {read}).sum()"),
         |read| format!("{{ let s = 1n; for k in 0..3 {{ s += {read} * 1n; }} s }}"),
@@ -333,7 +333,7 @@ fn a_waited_time_and_a_tolerance_that_bind_a_name_are_the_events_own() {
             ("", format!("cross(t, etol: {fixed})"), Ok(&["cross"][..])),
             (&fixed, "cross(t, etol: z)".to_string(), Ok(&["cross"])),
             (&fixed, "cross(t, ttol: z)".to_string(), Ok(&["cross"])),
-            (&discrete, "cross(t, etol: z)".to_string(), Err("E0444")),
+            (&discrete, "cross(t, etol: z)".to_string(), Err("E0188")),
         ] {
             let named = if name.is_empty() { String::new() } else { format!("let z = {name};") };
             let source = format!(
