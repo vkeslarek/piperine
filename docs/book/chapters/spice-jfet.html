@@ -1,0 +1,479 @@
+<section id="spice-jfet" class="chapter">
+<p class="ch-num">Chapter 24</p>
+<h2>JFETs, MESFETs and HFETs</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> turn a deck into MSL, bring a card over as an <code>alias</code> and read a device's operating point (<a class="ch" href="#spice">chapter 19</a>). <strong>By the end of this chapter</strong> you have placed a junction FET from its card and checked its curves against the square law, built a current regulator from it with one resistor, found by a run where a gallium-arsenide MESFET saturates and why that is not where a JFET does, and measured the gain and the bandwidth of a MESFET stage between 50&nbsp;&Omega;. <strong>It prepares</strong> <a class="ch" href="#spice-mos">chapter 25</a>, where the gate is insulated and the same square law returns as MOS level 1.</p>
+</div>
+
+<p>The transistors of this chapter control a current with a reverse-biased junction, not with an insulated gate. A channel of doped semiconductor runs from source to drain. The gate is a junction along it, and the more it is reverse-biased, the more its depletion region squeezes the channel. At the <em>pinch-off voltage</em> the channel is closed and the transistor is off. With the gate at the source's voltage the channel is wide open: these are <em>depletion</em> devices, on with zero gate voltage, and an N-channel one is turned off with a negative gate.</p>
+
+<p>The JFET is the silicon form, with a p-n junction for a gate. The MESFET is the gallium-arsenide form, with a metal Schottky gate. The HFET, also called HEMT, confines its channel in a thin layer between two materials, where the electrons move faster.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Module</th><th>ngspice</th><th>What it is</th><th>Choose it when</th></tr></thead>
+<tbody>
+<tr><td><code>jfet::Jfet</code></td><td><code>J</code>, level 1</td><td>The Shichman-Hodges square law, with a doping-tail parameter</td><td>A discrete JFET's card. The usual choice.</td></tr>
+<tr><td><code>jfet::Jfet2</code></td><td><code>J</code>, level 2</td><td>The Parker-Skellern model: a smooth power law, with the slow drift of the drain current that real JFETs and MESFETs show</td><td>The card is a Parker-Skellern card, or distortion and low-frequency dispersion matter.</td></tr>
+<tr><td><code>mesfet::Mesfet</code></td><td><code>Z</code>, level 1</td><td>Statz's GaAs MESFET model</td><td>A GaAs MESFET card of the classic kind.</td></tr>
+<tr><td><code>mesfet::Mesa</code></td><td><code>Z</code>, levels 2, 3, 4</td><td>The MESA models, by channel profile: uniformly doped, delta-doped, or with a saturating sheet density. The param <code>level</code> chooses.</td><td>The card names one of those levels.</td></tr>
+<tr><td><code>mesfet::Hfet1</code>, <code>mesfet::Hfet2</code></td><td><code>Z</code>, levels 5, 6</td><td>Two charge-control HFET models, the full one and a simplified one</td><td>The card is for an HFET.</td></tr>
+</tbody></table></div>
+
+<p>All have three ports in the same order: drain, gate, source.</p>
+
+<h3>The JFET</h3>
+
+<h4>Placing it, and a card</h4>
+
+<p>How much current does a JFET carry at a given gate voltage, and how flat is it against the drain? A deck that answers for one gate voltage has a source on the drain, a source on the gate, the transistor and its card:</p>
+
+<pre data-lang="text">* output curve of a small N-channel JFET
+VD d 0 DC 10
+VG g 0 DC 0
+J1 d g 0 NJF
+.model NJF NJF(vto=-1.4 beta=1.1m lambda=2.3m is=200f rd=1 rs=1 cgs=4.6p cgd=4.6p pb=0.8)
+.dc VD 2 10 2
+.end</pre>
+
+<p>In MSL the card is an <code>alias</code>, and since a module can be placed as often as you like, one file holds four gate voltages at once. Save it as <code>jfet.msl</code>:</p>
+
+<!-- cli-file: jfet.msl -->
+<pre data-lang="msl">use std::spice::jfet::Jfet;
+use std::spice::source::VoltageSource;
+
+/// A small-signal N-channel JFET of the 2N5457 class.
+alias Njf = Jfet { vt0: -1.4, beta: 1.1m, lambda: 2.3m, is: 200f, rd: 1.0, rs: 1.0, cgs: 4.6p, cgd: 4.6p, pb: 0.8 };
+
+/// Four copies of the card on one drain supply, each with its own gate voltage.
+module Curves() {
+    signal d: Electrical;
+    signal g: [Electrical; 4];
+    let vd = VoltageSource(d, gnd) { dc: 10.0 };
+    let v1 = VoltageSource(g[0], gnd) { dc: 0.0 };
+    let j1 = Njf(d, g[0], gnd);
+    let v2 = VoltageSource(g[1], gnd) { dc: -0.4 };
+    let j2 = Njf(d, g[1], gnd);
+    let v3 = VoltageSource(g[2], gnd) { dc: -0.8 };
+    let j3 = Njf(d, g[2], gnd);
+    let v4 = VoltageSource(g[3], gnd) { dc: -1.2 };
+    let j4 = Njf(d, g[3], gnd);
+}</pre>
+
+<p>A P-channel JFET has <code>polarity: JfetPolarity::Pjf</code> in its card, and every voltage and current reversed.</p>
+
+<h4>The parameters that matter</h4>
+
+<ul>
+<li><strong><code>vt0</code></strong>, the pinch-off voltage: the gate voltage at which the channel closes. It is negative for an N-channel device. Most cards write it <code>vto</code>. ngspice reads both spellings for a JFET and calls the param <code>vt0</code>; the library has one name for each param and keeps that one. A card's <code>vto=-1.4</code> becomes <code>vt0: -1.4</code>.</li>
+<li><strong><code>beta</code></strong>, the transconductance parameter, in A/V². In saturation the drain current is <code>beta · (vgs − vt0)²</code>. The current at zero gate voltage, which datasheets call <code>IDSS</code>, is therefore <code>beta · vt0²</code>.</li>
+<li><strong><code>lambda</code></strong>, the channel-length modulation: the drain current grows by the factor <code>1 + lambda · vds</code>. It sets the output resistance.</li>
+<li><strong><code>is</code></strong>, <strong><code>n</code></strong>: the gate junction's diode. It conducts if the gate is driven forward, and its leakage is the gate current.</li>
+<li><strong><code>cgs</code></strong>, <strong><code>cgd</code></strong>, <strong><code>pb</code></strong>: the capacitances of the gate junction at zero bias, and its potential. They fall with reverse bias as a diode's.</li>
+<li><strong><code>rd</code></strong>, <strong><code>rs</code></strong>: the resistances in series with drain and source.</li>
+<li><strong><code>b</code></strong>, the doping-tail parameter. At 1, the default, the law is the square law above; other values change how the current approaches pinch-off.</li>
+<li><strong><code>tcv</code></strong>, <strong><code>bex</code></strong>: the drift of the pinch-off voltage and of <code>beta</code> with temperature.</li>
+<li><strong><code>area</code></strong> scales <code>beta</code>, the capacitances and the junction current, and divides the resistances.</li>
+</ul>
+
+<h4>Use case: output curves</h4>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>The listing has four transistors with gate voltages from 0&nbsp;V down to −1.2&nbsp;V. Sweep the drain:</p>
+<pre data-lang="sh">piperine run jfet.msl --analysis dc --sweep vd.dc --from 2 --to 10 --step 2 --print j1.id --print j2.id --print j3.id --print j4.id</pre>
+<pre data-lang="text" data-cli-output="piperine run jfet.msl --analysis dc --sweep vd.dc --from 2 --to 10 --step 2 --print j1.id --print j2.id --print j3.id --print j4.id">run jfet: dc, top Curves
+
+Curves.vd.dc  Curves.j1.id  Curves.j2.id  Curves.j3.id  Curves.j4.id
+2.000000e0    2.159220e-3   1.102619e-3   3.972942e-4   4.418287e-5
+4.000000e0    2.169077e-3   1.107657e-3   3.991110e-4   4.438509e-5
+6.000000e0    2.178933e-3   1.112694e-3   4.009277e-4   4.458731e-5
+8.000000e0    2.188789e-3   1.117732e-3   4.027445e-4   4.478953e-5
+1.000000e1    2.198644e-3   1.122769e-3   4.045612e-4   4.499175e-5</pre>
+</div>
+
+
+<figure class="fig" id="fig-spice-jfet-curves">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="fig-spice-jfet-curves-t">
+<title id="fig-spice-jfet-curves-t">Output curves of the JFET card</title>
+<line x1="64" y1="248" x2="618" y2="248" class="ax" marker-end="url(#ar-mu)"/>
+<line x1="64" y1="248" x2="64" y2="14" class="ax" marker-end="url(#ar-mu)"/>
+<text x="337" y="292" class="mu sm" text-anchor="middle">drain voltage, V</text>
+<text x="70" y="16" class="mu sm">drain current, mA</text>
+<line x1="64.0" y1="248" x2="64.0" y2="253" class="ax"/>
+<text x="64.0" y="268" class="mu sm" text-anchor="middle">0</text>
+<line x1="173.2" y1="248" x2="173.2" y2="253" class="ax"/>
+<text x="173.2" y="268" class="mu sm" text-anchor="middle">2</text>
+<line x1="282.4" y1="248" x2="282.4" y2="253" class="ax"/>
+<text x="282.4" y="268" class="mu sm" text-anchor="middle">4</text>
+<line x1="391.6" y1="248" x2="391.6" y2="253" class="ax"/>
+<text x="391.6" y="268" class="mu sm" text-anchor="middle">6</text>
+<line x1="500.8" y1="248" x2="500.8" y2="253" class="ax"/>
+<text x="500.8" y="268" class="mu sm" text-anchor="middle">8</text>
+<line x1="610.0" y1="248" x2="610.0" y2="253" class="ax"/>
+<text x="610.0" y="268" class="mu sm" text-anchor="middle">10</text>
+<line x1="59" y1="248.0" x2="64" y2="248.0" class="ax"/>
+<text x="55" y="252.0" class="mu sm" text-anchor="end">0</text>
+<line x1="59" y1="199.5" x2="64" y2="199.5" class="ax"/>
+<text x="55" y="203.5" class="mu sm" text-anchor="end">0.5</text>
+<line x1="59" y1="151.0" x2="64" y2="151.0" class="ax"/>
+<text x="55" y="155.0" class="mu sm" text-anchor="end">1</text>
+<line x1="59" y1="102.5" x2="64" y2="102.5" class="ax"/>
+<text x="55" y="106.5" class="mu sm" text-anchor="end">1.5</text>
+<line x1="59" y1="54.1" x2="64" y2="54.1" class="ax"/>
+<text x="55" y="58.1" class="mu sm" text-anchor="end">2</text>
+<polyline points="64.0,248.0 69.5,219.4 74.9,192.8 80.4,168.4 85.8,146.0 91.3,125.8 96.8,107.7 102.2,91.7 107.7,77.8 113.1,66.0 118.6,56.3 124.1,48.8 129.5,43.4 135.0,40.1 140.4,38.9 145.9,38.9 151.4,38.8 156.8,38.8 162.3,38.7 167.7,38.7 173.2,38.6 178.7,38.6 184.1,38.5 189.6,38.5 195.0,38.4 200.5,38.4 206.0,38.3 211.4,38.3 216.9,38.2 222.3,38.2 227.8,38.1 233.3,38.1 238.7,38.0 244.2,38.0 249.6,37.9 255.1,37.9 260.6,37.9 266.0,37.8 271.5,37.8 276.9,37.7 282.4,37.7 287.9,37.6 293.3,37.6 298.8,37.5 304.2,37.5 309.7,37.4 315.2,37.4 320.6,37.3 326.1,37.3 331.5,37.2 337.0,37.2 342.5,37.1 347.9,37.1 353.4,37.0 358.8,37.0 364.3,36.9 369.8,36.9 375.2,36.8 380.7,36.8 386.1,36.8 391.6,36.7 397.1,36.7 402.5,36.6 408.0,36.6 413.4,36.5 418.9,36.5 424.4,36.4 429.8,36.4 435.3,36.3 440.7,36.3 446.2,36.2 451.7,36.2 457.1,36.1 462.6,36.1 468.0,36.0 473.5,36.0 479.0,35.9 484.4,35.9 489.9,35.8 495.3,35.8 500.8,35.7 506.3,35.7 511.7,35.7 517.2,35.6 522.6,35.6 528.1,35.5 533.6,35.5 539.0,35.4 544.5,35.4 549.9,35.3 555.4,35.3 560.9,35.2 566.3,35.2 571.8,35.1 577.2,35.1 582.7,35.0 588.2,35.0 593.6,34.9 599.1,34.9 604.5,34.8 610.0,34.8" class="ln s-ana w2" fill="none"/>
+<text x="618" y="38.8" class="t-ana sm">0 V</text>
+<polyline points="64.0,248.0 69.5,227.8 74.9,209.7 80.4,193.8 85.8,179.9 91.3,168.2 96.8,158.6 102.2,151.1 107.7,145.7 113.1,142.4 118.6,141.3 124.1,141.3 129.5,141.3 135.0,141.2 140.4,141.2 145.9,141.2 151.4,141.2 156.8,141.1 162.3,141.1 167.7,141.1 173.2,141.1 178.7,141.1 184.1,141.0 189.6,141.0 195.0,141.0 200.5,141.0 206.0,140.9 211.4,140.9 216.9,140.9 222.3,140.9 227.8,140.8 233.3,140.8 238.7,140.8 244.2,140.8 249.6,140.7 255.1,140.7 260.6,140.7 266.0,140.7 271.5,140.6 276.9,140.6 282.4,140.6 287.9,140.6 293.3,140.5 298.8,140.5 304.2,140.5 309.7,140.5 315.2,140.4 320.6,140.4 326.1,140.4 331.5,140.4 337.0,140.3 342.5,140.3 347.9,140.3 353.4,140.3 358.8,140.2 364.3,140.2 369.8,140.2 375.2,140.2 380.7,140.1 386.1,140.1 391.6,140.1 397.1,140.1 402.5,140.1 408.0,140.0 413.4,140.0 418.9,140.0 424.4,140.0 429.8,139.9 435.3,139.9 440.7,139.9 446.2,139.9 451.7,139.8 457.1,139.8 462.6,139.8 468.0,139.8 473.5,139.7 479.0,139.7 484.4,139.7 489.9,139.7 495.3,139.6 500.8,139.6 506.3,139.6 511.7,139.6 517.2,139.5 522.6,139.5 528.1,139.5 533.6,139.5 539.0,139.4 544.5,139.4 549.9,139.4 555.4,139.4 560.9,139.3 566.3,139.3 571.8,139.3 577.2,139.3 582.7,139.2 588.2,139.2 593.6,139.2 599.1,139.2 604.5,139.1 610.0,139.1" class="ln s-acc w2" fill="none"/>
+<text x="618" y="143.1" class="t-acc sm">-0.4 V</text>
+<polyline points="64.0,248.0 69.5,236.3 74.9,226.7 80.4,219.2 85.8,213.9 91.3,210.7 96.8,209.6 102.2,209.6 107.7,209.6 113.1,209.6 118.6,209.6 124.1,209.6 129.5,209.5 135.0,209.5 140.4,209.5 145.9,209.5 151.4,209.5 156.8,209.5 162.3,209.5 167.7,209.5 173.2,209.5 178.7,209.5 184.1,209.5 189.6,209.4 195.0,209.4 200.5,209.4 206.0,209.4 211.4,209.4 216.9,209.4 222.3,209.4 227.8,209.4 233.3,209.4 238.7,209.4 244.2,209.4 249.6,209.4 255.1,209.3 260.6,209.3 266.0,209.3 271.5,209.3 276.9,209.3 282.4,209.3 287.9,209.3 293.3,209.3 298.8,209.3 304.2,209.3 309.7,209.3 315.2,209.2 320.6,209.2 326.1,209.2 331.5,209.2 337.0,209.2 342.5,209.2 347.9,209.2 353.4,209.2 358.8,209.2 364.3,209.2 369.8,209.2 375.2,209.1 380.7,209.1 386.1,209.1 391.6,209.1 397.1,209.1 402.5,209.1 408.0,209.1 413.4,209.1 418.9,209.1 424.4,209.1 429.8,209.1 435.3,209.1 440.7,209.0 446.2,209.0 451.7,209.0 457.1,209.0 462.6,209.0 468.0,209.0 473.5,209.0 479.0,209.0 484.4,209.0 489.9,209.0 495.3,209.0 500.8,208.9 506.3,208.9 511.7,208.9 517.2,208.9 522.6,208.9 528.1,208.9 533.6,208.9 539.0,208.9 544.5,208.9 549.9,208.9 555.4,208.9 560.9,208.8 566.3,208.8 571.8,208.8 577.2,208.8 582.7,208.8 588.2,208.8 593.6,208.8 599.1,208.8 604.5,208.8 610.0,208.8" class="ln s-dig w2" fill="none"/>
+<text x="618" y="212.8" class="t-dig sm">-0.8 V</text>
+<polyline points="64.0,248.0 69.5,244.8 74.9,243.7 80.4,243.7 85.8,243.7 91.3,243.7 96.8,243.7 102.2,243.7 107.7,243.7 113.1,243.7 118.6,243.7 124.1,243.7 129.5,243.7 135.0,243.7 140.4,243.7 145.9,243.7 151.4,243.7 156.8,243.7 162.3,243.7 167.7,243.7 173.2,243.7 178.7,243.7 184.1,243.7 189.6,243.7 195.0,243.7 200.5,243.7 206.0,243.7 211.4,243.7 216.9,243.7 222.3,243.7 227.8,243.7 233.3,243.7 238.7,243.7 244.2,243.7 249.6,243.7 255.1,243.7 260.6,243.7 266.0,243.7 271.5,243.7 276.9,243.7 282.4,243.7 287.9,243.7 293.3,243.7 298.8,243.7 304.2,243.7 309.7,243.7 315.2,243.7 320.6,243.7 326.1,243.7 331.5,243.7 337.0,243.7 342.5,243.7 347.9,243.7 353.4,243.7 358.8,243.7 364.3,243.7 369.8,243.7 375.2,243.7 380.7,243.7 386.1,243.7 391.6,243.7 397.1,243.7 402.5,243.7 408.0,243.7 413.4,243.7 418.9,243.7 424.4,243.7 429.8,243.7 435.3,243.7 440.7,243.7 446.2,243.7 451.7,243.7 457.1,243.7 462.6,243.7 468.0,243.7 473.5,243.7 479.0,243.7 484.4,243.7 489.9,243.7 495.3,243.7 500.8,243.7 506.3,243.7 511.7,243.7 517.2,243.7 522.6,243.7 528.1,243.7 533.6,243.7 539.0,243.6 544.5,243.6 549.9,243.6 555.4,243.6 560.9,243.6 566.3,243.6 571.8,243.6 577.2,243.6 582.7,243.6 588.2,243.6 593.6,243.6 599.1,243.6 604.5,243.6 610.0,243.6" class="ln s-er" fill="none"/>
+<text x="618" y="247.6" class="t-er sm">-1.2 V</text>
+</svg>
+<figcaption>The drain current of the JFET card against its drain voltage, for four gate voltages, from the run. Each curve flattens where the drain voltage passes the gate's distance from pinch-off.</figcaption>
+</figure>
+
+<p>With the gate at 0&nbsp;V the transistor carries 2.16&nbsp;mA at 2&nbsp;V: <code>beta</code> times the square of 1.4&nbsp;V. At −0.4&nbsp;V it carries 1.10&nbsp;mA, at −0.8&nbsp;V 0.40&nbsp;mA, and at −1.2&nbsp;V, 0.2&nbsp;V from pinch-off, 44&nbsp;µA: each the square of what is left of the 1.4&nbsp;V. From 2&nbsp;V to 10&nbsp;V each current rises by 1.8&nbsp;%, the 8&nbsp;V times <code>lambda</code>.</p>
+
+<h4>Use case: a current regulator</h4>
+
+<p>What is the smallest circuit that holds a current steady while its supply moves? Because a JFET is on with no gate drive, it makes a current regulator with one resistor. The gate goes to the far end of a resistor in the source. The current through the resistor makes the gate negative against the source, and the transistor settles where the two agree.</p>
+
+<!-- cli-file: regulator.msl -->
+<pre data-lang="msl">use std::spice::jfet::Jfet;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+/// The JFET card of the previous listing.
+alias Njf = Jfet { vt0: -1.4, beta: 1.1m, lambda: 2.3m, is: 200f, rd: 1.0, rs: 1.0, cgs: 4.6p, cgd: 4.6p, pb: 0.8 };
+
+/// A two-terminal current regulator: the gate tied below a source resistor, so the current biases itself.
+module Regulator() {
+    signal supply: Electrical;
+    signal s: Electrical;
+    let v1 = VoltageSource(supply, gnd) { dc: 10.0 };
+    let j1 = Njf(supply, gnd, s);
+    let r1 = Resistor(s, gnd) { r: 1k };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run regulator.msl --analysis dc --sweep v1.dc --from 0 --to 20 --step 4 --print s --print j1.id</pre>
+<pre data-lang="text" data-cli-output="piperine run regulator.msl --analysis dc --sweep v1.dc --from 0 --to 20 --step 4 --print s --print j1.id">run regulator: dc, top Regulator
+
+Regulator.v1.dc  Regulator.s  Regulator.j1.id
+0.000000e0       0.000000e0   0.000000e0
+4.000000e0       6.396986e-1  6.396988e-4
+8.000000e0       6.418614e-1  6.418615e-4
+1.200000e1       6.440036e-1  6.440036e-4
+1.600000e1       6.461255e-1  6.461255e-4
+2.000000e1       6.482274e-1  6.482274e-4</pre>
+</div>
+
+<p>From 4&nbsp;V to 20&nbsp;V the current moves from 0.640&nbsp;mA to 0.648&nbsp;mA: 1.3&nbsp;% for a supply five times larger. The source sits at 0.64&nbsp;V, so the gate is 0.64&nbsp;V below it, and the square law gives nearly that current: 1.1&nbsp;mA/V² times the square of 0.76&nbsp;V is 0.635&nbsp;mA.</p>
+
+<h4>Reading it back, and limits</h4>
+
+<p>What can you read from a placed JFET? It reports <code>id</code> and <code>ig</code>, the drain and gate currents; <code>gm</code>, its transconductance; <code>gds</code>, its output conductance; <code>ggs</code> and <code>ggd</code>, the conductances of the two halves of its gate junction; and its gate voltages <code>vgs</code> and <code>vgd</code>.</p>
+
+<p>The model is the square law, and a real JFET follows it only roughly near pinch-off, where the current falls off more slowly than a parabola; <code>b</code> is the model's one handle on it. There is no breakdown of the gate junction: the model holds any drain voltage.</p>
+
+<p>The regulator gave 0.64&nbsp;mA with 1&nbsp;kΩ. Which resistor gives 0.5&nbsp;mA? A command answers for one value. Resistors come in the E12 series, and a program asks for all seventeen values between 220&nbsp;Ω and 4.7&nbsp;kΩ, puts the square law beside each run, and names the closest:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run regulator.msl --analysis op --print j1.id --param r1.r=1500</pre>
+<pre data-lang="text" data-cli-output="piperine run regulator.msl --analysis op --print j1.id --param r1.r=1500">run regulator: op, top Regulator
+
+signal           value
+Regulator.j1.id  4.918779e-4</pre>
+<pre data-lang="python" data-host-run="regulator">import math
+
+import piperine
+
+BETA, PINCH = 1.1e-3, 1.4      # the card: beta in A/V², and vt0 without its sign, in volts
+WANTED = 0.5e-3                # the current asked for, in amperes
+E12 = [220, 270, 330, 390, 470, 560, 680, 820, 1000, 1200, 1500, 1800, 2200, 2700, 3300, 3900, 4700]
+
+print("   r1    run, mA   square law, mA")
+best = None
+for ohms in E12:
+    with piperine.Session("regulator.msl", analysis="op", print=["j1.id"], params={"r1.r": float(ohms)}) as session:
+        current = session.run()["value"][0]     # an operating point is a table of signal and value
+    # the square law with the gate at -current * ohms: beta * (PINCH - current * ohms)² = current
+    b = 2.0 * PINCH * ohms + 1.0 / BETA
+    law = (b - math.sqrt(b * b - 4.0 * (PINCH * ohms) ** 2)) / (2.0 * ohms * ohms)
+    print(f"{ohms:5d}   {current * 1e3:7.4f}   {law * 1e3:7.4f}")
+    if best is None or abs(current - WANTED) &lt; abs(best[1] - WANTED):
+        best = (ohms, current)
+
+ohms, current = best
+print(f"closest to {WANTED * 1e3} mA: {ohms} ohm, {current * 1e3:.4f} mA, {(current / WANTED - 1) * 100:+.1f} %")</pre>
+<pre data-lang="rust" data-host-run="regulator" data-host-lines="6-29">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, TableCell, Verdict};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let (beta, pinch) = (1.1e-3_f64, 1.4_f64); // the card: beta in A/V², and vt0 without its sign, in volts
+    let wanted = 0.5e-3_f64; // the current asked for, in amperes
+    let e12 = [220.0, 270.0, 330.0, 390.0, 470.0, 560.0, 680.0, 820.0, 1000.0, 1200.0, 1500.0, 1800.0, 2200.0, 2700.0, 3300.0, 3900.0, 4700.0_f64];
+    let project = Project::file(Path::new("regulator.msl"))?;
+    let settings = Settings::from_environment()?;
+
+    println!("   r1    run, mA   square law, mA");
+    let mut best = (0.0, f64::INFINITY);
+    for ohms in e12 {
+        let point = RequestOverrides { analysis: Some("op".into()), print: vec!["j1.id".into()], params: vec![("r1.r".into(), ohms)], ..RequestOverrides::default() };
+        let mut session = Session::open(&amp;project, &amp;project.request(None, &amp;point)?, &amp;settings)?;
+        let table = session.run(&amp;mut Verdict::new())?;
+        // an operating point is a table of signal and value
+        let Some(TableCell::Real(current)) = table.rows.first().and_then(|row| row.last()).cloned() else { return Err("the run printed no current".into()) };
+        // the square law with the gate at -current * ohms: beta * (pinch - current * ohms)² = current
+        let b = 2.0 * pinch * ohms + 1.0 / beta;
+        let law = (b - (b * b - 4.0 * (pinch * ohms).powi(2)).sqrt()) / (2.0 * ohms * ohms);
+        println!("{ohms:5}   {:7.4}   {:7.4}", current * 1e3, law * 1e3);
+        if (current - wanted).abs() &lt; (best.1 - wanted).abs() {
+            best = (ohms, current);
+        }
+    }
+    let (ohms, current) = best;
+    println!("closest to {} mA: {ohms} ohm, {:.4} mA, {:+.1} %", wanted * 1e3, current * 1e3, (current / wanted - 1.0) * 100.0);
+    Ok(())
+}</pre>
+</div>
+
+<p>Each value is a session of its own, with the resistor bound by its path, as <code>--param</code> binds it. An operating point is a table of two columns, <code>signal</code> and <code>value</code>, and with one printed name it has one row. The square law is solved for the current here: the gate is the current times the resistor below the source, so <code>beta</code>&nbsp;·&nbsp;(1.4&nbsp;V&nbsp;−&nbsp;I·R)² = I is a quadratic in I. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="regulator">   r1    run, mA   square law, mA
+  220    1.3595    1.3424
+  270    1.2600    1.2450
+  330    1.1604    1.1475
+  390    1.0771    1.0658
+  470    0.9850    0.9753
+  560    0.9003    0.8920
+  680    0.8095    0.8026
+  820    0.7261    0.7204
+ 1000    0.6429    0.6383
+ 1200    0.5717    0.5679
+ 1500    0.4919    0.4889
+ 1800    0.4327    0.4303
+ 2200    0.3739    0.3720
+ 2700    0.3205    0.3191
+ 3300    0.2744    0.2732
+ 3900    0.2403    0.2394
+ 4700    0.2066    0.2058
+closest to 0.5 mA: 1500 ohm, 0.4919 mA, -1.6 %</pre>
+
+<p>The answer is 1.5&nbsp;kΩ, for 0.492&nbsp;mA, 1.6&nbsp;% under the wish and inside the 5&nbsp;% of the resistor's own tolerance. The second column is why the pencil is enough to choose the part: the square law is under the run by 1.3&nbsp;% at 220&nbsp;Ω and by 0.4&nbsp;% at 4.7&nbsp;kΩ. What it leaves out is <code>lambda</code>, which adds 2.3&nbsp;m/V times some 9.5&nbsp;V, 2&nbsp;%, to the current of a transistor with a fixed gate. Here the resistor answers a rise of the current by lowering the gate, and the larger the resistor, the less of the 2&nbsp;% is left.</p>
+
+<h3>The gallium-arsenide models</h3>
+
+<p>Gallium-arsenide transistors are radio-frequency devices, and their cards come from the foundry that makes them. You will rarely write one by hand. What you need to know is which module a card belongs to, how the device differs from a JFET, and what a stage built on it does. The Statz MESFET, <code>Mesfet</code>, shows all three.</p>
+
+<h4>A measured curve: where a MESFET saturates</h4>
+
+<p>At what drain voltage does a MESFET stop being a resistor and become a current source? For a JFET the answer is the gate's distance from pinch-off. A MESFET's answer is another one, and one deck shows it:</p>
+
+<pre data-lang="text">* a MESFET's knee
+VD d 0 DC 2
+Z1 d 0 0 FET
+.model FET NMF(vto=-2 alpha=2.5 beta=40m lambda=0.05 b=0.3 cgs=0.4p cgd=0.04p pb=0.8)
+.dc VD 0.4 2.8 0.8
+.print dc @z1[cd]
+.end</pre>
+
+<p>The MSL file puts a square-law JFET of the same pinch-off voltage and the same current beside it. Save it as <code>knee.msl</code>:</p>
+
+<!-- cli-file: knee.msl -->
+<pre data-lang="msl">use std::spice::jfet::Jfet;
+use std::spice::mesfet::Mesfet;
+use std::spice::source::VoltageSource;
+
+/// The MESFET card of this section.
+alias Fet = Mesfet { vt0: -2.0, alpha: 2.5, beta: 40m, lambda: 0.05, b: 0.3, cgs: 0.4p, cgd: 0.04p, pb: 0.8 };
+
+/// The MESFET and a square-law JFET of the same pinch-off voltage, gates at 0 V, on one drain supply.
+module Knee() {
+    signal d: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 2.0 };
+    let m1 = Fet(d, gnd, gnd);
+    let j1 = Jfet(d, gnd, gnd) { vt0: -2.0, beta: 25m, lambda: 0.05 };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run knee.msl --analysis dc --sweep vd.dc --from 0 --to 2.8 --step 0.4 --print m1.cd --print j1.id</pre>
+<pre data-lang="text" data-cli-output="piperine run knee.msl --analysis dc --sweep vd.dc --from 0 --to 2.8 --step 0.4 --print m1.cd --print j1.id">run knee: dc, top Knee
+
+Knee.vd.dc   Knee.m1.cd   Knee.j1.id
+0.000000e0   0.000000e0   0.000000e0
+4.000000e-1  7.177778e-2  3.672000e-2
+8.000000e-1  1.001481e-1  6.656000e-2
+1.200000e0   1.060000e-1  8.904000e-2
+1.600000e0   1.080000e-1  1.036800e-1
+2.000000e0   1.100000e-1  1.100000e-1
+2.400000e0   1.120000e-1  1.120000e-1
+2.800000e0   1.140000e-1  1.140000e-1</pre>
+</div>
+
+<p><strong>The MESFET's drain current is called <code>cd</code>, not <code>id</code>.</strong> The MESFETs and HFETs report it under the name ngspice gives it, and the JFETs as <code>id</code>. In <a class="ch" href="#spice-diode">chapter 22</a> <code>cd</code> was a diode's capacitance; here it is a current.</p>
+
+<p>Both transistors end on the same line, 110&nbsp;mA at 2&nbsp;V rising by 5&nbsp;% per volt, the <code>lambda</code> of both. They get there differently. The JFET needs the full 2&nbsp;V of its pinch-off voltage. The MESFET is on it from 1.2&nbsp;V. In gallium arsenide the electrons reach their top speed at a low field, so the current stops growing because the carriers cannot go faster, long before the channel pinches. The model's <code>alpha</code> sets where: the knee is at <code>3 / alpha</code>, here 1.2&nbsp;V.</p>
+
+<p>Check two rows by hand. Above the knee the current is <code>beta · (vgs − vt0)² / (1 + b · (vgs − vt0))</code> times <code>1 + lambda · vds</code>. With the gate at 0&nbsp;V that is 40&nbsp;mA/V² times 4&nbsp;V² over 1.6, which is 100&nbsp;mA, and at 1.2&nbsp;V it is 6&nbsp;% more: 106&nbsp;mA. Below the knee the model multiplies by <code>1 − (1 − alpha · vds / 3)³</code>. At 0.4&nbsp;V that factor is 1&nbsp;−&nbsp;(2/3)³&nbsp;=&nbsp;0.7037, and 100&nbsp;mA times 1.02 times 0.7037 is 71.78&nbsp;mA. The run prints 7.177778e-2.</p>
+
+<p>ngspice, given the deck, prints the same digits at the four points it was asked for:</p>
+
+<pre data-lang="text" data-ngspice-output="ngspice -b knee.cir" data-ngspice-lines="5">Index   v-sweep         @z1[cd]
+0	4.000000e-01	7.177778e-02
+1	1.200000e+00	1.060000e-01
+2	2.000000e+00	1.100000e-01
+3	2.800000e+00	1.140000e-01</pre>
+
+<h4>Use case: a gain stage between 50&nbsp;&Omega;</h4>
+
+<p>How much gain does one such transistor give into 50&nbsp;&Omega;, and up to what frequency? This is the first question about any RF device. The stage is as small as a stage gets: the signal source, with its 50&nbsp;&Omega;, also holds the gate at −1&nbsp;V, and the drain is loaded with 50&nbsp;&Omega; to a 4&nbsp;V supply. Save it as <code>stage.msl</code>:</p>
+
+<!-- cli-file: stage.msl -->
+<pre data-lang="msl">use std::spice::mesfet::Mesfet;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+/// A GaAs MESFET with a gate 300 um wide, in the form a foundry's card gives it.
+alias Fet = Mesfet { vt0: -2.0, alpha: 2.5, beta: 40m, lambda: 0.05, b: 0.3, cgs: 0.4p, cgd: 0.04p, pb: 0.8 };
+
+/// A gain block between 50 ohm: the signal source biases the gate at -1 V, the drain is loaded with 50 ohm.
+module Stage() {
+    signal vdd: Electrical;
+    signal src: Electrical;
+    signal g: Electrical;
+    signal d: Electrical;
+    let v1 = VoltageSource(vdd, gnd) { dc: 4.0 };
+    let vs = VoltageSource(src, gnd) { dc: -1.0, acmag: 1.0 };
+    let rs = Resistor(src, g) { r: 50.0 };
+    let rl = Resistor(vdd, d) { r: 50.0 };
+    let m1 = Fet(d, g, gnd);
+}</pre>
+
+<ul>
+<li><strong><code>acmag: 1.0</code></strong> makes the source the stimulus of an AC analysis, with an amplitude of 1, so the voltage printed at a node is the gain to that node (<a class="ch" href="#spice-sources">chapter 21</a>).</li>
+</ul>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>First the operating point, then the gain from 100&nbsp;MHz to 100&nbsp;GHz:</p>
+<pre data-lang="sh">piperine run stage.msl --analysis op --print d --print m1.cd --print m1.gm --print m1.gds
+piperine run stage.msl --analysis ac --from 1e8 --to 1e11 --per-decade 2 --print d</pre>
+<pre data-lang="text" data-cli-output="piperine run stage.msl --analysis op --print d --print m1.cd --print m1.gm --print m1.gds">run stage: op, top Stage
+
+signal        value
+Stage.d       2.285714e0
+Stage.m1.cd   3.428571e-2
+Stage.m1.gm   6.065934e-2
+Stage.m1.gds  1.538462e-3</pre>
+<pre data-lang="text" data-cli-output="piperine run stage.msl --analysis ac --from 1e8 --to 1e11 --per-decade 2 --print d">run stage: ac, top Stage
+
+freq         mag(Stage.d)  phase(Stage.d)
+1.000000e8   2.816058e0    1.791431e2
+3.162278e8   2.813647e0    1.772918e2
+1.000000e9   2.789871e0    1.714805e2
+3.162278e9   2.581059e0    1.543275e2
+1.000000e10  1.650365e0    1.192822e2
+3.162278e10  6.188872e-1   8.209141e1
+1.000000e11  1.789566e-1   3.455651e1</pre>
+</div>
+
+<p>The operating point can be found with a pencil. One volt above pinch-off the current is 40&nbsp;mA over 1.3, which is 30.77&nbsp;mA, times <code>1 + 0.05 · vds</code>; and <code>vds</code> is 4&nbsp;V less 50&nbsp;&Omega; times that current. The two agree at 2.286&nbsp;V and 34.29&nbsp;mA, the run's first two rows, and 2.286&nbsp;V is above the knee.</p>
+
+<p>The gain at low frequency is <code>gm</code> times what loads the drain: 50&nbsp;&Omega; beside the transistor's own 1/<code>gds</code> of 650&nbsp;&Omega;, together 46.43&nbsp;&Omega;. 60.66&nbsp;mS times 46.43&nbsp;&Omega; is 2.816, and the first row of the sweep says 2.816 with a phase of 179°: the stage inverts. That is 9&nbsp;dB.</p>
+
+<p>The gain has fallen by 3&nbsp;dB, to 1.99, at about 7.2&nbsp;GHz. A pencil gets near that too. The source's 50&nbsp;&Omega; must charge the gate. The gate-source capacitance is the card's 0.4&nbsp;pF reduced by the reverse bias, about 0.27&nbsp;pF at −1&nbsp;V, and the gate-drain capacitance of 0.04&nbsp;pF counts 3.8 times, because the drain moves 2.8 times as far as the gate and the other way. That is 0.42&nbsp;pF, and 50&nbsp;&Omega; with 0.42&nbsp;pF turn at 7.6&nbsp;GHz. The estimate is 5&nbsp;% high, which is as close as a pencil comes to this model: its gate charge is one function of both gate voltages, not two fixed capacitors.</p>
+
+<h4>The other models of the family</h4>
+
+<p>How is a card for one of the other models placed? Each is a module with the same three ports. The next listing places every one at its defaults, and shows the one place in the library where a card's <code>level</code> stays a param: <code>Mesa</code>, whose three levels share their params.</p>
+
+<!-- cli-file: gaas.msl -->
+<pre data-lang="msl">use std::spice::jfet::Jfet2;
+use std::spice::mesfet::{Hfet1, Hfet2, Mesa, MesaLevel, Mesfet};
+use std::spice::source::VoltageSource;
+
+/// Each model at its defaults with 2 V on its drain: the depletion devices with the gate at 0 V, the two HFETs,
+/// which are off at 0 V, with the gate at 0.4 V.
+module Gaas() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 2.0 };
+    signal gh: Electrical;
+    let vg = VoltageSource(g, gnd) { dc: 0.0 };
+    let vh = VoltageSource(gh, gnd) { dc: 0.4 };
+    let parker = Jfet2(d, g, gnd);
+    let statz = Mesfet(d, g, gnd);
+    let mesa2 = Mesa(d, g, gnd) { level: MesaLevel::Level2 };
+    let mesa3 = Mesa(d, g, gnd) { level: MesaLevel::Level3 };
+    let mesa4 = Mesa(d, g, gnd) { level: MesaLevel::Level4 };
+    let hfet1 = Hfet1(d, gh, gnd);
+    let hfet2 = Hfet2(d, gh, gnd);
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run gaas.msl --analysis op --print parker.id --print statz.cd --print mesa2.cd --print mesa3.cd --print mesa4.cd --print hfet1.cd --print hfet2.cd</pre>
+<pre data-lang="text" data-cli-output="piperine run gaas.msl --analysis op --print parker.id --print statz.cd --print mesa2.cd --print mesa3.cd --print mesa4.cd --print hfet1.cd --print hfet2.cd">run gaas: op, top Gaas
+
+signal          value
+Gaas.parker.id  3.779310e-4
+Gaas.statz.cd   6.250000e-3
+Gaas.mesa2.cd   2.343272e-3
+Gaas.mesa3.cd   1.424492e-2
+Gaas.mesa4.cd   2.228084e-3
+Gaas.hfet1.cd   1.096228e-3
+Gaas.hfet2.cd   1.096220e-3</pre>
+</div>
+
+<p>The Statz MESFET at its defaults carries 6.25&nbsp;mA, by the formula of the knee: its default <code>beta</code>, 2.5&nbsp;mA/V², times the square of its 2&nbsp;V pinch-off, over <code>1 + b · 2&nbsp;V</code> with <code>b</code> of 0.3. The two HFETs are off at 0&nbsp;V, which is why the listing gives them a gate of their own at 0.4&nbsp;V.</p>
+
+<p>Three things set these models apart from the JFET, beside the knee.</p>
+
+<ul>
+<li><strong>The gate is a Schottky diode.</strong> It conducts above about 0.6&nbsp;V forward. The HFETs model the gate current in detail, with two diodes or a thermionic model chosen by <code>gatemod</code>.</li>
+<li><strong>The MESA and HFET models take a geometry</strong>: the gate length <code>l</code> and width <code>w</code>, in metres, with the layer thicknesses and doping of the process in the card. They saturate through a saturation velocity <code>vs</code> and a mobility <code>mu</code> where Statz has <code>alpha</code>.</li>
+<li><strong>Some have a gain that differs between DC and signal frequencies</strong>, a known behavior of these transistors. In the MESA and HFET models the output conductance changes with frequency; in <code>Jfet2</code> the drain current depends on the average of the drain voltage over the recent past. The params that set it are in the <a class="ch" href="#spice-reference">appendix A</a>.</li>
+</ul>
+
+<h4>How far to trust them</h4>
+
+<p>The six modules of this chapter are compared with ngspice on 262 small circuits: 40 for <code>Jfet</code>, 42 for <code>Jfet2</code>, 27 for <code>Mesfet</code>, 79 for <code>Mesa</code>, 43 and 31 for the two HFETs. They cover the regions of each model, its capacitances, and its small-signal response or its noise. The circuits of this chapter are not among them; the knee above is the one this chapter ran in both simulators.</p>
+
+<h4>Limits</h4>
+
+<p>Where does a run of these models differ from ngspice on purpose?</p>
+
+<ul>
+<li>The conductances these models report are the derivatives of their own currents. In several places ngspice 47 reports a different number from the slope of its own current: the gate conductances <code>ggs</code> and <code>ggd</code> of <code>Mesa</code> and of the HFETs under reverse bias, and the <code>gm</code> of the HFETs when drain and source are exchanged, which ngspice gives with the opposite sign. The operating point agrees; an AC or noise result that depends on those conductances does not.</li>
+<li><code>Mesa</code> at level 4 has a small-signal channel in AC and noise. In ngspice 47 that level's transconductance and output conductance are zero in those analyses.</li>
+<li><code>Jfet2</code> with drain and source exchanged gives the frequency dispersion of the exchanged device. ngspice 47 mixes the two frames there.</li>
+</ul>
+
+<p>Every param of the six modules is in the <a class="ch" href="#spice-reference">appendix A</a>.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <p><strong>Printing <code>m1.id</code> of a MESFET.</strong> The run stops with E0801, "<code>m1.id</code> names nothing in the design". A MESFET's and an HFET's drain current is <code>cd</code>.</p>
+  <p><strong>Keeping <code>vto</code> from the card.</strong> The JFETs and MESFETs of the library call the pinch-off voltage <code>vt0</code>.</p>
+  <p><strong>Biasing an N-channel JFET like a MOSFET.</strong> It is on at 0&nbsp;V and turns off with a negative gate. A positive gate forward-biases the junction, and the gate then draws current.</p>
+  <p><strong>Reading the square law into a MESFET.</strong> Its current at 0&nbsp;V is not <code>beta · vt0²</code>: the divisor <code>1 + b · (vgs − vt0)</code> takes a third or more of it away.</p>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Double the regulator's resistor: <code>--param r1.r=2000</code> on an operating point. Does the current halve? (No. It goes from 0.64&nbsp;mA to 0.401&nbsp;mA: the source now sits at 0.802&nbsp;V, so the gate is closer to pinch-off, and the square of 0.6&nbsp;V is what remains.)</p>
+  <p>A gate twice as wide should give twice the gain. Run the stage's operating point and its AC analysis with <code>--param m1.area=2</code>. (The gain goes from 2.82 to 3.11, not to 5.6. The current is now 62.8&nbsp;mA, the drain has fallen to 0.862&nbsp;V, below the knee of 1.2&nbsp;V, and there the transistor is a resistor: <code>gds</code> is ten times larger. A wider transistor needs a higher supply or a smaller load.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>You have placed transistors that are on at rest and are turned off, and seen two reasons for a current to saturate: a channel that pinches, and carriers that cannot go faster. <a class="ch" href="#spice-mos">Chapter 25</a> turns to the transistor that is off at rest. Its gate is insulated, so it draws no current at all, and its first model is the square law of this chapter with a threshold in place of the pinch-off voltage. The same chapter then takes a power MOSFET from its datasheet and switches an inductive load with it.</p>
+
+</section>
