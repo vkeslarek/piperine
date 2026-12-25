@@ -550,7 +550,7 @@ use lowpass::SECTIONS;            // the local namespace</pre>
 <div class="callout try">
   <p class="callout-label">Try it</p>
   <p>Move <code>Vdc</code> out of <code>parts.msl</code> into a new file <code>src/sources.msl</code>. Which lines change? (Three: add <code>pub mod sources;</code> to the root, change the root's import to <code>use crate::sources::Vdc;</code>, and move the module with its <code>analog</code> block. Nothing in <code>filter.msl</code> changes.)</p>
-  <p>In <code>measured.msl</code>, write <code>"3E"</code> for <code>"1E"</code> and run the operating point again. Is the current between its two neighbours? (No: the run prints 8.821875e-4, under the 1&nbsp;mA of the point at 0.6&nbsp;V. The curve grows tenfold from each point to the next, and a cubic through five such points swings below them on the way. Straight lines cannot. For a curve like this one, measure more points, or tabulate its logarithm.)</p>
+  <p>In <code>measured.msl</code>, write <code>"3E"</code> for <code>"1E"</code> and run the operating point again. Is the current between its two neighbours? (No: the run prints <code>-8.821875e-4</code>, which is 0.88&nbsp;mA, under the 1&nbsp;mA of the point at 0.6&nbsp;V. The curve grows tenfold from each point to the next, and a cubic through five such points swings below them on the way. Straight lines cannot. For a curve like this one, measure more points.)</p>
 </div>
 
 <h3>Where this goes</h3>
