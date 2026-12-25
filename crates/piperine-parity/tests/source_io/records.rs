@@ -128,6 +128,8 @@ fn the_texts_of_the_reserved_streams_are_in_one_file() {
             Written::spelling_sites(&source_root, &mut found);
         }
     }
-    let spelled: Vec<String> = found.into_iter().filter(|site| !site.starts_with("piperine-ir/src/reserved.rs")).collect();
+    // `checks` is also an entry of the header of a conformance case, which is no stream
+    let owners = ["piperine-ir/src/reserved.rs", "piperine-conformance/src/case_file.rs"];
+    let spelled: Vec<String> = found.into_iter().filter(|site| !owners.iter().any(|owner| site.starts_with(owner))).collect();
     assert!(spelled.is_empty(), "the reserved streams are named by `ReservedStream`, not by their texts: {spelled:?}");
 }
