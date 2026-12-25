@@ -248,11 +248,27 @@ impl ExpressionTyping<'_, '_> {
                 self.item_through_bounds(expr, parameter, name, arguments)
             }
             _ => match self.path_owner_type(expr) {
-                Some(owner_type) => self.item_through_type(expr, &owner_type, name, arguments),
+                Some(owner_type) => {
+                    let owner_type = self.with_expected_arguments(call, item, owner_type);
+                    self.item_through_type(expr, &owner_type, name, arguments)
+                }
                 None => self.item_through_no_type(expr, call, item, name, arguments),
             },
         };
         lookup
+    }
+
+    /// `written`, the type the callee path names, with the generic arguments the type expected of the call `call` gives `Self`
+    /// when the path writes none (§1.4.4): `G::decode(..)` where an `Option<G<u8>>` is expected is `G::<u8>::decode(..)`.
+    fn with_expected_arguments(&mut self, call: Option<BodyExpressionId>, item: DeclarationId, written: CheckedType) -> CheckedType {
+        let (CheckedType::Struct(named) | CheckedType::Enum(named)) = &written else { return written };
+        if !named.arguments.is_empty() {
+            return written;
+        }
+        match call.and_then(|call| self.self_of_expected_type(call, item)) {
+            Some(expected) if matches!(&expected, CheckedType::Struct(own) | CheckedType::Enum(own) if own.declaration == named.declaration) => expected,
+            _ => written,
+        }
     }
 
     /// Whether `item` is declared in a trait or in an `impl` of one.

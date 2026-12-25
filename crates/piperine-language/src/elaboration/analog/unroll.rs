@@ -30,8 +30,8 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::state::{RuntimeExit, UnrolledExit, UnrolledLoop};
 use crate::elaboration::value::ValueLowering;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, BodyStatementKind};
-use crate::types::{Callee, Substitution};
+use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyStatementKind};
+use crate::types::{Callee, CheckedType, Substitution};
 
 /// The deepest call an expansion follows (Q5, §1 rule 11).
 pub(in crate::elaboration) const DEPTH: usize = 1024;
@@ -110,14 +110,15 @@ impl AnalogLowering<'_, '_, '_> {
         if reach.limits || reach.reads_history || !self.placements_in(body).is_empty() || !self.children_in(body).is_empty() {
             return true;
         }
-        let node_element = |expr: &BodyExpressionId| match &self.state.design.expression_node(*expr).kind {
-            BodyExpressionKind::Index { expression: base, .. } => match &self.state.design.expression_node(*base).kind {
-                BodyExpressionKind::Path(path) => matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(PomResolution::Declaration(decl)) if self.state.types.node_array(decl).is_some()),
-                _ => false,
-            },
-            _ => false,
-        };
+        let node_element = |expr: &BodyExpressionId| matches!(self.state.design.expression_node(*expr).kind, BodyExpressionKind::Index { expression: base, .. } if self.indexes_nodes(base));
         inside.iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some()) || inside.iter().any(|expr| self.functions().gives_event(*expr))
+    }
+
+    /// Whether an element of `base` is a node, however the array is written: a signal or a port array, one of a child or of a
+    /// bundle, a parameter or a `let` that holds one.
+    fn indexes_nodes(&self, base: BodyExpressionId) -> bool {
+        let declared = self.state.design.path_declaration(base).is_some_and(|named| self.state.types.node_array(named).is_some());
+        declared || matches!(self.typed(base), Some(held @ CheckedType::Array(..)) if matches!(held.innermost(), CheckedType::Node(_) | CheckedType::AnyNode))
     }
 
     /// Whether the loop `kind` counts between bounds known at elaboration and its body makes function values each pass has its own of. One

@@ -479,8 +479,10 @@ impl ExpressionTyping<'_, '_> {
         if matches!(builtin, Builtin::Changed | Builtin::Prev) && self.modules().param_receiver(receiver).is_some() {
             return Some(self.modules().param_history(expr, builtin == Builtin::Changed, receiver, rest));
         }
+        // a field or an element of a composite carrier has the history of its own value (§5.1.7), and nothing else of a carrier
+        let part_history = matches!(builtin, Builtin::Changed | Builtin::Prev) && self.modules().is_carrier_part(receiver);
         // a plain value is no carrier and has no impl of the trait: the path form is `E0187` like any trait function's (§3.7.8)
-        if self.carriers().declared_port(receiver).is_none() && self.modules().param_receiver(receiver).is_none() && self.modules().bundle_named_type(receiver).is_none() && let Some(read_ty) = self.infer(receiver).filter(CheckedType::is_value) {
+        if !part_history && self.carriers().declared_port(receiver).is_none() && self.modules().param_receiver(receiver).is_none() && self.modules().bundle_named_type(receiver).is_none() && let Some(read_ty) = self.infer(receiver).filter(CheckedType::is_value) {
             let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
             let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
             self.checker.coded(file, "E0187", span, format!("`{}` does not implement the trait that gives `{name}` (§3.7.8)", read_ty.name(self.checker.state.design)), "a type that does not implement the trait");

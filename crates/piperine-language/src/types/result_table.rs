@@ -65,6 +65,8 @@ pub struct Types<'d> {
     pub(super) deferred_coverage: super::carrier::coverage::DeferredCoverage,
     pub(super) builtins: BTreeMap<BodyExpressionId, Builtin>,
     pub(super) event_reads: BTreeSet<BodyExpressionId>,
+    /// The receivers of `changed()` and `prev()` that are a field or an element of the value a discrete carrier holds (§5.1.7).
+    pub(super) part_histories: BTreeSet<BodyExpressionId>,
     /// The `if`s that choose, by what the run computes, the node a probe reads: each probe of one is the probe of either arm.
     pub(super) probe_choices: BTreeSet<BodyExpressionId>,
     pub(super) widths: BTreeMap<BodyExpressionId, u32>,
@@ -246,7 +248,7 @@ pub struct ImplHeader {
 
 impl PartialEq for Types<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.probe_choices == other.probe_choices && self.widths == other.widths && self.open_widths == other.open_widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.emits == other.emits && self.assigned == other.assigned
+        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.part_histories == other.part_histories && self.probe_choices == other.probe_choices && self.widths == other.widths && self.open_widths == other.open_widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.emits == other.emits && self.assigned == other.assigned
     }
 }
 
@@ -309,6 +311,7 @@ impl<'d> Types<'d> {
             deferred_coverage: super::carrier::coverage::DeferredCoverage::default(),
             builtins: BTreeMap::new(),
             event_reads: BTreeSet::new(),
+            part_histories: BTreeSet::new(),
             probe_choices: BTreeSet::new(),
             widths: BTreeMap::new(),
             open_widths: BTreeMap::new(),
@@ -448,6 +451,12 @@ impl<'d> Types<'d> {
     /// whether it fired in the microstep (§13 rules 2 and 9). Its type is `bool`.
     pub fn event_read(&self, expr: BodyExpressionId) -> bool {
         self.event_reads.contains(&expr)
+    }
+
+    /// Whether `expr`, the receiver of a `changed()` or a `prev()`, is a part of the value a carrier holds, which has a
+    /// history of its own (§5.1.7).
+    pub fn is_part_history(&self, expr: BodyExpressionId) -> bool {
+        self.part_histories.contains(&expr)
     }
 
     /// Whether `expr` is an `if` that chooses at run time the node a probe reads (§1.4.7): the probe dispatches on it.

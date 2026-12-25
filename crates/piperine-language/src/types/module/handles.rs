@@ -216,6 +216,18 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
+    /// Whether `expr` is a field or an element, at any depth, of the value a discrete carrier holds (`s.a`, `v[1]`,
+    /// `lines[k].a`), which `changed()` and `prev()` apply to as to the carrier (§5.1.7).
+    pub(in crate::types) fn is_carrier_part(&mut self, expr: BodyExpressionId) -> bool {
+        let whole = match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => return self.is_carrier_part(*inner),
+            BodyExpressionKind::Field { expression, .. } => *expression,
+            BodyExpressionKind::Index { expression, index } if !matches!(self.state.design.expression_node(*index).kind, BodyExpressionKind::Range { .. }) => *expression,
+            _ => return false,
+        };
+        self.carrier_named(expr).is_none() && (matches!(self.carrier_named(whole), Some(CheckedType::Carrier { .. })) || self.is_carrier_part(whole))
+    }
+
     /// The type of the port, signal or handle `expr` names, or of the reference a call returns; `None` for any other
     /// expression.
     pub(in crate::types) fn carrier_named(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {

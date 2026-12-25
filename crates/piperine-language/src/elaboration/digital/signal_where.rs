@@ -85,20 +85,23 @@ impl DigitalLowering<'_, '_, '_> {
         Some(value)
     }
 
-    /// The value of a definition of `carrier`: `value` itself, or, for a signal with a `where`, `value` where the `where`
-    /// holds for it and the fault where it does not. A definition has no local, so the value is read twice.
+    /// The value of a definition of `carrier`: `value` itself, or, for a signal with a `where`, a block that holds the value
+    /// once, in a local of the drives' table, and gives it where the `where` holds for it and the fault where it does not.
     pub(super) fn guarded_definition(&mut self, scope: &ElaboratorScope, carrier: u32, value: LoweredExpr, origin: &IrOrigin) -> Option<LoweredExpr> {
         let Some((signal, condition)) = self.signal_where(scope.values.frame, carrier) else { return Some(value) };
         // lowered as the value of a drive is: its locals are the drives' table's, and it is one block
         let mut sub = ElaboratorScope::sub_scope(scope);
         sub.values.locals = self.state.digital.structure.drive_locals.clone();
+        let ty = self.type_of(value);
+        let mut statements = Vec::new();
+        let value = self.held(&mut sub, &mut statements, "where.value", value, origin);
         sub.values.committed_value = Some((signal, value));
         let holds = self.lower_drive_part(&mut sub, condition);
         self.state.digital.structure.drive_locals = sub.values.locals;
         let holds = holds?;
-        let ty = self.type_of(value);
         let fault = self.signal_where_fault(carrier, ("the definition", origin), value, &ty);
-        Some(self.emit(Expression::If { condition: holds, then: value, otherwise: fault }, ty, origin.clone()))
+        let guarded = self.emit(Expression::If { condition: holds, then: value, otherwise: fault }, ty.clone(), origin.clone());
+        Some(self.emit(Expression::Block { statements, value: Some(guarded) }, ty, origin.clone()))
     }
 
     /// The signal of the frame `frame` that the carrier `carrier` is, with its `where`, when it has one.

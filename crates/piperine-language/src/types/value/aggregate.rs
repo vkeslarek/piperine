@@ -424,7 +424,7 @@ impl ExpressionTyping<'_, '_> {
                 Some(ty) => Some(ty.clone()),
                 None => self.no_field(file, node.span, &found, name),
             },
-            CheckedType::Module(_) => None,
+            CheckedType::Module(module) => self.modules().module_value_item(module, &name.text, file, node.span),
             other => self.no_field(file, node.span, other, name),
         }
     }

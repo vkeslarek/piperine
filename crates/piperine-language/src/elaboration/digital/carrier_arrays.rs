@@ -286,6 +286,7 @@ impl DigitalLowering<'_, '_, '_> {
         let Some(wanted) = self.port_shape((port, substitution), keys) else { return true };
         let Some(array) = self.typed(argument).filter(|ty| matches!(ty, CheckedType::Array(..))) else { return true };
         let Some(found) = self.shape_over(&array, &self.frame_bindings(scope.values.frame)).ok() else { return true };
+        let found = self.levels_of_the_port(found, port, &wanted);
         self.same_shape(&found, &wanted, argument)
     }
 
@@ -299,7 +300,18 @@ impl DigitalLowering<'_, '_, '_> {
         let Some(held) = self.shape_in(&array, scope.values.frame, leaf) else { return true };
         let named = self.iteration_levels(scope, leaf).len() + from.elements.len();
         let found = ArrayShape::dense(held.dims.into_iter().skip(named).collect());
+        let found = self.levels_of_the_port(found, port, &wanted);
         self.same_shape(&found, &wanted, argument)
+    }
+
+    /// `found`, the shape of the value connected to the array port `port` of shape `wanted`, down to the levels of the port: the
+    /// value of an array of carriers holds the levels of the value of each carrier too (`[Bit<[u8; 2]>; 2]`), which are no
+    /// levels of the array. The check compared the arrays of carriers themselves (§8.1.10).
+    fn levels_of_the_port(&mut self, mut found: ArrayShape, port: DeclarationId, wanted: &ArrayShape) -> ArrayShape {
+        if self.state.constants.typed_carrier_array(port).is_some() {
+            found.dims.truncate(wanted.dims.len());
+        }
+        found
     }
 
     /// The shape of the array port `port` of a placed module, under the generic arguments of the instance, `substitution`, and its
