@@ -2,7 +2,7 @@
 //! fault in it happens (§1.7.11); `place op= value` evaluates each index once, before `value` (§1.5.12); the receiver of an
 //! intrinsic method runs before its arguments (§1.5.18); and `decode` gives back every variant `encode` laid out (§2).
 
-use piperine_api::{Failure, Project, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Failure, Project, RecordField, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -32,6 +32,26 @@ impl Evaluated {
         let found: Vec<(&str, TableCell)> = expected.iter().zip(&last[last.len() - expected.len()..]).map(|((name, _), cell)| (*name, cell.clone())).collect();
         let wanted: Vec<(&str, TableCell)> = expected.iter().map(|(name, value)| (*name, TableCell::Integer(*value))).collect();
         assert_eq!(found, wanted, "{source}");
+    }
+
+    /// The `x` of each record of stream `t`, one list per statement closed by `emit("end", ..)`.
+    fn orders(source: &str) -> Vec<Vec<i128>> {
+        let (table, kept) = Self::run(source, &[]);
+        table.unwrap_or_else(|f| panic!("{source}: {f}"));
+        let mut orders = vec![Vec::new()];
+        for record in &kept.0 {
+            let given = record.fields.iter().find(|(name, _)| name == "x");
+            match (record.stream.rsplit('.').next(), given) {
+                (Some("t"), Some((_, field))) => orders.last_mut().expect("one list").push(match field {
+                    RecordField::Integer(value) => *value,
+                    other => panic!("{other:?}"),
+                }),
+                (Some("end"), _) => orders.push(Vec::new()),
+                _ => {}
+            }
+        }
+        orders.pop();
+        orders
     }
 }
 
@@ -123,4 +143,18 @@ fn decode_gives_back_every_variant_encode_laid_out() {
     }
     source.push_str(&format!("module Top() {{\n{body}}}\n"));
     Evaluated::assert_signals(&source, &expected);
+}
+
+/// `x[e(1)] += e(2)` runs the index once, then the value: the records are 1, 2; and `r` is the element, 2 + 2.
+#[test]
+fn a_compound_assignment_runs_an_index_that_records_once() {
+    let source = "fn e(x: u16) -> u16 { emit(\"t\", x: x); x }
+fn f(q: u16) -> u16 { let x = [1u16, q, 3, 4]; x[e(1) as usize] += e(2); x[1] }
+module Top() { signal r: Bit<u16> = 0; signal s: Bit<u16> = 0; }
+digital for Top {
+    on at(1n) {
+        let x = [1u16, 2, 3, 4]; x[e(1) as usize] += e(2); r <- x[1]; emit(\"end\", x: 0u16);
+        s <- f(2); emit(\"end\", x: 0u16);
+        let y = [[1u16, 2], [3, 4]]; y[e(1) as usize][e(0) as usize] -= e(3); emit(\"t\", x: y[1][0]); emit(\"end\", x: 0u16);
+    }
 }
