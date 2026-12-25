@@ -77,7 +77,7 @@ The 64 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 18 | named arguments | `BodyArgument::name`; `ReflectedArgument::name`, `ReflectedExpression::arguments` |
 | 19 | SI suffixes | `LiteralKind::Float`; `Literal::suffix` |
 | 20 | `Event` | `LanguageItem::Event`, the intrinsic struct of `std::core`; `LanguageItems::primitive` (`PrimitiveType::Event`) |
-| 21 | `Analysis` | `LanguageItem::Analysis`, the enum of `std::core`; `LanguageItems::names` |
+| 21 | `Analysis` | `LanguageItem::AnalysisDc`, `LanguageItem::AnalysisTransient`, `LanguageItem::AnalysisAc`, `LanguageItem::AnalysisNoise`, the variants of the enum of `std::core`; `LanguageItems::names` |
 | 22 | `uN` / `iN` / `fN` | `PomResolution::PreludeFamily`; `LanguageItems::primitive` (`PrimitiveType::Number`), `NumberFamily::of_name` |
 | 23 | `Repr` | `LanguageItem::Repr`, the trait of `std::traits`; `LanguageItems::names` |
 | 24 | `Nature` | `LanguageItem::NatureBound`, the intrinsic trait of `std::core`; `LanguageItems::names`, `Design::bound_gives_nature` |
