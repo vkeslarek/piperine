@@ -398,6 +398,7 @@ PointResult	PointResult.outcome	bound	what the run gives beside its table, as `S
 PointResult	PointResult.verdict	bound	the verdict of the point's run
 PointResult	PointResult.records	bound	the records of the point's run, in order
 PointResult	PointResult.yield_share	bound	the yield of a candidate of a yield optimization
+PointResult::is_feasible	-	exception	the rule the command line marks a candidate by; Python reads the verdict and the yield share
 MonteCarloReport	MonteCarloReport	bound	the report of a Monte Carlo run
 MonteCarloReport	MonteCarloReport.draws	bound	a field of the report
 MonteCarloReport	MonteCarloReport.yield_share	bound	a field of the report
