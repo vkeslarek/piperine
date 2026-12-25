@@ -33,6 +33,7 @@ pub(crate) mod reading;
 pub(crate) mod replay;
 pub mod run;
 pub mod settle;
+mod settle_motion;
 pub mod store;
 pub mod tangent;
 pub mod tick;

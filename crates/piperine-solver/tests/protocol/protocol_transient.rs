@@ -602,6 +602,35 @@ fn an_event_time_before_the_next_time_point_reads_the_old_value() {
 }
 
 #[test]
+fn a_settle_commit_that_continues_a_motion_is_read_by_an_ordinary_step() {
+    // §15 S3: the step still lands on the next time point and reads the commit, but nothing restarts, and a crossing of
+    // that step retakes nothing though its instant changes what `analog` reads: the step read no jump
+    let (log, mut d, mut a) = TransientAttempts::sides();
+    let changed = DeliveredChange { slot: AnalogCopySlot(4), bytes: vec![2] };
+    d.instants.push_back(InstantOutcome { settle_continues: true, ..TransientAttempts::settle_outcome() });
+    d.instants.push_back(InstantOutcome { boundary: vec![changed.clone()], ..InstantOutcome::default() });
+    a.accepts.push_back(AcceptedSolution::default());
+    a.accepts.push_back(AcceptedSolution { fired: vec![EventNetId(5)], ..AcceptedSolution::default() });
+    a.proposals.extend([2.0, 4.0]);
+    Protocol::new(d, a, ProtocolOptions::new(SPT)).transient(4.0).unwrap();
+    let delivered = ScriptedLog::calls(&log, |c| matches!(c, Call::Deliver(..)));
+    assert_eq!(delivered, [Call::Deliver(vec![TransientAttempts::boundary()], Restart::None), Call::Deliver(vec![changed], Restart::Integrator)]);
+    assert_eq!(TransientAttempts::attempts(&log), [Call::Attempt { to: 2.0, landing: false }, Call::Attempt { to: 4.0, landing: true }], "no retake");
+}
+
+#[test]
+fn a_motion_beside_another_change_is_read_with_the_restart() {
+    // the instant also changed what `analog` reads (§15.2): the step that reads both reads a jump
+    let (log, mut d, mut a) = TransientAttempts::sides();
+    let changed = DeliveredChange { slot: AnalogCopySlot(4), bytes: vec![2] };
+    d.instants.push_back(InstantOutcome { boundary: vec![changed.clone()], settle_continues: true, ..TransientAttempts::settle_outcome() });
+    a.proposals.extend([2.0, 4.0]);
+    Protocol::new(d, a, ProtocolOptions::new(SPT)).transient(4.0).unwrap();
+    let delivered = ScriptedLog::calls(&log, |c| matches!(c, Call::Deliver(..)));
+    assert_eq!(delivered, [Call::Deliver(vec![changed], Restart::Integrator), Call::Deliver(vec![TransientAttempts::boundary()], Restart::Integrator)]);
+}
+
+#[test]
 fn a_rejected_step_moves_the_settle_commit() {
     // §15 S5: the step to the next time point is rejected: both sides restore, nothing lands, and
     // the retried step (still a landing) lands it at the time point it finally reaches

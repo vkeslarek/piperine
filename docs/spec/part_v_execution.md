@@ -98,7 +98,7 @@ own; §16.2 states what each primitive is in each:
 | --- | --- | --- |
 | **equilibrium solve** | Newton on the equations with every `ddt` equal to 0 | each round of an operating point; each `Dc` sweep point (§16, §16.1) |
 | **transient step** | Newton on the equations discretized from the previous time point to a later time | advancing a `Transient` analysis (§17.2) |
-| **jump solve** | the transient step that reads a jump: the first step after the time point that made it, or the step that arrives at the next time point after a settle commit | §15.2 |
+| **jump solve** | the transient step that reads a jump: the first step after the time point that made it, or the step that arrives at the next time point after a settle commit that is a jump (§15 S3) *(PARA REVISÃO)* | §15.2 |
 | **small-signal sweep** | one linear solve per frequency of the linearized equations | `Ac`, `Noise` and host analyses built on them (§11.1, §16.3) |
 
 Every solve but a small-signal sweep converges under §17.1. A sweep has no instants: no reaction runs in it and no
@@ -211,10 +211,17 @@ next microstep under T3. It is an ordinary commit with one fixed due instant.
   it. When other settle commits to the same level are due, the step reads the winner under
   §12.1.2.
 - **S3.** The solver delivers a settle commit to the analog side when the settle phase of `t`
-  ends, with the integrator's restart: the step that arrives at `t_next` is a landing and reads
-  it, so it is the step that reads a jump (§15.2 rule 6), first order and sized and tested by
-  that rule. The first step after an operating point that holds a settle commit is treated the
-  same way. A commit due at `t_next` that is not a settle commit is run after the solve of
+  ends: the step that arrives at `t_next` is a landing and reads it. Settle commits **continue a
+  motion** when they change nothing `analog` reads but reals, and none of those by more than ten
+  times the largest change that one of the last eight settle phases of the transient made to it, a change
+  made after a shorter step counted in proportion to the length of the steps. The step that reads commits that
+  continue a motion is an ordinary step: the integrator does not restart, and the step is sized and
+  tested like any other. Any other settle commit is a **jump**: the integrator restarts, and the
+  step that reads it is the step that reads a jump (§15.2 rule 6), first order and sized and tested by
+  that rule. The first settle commit after the operating point, or after eight settle phases that left
+  the value as it was, is a jump, and so is one the operating point holds. A reaction that samples a
+  moving quantity at every time point is thus an explicit lag of one step that costs no restart (§9,
+  example C). *(PARA REVISÃO)* A commit due at `t_next` that is not a settle commit is run after the solve of
   `t_next` like any other change at `t_next` (§15.2).
 - **S4.** Event times strictly between `t` and `t_next` read the old value.
 - **S5.** If the step to `t_next` is rejected, the commit moves with `t_next`.
@@ -292,7 +299,7 @@ it depends on when the change is made:
   converter's threshold, a probe) run after that solve is accepted. The first step after `t`
   reads all of them: it restarts the integrator and is sized and tested by rule 6. A settle
   commit is a change due before the solve of `t_next` (§15 S3): the step that arrives at the
-  next time point reads it, and rule 6 sizes and tests that step likewise.
+  next time point reads it, and rule 6 sizes and tests that step likewise unless the commit continues a motion. *(PARA REVISÃO)*
 - **A host `set`** is a host commit at `(t, 0)`, read by the first step after `t`, with the
   restarts of the paragraph below.
 
@@ -335,7 +342,7 @@ transient step that reads the change, so the set has no solve of its own.
    retake again. A step that reads no jump never retakes, and neither does a crossing whose
    reactions change nothing `analog` reads. More retakes at one `t` than the operating point's
    round bound fail as `E0504`, naming the instant. A change due before the solve that a settle
-   commit makes (S2, S3) is a jump like any other: the step that reads it retakes by this rule.
+   commit makes (S2, S3), unless it continues a motion, is a jump like any other: the step that reads it retakes by this rule. *(PARA REVISÃO)*
    The instant's microstep numbering goes on across the rounds: a crossing only a retaken solution makes fires at the next microstep of `t`, and the settle phase that follows runs after the last microstep, so its records are stamped `(t, last)` (§19). The instant's settle phase runs once, after its last round, so a retake never runs an
    `on settle()` reaction twice at `t`, and the settle commits it holds are the ones the analog side
    is given.
@@ -371,7 +378,7 @@ transient step that reads the change, so the set has no solve of its own.
    integrator: the first step after the operating point (H2), the first step after a time
    point whose instant changed a carrier or a param that `analog` reads (a landing at which
    nothing `analog` reads changed restarts nothing), the step that arrives at a time point
-   after a settle commit (S3), and the step that reads a host `set`. Restarting, the trapezoidal stage drops the previous
+   after a settle commit that is a jump (S3) *(PARA REVISÃO)*, and the step that reads a host `set`. Restarting, the trapezoidal stage drops the previous
    derivative and runs as backward Euler over its sub-step. **The step that reads a jump is
    first order throughout: its second stage also runs as backward Euler, over the whole step
    from the step's start, so the derivative it ends with is the change of each state across

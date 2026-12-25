@@ -25,6 +25,7 @@ use crate::plan::{DigitalBinding, DigitalPlan, NetWriter};
 use crate::queue::{Instant, Pending, PendingKind, Queue, QueueMark, QueueWriter};
 use crate::run::{InstantEnvironment, DirtyContent, DirtyOrder, FunctionRun};
 use crate::settle::SettleCommits;
+use crate::settle_motion::SettledReals;
 use crate::store::{Store, StoreMark};
 use crate::tangent::CarrierTangents;
 use crate::tangent::commit::CommitTangents;
@@ -100,6 +101,8 @@ pub struct EngineOutcome {
     /// The nets the analog side reads and the bytes the held settle commits will give them: the
     /// solve that arrives at the next time point reads these (§15 S2).
     pub settle_boundary: Vec<(DigitalNetId, Vec<u8>)>,
+    /// Those commits continue the motion of the time points before (§15 S3): the step that reads them reads no jump.
+    pub settle_continues: bool,
     /// When an analog-read net held a value at the end of one microstep of a transient instant and
     /// lost it at a later one (a pulse, docs/spec §15.2 rule 4), in any part of the instant up to
     /// this one (a suspension for the host's waiters keeps the record): the state the owner's
@@ -244,6 +247,8 @@ pub struct EngineDigital {
     pub(crate) opened_by_settle: Option<(DigitalTick, bool)>,
     /// The commits of the settle phase held for the next time point (§15 S1).
     pub(crate) settle_commits: SettleCommits,
+    /// Where the nets those commits write hold reals.
+    pub(crate) settled_reals: SettledReals,
     /// Numbers the commits of a microstep (ABI §9.2).
     pub(crate) call: u32,
     pub(crate) running: bool,
@@ -308,6 +313,7 @@ impl EngineDigital {
             now: DigitalTick(0),
             opened_by_settle: None,
             settle_commits: SettleCommits::default(),
+            settled_reals: SettledReals::default(),
             call: 0,
             running: false,
             waited: Vec::new(),

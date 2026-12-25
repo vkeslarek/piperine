@@ -67,6 +67,13 @@ pub(crate) struct RealLeaves {
 }
 
 impl RealLeaves {
+    /// The reals of the net `net` of `plan`; a net with no layout holds none.
+    pub(crate) fn of_net(plan: &DigitalPlan, net: DigitalNetId) -> RealLeaves {
+        let spec = &plan.nets[net.0 as usize];
+        let layout = (spec.kind == DigitalNetKind::Discrete).then(|| plan.net_layout(net)).flatten();
+        layout.map_or(RealLeaves { discrete: true, ..RealLeaves::default() }, |layout| RealLeaves::of(layout, spec.record))
+    }
+
     /// The reals of `layout`; those of a `record` all have a derivative, because each variant's lie apart (ABI §1.7).
     fn of(layout: &ShapeLayout<'_>, record: bool) -> RealLeaves {
         let names: Vec<&str> = layout.fields.iter().map(|field| field.name.as_str()).collect();
@@ -132,6 +139,17 @@ impl RealLeaves {
         one.len() == other.len() && (0..one.len()).all(|at| one[at] == other[at] || of_a_real(offset + at as u32))
     }
 
+    /// By how much each real with a derivative differs between the values `one` and `other` of the layout, in order; `None` when
+    /// anything else of them differs, or a real is not finite: such a value does not move, it jumps.
+    pub(crate) fn moved(&self, one: &[u8], other: &[u8]) -> Option<Vec<f64>> {
+        let carried = |at: u32| self.leaves.iter().any(|(bytes, kind)| *kind == RealKind::Carried && bytes.contains(&at));
+        if one.len() != other.len() || (0..one.len()).any(|at| one[at] != other[at] && !carried(at as u32)) {
+            return None;
+        }
+        let whole = 0..one.len() as u32;
+        self.carried(whole).map(|leaf| Some((RealBytes::at(other, leaf)? - RealBytes::at(one, leaf)?).abs()).filter(|size| size.is_finite())).collect()
+    }
+
     /// Whether a real in a variant of an `enum` differs between `one` and `other`, written from byte `offset` on.
     pub(crate) fn variant_differs(&self, offset: u32, one: &[u8], other: &[u8]) -> bool {
         let differs = |bytes: &Range<u32>| match bytes.start.checked_sub(offset) {
@@ -166,9 +184,8 @@ impl RealTable {
     /// The reals of the nets of `plan`.
     pub(crate) fn of(plan: &DigitalPlan) -> RealTable {
         let nets = plan.nets.iter().enumerate().map(|(index, spec)| {
-            let layout = (spec.kind == DigitalNetKind::Discrete).then(|| plan.net_layout(DigitalNetId(index as u32))).flatten();
             NetReals {
-                leaves: layout.map_or(RealLeaves { discrete: true, ..RealLeaves::default() }, |layout| RealLeaves::of(layout, spec.record)),
+                leaves: RealLeaves::of_net(plan, DigitalNetId(index as u32)),
                 element_size: (spec.count > 0).then_some(spec.size),
                 analog_windows: spec.analog_windows.clone(),
             }

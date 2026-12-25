@@ -289,6 +289,30 @@ fn a_settle_commit_is_read_at_the_next_time_point() {
 }
 
 #[test]
+fn a_resistance_committed_at_every_time_point_runs_like_the_one_without_the_lag() {
+    // §9 examples B and C, §15 S3: the commits follow a voltage that moves, so each is as small as the step before made it
+    // and the steps that read them restart nothing. The bound of 1.25 is on the count alone; the grids are not the same,
+    // because the first commit of the run follows none and is read as a jump
+    let steps = |top: &str| Scenario::of("commits.msl", top).transient(5e-6, 1e-6).time_points();
+    let (plain, lagged) = (steps("ControlledBench"), steps("LaggedBench"));
+    assert!(4 * lagged.len() <= 5 * plain.len(), "{} steps with the lag, {} without it", lagged.len(), plain.len());
+}
+
+#[test]
+fn a_settle_commit_that_sets_a_value_apart_restarts_the_step() {
+    // §15 S3, §15.2 rule 6: b = 2 (1 - e^(-t/1us)) passes 1 V at ln 2 us = 0.693 us. The settle phase of the first time point past it
+    // commits 3 kOhm after 1 kOhm at every point before: a jump, read by a step of at most a tenth of the last one
+    let run = Scenario::of("commits.msl", "TripBench").transient(5e-6, 1e-6);
+    let steps = run.time_points();
+    let changes = run.changes("TripBench.r");
+    assert_eq!(changes.iter().map(|(_, bytes)| bytes.clone()).collect::<Vec<_>>(), [Run::known_real(1000.0), Run::known_real(3000.0)]);
+    let read = steps.iter().position(|at| (at - changes[1].0).abs() <= 1).expect("the commit lands at a time point");
+    assert!(steps[read - 1] > 693 * NS && steps[read - 2] <= 694 * NS, "made at the first time point past 1 V: {:?}", &steps[read - 2..=read]);
+    let (last, reading) = (steps[read - 1] - steps[read - 2], steps[read] - steps[read - 1]);
+    assert!(10 * reading <= last + 10, "the step that reads the jump, {reading} ticks, is at most a tenth of the last, {last}");
+}
+
+#[test]
 fn an_event_after_the_landing_reads_the_settle_commit() {
     // §15 S3: the operating point's settle phase committed 2 kOhm; the first time point (well before
     // the first clock edge at 0.37 us) lands it, so every edge reads the landed 2 kOhm. S4 itself (an

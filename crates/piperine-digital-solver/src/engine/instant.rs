@@ -484,6 +484,9 @@ impl EngineDigital {
                 return Ok(Stepped::Done(self.suspended_for_host((at, n + 1), Vec::new(), out)));
             }
         }
+        if mode.settle && self.passing.is_empty() && !lookahead {
+            self.end_settle_phase(at, mode.is_static);
+        }
         Ok(self.report(lookahead, out))
     }
 
@@ -617,8 +620,15 @@ impl EngineDigital {
             out.boundary = self.analog_values();
             out.fired = self.reached.fired.sorted().to_vec();
             out.settle_boundary = self.settle_commits.boundary(&self.plan.nets, &self.store);
+            out.settle_continues = self.settle_commits.continues_a_motion();
         }
         Stepped::Done(out)
+    }
+
+    /// The settle phase of the instant `at` ended: records what its commits will change (§15 S3).
+    fn end_settle_phase(&mut self, at: DigitalTick, is_static: bool) {
+        let boundary = self.settle_commits.boundary(&self.plan.nets, &self.store);
+        self.settle_commits.end_phase(at, is_static, &boundary, &self.plan, &self.store, &mut self.settled_reals);
     }
 
     /// In a look-ahead, the landing the time-point test (ABI Annex D) finds after a microstep's functions, if any,

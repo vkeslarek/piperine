@@ -96,6 +96,7 @@ impl EngineDigital {
             now,
             opened_by_settle,
             settle_commits,
+            settled_reals: _,
             call,
             running,
             waited,
