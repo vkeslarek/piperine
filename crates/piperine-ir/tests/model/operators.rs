@@ -512,7 +512,7 @@ fn a_form_with_no_rule_is_not_differentiable_by_name() {
         let expression = Calculus::variable(b);
         b.expression(Expression::LevelCast { expression, to: ValueType::F64, tags: None, part: piperine_ir::PresencePart::Value }, ValueType::F64, Operators::at())
     });
-    assert_eq!(cast.form, "an `unwrap`, `same` or `cast::<..>`");
+    assert_eq!(cast.form, "an `unwrap` or a `cast::<..>`");
     assert_eq!(cast.origin, Operators::at());
 }
 
@@ -544,21 +544,20 @@ fn the_derivative_of_a_table_is_its_slope_then_each_next_derivative() {
     let abscissa = Calculus::variable(&mut b);
     let control = TableControl { degree: TableDegree::Cubic, low: ValueExtrapolation::Constant, high: ValueExtrapolation::Constant };
     let table = vec![(IrReal::new(0.0), IrReal::new(0.0)), (IrReal::new(1.0), IrReal::new(2.0)), (IrReal::new(2.0), IrReal::new(3.0))];
-    let value = b.expression(Expression::Table { abscissa, table: table.clone(), control }, ValueType::F64, Operators::at());
+    let value = b.expression(Expression::Table { abscissa, order: 0, table: table.clone(), control }, ValueType::F64, Operators::at());
     let mut current = value;
     let mut orders = Vec::new();
     for _ in 0..3 {
         current = Bench::resolved(&mut b, current, Calculus::with_respect_to_a()).expect("a table differentiates").0;
         orders.push(match b.expression_kind(current) {
-            Some(Expression::TableSlope { .. }) => 1,
-            Some(Expression::TableDerivative { order, .. }) => *order,
+            Some(Expression::Table { order, .. }) => *order,
             other => panic!("the derivative is not an interpolant derivative: {other:?}"),
         });
     }
     assert_eq!(orders, [1, 2, 3]);
     // the abscissa that does not move with the variable has the derivative 0
     let fixed = Calculus::gain(&mut b);
-    let still = b.expression(Expression::Table { abscissa: fixed, table, control }, ValueType::F64, Operators::at());
+    let still = b.expression(Expression::Table { abscissa: fixed, order: 0, table, control }, ValueType::F64, Operators::at());
     let zero = Bench::resolved(&mut b, still, Calculus::with_respect_to_a()).expect("a fixed table").0;
     assert!(matches!(b.expression_kind(zero), Some(Expression::Real(r)) if r.get() == 0.0));
 }

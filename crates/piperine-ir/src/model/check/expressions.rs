@@ -48,7 +48,7 @@ impl<'a> TypeCheck<'a> {
             Expression::Block { statements, value } => self.block(walk, visit, statements, *value),
             Expression::Call { function, arguments: args } => self.call(walk, visit, *function, args),
             Expression::Math { arguments: args, .. } => self.math(walk, visit, args),
-            Expression::Table { abscissa: x, table, .. } | Expression::TableSlope { abscissa: x, table, .. } | Expression::TableDerivative { abscissa: x, table, .. } => self.table_model(walk, visit, *x, table),
+            Expression::Table { abscissa: x, table, .. } => self.table_model(walk, visit, *x, table),
             Expression::Closure { params, body } => self.closure(walk, visit, params, *body),
             Expression::Dispatch { value, arms } => self.dispatch(walk, visit, *value, arms),
             Expression::Probe { plus, minus } => self.probe(walk, visit, [*plus, *minus]),
@@ -61,7 +61,6 @@ impl<'a> TypeCheck<'a> {
             Expression::Integer(value) => self.integer_literal(walk, visit, *value),
             Expression::Cast { expression, to } => self.cast(walk, visit, *expression, to),
             Expression::Method { method, receiver, arguments: args } => self.method_call(walk, visit, *method, *receiver, args),
-            Expression::Same { first: a, second: b } => self.same(walk, visit, *a, *b),
             Expression::LevelCast { expression, to, part, .. } => self.level_cast(walk, visit, *expression, to, *part),
             Expression::ParamPrevious(p) => self.param_previous(walk, visit, *p),
             Expression::Derivative(k) => self.derivative_read(walk, visit, *k),
@@ -490,19 +489,6 @@ impl<'a> TypeCheck<'a> {
         }
         walk.pending.push(WalkStep::Expression(receiver, visit.position));
         walk.pending.extend(args.iter().map(|a| WalkStep::Expression(*a, visit.position)));
-    }
-
-    /// `same(a, b)`: the type `Typing` gives it.
-    fn same(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, a: ExpressionId, b: ExpressionId) {
-        if visit.first {
-            let want = match (self.reader.type_of(a), self.reader.type_of(b)) {
-                (Some(a), Some(b)) => Typing::same(a, b),
-                _ => None,
-            };
-            self.typed(walk, &visit.origin, visit.recorded_type, want, "`same`");
-        }
-        walk.pending.push(WalkStep::Expression(a, visit.position));
-        walk.pending.push(WalkStep::Expression(b, visit.position));
     }
 
     /// A level `cast`: the type `Typing` gives it over the type arena.

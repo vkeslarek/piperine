@@ -17,8 +17,6 @@ impl Expression {
             | Expression::ElementPrevious { .. }
             | Expression::ElementChanged { .. }
             | Expression::Table { .. }
-            | Expression::TableSlope { .. }
-            | Expression::TableDerivative { .. }
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::ForRange { .. }

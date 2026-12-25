@@ -187,17 +187,6 @@ pub struct ExpressionReads {
     pub at_solution: bool,
 }
 
-/// Which part of the interpolant of a `table_model` a printed piece reads.
-#[derive(Clone, Copy)]
-enum TablePart {
-    /// The value, with the slope as its tangent.
-    Value,
-    /// The slope, with the second derivative as its tangent.
-    Slope,
-    /// The derivative of the given order (2 or more), with the next order as its tangent.
-    Derivative(u32),
-}
-
 impl<'a> ExpressionPrinter<'a> {
     /// The printer of `function`'s code.
     pub fn of_function(facts: Rc<PrintFacts<'a>>, function: FunctionId) -> ExpressionPrinter<'a> {
@@ -689,18 +678,18 @@ impl<'a> ExpressionPrinter<'a> {
     /// the control; the value and the slope are read at the value of `x`, and the tangent of `x` goes through the slope
     /// (`Real::compose`), so the derivative of a contribution is that of the interpolant (§22.2.15 rule 5); plain code reads the
     /// value alone.
-    fn table_piece(&self, e: ExpressionId, x: ExpressionId, table: &[(piperine_ir::IrReal, piperine_ir::IrReal)], control: &piperine_ir::TableControl, part: TablePart) -> Result<ExpressionPiece, TranspileError> {
+    fn table_piece(&self, e: ExpressionId, x: ExpressionId, table: &[(piperine_ir::IrReal, piperine_ir::IrReal)], control: &piperine_ir::TableControl, order: u32) -> Result<ExpressionPiece, TranspileError> {
         let samples: Vec<String> = table.iter().map(|(a, v)| format!("({}, {})", Text::real(a.get()), Text::real(v.get()))).collect();
         // `x` initializes a `let`: no operator binds it, so it takes no parentheses
         let at = self.piece(x)?.at(Precedence::Low);
         // plain code (a reaction, a function of plain reals) reads the interpolant at `x` itself, with no tangent to carry
-        let result = match part {
-            TablePart::Value if self.plain => "model_.value(x_)".to_string(),
-            TablePart::Slope if self.plain => "model_.slope(x_)".to_string(),
-            TablePart::Derivative(order) if self.plain => format!("model_.derivative(x_, {order})"),
-            TablePart::Value => "x_.compose(model_.value(x_.value()), model_.slope(x_.value()))".to_string(),
-            TablePart::Slope => "x_.compose(model_.slope(x_.value()), model_.derivative(x_.value(), 2))".to_string(),
-            TablePart::Derivative(order) => format!("x_.compose(model_.derivative(x_.value(), {order}), model_.derivative(x_.value(), {}))", order + 1),
+        let result = match order {
+            0 if self.plain => "model_.value(x_)".to_string(),
+            1 if self.plain => "model_.slope(x_)".to_string(),
+            order if self.plain => format!("model_.derivative(x_, {order})"),
+            0 => "x_.compose(model_.value(x_.value()), model_.slope(x_.value()))".to_string(),
+            1 => "x_.compose(model_.slope(x_.value()), model_.derivative(x_.value(), 2))".to_string(),
+            order => format!("x_.compose(model_.derivative(x_.value(), {order}), model_.derivative(x_.value(), {}))", order + 1),
         };
         let origin = self.ir.expression_origin(e);
         let call = format!("{}:{}:{}", origin.file, origin.line, origin.column);
@@ -740,7 +729,6 @@ impl<'a> ExpressionPrinter<'a> {
             // the event pin's `CHANGED` byte of this microstep, bound as a `bool` (ABI §7.1)
             Expression::Fired(k) => atom(self.read(&Text::generated(&format!("event{k}_fired")))),
             // the forms of §22.1: the levels of the operands, compared (`same`) or moved to another type (`cast`)
-            Expression::Same { first: a, second: b } => Ok(ExpressionPiece::new(format!("{} == {}", self.levels(*a)?, self.levels(*b)?), Precedence::Compare)),
             Expression::LevelCast { expression: expr, to, part, .. } => self.level_cast(*expr, to, *part),
             Expression::CarrierElement { carrier, index } => self.element_piece(e, *carrier, *index, ElementRead::Value),
             Expression::ElementPrevious { carrier, index } => self.element_piece(e, *carrier, *index, ElementRead::Previous),
@@ -791,9 +779,7 @@ impl<'a> ExpressionPrinter<'a> {
                 };
                 atom(format!("{}.{name}()", self.receiver_text(*arg)?))
             }
-            Expression::Table { abscissa: x, table, control } => self.table_piece(e, *x, table, control, TablePart::Value),
-            Expression::TableSlope { abscissa: x, table, control } => self.table_piece(e, *x, table, control, TablePart::Slope),
-            Expression::TableDerivative { abscissa: x, order, table, control } => self.table_piece(e, *x, table, control, TablePart::Derivative(*order)),
+            Expression::Table { abscissa: x, order, table, control } => self.table_piece(e, *x, table, control, *order),
             // a closure is a function value, the `Rc<dyn Fn>` every function value is, printed as that type
             Expression::Closure { .. } => self.typed_function_value(e, self.closure_value(e)?),
             Expression::Dispatch { value, arms } => self.dispatch(e, *value, arms),

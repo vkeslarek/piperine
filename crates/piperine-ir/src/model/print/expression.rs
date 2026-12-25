@@ -349,11 +349,11 @@ impl<'a> IrPrinter<'a> {
             }
             Expression::VariantField { expression, variant, field } => next.extend([PrintPiece::Expression(*expression), text(format!(" as variant {variant} .{field}"))]),
             Expression::Dispatch { value, arms } => self.dispatch_pieces(scope, next, *value, arms),
-            Expression::Table { abscissa: x, table, control } | Expression::TableSlope { abscissa: x, table, control } | Expression::TableDerivative { abscissa: x, table, control, .. } => {
-                let name = match data.kind {
-                    Expression::TableSlope { .. } => "table_slope".to_string(),
-                    Expression::TableDerivative { order, .. } => format!("table_derivative{order}"),
-                    _ => "table".to_string(),
+            Expression::Table { abscissa: x, order, table, control } => {
+                let name = match order {
+                    0 => "table".to_string(),
+                    1 => "table_slope".to_string(),
+                    order => format!("table_derivative{order}"),
                 };
                 next.extend([text(format!("{name}(")), PrintPiece::Expression(*x), text(format!(", \"{}\", {})", control.text(), IrPrinter::samples(table)))]);
             }
@@ -428,7 +428,6 @@ impl<'a> IrPrinter<'a> {
             }
             Expression::ParamPrevious(i) => next.push(text(format!("{}.prev()", scope.params.get(*i as usize).map_or(format!("<bad param {i}>"), |p| IrPrinter::name(&p.name))))),
             Expression::Fired(e) => next.push(text(format!("fired(E{e})"))),
-            Expression::Same { first: a, second: b } => next.extend([text("same(".into()), PrintPiece::Expression(*a), text(", ".into()), PrintPiece::Expression(*b), text(")".into())]),
             Expression::LevelCast { expression, to, tags, part } => {
                 let tags = tags.as_ref().map(|t| format!(" in {t:?}")).unwrap_or_default();
                 next.extend([text(format!("cast::<{to}{tags}>(")), PrintPiece::Expression(*expression), text(format!(").{}", IrPrinter::presence(*part)))]);
@@ -514,7 +513,6 @@ impl<'a> IrPrinter<'a> {
                 let args = args?;
                 Typing::method(*method, &value_type(receiver)?, &args.iter().collect::<Vec<_>>())
             }
-            Expression::Same { first: a, second: b } => Typing::same(&value_type(a)?, &value_type(b)?),
             Expression::LevelCast { expression, to, part, .. } => Typing::level_cast(&value_type(expression)?, to, *part, &ir.types),
             Expression::Carrier(i) | Expression::Previous(i) => scope.carriers.get(*i as usize).map(|c| Typing::read_of_carrier(c)),
             Expression::Others(i) => scope.carriers.get(*i as usize).map(|c| Typing::read_of(&c.value_type)),
@@ -539,7 +537,7 @@ impl<'a> IrPrinter<'a> {
         let value_type = |id: &ExpressionId| ir.expressions.get(id.index()).map(|e| e.value_type.clone());
         match kind {
             Expression::Environment(ValueEnvironment::Static | ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven) | Expression::Fired(_) => Some(ValueType::Bool),
-            Expression::Real(_) | Expression::Math { .. } | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::Probe { .. } | Expression::Environment(_) | Expression::Limit { .. } | Expression::Stimulus { .. } | Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) => {
+            Expression::Real(_) | Expression::Math { .. } | Expression::Table { .. } | Expression::Probe { .. } | Expression::Environment(_) | Expression::Limit { .. } | Expression::Stimulus { .. } | Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) => {
                 Some(ValueType::F64)
             }
             Expression::SessionParameter { part: PresencePart::Present, .. } => Some(ValueType::Bool),
@@ -562,7 +560,7 @@ impl<'a> IrPrinter<'a> {
             }
             Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Cast { .. } | Expression::Method { .. } => None,
             Expression::Carrier(_) | Expression::Previous(_) | Expression::Others(_) | Expression::Resolve { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => None,
-            Expression::Same { .. } | Expression::LevelCast { .. } => None,
+            Expression::LevelCast { .. } => None,
             Expression::While { .. } | Expression::ForRange { .. } => Some(ValueType::Unit),
             // A diverging form fits any type, and a loop is typed by its breaks: both write theirs.
             Expression::Loop { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::Panic { .. } => None,

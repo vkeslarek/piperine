@@ -1026,9 +1026,6 @@ fn the_new_method_rows_type_their_operands_and_results() {
         (M::MulOverflows, "mul_overflows", i8_.clone(), vec![i8_.clone()], ValueType::Bool),
         (M::AbsDiff, "abs_diff", i8_.clone(), vec![i8_.clone()], u8_.clone()),
         (M::AbsDiff, "abs_diff", u8_.clone(), vec![u8_.clone()], u8_.clone()),
-        (M::WrappingAdd, "wrapping_add", u8_.clone(), vec![u8_.clone()], u8_.clone()),
-        (M::WrappingSub, "wrapping_sub", i8_.clone(), vec![i8_.clone()], i8_.clone()),
-        (M::WrappingMul, "wrapping_mul", i8_.clone(), vec![i8_.clone()], i8_.clone()),
         (M::LeadingZeros, "leading_zeros", u8_.clone(), vec![], u32_.clone()),
         (M::TrailingZeros, "trailing_zeros", i8_.clone(), vec![], u32_.clone()),
         (M::CountOnes, "count_ones", u8_.clone(), vec![], u32_.clone()),
@@ -1145,7 +1142,6 @@ fn the_new_method_rows_type_their_operands_and_results() {
         (M::Cbrt, i8_.clone(), vec![], i8_.clone()),
         (M::MulAdd, f.clone(), vec![f.clone()], f.clone()),
         (M::Copysign, i8_.clone(), vec![i8_.clone()], i8_.clone()),
-        (M::WrappingAdd, f.clone(), vec![f.clone()], f.clone()),
     ];
     let mut b = IrBuilder::new();
     let mut statements = Vec::new();

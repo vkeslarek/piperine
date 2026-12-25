@@ -135,11 +135,6 @@ impl<'b> DigitalExpressionBuilder<'b> {
         self.builder.statement(Statement::Expression(e))
     }
 
-    /// `same(a, b)`.
-    pub fn same(&mut self, a: ExpressionId, b: ExpressionId) -> ExpressionId {
-        self.emit(Expression::Same { first: a, second: b }, ValueType::Bool)
-    }
-
     /// The `part` of `cast::<_, to>(expr)`, with the tags `to` decodes when it is an enum: whether the levels name a value of
     /// `to` (a `bool`), or that value (a `to`).
     pub fn level_cast(&mut self, expr: ExpressionId, to: ValueType, tags: Option<Vec<i128>>, part: PresencePart) -> ExpressionId {

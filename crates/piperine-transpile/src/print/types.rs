@@ -256,15 +256,11 @@ impl<'a> TypeItems<'a> {
     }
 
     /// The entries that hold a float and are the target of a cast between levels, which decodes at `f64`, and those that are the operand
-    /// of one or of `same`, whose levels are read at `f64` (`ExpressionPrinter::level_cast`, `levels`).
+    /// of one, whose levels are read at `f64` (`ExpressionPrinter::level_cast`, `levels`).
     fn moved_by_levels(&self) -> (BTreeSet<usize>, BTreeSet<usize>) {
         let (mut lifted, mut traced) = (BTreeSet::new(), BTreeSet::new());
         for form in self.ir.expressions() {
             match form {
-                Expression::Same { first, second } => {
-                    Self::collect_aggregates(self.ir, self.ir.expression_type(*first), &mut traced);
-                    Self::collect_aggregates(self.ir, self.ir.expression_type(*second), &mut traced);
-                }
                 Expression::LevelCast { expression, to, .. } => {
                     Self::collect_aggregates(self.ir, self.ir.expression_type(*expression), &mut traced);
                     Self::collect_aggregates(self.ir, to, &mut lifted);

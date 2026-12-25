@@ -54,7 +54,7 @@ impl Rereads {
             Expression::Binary { operator: BinaryOp::Div, .. } => reads(vec![false, any], at(1)),
             Expression::Binary { operator: BinaryOp::Rem, .. } => reads(vec![at(1); 2], false),
             Expression::Math { function: MathFn::Exp | MathFn::Sqrt, .. } => reads(none, any),
-            Expression::Math { .. } | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } => reads(all, false),
+            Expression::Math { .. } | Expression::Table { .. } => reads(all, false),
             Expression::Method { method, .. } => Self::of_method(*method, moves),
             Expression::Index { .. } => reads(vec![false, at(0)], false),
             // a part that does not move is read for its zero tangent, or as itself when it carries none

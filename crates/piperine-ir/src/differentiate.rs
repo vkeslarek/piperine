@@ -295,9 +295,7 @@ impl<'b> Differentiation<'b> {
             Expression::Cast { .. } => self.zero(origin),
             // a value decoded from levels is made of `bool`s and integers, which are constant
             Expression::LevelCast { expression: levels, .. } if self.width.is_other_float() && !self.carries(&self.type_of(levels)) => self.zero(origin),
-            Expression::Table { abscissa, table, control } => self.table_tangent(abscissa, Expression::TableSlope { abscissa, table, control }, origin)?,
-            Expression::TableSlope { abscissa, table, control } => self.table_tangent(abscissa, Expression::TableDerivative { abscissa, order: 2, table, control }, origin)?,
-            Expression::TableDerivative { abscissa, order, table, control } => self.table_tangent(abscissa, Expression::TableDerivative { abscissa, order: order + 1, table, control }, origin)?,
+            Expression::Table { abscissa, order, table, control } => self.table_tangent(abscissa, Expression::Table { abscissa, order: order + 1, table, control }, origin)?,
             other => return Err(NotDifferentiable { form: Self::form_name(&other), origin: origin.clone(), pass: None }),
         };
         Ok(self.tangent_expression(derivative))
@@ -611,7 +609,7 @@ impl<'b> Differentiation<'b> {
             // a value held to 0 where it is not finite has the tangent held the same way
             ValueMethod::FiniteOrZero => self.method_of(ValueMethod::FiniteOrZero, derivative, &[], origin),
             // an integer method or a predicate answers no float: an integer and a `bool` are constant under `ddx`
-            ValueMethod::AbsDiff | ValueMethod::WrappingAdd | ValueMethod::WrappingSub | ValueMethod::WrappingMul | ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes | ValueMethod::RotateLeft | ValueMethod::RotateRight | ValueMethod::IntegerAbs | ValueMethod::Pow | ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows | ValueMethod::IsNan | ValueMethod::IsFinite | ValueMethod::IsInfinite => self.zero(origin),
+            ValueMethod::AbsDiff | ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes | ValueMethod::RotateLeft | ValueMethod::RotateRight | ValueMethod::IntegerAbs | ValueMethod::Pow | ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows | ValueMethod::IsNan | ValueMethod::IsFinite | ValueMethod::IsInfinite => self.zero(origin),
         })
     }
 
@@ -739,7 +737,7 @@ impl<'b> Differentiation<'b> {
         match kind {
             Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } => "a loop",
             Expression::Break(_) | Expression::Continue | Expression::Return(_) => "a break, continue or return",
-            Expression::Unwrap { .. } | Expression::Same { .. } | Expression::LevelCast { .. } => "an `unwrap`, `same` or `cast::<..>`",
+            Expression::Unwrap { .. } | Expression::LevelCast { .. } => "an `unwrap` or a `cast::<..>`",
             _ => "this form",
         }
     }

@@ -254,10 +254,6 @@ impl Reach {
             Expression::SessionParameter { .. } => {}
             Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => Reach::expression(ir, *index, out),
             Expression::Unwrap { expression, .. } => Reach::expression(ir, *expression, out),
-            Expression::Same { first: a, second: b } => {
-                Reach::expression(ir, *a, out);
-                Reach::expression(ir, *b, out);
-            }
             Expression::LevelCast { expression, .. } => Reach::expression(ir, *expression, out),
             Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => Reach::expression(ir, *expression, out),
             Expression::Method { receiver, arguments: args, .. } => {
@@ -289,7 +285,7 @@ impl Reach {
                 }
             }
             Expression::Closure { body, .. } => Reach::expression(ir, *body, out),
-            Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } | Expression::TableDerivative { abscissa: x, .. } => Reach::expression(ir, *x, out),
+            Expression::Table { abscissa: x, .. } => Reach::expression(ir, *x, out),
             Expression::Limit { unlimited: x, limiter: f, seed, .. } => {
                 Reach::expression(ir, *x, out);
                 Reach::expression(ir, *f, out);

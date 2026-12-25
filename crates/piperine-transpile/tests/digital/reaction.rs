@@ -104,7 +104,7 @@ impl ReactionBodies {
         let mut x = DigitalExpressionBuilder::new(b, F, 62, 9);
         let mut stmts = Vec::new();
         let (a, bb) = (x.carrier(1, ValueAliases::unsigned(8)), x.carrier(2, ValueAliases::unsigned(8)));
-        let same = x.same(a, bb);
+        let same = x.bin(BinaryOp::Eq, a, bb, ValueType::Bool);
         stmts.push(x.commit(4, same, None));
         let a = x.carrier(1, ValueAliases::unsigned(8));
         let recast = x.level_cast(a, ValueAliases::signed(8), None, piperine_ir::PresencePart::Value);

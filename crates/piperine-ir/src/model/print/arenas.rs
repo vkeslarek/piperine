@@ -212,9 +212,14 @@ impl<'a> IrPrinter<'a> {
             }
             Expression::Call { function, arguments: args } => format!("call fn {} ({})", function.0, ids(args)),
             Expression::Math { function: f, arguments: args } => format!("{} ({})", IrPrinter::math_name(*f), ids(args)),
-            Expression::Table { abscissa: x, table, control } => format!("table {} \"{}\" {}", e(x), control.text(), IrPrinter::samples(table)),
-            Expression::TableDerivative { abscissa: x, order, table, control } => format!("table_derivative {order} {} \"{}\" {}", e(x), control.text(), IrPrinter::samples(table)),
-            Expression::TableSlope { abscissa: x, table, control } => format!("table_slope {} \"{}\" {}", e(x), control.text(), IrPrinter::samples(table)),
+            Expression::Table { abscissa: x, order, table, control } => {
+                let name = match order {
+                    0 => "table".to_string(),
+                    1 => "table_slope".to_string(),
+                    order => format!("table_derivative {order}"),
+                };
+                format!("{name} {} \"{}\" {}", e(x), control.text(), IrPrinter::samples(table))
+            }
             Expression::Closure { params, body } => {
                 let params: Vec<String> = params.iter().map(u32::to_string).collect();
                 format!("closure ({}) {}", params.join(", "), e(body))
@@ -252,7 +257,6 @@ impl<'a> IrPrinter<'a> {
             Expression::SessionParameter { parameter, part } => format!("simparam {parameter} {}", IrPrinter::presence(*part)),
             Expression::ParamPrevious(i) => format!("param_previous {i}"),
             Expression::Fired(i) => format!("fired {i}"),
-            Expression::Same { first: a, second: b } => format!("same {} {}", e(a), e(b)),
             Expression::LevelCast { expression, to, tags, part } => match tags {
                 Some(tags) => format!("level_cast {} to {to} tags {tags:?} {}", e(expression), IrPrinter::presence(*part)),
                 None => format!("level_cast {} to {to} {}", e(expression), IrPrinter::presence(*part)),

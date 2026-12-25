@@ -120,9 +120,6 @@ impl ValueLowering<'_, '_, '_> {
             CalleeMethod::SaturatingSub => IrMethod::SaturatingSub,
             CalleeMethod::SaturatingMul => IrMethod::SaturatingMul,
             CalleeMethod::AbsDiff => IrMethod::AbsDiff,
-            CalleeMethod::WrappingAdd => IrMethod::WrappingAdd,
-            CalleeMethod::WrappingSub => IrMethod::WrappingSub,
-            CalleeMethod::WrappingMul => IrMethod::WrappingMul,
             CalleeMethod::LeadingZeros => IrMethod::LeadingZeros,
             CalleeMethod::TrailingZeros => IrMethod::TrailingZeros,
             CalleeMethod::CountOnes => IrMethod::CountOnes,
@@ -518,6 +515,10 @@ impl ValueLowering<'_, '_, '_> {
             CalleeMethod::Ln => MathFn::Ln,
             CalleeMethod::Sqrt => MathFn::Sqrt,
             CalleeMethod::Abs => MathFn::Abs,
+            // an integer's `+`, `-` and `*` wrap: these rows are those operators
+            CalleeMethod::WrappingAdd => return self.lower_wrapping(scope, BinaryOp::Add, (recv, args), ty, origin),
+            CalleeMethod::WrappingSub => return self.lower_wrapping(scope, BinaryOp::Sub, (recv, args), ty, origin),
+            CalleeMethod::WrappingMul => return self.lower_wrapping(scope, BinaryOp::Mul, (recv, args), ty, origin),
             row if Self::ir_method(row).is_some() => {
                 let method = Self::ir_method(row)?;
                 let receiver = self.lower_expression(scope, recv);
@@ -534,6 +535,13 @@ impl ValueLowering<'_, '_, '_> {
         };
         let recv = self.lower_expression(scope, recv)?;
         Some(self.emit(Expression::Math { function: f, arguments: vec![recv] }, ty, origin))
+    }
+
+    /// `recv.wrapping_<op>(other)`: the operator, which wraps.
+    fn lower_wrapping(&mut self, scope: &mut ElaboratorScope, operator: BinaryOp, (recv, args): (BodyExpressionId, &[BodyExpressionId]), ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        let left = self.lower_expression(scope, recv);
+        let right = args.first().and_then(|other| self.lower_expression(scope, *other));
+        Some(self.emit(Expression::Binary { operator, left: left?, right: right? }, ty, origin))
     }
 
     /// A field read: of a struct or tuple value, of one element of an array of bundles, or of a node of a bundle.

@@ -647,7 +647,7 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Param(_) | Expression::Environment(_) | Expression::SessionParameter { .. } => 0,
             Expression::Field { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Length(_) | Expression::Cast { .. } => 0,
             Expression::Block { statements, .. } if statements.is_empty() => 0,
-            Expression::Unary { .. } | Expression::Binary { .. } | Expression::Same { .. } | Expression::LevelCast { .. } | Expression::If { .. } | Expression::Index { .. } | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } => 1,
+            Expression::Unary { .. } | Expression::Binary { .. } | Expression::LevelCast { .. } | Expression::If { .. } | Expression::Index { .. } | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } => 1,
             _ => 2,
         };
         let mut effort: u32 = own;
