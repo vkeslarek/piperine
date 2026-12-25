@@ -7,6 +7,7 @@
 //! a reaction body it reads as a `bool` that says whether it fired in the microstep (part IV §13
 //! rules 2 and 9), recorded as an event read for the elaborator.
 
+use crate::types::OperatorTrait;
 use crate::pom::{BodyArgument, BehaviorKind, BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, LanguageItem};
 
 use crate::types::check::TypeCheckContext;
@@ -159,7 +160,7 @@ impl CarrierTyping<'_, '_> {
                 Some(CheckedType::Bool)
             }
             // every other type takes `||` and `&&` from its `impl` of `LogicalOr` or `LogicalAnd` (H.10)
-            (_, Some(ty)) => self.expressions().logical_operator_call(whole, is_and, &ty, rhs),
+            (_, Some(ty)) => self.expressions().logical_operator_call(whole, if is_and { OperatorTrait::LogicalAnd } else { OperatorTrait::LogicalOr }, &ty, rhs),
         }
     }
 

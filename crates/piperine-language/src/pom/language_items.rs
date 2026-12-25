@@ -64,10 +64,6 @@ pub enum LanguageItem {
     Debug,
     /// `std::traits::Hash` (H.8 rule 5).
     Hash,
-    /// `std::traits::LogicalOr`, `a || b` (H.10).
-    LogicalOr,
-    /// `std::traits::LogicalAnd`, `a && b` (H.10).
-    LogicalAnd,
     /// `std::traits::Resolve`, the drives of a discrete nature combined (§4 rule 8).
     Resolve,
     /// `std::core::Discrete`, the capability of a nature whose carriers hold a value (§4 rule 2).
@@ -245,7 +241,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 111] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 109] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -269,8 +265,6 @@ impl LanguageItem {
         (LanguageItem::Default, "traits::Default", ItemShape::Trait),
         (LanguageItem::Debug, "traits::Debug", ItemShape::Trait),
         (LanguageItem::Hash, "traits::Hash", ItemShape::Trait),
-        (LanguageItem::LogicalOr, "traits::LogicalOr", ItemShape::Trait),
-        (LanguageItem::LogicalAnd, "traits::LogicalAnd", ItemShape::Trait),
         (LanguageItem::Resolve, "traits::Resolve", ItemShape::Trait),
         (LanguageItem::DiscreteCapability, "core::Discrete", ItemShape::Trait),
         (LanguageItem::PotentialCapability, "core::Potential", ItemShape::Trait),
