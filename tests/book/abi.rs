@@ -60,7 +60,7 @@ fn the_abi_chapter_describes_the_unreleased_contract() {
     // EU-18 AC 6: the chapter says the contract is still major 1 and unreleased (it changes in place until the
     // first release), and describes the layouts without a flag byte: `BIT` one `BOOL`, `Option` a presence
     // field and a payload, `Logic<N>` two planes, a drive pin with a plain `driving` byte, one `commit`
-    let book = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/content.html")).expect("the Book");
+    let book = Book::source();
     let start = book.find("<section id=\"abi\"").expect("chapter abi");
     let chapter = &book[start..start + book[start..].find("</section>").expect("a chapter closes")];
     for fact in ["<strong>major 1</strong> and is <strong>unreleased</strong>", "it changes in place", "<code>v: BOOL</code> at offset 0: size 1, alignment 1", "A <code>BOOL</code> presence field, then the layout of <code>T</code>", "Two fields of the leaf of <code>UInt&lt;N&gt;</code>", "<code>driving: BOOL</code>", "There is one <code>commit</code>, and a field is <code>{ name, leaf, offset, count }</code>"] {
@@ -130,13 +130,13 @@ impl ManualOrder {
 
 #[test]
 fn the_chapters_follow_the_manual_order() {
-    // ABI-17 AC 1: the chapters `abi` and `device-authoring` follow each other in the Book, and each gives concepts,
-    // then examples, then structures, then the reference
+    // ABI-17 AC 1: the chapters `abi` and `device-authoring` each give concepts, then examples, then structures, then
+    // the reference. The order of book-excellence puts writing a device (Part 5) before the ABI guide (Part 6).
     let book = Book::read();
     let chapters = book.chapters();
-    let first = chapters.iter().position(|id| id == "abi").expect("the chapter abi");
-    assert_eq!(chapters[first + 1], "device-authoring", "the chapter after `abi`");
-    let html = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/content.html")).expect("the Book's text");
+    let place = |wanted: &str| chapters.iter().position(|id| id == wanted).unwrap_or_else(|| panic!("the chapter {wanted}"));
+    assert!(place("device-authoring") < place("abi"), "writing a device comes before the ABI guide");
+    let html = Book::source();
     for order in ManualOrder::CHAPTERS {
         let start = html.find(&format!("<section id=\"{}\"", order.chapter)).unwrap_or_else(|| panic!("the section of {}", order.chapter));
         let end = start + html[start + 1..].find("<section id=\"").map_or(html.len() - start - 1, |next| next + 1);
@@ -156,7 +156,7 @@ pub(crate) struct AbiChapter;
 impl AbiChapter {
     /// The HTML of the section of the chapter, from its opening tag to the next chapter's.
     pub(crate) fn html() -> String {
-        let book = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/content.html")).expect("the Book");
+        let book = Book::source();
         let start = book.find("<section id=\"abi\"").expect("the chapter abi");
         book[start..start + book[start..].find("</section>").expect("a chapter closes")].to_string()
     }

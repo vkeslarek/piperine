@@ -8,6 +8,7 @@
 use crate::support;
 
 use piperine::{RecordField, RequestOverrides, Record};
+use support::book::Book;
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::printed::Printed;
@@ -158,7 +159,7 @@ fn the_pulldown_alarm_prints_the_exercise_answer() {
 fn the_book_no_longer_says_the_alarm_is_refused() {
     // natures~e99c1920: the sentence that introduced the refusal now introduces the output, and the listing under it is the
     // command's output (`crates/piperine-cli/tests/book.rs` holds it to the binary)
-    let book = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/content.html")).expect("the Book");
+    let book = Book::source();
     assert!(!book.contains("Today the command refuses the file"), "the sentence of the refusal is gone");
     assert!(!book.contains("once a nature can implement <code>Resolve</code>"), "the alarm no longer waits for a nature");
     let command = "data-cli-output=\"piperine run alarm.msl --analysis transient --stop 4e-6 --stream line\"";
@@ -292,7 +293,7 @@ fn the_book_drives_nets_with_strength() {
     // `impl Resolve<X> for` a nature), has the section "Driving with strength" with the four worked nets in
     // order, answers why `resolve` is a function and why the library has no net, and names no library `Wire`.
     // The four listings are digital#22 to digital#25 (refused, S8); the alarm of natures#3 is the first net.
-    let book = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/content.html")).expect("the Book");
+    let book = Book::source();
     let chapter = |id: &str| {
         let start = book.find(&format!("<section id=\"{id}\"")).unwrap_or_else(|| panic!("chapter {id}"));
         book[start..start + book[start..].find("</section>").expect("a chapter closes")].to_string()

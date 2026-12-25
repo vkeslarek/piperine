@@ -233,7 +233,7 @@ impl BookTable {
     /// The lines of the table opened by `opening` that are body rows (`<tr><td>`), in order. Panics when the Book has
     /// no such table.
     fn rows(opening: &str) -> Vec<String> {
-        let html = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/content.html")).expect("the Book is readable");
+        let html = Book::source();
         let (_, after) = html.split_once(opening).unwrap_or_else(|| panic!("the Book has no table `{opening}`"));
         let (table, _) = after.split_once("</table>").expect("the table closes");
         table.lines().filter(|line| line.starts_with("<tr><td>")).map(str::to_string).collect()

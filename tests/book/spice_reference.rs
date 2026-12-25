@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use crate::support::book::Book;
 
 /// The Book's HTML and the tables of the reference chapter in it.
 struct ReferenceChapter;
@@ -13,8 +14,7 @@ struct ReferenceChapter;
 impl ReferenceChapter {
     /// The Book's HTML.
     fn book() -> String {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/content.html");
-        std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+        Book::source()
     }
 
     /// The tables of `html` opened by `<table {attribute}="…">`: the value of the attribute and the body rows

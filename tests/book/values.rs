@@ -8,6 +8,7 @@
 use crate::support;
 
 use piperine::{TableCell, RecordField, RequestOverrides, Record};
+use support::book::Book;
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::printed::Printed;
@@ -276,7 +277,7 @@ fn the_values_chapter_teaches_the_explicit_model() {
     // on `x.known()`, `x.known_or(d)` and `x.is_known()`): the chapter's sections are binary types and
     // `Logic`, a signal that starts with a value (the `Default` table), absence with `Option`, deciding on a
     // `Logic`, and the analog side reading a value; it uses none of the removed names.
-    let book = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/content.html")).expect("the Book");
+    let book = Book::source();
     let start = book.find("<section id=\"values\"").expect("chapter values");
     let chapter = &book[start..start + book[start..].find("</section>").expect("a chapter closes")];
     for heading in ["<h3>What a type may hold</h3>", "<h3>A signal starts with a value</h3>", "<h3>Catching an absent input with <code>emit</code></h3>", "<h3>Deciding on a <code>Logic</code></h3>", "<h3>Analog code reads values</h3>"] {

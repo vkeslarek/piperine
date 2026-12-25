@@ -9,12 +9,12 @@
 //! constants here are those numbers as the text prints them. Each test opens with the inventory ids it holds, from
 //! `tests/book/inventory.tsv`.
 
-use std::path::Path;
 
 use crate::support;
 
 use piperine::{RequestOverrides, TableCell};
 use piperine_language::pom::{Design, Reflect};
+use support::book::Book;
 use support::chapter::Chapter;
 use support::model::Ran;
 
@@ -189,8 +189,7 @@ impl GeneratedTable {
 
     /// The Book's HTML.
     fn book() -> String {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/content.html");
-        std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+        Book::source()
     }
 
     /// The rows of the generated table of `module`, each as its four cells in plain text. Panics naming the module when

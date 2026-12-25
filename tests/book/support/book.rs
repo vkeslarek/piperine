@@ -1,4 +1,5 @@
-//! The Book as the guards and the chapter targets read it: `docs/book/content.html`, read with
+//! The Book as the guards and the chapter targets read it: the sections `docs/book/order.txt` lists, assembled by
+//! `assembly`, read with
 //! plain string functions (no HTML parser, no workspace crate), into chapters, code blocks and
 //! prose sentences. The block rules follow `piperine-cli/tests/book.rs`: a block is
 //! `<pre data-lang="..">` (a mermaid diagram is not one), its other attributes follow the language,
@@ -7,6 +8,8 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
+
+use super::assembly::Assembly;
 
 /// A 64-bit FNV-1a hash of a text: the identity of a block or a sentence, so a text that changed
 /// or moved is found by name instead of being run in place of another.
@@ -136,11 +139,14 @@ impl Book {
     /// The opening of a code block; its other attributes follow the language.
     const BLOCK_OPEN: &'static str = "<pre data-lang=\"";
 
-    /// `docs/book/content.html` of this repository, read and split into chapters and blocks.
+    /// The Book of this repository, assembled, read and split into chapters and blocks.
     pub fn read() -> Book {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/content.html");
-        let html = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: the Book is unreadable: {error}", path.display()));
-        Book::from_html(html)
+        Book::from_html(Book::source())
+    }
+
+    /// The assembled HTML of the Book of this repository.
+    pub fn source() -> String {
+        Assembly::read(Path::new(env!("CARGO_MANIFEST_DIR")))
     }
 
     /// The lines of the Book's tables that hold a broken row: a `<tr>` without its `</tr>` (or the reverse), or text
@@ -215,6 +221,11 @@ impl Book {
     /// `text` with the five entities the Book's source uses decoded.
     fn decode(text: &str) -> String {
         text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+    }
+
+    /// The Book's HTML.
+    pub fn html(&self) -> &str {
+        &self.html
     }
 
     /// The ids of the chapters, in the Book's order.

@@ -229,6 +229,67 @@ impl Inventory {
     }
 }
 
+/// One row whose block or sentence moved: the id its row has and the id the Book gives the same text now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Move {
+    pub from: String,
+    pub to: String,
+}
+
+impl Move {
+    /// `text` with every id a move names rewritten, all at once, so that a chain of moves (`a#1` to `a#2`, `a#2`
+    /// to `a#3`) rewrites each mention once. A mention is the id not continued on either side (`natures#8` is not
+    /// found in `natures#80` nor in `spice-natures#8`).
+    pub fn rewrite(moves: &[Move], text: &str) -> String {
+        let part = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'#' | b'~');
+        let mut rewritten = String::with_capacity(text.len());
+        let mut at = 0;
+        while at < text.len() {
+            let found = moves.iter().find(|one| {
+                text[at..].starts_with(&one.from) && !(at > 0 && part(text.as_bytes()[at - 1])) && !text.as_bytes().get(at + one.from.len()).is_some_and(|byte| part(*byte))
+            });
+            match found {
+                Some(one) => {
+                    rewritten.push_str(&one.to);
+                    at += one.from.len();
+                }
+                None => {
+                    let next = text[at..].chars().next().expect("a character at a boundary");
+                    rewritten.push(next);
+                    at += next.len_utf8();
+                }
+            }
+        }
+        rewritten
+    }
+}
+
+impl Inventory {
+    /// The rows of `book` whose text is now under another id, found by fingerprint: a block that changed place in
+    /// its chapter or went to another chapter, and a claim sentence that went to another chapter. A text that was
+    /// changed has no move and stays for the guards to report. Blocks that hold the same text pair in order.
+    pub fn moves(&self, book: &Book) -> Vec<Move> {
+        let mut moves = Vec::new();
+        let fingerprint_of = |id: &str| book.blocks().iter().find(|block| block.id().to_string() == id).map(|block| block.fingerprint().to_string());
+        let blocks = self.blocks();
+        let astray: Vec<&&Row> = blocks.iter().filter(|row| fingerprint_of(&row.id).as_deref() != Some(row.fingerprint.as_str())).collect();
+        let mut free: Vec<&Block> = book.blocks().iter().filter(|block| !blocks.iter().any(|row| row.id == block.id().to_string() && row.fingerprint == block.fingerprint().to_string())).collect();
+        for row in astray {
+            if let Some(at) = free.iter().position(|block| block.fingerprint().to_string() == row.fingerprint) {
+                moves.push(Move { from: row.id.clone(), to: free.remove(at).id().to_string() });
+            }
+        }
+        let sentences: Vec<(String, Sentence)> = book.chapters().into_iter().flat_map(|chapter| book.sentences(&chapter).into_iter().map(move |sentence| (chapter.clone(), sentence))).collect();
+        for row in self.claims() {
+            let here = sentences.iter().any(|(chapter, sentence)| Row::claim_id(chapter, sentence) == row.id);
+            if let (false, Some((chapter, sentence))) = (here, sentences.iter().find(|(_, sentence)| sentence.fingerprint().to_string() == row.fingerprint)) {
+                moves.push(Move { from: row.id.clone(), to: Row::claim_id(chapter, sentence) });
+            }
+        }
+        moves
+    }
+}
+
 /// Where the tests a row names live: a repository root with a `Cargo.toml` and the `tests/` of its
 /// crates.
 pub struct Coverage {

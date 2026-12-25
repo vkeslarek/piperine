@@ -1,5 +1,5 @@
 //! Scope: the Book's inventory guard: the Book,
-//! `docs/book/content.html`, is read into chapters, blocks and sentences, and every block has a
+//! assembled in the order of `docs/book/order.txt`, is read into chapters, blocks and sentences, and every block has a
 //! row of `tests/book/inventory.tsv` naming the test that holds it. This target links no workspace
 //! crate: it is a repository-policy proof over the Book's text, the shape `ROOT_TARGET_EXEMPTIONS`
 //! of `suite_hygiene.rs` registers.

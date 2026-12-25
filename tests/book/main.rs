@@ -8,6 +8,7 @@
 
 #[path = "support"]
 mod support {
+    pub mod assembly;
     pub mod book;
     pub mod chapter;
     pub mod decisions;
@@ -49,6 +50,7 @@ mod listing_guard;
 mod listings;
 mod mixed_design;
 mod modules;
+mod moves;
 mod natures;
 mod packages;
 mod pom;

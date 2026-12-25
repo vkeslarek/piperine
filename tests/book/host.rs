@@ -163,7 +163,7 @@ impl BuiltListings {
 }
 
 /// The scenarios the Book shows, in its order: the chapter each is taught in is the one that holds its blocks.
-const SCENARIOS: [&str; 18] = ["first", "records", "frame", "verdict", "period", "sweep", "grid", "tolerance", "sizing", "project", "diagnostics", "csv", "metadata", "actions", "sequence", "outcome", "sized", "starts"];
+const SCENARIOS: [&str; 18] = ["first", "records", "frame", "verdict", "period", "sweep", "grid", "tolerance", "sizing", "diagnostics", "project", "sized", "starts", "csv", "metadata", "actions", "sequence", "outcome"];
 
 #[test]
 fn the_rust_listings_build_and_print_what_the_book_shows() {

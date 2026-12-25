@@ -9,6 +9,7 @@
 use crate::support;
 
 use piperine::{RecordField, FloatCell, FloatFormat, RequestOverrides, WideCell};
+use support::book::Book;
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -235,7 +236,7 @@ fn the_book_says_numbers_have_no_default() {
     // language's name for it, that no primitive numeric type has a default value, and the types
     // chapter lists it among the things a model does not do (generics~8faad162, the operator traits,
     // is prose).
-    let book = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/content.html")).expect("the Book");
+    let book = Book::source();
     let chapter = |id: &str| {
         let start = book.find(&format!("<section id=\"{id}\"")).unwrap_or_else(|| panic!("chapter {id}"));
         book[start..start + book[start..].find("</section>").expect("a chapter closes")].to_string()
