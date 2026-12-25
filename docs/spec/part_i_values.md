@@ -1321,7 +1321,8 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
 - **§3.2.7** A parameter that is optional and followed by a required one is passed positionally.
 - **§3.2.8** An optional parameter whose type is a reference (`H?`, `H` a reference type) follows §3.2.10 like every
   optional parameter: a reference is lifted, `None` is the parameter left out, `Some(n)` is `n`. Whether it is given is known
-  at elaboration (§3.1.5); one only the run chooses is `E0133`.
+  at elaboration (§3.1.5); one only the run chooses is `E0133`. `Some(r)` is written for every optional reference, a node or a
+  discrete carrier; `Some(1)` for one gives no reference and is `E0180`.
 - **§3.2.9** A named argument **MUST** name an optional parameter that no earlier argument of
   the call has bound. Named arguments may come in any order.
 - **§3.2.10** An argument that unifies with `Option<T>` is passed as it is: `idt(x, Some(0.5))` is legal and `None` for a `T?`
@@ -1852,10 +1853,11 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
   refused.
 - **§3.7.7** `impl Tr for T` is written in the crate that declares `Tr` or in the crate that declares `T`. `impl T { … }`,
   without a trait, is written in the crate that declares `T`, a nature included; arrays and tuples count as `std`'s. An **intrinsic
-  trait** takes `impl`s in `std` alone; a written `impl` elsewhere is `E0187`. Its impls are written in `std` wherever MSL can write
+  trait**, one `std` declares `extern "intrinsic"`, takes `impl`s in `std` alone; a written `impl` elsewhere is `E0187`. Its impls are written in `std` wherever MSL can write
   them (P1.4); the engine gives an impl only where no MSL text can (exception 6): `Fn`, `RecordFields`, `Probe`, `Nature` for a
   `nature` declaration, `Changes<V>` for a param name and a field or element of a carrier,
-  `As<uN>` for an enum without fields, and `RecordValue` for a struct or an enum with no `#[derive]`.
+  `EnumWithoutFields` for an enum without fields, `RecordValue` for a struct or an enum with no `#[derive]`, and `TableRow` for
+  a tuple, an array and a struct whose every part has it.
 - **§3.7.8** **Method lookup, stated once** (P1.9). For `x.f(..)` with `x` of type `T`, the candidates are taken rank by
   rank and the first rank with a candidate decides: (1) the functions of the inherent `impl`s of `T`; (2) the functions of the
   traits implemented for `T`, the trait being in scope or not, by an `impl` the crate of the call can see (one written in that

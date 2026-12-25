@@ -209,7 +209,7 @@ H.8/2	refusable	6b710c06ca4bd814	case:appendices/methods_and_operators_run.msl	c
 H.8/3	refusable	aa03dda9ae809478	case:appendices/methods_and_operators_run.msl	case:appendices/h8_partial_ord_without_partial_eq_refused.msl	the text gives E0187: a supertrait not implemented (§3.7.3)
 H.8/4	refusable	7351308fd901dca8	case:appendices/methods_and_operators_run.msl	case:appendices/h8_default_over_field_without_default_refused.msl;case:appendices/h8_default_of_an_integer_refused.msl;case:appendices/h8_derive_default_on_an_enum_refused.msl	
 H.8/5	value	3ae43dc5eaeee47a	case:appendices/methods_and_operators_run.msl	value	
-H.8/6	refusable	0aa42fe414812053	case:appendices/methods_and_operators_run.msl	case:appendices/h8_derive_and_impl_overlap_refused.msl	
+H.8/6	refusable	8e7bdc99e583d1e0	case:appendices/methods_and_operators_run.msl;test:piperine-language/types_generics::coherence::a_derive_on_a_generic_type_overlaps_an_impl_for_one_instance	case:appendices/h8_derive_and_impl_overlap_refused.msl;test:piperine-language/types_generics::coherence::a_derive_on_a_generic_type_overlaps_an_impl_for_one_instance	
 H.8/7	refusable	741df1d64bf40e93	case:appendices/methods_and_operators_run.msl	case:appendices/h8_bool_is_not_ordered_refused.msl	
 H.8/8	refusable	122389e61324e83d	case:appendices/methods_and_operators_run.msl	case:appendices/h8_from_without_impl_refused.msl;case:appendices/h8_from_another_type_refused.msl	
 note H.8/1	refusable	2d52a29719d1180c	case:appendices/h8_float_field_orders_partially_accepted.msl	case:appendices/h8_float_as_an_eq_argument_refused.msl;case:appendices/h8_derive_eq_over_a_float_refused.msl	
