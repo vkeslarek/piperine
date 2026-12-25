@@ -17,7 +17,7 @@ use crate::types::module::tables::OpenPlacement;
 use crate::types::stage::{FunctionBodyPositions, StagedArguments};
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
-use crate::types::{Builtin, Callee, Capture, CheckedType, Instantiation, MethodCandidates};
+use crate::types::{Builtin, Callee, CalleeMethod, Capture, CheckedType, Instantiation, MethodCandidates};
 
 impl ExpressionTyping<'_, '_> {
     /// What a callee path names, if the callee is a plain path.
@@ -546,7 +546,7 @@ impl ExpressionTyping<'_, '_> {
         let BodyExpressionKind::MethodCall { receiver, method, arguments, .. } = &node.kind else { return None };
         let [sought] = arguments.as_slice() else { return None };
         let range = self.state.design.inside_parentheses(*receiver);
-        let contains = self.state.design.language_items().declaration(LanguageItem::RangeContains).and_then(|declaration| self.state.design.declaration_data(declaration).name.as_ref());
+        let contains = self.state.design.language_items().method_declaration(CalleeMethod::RangeContains).and_then(|declaration| self.state.design.declaration_data(declaration).name.as_ref());
         if contains.is_none_or(|contains| contains.text != method.text) || !matches!(self.state.design.expression_node(range).kind, BodyExpressionKind::Range { low: None, high: None, .. }) {
             return None;
         }

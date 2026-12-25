@@ -4,13 +4,12 @@
 
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyTypeId, LanguageItem, ProbeRole, PomResolution};
 
-use crate::refusal::RefusedForm;
 use crate::types::check::TypeCheckContext;
 use crate::types::stage::{ContinuousInputs, MisplacedPlacement, PlacementClass, StageContract, StagedArguments};
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
 use crate::types::generics::generics::GenericBound;
-use crate::types::{Callee, CheckedType};
+use crate::types::CheckedType;
 use crate::types::value::call::CallParameters;
 
 impl AnalogTyping<'_, '_> {

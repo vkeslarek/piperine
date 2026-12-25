@@ -11,7 +11,7 @@
 use piperine_language::elaboration::Elaborator;
 use std::path::{Path, PathBuf};
 
-use piperine_language::pom::{Design, LanguageItem, Reflect, StandardLibrary};
+use piperine_language::pom::{CalleeMethod, Design, LanguageItem, Reflect, StandardLibrary};
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::std_crate::StdCrate;
 use piperine_language_fixtures::spec_tables::SpecTables;
@@ -50,14 +50,14 @@ fn an_inherent_impl_on_a_primitive_type_checks_in_std() {
 fn an_extern_intrinsic_method_is_found_by_the_ordinary_lookup_and_lowers_by_its_binding() {
     // T100 found `extern "intrinsic"` on a method `P0001`. T112 makes it the general form of §3 rule 10: the methods of
     // `std/numbers.msl` are declared so, found as any method of an `impl` is and typed from their signatures; each lowers
-    // by its language item's binding (`IntrinsicBinding`). An intrinsic method the simulator gives no body (`root`, no
-    // language item) is still `P0001` "`extern` function" at its call, as an intrinsic module with none is.
+    // by the row of its path (`CalleeMethod`). An intrinsic method the simulator gives no body (`root`, no
+    // row) is still `P0001` "`extern` function" at its call, as an intrinsic module with none is.
     let body = "let x = 4.0.sqrt(); let y = 2.0f32.powi(3); let z = 5u8.checked_add(3); let w = (-3i16).abs(); let v = true.then_some(1.0);";
     let declared = StdCrate::declaring("", &format!("{TOP}analog for Top {{ {body} }}")).with_traits();
     assert_eq!(declared.findings(), Vec::<(String, String)>::new());
     assert_eq!(StdElaboration::codes(&declared), Vec::<String>::new());
     let design = declared.design();
-    let sqrt = design.language_items().declaration(LanguageItem::FloatSqrt).expect("`std::numbers::Float::sqrt` is a language item");
+    let sqrt = design.language_items().method_declaration(CalleeMethod::Sqrt).expect("`std::numbers::Float::sqrt` records a row");
     assert!(design.declaration(sqrt).as_function().is_some_and(|function| function.is_intrinsic()));
     // a name the `impl`s do not declare is no method of the type, and `abs` is no method of an unsigned integer
     let absent = StdCrate::declaring("", &format!("{TOP}analog for Top {{ let x = 4.0.root(); let y = 3u8.abs(); }}")).with_traits();

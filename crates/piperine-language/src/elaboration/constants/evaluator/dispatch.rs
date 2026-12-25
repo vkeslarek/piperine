@@ -6,7 +6,7 @@ use super::{ConstEval, ConstFault};
 use piperine_ir::TypeConstant;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem};
 use super::CompositeKind;
-use crate::types::{AnyArgument, ArgumentMatch, AssociatedRead, Callee, CalleeMethod, ConstTerm, GenericBound, GenericSignature, GenericValue, InherentDispatch, IntrinsicBinding, Length, MatchContext, Substitution, CheckedType, Types};
+use crate::types::{AnyArgument, ArgumentMatch, AssociatedRead, Callee, CalleeMethod, ConstTerm, GenericBound, GenericSignature, GenericValue, InherentDispatch, Length, MatchContext, Substitution, CheckedType, Types};
 
 impl ConstEval<'_, '_> {
     /// The type whose default the call `expr` reads in this instance, when it calls `Default::default` through a type
@@ -144,7 +144,7 @@ impl ConstEval<'_, '_> {
         let Some(Callee::Bound { item }) = self.types.callee(expr) else { return None };
         let receiver = self.typed(*self.design.called_operands(expr).first()?)?;
         let function = self.bound_implementation(expr, item, &receiver)?;
-        self.design.language_items().item(function).and_then(IntrinsicBinding::method)
+        self.design.language_items().method(function)
     }
 
     /// The arguments of the generic `impl` the call `expr` through a bound runs on a receiver of type `receiver`, by its
