@@ -226,15 +226,14 @@ impl Elaboration<'_, '_> {
         event
     }
 
-    /// Whether `read` stands in an `analog` block or in the argument of a `cross` or of a function that reads the history
-    /// of a carrier.
+    /// Whether `read` stands in an `analog` block or in the argument of a function over a carrier.
     fn is_read_by_the_solve(&self, read: BodyExpressionId) -> bool {
         let design = self.state.design;
         let owner = design.expression_node(read).owner;
         if matches!(&design.declaration_data(owner).kind, DeclarationKind::Behavior(behavior) if behavior.kind == BehaviorKind::Analog) {
             return true;
         }
-        std::iter::successors(design.parent_expression(read), |around| design.parent_expression(*around)).any(|around| self.state.types.core_item(around).is_some_and(|item| item == LanguageItem::Cross || item.reads_a_carrier_history()))
+        std::iter::successors(design.parent_expression(read), |around| design.parent_expression(*around)).any(|around| self.state.types.core_item(around).is_some_and(LanguageItem::reads_a_carrier))
     }
 
     /// The `let` of the module's body whose value holds `read`; `None` for a read anywhere else.

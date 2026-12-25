@@ -52,19 +52,6 @@ pub(in crate::elaboration) enum MarkedSite {
 }
 
 impl MarkedSite {
-    /// The core primitive whose call makes the site, as the source writes it.
-    fn name(self) -> &'static str {
-        match self {
-            MarkedSite::Noise(_) => "noise",
-            MarkedSite::Delay(_) => "delay",
-            MarkedSite::Convolution(_) => "convolve",
-            MarkedSite::Limit(_) => "limit",
-            MarkedSite::Stimulus(_) => "ac_stim",
-            MarkedSite::BoundStep(_) => "bound_step",
-            MarkedSite::Placement(_) => "placed module",
-        }
-    }
-
     /// Whether §11 rule 12 asks a constant trip count of a loop around the call: every site but a `bound_step`, whose calls in the
     /// passes are one cap, the smallest (`looped_steps.rs`).
     fn unrolls_its_loop(self) -> bool {
@@ -77,6 +64,8 @@ impl MarkedSite {
 pub(in crate::elaboration) struct SiteCall {
     /// The site.
     pub(super) site: MarkedSite,
+    /// The call, or the placement of a hoisted module, as it is written.
+    pub(super) written: BodyExpressionId,
     /// The file the call is written in.
     pub(super) file: FileId,
     /// Where the call stands in it.
@@ -231,9 +220,17 @@ impl AnalogLowering<'_, '_, '_> {
         self.state.analog.marked_sites.insert(at, call);
     }
 
+    /// What the source calls at `written`: the name the core item it calls is declared with; a placement of a hoisted module
+    /// calls none.
+    fn name_of_the_call(&self, written: BodyExpressionId) -> String {
+        let design = self.state.design;
+        let declared = self.state.types.core_item(written).and_then(|item| design.language_items().declaration(item));
+        declared.and_then(|declaration| design.declaration_data(declaration).name.as_ref()).map_or_else(|| "placed module".to_string(), |name| name.text.clone())
+    }
+
     /// The call of `site` the expression `written` of the file `scope` reads makes.
     pub(super) fn site_called_at(&self, scope: &ElaboratorScope, site: MarkedSite, written: BodyExpressionId) -> SiteCall {
-        SiteCall { site, file: scope.values.file, span: self.state.design.expression_node(written).span }
+        SiteCall { site, written, file: scope.values.file, span: self.state.design.expression_node(written).span }
     }
 
     /// The call `call` in an `analog` block, marked: its `inputs` where they stand, and `read`, what the call gives.
@@ -512,19 +509,19 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// `E0416` for `call`, which a loop that is not unrolled runs once in each pass, where a site has one result per solve (§11 rule 12).
     pub(in crate::elaboration) fn refuse_repeated(&mut self, call: Option<SiteCall>) {
-        let Some(SiteCall { site, file, span }) = call else {
+        let Some(SiteCall { written, file, span, .. }) = call else {
             self.internal_error("a loop that holds a site of an `analog` block holds no call of one");
             return;
         };
-        let name = site.name();
+        let name = self.name_of_the_call(written);
         let message = format!("a `{name}` inside a loop that is not unrolled is refused: a site has one result per solve, and the loop would read it once per iteration; give the loop a constant trip count and nothing a `break` leaves (§11 rule 12)");
         self.report(file, Diagnostic::new("E0416", message, span, format!("a `{name}` site in a loop that is not unrolled")));
     }
 
     /// `E0416` for `call`, which the value of a body `let` holds that a loop of the run reads and that may not be evaluated ahead of the
     /// loop, as for a call written in the loop ([`Self::refuse_repeated`]).
-    pub(in crate::elaboration) fn refuse_read_in_a_loop(&mut self, SiteCall { site, file, span }: SiteCall) {
-        let name = site.name();
+    pub(in crate::elaboration) fn refuse_read_in_a_loop(&mut self, SiteCall { written, file, span, .. }: SiteCall) {
+        let name = self.name_of_the_call(written);
         let message = format!("a `let` that holds a call of `{name}` is read inside a loop that is not unrolled, and its value can fault or writes a record, so it is not evaluated ahead of the loop (§11 rule 12)");
         let diagnostic = Diagnostic::new("E0416", message, span, format!("a `{name}` read inside a loop"));
         self.report(file, diagnostic.with_help("bind the call alone to a name, and compute the rest of the value in the loop"));
@@ -532,11 +529,11 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// `P0001` for `call`, which stands in a closure the code calls through its value: the limiter of a `limit`, a kernel of a `convolve`.
     fn refuse_in_function_value(&mut self, call: Option<SiteCall>) {
-        let Some(SiteCall { site, file, span }) = call else {
+        let Some(SiteCall { written, file, span, .. }) = call else {
             self.internal_error("a closure that holds a site of an `analog` block holds no call of one");
             return;
         };
-        let refused = Refusal::of(ValueForm::SiteCallInFunctionValue).with_detail(site.name()).diagnostic(span);
+        let refused = Refusal::of(ValueForm::SiteCallInFunctionValue).with_detail(self.name_of_the_call(written)).diagnostic(span);
         self.report(file, refused.with_help("bind the call to a name outside the closure and read the name in it"));
     }
 
