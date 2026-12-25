@@ -68,7 +68,7 @@ impl<'a> DigitalPrinter<'a> {
             for line in &binds {
                 t.line(line);
             }
-            t.comment(&format!("{} of body {}: the commits are made here and flushed after the last statement", name, self.body.name()), &origin);
+            t.comment(&format!("{} of body {}: the commits are made here and flushed after the last statement", name, Text::body_label(self.body.name())), &origin);
             // a closure that makes commits holds a handle to the reaction's, which the commits are then made through
             let shared = lines.iter().any(|line| line.contains(ExpressionPrinter::SHARE_COMMITS));
             let mutable = !shared && (!committed.is_empty() || values.records().finishes());

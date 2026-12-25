@@ -712,7 +712,7 @@ impl<'a> AnalogPrinter<'a> {
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
         let outputs = values.iter().map(|value| self.values_in(PlanMode::Signals).expression(*value)).collect::<Result<Vec<_>, _>>()?;
         let mut t = Text::new();
-        t.comment(&format!("{}: the explicit nodes the host reads", self.body.name()), self.body.origin());
+        t.comment(&format!("{}: the explicit nodes the host reads", Text::body_label(self.body.name())), self.body.origin());
         t.line(&format!("fn signals_block<R: RuntimeReal>({}) -> [R; {}] {{", self.block_params(&reads)?, values.len()));
         self.input_block(&mut t, PlanMode::Signals, &values, format!("[{}]", outputs.join(", ")))?;
         t.line("}");
@@ -793,7 +793,7 @@ impl<'a> AnalogPrinter<'a> {
         if !self.body.traces().is_empty() {
             params.push(TracePrinter::parameter(self.body));
         }
-        t.comment(&format!("{}.analog", self.body.name()), self.body.origin());
+        t.comment(&format!("{}.analog", Text::body_label(self.body.name())), self.body.origin());
         let returns = if self.block_faults() { format!("Result<[R; {}], Fault>", f.writes.len()) } else { format!("[R; {}]", f.writes.len()) };
         // the states of the derivative sites come first, outside every condition (§14 rule 9)
         let mut lines = states.lines.clone();

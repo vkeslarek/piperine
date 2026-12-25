@@ -240,6 +240,7 @@ impl LibraryPrinter {
         bound: usize,
     ) -> Result<String, TranspileError> {
         let name = body.name();
+        let label = Text::body_label(name);
         let at = body.origin();
         Self::distinct_names(body)?;
         let analog = AnalogPrinter::new(*body, plan).with_block_bound(bound);
@@ -332,7 +333,7 @@ impl LibraryPrinter {
             t.line("");
             t.line(&format!("impl {strukt} {{"));
             t.indented(|t| {
-                t.comment(&format!("body {name}: the shape every instance gets, built once"), at);
+                t.comment(&format!("body {label}: the shape every instance gets, built once"), at);
                 t.line("fn shape() -> &'static SharedShape {");
                 t.indented(|t| {
                     t.line("static SHAPE: OnceLock<SharedShape> = OnceLock::new();");
@@ -350,17 +351,17 @@ impl LibraryPrinter {
             t.line("");
             t.line(&format!("impl DeviceImplementation for {strukt} {{"));
             t.indented(|t| {
-                t.comment(&format!("body {name}: the shape at default values"), at);
+                t.comment(&format!("body {label}: the shape at default values"), at);
                 t.line("fn default_shape() -> &'static SharedShape {");
                 t.indented(|t| t.line("Self::shape()"));
                 t.line("}");
                 t.line("");
-                t.comment(&format!("body {name}: every instance gets the one shape; no param is structural"), at);
+                t.comment(&format!("body {label}: every instance gets the one shape; no param is structural"), at);
                 t.line("fn create(_values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {");
                 t.indented(|t| t.line(&format!("Ok(({strukt}, Self::shape().clone()))")));
                 t.line("}");
                 t.line("");
-                t.comment(&format!("body {name}: function `k` of the shape"), at);
+                t.comment(&format!("body {label}: function `k` of the shape"), at);
                 let cx = if arms.is_empty() { "_cx" } else { "cx" };
                 t.line(&format!("fn evaluate(&self, function: FunctionIndex, {cx}: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
                 t.indented(|t| {
@@ -376,12 +377,12 @@ impl LibraryPrinter {
                 t.line("}");
                 t.line("");
                 if reaction_arms.is_empty() {
-                    t.comment(&format!("body {name}: it has no reaction"), at);
+                    t.comment(&format!("body {label}: it has no reaction"), at);
                     t.line("fn react(&self, reaction: ReactionIndex, _cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
                     t.indented(|t| t.line(&format!("Err(Fault::new(2, format!(\"{}: reaction {{}} does not exist\", reaction.position())))", Text::in_format(name))));
                     t.line("}");
                 } else {
-                    t.comment(&format!("body {name}: reaction `k` of the shape"), at);
+                    t.comment(&format!("body {label}: reaction `k` of the shape"), at);
                     t.line("fn react(&self, reaction: ReactionIndex, cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
                     t.indented(|t| {
                         t.line("match reaction.position() {");

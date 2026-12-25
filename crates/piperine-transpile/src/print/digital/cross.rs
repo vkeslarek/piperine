@@ -72,7 +72,7 @@ impl<'a> DigitalPrinter<'a> {
         let number_type = if args.iter().any(|argument| argument.starts_with("RealDual::")) { String::new() } else { format!("::<RealDual<{}>>", f.slots) };
 
         let mut t = Text::new();
-        t.comment(&format!("{}.cross {e}: the value the watch crosses zero on", self.body.name()), &event.origin);
+        t.comment(&format!("{}.cross {e}: the value the watch crosses zero on", Text::body_label(self.body.name())), &event.origin);
         t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> R {{", params.join(", ")));
         t.indented(|t| t.line(&expr));
         t.line("}");

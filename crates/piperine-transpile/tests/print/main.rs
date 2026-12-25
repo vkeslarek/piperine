@@ -1,7 +1,8 @@
-//! The printer of `piperine-transpile` on hand-built IR: aggregate values, control flow, the derive functions, the names of generic instances and the number widths, printed, compiled with the runtime by `rustc` and run. The values params alone give, computed by a function of their own (`prepared`). The table file of a library, written and read back (`tables`). Each former target is a module of this one.
+//! The printer of `piperine-transpile` on hand-built IR: aggregate values, control flow, the derive functions, the names of generic instances and the number widths, printed, compiled with the runtime by `rustc` and run. The values params alone give, computed by a function of their own (`prepared`). The table file of a library, written and read back (`tables`). The names of the bodies in the comments (`body_labels`). Each former target is a module of this one.
 
 mod aggregates;
 mod block_chunks;
+mod body_labels;
 mod control;
 mod derive;
 mod generics;

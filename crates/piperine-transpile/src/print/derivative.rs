@@ -60,7 +60,7 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
         let name = format!("derivative{site}_abstol");
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         let mut t = Text::new();
-        t.comment(&format!("{}.derivative {site}: its abstol", printer.body.name()), &derivative.origin);
+        t.comment(&format!("{}.derivative {site}: its abstol", Text::body_label(printer.body.name())), &derivative.origin);
         t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> R {{", printer.block_params(&reads)?));
         printer.input_block(&mut t, f.mode, &[value], printer.values_in(f.mode).expression(value)?)?;
         t.line("}");

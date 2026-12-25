@@ -264,7 +264,7 @@ impl<'a> DigitalPrinter<'a> {
         let value = values.expression(drive.value)?;
         let mut lines = self.binds(&values, access, &f.reads, &[])?;
         let mut t = Text::new();
-        t.comment(&format!("drive of {}.{}: the value its pin takes", self.body.name(), carrier.name), &drive.origin);
+        t.comment(&format!("drive of {}.{}: the value its pin takes", Text::body_label(self.body.name()), carrier.name), &drive.origin);
         lines.push(t.finish().trim_end().to_string());
         lines.push(format!("let value_ = {value};"));
         Ok(FunctionBody { lines })
@@ -359,11 +359,11 @@ impl<'a> DigitalPrinter<'a> {
         let mut t = Text::new();
         match &condition {
             Some(guard) => {
-                t.comment(&format!("event of {}: it fires when {what} and its guard holds", self.body.name()), &origin);
+                t.comment(&format!("event of {}: it fires when {what} and its guard holds", Text::body_label(self.body.name())), &origin);
                 t.line(&format!("let fired_ = {fired} && {guard};"));
             }
             None => {
-                t.comment(&format!("event of {}: it fires when {what}", self.body.name()), &origin);
+                t.comment(&format!("event of {}: it fires when {what}", Text::body_label(self.body.name())), &origin);
                 t.line(&format!("let fired_ = {fired};"));
             }
         }
