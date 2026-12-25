@@ -59,8 +59,21 @@ impl ConstEval<'_, '_> {
 
     /// What the `let` of `pattern` and `value` gives the local `decl`: the value, or the part the pattern binds to it.
     fn bound_by_let(&mut self, decl: DeclarationId, pattern: PatternId, value: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        self.hold_what_it_writes(value, bindings);
         let folded = self.carried(value, bindings)?;
         self.taken_part(decl, pattern, folded, value, bindings)
+    }
+
+    /// Holds what the flow left in each local around `value` that `value` writes, for a loop in it reads what its own iterations before
+    /// left, and those start from what stood ahead of it.
+    pub(super) fn hold_what_it_writes(&mut self, value: BodyExpressionId, bindings: &Bindings) {
+        for local in self.written_in(value) {
+            if bindings.get(local).is_some() || self.locals.contains_key(&local) {
+                continue;
+            }
+            let held = self.probed_local(value, local, bindings).unwrap_or_else(|fault| self.unknown_from(fault));
+            self.locals.insert(local, held);
+        }
     }
 
     /// The part of `folded`, the value of `value`, that `pattern` binds to `decl`.

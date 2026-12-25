@@ -67,6 +67,7 @@ impl ConstEval<'_, '_> {
     pub(in crate::elaboration) fn value_with_nodes(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<ConstTree, ConstFault> {
         let outer = std::mem::take(&mut self.locals);
         let value = self.naming_nodes(|this| {
+            this.hold_what_it_writes(expr, bindings);
             let tree = this.tree(expr, bindings)?;
             this.all_known(&tree).map(|()| tree)
         });
