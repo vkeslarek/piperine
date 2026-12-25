@@ -1,0 +1,335 @@
+<!-- ===================================================== 39 -->
+<section id="cheatsheet" class="chapter">
+<p class="ch-num">Chapter 39</p>
+<h2>Cheat sheet</h2>
+
+<p>This chapter is for looking things up. It has the eleven concepts of the language on one table, the reserved words, one card of syntax for each construct, the four forms that write something, and every error code of the Book in one table. Every entry names the chapter that teaches it, so a card you do not recognize is one click from its explanation.</p>
+
+<h3>The eleven concepts</h3>
+
+<p>Around its value language, MSL has eleven concepts, and each has one rule. The last column is where the Book builds a circuit with it.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>#</th><th>Concept</th><th>In one sentence</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>value and <code>fn</code></td><td>Data with no time. A function keeps no state, writes no carrier and places no instance.</td><td><a class="ch" href="#language">chapter 2</a>, <a class="ch" href="#types">chapter 6</a></td></tr>
+<tr><td>2</td><td><code>nature</code></td><td>Says what a carrier holds and how several drivers of it combine.</td><td><a class="ch" href="#natures">chapter 4</a>, <a class="ch" href="#nets">chapter 37</a></td></tr>
+<tr><td>3</td><td>carrier</td><td>A signal or port that exists over time. You connect it by passing it to a port.</td><td><a class="ch" href="#natures">chapter 4</a></td></tr>
+<tr><td>4</td><td>drive</td><td>What one module writes to one carrier. The carrier's value combines all its drives.</td><td><a class="ch" href="#natures">chapter 4</a>, <a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td>5</td><td>param</td><td>A value fixed during a solve. The model reads it; the host sets it.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td>6</td><td><code>module</code></td><td>Ports, params and a netlist, fixed at elaboration. Calling a module places an instance.</td><td><a class="ch" href="#modules">chapter 5</a>, <a class="ch" href="#templates">chapter 36</a></td></tr>
+<tr><td>7</td><td><code>let</code> in a module body</td><td>Names an expression. It is evaluated wherever the name is read; a <code>let</code> inside a block is evaluated once, where it stands.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td>8</td><td><code>analog for M</code></td><td><code>probe +> x</code> adds to a branch's flow or potential at every Newton iteration.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td>9</td><td><code>digital for M</code></td><td>A reaction <code>on ev { q <- x; }</code> runs once when <code>ev</code> fires; its commits apply at the next microstep.</td><td><a class="ch" href="#values">chapter 3</a>, <a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td>10</td><td>event</td><td>A value of type <code>Event</code> that fires at instants: <code>changed</code>, <code>at</code>, <code>cross</code>, <code>settle</code>, combined with <code>||</code> and <code>&&</code>.</td><td><a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td>11</td><td>instant</td><td><code>(t, n)</code>: at one time, the analog side is solved once, and then microsteps run until nothing is pending.</td><td><a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#simulation">chapter 10</a></td></tr>
+</tbody></table></div>
+
+<p>Three symbols write to something, and each belongs to one layer. <code>=</code> names a value, in a <code>let</code>, or defines what a signal always equals, in a module body. <code>&lt;-</code> schedules a new value for a digital signal, in a reaction. <code>+&gt;</code> adds a contribution to an analog branch, in an <code>analog</code> block. The table at the end of this chapter says when each one takes effect.</p>
+
+<h3>Words you cannot use as names</h3>
+
+<p>A name that the parser refuses is one of these words. The message is E0903, and it names the word.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Class</th><th>Words</th><th>What to know</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td>hardware keywords</td><td><code>module</code> <code>nature</code> <code>signal</code> <code>on</code> <code>out</code> <code>flip</code> <code>after</code></td><td>Reserved everywhere. These seven, and no other word, have a raw form: <code>r#out</code> is a name spelled <code>out</code>.</td><td><a class="ch" href="#language">chapter 2</a></td></tr>
+<tr><td>value keywords</td><td><code>as</code> <code>break</code> <code>const</code> <code>continue</code> <code>crate</code> <code>else</code> <code>enum</code> <code>extern</code> <code>false</code> <code>fn</code> <code>for</code> <code>if</code> <code>impl</code> <code>in</code> <code>let</code> <code>loop</code> <code>match</code> <code>mod</code> <code>pub</code> <code>return</code> <code>self</code> <code>Self</code> <code>struct</code> <code>super</code> <code>trait</code> <code>true</code> <code>use</code> <code>where</code> <code>while</code></td><td>Reserved everywhere, with no raw form. <code>in</code> is also the direction of a port, and <code>extern</code> also opens a module that lives outside MSL.</td><td><a class="ch" href="#language">chapter 2</a>, <a class="ch" href="#types">chapter 6</a>, <a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td>words with one place</td><td><code>analog</code> <code>digital</code> <code>alias</code></td><td>Keywords only where they open something: <code>analog</code> and <code>digital</code> in front of <code>for</code> or <code>&lt;</code>, <code>alias</code> in front of a name at the start of an item. Anywhere else they are ordinary names.</td><td><a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#templates">chapter 36</a></td></tr>
+<tr><td>the reference node</td><td><code>gnd</code></td><td>The one keyword that is a value. No module, port, signal, param, <code>let</code> or function may be called <code>gnd</code> (E0457). A field or an enum variant may.</td><td><a class="ch" href="#welcome">chapter 1</a></td></tr>
+<tr><td>reserved, unused</td><td><code>abstract</code> <code>async</code> <code>await</code> <code>become</code> <code>box</code> <code>do</code> <code>dyn</code> <code>final</code> <code>gen</code> <code>macro</code> <code>move</code> <code>mut</code> <code>override</code> <code>priv</code> <code>ref</code> <code>static</code> <code>try</code> <code>type</code> <code>typeof</code> <code>unsafe</code> <code>unsized</code> <code>virtual</code> <code>yield</code></td><td>No construct uses them. <code>unsafe</code>, <code>async</code>, <code>await</code> and <code>dyn</code> are reported as E0101, the others as E0903.</td><td><a class="ch" href="#coming-from">appendix B</a></td></tr>
+</tbody></table></div>
+
+<p>A raw form of any other word, such as <code>r#type</code> or <code>r#in</code>, is E0900, and the message lists the seven words that have one.</p>
+
+<h3>Syntax, one card for each construct</h3>
+
+<p>Each card is a fragment: it shows the forms, not a design that runs. The line under its title says what the construct is for and where it is taught.</p>
+
+<div class="cheat">
+<div class="cheat-card"><h4>Nature</h4>
+<p>What a wire holds, and what it can do. <a class="ch" href="#natures">Chapter 4</a> and <a class="ch" href="#nets">chapter 37</a>.</p>
+<pre data-lang="msl">nature Bit<T: Repr = bool>; impl<T: Repr> Discrete<T> for Bit<T> {}
+nature Electrical;
+impl Potential<Voltage> for Electrical { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }
+impl Flow<Current> for Electrical { const UNITS: str = "A"; const ABSTOL: f64 = 1p; }</pre></div>
+
+<div class="cheat-card"><h4>Module, params, signals</h4>
+<p>The header of a part: its ports, its params and the wires inside it. <a class="ch" href="#modules">Chapter 5</a> and <a class="ch" href="#generics">chapter 35</a>.</p>
+<pre data-lang="msl">module M<const N: usize>(a: Electrical, in clk: Bit,
+        out q: Bit<u8> = 0) where N >= 1 {
+    r: f64 = 1k where r > 0.0;     // param
+    rs: Option<f64>;               // may be left out
+    x: f64 = 1.0;                  // param, bound in braces
+    signal mid: Electrical;
+    signal s: [Bit; N] = [false; N];
+}</pre></div>
+
+<div class="cheat-card"><h4>Body items</h4>
+<p>What a module body may hold: instances, named expressions, definitions, loops. <a class="ch" href="#modules">Chapter 5</a> and <a class="ch" href="#digital">chapter 8</a>.</p>
+<pre data-lang="msl">let r1 = Resistor(a, mid) { r: 1k };   // instance
+let half = r / 2.0;                    // named expression
+y = a & b;                             // definition
+q = !(y | qn) after tpd;               // delayed definition
+for k in 0..N { pub let rk = Resistor(a, mid) { r: 1k }; }   // generation</pre></div>
+
+<div class="cheat-card"><h4>Analog</h4>
+<p>Contributions to branches, solved at every time point. <a class="ch" href="#analog">Chapter 7</a>.</p>
+<pre data-lang="msl">analog for M {
+    i(a, b) +> v(a, b) / r;            // flow
+    v(vout) +> gain * v(inp);           // potential
+    charge(q) +> c * v(p, n);           // signal q: Charge;
+    i(p, n) +> ddt(q);
+    bound_step(1n);
+}</pre></div>
+
+<div class="cheat-card"><h4>Digital</h4>
+<p>Reactions to events; a commit applies at the next microstep. <a class="ch" href="#values">Chapter 3</a> and <a class="ch" href="#digital">chapter 8</a>.</p>
+<pre data-lang="msl">digital for M {
+    on clk.rise() { q <- d; }
+    on rst_n.fall() || clk.rise() { q <- false; }
+    on at(t0) && en { q <- true; q <- false after w; }
+    on settle() { require("hi", v(p, n) <= hi); }
+}</pre></div>
+
+<div class="cheat-card"><h4>Crossing</h4>
+<p>Analog code reading digital values, and digital code woken by an analog level. <a class="ch" href="#mixed">Chapter 9</a>.</p>
+<pre data-lang="msl">module M(a: Electrical, o: Electrical, in ctl: Bit) {
+    let y = transition(level, 0.0, tr, tf);
+}
+analog for M {
+    v(o) +> held;                      // analog reads digital
+    potential(over) +> v(a) - vth;     // signal over: Tracked;
+    if ctl { bound_step(1n); }
+}
+digital for M {
+    on above(over) { d <- true; }    // digital reads analog
+}</pre></div>
+
+<div class="cheat-card"><h4>Debug prints</h4>
+<p>One record per edge, per crossing, per change, per time point, or per Newton iteration. <a class="ch" href="#welcome">Chapter 1</a>, <a class="ch" href="#values">chapter 3</a> and <a class="ch" href="#analog">chapter 7</a>.</p>
+<pre data-lang="msl">digital for M {
+    on clk.rise() { emit("state", t: now(), q: q); }           // one row per edge
+    on cross(over) { emit("cross", t: now()); }      // a located instant
+    on q.changed() { emit("changed", d: d, q: q); }          // a change, with its inputs
+    on settle() { emit("wave", t: now(), va: v(a)); }            // one row per time point
+}
+analog for M {
+    potential(over) +> v(a) - vth;
+    emit("newton", va: v(a));                                   // every iteration: a trace
+}</pre></div>
+
+<div class="cheat-card"><h4>Templates</h4>
+<p>A module with its params bound, passed as a value and placed later. <a class="ch" href="#templates">Chapter 36</a>.</p>
+<pre data-lang="msl">cell: C;                               // C: Fn(Cell)
+let c0 = cell(Cell { wl: w, bl: b });
+let m1 = nch(0.13u, 2u)(d, g, s, b);</pre></div>
+
+<div class="cheat-card"><h4>Alias</h4>
+<p>A name for a module with some params bound. <a class="ch" href="#templates">Chapter 36</a>.</p>
+<pre data-lang="msl">alias Kilo = Resistor { r: 1k };       // a module with params bound
+let r2 = Kilo(a, mid) { m: 2.0 };      // placed as the module is
+let part = Kilo { m: 4.0 };            // and a template value</pre></div>
+
+<div class="cheat-card"><h4>Where names come from</h4>
+<p>Every name is a keyword or a declaration. <a class="ch" href="#core-std">Chapter 40</a> and <a class="ch" href="#packages">chapter 13</a>.</p>
+<p><strong>Keyword</strong>: <code>gnd</code>, the reference node of every continuous nature, is the one keyword that names a value. <strong>Core</strong>, declared in <code>std::core</code>: <code>bool</code> <code>str</code> <code>Event</code>, the number types, <code>Nature</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>convolve</code> <code>cross</code> <code>at</code> <code>settle</code> <code>bound_step</code>.</p>
+<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code> <code>std::core</code> <code>std::records</code> <code>std::sequences</code> <code>std::option</code> <code>std::numbers</code> <code>std::complex</code>. Named by path, never implied: <code>std::spice</code> and <code>std::mcu</code>.</p>
+<p>A name of yours hides a core or a library name; nothing of yours takes <code>gnd</code> (E0457).</p></div>
+
+<div class="cheat-card"><h4>Files and data</h4>
+<p>Files of a project, names from other packages, data read from a file. <a class="ch" href="#packages">Chapter 13</a>.</p>
+<pre data-lang="msl">mod logic;                  // logic.msl or logic/mod.msl
+use util::filters::Rc;      // dependency name
+use crate::logic::Sar;
+const IV: [(f64, f64); 64] = parse_table(include_str("iv.tbl"));
+emit("log", msg: "overrange", vin: v(inp));</pre></div>
+
+<div class="cheat-card"><h4>Command line</h4>
+<p>The commands of a working day. <a class="ch" href="#welcome">Chapter 1</a> and <a class="ch" href="#cli">chapter 41</a>.</p>
+<pre data-lang="sh">piperine new rc                 # a project that runs
+piperine check                  # parse, resolve, type-check
+piperine run step               # a run of Piperine.toml
+piperine run f.msl --analysis op    # a lone file
+piperine test                   # judge every run's checks
+piperine build                  # compile ahead
+piperine fmt [--check]          # format, comments kept
+piperine clean [--cache]        # remove target/ (and the cache)</pre></div>
+
+<div class="cheat-card"><h4>A run, and its flags</h4>
+<p>A run of <code>Piperine.toml</code>, the flags that change one run, and the form of a record line. <a class="ch" href="#welcome">Chapter 1</a>, <a class="ch" href="#cli">chapter 41</a> and <a class="ch" href="#solver">chapter 43</a>.</p>
+<pre data-lang="toml">[run.step]
+bench = "benches/step.msl"
+analysis = "transient"          # op | dc | ac | noise | transient | tf | pz | sens | pss | sp
+stop = 5e-6
+print_step = 1e-6
+print = ["vout"]</pre>
+<pre data-lang="sh">--stream trip   --records r.jsonl
+--csv t.csv     --plot p.svg
+--param r1.r=2200
+--all-checks    --from 4e-6</pre>
+<pre data-lang="text">@<time> <instance> <stream> field=value …</pre></div>
+
+<div class="cheat-card"><h4>Many runs from one</h4>
+<p>Grids, random draws and searches: one more key in a run. <a class="ch" href="#exploring">Chapter 14</a>, <a class="ch" href="#sizing">chapter 16</a> and <a class="ch" href="#tolerances">chapter 17</a>.</p>
+<pre data-lang="toml">sweeps = [{ param = "r2.r", values = [1e3, 4e3] }]
+mc = { draws = 500, seed = 1, constraints = ["gain"] }
+vary = [{ param = "r1.r", dist = "normal", rel = 0.01 }]
+optimize = { vary = ["vg"], objectives = ["gain"], constraints = ["bias"] }
+# also in optimize: combine = "worst" | "sum"
+#   method = "nelder-mead" | "gradient"
+#   objective = "targets" | "yield", max_iterations = 400
+jobs = 4                        # how many run at once</pre></div>
+</div>
+
+<h3>Numbers and operators</h3>
+
+<p>An SI suffix scales a decimal literal. The literal is always an <code>f64</code>, and the suffix is case-sensitive: <code>1m</code> is a thousandth and <code>1M</code> a million. A letter followed by more letters or digits is no suffix, so <code>1u8</code> is an integer of eight bits and <code>1u</code> is 10<sup>−6</sup>. <a class="ch" href="#language">Chapter 2</a> has the other literals.</p>
+
+<div class="table-wrap"><table class="lits">
+<thead><tr><th colspan="10">SI suffixes (always <code>f64</code>, case-sensitive)</th></tr></thead>
+<tbody>
+<tr><td><code>T</code> 1e12</td><td><code>G</code> 1e9</td><td><code>M</code> 1e6</td><td><code>k</code> 1e3</td><td><code>m</code> 1e-3</td><td><code>u</code> 1e-6</td><td><code>n</code> 1e-9</td><td><code>p</code> 1e-12</td><td><code>f</code> 1e-15</td><td><code>a</code> 1e-18</td></tr>
+</tbody></table></div>
+
+<p>The operators, each row binding tighter than the row under it. <a class="ch" href="#language">Chapter 2</a> says what each does at the limits of a number, and <a class="ch" href="#core-std">chapter 40</a> names the trait behind each one.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Binding</th><th>Operators</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>x.name</code> <code>x.0</code> <code>x.f(a)</code> <code>f(a)</code> <code>x[i]</code> <code>x?</code></td><td>postfix, left to right</td></tr>
+<tr><td>2</td><td><code>-x</code> <code>!x</code></td><td>prefix</td></tr>
+<tr><td>3</td><td><code>x as T</code></td><td>write <code>(a as u8) &lt; b</code>: after <code>as T</code> a <code>&lt;</code> opens type arguments</td></tr>
+<tr><td>4</td><td><code>*</code> <code>/</code> <code>%</code></td><td>left to right</td></tr>
+<tr><td>5</td><td><code>+</code> <code>-</code></td><td>left to right</td></tr>
+<tr><td>6</td><td><code>&lt;&lt;</code> <code>&gt;&gt;</code></td><td>left to right</td></tr>
+<tr><td>7</td><td><code>&amp;</code></td><td>both sides are always evaluated</td></tr>
+<tr><td>8</td><td><code>^</code></td><td></td></tr>
+<tr><td>9</td><td><code>|</code></td><td></td></tr>
+<tr><td>10</td><td><code>==</code> <code>!=</code> <code>&lt;</code> <code>&gt;</code> <code>&lt;=</code> <code>&gt;=</code></td><td>do not chain: <code>a &lt; b &lt; c</code> is a parse error</td></tr>
+<tr><td>11</td><td><code>&amp;&amp;</code></td><td>the right side is evaluated only when the left is <code>true</code></td></tr>
+<tr><td>12</td><td><code>||</code></td><td>the right side is evaluated only when the left is <code>false</code></td></tr>
+<tr><td>13</td><td><code>..</code> <code>..=</code></td><td>a range; does not chain</td></tr>
+<tr><td>14</td><td><code>=</code> <code>+=</code> <code>-=</code> <code>*=</code> <code>/=</code> <code>%=</code> <code>&amp;=</code> <code>|=</code> <code>^=</code> <code>&lt;&lt;=</code> <code>&gt;&gt;=</code></td><td>assignment to a local, right to left</td></tr>
+</tbody></table></div>
+
+<h3>Who writes what, and when</h3>
+
+<p>Four forms have a name on their left. Three of them write to hardware, each in one place and at one moment; the fourth writes nothing.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Write</th><th>Where</th><th>Applies</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>y = expr [after d];</code></td><td>module body</td><td>when inputs change, before reactions run</td><td><a class="ch" href="#modules">chapter 5</a>, <a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>branch +> expr;</code></td><td><code>analog</code></td><td>in the current Newton iteration</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>q <- expr [after d];</code></td><td>a reaction</td><td>at the next microstep, or <code>d</code> later</td><td><a class="ch" href="#values">chapter 3</a>, <a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>let x = expr;</code></td><td>anywhere</td><td>writes nothing; names an expression</td><td><a class="ch" href="#language">chapter 2</a>, <a class="ch" href="#modules">chapter 5</a></td></tr>
+</tbody></table></div>
+
+<p>Nets are not joined by a statement: one carrier is passed to both ports. Params have no assignment form either: a model reads them, and the host sets them.</p>
+<h3>Every error code of the Book</h3>
+
+<p>Each chapter has a table of the mistakes its constructs invite. This is all of them in one, sorted by code: what happened, the usual fix, and the chapters that show the mistake with its source. A code that begins with <code>E</code> is an error of the language or of a run, and its first two digits say where it comes from: <code>01</code> values and names, <code>02</code> carriers, <code>03</code> modules, <code>04</code> behavior, <code>05</code> a run of the solver, <code>06</code> records and files, <code>07</code> the library, <code>08</code> the host and the command line, <code>09</code> the source text. A code that begins with <code>P</code> is the program speaking about itself: a run described wrongly, or a form that is refused by name. <a class="ch" href="#errors">Chapter 12</a> teaches how to read the message around a code.</p>
+
+<div class="table-wrap"><table class="codes">
+<thead><tr><th>Code</th><th>What happened</th><th>The usual fix</th><th>Shown in</th></tr></thead>
+<tbody>
+<tr><td>E0101</td><td>A form the language does not have: <code>dyn</code>, <code>unsafe</code>, <code>async</code>, <code>await</code>.</td><td>Use a generic parameter, or an enum of the kinds you have.</td><td><a class="ch" href="#generics">chapter 35</a>, <a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0104</td><td>A constant expression panics while it is evaluated: an <code>unwrap</code> of <code>None</code>, an index past the end.</td><td>Give the value a way out: <code>unwrap_or</code>, <code>get</code>.</td><td><a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td>E0105</td><td>A model panicked in a run: a <code>panic</code>, an <code>unwrap</code> of <code>None</code> (run).</td><td>The message names the instance and the time. Guard the case that led there.</td><td><a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td>E0112</td><td>A carrier of a type that has no layout.</td><td>Add <code>#[derive(Repr)]</code> to the type.</td><td><a class="ch" href="#types">chapter 6</a></td></tr>
+<tr><td>E0125</td><td><code>extern "intrinsic"</code> outside the library.</td><td>Write the function in MSL.</td><td><a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td>E0127</td><td>The <code>where</code> of a generic function is false for a call.</td><td>Give arguments that meet the condition.</td><td><a class="ch" href="#generics">chapter 35</a></td></tr>
+<tr><td>E0140</td><td>A named argument that names no optional parameter.</td><td>Use the parameter's own name, or pass it by position.</td><td><a class="ch" href="#types-depth">chapter 34</a></td></tr>
+<tr><td>E0142</td><td>A positional argument after a named one.</td><td>Positional arguments first.</td><td><a class="ch" href="#types-depth">chapter 34</a></td></tr>
+<tr><td>E0143</td><td>A default written on a function parameter.</td><td>Make it <code>Option&lt;T&gt;</code> and read it with <code>unwrap_or</code>.</td><td><a class="ch" href="#types-depth">chapter 34</a>, <a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0145</td><td>An <code>emit</code> field with no name, or a format string.</td><td><code>emit("edge", count: count + 1);</code></td><td><a class="ch" href="#values">chapter 3</a></td></tr>
+<tr><td>E0161</td><td>A name that does not resolve: a misspelt path, a private item, a variant or a method that does not exist.</td><td>Check the spelling, <code>pub</code>, the file name, the dependency name. The methods of the built-in types are a closed list.</td><td><a class="ch" href="#types">chapter 6</a>, <a class="ch" href="#errors">chapter 12</a>, <a class="ch" href="#packages">chapter 13</a>, <a class="ch" href="#types-depth">chapter 34</a>, <a class="ch" href="#core-std">chapter 40</a>, <a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0162</td><td>One name declared twice in one namespace.</td><td>Rename one, or import it with <code>as</code>.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td>E0163</td><td>A path whose first segment is both a file and a dependency.</td><td><code>crate::util</code>, or rename the dependency.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td>E0170</td><td>A command that needs a project, outside any project.</td><td>Change directory, or pass <code>--project</code>.</td><td><a class="ch" href="#cli">chapter 41</a>, <a class="ch" href="#pom">chapter 44</a></td></tr>
+<tr><td>E0171</td><td>A table that <code>Piperine.toml</code> does not have.</td><td>Only <code>[package]</code>, <code>[dependencies]</code> and <code>[run]</code> exist.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td>E0172</td><td>A dependency that cannot be had: <code>piperine add</code> of a directory that holds no package, or under <code>--offline</code> one that is not cached.</td><td>Name a directory with a <code>Piperine.toml</code>; fetch once without <code>--offline</code>.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td>E0175</td><td>A package without <code>src/lib.msl</code>.</td><td>The crate root is always <code>src/lib.msl</code>.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td>E0176</td><td>Under <code>--locked</code>, the lockfile lacks an entry or would change.</td><td>Run once without <code>--locked</code> and keep the lockfile it writes.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td>E0180</td><td>Two types that do not meet: an integer with a float, an <code>Option</code> or a <code>Logic</code> used as a plain value.</td><td>Convert with <code>as</code>; say what <code>None</code> means with <code>unwrap_or</code>; read a <code>Logic</code> with <code>is_high()</code>.</td><td><a class="ch" href="#language">chapter 2</a>, <a class="ch" href="#types">chapter 6</a>, <a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#mixed">chapter 9</a>, <a class="ch" href="#nets">chapter 37</a>, <a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0183</td><td>An assignment to a carrier in a reaction: <code>q = d;</code>.</td><td>Commit it: <code>q &lt;- d;</code>. Only a local is assigned.</td><td><a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0184</td><td>A <code>match</code> that does not cover every value.</td><td>Add the arm, or a last arm <code>_ =&gt; …</code>.</td><td><a class="ch" href="#types">chapter 6</a></td></tr>
+<tr><td>E0187</td><td>A capability that is missing: a carrier with no first value and no default, a probe the nature does not have, a value where a carrier's past is read, a type that does not meet a bound.</td><td>Write the first value; use the nature's own probe; give the expression a <code>signal</code> and differentiate that; implement the trait, or pass a type that has it.</td><td><a class="ch" href="#values">chapter 3</a>, <a class="ch" href="#natures">chapter 4</a>, <a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#errors">chapter 12</a>, <a class="ch" href="#generics">chapter 35</a>, <a class="ch" href="#templates">chapter 36</a>, <a class="ch" href="#cli">chapter 41</a>, <a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0210</td><td>An initial value that cannot be one: it reads a carrier, or it has another type than the carrier (<code>signal held: Bit&lt;f64&gt; = 0;</code>).</td><td>An initial value is a constant of the carrier's type: <code>= 0.0</code>. For "follows", write a definition: <code>y = count;</code></td><td><a class="ch" href="#natures">chapter 4</a>, <a class="ch" href="#errors">chapter 12</a></td></tr>
+<tr><td>E0220</td><td>A second driver on a carrier that takes one.</td><td>One writer, or a nature that implements <code>Resolve</code>.</td><td><a class="ch" href="#natures">chapter 4</a>, <a class="ch" href="#errors">chapter 12</a>, <a class="ch" href="#nets">chapter 37</a></td></tr>
+<tr><td>E0221</td><td>One carrier driven by a definition and by commits.</td><td>Keep one of the two.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td>E0222</td><td>A module driving its own <code>in</code> port.</td><td>Drive it from the module that owns it.</td><td><a class="ch" href="#natures">chapter 4</a></td></tr>
+<tr><td>E0240</td><td>A branch between nodes of two natures.</td><td>A branch joins two nodes of one nature.</td><td><a class="ch" href="#natures">chapter 4</a></td></tr>
+<tr><td>E0241</td><td>A branch from a node to itself.</td><td>Name two different nodes.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td>E0250</td><td>A discrete carrier connected to a continuous port, or the reverse.</td><td>Place a converter: <code>A2D</code>, <code>D2A</code>.</td><td><a class="ch" href="#natures">chapter 4</a>, <a class="ch" href="#mixed">chapter 9</a>, <a class="ch" href="#errors">chapter 12</a></td></tr>
+<tr><td>E0251</td><td>A port connected to a carrier of another type: <code>Bit&lt;Zone&gt;</code> to <code>Bit&lt;u8&gt;</code>.</td><td>Give both sides one type, or convert in a module between them.</td><td><a class="ch" href="#types">chapter 6</a></td></tr>
+<tr><td>E0310</td><td>A <code>Bit</code> port with no direction, or a direction on a node port.</td><td><code>in clk: Bit</code>; an <code>Electrical</code> port takes none.</td><td><a class="ch" href="#natures">chapter 4</a>, <a class="ch" href="#errors">chapter 12</a></td></tr>
+<tr><td>E0312</td><td>A port left unconnected, or too many connections.</td><td>Connections are positional: give every port. Ground is <code>gnd</code>.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#modules">chapter 5</a>, <a class="ch" href="#errors">chapter 12</a>, <a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0315</td><td>An expression connected to a node port: <code>Resistor(a, 0)</code>.</td><td>Connect a node. The reference is <code>gnd</code>.</td><td><a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0316</td><td>A probe passed to a digital <code>in</code> port.</td><td>Put an <code>A2D</code>, or a crossing event, in between.</td><td><a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td>E0317</td><td>A <code>where</code> that is false: on a param or on a module.</td><td>The check did its job: give a value it accepts.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td>E0319</td><td>A param with no default left unbound.</td><td>Bind it in <code>{ … }</code>.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#errors">chapter 12</a>, <a class="ch" href="#templates">chapter 36</a></td></tr>
+<tr><td>E0320</td><td>A param block naming a param the module does not have.</td><td>Check the name in the module's header.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td>E0330</td><td>One name declared twice in one module.</td><td>Rename one: a param <code>c</code> and an instance <code>c1</code>.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td>E0333</td><td>An instance without a result read as a value.</td><td>Read a param or a node of it.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td>E0336</td><td>A definition that reads a probe.</td><td>A definition is digital. React to a crossing instead, as <code>A2D</code> does.</td><td><a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td>E0337</td><td>A value of the wrong type passed to a port.</td><td>A port of <code>Bit&lt;Option&lt;u8&gt;&gt;</code> takes <code>Some(4)</code>, not <code>4</code>.</td><td><a class="ch" href="#types">chapter 6</a></td></tr>
+<tr><td>E0338</td><td>An initial value on a carrier that an undelayed definition drives.</td><td>Remove the initial value: the definition is the value.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td>E0339</td><td>A loop of definitions with no delay.</td><td>Break it with <code>after</code>.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td>E0340</td><td>A generation <code>for</code> over a range that is not constant.</td><td>Use a param or a const generic.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td>E0343</td><td>A path into a child that reaches an item that is not <code>pub</code>.</td><td>Mark the item <code>pub</code> in the child.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td>E0350</td><td>An instance placed inside a reaction or a function: <code>above</code>, <code>every</code>.</td><td>Name it in the module body with a <code>let</code>, and read the name.</td><td><a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#mixed">chapter 9</a>, <a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td>E0382</td><td>An alias where a type is expected: <code>fn pick() -&gt; Kilo</code>.</td><td>An alias names a configured placement. The type is its module.</td><td><a class="ch" href="#templates">chapter 36</a></td></tr>
+<tr><td>E0401</td><td>A behavior block in another file than its module.</td><td>Move it to the module's file.</td><td><a class="ch" href="#modules">chapter 5</a>, <a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td>E0403</td><td>A behavior block of a generic module without the generic names.</td><td>Repeat them: <code>digital&lt;F&gt; for Receiver&lt;F&gt;</code>.</td><td><a class="ch" href="#generics">chapter 35</a></td></tr>
+<tr><td>E0404</td><td>A statement in the wrong kind of block: a commit in <code>analog</code> or in a module body.</td><td>A commit belongs in a reaction; <code>analog</code> writes with <code>+&gt;</code>.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#errors">chapter 12</a>, <a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0410</td><td>A contribution whose left side is not a probe.</td><td><code>v(vout) +&gt; 1.0;</code></td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td>E0414</td><td>A branch that changes between potential and flow on a probe.</td><td>Choose between expressions of one kind, or switch on a digital signal.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td>E0417</td><td>A contribution that is not an <code>f64</code>.</td><td>Write <code>1.0</code>, or an SI literal.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td>E0430</td><td>The head of <code>on</code> is not an event: a level, a comparison.</td><td><code>clk.rise()</code>, <code>s.changed()</code>, <code>above(over)</code>, or an event with a guard.</td><td><a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#mixed">chapter 9</a>, <a class="ch" href="#errors">chapter 12</a>, <a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0432</td><td>A commit of another type than the carrier's.</td><td>Commit a value of the carrier's type.</td><td><a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0434</td><td>A statement directly in a <code>digital</code> block.</td><td>The block holds only reactions. Use <code>= value</code> on the signal, or <code>on init() { … }</code>.</td><td><a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0442</td><td><code>at</code> given a time that reads a probe.</td><td><code>at</code> takes a time computed from digital values. For a level, use <code>above</code>.</td><td><a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td>E0457</td><td>Something of yours named <code>gnd</code>.</td><td>Pick another name.</td><td><a class="ch" href="#cheatsheet">chapter 39</a>, <a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td>E0458</td><td>A kernel of <code>convolve</code> that reads the solve.</td><td>Write it over params and constants.</td><td><a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td>E0501</td><td>A digital instant that never goes quiet (run).</td><td>A loop of commits with no delay: add <code>after</code>.</td><td><a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td>E0503</td><td>The equations have no single answer (run): a node with no DC path, two voltage sources in a loop.</td><td>Give the node a path or an initial value.</td><td><a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#mixed">chapter 9</a>, <a class="ch" href="#simulation">chapter 10</a>, <a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0504</td><td>The step after a digital change did not converge (run).</td><td>Give the edge a duration with <code>transition</code>.</td><td><a class="ch" href="#mixed">chapter 9</a>, <a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td>E0505</td><td>No operating point: the direct attempt and both rescues failed (run).</td><td>Look at the device between the unknowns it names: limit the exponential, smooth the jump.</td><td><a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td>E0506</td><td>Analog solves and digital reactions that undo each other at the operating point (run).</td><td>Look at the nets it names: a comparator and what it drives.</td><td><a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td>E0507</td><td>A model evaluated to something that is not a number (run).</td><td>A division by zero or an <code>exp</code> that overflowed, in the instance it names.</td><td><a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td>E0508</td><td>The time step reached its floor (run).</td><td>Something in an <code>analog</code> block jumps at the time it gives.</td><td><a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td>E0511</td><td>A loop of drives of one net that still moves after its bounded passes (run).</td><td>Break the loop with a delay.</td><td><a class="ch" href="#solver">chapter 43</a></td></tr>
+<tr><td>E0601</td><td><code>emit</code> where no behavior runs.</td><td>Put it in a reaction: <code>on init() { emit("hello"); }</code></td><td><a class="ch" href="#values">chapter 3</a></td></tr>
+<tr><td>E0603</td><td>A check or <code>finish</code> in <code>analog</code>, or an <code>emit</code> to a reserved stream.</td><td>Move the call into <code>on settle() { … }</code>; write checks with <code>require</code>, <code>cover</code>, <code>target</code>.</td><td><a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td>E0604</td><td>A field name used twice in one <code>emit</code>.</td><td>Rename one.</td><td><a class="ch" href="#values">chapter 3</a></td></tr>
+<tr><td>E0611</td><td>A path of <code>include_str</code> that is not a constant.</td><td>Write the path as a literal.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td>E0612</td><td>The file of an <code>include_str</code> is not there.</td><td>The path starts at the directory of the source file that writes it.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td>E0614</td><td>A data file with another number of rows than the type of <code>parse_table</code> says.</td><td>The message gives the count it found: write that length.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td>E0702</td><td>A pattern of <code>logic</code> with a character outside <code>0 1 x z</code>, or of the wrong length.</td><td>One character for each level of the type.</td><td><a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td>E0705</td><td><code>table_model</code> called outside its table under the extrapolation <code>E</code> (run).</td><td>Widen the table, or choose <code>C</code> or <code>L</code> for what lies outside.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td>E0801</td><td>A path that names nothing in the design, on the command line or from a program.</td><td>Names are paths below the top: <code>r1.r</code>, <code>vout</code>. <code>piperine info</code> lists them.</td><td><a class="ch" href="#analyses">chapter 11</a>, <a class="ch" href="#errors">chapter 12</a>, <a class="ch" href="#cli">chapter 41</a>, <a class="ch" href="#solver">chapter 43</a></td></tr>
+<tr><td>E0802</td><td>A value that the design refuses: a <code>where</code> that fails, an enum with no such variant, a param that a placement derives from another.</td><td>The message gives the condition, or lists the variants. For a derived param the message names the param to set instead.</td><td><a class="ch" href="#modules">chapter 5</a>, <a class="ch" href="#errors">chapter 12</a>, <a class="ch" href="#types-depth">chapter 34</a>, <a class="ch" href="#cli">chapter 41</a>, <a class="ch" href="#abi">chapter 45</a></td></tr>
+<tr><td>E0807</td><td>A gradient at a crossing that only touches its level (run).</td><td>No slope exists where an event is about to vanish. The diagnostic stands in for the number.</td><td><a class="ch" href="#slopes">chapter 15</a></td></tr>
+<tr><td>E0808</td><td>A gradient where a tiny change reorders or removes an event (run).</td><td>The result jumps there. The diagnostic names the event.</td><td><a class="ch" href="#slopes">chapter 15</a></td></tr>
+<tr><td>E0809</td><td>A gradient asked by a param that has none.</td><td>Such a param switches between circuits. Sweep it instead.</td><td><a class="ch" href="#slopes">chapter 15</a></td></tr>
+<tr><td>E0810</td><td>A node port of the top with no source.</td><td>Run a bench that places the module, or give the port a source from a program.</td><td><a class="ch" href="#cli">chapter 41</a>, <a class="ch" href="#host">chapter 42</a></td></tr>
+<tr><td>E0900</td><td>A syntax error.</td><td>Read the token the message names, and the diagnostics after it.</td><td><a class="ch" href="#errors">chapter 12</a>, <a class="ch" href="#generics">chapter 35</a>, <a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0901</td><td>A macro call, <code>name!(…)</code>.</td><td>Output is the function <code>emit</code>, a file is read by <code>include_str</code>: no <code>!</code>.</td><td><a class="ch" href="#core-std">chapter 40</a>, <a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0903</td><td>A keyword or a reserved word used as a name.</td><td>Choose another name, or write a raw form such as <code>r#out</code>.</td><td><a class="ch" href="#language">chapter 2</a>, <a class="ch" href="#errors">chapter 12</a>, <a class="ch" href="#cheatsheet">chapter 39</a>, <a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0905</td><td>A character literal or a lifetime.</td><td>Use a string, <code>"a"</code>; pass tables by value.</td><td><a class="ch" href="#language">chapter 2</a>, <a class="ch" href="#coming-from">appendix B</a></td></tr>
+<tr><td>E0909</td><td>A literal that does not fit its type.</td><td>Write a value the type holds, or a wider type.</td><td><a class="ch" href="#language">chapter 2</a></td></tr>
+<tr><td>P0001</td><td>Valid MSL that this compiler does not run.</td><td>The message names the construct. Write it another way.</td><td><a class="ch" href="#pom">chapter 44</a></td></tr>
+<tr><td>P0003</td><td>The top module asked for does not exist.</td><td>Name a module of the root crate.</td><td><a class="ch" href="#pom">chapter 44</a></td></tr>
+<tr><td>P0004</td><td>The compiler built an ill-formed intermediate form: a fault of the tool, not of the design.</td><td>Report it with the source that caused it.</td><td><a class="ch" href="#pom">chapter 44</a></td></tr>
+<tr><td>P0010</td><td>A run that is described wrongly: an unknown or misplaced key, a missing <code>stop</code>, a value of the wrong type, a bench that does not exist.</td><td>The report points at the key. Each analysis reads only its own keys.</td><td><a class="ch" href="#analyses">chapter 11</a>, <a class="ch" href="#errors">chapter 12</a>, <a class="ch" href="#cli">chapter 41</a>, <a class="ch" href="#solver">chapter 43</a></td></tr>
+<tr><td>P0011</td><td>No single top: the root crate has several modules without ports, or none, and no <code>top</code> is named.</td><td><code>top = "Step"</code> or <code>--top Step</code>.</td><td><a class="ch" href="#analyses">chapter 11</a>, <a class="ch" href="#cli">chapter 41</a></td></tr>
+<tr><td>P0012</td><td>A call the state of a session does not take: a second <code>run</code>, from a program or in a <code>repl</code>.</td><td><code>continue</code> moves the stop; <code>open</code> starts a fresh run.</td><td><a class="ch" href="#analyses">chapter 11</a>, <a class="ch" href="#host">chapter 42</a>, <a class="ch" href="#pom">chapter 44</a></td></tr>
+<tr><td>P0013</td><td>A <code>force</code> of a node that was not named before the run.</td><td>Call <code>forceable(node)</code> before the run.</td><td><a class="ch" href="#simulation">chapter 10</a>, <a class="ch" href="#host">chapter 42</a></td></tr>
+<tr><td>P0014</td><td>A wait on a discrete signal in a run that began without one.</td><td>Begin the run with a wait or a stop.</td><td><a class="ch" href="#simulation">chapter 10</a>, <a class="ch" href="#host">chapter 42</a></td></tr>
+</tbody></table></div>
+
+<p>A code marked "(run)" is raised while an analysis executes, and its message names the instance, the node or the time. Every other code is raised before the run starts, with the place in the source.</p>
+</section>
