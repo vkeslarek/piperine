@@ -5,7 +5,7 @@
 
 use piperine_ir::{ReservedStream, ValueType};
 use piperine_plan::BodyPlan;
-use piperine_solver::prelude::{AnalogVariable, CircuitInstance, CrossDirection, CrossingSide, GroundName, HostWait, NetId, NodeIdentifier};
+use piperine_solver::prelude::{AnalogVariable, CircuitInstance, CrossDirection, CrossingSide, HostWait, NetId, NodeIdentifier};
 use piperine_digital_solver::plan::DigitalPlan;
 
 use super::Session;
@@ -210,9 +210,6 @@ impl WaitReading<'_> {
 
     /// The node `path` of `probe`; `None` for `gnd` and for a node that is ground, `E0801` for a path that names no node.
     fn node(&self, probe: &str, path: &str) -> Result<Option<WaitedNode>, Failure> {
-        if GroundName::names(path) {
-            return Ok(None);
-        }
         let ir = self.session.ir();
         match Probe::resolve(ir, ir.top().path(), path).map_err(|refused| self.placed(refused))? {
             Probe::Node { id, .. } => Ok((!id.is_ground()).then_some(WaitedNode::Solved(id))),

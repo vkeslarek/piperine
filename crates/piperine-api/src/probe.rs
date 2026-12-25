@@ -6,7 +6,7 @@
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BranchKind, InstancePathComponent, Ir, ValueType};
 use piperine_plan::BodyPlan;
-use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, NodeIdentifier};
+use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, GroundName, NodeIdentifier};
 
 use crate::composite::{ArrayPart, CellShape};
 use crate::failure::Failure;
@@ -257,7 +257,8 @@ impl Probe {
                 }
                 return Ok(Probe::of_net(ir, &ty, net.path().to_string(), Some(leaf)));
             }
-            if ir.is_ground_alias(&path) {
+            // the ground itself, and a node a merge joined to it: the one place a host asks which a name is
+            if GroundName::names(&path) || ir.is_ground_alias(&path) {
                 return Ok(Probe::Node { id: NodeIdentifier::Gnd, path });
             }
         }
