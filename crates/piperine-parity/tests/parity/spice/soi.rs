@@ -43,7 +43,7 @@ fn the_soi3_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
 #[test]
 fn the_partially_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix_but_the_rings() {
     let (cells, comparisons) = SoiMatrix::walk_without("bsim3_soi_pd", &["ring51_transient", "ring51_dc"]);
-    assert!(cells >= 128 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 129 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]

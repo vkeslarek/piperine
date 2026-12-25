@@ -1,0 +1,9 @@
+* an n-channel floating-body device with the default card and alpha0 1e-8 at vgs 1.8 V, the drain swept past the turn of the body potential, where a plain Newton iteration goes round between two points
+VD d 0 DC 0.0
+VG g 0 DC 1.8
+M1 d g 0 0 N1 w=1e-05 l=2.5e-07
+.model N1 nmos level=57
++ alpha0=1e-08
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.dc VD 0.0 2.0 0.05
+.end
