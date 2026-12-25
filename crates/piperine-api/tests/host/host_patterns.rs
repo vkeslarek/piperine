@@ -211,7 +211,7 @@ fn a_logic_param_of_any_width_is_set_exactly_by_its_leaves() {
     by_number.set("Top.wide.binary", HostValue::Real(2f64.powi(99)), At::Start).unwrap_or_else(|f| panic!("{f}"));
     by_number.set("Top.wide.value", HostValue::Real(2f64.powi(99)), At::Start).unwrap_or_else(|f| panic!("{f}"));
     let highest = format!("1{}", "x".repeat(99));
-    assert_eq!(Bench::cell(&Bench::op(&mut by_number), "Top.held_wide"), &TableCell::Text(highest));
+    assert_eq!(Bench::cell(&Bench::op(&mut by_number), "Top.held_wide"), &TableCell::Logic(highest));
     let mut refused = Bench::session_of(Bench::WIDE, "op", RequestOverrides::default());
     assert_eq!(Bench::refusal(refused.set("Top.narrow.value", HostValue::Real(2f64.powi(60)), At::Start).expect_err("2^60 is no 60-level plane")).0, "E0802");
 }
