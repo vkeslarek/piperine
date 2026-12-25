@@ -80,7 +80,8 @@ pub(in crate::elaboration) struct DigitalScope {
     /// The names bound to a function value that writes records and has no value of its own, each with the one it stands for
     /// (`emitting_callables.rs`).
     pub(in crate::elaboration) emitting: BTreeMap<DeclarationId, EmittingCallable>,
-    /// Code with no local of its own (a drive): a `match` reads its scrutinee again at each test.
+    /// Code with no local of its own (a placement in an `analog` block, a value read over names): a `match` reads its scrutinee
+    /// again at each test.
     pub(in crate::elaboration) no_locals: bool,
     /// Code of a reaction body: it runs, so a constant index past the end fails the run that reaches it (§1 rule 11).
     pub(in crate::elaboration) in_reaction: bool,

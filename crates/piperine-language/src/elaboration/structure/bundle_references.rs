@@ -169,7 +169,7 @@ impl StructureLowering<'_, '_, '_> {
             (Some(bound), _) => bound,
             (None, BundleStart::Place(place)) => BoundBundle::Place(place),
             // code that holds no local reads the choice where a field is read
-            (None, BundleStart::Chosen(_)) if scope.values.inline_lets || scope.digital.no_locals => return Some(InlinedArgument::Handle { parameter: binding, target: init }),
+            (None, BundleStart::Chosen(_)) if scope.digital.no_locals => return Some(InlinedArgument::Handle { parameter: binding, target: init }),
             (None, BundleStart::Chosen(_)) => {
                 let (pair, places) = self.digital().selected_bundles(scope, init)?;
                 let selection = self.digital().store_local(scope, out, "bundle".to_string(), pair);
@@ -256,7 +256,7 @@ impl StructureLowering<'_, '_, '_> {
     /// `None` after a diagnostic.
     fn bundle_choice(&mut self, scope: &mut ElaboratorScope, name: BundleName, origin: &IrOrigin) -> Option<(Vec<LoweredStmt>, LoweredExpr, Vec<BundlePlace>)> {
         let initializer = match (scope.digital.bundles.get(&name), name) {
-            (Some(BoundBundle::Chosen(chosen)), _) if !scope.values.inline_lets => {
+            (Some(BoundBundle::Chosen(chosen)), _) if !scope.digital.no_locals => {
                 let (selection, places) = (chosen.selection, chosen.places.clone());
                 let pair = self.emit(Expression::Local(selection), ReferenceSelection::value_type(), origin.clone());
                 return Some((Vec::new(), pair, places));

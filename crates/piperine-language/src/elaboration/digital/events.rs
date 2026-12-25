@@ -346,7 +346,7 @@ impl DigitalLowering<'_, '_, '_> {
                     return None;
                 };
                 // what it watches is the potential of the branch, the defining expression of an explicit node (§13 rule 12)
-                let watched = self.event_value(scope, expr, false, |values, scope| values.analog().called_branch_potential(scope, expr))?;
+                let watched = self.event_value(scope, expr, |values, scope| values.analog().called_branch_potential(scope, expr))?;
                 let ttol = self.tolerance(scope, ttol)?;
                 let etol = match self.tolerance(scope, etol)? {
                     Some(given) => Some(given),
@@ -443,23 +443,18 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The argument of `at` or a tolerance of `cross`, which belongs to the event.
     pub(in crate::elaboration) fn event_argument(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<LoweredExpr> {
-        let runs = self.runs_over_locals(scope, arg);
-        self.event_value(scope, arg, runs, |values, scope| values.lower_expression(scope, arg))
+        self.event_value(scope, arg, |values, scope| values.lower_expression(scope, arg))
     }
 
-    /// What `lower` gives of `at`, a value the event evaluates on its own: it reads no local of the code around it, a `let` of it stands
-    /// for its source and a `match` reads its scrutinee at each test (§13 rule 4), unless it `runs` over locals. What must be bound
-    /// (the parameter of a closure, a `let` that is assigned, wherever the value reads it from) takes a local of the drives' table, as
-    /// in the value of a drive (`drives.rs`). `None` after a diagnostic.
-    fn event_value(&mut self, scope: &mut ElaboratorScope, at: BodyExpressionId, runs: bool, lower: impl Fn(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+    /// What `lower` gives of `at`, a value the event evaluates on its own: it reads no local of the code around it (§13 rule 4), and
+    /// what it binds takes a local of the drives' table, as in the value of a drive (`drives.rs`). `None` after a diagnostic.
+    fn event_value(&mut self, scope: &mut ElaboratorScope, at: BodyExpressionId, lower: impl Fn(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
         loop {
             let first = self.state.digital.structure.drive_locals.len();
             let outer = std::mem::replace(&mut scope.values.locals, self.state.digital.structure.drive_locals.clone());
             // the indexes are those of the table: a name the value binds is no local of the code around it, nor the other way
             let (index, initializers) = (std::mem::take(&mut scope.values.local_index), std::mem::take(&mut scope.values.local_initializers));
-            let rules = (std::mem::replace(&mut scope.values.inline_lets, !runs), std::mem::replace(&mut scope.digital.no_locals, !runs));
             let lowered = self.analog().lower_differentiated(scope, &lower);
-            (scope.values.inline_lets, scope.digital.no_locals) = rules;
             (scope.values.local_index, scope.values.local_initializers) = (index, initializers);
             let own = std::mem::replace(&mut scope.values.locals, outer);
             let lowered = lowered?;

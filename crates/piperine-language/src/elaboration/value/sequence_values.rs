@@ -69,15 +69,20 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Whether `expr` is written as a chain: a range expression, or adaptors over an array, a range or a name that stands for one.
+    /// Its bounds and its arrays run where the chain is read, so each only gives its value: a chain over any other is a value,
+    /// made where it is written.
     fn is_written_sequence(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
         let expr = self.state.design.inside_parentheses(expr);
         match self.state.design.expression_node(expr).kind.clone() {
-            BodyExpressionKind::Range { .. } => true,
+            BodyExpressionKind::Range { low, high, .. } => [low, high].into_iter().flatten().all(|bound| self.only_gives_its_value(bound)),
             BodyExpressionKind::Path(_) => self.written_source(scope, expr).is_some(),
             _ if self.gives_iterator(expr) => {
                 // the receiver, and the other source of a `zip`: an adaptor's closure is no source
                 let sources = if self.state.constants.called_row(expr) == Some(CalleeMethod::IteratorZip) { 2 } else { 1 };
-                self.state.design.called_operands(expr).into_iter().take(sources).all(|source| matches!(self.typed(source), Some(CheckedType::Array(..))) || self.is_written_sequence(scope, source))
+                self.state.design.called_operands(expr).into_iter().take(sources).all(|source| match self.typed(source) {
+                    Some(CheckedType::Array(..)) => self.only_gives_its_value(source),
+                    _ => self.is_written_sequence(scope, source),
+                })
             }
             _ => false,
         }

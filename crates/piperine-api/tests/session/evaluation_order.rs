@@ -35,6 +35,74 @@ impl Evaluated {
     }
 }
 
+/// Each closure leaves before its tail `2`, in an initializer whose name nothing reads: it gives 1. A loop left that way
+/// keeps the count it had.
+#[test]
+fn an_unread_let_of_a_definition_that_leaves_still_leaves() {
+    let source = "fn d3(x: u8) -> Option<u8> { if x > 5 { None } else { Some(x) } }
+struct P { a: u8 }
+module Top() {
+    signal c: Bit = true; signal o: Bit<Option<u8>> = None; signal n: Bit<u8> = 9;
+    signal a: Bit<u8>; signal b: Bit<u8>; signal d: Bit<u8>; signal e: Bit<u8>; signal g: Bit<u8>; signal h: Bit<u8>;
+    signal i: Bit<u8>; signal j: Bit<u8>; signal k: Bit<u8>; signal l: Bit<u8>;
+    a = { let f = || -> Option<u8> { let x = o?; Some(2) }; f().unwrap_or(1) };
+    b = { let f = || -> Option<u8> { let x = o?; Some(if c { 2 } else { x }) }; f().unwrap_or(1) };
+    d = { let f = |q: u8| -> u8 { let x = if q > 5 { return 1; } else { 3u8 }; 2 }; f(n) };
+    e = { let f = |q: u8| -> Option<u8> { let x = d3(q)?; Some(2) }; f(n).unwrap_or(1) };
+    g = { let f = |q: u8| -> u8 { let P { a } = if q > 5 { return 1; } else { P { a: 3 } }; 2 }; f(n) };
+    h = { let f = |q: u8| -> u8 { let x = match q { 9 => { return 1; }, _ => 4u8 }; 2 }; f(n) };
+    i = { let f = || -> Option<u8> { let r = 0u8..o?; Some(2) }; f().unwrap_or(1) };
+    j = { let f = |q: u8| -> u8 { let (x, y) = (if q > 5 { return 1; } else { 3u8 }, 4u8); 2 }; f(n) };
+    k = { let r = 1u8; for at in 0..4 { let x = if at == 2 { break; } else { 3u8 }; r += 1; } r };
+    l = { let f = |q: u8| -> u8 { let x = { let y = if q > 5 { return 1; } else { 3u8 }; y }; 2 }; f(n) };
+}
+
+/// A fault in a step of a definition fails the run `E0105` though nothing reads what the step computes.
+#[test]
+fn an_unread_step_of_a_definition_that_faults_fails_the_run() {
+    let steps = [
+        "{ let x = o.unwrap(); 2 }",
+        "{ let _ = o.unwrap(); 2 }",
+        "{ let x = 1u8 / z; 2 }",
+        "{ let x = arr[z as usize + 2]; 2 }",
+        "{ let (x, y) = (o.unwrap(), 1u8); y }",
+        "{ let f = |q: Option<u8>| -> u8 { let x = q.unwrap(); 2 }; f(o) }",
+        "{ let f = |q: u8| -> u8 { 2 }; f(o.unwrap()) }",
+        "match o.unwrap() { _ => 2u8 }",
+    ];
+    for step in steps {
+        let source = format!("module Top() {{ signal o: Bit<Option<u8>> = None; signal z: Bit<u8> = 0; signal arr: Bit<[u8; 2]> = [1, 2]; signal a: Bit<u8>;\n    a = {step};\n}}\n");
+        let failure = Evaluated::run(&source, &["a".to_string()]).0.expect_err(step);
+        assert!(matches!(failure, Failure::Host { code: "E0105", .. }), "{step}: {failure}");
+    }
+}
+
+/// A step a definition never uses reads what it reads and the design still builds: an assignment under a condition, and under
+/// `prev()`, to a name nothing returns.
+#[test]
+fn a_dead_step_of_a_definition_builds() {
+    let source = "module Top() { signal s: Bit = true; signal a: Bit<u8> = 3; signal d: Bit<u8>; signal e: Bit<u8>;
+    d = { let x = 1u8; if s { x = 2; } a };
+    e = { let x = 1u8; if s.prev() { x = 2; } a };
+}
+
+/// A chain of `let`s, three reads a link, is computed once a link.
+#[test]
+fn a_chain_of_lets_in_a_definition_is_linear() {
+    let links: String = (1..=24).map(|at| format!("let a{at} = a{p} * a{p} + a{p}; ", p = at - 1)).collect();
+    let source = format!("fn f(x: u8) -> u8 {{ let a0 = x; {links}a24 }}\nmodule Top() {{ signal x: Bit<u8> = 3; signal d: Bit<u8>; signal c: Bit<u8>;\n    d = {{ let a0 = x; {links}a24 }};\n    c = if d == f(x) {{ 1 }} else {{ 2 }};\n}}\n");
+    Evaluated::assert_signals(&source, &[("c", 1)]);
+}
+
+/// The value of an `at` leaves by `?` as a body does: the closure gives `None`, so the event fires at 1.5 ns and not at 1 ns.
+#[test]
+fn a_let_in_the_argument_of_an_event_leaves() {
+    let source = "module Top() { signal o: Bit<Option<u8>> = None; signal n: Bit<u8> = 0; signal seen: Bit<u8> = 9; }
+digital for Top {
+    on at({ let f = || -> Option<f64> { let x = o?; Some(1n) }; f().unwrap_or(1.5n) }) { n <- 1; }
+    on at(1.2n) { seen <- n; }
+}
+
 /// Each variant of an enum with fields, those without fields among them, comes back from its own levels, in a constant and
 /// in a run.
 #[test]

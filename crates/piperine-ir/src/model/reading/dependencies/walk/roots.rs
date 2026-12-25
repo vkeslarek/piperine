@@ -145,11 +145,15 @@ impl<'a> DependencyWalk<'a> {
         }
     }
 
-    /// What `root` reads, its locals a table of `locals` of its own (a convolution site's, the drives' of a body).
+    /// What the value `root` of a drive or an event reads, its locals a table of `locals` of its own. The code runs whole, so it
+    /// reads what a step its value does not use reads too: a `let` no one reads, an assignment to a name nothing returns.
     fn closure_sources(&mut self, owner: &str, root: ExpressionId, locals: usize) -> Sources {
         self.scopes = vec![WalkScope::new(owner.to_string(), true, locals)];
+        self.reads = Some(Sources::default());
         self.run(Task::Expression(root));
-        self.pop().sources
+        let mut sources = self.pop().sources;
+        sources.join(&self.reads.take().unwrap_or_default());
+        sources
     }
 
     /// What `root` reads where the `analog` block ended (`analog_block` leaves its scope open): a read of a local of the
