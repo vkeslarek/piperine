@@ -138,6 +138,15 @@ impl TrBdf2 {
         (2.0 * error_constant * h * (i_n / gamma - i_gamma / (gamma * (1.0 - gamma)) + i_n1 / (1.0 - gamma))).abs()
     }
 
+    /// The truncation error of a step that restarts without a jump, the first of a run, normalized like
+    /// [`state_lte`](Self::state_lte). Its first stage is backward Euler over `γh` ([`stage_coefficients`](Self::stage_coefficients)),
+    /// which errs by `(γh)²/2·q''`; the BDF2 stage carries that to the end of the step as `γ/(2(2−γ))·h²·q''`, and the currents of the
+    /// two stages give `q'' ≈ (i_{n+1} − i_{n+γ})/((1−γ)h)`. As `γ/(2−γ) = 1−γ`, the error is `h·|i_{n+1} − i_{n+γ}|/2`. It falls
+    /// as `h²`, as the error of this step does, and reads nothing from before the restart.
+    pub fn restart_lte(states: &[DdtState], tol: &Tolerances, h: f64) -> f64 {
+        Self::worst_ratio(states, tol, h, |state| 0.5 * h * (state.current[2] - state.current[1]).abs())
+    }
+
     /// The truncation error of the step that reads a jump (§15.2 rule 6), normalized like
     /// [`state_lte`](Self::state_lte). Both stages of that step are backward Euler from `q_n`, so
     /// the two secants `s_γ = (q_{n+γ} − q_n)/(γh)` and `s_1 = (q_{n+1} − q_n)/h` differ by

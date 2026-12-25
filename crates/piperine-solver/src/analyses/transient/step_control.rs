@@ -233,12 +233,14 @@ impl TransientSolver<'_> {
     /// currents, against `max(h·(abstol + reltol·|i|), reltol·|q|, floor)`, the floor being `reltol·chgtol`, or the
     /// tolerance of the state itself when it has its own. A circuit with
     /// no `ddt` state has no truncation error, so the controller grows the step. Every step is
-    /// tested, whether or not it ends on a landing; the step that reads a jump is tested with the
-    /// first-order estimate of its own two stages (`TrBdf2::jump_lte`) against the same `trtol`.
+    /// tested, whether or not it ends on a landing, by the estimate of its own order: a step that restarts by the second-order
+    /// one of its backward Euler stage (`TrBdf2::restart_lte`), the step that reads a jump by the first-order one of its own
+    /// two stages (`TrBdf2::jump_lte`), against the same `trtol`.
     pub(super) fn assess_step(&self, prediction: &StepPrediction) -> StepAssessment {
         let tolerances = &self.system.context.tolerances;
         let states = self.system.circuit.abi.analog.ddt_states();
         let error = match prediction.kind {
+            StepKind::Ordinary if self.system.prev_time_step <= 0.0 => TrBdf2::restart_lte(&states, tolerances, prediction.time_step_actual),
             StepKind::Ordinary => TrBdf2::state_lte(&states, tolerances, prediction.time_step_actual),
             StepKind::ReadsJump | StepKind::ReadsJumpInTurn => TrBdf2::jump_lte(&states, tolerances, prediction.time_step_actual),
             StepKind::Retake => return StepAssessment { truncation_error: 0.0, accept: true },

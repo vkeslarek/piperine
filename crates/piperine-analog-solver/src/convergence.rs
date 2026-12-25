@@ -586,7 +586,7 @@ mod tests {
     fn the_controller_follows_the_order_of_the_error() {
         let limits = StepLimits { min_time_step: 1e-15, max_time_step: 1e-3 };
         let mut controller = ErrorController::default();
-        for (lte, factor) in [(1.0, 0.9), (0.512, 1.125), (1.728, 0.75), (1e-9, 1.5), (1e6, 0.2), (0.0, 1.5)] {
+        for (lte, factor) in [(1.0, 0.5), (0.125, 1.0), (8.0, 0.25), (1e-9, 1.5), (1e6, 0.2), (0.0, 1.5)] {
             let proposed = controller.propose_time_step(lte, 1e-6, &limits);
             assert!((proposed - factor * 1e-6).abs() < 1e-18, "lte {lte}: {proposed:e}");
         }

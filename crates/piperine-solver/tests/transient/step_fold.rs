@@ -2,10 +2,8 @@
 //! [`ConvergencePlan`], and the transient driver delegates `propose_time_step`/
 //! `reject_time_step` to it through the plan — not by owning one inline.
 //!
-//! - Parity baselines stay bit-identical through the fold. The
-//!   default `ConvergencePlan::default()` ships a `ErrorController::default()`,
-//!   so existing circuits integrate exactly as before — the fold only
-//!   changes WHO owns the stepper, not WHAT it does.
+//! - The default `ConvergencePlan::default()` ships an `ErrorController::default()`,
+//!   and the run it drives reaches its stop.
 //! - A custom `StepperStrategy` plugged into the plan routes
 //!   through `propose_time_step`/`reject_time_step` and produces a deterministic step
 //!   sequence (here: hold dt on accept, halve dt on reject).
@@ -19,16 +17,9 @@ use std::sync::Arc;
 
 // ── ABI-44: parity through the fold ────────────────────────────────────────
 
-/// The default `ConvergencePlan::default()` ships a `ErrorController`,
-/// so a transient routed through `Solver::tran()` (which builds with the
-/// default plan) produces the same number of recorded steps as before the
-/// fold. This is the structural half of the parity guarantee — value parity
-/// lives in `parity_baseline.rs::parity_rc_transient`, already pinned tight.
-///
-/// The fold only changes WHO owns the stepper, not WHAT it does: the
-/// `ErrorController` body is bit-identical before and after. This test asserts
-/// the structural invariant (steps_accepted > 0, time reaches stop) so a
-/// regression in routing surfaces here, not only in the value baseline.
+/// The default `ConvergencePlan::default()` ships an `ErrorController`: a transient routed through `Solver::tran()`, which
+/// builds with the default plan, takes steps and reaches its stop. Its values are held by
+/// `parity_baseline.rs::parity_rc_transient`.
 #[test]
 fn parity_default_plan_completes_run_and_reaches_stop_time() {
     let circuit = FoldedCircuit::build_rc_circuit(1.0);

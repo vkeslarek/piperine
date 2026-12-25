@@ -109,7 +109,8 @@ pub struct Schedules {
 /// The factors of the transient step controller ([`ErrorController`](crate::convergence::ErrorController)).
 #[derive(Debug, Clone, Copy)]
 pub struct StepperGains {
-    /// The share of the step the error allows that is proposed: under 1, so that few steps are rejected.
+    /// The share of the step the error allows that is proposed. The error falls with its cube, so a half aims at an eighth of
+    /// the tolerance: the tolerance bounds one step, and the errors of the steps of a time constant add up.
     pub safety_factor: f64,
     /// The power of the step the truncation error grows with: 3 for TR-BDF2.
     pub error_order: f64,
@@ -125,7 +126,7 @@ pub struct StepperGains {
 impl Default for StepperGains {
     fn default() -> Self {
         Self {
-            safety_factor: 0.9,
+            safety_factor: 0.5,
             error_order: 3.0,
             grow_factor: 1.5,
             reject_divisor: 8.0,
@@ -237,7 +238,7 @@ mod tests {
         assert_eq!(source.knee_decay, 0.1);
 
         let gains = StepperGains::default();
-        assert_eq!(gains.safety_factor, 0.9);
+        assert_eq!(gains.safety_factor, 0.5);
         assert_eq!(gains.error_order, 3.0);
         assert_eq!(gains.grow_factor, 1.5);
         assert_eq!(gains.reject_divisor, 8.0);
