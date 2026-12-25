@@ -27,15 +27,21 @@ Base: `content.html` lines 14587-14900 (old chapter 26). A touch. Runs with `/va
   `BehavioralEnvironment` in `std/spice/source/behavioral.msl`.
 - **Hand values added:** the bus of the constant-power load, 6 + √26 = 11.099 V; the sense amplifier,
   A / (1 + A/10) = 9.9990.
-- **Claim "101 cases":** the `[[cell]]` counts of `source/independent` (11), `waveform` (26), `statistics` (9),
-  `behavioral` (15), `controlled/linear` (16), `switch/switches` (24). "ngspice 47 takes every switch as open" in AC
-  and noise is the recorded deviation of the cell `noise_switch` of `switch/switches/matrix.toml`.
+- **Claim "97 cases":** the decks (pairs `name.cir`/`name.msl`) of `source/independent` (11), `waveform` (24),
+  `statistics` (9), `behavioral` (14), `controlled/linear` (16), `switch/switches` (23). The matrices hold 101
+  `[[cell]]` entries; the Book counts decks.
 
 ## Try it answers
 - `piperine run controlled.msl --analysis op --print reading --param e1.gain=1000`: `2.970297e0`.
 - `piperine run ownload.msl --analysis op --print bus --param load.power=80`: `bus` `-8.000000e0` (and `i(v1)`
   `-4.000000e1`).
 
-## Not done
-- **The host box.** Its question: the period of the relaxation oscillator measured from the run's rows against
-  1 ms · ln 2 plus the discharge. Waits for the kit.
+## The host box
+- **`period`** (in "Switches", after the relaxation oscillator's run): what is the frequency of the relaxation oscillator of `switches.msl`? A transient with a row every microsecond; the peaks of `ramp` and the time between them. Three tabs in `<div class="ways">`: one shell command, then Python and Rust
+  (`data-host-run="period"`); the output block is `data-host-output="period"`. Run in the folder that holds the
+  chapter's listings with `/var/tmp/book-kit/run-python.sh` and `run-rust.sh`. Both hosts printed the same lines:
+
+      5 peaks, the first at 0.916 ms
+      period 0.704 ms, 1420 Hz
+
+  Hand values on the page: first charge 1 ms·ln(5/2) = 0.916 ms; period 1 ms·ln 2 + 10 µs·ln 3 = 0.693 + 0.011 = 0.704 ms.

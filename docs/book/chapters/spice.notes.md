@@ -19,8 +19,9 @@ Base: `content.html` lines 13858-14432 (old chapter 24). A touch. Runs made with
   --print d1.id` prints `5.044761e-1` and `2.955241e-6`. `ngspice -b compare.cir` prints `5.044761e-01` and
   `2.955241e-06` (the block is marked `data-ngspice-output`, two lines of ngspice's page). A test should run the
   Piperine side and, where ngspice is on `PATH`, hold the pair under `ToleranceContract::DC_VOLTAGE` / `DC_CURRENT`.
-- **Claim "one case of 86 for the diodes":** the `[[cell]]` count of `tests/spice/diode/currents/matrix.toml` (24) and
-  `tests/spice/diode/diodes/matrix.toml` (62). A test should count them.
+- **Claim "one case of 80 for the diodes":** the decks (pairs `name.cir`/`name.msl`) of `tests/spice/diode/currents`
+  (19) and `diodes` (61). The two matrices hold 86 `[[cell]]` entries, since a deck can be compared in more than one
+  cell; the Book counts decks, in every chapter of this part.
 - **The short netlist table** replaces the 46-row map. The full map is saved, unchanged, as
   `docs/book/chapters/spice.netlist-table.html` for T26 (appendix B); the order has no id for appendix B yet, so the
   chapter points to each family's opening table and to appendix A.
@@ -38,9 +39,18 @@ Base: `content.html` lines 13858-14432 (old chapter 24). A touch. Runs made with
 - `piperine run parallel.msl --analysis op --print d1.id --print d4.id --param d1.area=4`: both `2.933516e-2`.
 - `piperine run latch.msl --analysis op --print c1 --print c2 --param q1.off=true`: `c1` `4.609060e0`, `c2` `7.283477e-2`.
 
-## Not done
-- **The host box** ("Reading a device's operating point", marked `<!--HOSTBOX-->`): above which current is the card's
-  diode a resistor (1/gd against `rs`; by hand n·Vt/rs = 1.36 A). Waits for the kit's Python and Rust hosts.
+## The host box
+- **`knee`** ("From a program: where the diode becomes a resistor", before "Starting conditions"): above which current is the drop of the card's diode set by `rs`? A loop over `i1.dc` on `cards.msl`, reading `a1` and `d1.gd`. Three tabs in `<div class="ways">`: one shell command, then Python and Rust
+  (`data-host-run="knee"`); the output block is `data-host-output="knee"`. Run in the folder that holds the
+  chapter's listings with `/var/tmp/book-kit/run-python.sh` and `run-rust.sh`. Both hosts printed the same lines:
+
+        0.1 A:  314.7 mV, junction 271.58 mohm, junction leads
+        0.3 A:  348.5 mV, junction  90.53 mohm, junction leads
+        1.0 A:  395.2 mV, junction  27.16 mohm, junction leads
+        3.0 A:  465.0 mV, junction   9.05 mohm, rs leads
+       10.0 A:  637.7 mV, junction   2.72 mohm, rs leads
+
+  Hand values on the page: n·Vt = 27.16 mV, so 27.16 mΩ at 1 A; equal to `rs` (20 mΩ) at 1.36 A.
 
 ## Findings about the program
 1. **`--nodeset` does not steer the latch.** `piperine run latch.msl --analysis op --print c1 --print c2 --nodeset

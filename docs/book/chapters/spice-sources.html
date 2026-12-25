@@ -440,6 +440,56 @@ time         Relaxation.ramp
 
 <p>The capacitor charges toward 5&nbsp;V through the 10&nbsp;k&Omega; and is at 2.97&nbsp;V in the row at 0.9&nbsp;ms. Before the next row the switch has closed and emptied it through its 100&nbsp;&Omega;, and at 1&nbsp;V the switch has opened and the charge has begun again. Each later charge, from 1&nbsp;V to 3&nbsp;V, takes 0.69&nbsp;ms: the time constant of 1&nbsp;ms times the natural logarithm of 2.</p>
 
+<p>What is the frequency of this oscillator? The table has a row every 100&nbsp;µs and cannot say. A program can: it asks for a row every microsecond, finds the peaks of the ramp, and takes the time between them.</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run switches.msl --analysis transient --stop 4e-3 --print-step 1e-6 --print ramp</pre>
+<pre data-lang="python" data-host-run="period">import numpy as np
+import piperine
+
+with piperine.Session("switches.msl", analysis="transient", stop=4e-3, print_step=1e-6, print=["ramp"]) as session:
+    table = session.run()
+
+time, ramp = table["time"], table["Relaxation.ramp"]
+peaks = [time[row] for row in range(1, len(ramp) - 1) if ramp[row] &gt; ramp[row - 1] and ramp[row] &gt; ramp[row + 1]]
+periods = np.diff(peaks)
+print(f"{len(peaks)} peaks, the first at {peaks[0] * 1e3:.3f} ms")
+print(f"period {periods.mean() * 1e3:.3f} ms, {1.0 / periods.mean():.0f} Hz")</pre>
+<pre data-lang="rust" data-host-run="period">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, TableCell, Verdict};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = Project::file(Path::new("switches.msl"))?;
+    let flags = RequestOverrides {
+        analysis: Some("transient".into()),
+        stop: Some(4e-3),
+        print_step: Some(1e-6),
+        print: vec!["ramp".into()],
+        ..RequestOverrides::default()
+    };
+    let spec = project.request(None, &amp;flags)?;
+    let mut session = Session::open(&amp;project, &amp;spec, &amp;Settings::from_environment()?)?;
+    let table = session.run(&amp;mut Verdict::new())?;
+
+    let rows: Vec&lt;(f64, f64)&gt; = table
+        .rows
+        .iter()
+        .filter_map(|row| if let (TableCell::Real(time), TableCell::Real(ramp)) = (&amp;row[0], &amp;row[1]) { Some((*time, *ramp)) } else { None })
+        .collect();
+    let peaks: Vec&lt;f64&gt; = rows.windows(3).filter(|w| w[1].1 &gt; w[0].1 &amp;&amp; w[1].1 &gt; w[2].1).map(|w| w[1].0).collect();
+    let period = (peaks[peaks.len() - 1] - peaks[0]) / (peaks.len() - 1) as f64;
+    println!("{} peaks, the first at {:.3} ms", peaks.len(), peaks[0] * 1e3);
+    println!("period {:.3} ms, {:.0} Hz", period * 1e3, 1.0 / period);
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="period">5 peaks, the first at 0.916 ms
+period 0.704 ms, 1420 Hz</pre>
+
+<p>Both numbers can be had by hand. The first charge runs from 0&nbsp;V to 3&nbsp;V: 1&nbsp;ms times the logarithm of 5&nbsp;/&nbsp;2, 0.916&nbsp;ms. Each later period is the 0.693&nbsp;ms of the charge from 1&nbsp;V to 3&nbsp;V plus the discharge, 100&nbsp;nF through the switch's 100&nbsp;&Omega; from 3&nbsp;V to 1&nbsp;V: 10&nbsp;µs times the logarithm of 3, 11&nbsp;µs. Together 0.704&nbsp;ms. The discharge is the part a first estimate forgets, and at a smaller <code>r1</code> it is no longer small.</p>
+
 <p>The current switch makes an over-current flag. Its sensing branch is in series with the load; it closes when the load current passes 2.2&nbsp;A on the way up and opens below 1.8&nbsp;A on the way down. Save it as <code>trip.msl</code>:</p>
 
 <!-- cli-file: trip.msl -->
@@ -488,7 +538,7 @@ time         Trip.load    Trip.flag
 
 <p>In an AC or noise analysis a switch has the conductance of the state the operating point left it in: a closed switch is <code>ron</code>, with the thermal noise of <code>ron</code>. This is one of the places where this library differs from ngspice by intent. ngspice 47 takes every switch as open in those two analyses, whatever its state.</p>
 
-<p>The params of every source, waveform and switch are in <a class="ch" href="#spice-reference">appendix A</a>. The sources, the controlled sources and the switches are compared with ngspice in 101 cases; for the two random waveforms the comparison is of their statistics.</p>
+<p>The params of every source, waveform and switch are in <a class="ch" href="#spice-reference">appendix A</a>. The sources, the controlled sources and the switches are compared with ngspice in 97 cases; for the two random waveforms the comparison is of their statistics.</p>
 
 <div class="callout mistake">
   <p class="callout-label">Common mistakes</p>

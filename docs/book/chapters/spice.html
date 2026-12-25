@@ -340,7 +340,57 @@ Cards.d1.p   3.952058e-1</pre>
 
 <p>The current of a voltage source or of an inductor is one of the solver's own unknowns, and it is read as <code>i(v1)</code> or <code>i(l1)</code>, as the first run of this chapter did for the inductor. For the other devices, read the value the model reports: <code>r1.i</code>, <code>d1.id</code>.</p>
 
-<!--HOSTBOX-->
+<h3>From a program: where the diode becomes a resistor</h3>
+
+<p>The conductance <code>gd</code> answers a question a designer asks of every power diode: above which current is the drop set by the series resistance and no longer by the junction? The junction's small-signal resistance is 1&nbsp;/&nbsp;<code>gd</code>, and it falls as the current rises. The card's <code>rs</code> is 20&nbsp;m&Omega; at every current. One operating point reads one <code>gd</code>; the question needs several, and a comparison at each. That is a loop, so it is a program. The three tabs show one point from the shell and the whole question in Python and in Rust:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run cards.msl --analysis op --param i1.dc=3 --print a1 --print d1.gd</pre>
+<pre data-lang="python" data-host-run="knee">import piperine
+
+for amps in (0.1, 0.3, 1.0, 3.0, 10.0):
+    with piperine.Session("cards.msl", analysis="op", params={"i1.dc": amps}, print=["a1", "d1.gd"]) as session:
+        table = session.run()
+    drop, gd = table["value"]
+    junction = 1e3 / gd
+    print(f"{amps:5.1f} A: {drop * 1e3:6.1f} mV, junction {junction:6.2f} mohm, {'junction' if junction &gt; 20.0 else 'rs'} leads")</pre>
+<pre data-lang="rust" data-host-run="knee">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, TableCell, Verdict};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = Project::file(Path::new("cards.msl"))?;
+    let settings = Settings::from_environment()?;
+    for amps in [0.1, 0.3, 1.0, 3.0, 10.0] {
+        let flags = RequestOverrides {
+            analysis: Some("op".into()),
+            params: vec![("i1.dc".into(), amps)],
+            print: vec!["a1".into(), "d1.gd".into()],
+            ..RequestOverrides::default()
+        };
+        let spec = project.request(None, &amp;flags)?;
+        let mut session = Session::open(&amp;project, &amp;spec, &amp;settings)?;
+        let table = session.run(&amp;mut Verdict::new())?;
+        if let (TableCell::Real(drop), TableCell::Real(gd)) = (&amp;table.rows[0][1], &amp;table.rows[1][1]) {
+            let junction = 1e3 / gd;
+            let leads = if junction &gt; 20.0 { "junction" } else { "rs" };
+            println!("{amps:5.1} A: {:6.1} mV, junction {junction:6.2} mohm, {leads} leads", drop * 1e3);
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p>Nothing in the two programs is new since <a class="ch" href="#simulation">chapter 10</a>: a session per value, a param bound by its path, and the table of an operating point read by its rows. What is new is what they read. <code>d1.gd</code> is asked for by the same name the command line uses, with <code>print</code>, and comes back as a number. Both programs print:</p>
+
+<pre data-lang="text" data-host-output="knee">  0.1 A:  314.7 mV, junction 271.58 mohm, junction leads
+  0.3 A:  348.5 mV, junction  90.53 mohm, junction leads
+  1.0 A:  395.2 mV, junction  27.16 mohm, junction leads
+  3.0 A:  465.0 mV, junction   9.05 mohm, rs leads
+ 10.0 A:  637.7 mV, junction   2.72 mohm, rs leads</pre>
+
+<p>The junction's resistance is the emission coefficient times the thermal voltage, 27.16&nbsp;mV, over the current: 27.16&nbsp;m&Omega; at 1&nbsp;A, a tenth of that at 10&nbsp;A. It equals the 20&nbsp;m&Omega; of <code>rs</code> at 27.16&nbsp;mV over 20&nbsp;m&Omega;, 1.36&nbsp;A, and the table changes sides between 1&nbsp;A and 3&nbsp;A. Below that current a better junction lowers the drop of this diode. Above it only a lower <code>rs</code> does, which in a real part means a larger die.</p>
+
 
 <h3>Starting conditions</h3>
 
@@ -490,7 +540,7 @@ Compare.d1.id  2.955241e-6</pre>
 
 <p>The two agree in all seven digits printed: 504.4761&nbsp;mV and 2.955241&nbsp;µA. The tolerance would have allowed a difference of 0.5&nbsp;mV. A pencil agrees too: a junction that carries 2.955&nbsp;µA with a saturation current of 10&nbsp;fA drops the thermal voltage, 25.865&nbsp;mV, times the logarithm of their ratio, 19.50, which is 504.5&nbsp;mV.</p>
 
-<p>This is one case of 86 for the diodes. The other families have between a few dozen and several hundred each, and where a chapter of this part says a model behaves as ngspice's does, such a case stands behind the sentence. The circuits of the Book itself are not among the cases. Their numbers are this library's, and the text checks them by hand.</p>
+<p>This is one case of 80 for the diodes. The other families have between a few dozen and several hundred each, and where a chapter of this part says a model behaves as ngspice's does, such a case stands behind the sentence. The circuits of the Book itself are not among the cases. Their numbers are this library's, and the text checks them by hand.</p>
 
 <p>There are places where the library differs from ngspice on purpose, and each chapter lists the ones a user can meet under "limits". Most have one cause. The small-signal values a model reports, such as <code>gm</code> or a capacitance, are in this library the derivatives of the model's own currents and charges, taken by the compiler. ngspice writes those derivatives by hand, and in some regions of some models the hand-written one is not the derivative of the current it sits beside. There the two simulators agree on the operating point and differ in an AC or noise result.</p>
 

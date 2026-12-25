@@ -83,6 +83,73 @@ Resistors.copper.power  7.783918e1</pre>
 
 <p>At 27&nbsp;°C both carry 100&nbsp;A. At 100&nbsp;°C the copper one carries 77.84&nbsp;A: 73&nbsp;K times 0.0039 raises its resistance by 28.5&nbsp;%. A current measured across a copper trace reads that much high when the board is hot. The polysilicon strip is 100&nbsp;µm long and, after the 0.1&nbsp;µm etched from each side, 1.8&nbsp;µm wide: 55.6 squares of 25&nbsp;&Omega;, 1389&nbsp;&Omega;, so it carries 0.72&nbsp;mA.</p>
 
+<h4>From a program: how hot may the board get?</h4>
+
+<p>Turn the question round. The shunt is trusted to 10&nbsp;%. Up to which board temperature does it stay inside that? One run answers for one temperature. A search over the temperature is a loop with a decision in it, so it is a program: it halves the range between 27&nbsp;°C and 100&nbsp;°C until the two ends are a tenth of a degree apart, and at each step asks for one operating point.</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run resistors.msl --analysis op --print plain.i --print copper.i --temp 52.7</pre>
+<pre data-lang="python" data-host-run="shunt">import piperine
+
+
+def reading(celsius):
+    """What the copper shunt reads at this board temperature, as a share of the true current."""
+    with piperine.Session("resistors.msl", analysis="op", temp=celsius, print=["plain.i", "copper.i"]) as session:
+        plain, copper = session.run()["value"]
+    return plain / copper
+
+
+cool, hot = 27.0, 100.0
+while hot - cool &gt; 0.1:
+    middle = 0.5 * (cool + hot)
+    if reading(middle) &gt; 1.10:
+        hot = middle
+    else:
+        cool = middle
+print(f"reads 10 % high at {hot:.1f} C ({reading(hot):.4f} of the true current)")</pre>
+<pre data-lang="rust" data-host-run="shunt">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, TableCell, Verdict};
+
+/// What the copper shunt reads at this board temperature, as a share of the true current.
+fn reading(project: &amp;Project, settings: &amp;Settings, celsius: f64) -&gt; Result&lt;f64, Box&lt;dyn std::error::Error&gt;&gt; {
+    let flags = RequestOverrides {
+        analysis: Some("op".into()),
+        temp: Some(celsius),
+        print: vec!["plain.i".into(), "copper.i".into()],
+        ..RequestOverrides::default()
+    };
+    let spec = project.request(None, &amp;flags)?;
+    let table = Session::open(project, &amp;spec, settings)?.run(&amp;mut Verdict::new())?;
+    match (&amp;table.rows[0][1], &amp;table.rows[1][1]) {
+        (TableCell::Real(plain), TableCell::Real(copper)) =&gt; Ok(plain / copper),
+        _ =&gt; Err("the two currents are real numbers".into()),
+    }
+}
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = Project::file(Path::new("resistors.msl"))?;
+    let settings = Settings::from_environment()?;
+    let (mut cool, mut hot) = (27.0, 100.0);
+    while hot - cool &gt; 0.1 {
+        let middle = 0.5 * (cool + hot);
+        if reading(&amp;project, &amp;settings, middle)? &gt; 1.10 {
+            hot = middle;
+        } else {
+            cool = middle;
+        }
+    }
+    println!("reads 10 % high at {hot:.1} C ({:.4} of the true current)", reading(&amp;project, &amp;settings, hot)?);
+    Ok(())
+}</pre>
+</div>
+
+<p>The run's temperature, <code>--temp</code> on the command line, is the keyword <code>temp</code> in Python and a field of <code>RequestOverrides</code> in Rust. The reading is the ratio of the two currents: the plain resistor carries what a shunt with no drift would show. Both programs print:</p>
+
+<pre data-lang="text" data-host-output="shunt">reads 10 % high at 52.7 C (1.1001 of the true current)</pre>
+
+<p>By hand: 10&nbsp;% over 0.39&nbsp;% per kelvin is 25.6&nbsp;K, and 27&nbsp;°C plus that is 52.6&nbsp;°C. The search stops within a tenth of a degree above it. A board that runs warmer needs a shunt of a metal that does not drift, or a temperature sensor beside the copper and a correction in the firmware.</p>
+
 <h4>Use case: a divider's noise, and a part over its rating</h4>
 
 <p>Two things every model of this part can do are shown here once, on the smallest circuit where the answer is known by hand: make noise, and say when it is used beyond a limit. Two resistors of 10&nbsp;k&Omega; divide 10&nbsp;V, and the upper one is a small part rated for 4&nbsp;V. Save it as <code>divider.msl</code>:</p>
@@ -417,7 +484,7 @@ module Flyback() {
 
 <div class="callout run">
   <p class="callout-label">Run it</p>
-  <p>Run two milliseconds with the coupling as written, perfect, and then with 2&nbsp;% of it lost. Each run takes most of a minute: it follows 200 switching periods.</p>
+  <p>Run two milliseconds with the coupling as written, perfect, and then with 2&nbsp;% of it lost. Each run follows 200 switching periods.</p>
 <pre data-lang="sh">piperine run flyback.msl --analysis transient --stop 2e-3 --print-step 0.5e-3 --print vout
 piperine run flyback.msl --analysis transient --stop 2e-3 --print-step 0.5e-3 --print vout --param k1.k=0.98</pre>
 <pre data-lang="text" data-cli-output="piperine run flyback.msl --analysis transient --stop 2e-3 --print-step 0.5e-3 --print vout">run flyback: transient, top Flyback
@@ -448,7 +515,7 @@ time         Flyback.vout
 
 <p>The inductor is linear. It has no saturation and no hysteresis, so it does not show the current spike of a core driven too far, and no core loss. A saturating inductor is a module of yours, as in the use case above. The coupling coefficient must be between −1 and 1; a set of three or more couplings must also be physically possible together, which the model does not check.</p>
 
-<p>Every parameter of the seven modules, with its default and unit, is in <a class="ch" href="#spice-reference">appendix A</a>. The seven are compared with ngspice in 55 cases: operating points, AC responses, discharges and resistor noise.</p>
+<p>Every parameter of the seven modules, with its default and unit, is in <a class="ch" href="#spice-reference">appendix A</a>. The seven are compared with ngspice in 54 cases: operating points, AC responses, discharges and resistor noise.</p>
 
 <div class="callout mistake">
   <p class="callout-label">Common mistakes</p>
