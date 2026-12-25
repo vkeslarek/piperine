@@ -1,0 +1,6 @@
+* a sine with a small-signal magnitude and phase
+V1 vin 0 SIN(0.5 1 1k 0 0 30) AC 2 45
+R1 vin out 1000
+R2 out 0 1000
+.ac dec 5 1k 10Meg
+.end

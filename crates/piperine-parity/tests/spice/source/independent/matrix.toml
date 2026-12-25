@@ -53,7 +53,7 @@ contract = "DC_VOLTAGE"
 condition = "a voltage source and a current source each given a waveform template"
 analysis = "tran"
 case = "waveform_templates"
-quantities = ["v(vin)", "v(out)"]
+quantities = ["v(vin)", "v(out)", "i(v1)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
