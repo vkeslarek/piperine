@@ -27,3 +27,5 @@ chapter's contract", the running designs, the rubric R1 to R10), the sections of
   assert, each "Try it" answer, and each listing dropped with the reason. A later task writes the tests from it.
 - Commit and push after each finished chapter (`docs(book): …`), and tell "main" by SendMessage in one line, so that the user can
   read it at once.
+- **Settled after chapter 1:** the closing section "Where this goes" is the last thing of a chapter, after the mistakes
+  table and "Try it", as in the sample.
