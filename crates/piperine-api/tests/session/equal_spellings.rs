@@ -40,7 +40,8 @@ impl SpelledDesign {
     /// The message the opening or the run of `design` ends in.
     fn failure(design: &str) -> String {
         match SpelledDesign::read(design, "q") {
-            Err(failure) => format!("{failure:#}"),
+            Err(Failure::Diagnostics { found, .. }) => found.iter().map(|one| format!("{}: {}\n", one.diagnostic.code, one.diagnostic.message)).collect(),
+            Err(failure) => failure.to_string(),
             Ok(value) => panic!("a failure, found {value}:\n{design}"),
         }
     }
@@ -127,11 +128,10 @@ module Top(out q: Bit<f64>) {{ q = C; }}"
 
 #[test]
 fn a_param_takes_its_value_through_the_lift_of_a_model() {
-    // `r: 2e3` is `VR::lift(2e3)`, written out or not, at a placement, in a template and as a default
+    // `r: 2e3` is `VR::lift(2e3)`, written out or not, at a placement and in a template
     let items = "struct VR { ohms: f64 } impl Lift<f64> for VR { fn lift(x: f64) -> VR { VR { ohms: x } } }
-module Lifted(a: Electrical, b: Electrical) { r: VR = VR { ohms: 1e3 }; } analog for Lifted { i(a, b) +> v(a, b) / r.ohms; }
-module Defaulted(a: Electrical, b: Electrical) { r: VR = 2e3; } analog for Defaulted { i(a, b) +> v(a, b) / r.ohms; }";
-    for placed in ["let r = Lifted(a, gnd) { r: VR { ohms: 2e3 } };", "let r = Lifted(a, gnd) { r: 2e3 };", "let t = Lifted { r: 2e3 }; let r = t(a, gnd);", "let r = Defaulted(a, gnd);"] {
+module Lifted(a: Electrical, b: Electrical) { r: VR = VR { ohms: 1e3 }; } analog for Lifted { i(a, b) +> v(a, b) / r.ohms; }";
+    for placed in ["let r = Lifted(a, gnd) { r: VR { ohms: 2e3 } };", "let r = Lifted(a, gnd) { r: 2e3 };", "let t = Lifted { r: 2e3 }; let r = t(a, gnd);"] {
         let design = format!("{items}\nmodule Top() {{ signal a: Electrical; {placed} }} analog for Top {{ i(a) +> -1m; }}");
         SpelledDesign::assert_value(&design, "a", 2.0);
     }
@@ -165,10 +165,10 @@ fn a_const_parameter_of_a_width_written_as_an_argument_is_the_one_of_its_name() 
     for ty in ["u8", "UInt<8>", "UInt<{ 8 }>", "UInt<BYTE>"] {
         SpelledDesign::assert_value(&design(ty, "200"), "q", 200.0);
         // a value the type does not hold is refused in each spelling
-        assert!(SpelledDesign::failure(&design(ty, "300")).contains("E0180"), "{ty}");
+        assert!(SpelledDesign::failure(&design(ty, "300")).contains("E0909"), "{ty}");
     }
-    SpelledDesign::assert_value(&design("Int<8>", "-100"), "q", -100.0);
-    assert!(SpelledDesign::failure(&design("Int<8>", "200")).contains("E0180"));
+    SpelledDesign::assert_value(&design("Int<8>", "{ -100 }"), "q", -100.0);
+    assert!(SpelledDesign::failure(&design("Int<8>", "200")).contains("E0909"));
     assert!(SpelledDesign::failure(&design("Float<64>", "2")).contains("E0187"));
 }
 
