@@ -1,0 +1,44 @@
+<!-- The lead of each of the six parts of the Book, in order. `build.py` places each before the first chapter of its
+     part (`docs/book/order.txt`). The markup is that of `content.html`. -->
+
+<!-- ##################################################### part 1 -->
+<div class="part" id="part-circuits" data-part="1" data-title="Circuits">
+<div class="part-num">Part 1</div>
+<div class="part-title">Circuits</div>
+<div class="part-lead">Run a circuit and watch it, then learn the language one design at a time: a filter, a counter, wires of every kind, parts built from parts, analog behavior, digital behavior, and both together in a converter that regulates. Then what the solver does with a design, the other questions a circuit can be asked, how to read an error, and how a project is kept.</div>
+</div>
+
+<!-- ##################################################### part 2 -->
+<div class="part" id="part-design" data-part="2" data-title="From a model to a design">
+<div class="part-num">Part 2</div>
+<div class="part-title">From a model to a design</div>
+<div class="part-lead">The path from a model that runs to a design that is right: say in the model what is good, look where a design can exist, ask which part moves which result, let a search choose the values, check the winner against parts that are not exact, and take the converter of Part 1 down the whole path.</div>
+</div>
+
+<!-- ##################################################### part 3 -->
+<div class="part" id="part-spice" data-part="3" data-title="The SPICE library">
+<div class="part-num">Part 3</div>
+<div class="part-title">The SPICE library</div>
+<div class="part-lead">The device models of <code>std::spice</code>, for a reader who has used the devices and not necessarily a simulator's models of them: what each model captures, when to choose it, how to place it with a model card, what its params do, and what it reports back. Each chapter places one device, measures one of its curves, and uses it in a circuit.</div>
+</div>
+
+<!-- ##################################################### part 4 -->
+<div class="part" id="part-firmware" data-part="4" data-title="Firmware in the loop">
+<div class="part-num">Part 4</div>
+<div class="part-title">Firmware in the loop</div>
+<div class="part-lead">A board with a microcontroller is a circuit and a program that depend on each other. This part runs the two together: a first firmware that moves a pin, a loop that measures and acts on the converter of Part 2, a driver that talks to a sensor, what happens when time runs out or something fails, and one firmware built for the simulator and for the chip.</div>
+</div>
+
+<!-- ##################################################### part 5 -->
+<div class="part" id="part-models" data-part="5" data-title="Models for others">
+<div class="part-num">Part 5</div>
+<div class="part-title">Models for others</div>
+<div class="part-lead">Until here you wrote models for your own design. This part is about models that someone else will place: types that carry a set of params, parts that are generic over what they hold, templates and many instances, nets with several drivers, and a device written by hand and run in a design.</div>
+</div>
+
+<!-- ##################################################### part 6 -->
+<div class="part" id="part-reference" data-part="6" data-title="Reference">
+<div class="part-num">Part 6</div>
+<div class="part-title">Reference</div>
+<div class="part-lead">What you look up, and do not read in order: the cheat sheet, the core and the standard library, the command line, the host library, every analysis and option of the solver, how Piperine works inside, and a guide to the device ABI. Each entry says what it is for and points to the chapter that teaches it.</div>
+</div>
