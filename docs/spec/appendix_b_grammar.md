@@ -145,13 +145,13 @@ that probes is not (`E0321`, §8.1.19). *(PARA REVISÃO, pending user review)*
 | 19 | `second_integral`, `steady`, `response`, `reltol`, `abstol` of `convolve` | `analysis` | no | no | `E0458` |
 | 20 | body `let`; operand of a module with a result; result expression; event head of `on`; the operands of the core modules; the arguments of a function over a carrier (`ddt`, `delay`, `last_accepted`, `convolve`) other than the carrier and other than those rows 1, 15 and 19 name (`td` when `max` is given) | `linearized` | no | yes | none |
 | 21 | connection of a carrier or node port | a reference (identity only) | no | no | `E0133`; an expression at an `out` port `E0314`, at a carrier port that is no `in` port `E0315` |
-| 22 | reaction body: guard, statements, the value and the `after` of a commit, the field values of an `emit` | `continuous` | yes, but not in the guard (`E0601`, §19 rule 10) | no (`E0350`, an event source included) | `E0450` |
+| 22 | reaction body: guard, statements, the value and the `after` of a commit, the field values of an `emit` | `continuous` | yes | no (`E0350`, an event source included) | `E0450` |
 | 23 | `analog` block: statements, the right side of `+>`, the field values of an `emit` | `linearized` | yes, a trace: never `sim`, `checks` (`E0603`) | yes | none |
 | 24 | body of a `fn`, a method, a closure | what the call site admits | if the call site does | no (`E0350`) | at the call, the code of the caller's position |
 
 Row 16 is judged by elaboration, which alone knows the branch a contribution reaches (`E0414`, `E0415`; `E0418` in the run): which contributions share a branch is known only once the nodes a port, an alias or an index names are resolved; the content stage of a selector adds nothing to its stage. The carrier and the `b` of a function over a carrier are references, read as a probe's are, and are in no row; the function stands where a probe stands (rows 20, 22, 23 and 24) and the result of `last_accepted` is `solve`. In row 20 the operands are those of a module placed in a module body: inside `analog` they are statements of row 23. Rows 20 and 24 admit `linearized` as row 23 does (SM-23, user-approved 2026-12-22): `ddx`, `ac_stim` and `bound_step` stand wherever the module computes a run-time value, and only a reaction body (row 22) refuses them, `E0450`, since no small-signal sweep exists at an event instant (PARA REVISÃO). A `linearized` read in a definition is the code of row 12, `E0336`. Row 15 holds the `max` of `delay` beside its `td`: either sizes the delay line once per analysis (§14.6.2). *(PARA REVISÃO, pending user review)*
 
-`emit` where the position does not emit is `E0601`. `<-` and `+>` in a block of the wrong kind are `E0404`, in a `fn` `E0121`.
+`emit` where the position does not emit is `E0601`; of row 22, the guard does not (§19 rule 10). `<-` and `+>` in a block of the wrong kind are `E0404`, in a `fn` `E0121`.
 
 ### B.2.2 What follows from the table
 
