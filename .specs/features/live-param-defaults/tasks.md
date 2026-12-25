@@ -607,9 +607,14 @@ Proof: run parity | test templates::a_param_default_reads_the_params_before_it .
 
 The feature's live state, written as it happens - a compaction gives no warning.
 
-**Settled mid-build:** none
+**Settled mid-build** (T21, branch `live-defaults-join`, 2026-12-24 and 25):
 
-**Dispatched:** none
+- The feature is joined with `initial-values-live` and `sc-param-chain`: an initial value that can start at a param is live, and one that is folded makes its param a key.
+- A default that reads an item of a template (`(M { g: gain }).g`) is folded at elaboration, so what it reads stays structural (§8.1.2, PARA REVISÃO).
+- `a_template_gives_its_module_the_defaults_over_its_block` is re-pinned: a read of a param through a value of the module fixes no structure since `8812dc20b`, so the default stays live. The values are the same.
+- `a_timed_set_of_a_default_param_ends_its_following` gives its second `set` at 1.2 us and not at 1 us: a param on a net shows its new value at the row of the instant of its `set`. The expected values are the same.
+
+**Dispatched:** none (T22 is of another agent)
 
 **Walked:** none
 
