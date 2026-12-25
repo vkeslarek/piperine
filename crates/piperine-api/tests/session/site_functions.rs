@@ -237,7 +237,6 @@ fn a_delay_reads_by_its_order_when_an_argument_before_it_is_left_out() {
         "delay(a, 0.23m, order: DelayInterpolation::Quadratic)",
         "delay(a, 0.23m, order: order)",
         "delay(a, 0.23m, DelayInterpolation::Quadratic)",
-        "delay_within(a, 0.23m, order: DelayInterpolation::Quadratic, max: 0.3m)",
         "delay_within(a, 0.23m, 0.3m, order: DelayInterpolation::Quadratic)",
         "delay_within(a, 0.23m, 0.3m, DelayInterpolation::Quadratic)",
     ] {
@@ -245,7 +244,7 @@ fn a_delay_reads_by_its_order_when_an_argument_before_it_is_left_out() {
     }
     let linear = DelayedSquare::at_one_millisecond("delay(a, 0.23m)");
     assert!((linear - 0.595).abs() < 1e-3, "{linear}");
-    for value in ["delay(a, 0.23m, order: None)", "delay_within(a, 0.23m, max: 0.3m)", "delay(a, 0.23m, order: DelayInterpolation::Linear)"] {
+    for value in ["delay(a, 0.23m, order: None)", "delay_within(a, 0.23m, 0.3m)", "delay(a, 0.23m, order: DelayInterpolation::Linear)"] {
         assert_eq!(DelayedSquare::at_one_millisecond(value), linear, "{value}");
     }
 }
