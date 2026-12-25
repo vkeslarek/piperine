@@ -54,30 +54,30 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-abi` | 2 | 115 | 119 | 0 | 5440 | 0 |
 | `piperine-abi-conformance` | 1 | 18 | 45 | 0 | 242 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 77 | 0 | 2817 | 0 |
-| `piperine-analog-solver` | 3 | 118 | 66 | 0 | 3819 | 0 |
-| `piperine-api` | 6 | 1283 | 282 | 0 | 36789 | 172 |
-| `piperine-cli` | 3 | 289 | 81 | 0 | 6956 | 87 |
+| `piperine-analog-solver` | 3 | 116 | 72 | 0 | 3785 | 0 |
+| `piperine-api` | 6 | 1310 | 281 | 0 | 37538 | 172 |
+| `piperine-cli` | 3 | 289 | 81 | 0 | 6959 | 87 |
 | `piperine-conformance` | 1 | 152 | 66 | 0 | 3179 | 0 |
-| `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 561 | 0 |
+| `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 579 | 0 |
 | `piperine-digital-solver` | 3 | 280 | 17 | 0 | 8939 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 1 | 0 | 0 | 0 |
 | `piperine-interp` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-ir` | 2 | 271 | 7 | 0 | 13117 | 0 |
+| `piperine-ir` | 2 | 271 | 8 | 0 | 13117 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
-| `piperine-language` | 17 | 2586 | 22 | 0 | 61882 | 249 |
+| `piperine-language` | 17 | 2589 | 23 | 0 | 61947 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-mcu` | 1 | 21 | 57 | 0 | 1021 | 0 |
 | `piperine-mcu-fixtures` | 0 | 0 | 7 | 0 | 0 | 0 |
 | `piperine-numbers` | 2 | 35 | 0 | 0 | 2466 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 12 | 1227 | 89 | 0 | 31567 | 472 |
+| `piperine-parity` | 12 | 1228 | 89 | 0 | 31597 | 472 |
 | `piperine-plan` | 2 | 180 | 12 | 0 | 6634 | 0 |
 | `piperine-project` | 1 | 109 | 0 | 0 | 2560 | 0 |
 | `piperine-repository-guards` | 9 | 145 | 93 | 1 | 4524 | 27 |
-| `piperine-solver` | 7 | 479 | 66 | 1 | 15962 | 1 |
-| `piperine-transpile` | 6 | 258 | 100 | 1 | 14634 | 60 |
+| `piperine-solver` | 7 | 474 | 71 | 1 | 15531 | 1 |
+| `piperine-transpile` | 6 | 261 | 101 | 1 | 14750 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **86** | **8156** | **1212** | **5** | **243852** | **1377** |
+| **total** | **86** | **8183** | **1225** | **5** | **244368** | **1377** |
 
 ## Difference
 
@@ -89,8 +89,8 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-abi` | -9 | +63 | +0 |
 | `piperine-abi-conformance` | +1 | +18 | +0 |
 | `piperine-abi-macros` | +1 | +4 | +0 |
-| `piperine-analog-solver` | -10 | +52 | +0 |
-| `piperine-api` | -20 | +1055 | -211 |
+| `piperine-analog-solver` | -10 | +50 | +0 |
+| `piperine-api` | -20 | +1082 | -211 |
 | `piperine-cli` | -7 | +94 | -72 |
 | `piperine-conformance` | +1 | +152 | +0 |
 | `piperine-device-fixtures` | +1 | +4 | +0 |
@@ -99,22 +99,22 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-interp` | -7 | -57 | +0 |
 | `piperine-ir` | -13 | +109 | +0 |
 | `piperine-ir-fixtures` | +1 | +2 | +0 |
-| `piperine-language` | -64 | +1066 | -39 |
+| `piperine-language` | -64 | +1069 | -39 |
 | `piperine-language-fixtures` | +1 | +7 | +0 |
 | `piperine-mcu` | +1 | +21 | +0 |
 | `piperine-mcu-fixtures` | +0 | +0 | +0 |
 | `piperine-numbers` | -6 | +13 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
-| `piperine-parity` | -50 | +631 | -152 |
+| `piperine-parity` | -50 | +632 | -152 |
 | `piperine-plan` | -7 | +119 | +0 |
 | `piperine-project` | -4 | +56 | +0 |
 | `piperine-repository-guards` | +9 | +145 | +27 |
-| `piperine-solver` | -49 | +135 | -2 |
-| `piperine-transpile` | -23 | +141 | -85 |
+| `piperine-solver` | -49 | +130 | -2 |
+| `piperine-transpile` | -23 | +144 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-288** | **+4097** | **-825** |
+| **total** | **-288** | **+4124** | **-825** |
 
-The suite is 86 targets, not 374, with 8 156 integration tests, not 4 059, the unit tests rising from 306 to 1 212 (tests that
+The suite is 86 targets, not 374, with 8 183 integration tests, not 4 059, the unit tests rising from 306 to 1 225 (tests that
 moved into `src/`), and 5 targets of three tests or fewer, not 89 (every total is the sum of its rows, which the `suite` guard checks). The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.
 The seconds were re-measured after the verifier (V24-1) found the first after value (2 467 s, taken on a machine shared with
 a second worker) not comparable. The re-measure was made on 2026-12-05 from 08:56 to 09:19 (-03:00) on an idle machine (load
