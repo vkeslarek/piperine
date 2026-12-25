@@ -1,8 +1,8 @@
 # book-excellence: specification
 
-**Status:** draft for the user's decisions (2026-12-25). Not approved. The rewrite starts only after the decisions
-of "Assumptions & Open Questions" are answered and this line is replaced by an `**Approved**` line in the user's
-words.
+**Approved** by the user, 2026-12-25: "Ok, segue autônomo. Escreve o book que quero ler. O capítulo de exemplo ficou muito
+bom!" The sample is the mould (D10 of the review page). The user named no choice for D1 to D10, so they stand at their
+recommended defaults under the delegation, to be shown at the Book review.
 **Inputs:** `idea.md` (the user's wishes, 2026-12-07), `review.md` (the Book read whole, 2026-12-25), `sample.html`
 (chapter 6 rewritten to the rubric below).
 **Base text:** `docs/book/content.html` at `origin/all-join-round-5`; Part 5 at `origin/mcu/join`.

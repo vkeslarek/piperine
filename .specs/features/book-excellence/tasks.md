@@ -1,7 +1,9 @@
 # book-excellence: tasks
 
-**Status:** draft, written for the defaults of `spec.md` (Arc B). Not approved; no task starts before the user's
-decisions. "If the user chooses otherwise" at the end says what changes.
+**Status:** approved with `spec.md` (2026-12-25), for its defaults (Arc B). Order of work changed so that the user can
+read early: the text of the chapters is written first, in lanes, and the tests and inventory rows of new blocks follow
+as one batch per part, before verification.
+"If the user chooses otherwise" at the end says what changes.
 
 **Who does what.** Fable writes every chapter task (the user's rule for Book rewrites). Opus verifies each chapter
 against the rubric of `spec.md`, with a quoted line for each answer, and never the chapter it wrote. Tooling tasks
