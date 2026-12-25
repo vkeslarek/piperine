@@ -58,21 +58,14 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
         t.comment(&format!("{}: the values its params alone give", Text::body_label(printer.body.name())), printer.body.origin());
         self.block(&mut t, &reads)?;
         t.line("");
-        let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();
-        let writes: Vec<String> = f.writes.iter().map(|w| printer.write_name(*w)).collect();
-        t.line(&format!("// function {k} `prepared:values`: reads {}; writes {} @ {}", names.join(", "), writes.join(", "), printer.function_origin(k)));
-        t.line("fn prepared_values(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
         let mut body = printer.bind_reads(f, &reads)?;
         body.extend(self.write_lines(&printer.block_arguments(&reads)));
-        t.indented(|t| body.iter().for_each(|line| t.line(line)));
-        t.line("}");
+        printer.frame_function(&mut t, k, f, "prepared:values", "prepared_values", &body);
         if printer.plan.prepared().can_fault() {
             t.line("");
             self.faults_function(&mut t, &reads)?;
         }
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        Ok(t.item())
     }
 
     /// `prepared_faults`: the reads of the values from the bytes a function held, and the faults `prepared_block` finds in them.

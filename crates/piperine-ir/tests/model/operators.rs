@@ -24,7 +24,7 @@ use crate::machine::{Machine, Point};
 use crate::tangents::Bench;
 use piperine_ir::{
     BodySpec, Branch, BranchKind, ConvolutionSite, EmitField, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, InstanceSpec, NodeRef, NodeRole, IrReal, Statement, DependencyTarget, Terminal, ValueType,
-    BodyNode, PartialDerivative, TableControl, TableDegree, ValueExtrapolation, BinaryOp as Op2, ValueEnvironment, MathFn, ValueMethod, NotDifferentiable, Variable, UnaryOp, Local,
+    BodyNode, PartialDerivative, TableControl, TableDegree, ValueExtrapolation, BinaryOp as Op2, ValueEnvironment, ValueMethod, NotDifferentiable, Variable, UnaryOp, Local,
 };
 
 #[test]
@@ -316,7 +316,7 @@ impl Calculus {
         Operators::expression_builder(b).real(v)
     }
 
-    fn math(b: &mut IrBuilder, f: MathFn, arg: ExpressionId) -> ExpressionId {
+    fn math(b: &mut IrBuilder, f: ValueMethod, arg: ExpressionId) -> ExpressionId {
         Operators::expression_builder(b).math(f, arg)
     }
 
@@ -348,11 +348,11 @@ fn each_form_differentiates_by_the_rule_of_its_row() {
         ("k / x", 0.7, |b| { let (k, x) = (Calculus::gain(b), Calculus::variable(b)); Calculus::binary(b, Op2::Div, k, x) }, |x, k| -k / (x * x)),
         ("x / (x + k)", 0.7, |b| { let (x, y, k) = (Calculus::variable(b), Calculus::variable(b), Calculus::gain(b)); let s = Calculus::binary(b, Op2::Add, y, k); Calculus::binary(b, Op2::Div, x, s) }, |x, k| k / ((x + k) * (x + k))),
         ("-x", 0.7, |b| { let x = Calculus::variable(b); b.expression(Expression::Unary { operator: UnaryOp::Neg, expression: x }, ValueType::F64, Operators::at()) }, |_, _| -1.0),
-        ("exp(k*x)", 0.7, |b| { let (k, x) = (Calculus::gain(b), Calculus::variable(b)); let p = Calculus::binary(b, Op2::Mul, k, x); Calculus::math(b, MathFn::Exp, p) }, |x, k| k * (k * x).exp()),
-        ("ln(x)", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, MathFn::Ln, x) }, |x, _| 1.0 / x),
-        ("sqrt(x)", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, MathFn::Sqrt, x) }, |x, _| 0.5 / x.sqrt()),
-        ("abs(x), x > 0", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, MathFn::Abs, x) }, |_, _| 1.0),
-        ("abs(x), x < 0", -0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, MathFn::Abs, x) }, |_, _| -1.0),
+        ("exp(k*x)", 0.7, |b| { let (k, x) = (Calculus::gain(b), Calculus::variable(b)); let p = Calculus::binary(b, Op2::Mul, k, x); Calculus::math(b, ValueMethod::Exp, p) }, |x, k| k * (k * x).exp()),
+        ("ln(x)", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, ValueMethod::Ln, x) }, |x, _| 1.0 / x),
+        ("sqrt(x)", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, ValueMethod::Sqrt, x) }, |x, _| 0.5 / x.sqrt()),
+        ("abs(x), x > 0", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, ValueMethod::Abs, x) }, |_, _| 1.0),
+        ("abs(x), x < 0", -0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, ValueMethod::Abs, x) }, |_, _| -1.0),
         ("sin", 0.7, |b| { let x = Calculus::variable(b); Calculus::method(b, ValueMethod::Sin, x, vec![]) }, |x, _| x.cos()),
         ("cos", 0.7, |b| { let x = Calculus::variable(b); Calculus::method(b, ValueMethod::Cos, x, vec![]) }, |x, _| -x.sin()),
         ("tan", 0.7, |b| { let x = Calculus::variable(b); Calculus::method(b, ValueMethod::Tan, x, vec![]) }, |x, _| 1.0 / (x.cos() * x.cos())),
@@ -512,7 +512,7 @@ fn a_form_with_no_rule_is_not_differentiable_by_name() {
         let expression = Calculus::variable(b);
         b.expression(Expression::LevelCast { expression, to: ValueType::F64, tags: None, part: piperine_ir::PresencePart::Value }, ValueType::F64, Operators::at())
     });
-    assert_eq!(cast.form, "an `unwrap`, `same` or `cast::<..>`");
+    assert_eq!(cast.form, "an `unwrap` or a `cast::<..>`");
     assert_eq!(cast.origin, Operators::at());
 }
 
@@ -544,21 +544,20 @@ fn the_derivative_of_a_table_is_its_slope_then_each_next_derivative() {
     let abscissa = Calculus::variable(&mut b);
     let control = TableControl { degree: TableDegree::Cubic, low: ValueExtrapolation::Constant, high: ValueExtrapolation::Constant };
     let table = vec![(IrReal::new(0.0), IrReal::new(0.0)), (IrReal::new(1.0), IrReal::new(2.0)), (IrReal::new(2.0), IrReal::new(3.0))];
-    let value = b.expression(Expression::Table { abscissa, table: table.clone(), control }, ValueType::F64, Operators::at());
+    let value = b.expression(Expression::Table { abscissa, order: 0, table: table.clone(), control }, ValueType::F64, Operators::at());
     let mut current = value;
     let mut orders = Vec::new();
     for _ in 0..3 {
         current = Bench::resolved(&mut b, current, Calculus::with_respect_to_a()).expect("a table differentiates").0;
         orders.push(match b.expression_kind(current) {
-            Some(Expression::TableSlope { .. }) => 1,
-            Some(Expression::TableDerivative { order, .. }) => *order,
+            Some(Expression::Table { order, .. }) => *order,
             other => panic!("the derivative is not an interpolant derivative: {other:?}"),
         });
     }
     assert_eq!(orders, [1, 2, 3]);
     // the abscissa that does not move with the variable has the derivative 0
     let fixed = Calculus::gain(&mut b);
-    let still = b.expression(Expression::Table { abscissa: fixed, table, control }, ValueType::F64, Operators::at());
+    let still = b.expression(Expression::Table { abscissa: fixed, order: 0, table, control }, ValueType::F64, Operators::at());
     let zero = Bench::resolved(&mut b, still, Calculus::with_respect_to_a()).expect("a fixed table").0;
     assert!(matches!(b.expression_kind(zero), Some(Expression::Real(r)) if r.get() == 0.0));
 }

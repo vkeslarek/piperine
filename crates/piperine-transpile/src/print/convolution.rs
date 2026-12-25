@@ -141,10 +141,6 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
         printer.input_block(&mut t, f.mode, &[expression], value)?;
         t.line("}");
         t.line("");
-        let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();
-        let writes: Vec<String> = f.writes.iter().map(|w| printer.write_name(*w)).collect();
-        t.line(&format!("// function {k} `convolution{index}.{}`: reads {}; writes {} @ {}", part.suffix(), names.join(", "), writes.join(", "), printer.function_origin(k)));
-        t.line(&format!("fn {name}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let mut body = printer.bind_reads(f, &block_reads)?;
         let arguments = printer.block_arguments(&block_reads);
         match f.writes.as_slice() {
@@ -159,7 +155,8 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
             other => return Err(printer.unsupported(&format!("the writes {other:?} of a kernel function of convolution site {index}"))),
         }
         body.push("Ok(())".to_string());
-        Self::close(t, &body)
+        printer.frame_function(&mut t, k, f, &format!("convolution{index}.{}", part.suffix()), &name, &body);
+        Ok(t.item())
     }
 
     /// `convolution<k>_tolerances`, for function `k` of the plan, which runs `PlanMode::ConvolutionTolerances`: the
@@ -196,29 +193,13 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
         printer.input_block(&mut t, f.mode, &roots, format!("[{}]", values.join(", ")))?;
         t.line("}");
         t.line("");
-        let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();
-        let writes: Vec<String> = f.writes.iter().map(|w| printer.write_name(*w)).collect();
-        t.line(&format!("// function {k} `convolution{index}.tolerances`: reads {}; writes {} @ {}", names.join(", "), writes.join(", "), printer.function_origin(k)));
-        t.line(&format!("fn {name}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let mut body = printer.bind_reads(f, &reads)?;
         body.push(format!("let values_ = Self::{name}_block::<f64>({});", printer.block_arguments(&reads)));
         for j in 0..values.len() {
             body.push(FrameAccess::write(j, &format!("values_[{j}]")));
         }
         body.push("Ok(())".to_string());
-        Self::close(t, &body)
-    }
-
-    /// Closes the function whose body is `body`, and the text.
-    fn close(mut t: Text, body: &[String]) -> Result<String, TranspileError> {
-        t.indented(|t| {
-            for line in body {
-                t.line(line);
-            }
-        });
-        t.line("}");
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        printer.frame_function(&mut t, k, f, &format!("convolution{index}.tolerances"), &name, &body);
+        Ok(t.item())
     }
 }

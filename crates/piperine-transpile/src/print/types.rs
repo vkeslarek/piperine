@@ -6,11 +6,12 @@
 //! differentiates through its fields; a type with none is a plain item.
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use piperine_ir::{Derives, Expression, TagWidth, TypeFieldsForm, FunctionId, Ir, ReprForm, TypeData, IrTypeId, ModelTypeKind, TypeReach, ValueType, TypeVariantData};
 
 use crate::TranspileError;
-use crate::print::{RealLift, Text, ExpressionPrinter};
+use crate::print::{RealLift, Text, ExpressionPrinter, PrintFacts};
 
 /// What a walk of a type's parts looks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -190,21 +191,76 @@ impl<'a> TypeItems<'a> {
     }
 
     /// One Rust item per entry of the arena, in arena order.
-    pub fn items(&self) -> Result<Vec<String>, TranspileError> {
+    pub fn items(&self, facts: &Rc<PrintFacts<'a>>) -> Result<Vec<String>, TranspileError> {
         let (lifted, traced) = self.moved_by_levels();
-        (0..self.ir.types().len()).map(|index| self.item(IrTypeId(index as u32), self.lifted.contains(&index) || lifted.contains(&index), self.traced.contains(&index) || traced.contains(&index))).collect()
+        let mut items = (0..self.ir.types().len())
+            .map(|index| self.item(facts, IrTypeId(index as u32), self.lifted.contains(&index) || lifted.contains(&index), self.traced.contains(&index) || traced.contains(&index)))
+            .collect::<Result<Vec<_>, _>>()?;
+        items.extend(self.tuple_arities().into_iter().map(Self::tuple_carried));
+        Ok(items)
+    }
+
+    /// The numbers of parts of the tuples the design holds: in the type of a value, of a declared place or of a field.
+    fn tuple_arities(&self) -> BTreeSet<usize> {
+        let mut open: Vec<&ValueType> = self.ir.expression_types().collect();
+        // a cast between levels reads its target's levels whatever the type of the expression that asks
+        open.extend(self.ir.expressions().filter_map(|form| match form {
+            Expression::LevelCast { to, .. } => Some(to),
+            _ => None,
+        }));
+        for data in self.ir.types() {
+            match &data.kind {
+                ModelTypeKind::Struct { fields, .. } => open.extend(fields.iter().map(|(_, ty)| ty)),
+                ModelTypeKind::Enum { variants, .. } => open.extend(variants.iter().flat_map(|variant| variant.fields.iter().map(|(_, ty)| ty))),
+            }
+        }
+        for body in self.ir.bodies() {
+            open.extend(body.params().iter().map(|param| &param.value_type));
+            open.extend(body.carriers().iter().map(|carrier| &carrier.value_type));
+            open.extend(body.streams().iter().flat_map(|stream| &stream.fields).map(|field| &field.value_type));
+        }
+        let mut arities = BTreeSet::new();
+        while let Some(ty) = open.pop() {
+            match ty {
+                ValueType::Tuple(parts) => {
+                    arities.insert(parts.len());
+                    open.extend(parts);
+                }
+                ValueType::Array(element, _) => open.push(element),
+                _ => {}
+            }
+        }
+        arities
+    }
+
+    /// `impl runtime::pin::Carried` for the tuples of `arity` parts: the parts concatenated, as the fields of a struct are.
+    fn tuple_carried(arity: usize) -> String {
+        let types: Vec<String> = (0..arity).map(|k| Text::generated(&format!("T{k}"))).collect();
+        let head = Self::tuple(&types);
+        let bounds: Vec<String> = types.iter().map(|ty| format!("{ty}: runtime::pin::Carried")).collect();
+        let accessors: Vec<String> = (0..arity).map(|k| format!("self.{k}")).collect();
+        let mut t = Text::new();
+        t.line(&format!("/// A tuple of {arity} parts as a carried value: its bytes and levels follow section 2 of the language."));
+        t.line(&format!("impl<{}> runtime::pin::Carried for {head} {{", bounds.join(", ")));
+        t.indented(|t| Self::members_carried(t, &head, &types, &accessors, &|values| Self::tuple(values)));
+        t.line("}");
+        t.finish()
+    }
+
+    /// The Rust tuple of `parts`, a type or a value.
+    fn tuple(parts: &[String]) -> String {
+        match parts {
+            [one] => format!("({one},)"),
+            _ => format!("({})", parts.join(", ")),
+        }
     }
 
     /// The entries that hold a float and are the target of a cast between levels, which decodes at `f64`, and those that are the operand
-    /// of one or of `same`, whose levels are read at `f64` (`ExpressionPrinter::level_cast`, `levels`).
+    /// of one, whose levels are read at `f64` (`ExpressionPrinter::level_cast`, `levels`).
     fn moved_by_levels(&self) -> (BTreeSet<usize>, BTreeSet<usize>) {
         let (mut lifted, mut traced) = (BTreeSet::new(), BTreeSet::new());
         for form in self.ir.expressions() {
             match form {
-                Expression::Same { first, second } => {
-                    Self::collect_aggregates(self.ir, self.ir.expression_type(*first), &mut traced);
-                    Self::collect_aggregates(self.ir, self.ir.expression_type(*second), &mut traced);
-                }
                 Expression::LevelCast { expression, to, .. } => {
                     Self::collect_aggregates(self.ir, self.ir.expression_type(*expression), &mut traced);
                     Self::collect_aggregates(self.ir, to, &mut lifted);
@@ -216,10 +272,10 @@ impl<'a> TypeItems<'a> {
     }
 
     /// The item of type `id`: its doc comment, derives and definition, with its `lift` when `lifted` and its `at_f64` when `traced`.
-    fn item(&self, id: IrTypeId, lifted: bool, traced: bool) -> Result<String, TranspileError> {
+    fn item(&self, facts: &Rc<PrintFacts<'a>>, id: IrTypeId, lifted: bool, traced: bool) -> Result<String, TranspileError> {
         let data = self.ir.type_data(id);
         let generic = if self.holds_real(&Self::as_value(self.ir, id)) { self.type_parameter(&Self::as_value(self.ir, id)) } else { "" };
-        let fields = ExpressionPrinter::of_type(self.ir, data, false);
+        let fields = ExpressionPrinter::of_type(facts.clone(), data, false);
         let mut t = Text::new();
         let kind = if matches!(data.kind, ModelTypeKind::Struct { .. }) { "a struct" } else { "an enum" };
         t.line(&format!("/// MSL `{}`, {kind}, written at {}:{}:{}.", data.path, data.origin.file, data.origin.line, data.origin.column));
@@ -282,7 +338,7 @@ impl<'a> TypeItems<'a> {
         }
         if data.derives.repr || !data.repr.is_derived() || self.pinned.contains(&id.index()) {
             text.push('\n');
-            text.push_str(&self.carried_impls(id)?);
+            text.push_str(&self.carried_impls(facts, id)?);
         }
         Ok(text)
     }
@@ -384,7 +440,7 @@ struct PrintedTypeShape {
     build: Box<dyn Fn(&[String]) -> String>,
 }
 
-impl TypeItems<'_> {
+impl<'a> TypeItems<'a> {
     /// The most elements of an array the Rust standard library implements `Default` for.
     const LONGEST_DEFAULT_ARRAY: usize = 32;
 
@@ -396,13 +452,13 @@ impl TypeItems<'_> {
     /// `impl runtime::pin::Carried` for type `id` (a struct concatenates its fields, first lowest; an
     /// enum lays out its tag, then the widest payload, padded with false levels, §2), and a
     /// `Default` unless the source derives one (a pin whose tag names no variant decodes as the default; `try_from_levels` is `None`).
-    fn carried_impls(&self, id: IrTypeId) -> Result<String, TranspileError> {
+    fn carried_impls(&self, facts: &Rc<PrintFacts<'a>>, id: IrTypeId) -> Result<String, TranspileError> {
         let data = self.ir.type_data(id);
         let derives = &self.derives_of(id);
         if !(derives.clone && derives.copy && derives.partial_eq) {
             return Err(TranspileError::Unsupported { form: format!("the type {}, which derives Repr without Clone, Copy and PartialEq", data.path), path: format!("type {}", data.path), origin: data.origin.clone() });
         }
-        let printer = ExpressionPrinter::of_type(self.ir, data, true);
+        let printer = ExpressionPrinter::of_type(facts.clone(), data, true);
         let head = self.head(id);
         let mut t = Text::new();
         t.line(&format!("/// MSL `{}` as a carried value: its bytes and levels follow section 2 of the language.", data.path));
@@ -471,10 +527,10 @@ impl TypeItems<'_> {
         let bytes = TagWidth::of(width);
         let call = |function: FunctionId, argument: &str| -> Result<String, TranspileError> {
             let callee = self.ir.function(function);
-            if !ExpressionPrinter::environment_reads(self.ir, function).is_empty() {
+            if !printer.facts.environment_reads(function).is_empty() {
                 return Err(unsupported(format!("the function {}, which reads the environment, in the hand-written Repr of {}", callee.name(), data.path)));
             }
-            let generic = if ExpressionPrinter::is_generic(self.ir, function) { "::<f64>" } else { "" };
+            let generic = if printer.facts.is_generic(function) { "::<f64>" } else { "" };
             Ok(format!("{}{generic}({argument})", Text::identifier(callee.name())))
         };
         let (encoded, decoded) = (call(encode, "self")?, self.present_value(printer, decode, &call(decode, "levels")?, present)?);
@@ -537,39 +593,45 @@ impl TypeItems<'_> {
         let head = self.head(id);
         let shape = self.shape(printer, data, self.name(id).to_string(), form, fields)?;
         let accessors: Vec<String> = fields.iter().map(|(field, _)| format!("self.{}", Self::label(field))).collect();
-        t.line(&format!("const WIDTH: usize = {};", Self::sum(&shape.types, "WIDTH")));
-        t.line(&format!("const LEVELS: u32 = {};", Self::sum(&shape.types, "LEVELS")));
+        Self::members_carried(t, &head, &shape.types, &accessors, &shape.build);
+        Ok(())
+    }
+
+    /// The associated items of the `Carried` of `head`, whose parts have the types `types` and are read by `accessors`: the
+    /// parts concatenated, the first lowest. `build` writes the value of `head` from the texts of its parts.
+    fn members_carried(t: &mut Text, head: &str, types: &[String], accessors: &[String], build: &dyn Fn(&[String]) -> String) {
+        t.line(&format!("const WIDTH: usize = {};", Self::sum(types, "WIDTH")));
+        t.line(&format!("const LEVELS: u32 = {};", Self::sum(types, "LEVELS")));
         t.line("fn encode(self, out: &mut [u8]) {");
         t.indented(|t| {
             t.line("let mut at = 0;");
             accessors.iter().for_each(|field| t.line(&format!("runtime::pin::PinField::write({field}, out, &mut at);")));
         });
         t.line("}");
-        let reads: Vec<String> = fields.iter().map(|_| "runtime::pin::PinField::read(bytes, &mut at)".to_string()).collect();
+        let reads: Vec<String> = types.iter().map(|_| "runtime::pin::PinField::read(bytes, &mut at)".to_string()).collect();
         t.line(&format!("fn decode(bytes: &[u8]) -> {head} {{"));
         t.indented(|t| {
             t.line("let mut at = 0;");
-            t.line(&(shape.build)(&reads));
+            t.line(&build(&reads));
         });
         t.line("}");
         t.line("fn to_levels(self) -> runtime::pin::LevelWords {");
-        t.indented(|t| t.line(&format!("runtime::pin::LevelWords::concatenate::<{}>([{}])", fields.len(), accessors.iter().map(|field| format!("runtime::pin::Carried::to_levels({field})")).collect::<Vec<_>>().join(", "))));
+        t.indented(|t| t.line(&format!("runtime::pin::LevelWords::concatenate::<{}>([{}])", types.len(), accessors.iter().map(|field| format!("runtime::pin::Carried::to_levels({field})")).collect::<Vec<_>>().join(", "))));
         t.line("}");
-        let levels: Vec<String> = fields.iter().map(|_| "runtime::pin::PinField::levels(words, &mut at)".to_string()).collect();
+        let levels: Vec<String> = types.iter().map(|_| "runtime::pin::PinField::levels(words, &mut at)".to_string()).collect();
         t.line(&format!("fn from_levels(words: &runtime::pin::LevelWords) -> {head} {{"));
         t.indented(|t| {
             t.line("let mut at = 0;");
-            t.line(&(shape.build)(&levels));
+            t.line(&build(&levels));
         });
         t.line("}");
-        let tried: Vec<String> = fields.iter().map(|_| "runtime::pin::PinField::try_levels(words, &mut at)?".to_string()).collect();
+        let tried: Vec<String> = types.iter().map(|_| "runtime::pin::PinField::try_levels(words, &mut at)?".to_string()).collect();
         t.line(&format!("fn try_from_levels(words: &runtime::pin::LevelWords) -> Option<{head}> {{"));
         t.indented(|t| {
             t.line("let mut at = 0;");
-            t.line(&format!("Some({})", (shape.build)(&tried)));
+            t.line(&format!("Some({})", build(&tried)));
         });
         t.line("}");
-        Ok(())
     }
 
     /// The associated items of an enum's `Carried`: the tag, then the widest payload. An enum without `Repr` writes each

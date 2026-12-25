@@ -76,13 +76,6 @@ pub enum Expression {
         /// Arguments in parameter order.
         arguments: Vec<ExpressionId>
     },
-    /// A call to a built-in mathematical function.
-    Math {
-        /// The mathematical function.
-        function: MathFn,
-        /// Arguments in parameter order.
-        arguments: Vec<ExpressionId>
-    },
     /// A closure represented by local parameter slots and a body expression.
     Closure {
         /// Local indices receiving the arguments.
@@ -205,14 +198,6 @@ pub enum Expression {
         /// (§5.1.11). `None` for a `panic` of the source.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shown: Option<ExpressionId>
-    },
-    /// `same(a, b)` (§22.1.4): every level has the same value. `a` and `b` have one type; the
-    /// result is a `bool`.
-    Same {
-        /// The first value.
-        first: ExpressionId,
-        /// The second value.
-        second: ExpressionId
     },
     /// One read of `cast::<A, B>(expression)` (§22.1.3), the levels of `expression` under type `to`, which has the same
     /// number of levels: `Present` is whether they name a value of `to` (a tag that names no variant does not), a `bool`;
@@ -343,35 +328,14 @@ pub enum Expression {
         /// The field index within the variant.
         field: u32
     },
-    /// `table_model(x, table, control)` (§22.2.15): the interpolant of the `table` of `(abscissa,
-    /// value)` samples, strictly increasing in the abscissa, read at `x`, an `f64`. The table and the
-    /// control are elaboration constants, so the form holds them and the run only evaluates it.
+    /// The interpolant of the sample pairs `table` under `control`, a `table_model` (§22.2.15), or its derivative of order
+    /// `order` with respect to `abscissa`: 0 the value, 1 the slope, each the derivative of the one below. From order 2 on it is
+    /// 0 for the closest sample and the line, and outside the table under `C` and `L`. An `f64`.
     Table {
-        /// The point at which to evaluate the interpolant.
+        /// The point at which to evaluate.
         abscissa: ExpressionId,
-        /// The ordered sample pairs.
-        table: Vec<(IrReal, IrReal)>,
-        /// Interpolation and extrapolation rules.
-        control: TableControl
-    },
-    /// The derivative of order `order` (2 or more) of the interpolant of a `Table` at `x`: it is the derivative of a
-    /// `TableSlope` for the second order and of the one below for the next. It is 0 for the closest sample and the line,
-    /// and outside the table under `C` and `L`. An `f64`.
-    TableDerivative {
-        /// The point at which to evaluate the derivative.
-        abscissa: ExpressionId,
-        /// The order of the derivative, 2 or more.
+        /// The order of the derivative; 0 is the value itself.
         order: u32,
-        /// The ordered sample pairs.
-        table: Vec<(IrReal, IrReal)>,
-        /// Interpolation and extrapolation rules.
-        control: TableControl
-    },
-    /// The derivative of the `Table` with the same `table` and `control` with respect to `x`: the slope of
-    /// its interpolant at `x` (§22.2.15 rule 5). An `f64`.
-    TableSlope {
-        /// The point at which to evaluate the slope.
-        abscissa: ExpressionId,
         /// The ordered sample pairs.
         table: Vec<(IrReal, IrReal)>,
         /// Interpolation and extrapolation rules.
@@ -486,10 +450,10 @@ impl Expression {
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => Vec::new(),
             Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Fired(_) | Expression::Continue | Expression::FunctionRef(_) => Vec::new(),
             Expression::Unary { expression, .. } | Expression::Cast { expression, .. } | Expression::LevelCast { expression, .. } => vec![*expression],
-            Expression::Binary { left: a, right: b, .. } | Expression::Same { first: a, second: b } => vec![*a, *b],
+            Expression::Binary { left: a, right: b, .. } => vec![*a, *b],
             Expression::If { condition: cond, then, otherwise } => vec![*cond, *then, *otherwise],
             Expression::Block { value, .. } => value.iter().copied().collect(),
-            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => args.clone(),
+            Expression::Call { arguments: args, .. } => args.clone(),
             Expression::Closure { body, .. } => vec![*body],
             Expression::Method { receiver, arguments: args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
             Expression::Limit { unlimited: x, limiter: f, seed, .. } => [*x, *f].into_iter().chain(*seed).collect(),
@@ -506,7 +470,7 @@ impl Expression {
             Expression::Field { expression, .. } | Expression::Length(expression) | Expression::IsVariant { expression, .. } | Expression::VariantField { expression, .. } | Expression::Unwrap { expression, .. } => vec![*expression],
             Expression::Panic { message, shown } => std::iter::once(*message).chain(*shown).collect(),
             Expression::Ddx { value, .. } => vec![*value],
-            Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } | Expression::TableDerivative { abscissa: x, .. } => vec![*x],
+            Expression::Table { abscissa: x, .. } => vec![*x],
             Expression::Index { expression, index } => vec![*expression, *index],
             Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => vec![*index],
             Expression::Others(_) | Expression::Resolve { .. } => Vec::new(),
@@ -519,10 +483,10 @@ impl Expression {
             Expression::Block { statements: body, .. } | Expression::Loop { body } | Expression::While { body, .. } | Expression::ForRange { body, .. } => body,
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => &[],
             Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Fired(_) | Expression::SessionParameter { .. } | Expression::Others(_) | Expression::Resolve { .. } => &[],
-            Expression::Unary { .. } | Expression::Binary { .. } | Expression::Same { .. } | Expression::Cast { .. } | Expression::LevelCast { .. } | Expression::Method { .. } | Expression::If { .. } | Expression::Call { .. } | Expression::Math { .. } | Expression::Closure { .. } | Expression::Limit { .. } | Expression::Stimulus { .. } => &[],
+            Expression::Unary { .. } | Expression::Binary { .. } | Expression::Cast { .. } | Expression::LevelCast { .. } | Expression::Method { .. } | Expression::If { .. } | Expression::Call { .. } | Expression::Closure { .. } | Expression::Limit { .. } | Expression::Stimulus { .. } => &[],
             Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Dispatch { .. } | Expression::Panic { .. } | Expression::Ddx { .. } => &[],
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } => &[],
-            Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => &[],
+            Expression::Table { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => &[],
         }
     }
 
@@ -553,11 +517,9 @@ impl Expression {
             Expression::Unwrap { variant, field, message, .. } => Expression::Unwrap { expression: at(0), variant: *variant, field: *field, message: message.clone() },
             Expression::Panic { shown, .. } => Expression::Panic { message: at(0), shown: shown.map(|_| at(1)) },
             Expression::Ddx { variable, .. } => Expression::Ddx { value: at(0), variable: *variable },
-            Expression::Same { .. } => Expression::Same { first: at(0), second: at(1) },
             Expression::If { .. } => Expression::If { condition: at(0), then: at(1), otherwise: at(2) },
             Expression::Block { statements, .. } => Expression::Block { statements: statements.clone(), value: operands.first().copied() },
             Expression::Call { function, .. } => Expression::Call { function: *function, arguments: after(0) },
-            Expression::Math { function, .. } => Expression::Math { function: *function, arguments: after(0) },
             Expression::Closure { params, .. } => Expression::Closure { params: params.clone(), body: at(0) },
             Expression::Method { method, .. } => Expression::Method { method: *method, receiver: at(0), arguments: after(1) },
             Expression::Limit { site, seed, .. } => Expression::Limit { site: *site, unlimited: at(0), limiter: at(1), seed: seed.map(|_| at(2)) },
@@ -577,9 +539,7 @@ impl Expression {
             Expression::Length(_) => Expression::Length(at(0)),
             Expression::IsVariant { variant, .. } => Expression::IsVariant { expression: at(0), variant: *variant },
             Expression::VariantField { variant, field, .. } => Expression::VariantField { expression: at(0), variant: *variant, field: *field },
-            Expression::Table { table, control, .. } => Expression::Table { abscissa: at(0), table: table.clone(), control: *control },
-            Expression::TableSlope { table, control, .. } => Expression::TableSlope { abscissa: at(0), table: table.clone(), control: *control },
-            Expression::TableDerivative { table, control, order, .. } => Expression::TableDerivative { abscissa: at(0), order: *order, table: table.clone(), control: *control },
+            Expression::Table { table, control, order, .. } => Expression::Table { abscissa: at(0), order: *order, table: table.clone(), control: *control },
             Expression::Index { .. } => Expression::Index { expression: at(0), index: at(1) },
             Expression::CarrierElement { carrier, .. } => Expression::CarrierElement { carrier: *carrier, index: at(0) },
             Expression::ElementPrevious { carrier, .. } => Expression::ElementPrevious { carrier: *carrier, index: at(0) },
@@ -853,8 +813,7 @@ impl BinaryOp {
 
 /// The value methods an expression may call: the numeric rows of Appendix H.1 (integers) and
 /// H.2 (`f64`). `Min`, `Max`, `Clamp`, `Signum`, `RemEuclid` and `DivEuclid` take either; `Floor` through
-/// `IsInfinite` are `f64` rows; `IntegerAbs` through `MulOverflows` are integer rows (`f64`'s `abs`
-/// is `MathFn::Abs`).
+/// `IsInfinite` are `f64` rows; `IntegerAbs` through `MulOverflows` are integer rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ValueMethod {
     /// Smaller of the receiver and argument.
@@ -931,12 +890,6 @@ pub enum ValueMethod {
     MulOverflows,
     /// Distance of the receiver and argument as the unsigned integer of the same width.
     AbsDiff,
-    /// Addition modulo `2^N`.
-    WrappingAdd,
-    /// Subtraction modulo `2^N`.
-    WrappingSub,
-    /// Multiplication modulo `2^N`.
-    WrappingMul,
     /// Zero bits above the highest set bit, as a `u32`.
     LeadingZeros,
     /// Zero bits below the lowest set bit, as a `u32`.
@@ -957,6 +910,14 @@ pub enum ValueMethod {
     ToDegrees,
     /// Degrees to radians.
     ToRadians,
+    /// `e` to the receiver.
+    Exp,
+    /// Natural logarithm.
+    Ln,
+    /// Square root.
+    Sqrt,
+    /// A float's magnitude.
+    Abs,
     /// Real cube root.
     Cbrt,
     /// `exp(x) - 1`, exact near zero.
@@ -974,19 +935,6 @@ impl ValueMethod {
     pub fn name(self) -> &'static str {
         self.facts().name
     }
-}
-
-/// A mathematical function applied to expression arguments.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum MathFn {
-    /// Exponential function.
-    Exp,
-    /// Natural logarithm.
-    Ln,
-    /// Square root.
-    Sqrt,
-    /// Floating-point absolute value.
-    Abs,
 }
 
 /// Ordered as declared: the order of `Dependencies::environment`.

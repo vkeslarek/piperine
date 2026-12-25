@@ -11,7 +11,7 @@ use std::process::Command;
 
 use single_body::Alone;
 use digital::DigitalExpressionBuilder;
-use piperine_ir::{BinaryOp, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, Local, MathFn, ValueMethod, IrOrigin, UnaryOp, ValueType, WideData};
+use piperine_ir::{BinaryOp, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, Local, ValueMethod, IrOrigin, UnaryOp, ValueType, WideData};
 use piperine_transpile::print::ExpressionPrinter;
 use piperine_transpile::runtime::integer::{Integer, UnsignedInteger};
 use piperine_transpile::runtime::numbers::half::Float16;
@@ -502,7 +502,7 @@ impl Library {
             self.function(&format!("{prefix}_{name}"), &[ty_a.clone()], ty_a.clone(), |x, p| x.method(method, p[0], vec![], ty_a));
             self.expect(&format!("{prefix}_{name}({ct})"), &ty, want.bits().to_string());
         }
-        for (name, f, want) in [("sqrt", MathFn::Sqrt, a.sqrt()), ("exp", MathFn::Exp, a.exp()), ("abs", MathFn::Abs, c.abs())] {
+        for (name, f, want) in [("sqrt", ValueMethod::Sqrt, a.sqrt()), ("exp", ValueMethod::Exp, a.exp()), ("abs", ValueMethod::Abs, c.abs())] {
             let ty_a = ty.clone();
             let arg = if name == "abs" { &ct } else { &at };
             self.function(&format!("{prefix}_{name}"), &[ty_a.clone()], ty_a.clone(), |x, p| x.math(f, p[0], ty_a));

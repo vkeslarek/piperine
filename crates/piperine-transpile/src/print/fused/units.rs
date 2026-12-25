@@ -10,7 +10,7 @@ use piperine_ir::{InstanceId, Ir};
 use piperine_plan::{BodyPlan, FusedUnitPlan, FusionExclusion, FusionPlan};
 
 use crate::TranspileError;
-use crate::print::ShapePrinter;
+use crate::print::{PrintFacts, ShapePrinter};
 use crate::print::fused::{FusedModule, FusedUnitPrinter, PlaceIndex, WorkLayout};
 
 /// The units of a design: the fusion plan, the shape of each unit and its module, by domain.
@@ -46,15 +46,21 @@ impl FusedUnits {
         let mut shapes_printer = ShapePrinter::new();
         let mut uses = BTreeSet::new();
         let mut shapes = Vec::with_capacity(plan.domains.len());
+        let mut layouts = Vec::with_capacity(plan.domains.len());
         let mut modules = Vec::with_capacity(plan.domains.len());
         for (index, domain) in plan.domains.iter().enumerate() {
-            let refused = |text: String| (domain.domain.members.clone(), text);
-            let unit = plan.unit(ir, plans, index).map_err(|error| refused(error.to_string()))?;
-            let layout = WorkLayout::of(ir, plans, domain, &unit);
-            let places = PlaceIndex::of(domain);
-            let module = FusedUnitPrinter::new(ir, plans, (index, domain), &unit, (&layout, &places)).module(&mut shapes_printer, &mut uses).map_err(|error: TranspileError| refused(error.to_string()))?;
+            let unit = plan.unit(ir, plans, index).map_err(|error| (domain.domain.members.clone(), error.to_string()))?;
+            layouts.push((WorkLayout::of(ir, plans, domain, &unit), PlaceIndex::of(domain)));
             shapes.push(unit);
-            modules.push(module);
+        }
+        // the facts borrow the units for as long as they live: they end before the units are handed on
+        {
+            let facts = PrintFacts::of(ir);
+            for (index, ((domain, unit), (layout, places))) in plan.domains.iter().zip(&shapes).zip(&layouts).enumerate() {
+                let printer = FusedUnitPrinter::new(facts.clone(), plans, (index, domain), unit, (layout, places));
+                let module = printer.module(&mut shapes_printer, &mut uses).map_err(|error: TranspileError| (domain.domain.members.clone(), error.to_string()))?;
+                modules.push(module);
+            }
         }
         uses.extend(shapes_printer.uses().iter().copied());
         Ok(FusedUnits { plan, shapes, modules, uses })

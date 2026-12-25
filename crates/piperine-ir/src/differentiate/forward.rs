@@ -13,7 +13,7 @@
 //! statements before the expression, the operands before it that those may change are bound first.
 
 use crate::ids::{ExpressionId, FunctionId, StatementId};
-use crate::model::{BinaryOp, DispatchArm, Expression, IrOrigin, MathFn, Place, Projection, Statement, ValueMethod, ValueType};
+use crate::model::{BinaryOp, DispatchArm, Expression, IrOrigin, Place, Projection, Statement, ValueMethod, ValueType};
 
 use super::dispatch::Dispatch;
 use super::shape::Tangent;
@@ -53,8 +53,7 @@ impl Rereads {
             Expression::Binary { operator: BinaryOp::Mul, .. } => reads(vec![at(1), at(0)], false),
             Expression::Binary { operator: BinaryOp::Div, .. } => reads(vec![false, any], at(1)),
             Expression::Binary { operator: BinaryOp::Rem, .. } => reads(vec![at(1); 2], false),
-            Expression::Math { function: MathFn::Exp | MathFn::Sqrt, .. } => reads(none, any),
-            Expression::Math { .. } | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } => reads(all, false),
+            Expression::Table { .. } => reads(all, false),
             Expression::Method { method, .. } => Self::of_method(*method, moves),
             Expression::Index { .. } => reads(vec![false, at(0)], false),
             // a part that does not move is read for its zero tangent, or as itself when it carries none
@@ -73,7 +72,7 @@ impl Rereads {
         match method {
             ValueMethod::Floor | ValueMethod::Ceil | ValueMethod::Round | ValueMethod::Trunc | ValueMethod::Signum | ValueMethod::DivEuclid => Rereads { moves: false, operands: none, whole: false },
             ValueMethod::Fract | ValueMethod::ToDegrees | ValueMethod::ToRadians | ValueMethod::FiniteOrZero => reads(none, false),
-            ValueMethod::Tan | ValueMethod::Tanh | ValueMethod::Cbrt => reads(none, any),
+            ValueMethod::Exp | ValueMethod::Sqrt | ValueMethod::Tan | ValueMethod::Tanh | ValueMethod::Cbrt => reads(none, any),
             ValueMethod::Hypot => reads(moves.to_vec(), any),
             ValueMethod::Powf => reads(vec![any, at(0)], at(1)),
             ValueMethod::Copysign => reads(vec![at(0), false], at(0)),

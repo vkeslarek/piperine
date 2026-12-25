@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use crate::machine::{Machine, Point, Value};
 use crate::tangents::{Bench, Bodies, Captured, Types, Writer};
-use piperine_ir::{BinaryOp, Differentiation, Expression, ExpressionId, FunctionId, Ir, IrBuilder, Local, MathFn, NotDifferentiable, Projection, SignalValues, Statement, StatementId, TangentCode, Terminal, ValueMethod, ValueType, Variable};
+use piperine_ir::{BinaryOp, Differentiation, Expression, ExpressionId, FunctionId, Ir, IrBuilder, Local, NotDifferentiable, Projection, SignalValues, Statement, StatementId, TangentCode, Terminal, ValueMethod, ValueType, Variable};
 use piperine_ir_fixtures::operators::Operators;
 
 /// The code of an `analog` block a test writes: its locals, its statements and the value read after them.
@@ -506,13 +506,13 @@ fn a_value_a_rule_reads_again_is_computed_once() {
     TangentPass::agrees("exp(u)", x, [u.exp() * du, u.exp() * (du * du + 2.0)], |b| {
         Rules::program(b, |s| {
             let u = Rules::inner(s);
-            s.add(Expression::Math { function: MathFn::Exp, arguments: vec![u] }, ValueType::F64)
+            s.add(Expression::Method { method: piperine_ir::ValueMethod::Exp, receiver: u, arguments: vec![] }, ValueType::F64)
         })
     });
     TangentPass::agrees("ln(u)", x, [du / u, 2.0 / u - du * du / (u * u)], |b| {
         Rules::program(b, |s| {
             let u = Rules::inner(s);
-            s.add(Expression::Math { function: MathFn::Ln, arguments: vec![u] }, ValueType::F64)
+            s.add(Expression::Method { method: piperine_ir::ValueMethod::Ln, receiver: u, arguments: vec![] }, ValueType::F64)
         })
     });
     TangentPass::agrees("u / u²", x, [-du / (u * u), 2.0 * du * du / (u * u * u) - 2.0 / (u * u)], |b| {
@@ -534,7 +534,7 @@ fn a_value_a_rule_reads_again_is_computed_once() {
             Rules::program(b, |s| {
                 let mut value = s.variable();
                 for _ in 0..levels {
-                    value = s.add(Expression::Math { function: MathFn::Exp, arguments: vec![value] }, ValueType::F64);
+                    value = s.add(Expression::Method { method: piperine_ir::ValueMethod::Exp, receiver: value, arguments: vec![] }, ValueType::F64);
                 }
                 value
             })
@@ -557,7 +557,7 @@ fn a_mixed_derivative_is_the_same_in_both_orders() {
             let first = s.binary(BinaryOp::Mul, square, b1);
             let (a, b1) = (s.variable(), other(s));
             let product = s.binary(BinaryOp::Mul, a, b1);
-            let exponential = s.add(Expression::Math { function: MathFn::Exp, arguments: vec![product] }, ValueType::F64);
+            let exponential = s.add(Expression::Method { method: piperine_ir::ValueMethod::Exp, receiver: product, arguments: vec![] }, ValueType::F64);
             s.binary(BinaryOp::Add, first, exponential)
         })
     };
@@ -876,7 +876,7 @@ fn a_limit_is_transparent_and_its_node_stays_one() {
     let limited = s.add(Expression::Limit { site: 0, unlimited: x, limiter, seed: None }, ValueType::F64);
     let bind_v = s.bind(0, limited);
     let (a, b) = (s.local(0, ValueType::F64), s.local(0, ValueType::F64));
-    let exponential = s.add(Expression::Math { function: MathFn::Exp, arguments: vec![a] }, ValueType::F64);
+    let exponential = s.add(Expression::Method { method: piperine_ir::ValueMethod::Exp, receiver: a, arguments: vec![] }, ValueType::F64);
     let current = s.binary(BinaryOp::Mul, exponential, b);
     let slope = s.add(Expression::Ddx { value: current, variable: TangentPass::OWN }, ValueType::F64);
     let bind_g = s.bind(1, slope);
@@ -896,7 +896,7 @@ fn a_value_on_its_own_holds_its_tangent_statements() {
     let mut builder = IrBuilder::new();
     let mut s = Writer::new(&mut builder);
     let u = Rules::inner(&mut s);
-    let exponential = s.add(Expression::Math { function: MathFn::Exp, arguments: vec![u] }, ValueType::F64);
+    let exponential = s.add(Expression::Method { method: piperine_ir::ValueMethod::Exp, receiver: u, arguments: vec![] }, ValueType::F64);
     let slope = s.add(Expression::Ddx { value: exponential, variable: TangentPass::OWN }, ValueType::F64);
     let code = Differentiation::of_value(&mut builder, vec![], slope, SignalValues::default()).expect("differentiable");
     assert_eq!((code.value, code.statements.len()), (Some(slope), 0), "the value keeps its id and holds its statements");

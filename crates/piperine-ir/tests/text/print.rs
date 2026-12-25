@@ -179,7 +179,10 @@ impl Rewrite {
                     Rewrite::id(&mut fields["function"], functions);
                     Rewrite::ids(&mut fields["arguments"], expressions);
                 }
-                "Math" => Rewrite::ids(&mut fields["arguments"], expressions),
+                "Method" => {
+                    Rewrite::id(&mut fields["receiver"], expressions);
+                    Rewrite::ids(&mut fields["arguments"], expressions);
+                }
                 "Closure" => Rewrite::id(&mut fields["body"], expressions),
                 "Limit" => ["unlimited", "limiter", "seed"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
                 "Stimulus" => ["magnitude", "phase"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
@@ -416,9 +419,9 @@ fn structural_text_is_the_tree_with_types() {
     for line in [
         // re-pinned by T250 (C148): `temperature()` is the `Option<f64>` enum and `unwrap_or` the call of its `std` method
         "    let nvt = (n * vt(\"std::option::Option<T>.unwrap_or::<f64>\"(if temperature_given() { (\"Option<f64>\"::Some(temperature()) : t0) } else { (\"Option<f64>\"::None() : t0) }, 300.15)))",
-        "    let vcrit = (nvt * ln((nvt / (sqrt(2.0) * is))))",
+        "    let vcrit = (nvt * (nvt / (2.0.sqrt() * is)).ln())",
         "    let vd = limit L0 (probe(a, k), |new, old| pnjlim(new, old, nvt, vcrit), seed vcrit)",
-        "    let id = (is * (exp((vd / nvt)) - 1.0))",
+        "    let id = (is * ((vd / nvt).exp() - 1.0))",
         "    b0.flow +> direct (id + (gmin() * vd)), ddt (cj0 * vd)",
     ] {
         assert!(diode.lines().any(|l| l == line), "missing {line:?} in {diode}");

@@ -9,7 +9,7 @@ use devices::Devices;
 use piperine_ir_fixtures::sources::RustSources;
 use piperine_ir::{
     BinaryOp, Body, BodyId, BodyNode, BodySpec, Branch, BranchKind, NodeRef, AnalogSite, TypeConstant, ValueEnvironment, Expression, ExpressionId, FunctionHandle,
-    FunctionId, InstanceHandle, InstanceId, InstanceSpec, Ir, IrBuilder, MathFn, NatureHandle, NatureId, Node,
+    FunctionId, InstanceHandle, InstanceId, InstanceSpec, Ir, IrBuilder, ValueMethod, NatureHandle, NatureId, Node,
     NodeId, NodeRole, NodeSpec, Operator, IrOrigin, IrQuantity, QuantityRole, IrReal, Statement, StatementId,
     Terminal, UnaryOp, ValueType,
 };
@@ -254,10 +254,6 @@ impl Reach {
             Expression::SessionParameter { .. } => {}
             Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => Reach::expression(ir, *index, out),
             Expression::Unwrap { expression, .. } => Reach::expression(ir, *expression, out),
-            Expression::Same { first: a, second: b } => {
-                Reach::expression(ir, *a, out);
-                Reach::expression(ir, *b, out);
-            }
             Expression::LevelCast { expression, .. } => Reach::expression(ir, *expression, out),
             Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => Reach::expression(ir, *expression, out),
             Expression::Method { receiver, arguments: args, .. } => {
@@ -283,13 +279,13 @@ impl Reach {
                     Reach::expression(ir, *v, out);
                 }
             }
-            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => {
+            Expression::Call { arguments: args, .. } => {
                 for a in args {
                     Reach::expression(ir, *a, out);
                 }
             }
             Expression::Closure { body, .. } => Reach::expression(ir, *body, out),
-            Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } | Expression::TableDerivative { abscissa: x, .. } => Reach::expression(ir, *x, out),
+            Expression::Table { abscissa: x, .. } => Reach::expression(ir, *x, out),
             Expression::Limit { unlimited: x, limiter: f, seed, .. } => {
                 Reach::expression(ir, *x, out);
                 Reach::expression(ir, *f, out);
@@ -334,9 +330,8 @@ fn value_code_of_the_subset_is_representable() {
     assert!(has(|e| matches!(e, Expression::If { .. })));
     assert!(has(|e| matches!(e, Expression::Block { statements, value: Some(_) } if statements.len() == 1)));
     assert!(has(|e| matches!(e, Expression::Call { arguments: args, .. } if args.len() == 1)));
-    for f in [MathFn::Exp, MathFn::Ln, MathFn::Sqrt, MathFn::Abs] {
-        assert!(has(|e| matches!(e, Expression::Math { .. })));
-        assert!(kinds.iter().any(|e| matches!(e, Expression::Math { function: g, .. } if *g == f)), "{f:?}");
+    for f in [ValueMethod::Exp, ValueMethod::Ln, ValueMethod::Sqrt, ValueMethod::Abs] {
+        assert!(kinds.iter().any(|e| matches!(e, Expression::Method { method: g, .. } if *g == f)), "{f:?}");
     }
     assert!(has(|e| matches!(e, Expression::Closure { params, .. } if params == &vec![2])));
     // The devices bring Param, Unit (as a statement) and the rest.
@@ -483,7 +478,7 @@ fn every_expression_records_its_type() {
             let value_type = ir.expression_type(id);
             let ok = match ir.expression(id) {
                 Expression::Environment(ValueEnvironment::TemperatureGiven) => *value_type == ValueType::Bool,
-                Expression::Real(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Math { .. } => *value_type == ValueType::F64,
+                Expression::Real(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Method { method: ValueMethod::Exp | ValueMethod::Ln | ValueMethod::Sqrt | ValueMethod::Abs, .. } => *value_type == ValueType::F64,
                 Expression::Limit { .. } | Expression::Stimulus { .. } | Expression::Call { .. } => *value_type == ValueType::F64,
                 Expression::Bool(_) | Expression::Unary { operator: UnaryOp::Not, .. } => *value_type == ValueType::Bool,
                 Expression::Unit => *value_type == ValueType::Unit,

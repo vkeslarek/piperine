@@ -65,7 +65,7 @@ use float_literal::FloatLiteral;
 
 use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, StatementId};
-use crate::model::{BinaryOp, DispatchArm, Expression, IrOrigin, MathFn, Statement, Terminal, UnaryOp, ValueMethod, ValueType};
+use crate::model::{BinaryOp, DispatchArm, Expression, IrOrigin, Statement, Terminal, UnaryOp, ValueMethod, ValueType};
 use crate::real::IrReal;
 
 /// What an expression is differentiated against.
@@ -276,7 +276,7 @@ impl<'b> Differentiation<'b> {
         })
     }
 
-    /// The tangent of a form of the arithmetic of a float: an operator, a math function, a method, a cast.
+    /// The tangent of a form of the arithmetic of a float: an operator, a method, a cast.
     fn scalar_form(&mut self, expression: ExpressionId, kind: Expression, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         let derivative = match kind {
             Expression::Unary { operator: UnaryOp::Neg, expression } => {
@@ -284,7 +284,6 @@ impl<'b> Differentiation<'b> {
                 self.negate(inner, origin)
             }
             Expression::Binary { operator: op, left: lhs, right: rhs } => self.binary(op, lhs, rhs, expression, origin)?,
-            Expression::Math { function: f, arguments: args } => self.math(f, args[0], expression, origin)?,
             Expression::Method { method, receiver, arguments: args } => self.method(method, receiver, &args, expression, origin)?,
             // a cast of a float to another width carries its tangent, rounded to that width; one of an integer or a `bool`, a step
             // function of the variable, is constant (a cast to the type of the operand is the operand, `tangent`)
@@ -295,9 +294,7 @@ impl<'b> Differentiation<'b> {
             Expression::Cast { .. } => self.zero(origin),
             // a value decoded from levels is made of `bool`s and integers, which are constant
             Expression::LevelCast { expression: levels, .. } if self.width.is_other_float() && !self.carries(&self.type_of(levels)) => self.zero(origin),
-            Expression::Table { abscissa, table, control } => self.table_tangent(abscissa, Expression::TableSlope { abscissa, table, control }, origin)?,
-            Expression::TableSlope { abscissa, table, control } => self.table_tangent(abscissa, Expression::TableDerivative { abscissa, order: 2, table, control }, origin)?,
-            Expression::TableDerivative { abscissa, order, table, control } => self.table_tangent(abscissa, Expression::TableDerivative { abscissa, order: order + 1, table, control }, origin)?,
+            Expression::Table { abscissa, order, table, control } => self.table_tangent(abscissa, Expression::Table { abscissa, order: order + 1, table, control }, origin)?,
             other => return Err(NotDifferentiable { form: Self::form_name(&other), origin: origin.clone(), pass: None }),
         };
         Ok(self.tangent_expression(derivative))
@@ -424,35 +421,6 @@ impl<'b> Differentiation<'b> {
         }
     }
 
-    /// Applies the chain rule to a math function, returning its derivative expression.
-    fn math(&mut self, f: MathFn, x: ExpressionId, whole: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
-        let derivative = self.scalar(x)?;
-        if self.is_zero(derivative) {
-            return Ok(derivative);
-        }
-        Ok(match f {
-            // exp(x)' = exp(x)·x'
-            MathFn::Exp => self.product_of(whole, derivative, origin),
-            // ln(x)' = x'/x
-            MathFn::Ln => {
-                let x = self.again(x);
-                self.quotient(derivative, x, origin)
-            }
-            // sqrt(x)' = x' / (2·sqrt(x))
-            MathFn::Sqrt => {
-                let two = self.constant(2.0, origin);
-                let twice = self.product_with(two, whole, origin);
-                self.quotient(derivative, twice, origin)
-            }
-            // |x|' = signum(x)·x' (Appendix H.2): -x' at -0.0 and NaN at NaN, as `signum` is
-            MathFn::Abs => {
-                let x = self.again(x);
-                let sign = self.method_of(ValueMethod::Signum, x, &[], origin);
-                self.product(sign, derivative, origin)
-            }
-        })
-    }
-
     /// Builds a value method's derivative from its receiver and arguments, or reports an unsupported form.
     fn method(&mut self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId], whole: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         let derivatives: Vec<ExpressionId> = std::iter::once(receiver).chain(args.iter().copied()).map(|e| self.scalar(e)).collect::<Result<_, _>>()?;
@@ -485,7 +453,7 @@ impl<'b> Differentiation<'b> {
                 let square = self.square(receiver, origin);
                 let one = self.one(origin);
                 let gap = self.difference(one, square, origin);
-                let root = self.math_of(MathFn::Sqrt, gap, origin);
+                let root = self.method_of(ValueMethod::Sqrt, gap, &[], origin);
                 let slope = self.quotient(derivative, root, origin);
                 if method == ValueMethod::Acos { self.negate(slope, origin) } else { slope }
             }
@@ -528,7 +496,7 @@ impl<'b> Differentiation<'b> {
                     self.constant(logarithm, origin)
                 } else {
                     let base = self.constant(base, origin);
-                    self.math_of(MathFn::Ln, base, origin)
+                    self.method_of(ValueMethod::Ln, base, &[], origin)
                 };
                 let denominator = self.product_of(receiver, scale, origin);
                 self.quotient(derivative, denominator, origin)
@@ -598,7 +566,7 @@ impl<'b> Differentiation<'b> {
             ValueMethod::ExpM1 => {
                 // exp_m1(x)' = exp(x) · x'
                 let read = self.again(receiver);
-                let exponential = self.math_of(MathFn::Exp, read, origin);
+                let exponential = self.method_of(ValueMethod::Exp, read, &[], origin);
                 self.product(exponential, derivative, origin)
             }
             ValueMethod::Ln1p => {
@@ -608,10 +576,29 @@ impl<'b> Differentiation<'b> {
                 let denominator = self.sum(one, read, origin);
                 self.quotient(derivative, denominator, origin)
             }
+            // exp(x)' = exp(x)·x'
+            ValueMethod::Exp => self.product_of(whole, derivative, origin),
+            // ln(x)' = x'/x
+            ValueMethod::Ln => {
+                let read = self.again(receiver);
+                self.quotient(derivative, read, origin)
+            }
+            // sqrt(x)' = x' / (2·sqrt(x))
+            ValueMethod::Sqrt => {
+                let two = self.constant(2.0, origin);
+                let twice = self.product_with(two, whole, origin);
+                self.quotient(derivative, twice, origin)
+            }
+            // |x|' = signum(x)·x' (Appendix H.2): -x' at -0.0 and NaN at NaN, as `signum` is
+            ValueMethod::Abs => {
+                let read = self.again(receiver);
+                let sign = self.method_of(ValueMethod::Signum, read, &[], origin);
+                self.product(sign, derivative, origin)
+            }
             // a value held to 0 where it is not finite has the tangent held the same way
             ValueMethod::FiniteOrZero => self.method_of(ValueMethod::FiniteOrZero, derivative, &[], origin),
             // an integer method or a predicate answers no float: an integer and a `bool` are constant under `ddx`
-            ValueMethod::AbsDiff | ValueMethod::WrappingAdd | ValueMethod::WrappingSub | ValueMethod::WrappingMul | ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes | ValueMethod::RotateLeft | ValueMethod::RotateRight | ValueMethod::IntegerAbs | ValueMethod::Pow | ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows | ValueMethod::IsNan | ValueMethod::IsFinite | ValueMethod::IsInfinite => self.zero(origin),
+            ValueMethod::AbsDiff | ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes | ValueMethod::RotateLeft | ValueMethod::RotateRight | ValueMethod::IntegerAbs | ValueMethod::Pow | ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows | ValueMethod::IsNan | ValueMethod::IsFinite | ValueMethod::IsInfinite => self.zero(origin),
         })
     }
 
@@ -634,7 +621,7 @@ impl<'b> Differentiation<'b> {
             self.zero(origin)
         } else {
             let read = self.again(base);
-            let log = self.math_of(MathFn::Ln, read, origin);
+            let log = self.method_of(ValueMethod::Ln, read, &[], origin);
             let scaled = self.product_with(log, whole, origin);
             self.product(scaled, d_exponent, origin)
         };
@@ -697,7 +684,7 @@ impl<'b> Differentiation<'b> {
                     Some(value) => open.push(value),
                     None => return false,
                 },
-                Some(kind @ (Expression::Unary { .. } | Expression::Binary { .. } | Expression::Cast { .. } | Expression::Math { .. } | Expression::Method { .. } | Expression::If { .. })) => open.extend(kind.operands()),
+                Some(kind @ (Expression::Unary { .. } | Expression::Binary { .. } | Expression::Cast { .. } | Expression::Method { .. } | Expression::If { .. })) => open.extend(kind.operands()),
                 _ => return false,
             }
         }
@@ -739,7 +726,7 @@ impl<'b> Differentiation<'b> {
         match kind {
             Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } => "a loop",
             Expression::Break(_) | Expression::Continue | Expression::Return(_) => "a break, continue or return",
-            Expression::Unwrap { .. } | Expression::Same { .. } | Expression::LevelCast { .. } => "an `unwrap`, `same` or `cast::<..>`",
+            Expression::Unwrap { .. } | Expression::LevelCast { .. } => "an `unwrap` or a `cast::<..>`",
             _ => "this form",
         }
     }
@@ -892,11 +879,6 @@ impl<'b> Differentiation<'b> {
             return self.constant(negated, origin);
         }
         self.add_expression(Expression::Unary { operator: UnaryOp::Neg, expression: a }, self.width.clone(), origin)
-    }
-
-    /// Adds a one-argument math expression for a derivative and returns its id.
-    fn math_of(&mut self, f: MathFn, x: ExpressionId, origin: &IrOrigin) -> ExpressionId {
-        self.add_expression(Expression::Math { function: f, arguments: vec![x] }, self.width.clone(), origin)
     }
 
     /// Adds a value method expression for a derivative and returns its id.

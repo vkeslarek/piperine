@@ -6,7 +6,7 @@
 use crate::devices::Devices;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, TypeConstant, Drive, Event,
-    EventSource, Expression, ExpressionId, FunctionId, IrBuilder, PresencePart, MathFn, ValueMethod, NatureId, NodeRole, Operator, IrOrigin, BodyParam,
+    EventSource, Expression, ExpressionId, FunctionId, IrBuilder, PresencePart, ValueMethod, NatureId, NodeRole, Operator, IrOrigin, BodyParam,
     QuantityRole, DigitalReaction, IrReal, Statement, StatementId, Terminal, UnaryOp, ValueType,
 };
 
@@ -135,11 +135,6 @@ impl<'b> DigitalExpressionBuilder<'b> {
         self.builder.statement(Statement::Expression(e))
     }
 
-    /// `same(a, b)`.
-    pub fn same(&mut self, a: ExpressionId, b: ExpressionId) -> ExpressionId {
-        self.emit(Expression::Same { first: a, second: b }, ValueType::Bool)
-    }
-
     /// The `part` of `cast::<_, to>(expr)`, with the tags `to` decodes when it is an enum: whether the levels name a value of
     /// `to` (a `bool`), or that value (a `to`).
     pub fn level_cast(&mut self, expr: ExpressionId, to: ValueType, tags: Option<Vec<i128>>, part: PresencePart) -> ExpressionId {
@@ -151,8 +146,8 @@ impl<'b> DigitalExpressionBuilder<'b> {
     }
 
     /// A math function of one argument.
-    pub fn math(&mut self, f: MathFn, arg: ExpressionId, ty: ValueType) -> ExpressionId {
-        self.emit(Expression::Math { function: f, arguments: vec![arg] }, ty)
+    pub fn math(&mut self, f: ValueMethod, arg: ExpressionId, ty: ValueType) -> ExpressionId {
+        self.emit(Expression::Method { method: f, receiver: arg, arguments: Vec::new() }, ty)
     }
 
     /// A read of carrier `i`, which holds `ty`.

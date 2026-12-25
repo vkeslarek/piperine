@@ -2,6 +2,7 @@
 //! cases and of `Dpwm` prints as one kernel over the flat state, and no kernel carries a hidden known flag (the
 //! model of `explicit-unknowns` is kept).
 
+use piperine_transpile::print::PrintFacts;
 use piperine_transpile::print::fused::KernelPrinter;
 
 use crate::fused_source::FusedDesign;
@@ -12,18 +13,19 @@ struct DomainKernels;
 impl DomainKernels {
     /// The text of every kernel of the domains of `design`, one per run: definitions, event heads, reactions.
     fn function_kernels(design: &FusedDesign) -> Vec<String> {
+        let facts = PrintFacts::of(design.ir());
         let mut texts = Vec::new();
         for domain in &design.fusion.domains {
             for run in domain.schedule.definitions.iter().chain(&domain.schedule.events) {
                 let body = design.ir().body(run.body);
                 let plan = design.plans()[run.body.index()].as_ref().expect("a member's body runs");
-                let printer = KernelPrinter::new(body, plan);
+                let printer = KernelPrinter::new(facts.clone(), body, plan);
                 texts.push(printer.function_kernel(run.kernel as usize).unwrap_or_else(|e| panic!("{}: {} kernel {}: {e}", design.name, body.name(), run.kernel)));
             }
             for run in &domain.schedule.reactions {
                 let body = design.ir().body(run.body);
                 let plan = design.plans()[run.body.index()].as_ref().expect("a member's body runs");
-                let printer = KernelPrinter::new(body, plan);
+                let printer = KernelPrinter::new(facts.clone(), body, plan);
                 texts.push(printer.reaction_kernel(run.kernel as usize).unwrap_or_else(|e| panic!("{}: {} reaction {}: {e}", design.name, body.name(), run.kernel)));
             }
         }

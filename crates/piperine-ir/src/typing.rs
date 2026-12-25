@@ -146,13 +146,6 @@ impl Typing {
         }
     }
 
-    /// `same(a, b)`: two values of one type that has a `Repr` layout, compared level by level (a `Logic` included); a
-    /// plain `bool` (§22.1.4).
-    pub(crate) fn same(a: &ValueType, b: &ValueType) -> Option<ValueType> {
-        let fits = Typing::laid_out(a) && a == b;
-        fits.then_some(ValueType::Bool)
-    }
-
     /// One read of `cast::<A, B>(value)` (§22.1.3 rule 3), when `to` has the level count of the value's type: whether the
     /// levels name a value (`bool`), or that value (`to`).
     pub(crate) fn level_cast(value: &ValueType, to: &ValueType, part: PresencePart, types: &[TypeData]) -> Option<ValueType> {

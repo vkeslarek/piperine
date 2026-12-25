@@ -12,7 +12,7 @@ use piperine_abi::raw::{List, RawCommitSite, RawDeviceType, RawRead, RawShape, a
 use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::view::ShapeView;
-use piperine_ir::{BinaryOp, BodyId, Carrier, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, Ir, IrBuilder, MathFn, IrOrigin, TypeConstant, ValueType};
+use piperine_ir::{BinaryOp, BodyId, Carrier, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, Ir, IrBuilder, ValueMethod, IrOrigin, TypeConstant, ValueType};
 use piperine_plan::{PlanMode, Modules, PlanNetlist, PlanSource};
 use piperine_transpile::{Compiled, Transpiler};
 
@@ -104,13 +104,13 @@ impl ReactionBodies {
         let mut x = DigitalExpressionBuilder::new(b, F, 62, 9);
         let mut stmts = Vec::new();
         let (a, bb) = (x.carrier(1, ValueAliases::unsigned(8)), x.carrier(2, ValueAliases::unsigned(8)));
-        let same = x.same(a, bb);
+        let same = x.bin(BinaryOp::Eq, a, bb, ValueType::Bool);
         stmts.push(x.commit(4, same, None));
         let a = x.carrier(1, ValueAliases::unsigned(8));
         let recast = x.level_cast(a, ValueAliases::signed(8), None, piperine_ir::PresencePart::Value);
         stmts.push(x.commit(5, recast, None));
         let v = x.carrier(3, ValueType::F64);
-        let exp = x.math(MathFn::Exp, v, ValueType::F64);
+        let exp = x.math(ValueMethod::Exp, v, ValueType::F64);
         stmts.push(x.commit(6, exp, None));
         Buck::reaction(b, body, vec![rise], stmts, vec![], F, 61);
         body

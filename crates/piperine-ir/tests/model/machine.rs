@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use piperine_ir::{BinaryOp, EmitField, Expression, ExpressionId, FunctionId, Ir, MathFn, Place, Projection, Statement, StatementId, Terminal, UnaryOp, ValueMethod, ValueType};
+use piperine_ir::{BinaryOp, EmitField, Expression, ExpressionId, FunctionId, Ir, Place, Projection, Statement, StatementId, Terminal, UnaryOp, ValueMethod, ValueType};
 
 /// A value the evaluator computes.
 #[derive(Debug, Clone, PartialEq)]
@@ -205,15 +205,6 @@ impl<'a> Machine<'a> {
             Expression::Binary { operator, left, right } => self.binary(*operator, *left, *right, locals)?,
             Expression::If { condition, then, otherwise } => {
                 if self.eval(*condition, locals)?.truth() { self.eval(*then, locals)? } else { self.eval(*otherwise, locals)? }
-            }
-            Expression::Math { function, arguments } => {
-                let x = self.eval(arguments[0], locals)?.real();
-                Value::Real(match function {
-                    MathFn::Exp => x.exp(),
-                    MathFn::Ln => x.ln(),
-                    MathFn::Sqrt => x.sqrt(),
-                    MathFn::Abs => x.abs(),
-                })
             }
             Expression::Method { method, receiver, arguments } => self.method(*method, *receiver, arguments, locals)?,
             Expression::Cast { expression, to } => {
@@ -472,6 +463,10 @@ impl<'a> Machine<'a> {
             _ => {}
         }
         Ok(Value::Real(match method {
+            ValueMethod::Exp => x.exp(),
+            ValueMethod::Ln => x.ln(),
+            ValueMethod::Sqrt => x.sqrt(),
+            ValueMethod::Abs => x.abs(),
             ValueMethod::Sin => x.sin(),
             ValueMethod::Cos => x.cos(),
             ValueMethod::Tan => x.tan(),

@@ -7,7 +7,7 @@ use piperine_ir_fixtures::devices;
 use devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
     Addend, BinaryOp, BodyData, BodyId, BodyNode, Branch, BranchKind, QuantityRole, Child, TypeConstant, ValueEnvironment, Expression, ExpressionData,
-    ExpressionId, FunctionData, FunctionId, InstanceData, InstanceId, Ir, IrBuilder, Local, MathFn,
+    ExpressionId, FunctionData, FunctionId, InstanceData, InstanceId, Ir, IrBuilder, Local, 
     IrNatureData, NatureId, NodeData, NodeId, NodeRef, NodeRole, Operator, IrOrigin, BodyParam, IrQuantity,
     IrReal, AnalogSite, Statement, StatementId, Terminal, UnaryOp, ValueType,
 };
@@ -45,7 +45,6 @@ impl Bounds {
             SerdeBound::<Operator>(std::marker::PhantomData),
             SerdeBound::<UnaryOp>(std::marker::PhantomData),
             SerdeBound::<BinaryOp>(std::marker::PhantomData),
-            SerdeBound::<MathFn>(std::marker::PhantomData),
             SerdeBound::<ValueEnvironment>(std::marker::PhantomData),
             SerdeBound::<ValueType>(std::marker::PhantomData),
             SerdeBound::<TypeConstant>(std::marker::PhantomData),

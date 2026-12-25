@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Body, Expression, ExpressionId, FunctionId, Ir, Statement, StatementId, ValueEnvironment};
+use piperine_ir::{Body, Expression, ExpressionId, Ir, Statement, StatementId, ValueEnvironment};
 
 use crate::plan::{BodyPlan, PlanSource};
 
@@ -279,17 +279,17 @@ impl<'ir> Constancy<'ir> {
             }
             Expression::Environment(environment) => Self::read_environment(&mut reach, *environment),
             Expression::Call { function, .. } | Expression::FunctionRef(function) => {
-                for environment in FunctionEnvironment::reads(self.ir, *function) {
+                for environment in self.ir.environment_reads(*function) {
                     Self::read_environment(&mut reach, environment);
                 }
             }
             Expression::Break(_) | Expression::Continue => reach.exits = true,
             Expression::Return(_) => reach.returns = true,
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => {}
-            Expression::Unary { .. } | Expression::Binary { .. } | Expression::Same { .. } | Expression::Cast { .. } | Expression::LevelCast { .. } | Expression::Math { .. } | Expression::Method { .. } => {}
+            Expression::Unary { .. } | Expression::Binary { .. } | Expression::Cast { .. } | Expression::LevelCast { .. } | Expression::Method { .. } => {}
             Expression::If { .. } | Expression::Block { .. } | Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Closure { .. } | Expression::CallValue { .. } => {}
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) => {}
-            Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } => {}
+            Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Table { .. } => {}
             _ => reach.varies = true,
         }
         reach
@@ -424,38 +424,5 @@ impl<'ir> Constancy<'ir> {
                 return;
             }
         }
-    }
-}
-
-/// What a function reads of the environment.
-struct FunctionEnvironment;
-
-impl FunctionEnvironment {
-    /// The environment reads of `function`, its own and those of every function it calls or names.
-    fn reads(ir: &Ir, function: FunctionId) -> BTreeSet<ValueEnvironment> {
-        let (mut reads, mut seen, mut read) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
-        let mut functions = vec![function];
-        while let Some(function) = functions.pop() {
-            if !seen.insert(function) {
-                continue;
-            }
-            let mut open = vec![ir.function(function).body()];
-            while let Some(e) = open.pop() {
-                if !read.insert(e) {
-                    continue;
-                }
-                let kind = ir.expression(e);
-                match kind {
-                    Expression::Environment(environment) => {
-                        reads.insert(*environment);
-                    }
-                    Expression::Call { function, .. } | Expression::FunctionRef(function) => functions.push(*function),
-                    _ => {}
-                }
-                open.extend(kind.operands());
-                open.extend(kind.statements().iter().flat_map(|statement| ir.statement(*statement).operands()));
-            }
-        }
-        reads
     }
 }

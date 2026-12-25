@@ -6,6 +6,7 @@
 //! (§1 rule 5: a width is any `N >= 1`; Q4 of the user: IEEE 754 bit patterns, two's complement
 //! limbs).
 
+use crate::printed::Printed;
 use piperine_ir_fixtures::digital;
 use crate::shape;
 
@@ -165,14 +166,18 @@ fn a_math_function_is_typed_by_its_operand() {
     for value_type in [ValueType::F32, ValueType::F16, ValueType::F128] {
         let typed = Widths::ir(|b| {
             let operand = Widths::expression(b, Expression::FloatBits(0), value_type.clone(), 3);
-            let root = Widths::expression(b, Expression::Math { function: piperine_ir::MathFn::Sqrt, arguments: vec![operand] }, value_type.clone(), 3);
+            let root = Widths::expression(b, Expression::Method { method: piperine_ir::ValueMethod::Sqrt, receiver: operand, arguments: vec![] }, value_type.clone(), 3);
             let value = Widths::expression(b, Expression::Cast { expression: root, to: ValueType::F64 }, ValueType::F64, 3);
             (vec![], value)
         });
         assert_eq!(typed.check(), vec![], "sqrt of a {value_type} is a {value_type}");
+        if value_type == ValueType::F32 {
+            // the structural form writes no type for the method: its receiver's implies it
+            Printed::holds(&typed, &["    b0.flow +> direct (0.0f32.sqrt() as f64)"]);
+        }
         let mismatched = Widths::ir(|b| {
             let operand = Widths::expression(b, Expression::FloatBits(0), value_type.clone(), 3);
-            let value = Widths::expression(b, Expression::Math { function: piperine_ir::MathFn::Sqrt, arguments: vec![operand] }, ValueType::F64, 3);
+            let value = Widths::expression(b, Expression::Method { method: piperine_ir::ValueMethod::Sqrt, receiver: operand, arguments: vec![] }, ValueType::F64, 3);
             (vec![], value)
         });
         assert!(!mismatched.check().is_empty(), "sqrt of a {value_type} is not an f64");

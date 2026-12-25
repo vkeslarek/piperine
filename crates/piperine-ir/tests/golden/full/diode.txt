@@ -18,9 +18,9 @@ body Diode  @devices.msl:31:1
   local old: f64
   analog
     let nvt = (n * vt("std::option::Option<T>.unwrap_or::<f64>"(if temperature_given() { "Option<f64>"::Some(temperature()) } else { "Option<f64>"::None() }, 300.15)))
-    let vcrit = (nvt * ln((nvt / (sqrt(2.0) * is))))
+    let vcrit = (nvt * (nvt / (2.0.sqrt() * is)).ln())
     let vd = limit L0 (probe(a, k), |new, old| pnjlim(new, old, nvt, vcrit), seed vcrit)
-    let id = (is * (exp((vd / nvt)) - 1.0))
+    let id = (is * ((vd / nvt).exp() - 1.0))
     b0.flow +> direct (id + (gmin() * vd)), ddt (cj0 * vd)
 fn vt(t: f64) -> f64  @analog.msl:10:1
   local t: f64
@@ -32,7 +32,7 @@ fn pnjlim(new: f64, old: f64, nvt: f64, vcrit: f64) -> f64  @analog.msl:21:1
   local vcrit: f64
   local arg: f64
   local arg: f64
-  if ((new > vcrit) && (abs((new - old)) > (2.0 * nvt))) { if (old > 0.0) { let arg = ((new - old) / nvt); if (arg > 0.0) { (old + (nvt * (2.0 + ln((arg - 2.0))))) } else { (old - (nvt * (2.0 + ln((2.0 - arg))))) } } else { (nvt * ln((new / nvt))) } } else { if (new < 0.0) { let arg = if (old > 0.0) { ((-old) - 1.0) } else { ((2.0 * old) - 1.0) }; if (new < arg) { arg } else { new } } else { new } }
+  if ((new > vcrit) && ((new - old).abs() > (2.0 * nvt))) { if (old > 0.0) { let arg = ((new - old) / nvt); if (arg > 0.0) { (old + (nvt * (2.0 + (arg - 2.0).ln()))) } else { (old - (nvt * (2.0 + (2.0 - arg).ln()))) } } else { (nvt * (new / nvt).ln()) } } else { if (new < 0.0) { let arg = if (old > 0.0) { ((-old) - 1.0) } else { ((2.0 * old) - 1.0) }; if (new < arg) { arg } else { new } } else { new } }
 fn "std::option::Option<T>.unwrap_or::<f64>"(self: t0, d: f64) -> f64  @option.msl:1:1  // instance of std::option::Option<T>.unwrap_or
   local self: t0
   local d: f64
@@ -57,7 +57,7 @@ arenas
   e8: f64 = local 0  @analog.msl:22:8
   e9: f64 = local 1  @analog.msl:22:8
   e10: f64 = sub e8 e9  @analog.msl:22:8
-  e11: f64 = abs (e10)  @analog.msl:22:8
+  e11: f64 = abs e10 ()  @analog.msl:22:8
   e12: f64 = real 2.0  @analog.msl:22:8
   e13: f64 = local 2  @analog.msl:22:8
   e14: f64 = mul e12 e13  @analog.msl:22:8
@@ -80,7 +80,7 @@ arenas
   e31: f64 = local 4  @analog.msl:25:17
   e32: f64 = real 2.0  @analog.msl:25:17
   e33: f64 = sub e31 e32  @analog.msl:25:17
-  e34: f64 = ln (e33)  @analog.msl:25:17
+  e34: f64 = ln e33 ()  @analog.msl:25:17
   e35: f64 = add e30 e34  @analog.msl:25:17
   e36: f64 = mul e29 e35  @analog.msl:25:17
   e37: f64 = add e28 e36  @analog.msl:25:17
@@ -90,7 +90,7 @@ arenas
   e41: f64 = real 2.0  @analog.msl:25:17
   e42: f64 = local 4  @analog.msl:25:17
   e43: f64 = sub e41 e42  @analog.msl:25:17
-  e44: f64 = ln (e43)  @analog.msl:25:17
+  e44: f64 = ln e43 ()  @analog.msl:25:17
   e45: f64 = add e40 e44  @analog.msl:25:17
   e46: f64 = mul e39 e45  @analog.msl:25:17
   e47: f64 = sub e38 e46  @analog.msl:25:17
@@ -100,7 +100,7 @@ arenas
   e51: f64 = local 0  @analog.msl:25:17
   e52: f64 = local 2  @analog.msl:25:17
   e53: f64 = div e51 e52  @analog.msl:25:17
-  e54: f64 = ln (e53)  @analog.msl:25:17
+  e54: f64 = ln e53 ()  @analog.msl:25:17
   e55: f64 = mul e50 e54  @analog.msl:25:17
   e56: f64 = if e19 e49 e55  @analog.msl:25:17
   e57: f64 = local 0  @analog.msl:27:15
@@ -159,11 +159,11 @@ arenas
   e110: f64 = local 0  @devices.msl:38:17
   e111: f64 = local 0  @devices.msl:38:17
   e112: f64 = real 2.0  @devices.msl:38:17
-  e113: f64 = sqrt (e112)  @devices.msl:38:17
+  e113: f64 = sqrt e112 ()  @devices.msl:38:17
   e114: f64 = param 0  @devices.msl:38:17
   e115: f64 = mul e113 e114  @devices.msl:38:17
   e116: f64 = div e111 e115  @devices.msl:38:17
-  e117: f64 = ln (e116)  @devices.msl:38:17
+  e117: f64 = ln e116 ()  @devices.msl:38:17
   e118: f64 = mul e110 e117  @devices.msl:38:17
   e119: f64 = probe n0 n1  @devices.msl:39:28
   e120: f64 = local 4  @devices.msl:39:28
@@ -178,7 +178,7 @@ arenas
   e129: f64 = local 2  @devices.msl:40:17
   e130: f64 = local 0  @devices.msl:40:17
   e131: f64 = div e129 e130  @devices.msl:40:17
-  e132: f64 = exp (e131)  @devices.msl:40:17
+  e132: f64 = exp e131 ()  @devices.msl:40:17
   e133: f64 = real 1.0  @devices.msl:40:17
   e134: f64 = sub e132 e133  @devices.msl:40:17
   e135: f64 = mul e128 e134  @devices.msl:40:17

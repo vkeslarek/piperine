@@ -20,7 +20,7 @@ pub trait PlainClamp: Sized {
 impl PlainClamp for f32 {
     fn clamped(self, lo: f32, hi: f32) -> f32 {
         if !(lo <= hi) {
-            Panic::raise(format!("E0105: `clamp` with a lower bound {lo:?} above the upper bound {hi:?}, or a NaN bound"));
+            Panic::raise(format!("`clamp` with a lower bound {lo:?} above the upper bound {hi:?}, or a NaN bound"));
         }
         f32::clamp(self, lo, hi)
     }
@@ -29,7 +29,7 @@ impl PlainClamp for f32 {
 impl PlainClamp for f64 {
     fn clamped(self, lo: f64, hi: f64) -> f64 {
         if !(lo <= hi) {
-            Panic::raise(format!("E0105: `clamp` with a lower bound {lo:?} above the upper bound {hi:?}, or a NaN bound"));
+            Panic::raise(format!("`clamp` with a lower bound {lo:?} above the upper bound {hi:?}, or a NaN bound"));
         }
         f64::clamp(self, lo, hi)
     }
@@ -488,7 +488,7 @@ impl<const N: usize> RuntimeReal for RealDual<N> {
 
     fn clamp(self, lo: RealDual<N>, hi: RealDual<N>) -> RealDual<N> {
         if !(lo.value <= hi.value) {
-            Panic::raise(format!("E0105: `clamp` with a lower bound {:?} above the upper bound {:?}, or a NaN bound", lo.value, hi.value));
+            Panic::raise(format!("`clamp` with a lower bound {:?} above the upper bound {:?}, or a NaN bound", lo.value, hi.value));
         }
         // H.1 rule 3 and H.2 rule 4, with the tangent of the side taken: `dlo` below, `dhi` above, `dx` inside (a NaN value stays)
         if self.value < lo.value {

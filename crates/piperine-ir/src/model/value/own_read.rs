@@ -88,11 +88,11 @@ impl Expression {
             Expression::SessionParameter { parameter, .. } => ExpressionRead::SessionParameter(*parameter),
             Expression::Fired(event) => ExpressionRead::Fired(*event),
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => ExpressionRead::Nothing,
-            Expression::Unary { .. } | Expression::Binary { .. } | Expression::Same { .. } | Expression::Cast { .. } | Expression::LevelCast { .. } | Expression::Method { .. } | Expression::Math { .. } => ExpressionRead::Nothing,
+            Expression::Unary { .. } | Expression::Binary { .. } | Expression::Cast { .. } | Expression::LevelCast { .. } | Expression::Method { .. } => ExpressionRead::Nothing,
             Expression::If { .. } | Expression::Block { .. } | Expression::Closure { .. } | Expression::CallValue { .. } | Expression::Dispatch { .. } | Expression::Panic { .. } | Expression::Ddx { .. } => ExpressionRead::Nothing,
             Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) => ExpressionRead::Nothing,
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } => ExpressionRead::Nothing,
-            Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } => ExpressionRead::Nothing,
+            Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Table { .. } => ExpressionRead::Nothing,
         }
     }
 }

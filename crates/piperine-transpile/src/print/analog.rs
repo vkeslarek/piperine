@@ -24,7 +24,6 @@ pub(crate) mod read_tangent;
 pub mod site;
 pub(crate) mod terms_function;
 
-use std::cell::OnceCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
@@ -40,7 +39,7 @@ use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit};
 use open_blocks::OpenBlocks;
 use read_tangent::TangentCall;
 use terms_function::TermsFunction;
-use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, OutputPrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, BodyNames};
+use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, OutputPrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, BodyNames, PrintFacts};
 
 /// Prints the analog functions of one body from its plan.
 #[derive(Debug)]
@@ -59,12 +58,17 @@ pub struct AnalogPrinter<'a> {
     /// The accumulators of the structured form of `terms_block`; `None` for a body whose
     /// contributions are all top-level statements and that has no switch branch.
     pub(crate) sums: Option<ContributionSums>,
-    /// The type items of the design, built at the first composite param the printer reads and
-    /// kept for the rest: a real param never builds them.
-    type_items: OnceCell<TypeItems<'a>>,
     /// The most statements one function of the `terms` block holds before the block is split into runs
     /// (`chunks.rs`); `BlockChunks::BOUND` unless a test sets another.
     block_bound: usize,
+}
+
+/// One argument of a call of a block at a `RealDual`.
+pub(crate) struct BlockArgument {
+    /// The Rust text of the argument.
+    pub(crate) text: String,
+    /// Whether it is a `RealDual` of the block's width, which gives Rust the block's number type.
+    pub(crate) names_the_real: bool,
 }
 
 /// What a slice of the `analog` block holds: its top-level statements in source order, and the
@@ -80,10 +84,15 @@ pub struct Slice {
 impl<'a> AnalogPrinter<'a> {
     /// A printer for the body's plan, with analog reads and contribution sums prepared.
     pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> AnalogPrinter<'a> {
+        Self::sharing(PrintFacts::of(body.ir()), body, plan)
+    }
+
+    /// As [`new`](Self::new), with the facts of the design shared.
+    pub fn sharing(facts: Rc<PrintFacts<'a>>, body: Body<'a>, plan: &'a BodyPlan) -> AnalogPrinter<'a> {
         let sums = ContributionSums::needed(body).then(|| ContributionSums::of(body));
         let names = Rc::new(BodyNames::of(body));
         let printer = |at_solution: bool| {
-            ExpressionPrinter::over(body.ir(), body, names.clone(), body.locals()).with_reads(ExpressionReads { at_solution, ..Self::expression_reads(body) }).with_differentiated(plan.differentiated_carriers())
+            ExpressionPrinter::over(facts.clone(), body, names.clone(), body.locals()).with_reads(ExpressionReads { at_solution, ..Self::expression_reads(body) }).with_differentiated(plan.differentiated_carriers())
         };
         let values = match &sums {
             Some(sums) => printer(false).with_contribution_sums(sums.clone()),
@@ -91,13 +100,13 @@ impl<'a> AnalogPrinter<'a> {
         };
         let values = values.with_prepared(plan.prepared());
         let (apart, settled) = (printer(false).without_terms().with_prepared(plan.prepared()), printer(true).without_terms().with_prepared(plan.prepared()));
-        AnalogPrinter { ir: body.ir(), body, plan, values, apart, settled, direct: printer(false).without_terms(), sums, type_items: OnceCell::new(), block_bound: BlockChunks::BOUND }
+        AnalogPrinter { ir: body.ir(), body, plan, values, apart, settled, direct: printer(false).without_terms(), sums, block_bound: BlockChunks::BOUND }
     }
 
     /// The expression printer of a site's own code over `locals`, the site's table of locals (a delay's, a
     /// convolution's closures'): a `Local` read indexes it.
     pub(crate) fn site_values(&self, locals: &[piperine_ir::Local]) -> ExpressionPrinter<'a> {
-        ExpressionPrinter::over(self.ir, self.body, self.values.names.clone(), locals).with_reads(Self::expression_reads(self.body)).with_differentiated(self.plan.differentiated_carriers())
+        ExpressionPrinter::over(self.values.facts.clone(), self.body, self.values.names.clone(), locals).with_reads(Self::expression_reads(self.body)).with_differentiated(self.plan.differentiated_carriers())
     }
 
     /// The expression printer of the code of a function of `mode`.
@@ -445,7 +454,7 @@ impl<'a> AnalogPrinter<'a> {
                 }
                 ExpressionRead::Drives(drives) => sources.extend(drives.iter().map(|c| PlanSource::Carrier(*c))),
                 // a function used as a value reads the environment its closure passes on
-                ExpressionRead::Called(function) | ExpressionRead::Named(function) => sources.extend(ExpressionPrinter::environment_reads(self.ir, function).into_iter().filter_map(Self::environment_source)),
+                ExpressionRead::Called(function) | ExpressionRead::Named(function) => sources.extend(self.values.facts.environment_reads(function).iter().copied().filter_map(Self::environment_source)),
                 // what a site reads depends on the mode: it is told with the operands the mode walks, below
                 ExpressionRead::Limit(_) | ExpressionRead::Stimulus(_) => {}
                 ExpressionRead::Derivative(k) => {
@@ -557,15 +566,46 @@ impl<'a> AnalogPrinter<'a> {
         items.holds_real(ty).then(|| RealLift::new(self.body.ir(), items).expression(ty, name, &format!("RealDual<{slots}>"), 0))
     }
 
-    /// The type items of the design, built once per printer at the first read that needs them.
+    /// The type items of the design.
     fn type_items(&self) -> &TypeItems<'a> {
-        self.type_items.get_or_init(|| TypeItems::new(self.body.ir()))
+        self.values.facts.types()
     }
 
-    /// How many tables of type items the printer has built: none until a composite param or a unit
+    /// How many tables of type items the printer's facts hold: none until a composite param or a unit
     /// enum param is read, then one.
     pub fn type_item_tables(&self) -> usize {
-        usize::from(self.type_items.get().is_some())
+        usize::from(self.values.facts.types_are_built())
+    }
+
+    /// Writes to `t` function `k` of the body, planned as `f`, as the Rust `fn` `name` over its frame, under its comment, which
+    /// names it `label`: `body` holds its lines.
+    pub(crate) fn frame_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, label: &str, name: &str, body: &[String]) {
+        let reads: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
+        let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
+        t.line(&format!("// function {k} `{label}`: reads {}; writes {} @ {}", reads.join(", "), writes.join(", "), self.function_origin(k)));
+        t.line(&format!("fn {name}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
+        t.indented(|t| body.iter().for_each(|line| t.line(line)));
+        t.line("}");
+    }
+
+    /// The argument of a block for read `s`, named `name`, the read `i` of the plan: a real of its own slot when the block
+    /// differentiates by it, else its value at the block's real.
+    pub(crate) fn block_argument(&self, i: usize, s: PlanSource, name: &str, slots: usize) -> BlockArgument {
+        if i < slots {
+            BlockArgument { text: format!("RealDual::<{slots}>::seeded({name}, {i})"), names_the_real: true }
+        } else {
+            self.argument_beyond_slots(s, name, slots)
+        }
+    }
+
+    /// The argument of a block for read `s`, named `name`, that the block does not differentiate by, at `RealDual<slots>`:
+    /// lifted (`lifted`), as it is (`is_plain`) or a constant.
+    pub(crate) fn argument_beyond_slots(&self, s: PlanSource, name: &str, slots: usize) -> BlockArgument {
+        match self.lifted(s, name, slots) {
+            Some(text) => BlockArgument { text, names_the_real: false },
+            None if self.is_plain(s) => BlockArgument { text: name.to_string(), names_the_real: false },
+            None => BlockArgument { text: format!("RealDual::<{slots}>::constant({name})"), names_the_real: true },
+        }
     }
 
     /// Whether a generic block takes read `s` as it is rather than as a `RuntimeReal` (so it is no

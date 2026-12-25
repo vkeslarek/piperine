@@ -5,7 +5,7 @@
 //! `a - |b| · floor(a / |b|)`, so its tangent is `da - db · signum(b) · floor(a / |b|)`.
 
 use crate::ids::ExpressionId;
-use crate::model::{IrOrigin, MathFn, ValueMethod};
+use crate::model::{IrOrigin, ValueMethod};
 
 use super::Differentiation;
 
@@ -28,7 +28,7 @@ impl Differentiation<'_> {
             return d_receiver;
         }
         let read = self.again(divisor);
-        let magnitude = self.math_of(MathFn::Abs, read, origin);
+        let magnitude = self.method_of(ValueMethod::Abs, read, &[], origin);
         let receiver = self.again(receiver);
         let ratio = self.quotient(receiver, magnitude, origin);
         let floor = self.method_of(ValueMethod::Floor, ratio, &[], origin);

@@ -173,7 +173,7 @@ impl<'b> Author<'b> {
             7 => {
                 let value = self.expression(depth - 1, scope);
                 let value = self.bounded(value);
-                self.writer.add(Expression::Math { function: piperine_ir::MathFn::Exp, arguments: vec![value] }, ValueType::F64)
+                self.writer.add(Expression::Method { method: piperine_ir::ValueMethod::Exp, receiver: value, arguments: vec![] }, ValueType::F64)
             }
             8 => {
                 let (left, right) = (self.expression(depth - 1, scope), self.expression(depth - 1, scope));

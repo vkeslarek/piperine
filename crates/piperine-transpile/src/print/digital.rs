@@ -14,18 +14,17 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use piperine_abi::raw::aspect;
-use piperine_ir::{Body, CarrierRole, EventSource, Ir, ValueType};
+use piperine_ir::{Body, CarrierRole, EventSource, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
 use crate::TranspileError;
 use crate::print::expression::ExpressionReads;
 use crate::print::frame::{FrameAccess, ReadAccess};
-use crate::print::{AnalogPrinter, OutputPrinter, Text, ExpressionPrinter, BodyNames};
+use crate::print::{AnalogPrinter, OutputPrinter, Text, ExpressionPrinter, BodyNames, PrintFacts};
 
 /// Prints the discrete functions of one body from its plan.
 #[derive(Debug)]
 pub struct DigitalPrinter<'a> {
-    pub(crate) ir: &'a Ir,
     pub(crate) body: Body<'a>,
     pub(crate) plan: &'a BodyPlan,
     /// The names of the reads and writes, shared with the analog printer.
@@ -41,9 +40,14 @@ pub struct DigitalPrinter<'a> {
 impl<'a> DigitalPrinter<'a> {
     /// A printer for the discrete functions of the body and its plan.
     pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> DigitalPrinter<'a> {
-        let names = AnalogPrinter::new(body, plan);
+        Self::sharing(PrintFacts::of(body.ir()), body, plan)
+    }
+
+    /// As [`new`](Self::new), with the facts of the design shared.
+    pub fn sharing(facts: Rc<PrintFacts<'a>>, body: Body<'a>, plan: &'a BodyPlan) -> DigitalPrinter<'a> {
+        let names = AnalogPrinter::sharing(facts, body, plan);
         let (body_names, reads) = (names.values.names.clone(), Rc::new(Self::reads(&names)));
-        DigitalPrinter { ir: body.ir(), body, plan, names, body_names, reads, resolve_drives: body.resolve_drive_carriers().into_iter().collect() }
+        DigitalPrinter { body, plan, names, body_names, reads, resolve_drives: body.resolve_drive_carriers().into_iter().collect() }
     }
 
     /// The reads of the `ExpressionPrinter`s of the body `names` prints: nodes and carriers by their variables.
@@ -273,7 +277,7 @@ impl<'a> DigitalPrinter<'a> {
         if !drive.path.is_empty() {
             return Err(self.unsupported(&format!("a drive of a part of the value of `{}`", carrier.name)));
         }
-        let values = ExpressionPrinter::of_drive(self.ir, self.body, self.body_names.clone()).with_reads(self.reads.clone());
+        let values = ExpressionPrinter::of_drive(self.names.values.facts.clone(), self.body, self.body_names.clone()).with_reads(self.reads.clone());
         let value = values.expression(drive.value)?;
         let mut lines = self.binds(&values, access, &f.reads, &[])?;
         let mut t = Text::new();
@@ -360,7 +364,7 @@ impl<'a> DigitalPrinter<'a> {
         let Some(f) = self.plan.functions().get(k) else {
             return Err(self.unsupported(&format!("function {k} as an event")));
         };
-        let values = ExpressionPrinter::of_drive(self.ir, self.body, self.body_names.clone()).with_reads(self.reads.clone());
+        let values = ExpressionPrinter::of_drive(self.names.values.facts.clone(), self.body, self.body_names.clone()).with_reads(self.reads.clone());
         let (fired, guard, origin, what) = self.event_source(k, f)?;
         let condition = match guard {
             Some(g) => Some(values.condition(g)?),
