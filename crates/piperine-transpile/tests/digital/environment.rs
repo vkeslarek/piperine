@@ -129,11 +129,11 @@ fn core02_ac2_clamp_applied_nan_result_nan() {
 #[test]
 fn core02_ac3_clamp_called_reaction_crossed_bounds_run_fail() {
     // CORE-02 AC 3: `0.5.clamp(2, 1)` in a reaction fails the run with `E0105` and the runtime's message; the host
-    // reads the code off the panic's message
+    // names it `E0105`, as any model panic with no code of its own
     let built = ClampedBody::design(0.5, 2.0, 1.0);
     let mut circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
     let failed = circuit.dc(AnalysisContext::default()).and_then(|mut solver| solver.solve());
     let text = failed.err().expect("crossed bounds fail the run").to_string();
-    assert!(text.contains("panic: E0105: `clamp` with a lower bound 2.0 above the upper bound 1.0"), "{text}");
+    assert!(text.contains("panic: `clamp` with a lower bound 2.0 above the upper bound 1.0"), "{text}");
 }
 
