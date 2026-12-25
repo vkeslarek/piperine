@@ -713,8 +713,8 @@ host gives it a new value through the param of the placer its block reads *(PARA
   `charge(q) +> step(last_accepted(q), ..);` is legal feedback.
 - **§8.3.6** **The core is modules and functions.** `noise` and `at` are intrinsic modules of `std::core` (§14), found by the
   identity of their declaration (P1.7); they follow §8.3.1 to §8.3.5 and no others, and the result of each has a direct dependence
-  on its operands. `ddt`, `delay`, `limit`, `convolve`, `cross` and `last_accepted` are intrinsic functions over a carrier (§14
-  rule 3a): they place nothing, and the result of each but `last_accepted` has a direct dependence on the potential of its carrier,
+  on its operands. The functions over a carrier (§14
+  rule 3a) place nothing, and the result of each but `last_accepted` has a direct dependence on the potential of its carrier,
   as a probe's has. `last_accepted`'s has the stage `solve` and none (§14.15).
 - **§8.3.7** Arguments follow the one rule of §3.2: connections and operands are positional, in port-list
   order, and trailing optional operands (those whose type implements `Omittable`) **MAY** be left out or passed by name; a

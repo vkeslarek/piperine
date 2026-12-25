@@ -457,7 +457,7 @@ later microstep.
   either order. This behavior is the **transport delay**.
 - **§12.1.5** **Probes read the latest solution at the instant** the event fired: at `(t, n)`,
   the solution at `t`, solved in §15 step 1 on the left value (§15 step 3.3). A reaction that probes makes its instant a time point of
-  the solver (§17.2). A function over a carrier read there (`ddt`, `delay`, `last_accepted`, `convolve`, `limit`) reads
+  the solver (§17.2). A function over a carrier (§14 rule 3a) read there reads
   what §14 gives it for a reaction (§14 rule 7; §14.5.4, §14.7.5, §14.14.9, §14.15.9).
 - **§12.1.6** **A reaction never suspends.** It runs to completion at its instant. A sequence over
   time is visible state (§12.2).
@@ -909,7 +909,8 @@ them. A function over a carrier is declared like `potential` (`N: Continuous`) a
   It takes no param block, has no `pub` items, and an alias cannot target it (`E0380`; exception 3). A placement of one is an
   instance like any (P5.3): bound by a `let` it has the name of the `let`; otherwise it is anonymous, with the path component
   `<module>#[<k>]` the host reads (§21 rule 3). Its result is a named value that the placer may read any number of times (P5.4).
-- **§14 rule 3a** **A function over a carrier places nothing.** `ddt`, `delay`, `last_accepted`, `convolve`, `limit` and `cross` are intrinsic
+- **§14 rule 3a** **A function over a carrier places nothing.** The functions over a carrier are `ddt`, `delay`, `last_accepted`,
+  `convolve`, `limit` and `cross`; a rule that says "a function over a carrier" means these six. They are intrinsic
   functions (§3 rule 10), bounded by `N: Continuous` as `potential` is; their first parameter and `b` name a branch as a probe's
   nodes do. They add no instance and no path, and stand in a `fn`, a closure and a reaction body wherever a probe stands. An `f64`
   expression in the place of the carrier is `E0187` (§5.3.12). Over a node that a run-time condition chooses, each call reads the

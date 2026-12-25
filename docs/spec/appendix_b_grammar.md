@@ -52,7 +52,7 @@ The language has **64** such constructs. Everything else a model uses is the sta
 | 18 | named arguments | call rule | `name: value` after the positional arguments | §3.2 |
 | 19 | SI suffixes | literal | `1k`, `2.2u`: an `f64` times a power of ten | A.2 |
 | 20 | `Event` | type | something that fires at instants | §13 |
-| 21 | `Analysis` | type | the closed enum `Dc`, `Transient`, `Ac`, `Noise`, `Static` | §11.1 |
+| 21 | `Analysis` | type | the closed enum `Dc`, `Transient`, `Ac`, `Noise` | §11.1 |
 | 22 | `uN` / `iN` / `fN` | types | `UInt<N>`, `Int<N>`, `Float<N>` and their short names | §1 |
 | 23 | `Repr` | trait | lays a value type out on levels | §2 |
 | 24 | `Nature` | trait | the bound satisfied by every nature | §6 rule 4, §8.3 |
@@ -168,9 +168,8 @@ Which expression forms stand in which position is a consequence of the stage of 
 3. Placing a module is allowed where "Places" says yes and nowhere else: a placement in a reaction body or in a `fn` is
    `E0350`, an instance in a `for` whose trip count is not `const` is `E0416` (row 18). Placing `at` in an
    `analog` block is a placement like any other there; in a reaction body it is `E0350`; in the body of a `fn` whose result is `Event` it is placed
-   where the `fn` is called (*PARA REVISÃO, pending user review*); and `E0443` is retired: the `Event` of a `cross` or an `at` that stands as a definition or an argument is judged as any `Event` there (`E0441`, Part IV §13 rules 10 and 22). `ddt`,
-   `delay`, `convolve`, `last_accepted`, `limit` and `cross` are functions over a carrier: they place nothing and stand where a probe stands, in a
-   reaction body and a `fn` too (§14 rule 3a).
+   where the `fn` is called (*PARA REVISÃO, pending user review*); and `E0443` is retired: the `Event` of a `cross` or an `at` that stands as a definition or an argument is judged as any `Event` there (`E0441`, Part IV §13 rules 10 and 22). A function
+   over a carrier places nothing and stands where a probe stands, in a reaction body and a `fn` too (§14 rule 3a).
 4. A generation `for` or `if` (rows 3 and 4) unrolls over `const` values, one instance per iteration; under a `const`
    condition an `if` or `match` in `analog` elaborates one arm, and under any other every arm exists.
 5. The environment functions are not elaboration constants: none of them stands in a `const` position.

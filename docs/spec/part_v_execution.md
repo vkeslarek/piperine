@@ -566,6 +566,7 @@ not executed.
 | `delay(a, td)` | `x` | `x(t − td)`; the operating point's `x` while `t < td` | as in the step | `exp(−jω·td)·x` |
 | `convolve(a, K, steady, response)` | `steady · x` | `steady · x₀ + Σⱼ wⱼ·(xⱼ − x₀)` over the accepted history and the iterate (§14.14.6) | as in the step; the history is kept | `response(freq()) · x` |
 | `limit(a, f)`, `x` the potential of `a` | bounds the Newton path; equals `x` at convergence | the same | the same | `x` |
+| `last_accepted(a)` | `None` | `Some` of the potential at the last accepted time point (§14.15.6) | what the step of that time point read (§14.15.9) | constant: no response (§14.15.4) |
 | `ddx(e, probe)` | the partial derivative at the iterate | the same | the same | the response of that value: the derivative of the partial derivative, times the response of what it reads (rule 5) *(PARA REVISÃO)* |
 | `noise(psd)` | 0; `psd` is not read | 0; not read | 0; not read | 0 in `Ac`; in `Noise` a source of density `psd`, carried through every operator by its response |
 | `ac_stim(mag, phase)` | 0 | 0 | 0 | the phasor in `Ac`; 0 in `Noise` |
@@ -784,7 +785,7 @@ three hold:
 3. A **rejected step** is a transient step whose result is discarded. It leaves everything
    unchanged: carriers, pending events, instance state, the analog history.
 4. An **accepted step** is a transient step whose solution becomes a time point. Instance
-   state (`ddt`, `delay`, `limit`, `cross`, and the nodes and carriers of stdlib modules)
+   state (that of the functions over a carrier, §14 rule 3a, and the nodes and carriers of stdlib modules)
    advances only on accepted steps.
 5. `bound_step(dt)` caps the step that follows the time point at which it was evaluated. The
    cap is the smallest `dt` among the calls executed in that time point's final evaluation of
