@@ -153,7 +153,8 @@ impl<'a> DigitalPrinter<'a> {
             let (reached, resolution) = (self.names.read_name(PlanSource::Reached(e)), self.names.read_name(PlanSource::Resolution));
             format!("commits_.rearm({at}, runtime::TimerClock {{ now: {now}, resolution: {resolution}, reached: {reached} }}, {timed});")
         } else {
-            format!("commits_.arm(0, {at}, {now}, {timed});")
+            let resolution = self.names.read_name(PlanSource::Resolution);
+            format!("commits_.arm(0, {at}, runtime::TimerClock {{ now: {now}, resolution: {resolution}, reached: f64::NEG_INFINITY }}, {timed});")
         };
         Ok(ReactionLines { values, lines: vec![line], origin: event.origin.clone() })
     }

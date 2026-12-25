@@ -173,8 +173,6 @@ fn an_impl_resolve_of_another_shape_is_e0203() {
     let wrong = [
         // `StandardValue` is not the nature's value
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64, bool> for Total { fn resolve<const N: usize>(d: [f64; N]) -> bool { false } }\nmodule Top() { }",
-        // a continuous nature
-        "impl Resolve<f64> for Electrical { fn resolve<const N: usize>(d: [f64; N]) -> f64 { 0.0 } }\nmodule Top() { }",
         // the parameter is not `[X; N]`
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: f64) -> f64 { d } }\nmodule Top() { }",
         // the result is not `StandardValue`
@@ -187,12 +185,18 @@ fn an_impl_resolve_of_another_shape_is_e0203() {
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { now() } }\nmodule Top() { }",
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { emit(\"log\", total: 1.0); 0.0 } }\nmodule Top() { }",
         "fn stamp() -> f64 { now() }\nnature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { stamp() } }\nmodule Top() { }",
+        // a continuous nature
+        "nature Warm; impl Potential<Voltage> for Warm { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; }\nimpl Flow<Current> for Warm { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\nimpl Resolve<f64> for Warm { fn resolve<const N: usize>(d: [f64; N]) -> f64 { 0.0 } }\nmodule Top() { }",
     ];
     for text in wrong {
         let source = Source::new(text);
         let diagnostics = Types::check_model(&source.design).expect_err(text);
         assert_eq!(diagnostics.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>().first().map(String::as_str), Some("E0203"), "{text}");
     }
+    // a nature of `std`: the crate rule (§3.7.7) refuses the impl, and nothing of its shape is judged
+    let foreign = Source::new("impl Resolve<f64> for Electrical { fn resolve<const N: usize>(d: [f64; N]) -> f64 { 0.0 } }\nmodule Top() { }");
+    let diagnostics = Types::check_model(&foreign.design).expect_err("an impl of a std trait for a std nature");
+    assert_eq!(diagnostics.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0187"]);
     let source = Source::new("nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64, bool> for Total { fn resolve<const N: usize>(d: [f64; N]) -> bool { false } }\nmodule Top() { }");
     let diagnostics = Types::check_model(&source.design).expect_err("E0203");
     assert!(diagnostics[0].diagnostic.message.contains("Total"), "{}", diagnostics[0].diagnostic.message);

@@ -27,7 +27,7 @@ impl Shape {
     fn over(locals: Vec<Local>) -> Shape {
         let mut builder = IrBuilder::new();
         let electrical = Devices::electrical(&mut builder);
-        let params = vec![BodyParam { name: "gain".into(), value_type: ValueType::F64, default: None, check: None, check_label: None, structural: false, origin: Self::origin() }];
+        let params = vec![BodyParam { name: "gain".into(), value_type: ValueType::F64, default: None, check: None, check_label: None, structural: false, source: Default::default(), origin: Self::origin() }];
         let nodes = vec![BodyNode { name: "p".into(), nature: electrical, role: NodeRole::Port, initial_value: None, origin: Self::origin() }];
         let body = builder.body(BodySpec { name: "Shape".into(), origin: Self::origin(), params, nodes, branches: vec![], limits: vec![], stimuli: vec![], locals, analog: None, children: vec![] });
         Shape { builder, body }

@@ -148,13 +148,18 @@ impl ValueLowering<'_, '_, '_> {
         self.import_tree(expr, &ConstTree::optional(Some(payload)), &option)
     }
 
-    /// `tree` as a constant of type `ty`.
+    /// `tree` as a constant of type `ty`; a tree that does not have the type is a fault at `expr`.
     pub(in crate::elaboration) fn import_tree(&mut self, expr: BodyExpressionId, tree: &ConstTree, ty: &ValueType) -> Result<TypeConstant, ConstFault> {
+        self.typed_tree(tree, ty).map_err(|why| ConstFault::mistyped(expr, why))
+    }
+
+    /// `tree` as a constant of type `ty`, or what in it does not have the type.
+    pub(in crate::elaboration) fn typed_tree(&mut self, tree: &ConstTree, ty: &ValueType) -> Result<TypeConstant, &'static str> {
         match (tree, ty) {
             // a unit variant of an enum with no field: its tag is the position of the variant
             (ConstTree::Scalar(TypeConstant::Integer(position)), ValueType::Enum(_)) => Ok(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ty.clone(), variant: Some(*position as u32), parts: Vec::new() }))),
             (ConstTree::Scalar(value), _) => Ok(*value),
-            (ConstTree::Composite { kind: CompositeKind::Range { .. }, .. }, _) if let Some(range) = Self::range_tree(tree) => self.import_tree(expr, &range, ty),
+            (ConstTree::Composite { kind: CompositeKind::Range { .. }, .. }, _) if let Some(range) = Self::range_tree(tree) => self.typed_tree(&range, ty),
             (ConstTree::Composite { kind: CompositeKind::Text(held), .. }, _) => Ok(TypeConstant::Integer(self.text_index(*held))),
             (ConstTree::Composite { kind, parts }, _) => {
                 let (variant, wanted) = match (kind, ty) {
@@ -163,14 +168,14 @@ impl ValueLowering<'_, '_, '_> {
                     (CompositeKind::Array, ValueType::Array(element, count)) => (None, vec![(**element).clone(); *count as usize]),
                     (CompositeKind::Struct, ValueType::Struct(id)) => (None, self.state.values.type_arena.field_types(*id).to_vec()),
                     (CompositeKind::Variant(position), ValueType::Enum(id)) => (Some(*position), self.state.values.type_arena.variant_field_types(*id, *position).to_vec()),
-                    _ => return Err(ConstFault::mistyped(expr, "a composite value that does not have the type its position needs")),
+                    _ => return Err("a composite value that does not have the type its position needs"),
                 };
                 if wanted.len() != parts.len() {
-                    return Err(ConstFault::mistyped(expr, "a composite value with a different number of parts than its type"));
+                    return Err("a composite value with a different number of parts than its type");
                 }
                 let mut constants = Vec::with_capacity(parts.len());
                 for (part, part_ty) in parts.iter().zip(&wanted) {
-                    constants.push(self.import_tree(expr, part, part_ty)?);
+                    constants.push(self.typed_tree(part, part_ty)?);
                 }
                 Ok(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ty.clone(), variant, parts: constants })))
             }

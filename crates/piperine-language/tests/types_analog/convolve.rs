@@ -1,7 +1,7 @@
 //! Scope: the type rows of `convolve` (Part IV §14.14): its value inputs, its two closures and its optional
 //! tolerances type as the declaration in `std/core.msl` says; a closure of another shape, or a value of another
 //! type, is the checker's plain mismatch at the argument; what it convolves is a carrier (`E0187` for an `f64`). The kernel
-//! inputs and the tolerances (row 19) and a `delay`'s `max` (row 15) are judged by their content stage (P2.6).
+//! inputs and the tolerances (row 5) and a `delay`'s `max` (row 15) are judged by their content stage (P2.6).
 
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::elaboration::SourceElaboration;
@@ -80,9 +80,9 @@ fn sm08_ac2_second_integral_steady_response_convolve_has_content() {
         let d = CheckedSource::diagnostics(&src);
         assert_eq!(CheckedSource::codes(&d), ["E0458"], "{body}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(&src, &d[0]), at, "{body}");
-        // re-pinned by T227 from "module `Top`" and "§14.14.1": the position judge says it (row 19, by the content stage), and its
+        // re-pinned by T227 from "module `Top`" and "§14.14.1": the position judge says it (row 5, by the content stage), and its
         // message names the position, the stage admitted and the chain to what is read
-        assert!(d[0].diagnostic.message.contains("admits at most `analysis`") && d[0].diagnostic.message.contains("row 19"), "{}", d[0].diagnostic.message);
+        assert!(d[0].diagnostic.message.contains("admits at most `analysis`") && d[0].diagnostic.message.contains("row 5"), "{}", d[0].diagnostic.message);
     }
     let constant = ConvolveSource::source(&ConvolveSource::call("|lag| lag * tau", "tau * 2.0", "|f| (tau * f, 0.0)", ""));
     assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&constant)), Vec::<String>::new(), "constant content is accepted");
@@ -119,7 +119,7 @@ impl AnalysisInputSource {
 
 #[test]
 fn elab05_ac2_tolerance_convolve_max_delay_constant_during_analysis() {
-    // ELAB-05 AC 2 (§14.14.2, §14.6.2; Appendix B.2.1, rows 19 and 15): a tolerance of `convolve` or the `max` of `delay`
+    // ELAB-05 AC 2 (§14.14.2, §14.6.2; Appendix B.2.1, rows 5 and 15): a tolerance of `convolve` or the `max` of `delay`
     // that is constant during the analysis is accepted, though it is no literal, param or operator: a function's result, a
     // block, an `if` over a param, the temperature; the check passes and the design elaborates to its one site
     for value in ["span()", "warm()", "{ let r = 2.0 * tau; r }", "if tau > 0.0 { 1e-3 } else { 1e-4 }", "temperature().unwrap_or(300.0) * 1e-6"] {
@@ -157,7 +157,7 @@ fn elab05_ac2_tolerance_convolve_max_delay_constant_during_analysis() {
     // position, where the lowering once judged the substituted form and named the caller's module
     for (placement, code, what) in [
         ("Lag(a, v(a) * 1e-3)", "E0452", "the argument of the value input `m`, read as the `max` of a `delay` in the callee"),
-        ("Kernel(a, v(a) * 1e-3)", "E0458", "the argument of the value input `t`, read as an input of `convolve` fixed once per analysis in the callee"),
+        ("Kernel(a, v(a) * 1e-3)", "E0458", "the argument of the value input `t`, read as the argument of the parameter `reltol` in the callee"),
     ] {
         let src = AnalysisInputSource::design(&format!("v(o) +> y;")).replace("module M(a: E, o: E) { tau: f64 = 1m; }", &format!("module M(a: E, o: E) {{ tau: f64 = 1m; let y = {placement}; }}"));
         let err = SourceElaboration::run(&src, "Top").map(|_| ()).expect_err(placement);
@@ -172,16 +172,16 @@ fn elab05_ac2_tolerance_convolve_max_delay_constant_during_analysis() {
 #[test]
 fn elab05_ac3_lag_k_v_given_second_integral_convolve() {
     // ELAB-05 AC 3 (§14.14.1, P2.6): `|lag| k * v(a)` given as the `second_integral` is `E0458`: the closure's content stage is
-    // that of the probe it reads, `continuous`, later than the `analysis` row 19 admits; its own stage, a closure read, is
+    // that of the probe it reads, `continuous`, later than the `analysis` row 5 admits; its own stage, a closure read, is
     // `const`, so only the content stage sees it
     let src = AnalysisInputSource::design(&format!("let k = tau * 2.0; v(o) +> convolve(a, |lag| k * v(a), 1.0, {RESPONSE});"));
     let found = CheckedSource::diagnostics(&src);
     assert_eq!(CheckedSource::codes(&found), ["E0458"], "{:?}", CheckedSource::messages(&found));
     assert_eq!(CheckedSource::snippet(&src, &found[0]), "|lag| k * v(a)");
     let message = &found[0].diagnostic.message;
-    assert!(message.contains("admits at most `analysis`") && message.contains("`continuous`") && message.contains("`v`") && message.contains("row 19"), "{message}");
+    assert!(message.contains("admits at most `analysis`") && message.contains("`continuous`") && message.contains("`v`") && message.contains("row 5"), "{message}");
     // a `linearized` read written in the closure is its content too: the body of a closure admits what its call site admits
-    // (row 24, SM-23), so the excess is row 19's `E0458` at the argument, said once (re-pinned from `E0450`, user-approved
+    // (row 24, SM-23), so the excess is row 5's `E0458` at the argument, said once (re-pinned from `E0450`, user-approved
     // 2026-12-22)
     let linearized = AnalysisInputSource::design(&format!("v(o) +> convolve(a, |lag| lag * ddx(v(a), v(a)), 1.0, {RESPONSE});"));
     let found = CheckedSource::diagnostics(&linearized);

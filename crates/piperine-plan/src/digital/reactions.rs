@@ -296,9 +296,10 @@ impl PlanDigital {
             set.0.insert(PlanSource::Time);
             // `at` is armed in a transient alone (§16.1 rule 3)
             set.0.insert(PlanSource::Analysis(ValueAnalysisKind::Transient));
-            // the time the timer fired for last, and the tick that tells it from the time of the instant (§13 rule 4)
+            // the tick that tells the time from the time of the instant (§13 rule 4), and the time the timer fired for last
+            set.0.insert(PlanSource::Resolution);
             if Self::is_rearmed(body, event) {
-                set.0.extend([PlanSource::Reached(event), PlanSource::Resolution]);
+                set.0.insert(PlanSource::Reached(event));
             }
             let mut on: Vec<u32> = pins.start.into_iter().collect();
             on.extend(pins.rearms.get(k).map_or(&[][..], Vec::as_slice).iter().map(|(_, pin)| *pin));

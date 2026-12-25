@@ -90,9 +90,9 @@ fn a_kernel_a_response_or_a_steady_gain_that_varies_is_e0458() {
     for src in varying {
         let (codes, messages) = ConvolveDesign::refused(&src);
         assert_eq!(codes, ["E0458"], "{src} {messages:?}");
-        // re-pinned by T227 from "module `M`" and "§14.14.1": the checker's position judge says it (row 19, by the content
+        // re-pinned by T227 from "module `M`" and "§14.14.1": the checker's position judge says it (row 5, by the content
         // stage) before elaboration, its message naming the position and the stage admitted
-        assert!(messages[0].contains("admits at most `analysis`") && messages[0].contains("row 19"), "{}", messages[0]);
+        assert!(messages[0].contains("admits at most `analysis`") && messages[0].contains("row 5"), "{}", messages[0]);
     }
     // a probe written in a closure is `E0458` (§14.14.2, `a body admits what its call site admits`, T223): re-pinned from `E0450`,
     // which a probe in a closure no longer is, and said once, by the checker, whose message names the module
@@ -112,11 +112,11 @@ fn a_kernel_a_response_or_a_steady_gain_that_varies_is_e0458() {
 fn a_tolerance_that_is_not_a_constant_or_a_param_is_p0001() {
     // §14.14.2: `reltol` and `abstol` are fixed once per analysis, as a `delay`'s `max` is. Re-pinned by T227 from `P0001`
     // ("a `convolve` reltol that is not a constant or a param", a refusal by the form written): the tolerance is judged by its
-    // stage (row 19), so one that probes is `E0458` naming the probe, and one constant during the analysis is accepted
+    // stage (row 5), so one that probes is `E0458` naming the probe, and one constant during the analysis is accepted
     // (`types_analog` `convolve::elab05_ac2_…`). The name stays: older ledgers cite it.
     let (codes, messages) = ConvolveDesign::refused(&ConvolveDesign::contribution(KERNEL, "1.0", RESPONSE, ", v(a, gnd)"));
     assert_eq!(codes, ["E0458"], "{messages:?}");
-    assert!(messages[0].contains("admits at most `analysis`") && messages[0].contains("`v`") && messages[0].contains("row 19"), "{}", messages[0]);
+    assert!(messages[0].contains("admits at most `analysis`") && messages[0].contains("`v`") && messages[0].contains("row 5"), "{}", messages[0]);
 }
 
 #[test]

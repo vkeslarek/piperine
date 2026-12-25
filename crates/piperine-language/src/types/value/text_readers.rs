@@ -3,7 +3,7 @@
 //! generic function is, its const generics read from the arguments and from the type the position expects (§1.4.4). What the
 //! signature cannot say is the pattern of `logic` and `matches_bits`: one character per level, each of `0 1 x z`, as many
 //! as `N` (rule 2 of §22.1.4, `E0702`), and the width `logic("10xz")` gives `N` when no type is expected (rule 3). That the
-//! text is known at elaboration the signature says: its parameter is `#[stage(const)]` (row 1 of T1, `E0188`).
+//! text is known at elaboration the signature says: its parameter is `#[stage(const)]` (row 5 of T1, `E0188`).
 //! A project's own function of the same name is another declaration, an ordinary function (§22 rule 3).
 
 use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, DeclarationId, LanguageItem};
@@ -52,7 +52,7 @@ impl ExpressionTyping<'_, '_> {
             self.missing_language_item(file, span, LanguageItem::Logic);
             return;
         }
-        // that the text is known at stage `const` is the `#[stage(const)]` of its parameter in `std` (row 1, `E0188`)
+        // that the text is known at stage `const` is the `#[stage(const)]` of its parameter in `std` (row 5, `E0188`)
         let Some(reader) = self.text_reader_of(function) else { return };
         let (levels, pattern) = match Some(reader) {
             Some(LanguageItem::LogicFunction) => (result.and_then(|ty| self.logic_width(ty)), args.first()),

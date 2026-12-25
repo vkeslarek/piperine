@@ -3,7 +3,7 @@
 
 use piperine_ir::{TypeConstant};
 use piperine_numbers::dynamic::DynamicInteger;
-use super::{Bindings, ConstEval, ConstFault, FaultExit};
+use super::{Bindings, ConstEval, ConstFault};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
 use crate::types::CalleeMethod;
 
@@ -18,19 +18,6 @@ impl ConstEval<'_, '_> {
                 Some(inner.map(|inner| self.optional(Some(inner))))
             }
             _ => None,
-        }
-    }
-
-    /// `operand?` of an `Option` (§1.5.15): the payload of `Some`, or the innermost function or closure returns `None`.
-    pub(super) fn exec_option_try(&mut self, expr: BodyExpressionId, operand: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let option = self.fold(operand, bindings)?;
-        let (_, parts) = self.parts_of(expr, option, "the operand of `?`")?;
-        match parts.first().copied() {
-            Some(payload) => Ok(payload),
-            None => {
-                self.leaving = Some(self.optional(None));
-                Err(ConstFault::Leaves { expression: expr, exit: FaultExit::Return })
-            }
         }
     }
 

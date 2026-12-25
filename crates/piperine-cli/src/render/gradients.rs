@@ -83,7 +83,7 @@ mod tests {
             "gradients",
             "record                 field  param      value",
             "@6.000000e-4 Top edge  t      Top.c.vth  1.000000e-3",
-            "@6.000000e-4 Top edge  u      Top.c.vth  E0808: a small change of the param makes `Top.d` appear, disappear or change its order",
+            "@6.000000e-4 Top edge  u      Top.c.vth  E0808: a small change of the param makes `Top.d` appear, disappear, change its order or commit another value",
             "",
         ];
         assert_eq!(text, want.join("\n"));

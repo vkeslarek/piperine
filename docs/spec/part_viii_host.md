@@ -293,7 +293,10 @@ before its end and can go on from there. A **wait** is what the host asks it to 
 
 > **Resolution.** A cell of a table is a value of its type, and a host that cannot read one fails
 > with the cause: a row with no cell for a column, a plain value in a column of composite values,
-> a real column that is not real at the next step. It never fills the cell in. Two cells have no
+> a real column that is not real at the next step. It never fills the cell in. The rows of an operating point are
+> different signals, so its column `value` holds plain and composite values alike: in CSV and a plot the plain ones keep
+> the column `value`, beside the leaf columns of the composite ones, and a row has absent cells where it has no value.
+> Two cells have no
 > value of their own, and they are **absent**, which is not an unknown value (no level of any type
 > is missing): a leaf the type can hold and the value of this row does not (the payload of a
 > `None`, a field of another variant), and a param no placement has given a value. An absent cell

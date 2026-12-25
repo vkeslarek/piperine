@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use piperine_abi::raw::leaf;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_ir::{BodyId, ChildValue, Ir};
+use piperine_ir::{BodyId, ChildValue, Ir, ParamProvenance};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
@@ -212,7 +212,7 @@ impl ParamPath {
             let operator = instances.iter().find_map(|p| ir.operator_at(p)).ok_or_else(missing)?;
             return Err(ParamPath::refuse_operator(&operator, param));
         };
-        if !instance.body().params().iter().any(|p| p.name == param && !p.is_inherited()) {
+        if !instance.body().params().iter().any(|p| p.name == param && p.is_declared()) {
             return Err(nothing(&format!("the instance `{}` has no param `{param}`", instance.path())));
         }
         Ok(ParamPath { instance: instance.path().to_string(), param: param.to_string() })
@@ -372,8 +372,9 @@ impl ParamPath {
                 if DeriveParamReads::reads(ir, *expr, index as u32) {
                     let given = ir.body(child.body).params().get(*param as usize);
                     derived.push(match given {
-                        // the param an instance above gives to count its copies (§8.5.6) has no name of the source
-                        Some(given) if given.is_inherited() => format!("the number of copies of `{}`", child.name),
+                        // a param the compiler made is named by what it holds, not by a path a host could write
+                        Some(given) if given.source == ParamProvenance::Multiplier => format!("the number of copies of `{}`", child.name),
+                        Some(given) if given.source == ParamProvenance::Captured => format!("the value `{}` captured by `{}`", given.name, child.name),
                         given => format!("{}.{}", child.name, given.map_or("?", |p| p.name.as_str())),
                     });
                 }
@@ -562,15 +563,15 @@ impl Session {
                 (None, ParamScalar::Integer(value)) => write.table().given_integer(&path.instance, &path.param, value)?,
                 (None, _) => return Ok(()),
             },
-            ParamText::Option { leaves } => return Session::give_option(write, path, &leaves, shown),
+            ParamText::Leaves { leaves } => return Session::give_leaves(write, path, &leaves, shown),
         };
         write.give(path.label(), shown, change);
         Ok(())
     }
 
-    /// Gives the leaves of the `Option` param `path` names, each tag down to the payload (`shown` is what the host gave): all
+    /// Gives the leaves of the param `path` names, an `Option`'s each tag down to the payload (`shown` is what the host gave): all
     /// on a copy of the table, so the param changes once, whole.
-    fn give_option(write: &mut HostWrite, path: &ParamPath, leaves: &[(String, LeafInput)], shown: String) -> Result<(), Failure> {
+    fn give_leaves(write: &mut HostWrite, path: &ParamPath, leaves: &[(String, LeafInput)], shown: String) -> Result<(), Failure> {
         let mut working = write.table().clone();
         let mut bytes = Vec::new();
         for (leaf, input) in leaves {
@@ -588,7 +589,7 @@ impl Session {
         path.refuse_unfit_number(ir, write.table(), value)?;
         let leaves = Session::param_type(ir, path).and_then(|ty| OptionType::some_leaves(ir, &ty, "", LeafInput::Number(value)));
         if let Some(leaves) = leaves {
-            return Session::give_option(write, path, &leaves, format!("Some({value})"));
+            return Session::give_leaves(write, path, &leaves, format!("Some({value})"));
         }
         let change = write.table().given_number(&path.instance, &path.param, value)?;
         write.give(path.label(), change.shown(), change);

@@ -31,7 +31,7 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// `parse_table(text)` or `parse_hex(text)` at `expr` wherever it stands: its text is of stage `const` (row 1 of T1, the
+    /// `parse_table(text)` or `parse_hex(text)` at `expr` wherever it stands: its text is of stage `const` (row 5 of T1, the
     /// `#[stage(const)]` of the parameter), so the call is read at elaboration (§22.6.4 rule 1) and lowers to the array it
     /// reads, as the same call in a `const` does. A text that does not fit or is not in the format is reported as there
     /// (`E0614`, `E0706`).

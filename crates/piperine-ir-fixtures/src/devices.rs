@@ -193,6 +193,7 @@ impl Devices {
             check,
             check_label: None,
             structural: false,
+            source: Default::default(),
             origin: Self::origin(line, 5),
         }
     }
@@ -704,6 +705,7 @@ impl Devices {
                     check: None,
                     check_label: None,
                     structural: true,
+                    source: Default::default(),
                     origin: Self::everything_origin(),
                 },
             ],

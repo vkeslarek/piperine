@@ -1,7 +1,7 @@
 //! The values of a param of closure type called in the `analog` block, each computed by hand, of a
 //! commit to an element a run-time index chooses, and of a drive whose definition loops at run time.
 
-use piperine_api::{Project, RecordField, Failure, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{At, HostValue, Project, RecordField, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::{Ignore, Kept};
@@ -153,4 +153,27 @@ fn a_loop_inside_a_drive_runs_at_each_change_of_what_it_reads() {
     let (outcome, records) = WrittenDesign::run(source, overrides);
     outcome.unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(records, [8.0, 6.0, 12.0, 10.0]);
+}
+
+/// A value a closure captured is made by the compiler, so a host neither lists it nor writes it; the params the author wrote are
+/// listed, the closures' own `f` and `g` included (§8.1.19).
+#[test]
+fn a_captured_value_is_no_param_of_the_host() {
+    let source = "module Law<F: Fn(f64) -> f64, G: Fn(f64) -> f64>(a: Electrical) { f: F; g: G; }\n\
+        analog<F, G> for Law<F, G> { i(a, gnd) +> f(v(a, gnd)) + g(v(a, gnd)); }\n\
+        module Mid(a: Electrical) { k: f64 = 2.0; let l = Law { f: |u: f64| u * k, g: |u: f64| u * k }(a); }\n\
+        module Top() { signal x: Electrical; let m = Mid(x); }\n";
+    let directory = tempfile::tempdir().expect("tmp");
+    let file = directory.path().join("captured.msl");
+    std::fs::write(&file, source).expect("write");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), ..RequestOverrides::default() };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let listed: Vec<String> = session.metadata().params.iter().map(|param| param.path.clone()).collect();
+    assert_eq!(listed, ["Top.m.k", "Top.m.l.f", "Top.m.l.g"]);
+    match session.set("Top.m.l.f.k", HostValue::Real(3.0), At::Start) {
+        Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("`Top.m.l.f.k` names no param of the design"), "{message}"),
+        other => panic!("E0801 wanted, found {other:?}"),
+    }
 }

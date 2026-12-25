@@ -121,7 +121,7 @@ impl<'a> BodyPlanBuilder<'a> {
         let resolved = PlanDigital::resolved_pins(s, body)?;
         let session_parameters = BodyPlan::session_parameter_pins(s, body);
         let reached = PlanDigital::reached_pins(s, body);
-        let resolution = PlanDigital::resolution_pin(s, body, &reached);
+        let resolution = PlanDigital::resolution_pin(s, body);
         let prepared = self.prepared_pin();
         let s = &mut self.shape;
         let watches = PlanDigital::watches(s, body, &events, &crossed, &tolerances);

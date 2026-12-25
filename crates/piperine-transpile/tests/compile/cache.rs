@@ -514,7 +514,7 @@ impl BoundedCache {
     }
 
     /// Stores the stand-in ABI library `number`, held for as long as the caller keeps the result.
-    fn store_abi(&self, number: u8) -> piperine_transpile::AbiLibrary {
+    fn store_abi(&self, number: u8) -> piperine_transpile::CachedFile {
         let bytes = vec![b'x'; Self::LIBRARY_BYTES];
         self.cache.abi(&Self::abi_key(number), |staging| std::fs::write(staging.join("libpiperine_abi.rlib"), &bytes).map_err(|e| TranspileError::Cache { directory: staging.to_path_buf(), cause: e.to_string() })).unwrap()
     }

@@ -22,6 +22,7 @@ use super::control::{ControlArgument};
 use super::kept_region::KeptRegion;
 use super::{Bindings, ConstEval, ConstFault};
 use crate::pom::{DeclarationId, BodyExpressionId};
+use crate::types::CheckedType;
 
 /// What a composite value is made of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,6 +187,12 @@ impl ConstEval<'_, '_> {
             return Err(ConstFault::without_row(at, "this form in a const expression"));
         }
         Ok(self.export(value))
+    }
+
+    /// The tree of the default of `own` (`default_of_type`), which no expression of the source asks for: what a carrier with no
+    /// initial value starts at. `None` for a type that has none.
+    pub(in crate::elaboration) fn default_tree(&mut self, own: &CheckedType) -> Result<Option<ConstTree>, ConstFault> {
+        Ok(self.default_of_type(None, own)?.map(|value| self.export(value)))
     }
 
     /// The tree of the value of the `const` item `decl`. A value that holds a function value has no constant form: a body

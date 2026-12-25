@@ -189,8 +189,23 @@ pub struct BodyParam {
     pub check_label: Option<String>,
     /// Whether the parameter affects the body's elaborated structure.
     pub structural: bool,
+    /// Who made the param.
+    #[serde(default)]
+    pub source: ParamProvenance,
     /// The parameter's source origin.
     pub origin: IrOrigin,
+}
+
+/// Who made a param of a body. A host sees the params of the design, and none the compiler made.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ParamProvenance {
+    /// A param of the design: the author's, or one of the source the compiler places on a port of the top.
+    #[default]
+    Declared,
+    /// A value a function value captured (§8.1.19), given to the instance that holds it.
+    Captured,
+    /// A param the body takes from an instance above it, to count its copies (§8.5.6).
+    Multiplier,
 }
 
 /// A node slot declared by a body, before instance bindings are applied.
@@ -247,14 +262,14 @@ pub struct Branch {
 
 impl BodyParam {
     /// The name of the param number `param` a body takes from the instance number `above` of those above it that stand for more than one
-    /// copy (§8.5.6). It holds a `$`, which no name of MSL has.
+    /// copy (§8.5.6). It holds a `$`, so it is the name of no param of the module.
     pub fn inherited_name(above: usize, param: usize) -> String {
         format!("copies{above}$param{param}")
     }
 
-    /// Whether the body takes the param from an instance above it, to count its copies: no param of the module, so no host sees it.
-    pub fn is_inherited(&self) -> bool {
-        self.name.contains('$')
+    /// Whether the param is one of the design, which a host lists, reads and writes; one the compiler made is not.
+    pub fn is_declared(&self) -> bool {
+        self.source == ParamProvenance::Declared
     }
 
     /// The name of the check pin and function of this param's `where`: `check:` and what the check judges, the param's own name

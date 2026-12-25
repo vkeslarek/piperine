@@ -14,7 +14,7 @@ use crate::types::generics::GenericsSolver;
 
 use crate::types::check::TypeCheckContext;
 use crate::types::module::tables::OpenPlacement;
-use crate::types::stage::{ConstArguments, FunctionBodyPositions};
+use crate::types::stage::{FunctionBodyPositions, StagedArguments};
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
 use crate::types::{Builtin, Callee, Capture, CheckedType, Instantiation, MethodCandidates};
@@ -318,9 +318,9 @@ impl ExpressionTyping<'_, '_> {
             self.state.modules.end_placement();
         }
         let bound = bound?;
-        // an argument at a parameter `std` declares `#[stage(const)]` (the text `parse_table` reads, ..) is a position of row 1
+        // an argument at a parameter `std` declares `#[stage(const)]` (the text `parse_table` reads, ..) is a position of row 5
         let design = self.state.design;
-        ConstArguments::note(&mut self.state.positions, design, function, &bound);
+        StagedArguments::note(&mut self.state.positions, design, function, &bound);
         Some(ret)
     }
 

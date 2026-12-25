@@ -159,6 +159,8 @@ impl Table {
     /// of a column are those of every row, in the order each first appears; a row a leaf does not
     /// exist in (another variant, the `value` of an absent `Option`) is the absent cell. A row with no cell for a
     /// column, or a plain cell where the column holds composite values, is a `Failure`: the host fills nothing in.
+    /// Where [each row is a signal](Table::has_a_row_per_signal) the plain values of such a column keep the column
+    /// `<column>`, and each row is absent in the columns it has no value for.
     /// `with_text` keeps the leaves that are text (a
     /// variant's name); a plot has no use for them.
     pub fn expanded(&self, with_text: bool) -> Result<Table, Failure> {
@@ -174,6 +176,11 @@ impl Table {
                         }
                     }
                 }
+            }
+            let is_plain = |cell: &TableCell| !matches!(cell, TableCell::Composite(_) | TableCell::Absent);
+            let is_mixed = !leaves.is_empty() && self.has_a_row_per_signal() && self.rows.iter().any(|row| row.get(c).is_some_and(is_plain));
+            if is_mixed && !leaves.iter().any(String::is_empty) {
+                leaves.insert(0, String::new());
             }
             if leaves.is_empty() {
                 columns.push(name.clone());
@@ -196,6 +203,7 @@ impl Table {
                         (None, Some(cell)) => Ok(cell.clone()),
                         (Some(leaf), Some(TableCell::Composite(value))) => Ok(value.leaf(leaf).unwrap_or(TableCell::Absent)),
                         (Some(_), Some(TableCell::Absent)) => Ok(TableCell::Absent),
+                        (Some(leaf), Some(cell)) if self.has_a_row_per_signal() => Ok(if leaf.is_empty() { cell.clone() } else { TableCell::Absent }),
                         (Some(_), Some(_)) => Err(Failure::Backend(format!("row {r}, column `{}` holds a plain value where the other rows hold composite ones", self.columns[*c]))),
                         (_, None) => Err(Failure::Backend(format!("row {r} has no cell for column `{}`", self.columns[*c]))),
                     })
@@ -203,6 +211,12 @@ impl Table {
             })
             .collect::<Result<Vec<_>, Failure>>()?;
         Ok(Table { columns, rows: rows.into() })
+    }
+
+    /// Whether the rows are signals, each with a type of its own, as an operating point's are: the table whose
+    /// first column is `signal`, which is the label of no probe.
+    fn has_a_row_per_signal(&self) -> bool {
+        self.columns.first().is_some_and(|column| column == "signal")
     }
 
     /// This table with the columns `names` after its own, `cells` giving those of each row.
@@ -636,6 +650,18 @@ mod tests {
         let plain = Table { columns: table.columns.clone(), rows: vec![vec![TableCell::Real(0.0), SampleTable::option(Some(1))], vec![TableCell::Real(1.0), TableCell::Integer(2)]].into() };
         let refused = plain.expanded(true).expect_err("a plain cell in a composite column");
         assert!(refused.to_string().contains("plain value"), "{refused}");
+    }
+
+    #[test]
+    fn the_values_of_different_signals_stand_in_one_csv_table() {
+        // part VIII: the rows of an operating point are different signals, so its `value` holds plain values and composite
+        // ones; the plain ones keep the column and each row is absent where it has no value
+        let signal = |label: &str, value: TableCell| vec![TableCell::Text(label.into()), value];
+        let table = Table { columns: vec!["signal".into(), "value".into()], rows: vec![signal("Top.x", TableCell::Real(1.0)), signal("Top.o", SampleTable::option(Some(7)))].into() };
+        let expanded = table.expanded(true).expect("every row is readable");
+        assert_eq!(expanded.columns, ["signal", "value", "value.Some.0"]);
+        assert_eq!(expanded.rows[0], [TableCell::Text("Top.x".into()), TableCell::Real(1.0), TableCell::Absent]);
+        assert_eq!(expanded.rows[1], [TableCell::Text("Top.o".into()), TableCell::Text("Some".into()), TableCell::Integer(7)]);
     }
 
     #[test]

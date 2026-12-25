@@ -623,7 +623,7 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
 - **§13 rule 21** **`cross` tolerances are `param` values.** The `ttol` and `etol` of `cross` are `#[stage(param)]` parameters
   of the intrinsic function: an expression there has stage at most `param` (a constant, a param, a function of them). A carrier,
   a probe or an `analysis`-stage read (`temperature()`, `simparam(..)`) is `E0444`, written there or reached through a function,
-  a `let` or an operand (Appendix B.2.1, row 17). A `None` (a left-out argument) uses the default (§17.3). A value that is
+  a `let` or an operand (Appendix B.2.1, row 5). A `None` (a left-out argument) uses the default (§17.3). A value that is
   not finite and positive and is known at elaboration is `E0510` at elaboration; a param the host set to such a value is
   `E0510` in the run. They are `param` values like any: a host `set` of a param they read takes effect as every `set` does
   (§23.1).
@@ -678,7 +678,7 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
   meaning there (§13 rule 9). The read takes the second rank of the method lookup of §3.7.8 (the candidates of `Event` first, then those of `bool`). Where an `Event` is read as a `bool` outside a guard and a reaction body the code is `E0441`.
 - **§13 rule 4** **`at` fires once for each value of its argument.**
   1. It is armed at `(0, 0)`, after the initial values settle, with its argument's value, rounded
-     to the tick by rule T2 of §15. A value outside the tick range is `E0502`, which names the
+     to the tick by rule T2 of §15. A value outside the tick range, `+inf` and a NaN included, is `E0502`, which names the
      instance, the `at` and the instant (§15 Errors).
   2. It is re-armed when the carriers and params in the argument change its value.
   3. A time already past does not fire. A time equal to the
@@ -869,7 +869,7 @@ library (§22), written in the language over this section.
 | `delay(a, td, max: Option<f64>, order: Option<DelayInterpolation>, b: Option<N>)` | `fn` over a carrier | the potential of the branch as it was `td` ago | `continuous`; `td` at most `analysis` when `max` is left out, `max` at most `analysis`, `order` `const` | 14.6 |
 | `limit(a, f, seed: Option<f64>, b: Option<N>)` | `fn` over a carrier | the potential of the branch with its Newton step bounded (§18) | `continuous` | 14.7 |
 | `noise(psd, name: Option<str>)` | module | noise source | `continuous` | 14.8 |
-| `convolve(a, second_integral, steady, response, reltol: Option<f64>, abstol: Option<f64>, b: Option<N>)` | `fn` over a carrier | the potential of the branch convolved with a kernel over its accepted history | `continuous`; `second_integral`, `steady`, `response`, `reltol`, `abstol` at most `analysis` (Appendix B.2.1, row 19) | 14.14 |
+| `convolve(a, second_integral, steady, response, reltol: Option<f64>, abstol: Option<f64>, b: Option<N>)` | `fn` over a carrier | the potential of the branch convolved with a kernel over its accepted history | `continuous`; `second_integral`, `steady`, `response`, `reltol`, `abstol` at most `analysis` (Appendix B.2.1, row 5) | 14.14 |
 | `last_accepted(a, b: Option<N>)` | `fn` over a carrier, result `Option<f64>` | the potential of the branch at the last accepted time point | `solve` | 14.15 |
 | `cross(a, b: Option<N>, ttol: Option<f64>, etol: Option<f64>)` | `fn` over a carrier, result `Event` | located event (§13) | `continuous`; `ttol` and `etol` at most `param` | 14.9 |
 | `at(t)` | module, result `Event` | scheduled event (§13) | its argument at most `discrete` | 14.9 |
@@ -920,7 +920,7 @@ them. A function over a carrier is declared like `potential` (`N: Continuous`) a
   context (§8.1.21).
 - **§14 rule 5** The operands of `noise`, and the arguments of the functions of rule 3a other than the carrier
   (`td`, `max`, the kernel of `convolve`, the `f` and `seed` of `limit`), are expressions read by the solver, of any stage up to `linearized` (Appendix B.2.1,
-  row 20 in a module body, row 23 in `analog`; §14.2.1) or the earlier stage rows 1, 15, 17 and 19 give. A position takes any
+  row 20 in a module body, row 23 in `analog`; §14.2.1) or the earlier stage rows 5 and 15 give. A position takes any
   expression of its type and stage: `let`, `if let`, `match`, loops, a call of any function and an `Option` binding are legal
   wherever a block is (P3.6). A `Logic` reaches one through a function (§11 rule 13). `idt(e)` takes any `f64` expression and adds
   no unknown for it. The carrier is not an operand: a quantity that is not the potential of one is first a signal
@@ -955,10 +955,10 @@ them. A function over a carrier is declared like `potential` (`N: Continuous`) a
 | `E0452` | `delay` without `max` whose `td` is later than `analysis`, a `max` later than `analysis`, or a `max` whose presence is not settled before the run (§14.6.2, §8.1.2; Appendix B.2.1, row 15) | elaboration |
 | `E0453` | `delay` with `td < 0`, or `max` not positive | run |
 | `E0454` | `noise` with a negative or non-finite `psd` in a `Noise` sweep | run |
-| §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`, Appendix B.2.1, row 17); a transient of a circuit with a chain of derivatives (`E0512`) | run, or elaboration for a known value |
+| §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`, Appendix B.2.1, row 5); a transient of a circuit with a chain of derivatives (`E0512`) | run, or elaboration for a known value |
 | §13 rule 21 | the `ttol` or `etol` of `cross` reads a value later than `param` (`E0444`) | elaboration |
 | `E0457` | an item or a binding of a value named `gnd` (§14 rule 1) | elaboration |
-| `E0458` | a `second_integral`, `steady`, `response`, `reltol` or `abstol` of `convolve` whose content stage is later than `analysis` (§14.14.1, §14.14.2; Appendix B.2.1, row 19; P2.6) | elaboration |
+| `E0458` | a `second_integral`, `steady`, `response`, `reltol` or `abstol` of `convolve` whose content stage is later than `analysis` (§14.14.1, §14.14.2; Appendix B.2.1, row 5; P2.6) | elaboration |
 | `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer or through a `ddt`, or through a value of an instance that reads a branch flow or places a module, or the `ddx` forms a derivative of an order above 8 (§14.2.3) *(PARA REVISÃO: the `ddt`, the signal and the order)* | elaboration |
 | §8.1 | an environment function in a const context (`E0323`, `E0188`) | elaboration |
 | §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
@@ -1189,7 +1189,7 @@ is the potential of the branch from `a` to `b` as it was `td` ago. `b` is last a
   expression of stage at most `continuous`, and its value is limited to `max`. `max` itself sizes the delay line, so it
   **MUST** have stage at most `analysis` by the same test (row 15): a function's result or `temperature()` is legal, a `max`
   that reaches a probe, a carrier or the environment of the solve is `E0452`. *(PARA REVISÃO, pending user review)*
-- **§14.6.2a** `order` is an argument of a `#[stage(const)]` parameter (Appendix B.2.1, row 1): a constant, or an expression
+- **§14.6.2a** `order` is an argument of a `#[stage(const)]` parameter (Appendix B.2.1, row 5): a constant, or an expression
   over params, which it makes structural (§8.1.2), folded at elaboration. It is a variant of `std::core::DelayInterpolation`;
   left out or `None` it is `Linear` (SM-25).
 
@@ -1254,7 +1254,7 @@ Newton moves the potential of the branch from `a` to `b` per iteration. §18 def
 - **§14.8.1** `psd` is an operand and **MAY** read `freq()`. Any expression of its type and stage is legal there: a call of a
   `fn`, a `let` that calls one, an `if let` that binds an `Option`, and `multiplicity()` (stage `analysis`). It is lowered in the
   block's scope like every operand, so a noise density written through a function gives the same density as the expression
-  written inline. `name` is a `str` known at elaboration (a `#[stage(const)]` parameter, Appendix B.2.1, row 1); it only
+  written inline. `name` is a `str` known at elaboration (a `#[stage(const)]` parameter, Appendix B.2.1, row 5); it only
   groups sources in reports.
 - **§14.8.2** Correlation is instance identity (§11.1.8).
 
@@ -1369,8 +1369,8 @@ analog for Lowpass { v(b) +> y; }
   constants and the environment constant during an analysis, since the device describes the kernel once per analysis
   (ABI §7.3, condition 4). A `steady` or a closure whose content stage is later (a probe, a carrier, a core result or the
   environment of the solve), reached through a function or a `let` as well, is `E0458` at the argument (Appendix B.2.1,
-  row 19). A probe or a `linearized` read written in a closure is its content, so it is `E0458` at the argument (SM-23: the body of the closure admits what its call site admits).
-- **§14.14.2** `reltol` and `abstol`, when given, have stage at most `analysis` (Appendix B.2.1, row 19); a later stage is
+  row 5). A probe or a `linearized` read written in a closure is its content, so it is `E0458` at the argument (SM-23: the body of the closure admits what its call site admits).
+- **§14.14.2** `reltol` and `abstol`, when given, have stage at most `analysis` (Appendix B.2.1, row 5); a later stage is
   `E0458`.
 - **§14.14.3** `convolve` places nothing and stands where a probe stands (§14 rule 3a). Its result is a continuous
   expression with a direct dependence on `x` (§8.3.6).

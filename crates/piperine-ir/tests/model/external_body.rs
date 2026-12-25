@@ -39,6 +39,7 @@ impl ExternalDesign {
             check: None,
             check_label: None,
             structural: true,
+            source: Default::default(),
             origin: ExternalDesign::origin(2),
         };
         let base = BodySpec {

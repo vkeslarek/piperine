@@ -114,10 +114,8 @@ impl<'d, 't> ConstEval<'d, 't> {
             BodyExpressionKind::Break(value) => self.exit(expr, FaultExit::Break, *value, bindings),
             BodyExpressionKind::Continue => self.exit(expr, FaultExit::Continue, None, bindings),
             BodyExpressionKind::Return(value) => self.exit(expr, FaultExit::Return, *value, bindings),
-            // `?` the checker resolved to the `impl` function of `Try` for a model's own type
+            // `?` is the call of the `impl` function of `Try` the checker resolved, `Option`'s own of `std` included
             BodyExpressionKind::Try(operand) if let Some(Callee::Method(function)) = self.types.callee(expr) => self.exec_try(expr, function, *operand, bindings).map(Some),
-            // `?` of an `Option`: its payload, or the innermost function or closure returns `None`
-            BodyExpressionKind::Try(operand) if self.typed(*operand).is_some_and(|ty| ty.is_optional(self.design)) => self.exec_option_try(expr, *operand, bindings).map(Some),
             _ => self.fold(expr, bindings).map(Some),
         }
     }
@@ -815,7 +813,8 @@ impl<'d, 't> ConstEval<'d, 't> {
         // `S::default()`, `T::default()`, `Default::default()` where a type is expected: the default of that type in this instance,
         // its written `impl` first, else built from its parts (`dispatch.rs`)
         if let Some(own) = self.default_read(expr) {
-            return self.default_of_type(expr, &own, bindings);
+            let value = self.default_of_type(Some(expr), &own)?;
+            return value.ok_or_else(|| ConstFault::internal(expr, &format!("the default of `{}` has no `impl Default` to run (H.8 rule 4)", own.name(self.design))));
         }
         // `W::f(..)`, `Self::f(..)`, `S::f(..)`: the function of the `impl` the instance chooses, or the trait's default for that
         // `impl`, run under what the dispatch binds, as a trait's constant is read (§3.7.1, §3.7.8)

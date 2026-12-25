@@ -219,6 +219,7 @@ impl Buck {
             check,
             check_label: None,
             structural: false,
+            source: Default::default(),
             origin: Buck::origin(file, line, 5),
         }
     }

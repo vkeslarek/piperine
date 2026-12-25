@@ -2514,7 +2514,7 @@ pub extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(
 ```
 
 
-1. `include_str` is the `fn` from a path to the text of the file (§20). `parse_table` and `parse_hex` are `fn`s from text to an array. They run at elaboration; a run never reads a file (§20). Their text is of stage `const` (Appendix B.2.1, row 1), so a call stands wherever an expression does, in an `analog` or a `digital` body as in a `const`, and is the array it reads.
+1. `include_str` is the `fn` from a path to the text of the file (§20). `parse_table` and `parse_hex` are `fn`s from text to an array. They run at elaboration; a run never reads a file (§20). Their text is of stage `const` (Appendix B.2.1, row 5), so a call stands wherever an expression does, in an `analog` or a `digital` body as in a `const`, and is the array it reads.
 2. The array's element type and length are those of the type the call is read at: the `const` being initialized, a `let`'s annotation, a parameter (§1.4.4).
 3. `parse_table` reads one row per line, columns separated by whitespace. Each row has one number per component of `Row`.
 4. `parse_hex` reads the `$readmemh` format: hexadecimal words separated by whitespace.

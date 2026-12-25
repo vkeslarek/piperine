@@ -123,6 +123,7 @@ impl Row {
             check: None,
             check_label: None,
             structural: false,
+            source: Default::default(),
             origin: Self::origin(),
         };
         let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Self::origin() };
@@ -597,7 +598,7 @@ impl LetChain {
         }
         let last = ExpressionBuilder::new(&mut b, Self::FILE, 1, 1).local(links - 1);
         statements.push(b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value: last }] }));
-        let params = (0..links).map(|link| BodyParam { name: format!("k{link}"), value_type: ValueType::F64, default: None, check: None, check_label: None, structural: false, origin: Self::origin() }).collect();
+        let params = (0..links).map(|link| BodyParam { name: format!("k{link}"), value_type: ValueType::F64, default: None, check: None, check_label: None, structural: false, source: Default::default(), origin: Self::origin() }).collect();
         let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Self::origin() };
         let body = b.body(BodySpec {
             name: "Chain".into(),

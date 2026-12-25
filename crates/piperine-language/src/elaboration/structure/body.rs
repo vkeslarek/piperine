@@ -408,7 +408,7 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         };
-        Some(BodyParam { name: plan.name, value_type: ty, default, check, check_label: None, structural, origin: self.state.locator.declaration(param) })
+        Some(BodyParam { name: plan.name, value_type: ty, default, check, check_label: None, structural, source: piperine_ir::ParamProvenance::Declared, origin: self.state.locator.declaration(param) })
     }
 
     /// The type a param of the declared type `ty` holds: one value, an `Option` being the arena enum like any other.

@@ -32,7 +32,7 @@ mod transpiler;
 mod toolchain;
 
 pub use abi_source::AbiSource;
-pub use cache::{AbiLibrary, Cache, CacheEntry, CacheLimit, CachedFile, Key, CacheManifest};
+pub use cache::{Cache, CacheEntry, CacheLimit, CachedFile, Key, CacheManifest};
 pub use compiled::{Compiled, CompiledReport};
 pub use descriptor_check::{DescriptorCheck, ExternalStructure};
 pub use error::TranspileError;

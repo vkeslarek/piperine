@@ -463,7 +463,7 @@ every round of it (§11.1).
 - **O3.** In a `Transient` analysis, time advances from this instant. A delayed commit made at
   `(0, n)` is due at its time (§15 T2). `at(x)` is armed in a `Transient` analysis only, and
   with `x` at tick 0 it is armed with a time equal to the current one and fires at `(0, 1)`
-  (§13 rule 4); a negative time never fires. In `op`, `dc` and the operating point of `ac` no
+  (§13 rule 4); a time that rounds to a negative tick never fires. In `op`, `dc` and the operating point of `ac` no
   `at` is armed.
 - **O4.** A settle commit made at the operating point follows §15 S1 and S6.
 - **O5.** `transition`, `zi_nd` and `inertial` seed their state under `is_static()`
@@ -898,7 +898,7 @@ time points, and whose time the solver finds.
 
 > **Resolution.** A `ttol` or `etol` argument that is not finite and positive is error
 > `E0510`. An argument that is `None` uses the default tolerance. A tolerance is a `param` value
-> (§13 rule 21, Appendix B.2.1 row 17), so a carrier there is `E0444`.
+> (§13 rule 21, Appendix B.2.1 row 5), so a carrier there is `E0444`.
 
 > **Resolution.** A `cross` whose `e` is not finite at a solution does not fire, raises the warning `W0501` (a record on
 > `sim`, Part VI) and the analysis goes on. No crossing is located from or to such a solution: the next one compares with

@@ -176,3 +176,26 @@ fn the_out_port_of_a_placement_with_a_result_gives_its_written_value() {
     assert_eq!(starts(" = Some(1)"), [TypeConstant::Integer(1)]);
     assert_eq!(starts(""), []);
 }
+
+#[test]
+fn a_carrier_starts_at_the_default_of_the_impl_chosen_for_its_type() {
+    // §5.2.12, H.8 rule 4: the parameters of the `impl` are what the type gives them by the header of the `impl`, not the type's
+    // arguments by position: `Tag<1, 2>` under `impl<X, Y> Default for Tag<Y, X>` has `Y = 1` and `X = 2`, and `Tag<7, 3>` under
+    // `impl<X> Default for Tag<7, X>` has `X = 3`
+    for (header, ty, value, wanted) in [
+        ("impl<const X: u32, const Y: u32> Default for Tag<Y, X>", "Tag<1, 2>", "X * 100 + Y", 201u32),
+        ("impl<const X: u32> Default for Tag<7, X>", "Tag<7, 3>", "X", 3),
+    ] {
+        let target = header.rsplit("for ").next().expect("a target");
+        let src = format!(
+            "#[derive(Repr)]\nstruct Tag<const A: u32, const B: u32> {{ v: u32 }}\n{header} {{ fn default() -> {target} {{ Tag {{ v: {value} }} }} }}\n\
+             module Top(in clk: Bit = false) {{ signal c: Bit<{ty}>; }}\ndigital for Top {{ on clk.rise() {{ c <- Tag {{ v: 0 }}; }} }}"
+        );
+        let ir = SourceElaboration::ir(&src, "Top");
+        let body = ir.bodies().find(|body| body.name() == "Top").expect("a body of Top");
+        let Some(TypeConstant::Aggregate(id)) = body.carriers().iter().find(|carrier| carrier.name == "c").and_then(|carrier| carrier.initial_value) else {
+            panic!("`c` starts at a value of its type:\n{}", ir.print_structural());
+        };
+        assert_eq!(ir.aggregate(id).parts.iter().map(ToString::to_string).collect::<Vec<_>>(), [wanted.to_string()], "{header}");
+    }
+}

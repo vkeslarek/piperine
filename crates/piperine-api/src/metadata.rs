@@ -238,7 +238,7 @@ impl Metadata {
         let mut params = Vec::new();
         let reach = GradientReach::of(ir);
         for instance in ir.instances() {
-            for (i, param) in instance.body().params().iter().enumerate().filter(|(_, param)| !param.is_inherited()) {
+            for (i, param) in instance.body().params().iter().enumerate().filter(|(_, param)| param.is_declared()) {
                 let is_excluded = excluded.iter().any(|path| path.instance == instance.path() && path.param == param.name);
                 let gradient = if is_excluded { GradientAvailability::None(NoGradientReason::Excluded) } else { reach.param(instance.id(), i as u32).into() };
                 let info = Self::param_info(ir, held, &instance, i, param);
@@ -281,13 +281,16 @@ impl Metadata {
     }
 
     /// The cell of a composite or enum param as the table holds it; `None` for any other type.
-    fn structured_cell(ir: &Ir, held: &Params, instance: &InstanceHandle<'_>, param: &piperine_ir::BodyParam, current: Option<f64>) -> Option<TableCell> {
+    fn structured_cell(ir: &Ir, held: &Params, instance: &InstanceHandle<'_>, i: usize, param: &piperine_ir::BodyParam, current: Option<f64>) -> Option<TableCell> {
         if ir.is_composite_value(&param.value_type) {
             CellShape::of(ir, &param.value_type).zip(held.composite_bytes(instance.path(), &param.name)).and_then(|(shape, bytes)| shape.decode(bytes).ok())
         } else if let (ValueType::Enum(_), Some(tag)) = (&param.value_type, current) {
-            // a unit enum param is its tag (PI-02), shown as the variant's name, or the levels of its hand-written `Repr`
+            // a unit enum param is its tag (PI-02), shown as the variant's name, or the levels of its hand-written `Repr`;
+            // a tag an `f64` rounds is the one the host gave, or the elaborated one the value still is
+            let elaborated = || instance.param(i).and_then(|given| ir.tag_pattern(&param.value_type, *given)).filter(|elaborated| *elaborated as f64 == tag);
+            let tag = held.exact_integer(instance.path(), &param.name).or_else(elaborated).unwrap_or(tag as i128);
             CellShape::of(ir, &param.value_type).and_then(|shape| match &shape {
-                CellShape::Enum { .. } | CellShape::Levels(_) => shape.decode(&(tag as i128).to_le_bytes()[..shape.width()]).ok(),
+                CellShape::Enum { .. } | CellShape::Levels(_) => shape.decode(&tag.to_le_bytes()[..shape.width()]).ok(),
                 _ => None,
             })
         } else {
@@ -313,7 +316,7 @@ impl Metadata {
     /// caller's, which walks the design once.
     fn param_info(ir: &Ir, held: &Params, instance: &InstanceHandle<'_>, i: usize, param: &piperine_ir::BodyParam) -> ParamInfo {
         let current = held.get(instance.path(), &param.name);
-        let composite = Self::structured_cell(ir, held, instance, param, current);
+        let composite = Self::structured_cell(ir, held, instance, i, param, current);
         let exact = Self::exact_cell(held, instance.path(), param).or_else(|| Self::text_cell(ir, instance, i, param));
         let value = match (composite, exact, instance.param(i), current) {
             (Some(value), _, _, _) | (None, Some(value), _, _) => value,
@@ -417,7 +420,7 @@ mod tests {
         // standing in for a value; a param that has one shows it
         let origin = IrOrigin { file: "top.msl".into(), line: 1, column: 1 };
         let mut b = IrBuilder::new();
-        let param = |name: &str| BodyParam { name: name.into(), value_type: ValueType::F64, default: None, check: None, check_label: None, structural: false, origin: origin.clone() };
+        let param = |name: &str| BodyParam { name: name.into(), value_type: ValueType::F64, default: None, check: None, check_label: None, structural: false, source: Default::default(), origin: origin.clone() };
         let body = b.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param("given"), param("missing")], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![TypeConstant::Real(piperine_ir::IrReal::new(2.0))], origin });
         let ir = b.finish(top);

@@ -184,11 +184,11 @@ impl PlanDigital {
             .collect()
     }
 
-    /// Adds the `GLOBAL` `RESOLUTION` pin when one of `reached` is a pin: a time is told from another by its tick.
-    pub(crate) fn resolution_pin(s: &mut PlanShape, body: Body<'_>, reached: &[Option<u32>]) -> Option<u32> {
-        reached
+    /// Adds the `GLOBAL` `RESOLUTION` pin when the body has an `at`: a time is told from another by its tick.
+    pub(crate) fn resolution_pin(s: &mut PlanShape, body: Body<'_>) -> Option<u32> {
+        body.events()
             .iter()
-            .any(Option::is_some)
+            .any(|event| matches!(event.source, EventSource::At(_)))
             .then(|| s.discrete_pin(DiscretePinSpecification::new("at:resolution", &F64, Linkage::resolution()).origin(&Self::at(body.origin()))))
     }
 

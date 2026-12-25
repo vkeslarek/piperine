@@ -6,7 +6,7 @@
 //! the call stands, as a delay's `td` is (§14 rule 9), their
 //! parameters, `let`s and bindings locals of the body; the backends call the closures with the lag and the frequency. What `steady` and the closures read besides
 //! their own parameters and `let`s must be constant during an analysis (§14.14.1), and `reltol` and `abstol` are pins of the
-//! analysis, as a `delay`'s `max` is (§14.14.2): the checker judges all five as row 19 of T1 by their content stage, through a
+//! analysis, as a `delay`'s `max` is (§14.14.2): the checker judges all five as row 5 of T1 by their content stage, through a
 //! value input at the caller's argument (`types/stage/input_positions.rs`), so what it let stand is lowered here.
 
 use super::AnalogLowering;
