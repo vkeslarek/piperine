@@ -685,7 +685,7 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.keys.add(design, module, param)
     }
 
-    /// The operands of the operator `module` that an `Option` given to a core module reads (`delay(x, td, m)`): whether the optional
+    /// The operands of the operator `module` that an `Option` given to a core module reads (`limit(x, f, m)`): whether the optional
     /// input is present shapes the site the body lowers, so each placement folds its own value. The params it reads are structural by
     /// the checker (a choice of structure, §8.1.2); an operand is no param, so it is read here.
     fn operands_read_by_optional_inputs(&self, module: DeclarationId) -> Vec<DeclarationId> {

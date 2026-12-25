@@ -67,7 +67,7 @@ pub struct BodyData {
     /// contribution, by index (`Expression::Derivative`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) derivatives: Vec<Derivative>,
-    /// The delay sites: each `delay(x, td, max)` (§14.6), by index (`Expression::Delay`).
+    /// The delay sites: each `delay(x, td)` or `delay_within(x, td, max)` (§14.6), by index (`Expression::Delay`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) delays: Vec<DelaySite>,
     /// The convolution sites: each `convolve(..)` (§14.14), by index (`Expression::Convolution`).

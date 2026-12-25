@@ -135,7 +135,7 @@ impl Operators {
         Self::contribute(b, value)
     }
 
-    /// The site `delay(a, td, <maximum>)` named `d`.
+    /// The site of `delay(a, td)`, or of `delay_within(a, td, <maximum>)`, named `d`.
     pub fn delay_site(b: &mut IrBuilder, maximum: Option<f64>) -> DelaySite {
         let input = Self::expression_builder(b).probe(Terminal::Node(0), Terminal::Ground);
         let time = b.expression(Expression::Param(0), ValueType::F64, Self::at());

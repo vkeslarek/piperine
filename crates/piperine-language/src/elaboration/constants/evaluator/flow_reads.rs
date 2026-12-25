@@ -1,5 +1,5 @@
 //! What a local of a body holds where the flow reaches a read of it (Part III §8.1.2, `presence.rs`): the presence probe reads
-//! `lm` of `let lm = Some(1u); if k { lm = None; } .. delay(x, td, lm)` by running what the body does before the read, from its
+//! `held` of `let held = Some(0.6); if k { held = None; } .. limit(x, f, held)` by running what the body does before the read, from its
 //! first statement down the blocks, arms and loops the read stands in. What such a statement cannot give at elaboration (a
 //! contribution, a `let` of a probe) runs no further: every local it writes stands for its fault, which a later read of one
 //! names. A branch the probe does not know leaves each local joined over its arms (`open_branches.rs`), so a param decides only when a

@@ -134,7 +134,7 @@ Works, by probe: `ddt` of a flow and of a potential (capacitor, inductor, couple
 Works, by probe: commits with and without `after`, transport per statement (a pulse from two
 commits), `at(0.0)` at `(0, 1)` and a negative `at` never, `every`, `cross` located within 0.1 ps
 of `RC·ln 2`, `changed`, `rise`, `fall`, an event named by a body `let`, `a.rise() || b.rise()` as
-a head, a reaction that probes, `E0430`, `E0432`, `E0433`, `E0442`, `E0443`, `E0501` naming the
+a head, a reaction that probes, `E0430`, `E0432`, `E0433`, `E0188`, `E0443`, `E0501` naming the
 carrier, wrapping arithmetic, an integer division by zero as a fault naming the operation.
 
 ### 4.6 Output, input, stdlib (Parts VI–VII)

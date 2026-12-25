@@ -29,7 +29,7 @@ use piperine_ir::{
 
 #[test]
 fn a_delay_site_is_built_checked_printed_and_round_tripped() {
-    // `i(a, gnd) +> 0.5 * delay(a, td, 2e-9)`: one site D0 read once.
+    // `i(a, gnd) +> 0.5 * delay_within(a, td, 2e-9)`: one site D0 read once.
     let ir = Operators::ir(|b| {
         let site = Operators::delay_site(b, Some(2e-9));
         OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], delays: vec![site], ..OperatorWrites::default() }

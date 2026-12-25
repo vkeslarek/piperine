@@ -1795,7 +1795,7 @@ fn sm19_ac1_declare_behavioral_sources_controls_param_value_f() {
 #[test]
 fn sm25_ac1_delay_declares_its_order() {
     // SM-25 AC 1: `std::core` declares `DelayInterpolation { Linear, Quadratic, Mixed }`, the prelude makes it visible by its
-    // single name, and `delay` takes it as its fourth parameter, `#[stage(const)] order: Option<DelayInterpolation>`
+    // single name, and `delay` takes it as its third parameter, `#[stage(const)] order: Option<DelayInterpolation>`
     let design = StdDesign::embedded();
     let enumeration = design.std_crate().find("core::DelayInterpolation").and_then(|found| found.as_enum()).expect("std::core declares DelayInterpolation");
     let variants: Vec<String> = enumeration.variants().into_iter().filter_map(|variant| variant.name().map(str::to_string)).collect();
@@ -1803,12 +1803,12 @@ fn sm25_ac1_delay_declares_its_order() {
     assert!(StdDesign::pub_names(&design, "core").contains("DelayInterpolation"));
     let delay = design.std_crate().find("core::solve::delay").and_then(|found| found.as_function()).expect("std::core::solve declares delay");
     let names: Vec<String> = delay.params().into_iter().filter_map(|parameter| parameter.name().map(str::to_string)).collect();
-    assert_eq!(names, ["a", "td", "max", "order", "b"]);
+    assert_eq!(names, ["a", "td", "order", "b"]);
     let order = delay.params().into_iter().find(|parameter| parameter.name() == Some("order")).expect("the parameter order");
     assert_eq!(order.value_type().expect("a declared type").text(), "Option<DelayInterpolation>");
     assert_eq!(order.attribute("stage").map(|stage| stage.text()), Some("#[stage(const)]"));
     // the prelude names the enum by its single name, and a call that gives the order checks clean
-    let model = "module Top(a: Electrical, b: Electrical) { }\nanalog for Top { v(b) +> delay(a, 1n, None, Some(DelayInterpolation::Quadratic)); }\n";
+    let model = "module Top(a: Electrical, b: Electrical) { }\nanalog for Top { v(b) +> delay(a, 1n, Some(DelayInterpolation::Quadratic)); }\n";
     assert_eq!(CheckedSource::standard_findings(model), Vec::<(String, String)>::new());
 }
 

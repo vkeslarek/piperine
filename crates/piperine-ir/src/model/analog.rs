@@ -41,7 +41,7 @@ pub struct Derivative {
     pub origin: IrOrigin,
 }
 
-/// A `delay(x, td, max)` (§14.6): its output is the private continuous pin `delay<k>.value`, an
+/// A `delay(x, td)` or a `delay_within(x, td, max)` (§14.6): its output is the private continuous pin `delay<k>.value`, an
 /// unknown that is `x` in an equilibrium solve, `x(t - td)` read from history in a transient step
 /// and `exp(-jω·td)·x` in a sweep; `Expression::Delay(k)` reads it. Its index in the body's list is its
 /// identity.
@@ -53,14 +53,14 @@ pub struct DelaySite {
     pub input: ExpressionId,
     /// The delay time, an `f64` in seconds.
     pub time: ExpressionId,
-    /// `delay(x, td, max)`: the longest delay the history keeps, an `f64` on the parameter cone.
+    /// `delay_within(x, td, max)`: the longest delay the history keeps, an `f64` on the parameter cone.
     /// `None` bounds the history by `time` itself.
     pub maximum: Option<ExpressionId>,
     /// The locals the input, time and maximum bind (a closure's parameters, an `Option` method's bindings, their
     /// `let`s): a `Local` read in them indexes this list, not the body's, as a convolution site's closures do.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub locals: Vec<Local>,
-    /// `delay(x, td, max, order)`: how the history is read between accepted points, folded at elaboration; `Linear` when the
+    /// The `order` of either function: how the history is read between accepted points, folded at elaboration; `Linear` when the
     /// order is left out (§14.6).
     #[serde(default)]
     pub interpolation: HistoryInterpolation,

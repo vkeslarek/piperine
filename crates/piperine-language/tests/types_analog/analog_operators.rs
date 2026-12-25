@@ -99,7 +99,7 @@ fn delay_noise_and_simparam_type_and_wait_for_lowering() {
 
 #[test]
 fn a_value_of_another_type_given_to_delay_or_noise_is_a_type_mismatch() {
-    // the `td` and `max` of §14.6 and the density of §14.8 are `f64` inputs; a value of another type (a `bool`, a text) is the checker's plain
+    // the `td` and `order` of §14.6 and the density of §14.8 are `f64` inputs; a value of another type (a `bool`, a text) is the checker's plain
     // type mismatch, `E0180`, at the argument. `E0150`, the old "an unknown value reaches `analog`", is retired
     // with the explicit model (explicit-unknowns EU-02): there is no flag to check, only a type.
     for (body, at) in [

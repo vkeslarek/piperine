@@ -289,7 +289,7 @@ fn a_field_type_conflict_across_trace_sites_is_e0605() {
 #[test]
 fn a_definition_or_an_at_argument_reaching_frequency_through_a_fn_is_refused_by_the_checker() {
     // §8.2.5 and §13 rule 11 (GAPS §4.7): a definition and an `at` argument are discrete expressions, so one that
-    // reads `freq()` through a `fn` is `E0336` and `E0442`, errors of the language, not a gap; the IR's
+    // reads `freq()` through a `fn` is `E0336` and `E0188`, errors of the language, not a gap; the IR's
     // ambient-reads check is the backstop behind them.
     let definition = "fn level() -> f64 { 1.0 + freq() }\nmodule R(out q: Bit<f64> = 0.0) { q = level(); }\nmodule Top() { signal q: Bit<f64>; let r = R(q); }";
     let err = SourceElaboration::run(definition, "Top").expect_err("a definition reading freq");
