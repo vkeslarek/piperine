@@ -1,0 +1,239 @@
+<section id="mcu-time" class="chapter">
+<p class="ch-num">Chapter 43</p>
+<h2>Time and faults</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you know how the firmware's time and the circuit's time are kept together and what that time does not claim, you can write the same wait in three styles and with tasks, and you know what the simulator does when a firmware hangs, when the supply dips, and when the program may not fit in the chip.</p>
+</div>
+
+<p>The last three chapters showed firmware that works. This one is about the edges: <em>when does the firmware's code run, in the circuit's time, and what happens when it stops behaving?</em> It starts with the question the earlier chapters stepped around.</p>
+
+<h3>Whose time is it?</h3>
+
+<p>The firmware runs on your computer, at your computer's speed. The circuit runs in simulated time, step by step. Something has to say that this line of the firmware happens at 1.2034&nbsp;ms of the circuit. The rule is simple:</p>
+
+<ul>
+<li>The firmware has a clock of its own, the <strong>firmware time</strong>, in simulated seconds.</li>
+<li>Only the chip moves it. A delay of 1&nbsp;ms moves it by 1&nbsp;ms. A bus exchange or a conversion moves it by as long as that exchange takes on the wires. Any other call to the chip (set a pin, read a pin, write a register) moves it by a small fixed <strong>cost</strong>.</li>
+<li>Code that does not touch the chip takes no time at all. A hundred lines of arithmetic between two pin writes happen in the same instant.</li>
+</ul>
+
+<p>The last point is why the control loop of chapter 41 calls <code>chip.spend_us(3)</code>: it is the firmware telling the simulator "the computation I just did takes about 3&nbsp;µs on the real chip". On a real chip that function is empty.</p>
+
+<div class="callout status">
+  <p class="callout-label">Not claimed: cycle times</p>
+  <p>The simulator does not execute the chip's instructions and does not count its clock cycles. The cost of a call is a coarse number from the chip's description, and for the chips described so far it is a placeholder, 1&nbsp;µs for every call, that nobody measured. So a simulated run tells you the <em>order</em> of events and the time taken by delays, buses, conversions and the circuit. It does not tell you how long your code takes to execute, or whether an interrupt handler meets a deadline of a few microseconds. Measure those on the chip.</p>
+</div>
+
+<p>Because code between calls takes no time, the firmware can run <strong>ahead</strong> of the circuit. While it only writes, it may compute its next millisecond of pin changes in one go, and the simulator plays them out at their instants. The two sides have to meet only when the firmware needs something from the circuit: the level of a pin, the code of a conversion. This is why a blinking pin costs the simulation almost nothing. How far ahead the firmware may run is a param of the firmware's module, <code>lookahead</code>, 1&nbsp;ms by default.</p>
+
+<h3>Three styles of waiting</h3>
+
+<p>Firmware spends most of its life waiting: for a byte, for an edge, for a timer. Embedded Rust has three styles of doing that, and <code>embedded-hal</code> has traits for each. The simulated chip implements all three over one simulated piece of hardware, so a firmware runs in the style it was written in. Take the smallest useful example, a serial port that echoes every byte it receives.</p>
+
+<p><strong>Blocking.</strong> The call returns when there is something:</p>
+
+<pre data-lang="rust" data-mcu-run="built">let mut port = chip.uart(pins, &UartConfig::default().with_baud(115_200)).expect("the port is free");
+let mut buffer = [0_u8; 8];
+loop {
+    let count = port.read(&mut buffer).expect("a byte with no fault");
+    port.write_all(&buffer[..count]).expect("a write cannot fail");
+}</pre>
+
+<p>Simple, and the firmware can do nothing else while it waits. In the simulation a blocked firmware costs nothing: the circuit runs on until the start bit arrives.</p>
+
+<p><strong>Polled.</strong> The call returns at once, with a byte or with "nothing yet" (<code>WouldBlock</code>), and the firmware comes back later. This is the <code>nb</code> style:</p>
+
+<pre data-lang="rust" data-mcu-run="built">loop {
+    match serial::Read::read(&mut receiver) {
+        Ok(byte) => serial::Write::write(&mut sender, byte).expect("the sender has room"),
+        Err(nb::Error::WouldBlock) => blink.step(),          // do something else
+        Err(nb::Error::Other(fault)) => panic!("a fault of the line: {fault:?}"),
+    }
+}</pre>
+
+<p>Each attempt costs one call, so the loop moves forward in time even when nothing arrives.</p>
+
+<p><strong>Interrupts.</strong> The firmware registers a handler, and the chip calls it when the byte is there:</p>
+
+<pre data-lang="rust" data-mcu-run="built">let received = InterruptSource::Received(pins.port);
+chip.interrupts().on(received, Echo::on_byte);
+chip.interrupts().enable(received);
+loop {
+    delay.delay_ms(1);       // the main code sleeps; the handler does the work
+}</pre>
+
+<p>In the simulation a handler runs on the firmware's own stack, between two calls of the main code or in the middle of a wait, as it does on a chip. Its calls cost time like any others. A handler that never returns is caught by the simulator, and the failure names the interrupt.</p>
+
+<h3>Tasks: async</h3>
+
+<p>The fourth way is the one newer firmware is written in. With <strong>async</strong>, a wait is written with <code>.await</code>, and several <strong>tasks</strong> take turns on one stack: when one waits, another runs.</p>
+
+<pre data-lang="rust" data-mcu-run="built">let echo = async move {
+    let mut buffer = [0; 8];
+    loop {
+        let count = io_async::Read::read(&mut uart, &mut buffer).await.expect("a byte with no fault");
+        io_async::Write::write(&mut uart, &buffer[..count]).await.expect("a write cannot fail");
+    }
+};
+let blink = async move {
+    loop {
+        DelayNs::delay_us(&mut delay, 100).await;
+        led.toggle().expect("a write cannot fail");
+    }
+};
+chip.run_tasks(TaskSet::new().with(echo).with(blink))</pre>
+
+<p>Run on the generic chip with a 1&nbsp;kΩ load on pin 0 (the lone file <code>tasks.msl</code>), the two tasks give this:</p>
+
+<pre data-lang="sh">piperine run tasks.msl --top Board --analysis transient --stop 0.5e-3 --print chip.gpio0 --print-step 50e-6</pre>
+
+<pre data-lang="text" data-mcu-output="tasks">run tasks: transient, top Board
+@0.000000e0 Board.mcu.chip.core limits host=15143 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=976 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
+@1.000000e-6 Board.mcu.chip.core limits host=1424 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
+@1.040000e-4 Board.mcu.chip.core limits host=1888 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
+
+time         Board.chip.gpio0
+0.000000e0   0.000000e0
+5.000000e-5  0.000000e0
+1.000000e-4  0.000000e0
+1.500000e-4  3.219512e0
+2.000000e-4  3.219512e0
+2.500000e-4  8.009442e-16
+3.000000e-4  8.009402e-16
+3.500000e-4  3.219512e0
+4.000000e-4  3.219512e0
+4.500000e-4  1.601873e-15
+5.000000e-4  1.601865e-15</pre>
+
+<p>The pin changes every 100&nbsp;µs: the task <code>blink</code> runs while the task <code>echo</code> waits for a byte. Be clear about what this run shows. Nothing on this board sends a byte, so the echo never echoed: the run shows two tasks sharing the firmware, one of them asleep, and not a byte going round.</p>
+
+<p>Something has to run the tasks: an <strong>executor</strong>. On a chip that is your project's choice. The simulated chip has a small one, <code>run_tasks</code>, for firmware that brings none. A firmware written for <strong>Embassy</strong>, the most used async framework for embedded Rust, runs on the crate <code>piperine-mcu-embassy</code>, where Embassy's timers follow the firmware time. When every task is waiting, the firmware sleeps and the circuit runs on, which is what a chip does when it has nothing to do.</p>
+
+<h3>An edge is special</h3>
+
+<p>One kind of wait makes the simulation slower, and it is worth knowing which. A timer's interrupt, the end of a conversion, the end of a bus frame: all of these have an instant the simulator knows in advance, so the firmware can still run ahead and be interrupted at the right point.</p>
+
+<p>An <strong>edge on a pin</strong> has no instant known in advance. It comes from the circuit: a comparator trips, a button bounces. If the firmware ran ahead by a millisecond and the comparator tripped in the middle, the handler should already have run, and code that ran natively cannot be un-run. So the rule is: <strong>while the firmware is waiting on an edge, it does not run ahead.</strong> Every call to the chip then meets the circuit first. That covers an enabled edge interrupt, a task awaiting an edge, an enabled serial receiver and the break input of chapter 41.</p>
+
+<p>The result is right: the handler runs at the instant of the edge. The price is speed, one meeting per call for as long as the edge is armed. If a simulation with firmware is slow, look first for an edge interrupt that is enabled and not needed.</p>
+
+<h3>A firmware that hangs</h3>
+
+<p>Firmware hangs: a loop waits for a flag that never comes. Chips have a <strong>watchdog</strong> for this, a timer that resets the chip unless the firmware restarts it in time, which is called feeding it:</p>
+
+<pre data-lang="rust" data-mcu-run="built">let mut watchdog = chip.watchdog(Duration::milliseconds(50)).expect("the chip has a watchdog");
+loop {
+    control.run_once();
+    watchdog.feed();
+}</pre>
+
+<p>In the simulation an expiry does what it does on a chip. Every pad is released, so the board sees every pin let go. The peripherals stop. The firmware starts again from its entry. And a record is written on the stream <code>reset</code>, with the cause.</p>
+
+<p>To see one, take a firmware that sets pin 0 high, feeds its watchdog of 50&nbsp;ms once, at 10&nbsp;ms, and then only sleeps. The board is the blink's, in the lone file <code>watchdog.msl</code>:</p>
+
+<pre data-lang="sh">piperine run watchdog.msl --top Board --analysis transient --stop 70e-3 --print chip.gpio0 --print-step 5e-3</pre>
+
+<pre data-lang="text" data-mcu-output="watchdog">run watchdog: transient, top Board
+@0.000000e0 Board.mcu.chip.core limits host=11001 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=288 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
+@6.000200e-2 Board.mcu.chip.core limits host=11001 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
+@6.000200e-2 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
+@6.000200e-2 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
+@6.000200e-2 Board.mcu.chip.core limits host=288 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
+@6.000200e-2 Board.mcu.chip.core reset cause="watchdog" statics="cleared"
+
+time         Board.chip.gpio0
+0.000000e0   3.219512e0
+5.000000e-3  3.219512e0
+1.000000e-2  3.219512e0
+1.500000e-2  3.219512e0
+2.000000e-2  3.219512e0
+2.500000e-2  3.219512e0
+3.000000e-2  3.219512e0
+3.500000e-2  3.219512e0
+4.000000e-2  3.219512e0
+4.500000e-2  3.219512e0
+5.000000e-2  3.219512e0
+5.500000e-2  3.219512e0
+6.000000e-2  2.153520e-2
+6.500000e-2  3.219512e0
+7.000000e-2  3.219512e0</pre>
+
+<p>The record of the stream <code>reset</code> is at 60.002&nbsp;ms: 50&nbsp;ms after the one feed at 10&nbsp;ms, plus two microseconds. Its cause is <code>watchdog</code>. The row of the table at 60&nbsp;ms shows the pin at 22&nbsp;mV, no longer held high. By 65&nbsp;ms the firmware has started again from its entry and set the pin high. The four <code>limits</code> lines are written again, because the firmware started again.</p>
+
+<p>The board's behavior during that moment is the reason to simulate it. With every pin released, what holds the gate of the power switch low? If the answer is "nothing", the simulation shows the stage doing whatever its floating input allows, and the fix is a pull-down resistor on the board.</p>
+
+<p>The firmware starts clean, too. Say it counts its starts in a <code>static</code> variable that begins at zero: after the watchdog reset the count is zero again, as on a chip. The last field of the record says so, <code>statics="cleared"</code>. Each chip and each run has its own <code>static</code> variables, so two chips with the same firmware share none.</p>
+
+<p>There is a second, different guard with a similar name. A firmware can hang in a loop that never calls the chip at all. Then its time never advances and the simulation would wait for ever. The param <code>watchdog</code> of the firmware's module is a limit in seconds of <em>your</em> clock, 10 by default: if the firmware does not come back to the simulator within that time, the run fails and says so. This one is about the simulation not freezing. It has nothing to do with the chip's watchdog.</p>
+
+<h3>A firmware in its own process</h3>
+
+<p>Take that loop that never calls the chip. The simulator cannot stop it inside its own process: the run fails at the time limit, and the loop goes on holding one processor core until the program ends. A firmware in a process of its own can simply be ended. The params of the firmware's module are written in its declaration:</p>
+
+<pre data-lang="msl">#[link("../../target/debug/libbench_supply_sim.so")]
+extern "cosim" module BenchSupply(io: McuIo) {
+    isolated: bool = true;
+}</pre>
+
+<p>With <code>isolated</code>, the firmware runs in a <strong>process of its own</strong>, started by the simulator, and the two talk over a private channel. A reset then ends that process and starts a new one, and a firmware that hangs is ended with it. The results of a run are meant to be the same either way, to the last bit. The price is speed: every meeting between firmware and circuit is now a message between two processes. Isolation works on Linux, and elsewhere the run is refused with a message that says so.</p>
+
+<p>There is a second reason for a firmware that uses threads, channels or <code>thread::current</code>. Without <code>isolated</code> it can start about 1,000 times in one process before a start is refused by name, and one that uses only the chip has no such limit. On another Unix, each start also leaves its copy of the library open, so memory grows, and outside Unix a process runs a firmware only once; neither was run.</p>
+
+<h3>The supply dips</h3>
+
+<p>The chip's supply is a net too. The package has a <strong>supervisor</strong>: when the supply falls under the brown-out level (2.4&nbsp;V by default), it holds the firmware in reset, and it lets go when the supply is back above the level plus a small hysteresis, 0.1&nbsp;V. The firmware starts again from its entry, with a record of cause "brown-out".</p>
+
+<p>That makes a whole class of board bugs visible. A motor starts, the 3.3&nbsp;V rail dips to 2.3&nbsp;V for a millisecond, the chip resets, the motor stops, the rail recovers, the chip starts the motor again. In a simulation with an ideal supply none of that exists. Here it needs only that the regulator and the load are in the circuit.</p>
+
+<p>And recall the fault of chapter 40: a pad that carries more than its limit for 1&nbsp;µs fails a check. That one is not a reset, because a chip does not survive it gracefully. It is a design error: a failed check of the run, whose record names the cell of the pin.</p>
+
+<h3>Will it fit? Limits as an estimate</h3>
+
+<p>The last question before you order boards: is the chip big enough? The chip's description holds its limits: so much flash for the program, so much RAM. During a run the simulator watches what the firmware uses and writes it to a record stream, <code>limits</code>. You have seen its lines at the head of every run of this part. These four are from the bench supply of chapter 44, on the description of a real module:</p>
+
+<pre data-lang="text" data-mcu-output="supply_8_1_9">@0.000000e0 Board.mcu.chip.core limits host=44049 estimated=0 limit=4194304 resource="flash" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=1 estimated=0 limit=532480 resource="static ram" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=532480 resource="heap" state="not measured (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=2608 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"</pre>
+
+<p>Each line is one memory: what the firmware takes on your computer (<code>host</code>, in bytes), the estimate for the chip (0 here: there is none yet, as the state says), and the chip's limit (0 where the description gives none). Earlier runs showed a second <code>stack</code> line, later and larger: the stack is the deepest seen so far, and its line comes again when it grows. A small program gathers the last line of each memory into a table. Save the records of a run, then ask for it:</p>
+
+<pre data-lang="sh">piperine run board --records run.jsonl
+piperine-mcu limits run.jsonl</pre>
+
+<p><strong>Expected, not run yet.</strong> The program was not run for this draft. This is the form of its table, from its source, with the numbers left out:</p>
+
+<pre data-lang="text" data-expected="not-run">Estimates from the host's build of the firmware, not measurements of the chip. Bytes.
+instance             memory           host   estimate      limit      margin  state
+<the firmware>       flash             ...          -    4194304         ...  not calibrated (debug)
+<the firmware>       static ram        ...          -        ...         ...  not calibrated (debug)
+<the firmware>       stack             ...          -        ...         ...  not calibrated (debug)
+<the firmware>       heap              ...          -        ...         ...  not calibrated (debug)</pre>
+
+<p>Read the first line of that table twice. These are <strong>estimates</strong>, and rough ones:</p>
+
+<ul>
+<li><strong>Flash</strong> is the size of the firmware's own code and constants <em>as compiled for your computer</em>. Your computer's instructions are not the chip's.</li>
+<li><strong>RAM</strong> is three rows: the firmware's static data, the deepest its stack was seen in <em>this</em> run, and the heap, the most it had allocated at once. The heap is counted only when the firmware's library declares the simulator's counting allocator. None of this part's does, so their heap line says <code>not measured</code>. Pointers are 8 bytes on your computer and 4 on most chips, and the deepest stack of one run is not the worst case.</li>
+<li>To turn host bytes into chip bytes takes a factor per processor family, fitted on firmware built for both. <strong>No factor has been fitted yet.</strong> So the column <code>estimate</code> is empty, the state says <code>not calibrated</code>, and the margin is judged on the host's raw bytes. The state also says whether the library was built with optimisation, <code>(debug)</code> or <code>(release)</code>: a debug build is several times larger.</li>
+</ul>
+
+<p>What the table is good for today: a firmware that takes 3&nbsp;MB of a 4&nbsp;MB flash on the host is worth worrying about, and one that takes 40&nbsp;kB is not. Over a limit is a warning. To make it a failure of the run, say so in the firmware's module, <code>enforce_limits: bool = true</code>.</p>
+
+<p>Some limits are not estimates. The number of timers, converters and buses, the pins each can use, the fastest conversion: the description knows these exactly, and asking for one that is not there is an error at the call, with the name of what is missing.</p>
+
+<p>The exact answer for memory comes from the real build, which chapter 44 makes. <code>piperine-mcu size</code> reads the file built for the chip and holds its sections against the same limits.</p>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Take the blink of chapter 40. Give the chip a watchdog and never feed it. Add a <code>static</code> counter that the firmware increments once at its entry and prints on the console. Before you run, write down what the second print will say, and check. Then place a second chip with the same firmware beside the first: do the two count together?</p>
+</div>
+</section>

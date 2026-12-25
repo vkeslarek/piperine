@@ -1,0 +1,438 @@
+<section id="mcu-measure" class="chapter">
+<p class="ch-num">Chapter 41</p>
+<h2>Measure and act</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you can read a voltage with the chip's converter and know what the number means, drive the two switches of a power stage with a pulse-width modulator that never turns both on, close a voltage loop in firmware around a simulated converter, and say how the stage is switched off when something goes wrong.</p>
+</div>
+
+<p>A blinking pin proves that the pieces fit. The reason to simulate firmware with a circuit is a loop: the program measures something, decides, and acts on the circuit, which changes what it measures next. The question of this chapter is the one every digital power supply asks: <em>will my loop hold the output where I want it?</em> It is answered in three steps: measure, act, then both.</p>
+
+<h3>Measure: the converter</h3>
+
+<p>An <strong>ADC</strong>, analog-to-digital converter, turns a voltage on a pin into a number, the <strong>code</strong>. Start small: a firmware that reads one pin and prints the code.</p>
+
+<pre data-lang="rust" data-mcu-run="built">use core::fmt::Write;
+
+use piperine_embedded::adc::{AdcConfig, OneShot};
+use piperine_embedded::hal::delay::DelayNs;
+use piperine_embedded::{AdcPin, ProvidesAdc};
+
+/// Prints the code of one input, every millisecond.
+pub struct Meter;
+
+impl Meter {
+    /// Reads `input` on `chip` and writes each code to `console`.
+    pub fn run<C: ProvidesAdc>(mut chip: C, input: AdcPin, mut console: impl Write) -> ! {
+        let mut sense = chip.adc(input, &AdcConfig::default()).expect("the pin is an ADC input");
+        let mut delay = chip.delay();
+        loop {
+            let code = sense.read().expect("a conversion");
+            let _ = writeln!(console, "code={code}");
+            delay.delay_ms(1);
+        }
+    }
+}</pre>
+
+<p><code>OneShot</code> is the simplest way to use a converter: one call, one conversion, one code. <code>embedded-hal</code> has no ADC trait (each chip family does it its own way), so this one is in <code>piperine_embedded</code>, and each chip's support crate implements it. The <code>console</code> is anything that takes text. In the simulator's target it is <code>chip.console()</code>, a debug output that only the simulated chip has: each line becomes a record of the stream <code>serial</code>, with the time it was written.</p>
+
+<p>On the board, the pin looks at a 6.4&nbsp;V rail through a divider, since a pin of a 3.3&nbsp;V chip must never see 6.4&nbsp;V:</p>
+
+<pre data-lang="msl">    let rail = Supply(vout, gnd) { volts: 6.4 };
+    let upper = Resistor(vout, chip.gpio2) { r: 22k };
+    let lower = Resistor(chip.gpio2, gnd) { r: 10k };</pre>
+
+<p>The divider gives 6.4&nbsp;V&nbsp;×&nbsp;10&nbsp;/&nbsp;32, which is 2.0&nbsp;V. The converter has 12 bits, so its codes go from 0 to 4095, and full scale is its <strong>reference</strong>, here the chip's supply of 3.3&nbsp;V. The code of 2.0&nbsp;V is 2.0&nbsp;/&nbsp;3.3&nbsp;×&nbsp;4095.</p>
+
+<p>The board is the lone file <code>adc.msl</code>, and the run prints the pin itself beside the records:</p>
+
+<pre data-lang="sh">piperine run adc.msl --top Board --analysis transient --stop 5e-3 --print chip.gpio2 --print-step 1e-3</pre>
+
+<pre data-lang="text" data-mcu-output="adc">run adc: transient, top Board
+@0.000000e0 Board.mcu.chip.core limits host=14032 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=896 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
+@1.500000e-6 Board.mcu.chip.core limits host=1056 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
+@1.500000e-6 Board.mcu.chip.core serial text="code=2482"
+@1.004000e-3 Board.mcu.chip.core serial text="code=2482"
+@2.006500e-3 Board.mcu.chip.core serial text="code=2482"
+@3.009000e-3 Board.mcu.chip.core serial text="code=2482"
+@4.011500e-3 Board.mcu.chip.core serial text="code=2482"
+
+time         Board.chip.gpio2
+0.000000e0   2.000000e0
+1.000000e-3  2.000000e0
+2.000000e-3  2.000000e0
+3.000000e-3  2.000000e0
+4.000000e-3  2.000000e0
+5.000000e-3  2.000000e0</pre>
+
+<p>The pin is at 2.000&nbsp;V and every line says <code>code=2482</code>. Look at the times of the lines too: 1.5&nbsp;µs, then 1.004&nbsp;ms, 2.0065&nbsp;ms. Each turn of the loop is the 1&nbsp;ms of the delay plus 2.5&nbsp;µs for the conversion and the calls, so the readings slowly drift later. A firmware that must sample on a fixed grid uses a timer, not a delay. (The extra <code>limits</code> line at 1.5&nbsp;µs is the stack: it grew when the firmware first printed. Chapter 43.)</p>
+
+<p>Because the reference is the supply, the reading is <strong>ratiometric</strong>: if the 3.3&nbsp;V rail drops by 3&nbsp;%, every code rises by 3&nbsp;% although the measured voltage did not move. In the simulation that happens by itself, since the reference is a node of the circuit. On the bench it is a bug that takes a day to find.</p>
+
+<h3>What the converter does to the pin</h3>
+
+<p>A converter does not look at the pin for free. Its input is a small <strong>sampling capacitor</strong> behind a switch:</p>
+
+<ol>
+<li>The switch closes for the <strong>acquisition time</strong>, and the capacitor (<code>csample</code>, 10&nbsp;pF by default) charges from the pin through the switch's resistance (<code>rsample</code>, 500&nbsp;Ω).</li>
+<li>The switch opens. The capacitor holds the voltage it reached.</li>
+<li>The held voltage is turned into the code, which the firmware gets one <strong>conversion time</strong> later.</li>
+</ol>
+
+<p>Step 1 is where boards go wrong. Seen from the pin, the divider above is a source of 6.9&nbsp;kΩ (22&nbsp;kΩ and 10&nbsp;kΩ in parallel). With the switch that is 7.4&nbsp;kΩ charging 10&nbsp;pF: a time constant of 74&nbsp;ns. If the acquisition time is a few hundred nanoseconds, the capacitor gets there. Make the divider 2.2&nbsp;MΩ and 1&nbsp;MΩ to save power, and the time constant is 7&nbsp;µs: the converter reads low, by an amount that depends on what it sampled before. The usual cure is a capacitor at the pin, large against <code>csample</code>, that lends the charge at once. The simulated input has the capacitor and the switch, so all of this shows in a run, including the small kick each sample gives the pin.</p>
+
+<p>The model also has an offset, a gain error and noise, all zero by default. The noise comes from a generator with a seed, so two runs give the same numbers.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Way to convert</th><th>Capability</th><th>For</th></tr></thead>
+<tbody>
+<tr><td>One shot</td><td><code>ProvidesAdc</code></td><td>One code when the firmware asks.</td></tr>
+<tr><td>A sequence</td><td><code>ProvidesAdcSequence</code></td><td>Several inputs, one after another, in one call.</td></tr>
+<tr><td>Triggered</td><td><code>ProvidesTriggeredAdc</code></td><td>A conversion started by a timer, at an exact instant of its period, with no firmware in between.</td></tr>
+<tr><td>A stream</td><td><code>ProvidesAdcStream</code></td><td>Conversions at a fixed rate into a buffer.</td></tr>
+</tbody></table></div>
+
+<p>Not every chip has all four. A firmware names the one it uses, and only chips that have it build.</p>
+
+<h3>Act: the power PWM</h3>
+
+<p>The firmware's hand on a power stage is a <strong>PWM</strong>, pulse-width modulation: a pin that is high for a part of each period, the <strong>duty</strong>, and low for the rest. A plain PWM pin dims an LED. A power stage needs more, and to see why, here is the one this chapter drives: a <strong>synchronous buck</strong>, the step-down converter of chapter 39, now with a command of its own for each of its two switches.</p>
+
+<pre data-lang="msl">/// A synchronous buck stage with its gate driver: `high` and `low` are logic-level gate commands,
+/// `enable` gates both; each switch is a resistance that follows its command smoothly, and has a body diode, which carries
+/// the current of the coil through the dead time.
+pub module SynchronousBuck(
+    input: Electrical,
+    output: Electrical,
+    high: Electrical,
+    low: Electrical,
+    enable: Electrical,
+    vss: Electrical,
+) {
+    l: f64 where l &gt; 0.0;
+    c: f64 where c &gt; 0.0;
+    ron: f64 = 20m where ron &gt; 0.0;
+    roff: f64 = 1e7 where roff &gt; 0.0;
+    vth: f64 = 1.65;
+    vf: f64 = 0.7 where vf &gt; 0.0;
+    signal switch_node: Electrical;
+    signal linkage: Flux;
+    let enabled = 0.5 + 0.5 * ((v(enable, vss) - vth) * 20.0).tanh();
+    let upper = enabled * (0.5 + 0.5 * ((v(high, vss) - vth) * 20.0).tanh());
+    let lower = enabled * (0.5 + 0.5 * ((v(low, vss) - vth) * 20.0).tanh());
+    let above_input = v(switch_node, input) - vf;
+    let below_ground = v(vss, switch_node) - vf;
+}
+
+analog for SynchronousBuck {
+    i(input, switch_node) +&gt; v(input, switch_node) * (upper / ron + (1.0 - upper) / roff);
+    i(switch_node, vss) +&gt; v(switch_node, vss) * (lower / ron + (1.0 - lower) / roff);
+    i(switch_node, input) +&gt; 0.5 / ron * (above_input + (above_input * above_input + 2.5e-5).sqrt());
+    i(vss, switch_node) +&gt; 0.5 / ron * (below_ground + (below_ground * below_ground + 2.5e-5).sqrt());
+    flux(linkage) +&gt; l * i(switch_node, output);
+    v(switch_node, output) +&gt; ddt(linkage);
+    i(output, vss) +&gt; c * ddt(output, vss);
+}</pre>
+
+<p>The upper switch connects the inductor to the input, the lower one to ground. The two gate commands, <code>high</code> and <code>low</code>, are pins of the chip. One rule matters above all: <strong>the two switches must never conduct together</strong>. If they do, even for 20&nbsp;ns, the input is shorted to ground through 40&nbsp;mΩ. That is called shoot-through, and it is how power stages die.</p>
+
+<p>The stage also has two <strong>body diodes</strong>, the two lines with <code>vf</code>: every real power transistor has one across it. They matter in the gap this section is about to introduce. An inductor does not let its current stop, so in the short time when both switches are off, the current needs a path, and it finds it through the diode of the lower switch. A model without the diodes leaves that current nowhere to go but the megaohms of two open switches, and it answers with a voltage that no real stage ever sees.</p>
+
+<p>So the two commands are not two independent PWM pins. They are one <strong>leg</strong>: a complementary pair, where one command falls, both stay off for a short <strong>dead time</strong>, and only then the other rises. A <strong>power PWM</strong> is a timer that drives legs. Asking for one looks like this:</p>
+
+<pre data-lang="rust" data-mcu-run="built">let modulator = PowerPwmConfig::default()
+    .with_frequency(Hertz::kilo(200))
+    .with_alignment(Alignment::Centre)
+    .with_dead_time(DeadTime::symmetric_ns(50))
+    .with_update(UpdatePoint::PeriodStart);
+let mut pwm = chip.power_pwm(wiring.timer, wiring.gate, &modulator).expect("the timer and the pins of the PWM");</pre>
+
+<p>Each line is a decision a power designer makes:</p>
+
+<ul>
+<li><strong>The frequency</strong>, 200&nbsp;kHz: a period of 5&nbsp;µs.</li>
+<li><strong>The alignment.</strong> Centre-aligned means the on-time sits in the middle of the period, so the middle of the period is far from both switching edges. That is the quiet instant to measure at.</li>
+<li><strong>The dead time</strong>, 50&nbsp;ns on each edge.</li>
+<li><strong>The update point.</strong> A new duty written by the firmware takes effect at the start of the next period, never in the middle of one. A duty that changed mid-period would make one pulse of a wrong width.</li>
+</ul>
+
+<p>The duty is set in <strong>counts</strong> of the timer. <code>pwm.period_counts()</code> says how many counts one period has: the timer's clock divided by the frequency. A timer clocked at 80&nbsp;MHz has 400 counts in a 200&nbsp;kHz period, so the duty moves in steps of a quarter of a percent. That resolution is a property of the chip, and it limits how finely the loop can adjust. <code>pwm.leg(0)</code> is the first leg, and it implements <code>embedded-hal</code>'s <code>SetDutyCycle</code>, like any PWM pin.</p>
+
+<p>In the simulation the two gate pins are pads like any other. Plot them and you see the pair, with both low for 50&nbsp;ns around each edge. The simulator schedules those edges ahead of time, so a 200&nbsp;kHz PWM does not make the firmware and the circuit stop to meet at every edge.</p>
+
+<h3>Both: closing the loop</h3>
+
+<p>Now the loop. Its arithmetic has nothing to do with hardware, so it lives alone, where a plain unit test can reach it:</p>
+
+<pre data-lang="rust" data-mcu-run="built">/// A PI controller in integers, over the code of the ADC.
+pub struct VoltageLoop {
+    /// The code to hold.
+    target: u16,
+    /// The largest duty, in counts.
+    maximum: i32,
+    /// The sum of the errors, bounded.
+    integral: i32,
+}
+
+impl VoltageLoop {
+    /// The gain of the error, over `1 << SHIFT`.
+    const PROPORTIONAL: i32 = 8;
+    /// The gain of the sum of the errors, over `1 << SHIFT`.
+    const INTEGRAL: i32 = 1;
+    /// The binary point of the gains.
+    const SHIFT: u32 = 9;
+
+    /// A loop to `target`, its duty at most nine tenths of a period of `period_counts`.
+    pub fn new(target: u16, period_counts: u32) -> VoltageLoop {
+        VoltageLoop { target, maximum: (period_counts * 9 / 10) as i32, integral: 0 }
+    }
+
+    /// The duty of the next period, in counts of the timer.
+    pub fn step(&mut self, code: u16) -> u16 {
+        let error = i32::from(self.target) - i32::from(code);
+        let bound = self.maximum << VoltageLoop::SHIFT;
+        self.integral = (self.integral + error).clamp(-bound, bound);
+        let duty = (VoltageLoop::PROPORTIONAL * error + VoltageLoop::INTEGRAL * self.integral) >> VoltageLoop::SHIFT;
+        duty.clamp(0, self.maximum) as u16
+    }
+}</pre>
+
+<p>This is a <strong>PI controller</strong>: the duty is a gain times the error (the proportional part) plus a gain times the sum of all past errors (the integral part). The error is in codes: the target, 2482, minus what the converter read. Small chips have no fast floating point, so the gains are integers and the result is shifted right by 9 bits, which divides by 512. The sum is bounded, so that a long start-up does not let it grow without limit.</p>
+
+<p>The firmware has to call <code>step</code> once per measurement, and to measure at the quiet instant. The timer raises an <strong>interrupt</strong> at the centre of each period: the chip stops what it is doing and calls a function of the firmware, the handler. Here the handler only sets a flag, and the main loop does the work:</p>
+
+<pre data-lang="rust" data-mcu-run="built">/// Set by the interrupt at the centre of a period.
+static CENTRE: AtomicBool = AtomicBool::new(false);
+
+// ... inside the firmware, after the PWM, the ADC input and the loop are made:
+let centre = InterruptSource::Pwm(pwm.trigger(PwmEvent::PeriodCentre));
+chip.interrupts().on(centre, Supply::at_centre);
+chip.interrupts().enable(centre);
+pwm.enable_outputs();
+
+loop {
+    // The next centre, not one that passed while the loop was busy.
+    CENTRE.store(false, Ordering::Release);
+    while !CENTRE.load(Ordering::Acquire) {
+        delay.delay_ns(100);
+    }
+    let code = sense.read().expect("a conversion");
+    let duty = control.step(code);
+    chip.spend_us(3);
+    let _ = pwm.leg(0).set_duty_cycle(duty);
+}</pre>
+
+<p>The handler, <code>Supply::at_centre</code>, is one line: it stores <code>true</code> in <code>CENTRE</code>. The loop waits for the flag, converts, computes, and writes the duty, which the PWM applies at the next period start. <code>chip.spend_us(3)</code> tells the simulator that the arithmetic takes about 3&nbsp;µs on the real chip. On a real chip that call does nothing. Chapter 43 explains why the firmware has to say it.</p>
+
+<p>On the board, the pieces of this chapter meet: the stage with a 22&nbsp;µH inductor and a 47&nbsp;µF capacitor, 12&nbsp;V in, a 5&nbsp;Ω load, and the divider back to the converter's pin. The whole board and the whole firmware are in chapter 44. Here, look only at what the loop should do.</p>
+
+<p>The target code 2482 is 2.0&nbsp;V at the pin, and the divider makes that 6.4&nbsp;V at the output. So the loop should bring the output from 0 to 6.4&nbsp;V and hold it there.</p>
+
+<h3>Will it hold? Two sets of gains</h3>
+
+<p>The gains in the listing are low on purpose. The inductor and the capacitor of the stage resonate near 5&nbsp;kHz, and with a 5&nbsp;Ω load they are barely damped: once excited, they ring for many cycles. A loop that reacts strongly near that frequency pushes the ringing instead of calming it.</p>
+
+<p>The firmware of this example was first written with gains of 6 and 1 and a shift of 4, which is thirty-two times stronger. Both sets were run on the whole board of chapter 44, for 30&nbsp;ms. First the strong gains:</p>
+
+<figure class="fig" id="fig-gains-strong">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 260" role="img" aria-labelledby="fig-gains-strong-t">
+<title id="fig-gains-strong-t">The output of the supply with gains 6 and 1, shift 4</title>
+<line x1="56" y1="220.0" x2="704" y2="220.0" class="gr"/>
+<text x="48" y="224.0" text-anchor="end" class="mu sm">-30</text>
+<line x1="56" y1="191.1" x2="704" y2="191.1" class="gr"/>
+<text x="48" y="195.1" text-anchor="end" class="mu sm">-20</text>
+<line x1="56" y1="162.3" x2="704" y2="162.3" class="gr"/>
+<text x="48" y="166.3" text-anchor="end" class="mu sm">-10</text>
+<line x1="56" y1="133.4" x2="704" y2="133.4" class="gr"/>
+<text x="48" y="137.4" text-anchor="end" class="mu sm">0</text>
+<line x1="56" y1="104.6" x2="704" y2="104.6" class="gr"/>
+<text x="48" y="108.6" text-anchor="end" class="mu sm">10</text>
+<line x1="56" y1="75.7" x2="704" y2="75.7" class="gr"/>
+<text x="48" y="79.7" text-anchor="end" class="mu sm">20</text>
+<line x1="56" y1="46.9" x2="704" y2="46.9" class="gr"/>
+<text x="48" y="50.9" text-anchor="end" class="mu sm">30</text>
+<line x1="56" y1="18.0" x2="704" y2="18.0" class="gr"/>
+<text x="48" y="22.0" text-anchor="end" class="mu sm">40</text>
+<line x1="56.0" y1="220" x2="56.0" y2="225" class="ax"/>
+<text x="56.0" y="239" text-anchor="middle" class="mu sm">0</text>
+<line x1="164.0" y1="220" x2="164.0" y2="225" class="ax"/>
+<text x="164.0" y="239" text-anchor="middle" class="mu sm">5</text>
+<line x1="272.0" y1="220" x2="272.0" y2="225" class="ax"/>
+<text x="272.0" y="239" text-anchor="middle" class="mu sm">10</text>
+<line x1="380.0" y1="220" x2="380.0" y2="225" class="ax"/>
+<text x="380.0" y="239" text-anchor="middle" class="mu sm">15</text>
+<line x1="488.0" y1="220" x2="488.0" y2="225" class="ax"/>
+<text x="488.0" y="239" text-anchor="middle" class="mu sm">20</text>
+<line x1="596.0" y1="220" x2="596.0" y2="225" class="ax"/>
+<text x="596.0" y="239" text-anchor="middle" class="mu sm">25</text>
+<line x1="704.0" y1="220" x2="704.0" y2="225" class="ax"/>
+<text x="704.0" y="239" text-anchor="middle" class="mu sm">30</text>
+<rect x="56" y="18" width="648" height="202" class="ax"/>
+<polygon points="56.5,120.9 57.5,88.7 58.5,88.3 59.5,120.9 60.5,105.6 61.5,71.5 62.5,74.8 63.5,140.7 64.5,90.4 65.5,60.1 66.5,69.8 67.5,153.6 68.5,80.4 69.5,53.7 70.5,70.3 71.5,162.1 72.5,71.6 73.5,51.4 74.5,73.1 75.5,162.2 76.5,66.3 77.5,50.4 78.5,77.2 79.5,157.3 80.5,61.8 81.5,48.0 82.5,78.7 83.5,157.7 84.5,58.9 85.5,46.9 86.5,80.6 87.5,153.4 88.5,57.1 89.5,47.6 90.5,86.8 91.5,150.0 92.5,54.2 93.5,45.7 94.5,87.8 95.5,150.6 96.5,52.2 97.5,46.3 98.5,90.9 99.5,142.5 100.5,51.5 101.5,47.3 102.5,95.3 103.5,140.0 104.5,49.4 105.5,45.8 106.5,96.9 107.5,138.6 108.5,49.2 109.5,46.7 110.5,100.7 111.5,133.4 112.5,48.4 113.5,46.7 114.5,106.2 115.5,132.1 116.5,46.6 117.5,45.9 118.5,108.3 119.5,128.7 120.5,47.2 121.5,46.9 122.5,112.4 123.5,122.4 124.5,45.8 125.5,45.7 126.5,114.5 127.5,122.0 128.5,45.8 129.5,45.8 130.5,117.1 131.5,116.9 132.5,47.0 133.5,47.2 134.5,123.7 135.5,114.0 136.5,45.6 137.5,46.0 138.5,125.8 139.5,112.3 140.5,46.6 141.5,47.9 142.5,129.3 143.5,105.2 144.5,46.7 145.5,48.8 146.5,132.7 147.5,103.2 148.5,45.9 149.5,48.5 150.5,135.0 151.5,100.0 152.5,46.9 153.5,50.6 154.5,141.0 155.5,96.4 156.5,45.8 157.5,50.4 158.5,143.5 159.5,95.2 160.5,45.7 161.5,52.2 162.5,145.8 163.5,91.2 164.5,47.0 165.5,55.1 166.5,149.4 167.5,86.2 168.5,45.6 169.5,54.9 170.5,151.6 171.5,84.2 172.5,46.6 173.5,57.5 174.5,154.5 175.5,80.5 176.5,46.8 177.5,59.7 178.5,159.6 179.5,78.3 180.5,45.9 181.5,61.7 182.5,162.0 183.5,75.6 184.5,46.9 185.5,65.0 186.5,164.6 187.5,70.8 188.5,45.9 189.5,65.9 190.5,167.2 191.5,68.9 192.5,45.7 193.5,67.5 194.5,166.0 195.5,66.7 196.5,46.9 197.5,71.3 198.5,164.0 199.5,64.1 200.5,45.5 201.5,71.9 202.5,163.7 203.5,62.5 204.5,46.6 205.5,77.2 206.5,158.5 207.5,59.0 208.5,46.8 209.5,80.3 210.5,157.7 211.5,56.8 212.5,45.9 213.5,81.7 214.5,153.0 215.5,55.7 216.5,46.9 217.5,85.6 218.5,148.9 219.5,53.6 220.5,45.9 221.5,87.3 222.5,149.4 223.5,52.3 224.5,45.7 225.5,91.6 226.5,144.2 227.5,51.8 228.5,47.0 229.5,96.0 230.5,141.5 231.5,48.9 232.5,45.5 233.5,97.4 234.5,138.3 235.5,48.9 236.5,46.5 237.5,101.1 238.5,132.9 239.5,48.3 240.5,46.8 241.5,104.6 242.5,131.3 243.5,46.9 244.5,45.9 245.5,106.6 246.5,128.3 247.5,47.4 248.5,46.9 249.5,112.9 250.5,124.1 251.5,46.0 252.5,45.9 253.5,115.3 254.5,123.6 255.5,45.8 256.5,45.8 257.5,117.7 258.5,116.4 259.5,47.0 260.5,47.2 261.5,121.9 262.5,113.4 263.5,45.5 264.5,45.9 265.5,123.8 266.5,112.0 267.5,46.5 268.5,47.4 269.5,129.7 270.5,107.1 271.5,46.9 272.5,48.4 273.5,133.2 274.5,152.2 275.5,85.3 276.5,82.1 277.5,109.2 278.5,160.7 279.5,114.8 280.5,103.0 281.5,107.7 282.5,142.2 283.5,132.1 284.5,115.4 285.5,115.4 286.5,130.9 287.5,139.2 288.5,124.1 289.5,122.7 290.5,127.0 291.5,139.3 292.5,130.4 293.5,127.1 294.5,127.6 295.5,134.5 296.5,133.8 297.5,129.7 298.5,129.7 299.5,132.3 300.5,135.0 301.5,131.7 302.5,131.2 303.5,131.8 304.5,134.4 305.5,133.0 306.5,132.1 307.5,132.1 308.5,133.5 309.5,133.7 310.5,132.7 311.5,132.6 312.5,133.1 313.5,133.8 314.5,133.1 315.5,133.0 316.5,133.1 317.5,133.6 318.5,133.4 319.5,133.2 320.5,133.2 321.5,133.4 322.5,133.5 323.5,133.3 324.5,133.3 325.5,133.3 326.5,133.5 327.5,133.4 328.5,133.3 329.5,133.3 330.5,133.4 331.5,133.4 332.5,133.4 333.5,133.4 334.5,133.4 335.5,133.5 336.5,133.4 337.5,133.4 338.5,133.4 339.5,133.4 340.5,133.4 341.5,133.4 342.5,133.4 343.5,133.4 344.5,133.4 345.5,133.4 346.5,133.4 347.5,133.4 348.5,133.4 349.5,133.4 350.5,133.4 351.5,133.4 352.5,133.4 353.5,133.4 354.5,133.4 355.5,133.4 356.5,133.4 357.5,133.4 358.5,133.4 359.5,133.4 360.5,133.4 361.5,133.4 362.5,133.4 363.5,133.4 364.5,133.4 365.5,133.4 366.5,133.4 367.5,133.4 368.5,133.4 369.5,133.4 370.5,133.4 371.5,133.4 372.5,133.4 373.5,133.4 374.5,133.4 375.5,133.4 376.5,133.4 377.5,133.4 378.5,133.4 379.5,133.4 380.5,133.4 381.5,133.4 382.5,133.4 383.5,133.4 384.5,133.4 385.5,133.4 386.5,133.4 387.5,133.4 388.5,133.4 389.5,133.4 390.5,133.4 391.5,133.4 392.5,133.4 393.5,133.4 394.5,133.4 395.5,133.4 396.5,133.4 397.5,133.4 398.5,133.4 399.5,133.4 400.5,133.4 401.5,133.4 402.5,133.4 403.5,133.4 404.5,133.4 405.5,133.4 406.5,133.4 407.5,133.4 408.5,133.4 409.5,133.4 410.5,133.4 411.5,133.4 412.5,133.4 413.5,133.4 414.5,133.4 415.5,133.4 416.5,133.4 417.5,133.4 418.5,133.4 419.5,133.4 420.5,133.4 421.5,133.4 422.5,133.4 423.5,133.4 424.5,133.4 425.5,133.4 426.5,133.4 427.5,133.4 428.5,133.4 429.5,133.4 430.5,133.4 431.5,133.4 432.5,133.4 433.5,133.4 434.5,133.4 435.5,133.4 436.5,133.4 437.5,133.4 438.5,133.4 439.5,133.4 440.5,133.4 441.5,133.4 442.5,133.4 443.5,133.4 444.5,133.4 445.5,133.4 446.5,133.4 447.5,133.4 448.5,133.4 449.5,133.4 450.5,133.4 451.5,133.4 452.5,133.4 453.5,133.4 454.5,133.4 455.5,133.4 456.5,133.4 457.5,133.4 458.5,133.4 459.5,133.4 460.5,133.4 461.5,133.4 462.5,133.4 463.5,133.4 464.5,133.4 465.5,133.4 466.5,133.4 467.5,133.4 468.5,133.4 469.5,133.4 470.5,133.4 471.5,133.4 472.5,132.0 473.5,100.5 474.5,87.9 475.5,98.4 476.5,135.4 477.5,75.1 478.5,71.6 479.5,105.1 480.5,129.0 481.5,60.9 482.5,60.3 483.5,112.3 484.5,121.4 485.5,53.9 486.5,53.9 487.5,118.3 488.5,115.6 489.5,51.5 490.5,51.9 491.5,124.6 492.5,108.4 493.5,50.5 494.5,52.0 495.5,133.1 496.5,103.3 497.5,48.0 498.5,50.5 499.5,136.9 500.5,101.2 501.5,46.9 502.5,51.1 503.5,140.0 504.5,94.5 505.5,47.6 506.5,53.4 507.5,144.1 508.5,91.0 509.5,45.7 510.5,52.5 511.5,146.5 512.5,89.5 513.5,46.3 514.5,54.4 515.5,149.4 516.5,85.3 517.5,47.3 518.5,57.4 519.5,155.2 520.5,82.6 521.5,45.8 522.5,58.7 523.5,157.6 524.5,80.2 525.5,46.7 526.5,61.6 527.5,160.4 528.5,74.9 529.5,46.7 530.5,63.6 531.5,163.2 532.5,72.7 533.5,45.9 534.5,64.6 535.5,165.5 536.5,70.1 537.5,46.9 538.5,68.0 539.5,166.7 540.5,67.5 541.5,45.7 542.5,68.8 543.5,167.9 544.5,65.6 545.5,45.9 546.5,72.7 547.5,162.5 548.5,62.0 549.5,47.1 550.5,76.7 551.5,160.5 552.5,59.4 553.5,45.6 554.5,77.6 555.5,157.9 556.5,58.2 557.5,46.6 558.5,81.2 559.5,152.7 560.5,56.4 561.5,46.8 562.5,84.2 563.5,151.8 564.5,54.4 565.5,45.9 566.5,87.9 567.5,148.8 568.5,53.5 569.5,46.9 570.5,91.9 571.5,144.8 572.5,50.5 573.5,45.8 574.5,93.7 575.5,143.0 576.5,49.6 577.5,45.7 578.5,96.0 579.5,137.7 580.5,49.5 581.5,47.0 582.5,100.3 583.5,134.9 584.5,47.6 585.5,45.6 586.5,104.2 587.5,133.7 588.5,47.8 589.5,46.6 590.5,107.9 591.5,128.4 592.5,47.2 593.5,46.8 594.5,111.4 595.5,126.8 596.5,46.0 597.5,45.9 598.5,113.5 599.5,121.3 600.5,46.9 601.5,46.9 602.5,117.5 603.5,117.2 604.5,45.9 605.5,46.0 606.5,119.9 607.5,116.7 608.5,45.7 609.5,46.0 610.5,124.6 611.5,111.9 612.5,46.9 613.5,48.1 614.5,128.7 615.5,109.0 616.5,45.5 617.5,47.1 618.5,130.8 619.5,104.9 620.5,46.6 621.5,48.9 622.5,134.2 623.5,100.4 624.5,46.8 625.5,50.1 626.5,137.6 627.5,98.3 628.5,45.9 629.5,50.0 630.5,142.3 631.5,95.2 632.5,46.9 633.5,52.3 634.5,145.7 635.5,91.6 636.5,45.9 637.5,53.5 638.5,148.3 639.5,88.0 640.5,45.7 641.5,54.5 642.5,150.5 643.5,84.4 644.5,47.0 645.5,57.6 646.5,153.9 647.5,81.7 648.5,45.5 649.5,57.5 650.5,156.2 651.5,79.7 652.5,46.5 653.5,60.3 654.5,161.0 655.5,76.3 656.5,46.8 657.5,64.2 658.5,163.7 659.5,74.0 660.5,45.8 661.5,65.0 662.5,166.2 663.5,69.6 664.5,46.9 665.5,68.4 666.5,166.0 667.5,67.0 668.5,46.0 669.5,69.7 670.5,167.1 671.5,65.0 672.5,45.8 673.5,71.3 674.5,162.3 675.5,63.1 676.5,47.0 677.5,75.3 678.5,159.9 679.5,60.5 680.5,45.5 681.5,78.0 682.5,159.7 683.5,57.8 684.5,46.5 685.5,81.5 686.5,154.3 687.5,56.1 688.5,46.9 689.5,84.8 690.5,183.1 691.5,107.1 692.5,82.1 693.5,87.4 694.5,145.0 695.5,135.1 696.5,103.2 697.5,103.0 698.5,126.1 699.5,145.4 700.5,118.8 701.5,115.4 702.5,121.2 703.5,142.1 704.5,145.3 704.5,145.3 703.5,147.3 702.5,141.7 701.5,120.8 700.5,144.8 699.5,156.9 698.5,155.3 697.5,125.3 696.5,134.1 695.5,172.1 694.5,173.0 693.5,143.7 692.5,105.7 691.5,183.0 690.5,200.1 689.5,181.6 688.5,82.7 687.5,152.3 686.5,188.1 685.5,177.9 684.5,79.4 683.5,157.8 682.5,190.5 681.5,177.1 680.5,76.0 679.5,158.0 678.5,188.7 677.5,174.6 676.5,73.4 675.5,160.4 674.5,188.7 673.5,172.6 672.5,69.5 671.5,165.3 670.5,190.8 669.5,169.3 668.5,67.9 667.5,164.3 666.5,188.3 665.5,166.6 664.5,67.7 663.5,169.7 662.5,189.5 661.5,164.2 660.5,72.0 659.5,171.7 658.5,189.4 657.5,161.8 656.5,74.3 655.5,172.1 654.5,188.1 653.5,158.9 652.5,77.5 651.5,176.9 650.5,190.4 649.5,154.0 648.5,79.5 647.5,176.4 646.5,188.7 645.5,151.8 644.5,82.2 643.5,179.2 642.5,188.6 641.5,148.3 640.5,85.8 639.5,183.4 638.5,190.9 637.5,146.0 636.5,89.4 635.5,181.4 634.5,188.3 633.5,143.4 632.5,92.9 631.5,184.1 630.5,189.4 629.5,139.9 628.5,96.0 627.5,185.2 626.5,189.4 625.5,135.3 624.5,98.1 623.5,185.3 622.5,188.1 621.5,131.8 620.5,102.6 619.5,188.7 618.5,190.4 617.5,128.4 616.5,106.7 615.5,187.5 614.5,188.8 613.5,126.3 612.5,109.6 611.5,187.8 610.5,188.6 609.5,122.2 608.5,114.3 607.5,190.8 606.5,191.0 605.5,117.4 604.5,114.9 603.5,188.1 602.5,188.3 601.5,115.1 600.5,118.9 599.5,189.4 598.5,189.3 597.5,111.1 596.5,124.5 595.5,189.5 594.5,189.1 593.5,109.1 592.5,126.1 591.5,188.1 590.5,187.5 589.5,105.6 588.5,131.4 587.5,190.3 586.5,188.9 585.5,101.9 584.5,132.6 583.5,188.8 582.5,187.0 581.5,98.1 580.5,135.4 579.5,188.6 578.5,185.4 577.5,93.7 576.5,140.7 575.5,191.0 574.5,186.1 573.5,91.5 572.5,142.6 571.5,188.3 570.5,183.2 569.5,89.7 568.5,146.7 567.5,189.4 566.5,182.6 565.5,85.8 564.5,149.7 563.5,189.5 562.5,181.2 561.5,82.1 560.5,150.6 559.5,188.1 558.5,178.9 557.5,79.1 556.5,155.9 555.5,190.2 554.5,176.7 553.5,75.6 552.5,158.6 551.5,188.7 550.5,174.2 549.5,74.8 548.5,160.7 547.5,188.4 546.5,172.0 545.5,70.8 544.5,166.1 543.5,191.0 542.5,170.6 541.5,67.0 540.5,164.9 539.5,188.4 538.5,167.9 537.5,68.3 536.5,168.3 535.5,189.2 534.5,163.5 533.5,70.7 532.5,170.9 531.5,189.6 530.5,161.2 529.5,72.9 528.5,172.4 527.5,188.0 526.5,158.4 525.5,78.1 524.5,176.8 523.5,190.0 522.5,155.4 521.5,80.4 520.5,176.9 519.5,188.7 518.5,153.0 517.5,83.2 516.5,177.9 515.5,188.0 514.5,147.1 513.5,87.2 512.5,182.8 511.5,190.7 510.5,144.2 509.5,88.8 508.5,181.8 507.5,188.0 506.5,141.9 505.5,92.3 504.5,183.3 503.5,188.1 502.5,137.7 501.5,98.9 500.5,185.8 499.5,189.0 498.5,134.6 497.5,101.1 496.5,183.1 495.5,185.6 494.5,130.9 493.5,106.2 492.5,183.0 491.5,184.2 490.5,122.4 489.5,113.4 488.5,183.7 487.5,183.7 486.5,116.1 485.5,119.3 484.5,179.2 483.5,178.9 482.5,110.3 481.5,127.2 480.5,170.0 479.5,168.3 478.5,103.5 477.5,134.1 476.5,155.9 475.5,149.1 474.5,99.7 473.5,131.7 472.5,133.4 471.5,133.4 470.5,133.4 469.5,133.4 468.5,133.4 467.5,133.4 466.5,133.4 465.5,133.4 464.5,133.4 463.5,133.4 462.5,133.4 461.5,133.4 460.5,133.4 459.5,133.4 458.5,133.4 457.5,133.4 456.5,133.4 455.5,133.4 454.5,133.4 453.5,133.4 452.5,133.4 451.5,133.4 450.5,133.4 449.5,133.4 448.5,133.4 447.5,133.4 446.5,133.4 445.5,133.4 444.5,133.4 443.5,133.4 442.5,133.4 441.5,133.4 440.5,133.4 439.5,133.4 438.5,133.4 437.5,133.4 436.5,133.4 435.5,133.4 434.5,133.4 433.5,133.4 432.5,133.4 431.5,133.4 430.5,133.4 429.5,133.4 428.5,133.4 427.5,133.4 426.5,133.4 425.5,133.4 424.5,133.4 423.5,133.4 422.5,133.4 421.5,133.4 420.5,133.4 419.5,133.4 418.5,133.4 417.5,133.4 416.5,133.4 415.5,133.4 414.5,133.4 413.5,133.4 412.5,133.4 411.5,133.4 410.5,133.4 409.5,133.4 408.5,133.4 407.5,133.4 406.5,133.4 405.5,133.4 404.5,133.4 403.5,133.4 402.5,133.4 401.5,133.4 400.5,133.4 399.5,133.4 398.5,133.4 397.5,133.4 396.5,133.4 395.5,133.4 394.5,133.4 393.5,133.4 392.5,133.4 391.5,133.4 390.5,133.4 389.5,133.4 388.5,133.4 387.5,133.4 386.5,133.4 385.5,133.4 384.5,133.4 383.5,133.4 382.5,133.4 381.5,133.4 380.5,133.4 379.5,133.4 378.5,133.4 377.5,133.4 376.5,133.4 375.5,133.4 374.5,133.4 373.5,133.4 372.5,133.4 371.5,133.4 370.5,133.4 369.5,133.4 368.5,133.4 367.5,133.4 366.5,133.4 365.5,133.4 364.5,133.4 363.5,133.4 362.5,133.4 361.5,133.4 360.5,133.4 359.5,133.4 358.5,133.4 357.5,133.4 356.5,133.4 355.5,133.4 354.5,133.4 353.5,133.4 352.5,133.4 351.5,133.4 350.5,133.4 349.5,133.4 348.5,133.4 347.5,133.4 346.5,133.4 345.5,133.4 344.5,133.4 343.5,133.4 342.5,133.4 341.5,133.4 340.5,133.5 339.5,133.5 338.5,133.4 337.5,133.4 336.5,133.5 335.5,133.5 334.5,133.5 333.5,133.4 332.5,133.4 331.5,133.5 330.5,133.5 329.5,133.4 328.5,133.4 327.5,133.5 326.5,133.6 325.5,133.5 324.5,133.3 323.5,133.5 322.5,133.6 321.5,133.6 320.5,133.4 319.5,133.4 318.5,133.8 317.5,133.8 316.5,133.6 315.5,133.1 314.5,133.8 313.5,134.0 312.5,133.9 311.5,133.1 310.5,133.6 309.5,134.4 308.5,134.4 307.5,133.4 306.5,133.0 305.5,134.9 304.5,135.1 303.5,134.4 302.5,131.8 301.5,134.9 300.5,136.3 299.5,136.1 298.5,132.2 297.5,133.7 296.5,138.3 295.5,138.3 294.5,134.3 293.5,130.3 292.5,139.9 291.5,141.7 290.5,139.1 289.5,126.8 288.5,138.9 287.5,147.3 286.5,146.9 285.5,130.4 284.5,131.5 283.5,155.7 282.5,156.9 281.5,141.5 280.5,114.0 279.5,159.8 278.5,173.0 277.5,165.0 276.5,107.9 275.5,150.4 274.5,200.1 273.5,199.8 272.5,130.9 271.5,104.7 270.5,186.4 269.5,188.1 268.5,127.3 267.5,109.5 266.5,189.7 265.5,190.5 264.5,121.4 263.5,111.1 262.5,188.2 261.5,188.7 260.5,119.5 259.5,114.1 258.5,188.6 257.5,188.7 256.5,115.3 255.5,121.2 254.5,190.8 253.5,190.7 252.5,112.9 251.5,121.7 250.5,188.3 249.5,188.1 248.5,110.6 247.5,125.9 246.5,189.5 245.5,188.9 244.5,104.2 243.5,128.9 242.5,189.4 241.5,188.4 240.5,102.3 239.5,130.6 238.5,188.1 237.5,186.2 236.5,98.8 235.5,136.0 234.5,190.4 233.5,187.2 232.5,95.1 231.5,139.3 230.5,188.7 229.5,185.0 228.5,93.7 227.5,142.0 226.5,188.6 225.5,183.8 224.5,89.4 223.5,147.2 222.5,190.9 221.5,184.1 220.5,85.2 219.5,146.8 218.5,188.3 217.5,180.1 216.5,83.5 215.5,150.9 214.5,189.4 213.5,179.1 212.5,79.7 211.5,155.7 210.5,189.5 209.5,177.3 208.5,78.3 207.5,156.6 206.5,188.1 205.5,174.9 204.5,75.3 203.5,161.8 202.5,190.4 201.5,173.7 200.5,70.1 199.5,162.1 198.5,188.8 197.5,171.2 196.5,69.5 195.5,164.3 194.5,188.6 193.5,167.1 192.5,67.0 191.5,171.0 190.5,191.0 189.5,165.2 188.5,68.9 187.5,169.5 186.5,188.3 185.5,162.7 184.5,73.6 183.5,173.0 182.5,189.4 181.5,159.9 180.5,76.2 179.5,175.0 178.5,189.5 177.5,157.6 176.5,78.4 175.5,175.0 174.5,188.1 173.5,152.4 172.5,82.0 171.5,179.6 170.5,190.3 169.5,149.4 168.5,84.0 167.5,180.3 166.5,188.8 165.5,147.1 164.5,88.9 163.5,181.5 162.5,188.6 161.5,143.5 160.5,92.9 159.5,185.6 158.5,191.0 157.5,141.1 156.5,94.1 155.5,183.4 154.5,188.3 153.5,138.7 152.5,97.7 151.5,185.7 150.5,189.4 149.5,132.6 148.5,100.9 147.5,187.5 146.5,189.5 145.5,130.3 144.5,102.8 143.5,186.5 142.5,188.1 141.5,126.9 140.5,109.9 139.5,189.5 138.5,190.3 137.5,123.3 136.5,111.7 135.5,188.3 134.5,188.7 133.5,121.3 132.5,114.5 131.5,188.2 130.5,188.4 129.5,114.7 128.5,119.6 127.5,191.0 126.5,191.0 125.5,112.1 124.5,120.0 123.5,188.3 122.5,188.1 121.5,110.0 120.5,126.3 119.5,189.3 118.5,188.7 117.5,106.0 116.5,129.7 115.5,189.6 114.5,188.5 113.5,103.9 112.5,131.1 111.5,188.0 110.5,186.6 109.5,98.4 108.5,136.3 107.5,190.0 106.5,187.4 105.5,94.6 104.5,137.8 103.5,188.6 102.5,184.6 101.5,93.1 100.5,140.3 99.5,188.0 98.5,183.0 97.5,88.7 96.5,148.4 95.5,190.7 94.5,183.3 93.5,85.7 92.5,148.0 91.5,188.0 90.5,180.2 89.5,84.7 88.5,151.3 87.5,188.1 86.5,178.5 85.5,78.6 84.5,155.8 83.5,189.0 82.5,175.2 81.5,76.8 80.5,155.4 79.5,185.6 78.5,171.0 77.5,75.4 76.5,160.5 75.5,184.4 74.5,166.3 73.5,71.5 72.5,165.4 71.5,183.9 70.5,160.3 69.5,78.6 68.5,165.9 67.5,179.2 66.5,151.9 65.5,88.7 64.5,162.8 63.5,170.0 62.5,139.0 61.5,104.2 60.5,155.0 59.5,156.0 58.5,119.7 57.5,120.2 56.5,133.4" class="f-acc s-acc" style="stroke-width:1.2;stroke-linejoin:round"/>
+<text x="704" y="254" text-anchor="end" class="mu sm">time, ms</text>
+<text x="56" y="12" class="mu sm">Board.vout, V</text>
+</svg>
+<figcaption>The strong gains, simulated. The output never settles: it swings between about &minus;20 and +30&nbsp;V, around a target of 6.4&nbsp;V, from a 12&nbsp;V input. The quiet stretch from 10 to 19&nbsp;ms is not the loop recovering. It is the firmware reading its sensor, with the duty left where it was (chapter 44): the stage is no longer pushed, and the swing dies away to 0&nbsp;V.</figcaption>
+</figure>
+
+<p>This is what "unstable" looks like. The loop drives the resonance of the inductor and the capacitor, and a resonant circuit that is pushed in step can reach voltages far beyond its supply, in both directions. A real board would have burned something long before the second swing. Now the gains of the listing:</p>
+
+<figure class="fig" id="fig-gains-low">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 260" role="img" aria-labelledby="fig-gains-low-t">
+<title id="fig-gains-low-t">The output of the supply with gains 8 and 1, shift 9</title>
+<line x1="56" y1="220.0" x2="704" y2="220.0" class="gr"/>
+<text x="48" y="224.0" text-anchor="end" class="mu sm">0</text>
+<line x1="56" y1="191.1" x2="704" y2="191.1" class="gr"/>
+<text x="48" y="195.1" text-anchor="end" class="mu sm">1</text>
+<line x1="56" y1="162.3" x2="704" y2="162.3" class="gr"/>
+<text x="48" y="166.3" text-anchor="end" class="mu sm">2</text>
+<line x1="56" y1="133.4" x2="704" y2="133.4" class="gr"/>
+<text x="48" y="137.4" text-anchor="end" class="mu sm">3</text>
+<line x1="56" y1="104.6" x2="704" y2="104.6" class="gr"/>
+<text x="48" y="108.6" text-anchor="end" class="mu sm">4</text>
+<line x1="56" y1="75.7" x2="704" y2="75.7" class="gr"/>
+<text x="48" y="79.7" text-anchor="end" class="mu sm">5</text>
+<line x1="56" y1="46.9" x2="704" y2="46.9" class="gr"/>
+<text x="48" y="50.9" text-anchor="end" class="mu sm">6</text>
+<line x1="56" y1="18.0" x2="704" y2="18.0" class="gr"/>
+<text x="48" y="22.0" text-anchor="end" class="mu sm">7</text>
+<line x1="56.0" y1="220" x2="56.0" y2="225" class="ax"/>
+<text x="56.0" y="239" text-anchor="middle" class="mu sm">0</text>
+<line x1="164.0" y1="220" x2="164.0" y2="225" class="ax"/>
+<text x="164.0" y="239" text-anchor="middle" class="mu sm">5</text>
+<line x1="272.0" y1="220" x2="272.0" y2="225" class="ax"/>
+<text x="272.0" y="239" text-anchor="middle" class="mu sm">10</text>
+<line x1="380.0" y1="220" x2="380.0" y2="225" class="ax"/>
+<text x="380.0" y="239" text-anchor="middle" class="mu sm">15</text>
+<line x1="488.0" y1="220" x2="488.0" y2="225" class="ax"/>
+<text x="488.0" y="239" text-anchor="middle" class="mu sm">20</text>
+<line x1="596.0" y1="220" x2="596.0" y2="225" class="ax"/>
+<text x="596.0" y="239" text-anchor="middle" class="mu sm">25</text>
+<line x1="704.0" y1="220" x2="704.0" y2="225" class="ax"/>
+<text x="704.0" y="239" text-anchor="middle" class="mu sm">30</text>
+<rect x="56" y="18" width="648" height="202" class="ax"/>
+<polygon points="56.5,213.4 57.5,188.7 58.5,175.4 59.5,175.3 60.5,179.6 61.5,166.3 62.5,153.3 63.5,151.6 64.5,152.5 65.5,145.1 66.5,133.0 67.5,129.8 68.5,130.0 69.5,126.7 70.5,116.7 71.5,112.2 72.5,112.2 73.5,111.2 74.5,103.3 75.5,98.2 76.5,97.9 77.5,97.9 78.5,92.3 79.5,87.1 80.5,86.2 81.5,86.4 82.5,82.8 83.5,78.1 84.5,76.5 85.5,76.6 86.5,74.8 87.5,71.0 88.5,68.9 89.5,68.8 90.5,68.0 91.5,65.0 92.5,62.8 93.5,62.6 94.5,62.2 95.5,60.0 96.5,58.0 97.5,57.4 98.5,57.3 99.5,55.9 100.5,54.1 101.5,53.3 102.5,53.3 103.5,52.4 104.5,50.8 105.5,50.0 106.5,50.0 107.5,49.4 108.5,48.1 109.5,47.3 110.5,47.2 111.5,46.9 112.5,46.0 113.5,45.0 114.5,44.9 115.5,44.9 116.5,44.1 117.5,43.3 118.5,43.1 119.5,43.1 120.5,42.6 121.5,41.9 122.5,41.6 123.5,41.6 124.5,41.4 125.5,40.8 126.5,40.4 127.5,40.3 128.5,40.3 129.5,39.9 130.5,39.5 131.5,39.3 132.5,39.3 133.5,39.1 134.5,38.9 135.5,38.5 136.5,38.4 137.5,38.5 138.5,38.1 139.5,38.0 140.5,37.9 141.5,37.7 142.5,37.7 143.5,37.7 144.5,37.2 145.5,37.1 146.5,37.2 147.5,37.3 148.5,36.7 149.5,36.5 150.5,36.7 151.5,37.2 152.5,36.3 153.5,35.9 154.5,36.0 155.5,36.6 156.5,36.6 157.5,36.2 158.5,36.2 159.5,36.1 160.5,36.0 161.5,36.0 162.5,36.1 163.5,36.1 164.5,36.1 165.5,36.0 166.5,36.1 167.5,35.8 168.5,35.4 169.5,35.3 170.5,35.5 171.5,35.9 172.5,35.6 173.5,35.5 174.5,35.5 175.5,35.7 176.5,35.7 177.5,35.5 178.5,35.5 179.5,35.6 180.5,35.7 181.5,35.6 182.5,35.6 183.5,35.6 184.5,35.3 185.5,35.0 186.5,35.1 187.5,35.7 188.5,34.9 189.5,34.7 190.5,34.9 191.5,35.8 192.5,34.9 193.5,34.7 194.5,34.8 195.5,35.5 196.5,35.2 197.5,34.9 198.5,34.9 199.5,35.2 200.5,35.4 201.5,35.1 202.5,35.0 203.5,35.1 204.5,35.4 205.5,35.2 206.5,35.1 207.5,35.1 208.5,35.3 209.5,35.2 210.5,35.2 211.5,35.2 212.5,35.2 213.5,35.3 214.5,35.2 215.5,35.2 216.5,35.2 217.5,35.2 218.5,35.2 219.5,35.2 220.5,35.2 221.5,35.2 222.5,35.2 223.5,35.2 224.5,35.2 225.5,35.2 226.5,35.2 227.5,35.2 228.5,35.2 229.5,35.2 230.5,35.2 231.5,35.2 232.5,35.2 233.5,35.2 234.5,35.2 235.5,35.2 236.5,35.2 237.5,35.2 238.5,35.2 239.5,35.2 240.5,35.2 241.5,35.2 242.5,35.2 243.5,35.2 244.5,35.2 245.5,35.2 246.5,35.2 247.5,35.2 248.5,35.2 249.5,35.2 250.5,35.2 251.5,35.2 252.5,35.2 253.5,35.2 254.5,35.2 255.5,35.2 256.5,35.2 257.5,35.2 258.5,35.2 259.5,35.2 260.5,35.2 261.5,35.2 262.5,35.2 263.5,35.2 264.5,35.2 265.5,35.2 266.5,35.2 267.5,35.2 268.5,35.2 269.5,35.2 270.5,35.2 271.5,35.2 272.5,35.2 273.5,35.2 274.5,35.2 275.5,35.2 276.5,35.2 277.5,35.2 278.5,35.2 279.5,35.2 280.5,35.2 281.5,35.2 282.5,35.2 283.5,35.2 284.5,35.2 285.5,35.2 286.5,35.2 287.5,35.2 288.5,35.2 289.5,35.2 290.5,35.2 291.5,35.2 292.5,35.2 293.5,35.2 294.5,35.2 295.5,35.2 296.5,35.2 297.5,35.2 298.5,35.2 299.5,35.2 300.5,35.2 301.5,35.2 302.5,35.2 303.5,35.2 304.5,35.2 305.5,35.2 306.5,35.2 307.5,35.2 308.5,35.2 309.5,35.2 310.5,35.2 311.5,35.2 312.5,35.2 313.5,35.2 314.5,35.2 315.5,35.2 316.5,35.2 317.5,35.2 318.5,35.2 319.5,35.2 320.5,35.2 321.5,35.2 322.5,35.2 323.5,35.2 324.5,35.2 325.5,35.2 326.5,35.2 327.5,35.2 328.5,35.2 329.5,35.2 330.5,35.2 331.5,35.2 332.5,35.2 333.5,35.2 334.5,35.2 335.5,35.2 336.5,35.2 337.5,35.2 338.5,35.2 339.5,35.2 340.5,35.2 341.5,35.2 342.5,35.2 343.5,35.2 344.5,35.2 345.5,35.2 346.5,35.2 347.5,35.2 348.5,35.2 349.5,35.2 350.5,35.2 351.5,35.2 352.5,35.2 353.5,35.2 354.5,35.2 355.5,35.2 356.5,35.2 357.5,35.2 358.5,35.2 359.5,35.2 360.5,35.2 361.5,35.2 362.5,35.2 363.5,35.2 364.5,35.2 365.5,35.2 366.5,35.2 367.5,35.2 368.5,35.2 369.5,35.2 370.5,35.2 371.5,35.2 372.5,35.2 373.5,35.2 374.5,35.2 375.5,35.2 376.5,35.2 377.5,35.2 378.5,35.2 379.5,35.2 380.5,35.2 381.5,35.2 382.5,35.2 383.5,35.2 384.5,35.2 385.5,35.2 386.5,35.2 387.5,35.2 388.5,35.2 389.5,35.2 390.5,35.2 391.5,35.2 392.5,35.2 393.5,35.2 394.5,35.2 395.5,35.2 396.5,35.2 397.5,35.2 398.5,35.2 399.5,35.2 400.5,35.2 401.5,35.2 402.5,35.2 403.5,35.2 404.5,35.2 405.5,35.2 406.5,35.2 407.5,35.2 408.5,35.2 409.5,35.2 410.5,35.2 411.5,35.2 412.5,35.2 413.5,35.2 414.5,35.2 415.5,35.2 416.5,35.2 417.5,35.2 418.5,35.2 419.5,35.2 420.5,35.2 421.5,35.2 422.5,35.2 423.5,35.2 424.5,35.2 425.5,35.2 426.5,35.2 427.5,35.2 428.5,35.2 429.5,35.2 430.5,35.2 431.5,35.2 432.5,35.2 433.5,35.2 434.5,35.2 435.5,35.2 436.5,35.2 437.5,35.2 438.5,35.2 439.5,35.2 440.5,35.2 441.5,35.2 442.5,35.2 443.5,35.2 444.5,35.2 445.5,35.2 446.5,35.2 447.5,35.2 448.5,35.2 449.5,35.2 450.5,35.2 451.5,35.2 452.5,35.2 453.5,35.2 454.5,35.2 455.5,35.2 456.5,35.2 457.5,35.2 458.5,35.2 459.5,35.2 460.5,35.2 461.5,35.2 462.5,35.2 463.5,35.2 464.5,35.2 465.5,35.2 466.5,35.2 467.5,35.2 468.5,35.2 469.5,35.2 470.5,35.2 471.5,35.2 472.5,35.2 473.5,35.2 474.5,35.2 475.5,35.2 476.5,35.2 477.5,35.2 478.5,34.9 479.5,34.9 480.5,35.2 481.5,34.9 482.5,34.5 483.5,34.6 484.5,35.4 485.5,34.8 486.5,34.3 487.5,34.5 488.5,35.5 489.5,34.7 490.5,34.2 491.5,34.4 492.5,35.6 493.5,34.7 494.5,34.2 495.5,34.3 496.5,35.6 497.5,34.9 498.5,34.1 499.5,34.2 500.5,35.5 501.5,35.0 502.5,34.1 503.5,34.1 504.5,35.3 505.5,35.3 506.5,34.1 507.5,34.1 508.5,35.0 509.5,35.6 510.5,34.2 511.5,34.1 512.5,34.9 513.5,35.8 514.5,34.4 515.5,34.2 516.5,34.7 517.5,35.8 518.5,34.5 519.5,34.2 520.5,34.5 521.5,35.7 522.5,34.8 523.5,34.4 524.5,34.5 525.5,35.4 526.5,35.0 527.5,34.4 528.5,34.5 529.5,35.3 530.5,35.2 531.5,34.4 532.5,34.4 533.5,35.1 534.5,35.3 535.5,34.4 536.5,34.4 537.5,35.0 538.5,35.5 539.5,34.4 540.5,34.3 541.5,34.8 542.5,35.6 543.5,34.5 544.5,34.3 545.5,34.7 546.5,35.7 547.5,34.5 548.5,34.2 549.5,34.5 550.5,35.7 551.5,34.7 552.5,34.3 553.5,34.5 554.5,35.6 555.5,34.9 556.5,34.3 557.5,34.4 558.5,35.5 559.5,35.0 560.5,34.2 561.5,34.3 562.5,35.4 563.5,35.2 564.5,34.2 565.5,34.2 566.5,35.2 567.5,35.4 568.5,34.2 569.5,34.2 570.5,35.1 571.5,35.6 572.5,34.3 573.5,34.2 574.5,34.8 575.5,35.8 576.5,34.4 577.5,34.3 578.5,34.7 579.5,35.8 580.5,34.6 581.5,34.3 582.5,34.6 583.5,35.6 584.5,34.8 585.5,34.3 586.5,34.4 587.5,35.4 588.5,35.0 589.5,34.3 590.5,34.3 591.5,35.2 592.5,35.2 593.5,34.3 594.5,34.3 595.5,35.1 596.5,35.4 597.5,34.3 598.5,34.2 599.5,34.9 600.5,35.6 601.5,34.3 602.5,34.2 603.5,34.7 604.5,35.8 605.5,34.4 606.5,34.2 607.5,34.5 608.5,35.8 609.5,34.7 610.5,34.2 611.5,34.4 612.5,35.6 613.5,34.9 614.5,34.3 615.5,34.3 616.5,35.4 617.5,35.1 618.5,34.3 619.5,34.3 620.5,35.3 621.5,35.4 622.5,34.3 623.5,34.3 624.5,35.0 625.5,35.6 626.5,34.3 627.5,34.3 628.5,34.8 629.5,35.8 630.5,34.4 631.5,34.3 632.5,34.7 633.5,35.7 634.5,34.5 635.5,34.2 636.5,34.5 637.5,35.7 638.5,34.7 639.5,34.2 640.5,34.3 641.5,35.5 642.5,34.9 643.5,34.2 644.5,34.2 645.5,35.3 646.5,35.2 647.5,34.2 648.5,34.2 649.5,35.1 650.5,35.4 651.5,34.3 652.5,34.3 653.5,34.9 654.5,35.6 655.5,34.4 656.5,34.3 657.5,34.8 658.5,35.7 659.5,34.5 660.5,34.3 661.5,34.6 662.5,35.7 663.5,34.7 664.5,34.3 665.5,34.4 666.5,35.6 667.5,34.9 668.5,34.3 669.5,34.4 670.5,35.4 671.5,35.1 672.5,34.2 673.5,34.2 674.5,35.3 675.5,35.3 676.5,34.2 677.5,34.2 678.5,35.1 679.5,35.5 680.5,34.2 681.5,34.2 682.5,34.9 683.5,35.8 684.5,34.3 685.5,34.2 686.5,34.7 687.5,35.8 688.5,34.5 689.5,34.3 690.5,34.6 691.5,35.7 692.5,35.1 693.5,34.7 694.5,34.7 695.5,35.3 696.5,35.3 697.5,34.9 698.5,34.9 699.5,35.1 700.5,35.4 701.5,35.1 702.5,35.0 703.5,35.1 704.5,35.3 704.5,35.3 703.5,35.5 702.5,35.3 701.5,35.6 700.5,35.7 699.5,35.7 698.5,35.3 697.5,35.6 696.5,35.9 695.5,35.9 694.5,35.5 693.5,35.3 692.5,36.1 691.5,36.2 690.5,35.9 689.5,34.7 688.5,36.0 687.5,36.3 686.5,36.0 685.5,34.8 684.5,35.8 683.5,36.3 682.5,36.2 681.5,34.9 680.5,35.5 679.5,36.3 678.5,36.2 677.5,35.1 676.5,35.3 675.5,36.3 674.5,36.2 673.5,35.3 672.5,35.1 671.5,36.2 670.5,36.2 669.5,35.5 668.5,35.0 667.5,36.2 666.5,36.2 665.5,35.7 664.5,34.8 663.5,36.1 662.5,36.2 661.5,35.9 660.5,34.8 659.5,35.9 658.5,36.2 657.5,36.0 656.5,35.0 655.5,35.8 654.5,36.2 653.5,36.1 652.5,35.1 651.5,35.6 650.5,36.3 649.5,36.2 648.5,35.3 647.5,35.3 646.5,36.3 645.5,36.3 644.5,35.5 643.5,35.0 642.5,36.2 641.5,36.3 640.5,35.7 639.5,34.8 638.5,36.1 637.5,36.3 636.5,35.9 635.5,34.7 634.5,36.0 633.5,36.2 632.5,35.9 631.5,34.8 630.5,35.8 629.5,36.2 628.5,36.0 627.5,34.9 626.5,35.7 625.5,36.2 624.5,36.1 623.5,35.1 622.5,35.4 621.5,36.2 620.5,36.2 619.5,35.3 618.5,35.1 617.5,36.2 616.5,36.2 615.5,35.5 614.5,35.0 613.5,36.2 612.5,36.3 611.5,35.7 610.5,34.7 609.5,36.2 608.5,36.3 607.5,35.9 606.5,34.7 605.5,36.0 604.5,36.3 603.5,36.0 602.5,34.9 601.5,35.8 600.5,36.3 599.5,36.1 598.5,35.0 597.5,35.6 596.5,36.2 595.5,36.1 594.5,35.3 593.5,35.4 592.5,36.2 591.5,36.2 590.5,35.4 589.5,35.2 588.5,36.2 587.5,36.2 586.5,35.6 585.5,35.0 584.5,36.1 583.5,36.2 582.5,35.8 581.5,34.8 580.5,36.0 579.5,36.2 578.5,35.9 577.5,34.8 576.5,35.9 575.5,36.3 574.5,36.1 573.5,34.9 572.5,35.7 571.5,36.3 570.5,36.2 569.5,35.1 568.5,35.4 567.5,36.3 566.5,36.3 565.5,35.3 564.5,35.2 563.5,36.2 562.5,36.2 561.5,35.4 560.5,35.0 559.5,36.1 558.5,36.2 557.5,35.6 556.5,34.9 555.5,36.1 554.5,36.2 553.5,35.7 552.5,34.9 551.5,36.1 550.5,36.2 549.5,35.8 548.5,34.7 547.5,35.9 546.5,36.2 545.5,35.9 544.5,34.9 543.5,35.8 542.5,36.2 541.5,36.0 540.5,35.0 539.5,35.7 538.5,36.1 537.5,36.1 536.5,35.2 535.5,35.5 534.5,36.1 533.5,36.1 532.5,35.3 531.5,35.4 530.5,36.1 529.5,36.1 528.5,35.5 527.5,35.2 526.5,36.1 525.5,36.1 524.5,35.6 523.5,35.0 522.5,36.1 521.5,36.2 520.5,35.8 519.5,34.7 518.5,36.0 517.5,36.3 516.5,36.0 515.5,34.7 514.5,35.9 513.5,36.3 512.5,36.2 511.5,34.9 510.5,35.6 509.5,36.4 508.5,36.3 507.5,35.1 506.5,35.3 505.5,36.4 504.5,36.4 503.5,35.4 502.5,35.0 501.5,36.3 500.5,36.3 499.5,35.5 498.5,35.0 497.5,36.2 496.5,36.3 495.5,35.6 494.5,34.9 493.5,36.1 492.5,36.2 491.5,35.7 490.5,34.9 489.5,36.1 488.5,36.2 487.5,35.7 486.5,34.9 485.5,35.9 484.5,36.0 483.5,35.6 482.5,35.1 481.5,35.7 480.5,35.7 479.5,35.4 478.5,35.4 477.5,35.5 476.5,35.5 475.5,35.5 474.5,35.5 473.5,35.5 472.5,35.5 471.5,35.5 470.5,35.5 469.5,35.5 468.5,35.5 467.5,35.5 466.5,35.5 465.5,35.5 464.5,35.5 463.5,35.5 462.5,35.5 461.5,35.5 460.5,35.5 459.5,35.5 458.5,35.5 457.5,35.5 456.5,35.5 455.5,35.5 454.5,35.5 453.5,35.5 452.5,35.5 451.5,35.5 450.5,35.5 449.5,35.5 448.5,35.5 447.5,35.5 446.5,35.5 445.5,35.5 444.5,35.5 443.5,35.5 442.5,35.5 441.5,35.5 440.5,35.5 439.5,35.5 438.5,35.5 437.5,35.5 436.5,35.5 435.5,35.5 434.5,35.5 433.5,35.5 432.5,35.5 431.5,35.5 430.5,35.5 429.5,35.5 428.5,35.5 427.5,35.5 426.5,35.5 425.5,35.5 424.5,35.5 423.5,35.5 422.5,35.5 421.5,35.5 420.5,35.5 419.5,35.5 418.5,35.5 417.5,35.5 416.5,35.5 415.5,35.5 414.5,35.5 413.5,35.5 412.5,35.5 411.5,35.5 410.5,35.5 409.5,35.5 408.5,35.5 407.5,35.5 406.5,35.5 405.5,35.5 404.5,35.5 403.5,35.5 402.5,35.5 401.5,35.5 400.5,35.5 399.5,35.5 398.5,35.5 397.5,35.5 396.5,35.5 395.5,35.5 394.5,35.5 393.5,35.5 392.5,35.5 391.5,35.5 390.5,35.5 389.5,35.5 388.5,35.5 387.5,35.5 386.5,35.5 385.5,35.5 384.5,35.5 383.5,35.5 382.5,35.5 381.5,35.5 380.5,35.5 379.5,35.5 378.5,35.5 377.5,35.5 376.5,35.5 375.5,35.5 374.5,35.5 373.5,35.5 372.5,35.5 371.5,35.5 370.5,35.5 369.5,35.5 368.5,35.5 367.5,35.5 366.5,35.5 365.5,35.5 364.5,35.5 363.5,35.5 362.5,35.5 361.5,35.5 360.5,35.5 359.5,35.5 358.5,35.5 357.5,35.5 356.5,35.5 355.5,35.5 354.5,35.5 353.5,35.5 352.5,35.5 351.5,35.5 350.5,35.5 349.5,35.5 348.5,35.5 347.5,35.5 346.5,35.5 345.5,35.5 344.5,35.5 343.5,35.5 342.5,35.5 341.5,35.5 340.5,35.5 339.5,35.5 338.5,35.5 337.5,35.5 336.5,35.5 335.5,35.5 334.5,35.5 333.5,35.5 332.5,35.5 331.5,35.5 330.5,35.5 329.5,35.5 328.5,35.5 327.5,35.5 326.5,35.5 325.5,35.5 324.5,35.5 323.5,35.5 322.5,35.5 321.5,35.5 320.5,35.5 319.5,35.5 318.5,35.5 317.5,35.5 316.5,35.5 315.5,35.5 314.5,35.5 313.5,35.5 312.5,35.5 311.5,35.5 310.5,35.5 309.5,35.5 308.5,35.5 307.5,35.5 306.5,35.5 305.5,35.5 304.5,35.5 303.5,35.5 302.5,35.5 301.5,35.5 300.5,35.5 299.5,35.5 298.5,35.5 297.5,35.5 296.5,35.5 295.5,35.5 294.5,35.5 293.5,35.5 292.5,35.5 291.5,35.5 290.5,35.5 289.5,35.5 288.5,35.5 287.5,35.5 286.5,35.5 285.5,35.5 284.5,35.5 283.5,35.5 282.5,35.5 281.5,35.5 280.5,35.5 279.5,35.5 278.5,35.5 277.5,35.5 276.5,35.5 275.5,35.5 274.5,35.5 273.5,35.5 272.5,35.5 271.5,35.5 270.5,35.5 269.5,35.5 268.5,35.5 267.5,35.5 266.5,35.5 265.5,35.5 264.5,35.5 263.5,35.5 262.5,35.5 261.5,35.5 260.5,35.5 259.5,35.5 258.5,35.5 257.5,35.5 256.5,35.5 255.5,35.5 254.5,35.5 253.5,35.5 252.5,35.5 251.5,35.5 250.5,35.5 249.5,35.5 248.5,35.5 247.5,35.5 246.5,35.5 245.5,35.5 244.5,35.5 243.5,35.5 242.5,35.5 241.5,35.5 240.5,35.5 239.5,35.5 238.5,35.5 237.5,35.5 236.5,35.5 235.5,35.5 234.5,35.5 233.5,35.5 232.5,35.5 231.5,35.5 230.5,35.5 229.5,35.5 228.5,35.5 227.5,35.5 226.5,35.5 225.5,35.5 224.5,35.5 223.5,35.5 222.5,35.5 221.5,35.5 220.5,35.5 219.5,35.5 218.5,35.5 217.5,35.5 216.5,35.5 215.5,35.4 214.5,35.5 213.5,35.5 212.5,35.5 211.5,35.4 210.5,35.5 209.5,35.6 208.5,35.6 207.5,35.5 206.5,35.4 205.5,35.6 204.5,35.6 203.5,35.6 202.5,35.3 201.5,35.6 200.5,35.7 199.5,35.7 198.5,35.4 197.5,35.4 196.5,35.9 195.5,35.9 194.5,35.6 193.5,35.1 192.5,36.0 191.5,36.2 190.5,36.1 189.5,35.1 188.5,35.9 187.5,36.2 186.5,36.0 185.5,35.5 184.5,35.9 183.5,35.9 182.5,35.8 181.5,35.9 180.5,36.0 179.5,36.0 178.5,35.9 177.5,35.9 176.5,36.1 175.5,36.1 174.5,35.9 173.5,35.8 172.5,36.1 171.5,36.2 170.5,36.1 169.5,35.7 168.5,36.1 167.5,36.4 166.5,36.4 165.5,36.3 164.5,36.3 163.5,36.4 162.5,36.4 161.5,36.3 160.5,36.3 159.5,36.4 158.5,36.4 157.5,36.8 156.5,37.2 155.5,37.2 154.5,36.8 153.5,36.5 152.5,37.4 151.5,37.6 150.5,37.4 149.5,36.9 148.5,37.5 147.5,37.8 146.5,37.7 145.5,37.4 144.5,37.8 143.5,38.0 142.5,38.0 141.5,38.1 140.5,38.3 139.5,38.4 138.5,38.8 137.5,38.8 136.5,38.7 135.5,39.1 134.5,39.4 133.5,39.6 132.5,39.6 131.5,39.7 130.5,40.1 129.5,40.5 128.5,40.6 127.5,40.6 126.5,41.0 125.5,41.6 124.5,41.8 123.5,41.8 122.5,42.1 121.5,42.8 120.5,43.3 119.5,43.4 118.5,43.5 117.5,44.2 116.5,45.1 115.5,45.3 114.5,45.2 113.5,46.1 112.5,47.1 111.5,47.4 110.5,47.5 109.5,48.2 108.5,49.5 107.5,50.2 106.5,50.2 105.5,50.8 104.5,52.5 103.5,53.5 102.5,53.5 101.5,54.2 100.5,56.1 99.5,57.5 98.5,57.8 97.5,58.0 96.5,60.2 95.5,62.4 94.5,62.9 93.5,63.0 92.5,65.1 91.5,68.1 90.5,69.3 89.5,69.3 88.5,71.1 87.5,74.8 86.5,77.1 85.5,77.2 84.5,78.2 83.5,82.7 82.5,86.4 81.5,86.9 80.5,87.2 79.5,92.1 78.5,97.6 77.5,98.9 76.5,98.6 75.5,103.1 74.5,111.0 73.5,113.7 72.5,113.6 71.5,116.5 70.5,126.4 69.5,131.7 68.5,131.7 67.5,132.8 66.5,144.8 65.5,153.6 64.5,154.2 63.5,153.1 62.5,166.0 61.5,179.5 60.5,181.6 59.5,180.5 58.5,188.1 57.5,213.0 56.5,219.9" class="f-acc s-acc" style="stroke-width:1.2;stroke-linejoin:round"/>
+<text x="704" y="254" text-anchor="end" class="mu sm">time, ms</text>
+<text x="56" y="12" class="mu sm">Board.vout, V</text>
+</svg>
+<figcaption>The gains of the listing, simulated, on a scale of volts. The output rises to the target and passes it by some 20&nbsp;mV only.</figcaption>
+</figure>
+
+<p>On this scale the line looks flat. It is not quite, and the same run on a scale of millivolts shows three different stretches:</p>
+
+<figure class="fig" id="fig-gains-low-zoom">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 260" role="img" aria-labelledby="fig-gains-low-zoom-t">
+<title id="fig-gains-low-zoom-t">The output of the supply with gains 8 and 1, shift 9, from 5 ms, in millivolts</title>
+<line x1="56" y1="203.2" x2="704" y2="203.2" class="gr"/>
+<text x="48" y="207.2" text-anchor="end" class="mu sm">6.35</text>
+<line x1="56" y1="119.0" x2="704" y2="119.0" class="gr"/>
+<text x="48" y="123.0" text-anchor="end" class="mu sm">6.4</text>
+<line x1="56" y1="34.8" x2="704" y2="34.8" class="gr"/>
+<text x="48" y="38.8" text-anchor="end" class="mu sm">6.45</text>
+<line x1="56.0" y1="220" x2="56.0" y2="225" class="ax"/>
+<text x="56.0" y="239" text-anchor="middle" class="mu sm">5</text>
+<line x1="185.6" y1="220" x2="185.6" y2="225" class="ax"/>
+<text x="185.6" y="239" text-anchor="middle" class="mu sm">10</text>
+<line x1="315.2" y1="220" x2="315.2" y2="225" class="ax"/>
+<text x="315.2" y="239" text-anchor="middle" class="mu sm">15</text>
+<line x1="444.8" y1="220" x2="444.8" y2="225" class="ax"/>
+<text x="444.8" y="239" text-anchor="middle" class="mu sm">20</text>
+<line x1="574.4" y1="220" x2="574.4" y2="225" class="ax"/>
+<text x="574.4" y="239" text-anchor="middle" class="mu sm">25</text>
+<line x1="704.0" y1="220" x2="704.0" y2="225" class="ax"/>
+<text x="704.0" y="239" text-anchor="middle" class="mu sm">30</text>
+<rect x="56" y="18" width="648" height="202" class="ax"/>
+<polygon points="56.5,162.5 57.5,161.9 58.5,162.7 59.5,165.1 60.5,146.1 61.5,121.6 62.5,118.5 63.5,125.5 64.5,144.5 65.5,146.3 66.5,132.1 67.5,127.0 68.5,128.3 69.5,140.0 70.5,146.1 71.5,136.4 72.5,132.0 73.5,132.3 74.5,137.2 75.5,143.9 76.5,138.7 77.5,135.1 78.5,134.9 79.5,137.3 80.5,123.2 81.5,100.6 82.5,100.7 83.5,128.9 84.5,137.2 85.5,95.4 86.5,82.6 87.5,89.0 88.5,133.6 89.5,129.5 90.5,87.3 91.5,80.3 92.5,86.1 93.5,119.7 94.5,131.3 95.5,104.4 96.5,94.0 97.5,95.3 98.5,113.4 99.5,126.4 100.5,110.9 101.5,102.5 102.5,102.1 103.5,109.6 104.5,121.1 105.5,115.2 106.5,107.5 107.5,107.0 108.5,110.3 109.5,116.5 110.5,116.0 111.5,110.8 112.5,109.9 113.5,110.8 114.5,114.9 115.5,116.2 116.5,112.9 117.5,111.5 118.5,111.7 119.5,114.0 120.5,115.5 121.5,113.6 122.5,112.6 123.5,112.5 124.5,113.5 125.5,114.9 126.5,114.1 127.5,113.2 128.5,113.1 129.5,113.7 130.5,114.3 131.5,114.3 132.5,113.6 133.5,113.5 134.5,113.6 135.5,114.2 136.5,114.3 137.5,113.9 138.5,113.7 139.5,113.7 140.5,114.0 141.5,114.2 142.5,114.0 143.5,113.8 144.5,113.8 145.5,114.0 146.5,114.1 147.5,114.0 148.5,113.9 149.5,113.9 150.5,114.0 151.5,114.1 152.5,114.0 153.5,114.0 154.5,113.9 155.5,114.0 156.5,114.0 157.5,114.0 158.5,114.0 159.5,114.0 160.5,114.0 161.5,114.0 162.5,114.0 163.5,114.0 164.5,114.0 165.5,114.0 166.5,114.0 167.5,114.0 168.5,114.0 169.5,114.0 170.5,114.0 171.5,114.0 172.5,114.0 173.5,114.0 174.5,114.0 175.5,114.0 176.5,114.0 177.5,114.0 178.5,114.0 179.5,114.0 180.5,114.0 181.5,114.0 182.5,114.0 183.5,114.0 184.5,114.0 185.5,114.0 186.5,114.0 187.5,114.1 188.5,115.0 189.5,113.9 190.5,113.1 191.5,113.1 192.5,113.8 193.5,114.6 194.5,114.1 195.5,113.5 196.5,113.5 197.5,113.7 198.5,114.3 199.5,114.2 200.5,113.8 201.5,113.7 202.5,113.8 203.5,114.1 204.5,114.2 205.5,113.9 206.5,113.8 207.5,113.9 208.5,114.0 209.5,114.2 210.5,114.0 211.5,113.9 212.5,113.9 213.5,114.0 214.5,114.1 215.5,114.0 216.5,114.0 217.5,114.0 218.5,114.0 219.5,114.1 220.5,114.1 221.5,114.0 222.5,114.0 223.5,114.0 224.5,114.0 225.5,114.1 226.5,114.0 227.5,114.0 228.5,114.0 229.5,114.0 230.5,114.1 231.5,114.0 232.5,114.0 233.5,114.0 234.5,114.0 235.5,114.0 236.5,114.0 237.5,114.0 238.5,114.0 239.5,114.0 240.5,114.0 241.5,114.0 242.5,114.0 243.5,114.0 244.5,114.0 245.5,114.0 246.5,114.0 247.5,114.0 248.5,114.0 249.5,114.0 250.5,114.0 251.5,114.0 252.5,114.0 253.5,114.0 254.5,114.0 255.5,114.0 256.5,114.0 257.5,114.0 258.5,114.0 259.5,114.0 260.5,114.0 261.5,114.0 262.5,114.0 263.5,114.0 264.5,114.0 265.5,114.0 266.5,114.0 267.5,114.0 268.5,114.0 269.5,114.0 270.5,114.0 271.5,114.0 272.5,114.0 273.5,114.0 274.5,114.0 275.5,114.0 276.5,114.0 277.5,114.0 278.5,114.0 279.5,114.0 280.5,114.0 281.5,114.0 282.5,114.0 283.5,114.0 284.5,114.0 285.5,114.0 286.5,114.0 287.5,114.0 288.5,114.0 289.5,114.0 290.5,114.0 291.5,114.0 292.5,114.0 293.5,114.0 294.5,114.0 295.5,114.0 296.5,114.0 297.5,114.0 298.5,114.0 299.5,114.0 300.5,114.0 301.5,114.0 302.5,114.0 303.5,114.0 304.5,114.0 305.5,114.0 306.5,114.0 307.5,114.0 308.5,114.0 309.5,114.0 310.5,114.0 311.5,114.0 312.5,114.0 313.5,114.0 314.5,114.0 315.5,114.0 316.5,114.0 317.5,114.0 318.5,114.0 319.5,114.0 320.5,114.0 321.5,114.0 322.5,114.0 323.5,114.0 324.5,114.0 325.5,114.0 326.5,114.0 327.5,114.0 328.5,114.0 329.5,114.0 330.5,114.0 331.5,114.0 332.5,114.0 333.5,114.0 334.5,114.0 335.5,114.0 336.5,114.0 337.5,114.0 338.5,114.0 339.5,114.0 340.5,114.0 341.5,114.0 342.5,114.0 343.5,114.0 344.5,114.0 345.5,114.0 346.5,114.0 347.5,114.0 348.5,114.0 349.5,114.0 350.5,114.0 351.5,114.0 352.5,114.0 353.5,114.0 354.5,114.0 355.5,114.0 356.5,114.0 357.5,114.0 358.5,114.0 359.5,114.0 360.5,114.0 361.5,114.0 362.5,114.0 363.5,114.0 364.5,114.0 365.5,114.0 366.5,114.0 367.5,114.0 368.5,114.0 369.5,114.0 370.5,114.0 371.5,114.0 372.5,114.0 373.5,114.0 374.5,114.0 375.5,114.0 376.5,114.0 377.5,114.0 378.5,114.0 379.5,114.0 380.5,114.0 381.5,114.0 382.5,114.0 383.5,114.0 384.5,114.0 385.5,114.0 386.5,114.0 387.5,114.0 388.5,114.0 389.5,114.0 390.5,114.0 391.5,114.0 392.5,114.0 393.5,114.0 394.5,114.0 395.5,114.0 396.5,114.0 397.5,114.0 398.5,114.0 399.5,114.0 400.5,114.0 401.5,114.0 402.5,114.0 403.5,114.0 404.5,114.0 405.5,114.0 406.5,114.0 407.5,114.0 408.5,114.0 409.5,114.0 410.5,114.0 411.5,114.0 412.5,114.0 413.5,114.0 414.5,114.0 415.5,114.0 416.5,114.0 417.5,114.0 418.5,114.0 419.5,114.0 420.5,114.0 421.5,114.0 422.5,114.1 423.5,114.4 424.5,114.2 425.5,114.0 426.5,113.9 427.5,114.2 428.5,114.2 429.5,113.8 430.5,113.7 431.5,113.7 432.5,107.4 433.5,94.2 434.5,94.6 435.5,110.4 436.5,117.9 437.5,78.7 438.5,72.4 439.5,85.8 440.5,123.8 441.5,109.8 442.5,61.9 443.5,60.8 444.5,85.5 445.5,139.8 446.5,98.6 447.5,56.6 448.5,57.0 449.5,99.3 450.5,150.3 451.5,85.0 452.5,51.6 453.5,55.2 454.5,101.9 455.5,146.7 456.5,73.0 457.5,47.9 458.5,52.1 459.5,111.4 460.5,147.7 461.5,71.8 462.5,45.5 463.5,54.2 464.5,118.3 465.5,147.1 466.5,68.9 467.5,46.3 468.5,57.0 469.5,114.6 470.5,142.4 471.5,72.1 472.5,48.1 473.5,56.6 474.5,120.3 475.5,147.8 476.5,74.2 477.5,52.7 478.5,61.6 479.5,113.5 480.5,141.9 481.5,72.7 482.5,56.6 483.5,63.3 484.5,118.1 485.5,145.1 486.5,82.6 487.5,63.3 488.5,69.8 489.5,118.3 490.5,139.5 491.5,82.3 492.5,68.2 493.5,72.8 494.5,115.8 495.5,132.3 496.5,80.9 497.5,64.7 498.5,72.7 499.5,121.3 500.5,134.8 501.5,75.1 502.5,63.1 503.5,75.0 504.5,120.3 505.5,129.8 506.5,75.5 507.5,62.5 508.5,73.7 509.5,126.0 510.5,130.0 511.5,70.9 512.5,62.4 513.5,78.3 514.5,125.3 515.5,123.5 516.5,62.1 517.5,55.9 518.5,72.1 519.5,131.8 520.5,126.0 521.5,65.8 522.5,59.5 523.5,79.9 524.5,136.2 525.5,118.6 526.5,64.5 527.5,61.7 528.5,81.4 529.5,135.4 530.5,108.8 531.5,59.6 532.5,56.2 533.5,84.1 534.5,142.8 535.5,110.7 536.5,54.7 537.5,53.4 538.5,87.7 539.5,143.1 540.5,103.0 541.5,53.9 542.5,52.2 543.5,87.1 544.5,148.5 545.5,108.4 546.5,56.1 547.5,54.9 548.5,90.3 549.5,148.3 550.5,105.3 551.5,57.9 552.5,57.7 553.5,88.4 554.5,144.7 555.5,98.4 556.5,60.4 557.5,59.9 558.5,95.3 559.5,147.1 560.5,105.9 561.5,58.7 562.5,58.4 563.5,95.1 564.5,144.1 565.5,101.7 566.5,59.8 567.5,58.7 568.5,91.8 569.5,146.1 570.5,104.9 571.5,60.0 572.5,59.9 573.5,96.4 574.5,144.0 575.5,97.6 576.5,54.3 577.5,55.0 578.5,92.5 579.5,150.1 580.5,97.7 581.5,51.9 582.5,52.2 583.5,97.3 584.5,154.5 585.5,92.4 586.5,51.3 587.5,52.7 588.5,95.1 589.5,154.0 590.5,91.2 591.5,54.3 592.5,54.6 593.5,98.0 594.5,153.0 595.5,96.1 596.5,57.4 597.5,58.4 598.5,102.5 599.5,149.4 600.5,89.9 601.5,59.8 602.5,60.5 603.5,102.5 604.5,148.6 605.5,95.3 606.5,58.3 607.5,59.3 608.5,103.2 609.5,148.6 610.5,92.9 611.5,58.7 612.5,60.6 613.5,99.2 614.5,149.5 615.5,94.7 616.5,59.9 617.5,61.0 618.5,104.6 619.5,149.8 620.5,88.3 621.5,54.3 622.5,57.2 623.5,100.6 624.5,150.1 625.5,81.1 626.5,52.0 627.5,54.0 628.5,105.9 629.5,146.6 630.5,82.8 631.5,51.3 632.5,55.6 633.5,110.7 634.5,151.5 635.5,82.3 636.5,54.3 637.5,59.4 638.5,106.2 639.5,147.3 640.5,86.4 641.5,57.4 642.5,60.8 643.5,111.2 644.5,147.2 645.5,82.2 646.5,59.8 647.5,65.8 648.5,109.9 649.5,143.6 650.5,80.3 651.5,58.3 652.5,61.6 653.5,110.9 654.5,147.9 655.5,84.6 656.5,58.7 657.5,63.4 658.5,113.3 659.5,144.7 660.5,80.2 661.5,59.9 662.5,63.4 663.5,112.1 664.5,139.0 665.5,79.7 666.5,54.3 667.5,60.6 668.5,116.9 669.5,143.8 670.5,72.9 671.5,52.0 672.5,61.6 673.5,114.3 674.5,139.6 675.5,73.7 676.5,51.3 677.5,59.8 678.5,120.8 679.5,145.0 680.5,74.4 681.5,54.3 682.5,63.6 683.5,114.4 684.5,140.5 685.5,72.6 686.5,57.6 687.5,65.0 688.5,119.6 689.5,144.8 690.5,100.1 691.5,80.5 692.5,82.0 693.5,110.7 694.5,135.8 695.5,110.5 696.5,94.8 697.5,94.2 698.5,105.4 699.5,125.1 700.5,117.0 701.5,103.6 702.5,102.3 703.5,106.8 704.5,117.6 704.5,117.6 703.5,130.9 702.5,118.9 701.5,127.9 700.5,141.9 699.5,143.2 698.5,137.8 697.5,118.3 696.5,123.0 695.5,148.4 694.5,153.7 693.5,149.4 692.5,118.1 691.5,107.2 690.5,151.7 689.5,171.4 688.5,168.8 687.5,128.9 686.5,84.1 685.5,151.4 684.5,174.1 683.5,172.0 682.5,125.3 681.5,84.4 680.5,148.6 679.5,176.6 678.5,173.8 677.5,123.1 676.5,78.2 675.5,150.1 674.5,176.0 673.5,173.1 672.5,125.1 671.5,83.9 670.5,147.2 669.5,174.1 668.5,170.2 667.5,119.6 666.5,83.4 665.5,150.3 664.5,169.9 663.5,164.6 662.5,123.2 661.5,91.4 660.5,155.0 659.5,170.7 658.5,166.3 657.5,117.9 656.5,88.6 655.5,153.8 654.5,171.0 653.5,165.0 652.5,120.2 651.5,91.4 650.5,155.3 649.5,169.8 648.5,166.6 647.5,121.1 646.5,92.2 645.5,152.0 644.5,171.7 643.5,165.9 642.5,114.4 641.5,90.5 640.5,158.5 639.5,174.1 638.5,168.4 637.5,117.1 636.5,93.0 635.5,162.0 634.5,176.6 633.5,170.6 632.5,114.4 631.5,85.1 630.5,157.8 629.5,176.0 628.5,167.0 627.5,114.7 626.5,91.6 625.5,160.5 624.5,174.1 623.5,166.8 622.5,111.5 621.5,97.2 620.5,156.7 619.5,169.9 618.5,160.7 617.5,114.1 616.5,98.5 615.5,161.6 614.5,170.7 613.5,161.7 612.5,110.3 611.5,102.0 610.5,159.8 609.5,171.0 608.5,161.0 607.5,106.8 606.5,98.9 605.5,160.6 604.5,169.8 603.5,159.5 602.5,113.6 601.5,100.7 600.5,163.1 599.5,171.7 598.5,161.8 597.5,106.7 596.5,98.0 595.5,164.4 594.5,174.1 593.5,160.7 592.5,107.1 591.5,101.5 590.5,168.5 589.5,176.6 588.5,166.3 587.5,105.9 586.5,100.6 585.5,164.4 584.5,176.0 583.5,161.9 582.5,99.8 581.5,100.5 580.5,166.9 579.5,174.1 578.5,161.1 577.5,103.5 576.5,107.7 575.5,162.0 574.5,169.9 573.5,156.2 572.5,101.4 571.5,106.4 570.5,165.9 569.5,170.7 568.5,153.0 567.5,103.1 566.5,112.0 565.5,167.4 564.5,171.0 563.5,156.1 562.5,99.7 561.5,107.1 560.5,164.4 559.5,169.7 558.5,154.7 557.5,104.9 556.5,108.8 555.5,167.7 554.5,171.5 553.5,155.5 552.5,99.7 551.5,113.8 550.5,168.6 549.5,173.7 548.5,154.7 547.5,93.9 546.5,110.9 545.5,171.8 544.5,175.8 543.5,159.0 542.5,98.0 541.5,112.7 540.5,172.0 539.5,174.9 538.5,154.8 537.5,92.4 536.5,111.3 535.5,169.9 534.5,172.7 533.5,148.4 532.5,93.8 531.5,119.2 530.5,167.5 529.5,168.4 528.5,147.1 527.5,93.2 526.5,127.2 525.5,169.4 524.5,170.2 523.5,141.4 522.5,86.0 521.5,129.0 520.5,172.9 519.5,172.7 518.5,141.5 517.5,83.9 516.5,134.2 515.5,167.7 514.5,167.9 513.5,136.8 512.5,85.5 511.5,133.6 510.5,167.9 509.5,167.2 508.5,130.7 507.5,86.0 506.5,140.6 505.5,167.4 504.5,166.5 503.5,131.8 502.5,87.0 501.5,139.0 500.5,166.1 499.5,164.5 498.5,126.2 497.5,87.4 496.5,143.7 495.5,163.4 494.5,160.3 493.5,127.4 492.5,94.1 491.5,149.8 490.5,167.3 489.5,164.8 488.5,123.3 487.5,88.3 486.5,150.0 485.5,172.2 484.5,169.1 483.5,127.4 482.5,84.1 481.5,152.9 480.5,175.4 479.5,173.0 478.5,124.2 477.5,84.0 476.5,150.5 475.5,179.0 474.5,175.8 473.5,121.9 472.5,76.3 471.5,152.7 470.5,180.3 469.5,177.3 468.5,125.1 467.5,79.7 466.5,156.4 465.5,180.9 464.5,177.6 463.5,121.4 462.5,74.5 461.5,151.2 460.5,179.0 459.5,172.5 458.5,119.8 457.5,83.6 456.5,156.3 455.5,176.0 454.5,169.5 453.5,112.6 452.5,93.7 451.5,156.3 450.5,171.9 449.5,159.8 448.5,108.6 447.5,101.7 446.5,161.9 445.5,168.0 444.5,150.5 443.5,97.0 442.5,120.4 441.5,158.3 440.5,159.6 439.5,135.9 438.5,94.2 437.5,125.7 436.5,142.3 435.5,139.9 434.5,120.7 433.5,117.4 432.5,128.2 431.5,128.1 430.5,127.9 429.5,128.3 428.5,128.6 427.5,128.6 426.5,128.3 425.5,128.4 424.5,128.6 423.5,128.6 422.5,128.5 421.5,128.2 420.5,128.2 419.5,127.9 418.5,127.9 417.5,127.9 416.5,127.9 415.5,127.9 414.5,127.9 413.5,127.9 412.5,127.9 411.5,127.9 410.5,127.9 409.5,127.9 408.5,127.9 407.5,127.9 406.5,127.9 405.5,127.9 404.5,127.9 403.5,127.9 402.5,127.9 401.5,127.9 400.5,127.9 399.5,127.9 398.5,127.9 397.5,127.9 396.5,127.9 395.5,127.9 394.5,127.9 393.5,127.9 392.5,127.9 391.5,127.9 390.5,127.9 389.5,127.9 388.5,127.9 387.5,127.9 386.5,127.9 385.5,127.9 384.5,127.9 383.5,127.9 382.5,127.9 381.5,127.9 380.5,127.9 379.5,127.9 378.5,127.9 377.5,127.9 376.5,127.9 375.5,127.9 374.5,127.9 373.5,127.9 372.5,127.9 371.5,127.9 370.5,127.9 369.5,127.9 368.5,127.9 367.5,127.9 366.5,127.9 365.5,127.9 364.5,127.9 363.5,127.9 362.5,127.9 361.5,127.9 360.5,127.9 359.5,127.9 358.5,127.9 357.5,127.9 356.5,127.9 355.5,127.9 354.5,127.9 353.5,127.9 352.5,127.9 351.5,127.9 350.5,127.9 349.5,127.9 348.5,127.9 347.5,127.9 346.5,127.9 345.5,127.9 344.5,127.9 343.5,127.9 342.5,127.9 341.5,127.9 340.5,127.9 339.5,127.9 338.5,127.9 337.5,127.9 336.5,127.9 335.5,127.9 334.5,127.9 333.5,127.9 332.5,127.9 331.5,127.9 330.5,127.9 329.5,127.9 328.5,127.9 327.5,127.9 326.5,127.9 325.5,127.9 324.5,127.9 323.5,127.9 322.5,127.9 321.5,127.9 320.5,127.9 319.5,127.9 318.5,127.9 317.5,127.9 316.5,127.9 315.5,127.9 314.5,127.9 313.5,127.9 312.5,127.9 311.5,127.9 310.5,127.9 309.5,127.9 308.5,127.9 307.5,127.9 306.5,127.9 305.5,127.9 304.5,127.9 303.5,127.9 302.5,127.9 301.5,127.9 300.5,127.9 299.5,127.9 298.5,127.9 297.5,127.9 296.5,127.9 295.5,127.9 294.5,127.9 293.5,127.9 292.5,127.9 291.5,127.9 290.5,127.9 289.5,127.9 288.5,127.9 287.5,127.9 286.5,127.9 285.5,127.9 284.5,127.9 283.5,127.9 282.5,127.9 281.5,127.9 280.5,127.9 279.5,127.9 278.5,127.9 277.5,127.9 276.5,127.9 275.5,127.9 274.5,127.9 273.5,127.9 272.5,127.9 271.5,127.9 270.5,127.9 269.5,127.9 268.5,127.9 267.5,127.9 266.5,127.9 265.5,127.9 264.5,127.9 263.5,127.9 262.5,127.9 261.5,127.9 260.5,127.9 259.5,127.9 258.5,127.9 257.5,127.9 256.5,127.9 255.5,127.9 254.5,127.9 253.5,127.9 252.5,127.9 251.5,127.9 250.5,127.9 249.5,127.9 248.5,127.9 247.5,127.9 246.5,127.9 245.5,127.9 244.5,127.9 243.5,127.9 242.5,127.9 241.5,127.9 240.5,127.9 239.5,127.9 238.5,127.9 237.5,127.9 236.5,127.9 235.5,127.9 234.5,127.9 233.5,127.9 232.5,127.9 231.5,127.9 230.5,127.9 229.5,127.9 228.5,127.9 227.5,127.9 226.5,127.9 225.5,128.0 224.5,128.0 223.5,127.9 222.5,127.9 221.5,127.9 220.5,128.0 219.5,128.0 218.5,128.0 217.5,127.9 216.5,127.9 215.5,128.0 214.5,128.0 213.5,128.0 212.5,127.9 211.5,127.9 210.5,128.0 209.5,128.1 208.5,128.1 207.5,127.9 206.5,127.8 205.5,128.0 204.5,128.2 203.5,128.2 202.5,127.9 201.5,127.6 200.5,128.0 199.5,128.3 198.5,128.4 197.5,128.1 196.5,127.6 195.5,127.9 194.5,128.5 193.5,128.6 192.5,128.4 191.5,127.5 190.5,127.5 189.5,128.8 188.5,129.1 187.5,128.9 186.5,128.2 185.5,128.2 184.5,128.2 183.5,128.2 182.5,128.2 181.5,128.2 180.5,128.2 179.5,128.2 178.5,128.2 177.5,128.2 176.5,128.2 175.5,128.2 174.5,128.2 173.5,128.2 172.5,128.2 171.5,128.2 170.5,128.2 169.5,128.2 168.5,128.2 167.5,128.2 166.5,128.2 165.5,128.2 164.5,128.2 163.5,128.2 162.5,128.2 161.5,128.2 160.5,128.2 159.5,128.1 158.5,128.2 157.5,128.2 156.5,128.2 155.5,128.2 154.5,128.1 153.5,128.2 152.5,128.2 151.5,128.3 150.5,128.2 149.5,128.1 148.5,128.2 147.5,128.3 146.5,128.3 145.5,128.2 144.5,128.1 143.5,128.1 142.5,128.3 141.5,128.4 140.5,128.4 139.5,128.1 138.5,127.9 137.5,128.3 136.5,128.6 135.5,128.6 134.5,128.2 133.5,127.7 132.5,128.3 131.5,128.8 130.5,128.8 129.5,128.5 128.5,127.6 127.5,128.1 126.5,129.1 125.5,129.3 124.5,128.8 123.5,127.6 122.5,127.6 121.5,129.5 120.5,130.1 119.5,129.8 118.5,127.6 117.5,126.4 116.5,129.6 115.5,131.4 114.5,131.3 113.5,128.4 112.5,124.6 111.5,129.5 110.5,133.3 109.5,133.6 108.5,130.4 107.5,123.1 106.5,127.4 105.5,136.2 104.5,137.3 103.5,133.8 102.5,123.1 101.5,124.1 100.5,139.7 99.5,143.6 98.5,141.6 97.5,123.6 96.5,114.4 95.5,140.7 94.5,154.2 93.5,153.3 92.5,130.8 91.5,99.8 90.5,140.9 89.5,170.8 88.5,172.1 87.5,145.1 86.5,107.1 85.5,143.9 84.5,169.0 83.5,168.4 82.5,135.8 81.5,131.9 80.5,153.5 79.5,154.3 78.5,150.8 77.5,152.3 76.5,157.9 75.5,158.9 74.5,157.8 73.5,151.0 72.5,149.9 71.5,158.6 70.5,162.7 69.5,162.0 68.5,151.7 67.5,143.8 66.5,159.4 65.5,169.2 64.5,169.0 63.5,157.4 62.5,136.7 61.5,157.9 60.5,178.4 59.5,180.1 58.5,178.6 57.5,176.3 56.5,179.1" class="f-acc s-acc" style="stroke-width:1.2;stroke-linejoin:round"/>
+<text x="704" y="254" text-anchor="end" class="mu sm">time, ms</text>
+<text x="56" y="12" class="mu sm">Board.vout, V</text>
+</svg>
+<figcaption>The same output from 5&nbsp;ms on, on a scale of millivolts: at rest while the loop works, at rest through the sensor read from 10 to 19.3&nbsp;ms, and swinging by about 40&nbsp;mV each way after it.</figcaption>
+</figure>
+
+<p>Up to 10&nbsp;ms the loop works and the output comes to rest between 6.394 and 6.404&nbsp;V. From 10 to 19.3&nbsp;ms the firmware reads its sensor and the duty is frozen: the output stays in that same band. After the read, the loop works again, and the output swings between 6.363 and 6.444&nbsp;V, at about 5.2&nbsp;kHz, for as long as the loop runs. It begins to die away only at 29.3&nbsp;ms, when the next sensor read freezes the duty again. So the honest summary is: these gains hold 6.40&nbsp;V within about 45&nbsp;mV. The cause of the swing is not proven. A likely one: the duty moves in whole counts of the timer, each step is a small kick, and the filter of the stage, which resonates near 5&nbsp;kHz and is barely damped, keeps ringing from kick to kick. That comes from an averaged model of the loop, not from the simulator: the model swings at about that frequency when the duty is rounded to whole counts and is quiet when it is not. In that model a period has 800 counts, so one count moves the output by 12&nbsp;V&nbsp;/&nbsp;800, about 15&nbsp;mV. A firmware with a finer duty was not run. Why the simulated board is at rest before the pause and swings only after it, the model does not say.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Gains</th><th>Output, simulated</th><th>Output, hand model</th></tr></thead>
+<tbody>
+<tr><td>6 and 1, shift 4</td><td>swings from &minus;20 to +30&nbsp;V for as long as the loop runs</td><td>swings from &minus;22 to +33&nbsp;V</td></tr>
+<tr><td>8 and 1, shift 9</td><td>within 2&nbsp;% of 6.4&nbsp;V from 3.7&nbsp;ms on; between 6.36 and 6.44&nbsp;V from 5&nbsp;ms to the end</td><td>between 6.36 and 6.44&nbsp;V</td></tr>
+</tbody></table></div>
+
+<p>The third column is a model worked out before any simulation: an averaged one, with the switching replaced by its mean. It agrees with the simulated board on which set is unstable, and closely on the size of both results. The hand model did not say when the output rests and when it swings. The simulated board, with its real switching, its dead time and its sampled loop, does, and it is the one to ask the next question.</p>
+
+<p>One more thing, from the firmware's code and the hand model. In the simulator the loop cannot finish in one period: the conversion, the 3&nbsp;µs of arithmetic and the writes do not fit in 5&nbsp;µs. So it updates the duty every second period. By the hand model the low gains hold with one update in one, two or three periods (6.23 to 6.44&nbsp;V in the worst of the three). A loop that only works when the firmware is fast enough is a loop that fails on a busy day.</p>
+
+<h3>Switching off: the trip</h3>
+
+<p>A loop is the slow way to react. When the current through a switch runs away, waiting for the next measurement is too late. Power PWM timers therefore have a <strong>break input</strong>: a pin wired to a comparator on the board. When that pin goes to its active level, the timer itself puts every leg in its idle state (both switches off), at once, with no firmware involved. This is called a <strong>trip</strong>.</p>
+
+<pre data-lang="rust" data-mcu-run="built">let trip = BreakConfig::at(wiring.overcurrent).with_active(Level::High).with_filter_ns(200);
+chip.break_input(&mut pwm, &trip).expect("the break pin");
+
+// ... later, in the loop:
+if pwm.tripped() {
+    let _ = writeln!(port, "tripped");
+    pwm.clear();
+}</pre>
+
+<p>The filter ignores pulses shorter than 200&nbsp;ns, so a switching spike does not trip the stage. After a trip the outputs stay off until the firmware calls <code>clear</code>.</p>
+
+<p>In the simulation the trip happens at the instant the comparator's output crosses the pad's threshold, in the circuit's time, not at the firmware's next call. To make that exact, the simulator keeps the firmware and the circuit in step for as long as a break input is enabled. Chapter 43 says what that costs.</p>
+
+<p>Here it is run. A firmware holds a duty of a half with the two listings above, and looks at <code>tripped</code> every 10&nbsp;µs. On the board a conductance to the supply plays the comparator: it closes at 30&nbsp;µs and opens at 60&nbsp;µs, on pin 4, which a resistor holds low the rest of the time. The board is the lone file <code>break.msl</code>:</p>
+
+<pre data-lang="sh">piperine run break.msl --top Board --analysis transient --stop 70e-6 --print chip.gpio4 --print chip.gpio18 --print chip.gpio19 --print-step 2.5e-6</pre>
+
+<pre data-lang="text" data-mcu-output="break">run break: transient, top Board
+@0.000000e0 Board.mcu.chip.core limits host=16006 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=1904 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
+@3.700000e-5 Board.mcu.chip.core serial text="tripped"
+@5.000000e-5 Board.mcu.chip.core serial text="tripped"
+@6.300000e-5 Board.mcu.chip.core serial text="tripped"
+
+time         Board.chip.gpio4  Board.chip.gpio18  Board.chip.gpio19
+0.000000e0   3.299967e-5       0.000000e0         0.000000e0
+2.500000e-6  3.299967e-5       0.000000e0         0.000000e0
+5.000000e-6  3.299967e-5       0.000000e0         3.291771e0
+7.500000e-6  3.299967e-5       3.291771e0         0.000000e0
+1.000000e-5  3.299967e-5       0.000000e0         3.291771e0
+1.250000e-5  3.299967e-5       3.291771e0         0.000000e0
+1.500000e-5  3.299967e-5       0.000000e0         3.291771e0
+1.750000e-5  3.299967e-5       3.291771e0         0.000000e0
+2.000000e-5  3.299967e-5       0.000000e0         3.291771e0
+2.250000e-5  3.299967e-5       3.291771e0         0.000000e0
+2.500000e-5  3.299967e-5       0.000000e0         3.291771e0
+2.750000e-5  3.299967e-5       3.291771e0         0.000000e0
+3.000000e-5  3.299967e-5       0.000000e0         3.291771e0
+3.250000e-5  3.267327e0        0.000000e0         0.000000e0
+3.500000e-5  3.267327e0        0.000000e0         0.000000e0
+3.750000e-5  3.267327e0        0.000000e0         0.000000e0
+4.000000e-5  3.267327e0        0.000000e0         0.000000e0
+4.250000e-5  3.267327e0        0.000000e0         0.000000e0
+4.500000e-5  3.267327e0        0.000000e0         0.000000e0
+4.750000e-5  3.267327e0        0.000000e0         0.000000e0
+5.000000e-5  3.267327e0        0.000000e0         0.000000e0
+5.250000e-5  3.267327e0        0.000000e0         0.000000e0
+5.500000e-5  3.267327e0        0.000000e0         0.000000e0
+5.750000e-5  3.267327e0        0.000000e0         0.000000e0
+6.000000e-5  3.267327e0        0.000000e0         0.000000e0
+6.250000e-5  3.299967e-5       0.000000e0         0.000000e0
+6.500000e-5  3.299967e-5       0.000000e0         3.291771e0
+6.750000e-5  3.299967e-5       3.291771e0         0.000000e0
+7.000000e-5  3.299967e-5       0.000000e0         3.291771e0</pre>
+
+<p>The two gates switch in turn until 30&nbsp;µs. From the first sample after the comparator closes, at 32.5&nbsp;µs, both rest low. The firmware sees the trip at its next look, 37&nbsp;µs, and calls <code>clear</code>, but the pin is still high, so the stage trips again at once. It prints <code>tripped</code> three times, and the gates switch again only after the comparator opens at 60&nbsp;µs.</p>
+
+<p>The capability is <code>ProvidesBreakInput</code>, and it is a good example of a chip that lacks one. The support crate of the ESP32 does not give it, because the library under it does not implement the chip's fault input yet. A firmware that asks for a break input therefore does not build for that chip, and the bench supply of chapter 44 does not use one: it turns its outputs off from the loop, when the sensor reads too hot. That is slower than a trip, and the text there says so.</p>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Before any simulation, test <code>VoltageLoop</code> alone, on your computer: feed <code>step</code> a code of 0 again and again and check that the duty rises and then stays at nine tenths of the period. Then feed it 4095 and check that it comes back down to 0 and that the sum stopped at its bound. The part of a firmware that is plain arithmetic needs no chip and no simulator to be tested.</p>
+</div>
+</section>
