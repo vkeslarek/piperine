@@ -32,7 +32,7 @@ impl BipolarMatrix {
 fn the_transistor_currents_match_ngspice_in_every_cell_of_their_matrix() {
     // four more cells record a deviation of ngspice; `recorded_deviations` of `source_behavior` holds the library there
     let (cells, comparisons) = BipolarMatrix::walk("currents");
-    assert!(cells >= 22 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 25 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]

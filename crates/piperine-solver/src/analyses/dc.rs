@@ -7,6 +7,7 @@ use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::convergence::HomotopyDriver;
 use crate::analyses::AnalysisContext;
 use crate::analyses::gradient::{ForwardSensitivity, GradientRequest, SolvedEquilibrium};
+use crate::analyses::given_start::GivenStart;
 use crate::analyses::held_nodes::HeldNodes;
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
@@ -144,6 +145,8 @@ pub struct DcSystem<'a> {
     /// The nodes held at their initial value: those of the circuit in the operating point of a transient, none in any other
     /// analysis (§16, H1 and H3).
     pub held: HeldNodes,
+    /// The start values given for the nodes, which the first solve settles the circuit around (§16 step 3).
+    pub(crate) start: GivenStart,
     /// The terminations of a scattering run's ports; empty for every other analysis.
     pub(crate) port_terminations: Vec<PortTermination>,
     /// The `TIME` ambient input of the solve: 0 for a DC analysis, the start time for the
@@ -174,6 +177,7 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
             Stamp::Matrix(row, column, _) => Some((row, column)),
             Stamp::RightHandSide(..) => None,
         }));
+        positions.extend(self.start.positions());
         Ok(positions)
     }
 
@@ -243,7 +247,7 @@ impl DcSystem<'_> {
     }
 
     /// What the solver adds to every circuit: the gmin-stepping shunt, the
-    /// user's `gshunt`, the held nodes and the port terminations.
+    /// user's `gshunt`, the start values while they are held, the held nodes and the port terminations.
     fn push_solver_stamps(&mut self, all_stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
         if self.gmin_extra > 0.0 {
             let g = self.gmin_extra;
@@ -264,6 +268,7 @@ impl DcSystem<'_> {
         for termination in &self.port_terminations {
             termination.stamp(all_stamps);
         }
+        self.start.stamp(all_stamps);
         // last: a hold takes the whole row of its node, whatever else was put in it
         self.held.hold(all_stamps);
     }
@@ -347,6 +352,7 @@ impl<'a> DcSolver<'a> {
         let value = |reference: &AnalogReference| Some(InitialValue { reference: reference.clone(), value: *point.solution.get(reference.index()?)? });
         let start = references.filter_map(value).collect();
         dc.apply_initial_conditions(start);
+        dc.system.start = GivenStart::default();
         dc.globals = point.globals;
         dc.after_point = true;
         dc.instant = Some((point.tick, observer));
@@ -363,7 +369,8 @@ impl<'a> DcSolver<'a> {
         let netlist = circuit.netlist();
         let size = netlist.max_index().map(|i| i + 1).unwrap_or(0);
 
-        let nodeset = Self::start_values(circuit, &context);
+        let start_values = Self::start_values(circuit, &context);
+        let start = GivenStart::new(&start_values, &held.rows());
         let mut system = DcSystem {
             circuit,
             context,
@@ -372,6 +379,7 @@ impl<'a> DcSolver<'a> {
             time,
             is_static,
             held,
+            start,
             port_terminations,
         };
 
@@ -399,7 +407,7 @@ impl<'a> DcSolver<'a> {
         };
         // every analysis that takes an operating point of its own builds this solver, so the
         // context's nodeset reaches them all (ac, transient, tf, pz, sens, pss)
-        dc.apply_initial_conditions(nodeset);
+        dc.apply_initial_conditions(start_values);
         Ok(dc)
     }
 
@@ -471,6 +479,7 @@ impl<'a> DcSolver<'a> {
             if let Some(solution) = self.from_previous_point() {
                 return Ok(solution);
             }
+            self.settle_around_given_start();
             let trace = self.system.context.policy.trace.clone();
             self.first_non_finite = None;
             // an escalation that does not converge reports the first value that was not finite, which names its instance and term; with
@@ -483,6 +492,25 @@ impl<'a> DcSolver<'a> {
             return Ok(outcome.solution);
         }
         self.newton_from_latest()
+    }
+
+    /// Solves the circuit with its given start values held, and leaves the solution and the values the limits took there as
+    /// what the solve of the circuit itself starts from (§16 step 3). A junction starts from its seed whatever the potential
+    /// of its nodes (§18 rule 1), so a start value given as a first iterate alone would reach no device behind a `limit`.
+    /// With no value given, or when Newton does not converge around them, nothing moves.
+    fn settle_around_given_start(&mut self) {
+        if self.system.start.is_empty() {
+            return;
+        }
+        let rows = self.solver.state_snapshot();
+        let devices = self.system.circuit.abi.analog.snapshot();
+        self.system.start.hold(true);
+        let settled = self.newton_from_latest();
+        self.system.start.hold(false);
+        if settled.is_err() {
+            self.solver.restore_state(rows);
+            self.system.circuit.abi.analog.restore(&devices);
+        }
     }
 
     /// One Newton solve from the newest row of the solver's history.

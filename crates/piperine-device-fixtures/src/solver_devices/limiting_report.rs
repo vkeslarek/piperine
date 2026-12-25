@@ -76,9 +76,12 @@ impl DeviceImplementation for LimitedDiode {
             let vcrit = vt * (vt / (std::f64::consts::SQRT_2 * ShapeParts::real(frame, 2)?)).ln();
             let v = ShapeParts::real(frame, 0)? - ShapeParts::real(frame, 1)?;
             let (age, is_static) = (frame.read::<u8>(ReadPosition::at(4))?, frame.read::<u8>(ReadPosition::at(5))? != 0);
-            let old = if age == 0 || (is_static && age == 1) { vcrit } else { ShapeParts::real(frame, 3)? };
+            let is_seeded = age == 0 || (is_static && age == 1);
+            let old = if is_seeded { vcrit } else { ShapeParts::real(frame, 3)? };
+            let limited = LimitingDiode::limit_junction(v, old, vt, vcrit);
             frame.write(WritePosition::at(0), &v)?;
-            frame.write(WritePosition::at(1), &LimitingDiode::limit_junction(v, old, vt, vcrit))?;
+            // a site that holds its seed keeps it against a lower value (docs/spec §18 rule 2)
+            frame.write(WritePosition::at(1), &if is_seeded { limited.max(vcrit) } else { limited })?;
             frame.partials(&[1.0, -1.0])
         } else {
             let (vd, is) = (ShapeParts::real(frame, 0)?, ShapeParts::real(frame, 1)?);

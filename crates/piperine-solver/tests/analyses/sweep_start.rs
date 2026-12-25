@@ -1,7 +1,8 @@
 //! Where Newton starts at a point of a DC sweep (Part V §16.1 rule 5): from the solution of the point before, and as at a
-//! first point when it does not converge from there.
+//! first point when it does not converge from there. And where it starts at a point given a start value for a node (§16 step 3).
 
 use ndarray::Array1;
+use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::netlist::{AnalogNetlist, NodeIdentifier};
 use piperine_analog_solver::tolerances::Tolerances;
 use piperine_device_fixtures::analog::FixtureModules;
@@ -16,6 +17,8 @@ struct SweptCircuit {
     circuit: CircuitInstance,
     /// The node read at each point.
     mid: AnalogReference,
+    /// The start value the host gives `mid`, if it gives one.
+    nodeset: Option<f64>,
 }
 
 impl SweptCircuit {
@@ -41,6 +44,16 @@ impl SweptCircuit {
         })
     }
 
+    /// `v1` through 2 ohms into the limited diode beside -1 ohm: with `v1` at -0.2 V, `mid` rests at 0.2 V, where the diode is
+    /// off, or at 0.8 V, where it conducts.
+    fn latching_diode() -> SweptCircuit {
+        SweptCircuit::with(2.0, |builder, mid, ground| {
+            let ends = [BindPort::Node(mid.clone()), BindPort::Node(ground.clone())];
+            builder.device(LimitedDiode::module(), "d1", &[("is_sat", ParamValue::Real(1.0e-14))], &ends);
+            CircuitBuilding::add_resistor(builder, "negative", -1.0, mid, ground);
+        })
+    }
+
     /// `v1` through `series` ohms into what `load` places between `mid` and the ground.
     fn with(series: f64, load: impl FnOnce(&mut CircuitBuilder, &AnalogReference, &AnalogReference)) -> SweptCircuit {
         let mut builder = CircuitBuilder::new("swept");
@@ -48,7 +61,7 @@ impl SweptCircuit {
         CircuitBuilding::add_voltage_source(&mut builder, "v1", 0.0, &top, &ground);
         CircuitBuilding::add_resistor(&mut builder, "r1", series, &top, &mid);
         load(&mut builder, &mid, &ground);
-        SweptCircuit { circuit: builder.build().expect("build"), mid }
+        SweptCircuit { circuit: builder.build().expect("build"), mid, nodeset: None }
     }
 
     /// The voltage of `mid` and the Newton iterations of the point `value`, which follows another when `after` says so.
@@ -61,6 +74,7 @@ impl SweptCircuit {
         self.circuit.set("v1", "dc", ParamValue::Real(value)).expect("set");
         let mut context = AnalysisContext::default();
         context.policy.max_iter = max_iter;
+        context.nodeset = self.nodeset.iter().map(|value| InitialValue { reference: self.mid.clone(), value: *value }).collect();
         let solver = self.circuit.dc(context).expect("dc");
         let result = solver.as_a_sweep_point().followed_by_another_point(true).after_another_point(after).solve().expect("solve");
         let voltage = result.get_node(&CircuitBuilding::node_id(&self.mid)).expect("mid");
@@ -129,6 +143,21 @@ fn a_point_newton_does_not_reach_from_the_one_before_is_solved_as_a_first_point(
     let (voltage, taken) = circuit.point_within(0.2, true, iterations);
     assert_eq!(voltage.to_bits(), alone.to_bits(), "the solution of the point alone");
     assert_eq!(taken, 2 * iterations, "the iterations given up, then those of the point alone");
+}
+
+#[test]
+fn a_given_start_value_chooses_the_solution_of_a_limited_device() {
+    let start = |nodeset| {
+        let mut circuit = SweptCircuit::latching_diode();
+        circuit.nodeset = nodeset;
+        circuit.point(-0.2, false)
+    };
+    // the junction starts from its critical voltage, in conduction
+    assert!((start(None).0 - 0.8).abs() < 0.05, "{:?}", start(None));
+    assert!((start(Some(0.2)).0 - 0.2).abs() < 1e-6, "{:?}", start(Some(0.2)));
+    // a start value is let go: it is near a solution, not one
+    assert!((start(Some(0.25)).0 - 0.2).abs() < 1e-6, "{:?}", start(Some(0.25)));
+    assert!((start(Some(0.8)).0 - start(None).0).abs() < 1e-6, "the same solution as with no value given");
 }
 
 /// Whether a node that moved from 0 V to `update` volts, with an imbalance of `residual`, is taken as converged.
