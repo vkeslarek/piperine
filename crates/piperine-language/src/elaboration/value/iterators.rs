@@ -679,8 +679,8 @@ impl ValueLowering<'_, '_, '_> {
                 let zero = self.emit(Expression::Integer(0), ValueType::UnsignedInteger(64), origin.clone());
                 Some(self.emit(Expression::Binary { operator: BinaryOp::Eq, left: length, right: zero }, ValueType::Bool, origin))
             }
-            CalleeMethod::RangeContains => self.lower_range_contains(scope, recv, args[0], origin),
-            CalleeMethod::RangeIsEmpty => self.lower_range_is_empty(scope, recv, origin),
+            CalleeMethod::RangeContains => self.held_range_contains(scope, recv, args[0], origin),
+            CalleeMethod::RangeIsEmpty => self.held_range_is_empty(scope, recv, origin),
             CalleeMethod::ArrayContains => {
                 // the receiver, then the value sought (§1.5.18)
                 let sequence = Sequence { source: IteratorSource::Array(recv), adaptors: Vec::new() };
@@ -841,40 +841,6 @@ impl ValueLowering<'_, '_, '_> {
         self.statement(Statement::Expression(leave))
     }
 
-    /// `r.contains(x)` of a range (H.6 rule 1): each bound the range has is tested.
-    fn lower_range_contains(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, sought: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
-        let Some((lo, hi, inclusive)) = self.range_parts(scope, recv) else { return self.held_range_contains(scope, recv, sought, origin) };
-        // the bounds and the value sought are evaluated once each, in the order they are written (§1.5.18)
-        let (mut statements, mut tests) = (Vec::new(), Vec::new());
-        let writes = [lo, hi, Some(sought)].into_iter().flatten().any(|operand| self.assigns(operand) || self.has_effect(operand));
-        let low = match lo {
-            Some(lo) => Some(self.held_operand(scope, &mut statements, ("low", lo), writes, &origin)?),
-            None => None,
-        };
-        let high = match hi {
-            Some(hi) => Some(self.held_operand(scope, &mut statements, ("high", hi), writes, &origin)?),
-            None => None,
-        };
-        let sought = self.reread_operand(scope, &mut statements, ("sought", sought), &origin)?;
-        if let Some(low) = low {
-            let value = self.read_again(sought);
-            tests.push(self.emit(Expression::Binary { operator: BinaryOp::LessEqual, left: low, right: value }, ValueType::Bool, origin.clone()));
-        }
-        if let Some(high) = high {
-            let value = self.read_again(sought);
-            let op = if inclusive { BinaryOp::LessEqual } else { BinaryOp::LessThan };
-            tests.push(self.emit(Expression::Binary { operator: op, left: value, right: high }, ValueType::Bool, origin.clone()));
-        }
-        let mut result = match tests.pop() {
-            Some(last) => last,
-            None => self.emit(Expression::Bool(true), ValueType::Bool, origin.clone()),
-        };
-        while let Some(earlier) = tests.pop() {
-            result = self.emit(Expression::Binary { operator: BinaryOp::And, left: earlier, right: result }, ValueType::Bool, origin.clone());
-        }
-        Some(self.after(statements, result, &origin))
-    }
-
     /// Whether evaluating `operand` assigns a local.
     pub(super) fn assigns(&self, operand: BodyExpressionId) -> bool {
         !self.state.constants.written_in(operand).is_empty()
@@ -903,28 +869,6 @@ impl ValueLowering<'_, '_, '_> {
     fn reread_operand(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, (what, operand): (&str, BodyExpressionId), origin: &IrOrigin) -> Option<LoweredExpr> {
         let value = self.lower_expression(scope, operand)?;
         Some(if scope.digital.no_locals { value } else { self.read_once(scope, statements, what, value, origin) })
-    }
-
-    /// `r.is_empty()` of a range (H.6 rule 2): `!(lo < hi)`, `!(lo <= hi)` for `..=`, `false` for one that lacks a bound.
-    fn lower_range_is_empty(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
-        let Some(written) = self.range_parts(scope, recv) else { return self.held_range_is_empty(scope, recv, origin) };
-        let (Some(lo), Some(hi), inclusive) = written else {
-            return Some(self.emit(Expression::Bool(false), ValueType::Bool, origin));
-        };
-        let (low, high) = (self.lower_expression(scope, lo)?, self.lower_expression(scope, hi)?);
-        let op = if inclusive { BinaryOp::LessEqual } else { BinaryOp::LessThan };
-        let ordered = self.emit(Expression::Binary { operator: op, left: low, right: high }, ValueType::Bool, origin.clone());
-        Some(self.emit(Expression::Unary { operator: UnaryOp::Not, expression: ordered }, ValueType::Bool, origin))
-    }
-
-    /// The bounds and inclusiveness of the range `expr` stands for: a range expression, or a name that stands for one. `None` for
-    /// a range that is a value.
-    fn range_parts(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<(Option<BodyExpressionId>, Option<BodyExpressionId>, bool)> {
-        let expr = self.state.design.inside_parentheses(expr);
-        match self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Range { low, high, inclusive } => Some((low, high, inclusive)),
-            _ => self.written_source(scope, expr).and_then(|source| self.range_parts(scope, source)),
-        }
     }
 
     /// `a.first()`, `a.last()`, `a.get(i)` of an array as the `T?` `ty` (H.5 rules 4 and 5): `None` when the array has no such
