@@ -489,7 +489,7 @@ impl BatchPrinter {
                 (margins, if point.is_feasible(&self.constraints) { CandidateState::Feasible } else { CandidateState::Infeasible })
             }
             Err(failure) if failure.is_refused_by_where() => (Vec::new(), CandidateState::NotSimulated(Self::code(failure))),
-            Err(failure) => (Vec::new(), CandidateState::failed(failure.code().map(Code::as_str), &failure.to_string())),
+            Err(failure) => (Vec::new(), CandidateState::failed(failure.code().map(Code::as_str), &failure.to_string(), failure.root_cause().as_deref())),
         };
         self.say(BatchLines::candidate(index, values, &margins, &state));
     }
