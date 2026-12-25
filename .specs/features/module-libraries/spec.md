@@ -31,7 +31,11 @@ minutes and 1 GB for a change that touched no line of the transistor.
 One run each, on the machine while 16 lanes were running (load 26 to 36 on 12 cores), so the figures are
 processor seconds, not wall time. The binary is `all-join` at `7d89d69d7`, a `dev` build whose front end is
 at `opt-level=2` (`Cargo.toml`, `profile.dev.package.piperine-language`). T1 takes them again, alone, with a
-release binary, and that table is the one of record.
+release binary, and that table is the one of record. **The release figure of the front end was not obtained**:
+a release build of `piperine-cli` under the lane's limits (130 % of one core) did not finish inside the ten
+minutes a command of the refinement may run, four times. Since the front end of the measured binary is
+already optimized, the release figure is expected near the 8.9 s below; that is an expectation, not a
+measurement.
 
 The design is one `Bsim4`, two voltage sources and a top (`/var/tmp/b4time/bsim4.msl`):
 
@@ -42,7 +46,7 @@ The design is one `Bsim4`, two voltage sources and a top (`/var/tmp/b4time/bsim4
 | The same with the fault text made lazy (`sc-lazy-faults`, an experiment) | 53.2 s | 756 MB | `exp_o2lazy.log` |
 | Second run, the library cached | 11.6 s | | `run.log` |
 | `piperine check` of the same file (front end only) | 8.9 s | 165 MB | this refinement |
-| From source to the printed `design.rs` (front end, plan, print) | 10.8 s | 167 MB | this refinement |
+| From source to the printed `design.rs` (front end, plan, print), the second design below | 10.8 s | 167 MB | this refinement |
 
 The generated `design.rs` is 3 371 051 bytes, of which the module `bsim4` is 3 217 214 (95.4 %).
 
@@ -416,8 +420,8 @@ compiler or waiting two minutes for the first transistor.
 8. WHEN the parity twins run on shipped units THEN every compared value SHALL be the same bits as on units
    built on the machine by the release's pinned compiler.
 9. WHEN a release is made THEN a guard SHALL fail if the manifest lacks a unit AC 2 lists for a supported
-   target (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin`,
-   `x86_64-apple-darwin`).
+   target: those of `Toolchain::PINNED` (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`,
+   `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-gnu`).
 
 **Independent Test**: a test serves a bundle from a local directory as the mirror, runs `bsim4top` with
 `PIPERINE_RUSTC` pointing at a program that fails, and gets the baseline's result.
