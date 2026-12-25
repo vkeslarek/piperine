@@ -122,6 +122,30 @@ digital for Top {
     );
 }
 
+/// The index of an array of nodes folds in a loop whatever holds the array: a child's signal, a bundle's field, a
+/// function's parameter or a `let`: `1 + 2 = 3` twice, `3 + (5 + 2) = 10` and `3 * 2 + 2 * 3 = 12`.
+#[test]
+fn a_loop_indexes_any_array_of_nodes() {
+    let source = "struct Bus { a: [Electrical; 2], b: Electrical }
+fn total<const N: usize>(a: [Electrical; N]) -> f64 { let r = 0.0; for k in 0..N { r += v(a[k]); } r }
+module C() { pub signal w: [Electrical; 2]; }
+analog for C { v(w[0]) +> 1.0; v(w[1]) +> 2.0; }
+module Top() {
+    let c = C(); signal s: Bus; signal g: Electrical; signal h: Electrical;
+    signal x: Electrical; signal y: Electrical; signal z: Electrical; signal o: Electrical;
+}
+analog for Top {
+    v(s.a[0]) +> 1.0; v(s.a[1]) +> 2.0; v(s.b) +> 5.0; v(g) +> 3.0; v(h) +> 2.0;
+    let child = 0.0; for k in 0..2 { child += v(c.w[k]); }
+    let field = 0.0; for k in 0..2 { field += v(s.a[k]); }
+    let arr = [g, h];
+    let held = 0.0; for k in 0..2 { held += v(arr[k]) * v(arr[1 - k]); }
+    v(x) +> child; v(y) +> field; v(z) +> total(s.a) + total([s.b, s.a[1]]); v(o) +> held;
+}
+";
+    OperatingPoint::assert_nodes(source, &[("x", 3.0), ("y", 3.0), ("z", 10.0), ("o", 12.0)]);
+}
+
 /// `.iter()` over instances a `for` names (§8.4.6) reads as the `for` over them does: instances with a result give their
 /// results, `v(a) * 2 = 6` twice, and a part of one reads them; instances with no result are values no run holds, `E0112`
 /// by either form.
