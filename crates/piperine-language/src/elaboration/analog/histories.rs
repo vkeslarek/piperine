@@ -59,7 +59,7 @@ impl AnalogLowering<'_, '_, '_> {
         match item {
             LanguageItem::Ddt => self.lower_derivative(scope, call, branch, origin),
             LanguageItem::LastAccepted => self.lower_last_accepted_option(scope, call, branch, ty, origin),
-            LanguageItem::Delay => self.lower_delay(scope, call, branch, &slots, origin),
+            LanguageItem::Delay | LanguageItem::DelayWithin => self.lower_delay(scope, call, branch, &slots, origin),
             LanguageItem::Convolve => {
                 let arguments = super::convolutions::ConvolveArguments::of(&slots)?;
                 self.lower_convolve(scope, call, branch, &arguments, origin)
