@@ -69,6 +69,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `bound_step` | §22.8.3 | a step only the simulator takes (§14) |
 | `ddt` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
 | `delay` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
+| `delay_within` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
 | `limit` | §22.8.2 | the last iterate of a carrier, which only the solver keeps (§14) |
 | `noise` | §22.8.4 | a body only the simulator has (§14) |
 | `convolve` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
@@ -1474,7 +1475,7 @@ analog<N, D> for zi_nd<N, D> {
 
 > **Resolution.** The sample carrier is named `vout` here. The design names it `out`, which is a reserved word (Appendix A.1).
 
-> **Resolution.** At each placement, `period` **MUST** be a discrete expression that is constant during an analysis. `at` (§13 rule 11) and `delay` without `max` (§14.6.2) require it, per instance, after operands are substituted.
+> **Resolution.** At each placement, `period` **MUST** be a discrete expression that is constant during an analysis. `at` (§13 rule 11) and the `td` of `delay` (§14.6.2) require it, per instance, after operands are substituted.
 
 1. The transfer function is `H(z) = Σ num[k]·z^−k / (1 + Σ den[k]·z^−(k+1))`. The leading denominator coefficient is 1 and is not written.
 2. `num` and `den` are params, given in a param block: `zi_nd(v(inp), 1u) { num: [0.5, 0.5], den: [] }`.
@@ -1676,6 +1677,7 @@ Interpolates a table of samples.
 ```rust
 pub extern "intrinsic" fn table_model<const N: usize>(
     x: f64,
+    #[stage(const)]
     table: [(f64, f64); N],
     #[stage(const)]
     control: str,

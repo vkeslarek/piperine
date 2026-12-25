@@ -857,7 +857,7 @@ fn intrinsics_are_exactly_the_engine_table() {
     let intrinsic = |d: &piperine_language::pom::Declaration<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: BTreeSet<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 53);
+    assert_eq!(intrinsics.len(), 54);
 }
 
 #[test]
@@ -1210,12 +1210,14 @@ impl CarrierFunction {
 
 #[test]
 fn hist01_ac1_declare_ddt_delay_last_accepted_convolve_functions_over_carrier() {
-    // HIST-01 AC 1 (§14 rule 3a, §22.8.1): the four are intrinsic functions bounded by `N: Continuous`, the first parameter the
+    // HIST-01 AC 1 (§14 rule 3a, §22.8.1): the five are intrinsic functions bounded by `N: Continuous`, the first parameter the
     // carrier and `b` the second node; `ddt` takes no tolerance
     let design = StdDesign::embedded();
     assert_eq!(CarrierFunction::declared(&design, "ddt"), ("f64".to_string(), Some(Stage::Continuous), CarrierFunction::pairs(&[("a", "N"), ("b", "Option<N>")])));
-    let delay = CarrierFunction::pairs(&[("a", "N"), ("td", "f64"), ("max", "Option<f64>"), ("order", "Option<DelayInterpolation>"), ("b", "Option<N>")]);
+    let delay = CarrierFunction::pairs(&[("a", "N"), ("td", "f64"), ("order", "Option<DelayInterpolation>"), ("b", "Option<N>")]);
     assert_eq!(CarrierFunction::declared(&design, "delay"), ("f64".to_string(), Some(Stage::Continuous), delay));
+    let within = CarrierFunction::pairs(&[("a", "N"), ("td", "f64"), ("max", "f64"), ("order", "Option<DelayInterpolation>"), ("b", "Option<N>")]);
+    assert_eq!(CarrierFunction::declared(&design, "delay_within"), ("f64".to_string(), Some(Stage::Continuous), within));
     let convolve = CarrierFunction::pairs(&[("a", "N"), ("second_integral", "K"), ("steady", "f64"), ("response", "R"), ("reltol", "Option<f64>"), ("abstol", "Option<f64>"), ("b", "Option<N>")]);
     assert_eq!(CarrierFunction::declared(&design, "convolve"), ("f64".to_string(), Some(Stage::Continuous), convolve));
     // the language items name functions, so a call of one places nothing
