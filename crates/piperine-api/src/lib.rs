@@ -20,6 +20,7 @@
 //! - [`record`]: an `emit` record and its decoding.
 //! - `external_records`: the records of an extern device, read by its descriptor and stamped where their commits come due.
 //! - [`run_sink`]: what a host lends a run to observe it.
+//! - `run_stack`: the stack a run works on, whatever thread asks for it, and the way back to the caller's for its sink.
 //! - [`run_control`]: what a host says and hears when it runs a transient in pieces: states, waits, stops, instants.
 //! - [`advanced`]: the bound circuit and the elaborated design, for a host that runs an analysis of its own.
 //! - [`batch`]: sweeps, Monte Carlo runs and optimizations over one compiled design.
