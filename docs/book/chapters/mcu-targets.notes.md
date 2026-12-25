@@ -34,6 +34,10 @@ The part's lead in `parts.html` now ends "one firmware bound to two chips".
 
 No host box: the chapter's work is builds and their messages, and no step of it is a loop that a program should drive.
 
+The two rustc boxes were built in crates laid out as the page says: `wrong-pin` by putting `adc_pin(18)` into
+`regulator-wroom/src/lib.rs` itself (line 20), `bare` in `bare-target/src/lib.rs`, whose file is the page's listing; the
+lines of `regulator-firmware/src/lib.rs` it quotes (29 to 31) are those of chapter 30's listing.
+
 ## What the text does not settle (open in the specification of mcu/join)
 - **The ESP32.** The page uses the module's description and package as data and says that its cost table is the
   placeholder; it draws no conclusion about the module ("this run does not say that the module is too slow"). The

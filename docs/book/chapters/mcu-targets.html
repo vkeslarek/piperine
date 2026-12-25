@@ -107,7 +107,7 @@ print_step = 50e-6</pre>
 <pre data-lang="sh">cargo build --manifest-path firmware/Cargo.toml -p regulator-wroom 2&gt;&amp;1 | head -5</pre>
 
 <pre data-lang="text" data-mcu-output="wrong-pin">error[E0080]: evaluation panicked: pin 18 cannot be an ADC input
-   --&gt; wrong-pin/src/lib.rs:20:15
+   --&gt; regulator-wroom/src/lib.rs:20:15
     |
  20 |         vout: Self::CHIP.adc_pin(18),
     |               ^^^^^^^^^^^^^^^^^^^^^^ evaluation of `RegulatorOnModule::WIRING` failed inside this call</pre>
