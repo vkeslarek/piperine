@@ -70,15 +70,15 @@ fn an_extern_intrinsic_method_is_found_by_the_ordinary_lookup_and_lowers_by_its_
 }
 
 #[test]
-fn an_extern_intrinsic_function_declares_in_std_and_only_there_but_a_call_is_refused_p0001() {
-    // checks today: the declaration, accepted in std and `E0125` elsewhere. missing: a call of one is `P0001` "`extern`
-    // function" (the real std's five are language items, found by their `std` path since T101; T105 declares
-    // the functions of §14 and gives every intrinsic call its lowering).
+fn an_extern_intrinsic_function_declares_in_std_and_only_there_and_an_unbound_one_is_an_internal_error() {
+    // An intrinsic of `std` nothing runs is a defect of that library: the guard `every_intrinsic_function_of_std_has_what_runs_it`
+    // holds that the real one has none, and a call of one here is `P0004` at elaboration (re-pinned from `P0001` at the check,
+    // finding 33: the list of known externs is gone)
     let declared = StdCrate::declaring("pub extern \"intrinsic\" fn root(x: f64) -> f64;", TOP);
     assert_eq!(declared.codes(), Vec::<String>::new(), "{:?}", declared.findings());
     let called = StdCrate::declaring("pub extern \"intrinsic\" fn root(x: f64) -> f64;", &format!("{TOP}analog for Top {{ let x = root(4.0); }}"));
-    assert_eq!(called.codes(), ["P0001"]);
-    assert!(called.findings()[0].1.contains("`extern` function"), "{:?}", called.findings());
+    assert_eq!(called.codes(), Vec::<String>::new(), "{:?}", called.findings());
+    assert_eq!(StdElaboration::codes(&called), ["P0004"]);
     let in_root = StdCrate::declaring("", &format!("extern \"intrinsic\" fn root(x: f64) -> f64;\n{TOP}"));
     assert_eq!(in_root.codes(), ["E0125"]);
 }
@@ -308,12 +308,13 @@ fn a_model_may_declare_its_own_ddt() {
 
 #[test]
 fn a_std_without_a_language_item_is_an_internal_error() {
-    // T101: a `std` that declares `values::logic` but no `logic::Logic` lacks a language item the call of `logic`
-    // needs: `P0004`, a defect of that standard library, never a fallback.
+    // T101: a `std` that declares `values::logic` with a `Logic` that is not `logic::Logic` cannot have its call lowered:
+    // `P0004`, a defect of that standard library, never a fallback (re-pinned from the check to elaboration, finding 33: the
+    // item `Logic` is gone and the declared result type is the check's answer)
     let values = "pub struct Logic<const N: usize> { pub value: UInt<N> }\npub extern \"intrinsic\" fn logic<const N: usize>(pattern: str) -> Logic<N>;\n";
     let source = StdCrate::declaring("pub use crate::values::*;\n", &format!("{TOP}analog for Top {{ let x = logic(\"01\"); }}")).with_namespace("values", values);
-    assert_eq!(source.codes(), ["P0004"]);
-    assert!(source.findings()[0].1.contains("`std::logic::Logic`"), "{:?}", source.findings());
+    assert_eq!(source.codes(), Vec::<String>::new(), "{:?}", source.findings());
+    assert_eq!(StdElaboration::codes(&source), ["P0004"]);
 }
 
 #[test]
