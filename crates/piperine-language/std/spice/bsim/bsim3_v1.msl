@@ -12,7 +12,7 @@ use std::spice::constants::{BOLTZMANN, CHARGE, VT0};
 
 use std::spice::junction::critical_voltage;
 
-use std::spice::mosfet::MosfetPolarity;
+use std::spice::mosfet::{limit_signed_drain_source_voltage, MosfetPolarity};
 
 use std::spice::temperature::device_kelvin;
 
@@ -1747,11 +1747,11 @@ analog for Bsim3V1 {
     }
 
     // The terminal voltages (`b3v1ld.c`) in the frame of an `Nmos`, limited per iteration: `vgs` by `fetlim` around the
-    // threshold, `vds` by `limvds`, `vbs` by `pnjlim`. ngspice limits around the previous iteration's `von` and, when the
-    // previous `vds` is negative, limits `vgd` and `vbd` instead; here the threshold is `vth0` at this size, and the
-    // limiting changes only the path to the solution. The first iteration (`MODEINITJCT`) starts at 0 when `off`, else at
-    // the initial voltages times the polarity, or, when all three are zero (left out, each is zero), at `vgs = vth0 + 0.1`,
-    // `vds = 0.1`, `vbs = 0`.
+    // threshold, `vds` by `limvds`, mirrored while the last one is negative, `vbs` by `pnjlim`. ngspice limits around
+    // the previous iteration's `von` and, when the previous `vds` is negative, limits `vgd` and `vbd` instead; here the
+    // threshold is `vth0` at this size, and the limiting changes only the path to the solution. The first iteration
+    // (`MODEINITJCT`) starts at 0 when `off`, else at the initial voltages times the polarity, or, when all three are
+    // zero (left out, each is zero), at `vgs = vth0 + 0.1`, `vds = 0.1`, `vbs = 0`.
     // icVDS, icVGS, icVBS: 0 when not given (b3v1set.c 808-813).
     let initial_drain = polarity_sign * ic[0].unwrap_or(0.0);
     let initial_gate = polarity_sign * ic[1].unwrap_or(0.0);
@@ -1779,7 +1779,7 @@ analog for Bsim3V1 {
     potential(unlimited_gate_source) +> polarity_sign * v(g, source);
     let vgs = limit(unlimited_gate_source, |new, old| fetlim(new, old, polarity_sign * vth0_effective), seed_gate);
     potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
-    let vds = limit(unlimited_drain_source, |new, old| limvds(new, old), seed_drain);
+    let vds = limit(unlimited_drain_source, limit_signed_drain_source_voltage, seed_drain);
     potential(unlimited_bulk_source) +> polarity_sign * v(b, source);
     let vbs = limit(unlimited_bulk_source, |new, old| pnjlim(new, old, VT0, critical), seed_bulk);
     let vbd = vbs - vds;

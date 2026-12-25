@@ -13,7 +13,7 @@
 //! capacitances of `hsm2ask.c`, the internal nodes of the source and drain resistances, the gate resistance and the
 //! body resistance network, the limiting of the junction voltages and the initial conditions.
 
-use std::spice::mosfet::{check_operating_area, MosfetPolarity, OperatingLimits, OperatingVoltages};
+use std::spice::mosfet::{check_operating_area, limit_signed_drain_source_voltage, MosfetPolarity, OperatingLimits, OperatingVoltages};
 use std::spice::temperature::device_kelvin;
 
 /// The elementary charge of HiSIM [C]. From ngspice-47 `hsm2evalenv.h` (`C_QE`); see `std/spice/NOTICE`.
@@ -5987,11 +5987,7 @@ analog for Hisim2 {
     potential(unlimited_gate_drain) +> polarity_sign * v(gate, drain);
     let vgd_limited = limit(unlimited_gate_drain, |new, old| fetlim(new, old, reference_threshold), seed_vgs - seed_vds);
     potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
-    let vds_limited = limit(
-        unlimited_drain_source,
-        |new, old| if old >= 0.0 { limvds(new, old) } else { -limvds(-new, -old) },
-        seed_vds,
-    );
+    let vds_limited = limit(unlimited_drain_source, limit_signed_drain_source_voltage, seed_vds);
     let forward = vds_limited >= 0.0;
     let vgs = if forward { vgs_limited } else { vgd_limited + vds_limited };
     let vds = vds_limited;

@@ -11,7 +11,7 @@
 
 use std::spice::constants::{BOLTZMANN, CHARGE, VT0};
 
-use std::spice::mosfet::{check_operating_area, MosfetPolarity, OperatingLimits, OperatingVoltages};
+use std::spice::mosfet::{check_operating_area, limit_signed_drain_source_voltage, MosfetPolarity, OperatingLimits, OperatingVoltages};
 
 use std::spice::temperature::device_kelvin;
 
@@ -2157,7 +2157,8 @@ analog for Bsim3V32 {
 
     // b3v32ld.c: the limited terminal voltages, in the frame of an n-channel device. ngspice limits vgs or vgd against the
     // last threshold and vbs or vbd by the sign of the last vds; here each of vgs, vds, vbs is limited once, against the
-    // zero-bias threshold, and the other three are formed from them.
+    // zero-bias threshold, and the other three are formed from them. As there, a negative last vds is limited mirrored: limvds
+    // lets no voltage fall below -0.5 V.
     let initial_voltages = [ic[0].unwrap_or(0.0), ic[1].unwrap_or(0.0), ic[2].unwrap_or(0.0)]; // icVDS, icVGS, icVBS (b3v32set.c 962-967: 0 when not given)
     let all_initial_zero = initial_voltages[0] == 0.0 && initial_voltages[1] == 0.0 && initial_voltages[2] == 0.0;
     let seed_gate = if off {
@@ -2183,7 +2184,7 @@ analog for Bsim3V32 {
     potential(unlimited_gate_source) +> polarity_sign * v(g, source);
     let gate_source = limit(unlimited_gate_source, |new, old| fetlim(new, old, fet_threshold), seed_gate); // vgs
     potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
-    let drain_source = limit(unlimited_drain_source, limvds, seed_drain); // vds
+    let drain_source = limit(unlimited_drain_source, limit_signed_drain_source_voltage, seed_drain); // vds
     potential(unlimited_bulk_source) +> polarity_sign * v(b, source);
     let bulk_source = limit(unlimited_bulk_source, |new, old| pnjlim(new, old, VT0, critical_voltage), seed_bulk); // vbs
     let bulk_drain = bulk_source - drain_source; // vbd

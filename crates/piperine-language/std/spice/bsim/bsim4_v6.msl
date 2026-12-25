@@ -6,7 +6,7 @@
 //! make against those of `bsim4/`, each marked where it is made. The helpers are those of `bsim4.msl`.
 
 use std::spice::constants::{BOLTZMANN, CHARGE, VT0};
-use std::spice::mosfet::{check_operating_area, MosfetPolarity, OperatingLimits, OperatingVoltages};
+use std::spice::mosfet::{check_operating_area, limit_signed_drain_source_voltage, MosfetPolarity, OperatingLimits, OperatingVoltages};
 use std::spice::temperature::device_kelvin;
 use std::spice::bsim::bsim4::{EXP_THRESHOLD, MAX_EXP, MIN_EXP, EXPL_THRESHOLD, MAX_EXPL, MIN_EXPL, EPS0, EPSSI, CHARGE_Q, KBOQ, BSIM4_PI, STRESS_DELTA, DELTA_SMOOTHING, VELOCITY_LIMIT_EXPONENT, guarded_exp, short_channel_factor, bounded_one_plus, bounded_inverse_one_plus, doping_per_cubic_centimetre, poly_depletion, Bsim4Geometry, Bsim4Dimensions, bsim4_dimensions, binned, intrinsic_density, band_gap, Bsim4Oxide, oxide_thicknesses, Bin, Bsim4SizeCheck, bin_value, bsim4_size_checks_pass, FingerDiffusions, finger_diffusions, DiffusionSpacing, DiffusionGeometry, diffusion_side, diffusion_geometry, end_resistance, diffusion_resistance, junction_knee_voltage, inverse_stress_distance, physical_oxide_thickness, body_conductance, tunnel_exponential, gate_tunnel_auxiliary, clamped_exp, tunnel_factor, IntrinsicCharge, LongChannelChargeBias, long_channel_charge, charge_vdseff, depletion_sheet_charge, effective_flat_band, depletion_charge, overlap_charge};
 
@@ -2564,11 +2564,7 @@ analog for Bsim4V6 {
     let seed_vdes = if off { 0.0 } else if seed_vds > 0.0 { seed_vds + 0.01 } else if seed_vds < 0.0 { seed_vds - 0.01 } else { 0.0 };
     let seed_vses = if off { 0.0 } else if seed_vds > 0.0 { -0.01 } else if seed_vds < 0.0 { 0.01 } else { 0.0 };
     potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
-    let vds = limit(
-        unlimited_drain_source,
-        |new, old| if old >= 0.0 { limvds(new, old) } else { -limvds(-new, -old) },
-        seed_vds,
-    );
+    let vds = limit(unlimited_drain_source, limit_signed_drain_source_voltage, seed_vds);
     potential(unlimited_gate_source) +> polarity_sign * v(gate, source);
     let vgs = limit(unlimited_gate_source, |new, old| fetlim(new, old, von), seed_vgs);
     potential(unlimited_body_source) +> polarity_sign * v(body, source);
@@ -2579,7 +2575,7 @@ analog for Bsim4V6 {
     let vgms = if gate_model == 3 { limit(unlimited_midgate_source, |new, old| fetlim(new, old, von), seed_vgs) } else { vgs };
     potential(unlimited_drain_terminal) +> polarity_sign * v(d, source);
     let vdes = if resistance_model != 0 {
-        limit(unlimited_drain_terminal, |new, old| if old >= 0.0 { limvds(new, old) } else { -limvds(-new, -old) }, seed_vdes)
+        limit(unlimited_drain_terminal, limit_signed_drain_source_voltage, seed_vdes)
     } else {
         polarity_sign * v(d, source)
     };

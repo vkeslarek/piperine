@@ -12,7 +12,7 @@
 //! (`b3acld.c`) is written under `analysis(Analysis::Ac)` and `analysis(Analysis::Noise)`.
 
 use std::spice::constants::{BOLTZMANN, CHARGE, VT0};
-use std::spice::mosfet::{check_operating_area, MosfetPolarity, OperatingLimits, OperatingVoltages};
+use std::spice::mosfet::{check_operating_area, limit_signed_drain_source_voltage, MosfetPolarity, OperatingLimits, OperatingVoltages};
 
 use std::spice::temperature::device_kelvin;
 
@@ -1933,15 +1933,7 @@ analog for Bsim3 {
     // (the path only; the converged answer is the unlimited model, spec 18 rule 5)
     let fet_threshold = polarity_sign * threshold_instance;
     potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
-    let vds = limit(
-        unlimited_drain_source,
-        |new, old| if old >= 0.0 {
-            limvds(new, old)
-        } else {
-            -limvds(-new, -old)
-        },
-        seed_drain_source,
-    );
+    let vds = limit(unlimited_drain_source, limit_signed_drain_source_voltage, seed_drain_source);
     let forward = vds >= 0.0;
     potential(unlimited_gate_source) +> polarity_sign * v(g, source);
     potential(unlimited_gate_drain) +> polarity_sign * v(g, drain);

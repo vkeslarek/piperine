@@ -9,7 +9,7 @@
 
 use std::spice::constants::{BOLTZMANN, CHARGE, VT0};
 
-use std::spice::mosfet::MosfetPolarity;
+use std::spice::mosfet::{limit_signed_drain_source_voltage, MosfetPolarity};
 
 use std::spice::temperature::device_kelvin;
 
@@ -1625,15 +1625,7 @@ analog for Bsim3V0 {
     };
     let threshold_guess = polarity_sign * vth0_effective;
     potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
-    let vds = limit(
-        unlimited_drain_source,
-        |new, old| if old >= 0.0 {
-            limvds(new, old)
-        } else {
-            -limvds(-new, -old)
-        },
-        seed_drain,
-    );
+    let vds = limit(unlimited_drain_source, limit_signed_drain_source_voltage, seed_drain);
     potential(unlimited_gate_source) +> polarity_sign * v(g, source);
     let vgs_limited = limit(unlimited_gate_source, |new, old| fetlim(new, old, threshold_guess), seed_gate);
     potential(unlimited_gate_drain) +> polarity_sign * (v(g, source) - v(drain, source));
