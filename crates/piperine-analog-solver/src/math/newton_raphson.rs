@@ -50,40 +50,8 @@ pub trait NonLinearSystem<A: AsIndex, E: NumberScalar> {
     /// each iteration without aliasing the `&mut system` borrow.
     fn netlist(&self) -> &crate::netlist::AnalogNetlist;
 
-    /// Returns whether the proposed iterate satisfies the system's convergence test.
-    fn converged(&self, _state: &CircularArrayBuffer2<E>, _delta: &ArrayView1<E>) -> bool {
-        true
-    }
-
-    /// Current/branch-residual convergence test (ngspice `NIconvTest`), ANDed
-    /// with [`converged`](Self::converged). `residual[i]` is the row-`i`
-    /// imbalance `(A·v − b)[i]` of the just-assembled system at the current
-    /// point (for a node row: the KCL current mismatch; for a branch row: the
-    /// branch-equation residual). `scale[i]` is the sum of the absolute
-    /// contributions into that row (the local current/voltage magnitude). A
-    /// system applies its own per-row tolerances. Default: no residual gate.
-    ///
-    /// This is why stiff exponential devices need it: the damped Newton
-    /// *step* can go small while this residual is still large (a big residual
-    /// divided by a large device conductance is a tiny `Δv`), so the step
-    /// test alone accepts non-solutions.
-    fn residual_converged(&self, _residual: &[E], _scale: &[f64]) -> bool {
-        true
-    }
-
-    /// Updates sources and solution history before Newton iterations begin.
-    fn update_sources(&mut self, _state: &mut CircularArrayBuffer2<E>) {}
     /// Notifies the system before an iteration is assembled.
     fn before_iter_callback(&mut self, _state: &CircularArrayBuffer2<E>, _iteration_number: usize) {
-    }
-
-    /// Notifies the system when iteration fails or produces a non-finite guess.
-    fn convergence_failed_callback(
-        &mut self,
-        _state: &CircularArrayBuffer2<E>,
-        _iteration_number: usize,
-        _current_guess: &ArrayView1<E>,
-    ) {
     }
 
     /// Notifies the system after a converged guess is committed.
@@ -311,77 +279,23 @@ where
         self.state.apply_current_voltage(ivs);
     }
 
-    /// Iterates the system until convergence and returns the solution, or a solver error.
-    pub fn solve(
-        &mut self,
-        system: &mut dyn NonLinearSystem<A, E>,
-        max_iter: usize,
-    ) -> crate::error::Result<Array1<E>> {
-        let guess = if let Some(prev) = self.state.latest() {
-            prev.to_owned()
-        } else {
-            Array1::zeros(self.state.size())
-        };
-        self.state.push(&guess.view());
-
-        system.update_sources(&mut self.state);
-
-        for iter in 0..max_iter {
-            system.before_iter_callback(&self.state, iter);
-            debug!("Newton Iteration {}", iter + 1);
-
-            let current_guess = self.iterate(system, iter)?;
-
-            debug!("New guess: {:?}", current_guess);
-
-            if system.converged(&self.state, &current_guess.view())
-                && system.residual_converged(&self.residual, &self.scale)
-            {
-                // Commit the converged solution — the buffer's latest row is
-                // what snapshots read and what the next timestep's companion
-                // models treat as the accepted point.
-                self.commit(&current_guess.view())?;
-                system.convergence_success_callback(&self.state, &current_guess.view());
-                debug!("Converged in {} iterations", iter + 1);
-                self.last_iterations = iter + 1;
-                self.total_iterations += iter + 1;
-                return Ok(current_guess);
-            }
-
-            self.commit(&current_guess.view())?;
-        }
-
-        Err(self.exhausted_after(system, max_iter, Vec::new()))
-    }
-
-    /// One iteration's assembly and linear solve: stamps the system at the latest row, folds the residual and returns the
-    /// new guess; a singular Jacobian or a non-finite solution is the solver's error.
-    fn iterate(
-        &mut self,
-        system: &mut dyn NonLinearSystem<A, E>,
-        iter: usize,
-    ) -> crate::error::Result<Array1<E>> {
+    /// The solution of a linear system: one assembly and one solve, with nothing to iterate. A singular matrix or a
+    /// non-finite solution is the solver's error.
+    pub fn solve_linear(&mut self, system: &mut dyn NonLinearSystem<A, E>) -> crate::error::Result<Array1<E>> {
         let stamps = system.assemble(&self.state)?;
-        self.compute_residual(&stamps);
-
         self.linear_system.reset();
         self.linear_system.apply_stamps(stamps);
-        let current_guess = self
+        let solution = self
             .linear_system
             .solve_with_backend(&self.symbolic)
-            .map_err(|cause| {
-                self.singular(&format!("the Jacobian is singular ({})", Self::cause_text(&cause)))
-            })?;
-
-        if current_guess.iter().any(|x| !x.is_finite()) {
-            system.convergence_failed_callback(&self.state, iter, &current_guess.view());
-
+            .map_err(|cause| self.singular(&format!("the Jacobian is singular ({})", Self::cause_text(&cause))))?;
+        if solution.iter().any(|x| !x.is_finite()) {
             return Err(self.singular("the linear solve returned a non-finite value"));
         }
-        Ok(current_guess)
+        Ok(solution)
     }
 
-    /// The solver's error after `max_iter` iterations that did not converge: counts them, tells the system and names
+    /// The solver's error after `max_iter` iterations that did not converge: counts them and names
     /// the unknowns `failing` and the devices still limiting.
     fn exhausted_after(
         &mut self,
@@ -391,9 +305,6 @@ where
     ) -> AnalogError {
         self.last_iterations = max_iter;
         self.total_iterations += max_iter;
-        if let Some(latest) = self.state.latest() {
-            system.convergence_failed_callback(&self.state, max_iter, &latest);
-        }
         Self::exhausted(max_iter, failing, &system.limiting_report())
     }
 
@@ -481,7 +392,6 @@ where
         self.state.push(&guess.view());
         self.timer.enable(policy.trace.timing);
 
-        system.update_sources(&mut self.state);
 
         let max_iter = policy.max_iter;
         let mut failing = Vec::new();
@@ -568,8 +478,7 @@ where
         })?;
 
         if current_guess.iter().any(|x| !x.is_finite()) {
-            system.convergence_failed_callback(&self.state, iter, &current_guess.view());
-            return Err(self.singular("the linear solve returned a non-finite value"));
+                return Err(self.singular("the linear solve returned a non-finite value"));
         }
         Ok(current_guess)
     }
