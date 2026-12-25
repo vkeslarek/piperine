@@ -39,7 +39,7 @@ contract = "DC_VOLTAGE"
 condition = "NPN current mirror, from tests/e2e/twins/bjt_mirror.cir"
 analysis = "op"
 case = "bjt_mirror"
-quantities = ["v(ref)", "v(out)"]
+quantities = ["v(reference)", "v(out)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
