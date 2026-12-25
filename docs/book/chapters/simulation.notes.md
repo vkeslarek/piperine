@@ -1,0 +1,86 @@
+# Chapter 10, `simulation`: notes for the tests
+
+Touched from the old chapter 11. The text between "The chapter's circuit" and "Reading a failure" is the old one, with
+the edits listed here. CLI blocks were re-run with `/var/tmp/round4-check/piperine-r5` on 2026-12-25 and all match;
+the three host boxes are moved or kept unchanged and were not re-run (the kit's hosts were not built).
+
+## What changed
+
+| Place | Change | Test |
+| --- | --- | --- |
+| Goal box | three clauses; "You do not need to know how to build a solver" is out | rubric |
+| "Many points from one run" (grid, Monte Carlo, search; old lines 5619-5864) | **left out of this chapter**: it opens Part 2 (T15). Its listings (`tune` project, host runs `grid`, `mc`, `search`) are not dropped from the Book; they move with that task | inventory: their rows change chapter id |
+| References | by id: `analog` (limexp), `core-std` (gmin(), source_scale()), `solver` (the reference), `analyses`, `errors`, `mixed`, `values`, `welcome`, `host`, `exploring` | references guard |
+| "When Newton does not get there" | "Chapter 20 gives the bound…" replaced by the bound itself: 20 rounds, `E0506` | claim: `maxrounds` default 20 (solver reference table) |
+| "Inside one instant" | "chapter 20 gives the bound and the error" replaced by: 1000 microsteps, `E0501` | claim: `maxmicro` default 1000 |
+| callout "When a step cannot be completed" | class `callout status` → `callout` (it is no status note) | rubric |
+| "Events" | **new block**: `piperine run step --reltol 1e-5` in the project `rc` of chapter 1 (`data-cli-project="rc"`), the promise of chapter 2: 693.107 ns at the default, 693.1466 ns here, 693.147 ns on paper | the block; the record `@6.931466e-7 Step.mon trip v=5.000000e-1` |
+| "Analog and digital take turns" | new paragraph: a record of a rejected step does not exist, because reactions run only in step 4 (the promise of chapter 3) | spec Part VI (a record is written by a reaction of an accepted instant); no new block |
+| "A program inside the run" | **moved in, unchanged**, from the old host chapter: the `actions` box (timed `set` on `divider.msl`, Python and Rust, output) and "A transient in pieces" (the `sequence` box, output, the two lists, the two costs, "When should the sequence live in the bench"). One word cut: "`set` and `drive` work here too" → "`set` works here too" (`drive` has no listing before this chapter). The wait table, the state table and `analyze_here` stay in the host reference (T27) | `book::host` `actions` and `sequence` under their new ids |
+| the same | new pencil check of the `actions` output: 3.672 V at 20 µs, τ = 5 µs, e⁻² of 1.172 V left at 30 µs = 2.659 V | the held output |
+| AC, Noise | unchanged; the last sentence of Noise now points to chapter 11 | - |
+| "Why a fast clock makes a run slow" | **rewritten on chapter 9's converter** (`buck.msl`, `buckpwm.msl` of `origin/book-excellence/part1b` 4b90f8ced). The figure's labels change from a 200 MHz clock over 10 ns to a 100 MHz clock over 20 ns (same drawing). New table of step counts | see "The step counts" |
+| "Reading a failure" | the paragraph on the message without a code is rewritten on a real case; see "The budget message" | see below |
+| "Where this goes" | new closing section | rubric |
+| voice (R8) | "simply" ×6, "easy" ×4 and one softening "just" reworded; three paragraphs over 130 words split in two at a sentence, no word changed | rubric |
+
+## The step counts (new table, no output block: the form of the old "three runs" table)
+
+Rows of `--csv` minus the header, `--stop 1e-3 --print vout`, no `print_step`:
+
+| File | Options | Rows |
+| --- | --- | --- |
+| `buck.msl` (chapter 9, as in `/var/tmp/bk1b/ch9/`) | - | 869 |
+| `buckpwm.msl` | - | 851 |
+| `buckpwm.msl` | `--param counts=1000` | 870 |
+| `buckpwm.msl` with `on wrap.rise()` of `digital for CountedBuck` written `on settle()` | - | 55 287 |
+| the same | `--param counts=1000` | 555 163 (about 40 s) |
+
+These counts move with any solver change (chapter 9's notes, finding 4): re-pin them exactly in T30. The prose says
+"between eight and nine for each switching period", "nearly three for each edge" and "640 times": a test should hold
+the ratios with a margin as well as the counts.
+
+## The budget message
+
+`buckpwm.msl` with the check on `settle()`:
+`piperine run buckpwm.msl --analysis transient --stop 12e-3 --print vout --print-step 1e-3 --stream checks --param counts=1000`
+runs about three minutes and ends, exit 1, with
+
+```
+error: the transient analysis failed: Transient: at t = 3.5647849520600004e-3 s
+Caused by: Transient: exceeded the 2000000 step budget at t = 3.564782e-3 s of 1.200000e-2 s (29.71% of the run) with dt = 2.971e-9 s (accepted 1999999, rejected 1, step floor hits 0, smallest dt seen 1.394e-14 s). The timestep has collapsed: the circuit is either stiff at a switching edge or has a discontinuity the stepper cannot land on. Raise `max_steps` to let it run longer, or soften the discontinuity (a source that jumps, a hard step across a capacitor, a switch with no transition time).
+```
+
+The chapter quotes four fragments of it in a list (where it stopped, `dt`, accepted and rejected, floor hits) and does
+not print the whole line, because its last two sentences are a wrong diagnosis here (finding 1) and may be repaired.
+A test asserts the four fragments. The divider's case is the old one: `piperine run divider.msl --analysis transient --stop 40e-6 --print b --max-steps 20`
+→ `exceeded the 20 step budget at t = 4.422859e-6 s … with dt = 4.000e-7 s (accepted 20, rejected 0, step floor hits 0, smallest dt seen 4.000e-8 s)`.
+
+## Numbers kept from the old text, re-run
+
+112, 403 and 437 rows; crossings 5.544857e-6, 5.545401e-6, 5.545173e-6; the Try it (first step 400 ns, 41 rows in the
+first 40 µs with `--stop 400e-6`); `E0505` of `stuck.msl`. All unchanged.
+
+## Findings about the program
+
+1. **The budget message diagnoses a collapse that did not happen** (also reported by the chapter 9 writer). With
+   `accepted 1999999, rejected 1, step floor hits 0` it still says "The timestep has collapsed: the circuit is either
+   stiff at a switching edge or has a discontinuity the stepper cannot land on". The same sentence is printed for the
+   divider with `--max-steps 20` (`accepted 20, rejected 0`). The diagnosis should follow the numbers: few rejections
+   and no floor hit is a long run or a run with many landings.
+2. **With a `settle()` reaction the solver lands on the falling edges of the clock too** (rows every 5 ns for a
+   100 MHz clock), although the only reaction on a falling edge is the oscillator's own, which changes nothing an
+   analog model reads. The Book's rule ("a time is a time point when a reaction that runs in it can probe a voltage,
+   or can change a carrier that an analog model reads") would give the rising edges only. Either the rule in the
+   callout "What makes an instant a landing" is narrower than the spec's, or the solver lands more often than it
+   must. The chapter says "here that is every edge of the clock" and gives no reason. Smallest source: `buckpwm.msl`
+   with the bench's check on `settle()`, `--stop 1e-6 --print vout --csv steps.csv`.
+3. **Chapter 1 (part1a) explains the 0.04 ns of the RC crossing as the solver's time tolerance** ("the solver locates
+   the crossing to within its time tolerance, here 0.04 ns early"). The time tolerance is 1 ps; the 0.04 ns are the
+   waveform's error at the default `reltol` (they shrink to 0.0005 ns at `--reltol 1e-5`). Chapter 10 says so; the
+   sentence of chapter 1 should be made to agree.
+
+## Not done in this chapter
+
+- A host box that reads `session.outcome.statistics` (accepted and rejected steps) would let the reader count the
+  steps without a CSV file. Not written: the hosts of the kit were not built.

@@ -47,8 +47,7 @@ program prints them now, and T30 re-pins them.
   (`data-host-run="diagnostics"`).
 - **Symptom table:** the same eight rows; the column "Chapter" is now links by id (digital; types, digital; welcome,
   analog; language, types; analog; mixed; analog, simulation; digital, mixed). Written as bare numbers inside the
-  links, `<a class="ch" href="#digital">8</a>`: if `build.py` writes "chapter N" into every `a.ch`, this column needs
-  a short form (finding for T01).
+  links, `<a class="ch" href="#digital">8</a>`, which `build.py` keeps as numbers.
 - **"The codes you will meet first":** ten rows kept (E0161, E0187, E0220, E0250, E0310, E0312, E0319, E0404, E0430,
   E0900), sorted by code, texts unchanged except the fix of E0900. The other 23 rows and the six run-time rows are
   for the cheat sheet (T26): E0901, E0162, E0163, E0143, E0221, E0222, E0336, E0339, E0350, E0414, E0171, E0175,
