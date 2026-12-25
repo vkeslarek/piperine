@@ -258,14 +258,14 @@ impl ExpressionTyping<'_, '_> {
     fn negated_integer_as(&mut self, file: FileId, whole: BodyExpressionId, operand: BodyExpressionId, expected: &CheckedType) -> Option<CheckedType> {
         match self.integer_literal_text(operand) {
             Some(text) => {
-                let span = self.state.design.expression_node(operand).span;
+                let span = self.literal_span(operand);
                 let found = self.integer_literal(file, span, &text, Some(expected), true);
                 if let Some(found) = &found
                     && found != expected
                 {
                     self.mismatch(file, span, expected, found);
                 }
-                self.state.result.expressions[operand.index()] = Some(expected.clone());
+                self.type_through_parentheses(operand, &Some(expected.clone()));
             }
             None => {
                 if let Some(own) = self.operand_of_an_impl(OperatorTrait::Neg, operand, None, expected, "E0180") {
@@ -467,9 +467,9 @@ impl ExpressionTyping<'_, '_> {
             }
             BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: operand } => {
                 if let Some(text) = self.integer_literal_text(*operand) {
-                    let span = self.state.design.expression_node(*operand).span;
+                    let span = self.literal_span(*operand);
                     let ty = self.integer_literal(file, span, &text, None, true);
-                    self.state.result.expressions[operand.index()] = ty.clone();
+                    self.type_through_parentheses(*operand, &ty);
                     return ty;
                 }
                 let found = self.infer(*operand);
@@ -843,6 +843,24 @@ impl ExpressionTyping<'_, '_> {
             let name = ty.name(self.state.design);
             let message = format!("`{text}` is out of range: an integer literal beyond the range of `{name}`");
             self.report(file, Diagnostic::new("E0909", message, span, "literal out of range").with_help("write a value the type holds, or a wider type"));
+        }
+    }
+
+    /// The span of the literal `expr` is, through parentheses: where the elaborator reads what the checker found of it.
+    fn literal_span(&self, expr: BodyExpressionId) -> Span {
+        let node = self.state.design.expression_node(expr);
+        match node.kind {
+            BodyExpressionKind::Parenthesized(inner) => self.literal_span(inner),
+            _ => node.span,
+        }
+    }
+
+    /// Records `ty` as the type of `expr` and of each expression its parentheses hold: the operand of a `-` that is part of
+    /// a literal's value is typed here, and no other rule reaches what stands inside the parentheses (`-(3u8)`).
+    fn type_through_parentheses(&mut self, expr: BodyExpressionId, ty: &Option<CheckedType>) {
+        self.state.result.expressions[expr.index()] = ty.clone();
+        if let BodyExpressionKind::Parenthesized(inner) = self.state.design.expression_node(expr).kind {
+            self.type_through_parentheses(inner, ty);
         }
     }
 

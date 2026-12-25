@@ -73,3 +73,17 @@ digital for Top {{ on at(2n) {{ require(\"read\", s == 4); }} }}
     }
 }
 
+/// `-(3u8)` is the minus of a `u8`, which wraps to 253 (§1.5.20); `-(3)` is the literal `-3`, parentheses or not.
+#[test]
+fn a_minus_on_a_parenthesized_literal_reads_as_on_the_literal() {
+    Required::pass(
+        "const WRAPPED: u8 = -(3u8);
+module Top() { signal n: Bit<u8> = 0; signal o: Bit<u8> = 0; signal m: Bit<u8> = 0; }
+digital for Top {
+    on at(1n) { let y = -(3u8); n <- y; let z = -((3u8)); o <- z; let w: u8 = -(3); m <- w; let s = -(3); require(\"signed\", s == -3); }
+    on at(2n) { require(\"wrapped\", n == 253 && o == 253 && m == 253 && WRAPPED == 253); }
+}
+",
+        &["signed", "wrapped"],
+    );
+}
