@@ -670,7 +670,7 @@ T40 -> T41
 **Done when**:
 - [ ] one transpose solve per output, counted, with 1 and with 8 params
 - [ ] the design of the census's section 5 gives the chain rule, and gave 0 before
-- [ ] C8: `operating_point_gradients::one_transpose_solve_for_eight_params` passes (`run solver-op`)
+- [ ] C8: `operating_point_gradients::eight_params_take_one_transposed_solve_for_each_unknown` passes (`run solver-op`)
 - [ ] C11: `operating_point_gradients::a_param_read_only_through_a_derived_param_is_not_zero` passes (`run solver-op`)
 
 **Tests**: the divider, the derived param, a real carrier written at the operating point: closed forms
@@ -1168,7 +1168,7 @@ Proof: run session | test gradients::an_exclusion_that_names_no_param_is_e0801 .
 Proof: run host-gradients | test gradients::each_point_of_a_sweep_has_its_gradients ... ok
 
 **C8** - one solve per output with 1 and with 8 params (GRD-04, AC 2)
-Proof: run solver-op | test operating_point_gradients::one_transpose_solve_for_eight_params ... ok
+Proof: run solver-op | test operating_point_gradients::eight_params_take_one_transposed_solve_for_each_unknown ... ok
 
 **C9** - -1.875e-4 for `r1` (GRD-05, AC 3)
 Proof: run host-gradients | test gradients::the_ratio_of_a_divider_by_the_chain_rule ... ok

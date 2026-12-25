@@ -6,8 +6,8 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::circuits::NodeMap;
 use piperine_solver::prelude::{CircuitInstance, AnalysisContext, CircuitNet, DcSolver, ParamValue, SensitivityAnalysisOptions};
 
-/// Divider analytics: `v_mid = V·r2/(r1+r2)` →
-/// `∂v_mid/∂r2 = V·r1/(r1+r2)² = 2.5e-3 V/Ω` and `∂v_mid/∂v1.dc = 0.5`.
+/// Divider analytics: `v(mid) = V·r2/(r1+r2)` →
+/// `∂v(mid)/∂r2 = V·r1/(r1+r2)² = 2.5e-3 V/Ω` and `∂v(mid)/∂v1.dc = 0.5`.
 #[test]
 fn divider_sensitivities_match_analytic_values() {
     let (mut circuit, info) = SensitivityCircuit::build("Top");
@@ -29,29 +29,44 @@ fn divider_sensitivities_match_analytic_values() {
     assert!(((d_v - 0.5) / 0.5).abs() < 1.0e-6, "d v(mid)/d v1.dc = {d_v} vs 0.5");
 }
 
-/// Nonlinear (diode) circuit: the sensitivity is that of two operating points `r1` apart by 1e-3 of its value, solved to 1e-9, within
-/// 1e-5 relative, and has the physical sign (raising `r1` drops the diode voltage).
+/// Nonlinear (diode) circuit: each sensitivity is that of two operating points the param apart by 1e-3 of its value, solved to 1e-9,
+/// within 1e-5 relative, and that by `r1` has the physical sign (raising it drops the diode voltage).
 #[test]
 fn diode_sensitivity_is_that_of_two_solves_and_signed() {
     let (mut circuit, info) = SensitivityCircuit::build("DiodeTop");
     let mid = CircuitBuilding::net_for(&circuit, &info, "mid");
-    let opts = SensitivityAnalysisOptions::new(vec![mid.clone()], vec![("r1".into(), "r".into())]);
+    let params = [("r1", "r"), ("d1", "is_sat"), ("v1", "dc")];
+    let opts = SensitivityAnalysisOptions::new(vec![mid.clone()], params.map(|(label, param)| (label.into(), param.into())).to_vec());
     let result = circuit.sensitivity(opts, AnalysisContext::default()).expect("sens").solve().expect("solve");
-    let found = result.get(mid.label(), "r1", "r").expect("d(mid)/d(r1.r)");
-    assert!(found < 0.0, "raising r1 must lower the diode node: {found}");
+    let by_resistance = result.get(mid.label(), "r1", "r").expect("d(mid)/d(r1.r)");
+    assert!(by_resistance < 0.0, "raising r1 must lower the diode node: {by_resistance}");
 
-    let held = SensitivityCircuit::real(&circuit, "r1", "r");
     let mut context = AnalysisContext::default();
     context.tolerances.reltol = 1.0e-9;
     context.tolerances.vntol = 1.0e-12;
     context.tolerances.abstol = 1.0e-15;
-    let mut solved = |value: f64| {
-        circuit.set("r1", "r", ParamValue::Real(value)).expect("set");
-        DcSolver::new(&mut circuit, context.clone()).expect("dc").solve().expect("solves").get_net(&mid).expect("mid")
-    };
-    let step = 1.0e-3 * held;
-    let differenced = (solved(held + step) - solved(held - step)) / (2.0 * step);
-    assert!(((found - differenced) / differenced).abs() < 1.0e-5, "{found} against {differenced}");
+    for (label, param) in params {
+        let found = result.get(mid.label(), label, param).expect("asked");
+        let held = SensitivityCircuit::real(&circuit, label, param);
+        let mut solved = |value: f64| {
+            circuit.set(label, param, ParamValue::Real(value)).expect("set");
+            DcSolver::new(&mut circuit, context.clone()).expect("dc").solve().expect("solves").get_net(&mid).expect("mid")
+        };
+        let step = 1.0e-3 * held;
+        let differenced = (solved(held + step) - solved(held - step)) / (2.0 * step);
+        solved(held);
+        assert!(((found - differenced) / differenced).abs() < 1.0e-5, "{label}.{param}: {found} against {differenced}");
+    }
+}
+
+/// The capacitor of the RC fixture is open at the operating point: the sensitivity by its capacitance is 0, and not missing.
+#[test]
+fn a_param_no_equilibrium_reads_has_the_sensitivity_zero() {
+    let (mut circuit, info) = SensitivityCircuit::build("RcTop");
+    let mid = CircuitBuilding::net_for(&circuit, &info, "mid");
+    let opts = SensitivityAnalysisOptions::new(vec![mid.clone()], vec![("c1".into(), "c".into())]);
+    let result = circuit.sensitivity(opts, AnalysisContext::default()).expect("sens").solve().expect("solve");
+    assert_eq!(result.get(mid.label(), "c1", "c"), Some(0.0));
 }
 
 /// Loud errors: unknown element, unknown parameter (naming the available

@@ -11,7 +11,6 @@
 
 pub mod ac;
 pub(crate) mod adapters;
-pub mod adjoint;
 pub mod context;
 pub mod dc;
 pub mod dc_sensitivity;
@@ -21,9 +20,7 @@ pub mod pss;
 pub mod pz;
 pub(crate) mod held_nodes;
 pub mod last_instant;
-mod parameter_reach;
 mod pencil;
-pub mod sensitivity;
 pub mod solver;
 pub mod sp;
 #[cfg(test)]

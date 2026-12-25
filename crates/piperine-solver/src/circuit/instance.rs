@@ -230,17 +230,6 @@ impl CircuitInstance {
         crate::analyses::dc_sensitivity::SensitivitySolver::new(self, options, context)
     }
 
-    /// DC adjoint sensitivity: `∂(output)/∂(param)`
-    /// at the operating point from **one** transpose solve of `Jᵀλ = ∂f/∂x`,
-    /// combined with each parameter's `∂F/∂p` — see [`AdjointSolver`](crate::analyses::adjoint::AdjointSolver).
-    pub fn adjoint(
-        &mut self,
-        options: crate::analyses::adjoint::AdjointOptions,
-        context: AnalysisContext,
-    ) -> crate::circuit::result::Result<crate::analyses::adjoint::AdjointSolver<'_>> {
-        crate::analyses::adjoint::AdjointSolver::new(self, options, context)
-    }
-
     /// Periodic steady state via single shooting — see
     /// `PssSolver`.
     pub fn pss(

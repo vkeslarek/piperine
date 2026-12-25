@@ -158,12 +158,6 @@ pub(crate) struct FnPlan {
     pub traces: Vec<(usize, usize)>,
     /// For each read, the discrete pin it reads, in any aspect; `None` for any other read.
     pub discrete_reads: Vec<Option<DiscretePinIndex>>,
-    /// For each partial, the position of the read it differentiates against.
-    pub partial_reads: Vec<usize>,
-    /// For each partial, the term whose value it differentiates; `None` for a partial of any other write.
-    pub term_partials: Vec<Option<usize>>,
-    /// For each partial, the limit whose proposed value it differentiates; `None` for a partial of any other write.
-    pub limit_partials: Vec<Option<usize>>,
     /// For each partial, the real written and the real read it relates.
     pub partial_places: Vec<PartialPlace>,
     /// For each write, whether it takes a partial against every read that flows into it, so that one missing against a read
@@ -999,25 +993,19 @@ impl AnalogPlan {
             discrete_reads.push(if discrete { reading.discrete(pin).map(|_| Some(pin))? } else { None });
         }
         let mut seed = Vec::with_capacity(specification.partials.len());
-        let mut partial_reads = Vec::with_capacity(specification.partials.len());
-        let mut term_partials = Vec::with_capacity(specification.partials.len());
-        let mut limit_partials = Vec::with_capacity(specification.partials.len());
         let mut partial_places = Vec::with_capacity(specification.partials.len());
         for partial in &specification.partials {
             let missing = || reading.outside("partial of function", function.position());
             let read = specification.reads.get(partial.read.position() as usize).ok_or_else(missing)?.read;
-            let write = specification.writes.get(partial.write.position() as usize).ok_or_else(missing)?.write;
+            specification.writes.get(partial.write.position() as usize).ok_or_else(missing)?;
             let wanted = matches!(read.aspect(), Aspect::ContinuousPinValue | Aspect::LimitValue | Aspect::SmallSignalSourceValue | Aspect::TermOutput);
             seed.push(u8::from(wanted));
-            partial_reads.push(partial.read.position() as usize);
             partial_places.push(PartialPlace {
                 write: partial.write.position() as usize,
                 write_byte: partial.write_offset as usize,
                 read: partial.read.position() as usize,
                 read_byte: partial.read_offset as usize,
             });
-            term_partials.push((write.aspect() == Aspect::TermValue).then_some(write.index() as usize));
-            limit_partials.push((write.aspect() == Aspect::LimitProposed).then_some(write.index() as usize));
         }
         let writes = |wanted: &[Aspect]| specification.writes.iter().any(|typed| wanted.contains(&typed.write.aspect()));
         let limits = writes(&[Aspect::LimitProposed, Aspect::LimitValue]);
@@ -1067,9 +1055,6 @@ impl AnalogPlan {
             kernel: KernelRole::of(specification),
             traces,
             discrete_reads,
-            partial_reads,
-            term_partials,
-            limit_partials,
             partial_places,
             differentiated_writes,
         })

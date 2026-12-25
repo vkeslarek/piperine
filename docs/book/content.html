@@ -12862,8 +12862,6 @@ flowchart LR
 <tr><td>Scattering parameters</td><td><code>sp</code></td><td>The S matrix of a circuit seen from its ports, over frequency.</td><td><code>ports</code>, <code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>z0</code></td></tr>
 </tbody></table></div>
 
-<p>The solver has one more analysis that a run table does not name yet: sensitivity to many params at once by one adjoint solve. It is built and tested inside the solver, and a run cannot ask for it yet.</p>
-
 <h3>Running each analysis</h3>
 
 <p>One small circuit serves every command of this chapter: 5&nbsp;V into 1&nbsp;kΩ and 1&nbsp;µF. Save it as <code>filter.msl</code>, anywhere. A lone file needs no project: the flags describe the run.</p>
