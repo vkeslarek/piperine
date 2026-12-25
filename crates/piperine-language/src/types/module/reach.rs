@@ -57,7 +57,7 @@ impl ModuleTyping<'_, '_> {
             }
             PomResolution::Declaration(item) if self.is_child_item(*item) => {
                 let held = self.infer_receiver(*receiver)?;
-                // a member the result has, of a type an alias or a generic parameter names, is read before the item (§8.2.14)
+                // a member the result has, of the type a generic parameter stands for, is read before the item (§8.2.14)
                 if self.expressions().has_field(&held, &name.text) {
                     return self.expressions().field_of_value(expr, *receiver, name);
                 }

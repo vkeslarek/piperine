@@ -334,12 +334,12 @@ impl<'a> MemberResolution<'a> {
         }
     }
 
-    /// Whether only the checker can say that the result of `module` has the member `name`: a position of a tuple, or a member of a type
-    /// named through an alias or a generic parameter.
+    /// Whether only the checker can say that the result of `module` has the member `name`: a position of a tuple, or a member of a
+    /// type that is a generic parameter.
     fn result_may_have(&self, module: DeclarationId, name: &str) -> bool {
         self.result_type(module).is_some_and(|result| {
             let named_through = match self.design.type_resolution(result) {
-                PomResolution::Declaration(written) => matches!(self.design.declaration_data(written).kind, DeclarationKind::Alias(_) | DeclarationKind::GenericParam(_)),
+                PomResolution::Declaration(written) => matches!(self.design.declaration_data(written).kind, DeclarationKind::GenericParam(_)),
                 _ => false,
             };
             named_through || name.parse::<usize>().is_ok()
