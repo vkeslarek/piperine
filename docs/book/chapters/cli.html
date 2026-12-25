@@ -1,0 +1,848 @@
+<!-- ===================================================== 41 -->
+<section id="cli" class="chapter">
+<p class="ch-num">Chapter 41</p>
+<h2>The command line</h2>
+
+<p>This chapter is the reference of the program <code>piperine</code>: its commands, every key of a run and the flag that overrides it, what a run prints and saves, and what each exit code and each of the tool's own error codes means. The chapters before it used each piece where a design needed it; the last column of each table names that chapter. Where it says "here", this page is where the Book describes the entry.</p>
+
+<p>The examples run on the project that <code>piperine new rc</code> writes, the RC low-pass of <a class="ch" href="#welcome">chapter 1</a>, as it is created.</p>
+
+<h3>The commands</h3>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Command</th><th>What it does</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>piperine new &lt;name&gt;</code></td><td>Creates a project that runs: the RC low-pass.</td><td><a class="ch" href="#welcome">chapter 1</a></td></tr>
+<tr><td><code>piperine check [file]</code></td><td>Reads, resolves, type-checks and elaborates the project's runs, or one file, without simulating.</td><td><a class="ch" href="#errors">chapter 12</a>, <a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td><code>piperine run [name]</code></td><td>Runs one run of the project, or a lone file, and prints records and results.</td><td><a class="ch" href="#welcome">chapter 1</a></td></tr>
+<tr><td><code>piperine test [name…]</code></td><td>Runs every run and judges its checks: one <code>PASS</code> or <code>FAIL</code> line each.</td><td><a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#sizing">chapter 16</a></td></tr>
+<tr><td><code>piperine build [name…]</code></td><td>Compiles the top of every run ahead of time.</td><td>here</td></tr>
+<tr><td><code>piperine fmt [file…]</code></td><td>Formats the sources, keeping every comment.</td><td>here</td></tr>
+<tr><td><code>piperine clean</code></td><td>Removes what the tool wrote in the project.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td><code>piperine info [name]</code></td><td>Describes a run's design: its params, ports, record streams, aliases and operating-point variables.</td><td><a class="ch" href="#slopes">chapter 15</a></td></tr>
+<tr><td><code>piperine add</code>, <code>remove</code>, <code>tree</code>, <code>update</code></td><td>Keep the dependencies of the package.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td><code>piperine repl [name]</code></td><td>Opens a shell on one run: set a param, run, read a value, go on.</td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>piperine py init</code></td><td>Prepares the project for Python programs and tests.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#host">chapter 42</a></td></tr>
+<tr><td><code>piperine abi-check &lt;library&gt;</code></td><td>Holds a device library to the rules of the device interface.</td><td><a class="ch" href="#device-authoring">chapter 38</a></td></tr>
+<tr><td><code>piperine &lt;name&gt;</code></td><td>Any other name runs the program <code>piperine-&lt;name&gt;</code> of your <code>PATH</code>: a command of your own.</td><td>here</td></tr>
+</tbody></table></div>
+
+<p><code>piperine --help</code> lists the commands, <code>piperine &lt;command&gt; --help</code> the flags of one, <code>piperine --version</code> prints the version, and <code>piperine --list</code> lists the commands and, after them, the commands of your own. Four flags belong to every command that reads a project:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Flag</th><th>What it does</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>--project &lt;dir&gt;</code></td><td>Names the project directory, and searches nowhere else.</td><td>here</td></tr>
+<tr><td><code>--locked</code></td><td>Fails instead of writing the lockfile.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td><code>--offline</code></td><td>Fetches nothing: uses the dependencies already cached.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td><code>--deny-warnings</code></td><td>Treats every warning as an error.</td><td>here</td></tr>
+</tbody></table></div>
+
+<h3>A project, its benches and its runs</h3>
+
+<pre data-lang="text">rc/
+├── Piperine.toml        the package and its runs
+├── src/lib.msl          the library: Resistor, Capacitor, Vsource
+└── benches/step.msl     a bench: the top Step and its Monitor</pre>
+
+<p><strong>Finding the project.</strong> A command uses the nearest <code>Piperine.toml</code> found upward from the directory you are in, so it works anywhere inside a project. With no manifest, a command that needs a project fails with E0170.</p>
+
+<p><strong>A bench</strong> is a module without ports that places a design with its sources, its stimulus and its monitors. It is MSL, in a file under <code>benches/</code>. Each bench file is the root of a small crate named <code>bench</code>, which depends on your package under the package's name and on each of the package's direct dependencies under theirs. So a bench of the package <code>rc</code> begins with <code>use rc::…</code>, and sees what the library marks <code>pub</code>. A bench is loaded by the run that names it.</p>
+
+<p><strong>The top.</strong> A run simulates one top module. It is the module the run's <code>top</code> key names, or else the one module without ports and without a result of the run's root crate: the bench file when the run has a <code>bench</code>, the library when it has none. If there is no such module, or more than one, the run fails with P0011 and the candidates are listed. A top named by <code>top</code> may have ports, for a program to drive (<a class="ch" href="#host">chapter 42</a>); from the command line a digital <code>in</code> port then needs a <code>= value</code> or a type with a <code>Default</code> (E0187), and a node port has nothing to hold it (E0810).</p>
+
+<pre data-lang="sh">piperine check</pre>
+<pre data-lang="text" data-cli-output="piperine check" data-cli-project="rc">ok: rc (2 crates, 2 runs)</pre>
+
+<p>The two crates are the library and <code>std</code>, the standard library every crate depends on.</p>
+
+<h3>The keys of a run</h3>
+
+<p>A run is a table <code>[run.&lt;name&gt;]</code> in <code>Piperine.toml</code>: a top module plus an analysis. These are the two runs of the RC project:</p>
+
+<!-- cli-file: rc/Piperine.toml -->
+<pre data-lang="toml">[package]
+name = "rc"
+version = "0.1.0"
+
+[run.op]
+bench = "benches/step.msl"
+analysis = "op"
+
+[run.step]
+bench = "benches/step.msl"
+analysis = "transient"
+stop = 5e-6
+print_step = 1e-6</pre>
+
+<p>Each analysis reads only its own keys, and a key outside its analysis is an error (P0010). Numbers are TOML numbers: write <code>10e-6</code>, not <code>10u</code>. Every key but <code>optimize</code> has a flag, and a flag wins over the key. The tables below list every key, by what it decides.</p>
+
+<h4>What is simulated</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Key</th><th>Flag</th><th>Read by</th><th>Meaning</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>bench</code></td><td><code>--bench</code></td><td>all</td><td>The bench file, relative to the project. Without it the root crate is the library.</td><td><a class="ch" href="#welcome">chapter 1</a></td></tr>
+<tr><td><code>top</code></td><td><code>--top</code></td><td>all</td><td>The top module, by name. Needed only when the choice is not unique.</td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>analysis</code></td><td><code>--analysis</code></td><td>all</td><td><code>op</code>, <code>dc</code>, <code>ac</code>, <code>noise</code>, <code>transient</code>, <code>tf</code>, <code>pz</code>, <code>sens</code>, <code>pss</code> or <code>sp</code>. Required.</td><td><a class="ch" href="#analyses">chapter 11</a>, <a class="ch" href="#solver">chapter 43</a></td></tr>
+<tr><td><code>params</code></td><td><code>--param path=value</code>, repeatable</td><td>all</td><td>Params to set before the analysis.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td><code>simparam</code></td><td><code>--simparam name=value</code>, repeatable</td><td>all</td><td>A session parameter: a name and a number, which a model reads with <code>simparam("name")</code>. A name that is an option, such as <code>reltol</code> or <code>temp</code>, is refused.</td><td><a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td><code>temp</code></td><td><code>--temp</code></td><td>all</td><td>The temperature of the run, in degrees Celsius. With none, <code>temperature()</code> is <code>None</code> and each model chooses; the models of the library choose 27 °C.</td><td><a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#spice">chapter 19</a></td></tr>
+<tr><td><code>nodeset</code></td><td><code>--nodeset node=value</code>, repeatable</td><td>all</td><td>Seeds the first guess of the operating point, which every analysis takes, a <code>transient</code> before its first step. A flag replaces the table's entry of the same node.</td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+</tbody></table></div>
+
+<h4>The numbers of each analysis</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Key</th><th>Flag</th><th>Read by</th><th>Meaning</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>stop</code></td><td><code>--stop</code></td><td><code>transient</code></td><td>The end time, in seconds. Required, greater than 0.</td><td><a class="ch" href="#welcome">chapter 1</a></td></tr>
+<tr><td><code>max_step</code></td><td><code>--max-step</code></td><td><code>transient</code>, <code>pss</code></td><td>The largest time step the solver may take. Left out, it is a hundredth of <code>stop</code>.</td><td><a class="ch" href="#simulation">chapter 10</a>, <a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>print_step</code></td><td><code>--print-step</code></td><td><code>transient</code>, <code>pss</code></td><td>One table row per multiple of it, instead of one per solver step.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td><code>from</code></td><td><code>--from</code></td><td><code>transient</code></td><td>The first time the result keeps, 0 when left out. The solver still runs from 0; steps before it are computed and not kept.</td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>sweep</code></td><td><code>--sweep</code></td><td><code>dc</code></td><td>The param to step, by path.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td><code>from</code>, <code>to</code></td><td><code>--from</code>, <code>--to</code></td><td><code>dc</code>, <code>ac</code>, <code>noise</code>, <code>sp</code></td><td>The ends of the sweep: param values, or frequencies in hertz.</td><td><a class="ch" href="#modules">chapter 5</a>, <a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>step</code></td><td><code>--step</code></td><td><code>dc</code></td><td>The increment: points are <code>from + k · step</code> while not past <code>to</code>.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td><code>per_decade</code></td><td><code>--per-decade</code></td><td><code>ac</code>, <code>noise</code>, <code>sp</code></td><td>A logarithmic grid with this many points per decade.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>points</code></td><td><code>--points</code></td><td><code>ac</code>, <code>noise</code>, <code>sp</code></td><td>A linear grid with this many points in all. Exactly one of the two.</td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>input</code>, <code>output</code></td><td><code>--input</code>, <code>--output</code></td><td><code>tf</code>, <code>pz</code>, <code>noise</code></td><td>The source that excites, by instance, and the node that is measured. A <code>noise</code> run requires <code>output</code>, a node, <code>v(a, b)</code> or <code>i(instance)</code>, and refers the noise to <code>input</code> when it is given.</td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>wrt</code></td><td><code>--wrt</code>, repeatable</td><td><code>sens</code></td><td>A param to differentiate by, by path.</td><td><a class="ch" href="#solver">chapter 43</a></td></tr>
+<tr><td><code>period</code></td><td><code>--period</code></td><td><code>pss</code></td><td>The period of the drive, in seconds. Required.</td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>tstab</code></td><td><code>--tstab</code></td><td><code>pss</code></td><td>The length of the transient that comes before the orbit, 0 when left out.</td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>fourier</code></td><td><code>--fourier</code></td><td><code>transient</code>, <code>pss</code></td><td>The fundamental, in hertz, of a Fourier table of every printed signal.</td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>harmonics</code></td><td><code>--harmonics</code></td><td><code>transient</code>, <code>pss</code></td><td>How many harmonics a Fourier table lists, from 1 to 99; 9 when left out. It needs <code>fourier</code>.</td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>ports</code></td><td><code>--ports a,b</code></td><td><code>sp</code></td><td>The nodes of the ports, in order: port 1, port 2 and so on. Required.</td><td><a class="ch" href="#solver">chapter 43</a></td></tr>
+<tr><td><code>z0</code></td><td><code>--z0 50,75</code></td><td><code>sp</code></td><td>The reference impedance of the ports, in ohms, 50 when left out: one number for all, or one for each.</td><td><a class="ch" href="#solver">chapter 43</a></td></tr>
+<tr><td><code>gradients</code></td><td><code>--gradients</code>, repeatable</td><td><code>op</code>, <code>dc</code>, <code>transient</code></td><td>A param to differentiate every printed signal and every record by.</td><td><a class="ch" href="#slopes">chapter 15</a></td></tr>
+<tr><td><code>exclude_gradients</code></td><td><code>--exclude-gradients</code>, repeatable</td><td>all</td><td>A param that gets no gradient in this run.</td><td><a class="ch" href="#slopes">chapter 15</a></td></tr>
+</tbody></table></div>
+
+<h4>What is printed and saved</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Key</th><th>Flag</th><th>Read by</th><th>Meaning</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>print</code></td><td><code>--print</code>, repeatable</td><td>all</td><td>The signals of the table, in order.</td><td><a class="ch" href="#values">chapter 3</a>, <a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>streams</code></td><td><code>--stream</code>, repeatable</td><td>all</td><td>The record streams to keep.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>all_checks</code></td><td><code>--all-checks</code></td><td>all</td><td>Print the passing <code>checks</code> records too. A failing check always prints.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>records</code></td><td><code>--records</code></td><td>all</td><td>Write the records to this file, as JSON Lines.</td><td><a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td><code>csv</code></td><td><code>--csv</code></td><td>all</td><td>Write the table to this file.</td><td><a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td><code>plot</code></td><td><code>--plot</code></td><td><code>dc</code>, <code>ac</code>, <code>transient</code></td><td>Write the result as a picture: a path that ends in <code>.svg</code> or <code>.png</code>, or <code>-</code> for a plot drawn in text on the terminal.</td><td><a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#exploring">chapter 14</a></td></tr>
+<tr><td><code>raw</code></td><td><code>--raw</code></td><td><code>op</code>, <code>dc</code>, <code>ac</code>, <code>noise</code>, <code>transient</code>, <code>pss</code></td><td>Write the table to this file as an ngspice raw file.</td><td>here</td></tr>
+<tr><td><code>raw_format</code></td><td><code>--raw-format</code></td><td>with <code>raw</code></td><td>The form of the raw file: <code>binary</code>, when left out, or <code>ascii</code>.</td><td>here</td></tr>
+</tbody></table></div>
+
+<h4>The solver's options</h4>
+
+<p>They carry the names ngspice gives its <code>.options</code>, in lowercase. A run that sets none uses the defaults of the table. <a class="ch" href="#solver">Chapter 43</a> says what each one bounds and when to move it.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Key</th><th>Flag</th><th>Read by</th><th>Meaning</th><th>Default</th></tr></thead>
+<tbody>
+<tr><td><code>reltol</code></td><td><code>--reltol</code></td><td>all</td><td>The relative tolerance of the solver.</td><td>1e-3</td></tr>
+<tr><td><code>abstol</code></td><td><code>--abstol</code></td><td>all</td><td>The absolute tolerance of a current, in amperes.</td><td>1e-12</td></tr>
+<tr><td><code>vntol</code></td><td><code>--vntol</code></td><td>all</td><td>The absolute tolerance of a voltage, in volts.</td><td>1e-6</td></tr>
+<tr><td><code>trtol</code></td><td><code>--trtol</code></td><td><code>transient</code></td><td>The factor on the truncation error a step may have and be accepted.</td><td>7</td></tr>
+<tr><td><code>ttol</code></td><td><code>--ttol</code></td><td><code>transient</code>, <code>pss</code></td><td>How close in time a crossing is located when its <code>cross</code> does not say, in seconds.</td><td>1e-12</td></tr>
+<tr><td><code>dt_min</code></td><td><code>--dt-min</code></td><td><code>transient</code>, <code>pss</code></td><td>The shortest step the solver may take, in seconds.</td><td>1e-15</td></tr>
+<tr><td><code>resolution</code></td><td><code>--resolution</code></td><td>all</td><td>The tick of the digital engine, in seconds.</td><td>1e-15</td></tr>
+<tr><td><code>maxrounds</code></td><td><code>--maxrounds</code></td><td>all</td><td>The most rounds an operating point may take before it fails.</td><td>20</td></tr>
+<tr><td><code>maxmicro</code></td><td><code>--maxmicro</code></td><td>all</td><td>The most microsteps one instant of the digital engine may take before it fails.</td><td>1000</td></tr>
+<tr><td><code>max_steps</code></td><td><code>--max-steps</code></td><td><code>transient</code>, <code>pss</code></td><td>The budget of attempts a transient may make before it fails naming it.</td><td>2000000</td></tr>
+</tbody></table></div>
+
+<h4>Many runs from one</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Key</th><th>Flag</th><th>Meaning</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>sweeps</code></td><td><code>--sweeps</code>, repeatable</td><td>The axes of a sweep over params; the flags replace the key.</td><td><a class="ch" href="#exploring">chapter 14</a></td></tr>
+<tr><td><code>mc</code></td><td><code>--mc draws=n,seed=s</code></td><td>The draws, seed and constraints of a Monte Carlo run; the flag sets only the entries it names.</td><td><a class="ch" href="#tolerances">chapter 17</a></td></tr>
+<tr><td><code>vary</code></td><td><code>--vary</code>, repeatable</td><td>The params a Monte Carlo run draws, and their distributions; the flags replace the key.</td><td><a class="ch" href="#tolerances">chapter 17</a></td></tr>
+<tr><td><code>optimize</code></td><td>none</td><td>The params to size, with their objectives and constraints.</td><td><a class="ch" href="#sizing">chapter 16</a></td></tr>
+<tr><td><code>jobs</code></td><td><code>--jobs</code></td><td>How many points run at once: one for each core when left out. The results do not depend on it.</td><td><a class="ch" href="#exploring">chapter 14</a></td></tr>
+</tbody></table></div>
+
+<h3>Three ways to ask for a run</h3>
+
+<pre data-lang="sh">piperine run step                          # the run named step, as the manifest describes it
+piperine run step --stop 20e-6 --stream trip    # the same run, two settings changed
+piperine run benches/delayed.msl --analysis transient --stop 5e-6    # a file, described by flags alone</pre>
+
+<ul>
+<li><strong>By name.</strong> With exactly one run in the manifest the name may be left out. With none or several, or a name that is no run, the command lists the run names and exits with status 2.</li>
+<li><strong>With flags.</strong> A flag wins over the key of the same setting. Nothing is written back to the manifest.</li>
+<li><strong>A lone file.</strong> A file run by its path needs at least <code>--analysis</code>. Where the file is decides what it is: with no <code>Piperine.toml</code> above it, it is a crate by itself; inside a project but outside <code>src/</code>, it is a bench of that project; under <code>src/</code> it is refused, because it is already part of the library. The header shows the file's name without its extension as the run's name.</li>
+</ul>
+
+<h3>What a run prints</h3>
+
+<pre data-lang="sh">piperine run step</pre>
+<pre data-lang="text" data-cli-output="piperine run step" data-cli-project="rc">run step: transient, top Step
+@6.931071e-7 Step.mon trip v=5.000000e-1
+
+time         Step.vin    Step.vout
+0.000000e0   1.000000e0  0.000000e0
+1.000000e-6  1.000000e0  6.320928e-1
+2.000000e-6  1.000000e0  8.646682e-1
+3.000000e-6  1.000000e0  9.502193e-1
+4.000000e-6  1.000000e0  9.816886e-1
+5.000000e-6  1.000000e0  9.932653e-1</pre>
+
+<p>Always in this order: a <strong>header</strong> line, <code>run &lt;name&gt;: &lt;analysis&gt;, top &lt;Top&gt;</code>; the <strong>record</strong> lines, each printed as its record is written; one empty line; the <strong>table</strong>. If anything fails before the analysis starts, only the error is printed. If the analysis fails midway, the records already printed stay and no table follows.</p>
+
+<p>The shape of the table depends on the analysis:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Analysis</th><th>Rows</th><th>Columns</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>op</code></td><td>one per printed signal</td><td><code>signal</code>, <code>value</code></td><td><a class="ch" href="#welcome">chapter 1</a></td></tr>
+<tr><td><code>dc</code></td><td>one per point of the sweep; each point sets the param and solves an operating point. A record written at a point is stamped with the point, as in <code>@Step.v1.dc=1.000000e0</code>, since a point of a sweep has no time</td><td>the swept param's full path, then one per signal</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td><code>ac</code></td><td>one per frequency</td><td><code>freq</code>, then <code>mag(&lt;path&gt;)</code> and <code>phase(&lt;path&gt;)</code> per signal, the phase in degrees</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>noise</code></td><td>one per frequency; the totals of the band follow the table</td><td><code>freq</code>, <code>onoise</code>, and <code>inoise</code> with an <code>input</code></td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>transient</code></td><td>one per accepted solver step, or one per <code>print_step</code></td><td><code>time</code>, then one per signal</td><td><a class="ch" href="#welcome">chapter 1</a></td></tr>
+<tr><td><code>tf</code></td><td>three: <code>gain</code>, <code>input_impedance</code>, <code>output_impedance</code></td><td><code>quantity</code>, <code>value</code></td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>pz</code></td><td>one per pole and zero</td><td><code>kind</code>, <code>real</code>, <code>imag</code></td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>sens</code></td><td>one per <code>wrt</code> param</td><td><code>param</code>, then <code>d(&lt;path&gt;)</code> per signal</td><td><a class="ch" href="#solver">chapter 43</a></td></tr>
+<tr><td><code>pss</code></td><td>one per <code>print_step</code> across one period of the orbit</td><td><code>time</code>, then one per signal</td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>sp</code></td><td>one per frequency</td><td><code>freq</code>, then <code>mag(S11)</code>, <code>phase(S11)</code>, <code>mag(S12)</code> and so on through the matrix, the phase in degrees</td><td><a class="ch" href="#solver">chapter 43</a></td></tr>
+</tbody></table></div>
+
+<p>With <code>print_step</code>, an analog value is interpolated linearly between the two solver steps around the row's time, and a digital value is the one it held at that time. The solver still computes all of its steps, but the table, the plot and the memory of the run hold only the rows of the grid. A run writes each row as the solver reaches it and keeps none of the steps, so its memory is the size of its table, however long the run is.</p>
+
+<p><code>from</code> trims the start of that table: the solver integrates from 0 as always, and the table starts at <code>from</code>. Records are not affected; every one prints. With <code>print_step</code> too, the first row is the first multiple of <code>print_step</code> at or after <code>from</code>.</p>
+
+<h4>What you can print</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>You write</th><th>The column holds</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>vout</code>, or <code>Step.vout</code></td><td>A node's voltage, or a digital signal's value. A path is written in full or relative to the top, and the column is always headed by the full path.</td><td><a class="ch" href="#welcome">chapter 1</a></td></tr>
+<tr><td><code>i(r1)</code></td><td>The current through an instance that joins two nodes: a source, a resistor, any part. Positive from the first node of the branch to the second. Taken by <code>op</code>, <code>dc</code>, <code>transient</code>, <code>pss</code>, <code>ac</code> and <code>sens</code>.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>r1.power</code></td><td>An <strong>operating-point variable</strong>: a <code>let</code> with a name at the top level of an <code>analog</code> block, or a signal such a block defines. <code>piperine info</code> lists them.</td><td><a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#spice">chapter 19</a></td></tr>
+<tr><td><code>m.Watched#[0].y</code></td><td>A signal of an instance that has no name.</td><td>here, below</td></tr>
+<tr><td>nothing</td><td>The top module's own signals and ports, in the order they are declared.</td><td><a class="ch" href="#welcome">chapter 1</a></td></tr>
+</tbody></table></div>
+
+<p><strong>An instance with no name.</strong> A module placed inside an expression, with no <code>let</code>, has a path all the same: the name of the module, <code>#</code>, and the place it has among the unnamed placements of that module, as they are written and from zero. In a loop, the index of the iteration follows, as in <code>Watched#[0][2]</code>. The records such an instance writes carry that path, and the table with no <code>print</code> leaves it out. In the <code>Meter</code> below, placed as <code>m</code>, the first <code>Watched</code> is <code>m.Watched#[0]</code> and the second <code>m.Watched#[1]</code>:</p>
+
+<!-- cli-file: meter.msl -->
+<pre data-lang="msl">/// The value of `x`, held by a node, with a record when it passes `level`.
+module Watched(x: f64) -> f64 {
+    level: f64 = 1.0;
+    pub signal y: State;
+    signal over: Tracked;
+    potential(y)
+}
+
+analog for Watched {
+    flow(y) +> potential(y) - x;
+    potential(over) +> potential(y) - level;
+}
+
+digital for Watched {
+    on cross(over) {
+        emit("passed", v: potential(y));
+    }
+}
+
+/// The difference of two nodes, each one watched.
+module Meter(a: Electrical, b: Electrical, difference: Electrical) {}
+
+analog for Meter {
+    v(difference, gnd) +> Watched(v(a)) - Watched(v(b));
+}
+
+/// A source that holds `level` volts.
+module Hold(p: Electrical) { level: f64 = 1.0; }
+analog for Hold { v(p) +> level; }
+
+module Bench() {
+    signal a: Electrical;
+    signal b: Electrical;
+    signal d: Electrical;
+    let high = Hold(a) { level: 3.0 };
+    let low = Hold(b) { level: 0.5 };
+    let m = Meter(a, b, d);
+}</pre>
+
+<pre data-lang="sh">piperine run meter.msl --analysis op --print d --print 'm.Watched#[0].y' --print 'm.Watched#[1].y'</pre>
+<pre data-lang="text" data-cli-output="piperine run meter.msl --analysis op --print d --print m.Watched#[0].y --print m.Watched#[1].y">run meter: op, top Bench
+
+signal                 value
+Bench.d                2.500000e0
+Bench.m.Watched#[0].y  3.000000e0
+Bench.m.Watched#[1].y  5.000000e-1</pre>
+
+<p><strong>How values are written.</strong> A real has six decimals and an exponent, <code>7.500000e0</code>; a <code>bool</code> is <code>true</code> or <code>false</code>; an integer is decimal; a four-state <code>Logic</code> is its characters, <code>0</code>, <code>1</code>, <code>x</code> and <code>z</code>, highest level first, as in <code>10xz</code>; an absent <code>Option</code> is <code>None</code>; a text field is in double quotes. The same input gives the same characters every time: nothing on this output depends on the clock, on your directories or on what was cached.</p>
+
+<h3>Records</h3>
+
+<p>Every <code>emit</code> a design executes prints one line, the moment the record is written (<a class="ch" href="#welcome">chapter 1</a>):</p>
+
+<pre data-lang="text">@<time> <instance path> <stream> <field>=<value> <field>=<value> …</pre>
+
+<p>The fields come in the order you wrote them. Lines appear in the order the records are written, never one from a later time before one from an earlier time, and all of them before the table. The instance shown is the one whose behavior made the call. The two reserved streams, <code>sim</code> and <code>checks</code>, print like any other, with one exception: a <code>checks</code> record whose <code>pass</code> is true is not printed unless you ask.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>You want</th><th>Write</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td>one stream, wherever it is written</td><td><code>--stream trip</code></td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td>the records one instance writes to a stream</td><td><code>--stream Step.mon.trip</code></td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td>several</td><td><code>--stream trip --stream checks</code>, or the <code>streams</code> key</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td>everything in a file, nothing on the terminal</td><td><code>--records step.jsonl</code></td><td><a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td>the passing checks too</td><td><code>--all-checks</code></td><td><a class="ch" href="#welcome">chapter 1</a></td></tr>
+</tbody></table></div>
+
+<pre data-lang="sh">piperine run step --all-checks</pre>
+<pre data-lang="text" data-cli-output="piperine run step --all-checks" data-cli-project="rc" data-cli-lines="1-3">run step: transient, top Step
+@6.931071e-7 Step.mon checks kind="require" name="crossed_upward" pass=true
+@6.931071e-7 Step.mon trip v=5.000000e-1
+
+time         Step.vin    Step.vout
+0.000000e0   1.000000e0  0.000000e0
+1.000000e-6  1.000000e0  6.320928e-1
+2.000000e-6  1.000000e0  8.646682e-1
+3.000000e-6  1.000000e0  9.502193e-1
+4.000000e-6  1.000000e0  9.816886e-1
+5.000000e-6  1.000000e0  9.932653e-1</pre>
+
+<p>At one instant the records come sorted by the name of the stream, not in the order of the statements: here the check, written second, prints first.</p>
+
+<p>A records file is JSON Lines: one object per record, with the keys <code>time</code>, <code>microstep</code>, <code>instance</code>, <code>stream</code>, <code>analysis</code> (<code>op</code> or <code>transient</code>) and <code>fields</code>; a record written in an <code>analog</code> block also has <code>iteration</code>, the Newton iteration that wrote it. A real or an integer is a JSON number, a <code>bool</code> a JSON boolean, a text a string, a four-state <code>Logic</code> a string of its characters, and an absent <code>Option</code> is <code>null</code>. A real is written with every digit it has, so a script reads back exactly the number the solver computed. The file holds every record, the passing checks included:</p>
+
+<pre data-lang="sh">piperine run step --records step.jsonl</pre>
+<pre data-lang="text" data-cli-output="piperine run step --records step.jsonl" data-cli-project="rc" data-cli-written="step.jsonl">{"time":6.931070840000001e-7,"microstep":0,"instance":"Step.mon","stream":"checks","analysis":"transient","fields":{"kind":"require","name":"crossed_upward","pass":true}}
+{"time":6.931070840000001e-7,"microstep":0,"instance":"Step.mon","stream":"trip","analysis":"transient","fields":{"v":0.5000000118411609}}</pre>
+
+<h3>Tables and plots as files</h3>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Flag</th><th>What is written</th><th>What the terminal shows</th></tr></thead>
+<tbody>
+<tr><td><code>--csv file</code></td><td>The table as CSV: a header row with the column names, cells separated by commas, numbers written as on the terminal.</td><td><code>wrote &lt;file&gt; (&lt;n&gt; rows)</code> in place of the table</td></tr>
+<tr><td><code>--plot file.svg</code></td><td>One SVG picture. The horizontal axis is the time, the swept param or the frequency. Every printed real signal is a curve on one shared axis, with a legend; every digital signal is a step trace in a lane of its own below. An <code>ac</code> run gets two panels, magnitude in dB over phase in degrees, with a logarithmic frequency axis when the grid is <code>per_decade</code>. A curve breaks where the value is absent.</td><td><code>wrote &lt;file&gt;</code> after the table</td></tr>
+<tr><td><code>--plot file.png</code></td><td>The same picture as a PNG image of 800 by 480 pixels. The ending of the name chooses the form; any other ending is refused (P0010).</td><td><code>wrote &lt;file&gt;</code> after the table</td></tr>
+<tr><td><code>--plot -</code></td><td>No file.</td><td>the curves drawn in text, after the table</td></tr>
+<tr><td><code>--raw file</code></td><td>The table as a raw file, the form ngspice and the wave viewers made for it read.</td><td><code>wrote &lt;file&gt;</code> after the table</td></tr>
+<tr><td><code>--records file</code></td><td>The records as JSON Lines.</td><td>no record line</td></tr>
+<tr><td><code>--csv -</code>, <code>--raw -</code>, <code>--records -</code></td><td>The file goes to standard output, so it can be piped, and standard output holds nothing else: the header, the records and the table go to standard error. One run cannot give <code>-</code> to two of them, or to one and <code>--plot -</code> (P0010).</td><td></td></tr>
+</tbody></table></div>
+
+<p>A relative path is taken from the project directory, or from the directory you are in for a lone file. An existing file is replaced. An operating point has nothing to plot. Here is the step response of the RC project as a picture:</p>
+
+<pre data-lang="sh">piperine run step --plot step.svg</pre>
+
+<pre data-lang="text" data-cli-output="piperine run step --plot step.svg" data-cli-project="rc" data-cli-lines="11">run step: transient, top Step
+@6.931071e-7 Step.mon trip v=5.000000e-1
+
+time         Step.vin    Step.vout
+0.000000e0   1.000000e0  0.000000e0
+1.000000e-6  1.000000e0  6.320928e-1
+2.000000e-6  1.000000e0  8.646682e-1
+3.000000e-6  1.000000e0  9.502193e-1
+4.000000e-6  1.000000e0  9.816886e-1
+5.000000e-6  1.000000e0  9.932653e-1
+wrote step.svg</pre>
+
+<p>This is the file it wrote, as it is: <code>Step.vin</code> flat at 1&nbsp;V, <code>Step.vout</code> rising towards it with the time constant of 1&nbsp;µs.</p>
+
+<figure class="plot">
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" font-family="sans-serif" font-size="11">
+<rect class="panel" x="70.00" y="20.00" width="710.00" height="410.00" fill="none" stroke="#888888"/>
+<line class="tick x" x1="70.00" y1="430.00" x2="70.00" y2="436.00" stroke="#444444"/>
+<text class="tick-label x" x="70.00" y="448.00" text-anchor="middle">0</text>
+<line class="tick x" x1="212.00" y1="430.00" x2="212.00" y2="436.00" stroke="#444444"/>
+<text class="tick-label x" x="212.00" y="448.00" text-anchor="middle">1e-6</text>
+<line class="tick x" x1="354.00" y1="430.00" x2="354.00" y2="436.00" stroke="#444444"/>
+<text class="tick-label x" x="354.00" y="448.00" text-anchor="middle">2e-6</text>
+<line class="tick x" x1="496.00" y1="430.00" x2="496.00" y2="436.00" stroke="#444444"/>
+<text class="tick-label x" x="496.00" y="448.00" text-anchor="middle">3e-6</text>
+<line class="tick x" x1="638.00" y1="430.00" x2="638.00" y2="436.00" stroke="#444444"/>
+<text class="tick-label x" x="638.00" y="448.00" text-anchor="middle">4e-6</text>
+<line class="tick x" x1="780.00" y1="430.00" x2="780.00" y2="436.00" stroke="#444444"/>
+<text class="tick-label x" x="780.00" y="448.00" text-anchor="middle">5e-6</text>
+<line class="tick y" x1="64.00" y1="430.00" x2="70.00" y2="430.00" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="434.00" text-anchor="end">0</text>
+<line class="tick y" x1="64.00" y1="348.00" x2="70.00" y2="348.00" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="352.00" text-anchor="end">0.2</text>
+<line class="tick y" x1="64.00" y1="266.00" x2="70.00" y2="266.00" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="270.00" text-anchor="end">0.4</text>
+<line class="tick y" x1="64.00" y1="184.00" x2="70.00" y2="184.00" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="188.00" text-anchor="end">0.6</text>
+<line class="tick y" x1="64.00" y1="102.00" x2="70.00" y2="102.00" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="106.00" text-anchor="end">0.8</text>
+<line class="tick y" x1="64.00" y1="20.00" x2="70.00" y2="20.00" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="24.00" text-anchor="end">1</text>
+<text class="axis-title x" x="425.00" y="468.00" text-anchor="middle">time</text>
+<text class="axis-title y" x="16.00" y="225.00" text-anchor="middle" transform="rotate(-90 16.00 225.00)">value</text>
+<path class="series" data-signal="Step.vin" d="M70.00 20.00 L212.00 20.00 L354.00 20.00 L496.00 20.00 L638.00 20.00 L780.00 20.00" fill="none" stroke="#1f77b4" stroke-width="1.5"/>
+<path class="series" data-signal="Step.vout" d="M70.00 430.00 L212.00 170.84 L354.00 75.49 L496.00 40.41 L638.00 27.51 L780.00 22.76" fill="none" stroke="#d62728" stroke-width="1.5"/>
+<line class="legend" x1="620.00" y1="30.00" x2="638.00" y2="30.00" stroke="#1f77b4" stroke-width="2"/>
+<text class="legend-label" x="644.00" y="34.00">Step.vin</text>
+<line class="legend" x1="620.00" y1="46.00" x2="638.00" y2="46.00" stroke="#d62728" stroke-width="2"/>
+<text class="legend-label" x="644.00" y="50.00">Step.vout</text>
+</svg>
+</figure>
+
+<p>When you only want to see the shape, ask for the plot on the terminal. The table comes first, as always, and the page shows only what follows it:</p>
+
+<pre data-lang="sh">piperine run step --plot -</pre>
+<pre data-lang="text" data-cli-output="piperine run step --plot -" data-cli-project="rc" data-cli-lines="11-38">run step: transient, top Step
+@6.931071e-7 Step.mon trip v=5.000000e-1
+
+time         Step.vin    Step.vout
+0.000000e0   1.000000e0  0.000000e0
+1.000000e-6  1.000000e0  6.320928e-1
+2.000000e-6  1.000000e0  8.646682e-1
+3.000000e-6  1.000000e0  9.502193e-1
+4.000000e-6  1.000000e0  9.816886e-1
+5.000000e-6  1.000000e0  9.932653e-1
+value
+1 +------------------------------------------------------------------------------------------------+
+  |*******************************************************************+++++++++++++++++++++++++++++|
+  |                                                     ++++++++++++++                             |
+  |                                           ++++++++++                                           |
+  |                                     ++++++                                                     |
+  |                                 ++++                                                           |
+  |                             ++++                                                               |
+  |                         ++++                                                                   |
+  |                     ++++                                                                       |
+  |                   ++                                                                           |
+  |                 ++                                                                             |
+  |                +                                                                               |
+  |              ++                                                                                |
+  |             +                                                                                  |
+  |           ++                                                                                   |
+  |          +                                                                                     |
+  |         +                                                                                      |
+  |       ++                                                                                       |
+  |      +                                                                                         |
+  |    ++                                                                                          |
+  |   +                                                                                            |
+  | ++                                                                                             |
+  |+                                                                                               |
+0 +------------------------------------------------------------------------------------------------+
+   0                                             time                                           5e-6
+* Step.vin
++ Step.vout</pre>
+
+<p>Each signal has a mark of its own, named under the frame: <code>*</code> is <code>Step.vin</code> and <code>+</code> is <code>Step.vout</code>. Where two curves cross one cell, the one printed later is on top, which is why the flat <code>Step.vin</code> ends where <code>Step.vout</code> reaches it. Both plots draw the rows of the run's table, six points here, joined by straight lines.</p>
+
+<p>A program writes the file itself. The three tabs save the table of <code>step</code> as <code>step.csv</code>:</p>
+
+
+<div class="ways">
+<pre data-lang="sh">piperine run step --csv step.csv</pre>
+<pre data-lang="text" data-cli-output="piperine run step --csv step.csv" data-cli-project="rc" data-cli-written="step.csv">time,Step.vin,Step.vout
+0.000000e0,1.000000e0,0.000000e0
+1.000000e-6,1.000000e0,6.320928e-1
+2.000000e-6,1.000000e0,8.646682e-1
+3.000000e-6,1.000000e0,9.502193e-1
+4.000000e-6,1.000000e0,9.816886e-1
+5.000000e-6,1.000000e0,9.932653e-1</pre>
+<pre data-lang="python" data-host-run="csv" data-host-project="rc">import piperine
+
+with piperine.Session(".", "step") as session:
+    table = session.run()
+
+table.to_csv("step.csv")
+lines = open("step.csv").read().splitlines()
+print(lines[0])
+print(len(lines) - 1, "rows")</pre>
+<pre data-lang="rust" data-host-run="csv" data-host-project="rc" data-host-lines="11-19">use std::path::Path;
+
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::at(Path::new("."))?;
+    let spec = project.request(Some("step"), &RequestOverrides::default())?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let table = session.run(&mut Verdict::new())?;
+
+    let mut csv = table.columns.join(",") + "\n";
+    for row in &table.rows {
+        let cells: Vec<String> = row.iter().map(|cell| if let TableCell::Real(value) = cell { format!("{value:?}") } else { format!("{cell:?}") }).collect();
+
+<p>The shell tab shows the file the command wrote. Python's `table.to_csv(path)` writes the same header and the same rows; in Rust the library has no CSV writer, and the nine lines of the listing are one. What differs is the text of a number, because that is presentation and each host has its own: the command writes the seven digits of the terminal, `6.320928e-1`, and a program writes every digit the solver computed, `0.6320927765548511`. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="csv">time,Step.vin,Step.vout
+6 rows</pre>
+
+<h3>A raw file for ngspice</h3>
+
+<p>A <strong>raw file</strong> is the file ngspice writes its results to: a short header that names each column, then the numbers. ngspice reads it, and so do the wave viewers made for SPICE. <code>--raw file</code>, or the key <code>raw</code>, writes the table of a run in that form. The file is binary when you say nothing, which is small and exact. <code>--raw-format ascii</code> writes the same content as text you can read:</p>
+
+<pre data-lang="sh">piperine run step --raw step.raw --raw-format ascii</pre>
+
+<pre data-lang="text" data-cli-output="piperine run step --raw step.raw --raw-format ascii" data-cli-project="rc" data-cli-written="step.raw" data-cli-varies="Date: " data-cli-lines="1-17">Title: run step: transient, top Step
+Date: Thu Dec 24 14:22:30 2026
+Plotname: Transient Analysis
+Flags: real
+No. Variables: 3
+No. Points: 6
+Variables:
+	0	time	time
+	1	v(Step.vin)	voltage
+	2	v(Step.vout)	voltage
+Values:
+ 0	0.000000000000000e+00
+	1.000000000000000e+00
+	0.000000000000000e+00
+ 1	1.000000000000000e-06
+	1.000000000000000e+00
+	6.320927765548511e-01
+ 2	2.000000000000000e-06
+	1.000000000000000e+00
+	8.646682440797741e-01
+ 3	3.000000000000000e-06
+	1.000000000000000e+00
+	9.502192862946566e-01
+ 4	4.000000000000000e-06
+	1.000000000000000e+00
+	9.816885590513306e-01
+ 5	5.000000000000000e-06
+	1.000000000000000e+00
+	9.932652657781494e-01</pre>
+
+<p>The page shows the header and the first two of the six points. The title is the first line the run prints, and the date is the moment the file was written. Then come the <strong>vectors</strong>, which is the raw file's word for columns:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>What is printed</th><th>Its vector</th></tr></thead>
+<tbody>
+<tr><td>the scale</td><td>The first vector: <code>time</code> for a <code>transient</code> or <code>pss</code> run, <code>frequency</code> for <code>ac</code> and <code>noise</code>, the swept param under its own name for <code>dc</code>. An operating point has no scale, and its file holds one point.</td></tr>
+<tr><td>a voltage</td><td><code>v(&lt;path&gt;)</code>, with the full path of the signal as the table prints it: <code>v(Step.vout)</code>. Its type is <code>voltage</code>.</td></tr>
+<tr><td>a current</td><td>The name the table gives it, <code>i(Step.r1)</code>, with the type <code>current</code>.</td></tr>
+<tr><td>any other value</td><td>Its name, with no type. A <code>bool</code> is written as 0 or 1, and a <code>Logic&lt;N&gt;</code> value as the number its bits spell, or as not-a-number when a bit is <code>x</code> or <code>z</code>. A composite value is one vector per leaf.</td></tr>
+<tr><td>a value of an <code>ac</code> run</td><td>One complex number, where the table has two columns, magnitude and phase.</td></tr>
+</tbody></table></div>
+
+<p>Two limits come from the format, which holds every value as a 64-bit float. Such a float has 53 bits for the digits, so an integer wider than 53 bits is rounded to the nearest float: a 64-bit counter is exact in the table and in the CSV file, and may be off in its last digits in the raw file. And a signal that holds text cannot be written at all: the run is refused (P0010) and names the signal.</p>
+
+<p>Four analyses have no raw file: <code>tf</code>, <code>pz</code>, <code>sens</code> and <code>sp</code>. Their results are not columns over one scale, and <code>raw</code> on such a run is refused with P0010. <code>raw_format</code> without <code>raw</code> is refused too.</p>
+
+<p>Now load the file in ngspice. Start <code>ngspice</code> in the project directory and type two commands at its prompt:</p>
+
+<pre data-lang="text">load step.raw
+print v(step.vout)</pre>
+
+<p>ngspice answers the second one with the vector:</p>
+
+<pre data-lang="text" data-ngspice-output="load step.raw|print v(step.vout)" data-ngspice-file="step.raw">Index  v(step.vout)
+0  0.000000e+00
+1  6.320928e-01
+2  8.646682e-01
+3  9.502193e-01
+4  9.816886e-01
+5  9.932653e-01</pre>
+
+<p>These are the six values of the table above, read from the file. ngspice folds names to lower case, so you ask for <code>v(step.vout)</code>. From here everything ngspice does with a result of its own works: <code>plot</code>, <code>meas</code>, <code>fourier</code>, or a comparison with a vector of an ngspice run of the same circuit.</p>
+
+<p>These are the six values of the table above, read from the file. ngspice folds names to lower case, so you ask for <code>v(step.vout)</code>. From here everything ngspice does with a result of its own works: <code>plot</code>, <code>meas</code>, <code>fourier</code>, or a comparison with a vector of an ngspice run of the same circuit (<a class="ch" href="#spice">chapter 19</a>).</p>
+
+<h3>Params for one run</h3>
+
+<p>A param of any instance can be set before the analysis, by its path:</p>
+
+<pre data-lang="sh">piperine run step --param r1.r=2200 --param c1.c=2.2e-9</pre>
+
+<p>The entries of the <code>params</code> key are applied first, then the flags, in the order given. A path that names nothing is E0801. A value the design refuses, such as one that fails the param's <code>where</code>, is E0802: no analysis runs. The params go in together and each <code>where</code> is judged on their final values, so two params bound by one <code>where</code> can move in one command, in either order. The same paths serve <code>--sweep</code> in a DC sweep, <code>--wrt</code>, <code>--gradients</code>, and the axes of <code>--sweeps</code>.</p>
+
+<h3>Describing a design: <code>piperine info</code></h3>
+
+<p><code>piperine info [&lt;run&gt;]</code> elaborates the top of a run and prints what a host can read of it, simulating and compiling nothing. With no run named it describes the only run, or the first when there are several; a lone <code>.msl</code> file works too. A design that does not elaborate gets the diagnostics <code>piperine check</code> prints, and exit 1.</p>
+
+<pre data-lang="sh">piperine info step</pre>
+<pre data-lang="text" data-cli-output="piperine info step" data-cli-project="rc">info step: top Step
+
+params
+path            type  value        where    origin     structural  gradient
+Step.v1.dc      f64   1.000000e0   -        placement  false       yes
+Step.r1.r       f64   1.000000e3   r > 0.0  placement  false       yes
+Step.c1.c       f64   1.000000e-9  c > 0.0  placement  false       yes
+Step.mon.level  f64   5.000000e-1  -        default    false       yes
+
+ports
+name  direction  type
+
+streams
+stream           fields
+Step.mon.trip    v: f64
+Step.mon.checks  pass: bool
+
+aliases
+alias  target  bindings  instances
+
+opvars
+path           type
+Step.c1.q      f64
+Step.mon.over  f64
+
+items
+item  kind  type
+
+sites
+site             fields
+Step.mon.trip    v: f64
+Step.mon.checks  kind: str, name: str, pass: bool</pre>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Table</th><th>One row for</th><th>Its columns</th></tr></thead>
+<tbody>
+<tr><td><code>params</code></td><td>each param of each instance</td><td>Its <code>type</code> and <code>value</code>; its <code>where</code> condition; its <code>origin</code>; <code>structural</code>, true when the param decides what is built, such as an array length, so that a new value elaborates the design again; and <code>gradient</code>, <code>yes</code> when a run can differentiate by the param (<a class="ch" href="#slopes">chapter 15</a>), or else the reason why not.</td></tr>
+<tr><td><code>ports</code></td><td>each port of the top</td><td>Its <code>direction</code> and <code>type</code>. A bench has none.</td></tr>
+<tr><td><code>streams</code></td><td>each record stream of each instance</td><td>Its <code>fields</code>, with their types.</td></tr>
+<tr><td><code>aliases</code></td><td>each alias the design places through</td><td>Its <code>target</code>, its <code>bindings</code>, and the <code>instances</code> placed through it (<a class="ch" href="#templates">chapter 36</a>).</td></tr>
+<tr><td><code>opvars</code></td><td>each operating-point variable</td><td>Its <code>type</code>. A run prints one by its path, as any signal.</td></tr>
+<tr><td><code>items</code></td><td>each <code>pub</code> item of each instance</td><td>Its <code>kind</code> and <code>type</code> (<a class="ch" href="#modules">chapter 5</a>).</td></tr>
+<tr><td><code>sites</code></td><td>each <code>emit</code> in the design</td><td>The fields that call gives, with their types.</td></tr>
+</tbody></table></div>
+
+<p>The <code>origin</code> column says where a value came from: <code>default</code> is the module's default, <code>placement</code> is the block of the placement, <code>alias &lt;path&gt;</code> is the block of an alias, and <code>host</code> is a <code>set</code> made since the design was built. Here <code>mon.level</code> kept its default and the other three were given by the bench.</p>
+
+<p>What <code>info</code> prints, a program reads from a session as <strong>metadata</strong>, without running it. Save this divider with a capacitor as <code>lowpass.msl</code>; its resistor names the power it burns, which makes it an operating-point variable:</p>
+
+<!-- cli-file: lowpass.msl -->
+<pre data-lang="msl">pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor {
+    let power = v(p, n) * v(p, n) / r;
+    i(p, n) +> v(p, n) / r;
+}
+
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+
+module Lowpass() {
+    signal vin: Electrical;
+    signal vout: Electrical;
+    let v1 = Vsource(vin, gnd) { dc: 10.0 };
+    let r1 = Resistor(vin, vout) { r: 1k };
+    let r2 = Resistor(vout, gnd) { r: 3k };
+    let c1 = Capacitor(vout, gnd) { c: 1u };
+}</pre>
+
+
+<div class="ways">
+<pre data-lang="sh">piperine info lowpass.msl</pre>
+<pre data-lang="python" data-host-run="metadata">import piperine
+
+with piperine.Session("lowpass.msl", analysis="op") as session:
+    for param in session.metadata().params:
+        print(f"{param.path}: {param.value_type}, where {param.check or '-'}")</pre>
+<pre data-lang="rust" data-host-run="metadata" data-host-lines="6-12">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::file(Path::new("lowpass.msl"))?;
+    let flags = RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() };
+    let spec = project.request(None, &flags)?;
+    let session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+
+<p>The metadata has the seven tables of `info` as seven lists, `params`, `ports`, `streams`, `aliases`, `operating_point_variables`, `items` and `sites`, and each entry has the columns as fields. A program uses them to find out what it may set and what it may listen to before it decides on a run. The two programs print the first table's paths, types and conditions:</p>
+
+<pre data-lang="text" data-host-output="metadata">Lowpass.v1.dc: f64, where -
+Lowpass.r1.r: f64, where r > 0.0
+Lowpass.r2.r: f64, where r > 0.0
+Lowpass.c1.c: f64, where c >= 0.0</pre>
+
+<h3>Always compiled</h3>
+
+<p>A run turns the design into Rust and compiles it. <code>piperine</code> uses the <code>rustc</code> of your <code>PATH</code>, or the one the variable <code>PIPERINE_RUSTC</code> names; with neither, it downloads one release of the compiler once, into its cache directory, and says so. The first run of a design compiles it and says so on the error output; the result is cached, and a run never compiles during an analysis. There is nothing to choose: the command line has no flag for it.</p>
+
+<h3>The other commands</h3>
+
+<p><strong><code>piperine new &lt;name&gt;</code></strong> creates the directory <code>&lt;name&gt;</code> with <code>Piperine.toml</code>, <code>src/lib.msl</code>, <code>benches/step.msl</code> and <code>.gitignore</code>, and prints <code>created &lt;name&gt;</code>. The name must be a valid package name: an identifier, no hyphens. It never writes into a directory that exists. In the new project, <code>check</code>, <code>run step</code> and <code>test</code> all succeed.</p>
+
+<p><strong><code>piperine check</code></strong> resolves the dependencies, parses and resolves every crate, loads the bench of every run, and type-checks and elaborates the top of every run, without building the design. It ends with <code>ok: &lt;package&gt; (&lt;c&gt; crates, &lt;r&gt; runs)</code>, or with every diagnostic of every run. A project with no run is still parsed, resolved and type-checked, and the line reads <code>0 runs</code>; only elaboration, which starts from a top, has nothing to do. <code>piperine check file.msl</code> checks a lone file.</p>
+
+<p><strong><code>piperine build</code></strong> compiles the top of every run, or of the runs you name, so that the first <code>run</code> starts at once. It prints one line per run, <code>built &lt;name&gt;: compiled</code> or <code>built &lt;name&gt;: cached</code>. In a new RC project, with nothing compiled yet:</p>
+
+<pre data-lang="sh">piperine build</pre>
+<pre data-lang="text" data-cli-output="piperine build" data-cli-project="rc" data-cli-cache="empty">built op: compiled
+built step: cached</pre>
+
+<p>The second run is <code>cached</code> although nothing was compiled for it before: a compiled design depends on the design, not on the analysis, and both runs elaborate the same top, <code>Step</code>, into the same design. One compile serves both. With <code>--verbose</code> each line is followed by the path of the generated Rust source, which is yours to read: it is what actually runs.</p>
+
+<p><strong><code>piperine test</code></strong> executes every run of the project in the order of the manifest, or the runs you name, and judges them by their <code>checks</code> records. It prints no table and no other record.</p>
+
+<pre data-lang="sh">piperine test</pre>
+<pre data-lang="text" data-cli-output="piperine test" data-cli-project="rc">PASS op (0 checks)
+PASS step (1 checks)
+2 runs, 2 passed, 0 failed</pre>
+
+<p>The operating point has no check to judge, and passes with zero. The step's check is counted although <code>piperine run step</code> did not print it: the terminal hides a passing check, the verdict never does.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Line</th><th>When</th></tr></thead>
+<tbody>
+<tr><td><code>PASS &lt;name&gt; (&lt;n&gt; checks)</code></td><td>The run completed and every check passed.</td></tr>
+<tr><td><code>FAIL &lt;name&gt; (&lt;k&gt; of &lt;n&gt; checks failed)</code></td><td>A check's <code>pass</code> was false. The line of each such record follows.</td></tr>
+<tr><td><code>FAIL &lt;name&gt; (fatal at &lt;t&gt;: &lt;msg&gt;)</code></td><td>The model called <code>fatal</code>: the run ended at that instant and fails with the message. A <code>finish</code> ends a run too, and does not fail it.</td></tr>
+<tr><td><code>FAIL &lt;name&gt; (did not run)</code></td><td>The run did not complete; the error is on the error output.</td></tr>
+<tr><td><code>  target &lt;name&gt; margin=&lt;value&gt;</code></td><td>After the line of a run, one line per <code>target</code> (<a class="ch" href="#exploring">chapter 14</a>), with the last margin the run wrote. The name has the path of the instance in front, as in <code>Top.mon.gain</code>. A negative margin is shown and does not fail the run: a <code>require</code> is the constraint that fails.</td></tr>
+<tr><td><code>&lt;r&gt; runs, &lt;p&gt; passed, &lt;f&gt; failed</code></td><td>Always the last line. The command exits with 1 when a run failed.</td></tr>
+</tbody></table></div>
+
+<p><strong><code>piperine py init</code></strong> prepares a project for the Python host. It creates the virtual environment <code>.venv</code> in the project, or reuses the one that is there, installs the <code>piperine</code> package and <code>pytest</code> into it, and writes a first test, <code>tests/test_piperine.py</code>, unless the file exists. It never changes <code>Piperine.toml</code> and never runs a test itself: <code>.venv/bin/python -m pytest</code> does.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Flag of <code>py init</code></th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>--run &lt;name&gt;</code></td><td>The generated test also runs the named run; without it the test only opens the project.</td></tr>
+<tr><td><code>--source &lt;dir&gt;</code></td><td>The source of the Python package to install; else the variable <code>PIPERINE_PYTHON_SOURCE</code>.</td></tr>
+<tr><td><code>--python &lt;program&gt;</code></td><td>The interpreter that creates the environment; else the variable <code>PYTHON</code>, else <code>python3</code> or <code>python</code>.</td></tr>
+<tr><td><code>--venv &lt;dir&gt;</code></td><td>The virtual environment to create or reuse, in place of <code>.venv</code>.</td></tr>
+<tr><td><code>--force</code></td><td>Replaces an existing <code>tests/test_piperine.py</code>.</td></tr>
+</tbody></table></div>
+
+<p><strong><code>piperine fmt</code></strong> rewrites in place every <code>.msl</code> file under <code>src/</code> and <code>benches/</code> whose layout differs from the standard one, and prints <code>formatted &lt;path&gt;</code> for each; given file names, it formats those only. Every comment you wrote is kept, in its place. <code>piperine fmt --check</code> writes nothing, prints <code>would format &lt;path&gt;</code> for each file that differs and fails if there is one, which is the line for a CI job. A file that does not parse is reported and left untouched.</p>
+
+<p><strong><code>piperine clean</code></strong> removes the project's <code>target</code> directory and prints <code>removed target</code>, or <code>nothing to remove</code>. With <code>--cache</code> it also removes the cache of compiled designs, which is shared by all your projects. It removes nothing else.</p>
+
+<p><strong><code>piperine abi-check &lt;library&gt;</code></strong> loads a device library and prints one line per rule of the device interface it holds or breaks. It exits with 0 when every check that ran passed, and with 1 when a check failed, nothing could be checked, or the file is no device library. The checks run the library's code in the command's own process, so check only a library you trust (<a class="ch" href="#device-authoring">chapter 38</a>, <a class="ch" href="#abi">chapter 45</a>).</p>
+
+<h3>A shell on a run: <code>piperine repl</code></h3>
+
+<p><code>piperine repl</code> opens a run and waits for you: you set a param, run, read a value, move the stop and go on, all on one compiled design. At a terminal each line is asked for with the prompt <code>piperine&gt;</code>. <a class="ch" href="#analyses">Chapter 11</a> uses it to explore a filter.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Line</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>open &lt;run&gt;</code></td><td>Opens a run of the manifest, in place of the one that is open. <code>piperine repl &lt;run&gt;</code> opens one at the start.</td></tr>
+<tr><td><code>set &lt;path&gt;=&lt;value&gt;</code></td><td>Sets a param, as <code>--param</code> does.</td></tr>
+<tr><td><code>run</code></td><td>Runs to the stop, printing the records and then the table.</td></tr>
+<tr><td><code>continue &lt;stop&gt;</code></td><td>Moves the stop of a finished transient and runs on from where it is. Only the new rows are printed.</td></tr>
+<tr><td><code>print &lt;path&gt;</code></td><td>The value of a signal at the instant the run is at.</td></tr>
+<tr><td><code>info</code></td><td>The tables of <code>piperine info</code> for the open run.</td></tr>
+<tr><td><code>quit</code></td><td>Ends the shell. The end of the input does the same.</td></tr>
+</tbody></table></div>
+
+<p>The lines can also come from a file, which makes a session you can repeat. Here is one on the RC project, in the file <code>session.txt</code>: it doubles the resistor, runs the 5&nbsp;µs of the run, reads the output, and then goes on to 10&nbsp;µs:</p>
+
+<pre data-lang="text">set r1.r=2e3
+run
+print vout
+continue 10e-6
+print vout
+quit</pre>
+
+<pre data-lang="sh">piperine repl step < session.txt</pre>
+
+<pre data-lang="text" data-cli-output="piperine repl step" data-cli-project="rc" data-cli-stdin="set r1.r=2e3|run|print vout|continue 10e-6|print vout|quit">run step: transient, top Step
+@1.386265e-6 Step.mon trip v=5.000000e-1
+time         Step.vin    Step.vout
+0.000000e0   1.000000e0  0.000000e0
+1.000000e-6  1.000000e0  3.934512e-1
+2.000000e-6  1.000000e0  6.321059e-1
+3.000000e-6  1.000000e0  7.768638e-1
+4.000000e-6  1.000000e0  8.646628e-1
+5.000000e-6  1.000000e0  9.179199e-1
+vout = 9.179199e-1
+time         Step.vin    Step.vout
+6.000000e-6  1.000000e0  9.502045e-1
+7.000000e-6  1.000000e0  9.697991e-1
+8.000000e-6  1.000000e0  9.816831e-1
+9.000000e-6  1.000000e0  9.888908e-1
+1.000000e-5  1.000000e0  9.932641e-1
+vout = 9.932641e-1</pre>
+
+<p>The first line of the output is the answer to opening <code>step</code>. <code>set</code> prints nothing. <code>run</code> prints the record and the table: with 2&nbsp;kΩ the time constant is 2&nbsp;µs, so the output crosses 0.5&nbsp;V at 1.386&nbsp;µs, twice as late as before, and has reached 0.918&nbsp;V at the stop. <code>print vout</code> reads that last value. <code>continue 10e-6</code> does not start again: it prints only the five new rows.</p>
+
+<p>A line that fails is reported on the error output, and the shell goes on to the next line. The command exits with 1 when any line failed, and with 0 otherwise. A sweep, a Monte Carlo run or a search is not one session, so <code>open</code> refuses such a run and tells you to use <code>piperine run</code>.</p>
+
+<h3>Commands of your own</h3>
+
+<p>When <code>piperine</code> is given a name that is none of its commands, it looks in the directories of your <code>PATH</code> for a program called <code>piperine-&lt;name&gt;</code> and runs it. Everything you wrote after the name goes to the program as its arguments, and the exit code of the program is the exit code of the command. This is how a team adds a command without changing the tool: a script for its lint rules, its report, its release.</p>
+
+<p>The program is told where the project is. Inside a project, the variable <code>PIPERINE_ROOT</code> of its environment holds the directory of the nearest <code>Piperine.toml</code>, found as every command finds it. Outside a project the variable is not set. Here is a command that counts the source files of a project. It is a shell script, kept in the directory <code>tools</code> of the RC project:</p>
+
+<!-- cli-file: rc/tools/piperine-count -->
+<pre data-lang="sh">#!/bin/sh
+# piperine-count: how many .msl files the project has.
+count=$(ls "$PIPERINE_ROOT"/src/*.msl "$PIPERINE_ROOT"/benches/*.msl | wc -l)
+echo "$count .msl files in $(basename "$PIPERINE_ROOT")"</pre>
+
+<p>Make the file executable and put its directory in the <code>PATH</code>. Then it is a command:</p>
+
+<pre data-lang="sh">chmod +x tools/piperine-count
+PATH="$PWD/tools:$PATH"
+piperine count</pre>
+
+<pre data-lang="text" data-cli-output="piperine count" data-cli-project="rc" data-cli-path="tools">2 .msl files in rc</pre>
+
+<p>The command works from any directory of the project, because the tool found the project for it. <code>piperine --list</code> lists the commands of the tool and, after them, every <code>piperine-*</code> program of the <code>PATH</code>. A command of the tool always wins: a program named <code>piperine-run</code> is never reached. A name that is neither is a usage error, with exit code 2 and the list of the commands.</p>
+
+<h3>The same, from a program</h3>
+
+<p>Everything this chapter does from a shell, a program does through the host library. The boxes of the earlier chapters showed each piece where it was needed; this is the map of them, and <a class="ch" href="#host">chapter 42</a> is the reference.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>To</th><th>Shell</th><th>In Python</th><th>In Rust</th><th>Shown in</th></tr></thead>
+<tbody>
+<tr><td>run a run of a project</td><td><code>piperine run step</code></td><td><code>Session(".", "step").run()</code></td><td><code>Project::at</code>, <code>request</code>, <code>Session::open</code>, <code>run</code></td><td><a class="ch" href="#welcome">chapter 1</a></td></tr>
+<tr><td>run a lone file</td><td><code>piperine run f.msl --analysis …</code></td><td><code>Session("f.msl", analysis=…)</code></td><td><code>Project::file</code></td><td><a class="ch" href="#values">chapter 3</a></td></tr>
+<tr><td>change a setting</td><td>a flag</td><td>a keyword</td><td>a field of <code>RequestOverrides</code></td><td><a class="ch" href="#values">chapter 3</a></td></tr>
+<tr><td>read the records</td><td>the <code>@</code> lines, <code>--records</code></td><td><code>session.records</code></td><td>a <code>RunSink</code></td><td><a class="ch" href="#values">chapter 3</a></td></tr>
+<tr><td>look at a waveform</td><td><code>--plot</code></td><td><code>table.to_pandas()</code>, <code>table.plot()</code></td><td>the rows of the table</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td>judge the checks</td><td><code>piperine test</code></td><td><code>session.verdict()</code></td><td><code>Verdict</code></td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td>keep one stream</td><td><code>--stream</code></td><td><code>streams=[…]</code></td><td><code>streams</code></td><td><a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td>set a param</td><td><code>--param</code></td><td><code>params={…}</code></td><td><code>params</code></td><td><a class="ch" href="#exploring">chapter 14</a></td></tr>
+<tr><td>check a project</td><td><code>piperine check</code></td><td><code>Project.open(…).check()</code></td><td><code>project.check()</code></td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td>read an error</td><td>the error output</td><td><code>except piperine.Failure</code></td><td><code>Err(Failure)</code></td><td><a class="ch" href="#errors">chapter 12</a></td></tr>
+<tr><td>save the table</td><td><code>--csv</code></td><td><code>table.to_csv()</code></td><td>write the rows</td><td>here</td></tr>
+<tr><td>describe a design</td><td><code>piperine info</code></td><td><code>session.metadata()</code></td><td><code>session.metadata()</code></td><td>here</td></tr>
+</tbody></table></div>
+
+<h3>Output, errors and exit codes</h3>
+
+<p>Results and records go to the standard output. Diagnostics, errors and progress go to the standard error. So a pipe or a redirection gets data only:</p>
+
+<pre data-lang="sh">piperine run step > step.txt</pre>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Exit code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>Done.</td></tr>
+<tr><td>1</td><td>The design, the run or a test failed: a diagnostic, a solver error, a <code>fatal</code>, a failed check of <code>piperine test</code>, a file that could not be written.</td></tr>
+<tr><td>2</td><td>The command line is wrong: an unknown command or flag, a flag given twice, a run name that does not exist, no <code>--analysis</code> for a lone file.</td></tr>
+</tbody></table></div>
+
+<p>Errors in your sources are the codes of <a class="ch" href="#errors">chapter 12</a>, rendered the same way: code, message, file, line and the source excerpt. The tool adds two codes of its own for the run request, P0010 and P0011, and uses two host codes when a path or a value is refused, E0801 and E0802:</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+<div class="table-wrap"><table class="codes">
+<thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+<tbody>
+<tr><td>P0010</td><td><code>stopp = 1e-3</code> in a run table</td><td>An unknown key. The report points at it in <code>Piperine.toml</code> and lists the keys: <code>stop</code>.</td></tr>
+<tr><td>P0010</td><td><code>stop = "5u"</code></td><td>A value of the wrong type. Numbers are TOML numbers: <code>stop = 5e-6</code>.</td></tr>
+<tr><td>P0010</td><td><code>analysis = "tran"</code>, or no <code>analysis</code></td><td>One of <code>op</code>, <code>dc</code>, <code>ac</code>, <code>noise</code>, <code>transient</code>, <code>tf</code>, <code>pz</code>, <code>sens</code>, <code>pss</code>, <code>sp</code>.</td></tr>
+<tr><td>P0010</td><td>a <code>transient</code> run with no <code>stop</code></td><td>Give the end time, greater than 0.</td></tr>
+<tr><td>P0010</td><td><code>analysis = "op"</code> with <code>stop = 1e-3</code>, or with <code>plot</code></td><td>A key its analysis does not read. Remove it, or change the analysis.</td></tr>
+<tr><td>P0010</td><td><code>per_decade</code> and <code>points</code> together, or neither</td><td>An AC grid is exactly one of the two.</td></tr>
+<tr><td>P0010</td><td><code>bench = "benches/stepp.msl"</code></td><td>The file does not exist.</td></tr>
+<tr><td>P0010</td><td><code>piperine run src/lib.msl --analysis op</code></td><td>A file under <code>src/</code> is part of the library. Run a bench, or a run of the project.</td></tr>
+<tr><td>P0010</td><td><code>--plot step.gif</code>, or <code>--csv - --records -</code></td><td>A plot is <code>.svg</code>, <code>.png</code> or <code>-</code>, and standard output holds one file.</td></tr>
+<tr><td>P0011</td><td>a bench file with two modules without ports, and no <code>top</code></td><td>No single top can be chosen. Name it: <code>top = "Step"</code> or <code>--top Step</code>.</td></tr>
+<tr><td>E0801</td><td><code>--print vuot</code>, <code>--stream tripp</code>, <code>--param r9.r=1k</code></td><td>The path names nothing in the design. It is reported before any analysis runs, and for a stream the message lists the streams there are.</td></tr>
+<tr><td>E0802</td><td><code>--param r1.r=-5</code></td><td>The design refuses the value: the param's <code>where r &gt; 0.0</code> fails.</td></tr>
+<tr><td>E0810</td><td><code>--top Cell</code> for <code>module Cell(p: Electrical)</code></td><td>A node port of the top needs a source, and only a program gives one (<a class="ch" href="#host">chapter 42</a>). From the command line, run a bench that places <code>Cell</code>.</td></tr>
+<tr><td>E0187</td><td><code>--top Gate</code> for <code>module Gate(in d: Bit)</code></td><td>An <code>in</code> port of the top needs a start: write <code>in d: Bit = false</code>, or run a bench.</td></tr>
+<tr><td>E0170</td><td><code>piperine run step</code> outside any project</td><td>No <code>Piperine.toml</code> was found upward. Change directory, or pass <code>--project</code>.</td></tr>
+</tbody></table></div>
+</div>
+
+<div class="callout good">
+  <p class="callout-label">Good to know</p>
+  <p>The command line takes one top at a time, with the stimulus written in the bench. It runs sweeps over many points, Monte Carlo and optimization from the keys of a run; what a loop of your own would do is a host program's work, in Python or in Rust, on the same library the command is built on.</p>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>In the RC project, add a run <code>[run.bode]</code> that sweeps the filter from 1&nbsp;kHz to 10&nbsp;MHz with 10 points per decade and plots it. (The source needs a small-signal stimulus, <code>v(p, n) +&gt; dc + ac_stim(1.0, 0.0);</code>, as in <a class="ch" href="#analog">chapter 7</a>. The table needs <code>bench = "benches/step.msl"</code>, <code>analysis = "ac"</code>, <code>from = 1e3</code>, <code>to = 1e7</code>, <code>per_decade = 10</code>, <code>print = ["vout"]</code> and <code>plot = "bode.svg"</code>.) At which frequency should <code>mag(Step.vout)</code> read 0.707 and <code>phase(Step.vout)</code> read −45? (At 1 / (2π · r · c) = 159&nbsp;kHz: the row of 1.584893e5 reads 0.7086 and −44.88.)</p>
+</div>
+</section>
