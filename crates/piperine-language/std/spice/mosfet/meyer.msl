@@ -96,6 +96,18 @@ pub fn limit_drain_source_voltage(new: f64, old: f64) -> f64 {
     }
 }
 
+/// The per-iteration limiting of a drain-source voltage of either sign: `limit_drain_source_voltage` while the last one is at
+/// or above zero, and the same limiting of the reversed voltage below it. A voltage that can be negative takes this one:
+/// `limit_drain_source_voltage` alone holds it at -0.5 V. From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`, which every
+/// MOS model of ngspice writes alike; see `std/spice/NOTICE`.
+pub fn limit_signed_drain_source_voltage(new: f64, old: f64) -> f64 {
+    if old >= 0.0 {
+        limit_drain_source_voltage(new, old)
+    } else {
+        -limit_drain_source_voltage(-new, -old)
+    }
+}
+
 /// The per-iteration limiting of the gate voltage against the threshold `threshold` (`vto`): the change is bounded in each
 /// region of the device. From ngspice-47 `src/spicelib/devices/devsup.c` (`DEVfetlim`); see `std/spice/NOTICE`.
 pub fn limit_gate_source_voltage(new: f64, old: f64, threshold: f64) -> f64 {

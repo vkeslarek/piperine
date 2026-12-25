@@ -1,0 +1,29 @@
+--- a/src/spicelib/devices/hicum2/hicumL2.cpp
++++ b/src/spicelib/devices/hicum2/hicumL2.cpp
+@@ -891,7 +891,7 @@
+         return iavl;
+     };
+ 
+-    std::function<duals::duald (duals::duald, duals::duald, duals::duald)> calc_rbi = [&](duals::duald T, duals::duald Qjei, duals::duald Qf){
++    std::function<duals::duald (duals::duald, duals::duald, duals::duald, duals::duald, duals::duald)> calc_rbi = [&](duals::duald T, duals::duald Qjei, duals::duald Qjci, duals::duald ibei, duals::duald Qf){
+         //Internal base resistance
+         duals::duald vt,rbi;
+         vt      = CONSTboltz * T / CHARGE;
+@@ -2023,14 +2023,14 @@
+             ibh_rec_dT    = Otbhrec*Q_bf_dT ;
+ 
+             //internal base resistance
+-            result    = calc_rbi(Temp_dual, Qjei+e1*Qjei_dT    , Qf+e1*Qf_dT    );
++            result    = calc_rbi(Temp_dual, Qjei+e1*Qjei_dT, Qjci+e1*Qjci_dT, ibei+e1*ibei_dT, Qf+e1*Qf_dT);
+             rbi       = result.rpart();
+             rbi_dT    = result.dpart();
+ 
+-            result    = calc_rbi(Temp, Qjei+e1*Qjei_Vbiei    , Qf+e1*Qf_Vbiei    );
++            result    = calc_rbi(Temp, Qjei+e1*Qjei_Vbiei, Qjci, ibei+e1*ibei_Vbiei, Qf+e1*Qf_Vbiei);
+             rbi_Vbiei = result.dpart();
+ 
+-            result    = calc_rbi(Temp, Qjei                   , Qf+e1*Qf_Vbici    );
++            result    = calc_rbi(Temp, Qjei, Qjci+e1*Qjci_Vbici, ibei, Qf+e1*Qf_Vbici);
+             rbi_Vbici = result.dpart();
+ 
+             here->HICUMrbi = rbi;

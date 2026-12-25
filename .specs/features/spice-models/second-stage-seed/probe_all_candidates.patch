@@ -1,0 +1,180 @@
+diff --git a/crates/piperine-analog-solver/src/math/newton_raphson.rs b/crates/piperine-analog-solver/src/math/newton_raphson.rs
+index 99cff1baa..d3ac870aa 100644
+--- a/crates/piperine-analog-solver/src/math/newton_raphson.rs
++++ b/crates/piperine-analog-solver/src/math/newton_raphson.rs
+@@ -169,6 +169,15 @@ impl SolveTimer {
+     }
+ }
+ 
++/// PROBE.
++#[inline]
++fn scold() -> u8 { static OLD: std::sync::OnceLock<u8> = std::sync::OnceLock::new(); *OLD.get_or_init(|| std::env::var("SCOLD").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) }
++
++/// PROBE: the evaluations of every device, one per assembly, and the checks that sent the solve on.
++pub static EVALUATIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++/// PROBE.
++pub static REFUSED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++
+ /// Newton iteration state, sparse linear system and solution history.
+ pub struct NewtonRaphsonSolver<A, E>
+ where
+@@ -337,6 +346,7 @@ where
+ 
+     /// Adds `term` to `sum`, and to `rounded_away` what that addition rounds off.
+     fn add_exactly(sum: &mut E, rounded_away: &mut E, term: E) {
++        if scold() & 1 != 0 { *sum += term; return; }
+         let before = *sum;
+         let after = before + term;
+         let added = after - before;
+@@ -525,10 +535,22 @@ where
+         let max_iter = strategy.max_iter(policy);
+         let mut failing = Vec::new();
+ 
++        let mut proposed: Option<Array1<f64>> = None;
+         for iter in 0..max_iter {
+             system.before_iter_callback(&self.state, iter);
+             debug!("Newton Iteration {}", iter + 1);
+ 
++            self.assemble_timed(system)?;
++            if let Some(accepted) = proposed.take() {
++                let within = if scold() & 32 != 0 { let zero = vec![0.0; self.scale.len()]; tolerances.residual_test(system.netlist(), &self.residual, &zero) } else { tolerances.residual_test(system.netlist(), &self.residual, &self.scale) };
++                if within && !system.any_limiting_report() {
++                    system.convergence_success_callback(&self.state, &accepted.view());
++                    self.last_iterations = iter;
++                    self.total_iterations += iter;
++                    return Ok(accepted);
++                }
++                REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++            }
+             let mut current_guess = self.iterate_timed(system, iter)?;
+ 
+             debug!("New guess: {:?}", current_guess);
+@@ -537,7 +559,7 @@ where
+ 
+             // Device limiting gate: the strategy checks update+residual;
+             // limiting_report is a system-level check done per iteration.
+-            if !system.any_limiting_report()
++            if (scold() & 4 == 0 || iter > 0) && !system.any_limiting_report()
+                 && strategy.is_converged(
+                     &self.state,
+                     &current_guess.view(),
+@@ -547,6 +569,7 @@ where
+                     tolerances,
+                 ) {
+                 self.commit(&current_guess.view())?;
++                if scold() & 48 != 0 && iter == 0 && max_iter > 1 { proposed = Some(current_guess); continue; }
+                 system.convergence_success_callback(&self.state, &current_guess.view());
+                 debug!("Converged in {} iterations", iter + 1);
+                 self.last_iterations = iter + 1;
+@@ -605,6 +628,7 @@ where
+     /// beside `x` it never ends, and a flow that carries `q / h` of it moves by more than the tolerance at each iteration;
+     /// beside the change it goes to 0 with the change, and the iterates come to rest.
+     fn solve_for_change(&mut self) -> crate::error::Result<Array1<f64>> {
++        if scold() & 2 != 0 { return self.linear_system.solve_with_backend(&self.symbolic); }
+         for (right_side, left) in self.linear_system.right_hand_side_vector.iter_mut().zip(&self.residual) {
+             *right_side = -*left;
+         }
+@@ -615,12 +639,9 @@ where
+         })
+     }
+ 
+-    /// [`iterate`](Self::iterate) with the assembly and the sparse solve timed apart (and the stamp buffer reused).
+-    fn iterate_timed(
+-        &mut self,
+-        system: &mut dyn NonLinearSystem<A, f64>,
+-        iter: usize,
+-    ) -> crate::error::Result<Array1<f64>> {
++    /// PROBE.
++    fn assemble_timed(&mut self, system: &mut dyn NonLinearSystem<A, f64>) -> crate::error::Result<()> {
++        EVALUATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+         let assembly_started = self.timer.start();
+         let mut stamps = std::mem::take(&mut self.stamps);
+         system.assemble_into(&self.state, &mut stamps)?;
+@@ -630,7 +651,15 @@ where
+         self.linear_system.apply_stamps_from(&stamps);
+         self.stamps = stamps;
+         self.timer.add(assembly_started, TimedPart::Assembly);
++        Ok(())
++    }
+ 
++    /// [`iterate`](Self::iterate) with the assembly and the sparse solve timed apart (and the stamp buffer reused).
++    fn iterate_timed(
++        &mut self,
++        system: &mut dyn NonLinearSystem<A, f64>,
++        iter: usize,
++    ) -> crate::error::Result<Array1<f64>> {
+         let solve_started = self.timer.start();
+         let solved = self.solve_for_change();
+         self.timer.add(solve_started, TimedPart::Solve);
+@@ -803,6 +832,49 @@ mod tests {
+         }
+     }
+ 
++    /// PROBE: a grid of `side`² nodes joined by conductances, a square-law device and four parallel stamps at each.
++    struct Grid { netlist: AnalogNetlist, nodes: Vec<AnalogReference>, side: usize }
++    impl NonLinearSystem<AnalogReference, f64> for Grid {
++        fn assemble(&mut self, state: &CircularArrayBuffer2<f64>) -> crate::error::Result<Vec<Stamp<AnalogReference, f64>>> { let mut s = Vec::new(); self.assemble_into(state, &mut s)?; Ok(s) }
++        fn assemble_into(&mut self, state: &CircularArrayBuffer2<f64>, s: &mut Vec<Stamp<AnalogReference, f64>>) -> crate::error::Result<()> {
++            s.clear();
++            let n = self.side;
++            for i in 0..n * n {
++                let v = state.latest().map_or(0.0, |row| row[i]);
++                for _ in 0..4 {
++                    s.push(Stamp::Matrix(self.nodes[i].clone(), self.nodes[i].clone(), 1e-3 + 2e-3 * v));
++                    s.push(Stamp::RightHandSide(self.nodes[i].clone(), 1e-3 + 1e-3 * v * v));
++                }
++                for j in [(i % n + 1 < n).then_some(i + 1), (i + n < n * n).then_some(i + n)].into_iter().flatten() {
++                    for (a, b, g) in [(i, i, 1e-2), (j, j, 1e-2), (i, j, -1e-2), (j, i, -1e-2)] { s.push(Stamp::Matrix(self.nodes[a].clone(), self.nodes[b].clone(), g)); }
++                }
++            }
++            Ok(())
++        }
++        fn netlist(&self) -> &AnalogNetlist { &self.netlist }
++    }
++
++    #[test]
++    fn zz_probe_timing() {
++        for side in [10usize, 30, 100] {
++            let mut netlist = AnalogNetlist::new();
++            let nodes: Vec<_> = (0..side * side).map(|i| netlist.connect_node(NodeIdentifier::Anonymous(i + 1))).collect();
++            let mut system = Grid { netlist, nodes, side };
++            let mut solver = Solver::new(&mut system, side * side, 3).expect("a pattern");
++            let mut policy = Policy::default();
++            policy.trace.timing = true;
++            solver.reset_iteration_counter();
++            let zero = Array1::zeros(side * side);
++            for _ in 0..(200_000 / (side * side)).max(20) { solver.state.push(&zero.view()); solver.solve_with_strategy(&mut system, &NoDamping, &Tolerances::default(), &policy).expect("solves"); }
++            let n = solver.total_iterations() as f64;
++            let started = std::time::Instant::now();
++            let stamps = std::mem::take(&mut solver.stamps);
++            for _ in 0..(200_000 / (side * side)).max(20) { solver.compute_residual(&stamps); }
++            let residual = started.elapsed().as_nanos() as f64 / (200_000 / (side * side)).max(20) as f64;
++            println!("PROBE unknowns {} stamps {} iterations {n}: per iteration assembly {:.1} us, solve {:.1} us, residual sum alone {:.1} us", side * side, stamps.len(), solver.assembly_time_nanoseconds() as f64 / n / 1e3, solver.solve_time_nanoseconds() as f64 / n / 1e3, residual / 1e3);
++        }
++    }
++
+     #[test]
+     fn charges_of_coulombs_beside_voltage_sources_settle_at_every_step() {
+         let mut unsettled = Vec::new();
+diff --git a/crates/piperine-solver/src/analyses/transient/step_control.rs b/crates/piperine-solver/src/analyses/transient/step_control.rs
+index dd8261bde..3a747f335 100644
+--- a/crates/piperine-solver/src/analyses/transient/step_control.rs
++++ b/crates/piperine-solver/src/analyses/transient/step_control.rs
+@@ -122,6 +122,7 @@ impl TimeLoop {
+ 
+     /// The analog side's counts so far: this loop's steps and the iterations and times of `solver`.
+     pub(super) fn counts(&self, solver: &NewtonRaphsonSolver<AnalogReference, f64>) -> SolverStats {
++        if std::env::var_os("PROBE_STATS").is_some() { use std::sync::atomic::Ordering::Relaxed; use piperine_analog_solver::math::newton_raphson::{EVALUATIONS, REFUSED}; eprintln!("PROBE iterations {} evaluations {} refused {} accepted {} rejected {}", solver.total_iterations(), EVALUATIONS.load(Relaxed), REFUSED.load(Relaxed), self.steps_accepted, self.steps_rejected()); }
+         SolverStats {
+             newton_iterations: solver.total_iterations(),
+             converged: true,
+@@ -207,6 +208,9 @@ impl TransientSolver<'_> {
+         self.system.phase = TrBdf2Phase::Bdf2;
+         self.system.time_step = dt;
+         self.system.time = origin + t_next;
++        if use_predictor && self.system.prev_time_step > 0.0 && std::env::var("SCOLD").ok().and_then(|v| v.parse::<u8>().ok()).unwrap_or(0) & 8 != 0 {
++            self.solver.set_predictor_ratio((1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA);
++        }
+         self.solver.solve_with_strategy(
+             &mut self.system, self.plan.newton(), &tolerances, &policy,
+         )?;

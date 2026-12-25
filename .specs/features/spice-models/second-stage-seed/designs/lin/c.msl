@@ -1,0 +1,23 @@
+use std::spice::diode::Diode;
+use std::spice::passive::{Resistor, Capacitor, Inductor};
+use std::spice::source::{VoltageSource, pulse, sine};
+module Rc() {
+    signal vin: Electrical; signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: 0.0, v2: 2.0, td: 1e-9, tr: 2e-10, tf: 2e-10, pw: Some(2e-9) } };
+    let r1 = Resistor(vin, r#out) { r: 5000.0 };
+    let c1 = Capacitor(r#out, gnd) { c: 1e-13 };
+}
+module Rlc() {
+    signal vin: Electrical; signal m: Electrical; signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: 0.0, v2: 2.0, td: 1e-9, tr: 2e-10, tf: 2e-10, pw: Some(2e-9) } };
+    let r1 = Resistor(vin, m) { r: 20.0 };
+    let l1 = Inductor(m, r#out) { l: 1e-8 };
+    let c1 = Capacitor(r#out, gnd) { c: 1e-12 };
+}
+module Rectifier() {
+    signal vin: Electrical; signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: sine { vo: 0.0, va: 5.0, freq: 1k } };
+    let d1 = Diode(vin, r#out) { is: 1e-14, rs: 1.0, tt: 1e-6, cjo: 1e-11 };
+    let r1 = Resistor(r#out, gnd) { r: 1000.0 };
+    let c1 = Capacitor(r#out, gnd) { c: 1e-6 };
+}

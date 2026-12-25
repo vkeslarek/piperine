@@ -1,0 +1,12 @@
+bsim3_v1/charges_capmod_zero_linear ngspice 37	5.011872336273e+08	3.829310115038e-01	
+bsim3_v1/charges_capmod_zero_linear ./ngspice-cbdb 37	5.011872336273e+08	3.828126312106e-01	
+bsim3_v1/charges_capmod_zero_linear ./ngspice-chain 37	5.011872336273e+08	3.828126312106e-01	
+   ours 0.38281263
+bsim3_v1/binning_charges_capmod_zero ngspice 41	1.258925411794e+09	1.261474331076e+00	
+bsim3_v1/binning_charges_capmod_zero ./ngspice-cbdb 41	1.258925411794e+09	1.261474331076e+00	
+bsim3_v1/binning_charges_capmod_zero ./ngspice-chain 41	1.258925411794e+09	1.261581944410e+00	
+   ours 1.26158192
+bsim3_v32/transfer_threshold_only ngspice 55	3.162277660168e+08	2.690591545614e+00	
+bsim3_v32/transfer_threshold_only ./ngspice-cbdb 55	3.162277660168e+08	2.690591545614e+00	
+bsim3_v32/transfer_threshold_only ./ngspice-chain 55	3.162277660168e+08	2.690698735687e+00	
+   ours 2.6906987

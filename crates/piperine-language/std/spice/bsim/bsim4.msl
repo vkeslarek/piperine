@@ -9,7 +9,7 @@
 //! with the charge-deficit NQS, the thermal and flicker noise, the reported quantities and the safe-operating-area check.
 
 use std::spice::constants::{BOLTZMANN, CHARGE, VT0};
-use std::spice::mosfet::{check_operating_area, MosfetPolarity, OperatingLimits, OperatingVoltages};
+use std::spice::mosfet::{check_operating_area, limit_signed_drain_source_voltage, MosfetPolarity, OperatingLimits, OperatingVoltages};
 use std::spice::temperature::device_kelvin;
 
 /// The exponent above which BSIM4 continues `exp` linearly (`EXP_THRESHOLD` of ngspice's BSIM4).
@@ -3547,11 +3547,7 @@ analog for Bsim4 {
     let seed_vdes = if off { 0.0 } else if seed_vds > 0.0 { seed_vds + 0.01 } else if seed_vds < 0.0 { seed_vds - 0.01 } else { 0.0 };
     let seed_vses = if off { 0.0 } else if seed_vds > 0.0 { -0.01 } else if seed_vds < 0.0 { 0.01 } else { 0.0 };
     potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
-    let vds = limit(
-        unlimited_drain_source,
-        |new, old| if old >= 0.0 { limvds(new, old) } else { -limvds(-new, -old) },
-        seed_vds,
-    );
+    let vds = limit(unlimited_drain_source, limit_signed_drain_source_voltage, seed_vds);
     potential(unlimited_gate_source) +> polarity_sign * v(gate, source);
     let vgs = limit(unlimited_gate_source, |new, old| fetlim(new, old, von), seed_vgs);
     potential(unlimited_body_source) +> polarity_sign * v(body, source);
@@ -3562,7 +3558,7 @@ analog for Bsim4 {
     let vgms = if gate_model == 3 { limit(unlimited_midgate_source, |new, old| fetlim(new, old, von), seed_vgs) } else { vgs };
     potential(unlimited_drain_terminal) +> polarity_sign * v(d, source);
     let vdes = if resistance_model != 0 {
-        limit(unlimited_drain_terminal, |new, old| if old >= 0.0 { limvds(new, old) } else { -limvds(-new, -old) }, seed_vdes)
+        limit(unlimited_drain_terminal, limit_signed_drain_source_voltage, seed_vdes)
     } else {
         polarity_sign * v(d, source)
     };

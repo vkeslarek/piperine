@@ -5,7 +5,7 @@ use std::spice::source::VoltageSource;
 
 module TranDq() {
     signal vin: Electrical;
-    signal a: Electrical;
+    signal a: Electrical = 0.0;
     let v1 = VoltageSource(vin, gnd) { dc: Some(1.0) };
     let r1 = Resistor(vin, a) { r: 1000.0 };
     let c1 = Capacitor(a, gnd) { c: 1.5915494309189535e-9 };

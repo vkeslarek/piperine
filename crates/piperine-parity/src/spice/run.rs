@@ -544,24 +544,32 @@ impl TransientComparison<'_> {
 
     /// The options the card writes: the stop time and the largest step. The step is never longer than the one the card states,
     /// the step the oracle's answer was converged at, nor than a tenth of the print step (half of it for a statistical cell,
-    /// which has no point contract). The budget of steps grows with a run that needs more at its largest step than a default
-    /// one allows. No step but the last carries a re-entry state: the steps are read once, so a long run holds no circuit
-    /// state per step.
-    fn options(&self) -> Result<TransientAnalysisOptions, String> {
+    /// which has no point contract). The first step ends no later than `first_printed`, the first point ngspice prints: a
+    /// branch released at the start jumps there, and a value read inside the step that holds the jump is a part of it. The
+    /// budget of steps grows with a run that needs more at its largest step than a default one allows. No step but the last
+    /// carries a re-entry state: the steps are read once, so a long run holds no circuit state per step.
+    fn options(&self, first_printed: Option<f64>) -> Result<TransientAnalysisOptions, String> {
         let print_step = AnalysisCard::number(self.run.card.argument(0)?)?;
         let stop = AnalysisCard::number(self.run.card.argument(1)?)?;
         let printed = if self.run.is_statistical() { print_step / 2.0 } else { print_step / 10.0 };
         let cap = self.run.card.largest_step()?.map_or(printed, |stated| stated.min(printed));
-        let mut options = TransientAnalysisOptions::new(stop, cap).with_reentry(Reentry::LastStep);
+        let mut options = TransientAnalysisOptions::new(stop, first_printed.map_or(cap, |first| first.min(cap))).with_reentry(Reentry::LastStep);
         options.max_time_step = cap;
         options.max_steps = options.max_steps.max(Self::STEPS_PER_LARGEST * (stop / cap).ceil() as usize);
         Ok(options)
     }
 
+    /// The first time after the start at which ngspice prints; `None` when it was not run.
+    fn first_printed(&self) -> Option<f64> {
+        let golden = self.run.golden()?;
+        golden.real(&self.run.export(0)).iter().map(|(time, _)| *time).find(|time| *time > 0.0)
+    }
+
     /// The twin's transient, solved with the card's options, read as one waveform per quantity: the steps are read once and not
-    /// kept, so a long run holds the values asked for and not every node of every step.
-    pub fn solve(&mut self, quantities: &[Quantity]) -> Result<Vec<Waveform>, String> {
-        let mut options = self.options()?;
+    /// kept, so a long run holds the values asked for and not every node of every step. `first_printed` is the first time a point
+    /// is compared at, when points are.
+    pub fn solve(&mut self, quantities: &[Quantity], first_printed: Option<f64>) -> Result<Vec<Waveform>, String> {
+        let mut options = self.options(first_printed)?;
         options.record_operating_point_variables = quantities.iter().any(|quantity| quantity.variable_path().is_some());
         let context = self.run.context();
         let result = self.run.bench.circuit().transient(options, context).expect("transient").solve().map_err(|error| format!("{}: the transient does not solve: {error}", self.run.label))?;
@@ -589,7 +597,7 @@ impl TransientComparison<'_> {
     pub fn compare(&mut self) -> Result<usize, String> {
         let quantities = self.run.parsed_with_statistics()?;
         self.run.require_contract_class(&quantities)?;
-        let waveforms = self.solve(&quantities)?;
+        let waveforms = self.solve(&quantities, self.first_printed())?;
         let Some(golden) = self.run.golden() else { return Ok(0) };
         let mut comparisons = 0;
         for (index, (quantity, waveform)) in quantities.iter().zip(waveforms).enumerate() {
@@ -647,7 +655,7 @@ impl DistortionComparison<'_> {
         let count = harmonics?.into_iter().max().ok_or_else(|| format!("{}: a distortion cell lists no harmonic", self.run.label))? + 1;
         let quantity = Quantity::parse(&self.vector)?;
         let mut transient = TransientComparison { run: &mut *self.run };
-        let waveform = transient.solve(std::slice::from_ref(&quantity))?.remove(0);
+        let waveform = transient.solve(std::slice::from_ref(&quantity), None)?.remove(0);
         let actual = HarmonicTable::measure(&waveform, self.fundamental, count)?;
         let Some(golden) = self.run.golden() else { return Ok(0) };
         let wanted = HarmonicTable::printed(golden.stdout(), &quantity.vector())?;

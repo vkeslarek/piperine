@@ -181,6 +181,8 @@ where
     /// Per-row nonlinear residual `(A·v − b)`, rebuilt each iteration in
     /// place. Hoisted so the Newton inner loop allocates nothing.
     residual: Vec<E>,
+    /// Per row, what the additions of `residual` rounded away so far; added to it once the row is whole.
+    rounded_away: Vec<E>,
     /// Per-row absolute-contribution sum for the relative tolerance term.
     scale: Vec<f64>,
     /// The stamps of the iteration, refilled by `assemble_into` and kept between iterations.
@@ -229,6 +231,7 @@ where
             symbolic,
             state,
             residual: vec![E::zero(); size],
+            rounded_away: vec![E::zero(); size],
             scale: vec![0.0; size],
             stamps: Vec::new(),
             nodes,
@@ -302,8 +305,12 @@ where
     /// imbalance `I_r(v_old)` (or a branch row's equation residual);
     /// `scale[r]` accumulates the absolute contributions for the relative
     /// tolerance. Must run before the stamps are consumed by the linear system.
+    ///
+    /// Each row is a compensated sum (D. E. Knuth, "The Art of Computer Programming", vol. 2, §4.2.2): over a step `h` the row of
+    /// a charge adds terms of `q / h` that cancel, and a plain sum would leave their rounding, which can pass the current itself.
     fn compute_residual(&mut self, stamps: &[Stamp<A, E>]) {
         self.residual.fill(E::zero());
+        self.rounded_away.fill(E::zero());
         self.scale.fill(0.0);
         let Some(v_old) = self.state.latest() else { return };
         for stamp in stamps {
@@ -311,18 +318,30 @@ where
                 Stamp::Matrix(r, c, g) => {
                     if let (Some(ri), Some(ci)) = (r.as_index(), c.as_index()) {
                         let term = *g * v_old[ci];
-                        self.residual[ri] += term;
+                        Self::add_exactly(&mut self.residual[ri], &mut self.rounded_away[ri], term);
                         self.scale[ri] += term.abs();
                     }
                 }
                 Stamp::RightHandSide(r, val) => {
                     if let Some(ri) = r.as_index() {
-                        self.residual[ri] -= *val;
+                        Self::add_exactly(&mut self.residual[ri], &mut self.rounded_away[ri], -*val);
                         self.scale[ri] += val.abs();
                     }
                 }
             }
         }
+        for (left, rounded_away) in self.residual.iter_mut().zip(&self.rounded_away) {
+            *left += *rounded_away;
+        }
+    }
+
+    /// Adds `term` to `sum`, and to `rounded_away` what that addition rounds off.
+    fn add_exactly(sum: &mut E, rounded_away: &mut E, term: E) {
+        let before = *sum;
+        let after = before + term;
+        let added = after - before;
+        *rounded_away += (before - (after - added)) + (term - added);
+        *sum = after;
     }
 
     /// Pushes a history row with the supplied initial values overlaid.
@@ -580,6 +599,22 @@ where
         }
     }
 
+    /// The next iterate, as the latest one plus the change `d` that solves `A d = b - A x`, the residual with its sign turned.
+    ///
+    /// It is the solution of `A x = b` in exact arithmetic. In doubles the factors leave an error beside what they solve for:
+    /// beside `x` it never ends, and a flow that carries `q / h` of it moves by more than the tolerance at each iteration;
+    /// beside the change it goes to 0 with the change, and the iterates come to rest.
+    fn solve_for_change(&mut self) -> crate::error::Result<Array1<f64>> {
+        for (right_side, left) in self.linear_system.right_hand_side_vector.iter_mut().zip(&self.residual) {
+            *right_side = -*left;
+        }
+        let change = self.linear_system.solve_with_backend(&self.symbolic)?;
+        Ok(match self.state.latest() {
+            Some(latest) => &latest + &change,
+            None => change,
+        })
+    }
+
     /// [`iterate`](Self::iterate) with the assembly and the sparse solve timed apart (and the stamp buffer reused).
     fn iterate_timed(
         &mut self,
@@ -597,7 +632,7 @@ where
         self.timer.add(assembly_started, TimedPart::Assembly);
 
         let solve_started = self.timer.start();
-        let solved = self.linear_system.solve_with_backend(&self.symbolic);
+        let solved = self.solve_for_change();
         self.timer.add(solve_started, TimedPart::Solve);
         let current_guess = solved.map_err(|cause| {
             self.singular(&format!("the Jacobian is singular ({})", Self::cause_text(&cause)))
@@ -683,6 +718,105 @@ mod tests {
         assert_eq!(run.code, RunCode::E0505);
         assert_eq!(run.unknowns, vec![0], "only the diverging unknown failed: {err}");
         assert!(run.detail.contains("6 iterations"), "{err}");
+    }
+
+    /// The charges of a transistor of farads whose drain and gate voltage sources hold, over one step of `1 / inverse_step`:
+    /// the unknowns are the voltages of the drain and of the gate, the flows of their sources and the rates of the gate-source
+    /// and gate-drain charges.
+    struct HeldCharges {
+        netlist: AnalogNetlist,
+        unknowns: Vec<AnalogReference>,
+        /// The gate voltage at the start and at the end of the step.
+        gate: [f64; 2],
+        inverse_step: f64,
+    }
+
+    impl HeldCharges {
+        /// The drain voltage.
+        const DRAIN: f64 = 1.5;
+        /// The zero-bias capacitances of the gate-source and the gate-drain charge, and their potential.
+        const CAPACITANCES: [f64; 2] = [15.0, 7.5];
+        const POTENTIAL: f64 = 0.6;
+        /// The conductance beside each charge.
+        const SHUNT: f64 = 3e-12;
+
+        fn new(gate: [f64; 2], inverse_step: f64) -> Self {
+            let mut netlist = AnalogNetlist::new();
+            let unknowns = (0..6).map(|index| netlist.connect_node(NodeIdentifier::Anonymous(index + 1))).collect();
+            Self { netlist, unknowns, gate, inverse_step }
+        }
+
+        /// The depletion charge of zero-bias capacitance `capacitance` at `voltage`, and its slope.
+        fn charge(capacitance: f64, voltage: f64) -> (f64, f64) {
+            let root = (1.0 - voltage / Self::POTENTIAL).sqrt();
+            (-2.0 * capacitance * Self::POTENTIAL * root, capacitance / root)
+        }
+
+        /// The voltages of the gate-source and the gate-drain charge at the drain and gate voltages.
+        fn junctions(drain: f64, gate: f64) -> [f64; 2] {
+            [gate, gate - drain]
+        }
+
+        /// The iterations of the solve from zero.
+        fn iterations(mut self) -> crate::error::Result<usize> {
+            let mut solver = Solver::new(&mut self, 6, 3)?;
+            let policy = Policy { max_iter: 50, ..Policy::default() };
+            solver.solve_with_strategy(&mut self, &NoDamping, &Tolerances::default(), &policy)?;
+            Ok(solver.last_iterations())
+        }
+    }
+
+    impl NonLinearSystem<AnalogReference, f64> for HeldCharges {
+        fn assemble(&mut self, state: &CircularArrayBuffer2<f64>) -> crate::error::Result<Vec<Stamp<AnalogReference, f64>>> {
+            let (drain, gate) = state.latest().map_or((0.0, 0.0), |row| (row[0], row[1]));
+            let at = |index: usize| self.unknowns[index].clone();
+            let mut stamps: Vec<_> = [(0, 2), (2, 0), (1, 3), (3, 1), (1, 4), (1, 5)]
+                .into_iter()
+                .map(|(row, column)| Stamp::Matrix(at(row), at(column), 1.0))
+                .collect();
+            stamps.push(Stamp::Matrix(at(0), at(5), -1.0));
+            stamps.push(Stamp::RightHandSide(at(2), Self::DRAIN));
+            stamps.push(Stamp::RightHandSide(at(3), self.gate[1]));
+            stamps.push(Stamp::Matrix(at(1), at(1), Self::SHUNT));
+            for (row, column, sign) in [(1, 1, 1.0), (1, 0, -1.0), (0, 1, -1.0), (0, 0, 1.0)] {
+                stamps.push(Stamp::Matrix(at(row), at(column), sign * Self::SHUNT));
+            }
+            let now = Self::junctions(drain, gate);
+            let before = Self::junctions(Self::DRAIN, self.gate[0]);
+            for (index, capacitance) in Self::CAPACITANCES.into_iter().enumerate() {
+                let row = 4 + index;
+                let (charge, slope) = Self::charge(capacitance, now[index].min(0.5));
+                let conductance = self.inverse_step * slope;
+                stamps.push(Stamp::Matrix(at(row), at(row), 1.0));
+                stamps.push(Stamp::RightHandSide(at(row), -self.inverse_step * Self::charge(capacitance, before[index]).0));
+                stamps.push(Stamp::Matrix(at(row), at(1), -conductance));
+                if index == 1 {
+                    stamps.push(Stamp::Matrix(at(row), at(0), conductance));
+                }
+                stamps.push(Stamp::RightHandSide(at(row), self.inverse_step * charge - conductance * now[index]));
+            }
+            Ok(stamps)
+        }
+
+        fn netlist(&self) -> &AnalogNetlist {
+            &self.netlist
+        }
+    }
+
+    #[test]
+    fn charges_of_coulombs_beside_voltage_sources_settle_at_every_step() {
+        let mut unsettled = Vec::new();
+        for decade in 3..15 {
+            for point in 0..30 {
+                let start = -3.0 + 0.1 * f64::from(point);
+                let inverse_step = 2.0 * 10f64.powi(decade);
+                match HeldCharges::new([start, start + 1.17 / inverse_step], inverse_step).iterations() {
+                    Ok(_) => {}
+                    Err(error) => unsettled.push(format!("gate {start} V, 1 / h = {inverse_step:e}: {error}")),
+                }
+            }
+        }
+        assert!(unsettled.is_empty(), "{} of 360 solves do not settle, the first: {}", unsettled.len(), unsettled[0]);
     }
 
     /// The solver the timing tests inspect after one solve.

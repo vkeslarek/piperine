@@ -14,7 +14,7 @@ use std::spice::constants::{BOLTZMANN, BOLTZMANN_OVER_CHARGE, CHARGE, REFERENCE_
 
 use std::spice::junction::{band_gap_energy, built_in_potential_shift, capacitance_at_temperature, critical_voltage, potential_at_temperature, thermal_voltage};
 
-use std::spice::mosfet::meyer::{bulk_junction_charge, meyer_gate_bulk_capacitance, meyer_gate_drain_capacitance, meyer_gate_source_capacitance, overlap_capacitance, resistance_conductance, sheet_conductance};
+use std::spice::mosfet::meyer::{bulk_junction_charge, limit_signed_drain_source_voltage, meyer_gate_bulk_capacitance, meyer_gate_drain_capacitance, meyer_gate_source_capacitance, overlap_capacitance, resistance_conductance, sheet_conductance};
 
 use std::spice::mosfet::mos1::MosfetPolarity;
 
@@ -186,17 +186,6 @@ pub fn mos3_bulk_diode_current(voltage: f64, saturation: f64, thermal: f64) -> f
         -saturation * (1.0 + cube)
     } else {
         saturation * ((voltage / thermal).min(MAXIMUM_EXPONENT).exp() - 1.0)
-    }
-}
-
-/// The per-iteration limiting of the drain-source voltage of `mos3load.c`: `DEVlimvds` when the previous value is at or
-/// above zero, and the same limiting of the reversed voltage below it.
-/// From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`, `src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`.
-pub fn mos3_limit_drain_source_step(new: f64, old: f64) -> f64 {
-    if old >= 0.0 {
-        limvds(new, old)
-    } else {
-        -limvds(-new, -old)
     }
 }
 
@@ -803,7 +792,7 @@ pub module Mos3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     // direction of its previous value, the gate voltage against the source or the drain by DEVfetlim and the bulk voltage
     // against the source or the drain by DEVpnjlim, each side chosen by the sign of the drain-source voltage
     let limiting_threshold = polarity_sign * threshold_voltage;
-    let drain_source_limited = limit(unlimited_drain_source, |new, old| mos3_limit_drain_source_step(new, old), seed_vds);
+    let drain_source_limited = limit(unlimited_drain_source, limit_signed_drain_source_voltage, seed_vds);
     let gate_source_limited = limit(unlimited_gate_source, |new, old| fetlim(new, old, limiting_threshold), seed_vgs);
     let gate_drain_limited = limit(unlimited_gate_drain, |new, old| fetlim(new, old, limiting_threshold), seed_vgs - seed_vds);
     let bulk_source_limited = limit(unlimited_bulk_source, |new, old| pnjlim(new, old, thermal, sourcevcrit), seed_vbs);
