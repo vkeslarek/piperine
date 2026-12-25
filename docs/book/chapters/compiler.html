@@ -1,0 +1,135 @@
+<!-- ===================================================== 44, second section -->
+<section id="compiler" class="chapter">
+<p class="ch-num">Chapter 44</p>
+<h2>From source to solver</h2>
+
+<p>The compiler connects the language of Part 1 to the solver of <a class="ch" href="#solver">chapter 43</a>. It reads your MSL, checks it, flattens the design into an intermediate form and hands the solver one device per instance. This section follows a source file down that path, so that you know what each stage checks, which stage an error comes from, and where to read the code that runs.</p>
+
+<h3>The stages</h3>
+
+<pre class="mermaid">
+flowchart LR
+  S[".msl source"] --> P["Parse and resolve<br/>object model"]
+  P --> T["Type check"]
+  T --> E["Elaborate<br/>one body per variant"]
+  E --> I["Intermediate form"]
+  I --> X["Rust<br/>rustc, cached library"]
+  X --> V["Solver"]
+</pre>
+
+<ol>
+<li><strong>Parse and resolve.</strong> The source becomes the object model of the section above. Names are resolved; nothing is computed yet.</li>
+<li><strong>Type check.</strong> Every expression gets a type, every call gets the right number and kind of arguments, and every construct is checked against where it may appear: <code>noise</code> and <code>at</code> never inside a function, a <code>where</code> clause only on what it constrains.</li>
+<li><strong>Elaborate.</strong> Starting from the top module, parameters are folded to numbers, instances are walked, and each distinct combination of a module and its compile-time values becomes one <em>body</em>. Functions stay functions: nothing is inlined in full. The <code>where</code> checks on parameters run here, with the real values.</li>
+<li><strong>Intermediate form.</strong> The result is a flat table of instances, each pointing at a body, plus the bodies themselves. It is an object model, not a text format, but it prints in a stable form for reading and for tests. Each body knows which reads its contributions depend on, which fixes the shape of the Jacobian before any number is computed.</li>
+<li><strong>Run.</strong> The compiled code of a body runs at every Newton iteration. It computes values and their derivatives together, with dual numbers, so the Jacobian is exact to the last bit and no derivative is written by hand or derived symbolically.</li>
+</ol>
+
+<h3>Which stage reports which error</h3>
+
+<p>The specification gives every code a stage. A message tells you how far your source got, and that tells you where to look.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Stage</th><th>What is known there</th><th>Codes, for example</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td>parse</td><td>the text of one file</td><td>E0903, a reserved word used as a name</td><td><a class="ch" href="#language">chapter 2</a>, <a class="ch" href="#cheatsheet">chapter 39</a></td></tr>
+<tr><td>package</td><td>the manifest and the crates it names</td><td>E0170, E0175</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td>elaboration</td><td>every name, every type, and the params of the top with their values</td><td>most codes from E01 to E04 and E06: E0180, a type that does not fit; E0220, a second driver; E0339, a loop of definitions</td><td><a class="ch" href="#errors">chapter 12</a></td></tr>
+<tr><td>run</td><td>the solve</td><td>the codes that begin with E05: E0501, E0503, E0506</td><td><a class="ch" href="#simulation">chapter 10</a>, <a class="ch" href="#solver">chapter 43</a></td></tr>
+<tr><td>host</td><td>the request of a run</td><td>E0801, P0010, P0012</td><td><a class="ch" href="#analyses">chapter 11</a>, <a class="ch" href="#host">chapter 42</a></td></tr>
+</tbody></table></div>
+
+<p>The last line of the command names the stage too: <code>parse failed with 1 diagnostic(s)</code> for a file that does not parse, <code>typeck failed</code> for the checks after it. Three more codes belong to the compiler itself:</p>
+
+<div class="table-wrap"><table class="codes">
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>P0001</td><td>The construct is valid MSL and this compiler does not run it. The message names the construct; nothing is silently skipped.</td></tr>
+<tr><td>P0003</td><td>The top module you asked for does not exist.</td></tr>
+<tr><td>P0004</td><td>The compiler built an ill-formed intermediate form. This is a bug in Piperine, not in your source.</td></tr>
+</tbody></table></div>
+
+<pre data-lang="sh">piperine run divider.msl --analysis op --top Nope</pre>
+<pre data-lang="diag">P0003
+
+  × `Nope` is not a module of the root crate
+   ╭─[divider.msl:1:1]
+ 1 │ module Vsource(p: Electrical, n: Electrical) { dc: f64 = 0.0; }
+   · ▲
+   · ╰── no such top module
+ 2 │ analog for Vsource { v(p, n) +> dc; }
+   ╰────</pre>
+
+<h3>A source that runs</h3>
+
+<p>This divider is a complete design, and the file of the command above. The top module has no ports; its signals are internal nodes and its instances are the devices.</p>
+
+<!-- cli-file: divider.msl -->
+<pre data-lang="msl">module Vsource(p: Electrical, n: Electrical) { dc: f64 = 0.0; }
+analog for Vsource { v(p, n) +> dc; }
+
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// 10 V across 1 kΩ on top of 3 kΩ.
+module Divider() {
+    signal vin: Electrical;
+    signal mid: Electrical;
+    let v1 = Vsource(vin, gnd) { dc: 10.0 };
+    let r1 = Resistor(vin, mid) { r: 1k };
+    let r2 = Resistor(mid, gnd) { r: 3k };
+}</pre>
+
+<pre data-lang="sh">piperine run divider.msl --analysis op</pre>
+<pre data-lang="text" data-cli-output="piperine run divider.msl --analysis op">run divider: op, top Divider
+
+signal       value
+Divider.vin  1.000000e1
+Divider.mid  7.500000e0</pre>
+
+<p>The operating point puts <code>mid</code> at 10&nbsp;V&nbsp;·&nbsp;3&nbsp;/&nbsp;4&nbsp;=&nbsp;7.5&nbsp;V, the same number ngspice prints for the same circuit.</p>
+
+<h3>One path: compiled Rust</h3>
+
+<p>The intermediate form runs one way: it is compiled. The compiler prints the whole design as one Rust source file, builds it with the <code>rustc</code> it finds on the machine, and loads the library through the device interface of <a class="ch" href="#abi">chapter 45</a>. Analog, digital and mixed designs take the same path. A design is compiled once and cached by a hash of everything that went into it, so a second run starts at once and nothing is compiled while a simulation runs. The cache entry is checked against its recorded hash before it is loaded.</p>
+
+<p>There is nothing to choose: the command line has no flag for it and a host program no key. If the compiler cannot be found or run, the run fails and says why. The first run of a design prints one line on the error stream while it builds, <code>compiling run `divider` (top Divider) with rustc</code>, and later runs print none.</p>
+
+<h3>Reading what runs</h3>
+
+<p>The generated Rust stays on disk, formatted, and is meant to be read. Each design has a folder of its own in the cache, named by its hash: <code>rust/&lt;hash&gt;/</code> under the directory <code>PIPERINE_CACHE_DIR</code> names, or under <code>~/.cache/piperine</code> when that is not set. The folder holds the source <code>design.rs</code>, the library built from it, and a <code>manifest</code> with the hashes and the compiler used. Every item of <code>design.rs</code> names the MSL it came from, your names stay as you wrote them, and names the compiler makes up end in <code>_</code>, so they never collide with yours. Here is the resistor's analog block, from the <code>design.rs</code> of the divider:</p>
+
+<pre data-lang="rust">// Resistor.analog @ divider.msl:4:1
+fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {
+    // contribution to i(p, n), branch b0 @ divider.msl:5:34
+    let b0_flow_ = (p - n) / r;
+    [b0_flow_]
+}</pre>
+
+<p>The block is generic over a number type: run with plain floats it gives the current, run with dual numbers it gives the current and its derivatives, which is the Jacobian. Digital code reads the same way: a reaction is a function whose commits go out together when it ends, and an <code>if</code> runs one arm, the one its condition selects, and only that arm commits.</p>
+
+<p>A model that limits a junction, as the <code>Junction</code> of <a class="ch" href="#analog">chapter 7</a> does with <code>limit</code> and <code>pnjlim</code>, takes the same path: the limiter, the solver's <code>gmin()</code> and a charge term each become lines of such a block. The diode of the library is described in <a class="ch" href="#spice-diode">chapter 22</a>.</p>
+
+<pre data-lang="msl">analog for Diode {
+    let nvt   = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
+    let vcrit = nvt * (nvt / (2.0_f64.sqrt() * is)).ln();
+    let vd    = limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);
+    let id    = is * ((vd / nvt).exp() - 1.0);
+    charge(q) +> cj0 * vd;             // signal q: Charge;
+    i(a, k) +> id + gmin() * vd + ddt(q);
+}</pre>
+
+<h3>Compared with ngspice</h3>
+
+<p>Every circuit of this table has a twin written for ngspice, and a test runs both and compares every printed number. The tolerance is the same for all of them: 10<sup>−3</sup> relative, plus a floor of 1&nbsp;µV for voltages and 1&nbsp;pA for currents. The tolerance is never loosened to make a test pass. The models of the SPICE library are held the same way, device by device; <a class="ch" href="#spice">chapter 19</a> says how to read those comparisons.</p>
+
+<table>
+<tr><th>Circuit</th><th>Analysis</th><th>Worst difference</th></tr>
+<tr><td>Resistive divider, current source into a resistor</td><td>operating point</td><td>0</td></tr>
+<tr><td>Diode in series with a resistor</td><td>operating point</td><td>7.5 × 10<sup>−7</sup> relative</td></tr>
+<tr><td>Diode I–V curve</td><td>DC sweep</td><td>inside the floor</td></tr>
+<tr><td>Diode under reverse bias to −20 V</td><td>DC sweep</td><td>5.0 × 10<sup>−20</sup> A</td></tr>
+<tr><td>RC low-pass</td><td>AC</td><td>3 × 10<sup>−9</sup> in magnitude, 1.2 × 10<sup>−9</sup> rad in phase</td></tr>
+<tr><td>RC step response</td><td>transient</td><td>inside the tolerance</td></tr>
+</table>
+</section>
