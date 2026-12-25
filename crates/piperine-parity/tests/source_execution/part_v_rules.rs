@@ -65,6 +65,16 @@ module Top() {
 }
 ";
 
+/// An `at` 0.4 ticks of 1 ns in the past, which rounds to the tick of time 0, and one 0.6 ticks in the past, which rounds
+/// to the tick before it.
+const PAST: &str = "\
+module Top() {}
+digital for Top {
+    on at(-0.4n) { emit(\"near\", t: now()); }
+    on at(-0.6n) { emit(\"past\", t: now()); }
+}
+";
+
 /// An `at` 1e5 s away: 1e20 ticks of 1 fs, past the 64-bit tick range.
 const OUT_OF_RANGE: &str = "\
 module Far() {}
@@ -194,6 +204,14 @@ impl PartFive {
         }
     }
 
+    /// §13 rule 4: the argument of an `at` is rounded to the tick before it is told from the time of the instant, so a
+    /// time of the current tick fires at the next microstep and one of an earlier tick never does.
+    fn past_times_round_first() {
+        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-9), resolution: Some(1e-9), ..RequestOverrides::default() };
+        let run = SourceOutcome::of(PAST, overrides).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!((run.times("near"), run.times("past")), (vec![0.0], vec![]));
+    }
+
     /// §16: more rounds of an operating point than the session's bound is `E0506`.
     fn rounds_out_of_bound() {
         let overrides = RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() };
@@ -245,6 +263,7 @@ fn proof02_ac3_hold_test_source_naming_part_v_rule() {
     PartFive::tick_rounding();
     PartFive::stop_between_ticks();
     PartFive::time_out_of_range();
+    PartFive::past_times_round_first();
     PartFive::rounds_out_of_bound();
     PartFive::crossing_between_sweep_points();
     PartFive::rejected_steps_leave_no_record();

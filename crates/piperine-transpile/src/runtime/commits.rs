@@ -205,18 +205,13 @@ impl Commits {
     }
 
     /// Arms a timer through statement `statement`, a `REPLACE` statement on an event pin (ABI
-    /// §8.5, §9.2), for the time `at` seen at the instant `now`: a later time is due `at - now`
-    /// from now, the time of the instant itself at the next microstep (a delay of 0, C1), and a
+    /// §8.5, §9.2), for the time `at` seen at the instant of `clock`: a later time is due `at - now`
+    /// from now, a time of the instant's own tick at the next microstep (a delay of 0, C1), and a
     /// past time never (`+inf`, C1); in an analysis without time (`timed` false) nothing is armed, which is `+inf`
     /// too (§16.1 rule 3). Since the statement is `REPLACE`, each arming removes the
     /// firing an earlier one left pending, so a timer never fires for a time it no longer holds.
-    pub fn arm(&mut self, statement: u32, at: f64, now: f64, timed: bool) {
-        let after = match at {
-            _ if !timed => f64::INFINITY,
-            at if at > now => at - now,
-            at if at == now => 0.0,
-            _ => f64::INFINITY,
-        };
+    pub fn arm(&mut self, statement: u32, at: f64, clock: TimerClock, timed: bool) {
+        let after = if timed { clock.delay(at) } else { f64::INFINITY };
         self.keep(InlineCommit { fires: true, ..InlineCommit::of(statement, None, 0, CommitPayload::EMPTY, after) });
     }
 
@@ -316,8 +311,8 @@ impl SharedCommits {
     }
 
     /// Arms a timer through statement `statement`.
-    pub fn arm(&self, statement: u32, at: f64, now: f64, timed: bool) {
-        self.commits.borrow_mut().arm(statement, at, now, timed);
+    pub fn arm(&self, statement: u32, at: f64, clock: TimerClock, timed: bool) {
+        self.commits.borrow_mut().arm(statement, at, clock, timed);
     }
 
     /// Arms again a timer something moves (`Commits::rearm`).
@@ -445,13 +440,23 @@ pub(crate) mod tests {
         // later, at the next microstep for `t == now`, and never (`+inf`) for a past time or in an analysis without time
         let made = RecordedReaction::react_with(vec![CommitSiteTarget::new(true, 0); 4], |cx| {
             let mut commits = Commits::new();
-            commits.arm(0, 15e-9, 5e-9, true);
-            commits.arm(1, 5e-9, 5e-9, true);
-            commits.arm(2, 0.0, 5e-9, true);
-            commits.arm(3, 15e-9, 5e-9, false);
+            let clock = TimerClock { now: 5e-9, resolution: 1e-15, reached: f64::NEG_INFINITY };
+            commits.arm(0, 15e-9, clock, true);
+            commits.arm(1, 5e-9, clock, true);
+            commits.arm(2, 0.0, clock, true);
+            commits.arm(3, 15e-9, clock, false);
             commits.flush(cx).expect("every arming accepted");
         });
         assert_eq!(made, [(0, vec![], 15e-9 - 5e-9), (1, vec![], 0.0), (2, vec![], f64::INFINITY), (3, vec![], f64::INFINITY)]);
+        // a time is told from the instant's by its tick (§15 T2): 0.4 ticks before is the instant, 0.6 ticks before is past
+        let rounded = RecordedReaction::react_with(vec![CommitSiteTarget::new(true, 0); 2], |cx| {
+            let mut commits = Commits::new();
+            let clock = TimerClock { now: 0.0, resolution: 1e-9, reached: f64::NEG_INFINITY };
+            commits.arm(0, -0.4e-9, clock, true);
+            commits.arm(1, -0.6e-9, clock, true);
+            commits.flush(cx).expect("every arming accepted");
+        });
+        assert_eq!(rounded, [(0, vec![], 0.0), (1, vec![], f64::INFINITY)]);
     }
 
     #[test]
