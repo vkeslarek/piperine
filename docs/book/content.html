@@ -13254,7 +13254,7 @@ module Divider() {
 <tr><td>RC step response</td><td>transient</td><td>inside the tolerance</td></tr>
 </table>
 
-<p>The difference at the reverse-biased diode is rounding, and the rounding is ngspice's. ngspice adds <code>gmin</code> to the conductance of the resistor and solves with the sum, whose last digit is worth 10<sup>−15</sup> A at these voltages. Piperine checks its solution against each contribution by itself and solves once more for what is left, so its current agrees with the exact one, the saturation current plus <code>gmin</code> times the voltage, to better than 10<sup>−18</sup> A.</p>
+<p>The difference at the reverse-biased diode is rounding, and the rounding is ngspice's. It adds <code>gmin</code> to the conductance of the resistor and solves with the sum, whose last digit is worth 10<sup>−15</sup> A at these voltages. Piperine checks its solution against each contribution by itself and solves once more for what is left, so its current agrees with the exact one, the saturation current plus <code>gmin</code> times the voltage, to better than 10<sup>−18</sup> A.</p>
 
 <p>The comparison catches mistakes. Twenty-two deliberate faults were planted in the models and the compiler, such as removing <code>gmin</code> from the diode, and every fault large enough to show above the tolerance turned a test red.</p>
 

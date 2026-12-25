@@ -233,7 +233,7 @@ fn the_reverse_bias_sweep_goes_down_to_minus_20_volts() {
 fn the_reverse_sweep_worst_difference_is_the_one_the_book_prints() {
     // compiler~9a4d0af4 "2.4 × 10−15 A": the table gives the worst difference of the reverse-bias sweep
     // from ngspice, measured with the harness; it stays inside the 1 pA floor of the chapter's tolerance.
-    // compiler~c66a5d4d compiler~0322d60c: the difference is ngspice's rounding: against the closed form of the circuit,
+    // compiler~0e2e4942 compiler~0322d60c: the difference is ngspice's rounding: against the closed form of the circuit,
     // `(is + gmin |v|) / (1 + gmin)` through 1 ohm, Piperine is within 1e-18 A and ngspice off by the whole difference
     let twin = Corpus::of_repository().twin("diode_rev");
     let ran = Circuit::model(&twin).run(Circuit::overrides(&twin)).unwrap_or_else(|failure| panic!("{failure}"));
