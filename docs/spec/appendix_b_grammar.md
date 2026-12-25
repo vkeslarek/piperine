@@ -14,8 +14,8 @@ The language has **64** such constructs. Everything else a model uses is the sta
 
 | Kind | Items | Count |
 | --- | --- | --- |
-| keywords | `module` `nature` `signal` `on` `out` `flip` `after`; the second uses of `in` and `extern` (A.1) | 9 |
-| contextual keywords | `analog`, `digital` before `for` or `<`; `alias` before an identifier; `gnd` as a value name | 4 |
+| keywords | `module` `nature` `signal` `on` `out` `flip` `after` `gnd`; the second uses of `in` and `extern` (A.1) | 10 |
+| contextual keywords | `analog`, `digital` before `for` or `<`; `alias` before an identifier | 3 |
 | operators | `+>`, `<-` | 2 |
 | calls | optional trailing parameters (`Omittable`), named arguments (§3.2) | 2 |
 | literals | SI suffixes | 1 |
@@ -78,7 +78,7 @@ The language has **64** such constructs. Everything else a model uses is the sta
 | 44 | `#[derivative(f, …)]` | attribute | the derivatives of an `extern "C" fn` | §3 rules 2 and 11 |
 | 45 | `#[derive(Repr)]` | attribute | derives the level layout | §2 |
 | 46 | `#[link(…)]` on an extern module | attribute | names the foreign implementation | §8.5 |
-| 47 | `gnd` | contextual keyword | the reference node of every continuous nature, a name no item and no binding may take (`E0457`) | §6 rule 1 |
+| 47 | `gnd` | keyword | the reference node of every continuous nature | §6 rule 1 |
 | 48 | `"osdi"` | ABI string | an OSDI analog model | §8.5 |
 | 49 | `"cosim"` | ABI string | a cosimulated discrete model | §8.5 |
 | 50 | `sim` | reserved stream | a `finish` record ends the analysis | §19 rule 2 |
@@ -488,6 +488,7 @@ postfix        ::= '.' IDENT                                                   /
                  | '?'
 args           ::= '(' ( argument ',' )* ')'                                    // `argument` (B.3.2) carries the forwarded `..name`
 primary        ::= literal
+                 | 'gnd'                                                        // the reference node (§6 rule 1)
                  | path
                  | struct_expr
                  | '(' expr ')'

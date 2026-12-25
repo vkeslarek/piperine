@@ -1330,21 +1330,20 @@ fn a_stage_attribute_parses_on_a_parameter() {
 
 #[test]
 fn name05_ac3_struct_field_enum_variant_named_gnd_accept() {
-    // NAME-05 AC 3, A.1 rule 6: `gnd` is a contextual keyword, one token class away from a plain identifier: a struct
-    // field and an enum variant named `gnd` parse, are read after `.` and `::`, and `gnd` where a value name is read is
-    // the one-segment path the resolution turns into the reference node.
-    let file = ParsedSource::file("struct Pins { gnd: f64 }\nenum Rail { gnd, vdd }\nfn f(p: Pins) -> f64 { let r = Rail::gnd; p.gnd }");
+    // NAME-05 AC 3, A.1 rule 5: `gnd` is an added keyword: a struct field and an enum variant of that name are written
+    // `r#gnd`, and a bare `gnd` where a value is read is the one-segment path the resolution turns into the reference node.
+    let file = ParsedSource::file("struct Pins { r#gnd: f64 }\nenum Rail { r#gnd, vdd }\nfn f(p: Pins) -> f64 { let r = Rail::r#gnd; p.r#gnd }");
     assert_eq!(file.items.len(), 3);
     let ItemKind::Struct(pins) = &file.items[0].kind else { panic!("{:?}", file.items[0].kind) };
     let Fields::Named(fields) = &pins.fields else { panic!("{:?}", pins.fields) };
-    assert_eq!(fields[0].name.as_ref().map(|name| name.name.as_str()), Some("gnd"));
+    assert_eq!(fields[0].name.as_ref().map(|name| (name.name.as_str(), name.raw)), Some(("gnd", true)));
     let ItemKind::Enum(rail) = &file.items[1].kind else { panic!("{:?}", file.items[1].kind) };
-    assert_eq!(rail.variants[0].name.name, "gnd");
+    assert_eq!((rail.variants[0].name.name.as_str(), rail.variants[0].name.raw), ("gnd", true));
     let read = ParsedSource::expression("v(gnd, a)");
     let SyntaxExpressionKind::Call { arguments, .. } = &read.kind else { panic!("{:?}", read.kind) };
     assert!(arguments.iter().any(|argument| SyntaxReading::is_path(&argument.value, "gnd")), "{arguments:?}");
     let (tokens, _) = piperine_language::msl::lexer::Lexer::tokenize("gnd");
-    assert!(matches!(tokens[0].0, piperine_language::msl::lexer::Token::Identifier(ref name) if name == "gnd"), "{tokens:?}");
+    assert!(matches!(tokens[0].0, piperine_language::msl::lexer::Token::Keyword(piperine_language::msl::lexer::Keyword::Gnd)), "{tokens:?}");
 }
 
 #[test]

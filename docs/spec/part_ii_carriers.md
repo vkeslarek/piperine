@@ -517,11 +517,9 @@ the flow of a branch.
 
 **Static semantics**
 
-- **§6 rule 1.** **`gnd`** is a **contextual keyword** (Appendix A): the literal of the reference node of every continuous
-  nature, wherever a value name is read. It is not a global net: a model reaches any other node only through its ports. No item and no
-  binding of a value takes the name: an item of any kind (a `mod` included), a port, a signal, a `let`, a param, a function or closure
-  parameter, a loop variable and a pattern binding named `gnd` are `E0457`. A field and an enum variant named `gnd` stay legal: they
-  are read after `.` or `::`, never as a value name. This is **exception** 13.
+- **§6 rule 1.** **`gnd`** is a **keyword** (Appendix A.1): the literal of the reference node of every continuous
+  nature. It is not a global net: a model reaches any other node only through its ports. As for every added keyword, a
+  name spelled like it is written `r#gnd`; `gnd` written for a name is `E0903`.
 - **§6 rule 2.** A **signal-flow node** is a node no nature of which implements `Flow<Q>` (§4). It has
   exactly one potential driver, checked at elaboration. A signal-flow node whose driver does not read the node is
   **explicit** (rule 19).
@@ -554,12 +552,11 @@ the flow of a branch.
   port of a nature with `flow` (`impl<N: Conservative> Conserved for N`): on anything that is not a port, the call is `E0243`, the
   one condition of a carrier method that its trait bound cannot state (**exception** 9). A probe on a carrier whose nature lacks
   the capability is an unsatisfied bound, `E0187`.
-- **§6 rule 11.** `gnd` is a contextual keyword (§6 rule 1). It may be passed as a connection and named in a branch. It has no
+- **§6 rule 11.** `gnd` is a keyword (§6 rule 1). It may be passed as a connection and named in a branch. It has no
   initial value, no flow probe of its own and no `inflow()`.
 
-> **Resolution.** `gnd` is the one name the language reserves in the name space of values; `Nature` and `str` are declarations of `std`
-> (§3.4.2), and a model may shadow them like any prelude name. `E0457` is the code of an item or a binding of a value named `gnd` (§14
-> rule 1). The prelude (§3.4.2) holds the standard library and is replaceable (§22).
+> **Resolution.** `gnd` is a keyword (§6 rule 1); `Nature` and `str` are declarations of `std` (§3.4.2), and a model may
+> shadow them like any prelude name. The prelude (§3.4.2) holds the standard library and is replaceable (§22).
 
 > **Resolution.** Rule 2 counts a node as signal-flow only when every nature meeting there
 > lacks `flow`. Its one potential driver is one module that contributes potential to

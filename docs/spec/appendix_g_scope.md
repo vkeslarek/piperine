@@ -176,7 +176,7 @@ A stdlib synchronizer whose first stage commits X (a `Logic`) when `since(d) < t
 ### G.15 Keywords as names
 
 **Status: Closed.**
-Raw identifiers are accepted for the seven added keywords and for no other word (`r#out`), listed without `r#` in metadata (Appendix A.1).
+Raw identifiers are accepted for the eight added keywords and for no other word (`r#out`), listed without `r#` in metadata (Appendix A.1).
 
 ### G.16 Shadowed probes
 
@@ -413,7 +413,7 @@ In force: §8.1.4, §8.3, §22.13.
 | G2 | Where a signal may be checked (question 2 of the same specification, not item G.2) | `where` on a signal, kept as approved, with the code `E0231` (`E0230` is `prev()` or `changed()` on a node): `signal code: Bit<u8> = 0 where code <= 168;`. A commit that makes it false fails the analysis with `E0231` naming the carrier, the value and the reaction; a false initial value is `E0231` at elaboration | §5.1.11, §8.1.1, `E0231` |
 | D1 | Which forms a reader of Rust would expect are not in the language | Appendix B.3.6 is the complete list of what is removed: type aliases, associated types, `static` items, trait-bound `where`, `impl Trait`, qualified paths, restricted `pub(..)`, loop labels, pattern parameters, references and the markers `mut`, `ref` and `move` (V1, V2). In: function-pointer types `fn(T) -> U` and a negative literal as a const generic argument. | B.3.6, §1 rule 2, A.1 |
 | D2 | Which library names exist | a closed catalogue, every item of it declared in the standard library (§22.7 to §22.12): numeric methods of floats and integers, `Option` combinators, arrays, ranges, ten iterator adaptors, derivable traits. Everything else is `E0161`. (Superseded as "without a declaration" by S4 to S6, index.md §0.11: the names are `std` declarations since the method catalogue was declared.) | Appendix H, §3.4.2 |
-| D3 | `gnd`, `Nature` and `str` | `gnd` is a contextual keyword, the literal of the reference node, that no item and no binding takes (`E0457`); `Nature` and `str` are declarations of `std::core`, shadowed like any prelude name. | §6 rule 1, A.1 rule 6 and rule 8 |
+| D3 | `gnd`, `Nature` and `str` | `gnd` is a keyword, the literal of the reference node, written `r#gnd` as a name; `Nature` and `str` are declarations of `std::core`, shadowed like any prelude name. | §6 rule 1, A.1 rule 5 and rule 8 |
 | D5 | Duplicate names, colliding imports, ambiguous globs | `E0162`, with these rules: one name per table per namespace; an item or an explicit `use` beats a glob; two globs are an error only when the name is used. | §3.4.7, §3.4.8, §3.4.9 |
 | D6 | Generic names of a behavior block | the block repeats the module's generic names in the same order and introduces none of its own. | §10 rule 6, B.3.3 item 14 |
 | D7 | `&` in argument position | superseded by V1: no position takes a borrow, an argument is the value, and `E0102` is retired. | §1 rule 2, §3.2 |
@@ -424,7 +424,7 @@ In force: §8.1.4, §8.3, §22.13.
 | D12 | Out-of-range literals | `E0909`: an SI-suffixed float literal whose nearest `f64` is infinite, an unsuffixed one whose nearest value of its own type is infinite (checked per format); an integer literal past its suffix type, or past 128 bits without a suffix. | A.2 rule 8, A.6, §1 rule 7 |
 | D13 | Where items may sit | at namespace scope, in a file or an inline `mod`; a hardware module and its blocks are in one file, any namespace of it. | §3.4.3, B.2.3 |
 | D14 | Codes of misplaced statements | `E0404` for `<-`, `+>`, `on` and `signal` in any block or body that is not theirs, a module body included; `E0121` for a `fn` body, where it wins. `bound_step` in a reaction body is refused by its stage (`E0450`, SM-23). | §10 rule 8, §3 rule 6, A.6 |
-| D15 | Raw identifiers (G.15) | `r#name` is accepted for the seven added keywords and for no other word. | A.1 rule 6, G.15 |
+| D15 | Raw identifiers (G.15) | `r#name` is accepted for the eight added keywords and for no other word. | A.1 rule 6, G.15 |
 | D16 | Field-init shorthand (G.14) | `{ r }` is accepted in param blocks and templates as in a struct expression (§1.3.3), and the tree keeps the authored form. | B.3.2, G.14 |
 | D17 | `(s)` as a place | a place is a path with indexes and fields; parentheses are rejected in a definition and in a commit (`E0900`). | B.3.2 note 4 |
 | P1 | Where a crate starts and what its files are called | the crate root is `src/lib.msl` and a source file has the extension `.msl`; `mod name;` loads `name.msl` or `name/mod.msl`. | §3.6 rule 2 |

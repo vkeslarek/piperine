@@ -2,7 +2,7 @@
 //! behavior blocks. Each is a function over the shared [`Handles`], used by
 //! [`item::build`] for the item level.
 //!
-//! `analog`, `digital` and `gnd` are contextual keywords: plain identifiers
+//! `analog` and `digital` are contextual keywords: plain identifiers
 //! that mean something only at the position a production names, so [`word`]
 //! matches them by text.
 

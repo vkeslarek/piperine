@@ -334,8 +334,7 @@ impl ResolveContext<'_> {
     }
 
     /// A single name seen from inside namespace `ns`: its items and imports, then the `pub` items of `std::prelude`,
-    /// then the prelude names of the number families (`u8`, `usize`; exception 7). The contextual keyword `gnd` is read
-    /// before every scope, by `Names::lookup` (`reserved.rs`).
+    /// then the prelude names of the number families (`u8`, `usize`; exception 7).
     pub(super) fn scope_lookup(&self, ns: DeclarationId, name: &str, prefer: Prefer, visiting: &mut Vec<Visit>) -> Option<PomResolution> {
         if let Some((found, _)) = self.namespace_item(ns, name, prefer, Some(ns), visiting) {
             return Some(PomResolution::Declaration(found));
@@ -381,6 +380,8 @@ impl ResolveContext<'_> {
         let Some(head) = segments.first() else { return walked };
         let head_name = head.name.text.as_str();
         let start = match head_name {
+            // `gnd` written bare is the keyword, the reference node; `r#gnd` is a name like any other.
+            PomResolution::GROUND_KEYWORD if !head.name.raw && segments.len() == 1 => Some(PomResolution::Ground),
             PathWord::CRATE => Some(PomResolution::Declaration(self.crate_root(ns))),
             PathWord::SELF_VALUE if segments.len() > 1 => Some(PomResolution::Declaration(ns)),
             PathWord::SUPER => self.parent_namespace(ns).map(PomResolution::Declaration),

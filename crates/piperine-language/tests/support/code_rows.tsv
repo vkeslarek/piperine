@@ -12,6 +12,5 @@ E0380	part_iii_structure.md	the target of an alias is not a module with a body, 
 E0382	part_iii_structure.md	an alias in a type position other than the head of an `impl`	
 E0441	part_iv_behavior.md	an `Event` read as a `bool` outside a guard or a reaction body;;committed where the type is not `bool`, or carried	
 E0450	part_iv_behavior.md	an expression of stage `linearized` in a reaction body, written there or reached through a function or a `let`	
-E0457	part_iv_behavior.md	an item or a binding of a value named `gnd`	`Nature`;;`str`
 E0601	part_vi_io.md	`emit` written, or reached through a function or a function value;;outside a reaction and `analog`	
 E0611	part_vi_io.md	The argument of `include_str` is not a `str` known at elaboration	

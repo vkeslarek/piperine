@@ -35,35 +35,31 @@ punctuation token (A.5, A.10).
 
 | Class | Words | Reserved |
 | --- | --- | --- |
-| added keywords | `module` `nature` `signal` `on` `out` `flip` `after` | everywhere |
+| added keywords | `module` `nature` `signal` `on` `out` `flip` `after` `gnd` | everywhere |
 | value keywords with a second use | `in` (port direction, beside `for … in`), `extern` (`extern` modules, beside `extern "C" fn`) | everywhere |
 | contextual keywords | `analog`, `digital` | only before `for` or `<` at item position |
 | contextual keywords | `alias` | only before an identifier, at the start of an item, a module body item or a statement ([§8.6](part_iii_structure.md#86-aliases)) |
-| contextual keywords | `gnd` | wherever a value name is read: it is the literal of the reference node of every continuous nature ([§6](part_ii_carriers.md#6-continuous-carriers) rule 1). It is the one contextual keyword that no item and no binding of a value may take (rule 6 below) |
 | value keywords | `as` `break` `const` `continue` `crate` `else` `enum` `extern` `false` `fn` `for` `if` `impl` `in` `let` `loop` `match` `mod` `pub` `return` `self` `Self` `struct` `super` `trait` `true` `use` `where` `while` | everywhere |
 | reserved words | `abstract` `async` `await` `become` `box` `do` `dyn` `final` `gen` `macro` `move` `mut` `override` `priv` `ref` `static` `try` `type` `typeof` `unsafe` `unsized` `virtual` `yield` | everywhere; no production accepts one |
 
-The **added keywords** are the seven words of the first row: the keywords of the mixed-signal
-constructs. The value keywords are the keywords of the value language ([Part I](part_i_values.md)).
+The **added keywords** are the eight words of the first row: the keywords of the mixed-signal
+constructs, `gnd` among them, the literal of the reference node ([§6](part_ii_carriers.md#6-continuous-carriers) rule 1). The value keywords are the keywords of the value language ([Part I](part_i_values.md)).
 
 5. An added keyword **MUST NOT** be used as an identifier, but `r#name` is an identifier for each
-   of the seven added keywords and for no other word: `r#module`, `r#nature`, `r#signal`, `r#on`,
-   `r#out`, `r#flip` and `r#after`. Any other `r#word` (`r#type`, `r#in`, `r#foo`) is `E0900`,
-   and its message lists the seven. The identifier's name is the word without `r#`, and
+   of the eight added keywords and for no other word: `r#module`, `r#nature`, `r#signal`, `r#on`,
+   `r#out`, `r#flip`, `r#after` and `r#gnd`. Any other `r#word` (`r#type`, `r#in`, `r#foo`) is `E0900`,
+   and its message lists the eight. The identifier's name is the word without `r#`, and
    metadata lists the name without `r#` ([G.15](appendix_g_scope.md)). The printer writes the
    raw form back.
 6. A contextual keyword is an ordinary identifier outside its context.
    `alias` is an identifier wherever no identifier follows it: `alias: f64;`, `let alias = 1;`,
    `use a::b as alias;` and `fn alias()` keep the name. Where an identifier follows it, it
    opens an alias item; in a module body, a block or a function that item is `E0383`
-   ([§8.6.1](part_iii_structure.md#86-aliases)). `gnd` has no context in which it is an ordinary identifier as a value
-   name: an item of any kind (a `mod` included), a port, a signal, a `let`, a param, a function or closure parameter, a loop
-   variable and a pattern binding named `gnd` are `E0457`. A field and an enum variant named `gnd` stay legal: they are read
-   after `.` or `::`, never as a value name.
+   ([§8.6.1](part_iii_structure.md#86-aliases)).
 8. Every name a model can write is a keyword (this section) or a declaration of some crate; there is no third kind.
    `Nature`, `str`, `bool`, `Event`, `uN`, `iN`, `fN`, `inf`, `settle`, the environment functions and the core primitives of
    [§14](part_iv_behavior.md#14-core-primitives) are declarations of `std::core` (§3 rule 10), so they are shadowed like any
-   prelude name ([§3.4.8](part_i_values.md#34-files-and-imports)). `gnd` is not a core name: it is the contextual keyword of the
+   prelude name ([§3.4.8](part_i_values.md#34-files-and-imports)). `gnd` is not a core name: it is a keyword of the
    table above. No other word of this rule is a keyword.
 
 > **Resolution.** The reserved words name constructs the language does not have (`unsafe`,
@@ -83,7 +79,7 @@ constructs. The value keywords are the keywords of the value language ([Part I](
 > **Resolution.** `out` is reserved, so `signal out: Electrical;` is a parse error. A carrier
 > that would be called `out` takes another name (`vout`, `y`) or the raw form,
 > `signal r#out: Electrical;`, which declares a signal named `out`. The same holds for `on`,
-> `after`, `flip`, `signal`, `module` and `nature`. `r#in` and `r#extern` stay errors: they are
+> `after`, `flip`, `signal`, `module`, `nature` and `gnd`. `r#in` and `r#extern` stay errors: they are
 > value keywords, and no value keyword has a raw form.
 
 ```rust,complete
@@ -281,7 +277,7 @@ Standard Annex 31).
 4. Identifiers are case-sensitive. Two identifiers are the same name when they are the same
    sequence of code points: no normalization is applied.
 5. An identifier has no length limit.
-6. The raw form is that of A.1 rule 5 and exists for the seven added keywords only.
+6. The raw form is that of A.1 rule 5 and exists for the eight added keywords only.
 
 > **Resolution.** Rule 4 fixes what the design leaves open for non-ASCII names. A model that
 > wants two spellings of one name to agree writes them the same way.

@@ -898,8 +898,8 @@ them. A function over a carrier is declared like `potential` (`N: Continuous`) a
 
 **Static semantics**
 
-- **§14 rule 1** `gnd` is the one core name: a contextual keyword (Appendix A) that no item and no binding of a value can take
-  (`E0457`; P1.6). `Nature` and `str` are no longer core names: they are intrinsic declarations of `std::core` (P1.3) and a model
+- **§14 rule 1** There is no core name: `gnd` is a keyword (Appendix A), so no item and no binding takes it, and `r#gnd` is the
+  name. `Nature` and `str` are no longer core names: they are intrinsic declarations of `std::core` (P1.3) and a model
   shadows them as it shadows any prelude name (§3.4.8; P1.8). The functions and modules of the table are declared in `std::core`
   (§22.8) and are library items: a model's own item of the same name shadows one as it shadows any imported item (§3.4.8), with no
   privilege lent to it by the name; the compiler knows a `std` item by the identity of its declaration, never by its spelling (P1.7). A probe function is declared like any function (§6 rule 4).
@@ -957,7 +957,6 @@ them. A function over a carrier is declared like `potential` (`N: Continuous`) a
 | `E0454` | `noise` with a negative or non-finite `psd` in a `Noise` sweep | run |
 | §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`, Appendix B.2.1, row 5); a transient of a circuit with a chain of derivatives (`E0512`) | run, or elaboration for a known value |
 | §13 rule 21 | the `ttol` or `etol` of `cross` reads a value later than `param` (`E0444`) | elaboration |
-| `E0457` | an item or a binding of a value named `gnd` (§14 rule 1) | elaboration |
 | `E0458` | a `second_integral`, `steady`, `response`, `reltol` or `abstol` of `convolve` whose content stage is later than `analysis` (§14.14.1, §14.14.2; Appendix B.2.1, row 5; P2.6) | elaboration |
 | `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer or through a `ddt`, or through a value of an instance that reads a branch flow or places a module, or the `ddx` forms a derivative of an order above 8 (§14.2.3) *(PARA REVISÃO: the `ddt`, the signal and the order)* | elaboration |
 | §8.1 | an environment function in a const context (`E0323`, `E0188`) | elaboration |

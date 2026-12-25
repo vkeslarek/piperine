@@ -28,7 +28,6 @@ impl<'design> NameResolution<'design> {
             let mut ctx = ResolveContext::new(design);
             let mut out = Output::default();
             out.diagnostics.extend(ctx.scopes.diagnostics(design));
-            out.diagnostics.extend(super::reserved::ReservedName::diagnostics(design));
             ctx.resolve_imports(&mut out);
             ctx.links = BehaviorBinding::new(&ctx).bind(&mut out);
             ctx.impls = ctx.collect_impls();

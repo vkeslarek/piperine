@@ -192,7 +192,7 @@ fn keywords_reserved_versus_contextual() {
     }
     // Contextual keywords and prelude names are ordinary identifiers.
     for word in [
-        "analog", "digital", "potential", "flow", "value", "resolve", "gnd", "settle",
+        "analog", "digital", "potential", "flow", "value", "resolve", "settle",
         "inf", "emit", "include_str", "macro_rules", "union", "u8", "str_", "outer",
     ] {
         assert_eq!(LexerSource::one_token(word), Token::Identifier(word.to_string()), "{word}");

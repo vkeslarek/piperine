@@ -1056,7 +1056,7 @@ claim	packages~39a2c81d	39a2c81dbbfe7b9b	holds	piperine/book::packages::e0175_th
 claim	packages~64f2111d	64f2111dd48641f8	holds	piperine/book::packages::e0611_is_raised_for_an_include_str_path_that_reads_the_solve	-	E0611
 claim	packages~628751c4	628751c46bfd735c	prose	-	-	A path names an item through the namespaces that hold it, with :: between the segments. use gives an item a short name in the namespace that writes it, pub makes an item visible outside its namespace, and pub use passes a name on under the namespace that re-exports it. crate is the root of your crate, self is the current namespace and super the one above it.
 claim	packages~7694a927	7694a927b1476808	holds	piperine/book::packages::nature_str_and_the_core_primitives_are_items_of_std_in_the_prelude	-	Everything else that looks built in, Nature, str and the core primitives like ddt and cross, is an ordinary item of std that reaches you through the prelude.
-claim	core-std~7ba6d22f	7ba6d22fc830c69e	holds	piperine/book::core_std::e0457_a_core_name_cannot_be_redefined	-	It needs no import and cannot be redefined: an item or a binding with that name is error E0457.
+claim	core-std~7ba6d22f	7ba6d22fc830c69e	holds	piperine/book::core_std::e0903_a_core_name_cannot_be_redefined	-	It needs no import and cannot be redefined: an item or a binding with that name is error E0457.
 claim	core-std~4a623316	4a62331612df89d9	prose	-	-	Every other name the language gives is a declaration of std::core or of the prelude, and yours hides it.
 claim	core-std~b042f295	b042f2955ef00e52	prose	-	-	What a nature can do: Potential<Q> gives its carriers a potential of the quantity Q and Flow<Q> a flow, each with its UNITS and ABSTOL; a nature that has a potential is Continuous.
 claim	core-std~46850319	4685031956ecb85c	prose	-	-	The engine gives them to each nature you declare.
@@ -1064,7 +1064,7 @@ claim	core-std~c59252de	c59252de190bd867	holds	piperine/book::core_std::the_prob
 claim	core-std~e4393c2d	e4393c2d3f5c1cb5	holds	piperine/book::core_std::the_library_declares_the_noise_sources_and_the_monitors_only_report	-	Noise sources with a flat, a 1/f and a tabulated spectrum.
 claim	core-std~96074bac	96074bac5dd68cf8	holds	piperine/book::core_std::the_library_declares_the_noise_sources_and_the_monitors_only_report	-	Monitors only report: each is a module that calls require when the property it watches fails.
 claim	core-std~2d426657	2d426657368ed543	holds	piperine/book::core_std::e0125_only_std_declares_an_engine_item	-	Only std may declare one; the same line in your crate is error E0125.
-claim	core-std~54d7c51d	54d7c51dcbbfeac4	holds	piperine/book::core_std::e0457_a_core_name_cannot_be_redefined	-	E0457
+claim	core-std~54d7c51d	54d7c51dcbbfeac4	holds	piperine/book::core_std::e0903_a_core_name_cannot_be_redefined	-	E0457
 claim	core-std~39983c1d	39983c1dbbf53932	holds	piperine/book::core_std::e0125_only_std_declares_an_engine_item	-	E0125
 claim	core-std~64ee8b1d	64ee8b1dd483286f	holds	piperine/book::core_std::e0603_the_reserved_streams_take_records_from_reactions_only	-	E0603
 claim	core-std~39a5d01d	39a5d01dbc00bf0a	holds	piperine/book::core_std::e0161_the_inherited_library_is_a_closed_list	-	E0161

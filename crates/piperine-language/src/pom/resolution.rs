@@ -22,14 +22,14 @@ pub enum PomResolution {
         /// The width the name gives: `8` for `u8`, `64` for `usize`.
         width: u8,
     },
-    /// The contextual keyword `gnd` (Appendix A rule 7): the reference node, which no declaration is.
+    /// The keyword `gnd` (§6 rule 1): the reference node, which no declaration is.
     Ground,
     /// Needs type inference; no diagnostic.
     Deferred(DeferReason),
 }
 
 impl PomResolution {
-    /// The spelling of the contextual keyword that resolves to [`PomResolution::Ground`] (Appendix A rule 7).
+    /// The spelling of the keyword that resolves to [`PomResolution::Ground`].
     pub const GROUND_KEYWORD: &'static str = "gnd";
 
     /// The declaration it is, when it is one.

@@ -15,7 +15,7 @@ A name that cannot be resolved is a hole in the navigation, not a failure: the s
 | --- | --- | --- |
 | 0. Load | finds and reads the files of the source tree (`mod b;` follows Rust's layout) | files, `E0161` for a missing, ambiguous or cyclic `mod` file |
 | 1. Lower | builds the declaration tree and the body arenas from the syntax tree, with every slot unset | all nodes |
-| 2. Scopes | per-namespace type and value tables, per-module member tables | `E0457`, `E0330`, `E0162` |
+| 2. Scopes | per-namespace type and value tables, per-module member tables | `E0330`, `E0162` |
 | 3. Imports | `use` items, `self`/`super`/`crate`, visibility, `std::prelude` | import resolution |
 | 4. Behaviors | binds each `analog`/`digital` block to its module | `BehaviorData::module`, `ModuleData::behaviors`, `E0401`, `E0402`, `E0403` |
 | 5. Names | every path with its lexical scope stack; then the chains of the aliases | `PathSegment::resolution`, `E0161`, `E0380`, `E0381`, `E0382` |
@@ -43,7 +43,7 @@ A single-segment name is looked up in this order; the first hit wins.
 3. **The dependency names of the crate** that holds the path (`std` among them): the name resolves to the root namespace of that crate, so `util::cells::Cell` reads a module of the dependency `util`. In an ordinary path an item or an import of step 2 wins over a dependency of the same name, when it is in the type namespace (a `mod`, `struct`, `enum`, `nature`, `module` or `trait`, or an import of one): the first segment of a longer path is looked up there only, so a `fn` or `const` of that name hides nothing; the first segment of a `use` path that names both is `E0163`. `crate` is the root namespace of the crate that holds the path.
 4. **The prelude**: the `pub` items of the namespace `prelude` of the standard library (`std::prelude`) are visible in every file; a dependency name hides a prelude item.
 5. **The prelude families and `gnd`** (below): a name of a family of numbers (`u8`, `i32`, `f64`, `usize`, `isize`)
-   resolves to `PomResolution::PreludeFamily`, and the contextual keyword `gnd` to `PomResolution::Ground`.
+   resolves to `PomResolution::PreludeFamily`, and the keyword `gnd` to `PomResolution::Ground`.
 
 A multi-segment path resolves one segment at a time: the first as above (or `crate`, `self`,
 `super`), each next one inside what the previous named (a namespace's items, a module's
@@ -174,8 +174,8 @@ associated name written through a generic (`A::WIDTH`) resolves through its boun
 (`Repr::WIDTH` of `std::traits` for `A: Repr`), `E0161` when no bound has it and none leaves it to the checker, and
 `Deferred(BuiltinTraitMember)` (silently) through a library trait whose items the core gives each type (`Default`,
 `PartialOrd`, ..), `Nature` or `Fn`. `Mode::WIDTH` on a struct or an enum reads the item of `Repr` the same way. A namespace
-item named `gnd`, `Nature` or `str` is `E0457`; one named like a core function or module of `std::core` shadows it like any
-imported item.
+item named like a core function or module of `std::core` shadows it like any imported item; `gnd` is a keyword, so no item
+takes the name.
 
 ```rust
 use piperine_language::pom::{Design, LanguageItem, NumberFamily, PomResolution, PrimitiveType};
@@ -362,7 +362,6 @@ parser, such as `E0900`) are copied into `Design::diagnostics()` first, with the
 | `E0401` | 4 | `§10` | a behavior block with no usable module | the target path |
 | `E0402` | 4 | `§10` | a behavior block for an `extern` module | the target path |
 | `E0403` | 4 | `§10` | the generic names of a behavior block differ from its module's | the head of the block |
-| `E0457` | 2 | `§14` | a namespace item named `gnd`, `Nature` or `str` | the item's name |
 
 ```msl
 module M() { signal s: Bit; signal s: Bit; }     // E0330
@@ -380,7 +379,7 @@ fn codes(src: &str) -> Vec<String> {
 assert_eq!(codes("const K: f64 = missing;"), ["E0161"]);
 assert_eq!(codes("mod a { fn hidden() {} }\nconst K: f64 = a::hidden;"), ["E0161"]);
 assert_eq!(codes("nature Bit; impl Discrete<bool> for Bit {}\nmodule M() { signal s: Bit; signal s: Bit; }"), ["E0330"]);
-assert_eq!(codes("fn gnd() {}"), ["E0457"]);
+assert_eq!(codes("fn gnd() {}"), ["E0903"]);
 assert_eq!(codes("fn ddt() {}"), Vec::<String>::new());
 assert_eq!(codes("analog for Nowhere {}"), ["E0401"]);
 assert_eq!(codes("extern \"osdi\" module D() {}\nanalog for D {}"), ["E0402"]);

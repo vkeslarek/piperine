@@ -1059,7 +1059,7 @@ What a name refers to.
 | `Unresolved` | — | Not looked at yet, or nothing has that name (then `E0161`). |
 | `Declaration` | `(DeclarationId)` | A declaration of this design. |
 | `PreludeFamily` | `{ declaration: DeclarationId, width: u8 }` | A prelude name of a family of numbers (`u8`, `i32`, `f64`, `usize`, `isize`; exception 7): the intrinsic struct `UInt`, `Int` or `Float` of `std::core`, with the width the name gives. |
-| `Ground` | — | The contextual keyword `gnd` (Appendix A rule 7), the one name that is no declaration. `PomResolution::GROUND_KEYWORD` is its spelling. |
+| `Ground` | — | The keyword `gnd` (§6 rule 1), the reference node, which is no declaration. `PomResolution::GROUND_KEYWORD` is its spelling. |
 | `Deferred` | `(DeferReason)` | Needs type inference; no diagnostic. |
 
 ### `DeferReason`
