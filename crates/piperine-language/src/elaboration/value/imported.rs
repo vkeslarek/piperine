@@ -21,7 +21,7 @@ impl ValueLowering<'_, '_, '_> {
         let params = self.state.constants.frame_params().overlaid(bindings);
         let outer = self.state.constants.set_frame_params(params);
         // an instance of a generic type over a param (`Option<[f64; n]>`) is entered in the IR's types where its first value is read
-        let held = self.typed(expr).and_then(|t| {
+        let held = self.folded_type(expr).and_then(|t| {
             self.register_instances(&t);
             self.value_type(&t)
         });

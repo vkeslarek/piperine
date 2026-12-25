@@ -70,7 +70,7 @@ impl ConstEval<'_, '_> {
             let PomResolution::Declaration(param) = field.resolution else { continue };
             let mut value = self.fold(field.value, bindings)?;
             // a closure or a function a param holds is its number, as `StructureLowering::fold_param_value` holds it
-            if matches!(self.types.value_type(field.value), Some(CheckedType::Fn(..))) {
+            if matches!(self.folded_type(field.value), Some(CheckedType::Fn(..))) {
                 value = self.callable_constant(field.value, value)?;
             }
             self.known_callable(param, value)?;
@@ -110,7 +110,7 @@ impl ConstEval<'_, '_> {
     /// where the template is placed: what a length there is written over is known here alone.
     pub(in crate::elaboration) fn written_fields(&mut self, values: &[BodyExpressionId], bindings: &Bindings) -> Vec<WrittenField> {
         let outer = self.set_frame_params(self.frame_params().overlaid(bindings));
-        let written = values.iter().map(|value| WrittenField { value_type: self.typed(*value), lengths: self.given_lengths(&[*value], bindings) }).collect();
+        let written = values.iter().map(|value| WrittenField { value_type: self.folded_type(*value), lengths: self.given_lengths(&[*value], bindings) }).collect();
         self.set_frame_params(outer);
         written
     }

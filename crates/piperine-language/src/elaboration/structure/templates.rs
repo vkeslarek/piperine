@@ -185,7 +185,7 @@ impl StructureLowering<'_, '_, '_> {
         let mut constants = Vec::with_capacity(template.fields.len());
         for ((param, tree, expr), written) in template.fields.iter().zip(&template.written) {
             // the type the value has where it is written, unless it holds a parameter only the placement gives
-            let held = written.value_type.clone().filter(|held| !held.has_param()).or_else(|| self.typed(*expr));
+            let held = written.value_type.clone().filter(|held| !held.has_param()).or_else(|| self.folded_type(*expr));
             let value = self.typed_field_constant(*expr, tree, held)?;
             constants.push((*param, value, *expr));
         }
@@ -206,7 +206,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The tree `tree`, the value of the expression `expr` of a template's block, as a constant of the IR's arena. The value of a
     /// bare `T` bound to an `Option<T>` param is held as its `Some` (`fold_param_value`, `template_literal`), so it has that type.
     pub(in crate::elaboration) fn template_field_constant(&mut self, expr: BodyExpressionId, tree: &ConstTree) -> Result<TypeConstant, ConstFault> {
-        let held = self.typed(expr);
+        let held = self.folded_type(expr);
         self.typed_field_constant(expr, tree, held)
     }
 
@@ -261,7 +261,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Whether the param `expr` gives a value holds a template or a `str` in a part of its value (`is_held_type`).
     fn gives_held_value(&self, expr: BodyExpressionId) -> bool {
-        let given = match self.typed(expr) {
+        let given = match self.folded_type(expr) {
             Some(held) if self.state.types.implicit_some(expr) => crate::types::CheckedType::optional(self.state.design, held),
             other => other,
         };
@@ -303,20 +303,21 @@ impl StructureLowering<'_, '_, '_> {
         if self.gives_held_value(expr) {
             return self.fold_held_value(expr, bindings);
         }
-        let BodyExpressionKind::Struct { fields: written, class: StructClass::Template(module), .. } = self.state.design.expression_node(expr).kind.clone() else {
+        let as_written = self.state.types.lifted(expr).is_none();
+        let (BodyExpressionKind::Struct { fields: written, class: StructClass::Template(module), .. }, true) = (self.state.design.expression_node(expr).kind.clone(), as_written) else {
             // a closure or a function: the number of the function value it is (`callables.rs`)
-            if matches!(self.typed(expr), Some(crate::types::CheckedType::Fn(..))) {
+            if matches!(self.folded_type(expr), Some(crate::types::CheckedType::Fn(..))) {
                 return self.state.constants.callable_value(expr, bindings);
             }
             // an array of templates: the numbers of its elements (a param declared `[Cell; 2]`)
-            if let Some(crate::types::CheckedType::Array(element, _)) = self.typed(expr)
+            if let Some(crate::types::CheckedType::Array(element, _)) = self.folded_type(expr)
                 && matches!(*element, crate::types::CheckedType::Module(_))
             {
                 let numbers = self.state.constants.tree(expr, bindings)?;
                 return self.import_template_numbers(expr, &numbers);
             }
             // a `str` is the index of its text in the design's table
-            if matches!(self.typed(expr), Some(crate::types::CheckedType::Str)) {
+            if matches!(self.folded_type(expr), Some(crate::types::CheckedType::Str)) {
                 let (_, text) = self.state.constants.text_of_expression(expr, bindings)?;
                 return Ok(self.intern_text(&text));
             }
@@ -325,7 +326,7 @@ impl StructureLowering<'_, '_, '_> {
                 return self.values().implicit_some_constant(expr, bindings);
             }
             // a composite folds to a constant of the IR's arena (`consts/imported.rs`)
-            if self.typed(expr).is_some_and(|ty| ty.is_composite() || matches!(ty, crate::types::CheckedType::Enum(_))) {
+            if self.folded_type(expr).is_some_and(|ty| ty.is_composite() || matches!(ty, crate::types::CheckedType::Enum(_))) {
                 return self.values().composite_constant(expr, bindings);
             }
             return self.state.constants.value(expr, bindings);

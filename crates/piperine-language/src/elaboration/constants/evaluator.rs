@@ -368,6 +368,14 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.types.value_type(expr).map(|ty| self.resolved(ty))
     }
 
+    /// The type of what `expr` folds to ([`ConstEval::fold`]): the one a model's own `lift` gives it (§3.2.3), else its own.
+    pub(in crate::elaboration) fn folded_type(&self, expr: BodyExpressionId) -> Option<CheckedType> {
+        match self.types.lifted_type(expr).filter(|_| !self.types.implicit_some(expr)) {
+            Some(lifted) => Some(self.resolved(lifted)),
+            None => self.typed(expr),
+        }
+    }
+
     /// The type of the port or signal `decl` when it is a carrier or an array of them, under the substitution.
     pub(in crate::elaboration) fn typed_carrier(&self, decl: DeclarationId) -> Option<CheckedType> {
         self.types.carrier(decl).map(|ty| self.resolved(ty))

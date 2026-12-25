@@ -385,5 +385,6 @@ impl ExpressionTyping<'_, '_> {
         }
         self.reach(lift.item);
         self.state.result.lifts.insert(expr, lift);
+        self.state.result.lifted_types.insert(expr, expected.clone());
     }
 }
