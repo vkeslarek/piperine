@@ -1,0 +1,1060 @@
+<!-- ===================================================== 7 -->
+<section id="analog" class="chapter">
+<p class="ch-num">Chapter 7</p>
+<h2>Analog behavior</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> place parts on nodes of any nature and build them into a hierarchy (<a class="ch" href="#natures">chapter 4</a> and <a class="ch" href="#modules">chapter 5</a>), and report what a design does with <code>emit</code> (<a class="ch" href="#values">chapter 3</a>). <strong>By the end of this chapter</strong> you have written a diode and built a clipper around it, printed its waveform, held the instant at which it starts to clip against a hand value, and read a trace of Newton's method on a bias point that takes it 172 tries, then 30, then 5. <strong>It prepares</strong> <a class="ch" href="#mixed">chapter 9</a>, where such circuits meet logic, and <a class="ch" href="#simulation">chapter 10</a>, which explains the solver whose steps you watch here.</p>
+</div>
+
+<p>Every part you have placed so far had an inside of one or two lines. This chapter is about that inside: the <code>analog</code> block, the equations of a module. To find the voltages of a circuit, the solver guesses them, evaluates every <code>analog</code> block, corrects the guess and repeats. That is Newton's method, and each round is an <em>iteration</em>. So keep one picture in mind for the whole chapter: <strong>an <code>analog</code> block is straight-line code that runs at every Newton iteration and remembers nothing between iterations.</strong> The past comes only from what is built to hold it, such as <code>ddt</code>, and from digital signals.</p>
+
+<h3>Two ways to write a branch: how fast does the current of a coil rise?</h3>
+
+<p>Put a 1&nbsp;V step on a coil: an inductance of 1&nbsp;mH with 10&nbsp;Ω of wire in series. The current cannot jump. It rises toward 1&nbsp;V&nbsp;/&nbsp;10&nbsp;Ω&nbsp;=&nbsp;100&nbsp;mA with the time constant L&nbsp;/&nbsp;R&nbsp;=&nbsp;100&nbsp;µs, so one time constant after the step it should be at 63.2&nbsp;mA. To check that you need an inductor, and writing one shows the two ways a module can state what a branch does.</p>
+
+<!-- cli-file: coil.msl -->
+<pre data-lang="msl">use std::spice::source::VoltageSource;
+use std::spice::source::waveform::pulse;
+
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+module Inductor(p: Electrical, n: Electrical) { l: f64 where l > 0.0; signal phi: Flux; }
+analog for Inductor { flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi); }     // v = dφ/dt
+
+/// A 1 V step into a coil: 1 mH in series with its 10 Ω.
+module Coil() {
+    signal drive: Electrical;
+    signal mid: Electrical;
+    let v1 = VoltageSource(drive, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 100u, tr: 1u, tf: 1u } };
+    let r1 = Resistor(drive, mid) { r: 10.0 };
+    let l1 = Inductor(mid, gnd) { l: 1m };
+}</pre>
+
+<p>A <strong>branch</strong> is a pair of nodes. A <strong>probe</strong> reads it: <code>v(a, b)</code> is the voltage from <code>a</code> to <code>b</code>, and <code>i(a, b)</code> the current this module puts through that branch. A <strong>contribution</strong> writes it, in one of two ways:</p>
+
+<ul>
+<li><strong><code>i(p, n) +&gt; x;</code></strong> adds <code>x</code> to the branch's current. The branch behaves as a current source of value <code>x</code>, and <code>x</code> usually depends on <code>v(p, n)</code>. That is the resistor here, and the capacitor of <a class="ch" href="#welcome">chapter 1</a>.</li>
+<li><strong><code>v(p, n) +&gt; x;</code></strong> adds <code>x</code> to the branch's voltage. The branch becomes a voltage source, and the solver finds the current it needs. That is the inductor: its voltage is the derivative of its flux.</li>
+<li><strong><code>flux(phi) +&gt; l * i(p, n);</code></strong> reads that current. Once a branch has a voltage contribution, <code>i(p, n)</code> is the current the solver found for it. The inductor is the mirror image of the capacitor, which contributes a current computed from its voltage.</li>
+<li><strong><code>VoltageSource</code> and <code>pulse</code></strong> come from the library, by the two <code>use</code> lines. The source takes a <code>waveform</code>, and <code>pulse { … }</code> is one: from <code>v1</code> to <code>v2</code> after the delay <code>td</code>, with a rise time <code>tr</code> and a fall time <code>tf</code>. <a class="ch" href="#spice-sources">Chapter 21</a> has every waveform; you do not have to write a source to use one.</li>
+</ul>
+
+<p>Contributions <em>add up</em>, which is why the arrow has a plus in it: two lines that contribute a current to the same branch are two elements in parallel. Leave out the second node and it is <code>gnd</code>.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the file as <code>coil.msl</code>. <code>--print 'i(l1)'</code> asks for the current through the instance <code>l1</code>:</p>
+<pre data-lang="sh">piperine run coil.msl --analysis transient --stop 600e-6 --print drive --print 'i(l1)' --print-step 100e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run coil.msl --analysis transient --stop 600e-6 --print drive --print 'i(l1)' --print-step 100e-6">run coil: transient, top Coil
+
+time         Coil.drive  i(Coil.l1)
+0.000000e0   0.000000e0  0.000000e0
+1.000000e-4  0.000000e0  0.000000e0
+2.000000e-4  1.000000e0  6.303061e-2
+3.000000e-4  1.000000e0  8.639637e-2
+4.000000e-4  1.000000e0  9.499631e-2
+5.000000e-4  1.000000e0  9.816021e-2
+6.000000e-4  1.000000e0  9.932329e-2</pre>
+</div>
+
+<p>At 200&nbsp;µs, one time constant after the delay, the current is 63.03&nbsp;mA, where the pencil said 63.2. The difference is the rise time: the source takes 1&nbsp;µs to reach 1&nbsp;V, which is the same to the coil as a clean step half a microsecond late. Put 99.5&nbsp;µs in the formula, 100&nbsp;·&nbsp;(1&nbsp;&minus;&nbsp;e<sup>&minus;0.995</sup>), and you get the 63.03 of the table. The model knew about the edge you gave it; the first estimate did not.</p>
+
+<p>Notice what you did not write. There is no derivative of the inductor's equation anywhere. The solver needs to know how each current changes with each voltage, and it works that out from the expressions, through function calls and through every module you place. There is no table of derivatives to get wrong.</p>
+
+<h3>A circuit that is not linear: a diode clipper</h3>
+
+<p>Resistors, capacitors and coils answer in proportion. Most of electronics does not. A 2&nbsp;V sine drives a resistor into two diodes back to back: while the input is small no diode conducts and the output follows it, and when the input grows the conducting diode holds the output near 0.65&nbsp;V. Where does the clipping start, and how high does the output go?</p>
+
+<!-- cli-file: clipper.msl -->
+<pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// A sine voltage source of amplitude `amp` and frequency `f`.
+module Vsin(p: Electrical, n: Electrical) {
+    amp: f64 = 1.0;
+    f: f64 = 1k where f > 0.0;
+}
+analog for Vsin {
+    v(p, n) +> amp * (2.0 * PI * f * now()).sin();
+    bound_step(0.02 / f);                    // never fewer than 50 points per period
+}
+
+/// Junction diode: i = is · (exp(v / (n · vt)) − 1).
+module Diode(a: Electrical, k: Electrical) {
+    is: f64 = 1e-14 where is > 0.0;
+    n: f64 = 1.0 where n > 0.0;
+}
+analog for Diode {
+    let nvt = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
+    i(a, k) +> is * (limexp(v(a, k) / nvt) - 1.0);
+}
+
+module Clipper() {
+    signal vin: Electrical;
+    pub signal vout: Electrical;
+    signal over: Tracked;                    // what the monitor below watches
+    let src = Vsin(vin, gnd) { amp: 2.0, f: 1k };
+    let r1 = Resistor(vin, vout) { r: 1k };
+    let d1 = Diode(vout, gnd);
+    let d2 = Diode(gnd, vout);
+}</pre>
+
+<p>The new pieces, in order:</p>
+
+<ol class="steps">
+<li><strong><code>now()</code></strong> is the simulation time, so the source is a plain function of time. This time the source is written out, to show that there is nothing in the library's that you could not write. At the operating point <code>now()</code> is 0 and the source sits at 0&nbsp;V.</li>
+<li><strong><code>bound_step(dt);</code></strong> caps the next time step. The solver chooses its steps from how fast the circuit moves, and a smooth source into a clipper could be stepped over. This line guarantees at least 50 points per period.</li>
+<li><strong><code>let nvt = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));</code></strong> A <code>let</code> inside <code>analog</code> is a local of this iteration. <code>vt(t)</code> is the thermal voltage <em>kT/q</em> at the temperature you pass, 25.865&nbsp;mV at the library's ambient of 300.15&nbsp;K. The run's temperature is an <code>Option</code> (<a class="ch" href="#types">chapter 6</a>): <code>None</code> unless the run sets one, and then the model falls back to the ambient.</li>
+<li><strong><code>limexp(x)</code></strong> equals <code>x.exp()</code> once the solver has converged. While it iterates, it keeps the exponential from being asked for an absurd value. A later section shows what that buys, in numbers.</li>
+<li><strong><code>Diode(vout, gnd)</code></strong> binds no params, so both diodes take the defaults.</li>
+<li><strong><code>signal over: Tracked;</code></strong> is for the monitor that comes next.</li>
+</ol>
+
+<h3>The waveform and the moment: <code>on settle()</code> and <code>on cross</code></h3>
+
+<p>The two questions ask for two kinds of output. "How high does it go" wants the waveform: <code>vin</code> and <code>vout</code> over time. "Where does clipping start" wants one moment: the time at which the output passes 0.6&nbsp;V, and the input at that time. Each is a reaction, added to the same file:</p>
+
+<!-- cli-file: clipper.msl -->
+<pre data-lang="msl">analog for Clipper { potential(over) +> v(vout) - 0.6; }
+digital for Clipper {
+    on settle() {
+        emit("wave", t: now(), vin: v(vin), vout: v(vout));
+    }
+    on cross(over) {
+        emit("clip", t: now(), vin: v(vin));
+    }
+}</pre>
+
+<ul>
+<li><strong><code>on settle()</code></strong> fires once per <strong>time point</strong>: a time at which the solver has an accepted solution, after everything else at that time has finished. The reaction reads that solution, so the stream <code>wave</code> is the table you would plot, one record per accepted time point and none for a step the solver tried and threw away.</li>
+<li><strong><code>on cross(over)</code></strong> fires when the tracked quantity <code>over</code>, here <code>v(vout) − 0.6</code>, goes from negative to positive. The solver locates the crossing in time, between two of its steps, so the answer does not depend on where the time points happened to fall.</li>
+</ul>
+
+<p>Predict the record before you run. At 0.6&nbsp;V the diode carries 10<sup>&minus;14</sup>&nbsp;·&nbsp;e<sup>0.6&nbsp;/&nbsp;0.025865</sup>, which is 0.119&nbsp;mA. That current drops 0.119&nbsp;V over the 1&nbsp;kΩ resistor, so the input is then at 0.719&nbsp;V. A 2&nbsp;V sine at 1&nbsp;kHz is at 0.719&nbsp;V when its angle is asin(0.3594), 0.3676&nbsp;rad: 58.5&nbsp;µs into the period.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the clipper with its two blocks as <code>clipper.msl</code>. Two periods, the <code>clip</code> records on the terminal, the waveform as a picture. The command prints the records, then a row for each of its 113 time points, then the name of the plot; these are its first three lines:</p>
+<pre data-lang="sh">piperine run clipper.msl --analysis transient --stop 2e-3 --print vin --print vout --stream clip --plot clipper.svg</pre>
+<pre data-lang="text" data-cli-output="piperine run clipper.msl --analysis transient --stop 2e-3 --print vin --print vout --stream clip --plot clipper.svg" data-cli-lines="1-3">run clipper: transient, top Clipper
+@5.850282e-5 Clipper clip t=5.850282e-5 vin=7.187239e-1
+@1.058503e-3 Clipper clip t=1.058503e-3 vin=7.187239e-1
+
+time         Clipper.vin    Clipper.vout
+0.000000e0   0.000000e0     0.000000e0
+2.000000e-6  2.513208e-2    2.513208e-2
+5.000000e-6  6.282152e-2    6.282152e-2
+9.500000e-6  1.193096e-1    1.193096e-1
+1.625000e-5  2.038489e-1    2.038489e-1
+2.637500e-5  3.299231e-1    3.299196e-1
+4.156250e-5  5.163736e-1    5.123645e-1
+5.831603e-5  7.165329e-1    5.996065e-1
+5.842973e-5  7.178667e-1    5.998472e-1
+5.847376e-5  7.183831e-1    5.999399e-1
+5.849106e-5  7.185860e-1    5.999763e-1
+5.849790e-5  7.186661e-1    5.999906e-1
+5.850060e-5  7.186979e-1    5.999963e-1
+5.850167e-5  7.187104e-1    5.999985e-1
+5.850282e-5  7.187239e-1    6.000009e-1
+7.850282e-5  9.469781e-1    6.257461e-1
+9.850282e-5  1.160298e0     6.383060e-1
+1.185028e-4  1.355319e0     6.462270e-1
+1.385028e-4  1.528966e0     6.517305e-1
+1.585028e-4  1.678500e0     6.557012e-1
+1.785028e-4  1.801564e0     6.585749e-1
+1.985028e-4  1.896215e0     6.605905e-1
+2.185028e-4  1.960962e0     6.618858e-1
+2.385028e-4  1.994784e0     6.625379e-1
+2.585028e-4  1.997146e0     6.625828e-1
+2.785028e-4  1.968013e0     6.620231e-1
+2.985028e-4  1.907843e0     6.608279e-1
+3.185028e-4  1.817585e0     6.589270e-1
+3.385028e-4  1.698662e0     6.561939e-1
+3.585028e-4  1.552951e0     6.524086e-1
+3.785028e-4  1.382748e0     6.471751e-1
+3.985028e-4  1.190739e0     6.397046e-1
+4.185028e-4  9.799514e-1    6.281009e-1
+4.385028e-4  7.537092e-1    6.057032e-1
+4.585028e-4  5.155805e-1    5.116766e-1
+4.785028e-4  2.693208e-1    2.693205e-1
+4.985028e-4  1.881380e-2    1.881380e-2
+5.185028e-4  -2.319899e-1   -2.319898e-1
+5.385028e-4  -4.791350e-1   -4.780704e-1
+5.585028e-4  -7.187239e-1   -6.000009e-1
+5.785028e-4  -9.469781e-1   -6.257461e-1
+5.985028e-4  -1.160298e0    -6.383060e-1
+6.185028e-4  -1.355319e0    -6.462270e-1
+6.385028e-4  -1.528966e0    -6.517305e-1
+6.585028e-4  -1.678500e0    -6.557012e-1
+6.785028e-4  -1.801564e0    -6.585749e-1
+6.985028e-4  -1.896215e0    -6.605905e-1
+7.185028e-4  -1.960962e0    -6.618858e-1
+7.385028e-4  -1.994784e0    -6.625379e-1
+7.585028e-4  -1.997146e0    -6.625828e-1
+7.785028e-4  -1.968013e0    -6.620231e-1
+7.985028e-4  -1.907843e0    -6.608279e-1
+8.185028e-4  -1.817585e0    -6.589270e-1
+8.385028e-4  -1.698662e0    -6.561939e-1
+8.585028e-4  -1.552951e0    -6.524086e-1
+8.785028e-4  -1.382748e0    -6.471751e-1
+8.985028e-4  -1.190739e0    -6.397046e-1
+9.185028e-4  -9.799514e-1   -6.281009e-1
+9.385028e-4  -7.537092e-1   -6.057032e-1
+9.585028e-4  -5.155805e-1   -5.116766e-1
+9.785028e-4  -2.693208e-1   -2.693205e-1
+9.985028e-4  -1.881380e-2   -1.881380e-2
+1.018503e-3  2.319899e-1    2.319898e-1
+1.038503e-3  4.791350e-1    4.780704e-1
+1.058503e-3  7.187239e-1    6.000009e-1
+1.078503e-3  9.469781e-1    6.257461e-1
+1.098503e-3  1.160298e0     6.383060e-1
+1.118503e-3  1.355319e0     6.462270e-1
+1.138503e-3  1.528966e0     6.517305e-1
+1.158503e-3  1.678500e0     6.557012e-1
+1.178503e-3  1.801564e0     6.585749e-1
+1.198503e-3  1.896215e0     6.605905e-1
+1.218503e-3  1.960962e0     6.618858e-1
+1.238503e-3  1.994784e0     6.625379e-1
+1.258503e-3  1.997146e0     6.625828e-1
+1.278503e-3  1.968013e0     6.620231e-1
+1.298503e-3  1.907843e0     6.608279e-1
+1.318503e-3  1.817585e0     6.589270e-1
+1.338503e-3  1.698662e0     6.561939e-1
+1.358503e-3  1.552951e0     6.524086e-1
+1.378503e-3  1.382748e0     6.471751e-1
+1.398503e-3  1.190739e0     6.397046e-1
+1.418503e-3  9.799514e-1    6.281009e-1
+1.438503e-3  7.537092e-1    6.057032e-1
+1.458503e-3  5.155805e-1    5.116766e-1
+1.478503e-3  2.693208e-1    2.693205e-1
+1.498503e-3  1.881380e-2    1.881380e-2
+1.518503e-3  -2.319899e-1   -2.319898e-1
+1.538503e-3  -4.791350e-1   -4.780704e-1
+1.558503e-3  -7.187239e-1   -6.000009e-1
+1.578503e-3  -9.469781e-1   -6.257461e-1
+1.598503e-3  -1.160298e0    -6.383060e-1
+1.618503e-3  -1.355319e0    -6.462270e-1
+1.638503e-3  -1.528966e0    -6.517305e-1
+1.658503e-3  -1.678500e0    -6.557012e-1
+1.678503e-3  -1.801564e0    -6.585749e-1
+1.698503e-3  -1.896215e0    -6.605905e-1
+1.718503e-3  -1.960962e0    -6.618858e-1
+1.738503e-3  -1.994784e0    -6.625379e-1
+1.758503e-3  -1.997146e0    -6.625828e-1
+1.778503e-3  -1.968013e0    -6.620231e-1
+1.798503e-3  -1.907843e0    -6.608279e-1
+1.818503e-3  -1.817585e0    -6.589270e-1
+1.838503e-3  -1.698662e0    -6.561939e-1
+1.858503e-3  -1.552951e0    -6.524086e-1
+1.878503e-3  -1.382748e0    -6.471751e-1
+1.898503e-3  -1.190739e0    -6.397046e-1
+1.918503e-3  -9.799514e-1   -6.281009e-1
+1.938503e-3  -7.537092e-1   -6.057032e-1
+1.958503e-3  -5.155805e-1   -5.116766e-1
+1.978503e-3  -2.693208e-1   -2.693205e-1
+1.998503e-3  -1.881380e-2   -1.881380e-2
+2.000000e-3  -9.797174e-16  -9.797174e-16
+wrote clipper.svg</pre>
+  <p>Open <code>clipper.svg</code> in a browser: the sine and its clipped copy on one axis. For the peaks in numbers, ask for a row every quarter period:</p>
+<pre data-lang="sh">piperine run clipper.msl --analysis transient --stop 2e-3 --print vout --print-step 2.5e-4 --stream clip</pre>
+<pre data-lang="text" data-cli-output="piperine run clipper.msl --analysis transient --stop 2e-3 --print vout --print-step 2.5e-4 --stream clip">run clipper: transient, top Clipper
+@5.850282e-5 Clipper clip t=5.850282e-5 vin=7.187239e-1
+@1.058503e-3 Clipper clip t=1.058503e-3 vin=7.187239e-1
+
+time         Clipper.vout
+0.000000e0   0.000000e0
+2.500000e-4  6.625637e-1
+5.000000e-4  3.893074e-5
+7.500000e-4  -6.625637e-1
+1.000000e-3  -3.893074e-5
+1.250000e-3  6.625637e-1
+1.500000e-3  3.893074e-5
+1.750000e-3  -6.625637e-1
+2.000000e-3  -9.797174e-16</pre>
+</div>
+
+<p>Clipping starts 58.50&nbsp;µs into each period with the input at 0.7187&nbsp;V: the pencil's numbers. The output peaks at 0.6626&nbsp;V on both sides. That has a hand value too: at the top of the sine about (2&nbsp;&minus;&nbsp;0.66)&nbsp;V&nbsp;/&nbsp;1&nbsp;kΩ&nbsp;=&nbsp;1.34&nbsp;mA flows, and a diode at 1.34&nbsp;mA sits at 0.025865&nbsp;·&nbsp;ln(1.34&nbsp;mA&nbsp;/&nbsp;10<sup>&minus;14</sup>&nbsp;A)&nbsp;=&nbsp;0.663&nbsp;V. The "0.65&nbsp;V" of a diode is this logarithm: ten times the current moves it by 60&nbsp;mV.</p>
+
+<p>The stream <code>wave</code> holds the same rows as records, for a host that wants them as data. To keep records instead of printing them, send them to a file with <code>--records wave.jsonl</code>, one JSON object per line.</p>
+
+<h3>The waveform in a program</h3>
+
+<p>A picture answers "what does it look like". A program answers "how high does it go", and the answer is a number you can test. This is where the Python host earns its place: the table of a run becomes a pandas <code>DataFrame</code> with one call, and a Matplotlib figure with another. The shell tab is the command of the box above without its plot:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run clipper.msl --analysis transient --stop 2e-3 --print vin --print vout --stream clip</pre>
+<pre data-lang="python" data-host-run="frame">import piperine
+
+with piperine.Session("clipper.msl", analysis="transient", stop=2e-3, print=["vin", "vout"], streams=["clip"]) as session:
+    table = session.run()
+
+frame = table.to_pandas()
+print(f"{len(frame)} rows")
+print(f"vin peaks at {frame['Clipper.vin'].max():.2f} V, vout at {frame['Clipper.vout'].max():.2f} V")
+table.plot().figure.savefig("clipper.png")</pre>
+<pre data-lang="rust" data-host-run="frame" data-host-lines="6-23">use std::path::Path;
+
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::file(Path::new("clipper.msl"))?;
+    let flags = RequestOverrides {
+        analysis: Some("transient".into()),
+        stop: Some(2e-3),
+        print: vec!["vin".into(), "vout".into()],
+        streams: vec!["clip".into()],
+        ..RequestOverrides::default()
+    };
+    let spec = project.request(None, &flags)?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let table = session.run(&mut Verdict::new())?;
+
+    let peak = |name: &str| {
+        let at = table.columns.iter().position(|column| column == name).expect("a printed column");
+        table.rows.iter().filter_map(|row| if let TableCell::Real(value) = row[at] { Some(value) } else { None }).fold(f64::MIN, f64::max)
+    };
+    println!("{} rows", table.rows.len());
+    println!("vin peaks at {:.2} V, vout at {:.2} V", peak("Clipper.vin"), peak("Clipper.vout"));
+    Ok(())
+}</pre>
+</div>
+
+<p>A flag that may be given several times, <code>--print</code> or <code>--stream</code>, is a list in a program. <code>table.to_pandas()</code> keeps the columns, their names and their order; from there on it is ordinary pandas. <code>table.plot()</code> draws every numeric column against the first one and gives back the Matplotlib axes, so the last line saves the picture next to the script. Both libraries are optional: install them into the environment with <code>.venv/bin/pip install pandas matplotlib</code>. In Rust the table is the same data as plain rows, and the closure <code>peak</code> does by hand what <code>max()</code> does in pandas. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="frame">113 rows
+vin peaks at 2.00 V, vout at 0.66 V</pre>
+
+<p>The source swings 2&nbsp;V and the output stops at 0.66&nbsp;V, one diode drop: the clipper clips. With no <code>print_step</code> the table has one row per step the solver accepted, 113 of them here, which is the table the command printed.</p>
+
+<h3>Looking inside Newton: why is one diode a hard case?</h3>
+
+<p>The clipper converged at every step without a sign of effort. To see what the solver does when a circuit is hard, take the smallest hard one: 5&nbsp;V through 1&nbsp;kΩ into a single diode, and ask for its operating point. By hand it takes two lines. Nearly all of the 5&nbsp;V falls on the resistor, so about 4.3&nbsp;mA flows, and a diode at 4.3&nbsp;mA sits at 0.025865&nbsp;·&nbsp;ln(4.3&nbsp;mA&nbsp;/&nbsp;10<sup>&minus;14</sup>&nbsp;A)&nbsp;=&nbsp;0.693&nbsp;V. The solver does not know the first line. It starts with every node at 0&nbsp;V.</p>
+
+<p><code>emit</code> is allowed directly in an <code>analog</code> block, and there it shows exactly this. Add one line to the diode, and give it the small bench:</p>
+
+<!-- cli-file: bias.msl -->
+<pre data-lang="msl">analog for Diode {
+    let nvt = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
+    let id = is * (limexp(v(a, k) / nvt) - 1.0);
+    i(a, k) +> id;
+    emit("newton", vd: v(a, k), id: id);
+}
+/// 5 V through 1 kΩ into one diode.
+module Bias() {
+    signal vin: Electrical;
+    pub signal vout: Electrical;
+    let src = Vdc(vin) { dc: 5.0 };
+    let r1 = Resistor(vin, vout) { r: 1k };
+    let d1 = Diode(vout, gnd);
+}</pre>
+
+<p>This <code>emit</code> runs when the code around it runs, and <code>analog</code> runs at <em>every evaluation</em>: every Newton iteration of every solve, including iterations and whole steps that the solver later rejects. The stream is a <strong>trace</strong> of the path Newton took. The command prints a trace when <code>--stream</code> names its stream.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the bench as <code>bias.msl</code>, with <code>Resistor</code>, a one-port source <code>Vdc</code> (<code>v(p) +&gt; dc;</code>) and the head of <code>Diode</code> above it:</p>
+<pre data-lang="sh">piperine run bias.msl --analysis op --stream newton</pre>
+<pre data-lang="text" data-cli-output="piperine run bias.msl --analysis op --stream newton">run bias: op, top Bias
+@0.000000e0 Bias.d1 newton vd=0.000000e0 id=0.000000e0
+@0.000000e0 Bias.d1 newton vd=5.000000e0 id=1.718282e-14
+@0.000000e0 Bias.d1 newton vd=5.000000e0 id=6.389056e-14
+@0.000000e0 Bias.d1 newton vd=5.000000e0 id=1.908554e-13
+@0.000000e0 Bias.d1 newton vd=5.000000e0 id=5.359815e-13
+@0.000000e0 Bias.d1 newton vd=5.000000e0 id=1.474132e-12
+@0.000000e0 Bias.d1 newton vd=5.000000e0 id=4.024288e-12
+@0.000000e0 Bias.d1 newton vd=4.999999e0 id=1.095633e-11
+@0.000000e0 Bias.d1 newton vd=4.999998e0 id=2.979958e-11
+@0.000000e0 Bias.d1 newton vd=4.999994e0 id=8.102084e-11
+@0.000000e0 Bias.d1 newton vd=4.999985e0 id=2.202547e-10
+@0.000000e0 Bias.d1 newton vd=4.999959e0 id=5.987314e-10
+@0.000000e0 Bias.d1 newton vd=4.999890e0 id=1.627538e-9
+@0.000000e0 Bias.d1 newton vd=4.999703e0 id=4.424124e-9
+@0.000000e0 Bias.d1 newton vd=4.999198e0 id=1.202603e-8
+@0.000000e0 Bias.d1 newton vd=4.997833e0 id=3.269016e-8
+@0.000000e0 Bias.d1 newton vd=4.994146e0 id=8.886110e-8
+@0.000000e0 Bias.d1 newton vd=4.984209e0 id=2.415495e-7
+@0.000000e0 Bias.d1 newton vd=4.957567e0 id=6.565997e-7
+@0.000000e0 Bias.d1 newton vd=4.887100e0 id=1.784823e-6
+@0.000000e0 Bias.d1 newton vd=4.707297e0 id=4.851652e-6
+@0.000000e0 Bias.d1 newton vd=4.287877e0 id=1.318816e-5
+@0.000000e0 Bias.d1 newton vd=3.486200e0 id=3.584913e-5
+@0.000000e0 Bias.d1 newton vd=2.411064e0 id=9.744803e-5
+@0.000000e0 Bias.d1 newton vd=1.498426e0 id=2.648912e-4
+@0.000000e0 Bias.d1 newton vd=9.867604e-1 id=7.200490e-4
+@0.000000e0 Bias.d1 newton vd=7.726105e-1 id=1.957296e-3
+@0.000000e0 Bias.d1 newton vd=7.034011e-1 id=5.320482e-3
+@0.000000e0 Bias.d1 newton vd=6.934240e-1 id=4.397329e-3
+@0.000000e0 Bias.d1 newton vd=6.928933e-1 id=4.308026e-3
+
+signal     value
+Bias.vin   5.000000e0
+Bias.vout  6.928933e-1</pre>
+</div>
+
+<p>Thirty evaluations for one diode, and the trace says where they went. At the first one everything is at 0&nbsp;V and the diode draws nothing. A diode that draws nothing leaves no drop on the resistor, so Newton's first correction puts the whole 5&nbsp;V across it. At 5&nbsp;V the diode equation asks for 10<sup>&minus;14</sup>&nbsp;·&nbsp;e<sup>193</sup>&nbsp;A, a number with seventy digits. <code>limexp</code> does not hand that over. Read the <code>id</code> column: 1.7·10<sup>&minus;14</sup>, 6.4·10<sup>&minus;14</sup>, 1.9·10<sup>&minus;13</sup>, each about <em>e</em> times the one before. The exponent is let up by one per iteration, while <code>vd</code> waits at 5&nbsp;V. After some twenty rounds the current is large enough to matter, the voltage comes down, and the last four lines close in on 0.6929&nbsp;V: the pencil's 0.693.</p>
+
+<p>Now see what <code>limexp</code> was for. Replace it by the plain exponential, <code>(v(a, k) / nvt).exp()</code>, save the file as <code>bias_exp.msl</code>, and run the same command. These are its first five lines and its last seven:</p>
+
+<pre data-lang="sh">piperine run bias_exp.msl --analysis op --stream newton</pre>
+<pre data-lang="text" data-cli-output="piperine run bias_exp.msl --analysis op --stream newton" data-cli-lines="1-5">run bias_exp: op, top Bias
+@0.000000e0 Bias.d1 newton vd=0.000000e0 id=0.000000e0
+@0.000000e0 Bias.d1 newton vd=5.000000e0 id=9.001728e69
+@0.000000e0 Bias.d1 newton vd=4.974135e0 id=3.311551e69
+@0.000000e0 Bias.d1 newton vd=4.948270e0 id=1.218251e69
+@0.000000e0 Bias.d1 newton vd=4.922405e0 id=4.481697e68
+@0.000000e0 Bias.d1 newton vd=4.896540e0 id=1.648724e68
+@0.000000e0 Bias.d1 newton vd=4.870675e0 id=6.065317e67
+@0.000000e0 Bias.d1 newton vd=4.844810e0 id=2.231305e67
+@0.000000e0 Bias.d1 newton vd=4.818946e0 id=8.208514e66
+@0.000000e0 Bias.d1 newton vd=4.793081e0 id=3.019743e66
+@0.000000e0 Bias.d1 newton vd=4.767216e0 id=1.110902e66
+@0.000000e0 Bias.d1 newton vd=4.741351e0 id=4.086778e65
+@0.000000e0 Bias.d1 newton vd=4.715486e0 id=1.503442e65
+@0.000000e0 Bias.d1 newton vd=4.689621e0 id=5.530853e64
+@0.000000e0 Bias.d1 newton vd=4.663756e0 id=2.034687e64
+@0.000000e0 Bias.d1 newton vd=4.637891e0 id=7.485195e63
+@0.000000e0 Bias.d1 newton vd=4.612026e0 id=2.753650e63
+@0.000000e0 Bias.d1 newton vd=4.586161e0 id=1.013011e63
+@0.000000e0 Bias.d1 newton vd=4.560296e0 id=3.726659e62
+@0.000000e0 Bias.d1 newton vd=4.534431e0 id=1.370961e62
+@0.000000e0 Bias.d1 newton vd=4.508566e0 id=5.043485e61
+@0.000000e0 Bias.d1 newton vd=4.482701e0 id=1.855394e61
+@0.000000e0 Bias.d1 newton vd=4.456837e0 id=6.825615e60
+@0.000000e0 Bias.d1 newton vd=4.430972e0 id=2.511003e60
+@0.000000e0 Bias.d1 newton vd=4.405107e0 id=9.237465e59
+@0.000000e0 Bias.d1 newton vd=4.379242e0 id=3.398273e59
+@0.000000e0 Bias.d1 newton vd=4.353377e0 id=1.250155e59
+@0.000000e0 Bias.d1 newton vd=4.327512e0 id=4.599063e58
+@0.000000e0 Bias.d1 newton vd=4.301647e0 id=1.691901e58
+@0.000000e0 Bias.d1 newton vd=4.275782e0 id=6.224155e57
+@0.000000e0 Bias.d1 newton vd=4.249917e0 id=2.289739e57
+@0.000000e0 Bias.d1 newton vd=4.224052e0 id=8.423478e56
+@0.000000e0 Bias.d1 newton vd=4.198187e0 id=3.098824e56
+@0.000000e0 Bias.d1 newton vd=4.172322e0 id=1.139994e56
+@0.000000e0 Bias.d1 newton vd=4.146457e0 id=4.193803e55
+@0.000000e0 Bias.d1 newton vd=4.120593e0 id=1.542814e55
+@0.000000e0 Bias.d1 newton vd=4.094728e0 id=5.675695e54
+@0.000000e0 Bias.d1 newton vd=4.068863e0 id=2.087971e54
+@0.000000e0 Bias.d1 newton vd=4.042998e0 id=7.681218e53
+@0.000000e0 Bias.d1 newton vd=4.017133e0 id=2.825762e53
+@0.000000e0 Bias.d1 newton vd=3.991268e0 id=1.039540e53
+@0.000000e0 Bias.d1 newton vd=3.965403e0 id=3.824253e52
+@0.000000e0 Bias.d1 newton vd=3.939538e0 id=1.406864e52
+@0.000000e0 Bias.d1 newton vd=3.913673e0 id=5.175564e51
+@0.000000e0 Bias.d1 newton vd=3.887808e0 id=1.903983e51
+@0.000000e0 Bias.d1 newton vd=3.861943e0 id=7.004364e50
+@0.000000e0 Bias.d1 newton vd=3.836078e0 id=2.576761e50
+@0.000000e0 Bias.d1 newton vd=3.810213e0 id=9.479375e49
+@0.000000e0 Bias.d1 newton vd=3.784348e0 id=3.487267e49
+@0.000000e0 Bias.d1 newton vd=3.758484e0 id=1.282894e49
+@0.000000e0 Bias.d1 newton vd=3.732619e0 id=4.719503e48
+@0.000000e0 Bias.d1 newton vd=3.706754e0 id=1.736208e48
+@0.000000e0 Bias.d1 newton vd=3.680889e0 id=6.387153e47
+@0.000000e0 Bias.d1 newton vd=3.655024e0 id=2.349702e47
+@0.000000e0 Bias.d1 newton vd=3.629159e0 id=8.644072e46
+@0.000000e0 Bias.d1 newton vd=3.603294e0 id=3.179976e46
+@0.000000e0 Bias.d1 newton vd=3.577429e0 id=1.169848e46
+@0.000000e0 Bias.d1 newton vd=3.551564e0 id=4.303630e45
+@0.000000e0 Bias.d1 newton vd=3.525699e0 id=1.583217e45
+@0.000000e0 Bias.d1 newton vd=3.499834e0 id=5.824330e44
+@0.000000e0 Bias.d1 newton vd=3.473969e0 id=2.142651e44
+@0.000000e0 Bias.d1 newton vd=3.448104e0 id=7.882373e43
+@0.000000e0 Bias.d1 newton vd=3.422240e0 id=2.899763e43
+@0.000000e0 Bias.d1 newton vd=3.396375e0 id=1.066763e43
+@0.000000e0 Bias.d1 newton vd=3.370510e0 id=3.924402e42
+@0.000000e0 Bias.d1 newton vd=3.344645e0 id=1.443707e42
+@0.000000e0 Bias.d1 newton vd=3.318780e0 id=5.311101e41
+@0.000000e0 Bias.d1 newton vd=3.292915e0 id=1.953845e41
+@0.000000e0 Bias.d1 newton vd=3.267050e0 id=7.187794e40
+@0.000000e0 Bias.d1 newton vd=3.241185e0 id=2.644242e40
+@0.000000e0 Bias.d1 newton vd=3.215320e0 id=9.727621e39
+@0.000000e0 Bias.d1 newton vd=3.189455e0 id=3.578592e39
+@0.000000e0 Bias.d1 newton vd=3.163590e0 id=1.316490e39
+@0.000000e0 Bias.d1 newton vd=3.137725e0 id=4.843097e38
+@0.000000e0 Bias.d1 newton vd=3.111860e0 id=1.781676e38
+@0.000000e0 Bias.d1 newton vd=3.085995e0 id=6.554419e37
+@0.000000e0 Bias.d1 newton vd=3.060131e0 id=2.411236e37
+@0.000000e0 Bias.d1 newton vd=3.034266e0 id=8.870442e36
+@0.000000e0 Bias.d1 newton vd=3.008401e0 id=3.263253e36
+@0.000000e0 Bias.d1 newton vd=2.982536e0 id=1.200484e36
+@0.000000e0 Bias.d1 newton vd=2.956671e0 id=4.416333e35
+@0.000000e0 Bias.d1 newton vd=2.930806e0 id=1.624678e35
+@0.000000e0 Bias.d1 newton vd=2.904941e0 id=5.976857e34
+@0.000000e0 Bias.d1 newton vd=2.879076e0 id=2.198763e34
+@0.000000e0 Bias.d1 newton vd=2.853211e0 id=8.088796e33
+@0.000000e0 Bias.d1 newton vd=2.827346e0 id=2.975702e33
+@0.000000e0 Bias.d1 newton vd=2.801481e0 id=1.094700e33
+@0.000000e0 Bias.d1 newton vd=2.775616e0 id=4.027175e32
+@0.000000e0 Bias.d1 newton vd=2.749751e0 id=1.481515e32
+@0.000000e0 Bias.d1 newton vd=2.723887e0 id=5.450188e31
+@0.000000e0 Bias.d1 newton vd=2.698022e0 id=2.005012e31
+@0.000000e0 Bias.d1 newton vd=2.672157e0 id=7.376027e30
+@0.000000e0 Bias.d1 newton vd=2.646292e0 id=2.713489e30
+@0.000000e0 Bias.d1 newton vd=2.620427e0 id=9.982368e29
+@0.000000e0 Bias.d1 newton vd=2.594562e0 id=3.672308e29
+@0.000000e0 Bias.d1 newton vd=2.568697e0 id=1.350967e29
+@0.000000e0 Bias.d1 newton vd=2.542832e0 id=4.969928e28
+@0.000000e0 Bias.d1 newton vd=2.516967e0 id=1.828334e28
+@0.000000e0 Bias.d1 newton vd=2.491102e0 id=6.726066e27
+@0.000000e0 Bias.d1 newton vd=2.465237e0 id=2.474382e27
+@0.000000e0 Bias.d1 newton vd=2.439372e0 id=9.102741e26
+@0.000000e0 Bias.d1 newton vd=2.413507e0 id=3.348711e26
+@0.000000e0 Bias.d1 newton vd=2.387642e0 id=1.231922e26
+@0.000000e0 Bias.d1 newton vd=2.361778e0 id=4.531988e25
+@0.000000e0 Bias.d1 newton vd=2.335913e0 id=1.667225e25
+@0.000000e0 Bias.d1 newton vd=2.310048e0 id=6.133379e24
+@0.000000e0 Bias.d1 newton vd=2.284183e0 id=2.256344e24
+@0.000000e0 Bias.d1 newton vd=2.258318e0 id=8.300625e23
+@0.000000e0 Bias.d1 newton vd=2.232453e0 id=3.053629e23
+@0.000000e0 Bias.d1 newton vd=2.206588e0 id=1.123367e23
+@0.000000e0 Bias.d1 newton vd=2.180723e0 id=4.132638e22
+@0.000000e0 Bias.d1 newton vd=2.154858e0 id=1.520313e22
+@0.000000e0 Bias.d1 newton vd=2.128993e0 id=5.592917e21
+@0.000000e0 Bias.d1 newton vd=2.103128e0 id=2.057519e21
+@0.000000e0 Bias.d1 newton vd=2.077263e0 id=7.569191e20
+@0.000000e0 Bias.d1 newton vd=2.051398e0 id=2.784550e20
+@0.000000e0 Bias.d1 newton vd=2.025534e0 id=1.024379e20
+@0.000000e0 Bias.d1 newton vd=1.999669e0 id=3.768478e19
+@0.000000e0 Bias.d1 newton vd=1.973804e0 id=1.386346e19
+@0.000000e0 Bias.d1 newton vd=1.947939e0 id=5.100080e18
+@0.000000e0 Bias.d1 newton vd=1.922074e0 id=1.876215e18
+@0.000000e0 Bias.d1 newton vd=1.896209e0 id=6.902208e17
+@0.000000e0 Bias.d1 newton vd=1.870344e0 id=2.539181e17
+@0.000000e0 Bias.d1 newton vd=1.844479e0 id=9.341123e16
+@0.000000e0 Bias.d1 newton vd=1.818614e0 id=3.436407e16
+@0.000000e0 Bias.d1 newton vd=1.792749e0 id=1.264184e16
+@0.000000e0 Bias.d1 newton vd=1.766884e0 id=4.650671e15
+@0.000000e0 Bias.d1 newton vd=1.741019e0 id=1.710886e15
+@0.000000e0 Bias.d1 newton vd=1.715154e0 id=6.293999e14
+@0.000000e0 Bias.d1 newton vd=1.689289e0 id=2.315433e14
+@0.000000e0 Bias.d1 newton vd=1.663425e0 id=8.518002e13
+@0.000000e0 Bias.d1 newton vd=1.637560e0 id=3.133598e13
+@0.000000e0 Bias.d1 newton vd=1.611695e0 id=1.152786e13
+@0.000000e0 Bias.d1 newton vd=1.585830e0 id=4.240863e12
+@0.000000e0 Bias.d1 newton vd=1.559965e0 id=1.560126e12
+@0.000000e0 Bias.d1 newton vd=1.534100e0 id=5.739384e11
+@0.000000e0 Bias.d1 newton vd=1.508235e0 id=2.111402e11
+@0.000000e0 Bias.d1 newton vd=1.482370e0 id=7.767412e10
+@0.000000e0 Bias.d1 newton vd=1.456505e0 id=2.857471e10
+@0.000000e0 Bias.d1 newton vd=1.430640e0 id=1.051205e10
+@0.000000e0 Bias.d1 newton vd=1.404775e0 id=3.867167e9
+@0.000000e0 Bias.d1 newton vd=1.378910e0 id=1.422651e9
+@0.000000e0 Bias.d1 newton vd=1.353045e0 id=5.233641e8
+@0.000000e0 Bias.d1 newton vd=1.327181e0 id=1.925349e8
+@0.000000e0 Bias.d1 newton vd=1.301316e0 id=7.082963e7
+@0.000000e0 Bias.d1 newton vd=1.275451e0 id=2.605677e7
+@0.000000e0 Bias.d1 newton vd=1.249586e0 id=9.585748e6
+@0.000000e0 Bias.d1 newton vd=1.223721e0 id=3.526400e6
+@0.000000e0 Bias.d1 newton vd=1.197856e0 id=1.297290e6
+@0.000000e0 Bias.d1 newton vd=1.171991e0 id=4.772463e5
+@0.000000e0 Bias.d1 newton vd=1.146126e0 id=1.755691e5
+@0.000000e0 Bias.d1 newton vd=1.120261e0 id=6.458827e4
+@0.000000e0 Bias.d1 newton vd=1.094396e0 id=2.376070e4
+@0.000000e0 Bias.d1 newton vd=1.068531e0 id=8.741073e3
+@0.000000e0 Bias.d1 newton vd=1.042666e0 id=3.215663e3
+@0.000000e0 Bias.d1 newton vd=1.016801e0 id=1.182978e3
+@0.000000e0 Bias.d1 newton vd=9.909366e-1 id=4.351946e2
+@0.000000e0 Bias.d1 newton vd=9.650720e-1 id=1.601006e2
+@0.000000e0 Bias.d1 newton vd=9.392077e-1 id=5.889923e1
+@0.000000e0 Bias.d1 newton vd=9.133446e-1 id=2.166932e1
+@0.000000e0 Bias.d1 newton vd=8.874845e-1 id=7.973210e0
+@0.000000e0 Bias.d1 newton vd=8.616330e-1 id=2.934703e0
+@0.000000e0 Bias.d1 newton vd=8.358048e-1 id=1.081150e0
+@0.000000e0 Bias.d1 newton vd=8.100401e-1 id=3.992772e-1
+@0.000000e0 Bias.d1 newton vd=7.844483e-1 id=1.484449e-1
+@0.000000e0 Bias.d1 newton vd=7.593222e-1 id=5.619238e-2
+@0.000000e0 Bias.d1 newton vd=7.354203e-1 id=2.230194e-2
+@0.000000e0 Bias.d1 newton vd=7.145255e-1 id=9.942621e-3
+@0.000000e0 Bias.d1 newton vd=6.998470e-1 id=5.636862e-3
+@0.000000e0 Bias.d1 newton vd=6.937415e-1 id=4.451645e-3
+@0.000000e0 Bias.d1 newton vd=6.929017e-1 id=4.309420e-3
+@0.000000e0 Bias.d1 newton vd=6.928878e-1 id=4.307113e-3
+
+signal     value
+Bias.vin   5.000000e0
+Bias.vout  6.928878e-1</pre>
+<pre data-lang="text" data-cli-output="piperine run bias_exp.msl --analysis op --stream newton" data-cli-lines="171-177">run bias_exp: op, top Bias
+@0.000000e0 Bias.d1 newton vd=0.000000e0 id=0.000000e0
+@0.000000e0 Bias.d1 newton vd=5.000000e0 id=9.001728e69
+@0.000000e0 Bias.d1 newton vd=4.974135e0 id=3.311551e69
+@0.000000e0 Bias.d1 newton vd=4.948270e0 id=1.218251e69
+@0.000000e0 Bias.d1 newton vd=4.922405e0 id=4.481697e68
+@0.000000e0 Bias.d1 newton vd=4.896540e0 id=1.648724e68
+@0.000000e0 Bias.d1 newton vd=4.870675e0 id=6.065317e67
+@0.000000e0 Bias.d1 newton vd=4.844810e0 id=2.231305e67
+@0.000000e0 Bias.d1 newton vd=4.818946e0 id=8.208514e66
+@0.000000e0 Bias.d1 newton vd=4.793081e0 id=3.019743e66
+@0.000000e0 Bias.d1 newton vd=4.767216e0 id=1.110902e66
+@0.000000e0 Bias.d1 newton vd=4.741351e0 id=4.086778e65
+@0.000000e0 Bias.d1 newton vd=4.715486e0 id=1.503442e65
+@0.000000e0 Bias.d1 newton vd=4.689621e0 id=5.530853e64
+@0.000000e0 Bias.d1 newton vd=4.663756e0 id=2.034687e64
+@0.000000e0 Bias.d1 newton vd=4.637891e0 id=7.485195e63
+@0.000000e0 Bias.d1 newton vd=4.612026e0 id=2.753650e63
+@0.000000e0 Bias.d1 newton vd=4.586161e0 id=1.013011e63
+@0.000000e0 Bias.d1 newton vd=4.560296e0 id=3.726659e62
+@0.000000e0 Bias.d1 newton vd=4.534431e0 id=1.370961e62
+@0.000000e0 Bias.d1 newton vd=4.508566e0 id=5.043485e61
+@0.000000e0 Bias.d1 newton vd=4.482701e0 id=1.855394e61
+@0.000000e0 Bias.d1 newton vd=4.456837e0 id=6.825615e60
+@0.000000e0 Bias.d1 newton vd=4.430972e0 id=2.511003e60
+@0.000000e0 Bias.d1 newton vd=4.405107e0 id=9.237465e59
+@0.000000e0 Bias.d1 newton vd=4.379242e0 id=3.398273e59
+@0.000000e0 Bias.d1 newton vd=4.353377e0 id=1.250155e59
+@0.000000e0 Bias.d1 newton vd=4.327512e0 id=4.599063e58
+@0.000000e0 Bias.d1 newton vd=4.301647e0 id=1.691901e58
+@0.000000e0 Bias.d1 newton vd=4.275782e0 id=6.224155e57
+@0.000000e0 Bias.d1 newton vd=4.249917e0 id=2.289739e57
+@0.000000e0 Bias.d1 newton vd=4.224052e0 id=8.423478e56
+@0.000000e0 Bias.d1 newton vd=4.198187e0 id=3.098824e56
+@0.000000e0 Bias.d1 newton vd=4.172322e0 id=1.139994e56
+@0.000000e0 Bias.d1 newton vd=4.146457e0 id=4.193803e55
+@0.000000e0 Bias.d1 newton vd=4.120593e0 id=1.542814e55
+@0.000000e0 Bias.d1 newton vd=4.094728e0 id=5.675695e54
+@0.000000e0 Bias.d1 newton vd=4.068863e0 id=2.087971e54
+@0.000000e0 Bias.d1 newton vd=4.042998e0 id=7.681218e53
+@0.000000e0 Bias.d1 newton vd=4.017133e0 id=2.825762e53
+@0.000000e0 Bias.d1 newton vd=3.991268e0 id=1.039540e53
+@0.000000e0 Bias.d1 newton vd=3.965403e0 id=3.824253e52
+@0.000000e0 Bias.d1 newton vd=3.939538e0 id=1.406864e52
+@0.000000e0 Bias.d1 newton vd=3.913673e0 id=5.175564e51
+@0.000000e0 Bias.d1 newton vd=3.887808e0 id=1.903983e51
+@0.000000e0 Bias.d1 newton vd=3.861943e0 id=7.004364e50
+@0.000000e0 Bias.d1 newton vd=3.836078e0 id=2.576761e50
+@0.000000e0 Bias.d1 newton vd=3.810213e0 id=9.479375e49
+@0.000000e0 Bias.d1 newton vd=3.784348e0 id=3.487267e49
+@0.000000e0 Bias.d1 newton vd=3.758484e0 id=1.282894e49
+@0.000000e0 Bias.d1 newton vd=3.732619e0 id=4.719503e48
+@0.000000e0 Bias.d1 newton vd=3.706754e0 id=1.736208e48
+@0.000000e0 Bias.d1 newton vd=3.680889e0 id=6.387153e47
+@0.000000e0 Bias.d1 newton vd=3.655024e0 id=2.349702e47
+@0.000000e0 Bias.d1 newton vd=3.629159e0 id=8.644072e46
+@0.000000e0 Bias.d1 newton vd=3.603294e0 id=3.179976e46
+@0.000000e0 Bias.d1 newton vd=3.577429e0 id=1.169848e46
+@0.000000e0 Bias.d1 newton vd=3.551564e0 id=4.303630e45
+@0.000000e0 Bias.d1 newton vd=3.525699e0 id=1.583217e45
+@0.000000e0 Bias.d1 newton vd=3.499834e0 id=5.824330e44
+@0.000000e0 Bias.d1 newton vd=3.473969e0 id=2.142651e44
+@0.000000e0 Bias.d1 newton vd=3.448104e0 id=7.882373e43
+@0.000000e0 Bias.d1 newton vd=3.422240e0 id=2.899763e43
+@0.000000e0 Bias.d1 newton vd=3.396375e0 id=1.066763e43
+@0.000000e0 Bias.d1 newton vd=3.370510e0 id=3.924402e42
+@0.000000e0 Bias.d1 newton vd=3.344645e0 id=1.443707e42
+@0.000000e0 Bias.d1 newton vd=3.318780e0 id=5.311101e41
+@0.000000e0 Bias.d1 newton vd=3.292915e0 id=1.953845e41
+@0.000000e0 Bias.d1 newton vd=3.267050e0 id=7.187794e40
+@0.000000e0 Bias.d1 newton vd=3.241185e0 id=2.644242e40
+@0.000000e0 Bias.d1 newton vd=3.215320e0 id=9.727621e39
+@0.000000e0 Bias.d1 newton vd=3.189455e0 id=3.578592e39
+@0.000000e0 Bias.d1 newton vd=3.163590e0 id=1.316490e39
+@0.000000e0 Bias.d1 newton vd=3.137725e0 id=4.843097e38
+@0.000000e0 Bias.d1 newton vd=3.111860e0 id=1.781676e38
+@0.000000e0 Bias.d1 newton vd=3.085995e0 id=6.554419e37
+@0.000000e0 Bias.d1 newton vd=3.060131e0 id=2.411236e37
+@0.000000e0 Bias.d1 newton vd=3.034266e0 id=8.870442e36
+@0.000000e0 Bias.d1 newton vd=3.008401e0 id=3.263253e36
+@0.000000e0 Bias.d1 newton vd=2.982536e0 id=1.200484e36
+@0.000000e0 Bias.d1 newton vd=2.956671e0 id=4.416333e35
+@0.000000e0 Bias.d1 newton vd=2.930806e0 id=1.624678e35
+@0.000000e0 Bias.d1 newton vd=2.904941e0 id=5.976857e34
+@0.000000e0 Bias.d1 newton vd=2.879076e0 id=2.198763e34
+@0.000000e0 Bias.d1 newton vd=2.853211e0 id=8.088796e33
+@0.000000e0 Bias.d1 newton vd=2.827346e0 id=2.975702e33
+@0.000000e0 Bias.d1 newton vd=2.801481e0 id=1.094700e33
+@0.000000e0 Bias.d1 newton vd=2.775616e0 id=4.027175e32
+@0.000000e0 Bias.d1 newton vd=2.749751e0 id=1.481515e32
+@0.000000e0 Bias.d1 newton vd=2.723887e0 id=5.450188e31
+@0.000000e0 Bias.d1 newton vd=2.698022e0 id=2.005012e31
+@0.000000e0 Bias.d1 newton vd=2.672157e0 id=7.376027e30
+@0.000000e0 Bias.d1 newton vd=2.646292e0 id=2.713489e30
+@0.000000e0 Bias.d1 newton vd=2.620427e0 id=9.982368e29
+@0.000000e0 Bias.d1 newton vd=2.594562e0 id=3.672308e29
+@0.000000e0 Bias.d1 newton vd=2.568697e0 id=1.350967e29
+@0.000000e0 Bias.d1 newton vd=2.542832e0 id=4.969928e28
+@0.000000e0 Bias.d1 newton vd=2.516967e0 id=1.828334e28
+@0.000000e0 Bias.d1 newton vd=2.491102e0 id=6.726066e27
+@0.000000e0 Bias.d1 newton vd=2.465237e0 id=2.474382e27
+@0.000000e0 Bias.d1 newton vd=2.439372e0 id=9.102741e26
+@0.000000e0 Bias.d1 newton vd=2.413507e0 id=3.348711e26
+@0.000000e0 Bias.d1 newton vd=2.387642e0 id=1.231922e26
+@0.000000e0 Bias.d1 newton vd=2.361778e0 id=4.531988e25
+@0.000000e0 Bias.d1 newton vd=2.335913e0 id=1.667225e25
+@0.000000e0 Bias.d1 newton vd=2.310048e0 id=6.133379e24
+@0.000000e0 Bias.d1 newton vd=2.284183e0 id=2.256344e24
+@0.000000e0 Bias.d1 newton vd=2.258318e0 id=8.300625e23
+@0.000000e0 Bias.d1 newton vd=2.232453e0 id=3.053629e23
+@0.000000e0 Bias.d1 newton vd=2.206588e0 id=1.123367e23
+@0.000000e0 Bias.d1 newton vd=2.180723e0 id=4.132638e22
+@0.000000e0 Bias.d1 newton vd=2.154858e0 id=1.520313e22
+@0.000000e0 Bias.d1 newton vd=2.128993e0 id=5.592917e21
+@0.000000e0 Bias.d1 newton vd=2.103128e0 id=2.057519e21
+@0.000000e0 Bias.d1 newton vd=2.077263e0 id=7.569191e20
+@0.000000e0 Bias.d1 newton vd=2.051398e0 id=2.784550e20
+@0.000000e0 Bias.d1 newton vd=2.025534e0 id=1.024379e20
+@0.000000e0 Bias.d1 newton vd=1.999669e0 id=3.768478e19
+@0.000000e0 Bias.d1 newton vd=1.973804e0 id=1.386346e19
+@0.000000e0 Bias.d1 newton vd=1.947939e0 id=5.100080e18
+@0.000000e0 Bias.d1 newton vd=1.922074e0 id=1.876215e18
+@0.000000e0 Bias.d1 newton vd=1.896209e0 id=6.902208e17
+@0.000000e0 Bias.d1 newton vd=1.870344e0 id=2.539181e17
+@0.000000e0 Bias.d1 newton vd=1.844479e0 id=9.341123e16
+@0.000000e0 Bias.d1 newton vd=1.818614e0 id=3.436407e16
+@0.000000e0 Bias.d1 newton vd=1.792749e0 id=1.264184e16
+@0.000000e0 Bias.d1 newton vd=1.766884e0 id=4.650671e15
+@0.000000e0 Bias.d1 newton vd=1.741019e0 id=1.710886e15
+@0.000000e0 Bias.d1 newton vd=1.715154e0 id=6.293999e14
+@0.000000e0 Bias.d1 newton vd=1.689289e0 id=2.315433e14
+@0.000000e0 Bias.d1 newton vd=1.663425e0 id=8.518002e13
+@0.000000e0 Bias.d1 newton vd=1.637560e0 id=3.133598e13
+@0.000000e0 Bias.d1 newton vd=1.611695e0 id=1.152786e13
+@0.000000e0 Bias.d1 newton vd=1.585830e0 id=4.240863e12
+@0.000000e0 Bias.d1 newton vd=1.559965e0 id=1.560126e12
+@0.000000e0 Bias.d1 newton vd=1.534100e0 id=5.739384e11
+@0.000000e0 Bias.d1 newton vd=1.508235e0 id=2.111402e11
+@0.000000e0 Bias.d1 newton vd=1.482370e0 id=7.767412e10
+@0.000000e0 Bias.d1 newton vd=1.456505e0 id=2.857471e10
+@0.000000e0 Bias.d1 newton vd=1.430640e0 id=1.051205e10
+@0.000000e0 Bias.d1 newton vd=1.404775e0 id=3.867167e9
+@0.000000e0 Bias.d1 newton vd=1.378910e0 id=1.422651e9
+@0.000000e0 Bias.d1 newton vd=1.353045e0 id=5.233641e8
+@0.000000e0 Bias.d1 newton vd=1.327181e0 id=1.925349e8
+@0.000000e0 Bias.d1 newton vd=1.301316e0 id=7.082963e7
+@0.000000e0 Bias.d1 newton vd=1.275451e0 id=2.605677e7
+@0.000000e0 Bias.d1 newton vd=1.249586e0 id=9.585748e6
+@0.000000e0 Bias.d1 newton vd=1.223721e0 id=3.526400e6
+@0.000000e0 Bias.d1 newton vd=1.197856e0 id=1.297290e6
+@0.000000e0 Bias.d1 newton vd=1.171991e0 id=4.772463e5
+@0.000000e0 Bias.d1 newton vd=1.146126e0 id=1.755691e5
+@0.000000e0 Bias.d1 newton vd=1.120261e0 id=6.458827e4
+@0.000000e0 Bias.d1 newton vd=1.094396e0 id=2.376070e4
+@0.000000e0 Bias.d1 newton vd=1.068531e0 id=8.741073e3
+@0.000000e0 Bias.d1 newton vd=1.042666e0 id=3.215663e3
+@0.000000e0 Bias.d1 newton vd=1.016801e0 id=1.182978e3
+@0.000000e0 Bias.d1 newton vd=9.909366e-1 id=4.351946e2
+@0.000000e0 Bias.d1 newton vd=9.650720e-1 id=1.601006e2
+@0.000000e0 Bias.d1 newton vd=9.392077e-1 id=5.889923e1
+@0.000000e0 Bias.d1 newton vd=9.133446e-1 id=2.166932e1
+@0.000000e0 Bias.d1 newton vd=8.874845e-1 id=7.973210e0
+@0.000000e0 Bias.d1 newton vd=8.616330e-1 id=2.934703e0
+@0.000000e0 Bias.d1 newton vd=8.358048e-1 id=1.081150e0
+@0.000000e0 Bias.d1 newton vd=8.100401e-1 id=3.992772e-1
+@0.000000e0 Bias.d1 newton vd=7.844483e-1 id=1.484449e-1
+@0.000000e0 Bias.d1 newton vd=7.593222e-1 id=5.619238e-2
+@0.000000e0 Bias.d1 newton vd=7.354203e-1 id=2.230194e-2
+@0.000000e0 Bias.d1 newton vd=7.145255e-1 id=9.942621e-3
+@0.000000e0 Bias.d1 newton vd=6.998470e-1 id=5.636862e-3
+@0.000000e0 Bias.d1 newton vd=6.937415e-1 id=4.451645e-3
+@0.000000e0 Bias.d1 newton vd=6.929017e-1 id=4.309420e-3
+@0.000000e0 Bias.d1 newton vd=6.928878e-1 id=4.307113e-3
+
+signal     value
+Bias.vin   5.000000e0
+Bias.vout  6.928878e-1</pre>
+
+<p>There is the number with seventy digits: 9·10<sup>69</sup>&nbsp;A. Newton still gets home, and the trace shows its pace: 5.000, 4.974, 4.948, a step of 25.9&nbsp;mV each time. That is one thermal voltage, the step that divides an exponential by <em>e</em>. From 5&nbsp;V down to 0.69&nbsp;V at 25.9&nbsp;mV a step is 167 steps, and the command prints 172 records. Same answer, almost six times the work.</p>
+
+<p>A trace is exactly what you need when a circuit does not converge: you see the voltage a device was asked to evaluate at each iteration, and whether it is settling, oscillating or running away. It is also why a trace is never used for a result. In the records file each trace record carries its <code>iteration</code> number beside the time. Keep the three kinds of output apart:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>You want</th><th>Write</th><th>Records exist for</th></tr></thead>
+<tbody>
+<tr><td>a waveform</td><td><code>on settle() { emit(…) }</code></td><td>each accepted time point, once</td></tr>
+<tr><td>the moment something happens</td><td><code>on cross(…) { emit(…) }</code>, or any event</td><td>each firing, in accepted steps only</td></tr>
+<tr><td>to see why Newton struggles</td><td><code>emit(…)</code> in <code>analog</code></td><td>every evaluation, rejected ones included</td></tr>
+</tbody></table></div>
+
+<p>Because a trace depends on the solver's path, the language keeps it away from anything that decides: <code>analog</code> cannot write to the reserved streams <code>sim</code> and <code>checks</code>, so <code>finish()</code> and <code>require(…)</code> are for reactions only (E0603). A trace is also skipped in an AC or noise sweep, where <code>analog</code> is not executed point by point.</p>
+
+<h3>A value has no memory; a carrier has: the diode's charge</h3>
+
+<p>A real junction also stores charge, and a model that is to switch fast needs it: a current <code>ddt</code> of a charge <code>cj · v</code>, beside the exponential. The line that comes to mind is refused:</p>
+
+<pre data-lang="msl">analog for Junction { i(a, k) +> ddt(cj * v(a, k)); }</pre>
+<pre data-lang="diag">E0187
+
+  × `ddt` reads the past of a carrier, and this is a value of type `f64`: a value has no past, so it does not satisfy `Continuous` (§5.3.12)
+   ╭─[past.msl:2:38]
+ 1 │ module Junction(a: Electrical, k: Electrical) { cj: f64 = 1p; }
+ 2 │ analog for Junction { i(a, k) +> ddt(cj * v(a, k)); }
+   ·                                      ──────┬─────
+   ·                                            ╰── a value in the place of a carrier
+ 3 │ module Top() { signal x: Electrical; let j = Junction(x, gnd); }
+   ╰────
+  help: give the value a carrier: `signal q: Tracked; potential(q) +> cj * v(a, k);`, then `ddt(q)`</pre>
+
+<p>The message states the rule. <code>ddt</code> needs to know what the quantity <em>was</em> a moment ago, and only a carrier, a node or a signal, has a past. <code>cj * v(a, k)</code> is a value: it exists for this evaluation and is gone. So the charge gets a signal of its own, as the capacitor's did in <a class="ch" href="#welcome">chapter 1</a>. The same rule gives the diode a better way through Newton than <code>limexp</code>. The classic SPICE cure limits the <em>voltage</em>, not the exponential, and for that it must know the voltage the last iteration used:</p>
+
+<!-- cli-file: junction.msl -->
+<pre data-lang="msl">/// A junction diode with a charge, its voltage held back between iterations as SPICE does.
+module Junction(a: Electrical, k: Electrical) {
+    is: f64 = 1e-14 where is > 0.0;
+    cj: f64 = 1p where cj > 0.0;
+    signal q: Charge;
+}
+analog for Junction {
+    let nvt = vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
+    let vcrit = nvt * (nvt / (2.0.sqrt() * is)).ln();
+    let vd = limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);
+    charge(q) +> cj * vd;                              // the expression gets a carrier
+    let id = is * ((vd / nvt).exp() - 1.0);
+    i(a, k) +> id + ddt(q);
+    emit("newton", vd: vd, id: id);
+}</pre>
+
+<ul>
+<li><strong><code>charge(q) +&gt; cj * vd;</code></strong> gives the expression a carrier, and <code>ddt(q)</code> is the capacitive current. <code>Charge</code> is a nature of the library for exactly this.</li>
+<li><strong><code>limit(a, …, b: k)</code></strong> names the branch from <code>a</code> to <code>k</code>, which is a carrier already. It hands its closure the voltage this iteration proposes and the one the last iteration used, and returns the voltage to use. The last argument before <code>b:</code> is where the first iteration starts.</li>
+<li><strong><code>pnjlim</code></strong> is the library's limiter for a junction: above the critical voltage <code>vcrit</code> it lets the voltage grow only by a logarithm of the proposed step.</li>
+</ul>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save it as <code>junction.msl</code> with the bench of <code>bias.msl</code>, its diode replaced by <code>Junction(vout, gnd)</code>:</p>
+<pre data-lang="sh">piperine run junction.msl --analysis op --stream newton</pre>
+<pre data-lang="text" data-cli-output="piperine run junction.msl --analysis op --stream newton">run junction: op, top Bias
+@0.000000e0 Bias.d1 newton vd=7.302897e-1 id=1.828926e-2
+@0.000000e0 Bias.d1 newton vd=7.104911e-1 id=8.506676e-3
+@0.000000e0 Bias.d1 newton vd=6.977075e-1 id=5.189338e-3
+@0.000000e0 Bias.d1 newton vd=6.933081e-1 id=4.377675e-3
+@0.000000e0 Bias.d1 newton vd=6.928912e-1 id=4.307674e-3
+
+signal     value
+Bias.vin   5.000000e0
+Bias.vout  6.928912e-1</pre>
+</div>
+
+<p>Five evaluations. The diode starts at its critical voltage, 0.73&nbsp;V, where it already conducts, and Newton has an ordinary problem from the first round. The bias point agrees with the one <code>limexp</code> found to five digits, 0.69289&nbsp;V, since a limiter changes the path and never the answer. Three models of one diode, and 172, 30 and 5 evaluations: when a circuit of yours is slow or will not converge, this is the first place to look, and the trace is how you look.</p>
+
+<p>The events of the digital side follow the same rule about the past, for the same reason: <code>cross(over)</code> takes the signal whose past tells it that a crossing took place.</p>
+
+<h3>A branch that changes kind: a switch</h3>
+
+<p>An ideal switch is a wire when closed and nothing when open: 0&nbsp;V across it in one state, 0&nbsp;A through it in the other. Those are the two kinds of contribution, and an <code>if</code> in <code>analog</code> can choose between them:</p>
+
+<!-- cli-file: switch.msl -->
+<pre data-lang="msl">module Switch(a: Electrical, b: Electrical, in ctl: Bit) {}
+analog for Switch {
+    if ctl { v(a, b) +> 0.0; } else { i(a, b) +> 0.0; }
+}
+
+/// 5 V, 1 kΩ, and a switch to ground that closes at 1 ms.
+module Shorted() {
+    signal vin: Electrical;
+    pub signal vout: Electrical;
+    signal close: Bit = false;
+    let src = Vdc(vin) { dc: 5.0 };
+    let r1 = Resistor(vin, vout) { r: 1k };
+    let s1 = Switch(vout, gnd, close);
+}
+digital for Shorted { on at(1m) { close <- true; } }</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save it as <code>switch.msl</code>, with <code>Resistor</code> and <code>Vdc</code> above it:</p>
+<pre data-lang="sh">piperine run switch.msl --analysis transient --stop 2e-3 --print vout --print 'i(s1)' --print-step 5e-4</pre>
+<pre data-lang="text" data-cli-output="piperine run switch.msl --analysis transient --stop 2e-3 --print vout --print 'i(s1)' --print-step 5e-4">run switch: transient, top Shorted
+
+time         Shorted.vout  i(Shorted.s1)
+0.000000e0   5.000000e0    0.000000e0
+5.000000e-4  5.000000e0    0.000000e0
+1.000000e-3  5.000000e0    0.000000e0
+1.500000e-3  0.000000e0    5.000000e-3
+2.000000e-3  0.000000e0    5.000000e-3</pre>
+</div>
+
+<p>Open, the output is at 5&nbsp;V and no current flows. Closed, it is at 0&nbsp;V and the switch carries 5&nbsp;V&nbsp;/&nbsp;1&nbsp;kΩ&nbsp;=&nbsp;5&nbsp;mA, exactly: no on-resistance, no leak. The row at 1&nbsp;ms still shows 5&nbsp;V. The bit changes at that time and the circuit is solved again in the step after it; <a class="ch" href="#mixed">chapter 9</a> makes that rule exact.</p>
+
+<p>The switch shows the one firm restriction of the chapter. A branch may change between a voltage branch and a current branch, but only on something that is constant during a solve: a param, a digital signal, <code>now()</code>. Let a probe choose, and the solver would have to change its equations while it solves them:</p>
+
+<pre data-lang="msl">    if v(a, b) > 0.0 { v(a, b) +> 0.0; } else { i(a, b) +> 0.0; }</pre>
+<pre data-lang="diag">E0414
+
+  × a condition enclosing a contribution to the branch (a, b) reads the probe of (a, b): the kind of a branch with a potential contribution is constant during a solve (§11 rule 3)
+   ╭─[probe.msl:3:24]
+ 2 │ analog for Switch {
+ 3 │     if v(a, b) > 0.0 { v(a, b) +> 0.0; } else { i(a, b) +> 0.0; }
+   ·                        ───────┬───────
+   ·                               ╰── this contribution is selected by a probe
+ 4 │ }
+   ╰────</pre>
+
+<p>An <code>if</code> on a probe may still choose between <em>expressions</em> of one kind: <code>i(a, b) +&gt; v(a, b) * if v(a, b) &gt; 0.0 { g1 } else { g2 };</code> is a resistor with two slopes, and it is accepted.</p>
+
+<h3>One block, every analysis: the filter's bandwidth and its noise</h3>
+
+<p>Go back to the RC filter of <a class="ch" href="#welcome">chapter 1</a>, 1&nbsp;kΩ and 1&nbsp;nF, and ask it two questions that have nothing to do with time. How much of a 100&nbsp;kHz signal gets through? And how much noise does the resistor put on the output? You do not write a second model for either. The <code>analog</code> blocks you have serve every analysis; the resistor gains one line, for its noise, and the source says what it does in a small-signal sweep:</p>
+
+<!-- cli-file: lowpass.msl -->
+<pre data-lang="msl">use std::spice::source::VoltageSource;
+
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+    i(p, n) +> noise(4.0 * BOLTZMANN_CONSTANT * temperature().unwrap_or(AMBIENT_TEMPERATURE) / r, "thermal");
+}
+
+module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }      // i = dq/dt
+
+/// The RC filter of the first chapter: 1 kΩ and 1 nF.
+module Lowpass() {
+    signal vin: Electrical;
+    pub signal vout: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: 1.0, acmag: 1.0 };
+    let r1 = Resistor(vin, vout) { r: 1k };
+    let c1 = Capacitor(vout, gnd) { c: 1n };
+}</pre>
+
+<ul>
+<li><strong><code>acmag: 1.0</code></strong> makes the library's source a 1&nbsp;V stimulus in a small-signal sweep. Everywhere else it stays at its <code>dc</code>. A source you write does the same by adding <code>ac_stim(1.0, 0.0)</code> to its contribution.</li>
+<li><strong><code>noise(psd, "thermal")</code></strong> is a noise source: a current whose power density is <code>psd</code>, in A²/Hz, under a name the results use. For a resistor that density is 4kT/R. It is zero in every analysis but the noise analysis.</li>
+</ul>
+
+<p>The pencil first. The corner of the filter is 1&nbsp;/&nbsp;(2π&nbsp;·&nbsp;1&nbsp;kΩ&nbsp;·&nbsp;1&nbsp;nF)&nbsp;=&nbsp;159.2&nbsp;kHz, so at 100&nbsp;kHz the gain is 1&nbsp;/&nbsp;√(1&nbsp;+&nbsp;0.628²)&nbsp;=&nbsp;0.847 and the phase &minus;atan(0.628)&nbsp;=&nbsp;&minus;32.1°. The resistor's noise voltage is √(4kT&nbsp;·&nbsp;1&nbsp;kΩ)&nbsp;=&nbsp;4.07&nbsp;nV/√Hz at 300.15&nbsp;K.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the file as <code>lowpass.msl</code>. An AC sweep, one point per decade:</p>
+<pre data-lang="sh">piperine run lowpass.msl --analysis ac --from 1e4 --to 1e7 --per-decade 1 --print vout</pre>
+<pre data-lang="text" data-cli-output="piperine run lowpass.msl --analysis ac --from 1e4 --to 1e7 --per-decade 1 --print vout">run lowpass: ac, top Lowpass
+
+freq        mag(Lowpass.vout)  phase(Lowpass.vout)
+1.000000e4  9.980319e-1        -3.595274e0
+1.000000e5  8.467330e-1        -3.214191e1
+1.000000e6  1.571767e-1        -8.095694e1
+1.000000e7  1.591348e-2        -8.908819e1</pre>
+  <p>And the noise at the output, with the source <code>v1</code> as the input it is referred to:</p>
+<pre data-lang="sh">piperine run lowpass.msl --analysis noise --from 1e3 --to 1e9 --per-decade 1 --output vout --input v1</pre>
+<pre data-lang="text" data-cli-output="piperine run lowpass.msl --analysis noise --from 1e3 --to 1e9 --per-decade 1 --output vout --input v1">run lowpass: noise, top Lowpass
+
+freq        onoise        inoise
+1.000000e3  4.071292e-9   4.071372e-9
+1.000000e4  4.063359e-9   4.071372e-9
+1.000000e5  3.447365e-9   4.071372e-9
+1.000000e6  6.399250e-10  4.071372e-9
+1.000000e7  6.478970e-11  4.071372e-9
+1.000000e8  6.479782e-12  4.071372e-9
+1.000000e9  6.479790e-13  4.071372e-9
+onoise_total  1.854466e-6
+inoise_total  1.287480e-4</pre>
+</div>
+
+<p>The gain at 100&nbsp;kHz is 0.8467 at &minus;32.14°, and the output noise at low frequency is 4.071&nbsp;nV/√Hz: both the pencil's. Above the corner the noise falls with the gain, since the capacitor shorts it as it shorts the signal. The last two lines add the density up over the band. With seven points the sum is coarse; ask for ten points per decade and the total is the famous one:</p>
+
+<pre data-lang="sh">piperine run lowpass.msl --analysis noise --from 1e3 --to 1e9 --per-decade 10 --output vout --input v1</pre>
+<pre data-lang="text" data-cli-output="piperine run lowpass.msl --analysis noise --from 1e3 --to 1e9 --per-decade 10 --output vout --input v1" data-cli-lines="65-66">run lowpass: noise, top Lowpass
+
+freq        onoise        inoise
+1.000000e3  4.071292e-9   4.071372e-9
+1.258925e3  4.071245e-9   4.071372e-9
+1.584893e3  4.071170e-9   4.071372e-9
+1.995262e3  4.071052e-9   4.071372e-9
+2.511886e3  4.070865e-9   4.071372e-9
+3.162278e3  4.070569e-9   4.071372e-9
+3.981072e3  4.070099e-9   4.071372e-9
+5.011872e3  4.069355e-9   4.071372e-9
+6.309573e3  4.068177e-9   4.071372e-9
+7.943282e3  4.066311e-9   4.071372e-9
+1.000000e4  4.063359e-9   4.071372e-9
+1.258925e4  4.058695e-9   4.071372e-9
+1.584893e4  4.051334e-9   4.071372e-9
+1.995262e4  4.039750e-9   4.071372e-9
+2.511886e4  4.021593e-9   4.071372e-9
+3.162278e4  3.993310e-9   4.071372e-9
+3.981072e4  3.949683e-9   4.071372e-9
+5.011872e4  3.883375e-9   4.071372e-9
+6.309573e4  3.784800e-9   4.071372e-9
+7.943282e4  3.642869e-9   4.071372e-9
+1.000000e5  3.447365e-9   4.071372e-9
+1.258925e5  3.193169e-9   4.071372e-9
+1.584893e5  2.884921e-9   4.071372e-9
+1.995262e5  2.538830e-9   4.071372e-9
+2.511886e5  2.179068e-9   4.071372e-9
+3.162278e5  1.830345e-9   4.071372e-9
+3.981072e5  1.511350e-9   4.071372e-9
+5.011872e5  1.232249e-9   4.071372e-9
+6.309573e5  9.957867e-10  4.071372e-9
+7.943282e5  7.998597e-10  4.071372e-9
+1.000000e6  6.399250e-10  4.071372e-9
+1.258925e6  5.106436e-10  4.071372e-9
+1.584893e6  4.068011e-10  4.071372e-9
+1.995262e6  3.237305e-10  4.071372e-9
+2.511886e6  2.574488e-10  4.071372e-9
+3.162278e6  2.046499e-10  4.071372e-9
+3.981072e6  1.626351e-10  4.071372e-9
+5.011872e6  1.292237e-10  4.071372e-9
+6.309573e6  1.026651e-10  4.071372e-9
+7.943282e6  8.155936e-11  4.071372e-9
+1.000000e7  6.478970e-11  4.071372e-9
+1.258925e7  5.146669e-11  4.071372e-9
+1.584893e7  4.088265e-11  4.071372e-9
+1.995262e7  3.247485e-11  4.071372e-9
+2.511886e7  2.579599e-11  4.071372e-9
+3.162278e7  2.049064e-11  4.071372e-9
+3.981072e7  1.627637e-11  4.071372e-9
+5.011872e7  1.292882e-11  4.071372e-9
+6.309573e7  1.026974e-11  4.071372e-9
+7.943282e7  8.157556e-12  4.071372e-9
+1.000000e8  6.479782e-12  4.071372e-9
+1.258925e8  5.147076e-12  4.071372e-9
+1.584893e8  4.088469e-12  4.071372e-9
+1.995262e8  3.247587e-12  4.071372e-9
+2.511886e8  2.579650e-12  4.071372e-9
+3.162278e8  2.049089e-12  4.071372e-9
+3.981072e8  1.627650e-12  4.071372e-9
+5.011872e8  1.292888e-12  4.071372e-9
+6.309573e8  1.026977e-12  4.071372e-9
+7.943282e8  8.157572e-13  4.071372e-9
+1.000000e9  6.479790e-13  4.071372e-9
+onoise_total  2.029259e-6
+inoise_total  1.287480e-4</pre>
+
+<p>2.03&nbsp;µV. The total noise of any RC filter is √(kT/C), whatever the resistor: 2.04&nbsp;µV for 1&nbsp;nF. The run is a hair under it because its band stops at 1&nbsp;GHz and starts at 1&nbsp;kHz. A bigger resistor makes more noise per hertz and a narrower band, and the two cancel.</p>
+
+<p>What lets one block serve all of this is that each construct has a meaning in each kind of solve. This table is the part of the chapter to come back to; <a class="ch" href="#analyses">chapter 11</a> runs these analyses in earnest, and <a class="ch" href="#core-std">chapter 40</a> lists every operator.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Construct</th><th>At the operating point</th><th>In a small-signal sweep</th></tr></thead>
+<tbody>
+<tr><td><code>ddt(q)</code></td><td>0: a capacitor is open, an inductor is a wire</td><td><code>jω</code> times the quantity</td></tr>
+<tr><td><code>now()</code></td><td>0</td><td>0</td></tr>
+<tr><td><code>limit(a, f)</code></td><td>bounds Newton's path; the plain voltage once converged</td><td>the plain voltage</td></tr>
+<tr><td><code>ac_stim(mag, phase)</code></td><td>0</td><td>the stimulus in AC; 0 in a noise analysis</td></tr>
+<tr><td><code>noise(…)</code></td><td>0</td><td>0 in AC; a source in a noise analysis</td></tr>
+<tr><td>a digital signal</td><td>its settled value</td><td>constant: no response</td></tr>
+</tbody></table></div>
+
+<p>For a small-signal analysis the circuit is linearized around its operating point: each block is replaced by its slopes there, and <code>analog</code> is not executed point by point. A sweep sees the circuit as it is for a signal too small to move it.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table class="codes">
+  <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+  <tbody>
+  <tr><td>E0410</td><td><code>vout +&gt; 1.0;</code></td><td>The left side must be a probe of a branch: <code>v(vout) +&gt; 1.0;</code></td></tr>
+  <tr><td>E0417</td><td><code>i(p, n) +&gt; 1;</code></td><td>A contribution is an <code>f64</code>. Write <code>1.0</code>, or an SI literal such as <code>1m</code>.</td></tr>
+  <tr><td>E0404</td><td><code>held &lt;- v(vin);</code> in <code>analog</code></td><td>A commit belongs in a reaction. <code>analog</code> writes only with <code>+&gt;</code>.</td></tr>
+  <tr><td>E0414</td><td><code>if v(a, b) &gt; 0.0 { v(a, b) +&gt; 0.0; } else { i(a, b) +&gt; 0.0; }</code></td><td>A branch cannot change kind on a probe. Choose between expressions of one kind, or switch on a digital signal.</td></tr>
+  <tr><td>E0187</td><td><code>ddt(cj * v(a, k))</code></td><td>A value has no past. Give it a signal: <code>charge(q) +&gt; cj * v(a, k);</code> and then <code>ddt(q)</code>.</td></tr>
+  <tr><td>E0241</td><td><code>i(a, a) +&gt; x;</code></td><td>A branch joins two different nodes.</td></tr>
+  <tr><td>E0603</td><td><code>require("ok", v(a) &lt; 1.0);</code> in <code>analog</code></td><td>Checks are decided by reactions, never by a Newton trace. Move it into <code>on settle() { … }</code>.</td></tr>
+  <tr><td>E0503</td><td>a run error naming a node</td><td>The solve has no single answer: typically a node that only capacitors touch, at the operating point. Give it a path (a large resistor) or an initial value.</td></tr>
+  </tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Give the second diode of the clipper another ideality factor, without touching the file: <code>--param d2.n=2</code> on the quarter-period command. Which half of the output is clipped higher now, and at what voltage? (The negative half. An ideality factor of 2 doubles the voltage for the same current: the rows at 0.75&nbsp;ms and 1.75&nbsp;ms print &minus;1.292&nbsp;V, and the positive peaks stay at 0.6626&nbsp;V.)</p>
+  <p>Then double the wire resistance of the coil, <code>--param r1.r=20</code>. Predict the row at 200&nbsp;µs from the new time constant. (L&nbsp;/&nbsp;R is now 50&nbsp;µs and the final current 50&nbsp;mA, so 99.5&nbsp;µs after the step is 1.99 time constants: 50&nbsp;·&nbsp;(1&nbsp;&minus;&nbsp;e<sup>&minus;1.99</sup>)&nbsp;=&nbsp;43.2&nbsp;mA. The run prints 4.315789e-2.)</p>
+  <p>Last, raise the supply of <code>bias.msl</code> to 50&nbsp;V with <code>--param src.dc=50</code> and count the trace. (32 records, two more than at 5&nbsp;V, and <code>vout</code> at 0.7559&nbsp;V: ten times the current, 60&nbsp;mV more. A limited exponential makes the work grow slowly with how wrong the first guess is. Run <code>bias_exp.msl</code> the same way and its second record reads <code>id=inf</code>: the plain exponential has overflowed. The solver drops that attempt, starts again from a gentler version of the circuit, and reaches the same 0.7559&nbsp;V after 154 records. <a class="ch" href="#simulation">Chapter 10</a> describes those fallbacks.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>You can write what a part does to its branches, in either of the two ways, watch a waveform and a moment, and look over the solver's shoulder when it works hard. The clipper was driven by a source that knows nothing of its output. In most designs something watches the circuit and acts on it: a comparator, a controller, a clock. That something is logic, and <a class="ch" href="#digital">chapter 8</a> writes it: reactions, commits and checks, with the same <code>emit</code> to see inside. <a class="ch" href="#mixed">Chapter 9</a> then joins the two in one loop.</p>
+
+<p>The solver itself stayed a black box that guesses and corrects. You saw its iterations in a trace and its time points in a table, and took both as given. <a class="ch" href="#simulation">Chapter 10</a> opens the box: how the equations are built from your contributions, how a step is chosen, and what a failure such as E0503 is telling you.</p>
+</section>

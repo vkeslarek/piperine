@@ -1,0 +1,2015 @@
+<!-- ===================================================== 9 -->
+<section id="mixed" class="chapter">
+<p class="ch-num">Chapter 9</p>
+<h2>Mixed-signal: the converter's loop</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> write the equations of a part and watch a waveform (<a class="ch" href="#analog">chapter 7</a>), and write clocked logic with a check that judges it (<a class="ch" href="#digital">chapter 8</a>). <strong>By the end of this chapter</strong> you have joined the two in one design: a buck converter that makes 3.3&nbsp;V from 12&nbsp;V under a digital controller. You have read its start-up period by period, repaired a start that swings to &minus;7.7&nbsp;V, and written the acceptance test that says when it regulates. <strong>It prepares</strong> <a class="ch" href="#simulation">chapter 10</a>, which opens the solver on this converter, <a class="ch" href="#converter">chapter 18</a>, which designs its controller, and <a class="ch" href="#mcu-measure">chapter 30</a>, where firmware closes the same loop.</p>
+</div>
+
+<p>A switching converter is two designs that cannot be checked apart. The inductor and the capacitor are a circuit: voltages, currents, a solver. The controller is logic: a clock, a register, a decision once per period. Each one is wrong or right only together with the other. MSL has no separate language for such a design. One module may have an <code>analog</code> block and a <code>digital</code> block, and they share the module's names; you have done it since <a class="ch" href="#welcome">chapter 1</a>, whose monitor probed a voltage in a reaction. This chapter makes the two directions of that crossing exact, on three small circuits, and then closes a loop through both.</p>
+
+<h3>Both directions in three lines: what does a sampler hold?</h3>
+
+<p>Start with the circuit at the input of every converter of analog to digital: a sample-and-hold. On each rising clock edge it takes the input voltage, and it holds that voltage on its output until the next edge. Feed it a 1&nbsp;kHz sine and clock it eight times per period. What is on the output, and when?</p>
+
+<!-- cli-file: sampler.msl -->
+<pre data-lang="msl">module SampleHold(vin: Electrical, vout: Electrical, in clk: Bit) { signal held: Bit<f64> = 0.0; }
+digital for SampleHold { on clk.rise() { held <- v(vin); } }
+analog for SampleHold { v(vout) +> held; }
+
+/// A 1 kHz sine sampled eight times per period.
+module Sampler() {
+    signal vin: Electrical;
+    pub signal vout: Electrical;
+    signal clk: Bit;
+    let src = Vsin(vin, gnd) { amp: 1.0, f: 1k };
+    let osc = Osc(clk) { f: 8k };
+    let sh = SampleHold(vin, vout, clk);
+}</pre>
+
+<p>The first three lines are the whole device, and each of the last two crosses between the sides:</p>
+
+<ul>
+<li><strong><code>held &lt;- v(vin);</code></strong> is <em>digital reads analog</em>. A reaction may probe a node, and it gets the voltage of the instant at which it runs. <code>held</code> is a <code>Bit&lt;f64&gt;</code>: a real number that changes only at events.</li>
+<li><strong><code>v(vout) +&gt; held;</code></strong> is <em>analog reads digital</em>. An <code>analog</code> block reads a discrete signal as any other value when its type is a number or a <code>bool</code>. During a solve the signal is a constant. When it changes, the analog side sees a step.</li>
+<li><strong>The bench</strong> uses the <code>Osc</code> of <a class="ch" href="#values">chapter 3</a> and the <code>Vsin</code> of <a class="ch" href="#analog">chapter 7</a>, listed again in the file so that it runs alone.</li>
+</ul>
+
+<p>Predict the first two samples. An 8&nbsp;kHz clock that starts low rises first at 62.5&nbsp;µs and then every 125&nbsp;µs. At 62.5&nbsp;µs the sine is at 22.5°, where it is 0.3827&nbsp;V. At 187.5&nbsp;µs it is at 67.5°, 0.9239&nbsp;V.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the file as <code>sampler.msl</code>, with <code>Osc</code> and <code>Vsin</code> above the listing. A row every 62.5&nbsp;µs puts one row on each clock edge and one between:</p>
+<pre data-lang="sh">piperine run sampler.msl --analysis transient --stop 500e-6 --print vin --print vout --print-step 62.5e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run sampler.msl --analysis transient --stop 500e-6 --print vin --print vout --print-step 62.5e-6">run sampler: transient, top Sampler
+
+time         Sampler.vin   Sampler.vout
+0.000000e0   0.000000e0    0.000000e0
+6.250000e-5  3.826834e-1   0.000000e0
+1.250000e-4  7.070691e-1   3.826834e-1
+1.875000e-4  9.238795e-1   3.826834e-1
+2.500000e-4  9.999751e-1   9.238795e-1
+3.125000e-4  9.238795e-1   9.238795e-1
+3.750000e-4  7.070294e-1   9.238795e-1
+4.375000e-4  3.826834e-1   9.238795e-1
+5.000000e-4  1.224647e-16  3.826834e-1</pre>
+</div>
+
+<p>Both samples are the pencil's, to seven digits. Now read the row at 62.5&nbsp;µs with care: the input is 0.3827&nbsp;V and the output is still 0. The edge is in that row, and the sample is not. This is the first rule of the chapter, and the rest of it is this rule seen from other sides: <strong>at any time, the circuit is solved first, on the digital values from before that time; then the reactions of that time run, and what they change is read by the next step.</strong> The reaction at 62.5&nbsp;µs read the solved input and committed <code>held</code>; the output shows it in the row after.</p>
+
+<h3>From a voltage to an event: how many cycles went by?</h3>
+
+<p>The sampler was told when to look, by a clock. The other way for logic to learn about a voltage is to be told <em>when the voltage does something</em>. Count the cycles of a sine: each time it rises through a level, a counter adds one. A plain comparison would chatter on a noisy input that lingers near the level, so the comparator has <strong>hysteresis</strong>: it switches high above one threshold and low below a lower one. The library has it as <code>A2D</code>, and this is its whole source:</p>
+
+<pre data-lang="msl">module A2D(a: Electrical, out d: Bit = false) { vth: f64 = 0.6; hyst: f64 = 50m; signal rising: Tracked; signal falling: Tracked; }
+analog for A2D {
+    potential(rising) +> v(a) - vth - hyst / 2.0;
+    potential(falling) +> vth - hyst / 2.0 - v(a);
+}
+digital for A2D {
+    on above(rising) { d <- true; }
+    on above(falling) { d <- false; }
+}</pre>
+
+<ul>
+<li><strong><code>signal rising: Tracked;</code></strong> is a quantity the solver follows for you, as in the monitor of <a class="ch" href="#welcome">chapter 1</a>. The <code>analog</code> block gives it a value with <code>potential(rising) +&gt; …</code>: positive while the input is above the upper threshold.</li>
+<li><strong><code>on above(rising)</code></strong> is the event "that quantity went from not positive to positive". The solver finds the time at which it happens, between two of its steps, and lands on it. <code>above</code> also fires at time zero when the quantity starts positive.</li>
+<li><strong>Two reactions, one output.</strong> The first fires when <code>v(a)</code> rises through <code>vth + hyst/2</code>, the second when it falls through <code>vth − hyst/2</code>.</li>
+</ul>
+
+<p>The design around it is a source, the comparator and a counter:</p>
+
+<!-- cli-file: cycles.msl -->
+<pre data-lang="msl">/// A sine voltage source.
+module Vsin(p: Electrical, n: Electrical) { amp: f64 = 1.0; f: f64 = 1k where f > 0.0; }
+analog for Vsin {
+    v(p, n) +> amp * (2.0 * PI * f * now()).sin();
+    bound_step(0.02 / f);
+}
+
+/// Counts rising edges of `pulse`.
+module EdgeCounter(in pulse: Bit, out count: Bit<u16> = 0) {}
+digital for EdgeCounter {
+    on pulse.rise() {
+        count <- count + 1;
+        emit("pulse", t: now(), n: count + 1);
+    }
+}
+
+module CycleCounter() {
+    signal vin: Electrical;
+    signal hit: Bit;
+    pub signal count: Bit<u16>;
+    let src = Vsin(vin, gnd) { amp: 1.0, f: 1k };
+    let cmp = A2D(vin, hit) { vth: 0.0, hyst: 0.2 };
+    let ctr = EdgeCounter(hit, count);
+}</pre>
+
+<p>The node <code>vin</code> goes to the comparator's electrical port, and the comparator's <code>Bit</code> output goes to the counter. Nothing else connects the two sides. With a threshold of 0&nbsp;V and 0.2&nbsp;V of hysteresis the output goes high when the sine rises through +0.1&nbsp;V. A sine of 1&nbsp;V at 1&nbsp;kHz is at 0.1&nbsp;V when its angle is asin(0.1), 0.10017&nbsp;rad, which is 15.94&nbsp;µs into each period.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the design as <code>cycles.msl</code>; <code>A2D</code> comes from the library and needs no line of yours:</p>
+<pre data-lang="sh">piperine run cycles.msl --analysis transient --stop 3e-3 --print-step 1e-3 --print count --stream pulse</pre>
+<pre data-lang="text" data-cli-output="piperine run cycles.msl --analysis transient --stop 3e-3 --print-step 1e-3 --print count --stream pulse">run cycles: transient, top CycleCounter
+@1.594214e-5 CycleCounter.ctr pulse t=1.594214e-5 n=1
+@1.015942e-3 CycleCounter.ctr pulse t=1.015942e-3 n=2
+@2.015942e-3 CycleCounter.ctr pulse t=2.015942e-3 n=3
+
+time         CycleCounter.count
+0.000000e0   0
+1.000000e-3  1
+2.000000e-3  2
+3.000000e-3  3</pre>
+</div>
+
+<p>Three records, each 15.942&nbsp;µs into its millisecond, as the pencil said. The times are not rows of the table and not multiples of any step: each is a crossing the solver located. The source's <code>bound_step</code> keeps every step of the sine under 20&nbsp;µs, and the crossing is found inside one of them, to a picosecond unless you ask for another tolerance.</p>
+
+<h3>A measurement in a program</h3>
+
+<p>The bench counts the cycles; it does not measure them. A program can, from the same records: the time between two <code>pulse</code> records is the period of the sine as the comparator saw it. This is the kind of question a host is for, because the bench stays as it is and the arithmetic lives outside it.</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run cycles.msl --analysis transient --stop 3e-3 --stream pulse</pre>
+<pre data-lang="python" data-host-run="period">import piperine
+
+with piperine.Session("cycles.msl", analysis="transient", stop=3e-3, streams=["pulse"]) as session:
+    session.run()
+    times = [record.field("t") for record in session.records]
+
+for earlier, later in zip(times, times[1:]):
+    print(f"period {(later - earlier) * 1e3:.3f} ms")</pre>
+<pre data-lang="rust" data-host-run="period" data-host-lines="14-28">use std::path::Path;
+
+use piperine::{Project, RecordField, Record, RunSink, RequestOverrides, Session, Settings};
+
+/// A sink that keeps every record the run delivers, in order.
+struct Keep(Vec<Record>);
+
+impl RunSink for Keep {
+    fn record(&mut self, record: &Record) {
+        self.0.push(record.clone());
+    }
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::file(Path::new("cycles.msl"))?;
+    let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-3), streams: vec!["pulse".into()], ..RequestOverrides::default() };
+    let spec = project.request(None, &flags)?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let mut kept = Keep(Vec::new());
+    session.run(&mut kept)?;
+
+    let field = |record: &Record| record.fields.iter().find_map(|(name, value)| if let ("t", RecordField::Real(t)) = (name.as_str(), value) { Some(*t) } else { None });
+    let times: Vec<f64> = kept.0.iter().filter_map(field).collect();
+    for pair in times.windows(2) {
+        println!("period {:.3} ms", (pair[1] - pair[0]) * 1e3);
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p><code>streams=["pulse"]</code> is <code>--stream pulse</code>: the session delivers the records of that stream and no other. The field <code>t</code> is a real number, so the subtraction needs no parsing. <code>Keep</code> is the sink of <a class="ch" href="#values">chapter 3</a>, unchanged. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="period">period 1.000 ms
+period 1.000 ms</pre>
+
+<p>One millisecond, the period of a 1&nbsp;kHz sine, measured twice by a comparator and a subtraction.</p>
+
+<h3>The instant: who ran first, the comparator or the counter?</h3>
+
+<p>In the cycle counter two modules act at the same time: the comparator raises its output and the counter counts the edge. Both happen at 15.942&nbsp;µs, and yet one causes the other. To see the order, write the comparator yourself, with a record of its own. This one has no hysteresis and compares two nodes:</p>
+
+<!-- cli-file: plain.msl -->
+<pre data-lang="msl">
+/// A comparator with no hysteresis: `q` is high while `inp` is above `inn`.
+module Comparator(inp: Electrical, inn: Electrical, out q: Bit = false) {
+    signal over: Tracked;
+    signal under: Tracked;
+    let up = above(over);
+    let dn = above(under);
+}
+analog for Comparator {
+    potential(over) +> v(inp, inn);
+    potential(under) +> -v(inp, inn);
+}
+digital for Comparator {
+    on up || dn {
+        q <- up;
+        emit("flip", t: now(), high: up);
+    }
+}
+
+module PlainCounter() {
+    signal vin: Electrical;
+    signal hit: Bit;
+    pub signal count: Bit<u16>;
+    signal level: Electrical;
+    let src = Vsin(vin, gnd) { amp: 1.0, f: 1k };
+    let half = Vdc(level) { dc: 0.5 };
+    let cmp = Comparator(vin, level, hit);
+    let ctr = EdgeCounter(hit, count);
+}</pre>
+
+<ul>
+<li><strong><code>let up = above(over);</code></strong> places one crossing detector in the module body and names it. Named, it can be used twice: in the head of a reaction, and inside the body.</li>
+<li><strong><code>on up || dn</code></strong> fires when either crossing does. In the body, <code>up</code> read as a <code>bool</code> says whether it was the rising one, so <code>q &lt;- up;</code> sets the output to the side the input went to.</li>
+<li><strong>The bench</strong> compares the sine with a level of 0.5&nbsp;V. The sine reaches it at 30°, a twelfth of the period: 83.33&nbsp;µs.</li>
+</ul>
+
+<p>The terminal prints the time of a record and not its place inside that time. The records file has both. <code>--records</code> writes every record as one JSON object per line:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the listing as <code>plain.msl</code>, with <code>Vsin</code>, <code>EdgeCounter</code> and a one-port source <code>Vdc</code> (<code>v(p) +&gt; dc;</code>) above it. With <code>--records</code> the records go to the file, and the terminal keeps the table:</p>
+<pre data-lang="sh">piperine run plain.msl --analysis transient --stop 1.2e-3 --print count --print-step 1e-3 --records plain.jsonl</pre>
+<pre data-lang="text" data-cli-output="piperine run plain.msl --analysis transient --stop 1.2e-3 --print count --print-step 1e-3 --records plain.jsonl">run plain: transient, top PlainCounter
+
+time         PlainCounter.count
+0.000000e0   0
+1.000000e-3  1</pre>
+  <p>The first three lines of <code>plain.jsonl</code>:</p>
+<pre data-lang="json" data-cli-file-output="plain.jsonl" data-cli-lines="1-3">{"time":0.0,"microstep":0,"instance":"PlainCounter.cmp","stream":"flip","analysis":"op","fields":{"t":0.0,"high":false}}
+{"time":8.33333353e-5,"microstep":0,"instance":"PlainCounter.cmp","stream":"flip","analysis":"transient","fields":{"t":8.33333353e-5,"high":true}}
+{"time":8.33333353e-5,"microstep":1,"instance":"PlainCounter.ctr","stream":"pulse","analysis":"transient","fields":{"t":8.33333353e-5,"n":1}}
+{"time":0.000416666667658,"microstep":0,"instance":"PlainCounter.cmp","stream":"flip","analysis":"transient","fields":{"t":0.000416666667658,"high":false}}
+{"time":0.00108333334815,"microstep":0,"instance":"PlainCounter.cmp","stream":"flip","analysis":"transient","fields":{"t":0.00108333334815,"high":true}}
+{"time":0.00108333334815,"microstep":1,"instance":"PlainCounter.ctr","stream":"pulse","analysis":"transient","fields":{"t":0.00108333334815,"n":2}}</pre>
+</div>
+
+<p>Every record carries a <code>time</code> and a <code>microstep</code>. The second and third lines have the same time, 83.333&nbsp;µs, and microsteps 0 and 1: the comparator's record came first, and the counter's one step later, with no time between them. Time in MSL is this pair, <code>(t, n)</code>: a real time and a count of <strong>microsteps</strong>, the rounds of digital work done at that time (<a class="ch" href="#digital">chapter 8</a>). Here is the whole instant:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Instant</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td>83.333 µs</td><td>The solver, stepping along the sine, finds that <code>v(inp, inn)</code> changes sign inside a step and lands on the crossing. The circuit is solved at this time.</td></tr>
+<tr><td><code>(83.333 µs, 0)</code></td><td>The crossing fires. The comparator's reaction runs, writes <code>flip</code> and commits <code>q &lt;- true</code>.</td></tr>
+<tr><td><code>(83.333 µs, 1)</code></td><td>The commit applies: <code>hit</code> rises. The counter's reaction runs, writes <code>pulse</code> and commits <code>count</code>.</td></tr>
+<tr><td><code>(83.333 µs, 2)</code></td><td><code>count</code> becomes 1. Nobody reacts to it and nothing is pending: the instant is over.</td></tr>
+</tbody></table></div>
+
+<p>The first line of the file is a record you did not predict: at time 0, in the analysis <code>op</code>, with <code>high</code> false. The sine starts at 0&nbsp;V, under the level, so the quantity <code>under</code> starts positive, and <code>above</code> fires at the start for a quantity that is already above. A comparator built on <code>above</code> is right from the first instant, whatever its input starts at.</p>
+
+<p>Every time the solver lands on follows the same loop, and the sampler's rule is its first box:</p>
+
+<pre class="mermaid">
+flowchart LR
+  A["land on time t:<br/>solve analog, on the<br/>values before t"] --> D["collect what is due,<br/>a located crossing<br/>included"]
+  D --> B["microstep n<br/>commits apply,<br/>definitions settle,<br/>reactions run"]
+  B --> C{"anything pending<br/>at n + 1?"}
+  C -- "yes" --> B
+  C -- "no" --> S["settle reactions"]
+  S --> N["next step, which<br/>reads the changes"]
+</pre>
+
+<h3>Which analog value does a reaction read?</h3>
+
+<p>This is the question behind every mixed-signal debug print, and it has one answer: every reaction at <code>(t, n)</code> reads the solution of <code>t</code>. There is one such solution, and it was found before anything at <code>t</code> ran. What changes from one reaction to another is only what you use the value for:</p>
+
+<ul>
+<li><strong>At a scheduled time</strong> (a clock edge, <code>at</code>, a delayed commit) the reaction is a sampler: it captures the value the edge found. If the same edge switches a source, the sample is the voltage from before the switch. That was the sample-and-hold.</li>
+<li><strong>At a located crossing</strong>, and in the microsteps that follow it, the reaction is a comparator: the expression has just crossed. That was the cycle counter.</li>
+<li><strong>On <code>settle()</code></strong> the reaction is an oscilloscope: one sample per time point, beside the final digital state. That was the waveform of <a class="ch" href="#analog">chapter 7</a>.</li>
+</ul>
+
+<p>The digital values follow their own rule, the one of <a class="ch" href="#digital">chapter 8</a>: a reaction reads them as its microstep found them. That is why a flip-flop clocked at the very instant a comparator switches gets the comparator's old output, as hardware does. A reaction that probes also makes its time a <strong>time point</strong>: the solver lands on it exactly instead of stepping across it. The opposite also holds: a change to a digital carrier that <code>analog</code> does not read is not a step for the circuit, and the solver does not stop for it.</p>
+
+<h3>Between modules: converters</h3>
+
+<p>Inside one module the two sides share names, as <code>held</code> was written by a reaction and read by a contribution. Across a module boundary they do not meet: a <code>Bit</code> port takes a <code>Bit</code> and an <code>Electrical</code> port a node, and connecting one to the other is refused (E0250). So where a logic output must drive a pin of a circuit, you place a converter from the library, and the electrical details of the crossing are a named instance with params. <code>A2D</code> is the threshold with hysteresis you have used. <code>D2A</code> goes the other way:</p>
+
+<pre data-lang="msl">module D2A(in d: Bit, a: Electrical, vdd: Electrical) {
+    rout: f64 = 100.0; tr: f64 = 20p;
+    let ramp = transition(if d { 1.0 } else { 0.0 }, 0.0, tr, tr);
+}
+analog for D2A { i(a) +> (v(a) - ramp * v(vdd)) / rout; }</pre>
+
+<p>It drives the node <code>a</code> to the supply or to ground through an output resistance <code>rout</code>. <code>transition</code> turns the stepped level into a ramp that lasts <code>tr</code>, so the output has an edge with a duration, which is what a stiff circuit behind it wants. The input is a <code>bool</code>, so there are two levels and no third. A four-state <code>Logic</code> (<a class="ch" href="#digital">chapter 8</a>) is not a number, and it reaches an <code>analog</code> block through a function that returns one: <code>x.to_volts(vdd)</code> gives <code>vdd</code> for 1, 0 for 0 and half of <code>vdd</code> for <code>x</code> and <code>z</code>, and <code>x.is_high()</code> gives a <code>bool</code>. The model says what "not determined" means electrically by choosing the function, and the language does not guess.</p>
+
+<h3>The converter: a power stage and two sets of values</h3>
+
+<p>Now the design of the chapter. A buck converter steps 12&nbsp;V down to 3.3&nbsp;V by switching. A high-side switch connects an inductor to the input for a fraction <em>d</em> of each period, the <strong>duty cycle</strong>, and a low-side switch connects it to ground for the rest. The inductor and a capacitor smooth the square wave, and the output settles near <em>d</em>&nbsp;·&nbsp;12&nbsp;V. The switches and the filter are the <strong>power stage</strong>:</p>
+
+<!-- cli-file: buck.msl -->
+<pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+module Inductor(p: Electrical, n: Electrical) { l: f64 where l > 0.0; pub signal phi: Flux; }
+analog for Inductor { flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi); }
+
+module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+
+/// A switch: `ron` while `ctl` is high, `roff` otherwise.
+module RSwitch(a: Electrical, b: Electrical, in ctl: Bit) { ron: f64 = 50m; roff: f64 = 1M; }
+analog for RSwitch { i(a, b) +> v(a, b) / if ctl { ron } else { roff }; }
+
+/// Half bridge and LC filter. `hs` high connects the switch node to `vin`, low to ground.
+module PowerStage(vin: Electrical, vout: Electrical, in hs: Bit) {
+    l: f64 where l > 0.0;
+    c: f64 where c > 0.0;
+    pub signal sw: Electrical;
+    let high = RSwitch(vin, sw, hs);
+    let low = RSwitch(sw, gnd, !hs);
+    pub let ind = Inductor(sw, vout) { l };
+    let cap = Capacitor(vout, gnd) { c };
+}
+
+/// The slow set: a 3.4 kHz filter for a 100 kHz switch. A first loop.
+alias SlowStage = PowerStage { l: 22u, c: 100u };
+/// The fast set: a 15.7 kHz filter for a 500 kHz switch. The design.
+alias FastStage = PowerStage { l: 4.7u, c: 22u };</pre>
+
+<p>You can read the netlist already. Four things in it are new or matter later:</p>
+
+<ul>
+<li><strong><code>RSwitch</code> reads a bit in <code>analog</code>.</strong> Its branch is a resistor of <code>ron</code> while <code>ctl</code> is high and of <code>roff</code> otherwise. This is the sample-and-hold's second line again: each edge of <code>ctl</code> is a step for the circuit, and the solver lands on it.</li>
+<li><strong><code>RSwitch(sw, gnd, !hs)</code></strong> passes an <em>expression</em> to an <code>in</code> port. The low-side switch is driven by the complement of the high-side command, with no extra signal.</li>
+<li><strong><code>l</code> and <code>c</code> have no default.</strong> A power stage without its inductor and capacitor values is not a design, so every placement must say them.</li>
+<li><strong><code>alias</code></strong> gives a name to a module with some of its params bound. <code>SlowStage(vin, vout, hs)</code> places a <code>PowerStage</code> with 22&nbsp;µH and 100&nbsp;µF, and a placement may still bind or replace a param in braces.</li>
+<li><strong><code>pub signal phi</code> and <code>pub let ind</code></strong> let a bench reach the flux of the inductor by its path, <code>power.ind.phi</code>, and so its current. <a class="ch" href="#converter">Chapter 18</a> limits that current.</li>
+</ul>
+
+<p>This power stage is the one converter of the Book, and it comes with two declared sets of values:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Set</th><th>Inductor</th><th>Capacitor</th><th>Switching</th><th>Filter resonance, 1 / (2π√(LC))</th><th>Used for</th></tr></thead>
+<tbody>
+<tr><td><code>SlowStage</code></td><td>22&nbsp;µH</td><td>100&nbsp;µF</td><td>100&nbsp;kHz</td><td>3.39&nbsp;kHz</td><td>a first loop: this chapter and <a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td><code>FastStage</code></td><td>4.7&nbsp;µH</td><td>22&nbsp;µF</td><td>500&nbsp;kHz</td><td>15.7&nbsp;kHz</td><td>the design: <a class="ch" href="#converter">chapter 18</a> and <a class="ch" href="#mcu-measure">chapter 30</a></td></tr>
+</tbody></table></div>
+
+<p>This chapter uses the slow set, for one reason: its filter is thirty times slower than its switch, so a loop of one line is enough to control it, and every period can be read in the output. The fast set is what a board would carry, smaller parts at five times the frequency, and it needs the controller that <a class="ch" href="#converter">chapter 18</a> designs.</p>
+
+<h3>Closing the loop</h3>
+
+<p>The controller measures the output once per switching period and adjusts the duty cycle: more when the output is low, less when it is high. This one is as small as a controller gets, an integrator: it adds a little of the error to the duty at every period.</p>
+
+<!-- cli-file: buck_first.msl -->
+<pre data-lang="msl">/// The controller. Once per switching period it samples `vout`, integrates the error
+/// into the duty cycle and starts a high-side pulse of that width.
+module BuckControl(vout: Electrical, out hs: Bit = false) {
+    vref: f64 = 3.3;
+    fsw: f64 = 100k where fsw > 0.0;
+    /// Integral gain: change of duty per volt of error, per period.
+    ki: f64 = 1m where ki > 0.0;
+    signal duty: Bit<f64> = 0.0;
+    let tick = every(0.0, 1.0 / fsw);
+}
+digital for BuckControl {
+    on tick {
+        let err = vref - v(vout);
+        let d = (duty + ki * err).clamp(0.0, 0.9);
+        duty <- d;
+        hs <- true;
+        hs <- false after d / fsw;
+        emit("loop", t: now(), vout: v(vout), err: err, duty: d);
+    }
+}
+
+module Buck() {
+    signal vin: Electrical;
+    pub signal vout: Electrical;
+    signal hs: Bit;
+    let supply = Vdc(vin) { dc: 12.0 };
+    pub let power = SlowStage(vin, vout, hs);
+    let load = Resistor(vout, gnd) { r: 3.3 };
+    let ctl = BuckControl(vout, hs);
+}</pre>
+
+<p>The controller is where the two sides meet. Line by line:</p>
+
+<ol class="steps">
+<li><strong><code>let tick = every(0.0, 1.0 / fsw);</code></strong> places a periodic event: time 0, then every 10&nbsp;µs. It is an instance, so it is named in the body and read in the reaction's head.</li>
+<li><strong><code>let err = vref - v(vout);</code></strong> is the sampler. The tick is a scheduled time, so the probe reads the output as the tick found it.</li>
+<li><strong><code>let d = (duty + ki * err).clamp(0.0, 0.9);</code></strong> is the integrator: the old duty plus a small step in the direction of the error, kept inside a safe range. <code>duty</code> is a <code>Bit&lt;f64&gt;</code>, as <code>held</code> was.</li>
+<li><strong><code>hs &lt;- true; hs &lt;- false after d / fsw;</code></strong> is the pulse. Two commits from two statements: one raises the command at the next microstep, the other lowers it <code>d</code> periods later. <code>RSwitch</code> reads <code>hs</code> in its <code>analog</code> block, so each edge is a step for the circuit.</li>
+<li><strong><code>emit("loop", …)</code></strong> is the window into the loop: one record per period with the sample, the error and the duty decided from them. <code>duty: d</code> prints the new value; <code>duty: duty</code> would print the old one.</li>
+</ol>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the power stage and this listing as <code>buck_first.msl</code>, and watch the first sixteen periods. The table has a row every 40&nbsp;µs:</p>
+<pre data-lang="sh">piperine run buck_first.msl --analysis transient --stop 160e-6 --print vout --print-step 4e-5</pre>
+<pre data-lang="text" data-cli-output="piperine run buck_first.msl --analysis transient --stop 160e-6 --print vout --print-step 4e-5">run buck_first: transient, top Buck
+@0.000000e0 Buck.ctl loop t=0.000000e0 vout=5.910447e-7 err=3.299999e0 duty=3.299999e-3
+@1.000000e-5 Buck.ctl loop t=1.000000e-5 vout=1.155572e1 err=-8.255717e0 duty=0.000000e0
+@2.000000e-5 Buck.ctl loop t=2.000000e-5 vout=1.078696e1 err=-7.486958e0 duty=0.000000e0
+@3.000000e-5 Buck.ctl loop t=3.000000e-5 vout=9.575012e0 err=-6.275012e0 duty=0.000000e0
+@4.000000e-5 Buck.ctl loop t=4.000000e-5 vout=7.997030e0 err=-4.697030e0 duty=0.000000e0
+@5.000000e-5 Buck.ctl loop t=5.000000e-5 vout=6.142539e0 err=-2.842539e0 duty=0.000000e0
+@6.000000e-5 Buck.ctl loop t=6.000000e-5 vout=4.108869e0 err=-8.088692e-1 duty=0.000000e0
+@7.000000e-5 Buck.ctl loop t=7.000000e-5 vout=1.996272e0 err=1.303728e0 duty=1.303728e-3
+@8.000000e-5 Buck.ctl loop t=8.000000e-5 vout=-9.591039e-2 err=3.395910e0 duty=4.699638e-3
+@9.000000e-5 Buck.ctl loop t=9.000000e-5 vout=-2.073276e0 err=5.373276e0 duty=1.007291e-2
+@1.000000e-4 Buck.ctl loop t=1.000000e-4 vout=-3.850422e0 err=7.150422e0 duty=1.722334e-2
+@1.100000e-4 Buck.ctl loop t=1.100000e-4 vout=-5.354389e0 err=8.654389e0 duty=2.587773e-2
+@1.200000e-4 Buck.ctl loop t=1.200000e-4 vout=-6.527442e0 err=9.827442e0 duty=3.570517e-2
+@1.300000e-4 Buck.ctl loop t=1.300000e-4 vout=-7.329032e0 err=1.062903e1 duty=4.633420e-2
+@1.400000e-4 Buck.ctl loop t=1.400000e-4 vout=-7.736919e0 err=1.103692e1 duty=5.737112e-2
+@1.500000e-4 Buck.ctl loop t=1.500000e-4 vout=-7.747439e0 err=1.104744e1 duty=6.841856e-2
+@1.600000e-4 Buck.ctl loop t=1.600000e-4 vout=-7.374839e0 err=1.067484e1 duty=7.909340e-2
+
+time         Buck.vout
+0.000000e0   1.182089e1
+4.000000e-5  7.997030e0
+8.000000e-5  -9.591039e-2
+1.200000e-4  -6.527442e0
+1.600000e-4  -7.374839e0</pre>
+</div>
+
+<p>This is not a converter starting. The first record samples 0&nbsp;V, as expected. The second, ten microseconds later, samples 11.56&nbsp;V, and the table says the output was at 11.82&nbsp;V at time zero. Then the duty sits at 0 while the output falls, goes through zero, and reaches &minus;7.75&nbsp;V at 150&nbsp;µs. Two things in the model did this, and the records are enough to find both.</p>
+
+<p><strong>The 11.82&nbsp;V.</strong> A transient starts from an <strong>operating point</strong>: the solve that finds where the circuit rests before time moves. The tick at time 0 fires inside it. Its <code>hs &lt;- true</code> changes something the circuit reads, so the resting point is solved again with the high switch closed, and with no time passing an inductor is a wire: the output rests at 12&nbsp;V divided between the 50&nbsp;mΩ of the switch and the 3.3&nbsp;Ω of the load, 12&nbsp;·&nbsp;3.3&nbsp;/&nbsp;3.35&nbsp;=&nbsp;11.82&nbsp;V. The first record was written before that second solve, which is why it alone reads zero.</p>
+
+<p><strong>The &minus;7.75&nbsp;V.</strong> From then on the error is negative, the clamp holds the duty at 0, and the low switch stays closed. The capacitor, charged to 11.8&nbsp;V, now sees the inductor to ground: an LC circuit left to ring. Half of its period is π√(LC), 147&nbsp;µs, and the output is at its most negative at 150&nbsp;µs. It goes below ground because <code>RSwitch</code> conducts both ways. A converter with a diode for its low side could not do this, since a diode lets the inductor current flow one way only. One with a transistor there, as most converters have, does what this model does.</p>
+
+<p>The model was honest about a start nobody wants: a full-width pulse at time zero. The repair is to let the first tick come one period late, so that the operating point finds both the command and the output at rest. Change one line of <code>BuckControl</code>:</p>
+
+<pre data-lang="msl">    let tick = every(1.0 / fsw, 1.0 / fsw);</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the file with that line as <code>buck.msl</code>. First the same early stretch:</p>
+<pre data-lang="sh">piperine run buck.msl --analysis transient --stop 100e-6 --print vout --print-step 5e-5 --stream loop</pre>
+<pre data-lang="text" data-cli-output="piperine run buck.msl --analysis transient --stop 100e-6 --print vout --print-step 5e-5 --stream loop">run buck: transient, top Buck
+@1.000000e-5 Buck.ctl loop t=1.000000e-5 vout=5.910447e-7 err=3.299999e0 duty=3.299999e-3
+@2.000000e-5 Buck.ctl loop t=2.000000e-5 vout=1.737472e-3 err=3.298263e0 duty=6.598262e-3
+@3.000000e-5 Buck.ctl loop t=3.000000e-5 vout=6.777168e-3 err=3.293223e0 duty=9.891485e-3
+@4.000000e-5 Buck.ctl loop t=4.000000e-5 vout=1.645429e-2 err=3.283546e0 duty=1.317503e-2
+@5.000000e-5 Buck.ctl loop t=5.000000e-5 vout=3.182203e-2 err=3.268178e0 duty=1.644321e-2
+@6.000000e-5 Buck.ctl loop t=6.000000e-5 vout=5.361653e-2 err=3.246383e0 duty=1.968959e-2
+@7.000000e-5 Buck.ctl loop t=7.000000e-5 vout=8.223700e-2 err=3.217763e0 duty=2.290735e-2
+@8.000000e-5 Buck.ctl loop t=8.000000e-5 vout=1.177416e-1 err=3.182258e0 duty=2.608961e-2
+@9.000000e-5 Buck.ctl loop t=9.000000e-5 vout=1.598591e-1 err=3.140141e0 duty=2.922975e-2
+@1.000000e-4 Buck.ctl loop t=1.000000e-4 vout=2.080121e-1 err=3.091988e0 duty=3.232174e-2
+
+time         Buck.vout
+0.000000e0   5.910447e-7
+5.000000e-5  3.182203e-2
+1.000000e-4  2.080121e-1</pre>
+  <p>Then the whole start-up, 12&nbsp;ms. The command prints 1200 <code>loop</code> records; these are the last three and the table:</p>
+<pre data-lang="sh">piperine run buck.msl --analysis transient --stop 12e-3 --print vout --print-step 1e-3 --stream loop</pre>
+<pre data-lang="text" data-cli-output="piperine run buck.msl --analysis transient --stop 12e-3 --print vout --print-step 1e-3 --stream loop" data-cli-lines="1199-1216">run buck: transient, top Buck
+@1.000000e-5 Buck.ctl loop t=1.000000e-5 vout=5.910447e-7 err=3.299999e0 duty=3.299999e-3
+@2.000000e-5 Buck.ctl loop t=2.000000e-5 vout=1.737427e-3 err=3.298263e0 duty=6.598262e-3
+@3.000000e-5 Buck.ctl loop t=3.000000e-5 vout=6.776967e-3 err=3.293223e0 duty=9.891485e-3
+@4.000000e-5 Buck.ctl loop t=4.000000e-5 vout=1.645373e-2 err=3.283546e0 duty=1.317503e-2
+@5.000000e-5 Buck.ctl loop t=5.000000e-5 vout=3.182090e-2 err=3.268179e0 duty=1.644321e-2
+@6.000000e-5 Buck.ctl loop t=6.000000e-5 vout=5.361465e-2 err=3.246385e0 duty=1.968960e-2
+@7.000000e-5 Buck.ctl loop t=7.000000e-5 vout=8.223451e-2 err=3.217765e0 duty=2.290736e-2
+@8.000000e-5 Buck.ctl loop t=8.000000e-5 vout=1.177383e-1 err=3.182262e0 duty=2.608962e-2
+@9.000000e-5 Buck.ctl loop t=9.000000e-5 vout=1.598544e-1 err=3.140146e0 duty=2.922977e-2
+@1.000000e-4 Buck.ctl loop t=1.000000e-4 vout=2.080103e-1 err=3.091990e0 duty=3.232176e-2
+@1.100000e-4 Buck.ctl loop t=1.100000e-4 vout=2.613631e-1 err=3.038637e0 duty=3.536040e-2
+@1.200000e-4 Buck.ctl loop t=1.200000e-4 vout=3.188559e-1 err=2.981144e0 duty=3.834154e-2
+@1.300000e-4 Buck.ctl loop t=1.300000e-4 vout=3.792710e-1 err=2.920729e0 duty=4.126227e-2
+@1.400000e-4 Buck.ctl loop t=1.400000e-4 vout=4.412882e-1 err=2.858712e0 duty=4.412098e-2
+@1.500000e-4 Buck.ctl loop t=1.500000e-4 vout=5.035557e-1 err=2.796444e0 duty=4.691742e-2
+@1.600000e-4 Buck.ctl loop t=1.600000e-4 vout=5.647482e-1 err=2.735252e0 duty=4.965268e-2
+@1.700000e-4 Buck.ctl loop t=1.700000e-4 vout=6.236251e-1 err=2.676375e0 duty=5.232905e-2
+@1.800000e-4 Buck.ctl loop t=1.800000e-4 vout=6.790771e-1 err=2.620923e0 duty=5.494997e-2
+@1.900000e-4 Buck.ctl loop t=1.900000e-4 vout=7.301749e-1 err=2.569825e0 duty=5.751980e-2
+@2.000000e-4 Buck.ctl loop t=2.000000e-4 vout=7.762218e-1 err=2.523778e0 duty=6.004358e-2
+@2.100000e-4 Buck.ctl loop t=2.100000e-4 vout=8.167424e-1 err=2.483258e0 duty=6.252683e-2
+@2.200000e-4 Buck.ctl loop t=2.200000e-4 vout=8.515172e-1 err=2.448483e0 duty=6.497532e-2
+@2.300000e-4 Buck.ctl loop t=2.300000e-4 vout=8.805761e-1 err=2.419424e0 duty=6.739474e-2
+@2.400000e-4 Buck.ctl loop t=2.400000e-4 vout=9.041885e-1 err=2.395811e0 duty=6.979055e-2
+@2.500000e-4 Buck.ctl loop t=2.500000e-4 vout=9.228407e-1 err=2.377159e0 duty=7.216771e-2
+@2.600000e-4 Buck.ctl loop t=2.600000e-4 vout=9.372072e-1 err=2.362793e0 duty=7.453051e-2
+@2.700000e-4 Buck.ctl loop t=2.700000e-4 vout=9.481117e-1 err=2.351888e0 duty=7.688239e-2
+@2.800000e-4 Buck.ctl loop t=2.800000e-4 vout=9.564845e-1 err=2.343516e0 duty=7.922591e-2
+@2.900000e-4 Buck.ctl loop t=2.900000e-4 vout=9.633148e-1 err=2.336685e0 duty=8.156259e-2
+@3.000000e-4 Buck.ctl loop t=3.000000e-4 vout=9.695973e-1 err=2.330403e0 duty=8.389300e-2
+@3.100000e-4 Buck.ctl loop t=3.100000e-4 vout=9.763321e-1 err=2.323668e0 duty=8.621666e-2
+@3.200000e-4 Buck.ctl loop t=3.200000e-4 vout=9.843900e-1 err=2.315610e0 duty=8.853227e-2
+@3.300000e-4 Buck.ctl loop t=3.300000e-4 vout=9.945856e-1 err=2.305414e0 duty=9.083769e-2
+@3.400000e-4 Buck.ctl loop t=3.400000e-4 vout=1.007567e0 err=2.292433e0 duty=9.313012e-2
+@3.500000e-4 Buck.ctl loop t=3.500000e-4 vout=1.023811e0 err=2.276189e0 duty=9.540631e-2
+@3.600000e-4 Buck.ctl loop t=3.600000e-4 vout=1.043621e0 err=2.256379e0 duty=9.766269e-2
+@3.700000e-4 Buck.ctl loop t=3.700000e-4 vout=1.067111e0 err=2.232889e0 duty=9.989558e-2
+@3.800000e-4 Buck.ctl loop t=3.800000e-4 vout=1.094230e0 err=2.205770e0 duty=1.021013e-1
+@3.900000e-4 Buck.ctl loop t=3.900000e-4 vout=1.124718e0 err=2.175282e0 duty=1.042766e-1
+@4.000000e-4 Buck.ctl loop t=4.000000e-4 vout=1.158214e0 err=2.141786e0 duty=1.064184e-1
+@4.100000e-4 Buck.ctl loop t=4.100000e-4 vout=1.194182e0 err=2.105818e0 duty=1.085242e-1
+@4.200000e-4 Buck.ctl loop t=4.200000e-4 vout=1.231971e0 err=2.068029e0 duty=1.105923e-1
+@4.300000e-4 Buck.ctl loop t=4.300000e-4 vout=1.270934e0 err=2.029066e0 duty=1.126213e-1
+@4.400000e-4 Buck.ctl loop t=4.400000e-4 vout=1.310318e0 err=1.989682e0 duty=1.146110e-1
+@4.500000e-4 Buck.ctl loop t=4.500000e-4 vout=1.349387e0 err=1.950613e0 duty=1.165616e-1
+@4.600000e-4 Buck.ctl loop t=4.600000e-4 vout=1.387440e0 err=1.912560e0 duty=1.184742e-1
+@4.700000e-4 Buck.ctl loop t=4.700000e-4 vout=1.423838e0 err=1.876162e0 duty=1.203503e-1
+@4.800000e-4 Buck.ctl loop t=4.800000e-4 vout=1.458027e0 err=1.841973e0 duty=1.221923e-1
+@4.900000e-4 Buck.ctl loop t=4.900000e-4 vout=1.489565e0 err=1.810435e0 duty=1.240028e-1
+@5.000000e-4 Buck.ctl loop t=5.000000e-4 vout=1.518134e0 err=1.781866e0 duty=1.257846e-1
+@5.100000e-4 Buck.ctl loop t=5.100000e-4 vout=1.543550e0 err=1.756450e0 duty=1.275411e-1
+@5.200000e-4 Buck.ctl loop t=5.200000e-4 vout=1.565767e0 err=1.734233e0 duty=1.292753e-1
+@5.300000e-4 Buck.ctl loop t=5.300000e-4 vout=1.584871e0 err=1.715129e0 duty=1.309904e-1
+@5.400000e-4 Buck.ctl loop t=5.400000e-4 vout=1.601075e0 err=1.698925e0 duty=1.326894e-1
+@5.500000e-4 Buck.ctl loop t=5.500000e-4 vout=1.614700e0 err=1.685300e0 duty=1.343747e-1
+@5.600000e-4 Buck.ctl loop t=5.600000e-4 vout=1.626159e0 err=1.673841e0 duty=1.360485e-1
+@5.700000e-4 Buck.ctl loop t=5.700000e-4 vout=1.635936e0 err=1.664064e0 duty=1.377126e-1
+@5.800000e-4 Buck.ctl loop t=5.800000e-4 vout=1.644558e0 err=1.655442e0 duty=1.393680e-1
+@5.900000e-4 Buck.ctl loop t=5.900000e-4 vout=1.652574e0 err=1.647426e0 duty=1.410154e-1
+@6.000000e-4 Buck.ctl loop t=6.000000e-4 vout=1.660525e0 err=1.639475e0 duty=1.426549e-1
+@6.100000e-4 Buck.ctl loop t=6.100000e-4 vout=1.668924e0 err=1.631076e0 duty=1.442860e-1
+@6.200000e-4 Buck.ctl loop t=6.200000e-4 vout=1.678235e0 err=1.621765e0 duty=1.459077e-1
+@6.300000e-4 Buck.ctl loop t=6.300000e-4 vout=1.688849e0 err=1.611151e0 duty=1.475189e-1
+@6.400000e-4 Buck.ctl loop t=6.400000e-4 vout=1.701075e0 err=1.598925e0 duty=1.491178e-1
+@6.500000e-4 Buck.ctl loop t=6.500000e-4 vout=1.715127e0 err=1.584873e0 duty=1.507027e-1
+@6.600000e-4 Buck.ctl loop t=6.600000e-4 vout=1.731120e0 err=1.568880e0 duty=1.522716e-1
+@6.700000e-4 Buck.ctl loop t=6.700000e-4 vout=1.749067e0 err=1.550933e0 duty=1.538225e-1
+@6.800000e-4 Buck.ctl loop t=6.800000e-4 vout=1.768883e0 err=1.531117e0 duty=1.553536e-1
+@6.900000e-4 Buck.ctl loop t=6.900000e-4 vout=1.790395e0 err=1.509605e0 duty=1.568632e-1
+@7.000000e-4 Buck.ctl loop t=7.000000e-4 vout=1.813351e0 err=1.486649e0 duty=1.583499e-1
+@7.100000e-4 Buck.ctl loop t=7.100000e-4 vout=1.837435e0 err=1.462565e0 duty=1.598124e-1
+@7.200000e-4 Buck.ctl loop t=7.200000e-4 vout=1.862286e0 err=1.437714e0 duty=1.612502e-1
+@7.300000e-4 Buck.ctl loop t=7.300000e-4 vout=1.887512e0 err=1.412488e0 duty=1.626626e-1
+@7.400000e-4 Buck.ctl loop t=7.400000e-4 vout=1.912712e0 err=1.387288e0 duty=1.640499e-1
+@7.500000e-4 Buck.ctl loop t=7.500000e-4 vout=1.937495e0 err=1.362505e0 duty=1.654124e-1
+@7.600000e-4 Buck.ctl loop t=7.600000e-4 vout=1.961495e0 err=1.338505e0 duty=1.667509e-1
+@7.700000e-4 Buck.ctl loop t=7.700000e-4 vout=1.984383e0 err=1.315617e0 duty=1.680666e-1
+@7.800000e-4 Buck.ctl loop t=7.800000e-4 vout=2.005888e0 err=1.294112e0 duty=1.693607e-1
+@7.900000e-4 Buck.ctl loop t=7.900000e-4 vout=2.025806e0 err=1.274194e0 duty=1.706349e-1
+@8.000000e-4 Buck.ctl loop t=8.000000e-4 vout=2.044002e0 err=1.255998e0 duty=1.718909e-1
+@8.100000e-4 Buck.ctl loop t=8.100000e-4 vout=2.060415e0 err=1.239585e0 duty=1.731304e-1
+@8.200000e-4 Buck.ctl loop t=8.200000e-4 vout=2.075060e0 err=1.224940e0 duty=1.743554e-1
+@8.300000e-4 Buck.ctl loop t=8.300000e-4 vout=2.088020e0 err=1.211980e0 duty=1.755674e-1
+@8.400000e-4 Buck.ctl loop t=8.400000e-4 vout=2.099445e0 err=1.200555e0 duty=1.767679e-1
+@8.500000e-4 Buck.ctl loop t=8.500000e-4 vout=2.109537e0 err=1.190463e0 duty=1.779584e-1
+@8.600000e-4 Buck.ctl loop t=8.600000e-4 vout=2.118544e0 err=1.181456e0 duty=1.791398e-1
+@8.700000e-4 Buck.ctl loop t=8.700000e-4 vout=2.126743e0 err=1.173257e0 duty=1.803131e-1
+@8.800000e-4 Buck.ctl loop t=8.800000e-4 vout=2.134430e0 err=1.165570e0 duty=1.814787e-1
+@8.900000e-4 Buck.ctl loop t=8.900000e-4 vout=2.141904e0 err=1.158096e0 duty=1.826368e-1
+@9.000000e-4 Buck.ctl loop t=9.000000e-4 vout=2.149453e0 err=1.150547e0 duty=1.837873e-1
+@9.100000e-4 Buck.ctl loop t=9.100000e-4 vout=2.157344e0 err=1.142656e0 duty=1.849300e-1
+@9.200000e-4 Buck.ctl loop t=9.200000e-4 vout=2.165812e0 err=1.134188e0 duty=1.860642e-1
+@9.300000e-4 Buck.ctl loop t=9.300000e-4 vout=2.175046e0 err=1.124954e0 duty=1.871891e-1
+@9.400000e-4 Buck.ctl loop t=9.400000e-4 vout=2.185189e0 err=1.114811e0 duty=1.883039e-1
+@9.500000e-4 Buck.ctl loop t=9.500000e-4 vout=2.196331e0 err=1.103669e0 duty=1.894076e-1
+@9.600000e-4 Buck.ctl loop t=9.600000e-4 vout=2.208503e0 err=1.091497e0 duty=1.904991e-1
+@9.700000e-4 Buck.ctl loop t=9.700000e-4 vout=2.221687e0 err=1.078313e0 duty=1.915774e-1
+@9.800000e-4 Buck.ctl loop t=9.800000e-4 vout=2.235811e0 err=1.064189e0 duty=1.926416e-1
+@9.900000e-4 Buck.ctl loop t=9.900000e-4 vout=2.250757e0 err=1.049243e0 duty=1.936908e-1
+@1.000000e-3 Buck.ctl loop t=1.000000e-3 vout=2.266370e0 err=1.033630e0 duty=1.947245e-1
+@1.010000e-3 Buck.ctl loop t=1.010000e-3 vout=2.282464e0 err=1.017536e0 duty=1.957420e-1
+@1.020000e-3 Buck.ctl loop t=1.020000e-3 vout=2.298833e0 err=1.001167e0 duty=1.967432e-1
+@1.030000e-3 Buck.ctl loop t=1.030000e-3 vout=2.315261e0 err=9.847388e-1 duty=1.977279e-1
+@1.040000e-3 Buck.ctl loop t=1.040000e-3 vout=2.331532e0 err=9.684683e-1 duty=1.986964e-1
+@1.050000e-3 Buck.ctl loop t=1.050000e-3 vout=2.347438e0 err=9.525621e-1 duty=1.996489e-1
+@1.060000e-3 Buck.ctl loop t=1.060000e-3 vout=2.362792e0 err=9.372080e-1 duty=2.005861e-1
+@1.070000e-3 Buck.ctl loop t=1.070000e-3 vout=2.377432e0 err=9.225679e-1 duty=2.015087e-1
+@1.080000e-3 Buck.ctl loop t=1.080000e-3 vout=2.391243e0 err=9.087569e-1 duty=2.024175e-1
+@1.090000e-3 Buck.ctl loop t=1.090000e-3 vout=2.404158e0 err=8.958423e-1 duty=2.033133e-1
+@1.100000e-3 Buck.ctl loop t=1.100000e-3 vout=2.416026e0 err=8.839742e-1 duty=2.041973e-1
+@1.110000e-3 Buck.ctl loop t=1.110000e-3 vout=2.426906e0 err=8.730940e-1 duty=2.050704e-1
+@1.120000e-3 Buck.ctl loop t=1.120000e-3 vout=2.436813e0 err=8.631872e-1 duty=2.059336e-1
+@1.130000e-3 Buck.ctl loop t=1.130000e-3 vout=2.445801e0 err=8.541994e-1 duty=2.067878e-1
+@1.140000e-3 Buck.ctl loop t=1.140000e-3 vout=2.453996e0 err=8.460037e-1 duty=2.076338e-1
+@1.150000e-3 Buck.ctl loop t=1.150000e-3 vout=2.461493e0 err=8.385073e-1 duty=2.084723e-1
+@1.160000e-3 Buck.ctl loop t=1.160000e-3 vout=2.468441e0 err=8.315587e-1 duty=2.093038e-1
+@1.170000e-3 Buck.ctl loop t=1.170000e-3 vout=2.475004e0 err=8.249963e-1 duty=2.101288e-1
+@1.180000e-3 Buck.ctl loop t=1.180000e-3 vout=2.481347e0 err=8.186529e-1 duty=2.109475e-1
+@1.190000e-3 Buck.ctl loop t=1.190000e-3 vout=2.487699e0 err=8.123013e-1 duty=2.117598e-1
+@1.200000e-3 Buck.ctl loop t=1.200000e-3 vout=2.494064e0 err=8.059358e-1 duty=2.125657e-1
+@1.210000e-3 Buck.ctl loop t=1.210000e-3 vout=2.500655e0 err=7.993453e-1 duty=2.133651e-1
+@1.220000e-3 Buck.ctl loop t=1.220000e-3 vout=2.507632e0 err=7.923679e-1 duty=2.141574e-1
+@1.230000e-3 Buck.ctl loop t=1.230000e-3 vout=2.515003e0 err=7.849969e-1 duty=2.149424e-1
+@1.240000e-3 Buck.ctl loop t=1.240000e-3 vout=2.522874e0 err=7.771264e-1 duty=2.157196e-1
+@1.250000e-3 Buck.ctl loop t=1.250000e-3 vout=2.531341e0 err=7.686592e-1 duty=2.164882e-1
+@1.260000e-3 Buck.ctl loop t=1.260000e-3 vout=2.540265e0 err=7.597352e-1 duty=2.172479e-1
+@1.270000e-3 Buck.ctl loop t=1.270000e-3 vout=2.549765e0 err=7.502348e-1 duty=2.179982e-1
+@1.280000e-3 Buck.ctl loop t=1.280000e-3 vout=2.559644e0 err=7.403564e-1 duty=2.187385e-1
+@1.290000e-3 Buck.ctl loop t=1.290000e-3 vout=2.569923e0 err=7.300769e-1 duty=2.194686e-1
+@1.300000e-3 Buck.ctl loop t=1.300000e-3 vout=2.580508e0 err=7.194921e-1 duty=2.201881e-1
+@1.310000e-3 Buck.ctl loop t=1.310000e-3 vout=2.591228e0 err=7.087723e-1 duty=2.208969e-1
+@1.320000e-3 Buck.ctl loop t=1.320000e-3 vout=2.602088e0 err=6.979125e-1 duty=2.215948e-1
+@1.330000e-3 Buck.ctl loop t=1.330000e-3 vout=2.612818e0 err=6.871822e-1 duty=2.222820e-1
+@1.340000e-3 Buck.ctl loop t=1.340000e-3 vout=2.623401e0 err=6.765992e-1 duty=2.229586e-1
+@1.350000e-3 Buck.ctl loop t=1.350000e-3 vout=2.633706e0 err=6.662938e-1 duty=2.236249e-1
+@1.360000e-3 Buck.ctl loop t=1.360000e-3 vout=2.643643e0 err=6.563575e-1 duty=2.242812e-1
+@1.370000e-3 Buck.ctl loop t=1.370000e-3 vout=2.653146e0 err=6.468545e-1 duty=2.249281e-1
+@1.380000e-3 Buck.ctl loop t=1.380000e-3 vout=2.662143e0 err=6.378573e-1 duty=2.255659e-1
+@1.390000e-3 Buck.ctl loop t=1.390000e-3 vout=2.670675e0 err=6.293252e-1 duty=2.261953e-1
+@1.400000e-3 Buck.ctl loop t=1.400000e-3 vout=2.678565e0 err=6.214346e-1 duty=2.268167e-1
+@1.410000e-3 Buck.ctl loop t=1.410000e-3 vout=2.685914e0 err=6.140862e-1 duty=2.274308e-1
+@1.420000e-3 Buck.ctl loop t=1.420000e-3 vout=2.692721e0 err=6.072792e-1 duty=2.280381e-1
+@1.430000e-3 Buck.ctl loop t=1.430000e-3 vout=2.699119e0 err=6.008807e-1 duty=2.286389e-1
+@1.440000e-3 Buck.ctl loop t=1.440000e-3 vout=2.705085e0 err=5.949146e-1 duty=2.292339e-1
+@1.450000e-3 Buck.ctl loop t=1.450000e-3 vout=2.710690e0 err=5.893103e-1 duty=2.298232e-1
+@1.460000e-3 Buck.ctl loop t=1.460000e-3 vout=2.716013e0 err=5.839874e-1 duty=2.304072e-1
+@1.470000e-3 Buck.ctl loop t=1.470000e-3 vout=2.721140e0 err=5.788605e-1 duty=2.309860e-1
+@1.480000e-3 Buck.ctl loop t=1.480000e-3 vout=2.726158e0 err=5.738420e-1 duty=2.315599e-1
+@1.490000e-3 Buck.ctl loop t=1.490000e-3 vout=2.731153e0 err=5.688470e-1 duty=2.321287e-1
+@1.500000e-3 Buck.ctl loop t=1.500000e-3 vout=2.736204e0 err=5.637965e-1 duty=2.326925e-1
+@1.510000e-3 Buck.ctl loop t=1.510000e-3 vout=2.741379e0 err=5.586206e-1 duty=2.332511e-1
+@1.520000e-3 Buck.ctl loop t=1.520000e-3 vout=2.746739e0 err=5.532614e-1 duty=2.338044e-1
+@1.530000e-3 Buck.ctl loop t=1.530000e-3 vout=2.752325e0 err=5.476751e-1 duty=2.343521e-1
+@1.540000e-3 Buck.ctl loop t=1.540000e-3 vout=2.758167e0 err=5.418332e-1 duty=2.348939e-1
+@1.550000e-3 Buck.ctl loop t=1.550000e-3 vout=2.764277e0 err=5.357230e-1 duty=2.354296e-1
+@1.560000e-3 Buck.ctl loop t=1.560000e-3 vout=2.770652e0 err=5.293479e-1 duty=2.359590e-1
+@1.570000e-3 Buck.ctl loop t=1.570000e-3 vout=2.777274e0 err=5.227262e-1 duty=2.364817e-1
+@1.580000e-3 Buck.ctl loop t=1.580000e-3 vout=2.784110e0 err=5.158898e-1 duty=2.369976e-1
+@1.590000e-3 Buck.ctl loop t=1.590000e-3 vout=2.791118e0 err=5.088821e-1 duty=2.375065e-1
+@1.600000e-3 Buck.ctl loop t=1.600000e-3 vout=2.798244e0 err=5.017556e-1 duty=2.380082e-1
+@1.610000e-3 Buck.ctl loop t=1.610000e-3 vout=2.805431e0 err=4.945692e-1 duty=2.385028e-1
+@1.620000e-3 Buck.ctl loop t=1.620000e-3 vout=2.812615e0 err=4.873853e-1 duty=2.389902e-1
+@1.630000e-3 Buck.ctl loop t=1.630000e-3 vout=2.819733e0 err=4.802666e-1 duty=2.394704e-1
+@1.640000e-3 Buck.ctl loop t=1.640000e-3 vout=2.826727e0 err=4.732734e-1 duty=2.399437e-1
+@1.650000e-3 Buck.ctl loop t=1.650000e-3 vout=2.833539e0 err=4.664612e-1 duty=2.404102e-1
+@1.660000e-3 Buck.ctl loop t=1.660000e-3 vout=2.840122e0 err=4.598780e-1 duty=2.408701e-1
+@1.670000e-3 Buck.ctl loop t=1.670000e-3 vout=2.846438e0 err=4.535625e-1 duty=2.413236e-1
+@1.680000e-3 Buck.ctl loop t=1.680000e-3 vout=2.852457e0 err=4.475429e-1 duty=2.417712e-1
+@1.690000e-3 Buck.ctl loop t=1.690000e-3 vout=2.858164e0 err=4.418360e-1 duty=2.422130e-1
+@1.700000e-3 Buck.ctl loop t=1.700000e-3 vout=2.863553e0 err=4.364465e-1 duty=2.426494e-1
+@1.710000e-3 Buck.ctl loop t=1.710000e-3 vout=2.868632e0 err=4.313679e-1 duty=2.430808e-1
+@1.720000e-3 Buck.ctl loop t=1.720000e-3 vout=2.873418e0 err=4.265825e-1 duty=2.435074e-1
+@1.730000e-3 Buck.ctl loop t=1.730000e-3 vout=2.877937e0 err=4.220632e-1 duty=2.439295e-1
+@1.740000e-3 Buck.ctl loop t=1.740000e-3 vout=2.882225e0 err=4.177747e-1 duty=2.443472e-1
+@1.750000e-3 Buck.ctl loop t=1.750000e-3 vout=2.886325e0 err=4.136755e-1 duty=2.447609e-1
+@1.760000e-3 Buck.ctl loop t=1.760000e-3 vout=2.890280e0 err=4.097199e-1 duty=2.451706e-1
+@1.770000e-3 Buck.ctl loop t=1.770000e-3 vout=2.894140e0 err=4.058605e-1 duty=2.455765e-1
+@1.780000e-3 Buck.ctl loop t=1.780000e-3 vout=2.897950e0 err=4.020497e-1 duty=2.459785e-1
+@1.790000e-3 Buck.ctl loop t=1.790000e-3 vout=2.901757e0 err=3.982425e-1 duty=2.463768e-1
+@1.800000e-3 Buck.ctl loop t=1.800000e-3 vout=2.905602e0 err=3.943980e-1 duty=2.467712e-1
+@1.810000e-3 Buck.ctl loop t=1.810000e-3 vout=2.909519e0 err=3.904810e-1 duty=2.471617e-1
+@1.820000e-3 Buck.ctl loop t=1.820000e-3 vout=2.913536e0 err=3.864636e-1 duty=2.475481e-1
+@1.830000e-3 Buck.ctl loop t=1.830000e-3 vout=2.917674e0 err=3.823258e-1 duty=2.479304e-1
+@1.840000e-3 Buck.ctl loop t=1.840000e-3 vout=2.921944e0 err=3.780563e-1 duty=2.483085e-1
+@1.850000e-3 Buck.ctl loop t=1.850000e-3 vout=2.926348e0 err=3.736524e-1 duty=2.486822e-1
+@1.860000e-3 Buck.ctl loop t=1.860000e-3 vout=2.930880e0 err=3.691200e-1 duty=2.490513e-1
+@1.870000e-3 Buck.ctl loop t=1.870000e-3 vout=2.935527e0 err=3.644727e-1 duty=2.494157e-1
+@1.880000e-3 Buck.ctl loop t=1.880000e-3 vout=2.940269e0 err=3.597311e-1 duty=2.497755e-1
+@1.890000e-3 Buck.ctl loop t=1.890000e-3 vout=2.945079e0 err=3.549214e-1 duty=2.501304e-1
+@1.900000e-3 Buck.ctl loop t=1.900000e-3 vout=2.949926e0 err=3.500740e-1 duty=2.504805e-1
+@1.910000e-3 Buck.ctl loop t=1.910000e-3 vout=2.954778e0 err=3.452219e-1 duty=2.508257e-1
+@1.920000e-3 Buck.ctl loop t=1.920000e-3 vout=2.959601e0 err=3.403994e-1 duty=2.511661e-1
+@1.930000e-3 Buck.ctl loop t=1.930000e-3 vout=2.964360e0 err=3.356401e-1 duty=2.515017e-1
+@1.940000e-3 Buck.ctl loop t=1.940000e-3 vout=2.969024e0 err=3.309755e-1 duty=2.518327e-1
+@1.950000e-3 Buck.ctl loop t=1.950000e-3 vout=2.973566e0 err=3.264339e-1 duty=2.521591e-1
+@1.960000e-3 Buck.ctl loop t=1.960000e-3 vout=2.977961e0 err=3.220388e-1 duty=2.524812e-1
+@1.970000e-3 Buck.ctl loop t=1.970000e-3 vout=2.982191e0 err=3.178085e-1 duty=2.527990e-1
+@1.980000e-3 Buck.ctl loop t=1.980000e-3 vout=2.986245e0 err=3.137552e-1 duty=2.531127e-1
+@1.990000e-3 Buck.ctl loop t=1.990000e-3 vout=2.990115e0 err=3.098845e-1 duty=2.534226e-1
+@2.000000e-3 Buck.ctl loop t=2.000000e-3 vout=2.993804e0 err=3.061959e-1 duty=2.537288e-1
+@2.010000e-3 Buck.ctl loop t=2.010000e-3 vout=2.997317e0 err=3.026826e-1 duty=2.540315e-1
+@2.020000e-3 Buck.ctl loop t=2.020000e-3 vout=3.000668e0 err=2.993321e-1 duty=2.543308e-1
+@2.030000e-3 Buck.ctl loop t=2.030000e-3 vout=3.003873e0 err=2.961273e-1 duty=2.546270e-1
+@2.040000e-3 Buck.ctl loop t=2.040000e-3 vout=3.006953e0 err=2.930469e-1 duty=2.549200e-1
+@2.050000e-3 Buck.ctl loop t=2.050000e-3 vout=3.009933e0 err=2.900670e-1 duty=2.552101e-1
+@2.060000e-3 Buck.ctl loop t=2.060000e-3 vout=3.012838e0 err=2.871618e-1 duty=2.554972e-1
+@2.070000e-3 Buck.ctl loop t=2.070000e-3 vout=3.015695e0 err=2.843052e-1 duty=2.557815e-1
+@2.080000e-3 Buck.ctl loop t=2.080000e-3 vout=3.018528e0 err=2.814718e-1 duty=2.560630e-1
+@2.090000e-3 Buck.ctl loop t=2.090000e-3 vout=3.021362e0 err=2.786380e-1 duty=2.563417e-1
+@2.100000e-3 Buck.ctl loop t=2.100000e-3 vout=3.024217e0 err=2.757827e-1 duty=2.566174e-1
+@2.110000e-3 Buck.ctl loop t=2.110000e-3 vout=3.027111e0 err=2.728885e-1 duty=2.568903e-1
+@2.120000e-3 Buck.ctl loop t=2.120000e-3 vout=3.030058e0 err=2.699424e-1 duty=2.571603e-1
+@2.130000e-3 Buck.ctl loop t=2.130000e-3 vout=3.033064e0 err=2.669355e-1 duty=2.574272e-1
+@2.140000e-3 Buck.ctl loop t=2.140000e-3 vout=3.036136e0 err=2.638641e-1 duty=2.576911e-1
+@2.150000e-3 Buck.ctl loop t=2.150000e-3 vout=3.039271e0 err=2.607288e-1 duty=2.579518e-1
+@2.160000e-3 Buck.ctl loop t=2.160000e-3 vout=3.042465e0 err=2.575349e-1 duty=2.582093e-1
+@2.170000e-3 Buck.ctl loop t=2.170000e-3 vout=3.045708e0 err=2.542918e-1 duty=2.584636e-1
+@2.180000e-3 Buck.ctl loop t=2.180000e-3 vout=3.048988e0 err=2.510122e-1 duty=2.587146e-1
+@2.190000e-3 Buck.ctl loop t=2.190000e-3 vout=3.052289e0 err=2.477114e-1 duty=2.589624e-1
+@2.200000e-3 Buck.ctl loop t=2.200000e-3 vout=3.055593e0 err=2.444068e-1 duty=2.592068e-1
+@2.210000e-3 Buck.ctl loop t=2.210000e-3 vout=3.058883e0 err=2.411168e-1 duty=2.594479e-1
+@2.220000e-3 Buck.ctl loop t=2.220000e-3 vout=3.062140e0 err=2.378598e-1 duty=2.596857e-1
+@2.230000e-3 Buck.ctl loop t=2.230000e-3 vout=3.065346e0 err=2.346537e-1 duty=2.599204e-1
+@2.240000e-3 Buck.ctl loop t=2.240000e-3 vout=3.068485e0 err=2.315146e-1 duty=2.601519e-1
+@2.250000e-3 Buck.ctl loop t=2.250000e-3 vout=3.071543e0 err=2.284568e-1 duty=2.603804e-1
+@2.260000e-3 Buck.ctl loop t=2.260000e-3 vout=3.074508e0 err=2.254916e-1 duty=2.606059e-1
+@2.270000e-3 Buck.ctl loop t=2.270000e-3 vout=3.077373e0 err=2.226271e-1 duty=2.608285e-1
+@2.280000e-3 Buck.ctl loop t=2.280000e-3 vout=3.080132e0 err=2.198683e-1 duty=2.610483e-1
+@2.290000e-3 Buck.ctl loop t=2.290000e-3 vout=3.082784e0 err=2.172165e-1 duty=2.612656e-1
+@2.300000e-3 Buck.ctl loop t=2.300000e-3 vout=3.085331e0 err=2.146694e-1 duty=2.614802e-1
+@2.310000e-3 Buck.ctl loop t=2.310000e-3 vout=3.087778e0 err=2.122218e-1 duty=2.616925e-1
+@2.320000e-3 Buck.ctl loop t=2.320000e-3 vout=3.090134e0 err=2.098655e-1 duty=2.619023e-1
+@2.330000e-3 Buck.ctl loop t=2.330000e-3 vout=3.092410e0 err=2.075898e-1 duty=2.621099e-1
+@2.340000e-3 Buck.ctl loop t=2.340000e-3 vout=3.094618e0 err=2.053823e-1 duty=2.623153e-1
+@2.350000e-3 Buck.ctl loop t=2.350000e-3 vout=3.096771e0 err=2.032292e-1 duty=2.625185e-1
+@2.360000e-3 Buck.ctl loop t=2.360000e-3 vout=3.098884e0 err=2.011163e-1 duty=2.627196e-1
+@2.370000e-3 Buck.ctl loop t=2.370000e-3 vout=3.100971e0 err=1.990294e-1 duty=2.629187e-1
+@2.380000e-3 Buck.ctl loop t=2.380000e-3 vout=3.103045e0 err=1.969550e-1 duty=2.631156e-1
+@2.390000e-3 Buck.ctl loop t=2.390000e-3 vout=3.105119e0 err=1.948807e-1 duty=2.633105e-1
+@2.400000e-3 Buck.ctl loop t=2.400000e-3 vout=3.107204e0 err=1.927960e-1 duty=2.635033e-1
+@2.410000e-3 Buck.ctl loop t=2.410000e-3 vout=3.109308e0 err=1.906923e-1 duty=2.636940e-1
+@2.420000e-3 Buck.ctl loop t=2.420000e-3 vout=3.111436e0 err=1.885638e-1 duty=2.638826e-1
+@2.430000e-3 Buck.ctl loop t=2.430000e-3 vout=3.113593e0 err=1.864068e-1 duty=2.640690e-1
+@2.440000e-3 Buck.ctl loop t=2.440000e-3 vout=3.115780e0 err=1.842204e-1 duty=2.642532e-1
+@2.450000e-3 Buck.ctl loop t=2.450000e-3 vout=3.117994e0 err=1.820062e-1 duty=2.644352e-1
+@2.460000e-3 Buck.ctl loop t=2.460000e-3 vout=3.120232e0 err=1.797681e-1 duty=2.646150e-1
+@2.470000e-3 Buck.ctl loop t=2.470000e-3 vout=3.122488e0 err=1.775122e-1 duty=2.647925e-1
+@2.480000e-3 Buck.ctl loop t=2.480000e-3 vout=3.124754e0 err=1.752460e-1 duty=2.649677e-1
+@2.490000e-3 Buck.ctl loop t=2.490000e-3 vout=3.127021e0 err=1.729785e-1 duty=2.651407e-1
+@2.500000e-3 Buck.ctl loop t=2.500000e-3 vout=3.129281e0 err=1.707194e-1 duty=2.653114e-1
+@2.510000e-3 Buck.ctl loop t=2.510000e-3 vout=3.131521e0 err=1.684787e-1 duty=2.654799e-1
+@2.520000e-3 Buck.ctl loop t=2.520000e-3 vout=3.133734e0 err=1.662663e-1 duty=2.656462e-1
+@2.530000e-3 Buck.ctl loop t=2.530000e-3 vout=3.135909e0 err=1.640915e-1 duty=2.658102e-1
+@2.540000e-3 Buck.ctl loop t=2.540000e-3 vout=3.138038e0 err=1.619625e-1 duty=2.659722e-1
+@2.550000e-3 Buck.ctl loop t=2.550000e-3 vout=3.140114e0 err=1.598862e-1 duty=2.661321e-1
+@2.560000e-3 Buck.ctl loop t=2.560000e-3 vout=3.142132e0 err=1.578680e-1 duty=2.662900e-1
+@2.570000e-3 Buck.ctl loop t=2.570000e-3 vout=3.144089e0 err=1.559114e-1 duty=2.664459e-1
+@2.580000e-3 Buck.ctl loop t=2.580000e-3 vout=3.145982e0 err=1.540179e-1 duty=2.665999e-1
+@2.590000e-3 Buck.ctl loop t=2.590000e-3 vout=3.147813e0 err=1.521874e-1 duty=2.667521e-1
+@2.600000e-3 Buck.ctl loop t=2.600000e-3 vout=3.149582e0 err=1.504177e-1 duty=2.669025e-1
+@2.610000e-3 Buck.ctl loop t=2.610000e-3 vout=3.151295e0 err=1.487049e-1 duty=2.670512e-1
+@2.620000e-3 Buck.ctl loop t=2.620000e-3 vout=3.152956e0 err=1.470440e-1 duty=2.671982e-1
+@2.630000e-3 Buck.ctl loop t=2.630000e-3 vout=3.154571e0 err=1.454285e-1 duty=2.673437e-1
+@2.640000e-3 Buck.ctl loop t=2.640000e-3 vout=3.156149e0 err=1.438512e-1 duty=2.674875e-1
+@2.650000e-3 Buck.ctl loop t=2.650000e-3 vout=3.157696e0 err=1.423044e-1 duty=2.676298e-1
+@2.660000e-3 Buck.ctl loop t=2.660000e-3 vout=3.159220e0 err=1.407801e-1 duty=2.677706e-1
+@2.670000e-3 Buck.ctl loop t=2.670000e-3 vout=3.160729e0 err=1.392708e-1 duty=2.679099e-1
+@2.680000e-3 Buck.ctl loop t=2.680000e-3 vout=3.162231e0 err=1.377693e-1 duty=2.680477e-1
+@2.690000e-3 Buck.ctl loop t=2.690000e-3 vout=3.163731e0 err=1.362694e-1 duty=2.681839e-1
+@2.700000e-3 Buck.ctl loop t=2.700000e-3 vout=3.165234e0 err=1.347656e-1 duty=2.683187e-1
+@2.710000e-3 Buck.ctl loop t=2.710000e-3 vout=3.166746e0 err=1.332541e-1 duty=2.684519e-1
+@2.720000e-3 Buck.ctl loop t=2.720000e-3 vout=3.168268e0 err=1.317321e-1 duty=2.685837e-1
+@2.730000e-3 Buck.ctl loop t=2.730000e-3 vout=3.169802e0 err=1.301983e-1 duty=2.687139e-1
+@2.740000e-3 Buck.ctl loop t=2.740000e-3 vout=3.171347e0 err=1.286530e-1 duty=2.688425e-1
+@2.750000e-3 Buck.ctl loop t=2.750000e-3 vout=3.172903e0 err=1.270975e-1 duty=2.689696e-1
+@2.760000e-3 Buck.ctl loop t=2.760000e-3 vout=3.174465e0 err=1.255346e-1 duty=2.690952e-1
+@2.770000e-3 Buck.ctl loop t=2.770000e-3 vout=3.176032e0 err=1.239678e-1 duty=2.692191e-1
+@2.780000e-3 Buck.ctl loop t=2.780000e-3 vout=3.177598e0 err=1.224018e-1 duty=2.693415e-1
+@2.790000e-3 Buck.ctl loop t=2.790000e-3 vout=3.179158e0 err=1.208416e-1 duty=2.694624e-1
+@2.800000e-3 Buck.ctl loop t=2.800000e-3 vout=3.180708e0 err=1.192925e-1 duty=2.695817e-1
+@2.810000e-3 Buck.ctl loop t=2.810000e-3 vout=3.182240e0 err=1.177599e-1 duty=2.696994e-1
+@2.820000e-3 Buck.ctl loop t=2.820000e-3 vout=3.183751e0 err=1.162491e-1 duty=2.698157e-1
+@2.830000e-3 Buck.ctl loop t=2.830000e-3 vout=3.185235e0 err=1.147649e-1 duty=2.699304e-1
+@2.840000e-3 Buck.ctl loop t=2.840000e-3 vout=3.186689e0 err=1.133112e-1 duty=2.700437e-1
+@2.850000e-3 Buck.ctl loop t=2.850000e-3 vout=3.188109e0 err=1.118915e-1 duty=2.701556e-1
+@2.860000e-3 Buck.ctl loop t=2.860000e-3 vout=3.189492e0 err=1.105081e-1 duty=2.702661e-1
+@2.870000e-3 Buck.ctl loop t=2.870000e-3 vout=3.190838e0 err=1.091624e-1 duty=2.703753e-1
+@2.880000e-3 Buck.ctl loop t=2.880000e-3 vout=3.192145e0 err=1.078547e-1 duty=2.704832e-1
+@2.890000e-3 Buck.ctl loop t=2.890000e-3 vout=3.193416e0 err=1.065843e-1 duty=2.705897e-1
+@2.900000e-3 Buck.ctl loop t=2.900000e-3 vout=3.194650e0 err=1.053495e-1 duty=2.706951e-1
+@2.910000e-3 Buck.ctl loop t=2.910000e-3 vout=3.195852e0 err=1.041479e-1 duty=2.707992e-1
+@2.920000e-3 Buck.ctl loop t=2.920000e-3 vout=3.197024e0 err=1.029762e-1 duty=2.709022e-1
+@2.930000e-3 Buck.ctl loop t=2.930000e-3 vout=3.198169e0 err=1.018307e-1 duty=2.710041e-1
+@2.940000e-3 Buck.ctl loop t=2.940000e-3 vout=3.199293e0 err=1.007072e-1 duty=2.711048e-1
+@2.950000e-3 Buck.ctl loop t=2.950000e-3 vout=3.200399e0 err=9.960142e-2 duty=2.712044e-1
+@2.960000e-3 Buck.ctl loop t=2.960000e-3 vout=3.201491e0 err=9.850906e-2 duty=2.713029e-1
+@2.970000e-3 Buck.ctl loop t=2.970000e-3 vout=3.202574e0 err=9.742603e-2 duty=2.714003e-1
+@2.980000e-3 Buck.ctl loop t=2.980000e-3 vout=3.203651e0 err=9.634861e-2 duty=2.714966e-1
+@2.990000e-3 Buck.ctl loop t=2.990000e-3 vout=3.204726e0 err=9.527359e-2 duty=2.715919e-1
+@3.000000e-3 Buck.ctl loop t=3.000000e-3 vout=3.205802e0 err=9.419838e-2 duty=2.716861e-1
+@3.010000e-3 Buck.ctl loop t=3.010000e-3 vout=3.206879e0 err=9.312112e-2 duty=2.717792e-1
+@3.020000e-3 Buck.ctl loop t=3.020000e-3 vout=3.207959e0 err=9.204068e-2 duty=2.718713e-1
+@3.030000e-3 Buck.ctl loop t=3.030000e-3 vout=3.209043e0 err=9.095673e-2 duty=2.719622e-1
+@3.040000e-3 Buck.ctl loop t=3.040000e-3 vout=3.210130e0 err=8.986967e-2 duty=2.720521e-1
+@3.050000e-3 Buck.ctl loop t=3.050000e-3 vout=3.211219e0 err=8.878060e-2 duty=2.721409e-1
+@3.060000e-3 Buck.ctl loop t=3.060000e-3 vout=3.212309e0 err=8.769123e-2 duty=2.722286e-1
+@3.070000e-3 Buck.ctl loop t=3.070000e-3 vout=3.213396e0 err=8.660376e-2 duty=2.723152e-1
+@3.080000e-3 Buck.ctl loop t=3.080000e-3 vout=3.214479e0 err=8.552078e-2 duty=2.724007e-1
+@3.090000e-3 Buck.ctl loop t=3.090000e-3 vout=3.215555e0 err=8.444512e-2 duty=2.724851e-1
+@3.100000e-3 Buck.ctl loop t=3.100000e-3 vout=3.216620e0 err=8.337970e-2 duty=2.725685e-1
+@3.110000e-3 Buck.ctl loop t=3.110000e-3 vout=3.217673e0 err=8.232738e-2 duty=2.726509e-1
+@3.120000e-3 Buck.ctl loop t=3.120000e-3 vout=3.218709e0 err=8.129089e-2 duty=2.727321e-1
+@3.130000e-3 Buck.ctl loop t=3.130000e-3 vout=3.219727e0 err=8.027261e-2 duty=2.728124e-1
+@3.140000e-3 Buck.ctl loop t=3.140000e-3 vout=3.220725e0 err=7.927455e-2 duty=2.728917e-1
+@3.150000e-3 Buck.ctl loop t=3.150000e-3 vout=3.221702e0 err=7.829824e-2 duty=2.729700e-1
+@3.160000e-3 Buck.ctl loop t=3.160000e-3 vout=3.222655e0 err=7.734468e-2 duty=2.730473e-1
+@3.170000e-3 Buck.ctl loop t=3.170000e-3 vout=3.223586e0 err=7.641430e-2 duty=2.731237e-1
+@3.180000e-3 Buck.ctl loop t=3.180000e-3 vout=3.224493e0 err=7.550697e-2 duty=2.731993e-1
+@3.190000e-3 Buck.ctl loop t=3.190000e-3 vout=3.225378e0 err=7.462201e-2 duty=2.732739e-1
+@3.200000e-3 Buck.ctl loop t=3.200000e-3 vout=3.226242e0 err=7.375826e-2 duty=2.733476e-1
+@3.210000e-3 Buck.ctl loop t=3.210000e-3 vout=3.227086e0 err=7.291413e-2 duty=2.734205e-1
+@3.220000e-3 Buck.ctl loop t=3.220000e-3 vout=3.227912e0 err=7.208766e-2 duty=2.734926e-1
+@3.230000e-3 Buck.ctl loop t=3.230000e-3 vout=3.228723e0 err=7.127666e-2 duty=2.735639e-1
+@3.240000e-3 Buck.ctl loop t=3.240000e-3 vout=3.229521e0 err=7.047880e-2 duty=2.736344e-1
+@3.250000e-3 Buck.ctl loop t=3.250000e-3 vout=3.230308e0 err=6.969169e-2 duty=2.737041e-1
+@3.260000e-3 Buck.ctl loop t=3.260000e-3 vout=3.231087e0 err=6.891300e-2 duty=2.737730e-1
+@3.270000e-3 Buck.ctl loop t=3.270000e-3 vout=3.231859e0 err=6.814058e-2 duty=2.738411e-1
+@3.280000e-3 Buck.ctl loop t=3.280000e-3 vout=3.232628e0 err=6.737248e-2 duty=2.739085e-1
+@3.290000e-3 Buck.ctl loop t=3.290000e-3 vout=3.233393e0 err=6.660711e-2 duty=2.739751e-1
+@3.300000e-3 Buck.ctl loop t=3.300000e-3 vout=3.234157e0 err=6.584321e-2 duty=2.740410e-1
+@3.310000e-3 Buck.ctl loop t=3.310000e-3 vout=3.234920e0 err=6.507994e-2 duty=2.741060e-1
+@3.320000e-3 Buck.ctl loop t=3.320000e-3 vout=3.235683e0 err=6.431687e-2 duty=2.741704e-1
+@3.330000e-3 Buck.ctl loop t=3.330000e-3 vout=3.236446e0 err=6.355400e-2 duty=2.742339e-1
+@3.340000e-3 Buck.ctl loop t=3.340000e-3 vout=3.237208e0 err=6.279172e-2 duty=2.742967e-1
+@3.350000e-3 Buck.ctl loop t=3.350000e-3 vout=3.237969e0 err=6.203077e-2 duty=2.743587e-1
+@3.360000e-3 Buck.ctl loop t=3.360000e-3 vout=3.238728e0 err=6.127220e-2 duty=2.744200e-1
+@3.370000e-3 Buck.ctl loop t=3.370000e-3 vout=3.239483e0 err=6.051731e-2 duty=2.744805e-1
+@3.380000e-3 Buck.ctl loop t=3.380000e-3 vout=3.240232e0 err=5.976754e-2 duty=2.745403e-1
+@3.390000e-3 Buck.ctl loop t=3.390000e-3 vout=3.240976e0 err=5.902446e-2 duty=2.745993e-1
+@3.400000e-3 Buck.ctl loop t=3.400000e-3 vout=3.241710e0 err=5.828963e-2 duty=2.746576e-1
+@3.410000e-3 Buck.ctl loop t=3.410000e-3 vout=3.242435e0 err=5.756455e-2 duty=2.747152e-1
+@3.420000e-3 Buck.ctl loop t=3.420000e-3 vout=3.243149e0 err=5.685062e-2 duty=2.747720e-1
+@3.430000e-3 Buck.ctl loop t=3.430000e-3 vout=3.243851e0 err=5.614900e-2 duty=2.748282e-1
+@3.440000e-3 Buck.ctl loop t=3.440000e-3 vout=3.244539e0 err=5.546065e-2 duty=2.748836e-1
+@3.450000e-3 Buck.ctl loop t=3.450000e-3 vout=3.245214e0 err=5.478625e-2 duty=2.749384e-1
+@3.460000e-3 Buck.ctl loop t=3.460000e-3 vout=3.245874e0 err=5.412615e-2 duty=2.749925e-1
+@3.470000e-3 Buck.ctl loop t=3.470000e-3 vout=3.246520e0 err=5.348043e-2 duty=2.750460e-1
+@3.480000e-3 Buck.ctl loop t=3.480000e-3 vout=3.247151e0 err=5.284884e-2 duty=2.750989e-1
+@3.490000e-3 Buck.ctl loop t=3.490000e-3 vout=3.247769e0 err=5.223086e-2 duty=2.751511e-1
+@3.500000e-3 Buck.ctl loop t=3.500000e-3 vout=3.248374e0 err=5.162571e-2 duty=2.752027e-1
+@3.510000e-3 Buck.ctl loop t=3.510000e-3 vout=3.248968e0 err=5.103240e-2 duty=2.752538e-1
+@3.520000e-3 Buck.ctl loop t=3.520000e-3 vout=3.249550e0 err=5.044978e-2 duty=2.753042e-1
+@3.530000e-3 Buck.ctl loop t=3.530000e-3 vout=3.250123e0 err=4.987660e-2 duty=2.753541e-1
+@3.540000e-3 Buck.ctl loop t=3.540000e-3 vout=3.250688e0 err=4.931152e-2 duty=2.754034e-1
+@3.550000e-3 Buck.ctl loop t=3.550000e-3 vout=3.251247e0 err=4.875325e-2 duty=2.754522e-1
+@3.560000e-3 Buck.ctl loop t=3.560000e-3 vout=3.251799e0 err=4.820054e-2 duty=2.755004e-1
+@3.570000e-3 Buck.ctl loop t=3.570000e-3 vout=3.252348e0 err=4.765225e-2 duty=2.755480e-1
+@3.580000e-3 Buck.ctl loop t=3.580000e-3 vout=3.252893e0 err=4.710738e-2 duty=2.755951e-1
+@3.590000e-3 Buck.ctl loop t=3.590000e-3 vout=3.253435e0 err=4.656514e-2 duty=2.756417e-1
+@3.600000e-3 Buck.ctl loop t=3.600000e-3 vout=3.253975e0 err=4.602493e-2 duty=2.756877e-1
+@3.610000e-3 Buck.ctl loop t=3.610000e-3 vout=3.254514e0 err=4.548640e-2 duty=2.757332e-1
+@3.620000e-3 Buck.ctl loop t=3.620000e-3 vout=3.255051e0 err=4.494940e-2 duty=2.757781e-1
+@3.630000e-3 Buck.ctl loop t=3.630000e-3 vout=3.255586e0 err=4.441403e-2 duty=2.758226e-1
+@3.640000e-3 Buck.ctl loop t=3.640000e-3 vout=3.256119e0 err=4.388057e-2 duty=2.758664e-1
+@3.650000e-3 Buck.ctl loop t=3.650000e-3 vout=3.256650e0 err=4.334950e-2 duty=2.759098e-1
+@3.660000e-3 Buck.ctl loop t=3.660000e-3 vout=3.257179e0 err=4.282145e-2 duty=2.759526e-1
+@3.670000e-3 Buck.ctl loop t=3.670000e-3 vout=3.257703e0 err=4.229716e-2 duty=2.759949e-1
+@3.680000e-3 Buck.ctl loop t=3.680000e-3 vout=3.258223e0 err=4.177742e-2 duty=2.760367e-1
+@3.690000e-3 Buck.ctl loop t=3.690000e-3 vout=3.258737e0 err=4.126310e-2 duty=2.760779e-1
+@3.700000e-3 Buck.ctl loop t=3.700000e-3 vout=3.259245e0 err=4.075500e-2 duty=2.761187e-1
+@3.710000e-3 Buck.ctl loop t=3.710000e-3 vout=3.259746e0 err=4.025390e-2 duty=2.761589e-1
+@3.720000e-3 Buck.ctl loop t=3.720000e-3 vout=3.260239e0 err=3.976050e-2 duty=2.761987e-1
+@3.730000e-3 Buck.ctl loop t=3.730000e-3 vout=3.260725e0 err=3.927536e-2 duty=2.762380e-1
+@3.740000e-3 Buck.ctl loop t=3.740000e-3 vout=3.261201e0 err=3.879892e-2 duty=2.762768e-1
+@3.750000e-3 Buck.ctl loop t=3.750000e-3 vout=3.261669e0 err=3.833143e-2 duty=2.763151e-1
+@3.760000e-3 Buck.ctl loop t=3.760000e-3 vout=3.262127e0 err=3.787301e-2 duty=2.763530e-1
+@3.770000e-3 Buck.ctl loop t=3.770000e-3 vout=3.262576e0 err=3.742360e-2 duty=2.763904e-1
+@3.780000e-3 Buck.ctl loop t=3.780000e-3 vout=3.263017e0 err=3.698297e-2 duty=2.764274e-1
+@3.790000e-3 Buck.ctl loop t=3.790000e-3 vout=3.263449e0 err=3.655075e-2 duty=2.764639e-1
+@3.800000e-3 Buck.ctl loop t=3.800000e-3 vout=3.263874e0 err=3.612644e-2 duty=2.765001e-1
+@3.810000e-3 Buck.ctl loop t=3.810000e-3 vout=3.264291e0 err=3.570944e-2 duty=2.765358e-1
+@3.820000e-3 Buck.ctl loop t=3.820000e-3 vout=3.264701e0 err=3.529908e-2 duty=2.765711e-1
+@3.830000e-3 Buck.ctl loop t=3.830000e-3 vout=3.265105e0 err=3.489464e-2 duty=2.766060e-1
+@3.840000e-3 Buck.ctl loop t=3.840000e-3 vout=3.265505e0 err=3.449538e-2 duty=2.766405e-1
+@3.850000e-3 Buck.ctl loop t=3.850000e-3 vout=3.265899e0 err=3.410060e-2 duty=2.766746e-1
+@3.860000e-3 Buck.ctl loop t=3.860000e-3 vout=3.266290e0 err=3.370962e-2 duty=2.767083e-1
+@3.870000e-3 Buck.ctl loop t=3.870000e-3 vout=3.266678e0 err=3.332185e-2 duty=2.767416e-1
+@3.880000e-3 Buck.ctl loop t=3.880000e-3 vout=3.267063e0 err=3.293678e-2 duty=2.767745e-1
+@3.890000e-3 Buck.ctl loop t=3.890000e-3 vout=3.267446e0 err=3.255403e-2 duty=2.768071e-1
+@3.900000e-3 Buck.ctl loop t=3.900000e-3 vout=3.267827e0 err=3.217331e-2 duty=2.768393e-1
+@3.910000e-3 Buck.ctl loop t=3.910000e-3 vout=3.268206e0 err=3.179448e-2 duty=2.768711e-1
+@3.920000e-3 Buck.ctl loop t=3.920000e-3 vout=3.268582e0 err=3.141751e-2 duty=2.769025e-1
+@3.930000e-3 Buck.ctl loop t=3.930000e-3 vout=3.268958e0 err=3.104249e-2 duty=2.769335e-1
+@3.940000e-3 Buck.ctl loop t=3.940000e-3 vout=3.269330e0 err=3.066963e-2 duty=2.769642e-1
+@3.950000e-3 Buck.ctl loop t=3.950000e-3 vout=3.269701e0 err=3.029921e-2 duty=2.769945e-1
+@3.960000e-3 Buck.ctl loop t=3.960000e-3 vout=3.270068e0 err=2.993160e-2 duty=2.770244e-1
+@3.970000e-3 Buck.ctl loop t=3.970000e-3 vout=3.270433e0 err=2.956720e-2 duty=2.770540e-1
+@3.980000e-3 Buck.ctl loop t=3.980000e-3 vout=3.270794e0 err=2.920647e-2 duty=2.770832e-1
+@3.990000e-3 Buck.ctl loop t=3.990000e-3 vout=3.271150e0 err=2.884989e-2 duty=2.771120e-1
+@4.000000e-3 Buck.ctl loop t=4.000000e-3 vout=3.271502e0 err=2.849791e-2 duty=2.771405e-1
+@4.010000e-3 Buck.ctl loop t=4.010000e-3 vout=3.271849e0 err=2.815091e-2 duty=2.771687e-1
+@4.020000e-3 Buck.ctl loop t=4.020000e-3 vout=3.272191e0 err=2.780920e-2 duty=2.771965e-1
+@4.030000e-3 Buck.ctl loop t=4.030000e-3 vout=3.272527e0 err=2.747304e-2 duty=2.772240e-1
+@4.040000e-3 Buck.ctl loop t=4.040000e-3 vout=3.272857e0 err=2.714260e-2 duty=2.772511e-1
+@4.050000e-3 Buck.ctl loop t=4.050000e-3 vout=3.273182e0 err=2.681796e-2 duty=2.772779e-1
+@4.060000e-3 Buck.ctl loop t=4.060000e-3 vout=3.273501e0 err=2.649909e-2 duty=2.773044e-1
+@4.070000e-3 Buck.ctl loop t=4.070000e-3 vout=3.273814e0 err=2.618591e-2 duty=2.773306e-1
+@4.080000e-3 Buck.ctl loop t=4.080000e-3 vout=3.274122e0 err=2.587823e-2 duty=2.773565e-1
+@4.090000e-3 Buck.ctl loop t=4.090000e-3 vout=3.274424e0 err=2.557579e-2 duty=2.773821e-1
+@4.100000e-3 Buck.ctl loop t=4.100000e-3 vout=3.274722e0 err=2.527827e-2 duty=2.774074e-1
+@4.110000e-3 Buck.ctl loop t=4.110000e-3 vout=3.275015e0 err=2.498532e-2 duty=2.774323e-1
+@4.120000e-3 Buck.ctl loop t=4.120000e-3 vout=3.275303e0 err=2.469654e-2 duty=2.774570e-1
+@4.130000e-3 Buck.ctl loop t=4.130000e-3 vout=3.275588e0 err=2.441152e-2 duty=2.774814e-1
+@4.140000e-3 Buck.ctl loop t=4.140000e-3 vout=3.275870e0 err=2.412987e-2 duty=2.775056e-1
+@4.150000e-3 Buck.ctl loop t=4.150000e-3 vout=3.276149e0 err=2.385119e-2 duty=2.775294e-1
+@4.160000e-3 Buck.ctl loop t=4.160000e-3 vout=3.276425e0 err=2.357515e-2 duty=2.775530e-1
+@4.170000e-3 Buck.ctl loop t=4.170000e-3 vout=3.276699e0 err=2.330145e-2 duty=2.775763e-1
+@4.180000e-3 Buck.ctl loop t=4.180000e-3 vout=3.276970e0 err=2.302983e-2 duty=2.775993e-1
+@4.190000e-3 Buck.ctl loop t=4.190000e-3 vout=3.277240e0 err=2.276012e-2 duty=2.776221e-1
+@4.200000e-3 Buck.ctl loop t=4.200000e-3 vout=3.277508e0 err=2.249220e-2 duty=2.776446e-1
+@4.210000e-3 Buck.ctl loop t=4.210000e-3 vout=3.277774e0 err=2.222603e-2 duty=2.776668e-1
+@4.220000e-3 Buck.ctl loop t=4.220000e-3 vout=3.278038e0 err=2.196163e-2 duty=2.776888e-1
+@4.230000e-3 Buck.ctl loop t=4.230000e-3 vout=3.278301e0 err=2.169907e-2 duty=2.777105e-1
+@4.240000e-3 Buck.ctl loop t=4.240000e-3 vout=3.278562e0 err=2.143849e-2 duty=2.777319e-1
+@4.250000e-3 Buck.ctl loop t=4.250000e-3 vout=3.278820e0 err=2.118006e-2 duty=2.777531e-1
+@4.260000e-3 Buck.ctl loop t=4.260000e-3 vout=3.279076e0 err=2.092399e-2 duty=2.777740e-1
+@4.270000e-3 Buck.ctl loop t=4.270000e-3 vout=3.279329e0 err=2.067050e-2 duty=2.777947e-1
+@4.280000e-3 Buck.ctl loop t=4.280000e-3 vout=3.279580e0 err=2.041983e-2 duty=2.778151e-1
+@4.290000e-3 Buck.ctl loop t=4.290000e-3 vout=3.279828e0 err=2.017221e-2 duty=2.778353e-1
+@4.300000e-3 Buck.ctl loop t=4.300000e-3 vout=3.280072e0 err=1.992785e-2 duty=2.778552e-1
+@4.310000e-3 Buck.ctl loop t=4.310000e-3 vout=3.280313e0 err=1.968693e-2 duty=2.778749e-1
+@4.320000e-3 Buck.ctl loop t=4.320000e-3 vout=3.280550e0 err=1.944960e-2 duty=2.778943e-1
+@4.330000e-3 Buck.ctl loop t=4.330000e-3 vout=3.280784e0 err=1.921596e-2 duty=2.779136e-1
+@4.340000e-3 Buck.ctl loop t=4.340000e-3 vout=3.281014e0 err=1.898609e-2 duty=2.779325e-1
+@4.350000e-3 Buck.ctl loop t=4.350000e-3 vout=3.281240e0 err=1.875998e-2 duty=2.779513e-1
+@4.360000e-3 Buck.ctl loop t=4.360000e-3 vout=3.281462e0 err=1.853761e-2 duty=2.779698e-1
+@4.370000e-3 Buck.ctl loop t=4.370000e-3 vout=3.281681e0 err=1.831888e-2 duty=2.779882e-1
+@4.380000e-3 Buck.ctl loop t=4.380000e-3 vout=3.281896e0 err=1.810367e-2 duty=2.780063e-1
+@4.390000e-3 Buck.ctl loop t=4.390000e-3 vout=3.282108e0 err=1.789181e-2 duty=2.780242e-1
+@4.400000e-3 Buck.ctl loop t=4.400000e-3 vout=3.282317e0 err=1.768311e-2 duty=2.780418e-1
+@4.410000e-3 Buck.ctl loop t=4.410000e-3 vout=3.282523e0 err=1.747736e-2 duty=2.780593e-1
+@4.420000e-3 Buck.ctl loop t=4.420000e-3 vout=3.282726e0 err=1.727433e-2 duty=2.780766e-1
+@4.430000e-3 Buck.ctl loop t=4.430000e-3 vout=3.282926e0 err=1.707379e-2 duty=2.780937e-1
+@4.440000e-3 Buck.ctl loop t=4.440000e-3 vout=3.283124e0 err=1.687553e-2 duty=2.781105e-1
+@4.450000e-3 Buck.ctl loop t=4.450000e-3 vout=3.283321e0 err=1.667934e-2 duty=2.781272e-1
+@4.460000e-3 Buck.ctl loop t=4.460000e-3 vout=3.283515e0 err=1.648503e-2 duty=2.781437e-1
+@4.470000e-3 Buck.ctl loop t=4.470000e-3 vout=3.283708e0 err=1.629245e-2 duty=2.781600e-1
+@4.480000e-3 Buck.ctl loop t=4.480000e-3 vout=3.283899e0 err=1.610148e-2 duty=2.781761e-1
+@4.490000e-3 Buck.ctl loop t=4.490000e-3 vout=3.284088e0 err=1.591202e-2 duty=2.781920e-1
+@4.500000e-3 Buck.ctl loop t=4.500000e-3 vout=3.284276e0 err=1.572404e-2 duty=2.782077e-1
+@4.510000e-3 Buck.ctl loop t=4.510000e-3 vout=3.284462e0 err=1.553752e-2 duty=2.782233e-1
+@4.520000e-3 Buck.ctl loop t=4.520000e-3 vout=3.284648e0 err=1.535247e-2 duty=2.782386e-1
+@4.530000e-3 Buck.ctl loop t=4.530000e-3 vout=3.284831e0 err=1.516895e-2 duty=2.782538e-1
+@4.540000e-3 Buck.ctl loop t=4.540000e-3 vout=3.285013e0 err=1.498705e-2 duty=2.782688e-1
+@4.550000e-3 Buck.ctl loop t=4.550000e-3 vout=3.285193e0 err=1.480685e-2 duty=2.782836e-1
+@4.560000e-3 Buck.ctl loop t=4.560000e-3 vout=3.285372e0 err=1.462847e-2 duty=2.782982e-1
+@4.570000e-3 Buck.ctl loop t=4.570000e-3 vout=3.285548e0 err=1.445203e-2 duty=2.783127e-1
+@4.580000e-3 Buck.ctl loop t=4.580000e-3 vout=3.285722e0 err=1.427765e-2 duty=2.783269e-1
+@4.590000e-3 Buck.ctl loop t=4.590000e-3 vout=3.285895e0 err=1.410545e-2 duty=2.783411e-1
+@4.600000e-3 Buck.ctl loop t=4.600000e-3 vout=3.286064e0 err=1.393553e-2 duty=2.783550e-1
+@4.610000e-3 Buck.ctl loop t=4.610000e-3 vout=3.286232e0 err=1.376797e-2 duty=2.783688e-1
+@4.620000e-3 Buck.ctl loop t=4.620000e-3 vout=3.286397e0 err=1.360285e-2 duty=2.783824e-1
+@4.630000e-3 Buck.ctl loop t=4.630000e-3 vout=3.286560e0 err=1.344020e-2 duty=2.783958e-1
+@4.640000e-3 Buck.ctl loop t=4.640000e-3 vout=3.286720e0 err=1.328003e-2 duty=2.784091e-1
+@4.650000e-3 Buck.ctl loop t=4.650000e-3 vout=3.286878e0 err=1.312233e-2 duty=2.784222e-1
+@4.660000e-3 Buck.ctl loop t=4.660000e-3 vout=3.287033e0 err=1.296706e-2 duty=2.784352e-1
+@4.670000e-3 Buck.ctl loop t=4.670000e-3 vout=3.287186e0 err=1.281417e-2 duty=2.784480e-1
+@4.680000e-3 Buck.ctl loop t=4.680000e-3 vout=3.287336e0 err=1.266355e-2 duty=2.784606e-1
+@4.690000e-3 Buck.ctl loop t=4.690000e-3 vout=3.287485e0 err=1.251513e-2 duty=2.784732e-1
+@4.700000e-3 Buck.ctl loop t=4.700000e-3 vout=3.287631e0 err=1.236876e-2 duty=2.784855e-1
+@4.710000e-3 Buck.ctl loop t=4.710000e-3 vout=3.287776e0 err=1.222434e-2 duty=2.784978e-1
+@4.720000e-3 Buck.ctl loop t=4.720000e-3 vout=3.287918e0 err=1.208173e-2 duty=2.785098e-1
+@4.730000e-3 Buck.ctl loop t=4.730000e-3 vout=3.288059e0 err=1.194081e-2 duty=2.785218e-1
+@4.740000e-3 Buck.ctl loop t=4.740000e-3 vout=3.288199e0 err=1.180145e-2 duty=2.785336e-1
+@4.750000e-3 Buck.ctl loop t=4.750000e-3 vout=3.288336e0 err=1.166354e-2 duty=2.785452e-1
+@4.760000e-3 Buck.ctl loop t=4.760000e-3 vout=3.288473e0 err=1.152699e-2 duty=2.785568e-1
+@4.770000e-3 Buck.ctl loop t=4.770000e-3 vout=3.288608e0 err=1.139172e-2 duty=2.785682e-1
+@4.780000e-3 Buck.ctl loop t=4.780000e-3 vout=3.288742e0 err=1.125766e-2 duty=2.785794e-1
+@4.790000e-3 Buck.ctl loop t=4.790000e-3 vout=3.288875e0 err=1.112478e-2 duty=2.785905e-1
+@4.800000e-3 Buck.ctl loop t=4.800000e-3 vout=3.289007e0 err=1.099304e-2 duty=2.786015e-1
+@4.810000e-3 Buck.ctl loop t=4.810000e-3 vout=3.289138e0 err=1.086246e-2 duty=2.786124e-1
+@4.820000e-3 Buck.ctl loop t=4.820000e-3 vout=3.289267e0 err=1.073304e-2 duty=2.786231e-1
+@4.830000e-3 Buck.ctl loop t=4.830000e-3 vout=3.289395e0 err=1.060482e-2 duty=2.786337e-1
+@4.840000e-3 Buck.ctl loop t=4.840000e-3 vout=3.289522e0 err=1.047784e-2 duty=2.786442e-1
+@4.850000e-3 Buck.ctl loop t=4.850000e-3 vout=3.289648e0 err=1.035216e-2 duty=2.786546e-1
+@4.860000e-3 Buck.ctl loop t=4.860000e-3 vout=3.289772e0 err=1.022784e-2 duty=2.786648e-1
+@4.870000e-3 Buck.ctl loop t=4.870000e-3 vout=3.289895e0 err=1.010493e-2 duty=2.786749e-1
+@4.880000e-3 Buck.ctl loop t=4.880000e-3 vout=3.290016e0 err=9.983506e-3 duty=2.786849e-1
+@4.890000e-3 Buck.ctl loop t=4.890000e-3 vout=3.290136e0 err=9.863614e-3 duty=2.786947e-1
+@4.900000e-3 Buck.ctl loop t=4.900000e-3 vout=3.290255e0 err=9.745306e-3 duty=2.787045e-1
+@4.910000e-3 Buck.ctl loop t=4.910000e-3 vout=3.290371e0 err=9.628617e-3 duty=2.787141e-1
+@4.920000e-3 Buck.ctl loop t=4.920000e-3 vout=3.290486e0 err=9.513574e-3 duty=2.787236e-1
+@4.930000e-3 Buck.ctl loop t=4.930000e-3 vout=3.290600e0 err=9.400187e-3 duty=2.787330e-1
+@4.940000e-3 Buck.ctl loop t=4.940000e-3 vout=3.290712e0 err=9.288454e-3 duty=2.787423e-1
+@4.950000e-3 Buck.ctl loop t=4.950000e-3 vout=3.290822e0 err=9.178356e-3 duty=2.787515e-1
+@4.960000e-3 Buck.ctl loop t=4.960000e-3 vout=3.290930e0 err=9.069862e-3 duty=2.787606e-1
+@4.970000e-3 Buck.ctl loop t=4.970000e-3 vout=3.291037e0 err=8.962928e-3 duty=2.787695e-1
+@4.980000e-3 Buck.ctl loop t=4.980000e-3 vout=3.291143e0 err=8.857499e-3 duty=2.787784e-1
+@4.990000e-3 Buck.ctl loop t=4.990000e-3 vout=3.291246e0 err=8.753513e-3 duty=2.787871e-1
+@5.000000e-3 Buck.ctl loop t=5.000000e-3 vout=3.291349e0 err=8.650898e-3 duty=2.787958e-1
+@5.010000e-3 Buck.ctl loop t=5.010000e-3 vout=3.291450e0 err=8.549584e-3 duty=2.788043e-1
+@5.020000e-3 Buck.ctl loop t=5.020000e-3 vout=3.291551e0 err=8.449497e-3 duty=2.788128e-1
+@5.030000e-3 Buck.ctl loop t=5.030000e-3 vout=3.291649e0 err=8.350566e-3 duty=2.788211e-1
+@5.040000e-3 Buck.ctl loop t=5.040000e-3 vout=3.291747e0 err=8.252723e-3 duty=2.788294e-1
+@5.050000e-3 Buck.ctl loop t=5.050000e-3 vout=3.291844e0 err=8.155910e-3 duty=2.788376e-1
+@5.060000e-3 Buck.ctl loop t=5.060000e-3 vout=3.291940e0 err=8.060074e-3 duty=2.788456e-1
+@5.070000e-3 Buck.ctl loop t=5.070000e-3 vout=3.292035e0 err=7.965173e-3 duty=2.788536e-1
+@5.080000e-3 Buck.ctl loop t=5.080000e-3 vout=3.292129e0 err=7.871177e-3 duty=2.788615e-1
+@5.090000e-3 Buck.ctl loop t=5.090000e-3 vout=3.292222e0 err=7.778066e-3 duty=2.788692e-1
+@5.100000e-3 Buck.ctl loop t=5.100000e-3 vout=3.292314e0 err=7.685829e-3 duty=2.788769e-1
+@5.110000e-3 Buck.ctl loop t=5.110000e-3 vout=3.292406e0 err=7.594469e-3 duty=2.788845e-1
+@5.120000e-3 Buck.ctl loop t=5.120000e-3 vout=3.292496e0 err=7.503996e-3 duty=2.788920e-1
+@5.130000e-3 Buck.ctl loop t=5.130000e-3 vout=3.292586e0 err=7.414427e-3 duty=2.788994e-1
+@5.140000e-3 Buck.ctl loop t=5.140000e-3 vout=3.292674e0 err=7.325787e-3 duty=2.789068e-1
+@5.150000e-3 Buck.ctl loop t=5.150000e-3 vout=3.292762e0 err=7.238104e-3 duty=2.789140e-1
+@5.160000e-3 Buck.ctl loop t=5.160000e-3 vout=3.292849e0 err=7.151409e-3 duty=2.789211e-1
+@5.170000e-3 Buck.ctl loop t=5.170000e-3 vout=3.292934e0 err=7.065733e-3 duty=2.789282e-1
+@5.180000e-3 Buck.ctl loop t=5.180000e-3 vout=3.293019e0 err=6.981105e-3 duty=2.789352e-1
+@5.190000e-3 Buck.ctl loop t=5.190000e-3 vout=3.293102e0 err=6.897551e-3 duty=2.789421e-1
+@5.200000e-3 Buck.ctl loop t=5.200000e-3 vout=3.293185e0 err=6.815092e-3 duty=2.789489e-1
+@5.210000e-3 Buck.ctl loop t=5.210000e-3 vout=3.293266e0 err=6.733741e-3 duty=2.789556e-1
+@5.220000e-3 Buck.ctl loop t=5.220000e-3 vout=3.293346e0 err=6.653507e-3 duty=2.789623e-1
+@5.230000e-3 Buck.ctl loop t=5.230000e-3 vout=3.293426e0 err=6.574389e-3 duty=2.789689e-1
+@5.240000e-3 Buck.ctl loop t=5.240000e-3 vout=3.293504e0 err=6.496378e-3 duty=2.789754e-1
+@5.250000e-3 Buck.ctl loop t=5.250000e-3 vout=3.293581e0 err=6.419459e-3 duty=2.789818e-1
+@5.260000e-3 Buck.ctl loop t=5.260000e-3 vout=3.293656e0 err=6.343608e-3 duty=2.789881e-1
+@5.270000e-3 Buck.ctl loop t=5.270000e-3 vout=3.293731e0 err=6.268796e-3 duty=2.789944e-1
+@5.280000e-3 Buck.ctl loop t=5.280000e-3 vout=3.293805e0 err=6.194989e-3 duty=2.790006e-1
+@5.290000e-3 Buck.ctl loop t=5.290000e-3 vout=3.293878e0 err=6.122147e-3 duty=2.790067e-1
+@5.300000e-3 Buck.ctl loop t=5.300000e-3 vout=3.293950e0 err=6.050230e-3 duty=2.790128e-1
+@5.310000e-3 Buck.ctl loop t=5.310000e-3 vout=3.294021e0 err=5.979195e-3 duty=2.790187e-1
+@5.320000e-3 Buck.ctl loop t=5.320000e-3 vout=3.294091e0 err=5.909001e-3 duty=2.790246e-1
+@5.330000e-3 Buck.ctl loop t=5.330000e-3 vout=3.294160e0 err=5.839607e-3 duty=2.790305e-1
+@5.340000e-3 Buck.ctl loop t=5.340000e-3 vout=3.294229e0 err=5.770977e-3 duty=2.790363e-1
+@5.350000e-3 Buck.ctl loop t=5.350000e-3 vout=3.294297e0 err=5.703078e-3 duty=2.790420e-1
+@5.360000e-3 Buck.ctl loop t=5.360000e-3 vout=3.294364e0 err=5.635882e-3 duty=2.790476e-1
+@5.370000e-3 Buck.ctl loop t=5.370000e-3 vout=3.294431e0 err=5.569368e-3 duty=2.790532e-1
+@5.380000e-3 Buck.ctl loop t=5.380000e-3 vout=3.294496e0 err=5.503518e-3 duty=2.790587e-1
+@5.390000e-3 Buck.ctl loop t=5.390000e-3 vout=3.294562e0 err=5.438324e-3 duty=2.790641e-1
+@5.400000e-3 Buck.ctl loop t=5.400000e-3 vout=3.294626e0 err=5.373780e-3 duty=2.790695e-1
+@5.410000e-3 Buck.ctl loop t=5.410000e-3 vout=3.294690e0 err=5.309889e-3 duty=2.790748e-1
+@5.420000e-3 Buck.ctl loop t=5.420000e-3 vout=3.294753e0 err=5.246655e-3 duty=2.790800e-1
+@5.430000e-3 Buck.ctl loop t=5.430000e-3 vout=3.294816e0 err=5.184089e-3 duty=2.790852e-1
+@5.440000e-3 Buck.ctl loop t=5.440000e-3 vout=3.294878e0 err=5.122202e-3 duty=2.790903e-1
+@5.450000e-3 Buck.ctl loop t=5.450000e-3 vout=3.294939e0 err=5.061010e-3 duty=2.790954e-1
+@5.460000e-3 Buck.ctl loop t=5.460000e-3 vout=3.294999e0 err=5.000526e-3 duty=2.791004e-1
+@5.470000e-3 Buck.ctl loop t=5.470000e-3 vout=3.295059e0 err=4.940766e-3 duty=2.791053e-1
+@5.480000e-3 Buck.ctl loop t=5.480000e-3 vout=3.295118e0 err=4.881742e-3 duty=2.791102e-1
+@5.490000e-3 Buck.ctl loop t=5.490000e-3 vout=3.295177e0 err=4.823467e-3 duty=2.791151e-1
+@5.500000e-3 Buck.ctl loop t=5.500000e-3 vout=3.295234e0 err=4.765946e-3 duty=2.791198e-1
+@5.510000e-3 Buck.ctl loop t=5.510000e-3 vout=3.295291e0 err=4.709185e-3 duty=2.791245e-1
+@5.520000e-3 Buck.ctl loop t=5.520000e-3 vout=3.295347e0 err=4.653184e-3 duty=2.791292e-1
+@5.530000e-3 Buck.ctl loop t=5.530000e-3 vout=3.295402e0 err=4.597938e-3 duty=2.791338e-1
+@5.540000e-3 Buck.ctl loop t=5.540000e-3 vout=3.295457e0 err=4.543439e-3 duty=2.791383e-1
+@5.550000e-3 Buck.ctl loop t=5.550000e-3 vout=3.295510e0 err=4.489675e-3 duty=2.791428e-1
+@5.560000e-3 Buck.ctl loop t=5.560000e-3 vout=3.295563e0 err=4.436629e-3 duty=2.791472e-1
+@5.570000e-3 Buck.ctl loop t=5.570000e-3 vout=3.295616e0 err=4.384282e-3 duty=2.791516e-1
+@5.580000e-3 Buck.ctl loop t=5.580000e-3 vout=3.295667e0 err=4.332613e-3 duty=2.791560e-1
+@5.590000e-3 Buck.ctl loop t=5.590000e-3 vout=3.295718e0 err=4.281597e-3 duty=2.791602e-1
+@5.600000e-3 Buck.ctl loop t=5.600000e-3 vout=3.295769e0 err=4.231212e-3 duty=2.791645e-1
+@5.610000e-3 Buck.ctl loop t=5.610000e-3 vout=3.295819e0 err=4.181431e-3 duty=2.791687e-1
+@5.620000e-3 Buck.ctl loop t=5.620000e-3 vout=3.295868e0 err=4.132231e-3 duty=2.791728e-1
+@5.630000e-3 Buck.ctl loop t=5.630000e-3 vout=3.295916e0 err=4.083589e-3 duty=2.791769e-1
+@5.640000e-3 Buck.ctl loop t=5.640000e-3 vout=3.295965e0 err=4.035485e-3 duty=2.791809e-1
+@5.650000e-3 Buck.ctl loop t=5.650000e-3 vout=3.296012e0 err=3.987901e-3 duty=2.791849e-1
+@5.660000e-3 Buck.ctl loop t=5.660000e-3 vout=3.296059e0 err=3.940821e-3 duty=2.791888e-1
+@5.670000e-3 Buck.ctl loop t=5.670000e-3 vout=3.296106e0 err=3.894235e-3 duty=2.791927e-1
+@5.680000e-3 Buck.ctl loop t=5.680000e-3 vout=3.296152e0 err=3.848132e-3 duty=2.791966e-1
+@5.690000e-3 Buck.ctl loop t=5.690000e-3 vout=3.296197e0 err=3.802508e-3 duty=2.792004e-1
+@5.700000e-3 Buck.ctl loop t=5.700000e-3 vout=3.296243e0 err=3.757361e-3 duty=2.792041e-1
+@5.710000e-3 Buck.ctl loop t=5.710000e-3 vout=3.296287e0 err=3.712690e-3 duty=2.792079e-1
+@5.720000e-3 Buck.ctl loop t=5.720000e-3 vout=3.296332e0 err=3.668499e-3 duty=2.792115e-1
+@5.730000e-3 Buck.ctl loop t=5.730000e-3 vout=3.296375e0 err=3.624793e-3 duty=2.792151e-1
+@5.740000e-3 Buck.ctl loop t=5.740000e-3 vout=3.296418e0 err=3.581577e-3 duty=2.792187e-1
+@5.750000e-3 Buck.ctl loop t=5.750000e-3 vout=3.296461e0 err=3.538858e-3 duty=2.792223e-1
+@5.760000e-3 Buck.ctl loop t=5.760000e-3 vout=3.296503e0 err=3.496643e-3 duty=2.792258e-1
+@5.770000e-3 Buck.ctl loop t=5.770000e-3 vout=3.296545e0 err=3.454938e-3 duty=2.792292e-1
+@5.780000e-3 Buck.ctl loop t=5.780000e-3 vout=3.296586e0 err=3.413748e-3 duty=2.792326e-1
+@5.790000e-3 Buck.ctl loop t=5.790000e-3 vout=3.296627e0 err=3.373078e-3 duty=2.792360e-1
+@5.800000e-3 Buck.ctl loop t=5.800000e-3 vout=3.296667e0 err=3.332928e-3 duty=2.792393e-1
+@5.810000e-3 Buck.ctl loop t=5.810000e-3 vout=3.296707e0 err=3.293299e-3 duty=2.792426e-1
+@5.820000e-3 Buck.ctl loop t=5.820000e-3 vout=3.296746e0 err=3.254189e-3 duty=2.792459e-1
+@5.830000e-3 Buck.ctl loop t=5.830000e-3 vout=3.296784e0 err=3.215593e-3 duty=2.792491e-1
+@5.840000e-3 Buck.ctl loop t=5.840000e-3 vout=3.296822e0 err=3.177504e-3 duty=2.792523e-1
+@5.850000e-3 Buck.ctl loop t=5.850000e-3 vout=3.296860e0 err=3.139912e-3 duty=2.792554e-1
+@5.860000e-3 Buck.ctl loop t=5.860000e-3 vout=3.296897e0 err=3.102808e-3 duty=2.792585e-1
+@5.870000e-3 Buck.ctl loop t=5.870000e-3 vout=3.296934e0 err=3.066178e-3 duty=2.792616e-1
+@5.880000e-3 Buck.ctl loop t=5.880000e-3 vout=3.296970e0 err=3.030010e-3 duty=2.792646e-1
+@5.890000e-3 Buck.ctl loop t=5.890000e-3 vout=3.297006e0 err=2.994288e-3 duty=2.792676e-1
+@5.900000e-3 Buck.ctl loop t=5.900000e-3 vout=3.297041e0 err=2.958998e-3 duty=2.792706e-1
+@5.910000e-3 Buck.ctl loop t=5.910000e-3 vout=3.297076e0 err=2.924126e-3 duty=2.792735e-1
+@5.920000e-3 Buck.ctl loop t=5.920000e-3 vout=3.297110e0 err=2.889658e-3 duty=2.792764e-1
+@5.930000e-3 Buck.ctl loop t=5.930000e-3 vout=3.297144e0 err=2.855582e-3 duty=2.792792e-1
+@5.940000e-3 Buck.ctl loop t=5.940000e-3 vout=3.297178e0 err=2.821885e-3 duty=2.792821e-1
+@5.950000e-3 Buck.ctl loop t=5.950000e-3 vout=3.297211e0 err=2.788557e-3 duty=2.792849e-1
+@5.960000e-3 Buck.ctl loop t=5.960000e-3 vout=3.297244e0 err=2.755590e-3 duty=2.792876e-1
+@5.970000e-3 Buck.ctl loop t=5.970000e-3 vout=3.297277e0 err=2.722977e-3 duty=2.792903e-1
+@5.980000e-3 Buck.ctl loop t=5.980000e-3 vout=3.297309e0 err=2.690713e-3 duty=2.792930e-1
+@5.990000e-3 Buck.ctl loop t=5.990000e-3 vout=3.297341e0 err=2.658796e-3 duty=2.792957e-1
+@6.000000e-3 Buck.ctl loop t=6.000000e-3 vout=3.297373e0 err=2.627224e-3 duty=2.792983e-1
+@6.010000e-3 Buck.ctl loop t=6.010000e-3 vout=3.297404e0 err=2.595996e-3 duty=2.793009e-1
+@6.020000e-3 Buck.ctl loop t=6.020000e-3 vout=3.297435e0 err=2.565115e-3 duty=2.793035e-1
+@6.030000e-3 Buck.ctl loop t=6.030000e-3 vout=3.297465e0 err=2.534581e-3 duty=2.793060e-1
+@6.040000e-3 Buck.ctl loop t=6.040000e-3 vout=3.297496e0 err=2.504397e-3 duty=2.793085e-1
+@6.050000e-3 Buck.ctl loop t=6.050000e-3 vout=3.297525e0 err=2.474566e-3 duty=2.793110e-1
+@6.060000e-3 Buck.ctl loop t=6.060000e-3 vout=3.297555e0 err=2.445091e-3 duty=2.793134e-1
+@6.070000e-3 Buck.ctl loop t=6.070000e-3 vout=3.297584e0 err=2.415973e-3 duty=2.793158e-1
+@6.080000e-3 Buck.ctl loop t=6.080000e-3 vout=3.297613e0 err=2.387215e-3 duty=2.793182e-1
+@6.090000e-3 Buck.ctl loop t=6.090000e-3 vout=3.297641e0 err=2.358817e-3 duty=2.793206e-1
+@6.100000e-3 Buck.ctl loop t=6.100000e-3 vout=3.297669e0 err=2.330778e-3 duty=2.793229e-1
+@6.110000e-3 Buck.ctl loop t=6.110000e-3 vout=3.297697e0 err=2.303098e-3 duty=2.793252e-1
+@6.120000e-3 Buck.ctl loop t=6.120000e-3 vout=3.297724e0 err=2.275773e-3 duty=2.793275e-1
+@6.130000e-3 Buck.ctl loop t=6.130000e-3 vout=3.297751e0 err=2.248799e-3 duty=2.793297e-1
+@6.140000e-3 Buck.ctl loop t=6.140000e-3 vout=3.297778e0 err=2.222171e-3 duty=2.793320e-1
+@6.150000e-3 Buck.ctl loop t=6.150000e-3 vout=3.297804e0 err=2.195882e-3 duty=2.793342e-1
+@6.160000e-3 Buck.ctl loop t=6.160000e-3 vout=3.297830e0 err=2.169926e-3 duty=2.793363e-1
+@6.170000e-3 Buck.ctl loop t=6.170000e-3 vout=3.297856e0 err=2.144295e-3 duty=2.793385e-1
+@6.180000e-3 Buck.ctl loop t=6.180000e-3 vout=3.297881e0 err=2.118979e-3 duty=2.793406e-1
+@6.190000e-3 Buck.ctl loop t=6.190000e-3 vout=3.297906e0 err=2.093971e-3 duty=2.793427e-1
+@6.200000e-3 Buck.ctl loop t=6.200000e-3 vout=3.297931e0 err=2.069262e-3 duty=2.793448e-1
+@6.210000e-3 Buck.ctl loop t=6.210000e-3 vout=3.297955e0 err=2.044843e-3 duty=2.793468e-1
+@6.220000e-3 Buck.ctl loop t=6.220000e-3 vout=3.297979e0 err=2.020705e-3 duty=2.793488e-1
+@6.230000e-3 Buck.ctl loop t=6.230000e-3 vout=3.298003e0 err=1.996843e-3 duty=2.793508e-1
+@6.240000e-3 Buck.ctl loop t=6.240000e-3 vout=3.298027e0 err=1.973248e-3 duty=2.793528e-1
+@6.250000e-3 Buck.ctl loop t=6.250000e-3 vout=3.298050e0 err=1.949916e-3 duty=2.793547e-1
+@6.260000e-3 Buck.ctl loop t=6.260000e-3 vout=3.298073e0 err=1.926840e-3 duty=2.793567e-1
+@6.270000e-3 Buck.ctl loop t=6.270000e-3 vout=3.298096e0 err=1.904018e-3 duty=2.793586e-1
+@6.280000e-3 Buck.ctl loop t=6.280000e-3 vout=3.298119e0 err=1.881447e-3 duty=2.793605e-1
+@6.290000e-3 Buck.ctl loop t=6.290000e-3 vout=3.298141e0 err=1.859124e-3 duty=2.793623e-1
+@6.300000e-3 Buck.ctl loop t=6.300000e-3 vout=3.298163e0 err=1.837048e-3 duty=2.793642e-1
+@6.310000e-3 Buck.ctl loop t=6.310000e-3 vout=3.298185e0 err=1.815219e-3 duty=2.793660e-1
+@6.320000e-3 Buck.ctl loop t=6.320000e-3 vout=3.298206e0 err=1.793638e-3 duty=2.793678e-1
+@6.330000e-3 Buck.ctl loop t=6.330000e-3 vout=3.298228e0 err=1.772304e-3 duty=2.793695e-1
+@6.340000e-3 Buck.ctl loop t=6.340000e-3 vout=3.298249e0 err=1.751218e-3 duty=2.793713e-1
+@6.350000e-3 Buck.ctl loop t=6.350000e-3 vout=3.298270e0 err=1.730382e-3 duty=2.793730e-1
+@6.360000e-3 Buck.ctl loop t=6.360000e-3 vout=3.298290e0 err=1.709795e-3 duty=2.793747e-1
+@6.370000e-3 Buck.ctl loop t=6.370000e-3 vout=3.298311e0 err=1.689458e-3 duty=2.793764e-1
+@6.380000e-3 Buck.ctl loop t=6.380000e-3 vout=3.298331e0 err=1.669372e-3 duty=2.793781e-1
+@6.390000e-3 Buck.ctl loop t=6.390000e-3 vout=3.298350e0 err=1.649536e-3 duty=2.793797e-1
+@6.400000e-3 Buck.ctl loop t=6.400000e-3 vout=3.298370e0 err=1.629948e-3 duty=2.793814e-1
+@6.410000e-3 Buck.ctl loop t=6.410000e-3 vout=3.298389e0 err=1.610606e-3 duty=2.793830e-1
+@6.420000e-3 Buck.ctl loop t=6.420000e-3 vout=3.298408e0 err=1.591509e-3 duty=2.793846e-1
+@6.430000e-3 Buck.ctl loop t=6.430000e-3 vout=3.298427e0 err=1.572652e-3 duty=2.793861e-1
+@6.440000e-3 Buck.ctl loop t=6.440000e-3 vout=3.298446e0 err=1.554033e-3 duty=2.793877e-1
+@6.450000e-3 Buck.ctl loop t=6.450000e-3 vout=3.298464e0 err=1.535647e-3 duty=2.793892e-1
+@6.460000e-3 Buck.ctl loop t=6.460000e-3 vout=3.298483e0 err=1.517489e-3 duty=2.793907e-1
+@6.470000e-3 Buck.ctl loop t=6.470000e-3 vout=3.298500e0 err=1.499555e-3 duty=2.793922e-1
+@6.480000e-3 Buck.ctl loop t=6.480000e-3 vout=3.298518e0 err=1.481838e-3 duty=2.793937e-1
+@6.490000e-3 Buck.ctl loop t=6.490000e-3 vout=3.298536e0 err=1.464334e-3 duty=2.793952e-1
+@6.500000e-3 Buck.ctl loop t=6.500000e-3 vout=3.298553e0 err=1.447037e-3 duty=2.793966e-1
+@6.510000e-3 Buck.ctl loop t=6.510000e-3 vout=3.298570e0 err=1.429943e-3 duty=2.793981e-1
+@6.520000e-3 Buck.ctl loop t=6.520000e-3 vout=3.298587e0 err=1.413046e-3 duty=2.793995e-1
+@6.530000e-3 Buck.ctl loop t=6.530000e-3 vout=3.298604e0 err=1.396341e-3 duty=2.794009e-1
+@6.540000e-3 Buck.ctl loop t=6.540000e-3 vout=3.298620e0 err=1.379826e-3 duty=2.794023e-1
+@6.550000e-3 Buck.ctl loop t=6.550000e-3 vout=3.298637e0 err=1.363497e-3 duty=2.794036e-1
+@6.560000e-3 Buck.ctl loop t=6.560000e-3 vout=3.298653e0 err=1.347350e-3 duty=2.794050e-1
+@6.570000e-3 Buck.ctl loop t=6.570000e-3 vout=3.298669e0 err=1.331384e-3 duty=2.794063e-1
+@6.580000e-3 Buck.ctl loop t=6.580000e-3 vout=3.298684e0 err=1.315596e-3 duty=2.794076e-1
+@6.590000e-3 Buck.ctl loop t=6.590000e-3 vout=3.298700e0 err=1.299986e-3 duty=2.794089e-1
+@6.600000e-3 Buck.ctl loop t=6.600000e-3 vout=3.298715e0 err=1.284551e-3 duty=2.794102e-1
+@6.610000e-3 Buck.ctl loop t=6.610000e-3 vout=3.298731e0 err=1.269293e-3 duty=2.794115e-1
+@6.620000e-3 Buck.ctl loop t=6.620000e-3 vout=3.298746e0 err=1.254209e-3 duty=2.794127e-1
+@6.630000e-3 Buck.ctl loop t=6.630000e-3 vout=3.298761e0 err=1.239302e-3 duty=2.794140e-1
+@6.640000e-3 Buck.ctl loop t=6.640000e-3 vout=3.298775e0 err=1.224569e-3 duty=2.794152e-1
+@6.650000e-3 Buck.ctl loop t=6.650000e-3 vout=3.298790e0 err=1.210012e-3 duty=2.794164e-1
+@6.660000e-3 Buck.ctl loop t=6.660000e-3 vout=3.298804e0 err=1.195629e-3 duty=2.794176e-1
+@6.670000e-3 Buck.ctl loop t=6.670000e-3 vout=3.298819e0 err=1.181422e-3 duty=2.794188e-1
+@6.680000e-3 Buck.ctl loop t=6.680000e-3 vout=3.298833e0 err=1.167388e-3 duty=2.794199e-1
+@6.690000e-3 Buck.ctl loop t=6.690000e-3 vout=3.298846e0 err=1.153528e-3 duty=2.794211e-1
+@6.700000e-3 Buck.ctl loop t=6.700000e-3 vout=3.298860e0 err=1.139840e-3 duty=2.794222e-1
+@6.710000e-3 Buck.ctl loop t=6.710000e-3 vout=3.298874e0 err=1.126321e-3 duty=2.794234e-1
+@6.720000e-3 Buck.ctl loop t=6.720000e-3 vout=3.298887e0 err=1.112972e-3 duty=2.794245e-1
+@6.730000e-3 Buck.ctl loop t=6.730000e-3 vout=3.298900e0 err=1.099788e-3 duty=2.794256e-1
+@6.740000e-3 Buck.ctl loop t=6.740000e-3 vout=3.298913e0 err=1.086768e-3 duty=2.794267e-1
+@6.750000e-3 Buck.ctl loop t=6.750000e-3 vout=3.298926e0 err=1.073908e-3 duty=2.794277e-1
+@6.760000e-3 Buck.ctl loop t=6.760000e-3 vout=3.298939e0 err=1.061205e-3 duty=2.794288e-1
+@6.770000e-3 Buck.ctl loop t=6.770000e-3 vout=3.298951e0 err=1.048657e-3 duty=2.794298e-1
+@6.780000e-3 Buck.ctl loop t=6.780000e-3 vout=3.298964e0 err=1.036260e-3 duty=2.794309e-1
+@6.790000e-3 Buck.ctl loop t=6.790000e-3 vout=3.298976e0 err=1.024010e-3 duty=2.794319e-1
+@6.800000e-3 Buck.ctl loop t=6.800000e-3 vout=3.298988e0 err=1.011904e-3 duty=2.794329e-1
+@6.810000e-3 Buck.ctl loop t=6.810000e-3 vout=3.299000e0 err=9.999403e-4 duty=2.794339e-1
+@6.820000e-3 Buck.ctl loop t=6.820000e-3 vout=3.299012e0 err=9.881146e-4 duty=2.794349e-1
+@6.830000e-3 Buck.ctl loop t=6.830000e-3 vout=3.299024e0 err=9.764246e-4 duty=2.794359e-1
+@6.840000e-3 Buck.ctl loop t=6.840000e-3 vout=3.299035e0 err=9.648680e-4 duty=2.794368e-1
+@6.850000e-3 Buck.ctl loop t=6.850000e-3 vout=3.299047e0 err=9.534425e-4 duty=2.794378e-1
+@6.860000e-3 Buck.ctl loop t=6.860000e-3 vout=3.299058e0 err=9.421465e-4 duty=2.794387e-1
+@6.870000e-3 Buck.ctl loop t=6.870000e-3 vout=3.299069e0 err=9.309785e-4 duty=2.794397e-1
+@6.880000e-3 Buck.ctl loop t=6.880000e-3 vout=3.299080e0 err=9.199372e-4 duty=2.794406e-1
+@6.890000e-3 Buck.ctl loop t=6.890000e-3 vout=3.299091e0 err=9.090216e-4 duty=2.794415e-1
+@6.900000e-3 Buck.ctl loop t=6.900000e-3 vout=3.299102e0 err=8.982311e-4 duty=2.794424e-1
+@6.910000e-3 Buck.ctl loop t=6.910000e-3 vout=3.299112e0 err=8.875650e-4 duty=2.794433e-1
+@6.920000e-3 Buck.ctl loop t=6.920000e-3 vout=3.299123e0 err=8.770229e-4 duty=2.794442e-1
+@6.930000e-3 Buck.ctl loop t=6.930000e-3 vout=3.299133e0 err=8.666044e-4 duty=2.794450e-1
+@6.940000e-3 Buck.ctl loop t=6.940000e-3 vout=3.299144e0 err=8.563091e-4 duty=2.794459e-1
+@6.950000e-3 Buck.ctl loop t=6.950000e-3 vout=3.299154e0 err=8.461368e-4 duty=2.794467e-1
+@6.960000e-3 Buck.ctl loop t=6.960000e-3 vout=3.299164e0 err=8.360869e-4 duty=2.794476e-1
+@6.970000e-3 Buck.ctl loop t=6.970000e-3 vout=3.299174e0 err=8.261588e-4 duty=2.794484e-1
+@6.980000e-3 Buck.ctl loop t=6.980000e-3 vout=3.299184e0 err=8.163518e-4 duty=2.794492e-1
+@6.990000e-3 Buck.ctl loop t=6.990000e-3 vout=3.299193e0 err=8.066651e-4 duty=2.794500e-1
+@7.000000e-3 Buck.ctl loop t=7.000000e-3 vout=3.299203e0 err=7.970975e-4 duty=2.794508e-1
+@7.010000e-3 Buck.ctl loop t=7.010000e-3 vout=3.299212e0 err=7.876477e-4 duty=2.794516e-1
+@7.020000e-3 Buck.ctl loop t=7.020000e-3 vout=3.299222e0 err=7.783143e-4 duty=2.794524e-1
+@7.030000e-3 Buck.ctl loop t=7.030000e-3 vout=3.299231e0 err=7.690955e-4 duty=2.794532e-1
+@7.040000e-3 Buck.ctl loop t=7.040000e-3 vout=3.299240e0 err=7.599897e-4 duty=2.794539e-1
+@7.050000e-3 Buck.ctl loop t=7.050000e-3 vout=3.299249e0 err=7.509949e-4 duty=2.794547e-1
+@7.060000e-3 Buck.ctl loop t=7.060000e-3 vout=3.299258e0 err=7.421091e-4 duty=2.794554e-1
+@7.070000e-3 Buck.ctl loop t=7.070000e-3 vout=3.299267e0 err=7.333301e-4 duty=2.794561e-1
+@7.080000e-3 Buck.ctl loop t=7.080000e-3 vout=3.299275e0 err=7.246560e-4 duty=2.794569e-1
+@7.090000e-3 Buck.ctl loop t=7.090000e-3 vout=3.299284e0 err=7.160847e-4 duty=2.794576e-1
+@7.100000e-3 Buck.ctl loop t=7.100000e-3 vout=3.299292e0 err=7.076141e-4 duty=2.794583e-1
+@7.110000e-3 Buck.ctl loop t=7.110000e-3 vout=3.299301e0 err=6.992424e-4 duty=2.794590e-1
+@7.120000e-3 Buck.ctl loop t=7.120000e-3 vout=3.299309e0 err=6.909677e-4 duty=2.794597e-1
+@7.130000e-3 Buck.ctl loop t=7.130000e-3 vout=3.299317e0 err=6.827884e-4 duty=2.794604e-1
+@7.140000e-3 Buck.ctl loop t=7.140000e-3 vout=3.299325e0 err=6.747030e-4 duty=2.794610e-1
+@7.150000e-3 Buck.ctl loop t=7.150000e-3 vout=3.299333e0 err=6.667103e-4 duty=2.794617e-1
+@7.160000e-3 Buck.ctl loop t=7.160000e-3 vout=3.299341e0 err=6.588091e-4 duty=2.794624e-1
+@7.170000e-3 Buck.ctl loop t=7.170000e-3 vout=3.299349e0 err=6.509983e-4 duty=2.794630e-1
+@7.180000e-3 Buck.ctl loop t=7.180000e-3 vout=3.299357e0 err=6.432772e-4 duty=2.794637e-1
+@7.190000e-3 Buck.ctl loop t=7.190000e-3 vout=3.299364e0 err=6.356449e-4 duty=2.794643e-1
+@7.200000e-3 Buck.ctl loop t=7.200000e-3 vout=3.299372e0 err=6.281010e-4 duty=2.794649e-1
+@7.210000e-3 Buck.ctl loop t=7.210000e-3 vout=3.299379e0 err=6.206449e-4 duty=2.794655e-1
+@7.220000e-3 Buck.ctl loop t=7.220000e-3 vout=3.299387e0 err=6.132761e-4 duty=2.794662e-1
+@7.230000e-3 Buck.ctl loop t=7.230000e-3 vout=3.299394e0 err=6.059942e-4 duty=2.794668e-1
+@7.240000e-3 Buck.ctl loop t=7.240000e-3 vout=3.299401e0 err=5.987988e-4 duty=2.794674e-1
+@7.250000e-3 Buck.ctl loop t=7.250000e-3 vout=3.299408e0 err=5.916894e-4 duty=2.794680e-1
+@7.260000e-3 Buck.ctl loop t=7.260000e-3 vout=3.299415e0 err=5.846655e-4 duty=2.794685e-1
+@7.270000e-3 Buck.ctl loop t=7.270000e-3 vout=3.299422e0 err=5.777266e-4 duty=2.794691e-1
+@7.280000e-3 Buck.ctl loop t=7.280000e-3 vout=3.299429e0 err=5.708720e-4 duty=2.794697e-1
+@7.290000e-3 Buck.ctl loop t=7.290000e-3 vout=3.299436e0 err=5.641008e-4 duty=2.794702e-1
+@7.300000e-3 Buck.ctl loop t=7.300000e-3 vout=3.299443e0 err=5.574124e-4 duty=2.794708e-1
+@7.310000e-3 Buck.ctl loop t=7.310000e-3 vout=3.299449e0 err=5.508057e-4 duty=2.794714e-1
+@7.320000e-3 Buck.ctl loop t=7.320000e-3 vout=3.299456e0 err=5.442796e-4 duty=2.794719e-1
+@7.330000e-3 Buck.ctl loop t=7.330000e-3 vout=3.299462e0 err=5.378330e-4 duty=2.794724e-1
+@7.340000e-3 Buck.ctl loop t=7.340000e-3 vout=3.299469e0 err=5.314646e-4 duty=2.794730e-1
+@7.350000e-3 Buck.ctl loop t=7.350000e-3 vout=3.299475e0 err=5.251732e-4 duty=2.794735e-1
+@7.360000e-3 Buck.ctl loop t=7.360000e-3 vout=3.299481e0 err=5.189575e-4 duty=2.794740e-1
+@7.370000e-3 Buck.ctl loop t=7.370000e-3 vout=3.299487e0 err=5.128161e-4 duty=2.794745e-1
+@7.380000e-3 Buck.ctl loop t=7.380000e-3 vout=3.299493e0 err=5.067476e-4 duty=2.794750e-1
+@7.390000e-3 Buck.ctl loop t=7.390000e-3 vout=3.299499e0 err=5.007509e-4 duty=2.794755e-1
+@7.400000e-3 Buck.ctl loop t=7.400000e-3 vout=3.299505e0 err=4.948245e-4 duty=2.794760e-1
+@7.410000e-3 Buck.ctl loop t=7.410000e-3 vout=3.299511e0 err=4.889674e-4 duty=2.794765e-1
+@7.420000e-3 Buck.ctl loop t=7.420000e-3 vout=3.299517e0 err=4.831783e-4 duty=2.794770e-1
+@7.430000e-3 Buck.ctl loop t=7.430000e-3 vout=3.299523e0 err=4.774564e-4 duty=2.794775e-1
+@7.440000e-3 Buck.ctl loop t=7.440000e-3 vout=3.299528e0 err=4.718005e-4 duty=2.794780e-1
+@7.450000e-3 Buck.ctl loop t=7.450000e-3 vout=3.299534e0 err=4.662099e-4 duty=2.794784e-1
+@7.460000e-3 Buck.ctl loop t=7.460000e-3 vout=3.299539e0 err=4.606838e-4 duty=2.794789e-1
+@7.470000e-3 Buck.ctl loop t=7.470000e-3 vout=3.299545e0 err=4.552215e-4 duty=2.794793e-1
+@7.480000e-3 Buck.ctl loop t=7.480000e-3 vout=3.299550e0 err=4.498224e-4 duty=2.794798e-1
+@7.490000e-3 Buck.ctl loop t=7.490000e-3 vout=3.299556e0 err=4.444861e-4 duty=2.794802e-1
+@7.500000e-3 Buck.ctl loop t=7.500000e-3 vout=3.299561e0 err=4.392119e-4 duty=2.794807e-1
+@7.510000e-3 Buck.ctl loop t=7.510000e-3 vout=3.299566e0 err=4.339996e-4 duty=2.794811e-1
+@7.520000e-3 Buck.ctl loop t=7.520000e-3 vout=3.299571e0 err=4.288487e-4 duty=2.794815e-1
+@7.530000e-3 Buck.ctl loop t=7.530000e-3 vout=3.299576e0 err=4.237588e-4 duty=2.794820e-1
+@7.540000e-3 Buck.ctl loop t=7.540000e-3 vout=3.299581e0 err=4.187294e-4 duty=2.794824e-1
+@7.550000e-3 Buck.ctl loop t=7.550000e-3 vout=3.299586e0 err=4.137602e-4 duty=2.794828e-1
+@7.560000e-3 Buck.ctl loop t=7.560000e-3 vout=3.299591e0 err=4.088507e-4 duty=2.794832e-1
+@7.570000e-3 Buck.ctl loop t=7.570000e-3 vout=3.299596e0 err=4.040003e-4 duty=2.794836e-1
+@7.580000e-3 Buck.ctl loop t=7.580000e-3 vout=3.299601e0 err=3.992086e-4 duty=2.794840e-1
+@7.590000e-3 Buck.ctl loop t=7.590000e-3 vout=3.299606e0 err=3.944750e-4 duty=2.794844e-1
+@7.600000e-3 Buck.ctl loop t=7.600000e-3 vout=3.299610e0 err=3.897988e-4 duty=2.794848e-1
+@7.610000e-3 Buck.ctl loop t=7.610000e-3 vout=3.299615e0 err=3.851793e-4 duty=2.794852e-1
+@7.620000e-3 Buck.ctl loop t=7.620000e-3 vout=3.299619e0 err=3.806157e-4 duty=2.794855e-1
+@7.630000e-3 Buck.ctl loop t=7.630000e-3 vout=3.299624e0 err=3.761073e-4 duty=2.794859e-1
+@7.640000e-3 Buck.ctl loop t=7.640000e-3 vout=3.299628e0 err=3.716532e-4 duty=2.794863e-1
+@7.650000e-3 Buck.ctl loop t=7.650000e-3 vout=3.299633e0 err=3.672527e-4 duty=2.794867e-1
+@7.660000e-3 Buck.ctl loop t=7.660000e-3 vout=3.299637e0 err=3.629048e-4 duty=2.794870e-1
+@7.670000e-3 Buck.ctl loop t=7.670000e-3 vout=3.299641e0 err=3.586086e-4 duty=2.794874e-1
+@7.680000e-3 Buck.ctl loop t=7.680000e-3 vout=3.299646e0 err=3.543634e-4 duty=2.794877e-1
+@7.690000e-3 Buck.ctl loop t=7.690000e-3 vout=3.299650e0 err=3.501682e-4 duty=2.794881e-1
+@7.700000e-3 Buck.ctl loop t=7.700000e-3 vout=3.299654e0 err=3.460224e-4 duty=2.794884e-1
+@7.710000e-3 Buck.ctl loop t=7.710000e-3 vout=3.299658e0 err=3.419250e-4 duty=2.794888e-1
+@7.720000e-3 Buck.ctl loop t=7.720000e-3 vout=3.299662e0 err=3.378755e-4 duty=2.794891e-1
+@7.730000e-3 Buck.ctl loop t=7.730000e-3 vout=3.299666e0 err=3.338731e-4 duty=2.794894e-1
+@7.740000e-3 Buck.ctl loop t=7.740000e-3 vout=3.299670e0 err=3.299172e-4 duty=2.794898e-1
+@7.750000e-3 Buck.ctl loop t=7.750000e-3 vout=3.299674e0 err=3.260073e-4 duty=2.794901e-1
+@7.760000e-3 Buck.ctl loop t=7.760000e-3 vout=3.299678e0 err=3.221428e-4 duty=2.794904e-1
+@7.770000e-3 Buck.ctl loop t=7.770000e-3 vout=3.299682e0 err=3.183232e-4 duty=2.794907e-1
+@7.780000e-3 Buck.ctl loop t=7.780000e-3 vout=3.299685e0 err=3.145481e-4 duty=2.794911e-1
+@7.790000e-3 Buck.ctl loop t=7.790000e-3 vout=3.299689e0 err=3.108170e-4 duty=2.794914e-1
+@7.800000e-3 Buck.ctl loop t=7.800000e-3 vout=3.299693e0 err=3.071297e-4 duty=2.794917e-1
+@7.810000e-3 Buck.ctl loop t=7.810000e-3 vout=3.299697e0 err=3.034858e-4 duty=2.794920e-1
+@7.820000e-3 Buck.ctl loop t=7.820000e-3 vout=3.299700e0 err=2.998849e-4 duty=2.794923e-1
+@7.830000e-3 Buck.ctl loop t=7.830000e-3 vout=3.299704e0 err=2.963267e-4 duty=2.794926e-1
+@7.840000e-3 Buck.ctl loop t=7.840000e-3 vout=3.299707e0 err=2.928109e-4 duty=2.794929e-1
+@7.850000e-3 Buck.ctl loop t=7.850000e-3 vout=3.299711e0 err=2.893371e-4 duty=2.794932e-1
+@7.860000e-3 Buck.ctl loop t=7.860000e-3 vout=3.299714e0 err=2.859050e-4 duty=2.794934e-1
+@7.870000e-3 Buck.ctl loop t=7.870000e-3 vout=3.299717e0 err=2.825142e-4 duty=2.794937e-1
+@7.880000e-3 Buck.ctl loop t=7.880000e-3 vout=3.299721e0 err=2.791642e-4 duty=2.794940e-1
+@7.890000e-3 Buck.ctl loop t=7.890000e-3 vout=3.299724e0 err=2.758546e-4 duty=2.794943e-1
+@7.900000e-3 Buck.ctl loop t=7.900000e-3 vout=3.299727e0 err=2.725849e-4 duty=2.794946e-1
+@7.910000e-3 Buck.ctl loop t=7.910000e-3 vout=3.299731e0 err=2.693547e-4 duty=2.794948e-1
+@7.920000e-3 Buck.ctl loop t=7.920000e-3 vout=3.299734e0 err=2.661634e-4 duty=2.794951e-1
+@7.930000e-3 Buck.ctl loop t=7.930000e-3 vout=3.299737e0 err=2.630105e-4 duty=2.794954e-1
+@7.940000e-3 Buck.ctl loop t=7.940000e-3 vout=3.299740e0 err=2.598955e-4 duty=2.794956e-1
+@7.950000e-3 Buck.ctl loop t=7.950000e-3 vout=3.299743e0 err=2.568176e-4 duty=2.794959e-1
+@7.960000e-3 Buck.ctl loop t=7.960000e-3 vout=3.299746e0 err=2.537765e-4 duty=2.794961e-1
+@7.970000e-3 Buck.ctl loop t=7.970000e-3 vout=3.299749e0 err=2.507715e-4 duty=2.794964e-1
+@7.980000e-3 Buck.ctl loop t=7.980000e-3 vout=3.299752e0 err=2.478020e-4 duty=2.794966e-1
+@7.990000e-3 Buck.ctl loop t=7.990000e-3 vout=3.299755e0 err=2.448675e-4 duty=2.794969e-1
+@8.000000e-3 Buck.ctl loop t=8.000000e-3 vout=3.299758e0 err=2.419676e-4 duty=2.794971e-1
+@8.010000e-3 Buck.ctl loop t=8.010000e-3 vout=3.299761e0 err=2.391016e-4 duty=2.794973e-1
+@8.020000e-3 Buck.ctl loop t=8.020000e-3 vout=3.299764e0 err=2.362692e-4 duty=2.794976e-1
+@8.030000e-3 Buck.ctl loop t=8.030000e-3 vout=3.299767e0 err=2.334698e-4 duty=2.794978e-1
+@8.040000e-3 Buck.ctl loop t=8.040000e-3 vout=3.299769e0 err=2.307031e-4 duty=2.794980e-1
+@8.050000e-3 Buck.ctl loop t=8.050000e-3 vout=3.299772e0 err=2.279687e-4 duty=2.794983e-1
+@8.060000e-3 Buck.ctl loop t=8.060000e-3 vout=3.299775e0 err=2.252662e-4 duty=2.794985e-1
+@8.070000e-3 Buck.ctl loop t=8.070000e-3 vout=3.299777e0 err=2.225952e-4 duty=2.794987e-1
+@8.080000e-3 Buck.ctl loop t=8.080000e-3 vout=3.299780e0 err=2.199556e-4 duty=2.794989e-1
+@8.090000e-3 Buck.ctl loop t=8.090000e-3 vout=3.299783e0 err=2.173469e-4 duty=2.794992e-1
+@8.100000e-3 Buck.ctl loop t=8.100000e-3 vout=3.299785e0 err=2.147688e-4 duty=2.794994e-1
+@8.110000e-3 Buck.ctl loop t=8.110000e-3 vout=3.299788e0 err=2.122213e-4 duty=2.794996e-1
+@8.120000e-3 Buck.ctl loop t=8.120000e-3 vout=3.299790e0 err=2.097038e-4 duty=2.794998e-1
+@8.130000e-3 Buck.ctl loop t=8.130000e-3 vout=3.299793e0 err=2.072163e-4 duty=2.795000e-1
+@8.140000e-3 Buck.ctl loop t=8.140000e-3 vout=3.299795e0 err=2.047584e-4 duty=2.795002e-1
+@8.150000e-3 Buck.ctl loop t=8.150000e-3 vout=3.299798e0 err=2.023298e-4 duty=2.795004e-1
+@8.160000e-3 Buck.ctl loop t=8.160000e-3 vout=3.299800e0 err=1.999304e-4 duty=2.795006e-1
+@8.170000e-3 Buck.ctl loop t=8.170000e-3 vout=3.299802e0 err=1.975597e-4 duty=2.795008e-1
+@8.180000e-3 Buck.ctl loop t=8.180000e-3 vout=3.299805e0 err=1.952174e-4 duty=2.795010e-1
+@8.190000e-3 Buck.ctl loop t=8.190000e-3 vout=3.299807e0 err=1.929033e-4 duty=2.795012e-1
+@8.200000e-3 Buck.ctl loop t=8.200000e-3 vout=3.299809e0 err=1.906171e-4 duty=2.795014e-1
+@8.210000e-3 Buck.ctl loop t=8.210000e-3 vout=3.299812e0 err=1.883582e-4 duty=2.795016e-1
+@8.220000e-3 Buck.ctl loop t=8.220000e-3 vout=3.299814e0 err=1.861265e-4 duty=2.795018e-1
+@8.230000e-3 Buck.ctl loop t=8.230000e-3 vout=3.299816e0 err=1.839215e-4 duty=2.795019e-1
+@8.240000e-3 Buck.ctl loop t=8.240000e-3 vout=3.299818e0 err=1.817429e-4 duty=2.795021e-1
+@8.250000e-3 Buck.ctl loop t=8.250000e-3 vout=3.299820e0 err=1.795902e-4 duty=2.795023e-1
+@8.260000e-3 Buck.ctl loop t=8.260000e-3 vout=3.299823e0 err=1.774631e-4 duty=2.795025e-1
+@8.270000e-3 Buck.ctl loop t=8.270000e-3 vout=3.299825e0 err=1.753613e-4 duty=2.795027e-1
+@8.280000e-3 Buck.ctl loop t=8.280000e-3 vout=3.299827e0 err=1.732843e-4 duty=2.795028e-1
+@8.290000e-3 Buck.ctl loop t=8.290000e-3 vout=3.299829e0 err=1.712319e-4 duty=2.795030e-1
+@8.300000e-3 Buck.ctl loop t=8.300000e-3 vout=3.299831e0 err=1.692036e-4 duty=2.795032e-1
+@8.310000e-3 Buck.ctl loop t=8.310000e-3 vout=3.299833e0 err=1.671991e-4 duty=2.795033e-1
+@8.320000e-3 Buck.ctl loop t=8.320000e-3 vout=3.299835e0 err=1.652181e-4 duty=2.795035e-1
+@8.330000e-3 Buck.ctl loop t=8.330000e-3 vout=3.299837e0 err=1.632603e-4 duty=2.795037e-1
+@8.340000e-3 Buck.ctl loop t=8.340000e-3 vout=3.299839e0 err=1.613255e-4 duty=2.795038e-1
+@8.350000e-3 Buck.ctl loop t=8.350000e-3 vout=3.299841e0 err=1.594132e-4 duty=2.795040e-1
+@8.360000e-3 Buck.ctl loop t=8.360000e-3 vout=3.299842e0 err=1.575234e-4 duty=2.795041e-1
+@8.370000e-3 Buck.ctl loop t=8.370000e-3 vout=3.299844e0 err=1.556557e-4 duty=2.795043e-1
+@8.380000e-3 Buck.ctl loop t=8.380000e-3 vout=3.299846e0 err=1.538100e-4 duty=2.795045e-1
+@8.390000e-3 Buck.ctl loop t=8.390000e-3 vout=3.299848e0 err=1.519860e-4 duty=2.795046e-1
+@8.400000e-3 Buck.ctl loop t=8.400000e-3 vout=3.299850e0 err=1.501835e-4 duty=2.795048e-1
+@8.410000e-3 Buck.ctl loop t=8.410000e-3 vout=3.299852e0 err=1.484023e-4 duty=2.795049e-1
+@8.420000e-3 Buck.ctl loop t=8.420000e-3 vout=3.299853e0 err=1.466422e-4 duty=2.795051e-1
+@8.430000e-3 Buck.ctl loop t=8.430000e-3 vout=3.299855e0 err=1.449030e-4 duty=2.795052e-1
+@8.440000e-3 Buck.ctl loop t=8.440000e-3 vout=3.299857e0 err=1.431846e-4 duty=2.795053e-1
+@8.450000e-3 Buck.ctl loop t=8.450000e-3 vout=3.299859e0 err=1.414866e-4 duty=2.795055e-1
+@8.460000e-3 Buck.ctl loop t=8.460000e-3 vout=3.299860e0 err=1.398090e-4 duty=2.795056e-1
+@8.470000e-3 Buck.ctl loop t=8.470000e-3 vout=3.299862e0 err=1.381514e-4 duty=2.795058e-1
+@8.480000e-3 Buck.ctl loop t=8.480000e-3 vout=3.299863e0 err=1.365137e-4 duty=2.795059e-1
+@8.490000e-3 Buck.ctl loop t=8.490000e-3 vout=3.299865e0 err=1.348956e-4 duty=2.795060e-1
+@8.500000e-3 Buck.ctl loop t=8.500000e-3 vout=3.299867e0 err=1.332970e-4 duty=2.795062e-1
+@8.510000e-3 Buck.ctl loop t=8.510000e-3 vout=3.299868e0 err=1.317175e-4 duty=2.795063e-1
+@8.520000e-3 Buck.ctl loop t=8.520000e-3 vout=3.299870e0 err=1.301569e-4 duty=2.795064e-1
+@8.530000e-3 Buck.ctl loop t=8.530000e-3 vout=3.299871e0 err=1.286149e-4 duty=2.795066e-1
+@8.540000e-3 Buck.ctl loop t=8.540000e-3 vout=3.299873e0 err=1.270913e-4 duty=2.795067e-1
+@8.550000e-3 Buck.ctl loop t=8.550000e-3 vout=3.299874e0 err=1.255859e-4 duty=2.795068e-1
+@8.560000e-3 Buck.ctl loop t=8.560000e-3 vout=3.299876e0 err=1.240983e-4 duty=2.795069e-1
+@8.570000e-3 Buck.ctl loop t=8.570000e-3 vout=3.299877e0 err=1.226283e-4 duty=2.795071e-1
+@8.580000e-3 Buck.ctl loop t=8.580000e-3 vout=3.299879e0 err=1.211757e-4 duty=2.795072e-1
+@8.590000e-3 Buck.ctl loop t=8.590000e-3 vout=3.299880e0 err=1.197403e-4 duty=2.795073e-1
+@8.600000e-3 Buck.ctl loop t=8.600000e-3 vout=3.299882e0 err=1.183217e-4 duty=2.795074e-1
+@8.610000e-3 Buck.ctl loop t=8.610000e-3 vout=3.299883e0 err=1.169197e-4 duty=2.795075e-1
+@8.620000e-3 Buck.ctl loop t=8.620000e-3 vout=3.299884e0 err=1.155342e-4 duty=2.795077e-1
+@8.630000e-3 Buck.ctl loop t=8.630000e-3 vout=3.299886e0 err=1.141650e-4 duty=2.795078e-1
+@8.640000e-3 Buck.ctl loop t=8.640000e-3 vout=3.299887e0 err=1.128118e-4 duty=2.795079e-1
+@8.650000e-3 Buck.ctl loop t=8.650000e-3 vout=3.299889e0 err=1.114745e-4 duty=2.795080e-1
+@8.660000e-3 Buck.ctl loop t=8.660000e-3 vout=3.299890e0 err=1.101529e-4 duty=2.795081e-1
+@8.670000e-3 Buck.ctl loop t=8.670000e-3 vout=3.299891e0 err=1.088468e-4 duty=2.795082e-1
+@8.680000e-3 Buck.ctl loop t=8.680000e-3 vout=3.299892e0 err=1.075562e-4 duty=2.795083e-1
+@8.690000e-3 Buck.ctl loop t=8.690000e-3 vout=3.299894e0 err=1.062807e-4 duty=2.795084e-1
+@8.700000e-3 Buck.ctl loop t=8.700000e-3 vout=3.299895e0 err=1.050204e-4 duty=2.795085e-1
+@8.710000e-3 Buck.ctl loop t=8.710000e-3 vout=3.299896e0 err=1.037750e-4 duty=2.795086e-1
+@8.720000e-3 Buck.ctl loop t=8.720000e-3 vout=3.299897e0 err=1.025444e-4 duty=2.795087e-1
+@8.730000e-3 Buck.ctl loop t=8.730000e-3 vout=3.299899e0 err=1.013284e-4 duty=2.795088e-1
+@8.740000e-3 Buck.ctl loop t=8.740000e-3 vout=3.299900e0 err=1.001269e-4 duty=2.795089e-1
+@8.750000e-3 Buck.ctl loop t=8.750000e-3 vout=3.299901e0 err=9.893974e-5 duty=2.795090e-1
+@8.760000e-3 Buck.ctl loop t=8.760000e-3 vout=3.299902e0 err=9.776674e-5 duty=2.795091e-1
+@8.770000e-3 Buck.ctl loop t=8.770000e-3 vout=3.299903e0 err=9.660775e-5 duty=2.795092e-1
+@8.780000e-3 Buck.ctl loop t=8.780000e-3 vout=3.299905e0 err=9.546264e-5 duty=2.795093e-1
+@8.790000e-3 Buck.ctl loop t=8.790000e-3 vout=3.299906e0 err=9.433122e-5 duty=2.795094e-1
+@8.800000e-3 Buck.ctl loop t=8.800000e-3 vout=3.299907e0 err=9.321333e-5 duty=2.795095e-1
+@8.810000e-3 Buck.ctl loop t=8.810000e-3 vout=3.299908e0 err=9.210881e-5 duty=2.795096e-1
+@8.820000e-3 Buck.ctl loop t=8.820000e-3 vout=3.299909e0 err=9.101749e-5 duty=2.795097e-1
+@8.830000e-3 Buck.ctl loop t=8.830000e-3 vout=3.299910e0 err=8.993916e-5 duty=2.795098e-1
+@8.840000e-3 Buck.ctl loop t=8.840000e-3 vout=3.299911e0 err=8.887364e-5 duty=2.795099e-1
+@8.850000e-3 Buck.ctl loop t=8.850000e-3 vout=3.299912e0 err=8.782076e-5 duty=2.795100e-1
+@8.860000e-3 Buck.ctl loop t=8.860000e-3 vout=3.299913e0 err=8.678035e-5 duty=2.795100e-1
+@8.870000e-3 Buck.ctl loop t=8.870000e-3 vout=3.299914e0 err=8.575224e-5 duty=2.795101e-1
+@8.880000e-3 Buck.ctl loop t=8.880000e-3 vout=3.299915e0 err=8.473627e-5 duty=2.795102e-1
+@8.890000e-3 Buck.ctl loop t=8.890000e-3 vout=3.299916e0 err=8.373227e-5 duty=2.795103e-1
+@8.900000e-3 Buck.ctl loop t=8.900000e-3 vout=3.299917e0 err=8.274010e-5 duty=2.795104e-1
+@8.910000e-3 Buck.ctl loop t=8.910000e-3 vout=3.299918e0 err=8.175962e-5 duty=2.795105e-1
+@8.920000e-3 Buck.ctl loop t=8.920000e-3 vout=3.299919e0 err=8.079067e-5 duty=2.795105e-1
+@8.930000e-3 Buck.ctl loop t=8.930000e-3 vout=3.299920e0 err=7.983312e-5 duty=2.795106e-1
+@8.940000e-3 Buck.ctl loop t=8.940000e-3 vout=3.299921e0 err=7.888683e-5 duty=2.795107e-1
+@8.950000e-3 Buck.ctl loop t=8.950000e-3 vout=3.299922e0 err=7.795169e-5 duty=2.795108e-1
+@8.960000e-3 Buck.ctl loop t=8.960000e-3 vout=3.299923e0 err=7.702755e-5 duty=2.795109e-1
+@8.970000e-3 Buck.ctl loop t=8.970000e-3 vout=3.299924e0 err=7.611429e-5 duty=2.795109e-1
+@8.980000e-3 Buck.ctl loop t=8.980000e-3 vout=3.299925e0 err=7.521182e-5 duty=2.795110e-1
+@8.990000e-3 Buck.ctl loop t=8.990000e-3 vout=3.299926e0 err=7.432002e-5 duty=2.795111e-1
+@9.000000e-3 Buck.ctl loop t=9.000000e-3 vout=3.299927e0 err=7.343880e-5 duty=2.795112e-1
+@9.010000e-3 Buck.ctl loop t=9.010000e-3 vout=3.299927e0 err=7.256803e-5 duty=2.795112e-1
+@9.020000e-3 Buck.ctl loop t=9.020000e-3 vout=3.299928e0 err=7.170761e-5 duty=2.795113e-1
+@9.030000e-3 Buck.ctl loop t=9.030000e-3 vout=3.299929e0 err=7.085745e-5 duty=2.795114e-1
+@9.040000e-3 Buck.ctl loop t=9.040000e-3 vout=3.299930e0 err=7.001742e-5 duty=2.795114e-1
+@9.050000e-3 Buck.ctl loop t=9.050000e-3 vout=3.299931e0 err=6.918741e-5 duty=2.795115e-1
+@9.060000e-3 Buck.ctl loop t=9.060000e-3 vout=3.299932e0 err=6.836729e-5 duty=2.795116e-1
+@9.070000e-3 Buck.ctl loop t=9.070000e-3 vout=3.299932e0 err=6.755695e-5 duty=2.795116e-1
+@9.080000e-3 Buck.ctl loop t=9.080000e-3 vout=3.299933e0 err=6.675627e-5 duty=2.795117e-1
+@9.090000e-3 Buck.ctl loop t=9.090000e-3 vout=3.299934e0 err=6.596514e-5 duty=2.795118e-1
+@9.100000e-3 Buck.ctl loop t=9.100000e-3 vout=3.299935e0 err=6.518340e-5 duty=2.795118e-1
+@9.110000e-3 Buck.ctl loop t=9.110000e-3 vout=3.299936e0 err=6.441098e-5 duty=2.795119e-1
+@9.120000e-3 Buck.ctl loop t=9.120000e-3 vout=3.299936e0 err=6.364777e-5 duty=2.795120e-1
+@9.130000e-3 Buck.ctl loop t=9.130000e-3 vout=3.299937e0 err=6.289363e-5 duty=2.795120e-1
+@9.140000e-3 Buck.ctl loop t=9.140000e-3 vout=3.299938e0 err=6.214843e-5 duty=2.795121e-1
+@9.150000e-3 Buck.ctl loop t=9.150000e-3 vout=3.299939e0 err=6.141207e-5 duty=2.795122e-1
+@9.160000e-3 Buck.ctl loop t=9.160000e-3 vout=3.299939e0 err=6.068441e-5 duty=2.795122e-1
+@9.170000e-3 Buck.ctl loop t=9.170000e-3 vout=3.299940e0 err=5.996535e-5 duty=2.795123e-1
+@9.180000e-3 Buck.ctl loop t=9.180000e-3 vout=3.299941e0 err=5.925479e-5 duty=2.795123e-1
+@9.190000e-3 Buck.ctl loop t=9.190000e-3 vout=3.299941e0 err=5.855260e-5 duty=2.795124e-1
+@9.200000e-3 Buck.ctl loop t=9.200000e-3 vout=3.299942e0 err=5.785868e-5 duty=2.795125e-1
+@9.210000e-3 Buck.ctl loop t=9.210000e-3 vout=3.299943e0 err=5.717293e-5 duty=2.795125e-1
+@9.220000e-3 Buck.ctl loop t=9.220000e-3 vout=3.299944e0 err=5.649527e-5 duty=2.795126e-1
+@9.230000e-3 Buck.ctl loop t=9.230000e-3 vout=3.299944e0 err=5.582563e-5 duty=2.795126e-1
+@9.240000e-3 Buck.ctl loop t=9.240000e-3 vout=3.299945e0 err=5.516387e-5 duty=2.795127e-1
+@9.250000e-3 Buck.ctl loop t=9.250000e-3 vout=3.299945e0 err=5.450993e-5 duty=2.795127e-1
+@9.260000e-3 Buck.ctl loop t=9.260000e-3 vout=3.299946e0 err=5.386373e-5 duty=2.795128e-1
+@9.270000e-3 Buck.ctl loop t=9.270000e-3 vout=3.299947e0 err=5.322518e-5 duty=2.795128e-1
+@9.280000e-3 Buck.ctl loop t=9.280000e-3 vout=3.299947e0 err=5.259418e-5 duty=2.795129e-1
+@9.290000e-3 Buck.ctl loop t=9.290000e-3 vout=3.299948e0 err=5.197067e-5 duty=2.795129e-1
+@9.300000e-3 Buck.ctl loop t=9.300000e-3 vout=3.299949e0 err=5.135455e-5 duty=2.795130e-1
+@9.310000e-3 Buck.ctl loop t=9.310000e-3 vout=3.299949e0 err=5.074575e-5 duty=2.795131e-1
+@9.320000e-3 Buck.ctl loop t=9.320000e-3 vout=3.299950e0 err=5.014418e-5 duty=2.795131e-1
+@9.330000e-3 Buck.ctl loop t=9.330000e-3 vout=3.299950e0 err=4.954977e-5 duty=2.795132e-1
+@9.340000e-3 Buck.ctl loop t=9.340000e-3 vout=3.299951e0 err=4.896242e-5 duty=2.795132e-1
+@9.350000e-3 Buck.ctl loop t=9.350000e-3 vout=3.299952e0 err=4.838206e-5 duty=2.795132e-1
+@9.360000e-3 Buck.ctl loop t=9.360000e-3 vout=3.299952e0 err=4.780862e-5 duty=2.795133e-1
+@9.370000e-3 Buck.ctl loop t=9.370000e-3 vout=3.299953e0 err=4.724201e-5 duty=2.795133e-1
+@9.380000e-3 Buck.ctl loop t=9.380000e-3 vout=3.299953e0 err=4.668213e-5 duty=2.795134e-1
+@9.390000e-3 Buck.ctl loop t=9.390000e-3 vout=3.299954e0 err=4.612888e-5 duty=2.795134e-1
+@9.400000e-3 Buck.ctl loop t=9.400000e-3 vout=3.299954e0 err=4.558219e-5 duty=2.795135e-1
+@9.410000e-3 Buck.ctl loop t=9.410000e-3 vout=3.299955e0 err=4.504197e-5 duty=2.795135e-1
+@9.420000e-3 Buck.ctl loop t=9.420000e-3 vout=3.299955e0 err=4.450816e-5 duty=2.795136e-1
+@9.430000e-3 Buck.ctl loop t=9.430000e-3 vout=3.299956e0 err=4.398070e-5 duty=2.795136e-1
+@9.440000e-3 Buck.ctl loop t=9.440000e-3 vout=3.299957e0 err=4.345949e-5 duty=2.795137e-1
+@9.450000e-3 Buck.ctl loop t=9.450000e-3 vout=3.299957e0 err=4.294444e-5 duty=2.795137e-1
+@9.460000e-3 Buck.ctl loop t=9.460000e-3 vout=3.299958e0 err=4.243548e-5 duty=2.795137e-1
+@9.470000e-3 Buck.ctl loop t=9.470000e-3 vout=3.299958e0 err=4.193258e-5 duty=2.795138e-1
+@9.480000e-3 Buck.ctl loop t=9.480000e-3 vout=3.299959e0 err=4.143562e-5 duty=2.795138e-1
+@9.490000e-3 Buck.ctl loop t=9.490000e-3 vout=3.299959e0 err=4.094453e-5 duty=2.795139e-1
+@9.500000e-3 Buck.ctl loop t=9.500000e-3 vout=3.299960e0 err=4.045925e-5 duty=2.795139e-1
+@9.510000e-3 Buck.ctl loop t=9.510000e-3 vout=3.299960e0 err=3.997970e-5 duty=2.795139e-1
+@9.520000e-3 Buck.ctl loop t=9.520000e-3 vout=3.299960e0 err=3.950583e-5 duty=2.795140e-1
+@9.530000e-3 Buck.ctl loop t=9.530000e-3 vout=3.299961e0 err=3.903756e-5 duty=2.795140e-1
+@9.540000e-3 Buck.ctl loop t=9.540000e-3 vout=3.299961e0 err=3.857485e-5 duty=2.795141e-1
+@9.550000e-3 Buck.ctl loop t=9.550000e-3 vout=3.299962e0 err=3.811763e-5 duty=2.795141e-1
+@9.560000e-3 Buck.ctl loop t=9.560000e-3 vout=3.299962e0 err=3.766583e-5 duty=2.795141e-1
+@9.570000e-3 Buck.ctl loop t=9.570000e-3 vout=3.299963e0 err=3.721939e-5 duty=2.795142e-1
+@9.580000e-3 Buck.ctl loop t=9.580000e-3 vout=3.299963e0 err=3.677824e-5 duty=2.795142e-1
+@9.590000e-3 Buck.ctl loop t=9.590000e-3 vout=3.299964e0 err=3.634231e-5 duty=2.795143e-1
+@9.600000e-3 Buck.ctl loop t=9.600000e-3 vout=3.299964e0 err=3.591155e-5 duty=2.795143e-1
+@9.610000e-3 Buck.ctl loop t=9.610000e-3 vout=3.299965e0 err=3.548593e-5 duty=2.795143e-1
+@9.620000e-3 Buck.ctl loop t=9.620000e-3 vout=3.299965e0 err=3.506536e-5 duty=2.795144e-1
+@9.630000e-3 Buck.ctl loop t=9.630000e-3 vout=3.299965e0 err=3.464977e-5 duty=2.795144e-1
+@9.640000e-3 Buck.ctl loop t=9.640000e-3 vout=3.299966e0 err=3.423912e-5 duty=2.795144e-1
+@9.650000e-3 Buck.ctl loop t=9.650000e-3 vout=3.299966e0 err=3.383333e-5 duty=2.795145e-1
+@9.660000e-3 Buck.ctl loop t=9.660000e-3 vout=3.299967e0 err=3.343235e-5 duty=2.795145e-1
+@9.670000e-3 Buck.ctl loop t=9.670000e-3 vout=3.299967e0 err=3.303609e-5 duty=2.795145e-1
+@9.680000e-3 Buck.ctl loop t=9.680000e-3 vout=3.299967e0 err=3.264450e-5 duty=2.795146e-1
+@9.690000e-3 Buck.ctl loop t=9.690000e-3 vout=3.299968e0 err=3.225756e-5 duty=2.795146e-1
+@9.700000e-3 Buck.ctl loop t=9.700000e-3 vout=3.299968e0 err=3.187521e-5 duty=2.795146e-1
+@9.710000e-3 Buck.ctl loop t=9.710000e-3 vout=3.299969e0 err=3.149736e-5 duty=2.795147e-1
+@9.720000e-3 Buck.ctl loop t=9.720000e-3 vout=3.299969e0 err=3.112397e-5 duty=2.795147e-1
+@9.730000e-3 Buck.ctl loop t=9.730000e-3 vout=3.299969e0 err=3.075500e-5 duty=2.795147e-1
+@9.740000e-3 Buck.ctl loop t=9.740000e-3 vout=3.299970e0 err=3.039042e-5 duty=2.795147e-1
+@9.750000e-3 Buck.ctl loop t=9.750000e-3 vout=3.299970e0 err=3.003018e-5 duty=2.795148e-1
+@9.760000e-3 Buck.ctl loop t=9.760000e-3 vout=3.299970e0 err=2.967422e-5 duty=2.795148e-1
+@9.770000e-3 Buck.ctl loop t=9.770000e-3 vout=3.299971e0 err=2.932249e-5 duty=2.795148e-1
+@9.780000e-3 Buck.ctl loop t=9.780000e-3 vout=3.299971e0 err=2.897493e-5 duty=2.795149e-1
+@9.790000e-3 Buck.ctl loop t=9.790000e-3 vout=3.299971e0 err=2.863150e-5 duty=2.795149e-1
+@9.800000e-3 Buck.ctl loop t=9.800000e-3 vout=3.299972e0 err=2.829215e-5 duty=2.795149e-1
+@9.810000e-3 Buck.ctl loop t=9.810000e-3 vout=3.299972e0 err=2.795681e-5 duty=2.795150e-1
+@9.820000e-3 Buck.ctl loop t=9.820000e-3 vout=3.299972e0 err=2.762545e-5 duty=2.795150e-1
+@9.830000e-3 Buck.ctl loop t=9.830000e-3 vout=3.299973e0 err=2.729805e-5 duty=2.795150e-1
+@9.840000e-3 Buck.ctl loop t=9.840000e-3 vout=3.299973e0 err=2.697456e-5 duty=2.795150e-1
+@9.850000e-3 Buck.ctl loop t=9.850000e-3 vout=3.299973e0 err=2.665491e-5 duty=2.795151e-1
+@9.860000e-3 Buck.ctl loop t=9.860000e-3 vout=3.299974e0 err=2.633905e-5 duty=2.795151e-1
+@9.870000e-3 Buck.ctl loop t=9.870000e-3 vout=3.299974e0 err=2.602692e-5 duty=2.795151e-1
+@9.880000e-3 Buck.ctl loop t=9.880000e-3 vout=3.299974e0 err=2.571850e-5 duty=2.795151e-1
+@9.890000e-3 Buck.ctl loop t=9.890000e-3 vout=3.299975e0 err=2.541372e-5 duty=2.795152e-1
+@9.900000e-3 Buck.ctl loop t=9.900000e-3 vout=3.299975e0 err=2.511252e-5 duty=2.795152e-1
+@9.910000e-3 Buck.ctl loop t=9.910000e-3 vout=3.299975e0 err=2.481487e-5 duty=2.795152e-1
+@9.920000e-3 Buck.ctl loop t=9.920000e-3 vout=3.299975e0 err=2.452074e-5 duty=2.795152e-1
+@9.930000e-3 Buck.ctl loop t=9.930000e-3 vout=3.299976e0 err=2.423009e-5 duty=2.795153e-1
+@9.940000e-3 Buck.ctl loop t=9.940000e-3 vout=3.299976e0 err=2.394289e-5 duty=2.795153e-1
+@9.950000e-3 Buck.ctl loop t=9.950000e-3 vout=3.299976e0 err=2.365910e-5 duty=2.795153e-1
+@9.960000e-3 Buck.ctl loop t=9.960000e-3 vout=3.299977e0 err=2.337869e-5 duty=2.795153e-1
+@9.970000e-3 Buck.ctl loop t=9.970000e-3 vout=3.299977e0 err=2.310161e-5 duty=2.795154e-1
+@9.980000e-3 Buck.ctl loop t=9.980000e-3 vout=3.299977e0 err=2.282782e-5 duty=2.795154e-1
+@9.990000e-3 Buck.ctl loop t=9.990000e-3 vout=3.299977e0 err=2.255725e-5 duty=2.795154e-1
+@1.000000e-2 Buck.ctl loop t=1.000000e-2 vout=3.299978e0 err=2.228989e-5 duty=2.795154e-1
+@1.001000e-2 Buck.ctl loop t=1.001000e-2 vout=3.299978e0 err=2.202568e-5 duty=2.795154e-1
+@1.002000e-2 Buck.ctl loop t=1.002000e-2 vout=3.299978e0 err=2.176462e-5 duty=2.795155e-1
+@1.003000e-2 Buck.ctl loop t=1.003000e-2 vout=3.299978e0 err=2.150664e-5 duty=2.795155e-1
+@1.004000e-2 Buck.ctl loop t=1.004000e-2 vout=3.299979e0 err=2.125172e-5 duty=2.795155e-1
+@1.005000e-2 Buck.ctl loop t=1.005000e-2 vout=3.299979e0 err=2.099983e-5 duty=2.795155e-1
+@1.006000e-2 Buck.ctl loop t=1.006000e-2 vout=3.299979e0 err=2.075096e-5 duty=2.795156e-1
+@1.007000e-2 Buck.ctl loop t=1.007000e-2 vout=3.299979e0 err=2.050503e-5 duty=2.795156e-1
+@1.008000e-2 Buck.ctl loop t=1.008000e-2 vout=3.299980e0 err=2.026202e-5 duty=2.795156e-1
+@1.009000e-2 Buck.ctl loop t=1.009000e-2 vout=3.299980e0 err=2.002186e-5 duty=2.795156e-1
+@1.010000e-2 Buck.ctl loop t=1.010000e-2 vout=3.299980e0 err=1.978454e-5 duty=2.795156e-1
+@1.011000e-2 Buck.ctl loop t=1.011000e-2 vout=3.299980e0 err=1.955001e-5 duty=2.795157e-1
+@1.012000e-2 Buck.ctl loop t=1.012000e-2 vout=3.299981e0 err=1.931826e-5 duty=2.795157e-1
+@1.013000e-2 Buck.ctl loop t=1.013000e-2 vout=3.299981e0 err=1.908928e-5 duty=2.795157e-1
+@1.014000e-2 Buck.ctl loop t=1.014000e-2 vout=3.299981e0 err=1.886303e-5 duty=2.795157e-1
+@1.015000e-2 Buck.ctl loop t=1.015000e-2 vout=3.299981e0 err=1.863946e-5 duty=2.795157e-1
+@1.016000e-2 Buck.ctl loop t=1.016000e-2 vout=3.299982e0 err=1.841855e-5 duty=2.795157e-1
+@1.017000e-2 Buck.ctl loop t=1.017000e-2 vout=3.299982e0 err=1.820025e-5 duty=2.795158e-1
+@1.018000e-2 Buck.ctl loop t=1.018000e-2 vout=3.299982e0 err=1.798450e-5 duty=2.795158e-1
+@1.019000e-2 Buck.ctl loop t=1.019000e-2 vout=3.299982e0 err=1.777131e-5 duty=2.795158e-1
+@1.020000e-2 Buck.ctl loop t=1.020000e-2 vout=3.299982e0 err=1.756066e-5 duty=2.795158e-1
+@1.021000e-2 Buck.ctl loop t=1.021000e-2 vout=3.299983e0 err=1.735250e-5 duty=2.795158e-1
+@1.022000e-2 Buck.ctl loop t=1.022000e-2 vout=3.299983e0 err=1.714681e-5 duty=2.795159e-1
+@1.023000e-2 Buck.ctl loop t=1.023000e-2 vout=3.299983e0 err=1.694355e-5 duty=2.795159e-1
+@1.024000e-2 Buck.ctl loop t=1.024000e-2 vout=3.299983e0 err=1.674271e-5 duty=2.795159e-1
+@1.025000e-2 Buck.ctl loop t=1.025000e-2 vout=3.299983e0 err=1.654423e-5 duty=2.795159e-1
+@1.026000e-2 Buck.ctl loop t=1.026000e-2 vout=3.299984e0 err=1.634811e-5 duty=2.795159e-1
+@1.027000e-2 Buck.ctl loop t=1.027000e-2 vout=3.299984e0 err=1.615434e-5 duty=2.795159e-1
+@1.028000e-2 Buck.ctl loop t=1.028000e-2 vout=3.299984e0 err=1.596288e-5 duty=2.795160e-1
+@1.029000e-2 Buck.ctl loop t=1.029000e-2 vout=3.299984e0 err=1.577369e-5 duty=2.795160e-1
+@1.030000e-2 Buck.ctl loop t=1.030000e-2 vout=3.299984e0 err=1.558675e-5 duty=2.795160e-1
+@1.031000e-2 Buck.ctl loop t=1.031000e-2 vout=3.299985e0 err=1.540205e-5 duty=2.795160e-1
+@1.032000e-2 Buck.ctl loop t=1.032000e-2 vout=3.299985e0 err=1.521955e-5 duty=2.795160e-1
+@1.033000e-2 Buck.ctl loop t=1.033000e-2 vout=3.299985e0 err=1.503924e-5 duty=2.795160e-1
+@1.034000e-2 Buck.ctl loop t=1.034000e-2 vout=3.299985e0 err=1.486106e-5 duty=2.795160e-1
+@1.035000e-2 Buck.ctl loop t=1.035000e-2 vout=3.299985e0 err=1.468500e-5 duty=2.795161e-1
+@1.036000e-2 Buck.ctl loop t=1.036000e-2 vout=3.299985e0 err=1.451104e-5 duty=2.795161e-1
+@1.037000e-2 Buck.ctl loop t=1.037000e-2 vout=3.299986e0 err=1.433914e-5 duty=2.795161e-1
+@1.038000e-2 Buck.ctl loop t=1.038000e-2 vout=3.299986e0 err=1.416926e-5 duty=2.795161e-1
+@1.039000e-2 Buck.ctl loop t=1.039000e-2 vout=3.299986e0 err=1.400138e-5 duty=2.795161e-1
+@1.040000e-2 Buck.ctl loop t=1.040000e-2 vout=3.299986e0 err=1.383546e-5 duty=2.795161e-1
+@1.041000e-2 Buck.ctl loop t=1.041000e-2 vout=3.299986e0 err=1.367147e-5 duty=2.795161e-1
+@1.042000e-2 Buck.ctl loop t=1.042000e-2 vout=3.299986e0 err=1.350939e-5 duty=2.795162e-1
+@1.043000e-2 Buck.ctl loop t=1.043000e-2 vout=3.299987e0 err=1.334918e-5 duty=2.795162e-1
+@1.044000e-2 Buck.ctl loop t=1.044000e-2 vout=3.299987e0 err=1.319086e-5 duty=2.795162e-1
+@1.045000e-2 Buck.ctl loop t=1.045000e-2 vout=3.299987e0 err=1.303442e-5 duty=2.795162e-1
+@1.046000e-2 Buck.ctl loop t=1.046000e-2 vout=3.299987e0 err=1.287984e-5 duty=2.795162e-1
+@1.047000e-2 Buck.ctl loop t=1.047000e-2 vout=3.299987e0 err=1.272711e-5 duty=2.795162e-1
+@1.048000e-2 Buck.ctl loop t=1.048000e-2 vout=3.299987e0 err=1.257621e-5 duty=2.795162e-1
+@1.049000e-2 Buck.ctl loop t=1.049000e-2 vout=3.299988e0 err=1.242712e-5 duty=2.795162e-1
+@1.050000e-2 Buck.ctl loop t=1.050000e-2 vout=3.299988e0 err=1.227979e-5 duty=2.795163e-1
+@1.051000e-2 Buck.ctl loop t=1.051000e-2 vout=3.299988e0 err=1.213421e-5 duty=2.795163e-1
+@1.052000e-2 Buck.ctl loop t=1.052000e-2 vout=3.299988e0 err=1.199036e-5 duty=2.795163e-1
+@1.053000e-2 Buck.ctl loop t=1.053000e-2 vout=3.299988e0 err=1.184820e-5 duty=2.795163e-1
+@1.054000e-2 Buck.ctl loop t=1.054000e-2 vout=3.299988e0 err=1.170773e-5 duty=2.795163e-1
+@1.055000e-2 Buck.ctl loop t=1.055000e-2 vout=3.299988e0 err=1.156895e-5 duty=2.795163e-1
+@1.056000e-2 Buck.ctl loop t=1.056000e-2 vout=3.299989e0 err=1.143181e-5 duty=2.795163e-1
+@1.057000e-2 Buck.ctl loop t=1.057000e-2 vout=3.299989e0 err=1.129632e-5 duty=2.795163e-1
+@1.058000e-2 Buck.ctl loop t=1.058000e-2 vout=3.299989e0 err=1.116245e-5 duty=2.795164e-1
+@1.059000e-2 Buck.ctl loop t=1.059000e-2 vout=3.299989e0 err=1.103017e-5 duty=2.795164e-1
+@1.060000e-2 Buck.ctl loop t=1.060000e-2 vout=3.299989e0 err=1.089947e-5 duty=2.795164e-1
+@1.061000e-2 Buck.ctl loop t=1.061000e-2 vout=3.299989e0 err=1.077032e-5 duty=2.795164e-1
+@1.062000e-2 Buck.ctl loop t=1.062000e-2 vout=3.299989e0 err=1.064270e-5 duty=2.795164e-1
+@1.063000e-2 Buck.ctl loop t=1.063000e-2 vout=3.299989e0 err=1.051659e-5 duty=2.795164e-1
+@1.064000e-2 Buck.ctl loop t=1.064000e-2 vout=3.299990e0 err=1.039200e-5 duty=2.795164e-1
+@1.065000e-2 Buck.ctl loop t=1.065000e-2 vout=3.299990e0 err=1.026890e-5 duty=2.795164e-1
+@1.066000e-2 Buck.ctl loop t=1.066000e-2 vout=3.299990e0 err=1.014725e-5 duty=2.795164e-1
+@1.067000e-2 Buck.ctl loop t=1.067000e-2 vout=3.299990e0 err=1.002706e-5 duty=2.795164e-1
+@1.068000e-2 Buck.ctl loop t=1.068000e-2 vout=3.299990e0 err=9.908265e-6 duty=2.795165e-1
+@1.069000e-2 Buck.ctl loop t=1.069000e-2 vout=3.299990e0 err=9.790857e-6 duty=2.795165e-1
+@1.070000e-2 Buck.ctl loop t=1.070000e-2 vout=3.299990e0 err=9.674811e-6 duty=2.795165e-1
+@1.071000e-2 Buck.ctl loop t=1.071000e-2 vout=3.299990e0 err=9.560139e-6 duty=2.795165e-1
+@1.072000e-2 Buck.ctl loop t=1.072000e-2 vout=3.299991e0 err=9.446822e-6 duty=2.795165e-1
+@1.073000e-2 Buck.ctl loop t=1.073000e-2 vout=3.299991e0 err=9.334856e-6 duty=2.795165e-1
+@1.074000e-2 Buck.ctl loop t=1.074000e-2 vout=3.299991e0 err=9.224206e-6 duty=2.795165e-1
+@1.075000e-2 Buck.ctl loop t=1.075000e-2 vout=3.299991e0 err=9.114858e-6 duty=2.795165e-1
+@1.076000e-2 Buck.ctl loop t=1.076000e-2 vout=3.299991e0 err=9.006806e-6 duty=2.795165e-1
+@1.077000e-2 Buck.ctl loop t=1.077000e-2 vout=3.299991e0 err=8.900040e-6 duty=2.795165e-1
+@1.078000e-2 Buck.ctl loop t=1.078000e-2 vout=3.299991e0 err=8.794548e-6 duty=2.795165e-1
+@1.079000e-2 Buck.ctl loop t=1.079000e-2 vout=3.299991e0 err=8.690311e-6 duty=2.795166e-1
+@1.080000e-2 Buck.ctl loop t=1.080000e-2 vout=3.299991e0 err=8.587309e-6 duty=2.795166e-1
+@1.081000e-2 Buck.ctl loop t=1.081000e-2 vout=3.299992e0 err=8.485523e-6 duty=2.795166e-1
+@1.082000e-2 Buck.ctl loop t=1.082000e-2 vout=3.299992e0 err=8.384931e-6 duty=2.795166e-1
+@1.083000e-2 Buck.ctl loop t=1.083000e-2 vout=3.299992e0 err=8.285511e-6 duty=2.795166e-1
+@1.084000e-2 Buck.ctl loop t=1.084000e-2 vout=3.299992e0 err=8.187245e-6 duty=2.795166e-1
+@1.085000e-2 Buck.ctl loop t=1.085000e-2 vout=3.299992e0 err=8.090154e-6 duty=2.795166e-1
+@1.086000e-2 Buck.ctl loop t=1.086000e-2 vout=3.299992e0 err=7.994236e-6 duty=2.795166e-1
+@1.087000e-2 Buck.ctl loop t=1.087000e-2 vout=3.299992e0 err=7.899472e-6 duty=2.795166e-1
+@1.088000e-2 Buck.ctl loop t=1.088000e-2 vout=3.299992e0 err=7.805849e-6 duty=2.795166e-1
+@1.089000e-2 Buck.ctl loop t=1.089000e-2 vout=3.299992e0 err=7.713354e-6 duty=2.795166e-1
+@1.090000e-2 Buck.ctl loop t=1.090000e-2 vout=3.299992e0 err=7.621978e-6 duty=2.795166e-1
+@1.091000e-2 Buck.ctl loop t=1.091000e-2 vout=3.299992e0 err=7.531676e-6 duty=2.795167e-1
+@1.092000e-2 Buck.ctl loop t=1.092000e-2 vout=3.299993e0 err=7.442435e-6 duty=2.795167e-1
+@1.093000e-2 Buck.ctl loop t=1.093000e-2 vout=3.299993e0 err=7.354263e-6 duty=2.795167e-1
+@1.094000e-2 Buck.ctl loop t=1.094000e-2 vout=3.299993e0 err=7.267134e-6 duty=2.795167e-1
+@1.095000e-2 Buck.ctl loop t=1.095000e-2 vout=3.299993e0 err=7.181014e-6 duty=2.795167e-1
+@1.096000e-2 Buck.ctl loop t=1.096000e-2 vout=3.299993e0 err=7.095918e-6 duty=2.795167e-1
+@1.097000e-2 Buck.ctl loop t=1.097000e-2 vout=3.299993e0 err=7.011843e-6 duty=2.795167e-1
+@1.098000e-2 Buck.ctl loop t=1.098000e-2 vout=3.299993e0 err=6.928741e-6 duty=2.795167e-1
+@1.099000e-2 Buck.ctl loop t=1.099000e-2 vout=3.299993e0 err=6.846600e-6 duty=2.795167e-1
+@1.100000e-2 Buck.ctl loop t=1.100000e-2 vout=3.299993e0 err=6.765431e-6 duty=2.795167e-1
+@1.101000e-2 Buck.ctl loop t=1.101000e-2 vout=3.299993e0 err=6.685218e-6 duty=2.795167e-1
+@1.102000e-2 Buck.ctl loop t=1.102000e-2 vout=3.299993e0 err=6.605940e-6 duty=2.795167e-1
+@1.103000e-2 Buck.ctl loop t=1.103000e-2 vout=3.299993e0 err=6.527589e-6 duty=2.795167e-1
+@1.104000e-2 Buck.ctl loop t=1.104000e-2 vout=3.299994e0 err=6.450168e-6 duty=2.795167e-1
+@1.105000e-2 Buck.ctl loop t=1.105000e-2 vout=3.299994e0 err=6.373653e-6 duty=2.795168e-1
+@1.106000e-2 Buck.ctl loop t=1.106000e-2 vout=3.299994e0 err=6.298058e-6 duty=2.795168e-1
+@1.107000e-2 Buck.ctl loop t=1.107000e-2 vout=3.299994e0 err=6.223384e-6 duty=2.795168e-1
+@1.108000e-2 Buck.ctl loop t=1.108000e-2 vout=3.299994e0 err=6.149590e-6 duty=2.795168e-1
+@1.109000e-2 Buck.ctl loop t=1.109000e-2 vout=3.299994e0 err=6.076675e-6 duty=2.795168e-1
+@1.110000e-2 Buck.ctl loop t=1.110000e-2 vout=3.299994e0 err=6.004629e-6 duty=2.795168e-1
+@1.111000e-2 Buck.ctl loop t=1.111000e-2 vout=3.299994e0 err=5.933440e-6 duty=2.795168e-1
+@1.112000e-2 Buck.ctl loop t=1.112000e-2 vout=3.299994e0 err=5.863113e-6 duty=2.795168e-1
+@1.113000e-2 Buck.ctl loop t=1.113000e-2 vout=3.299994e0 err=5.793626e-6 duty=2.795168e-1
+@1.114000e-2 Buck.ctl loop t=1.114000e-2 vout=3.299994e0 err=5.724963e-6 duty=2.795168e-1
+@1.115000e-2 Buck.ctl loop t=1.115000e-2 vout=3.299994e0 err=5.657121e-6 duty=2.795168e-1
+@1.116000e-2 Buck.ctl loop t=1.116000e-2 vout=3.299994e0 err=5.590077e-6 duty=2.795168e-1
+@1.117000e-2 Buck.ctl loop t=1.117000e-2 vout=3.299994e0 err=5.523811e-6 duty=2.795168e-1
+@1.118000e-2 Buck.ctl loop t=1.118000e-2 vout=3.299995e0 err=5.458324e-6 duty=2.795168e-1
+@1.119000e-2 Buck.ctl loop t=1.119000e-2 vout=3.299995e0 err=5.393632e-6 duty=2.795168e-1
+@1.120000e-2 Buck.ctl loop t=1.120000e-2 vout=3.299995e0 err=5.329732e-6 duty=2.795168e-1
+@1.121000e-2 Buck.ctl loop t=1.121000e-2 vout=3.299995e0 err=5.266584e-6 duty=2.795168e-1
+@1.122000e-2 Buck.ctl loop t=1.122000e-2 vout=3.299995e0 err=5.204193e-6 duty=2.795168e-1
+@1.123000e-2 Buck.ctl loop t=1.123000e-2 vout=3.299995e0 err=5.142560e-6 duty=2.795169e-1
+@1.124000e-2 Buck.ctl loop t=1.124000e-2 vout=3.299995e0 err=5.081653e-6 duty=2.795169e-1
+@1.125000e-2 Buck.ctl loop t=1.125000e-2 vout=3.299995e0 err=5.021444e-6 duty=2.795169e-1
+@1.126000e-2 Buck.ctl loop t=1.126000e-2 vout=3.299995e0 err=4.961932e-6 duty=2.795169e-1
+@1.127000e-2 Buck.ctl loop t=1.127000e-2 vout=3.299995e0 err=4.903134e-6 duty=2.795169e-1
+@1.128000e-2 Buck.ctl loop t=1.128000e-2 vout=3.299995e0 err=4.845053e-6 duty=2.795169e-1
+@1.129000e-2 Buck.ctl loop t=1.129000e-2 vout=3.299995e0 err=4.787657e-6 duty=2.795169e-1
+@1.130000e-2 Buck.ctl loop t=1.130000e-2 vout=3.299995e0 err=4.730924e-6 duty=2.795169e-1
+@1.131000e-2 Buck.ctl loop t=1.131000e-2 vout=3.299995e0 err=4.674856e-6 duty=2.795169e-1
+@1.132000e-2 Buck.ctl loop t=1.132000e-2 vout=3.299995e0 err=4.619440e-6 duty=2.795169e-1
+@1.133000e-2 Buck.ctl loop t=1.133000e-2 vout=3.299995e0 err=4.564673e-6 duty=2.795169e-1
+@1.134000e-2 Buck.ctl loop t=1.134000e-2 vout=3.299995e0 err=4.510537e-6 duty=2.795169e-1
+@1.135000e-2 Buck.ctl loop t=1.135000e-2 vout=3.299996e0 err=4.457027e-6 duty=2.795169e-1
+@1.136000e-2 Buck.ctl loop t=1.136000e-2 vout=3.299996e0 err=4.404161e-6 duty=2.795169e-1
+@1.137000e-2 Buck.ctl loop t=1.137000e-2 vout=3.299996e0 err=4.351943e-6 duty=2.795169e-1
+@1.138000e-2 Buck.ctl loop t=1.138000e-2 vout=3.299996e0 err=4.300347e-6 duty=2.795169e-1
+@1.139000e-2 Buck.ctl loop t=1.139000e-2 vout=3.299996e0 err=4.249360e-6 duty=2.795169e-1
+@1.140000e-2 Buck.ctl loop t=1.140000e-2 vout=3.299996e0 err=4.198994e-6 duty=2.795169e-1
+@1.141000e-2 Buck.ctl loop t=1.141000e-2 vout=3.299996e0 err=4.149247e-6 duty=2.795169e-1
+@1.142000e-2 Buck.ctl loop t=1.142000e-2 vout=3.299996e0 err=4.100092e-6 duty=2.795169e-1
+@1.143000e-2 Buck.ctl loop t=1.143000e-2 vout=3.299996e0 err=4.051513e-6 duty=2.795169e-1
+@1.144000e-2 Buck.ctl loop t=1.144000e-2 vout=3.299996e0 err=4.003521e-6 duty=2.795169e-1
+@1.145000e-2 Buck.ctl loop t=1.145000e-2 vout=3.299996e0 err=3.956118e-6 duty=2.795170e-1
+@1.146000e-2 Buck.ctl loop t=1.146000e-2 vout=3.299996e0 err=3.909277e-6 duty=2.795170e-1
+@1.147000e-2 Buck.ctl loop t=1.147000e-2 vout=3.299996e0 err=3.862986e-6 duty=2.795170e-1
+@1.148000e-2 Buck.ctl loop t=1.148000e-2 vout=3.299996e0 err=3.817224e-6 duty=2.795170e-1
+@1.149000e-2 Buck.ctl loop t=1.149000e-2 vout=3.299996e0 err=3.771986e-6 duty=2.795170e-1
+@1.150000e-2 Buck.ctl loop t=1.150000e-2 vout=3.299996e0 err=3.727258e-6 duty=2.795170e-1
+@1.151000e-2 Buck.ctl loop t=1.151000e-2 vout=3.299996e0 err=3.683042e-6 duty=2.795170e-1
+@1.152000e-2 Buck.ctl loop t=1.152000e-2 vout=3.299996e0 err=3.639333e-6 duty=2.795170e-1
+@1.153000e-2 Buck.ctl loop t=1.153000e-2 vout=3.299996e0 err=3.596139e-6 duty=2.795170e-1
+@1.154000e-2 Buck.ctl loop t=1.154000e-2 vout=3.299996e0 err=3.553462e-6 duty=2.795170e-1
+@1.155000e-2 Buck.ctl loop t=1.155000e-2 vout=3.299996e0 err=3.511280e-6 duty=2.795170e-1
+@1.156000e-2 Buck.ctl loop t=1.156000e-2 vout=3.299997e0 err=3.469587e-6 duty=2.795170e-1
+@1.157000e-2 Buck.ctl loop t=1.157000e-2 vout=3.299997e0 err=3.428410e-6 duty=2.795170e-1
+@1.158000e-2 Buck.ctl loop t=1.158000e-2 vout=3.299997e0 err=3.387727e-6 duty=2.795170e-1
+@1.159000e-2 Buck.ctl loop t=1.159000e-2 vout=3.299997e0 err=3.347518e-6 duty=2.795170e-1
+@1.160000e-2 Buck.ctl loop t=1.160000e-2 vout=3.299997e0 err=3.307799e-6 duty=2.795170e-1
+@1.161000e-2 Buck.ctl loop t=1.161000e-2 vout=3.299997e0 err=3.268573e-6 duty=2.795170e-1
+@1.162000e-2 Buck.ctl loop t=1.162000e-2 vout=3.299997e0 err=3.229825e-6 duty=2.795170e-1
+@1.163000e-2 Buck.ctl loop t=1.163000e-2 vout=3.299997e0 err=3.191555e-6 duty=2.795170e-1
+@1.164000e-2 Buck.ctl loop t=1.164000e-2 vout=3.299997e0 err=3.153757e-6 duty=2.795170e-1
+@1.165000e-2 Buck.ctl loop t=1.165000e-2 vout=3.299997e0 err=3.116406e-6 duty=2.795170e-1
+@1.166000e-2 Buck.ctl loop t=1.166000e-2 vout=3.299997e0 err=3.079493e-6 duty=2.795170e-1
+@1.167000e-2 Buck.ctl loop t=1.167000e-2 vout=3.299997e0 err=3.043046e-6 duty=2.795170e-1
+@1.168000e-2 Buck.ctl loop t=1.168000e-2 vout=3.299997e0 err=3.007045e-6 duty=2.795170e-1
+@1.169000e-2 Buck.ctl loop t=1.169000e-2 vout=3.299997e0 err=2.971476e-6 duty=2.795170e-1
+@1.170000e-2 Buck.ctl loop t=1.170000e-2 vout=3.299997e0 err=2.936321e-6 duty=2.795170e-1
+@1.171000e-2 Buck.ctl loop t=1.171000e-2 vout=3.299997e0 err=2.901581e-6 duty=2.795170e-1
+@1.172000e-2 Buck.ctl loop t=1.172000e-2 vout=3.299997e0 err=2.867256e-6 duty=2.795170e-1
+@1.173000e-2 Buck.ctl loop t=1.173000e-2 vout=3.299997e0 err=2.833324e-6 duty=2.795170e-1
+@1.174000e-2 Buck.ctl loop t=1.174000e-2 vout=3.299997e0 err=2.799788e-6 duty=2.795170e-1
+@1.175000e-2 Buck.ctl loop t=1.175000e-2 vout=3.299997e0 err=2.766645e-6 duty=2.795171e-1
+@1.176000e-2 Buck.ctl loop t=1.176000e-2 vout=3.299997e0 err=2.733877e-6 duty=2.795171e-1
+@1.177000e-2 Buck.ctl loop t=1.177000e-2 vout=3.299997e0 err=2.701486e-6 duty=2.795171e-1
+@1.178000e-2 Buck.ctl loop t=1.178000e-2 vout=3.299997e0 err=2.669475e-6 duty=2.795171e-1
+@1.179000e-2 Buck.ctl loop t=1.179000e-2 vout=3.299997e0 err=2.637826e-6 duty=2.795171e-1
+@1.180000e-2 Buck.ctl loop t=1.180000e-2 vout=3.299997e0 err=2.606546e-6 duty=2.795171e-1
+@1.181000e-2 Buck.ctl loop t=1.181000e-2 vout=3.299997e0 err=2.575640e-6 duty=2.795171e-1
+@1.182000e-2 Buck.ctl loop t=1.182000e-2 vout=3.299997e0 err=2.545096e-6 duty=2.795171e-1
+@1.183000e-2 Buck.ctl loop t=1.183000e-2 vout=3.299997e0 err=2.514924e-6 duty=2.795171e-1
+@1.184000e-2 Buck.ctl loop t=1.184000e-2 vout=3.299998e0 err=2.485094e-6 duty=2.795171e-1
+@1.185000e-2 Buck.ctl loop t=1.185000e-2 vout=3.299998e0 err=2.455623e-6 duty=2.795171e-1
+@1.186000e-2 Buck.ctl loop t=1.186000e-2 vout=3.299998e0 err=2.426502e-6 duty=2.795171e-1
+@1.187000e-2 Buck.ctl loop t=1.187000e-2 vout=3.299998e0 err=2.397733e-6 duty=2.795171e-1
+@1.188000e-2 Buck.ctl loop t=1.188000e-2 vout=3.299998e0 err=2.369313e-6 duty=2.795171e-1
+@1.189000e-2 Buck.ctl loop t=1.189000e-2 vout=3.299998e0 err=2.341228e-6 duty=2.795171e-1
+@1.190000e-2 Buck.ctl loop t=1.190000e-2 vout=3.299998e0 err=2.313483e-6 duty=2.795171e-1
+@1.191000e-2 Buck.ctl loop t=1.191000e-2 vout=3.299998e0 err=2.286086e-6 duty=2.795171e-1
+@1.192000e-2 Buck.ctl loop t=1.192000e-2 vout=3.299998e0 err=2.259028e-6 duty=2.795171e-1
+@1.193000e-2 Buck.ctl loop t=1.193000e-2 vout=3.299998e0 err=2.232284e-6 duty=2.795171e-1
+@1.194000e-2 Buck.ctl loop t=1.194000e-2 vout=3.299998e0 err=2.205856e-6 duty=2.795171e-1
+@1.195000e-2 Buck.ctl loop t=1.195000e-2 vout=3.299998e0 err=2.179746e-6 duty=2.795171e-1
+@1.196000e-2 Buck.ctl loop t=1.196000e-2 vout=3.299998e0 err=2.153941e-6 duty=2.795171e-1
+@1.197000e-2 Buck.ctl loop t=1.197000e-2 vout=3.299998e0 err=2.128417e-6 duty=2.795171e-1
+@1.198000e-2 Buck.ctl loop t=1.198000e-2 vout=3.299998e0 err=2.103174e-6 duty=2.795171e-1
+@1.199000e-2 Buck.ctl loop t=1.199000e-2 vout=3.299998e0 err=2.078217e-6 duty=2.795171e-1
+@1.200000e-2 Buck.ctl loop t=1.200000e-2 vout=3.299998e0 err=2.053535e-6 duty=2.795171e-1
+
+time         Buck.vout
+0.000000e0   5.910447e-7
+1.000000e-3  2.266370e0
+2.000000e-3  2.993804e0
+3.000000e-3  3.205802e0
+4.000000e-3  3.271502e0
+5.000000e-3  3.291349e0
+6.000000e-3  3.297373e0
+7.000000e-3  3.299203e0
+8.000000e-3  3.299758e0
+9.000000e-3  3.299927e0
+1.000000e-2  3.299978e0
+1.100000e-2  3.299993e0
+1.200000e-2  3.299998e0</pre>
+</div>
+
+<p>Now it starts as a converter should. The output leaves 0&nbsp;V, the duty grows by <code>ki&nbsp;·&nbsp;err</code>, 0.0033, at each of the first periods, and the output rises without passing 3.3&nbsp;V.</p>
+
+<p>Check the speed with a pencil. Seen over many periods, the output is the duty times a gain: 12&nbsp;V less the drop in the switch, 12&nbsp;·&nbsp;3.3&nbsp;/&nbsp;3.35&nbsp;=&nbsp;11.82&nbsp;V per unit of duty. Each period the duty moves by <code>ki</code> times the error, so the error shrinks by the factor 1&nbsp;&minus;&nbsp;0.001&nbsp;·&nbsp;11.82&nbsp;=&nbsp;0.98818 per period, and by 0.98818<sup>100</sup>&nbsp;=&nbsp;0.305 per millisecond. The table agrees: the error is 1.034&nbsp;V at 1&nbsp;ms, 0.306&nbsp;V at 2&nbsp;ms, 0.094&nbsp;V at 3&nbsp;ms and 0.0285&nbsp;V at 4&nbsp;ms, a factor of 0.30 or 0.31 each time. The rule holds because the filter answers in a fraction of the 0.85&nbsp;ms this loop takes; the "Try it" shows what happens when it does not.</p>
+
+<p>The duty at the end has a pencil value too. The output is 3.3&nbsp;V at 1&nbsp;A, the switch drops 50&nbsp;mV, so the switch node must average 3.35&nbsp;V: a duty of 3.35&nbsp;/&nbsp;12&nbsp;=&nbsp;0.2792. The run settles at 0.2795. The difference is the ripple. The loop holds its <em>sample</em> at 3.3&nbsp;V, and it samples at the tick, when the inductor current is at its lowest. Work the ripple out for these values and the output at that moment is 4&nbsp;mV under its mean over the period, so the mean is 3.304&nbsp;V and the duty 3.354&nbsp;/&nbsp;12&nbsp;=&nbsp;0.2795. A controller regulates what it measures, and when it measures is part of the design.</p>
+
+<h3>From the print to the acceptance test</h3>
+
+<p>The records showed what "right" looks like. Say it as a check, the <code>require</code> of <a class="ch" href="#digital">chapter 8</a>: after start-up the output stays within 50&nbsp;mV of 3.3&nbsp;V. It is one more reaction in the bench, added to <code>buck.msl</code>:</p>
+
+<!-- cli-file: buck.msl -->
+<pre data-lang="msl">digital for Buck {
+    on settle() {
+        if now() > 10m { require("regulated", (v(vout) - 3.3).abs() < 50m); }
+    }
+}</pre>
+
+<p>A reaction on <code>settle()</code> is the oscilloscope: it runs at every time point, so the check sees the ripple between two samples of the controller and not only what the controller saw. A failing check prints as a record of the stream <code>checks</code>, and a passing one stays silent unless you ask with <code>--all-checks</code>.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Ask for the stream <code>checks</code> alone, so that the 1200 <code>loop</code> records stay out of the way:</p>
+<pre data-lang="sh">piperine run buck.msl --analysis transient --stop 12e-3 --print vout --print-step 1e-3 --stream checks</pre>
+<pre data-lang="text" data-cli-output="piperine run buck.msl --analysis transient --stop 12e-3 --print vout --print-step 1e-3 --stream checks">run buck: transient, top Buck
+
+time         Buck.vout
+0.000000e0   5.910447e-7
+1.000000e-3  2.266370e0
+2.000000e-3  2.993804e0
+3.000000e-3  3.205802e0
+4.000000e-3  3.271502e0
+5.000000e-3  3.291349e0
+6.000000e-3  3.297373e0
+7.000000e-3  3.299203e0
+8.000000e-3  3.299758e0
+9.000000e-3  3.299927e0
+1.000000e-2  3.299978e0
+1.100000e-2  3.299993e0
+1.200000e-2  3.299998e0</pre>
+</div>
+
+<p>No line between the header and the table: every time point after 10&nbsp;ms passed. The converter starts, regulates, and has a test that will say so again after the next change to it. In a project, the same file is a run of <code>Piperine.toml</code>, and <code>piperine test</code> gives the verdict in one line.</p>
+
+<h3>The same loop with a counted PWM</h3>
+
+<p>The controller above times its pulse with <code>after d / fsw</code>, to any fraction of a period. No digital controller can do that. A real one counts a fast clock, as the <code>Pwm</code> of <a class="ch" href="#digital">chapter 8</a> does, and its duty is a whole number of counts. Does the converter still pass its test? Put that <code>Pwm</code> in the loop. The controller now gives a duty <em>word</em>, and samples when the PWM wraps:</p>
+
+<!-- cli-file: buckpwm.msl -->
+<pre data-lang="msl">/// The controller of `BuckControl`, with a duty word for a PWM in place of a timed pulse.
+module WordControl(vout: Electrical, in wrap: Bit, out word: Bit<u16> = 0) {
+    vref: f64 = 3.3;
+    ki: f64 = 1m where ki > 0.0;
+    /// Counts in one switching period: the resolution of the PWM.
+    counts: u16 = 100;
+    signal duty: Bit<f64> = 0.0;
+}
+digital for WordControl {
+    on wrap.rise() {
+        let err = vref - v(vout);
+        let d = (duty + ki * err).clamp(0.0, 0.9);
+        duty <- d;
+        word <- (d * counts as f64).round() as u16;
+        emit("loop", t: now(), vout: v(vout), err: err, duty: d);
+    }
+}
+
+module CountedBuck() {
+    counts: u16 = 100;
+    signal vin: Electrical;
+    pub signal vout: Electrical;
+    signal clk: Bit;
+    signal word: Bit<u16>;
+    signal hs: Bit;
+    signal wrap: Bit;
+    let supply = Vdc(vin) { dc: 12.0 };
+    let osc = Osc(clk) { f: 100k * counts as f64 };
+    let pwm = Pwm(clk, word, hs, wrap) { period: counts };
+    pub let power = SlowStage(vin, vout, hs);
+    let load = Resistor(vout, gnd) { r: 3.3 };
+    let ctl = WordControl(vout, wrap, word) { counts };
+}
+digital for CountedBuck {
+    on wrap.rise() {
+        if now() > 10m { require("regulated", (v(vout) - 3.3).abs() < 50m); }
+    }
+}</pre>
+
+<ul>
+<li><strong><code>(d * counts as f64).round() as u16</code></strong> turns the duty, a fraction, into the nearest whole number of counts. <code>as</code> converts between number types (<a class="ch" href="#language">chapter 2</a>).</li>
+<li><strong><code>on wrap.rise()</code></strong> replaces the tick: the PWM's own first count starts the controller's period, so the two cannot drift apart.</li>
+<li><strong>The clock</strong> runs at <code>counts</code> times 100&nbsp;kHz, so the switching frequency stays what it was: 10&nbsp;MHz for 100 counts.</li>
+<li><strong>The check</strong> moved from <code>settle()</code> to the wrap. With a fast clock in the design, a reaction on <code>settle()</code> makes the solver land on every clock edge, and that is a cost <a class="ch" href="#simulation">chapter 10</a> explains.</li>
+</ul>
+
+<p>Before you run, work out what one count is worth. The output is the duty times 11.82&nbsp;V, so one count of 100 moves it by 118&nbsp;mV. The word that would give 3.3&nbsp;V is 27.9, which is not a word. The window of the test is ±50&nbsp;mV.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the power stage, the <code>Osc</code> and <code>Pwm</code> of <a class="ch" href="#digital">chapter 8</a> and this listing as <code>buckpwm.msl</code>. The command prints 39 failing checks; these are the last two and the table:</p>
+<pre data-lang="sh">piperine run buckpwm.msl --analysis transient --stop 12e-3 --print vout --print word --print-step 1e-3 --stream checks</pre>
+<pre data-lang="text" data-cli-output="piperine run buckpwm.msl --analysis transient --stop 12e-3 --print vout --print word --print-step 1e-3 --stream checks" data-cli-lines="39-55">run buckpwm: transient, top CountedBuck
+@1.000995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.001995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.002995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.003995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.004995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.005995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.069995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.070995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.071995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.072995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.073995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.074995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.075995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.076995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.077995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.078995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.084995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.085995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.086995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.087995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.088995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.089995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.090995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.091995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.092995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.180995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.181995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.182995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.183995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.184995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.185995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.186995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.187995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.188995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.189995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.196995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.197995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.198995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+@1.199995e-2 CountedBuck checks kind="require" name="regulated" pass=false
+
+time         CountedBuck.vout  CountedBuck.word
+0.000000e0   5.910447e-7       0
+1.000000e-3  2.245954e0        20
+2.000000e-3  2.945167e0        25
+3.000000e-3  3.164519e0        27
+4.000000e-3  3.322480e0        28
+5.000000e-3  3.307663e0        28
+6.000000e-3  3.316629e0        28
+7.000000e-3  3.213921e0        28
+8.000000e-3  3.365276e0        28
+9.000000e-3  3.205201e0        28
+1.000000e-2  3.359874e0        28
+1.100000e-2  3.271948e0        28
+1.200000e-2  3.373966e0        28</pre>
+</div>
+
+<p>The test fails, and the table shows how. After 4&nbsp;ms the output never rests: it wanders between 3.21&nbsp;V and 3.37&nbsp;V. The loop wants 27.9 counts and can have 27 or 28. With 28 the output heads for 3.31&nbsp;V, the integrator creeps down, the word drops to 27, the output heads for 3.19&nbsp;V, and each change of the word kicks the lightly damped filter. A real controller shows this too, and it has a name: <strong>limit cycling</strong>. Thirty-nine of the 200 checks after 10&nbsp;ms fell outside the window.</p>
+
+<p>The cure a pencil suggests is a finer count. With 1000 counts one count is 12&nbsp;mV, well inside the window. <code>counts</code> is a param of the bench, so no file changes:</p>
+
+<pre data-lang="sh">piperine run buckpwm.msl --analysis transient --stop 12e-3 --print vout --print word --print-step 1e-3 --stream checks --param counts=1000</pre>
+<pre data-lang="text" data-cli-output="piperine run buckpwm.msl --analysis transient --stop 12e-3 --print vout --print word --print-step 1e-3 --stream checks --param counts=1000">run buckpwm: transient, top CountedBuck
+
+time         CountedBuck.vout  CountedBuck.word
+0.000000e0   5.910447e-7       0
+1.000000e-3  2.261928e0        196
+2.000000e-3  3.000319e0        254
+3.000000e-3  3.207929e0        272
+4.000000e-3  3.271901e0        277
+5.000000e-3  3.290567e0        279
+6.000000e-3  3.294317e0        279
+7.000000e-3  3.307837e0        279
+8.000000e-3  3.270835e0        280
+9.000000e-3  3.326163e0        280
+1.000000e-2  3.295525e0        279
+1.100000e-2  3.279325e0        280
+1.200000e-2  3.330274e0        279</pre>
+
+<p>It passes: no failing check. The output still moves, by some 30&nbsp;mV around 3.3&nbsp;V as the word goes between 279 and 280, which is more than one count: the filter rings at each change. The price of the finer count is a clock of 100&nbsp;MHz, with 1.2 million rising edges in these 12&nbsp;ms where the timed pulse had 1200 ticks. You will have noticed the run take longer. What a fast clock costs a mixed-signal run, and how to keep it cheap, is where <a class="ch" href="#simulation">chapter 10</a> starts. The design chapters go on with the timed pulse, which is the PWM a controller would have with a count fine enough not to matter.</p>
+
+<h3>One module, both blocks: is the average of the bits the input?</h3>
+
+<p>The last circuit puts a whole loop in one module. A first-order delta-sigma modulator turns a voltage into a stream of bits whose <em>density</em> of ones follows the input. It integrates the difference between the input and a feedback level, and once per clock it decides the next bit from the sign of the integrator:</p>
+
+<!-- cli-file: modulator.msl -->
+<pre data-lang="msl">module DeltaSigma1(vin: Electrical, in clk: Bit, out bit: Bit = false) {
+    r: f64 = 100k; c: f64 = 10p; vref: f64 = 1.0;
+    signal x: Electrical = 0.0;
+    signal q: Charge;
+}
+
+analog for DeltaSigma1 {
+    let fb = if bit { vref } else { -vref };
+    charge(q) +> c * v(x);
+    i(x) +> ddt(q) - (v(vin) - fb) / r;
+}
+
+digital for DeltaSigma1 {
+    on clk.rise() {
+        bit <- v(x) > 0.0;
+        emit("q", t: now(), x: v(x), bit: v(x) > 0.0);
+    }
+}</pre>
+
+<ul>
+<li><strong><code>let fb = if bit { vref } else { -vref };</code></strong> reads the bit in <code>analog</code>: the feedback is +1&nbsp;V or &minus;1&nbsp;V.</li>
+<li><strong>The node <code>x</code></strong> has one branch, a capacitor, fed by the current <code>(v(vin) − fb) / r</code>. So <code>c · dv(x)/dt = (v(vin) − fb) / r</code>: an integrator, with <code>r · c</code>, 1&nbsp;µs, as its time constant.</li>
+<li><strong><code>signal x: Electrical = 0.0;</code></strong> gives the integrator a place to start. With no path for a steady current, <code>x</code> has no resting voltage of its own; the initial value holds it at 0&nbsp;V while the transient finds its operating point.</li>
+<li><strong><code>bit &lt;- v(x) &gt; 0.0;</code></strong> is the one-bit converter: a sample and a comparison in one expression.</li>
+</ul>
+
+<p>The pencil says what the bits must do. Over a long time the integrator neither grows nor shrinks, so the mean of the feedback equals the input. With a fraction <em>p</em> of ones the mean is <em>p</em>&nbsp;&minus;&nbsp;(1&nbsp;&minus;&nbsp;<em>p</em>) volts, so <em>p</em>&nbsp;=&nbsp;(1&nbsp;+&nbsp;<em>v</em>)&nbsp;/&nbsp;2. An input of 0.3&nbsp;V should give 65 ones in 100 clocks. The bench counts them:</p>
+
+<!-- cli-file: modulator.msl -->
+<pre data-lang="msl">/// The bench: a constant input, a 1 MHz clock, and a count of the ones.
+module Modulator() {
+    level: f64 = 0.3;
+    signal vin: Electrical;
+    signal clk: Bit;
+    signal bit: Bit;
+    signal ones: Bit<u32> = 0;
+    signal clocks: Bit<u32> = 0;
+    let src = Vdc(vin) { dc: level };
+    let osc = Osc(clk) { f: 1M };
+    let adc = DeltaSigma1(vin, clk, bit);
+}
+digital for Modulator {
+    on clk.rise() {
+        clocks <- clocks + 1;
+        if bit { ones <- ones + 1; }
+    }
+    on at(200u) { emit("density", ones: ones, clocks: clocks); }
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the two listings as <code>modulator.msl</code>, with <code>Osc</code> and <code>Vdc</code> above them. First the integrator, clock by clock:</p>
+<pre data-lang="sh">piperine run modulator.msl --analysis transient --stop 10e-6 --print adc.x --print-step 5e-6 --stream q</pre>
+<pre data-lang="text" data-cli-output="piperine run modulator.msl --analysis transient --stop 10e-6 --print adc.x --print-step 5e-6 --stream q">run modulator: transient, top Modulator
+@5.000000e-7 Modulator.adc q t=5.000000e-7 x=6.500000e-1 bit=true
+@1.500000e-6 Modulator.adc q t=1.500000e-6 x=-5.000000e-2 bit=false
+@2.500000e-6 Modulator.adc q t=2.500000e-6 x=1.250000e0 bit=true
+@3.500000e-6 Modulator.adc q t=3.500000e-6 x=5.500000e-1 bit=true
+@4.500000e-6 Modulator.adc q t=4.500000e-6 x=-1.500000e-1 bit=false
+@5.500000e-6 Modulator.adc q t=5.500000e-6 x=1.150000e0 bit=true
+@6.500000e-6 Modulator.adc q t=6.500000e-6 x=4.500000e-1 bit=true
+@7.500000e-6 Modulator.adc q t=7.500000e-6 x=-2.500000e-1 bit=false
+@8.500000e-6 Modulator.adc q t=8.500000e-6 x=1.050000e0 bit=true
+@9.500000e-6 Modulator.adc q t=9.500000e-6 x=3.500000e-1 bit=true
+
+time         Modulator.adc.x
+0.000000e0   0.000000e0
+5.000000e-6  5.000000e-1
+1.000000e-5  -4.872492e-15</pre>
+  <p>Then the count over 200 clocks:</p>
+<pre data-lang="sh">piperine run modulator.msl --analysis transient --stop 201e-6 --print ones --print-step 100e-6 --stream density</pre>
+<pre data-lang="text" data-cli-output="piperine run modulator.msl --analysis transient --stop 201e-6 --print ones --print-step 100e-6 --stream density">run modulator: transient, top Modulator
+@2.000000e-4 Modulator density ones=130 clocks=200
+
+time         Modulator.ones
+0.000000e0   0
+1.000000e-4  65
+2.000000e-4  130</pre>
+</div>
+
+<p>Follow the first two records with the equation. The bit starts low, so the feedback is &minus;1&nbsp;V and the integrator climbs at (0.3&nbsp;+&nbsp;1)&nbsp;V per microsecond: 0.65&nbsp;V at the first edge, half a microsecond in. That is above zero, the bit goes high, and the slope becomes (0.3&nbsp;&minus;&nbsp;1)&nbsp;V per microsecond: one clock later the integrator is at 0.65&nbsp;&minus;&nbsp;0.7&nbsp;=&nbsp;&minus;0.05&nbsp;V. The pattern is two ones and a zero, with a third one now and then: 65 ones in the first 100 clocks and 130 in 200, the density the pencil gave.</p>
+
+<p>One param of the bench makes this a transfer curve. Sweep the input over four levels, as <a class="ch" href="#natures">chapter 4</a> swept a supply:</p>
+
+<pre data-lang="sh">piperine run modulator.msl --analysis transient --stop 201e-6 --print ones --print-step 100e-6 --stream density --sweeps level=-0.5,0,0.3,0.8 --jobs 4</pre>
+<pre data-lang="text" data-cli-output="piperine run modulator.msl --analysis transient --stop 201e-6 --print ones --print-step 100e-6 --stream density --sweeps level=-0.5,0,0.3,0.8 --jobs 4" data-cli-lines="1-9">run modulator: transient, top Modulator, 4 points, 4 at once
+point 0 (Modulator.level = -0.5):
+@2.000000e-4 Modulator density ones=50 clocks=200
+point 1 (Modulator.level = 0):
+@2.000000e-4 Modulator density ones=100 clocks=200
+point 2 (Modulator.level = 0.3):
+@2.000000e-4 Modulator density ones=130 clocks=200
+point 3 (Modulator.level = 0.8):
+@2.000000e-4 Modulator density ones=179 clocks=200
+Modulator.level  time         Modulator.ones
+-5.000000e-1     0.000000e0   0
+-5.000000e-1     1.000000e-4  25
+-5.000000e-1     2.000000e-4  50
+0.000000e0       0.000000e0   0
+0.000000e0       1.000000e-4  50
+0.000000e0       2.000000e-4  100
+3.000000e-1      0.000000e0   0
+3.000000e-1      1.000000e-4  65
+3.000000e-1      2.000000e-4  130
+8.000000e-1      0.000000e0   0
+8.000000e-1      1.000000e-4  89
+8.000000e-1      2.000000e-4  179</pre>
+
+<p>The formula gives 50, 100, 130 and 180 ones. The run gives 50, 100, 130 and 179: a count of 200 bits can be one off, since the pattern does not have to fit the window. More bits give more resolution, which is the trade every converter of this kind makes.</p>
+
+<p>The integrator also shows a limit of the model that is true of the circuit. Ask for the operating point alone:</p>
+
+<pre data-lang="sh">piperine run modulator.msl --analysis op</pre>
+<pre data-lang="text" data-cli-output="piperine run modulator.msl --analysis op">run modulator: op, top Modulator
+error: the op analysis failed: Newton: E0503: the linear solve returned a non-finite value: node of Modulator.adc.x</pre>
+
+<p>An integrator with a constant input has no resting point, and the solver says so, with the node. Only the operating point of a transient holds <code>x</code> at its initial value. A run that fails is the subject of <a class="ch" href="#simulation">chapter 10</a>.</p>
+
+<div class="callout good">
+  <p class="callout-label">Good to know</p>
+  <p>The guidance in short: read a digital carrier in <code>analog</code> only when the analog behavior depends on it; prefer known times (<code>at</code>, <code>after</code>, <code>every</code>) to crossings; sample at a clock edge with a reaction, not with a crossing on the clock's analog image; give edges a duration with <code>transition</code> when edge rate matters; and check where the design samples, unless the ripple between samples is what you are checking.</p>
+</div>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table class="codes">
+  <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+  <tbody>
+  <tr><td>E0250</td><td><code>EdgeCounter(vin, count)</code> with <code>vin: Electrical</code></td><td>A node cannot go to a <code>Bit</code> port. Put an <code>A2D</code> in between.</td></tr>
+  <tr><td>E0430</td><td><code>on v(vin) > 0.1 { … }</code></td><td>A comparison is a <code>bool</code>, true for a whole stretch of time. The event is the crossing: <code>on above(over) { … }</code>, with <code>potential(over) +> v(vin) - 0.1;</code> in <code>analog</code></td></tr>
+  <tr><td>E0336</td><td><code>hit = v(vin) > 0.1;</code> in a module body</td><td>A definition is digital and cannot read a probe. Use a reaction on a crossing, as <code>A2D</code> does.</td></tr>
+  <tr><td>E0316</td><td><code>EdgeCounter(v(vin) > 0.1, count)</code></td><td>The same mistake through a port: an <code>in</code> port takes a digital expression only.</td></tr>
+  <tr><td>E0180</td><td><code>i(a, b) +&gt; v(a, b) / if flags { ron } else { roff };</code>, <code>flags</code> a <code>Bit&lt;Logic&gt;</code></td><td>A <code>Logic</code> is not a <code>bool</code>. Say how to read it: <code>flags.is_high()</code>.</td></tr>
+  <tr><td>E0442</td><td><code>on at(v(vin)) { … }</code></td><td><code>at</code> takes a time computed from digital values, not a probe. For "when the voltage reaches…" use <code>above</code>.</td></tr>
+  <tr><td>E0350</td><td><code>on every(0.0, 10u) { … }</code> written inside another reaction, or <code>every</code> called in a <code>fn</code></td><td>Events with state are instances. Name them in the module body: <code>let tick = every(10u, 10u);</code></td></tr>
+  <tr><td>E0503</td><td>a run error naming a node, as the modulator's <code>op</code></td><td>The node has no resting voltage: nothing but a capacitor fixes it. Run a transient with an initial value on the node, or give it a path.</td></tr>
+  <tr><td>E0504</td><td>a run error at a digital edge</td><td>The step after a digital edge did not converge: usually an ideal step into a stiff circuit. Give the edge a duration with <code>transition</code>.</td></tr>
+  </tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Give the modulator an input of 0.5&nbsp;V with <code>--param level=0.5</code>, and say how many ones the 200 clocks hold before you run. (The formula says 150; the record prints <code>ones=149</code>, one off again.)</p>
+  <p>Then make the converter's loop twenty times faster: run <code>buck.msl</code> with its check and <code>--param ctl.ki=20e-3</code>. By the pencil rule of this chapter the error would shrink by 1&nbsp;&minus;&nbsp;0.02&nbsp;·&nbsp;11.82&nbsp;=&nbsp;0.76 per period, in a few periods. Does it? (No. The table shows the output swinging between &minus;10&nbsp;V and +22&nbsp;V, and the check fails at every time point after 10&nbsp;ms. The rule treated the filter as instant. A loop that acts faster than its 3.39&nbsp;kHz filter can answer pumps it instead of steering it. Choosing gains that are fast and safe is the work of <a class="ch" href="#converter">chapter 18</a>.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>You have a converter that starts and regulates, a stream that shows its loop period by period, and a test that judges it. You also know the rule that makes its records readable: the circuit is solved first, on the digital values from before, and the reactions of that time read that one solution.</p>
+
+<p>Three things were left open on purpose. The run with a counted PWM was slower than the run with a timed pulse, for the same converter; and the solver chose, at every moment, how far to step. <a class="ch" href="#simulation">Chapter 10</a> opens the solver on this converter and shows where the steps of a run go.</p>
+
+<p>The integrator was the smallest controller that works, and its gain was a guess that the "Try it" showed to be fragile. <a class="ch" href="#converter">Chapter 18</a> takes the same power stage, with the fast set of values, to a controller with three gains that passes two corners and two hundred boards. And the controller here was a model of logic. In <a class="ch" href="#mcu-measure">chapter 30</a> it is firmware, compiled for a microcontroller, that closes this loop.</p>
+</section>
