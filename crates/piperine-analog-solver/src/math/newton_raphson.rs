@@ -380,8 +380,8 @@ where
     }
 
     /// Newton solve to the update-and-residual test of `tolerances` ([`Tolerances::newton_converged`]). Junction
-    /// limiting is per device (`LIMIT` inputs). The DC and transient drivers call this; AC (Complex) uses the generic
-    /// [`solve`](Self::solve) path.
+    /// limiting is per device (`LIMIT` inputs). The DC and transient drivers call this; a linear system
+    /// is solved once ([`solve_linear`](Self::solve_linear)).
     pub fn solve_to_tolerances(
         &mut self,
         system: &mut dyn NonLinearSystem<A, f64>,
@@ -478,7 +478,7 @@ where
         })?;
 
         if current_guess.iter().any(|x| !x.is_finite()) {
-                return Err(self.singular("the linear solve returned a non-finite value"));
+            return Err(self.singular("the linear solve returned a non-finite value"));
         }
         Ok(current_guess)
     }
