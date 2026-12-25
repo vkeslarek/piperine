@@ -38,3 +38,29 @@ command and output), natures#7 (`HotResistor`, `ThermalR`), natures#8 (`Shaft`, 
 
 - **Added (2026-12-25, asked by the user):** the natures of quantities inside a module, `Tracked`, `Charge` and `Flux`, after the
   declarations of the four natures for wires. Claims: each has a potential and no flow; the probes `charge` and `flux`; a tolerance each.
+
+## Added (2026-12-25, asked by the user): "A function may take a node"
+
+A new section between "What a nature says" and the motor. Kit: `/var/tmp/book-kit/piperine` (commit 8180cdbc0). Files as
+run: `/var/tmp/lanes/book-nodes/n4/`. Six new blocks, natures#8 to natures#13; the blocks after them move by six.
+
+- **natures#8** (`above_normal(p: Electrical)`, `heat(p: Electrical, n: Electrical, r: f64)`) + **natures#9** (`Element`,
+  `Ramp`, `Inspector`, bench `Rated`): `rated.msl` is natures#8, `ThermalR` of natures#1, natures#9.
+  `piperine run rated.msl --analysis transient --stop 20e-6 --stream look --print case --print-step 5e-6` (natures#10)
+  prints natures#11: records `over=false watts=2.500000e-1` at 5e-6 and `over=true watts=2.250000e0` at 1.5e-5; rows of
+  `Rated.case` 0, 1.250000e1, 5.000000e1, 1.125000e2, 2.000000e2.
+- **Refused on purpose:** `flag.msl` = the first function of natures#8, a blank line, natures#12 (`Flag` with the
+  definition `hot = above_normal(a);`). `piperine check flag.msl` prints natures#13: E0336, "it reads `potential` through
+  `above_normal` then `v`", at `flag.msl:6:11`.
+
+Claims a test must hold:
+- One function is called in a contribution (`pwr(t) +> -heat(p, n, r);`) and in a reaction (`heat(a, gnd, 100.0)`), and
+  the same call with the same node gives two results at two times (the two `look` records).
+- `gnd` is passed where a parameter is `Electrical`.
+- A param default that calls `above_normal(a)` is E0321; the first value of a signal that calls it is E0210 (both name
+  the same path, "through `above_normal` then `v`").
+- `above_normal(v(a))` is E0180, "expected `node of nature Electrical`, found `f64`"; `above_normal(t)` with
+  `t: Thermal` is E0180, "expected `node of nature Electrical`, found `node of nature Thermal`".
+- `fn above<N: Continuous>(a: N, level: f64) -> bool { potential(a) > level }` takes an `Electrical` node, a `Thermal`
+  node and a `Tracked` signal (`n4/generic.msl`, record `volts=true kelvin=true tracked=false` at 1.5e-5).
+- Two rows added to the mistakes table: E0180 and E0336, the two cases above.

@@ -116,6 +116,90 @@ nature VSignal; impl Potential<Voltage> for VSignal { const UNITS: str = "V"; co
 
 <p>There is no inheritance between natures. A high-voltage net that must not touch the 3.3&nbsp;V logic is a second nature over the same quantities, and the two then connect only where a module has a port of each.</p>
 
+<h3>A function may take a node</h3>
+
+<p>Suppose the heater is rated for 12&nbsp;V. "Is this node above 12&nbsp;V?" is a question about a node, and a design asks it in more than one place: in a part that protects itself, in a monitor that reports. A question asked twice belongs in a function. The functions of <a class="ch" href="#language">chapter 2</a> took numbers. A parameter may also be of a nature, and then the function takes the node:</p>
+
+<pre data-lang="msl">/// True while `p` is above 12 V.
+fn above_normal(p: Electrical) -> bool { v(p) > 12.0 }
+
+/// The power, in watts, that `r` ohms between `p` and `n` turn into heat.
+fn heat(p: Electrical, n: Electrical, r: f64) -> f64 { v(p, n) * v(p, n) / r }</pre>
+
+<ul>
+<li><strong><code>p: Electrical</code> is the node itself.</strong> The caller passes a node, <code>above_normal(supply)</code>, and not the voltage the node has now. The function does the probing: <code>v(p)</code> in its body reads the node each time the function is called.</li>
+<li><strong>Two nodes are a branch.</strong> <code>heat</code> takes both ends and probes between them with <code>v(p, n)</code>. <code>gnd</code> is passed like any node.</li>
+<li><strong>Nodes and numbers stand side by side.</strong> <code>r</code> is a plain <code>f64</code>. A function takes the node when its question is about a node, and a number when it is about a number.</li>
+</ul>
+
+<p>Two modules use them. The heating element puts its heat into a thermal node, and an inspector looks at the supply at two moments while it ramps up:</p>
+
+<pre data-lang="msl">/// A heating element of `r` ohms that puts its heat into `t`.
+module Element(p: Electrical, n: Electrical, t: Thermal) { r: f64 = 100.0 where r > 0.0; }
+analog for Element {
+    i(p, n) +> v(p, n) / r;
+    pwr(t) +> -heat(p, n, r);
+}
+
+/// A supply that rises by 1 V each microsecond.
+module Ramp(p: Electrical) {}
+analog for Ramp { v(p) +> 1M * now(); }
+
+/// Looks at node `a` twice.
+module Inspector(a: Electrical) {}
+digital for Inspector {
+    on at(5u) { emit("look", over: above_normal(a), watts: heat(a, gnd, 100.0)); }
+    on at(15u) { emit("look", over: above_normal(a), watts: heat(a, gnd, 100.0)); }
+}
+
+module Rated() {
+    signal supply: Electrical;
+    signal case: Thermal;
+    let src = Ramp(supply);
+    let el = Element(supply, gnd, case);
+    let sink = ThermalR(case) { rth: 50.0 };
+    let look = Inspector(supply);
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the two listings as <code>rated.msl</code>, with <code>ThermalR</code> from <code>hot.msl</code>:</p>
+<pre data-lang="sh">piperine run rated.msl --analysis transient --stop 20e-6 --stream look --print case --print-step 5e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run rated.msl --analysis transient --stop 20e-6 --stream look --print case --print-step 5e-6">run rated: transient, top Rated
+@5.000000e-6 Rated.look look over=false watts=2.500000e-1
+@1.500000e-5 Rated.look look over=true watts=2.250000e0
+
+time         Rated.case
+0.000000e0   0.000000e0
+5.000000e-6  1.250000e1
+1.000000e-5  5.000000e1
+1.500000e-5  1.125000e2
+2.000000e-5  2.000000e2</pre>
+</div>
+
+<p>The two reactions make the same call with the same argument and get two answers. At 5&nbsp;µs the supply is at 5&nbsp;V: not above normal, and 0.25&nbsp;W. At 15&nbsp;µs it is at 15&nbsp;V: above, and 2.25&nbsp;W. A number would have been fixed when it was passed. A node is read when the function asks. The table agrees with the records: 0.25&nbsp;W through 50&nbsp;K/W is the 12.5&nbsp;K of <code>case</code> at 5&nbsp;µs, and that heat came from the same function, called in a contribution.</p>
+
+<p>So a function that probes may be called wherever its probe may stand: in an <code>analog</code> block, where the solver evaluates it with the rest of the equations, and in a reaction, where it reads the solution of that moment. Where a probe may not stand, the call may not stand either. A definition is such a place: it is digital, recomputed when a digital value changes, and a voltage moves all the time. Write one with the function, and the checker follows the call down to the probe:</p>
+
+<pre data-lang="msl">/// High while `a` is above normal.
+module Flag(a: Electrical, out hot: Bit) {
+    hot = above_normal(a);
+}</pre>
+<pre data-lang="diag">E0336
+
+  × a definition admits at most `discrete`, and this expression is `continuous`: it reads `potential` through `above_normal` then `v` (Appendix B.2.1, row 12)
+   ╭─[flag.msl:6:11]
+ 5 │ module Flag(a: Electrical, out hot: Bit) {
+ 6 │     hot = above_normal(a);
+   ·           ───────┬───────
+   ·                  ╰── later than its position admits
+ 7 │ }
+   ╰────</pre>
+
+<p>The message names the path: <code>above_normal</code>, then <code>v</code>, then <code>potential</code>, the read that every probe ends in. The way to a flag is the monitor of <a class="ch" href="#welcome">chapter 1</a>: a <code>Tracked</code> signal and a reaction on its crossing. The default of a param and the first value of a signal refuse the call for the same reason (E0321, E0210): both are settled before any node has a voltage. <a class="ch" href="#core-std">Chapter 40</a> has the table of every position.</p>
+
+<p>The type of the parameter is checked like any type. <code>above_normal(v(supply))</code> is refused, because a number is not a node (E0180), and so is <code>above_normal(case)</code>, because a thermal node is not an electrical one. A function for every nature that has a potential leaves a blank for the nature: <code>fn above&lt;N: Continuous&gt;(a: N, level: f64) -&gt; bool { potential(a) &gt; level }</code> takes <code>supply</code>, <code>case</code> and a <code>Tracked</code> signal alike. The probes of the next section are written in that form, and <a class="ch" href="#generics">chapter 35</a> explains it.</p>
+
 <h3>A quantity the library does not have: how fast does the motor turn?</h3>
 
 <p>The second design is a small DC motor on 12&nbsp;V that turns a fan. The question is its speed and its current. The electrical side you can write already. The shaft is new: it has an angular speed, and torques that sum to zero. The library has no nature for it, and it needs none, because the four lines that made <code>Thermal</code> are open to you. Declare a unit struct for each quantity, the nature, and its two <code>impl</code> lines. Then write the probes the way the library writes <code>v</code> and <code>i</code>, as functions bounded by the quantity they read:</p>
@@ -361,6 +445,8 @@ signal vout:  Electrical = 0.0;          // where Newton starts; held there as a
   <tr><td>E0310</td><td><code>module M(clk: Bit)</code></td><td>A one-driver port needs a direction: <code>in clk: Bit</code>. (And an <code>Electrical</code> port takes none.)</td></tr>
   <tr><td>E0250</td><td><code>Resistor(clk, gnd) { r: 1k }</code> with <code>clk: Bit</code></td><td>Discrete and continuous never connect. Place a <code>D2A</code> between them.</td></tr>
   <tr><td>E0187</td><td><code>temp(p)</code> with <code>p: Electrical</code></td><td>A probe must be one the nature has the capability for. <code>temp</code> asks <code>Potential&lt;Temperature&gt;</code>, which <code>Electrical</code> does not implement; on it the probes are <code>v</code> and <code>i</code>.</td></tr>
+  <tr><td>E0180</td><td><code>above_normal(v(a))</code> with <code>fn above_normal(p: Electrical)</code></td><td>The function takes the node and probes it itself. Pass the node: <code>above_normal(a)</code>.</td></tr>
+  <tr><td>E0336</td><td><code>hot = above_normal(a);</code> in a module body</td><td>A function that probes stands only where a probe may. A definition is digital: use a reaction, on a crossing or on a clock.</td></tr>
   <tr><td>E0240</td><td><code>v(p, t)</code> with <code>p: Electrical</code>, <code>t: Thermal</code></td><td>A branch joins two nodes of one nature.</td></tr>
   <tr><td>E0210</td><td><code>signal y: Bit&lt;u8&gt; = count;</code></td><td>An initial value is a constant; it cannot read a carrier. For "follows <code>count</code>", write a definition: <code>y = count;</code></td></tr>
   </tbody></table></div>
