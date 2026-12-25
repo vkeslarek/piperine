@@ -187,7 +187,7 @@ impl StructureLowering<'_, '_, '_> {
             let alike = specs.iter().filter(|spec| spec.name.split('$').next() == Some(written.as_str())).count();
             let name = if alike == 0 { written } else { format!("{written}${alike}") };
             scope.values.environment.insert(entry.key.clone(), EnvironmentRead::Param(index, value_type.clone()));
-            specs.push(BodyParam { name, value_type, default: None, check: None, check_label: None, structural: false, source: piperine_ir::ParamSource::Captured, origin: self.state.locator.declaration(entry.key.name) });
+            specs.push(BodyParam { name, value_type, default: None, check: None, check_label: None, structural: false, source: piperine_ir::ParamProvenance::Captured, origin: self.state.locator.declaration(entry.key.name) });
         }
         specs
     }
