@@ -1,0 +1,347 @@
+<section id="language" class="chapter">
+<p class="ch-num">Chapter 2</p>
+<h2>The arithmetic of a model</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> run a project and read a record (<a class="ch" href="#welcome">chapter 1</a>). <strong>By the end of this chapter</strong> you have computed the numbers of that filter in MSL, its time constant and the instants its output passes 50&nbsp;% and 90&nbsp;%, and held them against the run; and you know what arithmetic does at its limits: what an 8-bit counter holds after 255, and what a division by zero gives. <strong>It prepares</strong> the params, the <code>where</code> checks and the reactions of every later chapter, which are written with these expressions.</p>
+</div>
+
+<p>The filter of <a class="ch" href="#welcome">chapter 1</a> left three numbers on the page: a time constant of 1&nbsp;µs, a crossing of 0.5&nbsp;V at 693&nbsp;ns, and one of 0.9&nbsp;V at 2.30&nbsp;µs. You took the first from a product and the other two from a logarithm, on paper. A model does such sums itself: a param computed from two others, a threshold that is a share of a supply, a count kept in a register. This chapter is that arithmetic.</p>
+
+<p>MSL has two layers. The <strong>value language</strong> computes: numbers, flags, your own types, functions. Nothing in it has time. The <strong>hardware constructs</strong> describe what exists over time: modules, the signals between them, and the behavior that drives those signals. This chapter is the ground of the value language: numbers and their types, operators, statements and functions. <a class="ch" href="#values">Chapter 3</a> puts these values on wires. <a class="ch" href="#types">Chapter 6</a> adds the types you build yourself, when a design asks for them.</p>
+
+<h3>How to read the examples</h3>
+
+<p>Each question of this chapter is answered by a file you can run. The files share one scaffold, made of three things you met in <a class="ch" href="#welcome">chapter 1</a>:</p>
+
+<ul>
+<li><code>module Name() {}</code> declares a piece of hardware with no ports, so that the file has something to run.</li>
+<li><code>digital for Name { on at(1u) { … } }</code> holds statements that run once, one microsecond into a transient.</li>
+<li><code>emit("name", field: value, …)</code> writes one <strong>record</strong> with the fields you name. The command prints it as a line that starts with <code>@</code>.</li>
+</ul>
+
+<p>Read the statements between the braces of <code>on at(1u)</code>. <a class="ch" href="#values">Chapter 3</a> explains the scaffold itself.</p>
+
+<h3>The filter's numbers, written down</h3>
+
+<p>What is the time constant of 1&nbsp;kΩ and 1&nbsp;nF? Write the two values as you would on a schematic, multiply, and let the file say it. The same file shows every way of writing a number:</p>
+
+<!-- cli-file: literals.msl -->
+<pre data-lang="msl">// A line comment runs to the end of the line.
+/* A block comment ends at its closing mark, /* and may nest */ like this. */
+
+/// A doc comment belongs to the item that follows it: tools show it with the item.
+module Literals() {}
+
+digital for Literals {
+    on at(1u) {
+        let count = 1_000;              // an integer; `_` separates digits and means nothing
+        let mask = 0xFF;                // hexadecimal; 0o17 is octal, 0b1010 binary
+        let code = 12u4;                // a suffix fixes the type: a 4-bit unsigned integer
+        let gain = 2.5;                 // a float: digits on both sides of the point
+        let tiny = 1.5e-3;              // with an exponent
+        let r = 1k;                     // an SI suffix scales by a power of ten: 1000.0
+        let c = 1n;                     // 1.0e-9
+        let ready = true;               // a bool: true or false
+        emit("literals", count: count, mask: mask, code: code,
+              gain: gain, tiny: tiny, r: r, c: c, tau: r * c, ready: ready);
+    }
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the file as <code>literals.msl</code>, anywhere, and run it by its name. The line that starts with <code>@</code> is the record: the time, the instance, the name given to <code>emit</code>, then each field.</p>
+<pre data-lang="sh">piperine run literals.msl --analysis transient --stop 2e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run literals.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run literals: transient, top Literals
+@1.000000e-6 Literals literals count=1000 mask=255 code=12 gain=2.500000e0 tiny=1.500000e-3 r=1.000000e3 c=1.000000e-9 tau=1.000000e-6 ready=true
+
+time
+0.000000e0
+2.000000e-6</pre>
+</div>
+
+<p>The field <code>tau</code> is 1.000000e-6: one microsecond, the time constant you read off the table of <a class="ch" href="#welcome">chapter 1</a>, where the output stood at 63&nbsp;% after 1&nbsp;µs. The other fields are the literals of the file, each printed as the value it is. These are the forms a number takes:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Kind</th><th>Written</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>integer</td><td><code>42</code> <code>1_000</code> <code>0xFF</code> <code>0o17</code> <code>0b1010</code></td><td>Decimal, hexadecimal, octal or binary. <code>_</code> may separate digits.</td></tr>
+<tr><td>typed integer</td><td><code>12u4</code> <code>-1i8</code> <code>250u8</code></td><td>A suffix <code>uN</code> or <code>iN</code> fixes the type: unsigned or signed, <code>N</code> bits.</td></tr>
+<tr><td>float</td><td><code>2.5</code> <code>1.5e-3</code> <code>1e6</code></td><td>A point, or an exponent. <code>1.</code> is <code>1.0</code>, and a suffix makes a float of a whole number: <code>2f64</code>.</td></tr>
+<tr><td>scaled float</td><td><code>4.7k</code> <code>10n</code> <code>1M</code></td><td>An SI suffix multiplies by a power of ten. The result is always a float.</td></tr>
+<tr><td>boolean</td><td><code>true</code> <code>false</code></td><td></td></tr>
+<tr><td>string</td><td><code>"overrange"</code></td><td>Text for names and messages. Strings are constants: there is no string arithmetic.</td></tr>
+<tr><td>four-state logic</td><td><code>Logic</code></td><td>A value whose levels may be 0, 1, <code>x</code> or <code>z</code>, like a Verilog wire. <a class="ch" href="#digital">Chapter 8</a> is about it.</td></tr>
+</tbody></table></div>
+
+<p>The SI suffixes are the ones on a schematic, and they are case-sensitive: <code>m</code> is milli and <code>M</code> is mega.</p>
+
+<div class="table-wrap"><table class="lits">
+<thead><tr><th>Suffix</th><th><code>T</code></th><th><code>G</code></th><th><code>M</code></th><th><code>k</code></th><th><code>m</code></th><th><code>u</code></th><th><code>n</code></th><th><code>p</code></th><th><code>f</code></th><th><code>a</code></th></tr></thead>
+<tbody>
+<tr><th>Multiplier</th><td>1e12</td><td>1e9</td><td>1e6</td><td>1e3</td><td>1e-3</td><td>1e-6</td><td>1e-9</td><td>1e-12</td><td>1e-15</td><td>1e-18</td></tr>
+</tbody></table></div>
+
+<p>A suffix is a multiplier and carries no unit: <code>1n</code> is the number 1e-9 whether it stands for farads or seconds. A letter that continues into a type is read as the type, so <code>1u8</code> is the integer 1 in eight bits and <code>1u</code> is one millionth.</p>
+
+
+<p>The text around the numbers follows a few rules, and the file used most of them.</p>
+
+<p>A source file is UTF-8 text. Spaces, tabs and line ends separate words and mean nothing else: no construct depends on indentation or on where a line ends. Statements end with <code>;</code>, and blocks are delimited with <code>{ }</code>.</p>
+
+<ul>
+<li><strong>Comments.</strong> <code>//</code> starts a comment that runs to the end of the line. <code>/* … */</code> is a comment that may span lines, and one may sit inside another.</li>
+<li><strong>Doc comments.</strong> A comment that starts with <code>///</code> documents the item that follows it: a module, a port, a param, a signal, a type, a function. It is kept with that item, and tools show it. <code>//!</code> at the top of a file documents the file.</li>
+<li><strong>Names.</strong> A name starts with a letter or <code>_</code> and continues with letters, digits and <code>_</code>. Names are case-sensitive: <code>vout</code> and <code>Vout</code> are two names. By convention values, functions, signals and instances are written <code>lower_case</code>, types and modules <code>UpperCase</code>, and constants <code>ALL_CAPS</code>.</li>
+<li><strong>Keywords.</strong> Some words are reserved and cannot be names; the cheat sheet (<a class="ch" href="#cheatsheet">chapter 39</a>) lists them. Seven are common words in a circuit: <code>module</code>, <code>nature</code>, <code>signal</code>, <code>on</code>, <code>out</code>, <code>flip</code> and <code>after</code>. When a design needs one of them as a name, for example a port called <code>out</code>, write it as <code>r#out</code>.</li>
+</ul>
+<h3>Types</h3>
+
+<p>The filter's resistance is a real number. A count of its crossings is a whole number, and the code of an 8-bit converter is a whole number that fits eight bits. In MSL these are three types, and the difference is checked: every expression has exactly one type, fixed before anything runs. These are the types the language starts from:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Kind</th><th>Types</th><th>Values</th></tr></thead>
+<tbody>
+<tr><td>boolean</td><td><code>bool</code></td><td><code>true</code> and <code>false</code>.</td></tr>
+<tr><td>unsigned integer</td><td><code>u1</code> … <code>u128</code></td><td><code>uN</code> holds 0 to 2<sup>N</sup> − 1. Any width is a type: a 3-bit duty word is a <code>u3</code>, a 10-bit converter code a <code>u10</code>.</td></tr>
+<tr><td>signed integer</td><td><code>i1</code> … <code>i128</code></td><td><code>iN</code> holds −2<sup>N−1</sup> to 2<sup>N−1</sup> − 1, in two's complement.</td></tr>
+<tr><td>float</td><td><code>f64</code>, and <code>f16</code>, <code>f32</code>, <code>f128</code></td><td>IEEE 754 numbers, with infinities and NaN. Analog code computes in <code>f64</code>.</td></tr>
+<tr><td>string</td><td><code>str</code></td><td>A literal text. It is never carried by a signal.</td></tr>
+<tr><td>unit</td><td><code>()</code></td><td>One value, <code>()</code>: the type of a block that computes nothing.</td></tr>
+</tbody></table></div>
+
+<p><code>usize</code> is another name for <code>u64</code>, on every machine: it is the type of a count or of a position in a table, and a result never depends on the computer that runs the model. <a class="ch" href="#types">Chapter 6</a> adds the types built from these: tuples, arrays, <code>Option</code>, and the structs and enums you declare.</p>
+
+<p>Four rules decide the type of what you write, and one fact about the numbers is worth knowing before the first register: <strong>a number has no default value</strong>. Zero is a value like any other, and a register with no reset value has no meaning a number could express. So a register of a number is always given its first value, <code>signal n: Bit&lt;u8&gt; = 0;</code>, and <a class="ch" href="#values">chapter 3</a> shows the types that do have a default.</p>
+
+<ol class="steps">
+<li><strong>A literal takes the type its place asks for.</strong> In <code>let a: u8 = 250;</code> the literal is a <code>u8</code>. With nothing to decide it, an integer literal is an <code>i32</code> and a float literal an <code>f64</code>. A literal too large for its type is the error E0909, found before the run.</li>
+<li><strong>A <code>let</code> may leave the type out.</strong> <code>let r = 4.7k;</code> has the type of its right side. Items are different: the parameters and the result of a function, a constant, a param and a port always state their types, so a reader of the item needs nothing else.</li>
+<li><strong>Nothing converts by itself.</strong> An integer is not a float, and a <code>u8</code> is not a <code>u16</code>. <code>1 + 1.0</code> is a type error, and so is passing a <code>u8</code> where a <code>u16</code> is asked for. The conversion is always written, with <code>as</code>.</li>
+<li><strong><code>as</code> converts between numeric types, and never fails.</strong> The table says what each conversion keeps.</li>
+</ol>
+
+<div class="table-wrap"><table>
+<thead><tr><th>From</th><th>To</th><th>The result</th></tr></thead>
+<tbody>
+<tr><td>an integer</td><td>a narrower integer</td><td>The low bits: <code>300 as u8</code> is 44.</td></tr>
+<tr><td>an integer</td><td>a wider integer</td><td>The same number. A signed source extends its sign, so <code>-1i8 as u16</code> is 65535.</td></tr>
+<tr><td>an integer</td><td>a float</td><td>The nearest float.</td></tr>
+<tr><td>a float</td><td>an integer</td><td>The fraction is dropped, then the number is brought into the range of the target: <code>300.7 as u8</code> is 255, and NaN becomes 0.</td></tr>
+<tr><td><code>bool</code></td><td>an integer</td><td>0 for <code>false</code>, 1 for <code>true</code>.</td></tr>
+</tbody></table></div>
+<h3>Operators and arithmetic</h3>
+
+<p>A counter of eight bits that counts the crossings of the filter reaches 255. What is 255 + 1? And what does a level divided by a span of zero give? A model meets both, so the language fixes the answers. First the operators, from the one that binds tightest to the one that binds loosest. Parentheses override the order.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Operators</th><th>Operands</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>x.name</code> <code>x.f(a)</code> <code>f(a)</code> <code>x[i]</code></td><td></td><td>A field, a method call, a call, an element.</td></tr>
+<tr><td><code>-x</code> <code>!x</code></td><td>a number; a <code>bool</code> or an integer</td><td>Negation; logical not, or every bit inverted.</td></tr>
+<tr><td><code>x as T</code></td><td>numbers</td><td>Conversion.</td></tr>
+<tr><td><code>*</code> <code>/</code> <code>%</code></td><td>two of one numeric type</td><td>Product, quotient, remainder.</td></tr>
+<tr><td><code>+</code> <code>-</code></td><td>two of one numeric type</td><td>Sum, difference.</td></tr>
+<tr><td><code>&lt;&lt;</code> <code>&gt;&gt;</code></td><td>an integer, and a count</td><td>Shift left, shift right.</td></tr>
+<tr><td><code>&amp;</code> <code>^</code> <code>|</code></td><td>two of one integer type, or two <code>bool</code></td><td>Bitwise and, exclusive or, or; in that order of binding.</td></tr>
+<tr><td><code>==</code> <code>!=</code> <code>&lt;</code> <code>&lt;=</code> <code>&gt;</code> <code>&gt;=</code></td><td>two of one type</td><td>Comparison; the result is a <code>bool</code>. Comparisons do not chain: write <code>lo &lt; x &amp;&amp; x &lt; hi</code>.</td></tr>
+<tr><td><code>&amp;&amp;</code></td><td>two <code>bool</code></td><td>And. The right side is evaluated only when the left is <code>true</code>.</td></tr>
+<tr><td><code>||</code></td><td>two <code>bool</code></td><td>Or. The right side is evaluated only when the left is <code>false</code>.</td></tr>
+</tbody></table></div>
+
+<p>Both operands of an arithmetic operator have the same type, and the result has that type too. What the numbers do at their limits is fixed by the language, so a result is the same on every machine and in every build:</p>
+
+<ul>
+<li><strong>Integers behave like registers.</strong> A result that does not fit keeps its low <code>N</code> bits, upward and downward alike. Overflow is never an error and never differs between a debug and an optimized build.</li>
+<li><strong>Integer division drops the fraction.</strong> Dividing an integer by zero is a fault: the analysis ends there, naming the instance and the time.</li>
+<li><strong>Floats follow IEEE 754.</strong> A float divided by zero is an infinity, and an operation with no numeric answer, such as <code>0.0 / 0.0</code>, is NaN. Neither is a fault by itself. A value that is not finite and arrives at the analog solver ends the solve with an error, because no circuit has an infinite voltage.</li>
+<li><strong>Operands are evaluated left to right.</strong></li>
+<li><strong>The remainder of two floats</strong> is that of the division truncated toward zero, with the sign of the dividend: <code>7.5 % 2.0</code> is <code>1.5</code> and <code>-7.5 % 2.0</code> is <code>-1.5</code>.</li>
+</ul>
+
+<!-- cli-file: arith.msl -->
+<pre data-lang="msl">module Arith() {}
+
+digital for Arith {
+    on at(1u) {
+        let a: u8 = 250;
+        let wrapped = a + 10;           // 260 does not fit eight bits: 260 - 256
+        let below = 0u8 - 1;            // the same rule downward
+        let quotient = 7 / 2;           // integer division drops the fraction
+        let ratio = 7.0 / 2.0;          // float division keeps it
+        let shifted = 1u8 << 3;         // 1 * 2^3
+        let narrow = 300 as u8;         // `as` to a narrower integer keeps the low bits
+        let signed = -1i8 as u16;       // a wider target extends by the sign of the source
+        let clamped = 300.7 as u8;      // float to integer: toward zero, then into range
+        let half = a as f64 / 2.0;      // an integer joins float arithmetic through `as`
+        let both = a > 100 && ratio < 4.0;
+        let over_zero = 1.0 / 0.0;      // a float division by zero is an infinity
+        emit("arith", wrapped: wrapped, below: below, quotient: quotient, ratio: ratio,
+              shifted: shifted, narrow: narrow, signed: signed, clamped: clamped,
+              half: half, both: both, over_zero: over_zero);
+    }
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run arith.msl --analysis transient --stop 2e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run arith.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run arith: transient, top Arith
+@1.000000e-6 Arith arith wrapped=4 below=255 quotient=3 ratio=3.500000e0 shifted=8 narrow=44 signed=65535 clamped=255 half=1.250000e2 both=true over_zero=inf
+
+time
+0.000000e0
+2.000000e-6</pre>
+  <p>The counter question first: <code>wrapped</code> is 4, since 260 does not fit eight bits and 260 − 256 is 4, so a counter at 255 goes to 0 and says nothing. <code>over_zero</code> is <code>inf</code>, a value and not a stop. Every other field is the value its comment predicts. The methods a number has, such as <code>abs</code>, <code>min</code>, <code>sqrt</code>, <code>exp</code> and <code>checked_add</code>, are a fixed list; <a class="ch" href="#core-std">chapter 40</a> has it.</p>
+</div>
+<h3>Statements, blocks and control flow</h3>
+
+<p>A converter reads the filter's output as a share of its range and must turn it into a code and a grade. That takes several steps and a decision, which is what a block is for. A <strong>block</strong> is a sequence of statements between braces, run in order. Three rules cover most of what a body does.</p>
+
+<ol class="steps">
+<li><strong><code>let</code> names a value.</strong> <code>let x = expr;</code> evaluates the expression and gives the result a name, visible from that statement to the end of the block. The name stands for that value from then on. A second <code>let</code> of the same name makes a new variable that hides the first, which is how a value is refined in steps.</li>
+<li><strong>A block is an expression.</strong> Its value is its last expression, written <em>without</em> a semicolon. So <code>{ let s = x * 10.0; s + 1.0 }</code> is a number. The same holds for the body of a function: its last expression is the result.</li>
+<li><strong><code>if</code> and <code>match</code> are expressions too.</strong> Each branch is a block, the branches have one type, and the whole has the value of the branch that ran. An <code>if</code> used for its value needs its <code>else</code>. The condition of an <code>if</code> is a <code>bool</code> and nothing else: a number is not a condition.</li>
+</ol>
+
+<p><code>match</code> compares one value against a list of <strong>patterns</strong>, top to bottom, and runs the first arm that fits. In this chapter a pattern is a literal, several literals joined with <code>|</code>, or <code>_</code>, which fits anything. The arms must cover every value the type has. If they do not, the model is not accepted, so a case cannot be forgotten silently. <a class="ch" href="#types">Chapter 6</a> adds the patterns that take a value apart.</p>
+
+<!-- cli-file: flow.msl -->
+<pre data-lang="msl">module Flow() {}
+
+digital for Flow {
+    on at(1u) {
+        let level = 0.72;
+        let level = level * 5.0;                    // a new `level` that hides the first
+        let code = { let scaled = level * 10.0; scaled as u8 };   // a block is an expression
+        let grade = if level > 3.0 { 2 } else { 1 };              // so is an `if`
+        let step = match code {
+            0 => 0.0,
+            1 | 2 => 0.5,                           // either value
+            _ => 1.0,                               // every other value
+        };
+        let inside = level > 0.8 && level < 2.0;
+        emit("flow", level: level, code: code, grade: grade, step: step, inside: inside);
+    }
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run flow.msl --analysis transient --stop 2e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run flow.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run flow: transient, top Flow
+@1.000000e-6 Flow flow level=3.600000e0 code=36 grade=2 step=1.000000e0 inside=false
+
+time
+0.000000e0
+2.000000e-6</pre>
+</div>
+
+<p>A local may be given a new value. An assignment, <code>x = x + 1;</code> or <code>x += 1;</code>, replaces the value of <code>x</code> with another of the same type. Every local can be assigned, and its <code>let</code> needs no extra word for it. Assigning one name never changes another, because each name holds its own value. For repetition the language has the loops <code>for i in 0..n</code>, <code>while</code> and <code>loop</code> with <code>break</code> and <code>continue</code>. Whether a loop's count must be known before the run depends on where the loop stands: in a function called from a reaction it need not be, and where a loop describes hardware or equations (chapters <a class="ch" href="#modules">5</a> and <a class="ch" href="#analog">7</a>) it must. Only locals can be assigned this way. A parameter of a function is not a local: it is the caller's value, handed over, and the function yields a result instead of changing it. A signal is never assigned either: it is driven, and that is the subject of <a class="ch" href="#values">chapter 3</a>.</p>
+
+<p>A loop and an assignment together, in a function: it updates a local once for each pass. The type of the literal in <code>let total = 0</code> is fixed by its later use: <code>total += k</code> with a <code>u32</code> <code>k</code> makes <code>total</code> a <code>u32</code>.</p>
+
+<pre data-lang="msl">/// The sum of the whole numbers below `n`.
+fn sum_below(n: u32) -> u32 {
+    let total = 0;
+    for k in 0..n { total += k; }
+    total
+}</pre>
+<h3>Constants and functions</h3>
+
+<p>Now the two crossings. The step response of the filter is 1 − e<sup>−t/τ</sup>, so it reaches a share <em>x</em> of its end value at t = −τ&nbsp;·&nbsp;ln(1 − <em>x</em>). That is a formula you will want again, with another τ and another level: a function. And τ itself is a number with a name: a constant.</p>
+
+<p>An <strong>item</strong> is a declaration, most often at the top level of a file. Items may be written in any order: a function may call one declared further down, and a constant may use a later constant. This chapter needs two kinds of item.</p>
+
+<p>A <strong>constant</strong>, <code>const NAME: T = expr;</code>, names a value that is computed before the run. Its type is always written, and its value may use literals, operators, other constants and the functions of this chapter. A use of a constant is a copy of its value.</p>
+
+<p>A <strong>function</strong>, <code>fn name(a: T, b: U) -&gt; R { … }</code>, names a computation. Its header gives each parameter with its type and, after <code>-&gt;</code>, the type of the result. Four rules describe it:</p>
+
+<ol class="steps">
+<li><strong>The result is the last expression of the body</strong>, written without a semicolon, as in any block. <code>return value;</code> leaves the function early with that result. A function with no <code>-&gt;</code> yields <code>()</code>.</li>
+<li><strong>Arguments are passed in order, each of the type its parameter states.</strong> There is no second function of the same name with other parameters, and a parameter has no default value. <a class="ch" href="#types">Chapter 6</a> shows the one way to make a parameter optional.</li>
+<li><strong>A function is computation and nothing more.</strong> It reads its arguments and yields a result. It keeps no state between calls, writes no signal and places no hardware, so the same arguments always give the same result.</li>
+<li><strong>A function may call any function, itself included.</strong></li>
+</ol>
+
+
+<!-- cli-file: functions.msl -->
+<pre data-lang="msl">/// The time constant of the filter of chapter 1: 1 kΩ and 1 nF.
+const TAU: f64 = 1k * 1n;
+
+/// The time a step through an RC filter takes to reach the share `level` of its end value.
+fn crossing(tau: f64, level: f64) -> f64 { -tau * (1.0 - level).ln() }
+
+/// The share of its end value the output has reached `t` after the step.
+fn reached(tau: f64, t: f64) -> f64 { 1.0 - (-t / tau).exp() }
+
+/// The supply every threshold is a fraction of.
+const VDD: f64 = 3.3;
+const HIGH: f64 = 0.7 * VDD;            // a constant may be computed from another
+const LOW: f64 = 0.3 * VDD;
+
+/// The two resistances `a` and `b` in parallel.
+fn parallel(a: f64, b: f64) -> f64 { a * b / (a + b) }
+
+/// The thermal voltage at `t` kelvin.
+fn thermal_voltage(t: f64) -> f64 { BOLTZMANN_CONSTANT * t / ELEMENTARY_CHARGE }
+
+/// The distance from `v` to the nearest threshold.
+fn margin(v: f64) -> f64 {
+    let nearest = if v >= HIGH { v - HIGH } else { LOW - v };
+    nearest                             // the last expression is the result
+}
+
+/// True when `v` is a valid logic level.
+fn is_valid(v: f64) -> bool { margin(v) >= 0.0 }
+
+module Functions() {}
+
+digital for Functions {
+    on at(1u) {
+        emit("filter", half: crossing(TAU, 0.5), ninety: crossing(TAU, 0.9), at_tau: reached(TAU, TAU));
+        emit("functions", high: HIGH, rp: parallel(1k, 3k), vt: thermal_voltage(300.0),
+              margin: margin(2.8), valid: is_valid(2.8), between: is_valid(1.5));
+    }
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run functions.msl --analysis transient --stop 2e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run functions.msl --analysis transient --stop 2e-6" data-cli-lines="1-3">run functions: transient, top Functions
+@1.000000e-6 Functions filter half=6.931472e-7 ninety=2.302585e-6 at_tau=6.321206e-1
+@1.000000e-6 Functions functions high=2.310000e0 rp=7.500000e2 vt=2.585200e-2 margin=4.900000e-1 valid=true between=false
+
+time
+0.000000e0
+2.000000e-6</pre>
+  <p>The record <code>filter</code> is the theory of <a class="ch" href="#welcome">chapter 1</a>, computed: 693.147&nbsp;ns to half, 2.302585&nbsp;µs to 90&nbsp;%, and 63.2&nbsp;% reached after one time constant. The run of <a class="ch" href="#welcome">chapter 1</a> reported the first crossing at 693.107&nbsp;ns, 0.04&nbsp;ns before it. The function is exact; the run is a simulation, which follows the curve to within the solver's tolerance, and <a class="ch" href="#simulation">chapter 10</a> shows where those 0.04&nbsp;ns go.</p>
+  <p>The record <code>functions</code> is the rest of the file, a set of thresholds for a logic input. The high threshold is 0.7 × 3.3 = 2.31, so 2.8 is a valid level with a margin of 0.49, and 1.5 lies between the thresholds. <code>is_valid</code> calls <code>margin</code>, which is declared above it; the other order would do as well. Two 1&nbsp;kΩ and 3&nbsp;kΩ resistors in parallel are 750&nbsp;Ω, and the thermal voltage at 300&nbsp;K is 25.852&nbsp;mV.</p>
+</div>
+
+<p><code>BOLTZMANN_CONSTANT</code> and <code>ELEMENTARY_CHARGE</code> come with the language. The prelude gives you the constants <code>PI</code>, <code>EULER_NUMBER</code>, <code>ELEMENTARY_CHARGE</code>, <code>BOLTZMANN_CONSTANT</code>, <code>PLANCK_CONSTANT</code>, <code>SPEED_OF_LIGHT</code>, <code>ELECTRIC_CONSTANT</code>, <code>MAGNETIC_CONSTANT</code>, <code>CELSIUS_TO_KELVIN</code> and <code>inf</code>. <a class="ch" href="#core-std">Chapter 40</a> lists them with their values, next to the methods a number has.</p>
+
+<h3>When a computation cannot continue</h3>
+
+<p>A computation that cannot continue is a <strong>fault</strong>. Integer division by zero is one; <a class="ch" href="#types">chapter 6</a> adds two, an index outside its array and <code>unwrap()</code> on a <code>None</code>. A fault in a constant or a param default is reported when the design is built. A fault during a run ends the analysis and names the instance and the time.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table class="codes">
+  <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+  <tbody>
+  <tr><td>E0180</td><td><code>let x = 1 + 1.0;</code></td><td>An integer and a float never mix by themselves. Write both as floats, <code>1.0 + 1.0</code>, or convert: <code>n as f64 + 1.0</code>.</td></tr>
+  <tr><td>E0909</td><td><code>let a: u8 = 300;</code></td><td>The literal does not fit the type. Write a value the type holds, or a wider type.</td></tr>
+  <tr><td>E0905</td><td><code>let c = 'a';</code></td><td>There is no character type. Use a string, <code>"a"</code>, or the number you mean.</td></tr>
+  <tr><td>E0903</td><td><code>let module = 2;</code></td><td>A keyword is not a name. Choose another, or write <code>r#module</code>.</td></tr>
+  </tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>In <code>arith.msl</code>, change <code>a + 10</code> to <code>a + 100</code> and predict <code>wrapped</code> before you run. (94: 350 does not fit eight bits, and 350 − 256 is 94.) Then, in <code>functions.msl</code>, add a function <code>series(a: f64, b: f64) -&gt; f64</code> and emit <code>series(1k, 3k) / parallel(1k, 3k)</code>. (The ratio is 4000 / 750: the record prints 5.333333e0.) Last, the "Try it" of <a class="ch" href="#welcome">chapter 1</a> changed the capacitor to 2.2&nbsp;nF: emit <code>crossing(2.2 * TAU, 0.5)</code> and hold it against the 1.524897&nbsp;µs that run printed. (1.524924e-6: the run was 0.03&nbsp;ns early.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>You can write the numbers of a design and compute with them, and you know what the arithmetic does at its edges. Everything so far was computed once, at one instant, and printed. A circuit is the opposite: it has values that last, and change. <a class="ch" href="#values">Chapter 3</a> puts a value on a wire: a clock, a counter that counts its edges, and a record at every edge, which is where the 8-bit wrap of this chapter happens in hardware.</p>
+</section>

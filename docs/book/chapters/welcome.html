@@ -432,13 +432,6 @@ vout ends at 0.9933 V</pre>
 
 <p>From here on a Python listing is a whole program, and a listing in Rust shows the lines of <code>main</code> that are new; the lines around them are the ones above, and its <code>use</code> line grows with the names a listing mentions. <a class="ch" href="#host">Chapter 42</a> is the reference of the host library, with everything these boxes leave out.</p>
 
-<h3>Where this goes</h3>
-
-<p>You have a project that runs, a bench that reports, and three ways to ask it a question. Every design of this book, up to a converter with its controller, is built from what this chapter showed: modules with ports and params, behavior in <code>analog</code> and <code>digital</code> blocks, a bench, and records. Some forms of the language are not built yet. Where an example of this book meets one, the page shows the refusal the command prints, with its code.</p>
-
-<p>The filter left its numbers on the page: a time constant, a level, a logarithm. <a class="ch" href="#language">Chapter 2</a> writes them in MSL, and with them the arithmetic every model uses: numbers and their types, expressions, constants and functions.</p>
-
-
 <div class="callout mistake">
   <p class="callout-label">Common mistakes</p>
   <div class="table-wrap"><table class="codes">
@@ -455,5 +448,11 @@ vout ends at 0.9933 V</pre>
   <p class="callout-label">Try it</p>
   <p>A param can be set for one run without touching the source: <code>piperine run step --param c1.c=2.2e-9</code>. Before you run it, say at what time the <code>trip</code> record will appear. (The time constant is now 2.2&nbsp;µs, so 2.2&nbsp;µs&nbsp;·&nbsp;ln&nbsp;2 = 1.525&nbsp;µs.) Then add a second <code>Monitor</code> to the bench, <code>let high = Monitor(vout) { level: 0.9 };</code>, and say where its record falls before you look. (At 1&nbsp;µs&nbsp;·&nbsp;ln&nbsp;10 = 2.3026&nbsp;µs; the run prints <code>@2.302383e-6 Step.high trip v=9.000000e-1</code>.)</p>
 </div>
+
+<h3>Where this goes</h3>
+
+<p>You have a project that runs, a bench that reports, and three ways to ask it a question. Every design of this book, up to a converter with its controller, is built from what this chapter showed: modules with ports and params, behavior in <code>analog</code> and <code>digital</code> blocks, a bench, and records.</p>
+
+<p>The filter left its numbers on the page: a time constant, a level, a logarithm. <a class="ch" href="#language">Chapter 2</a> writes them in MSL, and with them the arithmetic every model uses: numbers and their types, expressions, constants and functions.</p>
 </section>
 
