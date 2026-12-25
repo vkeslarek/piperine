@@ -238,7 +238,7 @@ impl Metadata {
         let mut params = Vec::new();
         let reach = GradientReach::of(ir);
         for instance in ir.instances() {
-            for (i, param) in instance.body().params().iter().enumerate().filter(|(_, param)| !param.is_inherited()) {
+            for (i, param) in instance.body().params().iter().enumerate().filter(|(_, param)| param.is_declared()) {
                 let is_excluded = excluded.iter().any(|path| path.instance == instance.path() && path.param == param.name);
                 let gradient = if is_excluded { GradientAvailability::None(NoGradientReason::Excluded) } else { reach.param(instance.id(), i as u32).into() };
                 let info = Self::param_info(ir, held, &instance, i, param);
@@ -417,7 +417,7 @@ mod tests {
         // standing in for a value; a param that has one shows it
         let origin = IrOrigin { file: "top.msl".into(), line: 1, column: 1 };
         let mut b = IrBuilder::new();
-        let param = |name: &str| BodyParam { name: name.into(), value_type: ValueType::F64, default: None, check: None, check_label: None, structural: false, origin: origin.clone() };
+        let param = |name: &str| BodyParam { name: name.into(), value_type: ValueType::F64, default: None, check: None, check_label: None, structural: false, source: Default::default(), origin: origin.clone() };
         let body = b.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param("given"), param("missing")], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![TypeConstant::Real(piperine_ir::IrReal::new(2.0))], origin });
         let ir = b.finish(top);

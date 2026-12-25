@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use piperine_abi::raw::leaf;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_ir::{BodyId, ChildValue, Ir};
+use piperine_ir::{BodyId, ChildValue, Ir, ParamSource};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
@@ -214,7 +214,7 @@ impl ParamPath {
             let operator = instances.iter().find_map(|p| ir.operator_at(p)).ok_or_else(missing)?;
             return Err(ParamPath::refuse_operator(&operator, param));
         };
-        if !instance.body().params().iter().any(|p| p.name == param && !p.is_inherited()) {
+        if !instance.body().params().iter().any(|p| p.name == param && p.is_declared()) {
             return Err(nothing(&format!("the instance `{}` has no param `{param}`", instance.path())));
         }
         Ok(ParamPath { instance: instance.path().to_string(), param: param.to_string() })
@@ -398,8 +398,9 @@ impl ParamPath {
                 if DeriveParamReads::reads(ir, *expr, index as u32) {
                     let given = ir.body(child.body).params().get(*param as usize);
                     derived.push(match given {
-                        // the param an instance above gives to count its copies (§8.5.6) has no name of the source
-                        Some(given) if given.is_inherited() => format!("the number of copies of `{}`", child.name),
+                        // a param the compiler made is named by what it holds, not by a path a host could write
+                        Some(given) if given.source == ParamSource::Multiplier => format!("the number of copies of `{}`", child.name),
+                        Some(given) if given.source == ParamSource::Captured => format!("the value `{}` captured by `{}`", given.name, child.name),
                         given => format!("{}.{}", child.name, given.map_or("?", |p| p.name.as_str())),
                     });
                 }

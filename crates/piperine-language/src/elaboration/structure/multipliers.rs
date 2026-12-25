@@ -133,7 +133,7 @@ impl StructureLowering<'_, '_, '_> {
             for (index, param) in self.handed_params(multiplier.module).into_iter().enumerate() {
                 let Some(value_type) = self.handed_type(multiplier, param) else { continue };
                 let origin = self.state.locator.declaration(param);
-                params.push(BodyParam { name: BodyParam::inherited_name(position, index), value_type, default: None, check: None, check_label: None, structural: false, origin });
+                params.push(BodyParam { name: BodyParam::inherited_name(position, index), value_type, default: None, check: None, check_label: None, structural: false, source: piperine_ir::ParamSource::Multiplier, origin });
             }
         }
         params

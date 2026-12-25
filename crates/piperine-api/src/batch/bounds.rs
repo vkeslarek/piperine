@@ -145,7 +145,7 @@ mod tests {
             let mut source = WhereSource { builder: IrBuilder::new() };
             let check = condition(&mut source);
             let mut builder = source.builder;
-            let param = |name: &str, check| BodyParam { name: name.into(), value_type: ValueType::F64, default: None, check, check_label: None, structural: false, origin: Self::origin() };
+            let param = |name: &str, check| BodyParam { name: name.into(), value_type: ValueType::F64, default: None, check, check_label: None, structural: false, source: Default::default(), origin: Self::origin() };
             let body = builder.body(BodySpec { name: "Top".into(), origin: Self::origin(), params: vec![param("p", Some(check)), param("q", None)], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
             let params = vec![TypeConstant::Real(IrReal::new(2.0)); 2];
             let top = builder.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params, origin: Self::origin() });

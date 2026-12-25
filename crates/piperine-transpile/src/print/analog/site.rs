@@ -427,6 +427,7 @@ mod tests {
                 check: None,
                 check_label: None,
                 structural: false,
+                source: Default::default(),
                 origin: at(line),
             };
             let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: at(1) };

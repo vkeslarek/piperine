@@ -76,6 +76,7 @@ impl GoldenDesigns {
                 check: None,
                 check_label: None,
                 structural: false,
+                source: Default::default(),
                 origin: at(2, 5),
             }],
             nodes: vec![port("fn", 12), port("in", 28)],

@@ -101,6 +101,7 @@ impl Corpus {
                 check: None,
                 check_label: None,
                 structural: false,
+                source: Default::default(),
                 origin: origin.clone(),
             }],
             nodes: vec![BodyNode {
@@ -182,7 +183,7 @@ fn a_check_label_round_trips_and_names_the_check() {
     // a `where` of a placed module joined into a param is judged under the placed param's name: the label survives the JSON round
     // trip, the check goes by it, and a param with no label is checked under its own name; an IR written before the field reads as none
     let origin = IrOrigin { file: "label.msl".into(), line: 1, column: 1 };
-    let own = BodyParam { name: "r".into(), value_type: ValueType::F64, default: None, check: None, check_label: None, structural: false, origin };
+    let own = BodyParam { name: "r".into(), value_type: ValueType::F64, default: None, check: None, check_label: None, structural: false, source: Default::default(), origin };
     let labelled = BodyParam { check_label: Some("laplace_nd#[0].den".into()), ..own.clone() };
     let back: BodyParam = serde_json::from_str(&serde_json::to_string(&labelled).expect("serialize")).expect("deserialize");
     assert_eq!(back, labelled);
