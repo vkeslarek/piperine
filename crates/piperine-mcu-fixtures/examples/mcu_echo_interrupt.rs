@@ -26,10 +26,10 @@ impl InterruptEcho {
         panic!("the handler of the fixture panics");
     }
 
-    /// The handler that never returns and calls nothing.
+    /// The handler that never returns and never calls the chip. The machine sleeps in it: the thread outlives the run.
     fn spins(_source: InterruptSource) {
         loop {
-            std::hint::spin_loop();
+            std::thread::sleep(std::time::Duration::from_secs(1));
         }
     }
 

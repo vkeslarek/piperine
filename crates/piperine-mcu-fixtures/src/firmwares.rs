@@ -10,7 +10,7 @@
 //! - `FlexToggle`: GPIO 3 in turn driven high, read with a pull-up, driven low open-drain and released, each 1 ms.
 //! - `DacRamp`: the DAC on GPIO 16 ramps by 16 codes each 1 ms, wrapping at full scale.
 //! - `PanicAtPass`: panics in its third pass of the loop, at 2 ms.
-//! - `Spinner`: spins in `loop_once` without a call to the chip, which the watchdog catches.
+//! - `Spinner`: never leaves `loop_once` and never calls the chip, which the watchdog catches.
 //! - `LiveCount`: counts the firmwares of its library alive in the process, in a `static`, and prints `live=<n>` each 1 ms.
 
 use std::fmt::Write;
@@ -219,7 +219,8 @@ impl Sketch for PanicAtPass {
     }
 }
 
-/// Spins in `loop_once` with no call to the chip: the watchdog's case.
+/// Never leaves `loop_once` and never calls the chip: the watchdog's case. The machine sleeps in the loop, because the thread
+/// the watchdog gives up on lives as long as the process and would hold a core of it.
 pub struct Spinner;
 
 impl Sketch for Spinner {
@@ -231,7 +232,7 @@ impl Sketch for Spinner {
 
     fn loop_once(&mut self, _chip: &mut Simulated) {
         loop {
-            std::hint::spin_loop();
+            std::thread::sleep(std::time::Duration::from_secs(1));
         }
     }
 }
