@@ -6,6 +6,7 @@
 //! [`LanguageItem`]; a later item is one more variant and one more row of [`LanguageItem::PATHS`], which names its path
 //! and the [`ItemShape`] of its declaration.
 
+use crate::msl::lexer::NumberLiteral;
 use std::collections::BTreeMap;
 
 use super::declaration::DeclarationKind;
@@ -552,21 +553,15 @@ impl NumberFamily {
     /// The family and width a prelude name of a family gives (exception 7, P1.3): `u1` to `u128`, `i1` to `i128`,
     /// `f16`, `f32`, `f64`, `f128`, and `usize` and `isize`, which are `UInt<64>` and `Int<64>` (§1 Resolution).
     pub fn of_name(name: &str) -> Option<(NumberFamily, u8)> {
-        match name {
-            "usize" => return Some((NumberFamily::Unsigned, 64)),
-            "isize" => return Some((NumberFamily::Signed, 64)),
-            _ => {}
-        }
-        let digits = name.get(1..)?;
-        if digits.is_empty() || digits.starts_with('0') || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-            return None;
-        }
-        let width: u16 = digits.parse().ok()?;
-        let family = match name.as_bytes().first()? {
-            b'u' if (1..=128).contains(&width) => NumberFamily::Unsigned,
-            b'i' if (1..=128).contains(&width) => NumberFamily::Signed,
-            b'f' if [16, 32, 64, 128].contains(&width) => NumberFamily::Float,
-            _ => return None,
+        let (family, width) = match name {
+            "f16" => (NumberFamily::Float, 16),
+            "f32" => (NumberFamily::Float, 32),
+            "f64" => (NumberFamily::Float, 64),
+            "f128" => (NumberFamily::Float, 128),
+            _ => {
+                let (signed, width) = NumberLiteral::integer_type(name)?;
+                (if signed { NumberFamily::Signed } else { NumberFamily::Unsigned }, width)
+            }
         };
         Some((family, u8::try_from(width).ok()?))
     }

@@ -5,6 +5,7 @@
 //! a member (`inst.name`, `bundle.field`, `carrier.method()`) resolves to.
 
 
+use piperine_language_fixtures::source_rebuild::SourceRebuild;
 use piperine_language::pom::{CallClass, Design, BodyExpressionId, BodyExpressionKind, PortKind, Reflect, PomResolution, StructClass};
 use piperine_language::types::Types;
 use piperine_language_fixtures::checked::CheckedSource;

@@ -403,7 +403,6 @@ impl Design {
         let mut problems = Vec::new();
         self.check_crates(&mut problems);
         self.check_links(&mut problems);
-        self.index.check(self, &mut problems);
         self.check_nodes(&mut problems);
         self.check_reachability(&mut problems);
         // The parent table is read through the nodes, so it is checked once every id is known to be in range.

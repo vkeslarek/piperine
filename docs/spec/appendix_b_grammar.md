@@ -14,8 +14,8 @@ The language has **64** such constructs. Everything else a model uses is the sta
 
 | Kind | Items | Count |
 | --- | --- | --- |
-| keywords | `module` `nature` `signal` `on` `out` `flip` `after`; the second uses of `in` and `extern` (A.1) | 9 |
-| contextual keywords | `analog`, `digital` before `for` or `<`; `alias` before an identifier; `gnd` as a value name | 4 |
+| keywords | `module` `nature` `signal` `on` `out` `flip` `after` `gnd`; the second uses of `in` and `extern` (A.1) | 10 |
+| contextual keywords | `analog`, `digital` before `for` or `<`; `alias` before an identifier | 3 |
 | operators | `+>`, `<-` | 2 |
 | calls | optional trailing parameters (`Omittable`), named arguments (§3.2) | 2 |
 | literals | SI suffixes | 1 |
@@ -52,7 +52,7 @@ The language has **64** such constructs. Everything else a model uses is the sta
 | 18 | named arguments | call rule | `name: value` after the positional arguments | §3.2 |
 | 19 | SI suffixes | literal | `1k`, `2.2u`: an `f64` times a power of ten | A.2 |
 | 20 | `Event` | type | something that fires at instants | §13 |
-| 21 | `Analysis` | type | the closed enum `Dc`, `Transient`, `Ac`, `Noise`, `Static` | §11.1 |
+| 21 | `Analysis` | type | the closed enum `Dc`, `Transient`, `Ac`, `Noise` | §11.1 |
 | 22 | `uN` / `iN` / `fN` | types | `UInt<N>`, `Int<N>`, `Float<N>` and their short names | §1 |
 | 23 | `Repr` | trait | lays a value type out on levels | §2 |
 | 24 | `Nature` | trait | the bound satisfied by every nature | §6 rule 4, §8.3 |
@@ -78,7 +78,7 @@ The language has **64** such constructs. Everything else a model uses is the sta
 | 44 | `#[derivative(f, …)]` | attribute | the derivatives of an `extern "C" fn` | §3 rules 2 and 11 |
 | 45 | `#[derive(Repr)]` | attribute | derives the level layout | §2 |
 | 46 | `#[link(…)]` on an extern module | attribute | names the foreign implementation | §8.5 |
-| 47 | `gnd` | contextual keyword | the reference node of every continuous nature, a name no item and no binding may take (`E0457`) | §6 rule 1 |
+| 47 | `gnd` | keyword | the reference node of every continuous nature | §6 rule 1 |
 | 48 | `"osdi"` | ABI string | an OSDI analog model | §8.5 |
 | 49 | `"cosim"` | ABI string | a cosimulated discrete model | §8.5 |
 | 50 | `sim` | reserved stream | a `finish` record ends the analysis | §19 rule 2 |
@@ -128,8 +128,7 @@ that probes is not (`E0321`, §8.1.19). *(PARA REVISÃO, pending user review)*
 | 2 | integer or float width † | `const` | no | no | `E0103` |
 | 3 | range or condition of a `for`/`if` at the statement level of a module body or of a `digital` block (generation) † | `const` | no | no | `E0340` |
 | 4 | the template at the head of a placement; a condition, index or call that chooses structure: a connection, the target of a contribution or a definition, an event head † | `const` | no | no | `E0362` (template), `E0188` (an index that does not fold), `E0133` (a condition or a call) |
-| 5 | argument of a parameter declared `#[stage(S)]` (a param read there is structural where `S` is `const`, in a stream name not) | `S` | no | no (`E0352`, where the code is `E0188`) | `E0188`, or the code the item's section gives: `E0602` for the stream name of `emit`, `E0607` for one that is not identifiers joined by `.`; `E0444` for the `ttol` and `etol` of `cross` (**D-3**), a value that is not finite and positive, known at elaboration, being `E0510` there, at the run otherwise; `E0458` for `second_integral`, `steady`, `response`, `reltol` and `abstol` of `convolve` |
-| 6 | argument of `include_str` | `const` | no | no | `E0611` (reworded: "not a `str` known at elaboration") |
+| 5 | argument of a parameter declared `#[stage(S)]` (a param read there is structural where `S` is `const`, in a stream name not) | `S` | no | no (`E0352`, where `S` is `const`, else yes) | `E0188`, the message naming the parameter; `E0607` for a stream name of `emit` that is not identifiers joined by `.`; a `ttol` or `etol` of `cross` that is not finite and positive is `E0510`, at elaboration where it is known there and in the run otherwise |
 | 7 | default of a param † | `const` | no | no (`E0352`) | `E0321`; `E0323` when the excess is an `analysis`-stage read |
 | 8 | bound param value (a placement's block, an alias's block, a template) | `param` | no | no (`E0352`) | `E0321`; `E0323` likewise |
 | 9 | `where` of a param (this param and earlier ones); `where` of a module (const generics and params) | `param` | no | no | `E0318`; module: `E0304`, and `E0802` when a host `set` makes it false |
@@ -137,17 +136,15 @@ that probes is not (`E0321`, §8.1.19). *(PARA REVISÃO, pending user review)*
 | 11 | `where` of a signal (the committed value, and what a param `where` reads) | `param` | no | no | `E0318`; `E0231` when it is false |
 | 12 | definition, anonymous definition, the delay of its `after` | `discrete` | no | yes | `E0336` |
 | 13 | argument of an `in` port | `discrete` | no | yes | `E0316` |
-| 14 | argument of `at` | `discrete` | no | yes | `E0442` |
-| 15 | `td` of `delay` when `max` is left out; `max` of `delay` (whether it is given: †, §8.1.2) | `analysis` | no | yes | `E0452` |
 | 16 | selector of a contribution to a branch that has a potential contribution (§11 rule 3) | `solve` | no | n/a | `E0414`. When every selector of the branch is at most `param`, those params are structural and two kinds enabled together are `E0415`; else `E0418` in the run |
 | 18 | trip count of a loop whose body places or contributes † | `const` | no | n/a | `E0416` |
-| 20 | body `let`; operand of a module with a result; result expression; event head of `on`; the operands of the core modules; the arguments of a function over a carrier (`ddt`, `delay`, `last_accepted`, `convolve`) other than the carrier and other than those rows 5 and 15 name (`td` when `max` is given) | `linearized` | no | yes | none |
+| 20 | body `let`; operand of a module with a result; result expression; event head of `on`; the operands of the core modules; the arguments of a function over a carrier (`ddt`, `delay`, `delay_within`, `last_accepted`, `convolve`) other than the carrier and other than those row 5 names | `linearized` | no | yes | none |
 | 21 | connection of a carrier or node port | a reference (identity only) | no | no | `E0133`; an expression at an `out` port `E0314`, at a carrier port that is no `in` port `E0315` |
 | 22 | reaction body: guard, statements, the value and the `after` of a commit, the field values of an `emit` | `continuous` | yes | no (`E0350`, an event source included) | `E0450` |
 | 23 | `analog` block: statements, the right side of `+>`, the field values of an `emit` | `linearized` | yes, a trace: never `sim`, `checks` (`E0603`) | yes | none |
 | 24 | body of a `fn`, a method, a closure | what the call site admits | if the call site does | no (`E0350`) | at the call, the code of the caller's position |
 
-Rows 17 and 19 are retired, row 5 holding them, and their numbers are not reused.
+Rows 6, 14, 15, 17 and 19 are retired, row 5 holding them, and their numbers are not reused.
 
 Row 16 is judged by elaboration, which alone knows the branch a contribution reaches (`E0414`, `E0415`; `E0418` in the run): which contributions share a branch is known only once the nodes a port, an alias or an index names are resolved; the content stage of a selector adds nothing to its stage. The carrier and the `b` of a function over a carrier are references, read as a probe's are, and are in no row; the function stands where a probe stands (rows 20, 22, 23 and 24) and the result of `last_accepted` is `solve`. In row 20 the operands are those of a module placed in a module body: inside `analog` they are statements of row 23. Rows 20 and 24 admit `linearized` as row 23 does (SM-23, user-approved 2026-12-22): `ddx`, `ac_stim` and `bound_step` stand wherever the module computes a run-time value, and only a reaction body (row 22) refuses them, `E0450`, since no small-signal sweep exists at an event instant (PARA REVISÃO). A `linearized` read in a definition is the code of row 12, `E0336`. Row 15 holds the `max` of `delay` beside its `td`: either sizes the delay line once per analysis (§14.6.2). *(PARA REVISÃO, pending user review)*
 
@@ -168,9 +165,8 @@ Which expression forms stand in which position is a consequence of the stage of 
 3. Placing a module is allowed where "Places" says yes and nowhere else: a placement in a reaction body or in a `fn` is
    `E0350`, an instance in a `for` whose trip count is not `const` is `E0416` (row 18). Placing `at` in an
    `analog` block is a placement like any other there; in a reaction body it is `E0350`; in the body of a `fn` whose result is `Event` it is placed
-   where the `fn` is called (*PARA REVISÃO, pending user review*); and `E0443` is retired: the `Event` of a `cross` or an `at` that stands as a definition or an argument is judged as any `Event` there (`E0441`, Part IV §13 rules 10 and 22). `ddt`,
-   `delay`, `convolve`, `last_accepted`, `limit` and `cross` are functions over a carrier: they place nothing and stand where a probe stands, in a
-   reaction body and a `fn` too (§14 rule 3a).
+   where the `fn` is called (*PARA REVISÃO, pending user review*); and `E0443` is retired: the `Event` of a `cross` or an `at` that stands as a definition or an argument is judged as any `Event` there (`E0441`, Part IV §13 rules 10 and 22). A function
+   over a carrier places nothing and stands where a probe stands, in a reaction body and a `fn` too (§14 rule 3a).
 4. A generation `for` or `if` (rows 3 and 4) unrolls over `const` values, one instance per iteration; under a `const`
    condition an `if` or `match` in `analog` elaborates one arm, and under any other every arm exists.
 5. The environment functions are not elaboration constants: none of them stands in a `const` position.
@@ -324,7 +320,7 @@ The productions of B.3.2 differ from the design's listing in the places below. E
 | # | Production | Change | Required by |
 | --- | --- | --- | --- |
 | 1 | `nature_decl`, `module_decl` | `attrs 'pub'?` in front | `pub module idt` (§8.3), the prelude exports of §22 |
-| 2 | `nature_decl` | no body: `;` after the name and generics, the capabilities written as impls (a body is `E0900`, its help naming each `impl`) | the declarations of §4 |
+| 2 | `nature_decl` | no body: `;` after the name and generics, the capabilities written as impls (a body is `E0900`) | the declarations of §4 |
 | 3 | `fn_decl`, `fn_param` | `self` as a parameter; a named variadic `..name: F` (§3.2.11); an `attrs` on a parameter, `#[stage(S)]` alone (any other attribute, `#[doc]` included, is `E0904`, a doc comment `E0900`; an attribute on `self` is `E0904`; B.3.6) | `pub fn celsius(self)` (§3.1); §3 rule 10 |
 | 4 | `impl_block`, `impl_item` | an `impl` may hold `const` items | `pub const Z: Logic` (§22.3) |
 | 5 | `method_call` | new: a method call takes named arguments too | §3.2: one rule covers methods |
@@ -488,6 +484,7 @@ postfix        ::= '.' IDENT                                                   /
                  | '?'
 args           ::= '(' ( argument ',' )* ')'                                    // `argument` (B.3.2) carries the forwarded `..name`
 primary        ::= literal
+                 | 'gnd'                                                        // the reference node (§6 rule 1)
                  | path
                  | struct_expr
                  | '(' expr ')'

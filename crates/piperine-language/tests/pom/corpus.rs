@@ -2,6 +2,7 @@
 //! parser returned, and every fence builds without breaking an invariant.
 
 
+use piperine_language_fixtures::source_rebuild::SourceRebuild;
 use piperine_language::msl::parser::SourceParser;
 use piperine_language::pom::Design;
 use serde_json::{Value, json};

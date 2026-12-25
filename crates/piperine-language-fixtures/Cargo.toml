@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 piperine-language = { path = "../piperine-language" }
 piperine-ir = { path = "../piperine-ir" }
+stacker = "0.1.25"
 
 [lints]
 workspace = true

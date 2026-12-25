@@ -41,9 +41,9 @@ Design::builder()
 * `Design::load(path)` reads a tree from disk: `mod b;` loads `b.msl` or `b/mod.msl` beside the
   declaring file, following Rust's layout. An unreadable root gives an empty root and one
   `E0161`.
-* Every file keeps its text and the syntax tree the parser returned (`SourceFile::ast()`), and
-  `SourceFile::to_ast()` rebuilds that tree from the POM alone, spans included: the POM is
-  lossless.
+* Every file keeps its text. The POM is lossless: the syntax tree of a file can be rebuilt from
+  the design alone, spans included (the walk lives in `piperine-language-fixtures`,
+  which the POM's tests hold against the parser).
 
 ## A quick tour
 

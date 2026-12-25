@@ -1,7 +1,7 @@
 //! Handles over modules: their ports, params, signals, `let` names, definitions and generation.
 
 use super::{Behavior, Declaration, ReflectedExpression, ReflectedInstance, ReflectedNature, ReflectedPattern, Reflect, ReflectedType};
-use crate::pom::body::{BehaviorKind, BodyTypeKind};
+use crate::pom::body::BehaviorKind;
 use crate::pom::declaration::{
     BindingData, BindingOrigin, DeclarationKind, DefinitionData, Direction, GenerationElseNode, GenerationData, LetData,
     ModuleData, ParamData, PortData, SignalData,
@@ -11,7 +11,6 @@ use crate::pom::Design;
 use crate::pom::ids::DeclarationId;
 use crate::pom::resolution::{PortKind, PomResolution};
 use crate::pom::body::LiteralKind;
-use crate::pom::language_items::LanguageItem;
 
 
 
@@ -294,19 +293,7 @@ impl<'d> ReflectedParam<'d> {
         self.data().where_.map(|e| self.declaration.design().expression(e))
     }
 
-    /// No default, and a type that is neither `Option<t>` nor `t?` of `std/option.msl` (§3.2.7).
-    pub fn is_required(self) -> bool {
-        if self.data().default.is_some() {
-            return false;
-        }
-        let design = self.declaration.design();
-        match &design.type_node(self.data().value_type).kind {
-            BodyTypeKind::Path(p) => design.path_node(*p).segments.last().is_none_or(|s| !design.language_items().names(s.resolution, LanguageItem::Option)),
-            // `t?` is the same type as `Option<t>`: omitting it is allowed
-            BodyTypeKind::Optional(_) => false,
-            _ => true,
-        }
-    }
+
 }
 
 
@@ -800,6 +787,6 @@ impl<'d> ReflectedModule<'d> {
     /// in source order.
     pub fn instantiated_by(self) -> Vec<super::ReflectedInstance<'d>> {
         let design = self.declaration().design();
-        design.index.instantiated_by(self.declaration().id()).iter().map(|e| super::ReflectedInstance::new(design, *e)).collect()
+        design.index().instantiated_by(self.declaration().id()).iter().map(|e| super::ReflectedInstance::new(design, *e)).collect()
     }
 }

@@ -1,6 +1,6 @@
 //! Stage 9: the reverse tables. Everything here is derived from the resolved
 //! design: where a declaration is named, who writes it, who instantiates it.
-//! The tables are computed once at the end of the build and only read after.
+//! The tables are computed the first time a resolved design is asked for them.
 
 use std::collections::BTreeMap;
 
@@ -41,45 +41,6 @@ pub struct PomIndex {
 }
 
 impl PomIndex {
-    /// Every id a table holds names a node of `design`; one message per id that does not.
-    pub(crate) fn check(&self, design: &Design, problems: &mut Vec<String>) {
-        let (decls, exprs, stmts) = (design.declaration_count(), design.expression_count(), design.statement_count());
-        let (pats, paths) = (design.pattern_count(), design.path_count());
-        for (d, list) in self.references.iter().enumerate() {
-            for r in list {
-                let (kind, id, len) = match r {
-                    ReferenceId::Path(p) => ("path", p.0, paths),
-                    ReferenceId::Member(e) => ("expression", e.0, exprs),
-                    ReferenceId::Pattern(p) => ("pattern", p.0, pats),
-                };
-                if id as usize >= len {
-                    problems.push(format!("index: declaration {d} is referenced by {kind} {id}, which does not exist"));
-                }
-            }
-        }
-        for (d, list) in self.writers.iter().enumerate() {
-            for w in list {
-                let (kind, id, len) = match w {
-                    WriterId::Definition(x) => ("declaration", x.0, decls),
-                    WriterId::Commit(s) => ("statement", s.0, stmts),
-                };
-                if id as usize >= len {
-                    problems.push(format!("index: declaration {d} is written by {kind} {id}, which does not exist"));
-                }
-            }
-        }
-        for (d, list) in self.instantiated_by.iter().enumerate() {
-            for e in list.iter().filter(|e| e.index() >= exprs) {
-                problems.push(format!("index: declaration {d} is instantiated by expression {}, which does not exist", e.0));
-            }
-        }
-        for (name, len) in [("references", self.references.len()), ("writers", self.writers.len()), ("instantiated_by", self.instantiated_by.len())] {
-            if len > decls {
-                problems.push(format!("index: the {name} table has {len} rows for {decls} declarations"));
-            }
-        }
-    }
-
     /// Returns the indexed references to a declaration, or an empty slice if none are indexed.
     pub fn references(&self, decl: DeclarationId) -> &[ReferenceId] {
         self.references.get(decl.index()).map_or(&[], Vec::as_slice)

@@ -6,6 +6,7 @@
 //! parse-phase row of the spec's error tables and the guard that keeps the
 //! fixtures complete; the last checks the miette graphical rendering.
 
+use piperine_language_fixtures::source_rebuild::SourceRebuild;
 use piperine_language::msl::{Diagnostic, Severity, Span};
 use piperine_language::msl::parser::{ExpressionGrammar, MAX_DEPTH, SourceParser};
 

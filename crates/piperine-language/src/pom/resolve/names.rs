@@ -388,12 +388,6 @@ impl Names<'_, '_> {
         }
     }
 
-    /// The reference node, when `name` read as a value is it. §6 rule 1: no declaration binds `gnd`, so a bare `gnd` read as
-    /// a value is the node, before any frame (block imports and globs, locals, module members, generics).
-    fn reference_node(name: &str, prefer: Prefer) -> Option<PomResolution> {
-        (prefer == Prefer::Values && name == PomResolution::GROUND_KEYWORD).then_some(PomResolution::Ground)
-    }
-
     /// The declaration `name` is through the globs of one block: `Err` when two globs bring different ones (ambiguous).
     fn glob_hit(&self, globs: &[DeclarationId], name: &str, prefer: Prefer, visiting: &mut Vec<Visit>) -> Result<Option<DeclarationId>, ()> {
         let mut found = None;
@@ -412,9 +406,6 @@ impl Names<'_, '_> {
 
     /// A single name seen from here.
     fn lookup(&self, name: &str, prefer: Prefer, visiting: &mut Vec<Visit>) -> Option<PomResolution> {
-        if let Some(reference_node) = Self::reference_node(name, prefer) {
-            return Some(reference_node);
-        }
         let mut hidden = false;
         for frame in self.frames.iter().rev() {
             match frame {

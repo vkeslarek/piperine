@@ -1562,6 +1562,7 @@ version = "0.4.0"
 dependencies = [
  "piperine-ir",
  "piperine-language",
+ "stacker",
 ]
 
 [[package]]

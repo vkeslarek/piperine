@@ -131,7 +131,7 @@ impl<'d> Declaration<'d> {
     /// Every definition and commit whose place is rooted at this declaration, in source order.
     pub(super) fn writers_of(self) -> Vec<ReflectedWriter<'d>> {
         self.design
-            .index
+            .index()
             .writers(self.id)
             .iter()
             .filter_map(|w| match *w {
@@ -257,7 +257,7 @@ pub trait Reflect<'d>: Copy {
     fn references(self) -> Vec<ReflectedReference<'d>> {
         let d = self.declaration();
         d.design()
-            .index
+            .index()
             .references(d.id())
             .iter()
             .map(|r| match *r {

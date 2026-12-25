@@ -12,6 +12,7 @@
 //! - `observable_lines`: `ObservableLines`, the `observable` lines of a structural print set apart; `arena_paths`:
 //!   `ArenaPaths`, a structural print with its references to the type arena named by their paths; `charge_locals`:
 //!   `ChargeLocals`, a hand-built golden of a device with its charge held by the local its signal names.
+//! - `source_rebuild`: `SourceRebuild`, the syntax tree of a source file rebuilt from its design.
 //! - `implementations`: `ImplementationScan`, the scan of every declaration the impl index of a design replaces.
 //! - `std_crate`: `StdCrate`, a standard library written in a test and a root crate over it.
 //! - `twin`: `TwinSource`, a twin of `tests/e2e/twins/` loaded from disk.
@@ -38,6 +39,7 @@ pub mod observable_lines;
 pub mod pom;
 pub mod prelude_design;
 pub mod refusals;
+pub mod source_rebuild;
 pub mod std_crate;
 pub mod spec_corpus;
 pub mod spec_tables;

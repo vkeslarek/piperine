@@ -3,6 +3,7 @@
 //! file, determinism, and thread safety.
 
 
+use piperine_language_fixtures::source_rebuild::SourceRebuild;
 use piperine_language::msl::parser::SourceParser;
 use piperine_language::pom::{Design, FileId, Reflect, SourceFile};
 use piperine_language_fixtures::pom::PomSource;
@@ -15,7 +16,7 @@ fn build_retains_name_text_and_ast() {
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].name(), "top.msl");
     assert_eq!(files[0].text(), text);
-    assert_eq!(files[0].ast(), &SourceParser::parse(text).file);
+    assert_eq!(files[0].to_ast(), SourceParser::parse(text).file);
 }
 
 #[test]

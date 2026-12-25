@@ -3,9 +3,8 @@
 //! A private `logos` automaton (`Raw`) recognizes the lexical shapes; [`Lexer`]
 //! and [`NumberLiteral`] classify them: keywords against [`KEYWORDS`], number
 //! literals against Appendix A.2, doc comments against A.4. Contextual
-//! keywords (`analog`, `digital`, `potential`, `flow`, `value`, `resolve`, and `gnd`, A.1)
-//! stay [`Token::Identifier`]; the parser decides by position: `gnd` is the reference node where a value name is read
-//! and an ordinary identifier after `.` or `::` and as a field or variant name (A.1 rule 6).
+//! keywords (`analog`, `digital`, `potential`, `flow`, `value` and `resolve`, A.1)
+//! stay [`Token::Identifier`]; the parser decides by position.
 //!
 //! `>` is always a single [`Punctuation::GreaterThan`] token (so `Vec<Vec<T>>` needs no
 //! splitting); the parser joins `>>`, `>=` and `>>=` from adjacent spans.
@@ -139,6 +138,8 @@ pub enum Keyword {
     Flip,
     /// `after`.
     After,
+    /// `gnd`, the reference node.
+    Gnd,
 }
 
 /// Every reserved word and its spelling: the one place the two meet.
@@ -159,9 +160,14 @@ pub const KEYWORDS: &[(&str, Keyword)] = &[
     ("virtual", Keyword::Virtual), ("yield", Keyword::Yield), ("try", Keyword::Try), ("gen", Keyword::Generation),
     ("module", Keyword::Module), ("nature", Keyword::Nature), ("signal", Keyword::Signal),
     ("on", Keyword::On), ("out", Keyword::Out), ("flip", Keyword::Flip), ("after", Keyword::After),
+    ("gnd", Keyword::Gnd),
 ];
 
 impl Keyword {
+    /// The keywords A.1 adds to Rust's: the only words `r#` can spell as identifiers.
+    pub const ADDED: [Keyword; 8] =
+        [Keyword::Module, Keyword::Nature, Keyword::Signal, Keyword::On, Keyword::Out, Keyword::Flip, Keyword::After, Keyword::Gnd];
+
     /// The keyword spelled `s`, if it is one.
     pub fn from_str(s: &str) -> Option<Keyword> {
         KEYWORDS.iter().find(|(w, _)| *w == s).map(|(_, k)| *k)
@@ -305,7 +311,7 @@ impl Punctuation {
 pub enum Token {
     /// An identifier, contextual keywords included.
     Identifier(String),
-    /// `r#word` for one of the seven added keywords: the word, no prefix.
+    /// `r#word` for one of the eight added keywords: the word, no prefix.
     RawIdentifier(String),
     /// A reserved keyword.
     Keyword(Keyword),
@@ -380,7 +386,7 @@ enum Raw {
     // Rust's identifiers: `XID_Start` or `_`, then `XID_Continue`.
     #[regex(r"[\p{XID_Start}_][\p{XID_Continue}]*")]
     Identifier,
-    // `r#word`: a raw identifier (only the seven added keywords are accepted).
+    // `r#word`: a raw identifier (only the eight added keywords are accepted).
     #[regex(r"r#[\p{XID_Start}_][\p{XID_Continue}]*")]
     RawIdentifier,
     // `r"..."`, `r#"..."#`: the callback finds the closing quote and hashes.
@@ -600,16 +606,13 @@ impl<'source> Lexer<'source> {
         }
     }
 
-    /// The seven keywords A.1 adds: the only words `r#` can spell as identifiers.
-    const ADDED_KEYWORDS: [&'static str; 7] = ["module", "nature", "signal", "on", "out", "flip", "after"];
-
     /// `r#word`: an identifier for an added keyword, `E0900` for any other word.
     fn raw_identifier(&mut self, word: &str, span: Span) {
-        if Lexer::ADDED_KEYWORDS.contains(&word) {
+        if Keyword::from_str(word).is_some_and(|keyword| Keyword::ADDED.contains(&keyword)) {
             self.tokens.push((Token::RawIdentifier(word.to_string()), span));
             return;
         }
-        let list = Lexer::ADDED_KEYWORDS.map(|word| format!("`{word}`")).join(", ");
+        let list = Keyword::ADDED.map(|keyword| format!("`{}`", keyword.as_str())).join(", ");
         self.diagnostics.push(
             Diagnostic::new(
                 "E0900",
@@ -883,7 +886,7 @@ impl<'text> NumberLiteral<'text> {
 
     /// The width and signedness of an integer type suffix: `uN` and `iN` for `N` in
     /// `1..=128` (§1 rule 5), and `usize` and `isize` (64 bits).
-    fn integer_type(suffix: &str) -> Option<(bool, u32)> {
+    pub(crate) fn integer_type(suffix: &str) -> Option<(bool, u32)> {
         let signed = suffix.starts_with('i');
         let width = match suffix {
             "usize" | "isize" => 64,

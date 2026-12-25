@@ -151,7 +151,7 @@ fn a_function_named_like_a_dependency_does_not_clash_with_it() {
 fn nature_str_and_the_core_primitives_are_items_of_std_in_the_prelude() {
     // packages~7694a927: "Everything else that looks built in, Nature, str and the core primitives like ddt and cross, is
     // an ordinary item of std that reaches you through the prelude": `std::core` declares the four, the prelude re-exports
-    // `std::core`, and a crate's own `ddt` hides the library's as it hides any prelude name, where a `fn gnd` is `E0457`
+    // `std::core`, and a crate's own `ddt` hides the library's as it hides any prelude name, where a `fn gnd` is `E0903`
     let core = StandardLibrary::normalized(&["core.msl"]);
     for declared in ["extern \"intrinsic\" struct str;", "extern \"intrinsic\" trait Nature {}", "extern \"intrinsic\" fn ddt<N: Continuous>(", "extern \"intrinsic\" fn cross<N: Continuous>("] {
         assert!(core.contains(declared), "std::core declares `{declared}`");
@@ -161,7 +161,7 @@ fn nature_str_and_the_core_primitives_are_items_of_std_in_the_prelude() {
     let ran = Model::written("own.msl", own).run(Faulty::operating_point_of("Top")).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.signal("Top.a"), 42.0, "this crate's ddt hides the library's");
     let faulty = Faulty::elaborating("packages~7694a927", "fn gnd() {}\nmodule Top() { }\n", "Top");
-    assert_eq!(faulty.first("E0457").message, "`gnd` is the reference node and cannot be redefined (§14 rule 1)");
+    assert_eq!(faulty.first("E0903").message, "`gnd` is a reserved keyword and cannot be used as an identifier");
 }
 
 #[test]
@@ -195,13 +195,13 @@ fn the_include_str_table_runs() {
 }
 
 #[test]
-fn e0611_is_raised_for_an_include_str_path_that_reads_the_solve() {
-    // packages~64f2111d: "E0611 include_str(pick()) where pick reads the solve": the path is read at elaboration, so it admits
+fn e0188_is_raised_for_an_include_str_path_that_reads_the_solve() {
+    // packages~64f2111d: "E0188 include_str(pick()) where pick reads the solve": the path is read at elaboration, so it admits
     // `const` (section 20 rule 1, POS-01 AC 4, row 6 of Appendix B.2.1); `E0610` is retired
     let source = "fn pick() -> str { if now() > 0.0 { \"a\" } else { \"b\" } }\nfn read() -> f64 { let t = include_str(pick()); 1.0 }\nmodule Top() { signal a: Electrical; let x = read(); }\n";
     let model = Model::package(&Manifest::of("iv", "", "Top")).with_source("src/lib.msl", source).with_source("src/iv.tbl", "0 0\n");
     let given = Refusal::of(model.run(RequestOverrides::default()), "packages~64f2111d");
-    assert!(given.iter().any(|(code, _)| code == "E0611"), "{given:?}");
+    assert!(given.iter().any(|(code, _)| code == "E0188"), "{given:?}");
     assert!(given.iter().all(|(code, _)| code != "E0610"), "{given:?}");
 }
 

@@ -1,5 +1,5 @@
 //! items: 20/1
-//! expect: refuse E0611 at 10:28
+//! expect: refuse E0188 at 10:28
 // The path is chosen by the time, so it is known only in the run.
 
 module Top() {

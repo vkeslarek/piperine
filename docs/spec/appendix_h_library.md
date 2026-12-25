@@ -168,7 +168,7 @@ The eight methods below `hypot` and above `is_nan` (`copysign` to `ln_1p`) are t
 
 ## H.3 `bool`
 
-The methods are declared in the standard library (§22.12), as `extern "intrinsic"` methods of `impl bool`.
+The methods are declared in the standard library (§22.12), in `impl bool`, written in MSL.
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -367,7 +367,7 @@ The number types get their operators from impls in `std` with intrinsic bodies (
 4. A compound assignment `a &= b` is `a = a & b`.
 5. An operator is typed as the path form `Add::add(a, b)` (§1.5.1 to §1.5.5 state it).
 
-`||` and `&&` are the functions of `LogicalOr` and `LogicalAnd`: `a || b` is `LogicalOr::logical_or(a, || b)` and `a && b` is `LogicalAnd::logical_and(a, || b)`. The `bool` impls are MSL (`if self { true } else { rhs() }`), so short-circuit is the body of the impl and no rule of evaluation. `impl LogicalOr for Event` and `impl LogicalAnd<bool> for Event` have intrinsic bodies (§13 rule 1); `!` has no `Not` impl on `Event` and `bool && Event` has no impl, so outside a guard and a reaction body both are `E0180`. `settle() || ev` is `Event || Event`. A model may implement both traits for its own types.
+`||` and `&&` are the functions of `LogicalOr` and `LogicalAnd`: `a || b` is `LogicalOr::logical_or(a, || b)` and `a && b` is `LogicalAnd::logical_and(a, || b)`. The `bool` impls are MSL (`if self { true } else { rhs() }`); the compiler judges and lowers `||` and `&&` of a `bool` and of an `Event` itself, with the meaning of those bodies. `impl LogicalOr for Event` and `impl LogicalAnd<bool> for Event` have intrinsic bodies (§13 rule 1); `!` has no `Not` impl on `Event` and `bool && Event` has no impl, so outside a guard and a reaction body both are `E0180`. `settle() || ev` is `Event || Event`. A model may implement both traits for its own types.
 
 **The traits of syntax.** These are `std` traits that a form of the language calls; none is an operator, and none has a special case in the compiler.
 

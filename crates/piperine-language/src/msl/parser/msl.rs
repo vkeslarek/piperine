@@ -2,51 +2,14 @@
 //! behavior blocks. Each is a function over the shared [`Handles`], used by
 //! [`item::build`] for the item level.
 //!
-//! `analog`, `digital` and `gnd` are contextual keywords: plain identifiers
+//! `analog` and `digital` are contextual keywords: plain identifiers
 //! that mean something only at the position a production names, so [`word`]
-//! matches them by text. A nature has no body; one written is read only to
-//! name, in its refusal, the `impl` of each old field.
+//! matches them by text.
 
 use super::*;
 
 /// The grammar of the language's own productions (Appendix B.3): natures, signals, modules, behavior blocks. Each production is a method that returns its parser.
 pub struct ModuleGrammar;
-
-/// A field of a refused nature body: the capability trait that replaces it and the argument the trait takes.
-#[derive(Clone)]
-pub(crate) struct RefusedNatureField {
-    /// `Potential`, `Flow` or `Discrete`.
-    capability: &'static str,
-    /// The quantity, or the value type, as written.
-    argument: String,
-}
-
-impl RefusedNatureField {
-    /// The `impl` that replaces the field in the nature `head`: `impl Potential<Voltage> for N {}`,
-    /// `impl<T: Repr> Discrete<T> for Bit<T> {}`.
-    pub(crate) fn replacement(&self, head: &RefusedNatureHead) -> String {
-        format!("impl{} {}<{}> for {} {{}}", head.parameters, self.capability, self.argument, head.self_type)
-    }
-}
-
-/// The name of a nature written with a body, as the `impl`s that replace its fields write it.
-pub(crate) struct RefusedNatureHead {
-    /// The nature's name.
-    pub(crate) name: String,
-    /// Its generic parameters as written (`<T: Repr>`), empty for none.
-    parameters: String,
-    /// The nature as a type: its name with the names of its parameters (`Bit<T>`).
-    self_type: String,
-}
-
-impl RefusedNatureHead {
-    /// The head of the nature `name` with the generic parameters `generics`.
-    fn of(name: &Identifier, generics: &Option<Generics>) -> RefusedNatureHead {
-        let names: Vec<String> = generics.iter().flat_map(|written| written.params.iter().map(|parameter| parameter.name.spelled())).collect();
-        let self_type = if names.is_empty() { name.spelled() } else { format!("{}<{}>", name.spelled(), names.join(", ")) };
-        RefusedNatureHead { name: name.spelled(), parameters: SyntaxPrinter::generics_text(generics), self_type }
-    }
-}
 
 impl ModuleGrammar {
     /// Parse `src` as one item of a module body.
@@ -64,58 +27,13 @@ impl ModuleGrammar {
 
     // ---- natures ----------------------------------------------------------------------------------
 
-    /// `nature Name<G>;`: a nature has no body (Part II §4). A body written in the form of the old fields is refused at
-    /// the parse, the help naming the `impl` that replaces each field (`potential: Voltage { .. }` is
-    /// `impl Potential<Voltage> for N`).
+    /// `nature Name<G>;`: a nature has no body (Part II §4), so a `{` here is the parse error `E0900`.
     pub(crate) fn nature_declaration<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
         TokenInput::keyword(Keyword::Nature)
             .ignore_then(TokenInput::identifier())
             .then(GenericsGrammar::parameters(h).or_not())
-            .then(choice((
-                TokenInput::punctuation(Punctuation::Semi).to(None),
-                ModuleGrammar::refused_nature_body(h).map(Some),
-            )))
-            .validate(|((name, generics), body): ((Identifier, Option<Generics>), Option<(Vec<RefusedNatureField>, Span)>), _, emitter| {
-                if let Some((fields, span)) = body {
-                    let head = RefusedNatureHead::of(&name, &generics);
-                    emitter.emit(Rich::custom(span, ParseDiagnostics::nature_body(&head, &fields)));
-                }
-                ItemKind::Nature(NatureDeclaration { name, generics })
-            })
-            .boxed()
-    }
-
-    /// The body `{ potential: Q { .. }, flow: R, value: T }` a nature no longer takes, read only to name the `impl` of
-    /// each field in the diagnostic, with its span. Any other braced body is refused the same way, naming no `impl`.
-    fn refused_nature_body<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, (Vec<RefusedNatureField>, Span)> {
-        let any_body = TokenInput::punctuation(Punctuation::LeftBrace).rewind().ignore_then(Recovery::skip_group()).map_with(|_, e| (Vec::new(), e.span()));
-        ModuleGrammar::written_nature_fields(h).or(any_body).boxed()
-    }
-
-    /// The fields of the old nature body, each with the capability and the argument of its `impl`.
-    fn written_nature_fields<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, (Vec<RefusedNatureField>, Span)> {
-        let attribute = TokenInput::identifier().then_ignore(TokenInput::punctuation(Punctuation::Colon)).then_ignore(h.expression.clone());
-        let attributes = attribute
-            .separated_by(TokenInput::punctuation(Punctuation::Comma))
-            .allow_trailing()
-            .collect::<Vec<_>>()
-            .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace));
-        let quantity = choice((ModuleGrammar::word("potential").to("Potential"), ModuleGrammar::word("flow").to("Flow")))
-            .then_ignore(TokenInput::punctuation(Punctuation::Colon))
-            .then(TokenInput::identifier())
-            .then_ignore(attributes.or_not())
-            .map(|(capability, quantity)| RefusedNatureField { capability, argument: quantity.spelled() });
-        let value = ModuleGrammar::word("value")
-            .ignore_then(TokenInput::punctuation(Punctuation::Colon))
-            .ignore_then(h.value_type.clone())
-            .map(|ty| RefusedNatureField { capability: "Discrete", argument: SyntaxPrinter::type_text(&ty) });
-        let field = ItemGrammar::meta(h).ignore_then(TokenInput::first_of(vec![quantity.boxed(), value.boxed()])).labelled("nature field");
-        field
-            .separated_by(TokenInput::punctuation(Punctuation::Comma))
-            .allow_trailing()
-            .collect::<Vec<_>>()
-            .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace))
-            .map_with(|fields, e| (fields, e.span()))
+            .then_ignore(TokenInput::punctuation(Punctuation::Semi))
+            .map(|(name, generics)| ItemKind::Nature(NatureDeclaration { name, generics }))
             .boxed()
     }
 

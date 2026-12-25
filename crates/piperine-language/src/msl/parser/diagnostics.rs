@@ -50,15 +50,6 @@ impl ParseDiagnostics {
         }
     }
 
-    /// The `E0900` of a nature written with a body: a nature has no field (Part II §4), and the help names the `impl` that
-    /// replaces each field of the body.
-    pub(crate) fn nature_body(head: &RefusedNatureHead, fields: &[RefusedNatureField]) -> Custom {
-        let nature = &head.name;
-        let impls: Vec<String> = fields.iter().map(|field| format!("`{}`", field.replacement(head))).collect();
-        let help = if impls.is_empty() { format!("write `nature {nature};` and the impls of its capabilities") } else { format!("write `nature {nature};` and {}", impls.join(", ")) };
-        Custom { code: "E0900", message: "a nature has no body: its capabilities are impls (§4)".into(), help: Some(help) }
-    }
-
     /// The `E0901` of a macro invocation or definition. Its help names what a macro was for: output is the function
     /// `emit` and a file's text is the function `include_str` (A.1 rule 4).
     pub(crate) fn macro_error(span: Span) -> Err<'static> {
@@ -371,12 +362,6 @@ impl ParseDiagnostics {
         )
     }
 
-    /// The seven keywords the language adds, the only words with a raw identifier (A.1 rule 5).
-    pub(crate) fn added_keyword(k: Keyword) -> bool {
-        use Keyword::*;
-        matches!(k, Module | Nature | Signal | On | Out | Flip | After)
-    }
-
     /// A keyword found where a name was expected.
     pub(crate) fn names_expected(e: &Err<'_>, found: &Token) -> bool {
         matches!(found, Token::Keyword(_))
@@ -397,7 +382,7 @@ impl ParseDiagnostics {
             other => {
                 let help = match other {
                     Token::Keyword(k) if ReservedMarker::of(*k).is_some() => ReservedMarker::of(*k).map_or_else(String::new, |m| m.help.to_string()),
-                    Token::Keyword(k) if ParseDiagnostics::added_keyword(*k) => format!("choose another name, or write the keyword as a raw identifier: `r#{}`", other.to_string().trim_matches('`')),
+                    Token::Keyword(k) if Keyword::ADDED.contains(k) => format!("choose another name, or write the keyword as a raw identifier: `r#{}`", other.to_string().trim_matches('`')),
                     _ => "choose another name".to_string(),
                 };
                 Diagnostic::new(

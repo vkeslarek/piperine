@@ -105,7 +105,13 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
 4. Made before the run, a host drive is an initial value like the model's own, and a `set`
    binds the param without a change (§16 step 2). Made during the run, either happens at a
    scheduled time: a drive is a commit that enters that instant at step 2 of §15; a `set`
-   is a host commit due at `(t, 0)`, collected at step 2 of §15 (§15.2).
+   is a host commit due at `(t, 0)`, collected at step 2 of §15 (§15.2). The row at the instant of a
+   `set` shows the param's new value, whether or not a device holds the param; a quantity the solver had accepted at that instant
+   keeps the value it was accepted with. A probe is a path, `i(<instance>)` or `v(<node>)`, wherever a probe is read. `v(<node>)` is the
+   potential of a node and `v(<node>, <node>)` the potential of the first against the second, in `print` as in the `output` of a
+   `noise` run and a wait on a crossing; in an `ac` run it is the difference of the two phasors, and in a `sens` run of the two
+   derivatives. A node the solver holds no unknown for is read against `gnd` alone (`E0801`). A column printed as `v(<node>)` is
+   named by the node's path, one of a difference `v(<path>,<path>)`. *(PARA REVISÃO)*
 5. Monte Carlo is a host loop. It assigns a distribution to any param by path, draws per
    instance or globally, and sets the values before the run: a structural value before
    elaboration, and any other as a `set` of rule 4. A point of a sweep of the host, a draw
@@ -536,7 +542,7 @@ solved value, times the param, with the rounding of the value.
     jump of less than `1e-6` of the value is not told, nor is a difference between the sides that is
     less than the rounding of the solve in every unknown.
   - On a row of a `transient` the loss is of that row, unless a term keeps the value for a later step
-    (`ddt`, `delay`, `convolve`, `last_accepted`): what that term gives then has none to the end of
+    (`ddt`, `delay`, `delay_within`, `convolve`, `last_accepted`): what that term gives then has none to the end of
     the run.
 - A diagnostic replaces the number of every record and signal that depends on the named event,
   through whatever reads it, and of no other: the rest of the design keeps its numbers. The

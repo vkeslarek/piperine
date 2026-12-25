@@ -114,8 +114,7 @@ pub const inf: f64 = 1.0 / 0.0;
 > light and the Celsius offset are the exact SI values of 2019; the electric and magnetic constants are the CODATA 2018 values.
 
 > `Q`, `K_B`, `EPS0` and `E` are not names of the prelude: one constant has one name. A model that writes one gets the
-> unresolved-name error, and its help names `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT`, `ELECTRIC_CONSTANT` or
-> `EULER_NUMBER`. No name of this table is a name of `std::spice::constants` (§22.13 rule 5), so a model that forgot its
+> unresolved-name error. No name of this table is a name of `std::spice::constants` (§22.13 rule 5), so a model that forgot its
 > `use` gets an error, never ngspice's digits by accident.
 
 **Dynamic semantics**
@@ -1067,7 +1066,7 @@ that position.
 | reads `temperature()`, `simparam(..)`, `analysis(..)`, `multiplicity()` | `analysis` | `analysis` positions and later |
 | reads a discrete carrier, `prev()`, `others()` | `discrete` | `discrete` positions and later |
 | reads `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`, `last_accepted(..)` | `solve` | `solve` positions and later |
-| probes (`v(a)`, `i(a, b)`), `inflow()`, calls `ddt`, `delay`, `limit`, `cross`, `noise`, `convolve` | `continuous` | `continuous` positions and later |
+| probes (`v(a)`, `i(a, b)`), `inflow()`, calls `ddt`, `delay`, `delay_within`, `limit`, `cross`, `noise`, `convolve` | `continuous` | `continuous` positions and later |
 | returns `Event` ([§13](part_iv_behavior.md#13-events)) | the content stage of its event ([§13](part_iv_behavior.md#13-events)) | where an event stands; as `bool` in a guard or a reaction body |
 | calls `emit` | adds the effect *emits*, which the call carries | a reaction body and `analog` (`E0601` elsewhere) |
 
@@ -1308,7 +1307,7 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
 - **§3.2.3** When an argument does not unify with its parameter's type `P` and exactly one impl `P: Lift<U>` accepts it,
   it is passed as `Lift::lift(x)`: `idt(x, 0.5)` passes `Some(0.5)`. `std` declares `trait Lift<U> { fn lift(x: U) -> Self; }`;
   `impl<T> Lift<T> for Option<T>` is its one `std` impl. `Lift` is **the only implicit conversion in the language**. It is consulted
-  only at an argument of a call, a connection of a placement and a value of a param block; only after unification fails; in one
+  only at an argument of a call, a connection of a placement, a value of a param block and a param's default; only after unification fails; in one
   step, never in a chain; never for a receiver, an operand of an operator or of `?`, a `let`, a result or a field; and never when
   the parameter's type is a bare type parameter. Two impls accepting one argument are `E0181`; none, with the types differing,
   `E0180`. `Lift` does not enter method lookup, so it cannot make an `E0164`. `Default` and `From` are not reused for these roles.
@@ -1320,8 +1319,9 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
   arguments of the rule: a value of the block that does not unify and has a `Lift` is lifted, as a call's. A module param may have a
   default, `r: f64 = 1k`.
 - **§3.2.7** A parameter that is optional and followed by a required one is passed positionally.
-- **§3.2.8** An optional parameter of a callee whose type is a reference (`H?`, `H` a reference type) has no expression:
-  it is bound by a reference or left out, and `None` or `Some(n)` written for it is `E0180` (exception 1; P2.12).
+- **§3.2.8** An optional parameter whose type is a reference (`H?`, `H` a reference type) follows §3.2.10 like every
+  optional parameter: a reference is lifted, `None` is the parameter left out, `Some(n)` is `n`. Whether it is given is known
+  at elaboration (§3.1.5); one only the run chooses is `E0133`.
 - **§3.2.9** A named argument **MUST** name an optional parameter that no earlier argument of
   the call has bound. Named arguments may come in any order.
 - **§3.2.10** An argument that unifies with `Option<T>` is passed as it is: `idt(x, Some(0.5))` is legal and `None` for a `T?`
@@ -1545,7 +1545,7 @@ path_seg       ::= ( IDENT | 'self' | 'Self' | 'super' | 'crate' ) ( '::'? gener
   ([§8](part_iii_structure.md#8-modules)).
 - **§3.4.2** The **prelude** is the set of names imported implicitly into every file: the
   `pub` items of `std::prelude`, which re-exports the standard library
-  ([§22](part_vii_stdlib.md#22-standard-library)) ([§3.5](#35-crates) rule 9). The only core name is `gnd`, a contextual keyword (P1.6); `Nature`, `str`,
+  ([§22](part_vii_stdlib.md#22-standard-library)) ([§3.5](#35-crates) rule 9). `gnd` is a keyword (A.1), no core name; `Nature`, `str`,
   `bool`, `u8` and the core primitives ([§14](part_iv_behavior.md#14-core-primitives)) are declarations of `std` that the
   prelude names, like every other prelude name.
 - **§3.4.3** A hardware module and all its behavior blocks **MUST** be in one file. Each is an
@@ -1565,7 +1565,7 @@ path_seg       ::= ( IDENT | 'self' | 'Self' | 'super' | 'crate' ) ( '::'? gener
 - **§3.4.8** An item or an explicit `use` shadows a glob import of the same name without a
   diagnostic. Two explicit `use` items, or an explicit `use` and an item, of one name in one
   table collide. A prelude name is shadowed like any imported item: `Nature`, `str`, `bool` and `u8` included, the names of
-  the families `uN`, `iN`, `fN`, `usize` and `isize` too (exception 7). `gnd` is no prelude name and is not shadowed (`E0457`).
+  the families `uN`, `iN`, `fN`, `usize` and `isize` too (exception 7). `gnd` is no prelude name: it is a keyword (A.1) and is not shadowed.
 - **§3.4.9** Two glob imports that provide one name for different declarations are an error
   only where the name is used. Two that provide the same declaration are not. Two `fn` items of
   one name are `E0143`, not `E0162`.
@@ -2064,7 +2064,7 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0188` | the initializer of a `const`, an array length, a bound of a range index ([§1.5.9](#15-expressions)), a const argument, a discriminant, the `where` of a `fn` or an argument of a parameter declared `const` that is not a const expression (§3.9.2, §3.9.3); an element index of an array of carriers or nodes that must fold at elaboration and does not (a definition, an event head, a connection, a node in `analog`); a `const` without a value outside a trait; a constant or a length that depends on itself, the message naming the chain (§1.2.3, §3.9.5) | elaboration |
+| `E0188` | the initializer of a `const`, an array length, a bound of a range index ([§1.5.9](#15-expressions)), a const argument, a discriminant, the `where` of a `fn` or an argument of a parameter declared `const` that is not a const expression (§3.9.2, §3.9.3); an element index of an array of carriers or nodes that must fold at elaboration and does not (a definition, an event head, a connection, a node in `analog`); a `const` without a value outside a trait; an argument of a parameter declared `#[stage(S)]` that is later than `S` (Appendix B.2.1, row 5), the message naming the parameter; a constant or a length that depends on itself, the message naming the chain (§1.2.3, §3.9.5) | elaboration |
 | [§1](#1-value-types) | a panic while a const expression is evaluated (`E0104`) | elaboration |
 | `E0189` | a trait named where a type stands (§3.7.10) | elaboration |
 

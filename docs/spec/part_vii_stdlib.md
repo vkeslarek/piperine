@@ -8,7 +8,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 
 1. The prelude (§3.4.2) re-exports every `pub` item of the namespaces of `std` but `std::spice` (§22.13) and `std::mcu` (§22.15). No `use` is needed for those.
 2. A standard-library item has no semantics beyond its definition. Its behavior in each analysis follows from §16.2 applied to that definition.
-3. A project **MAY** replace any item of this section by declaring an item of the same name in scope: a prelude name is shadowed like any imported item (§3.4.8), `Nature`, `str`, `bool` and `u8` included. The replacement is an ordinary item, with no privilege of the item it replaces, and the compiler never finds a `std` item by its spelling: it finds it by the identity of its declaration (rule 7), so a replacement is never taken for the item it hides. `gnd` is not an item: it is a contextual keyword (Appendix A) and no item or binding of a value takes the name (`E0457`).
+3. A project **MAY** replace any item of this section by declaring an item of the same name in scope: a prelude name is shadowed like any imported item (§3.4.8), `Nature`, `str`, `bool` and `u8` included. The replacement is an ordinary item, with no privilege of the item it replaces, and the compiler never finds a `std` item by its spelling: it finds it by the identity of its declaration (rule 7), so a replacement is never taken for the item it hides. `gnd` is not an item: it is a keyword (Appendix A.1).
 4. Where this part gives a definition, the definition is normative. Where it gives only a signature and a contract, the item is declared `extern "intrinsic"` (§3 rule 10) and the contract is normative; the contract of an intrinsic item is its signature, with the stage attributes `#[stage(S)]` (§22.8). A `#[stage]` stands on an intrinsic item, on a parameter of one, and on a trait of `std` (rule 6 of §22.8); `extern "intrinsic"` and `#[stage]` outside `std` are `E0125`.
 5. The per-analysis tables in this part are derived from the definitions. If a table and a definition disagree, the definition governs.
 6. A file of `std` is read when a design reaches its namespace (§3.6.2): the prelude names every namespace it re-exports, so those files are read in every design, and a namespace the prelude does not reach (`std::spice`, `std::mcu`) is read only by a design that names it. The errors of a file no design reads are found by the library's own tests, which read every file.
@@ -184,7 +184,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `potential`, `flow` | `fn` | §22.8.2 | §14.1 |
 | `now`, `freq`, `gmin`, `source_scale`, `is_static`, `is_operating_point` | `fn` | §22.8.2 | §14.4 |
 | `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
-| `ddt`, `delay`, `convolve` | `fn` over a carrier, result `f64` | §22.8.2 | §14.5, §14.6, §14.14 |
+| `ddt`, `delay`, `delay_within`, `convolve` | `fn` over a carrier, result `f64` | §22.8.2 | §14.5, §14.6, §14.14 |
 | `limit` | `fn` over a carrier, result `f64` | §22.8.2 | §14.7 |
 | `cross` | `fn` over a carrier, result `Event` | §22.8.1 | §13, §14.9 |
 | `noise` | core module, result `f64` | §22.8.4 | §14.8 |
@@ -195,7 +195,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | the methods of arrays, ranges and iterators (`Range::contains`, `Iterator::map`, `Iterator::fold`, …) | `extern "intrinsic"` methods | §22.10 | H.5 to H.7 |
 | `Option` | value type | §22.11 | §1.2.8, §3.3, H.4 |
 | the methods of the optional value (`Option::unwrap_or`, `Option::map`, …) | `extern "intrinsic"` methods | §22.11 | H.4 |
-| the methods of the numbers and the booleans (`Float::sqrt`, `UInt::checked_add`, `Int::abs`, `bool::then`, …) | `extern "intrinsic"` methods | §22.12 | H.1 to H.3 |
+| the methods of the numbers and the booleans (`Float::sqrt`, `UInt::checked_add`, `Int::abs`, …) | `extern "intrinsic"` methods | §22.12 | H.1 to H.3 |
 | `Complex` | value type, with `Add`, `Sub`, `Mul`, `Div`, `Neg` | §22.14 | §22.7 |
 | `matrix_product`, `matrix_inverse`, `matrix_square_root`, `matrix_exponential` | `fn` | §22.14 | `Complex` |
 
@@ -2990,7 +2990,7 @@ pub extern "intrinsic" fn simparam(
 
 /// Whether the analysis is of the kind `kind` (§11.1.1).
 #[stage(analysis)]
-pub extern "intrinsic" fn analysis(kind: Analysis) -> bool;
+pub extern "intrinsic" fn analysis(#[stage(const)] kind: Analysis) -> bool;
 
 /// The located event: fires when the potential of the branch from `a` to `b`, `b` left out the reference, goes from `<= 0` to
 /// `> 0` between two successive solutions, `ttol` and `etol` its tolerances (§13, §14.9). `etol` left out is the `ABSTOL` of the
@@ -3112,13 +3112,25 @@ pub mod solve {
     #[stage(continuous)]
     pub extern "intrinsic" fn ddt<N: Continuous>(a: N, b: Option<N>) -> f64;
 
-    /// The potential of the branch as it was `td` ago, `td` at most `max` when `max` is given, its history read between
-    /// accepted points by `order`, `Linear` when left out (§14.6).
+    /// The potential of the branch as it was `td` ago, its history read between accepted points by `order`, `Linear` when
+    /// left out; the line kept is as long as `td` (§14.6).
     #[stage(continuous)]
     pub extern "intrinsic" fn delay<N: Continuous>(
         a: N,
+        #[stage(analysis)]
         td: f64,
-        max: Option<f64>,
+        #[stage(const)]
+        order: Option<DelayInterpolation>,
+        b: Option<N>,
+    ) -> f64;
+
+    /// The potential of the branch as it was `td` ago, `td` limited to `max`, which is the length of the line kept (§14.6).
+    #[stage(continuous)]
+    pub extern "intrinsic" fn delay_within<N: Continuous>(
+        a: N,
+        td: f64,
+        #[stage(analysis)]
+        max: f64,
         #[stage(const)]
         order: Option<DelayInterpolation>,
         b: Option<N>,
@@ -3268,7 +3280,7 @@ pub extern "intrinsic" fn emit<F: RecordFields>(
 ```
 
 1. `emit` writes one record to the stream `stream` (§19): a site. Its fields are the named variadic's, written or forwarded (§3.2.15), in the order written.
-2. The stream is a text known at elaboration (§1.2.9): its parameter is declared `#[stage(const)]` (§22.8), and a stream that is not is `E0602` (Appendix B.2.1, row 5), one that is not identifiers joined by `.` is `E0607` (§19 rule 16). Calling `emit` is the effect *emits* (§3 table), which a call carries through the functions it reaches; where `emit` may not stand it is `E0601` (§19 rule 10).
+2. The stream is a text known at elaboration (§1.2.9): its parameter is declared `#[stage(const)]` (§22.8), and a stream that is not is `E0188` (Appendix B.2.1, row 5), one that is not identifiers joined by `.` is `E0607` (§19 rule 16). Calling `emit` is the effect *emits* (§3 table), which a call carries through the functions it reaches; where `emit` may not stand it is `E0601` (§19 rule 10).
 3. Every rule of §19 holds for it: where it may stand (rule 10), its field types (rule 11, `RecordValue`), and the reserved streams (rules 4, 14, 15). The streams are global: a name is one stream for the design (§19).
 
 ### 22.10 Arrays, ranges and iterators
@@ -3834,10 +3846,14 @@ impl<const N: usize> Int<N> {
 /// `bool` (H.3): an `Option` made from a condition.
 impl bool {
     /// `Some(f())` when true, `None` otherwise; `f` is called only when true.
-    pub extern "intrinsic" fn then<T, F: Fn() -> T>(self, f: F) -> Option<T>;
+    pub fn then<T, F: Fn() -> T>(self, f: F) -> Option<T> {
+        if self { Some(f()) } else { None }
+    }
 
     /// `Some(v)` when true, `None` otherwise.
-    pub extern "intrinsic" fn then_some<T>(self, v: T) -> Option<T>;
+    pub fn then_some<T>(self, v: T) -> Option<T> {
+        if self { Some(v) } else { None }
+    }
 }
 ```
 

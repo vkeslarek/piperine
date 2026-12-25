@@ -29,7 +29,7 @@ CD-131	packages	One name needs nothing at all: gnd, the reference node, the one 
 CD-131	packages	Everything else that looks built in, Nature, str and the core primitives like ddt and cross, is an ordinary item of std that reaches you through the prelude.
 CD-132	types	An alias (chapter 7) names a configured module, not a type.
 CD-132	generics	There are no type aliases: an alias (chapter 7) names a configured module, not a type.
-CD-132	language	Some words are keywords only where they open something, and ordinary names anywhere else: analog and digital in front of for or <, where they open a behavior block; alias at the start of an item; and potential, flow and value as the fields of a nature.
+CD-132	language	Some words are keywords only where they open something, and ordinary names anywhere else: analog and digital in front of for or <, where they open a behavior block; and alias at the start of an item.
 CD-132	language	A few more words are reserved although no construct uses them, among them mut, type, static, async and unsafe.
 CD-133	values	If you want the new value in the record, emit the expression you committed: count: count + 1.
 CD-133	values	A stream name (a literal or a const) and named fields: name: value.

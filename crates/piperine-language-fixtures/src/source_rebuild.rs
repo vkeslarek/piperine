@@ -1,31 +1,33 @@
-//! The reverse conversion: rebuild an `ast::File` from the arenas alone. It
-//! never reads the retained tree (`SourceFile::ast`); that it can rebuild the
-//! tree the parser returned is the proof that the POM keeps every construct.
-//! Resolution results are dropped: they are not syntax.
+//! The reverse conversion: rebuild an `ast::File` from the arenas of a design alone. That it can rebuild the tree the
+//! parser returned is the proof that the POM keeps every construct. Resolution results are dropped: they are not
+//! syntax.
 
 use std::collections::BTreeSet;
 
-use crate::pom::body::{
-    BodyArgument, BodyArm, BlockNode, BodyClosureParam, BodyExpressionKind, BodyFieldInitializer, FieldPatternNode, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind,
-    PathNode, BodyStatementKind, BodyTypeKind,
+use piperine_language::msl::{Span, ast};
+use piperine_language::pom::{
+    AttributeArgumentNode, AttributeInputNode, BehaviorKind, BlockNode, BodyArgument, BodyArm, BodyClosureParam, BodyExpressionId,
+    BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, BodyStatementId, BodyStatementKind, BodyTypeId, BodyTypeKind,
+    DeclarationData, DeclarationId, DeclarationKind, DeclaredFieldsForm, Design, FieldPatternNode, FnParamData,
+    GenerationData, GenerationElseNode, GenericArgumentNode, GenericArgumentsNode, GenericParamData, Name, NamespaceOrigin,
+    PathId, PathNode, PatternId, PomMetadata, SourceFile, UseTreeKind, UseTreeNode,
 };
-use crate::pom::declaration::{
-    DeclarationData, DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationElseNode, GenericParamData, GenerationData, Name, NamespaceOrigin,
-    UseTreeKind, UseTreeNode,
-};
-use crate::pom::Design;
-use crate::pom::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
-use crate::pom::meta::{AttributeArgumentNode, AttributeInputNode, PomMetadata};
-use super::super::SourceFile;
-use crate::msl::{Span, ast};
 
-impl SourceFile<'_> {
-    /// The syntax tree of this file, rebuilt from the declaration tree and
-    /// the body arenas, spans included.
-    pub fn to_ast(self) -> ast::File {
+/// The syntax tree of a source file, rebuilt from the design.
+pub trait SourceRebuild {
+    /// The syntax tree of this file, rebuilt from the declaration tree and the body arenas, spans included.
+    fn to_ast(self) -> ast::File;
+}
+
+impl SourceRebuild for SourceFile<'_> {
+    fn to_ast(self) -> ast::File {
         Rebuild::new(self.design()).file(self)
     }
 }
+
+/// The stack left below which the walk of an expression takes a new segment, and the size of that segment.
+const RED_ZONE: usize = 128 * 1024;
+const SEGMENT: usize = 2 * 1024 * 1024;
 
 /// The rebuilding walk over one design. `embedded` holds the declarations
 /// that a statement of a block owns (items, signals, reactions): they are
@@ -57,7 +59,7 @@ impl<'d> Rebuild<'d> {
 
     /// Rebuild a file from its root declaration, including its own inner docs.
     fn file(&self, file: SourceFile<'_>) -> ast::File {
-        let root = self.data(self.design.file_root(file.id()));
+        let root = self.data(file.root());
         // A loaded file's namespace is its `mod b;` item, whose span is not
         // the file's: the file spans its whole text. Its `//!` comments are
         // told from the item's own docs by their kind and file.
@@ -75,7 +77,7 @@ impl<'d> Rebuild<'d> {
     }
 
     /// Rebuild a syntax doc comment with its text, style and span.
-    fn doc(&self, d: &crate::pom::meta::PomDoc) -> ast::SyntaxDoc {
+    fn doc(&self, d: &piperine_language::pom::PomDoc) -> ast::SyntaxDoc {
         ast::SyntaxDoc { text: d.text.clone(), block: d.block, span: Self::location(d.span) }
     }
 
@@ -224,7 +226,7 @@ impl<'d> Rebuild<'d> {
 
     /// Rebuild an expression with stack growth for deeply nested syntax.
     fn expression(&self, id: BodyExpressionId) -> ast::SyntaxExpression {
-        crate::stack::Stack::deep(|| self.expression_inner(id))
+        stacker::maybe_grow(RED_ZONE, SEGMENT, || self.expression_inner(id))
     }
 
     /// Rebuild an expression node and recursively reconstruct its syntax children.
@@ -528,7 +530,7 @@ impl<'d> Rebuild<'d> {
     // ---- modules and behavior -------------------------------------------------------------
 
     /// Rebuild a module signature, its ordered body items and optional result.
-    fn module_declaration(&self, d: DeclarationId, m: &crate::pom::declaration::ModuleData) -> ast::SyntaxModuleDeclaration {
+    fn module_declaration(&self, d: DeclarationId, m: &piperine_language::pom::ModuleData) -> ast::SyntaxModuleDeclaration {
         let ports = self.children_of(d, |c, p| match &p.kind {
             DeclarationKind::Port(pd) => Some(ast::SyntaxPort {
                 meta: self.meta(&p.meta),
@@ -610,7 +612,7 @@ impl<'d> Rebuild<'d> {
     }
 
     /// Rebuild an `alias` item: its generics, target and block as written (§8.6).
-    fn alias(&self, d: DeclarationId, a: &crate::pom::declaration::AliasData) -> ast::AliasDeclaration {
+    fn alias(&self, d: DeclarationId, a: &piperine_language::pom::AliasData) -> ast::AliasDeclaration {
         ast::AliasDeclaration {
             name: Self::identifier(self.name(d)),
             generics: self.generics(d),
@@ -620,10 +622,10 @@ impl<'d> Rebuild<'d> {
     }
 
     /// Rebuild an analog statement body or digital item body for a behavior.
-    fn behavior(&self, d: DeclarationId, b: &crate::pom::declaration::BehaviorData) -> ast::BehaviorBlock {
+    fn behavior(&self, d: DeclarationId, b: &piperine_language::pom::BehaviorData) -> ast::BehaviorBlock {
         let body = match b.kind {
-            crate::pom::body::BehaviorKind::Analog => ast::BehaviorBody::Analog(b.body.iter().map(|s| self.statement(*s)).collect()),
-            crate::pom::body::BehaviorKind::Digital => {
+            BehaviorKind::Analog => ast::BehaviorBody::Analog(b.body.iter().map(|s| self.statement(*s)).collect()),
+            BehaviorKind::Digital => {
                 ast::BehaviorBody::Digital(self.children_of(d, |c, data| self.digital_item(c, data)))
             }
         };

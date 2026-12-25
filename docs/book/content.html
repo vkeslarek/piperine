@@ -510,7 +510,7 @@ vout ends at 0.9933 V</pre>
 <tr><td>names and files</td><td><code>mod</code> <code>use</code> <code>pub</code> <code>crate</code> <code>super</code></td></tr>
 </tbody></table></div>
 
-<p>Some words are keywords only where they open something, and ordinary names anywhere else: <code>analog</code> and <code>digital</code> in front of <code>for</code> or <code>&lt;</code>, where they open a behavior block; <code>alias</code> at the start of an item; and <code>potential</code>, <code>flow</code> and <code>value</code> as the fields of a <code>nature</code>. A few more words are reserved although no construct uses them, among them <code>mut</code>, <code>type</code>, <code>static</code>, <code>async</code> and <code>unsafe</code>. Seven of the hardware keywords are common words in a circuit: <code>module</code>, <code>nature</code>, <code>signal</code>, <code>on</code>, <code>out</code>, <code>flip</code> and <code>after</code>. When a design needs one of them as a name, for example a port called <code>out</code>, write it as <code>r#out</code>.</p>
+<p>Some words are keywords only where they open something, and ordinary names anywhere else: <code>analog</code> and <code>digital</code> in front of <code>for</code> or <code>&lt;</code>, where they open a behavior block; and <code>alias</code> at the start of an item. A few more words are reserved although no construct uses them, among them <code>mut</code>, <code>type</code>, <code>static</code>, <code>async</code> and <code>unsafe</code>. Eight of the hardware keywords are common words in a circuit: <code>module</code>, <code>nature</code>, <code>signal</code>, <code>on</code>, <code>out</code>, <code>flip</code>, <code>after</code> and <code>gnd</code>, the reference node. When a design needs one of them as a name, for example a port called <code>out</code>, write it as <code>r#out</code>.</p>
 
 <h3>Literals</h3>
 
@@ -5371,7 +5371,7 @@ analog for SarAdc { charge(qpar) +> cpar * v(dac.core); i(dac.core) +> ddt(qpar)
   <tr><td>E0336</td><td><code>hit = v(vin) > 0.1;</code> in a module body</td><td>A definition is digital and cannot read a probe. Use a reaction on a crossing, as <code>A2D</code> does.</td></tr>
   <tr><td>E0316</td><td><code>EdgeCounter(v(vin) > 0.1, count)</code></td><td>The same mistake through a port: an <code>in</code> port takes a digital expression only.</td></tr>
   <tr><td>E0180</td><td><code>i(a, b) +&gt; v(a, b) / if flags { ron } else { roff };</code>, <code>flags</code> a <code>Bit&lt;Logic&gt;</code></td><td>A <code>Logic</code> is not a <code>bool</code>. Say how to read it: <code>flags.is_high()</code>.</td></tr>
-  <tr><td>E0442</td><td><code>on at(v(vin)) { … }</code></td><td><code>at</code> takes a time computed from digital values, not a probe. For "when the voltage reaches…" use <code>above</code>.</td></tr>
+  <tr><td>E0188</td><td><code>on at(v(vin)) { … }</code></td><td><code>at</code> takes a time computed from digital values, not a probe. For "when the voltage reaches…" use <code>above</code>.</td></tr>
   <tr><td>E0350</td><td><code>on every(0.0, 10u) { … }</code> written inside another reaction, or <code>every</code> called in a <code>fn</code></td><td>Events with state are instances. Name them in the module body: <code>let tick = every(0.0, 10u);</code></td></tr>
   <tr><td>E0504</td><td>a run error at a digital edge</td><td>The step after a jump did not converge: usually an ideal step into a stiff circuit. Give the edge a duration with <code>transition</code>.</td></tr>
   </tbody></table></div>
@@ -5689,8 +5689,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let spec = project.request(Some("grid"), &RequestOverrides::default())?;
     let design = CompiledDesign::build(&project, &spec, &Settings::from_environment()?)?;
     let batch = Batch::of(&spec)?.ok_or("the run has no batch key")?;
-    if let BatchReport::Sweep(table) = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched)? {
-        for row in &table.rows {
+    if let BatchReport::Sweep(report) = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched)? {
+        for row in &report.table.rows {
             if let (TableCell::Real(r2), TableCell::Real(dc), TableCell::Real(b)) = (&row[0], &row[1], &row[3]) {
                 println!("r2 = {:.0} k, v1 = {dc:.0} V: b = {b:.3} V", r2 / 1e3);
             }
@@ -7324,7 +7324,7 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
   <tr><td>E0163</td><td><code>mod util;</code> and a dependency <code>util</code>, then <code>use util::…</code></td><td>Ambiguous first segment. <code>crate::util</code>, or rename the dependency.</td></tr>
   <tr><td>E0171</td><td><code>[dev-dependencies]</code> in <code>Piperine.toml</code></td><td>Not a table of the format. Only <code>[package]</code>, <code>[dependencies]</code> and <code>[run]</code>, which belongs to the command, exist.</td></tr>
   <tr><td>E0175</td><td>a package with <code>src/main.msl</code> only</td><td>The crate root is always <code>src/lib.msl</code>.</td></tr>
-  <tr><td>E0611</td><td><code>include_str(pick())</code> where <code>pick</code> reads the solve</td><td>The path is read while the design elaborates, so it is a <code>const</code>: write the path as a literal, <code>include_str("iv.tbl")</code>.</td></tr>
+  <tr><td>E0188</td><td><code>include_str(pick())</code> where <code>pick</code> reads the solve</td><td>The path is read while the design elaborates, so it is a <code>const</code>: write the path as a literal, <code>include_str("iv.tbl")</code>.</td></tr>
   </tbody></table></div>
 </div>
 
@@ -7350,7 +7350,7 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
 
 <h3>What is core</h3>
 
-<p>One name is reserved: <code>gnd</code>, the reference node, the same net everywhere. It needs no import and cannot be redefined: an item or a binding with that name is error E0457. Every other name the language gives is a declaration of <code>std::core</code> or of the prelude, and yours hides it. Two of them look as if they were part of the language and are not: <code>Nature</code>, the bound that makes a declaration a nature, and <code>str</code>, the type of text, how a model reads a name or a file at elaboration. Both are ordinary items of <code>std::core</code>, in the prelude like the rest.</p>
+<p>One name is reserved: <code>gnd</code>, the reference node, the same net everywhere. It needs no import and it is a keyword: an item or a binding with that name is error E0903. Every other name the language gives is a declaration of <code>std::core</code> or of the prelude, and yours hides it. Two of them look as if they were part of the language and are not: <code>Nature</code>, the bound that makes a declaration a nature, and <code>str</code>, the type of text, how a model reads a name or a file at elaboration. Both are ordinary items of <code>std::core</code>, in the prelude like the rest.</p>
 
 <p>The core primitives come in kinds, and the kind says where each one may appear:</p>
 
@@ -7680,7 +7680,7 @@ analog for Lowpass { v(b) +> y; }</pre>
 
 <p>With <code>tau = 1m</code> and a ramp of 1000&nbsp;V/s at <code>a</code>, <code>b</code> follows the ramp one time constant late and bends in at the start: <code>1000·(t − tau·(1 − exp(−t/tau)))</code>, 0.368&nbsp;V at 1&nbsp;ms. In an AC sweep at <code>1/(2π·tau)</code>, about 159&nbsp;Hz, its gain is <code>1/√2</code> and its phase −45°, as the RC network's.</p>
 
-<p>Both closures, and <code>steady</code>, may read params and constants but nothing that changes during an analysis: the device describes its kernel once per analysis, not per solve. A closure that reads <code>now()</code>, or a <code>steady</code> that reads a voltage, is error E0458. <code>convolve</code> adds no time point of its own: a kernel that is zero until a lag <code>T</code> looks back exactly <code>T</code>, and a model that needs its steps short caps them with <code>bound_step</code>.</p>
+<p>Both closures, and <code>steady</code>, may read params and constants but nothing that changes during an analysis: the device describes its kernel once per analysis, not per solve. A closure that reads <code>now()</code>, or a <code>steady</code> that reads a voltage, is error E0188. <code>convolve</code> adds no time point of its own: a kernel that is zero until a lag <code>T</code> looks back exactly <code>T</code>, and a model that needs its steps short caps them with <code>bound_step</code>.</p>
 
 <p>Prefer the cheaper tool when there is one. A kernel whose transfer function is a ratio of polynomials in <code>s</code> is a filter with a finite state: write it with <code>laplace_nd</code> and its family, which keep a few states instead of a history. A kernel that is a single late impulse is <code>delay</code>. <code>convolve</code> is for the rest: its cost grows with the history it keeps, and each step evaluates <code>K</code> once per kept sample.</p>
 
@@ -7786,11 +7786,11 @@ analog for Lowpass { v(b) +> y; }</pre>
   <div class="table-wrap"><table class="codes">
   <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
   <tbody>
-  <tr><td>E0457</td><td><code>fn gnd() { … }</code></td><td><code>gnd</code>, the reference node, is the one reserved name and cannot be redefined. Pick another name; every library item, the core primitives of <code>std::core</code> included, can be replaced.</td></tr>
+  <tr><td>E0903</td><td><code>fn gnd() { … }</code></td><td><code>gnd</code>, the reference node, is a keyword and cannot be redefined. Pick another name, or write <code>r#gnd</code>; every library item, the core primitives of <code>std::core</code> included, can be replaced.</td></tr>
   <tr><td>E0125</td><td><code>extern "intrinsic" fn my_parse(text: str) -&gt; f64;</code></td><td>Only <code>std</code> declares engine items. Write the function in MSL.</td></tr>
   <tr><td>E0603</td><td><code>require(…)</code>, <code>finish()</code> or <code>fatal(…)</code> in <code>analog</code></td><td>The reserved streams take records from reactions only. Move the call into <code>on settle() { … }</code> or another reaction.</td></tr>
   <tr><td>E0603</td><td><code>emit("checks", name: 3);</code></td><td>Only <code>finish</code> and <code>check</code> write the reserved streams <code>sim</code> and <code>checks</code>. Use <code>require</code>, <code>cover</code> or <code>target</code>.</td></tr>
-  <tr><td>E0458</td><td><code>convolve(a, |lag| lag + now(), 1.0, r)</code></td><td>The kernel, the steady gain and the response describe the device once per analysis. Write them over params and constants.</td></tr>
+  <tr><td>E0188</td><td><code>convolve(a, |lag| lag + now(), 1.0, r)</code></td><td>The kernel, the steady gain and the response describe the device once per analysis. Write them over params and constants.</td></tr>
   <tr><td>E0161</td><td><code>x.recip()</code>, or another method the library does not list</td><td>The library of the built-in types is a closed list. Write the expression another way: <code>1.0 / x</code>.</td></tr>
   <tr><td>E0702</td><td><code>logic("10q1")</code></td><td>A pattern holds only <code>0</code>, <code>1</code>, <code>x</code> and <code>z</code>, one character per level of the type.</td></tr>
   </tbody></table></div>
@@ -7985,7 +7985,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tr><td>E0432</td><td>A commit of the wrong type.</td><td>Commit a value of the carrier's type.</td></tr>
 <tr><td>E0601</td><td><code>emit</code> outside a reaction, <code>analog</code> or a <code>fn</code>.</td><td>Move it into behavior.</td></tr>
 <tr><td>E0180</td><td><code>emit</code> whose stream is not a string.</td><td>Name the stream with a string: <code>emit("name", field: value)</code>.</td></tr>
-<tr><td>E0602</td><td><code>emit</code> whose stream is a string only known when the model runs.</td><td>Name the stream with a literal or a <code>const</code>: <code>emit("name", field: value)</code>.</td></tr>
+<tr><td>E0188</td><td><code>emit</code> whose stream is a string only known when the model runs.</td><td>Name the stream with a literal or a <code>const</code>: <code>emit("name", field: value)</code>.</td></tr>
 <tr><td>E0603</td><td>A check or <code>finish</code> reached from <code>analog</code>.</td><td>Call it from a reaction.</td></tr>
 </tbody></table></div>
 
@@ -8443,7 +8443,7 @@ time         Step.vin    Step.vout
 
 <ul>
 <li><strong><code>--csv file</code></strong> writes the table as CSV: a header row with the column names, cells separated by commas, numbers written as on the terminal. In place of the table the command prints <code>wrote &lt;file&gt; (&lt;n&gt; rows)</code>.</li>
-<li><strong><code>--plot file.svg</code></strong> writes one SVG picture and prints <code>wrote &lt;file&gt;</code> after the table. The horizontal axis is the time, the swept param or the frequency. Every printed real signal is a curve on one shared axis, with a legend; every digital signal is a step trace in a lane of its own below. An <code>ac</code> run gets two panels, magnitude in dB over phase in degrees, with a logarithmic frequency axis when the grid is <code>per_decade</code>. A curve breaks where the value is absent. An operating point has nothing to plot.</li>
+<li><strong><code>--plot file.svg</code></strong> writes one SVG picture and prints <code>wrote &lt;file&gt;</code> after the table. The horizontal axis is the time, the swept param or the frequency. Every printed real signal is a curve on one shared axis, with a legend; every digital signal is a step trace in a lane of its own below. An <code>ac</code> run gets two panels, magnitude in dB over phase in degrees, with a logarithmic frequency axis when the grid is <code>per_decade</code>. A <code>noise</code> run draws its densities over the frequency, on a logarithmic axis when the grid is <code>per_decade</code>. A curve breaks where the value is absent. An operating point has nothing to plot.</li>
 <li><strong><code>--plot file.png</code></strong> writes the same picture as a PNG image of 800 by 480 pixels. The ending of the name chooses the form, and a name that ends in neither <code>.svg</code> nor <code>.png</code> is refused (P0010).</li>
 <li><strong><code>--plot -</code></strong> writes no file: it draws the curves in text, after the table. It is shown below.</li>
 <li><strong><code>--raw file</code></strong> writes the table as a raw file, the form ngspice and the wave viewers made for it read, and prints <code>wrote &lt;file&gt;</code> after the table. It has a section of its own below.</li>
@@ -10506,7 +10506,7 @@ let part = Kilo { m: 4.0 };            // and a template value</pre></div>
 <div class="cheat-card"><h4>Where names come from</h4>
 <p><strong>Reserved</strong>, no import: <code>gnd</code>, the one reserved name. <strong>Core</strong>, declared in <code>std::core</code>: <code>Nature</code> <code>str</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>convolve</code> <code>cross</code> <code>at</code>, <code>settle</code>, <code>bound_step</code>.</p>
 <p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code> <code>std::core</code> <code>std::records</code> <code>std::sequences</code> <code>std::option</code> <code>std::numbers</code> <code>std::complex</code>.</p>
-<p>Yours hides both; nothing of yours takes <code>gnd</code> (E0457). Chapter 13.</p></div>
+<p>Yours hides both; nothing of yours takes <code>gnd</code> (E0903). Chapter 13.</p></div>
 
 <div class="cheat-card"><h4>Files and data</h4>
 <pre data-lang="msl">mod logic;                  // logic.msl or logic/mod.msl
@@ -11490,7 +11490,7 @@ pub struct RawCommitQueue {
 <tbody>
 <tr><td><code>PRIVATE</code></td><td>1</td><td>a net of the instance's own, which no other instance and no host write reaches</td><td>any pin</td></tr>
 <tr><td><code>PORT</code></td><td>2</td><td>the net of the circuit's connection number <code>port_position</code></td><td>any pin</td></tr>
-<tr><td><code>PARAMETER</code></td><td>3</td><td>a net the host writes under the pin's name, one per instance or one shared by several</td><td>a discrete pin</td></tr>
+<tr><td><code>PARAMETER</code></td><td>3</td><td>a net the host writes under the pin's name, one per instance</td><td>a discrete pin</td></tr>
 <tr><td><code>TEMPERATURE</code></td><td>4</td><td>the run's temperature</td><td>a discrete pin</td></tr>
 <tr><td><code>TEMPERATURE_GIVEN</code></td><td>5</td><td>whether the run set its temperature</td><td>a discrete pin</td></tr>
 <tr><td><code>RESOLUTION</code></td><td>6</td><td>the time resolution, in seconds</td><td>a discrete pin</td></tr>
@@ -13448,8 +13448,8 @@ flowchart TD
 <tr><td><code>cancel</code></td><td>a <code>CancelToken</code> (below)</td><td>not a field here: <code>spec.options.cancel</code></td></tr>
 <tr><td><code>table_file</code>, <code>record_file</code></td><td>a path</td><td>not fields here: <code>spec.options.table_file</code>, <code>spec.options.record_file</code></td></tr>
 <tr><td><code>wrt</code></td><td><code>wrt</code>, a list of strings</td><td><code>with_respect_to</code>, a <code>Vec&lt;String&gt;</code></td></tr>
-<tr><td><code>params</code>, <code>nodeset</code>, <code>simparam</code></td><td>a dictionary from a name to a number, or a list of pairs</td><td><code>Vec&lt;(String, f64)&gt;</code></td></tr>
-<tr><td><code>param_texts</code></td><td>a dictionary from a param's path to a text</td><td><code>Vec&lt;(String, String)&gt;</code></td></tr>
+<tr><td><code>params</code></td><td>a dictionary from a name to a number or a text, or a list of pairs</td><td><code>Vec&lt;(String, HostValue)&gt;</code></td></tr>
+<tr><td><code>nodeset</code>, <code>simparam</code></td><td>a dictionary from a name to a number, or a list of pairs</td><td><code>Vec&lt;(String, f64)&gt;</code></td></tr>
 </tbody></table></div>
 
 <p>Four details are worth knowing.</p>
@@ -13457,7 +13457,7 @@ flowchart TD
 <ul>
 <li><strong><code>from</code> is a word of Python.</strong> It cannot be written as a keyword, so it travels in a dictionary: <code>Session("divider.msl", analysis="ac", **{"from": 1e3, "to": 1e6}, per_decade=1)</code>.</li>
 <li><strong><code>time_resolution</code></strong> is a second name of <code>resolution</code> in Python only. Giving both is refused.</li>
-<li><strong><code>params</code> and <code>param_texts</code></strong> are the two halves of <code>--param</code>. A number binds a param by value. A text is read the way the param's own type reads it, which is how a param that is not a plain number is set.</li>
+<li><strong><code>params</code></strong> is <code>--param</code>. A number binds a param by value. A text is read the way the param's own type reads it, which is how a param that is not a plain number is set.</li>
 <li><strong><code>csv</code>, <code>records</code> and <code>plot</code></strong> name files the command writes. They are part of a request, so a program may pass them, and the library writes no file for them: a host writes what it wants from the table and the records. For a run too long to keep in memory, <code>table_file</code> and <code>record_file</code> have the library write the table as CSV and the records as JSON lines while the run goes. They belong to one run, so a batch does not take them.</li>
 </ul>
 

@@ -207,7 +207,8 @@ fn every_owned_code_names_its_owner_and_construct() {
 #[test]
 fn code01_ac1_not_raise_e0122_e0131_e0132_e0134_e0361() {
     // CODE-01 AC 1: a retired code is raised by no source and stands in no error table of the specification.
-    const RETIRED: [&str; 8] = ["E0122", "E0131", "E0132", "E0134", "E0361", "E0440", "E0443", "E0610"];
+    const RETIRED: [&str; 13] =
+        ["E0122", "E0131", "E0132", "E0134", "E0361", "E0440", "E0442", "E0443", "E0444", "E0458", "E0602", "E0610", "E0611"];
     let table = CodeTable::from_spec();
     let spellings = SourceSpellings::from_crates();
     let owners = CodeOwners::load();
@@ -239,10 +240,10 @@ fn code01_ac3_raise_source_code_spec_lists_except_e0123() {
 
 #[test]
 fn code01_ac4_spec_reword_rows_e0125_e0126_e0133_e0162() {
-    // CODE-01 AC 4: each of the sixteen rows the code map rewords holds the words the map gives it, and none of the words it took
+    // CODE-01 AC 4: each of the fourteen rows the code map rewords holds the words the map gives it, and none of the words it took
     // away (`tests/support/code_rows.tsv`).
-    const REWORDED: [&str; 16] =
-        ["E0125", "E0126", "E0133", "E0162", "E0185", "E0188", "E0210", "E0304", "E0318", "E0380", "E0382", "E0441", "E0450", "E0457", "E0601", "E0611"];
+    const REWORDED: [&str; 14] =
+        ["E0125", "E0126", "E0133", "E0162", "E0185", "E0188", "E0210", "E0304", "E0318", "E0380", "E0382", "E0441", "E0450", "E0601"];
     let path = Repository::root().join("crates/piperine-language/tests/support/code_rows.tsv");
     let ledger = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     let mut held = BTreeSet::new();

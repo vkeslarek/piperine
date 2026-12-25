@@ -138,7 +138,7 @@ impl TokenInput {
     pub(crate) fn ends_operand(t: &Token) -> bool {
         match t {
             Token::Identifier(_) | Token::RawIdentifier(_) | Token::Integer(_) | Token::Float { .. } | Token::Str { .. } => true,
-            Token::Keyword(Keyword::SelfLower | Keyword::SelfUpper | Keyword::True | Keyword::False) => true,
+            Token::Keyword(Keyword::SelfLower | Keyword::SelfUpper | Keyword::True | Keyword::False | Keyword::Gnd) => true,
             Token::Punctuation(p) => matches!(p, Punctuation::RightParenthesis | Punctuation::RightBracket | Punctuation::RightBrace | Punctuation::Question),
             _ => false,
         }

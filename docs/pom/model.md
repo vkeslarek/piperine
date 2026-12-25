@@ -12,7 +12,7 @@ Use it to understand what the data *is*. To read it, prefer the handles of
 
 ```text
 Design
- ├─ files:  Vec<SourceFileData>      text, retained syntax tree, root namespace
+ ├─ files:  Vec<SourceFileData>      text, root namespace
  ├─ declarations:  Vec<DeclarationData>            every item/port/param/signal/binding; the authored tree
  │            └─ kind: DeclarationKind      one variant per handle, with its payload (ModuleData, ..)
  ├─ expressions / statements / pats / types / paths      body nodes, addressed by BodyExpressionId, BodyStatementId, ..
@@ -36,8 +36,8 @@ Design
 * **A `ReflectedInstance` is not stored.** It is a view over a `Call` expression classified as an
   instance, so classifying a call creates no node. Its name is the binding of the module-body
   `let` whose whole value is that call, when the pattern is one identifier.
-* **Serialization.** Every storage type is `Serialize + Deserialize`. The retained syntax tree
-  is not serialized: it is rebuilt from the file text on load. The derived `Deserialize` is unvalidated; `Design::from_json` is the entry point for text that did not come from `build`.
+* **Serialization.** Every storage type is `Serialize + Deserialize`. Tables that follow from the
+  declarations are built on first use and are not serialized. The derived `Deserialize` is unvalidated; `Design::from_json` is the entry point for text that did not come from `build`.
 
 ## Identifiers
 
@@ -131,7 +131,7 @@ A path node.
 
 *struct* in `src/pom/design.rs`.
 
-A source file as the design stores it: its text and the retained syntax tree. The tree is not part of the serialized form; it is rebuilt from the text (see `SourceFileRepr`).
+A source file as the design stores it: its name, its place and its text.
 
 Read through the handle `SourceFile` (see [Reflection](reflection.md#sourcefile)).
 
@@ -141,22 +141,7 @@ Read through the handle `SourceFile` (see [Reflection](reflection.md#sourcefile)
 | `path` | `Option<PathBuf>` | The path it was read from (virtual or on disk). |
 | `crate_id` | `CrateId` | The crate the file belongs to. |
 | `text` | `String` | The text, verbatim. |
-| `ast` | `ast::File` | The retained syntax tree; not serialized, rebuilt from `text`. |
 | `root` | `DeclarationId` | The file's `Namespace` declaration. |
-
-### `SourceFileRepr`
-
-*struct* in `src/pom/design.rs`.
-
-The serialized shape of a `SourceFileData`: every field but the tree.
-
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `name` | `String` | As in `SourceFileData`. |
-| `path` | `Option<PathBuf>` | As in `SourceFileData`. |
-| `crate_id` | `CrateId` | As in `SourceFileData`. |
-| `text` | `String` | As in `SourceFileData`. |
-| `root` | `DeclarationId` | As in `SourceFileData`. |
 
 ### `DesignDiagnostic`
 
@@ -183,7 +168,7 @@ The owning, immutable object model of one set of sources. Build it with `Design:
 | `declarations` | `Vec<DeclarationData>` | The declaration arena. Read with `declaration_data`, `declarations`, `Declaration`. |
 | `expressions / statements / patterns / types / paths` | `Vec<..Node>` | The body arenas. Read with `expression_node`, `statement_node`, `pattern_node`, `type_node`, `path_node` or the handles `expression`, `statement`, `pattern`, `value_type`, `path`. |
 | `diagnostics` | `Vec<DesignDiagnostic>` | Parse, loading and resolution diagnostics, in file then source order. Read with `diagnostics()`. |
-| `index` | `PomIndex` | The reverse tables. |
+| `index` | `PomIndex` | The reverse tables. Built on first use of a resolved design, never serialized, never part of equality. |
 | `names` | by-name tables | Sorted maps (name to declaration ids in source order; module and name to ports, params and signals) behind `Design::module`, `nature`, `struct_named`, `function` and `ReflectedModule::port`, `param`, `signal`. Built on first use from the finished arenas, never serialized, never part of equality, so a design read from JSON has them too. |
 | `implementations` | `ImplementationIndex` | The `impl` blocks of each type, by the declaration their self type resolved to, in declaration order. Built by one pass over the declarations on first use after resolution, never serialized, never part of equality. Read with `Design::implementations()`. |
 | `expression_parent / expression_statement` | `Vec<Option<BodyExpressionId>>`, `Vec<Option<BodyStatementId>>` | Side tables by `BodyExpressionId`, filled once after lowering from the one child enumeration: the expression that contains each one, and the statement that holds it directly. Read with `ReflectedExpression::parent` and `ReflectedExpression::statement`; `check()` verifies them against `ReflectedExpression::children`. |
@@ -332,7 +317,7 @@ An identifier as written, with its range.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `text` | `String` | The identifier text, without any `r#` prefix. |
-| `raw` | `bool` | Written `r#text` (one of the seven added keywords); `to_ast` restores the prefix. |
+| `raw` | `bool` | Written `r#text` (one of the added keywords); a rebuilt tree restores the prefix. |
 | `span` | `Span` | Byte range in the file text. |
 
 ### `DeclarationData`
@@ -950,7 +935,7 @@ An argument: positional, or `name: value` after the positional ones. The name li
 | --- | --- | --- |
 | `name` | `Name` | The field, param or port name. |
 | `value` | `BodyExpressionId` | The value expression. |
-| `shorthand` | `bool` | Written `{ r }` for `{ r: r }` (`is_shorthand()`); `to_ast` restores the form. |
+| `shorthand` | `bool` | Written `{ r }` for `{ r: r }` (`is_shorthand()`); a rebuilt tree restores the form. |
 | `resolution` | `PomResolution` | What the name refers to (`Unresolved` until name resolution). |
 | `span` | `Span` | Byte range in the file text. |
 
@@ -1074,7 +1059,7 @@ What a name refers to.
 | `Unresolved` | — | Not looked at yet, or nothing has that name (then `E0161`). |
 | `Declaration` | `(DeclarationId)` | A declaration of this design. |
 | `PreludeFamily` | `{ declaration: DeclarationId, width: u8 }` | A prelude name of a family of numbers (`u8`, `i32`, `f64`, `usize`, `isize`; exception 7): the intrinsic struct `UInt`, `Int` or `Float` of `std::core`, with the width the name gives. |
-| `Ground` | — | The contextual keyword `gnd` (Appendix A rule 7), the one name that is no declaration. `PomResolution::GROUND_KEYWORD` is its spelling. |
+| `Ground` | — | The keyword `gnd` (§6 rule 1), the reference node, which is no declaration. `PomResolution::GROUND_KEYWORD` is its spelling. |
 | `Deferred` | `(DeferReason)` | Needs type inference; no diagnostic. |
 
 ### `DeferReason`
@@ -1456,7 +1441,7 @@ The reflection handles are `Copy` views over a `&Design`: a pair of the design a
 
 ### `SourceFile`
 
-*struct* in `src/pom/reflect/body.rs`. A source file of a `Design`: its name, text and retained syntax tree.
+*struct* in `src/pom/reflect/body.rs`. A source file of a `Design`: its name and text.
 
 Methods: [Reflection](reflection.md#sourcefile).
 

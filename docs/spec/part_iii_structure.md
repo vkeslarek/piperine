@@ -159,7 +159,8 @@ argument, a generation range or condition, an array length, a param default and 
   `gnd` connects to a port of any continuous nature (§6).
 - **§8.1.11** An `out` port **MUST** be connected to a carrier the parent may hand to one driver: a
   signal of the parent, an `out` port of the parent, or an element or bundle field of one. It takes
-  no expression. The instance then holds the drive, and §5.2 forbids a second one.
+  no expression. The instance then holds the drive, and §5.2 forbids a second one. A node or `gnd` among the elements of an array
+  connected to a port of carriers is `E0250`, as at a single port. *(PARA REVISÃO)*
 - **§8.1.12** An `in` port takes a carrier or a discrete expression (§8.2.10). An expression there
   is an anonymous definition of the parent (§8.2.9). An expression of a stage later than `discrete`
   there is `E0316` at the call, written there or reached through a `let`, a function or a result
@@ -205,11 +206,10 @@ argument, a generation range or condition, an array length, a param default and 
   (§8.1.16), the template at the head of a placement and every condition, index and call that
   chooses structure, the trip count of a loop whose body places or contributes (§8.3.4). The index of a generation `for` may stand
   in each of these positions too, as its value in the iteration (§3.9.2); what the loop declares is an array, whose elements have one
-  type (§8.2.23) *(PARA REVISÃO)*. Whether the
-  `max` of a `delay` is given (`Some` or `None`) is a choice of structure decided at elaboration, so a param
-  read to decide it is structural, the value of a given `max` stays at row 15 (`analysis`, §14.6.2), and a
-  `max` whose presence is not settled before the run is `E0452` at the `td`. A param read to decide it is
-  one that a branch toward the `max` reads (a condition, a scrutinee, a pattern test or a guard of an arm,
+  type (§8.2.23) *(PARA REVISÃO)*. Whether an
+  optional argument of an intrinsic item is given (`Some` or `None`) is a choice of structure decided at elaboration, so a param
+  read to decide it is structural, and one that is not settled before the run is `E0452`. A param read to decide it is
+  one that a branch toward the argument reads (a condition, a scrutinee, a pattern test or a guard of an arm,
   an operand of `&&` or `||`) on some path, whatever the other params hold, and it is structural even
   when every arm gives the same presence: `if k { Some(w) } else { Some(w * 2.0) }` makes `k` structural
   and not `w`. Nothing
@@ -713,8 +713,8 @@ host gives it a new value through the param of the placer its block reads *(PARA
   `charge(q) +> step(last_accepted(q), ..);` is legal feedback.
 - **§8.3.6** **The core is modules and functions.** `noise` and `at` are intrinsic modules of `std::core` (§14), found by the
   identity of their declaration (P1.7); they follow §8.3.1 to §8.3.5 and no others, and the result of each has a direct dependence
-  on its operands. `ddt`, `delay`, `limit`, `convolve`, `cross` and `last_accepted` are intrinsic functions over a carrier (§14
-  rule 3a): they place nothing, and the result of each but `last_accepted` has a direct dependence on the potential of its carrier,
+  on its operands. The functions over a carrier (§14
+  rule 3a) place nothing, and the result of each but `last_accepted` has a direct dependence on the potential of its carrier,
   as a probe's has. `last_accepted`'s has the stage `solve` and none (§14.15).
 - **§8.3.7** Arguments follow the one rule of §3.2: connections and operands are positional, in port-list
   order, and trailing optional operands (those whose type implements `Omittable`) **MAY** be left out or passed by name; a

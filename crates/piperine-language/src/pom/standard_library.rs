@@ -144,6 +144,8 @@ pub(crate) struct StandardLibraryReach {
     parsed: BTreeMap<PathBuf, ParseResult>,
     /// The namespaces of `std` marked `#[on_demand]`: the re-export of the prelude is no use of their name.
     on_demand: BTreeSet<String>,
+    /// Whether the root of `std` was read: the files lowered before are the project's.
+    opened: bool,
 }
 
 /// An external `mod` item of a file of `std`: the name it declares and the two files it may load.
@@ -159,26 +161,32 @@ struct WaitingNamespace {
 }
 
 impl StandardLibraryReach {
-    /// The reach before any file of `std` is read: the names of the paths of the language items, which the compiler
-    /// resolves in every design, and the names the project's files write.
-    pub(crate) fn new<'files>(project: impl IntoIterator<Item = (&'files ast::File, &'files str)>) -> Self {
+    /// The reach before any file is read: the names of the paths of the language items, which the compiler resolves in
+    /// every design.
+    pub(crate) fn new() -> Self {
         let mut reach = StandardLibraryReach::default();
         reach.names.extend(LanguageItem::PATHS.iter().flat_map(|(_, path, _)| path.split("::")).map(str::to_string));
-        for (file, text) in project {
-            reach.visit(file, text, None);
-        }
         reach
+    }
+
+    /// Take the names a file of the project writes, as it is parsed. A file of `std` has its own taken when it is read.
+    pub(crate) fn note_project_file(&mut self, file: &ast::File, text: &str) {
+        if !self.opened {
+            self.visit(file, text, None);
+        }
     }
 
     /// Read the root of `std` at `path` and, after it, every file a file read names.
     pub(crate) fn open(&mut self, path: &Path, bytes: &[u8], provider: &dyn SourceProvider) {
+        self.opened = true;
         self.read(path, bytes, true, provider);
         self.advance(provider);
     }
 
-    /// Whether the `mod` item whose candidate files are `candidates` was reached: the lowering loads it only then.
-    pub(crate) fn is_reached(&self, candidates: &[PathBuf; 2], provider: &dyn SourceProvider) -> bool {
-        candidates.iter().any(|candidate| self.reached.contains(&provider.canonical(candidate)))
+    /// Whether the `mod` item whose candidate files are `candidates` is one of `std` that no file read names: the
+    /// lowering leaves it empty.
+    pub(crate) fn holds_back(&self, candidates: &[PathBuf; 2], provider: &dyn SourceProvider) -> bool {
+        self.opened && !candidates.iter().any(|candidate| self.reached.contains(&provider.canonical(candidate)))
     }
 
     /// The file at `path` as parsed when it was read, once.

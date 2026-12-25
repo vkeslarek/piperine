@@ -2,7 +2,7 @@
 # item	class	fingerprint	accepts	refuses	note
 22/1	refusable	843098a120375a2b	test:piperine-language/std::library::prelude_exports_equal_the_index	case:library_1/spice_needs_a_path.msl	
 22/2	definition	46bad172c3ff863c	-	-	see 16.2/1; behaviour per analysis follows from the definition
-22/3	refusable	e01b488e72fe921f	case:library_1/library_at_an_operating_point.msl	case:library_1/gnd_is_taken.msl	
+22/3	refusable	bb226dc5076c100d	case:library_1/library_at_an_operating_point.msl	case:library_1/gnd_is_taken.msl	
 22/4	refusable	84b22fe5ada6bfd8	test:piperine-language/pom::resolve::name01_ac3_extern_intrinsic_stage_written_outside_std_report	case:library_1/intrinsic_outside_std.msl	
 22/5	definition	af1c68e92e6b0761	-	-	see 22.1.1/1; a statement about the tables of this part
 22/6	value	21ea91db06d30866	test:piperine-language/std::on_demand::a_design_that_names_no_item_of_a_namespace_does_not_read_its_file;test:piperine-language/std::on_demand::a_path_into_a_namespace_reads_its_file_and_not_the_files_of_its_own_namespaces	value	

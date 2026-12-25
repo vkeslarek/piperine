@@ -129,7 +129,7 @@ The specification's B.1.2 no longer lists the contextual keyword `resolve`, the 
 
 | Construct | Source form | Storage node | Handle | Query |
 | --- | --- | --- | --- | --- |
-| file | one source text | `SourceFileData` and its root `NamespaceData` | `SourceFile`, `Namespace` | `design.files()`, `SourceFile::to_ast` |
+| file | one source text | `SourceFileData` and its root `NamespaceData` | `SourceFile`, `Namespace` | `design.files()` |
 | `mod` | `mod a { .. }` or `mod a;` | `NamespaceData` with a `NamespaceOrigin` | `Namespace` | `design.namespaces()`, `Namespace::origin`, `source_file` |
 | `use` | `use a::{b, c as d, e::*};` | `UseData` (the tree and its `Import` leaves) | `Use` | `Use::tree`, `Use::imports` |
 | `const` | `const K: T = v;` | `ConstData` | `Const` | `Declaration::as_const` |
