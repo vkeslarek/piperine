@@ -173,7 +173,7 @@ fn a_captured_value_is_no_param_of_the_host() {
     let listed: Vec<String> = session.metadata().params.iter().map(|param| param.path.clone()).collect();
     assert_eq!(listed, ["Top.m.k", "Top.m.l.f", "Top.m.l.g"]);
     match session.set("Top.m.l.f.k", HostValue::Real(3.0), At::Start) {
-        Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("has no param `k`"), "{message}"),
+        Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("`Top.m.l.f.k` names no param of the design"), "{message}"),
         other => panic!("E0801 wanted, found {other:?}"),
     }
 }
