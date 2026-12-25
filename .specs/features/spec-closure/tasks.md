@@ -11850,9 +11850,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `analog::an_option_local_assigned_in_analog_is_lowered_and_decides_the_max_by_flow` passes: the source above with `k = false` elaborates with the `max` given (`delay0(.., 1e-6)`), with `k = true` (written, or bound by the host) the `max` is left out and the `td` `1n` lowers, `k` is structural, and no source gives `P0001` (the L111 row of `forms.rs` is gone) or an `E0452` (`lang-elab-analog`)
+- [ ] `operators::a_delay_without_max_whose_delay_varies_is_e0452` passes: the `max` of a `delay_within` is a plain `f64` of the stage `analysis`, given at every call, and one that reads a probe is `E0188` (simplification finding 9 retired the `Option` `max` of `delay`, and with it the test of an `Option` local that decided it by flow; the L111 row of `forms.rs` is gone) (`lang-elab-analog`)
 
-**Tests**: integration: `crates/piperine-language/tests/elab_analog/analog.rs`
+**Tests**: integration: `crates/piperine-language/tests/elab_analog/operators.rs`
 **Gate**: Build; Run lang-elab-analog
 **Commit**: `fix(lang): an option local assigned in analog is lowered`
 
