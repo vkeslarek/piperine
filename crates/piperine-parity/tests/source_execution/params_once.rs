@@ -717,3 +717,20 @@ fn neither_an_iteration_nor_a_step_computes_the_values() {
     assert!(long.terms >= short.terms + 180, "each step evaluates the terms: {} calls, then {}", short.terms, long.terms);
     assert!(short.terms > short.prepared, "nor does an iteration: {} calls of the terms, {} of the values", short.terms, short.prepared);
 }
+
+#[test]
+fn a_long_let_left_to_the_functions_and_captured_by_a_closure_is_computed_where_it_stands() {
+    // the recursion may run long and stands under `v(a)`, so the functions run its `let`: the closure that captures it, a `let`
+    // of constants alone until then, reads no constant either. `c` is 2^3 = 8, so the device conducts 1 + 8 mS
+    let bench = DeviceBench::new(
+        "fn power(x: f64, n: u32) -> f64 { if n == 0 { 1.0 } else { x * power(x, n - 1) } }
+        module Device(a: Electrical) { r: f64 = 2.0; }
+        analog for Device {
+            i(a, gnd) +> v(a) * 1.0e-3;
+            let q = if v(a) > 0.05 { let c = power(r, 3); let f = |x: f64| x * c * 1.0e-3; f(v(a)) } else { 0.0 };
+            i(a, gnd) +> q;
+        }",
+    );
+    let mut running = bench.running();
+    DeviceBench::assert_divider("v(o) through the closure", 9.0e-3, DeviceBench::operating_point(&mut running).expect("the operating point solves"));
+}

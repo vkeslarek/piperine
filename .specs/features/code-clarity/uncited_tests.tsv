@@ -2791,3 +2791,4 @@ piperine-project	project	update_follows_a_new_default_branch	kept: asserts an up
 piperine-project	project	update_of_one_package_moves_each_of_its_sources	kept: asserts an update of one package moves every source that package is asked for from
 piperine-project	project	update_refuses_a_branch_that_is_gone	kept: asserts an update of a branch that is gone is E0172 naming it, the lockfile unchanged
 piperine-api	session	removing_an_absent_name_through_the_host_lists_the_dependencies	kept: asserts `remove` of an absent name through the host is P0010 listing the dependencies in manifest order, or saying there is none
+piperine-parity	source_execution	a_long_let_left_to_the_functions_and_captured_by_a_closure_is_computed_where_it_stands	kept: asserts the value of a long `let` under a test of a potential that a closure captures (the demand once panicked); its neighbours capture none
