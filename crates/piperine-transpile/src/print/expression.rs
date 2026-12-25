@@ -44,7 +44,7 @@ use crate::TranspileError;
 use crate::print::analog::carriers::CarrierLift;
 use crate::print::expression::carrier_array::ElementRead;
 use crate::print::expression::widths::NumberTypes;
-use crate::print::{ContributionSums, RealLift, RecordPrinter, StatementPrinter, Text, TypeItems, BodyNames};
+use crate::print::{ContributionSums, RealLift, RecordPrinter, StatementPrinter, Text, TypeItems, BodyNames, PrintFacts};
 
 /// Binding strength of a printed expression: an operand weaker than its place is parenthesized.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -103,6 +103,8 @@ impl ExpressionPiece {
 #[derive(Debug)]
 pub struct ExpressionPrinter<'a> {
     pub(crate) ir: &'a Ir,
+    /// What the printers of the design share.
+    pub(crate) facts: Rc<PrintFacts<'a>>,
     /// The owner's IR path, prefixed to an expression's id in an error: `fn pnjlim`.
     pub(crate) path: String,
     /// The printed name of each local of the owner, by index.
@@ -198,11 +200,13 @@ enum TablePart {
 
 impl<'a> ExpressionPrinter<'a> {
     /// The printer of `function`'s code.
-    pub fn of_function(ir: &'a Ir, function: FunctionId) -> ExpressionPrinter<'a> {
+    pub fn of_function(facts: Rc<PrintFacts<'a>>, function: FunctionId) -> ExpressionPrinter<'a> {
+        let ir = facts.ir();
         let f = ir.function(function);
         let (path, origin) = (format!("fn {}", f.name()), f.origin().clone());
         ExpressionPrinter {
             ir,
+            facts,
             path,
             locals: Self::names(f.locals(), &BTreeSet::new()),
             returns: Some(f.return_type().clone()),
@@ -224,9 +228,10 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// The printer of a type item's field types: a real is `R`, the item's own generic parameter, or
     /// a plain `f64` for the impls written for the item at `f64` (`plain`).
-    pub fn of_type(ir: &'a Ir, data: &TypeData, plain: bool) -> ExpressionPrinter<'a> {
+    pub fn of_type(facts: Rc<PrintFacts<'a>>, data: &TypeData, plain: bool) -> ExpressionPrinter<'a> {
         ExpressionPrinter {
-            ir,
+            ir: facts.ir(),
+            facts,
             path: format!("type {}", data.path),
             locals: Vec::new(),
             returns: None,
@@ -249,13 +254,14 @@ impl<'a> ExpressionPrinter<'a> {
     /// The printer of the code of the body named `body`, with its locals and params: its
     /// `analog` block, where a real is `R` and there is no `?`.
     pub fn of_body(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
-        Self::over(ir, body, Rc::new(BodyNames::of(body)), body.locals())
+        Self::over(PrintFacts::of(ir), body, Rc::new(BodyNames::of(body)), body.locals())
     }
 
     /// As [`of_body`](Self::of_body), over `names`, those of `body`, and the table of locals `locals`.
-    pub(crate) fn over(ir: &'a Ir, body: Body<'a>, names: Rc<BodyNames>, locals: &[Local]) -> ExpressionPrinter<'a> {
+    pub(crate) fn over(facts: Rc<PrintFacts<'a>>, body: Body<'a>, names: Rc<BodyNames>, locals: &[Local]) -> ExpressionPrinter<'a> {
         ExpressionPrinter {
-            ir,
+            ir: facts.ir(),
+            facts,
             path: format!("body {}", body.name()),
             locals: Self::names(locals, &names.reserved),
             returns: None,
@@ -277,20 +283,20 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// The printer of the code of a drive or an event of `body`, whose names are `names`: its locals are the drives'
     /// (`Body::drive_locals`), a real is a plain `f64`.
-    pub(crate) fn of_drive(ir: &'a Ir, body: Body<'a>, names: Rc<BodyNames>) -> ExpressionPrinter<'a> {
-        ExpressionPrinter { plain: true, ..Self::over(ir, body, names, body.drive_locals()) }
+    pub(crate) fn of_drive(facts: Rc<PrintFacts<'a>>, body: Body<'a>, names: Rc<BodyNames>) -> ExpressionPrinter<'a> {
+        ExpressionPrinter { plain: true, ..Self::over(facts, body, names, body.drive_locals()) }
     }
 
     /// The printer of an expression a placement gives a child's param (`ChildValue::Expression`): over
     /// the params of `body`, plain reals.
-    pub fn of_placement(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
-        ExpressionPrinter { plain: true, ..Self::of_body(ir, body) }
+    pub fn of_placement(facts: Rc<PrintFacts<'a>>, body: Body<'a>) -> ExpressionPrinter<'a> {
+        ExpressionPrinter { plain: true, ..Self::over(facts, body, Rc::new(BodyNames::of(body)), body.locals()) }
     }
 
     /// The printer of reaction `k` of `body`, whose names are `names`: its own locals, plain reals, and commits.
-    pub(crate) fn of_reaction(ir: &'a Ir, body: Body<'a>, k: usize, names: Rc<BodyNames>) -> ExpressionPrinter<'a> {
-        let Some(reaction) = body.reactions().get(k) else { return ExpressionPrinter { plain: true, ..Self::over(ir, body, names, body.locals()) } };
-        let base = Self::over(ir, body, names, &reaction.locals);
+    pub(crate) fn of_reaction(facts: Rc<PrintFacts<'a>>, body: Body<'a>, k: usize, names: Rc<BodyNames>) -> ExpressionPrinter<'a> {
+        let Some(reaction) = body.reactions().get(k) else { return ExpressionPrinter { plain: true, ..Self::over(facts, body, names, body.locals()) } };
+        let base = Self::over(facts, body, names, &reaction.locals);
         ExpressionPrinter { path: format!("body {} reaction {k}", body.name()), origin: reaction.origin.clone(), plain: true, records: base.records.committing(), ..base }
     }
 
@@ -359,7 +365,7 @@ impl<'a> ExpressionPrinter<'a> {
             ValueType::Array(element, length) => Ok(format!("[{}; {length}]", self.pin_type(element)?)),
             // a struct or an enum that holds a real is decoded at `f64` too: its `Carried` impl is at `f64` (`print/types.rs`)
             ValueType::Struct(id) | ValueType::Enum(id) => {
-                let items = TypeItems::new(self.ir);
+                let items = self.facts.types();
                 Ok(if items.holds_real(ty) { format!("{}<f64>", items.name(*id)) } else { items.name(*id).to_string() })
             }
             other if other.is_other_float() => Ok(NumberTypes::spelled(other)),
@@ -395,7 +401,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// The read `variable` of a carrier or its previous value, as the code's own real when the
     /// carrier holds one: the pin decodes at `f64`.
     pub(super) fn carrier_value(&self, e: ExpressionId, variable: String) -> ExpressionPiece {
-        if let Some(lifted) = Some(self.ir.expression_type(e)).filter(|_| !self.plain).and_then(|ty| CarrierLift::new(self.ir).expression(ty, &variable)) {
+        if let Some(lifted) = Some(self.ir.expression_type(e)).filter(|_| !self.plain).and_then(|ty| CarrierLift::new(&self.facts).expression(ty, &variable)) {
             // a composite that holds reals (an array carrier of `f64`): each real is lifted to `R`
             ExpressionPiece::new(lifted, Precedence::Atom)
         } else if *self.ir.expression_type(e) == ValueType::F64 && !self.plain {
@@ -438,24 +444,30 @@ impl<'a> ExpressionPrinter<'a> {
     /// `function` as one Rust `fn` under its comment: its params, then one trailing param per
     /// environment read it makes. It is generic over `RuntimeReal` when a real appears in it.
     pub fn function(ir: &'a Ir, function: FunctionId) -> Result<String, TranspileError> {
+        Self::function_in(&PrintFacts::of(ir), function)
+    }
+
+    /// As [`function`](Self::function), with the facts of the design shared.
+    pub fn function_in(facts: &Rc<PrintFacts<'a>>, function: FunctionId) -> Result<String, TranspileError> {
+        let ir = facts.ir();
         let f = ir.function(function);
-        let printer = Self::of_function(ir, function);
+        let printer = Self::of_function(facts.clone(), function);
         let mut params = Vec::new();
         for (i, local) in f.params().iter().enumerate() {
             let ty = printer.rust_type(&local.value_type, &format!("{} param {}", printer.path, local.name))?;
             params.push(format!("{}: {ty}", Self::unused_prefix(ir, f.body(), i as u32, &printer.locals[i])));
         }
-        let envs = ir.environment_reads(function);
-        for env in &envs {
+        let envs = facts.environment_reads(function);
+        for env in envs {
             let ty = if matches!(env, ValueEnvironment::Static | ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven) { "bool" } else { "R" };
             params.push(format!("{}: {ty}", Self::environment_name(*env)));
         }
         // a function on a call cycle carries its depth (Q5 (b)); one that is not keeps its text
-        if Self::is_recursive(ir, function) {
+        if facts.is_recursive(function) {
             params.push("depth_: runtime::ControlDepth".to_string());
         }
         let ret = printer.rust_type(f.return_type(), &format!("{} return", printer.path))?;
-        let generic = if Self::is_generic(ir, function) { "<R: RuntimeReal>" } else { "" };
+        let generic = if facts.is_generic(function) { "<R: RuntimeReal>" } else { "" };
         let mut t = Text::new();
         t.comment(&printer.path, f.origin());
         t.line(&format!("fn {}{generic}({}) -> {ret} {{", Text::identifier(f.name()), params.join(", ")));
@@ -470,10 +482,10 @@ impl<'a> ExpressionPrinter<'a> {
     pub(super) fn call_text(&self, function: FunctionId, mut printed: Vec<String>) -> String {
         let function = &function;
         let params = self.ir.function(*function).params();
-        printed.extend(self.ir.environment_reads(*function).into_iter().map(|env| self.read(Self::environment_name(env))));
+        printed.extend(self.facts.environment_reads(*function).iter().map(|env| self.read(Self::environment_name(*env))));
         printed.extend(self.depth_argument(*function));
         // a generic function called with no argument that fixes its `RuntimeReal` type names it
-        let items = TypeItems::new(self.ir);
+        let items = self.facts.types();
         // `R` is fixed by what the call passes or returns; a function that holds a real only in
         // a local (a struct field) leaves it open, so the call names it
         let ret = self.ir.function(*function).return_type();
@@ -483,55 +495,9 @@ impl<'a> ExpressionPrinter<'a> {
         // a scalar result alone, with arguments that hold no real (a method of an enum that returns an `f64`),
         // leaves `R` open where the call is an argument of a generic function, so the call names it
         let result_alone = !params.is_empty() && !params.iter().any(|p| items.fixes_real(&p.value_type));
-        let fixed = params.iter().any(|p| items.fixes_real(&p.value_type)) || (items.fixes_real(ret) && !aggregate_result && !result_alone && !(self.plain && Self::computes_real_value(self.ir, *function))) || !self.ir.environment_reads(*function).is_empty();
-        let real = if (printed.is_empty() || !fixed) && Self::is_generic(self.ir, *function) { format!("::<{}>", if self.plain { "f64" } else { "R" }) } else { String::new() };
+        let fixed = params.iter().any(|p| items.fixes_real(&p.value_type)) || (items.fixes_real(ret) && !aggregate_result && !result_alone && !(self.plain && self.facts.computes_real_value(*function))) || !self.facts.environment_reads(*function).is_empty();
+        let real = if (printed.is_empty() || !fixed) && self.facts.is_generic(*function) { format!("::<{}>", if self.plain { "f64" } else { "R" }) } else { String::new() };
         format!("{}{real}({})", Text::identifier(self.ir.function(*function).name()), printed.join(", "))
-    }
-
-    /// Whether `function` is generic over `RuntimeReal`: it names a real itself, or a function it calls does. A call of a
-    /// generic callee whose real is in neither an argument nor the result names `R` (`call_text`), so the caller binds it.
-    pub fn is_generic(ir: &Ir, function: FunctionId) -> bool {
-        ir.reached_functions(function).into_iter().any(|f| Self::names_a_real(ir, f))
-    }
-
-    /// Whether a real (or a type holding one) is among the params, the return or the locals of `function`, its body computes
-    /// one, or it reads an environment real (every read but `analysis(..)`, a `bool`).
-    fn names_a_real(ir: &Ir, function: FunctionId) -> bool {
-        let f = ir.function(function);
-        let items = TypeItems::new(ir);
-        let real = |ty: &ValueType| items.holds_real(ty);
-        f.params().iter().chain(f.locals()).any(|l| real(&l.value_type))
-            || real(f.return_type())
-            || ir.environment_reads(function).iter().any(|e| !matches!(e, ValueEnvironment::Static | ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven))
-            || Self::computes_real_value(ir, function)
-            || Self::computes_a_float(ir, function)
-    }
-
-    /// Whether some expression of the body of `function` (a callee's aside) is a float: code that computes one where no param, local or
-    /// result holds it (`(n as f32 * 1.5) as u8`) still computes it over `R`.
-    fn computes_a_float(ir: &Ir, function: FunctionId) -> bool {
-        let mut open = vec![ir.function(function).body()];
-        while let Some(e) = open.pop() {
-            if ir.expression_type(e).is_float() {
-                return true;
-            }
-            Self::children(ir, ir.expression(e), &mut open);
-        }
-        false
-    }
-
-    /// Whether some expression of the body of `function` (a callee's aside) has a type that holds a
-    /// real: an aggregate built and compared where no local or result holds it prints `R`.
-    fn computes_real_value(ir: &Ir, function: FunctionId) -> bool {
-        let items = TypeItems::new(ir);
-        let mut exprs = vec![ir.function(function).body()];
-        while let Some(e) = exprs.pop() {
-            if matches!(ir.expression_type(e), ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_)) && items.holds_real(ir.expression_type(e)) {
-                return true;
-            }
-            Self::children(ir, ir.expression(e), &mut exprs);
-        }
-        false
     }
 
     /// The body of a function: its statements, then its value.
@@ -687,7 +653,7 @@ impl<'a> ExpressionPrinter<'a> {
             ValueType::Array(element, length) => Ok(format!("[{}; {length}]", self.rust_type(element, path)?)),
             // One item per arena entry (`print/types.rs`); a type that holds a real is generic over it.
             ValueType::Struct(id) | ValueType::Enum(id) => {
-                let items = TypeItems::new(self.ir);
+                let items = self.facts.types();
                 let generic = match (items.holds_real(ty), self.plain) {
                     (false, _) => String::new(),
                     (true, true) => "<f64>".to_string(),
@@ -956,7 +922,7 @@ impl<'a> ExpressionPrinter<'a> {
         let operand = match real {
             true => format!("{operand}.value()"),
             false if self.plain => operand,
-            false => RealLift::new(self.ir, &TypeItems::new(self.ir)).value(ty, &operand),
+            false => RealLift::new(self.ir, self.facts.types()).value(ty, &operand),
         };
         Ok(format!("runtime::Carried::to_levels({operand})"))
     }
@@ -971,7 +937,7 @@ impl<'a> ExpressionPrinter<'a> {
             // levels that name no value read as the zero of the type
             PresencePart::Value if *to == ValueType::F64 && !self.plain => format!("R::constant({cast}.unwrap_or_else(runtime::Carried::zeroed))"),
             PresencePart::Value if self.plain => format!("{cast}.unwrap_or_else(runtime::Carried::zeroed)"),
-            PresencePart::Value => RealLift::new(self.ir, &TypeItems::new(self.ir)).expression(to, &format!("{cast}.unwrap_or_else(runtime::Carried::zeroed)"), "R", 0),
+            PresencePart::Value => RealLift::new(self.ir, self.facts.types()).expression(to, &format!("{cast}.unwrap_or_else(runtime::Carried::zeroed)"), "R", 0),
         };
         Ok(ExpressionPiece::new(text, Precedence::Atom))
     }

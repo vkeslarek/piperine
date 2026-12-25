@@ -167,7 +167,7 @@ impl RecordPrinter {
                     // a real is an `R` in a generic block, one inside a tuple, an array or a struct as well: its value is what the
                     // record holds
                     if !expressions.plain {
-                        text = RealLift::new(expressions.ir, &TypeItems::new(expressions.ir)).value(&field_type.value_type, &text);
+                        text = RealLift::new(expressions.ir, expressions.facts.types()).value(&field_type.value_type, &text);
                     }
                     writes.push(format!("runtime::Carried::write_pin({text}, &mut record_[{}..]); // {}", start + offset, field_type.name));
                 }

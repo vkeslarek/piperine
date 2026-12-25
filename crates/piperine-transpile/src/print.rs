@@ -29,6 +29,7 @@ pub mod tables;
 pub mod text;
 pub mod trace;
 pub mod types;
+pub mod facts;
 
 pub use analog::AnalogPrinter;
 pub use analog::chunks::BlockChunks;
@@ -54,3 +55,4 @@ pub use tables::{SectionRows, TableWriter};
 pub use text::Text;
 pub use trace::TracePrinter;
 pub use types::TypeItems;
+pub use facts::PrintFacts;

@@ -131,7 +131,7 @@ impl ExpressionPrinter<'_> {
         };
         let whole = format!("*{}.whole::<{count}>()", self.read(&CarrierReadVariables::whole(&facts.name)));
         // in the code of a real each float of it is lifted
-        if !self.plain && TypeItems::new(self.ir).holds_real(self.ir.expression_type(e)) {
+        if !self.plain && self.facts.types().holds_real(self.ir.expression_type(e)) {
             return Ok(self.carrier_value(e, format!("({whole})")));
         }
         Ok(ExpressionPiece::new(whole, Precedence::Unary))

@@ -11,12 +11,14 @@
 //! A form the kernels do not print (a read the flat state does not hold) is `TranspileError::Unsupported`, the fusion
 //! plan's `FusionExclusion::UnprintedForm` for every instance of the body.
 
+use std::rc::Rc;
+
 use piperine_ir::{Body, ValueEnvironment};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanTarget, ReactionMode, ReactionPlan};
 
 use crate::TranspileError;
 use crate::print::frame::{ReadAccess, SlotAccess};
-use crate::print::{DigitalPrinter, ExpressionPrinter, LibraryPrinter, Text};
+use crate::print::{DigitalPrinter, ExpressionPrinter, LibraryPrinter, PrintFacts, Text};
 
 /// Where each part of a kernel's row is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,8 +58,8 @@ pub struct KernelPrinter<'a> {
 
 impl<'a> KernelPrinter<'a> {
     /// The printer of the kernels of `body`, planned as `plan`.
-    pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> KernelPrinter<'a> {
-        KernelPrinter { digital: DigitalPrinter::new(body, plan) }
+    pub fn new(facts: Rc<PrintFacts<'a>>, body: Body<'a>, plan: &'a BodyPlan) -> KernelPrinter<'a> {
+        KernelPrinter { digital: DigitalPrinter::sharing(facts, body, plan) }
     }
 
     /// The name of the kernel of function `k` of the body: the body's module name and index, then the function's own

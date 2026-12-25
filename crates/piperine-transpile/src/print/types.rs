@@ -6,11 +6,12 @@
 //! differentiates through its fields; a type with none is a plain item.
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use piperine_ir::{Derives, Expression, TagWidth, TypeFieldsForm, FunctionId, Ir, ReprForm, TypeData, IrTypeId, ModelTypeKind, TypeReach, ValueType, TypeVariantData};
 
 use crate::TranspileError;
-use crate::print::{RealLift, Text, ExpressionPrinter};
+use crate::print::{RealLift, Text, ExpressionPrinter, PrintFacts};
 
 /// What a walk of a type's parts looks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -190,7 +191,7 @@ impl<'a> TypeItems<'a> {
     }
 
     /// One Rust item per entry of the arena, in arena order.
-    pub fn items(&self) -> Result<Vec<String>, TranspileError> {
+    pub fn items(&self, facts: &Rc<PrintFacts<'a>>) -> Result<Vec<String>, TranspileError> {
         let (lifted, traced) = self.moved_by_levels();
         (0..self.ir.types().len()).map(|index| self.item(IrTypeId(index as u32), self.lifted.contains(&index) || lifted.contains(&index), self.traced.contains(&index) || traced.contains(&index))).collect()
     }
@@ -219,7 +220,7 @@ impl<'a> TypeItems<'a> {
     fn item(&self, id: IrTypeId, lifted: bool, traced: bool) -> Result<String, TranspileError> {
         let data = self.ir.type_data(id);
         let generic = if self.holds_real(&Self::as_value(self.ir, id)) { self.type_parameter(&Self::as_value(self.ir, id)) } else { "" };
-        let fields = ExpressionPrinter::of_type(self.ir, data, false);
+        let fields = ExpressionPrinter::of_type(facts.clone(), data, false);
         let mut t = Text::new();
         let kind = if matches!(data.kind, ModelTypeKind::Struct { .. }) { "a struct" } else { "an enum" };
         t.line(&format!("/// MSL `{}`, {kind}, written at {}:{}:{}.", data.path, data.origin.file, data.origin.line, data.origin.column));
@@ -402,7 +403,7 @@ impl TypeItems<'_> {
         if !(derives.clone && derives.copy && derives.partial_eq) {
             return Err(TranspileError::Unsupported { form: format!("the type {}, which derives Repr without Clone, Copy and PartialEq", data.path), path: format!("type {}", data.path), origin: data.origin.clone() });
         }
-        let printer = ExpressionPrinter::of_type(self.ir, data, true);
+        let printer = ExpressionPrinter::of_type(facts.clone(), data, true);
         let head = self.head(id);
         let mut t = Text::new();
         t.line(&format!("/// MSL `{}` as a carried value: its bytes and levels follow section 2 of the language.", data.path));
@@ -471,10 +472,10 @@ impl TypeItems<'_> {
         let bytes = TagWidth::of(width);
         let call = |function: FunctionId, argument: &str| -> Result<String, TranspileError> {
             let callee = self.ir.function(function);
-            if !self.ir.environment_reads(function).is_empty() {
+            if !printer.facts.environment_reads(function).is_empty() {
                 return Err(unsupported(format!("the function {}, which reads the environment, in the hand-written Repr of {}", callee.name(), data.path)));
             }
-            let generic = if ExpressionPrinter::is_generic(self.ir, function) { "::<f64>" } else { "" };
+            let generic = if printer.facts.is_generic(function) { "::<f64>" } else { "" };
             Ok(format!("{}{generic}({argument})", Text::identifier(callee.name())))
         };
         let (encoded, decoded) = (call(encode, "self")?, self.present_value(printer, decode, &call(decode, "levels")?, present)?);

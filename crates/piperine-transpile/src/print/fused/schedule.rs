@@ -5,12 +5,13 @@
 //! the instances.
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use piperine_ir::{InstanceId, Ir};
 use piperine_plan::{BodyPlan, FusedDomainPlan, FusedUnitPlan, ScheduleRun};
 
 use crate::TranspileError;
-use crate::print::{SectionRows, Text};
+use crate::print::{PrintFacts, SectionRows, Text};
 use crate::runtime::tables::TableSection;
 use crate::print::fused::kernel::KernelPrinter;
 use crate::print::fused::layout::{MemberPlaces, WorkLayout};
@@ -126,6 +127,8 @@ impl ScheduleTable {
 pub struct SchedulePrinter<'a> {
     /// The design.
     pub ir: &'a Ir,
+    /// What the printers of the design share.
+    pub facts: Rc<PrintFacts<'a>>,
     /// The plan of each body, by body index.
     pub plans: &'a [Option<BodyPlan>],
     /// The domain.
@@ -159,7 +162,7 @@ impl<'a> SchedulePrinter<'a> {
     /// The kernel printer of the body of `run`.
     fn kernels(&self, run: &ScheduleRun) -> Result<KernelPrinter<'a>, TranspileError> {
         let member = run.rows.first().copied().ok_or_else(|| TranspileError::Unsupported { form: "a run with no member".to_string(), path: "fused unit".to_string(), origin: self.ir.top().body().origin().clone() })?;
-        Ok(KernelPrinter::new(self.ir.body(run.body), self.plan(member)?))
+        Ok(KernelPrinter::new(self.facts.clone(), self.ir.body(run.body), self.plan(member)?))
     }
 
     /// The row of `member` in a run of function `k`: its reads, then its write.

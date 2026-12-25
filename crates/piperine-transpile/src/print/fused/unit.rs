@@ -23,6 +23,7 @@
 //! (`FusionMode::Tracked`, `runtime::ChangeMemo`). The kernels and the tables are the module's, shared by both.
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use piperine_abi::raw::{RawFunction, RawReaction, RawShape, aspect};
 use piperine_ir::Ir;
@@ -33,7 +34,7 @@ use crate::print::fused::layout::{BlockRegion, WorkLayout};
 use crate::print::fused::place_index::{NetPlace, PlaceIndex};
 use crate::print::fused::schedule::{RunKind, ScheduleTable, SchedulePrinter};
 use crate::print::fused::tracked_ranges::TrackedRanges;
-use crate::print::{LibraryPrinter, ShapePrinter, SectionRows, Text};
+use crate::print::{LibraryPrinter, PrintFacts, ShapePrinter, SectionRows, Text};
 use crate::runtime::fused::{RegisterSlot, UnitPlaces};
 use crate::runtime::tables::TableSection;
 
@@ -82,9 +83,9 @@ impl<'a> FusedUnitPrinter<'a> {
     }
 
     /// The printer of unit `index` of `domain`, whose shape is `unit`, flat state `layout` and places by key `places`, in
-    /// the design `ir` planned as `plans`.
-    pub fn new(ir: &'a Ir, plans: &'a [Option<BodyPlan>], (index, domain): (usize, &'a FusedDomainPlan), unit: &'a FusedUnitPlan, (layout, places): (&'a WorkLayout, &'a PlaceIndex)) -> FusedUnitPrinter<'a> {
-        FusedUnitPrinter { index, schedule: SchedulePrinter { ir, plans, domain, unit, layout, places } }
+    /// the design of `facts` planned as `plans`.
+    pub fn new(facts: Rc<PrintFacts<'a>>, plans: &'a [Option<BodyPlan>], (index, domain): (usize, &'a FusedDomainPlan), unit: &'a FusedUnitPlan, (layout, places): (&'a WorkLayout, &'a PlaceIndex)) -> FusedUnitPrinter<'a> {
+        FusedUnitPrinter { index, schedule: SchedulePrinter { ir: facts.ir(), facts, plans, domain, unit, layout, places } }
     }
 
     /// The raw shape of the unit.

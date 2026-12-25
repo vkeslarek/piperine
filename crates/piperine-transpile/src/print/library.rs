@@ -23,7 +23,7 @@ use crate::TranspileError;
 use crate::print::analog::chunks::BlockChunks;
 use crate::runtime::tables::TableSection;
 use crate::print::fused::{FusedUnitPrinter, FusedUnits};
-use crate::print::{AnalogPrinter, ConvolutionPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, OperatingPointPrinter, PreparedPrinter, DerivePrinter, DigitalPrinter, ShapePrinter, TableWriter, Text, TypeItems, ExpressionPrinter};
+use crate::print::{AnalogPrinter, ConvolutionPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, OperatingPointPrinter, PreparedPrinter, DerivePrinter, DigitalPrinter, ShapePrinter, TableWriter, Text, TypeItems, ExpressionPrinter, PrintFacts};
 
 /// Prints a design.
 #[derive(Debug)]
@@ -116,17 +116,18 @@ impl LibraryPrinter {
                 });
             }
         }
+        let facts = PrintFacts::of(ir);
         let mut function_texts = Vec::new();
         for f in &functions {
-            function_texts.push(ExpressionPrinter::function(ir, *f)?);
+            function_texts.push(ExpressionPrinter::function_in(&facts, *f)?);
         }
-        if functions.iter().any(|f| ExpressionPrinter::is_generic(ir, *f)) {
+        if functions.iter().any(|f| facts.is_generic(*f)) {
             uses.insert("runtime::RuntimeReal");
         }
 
         // One module per running body. A module and its device type are items of the printer beside the author's types and
         // functions: where one of those prints alike, the printer's item takes a generated name.
-        let types = TypeItems::new(ir);
+        let types = facts.types();
         let mut modules = Vec::new();
         let mut taken = BTreeSet::new();
         for (body, plan) in &running {
@@ -141,7 +142,7 @@ impl LibraryPrinter {
             if types.takes(&strukt) || printed_names.contains(&strukt) {
                 strukt = Text::generated(&format!("{camel}Device"));
             }
-            let text = Self::body(body, plan, &module, &strukt, &mut shapes, &mut uses, bound)?;
+            let text = Self::body(&facts, body, plan, &module, &strukt, &mut shapes, &mut uses, bound)?;
             modules.push((body.name().to_string(), module, strukt, text));
         }
         for (index, unit) in units.map_or(&[][..], |units| &units.modules).iter().enumerate() {
@@ -170,7 +171,7 @@ impl LibraryPrinter {
         for line in Self::imports(&uses) {
             t.line(&line);
         }
-        for item in types.items()? {
+        for item in types.items(&facts)? {
             t.line("");
             t.line(item.trim_end());
         }
@@ -209,7 +210,7 @@ impl LibraryPrinter {
             t.line(&format!("LIBRARY.get_or_init(|| RawLibrary::of({design:?}, \"piperine-transpile\", modules))"));
         });
         t.line("}");
-        if let Some(derive) = DerivePrinter::text(ir, derived)? {
+        if let Some(derive) = DerivePrinter::text(&facts, derived)? {
             t.line("");
             t.line(&derive);
         }
@@ -243,8 +244,8 @@ impl LibraryPrinter {
         let label = Text::body_label(name);
         let at = body.origin();
         Self::distinct_names(body)?;
-        let analog = AnalogPrinter::new(*body, plan).with_block_bound(bound);
-        let digital = DigitalPrinter::new(*body, plan);
+        let analog = AnalogPrinter::sharing(facts.clone(), *body, plan).with_block_bound(bound);
+        let digital = DigitalPrinter::sharing(facts.clone(), *body, plan);
         let mut functions = Vec::new();
         let mut arms = Vec::new();
         let mut reaction_arms = Vec::new();

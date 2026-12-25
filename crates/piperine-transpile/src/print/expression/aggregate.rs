@@ -111,7 +111,7 @@ impl ExpressionPrinter<'_> {
         let ModelTypeKind::Enum { variants, .. } = &self.ir.type_data(*id).kind else { return None };
         let chosen = variants.get(variant as usize)?;
         let fields = chosen.fields.iter().map(|(name, ty)| (Self::label(name), ty.clone())).collect();
-        Some((format!("{}::{}", TypeItems::new(self.ir).name(*id), Text::identifier(&chosen.name)), fields))
+        Some((format!("{}::{}", self.facts.types().name(*id), Text::identifier(&chosen.name)), fields))
     }
 
     /// `S { a: x, b: y }`, `S(x, y)` or `S` for the struct `ty`.
@@ -119,7 +119,7 @@ impl ExpressionPrinter<'_> {
         let data = self.ir.type_data(ty);
         let ModelTypeKind::Struct { form, fields: declared } = &data.kind else { return Err(self.unsupported(e, "a struct expression of a type that is not a struct")) };
         let values = self.parts(fields)?;
-        let items = TypeItems::new(self.ir);
+        let items = self.facts.types();
         let mut name = items.name(ty).to_string();
         // a field that holds a float of another width alone, `R::In<f32>`, gives Rust no real to infer: the literal names it
         if items.holds_real(&ValueType::Struct(ty)) && !declared.iter().any(|(_, field)| items.fixes_real(field)) {
@@ -134,7 +134,7 @@ impl ExpressionPrinter<'_> {
         let chosen = variants.get(variant as usize).ok_or_else(|| self.unsupported(e, "a variant out of range"))?;
         let reach = piperine_ir::TypeReach::new(self.ir.types());
         let values: Vec<String> = self.parts(fields)?.into_iter().zip(&chosen.fields).map(|(value, (_, held))| if reach.is_indirect(ty, held) { format!("std::rc::Rc::new({value})") } else { value }).collect();
-        let items = TypeItems::new(self.ir);
+        let items = self.facts.types();
         // an enum that holds a real is generic over it, and a variant that holds none (`Dot`) names no real
         // for Rust to infer: it is written on the instance, `Shape::<f64>::Dot`
         let real = if self.plain { "f64" } else { "R" };

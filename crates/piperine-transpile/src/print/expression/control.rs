@@ -279,44 +279,14 @@ impl<'a> ExpressionPrinter<'a> {
         read.difference(&bound).copied().collect()
     }
 
-    /// Whether `function` is on a call cycle: it reaches itself through calls and function values.
-    pub fn is_recursive(ir: &piperine_ir::Ir, function: FunctionId) -> bool {
-        Self::reaches(ir, function, function)
-    }
-
-    /// Whether `from` reaches `to` through one or more calls or function values.
-    fn reaches(ir: &piperine_ir::Ir, from: FunctionId, to: FunctionId) -> bool {
-        let mut seen = std::collections::BTreeSet::new();
-        let mut pending = vec![from];
-        while let Some(f) = pending.pop() {
-            let mut exprs = vec![ir.function(f).body()];
-            while let Some(e) = exprs.pop() {
-                let target = match ir.expression(e) {
-                    Expression::Call { function, .. } | Expression::FunctionRef(function) => Some(*function),
-                    _ => None,
-                };
-                if let Some(g) = target {
-                    if g == to {
-                        return true;
-                    }
-                    if seen.insert(g.index()) {
-                        pending.push(g);
-                    }
-                }
-                Self::children(ir, ir.expression(e), &mut exprs);
-            }
-        }
-        false
-    }
-
     /// The trailing `runtime::ControlDepth` argument of a call to `callee`: `depth_.deeper("callee")` from
     /// a function on a call cycle with it, `runtime::ControlDepth::root()` from anywhere else; nothing when
     /// `callee` is on no cycle.
     pub(super) fn depth_argument(&self, callee: FunctionId) -> Option<String> {
-        if !Self::is_recursive(self.ir, callee) {
+        if !self.facts.is_recursive(callee) {
             return None;
         }
-        let same_cycle = self.function.is_some_and(|caller| Self::reaches(self.ir, callee, caller) && Self::reaches(self.ir, caller, callee));
+        let same_cycle = self.function.is_some_and(|caller| self.facts.reaches(callee, caller) && self.facts.reaches(caller, callee));
         Some(if same_cycle { format!("depth_.deeper({:?})", self.ir.function(callee).name()) } else { "runtime::ControlDepth::root()".to_string() })
     }
 
@@ -324,16 +294,16 @@ impl<'a> ExpressionPrinter<'a> {
     /// takes (the environment, the depth) so that its type is the `Fn` of its params.
     pub(super) fn function_value(&self, function: FunctionId) -> Result<ExpressionPiece, TranspileError> {
         let f = self.ir.function(function);
-        let envs = self.ir.environment_reads(function);
+        let envs = self.facts.environment_reads(function);
         let depth = self.depth_argument(function);
-        let generic = if Self::is_generic(self.ir, function) { format!("::<{}>", if self.plain { "f64" } else { "R" }) } else { String::new() };
+        let generic = if self.facts.is_generic(function) { format!("::<{}>", if self.plain { "f64" } else { "R" }) } else { String::new() };
         let name = format!("{}{generic}", Text::identifier(f.name()));
         if envs.is_empty() && depth.is_none() {
             return Ok(ExpressionPiece::new(format!("std::rc::Rc::new({name})"), Precedence::Atom));
         }
         let params: Vec<String> = (0..f.params().len()).map(|i| Text::generated(&format!("arg{i}"))).collect();
         let mut arguments = params.clone();
-        arguments.extend(envs.into_iter().map(|env| self.read(Self::environment_name(env))));
+        arguments.extend(envs.iter().map(|env| self.read(Self::environment_name(*env))));
         arguments.extend(depth);
         Ok(ExpressionPiece::new(format!("std::rc::Rc::new(move |{}| {name}({}))", params.join(", "), arguments.join(", ")), Precedence::Atom))
     }

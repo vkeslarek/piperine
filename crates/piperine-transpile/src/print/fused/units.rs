@@ -10,7 +10,7 @@ use piperine_ir::{InstanceId, Ir};
 use piperine_plan::{BodyPlan, FusedUnitPlan, FusionExclusion, FusionPlan};
 
 use crate::TranspileError;
-use crate::print::ShapePrinter;
+use crate::print::{PrintFacts, ShapePrinter};
 use crate::print::fused::{FusedModule, FusedUnitPrinter, PlaceIndex, WorkLayout};
 
 /// The units of a design: the fusion plan, the shape of each unit and its module, by domain.
@@ -45,6 +45,7 @@ impl FusedUnits {
     fn printed(ir: &Ir, plans: &[Option<BodyPlan>], plan: FusionPlan) -> Result<FusedUnits, (Vec<InstanceId>, String)> {
         let mut shapes_printer = ShapePrinter::new();
         let mut uses = BTreeSet::new();
+        let facts = PrintFacts::of(ir);
         let mut shapes = Vec::with_capacity(plan.domains.len());
         let mut modules = Vec::with_capacity(plan.domains.len());
         for (index, domain) in plan.domains.iter().enumerate() {
@@ -52,7 +53,7 @@ impl FusedUnits {
             let unit = plan.unit(ir, plans, index).map_err(|error| refused(error.to_string()))?;
             let layout = WorkLayout::of(ir, plans, domain, &unit);
             let places = PlaceIndex::of(domain);
-            let module = FusedUnitPrinter::new(ir, plans, (index, domain), &unit, (&layout, &places)).module(&mut shapes_printer, &mut uses).map_err(|error: TranspileError| refused(error.to_string()))?;
+            let module = FusedUnitPrinter::new(facts.clone(), plans, (index, domain), &unit, (&layout, &places)).module(&mut shapes_printer, &mut uses).map_err(|error: TranspileError| refused(error.to_string()))?;
             shapes.push(unit);
             modules.push(module);
         }
