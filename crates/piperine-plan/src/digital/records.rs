@@ -95,7 +95,7 @@ impl RecordLayout {
 }
 
 impl PlanDigital {
-    /// Adds one `PRIVATE` `RECORD` pin per stream of `body`, named by the stream; returns their
+    /// Adds one `PRIVATE` `RECORD` pin per stream of `body`, named by `Stream::pin`; returns their
     /// indices. The body passes `check()`, so every field holds `bool`, `f64` or an integer.
     pub(crate) fn record_pins(s: &mut PlanShape, body: Body<'_>) -> Result<Vec<u32>, PlanError> {
         let at = Self::at(body.origin());
@@ -107,7 +107,8 @@ impl PlanDigital {
                 };
                 let fields = record.abi_fields();
                 let layout = ShapeLayout { size: record.size, align: record.align, fields: List::from_slice(&fields) };
-                let pin = DiscretePinSpecification::new(&stream.name, &layout, Linkage::private()).origin(&at);
+                let name = stream.pin();
+                let pin = DiscretePinSpecification::new(&name, &layout, Linkage::private()).origin(&at);
                 Ok(s.discrete_pin(pin.flag(DiscretePinFlag::RecordStream)))
             })
             .collect()

@@ -250,10 +250,32 @@ pub struct DigitalReaction {
 /// A site that leaves a field out carries the field's `Default` (§19 rule 11).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Stream {
-    /// The stream's name in the body: the name its sites write, after the place of the operator whose code writes it (`l.trip`).
+    /// The name its sites write. A dot in it is part of the name and addresses no instance (§19 rule 16).
     pub name: String,
+    /// The place in the body of the operator whose code writes it (`l`); `None` for the code of the body itself.
+    pub operator: Option<String>,
     /// The stream's value fields in first-written order.
     pub fields: Vec<StreamField>,
+}
+
+impl Stream {
+    /// The name of the pin its records leave by, one for each operator and name. The parts of the name are joined by `:`, which no
+    /// path holds, so no path and no other stream spells it.
+    pub fn pin(&self) -> String {
+        let name = self.name.replace('.', ":");
+        self.operator.as_ref().map_or_else(|| name.clone(), |operator| format!("{operator}.{name}"))
+    }
+
+    /// The path of the instance whose code writes the stream, in the instance of the body at `instance`: an operator is one, though its
+    /// code stands in the body of its placer.
+    pub fn writer(&self, instance: &str) -> String {
+        self.operator.as_ref().map_or_else(|| instance.to_string(), |operator| format!("{instance}.{operator}"))
+    }
+
+    /// The path a host names the stream by, in the instance of the body at `instance`: that of its writer, then its name.
+    pub fn path(&self, instance: &str) -> String {
+        format!("{}.{}", self.writer(instance), self.name)
+    }
 }
 
 /// A value field of a stream, in the order a site first wrote it. Text never crosses the ABI and

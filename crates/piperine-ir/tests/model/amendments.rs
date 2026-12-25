@@ -311,6 +311,7 @@ impl Watch {
             body,
             Stream {
                 name: "checks".into(),
+                operator: None,
                 fields: vec![StreamField { name: "pass".into(), value_type: ValueType::Bool }, StreamField { name: "margin".into(), value_type: ValueType::F64 }],
             },
         ).expect("a body this builder handed out");
@@ -318,6 +319,7 @@ impl Watch {
             body,
             Stream {
                 name: "sim".into(),
+                operator: None,
                 fields: vec![StreamField { name: "finish".into(), value_type: ValueType::Bool }, StreamField { name: "failed".into(), value_type: ValueType::Bool }],
             },
         ).expect("a body this builder handed out");
@@ -425,10 +427,11 @@ fn an_emit_site_prints_and_checks() {
         body,
         Stream {
             name: "s".into(),
+            operator: None,
             fields: vec![StreamField { name: "a".into(), value_type: ValueType::Bool }, StreamField { name: "a".into(), value_type: ValueType::Bool }],
         },
     ).expect("a body this builder handed out");
-    b.stream(body, Stream { name: "t".into(), fields: vec![StreamField { name: "u".into(), value_type: ValueType::Fn(vec![], Box::new(ValueType::Bool)) }] }).expect("a body this builder handed out");
+    b.stream(body, Stream { name: "t".into(), operator: None, fields: vec![StreamField { name: "u".into(), value_type: ValueType::Fn(vec![], Box::new(ValueType::Bool)) }] }).expect("a body this builder handed out");
     let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Design::origin(F, 5, 8) }).expect("a body this builder handed out");
     Buck::reaction(&mut b, body, vec![changed], vec![in_reaction, no_stream, no_field], vec![], F, 5);
     let broken = Design::place(b, body, 0, &[ValueType::Bool], vec![]).check();

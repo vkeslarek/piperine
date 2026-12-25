@@ -176,7 +176,7 @@ impl<'a> IrPrinter<'a> {
             }
             Statement::Emit { stream, fields } => {
                 let stream_plan = scope.streams.get(*stream as usize);
-                let name = stream_plan.map_or(format!("<bad stream {stream}>"), |s| IrPrinter::name(&s.name));
+                let name = stream_plan.map_or(format!("<bad stream {stream}>"), |s| IrPrinter::name(&s.pin()));
                 next.push(PrintPiece::Text(format!("emit {name}(")));
                 let field_name = |field: u32| {
                     stream_plan.and_then(|s| s.fields.get(field as usize)).map_or("<bad field>".to_string(), |f| IrPrinter::name(&f.name))

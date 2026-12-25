@@ -3,7 +3,7 @@
 //! the solver delivers it (contract D1, D2, D7).
 //!
 //! A record names its site: `ObservationKind::Record { site: Some((reaction, statement)), bytes }`
-//! on the pin path `<instance path>.<stream>`. `Ir::record_at` gives the instance and the site;
+//! on the pin path `<instance path>.<pin>` (`Stream::pin`). `Ir::record_at` gives the instance and the site;
 //! the site's `emit` statement gives the fields in source order; each value field is read from
 //! the bytes through the stream's `RecordLayout` (a carrier of the field's type at its offset,
 //! the value only), each text field is the site's literal, which never crosses the
@@ -171,13 +171,25 @@ impl<'r> RecordFill<'r> {
     }
 }
 
+/// A stream of one instance: whose code writes it, and the layout of its bytes.
+#[derive(Debug, Clone)]
+struct StreamPin {
+    /// The path of the instance of the body that holds the stream.
+    instance: String,
+    /// The path of the instance whose code writes it (`Stream::writer`).
+    writer: String,
+    /// The stream.
+    stream: Stream,
+    /// The layout of its records.
+    layout: RecordLayout,
+}
+
 /// The record streams of a design, by pin path, each with the layout of its bytes.
 #[derive(Debug, Clone)]
 pub struct Streams {
     ir: Arc<Ir>,
-    /// `<instance path>.<stream>` to the path of the instance whose code writes the stream (an operator is one, though its code stands in
-    /// the body of its placer), the stream under the name it writes, and its layout.
-    pins: HashMap<String, (String, Stream, RecordLayout)>,
+    /// The stream of each pin path, `<instance path>.<pin>` (`Stream::pin`).
+    pins: HashMap<String, StreamPin>,
     /// The pin paths `decode` gives records for; `None` keeps every stream.
     kept: Option<HashSet<String>>,
     /// `<instance path>.trace:<k>` to the path of the instance of the body, the site and the site's stream in that body, for every
@@ -207,17 +219,14 @@ impl Streams {
             }
             for (site, trace) in instance.body().traces().iter().enumerate() {
                 if let Some(stream) = instance.body().streams().get(trace.stream as usize) {
-                    traces.insert(format!("{}.trace:{site}", instance.path()), (instance.path().to_string(), site as u32, stream.name.clone()));
+                    traces.insert(format!("{}.trace:{site}", instance.path()), (instance.path().to_string(), site as u32, stream.pin()));
                 }
             }
             for stream in instance.body().streams() {
                 // `check()` refuses a stream field no carrier holds, so every checked stream has
                 // a layout
                 if let Some(layout) = RecordLayout::in_ir(&ir, stream) {
-                    let (operator, name) = instance.body().stream_instance(&stream.name);
-                    let writer = operator.map_or_else(|| instance.path().to_string(), |operator| format!("{}.{operator}", instance.path()));
-                    let written = Stream { name: name.to_string(), fields: stream.fields.clone() };
-                    pins.insert(format!("{}.{}", instance.path(), stream.name), (writer, written, layout));
+                    pins.insert(format!("{}.{}", instance.path(), stream.pin()), StreamPin { instance: instance.path().to_string(), writer: stream.writer(instance.path()), stream: stream.clone(), layout });
                 }
             }
         }
@@ -237,7 +246,7 @@ impl Streams {
                 for (statement, id) in body.reaction_statements(reaction).into_iter().enumerate() {
                     let Statement::Emit { stream, .. } = ir.statement(id) else { continue };
                     let Some(stream) = body.streams().get(*stream as usize) else { continue };
-                    sites.entry(format!("{}.{}", instance.path(), stream.name)).or_default().insert((reaction, statement as u32), id);
+                    sites.entry(format!("{}.{}", instance.path(), stream.pin())).or_default().insert((reaction, statement as u32), id);
                 }
             }
         }
@@ -277,10 +286,10 @@ impl Streams {
         ReservedStream::ALL.iter().any(|reserved| reserved.is(name))
     }
 
-    /// The pin path `<instance path>.<stream>` of every stream of the design, sorted: an extern device's among them once
+    /// The path `<instance path>.<stream>` of every stream of the design, sorted: an extern device's among them once
     /// the design is compiled.
-    pub fn paths(&self) -> Vec<&str> {
-        let mut paths: Vec<&str> = self.pins.keys().chain(self.external.paths()).map(String::as_str).collect();
+    pub fn paths(&self) -> Vec<String> {
+        let mut paths: Vec<String> = self.pins.values().map(|pin| pin.stream.path(&pin.instance)).chain(self.external.paths().cloned()).collect();
         paths.sort_unstable();
         paths
     }
@@ -304,10 +313,10 @@ impl Streams {
     /// The pin paths of the streams `entry` names: a stream's name, of every instance, or one stream's full path. `E0801` when
     /// it names none; the reserved `sim` is a stream of every design, for the simulator and the host write it, and may have no pin.
     pub(crate) fn pins_named(&self, entry: &str) -> Result<Vec<String>, Failure> {
-        let table = self.ir.stream_table();
-        let named = table.writers(entry).iter().map(|instance| format!("{instance}.{entry}"));
+        let named = self.pins.iter().filter(|(_, pin)| pin.stream.name == entry || pin.stream.path(&pin.instance) == entry).map(|(path, _)| path.clone());
         let external = self.external.paths().filter(|path| *path == entry || self.external.stream_name(path) == Some(entry)).cloned();
-        let matched: Vec<String> = named.chain([entry.to_string()]).filter(|pin| self.pins.contains_key(pin)).chain(external).collect();
+        let mut matched: Vec<String> = named.chain(external).collect();
+        matched.sort_unstable();
         if matched.is_empty() && !ReservedStream::Simulation.is(entry) {
             let message = format!("`{entry}` names no record stream of the design: the streams are {}", self.paths().join(", "));
             return Err(Failure::Host { code: "E0801", message });
@@ -343,8 +352,8 @@ impl Streams {
         let mut paths: Vec<String> = self
             .pins
             .iter()
-            .filter(|(pin, (_, stream, _))| Streams::is_reserved(&stream.name) || self.keeps(pin))
-            .map(|(pin, _)| pin.clone())
+            .filter(|(path, pin)| Streams::is_reserved(&pin.stream.name) || self.keeps(path))
+            .map(|(path, _)| path.clone())
             .collect();
         paths.extend(self.external_read().paths().cloned());
         paths.sort_unstable();
@@ -428,7 +437,7 @@ impl Streams {
             _ => {}
         }
         let ObservationKind::Record { site, bytes } = &o.kind else { return None };
-        if !self.keeps(&o.path) && !self.pins.get(&o.path).is_some_and(|(_, stream, _)| Streams::is_reserved(&stream.name)) {
+        if !self.keeps(&o.path) && !self.pins.get(&o.path).is_some_and(|pin| Streams::is_reserved(&pin.stream.name)) {
             return None;
         }
         let decoded = self.record_into(o, *site, bytes, record);
@@ -464,7 +473,7 @@ impl Streams {
     /// Validates and decodes a trace watch into a record for its stream and site.
     fn trace_record(&self, o: &SideObservation, iteration: u32, instance: &str, site: u32, stream_pin: &str, bytes: &[u8]) -> Result<Record, Failure> {
         let refused = |why: String| Failure::Backend(format!("a trace on `{}` at {}: {why}", o.path, o.time));
-        let (writer, stream, layout) = self.pins.get(stream_pin).ok_or_else(|| refused("no stream of the design has that path".into()))?;
+        let StreamPin { writer, stream, layout, .. } = self.pins.get(stream_pin).ok_or_else(|| refused("no stream of the design has that path".into()))?;
         let start = layout.trace_start() as usize;
         if bytes.len() != layout.trace_size() as usize || bytes.first().is_none_or(|present| *present == 0) {
             return Err(refused(format!("{} bytes where the watch's layout holds {} and a set presence byte", bytes.len(), layout.trace_size())));
@@ -504,7 +513,7 @@ impl Streams {
     /// derivative.
     pub(crate) fn real_fields(&self, path: &str, record: &Record) -> Vec<RealField> {
         let pin = self.pins.get(path);
-        let place = |name: &str| pin.and_then(|(_, stream, layout)| layout.fields.get(stream.fields.iter().position(|field| field.name == name)?));
+        let place = |name: &str| pin.and_then(|pin| pin.layout.fields.get(pin.stream.fields.iter().position(|field| field.name == name)?));
         record.fields.iter().flat_map(|(name, value)| Streams::reals_of(name, value, place(name))).collect()
     }
 
@@ -537,7 +546,7 @@ impl Streams {
     /// keeps the `sim` stream: a model's `finish()` ends the run whatever streams the host asked for.
     pub fn finish_of(&self, o: &SideObservation) -> Option<f64> {
         let ObservationKind::Record { site, bytes } = &o.kind else { return None };
-        let (_, stream, _) = self.pins.get(&o.path)?;
+        let StreamPin { stream, .. } = self.pins.get(&o.path)?;
         if !ReservedStream::Simulation.is(&stream.name) {
             return None;
         }
@@ -549,7 +558,7 @@ impl Streams {
     /// Validates and decodes record bytes into `record`, including the site's literal fields when available.
     fn record_into(&self, o: &SideObservation, site: Option<(u32, u32)>, bytes: &[u8], record: &mut Record) -> Result<(), Failure> {
         let refused = |why: String| Failure::Backend(format!("a record on `{}` at {}: {why}", o.path, o.time));
-        let (instance, stream, layout) = self.pins.get(&o.path).ok_or_else(|| refused("no stream of the design has that path".into()))?;
+        let StreamPin { writer, stream, layout, .. } = self.pins.get(&o.path).ok_or_else(|| refused("no stream of the design has that path".into()))?;
         if bytes.len() != layout.size as usize {
             return Err(refused(format!("{} bytes where the stream's layout holds {}", bytes.len(), layout.size)));
         }
@@ -588,7 +597,7 @@ impl Streams {
         record.point = None;
         record.microstep = o.microstep;
         record.instance.clear();
-        record.instance.push_str(instance);
+        record.instance.push_str(writer);
         record.stream.clear();
         record.stream.push_str(&stream.name);
         record.iteration = None;

@@ -88,7 +88,7 @@ impl<'a> FusedPlacement<'a> {
         Ok(definitions)
     }
 
-    /// The name of the net `binding` is: a net's path, `{member}.{param}` for a param, `{member}.{stream}` for a
+    /// The name of the net `binding` is: a net's path, `{member}.{param}` for a param, `{member}.{pin}` for a
     /// record stream (the name the member's own record pin gives its net).
     fn port_net(&self, binding: UnitPinBinding) -> Result<String> {
         match binding {
@@ -96,7 +96,7 @@ impl<'a> FusedPlacement<'a> {
             UnitPinBinding::Param { instance, param } => Ok(format!("{}.{}", self.ir.instance(instance).path(), self.param_name(instance, param)?)),
             UnitPinBinding::Record { instance, stream } => {
                 let held = self.ir.instance(instance);
-                let name = held.body().streams().get(stream as usize).map(|s| s.name.clone());
+                let name = held.body().streams().get(stream as usize).map(|stream| stream.pin());
                 let name = name.ok_or_else(|| self.error(format!("stream {stream} of `{}` is out of range", held.path())))?;
                 Ok(format!("{}.{name}", held.path()))
             }

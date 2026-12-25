@@ -266,27 +266,24 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// One site of the stream `name` of the instance whose code holds `expr`, with `fields` in order. The code of an operator stands in the
-    /// body of its placer, and its stream is named by its place there (`l.trip`), so that a record carries the path of the operator
-    /// (§19 rule 2; `Body::stream_instance`).
+    /// body of its placer, and its stream says its place there (`l`), so that a record carries the path of the operator (§19 rule 2).
     fn lower_site(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId, name: String, fields: Vec<SiteField>) -> bool {
         if scope.digital.record_log.is_none() && !self.admits_stream(scope, expr, &name) {
             return false;
         }
         let frame = scope.values.frame;
-        // the design types a field of a stream by the name the code writes, whatever instance writes it (§19 rule 12)
-        let written = name.clone();
-        let name = if self.structure().is_operator(frame) { format!("{}{name}", self.state.structure.frames[frame].prefix) } else { name };
-        let index = match self.state.digital.structure.streams.iter().position(|s| s.name == name) {
+        let operator = self.structure().is_operator(frame).then(|| self.structure().operator_name(frame));
+        let index = match self.state.digital.structure.streams.iter().position(|s| s.name == name && s.operator == operator) {
             Some(at) => at,
             None => {
-                self.state.digital.structure.streams.push(Stream { name: name.clone(), fields: Vec::new() });
+                self.state.digital.structure.streams.push(Stream { name: name.clone(), operator, fields: Vec::new() });
                 self.state.digital.structure.streams.len() - 1
             }
         };
         let lowered: Vec<Option<EmitField>> = fields.into_iter().map(|field| self.lower_site_field(scope, index, expr, field)).collect();
         let ok = lowered.iter().all(Option::is_some);
         let lowered: Vec<EmitField> = lowered.into_iter().flatten().collect();
-        let ok = ok && self.fields_agree(scope, &written, expr, &lowered, index);
+        let ok = ok && self.fields_agree(scope, &name, expr, &lowered, index);
         if ok && let Some(log) = scope.digital.record_log {
             // in a recursion the record goes to the log its calls carry, and the call where the recursion stands writes it
             return self.log_record(scope, out, expr, (index, lowered), log);

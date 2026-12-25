@@ -62,7 +62,7 @@ impl CarrierlessBodies {
             nodes: vec![BodyNode { name: "a".into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Buck::origin(F, 4, 16) }],
             ..Buck::spec("Monitor", F, 4)
         });
-        let trip = b.stream(body, Stream { name: "trip".into(), fields: vec![StreamField { name: "v".into(), value_type: ValueType::F64 }] }).expect("a body this builder handed out");
+        let trip = b.stream(body, Stream { name: "trip".into(), operator: None, fields: vec![StreamField { name: "v".into(), value_type: ValueType::F64 }] }).expect("a body this builder handed out");
         let mut x = DigitalExpressionBuilder::new(b, F, 5, 32);
         let v = x.probe(Terminal::Node(0), Terminal::Ground);
         let level = x.param(0, ValueType::F64);

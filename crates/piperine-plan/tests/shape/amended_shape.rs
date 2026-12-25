@@ -360,7 +360,7 @@ fn a_stream_is_a_record_pin_with_one_field_per_value() {
             StreamField { name: "level".into(), value_type: ValueType::F64 },
             StreamField { name: "ok".into(), value_type: ValueType::Bool },
         ];
-        let trace = b.stream(body, Stream { name: "trace".into(), fields }).expect("a body this builder handed out");
+        let trace = b.stream(body, Stream { name: "trace".into(), operator: None, fields }).expect("a body this builder handed out");
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin(F, 3, 8) }).expect("a body this builder handed out");
         let mut x = DigitalExpressionBuilder::new(b, F, 4, 9);
         let (code, level) = (x.integer(7, ValueType::UnsignedInteger(8)), x.real(1.5));

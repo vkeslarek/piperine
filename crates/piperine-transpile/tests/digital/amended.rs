@@ -214,7 +214,7 @@ impl AmendedBodies {
         let mut stmts = vec![x.commit(1, next, None)];
         if emits {
             let fields = vec![StreamField { name: "code".into(), value_type: u8.clone() }, StreamField { name: "level".into(), value_type: REAL }];
-            let trace = b.stream(body, Stream { name: "trace".into(), fields }).expect("a body this builder handed out");
+            let trace = b.stream(body, Stream { name: "trace".into(), operator: None, fields }).expect("a body this builder handed out");
             let mut x = DigitalExpressionBuilder::new(b, F, 2, 40);
             let code = x.integer(7, u8);
             let note = EmitField::Text { name: "note".into(), text: "edge".into() };

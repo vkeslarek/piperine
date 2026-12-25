@@ -58,6 +58,28 @@ fn strm01_ac6_model_writes_emit_log_accept_log_not() {
     assert_eq!(records[1].fields[1].1, RecordField::Text("hi".into()));
 }
 
+#[test]
+fn a_stream_is_of_the_instance_whose_body_emits_it() {
+    // §19 rule 16: a dot of a name is part of the name and addresses no instance. `Top` emits `held.trip` beside its child `held`
+    // that emits `trip`, a hoisted operator or a module of its own, with other fields: two streams, each of its emitter
+    let operator = "module Trip(limit: f64) -> f64 { signal n: Bit = false; limit }\ndigital for Trip { on init() { emit(\"trip\", x: 1.0); } }\n";
+    let module = "module Trip(limit: f64) { signal n: Bit = false; }\ndigital for Trip { on init() { emit(\"trip\", x: 1.0); } }\n";
+    for (child, given) in [(operator, "held"), (module, "4.0")] {
+        let modules = format!("{child}digital for Top {{ on init() {{ emit(\"held.trip\", ready: true, y: 3u8, z: {given}); }} }}\n");
+        let text = RecordSource::design(&modules, "    let held = Trip(4.0);\n");
+        let records = RecordRun::kept_records(&text, &["held.trip", "trip"]).unwrap_or_else(|failure| panic!("{failure}"));
+        let mut places = StreamReading::places(&records);
+        places.sort_unstable();
+        assert_eq!(places, [(0, "Top", "held.trip"), (0, "Top.held", "trip")]);
+        let fields = |stream: &str| records.iter().filter(|record| record.stream == stream).map(|record| record.fields.clone()).collect::<Vec<_>>();
+        assert_eq!(fields("trip"), [vec![("x".to_string(), RecordField::Real(1.0))]]);
+        assert_eq!(fields("held.trip"), [vec![("ready".to_string(), RecordField::Bool(true)), ("y".to_string(), RecordField::Integer(3)), ("z".to_string(), RecordField::Real(4.0))]]);
+        // one kept by its name keeps no other
+        let one = RecordRun::kept_records(&text, &["held.trip"]).unwrap_or_else(|failure| panic!("{failure}"));
+        assert_eq!(StreamReading::places(&one), [(0, "Top", "held.trip")]);
+    }
+}
+
 /// A divider with a node a host can hold, a child with a carrier, and an array of carriers.
 const DESIGN: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\n\
 analog for Resistor { i(p, n) +> v(p, n) / r; }\n\
