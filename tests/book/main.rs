@@ -55,6 +55,7 @@ mod natures;
 mod packages;
 mod pom;
 mod references;
+mod rubric;
 mod simulation;
 mod sizing;
 mod solver;
