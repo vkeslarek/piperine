@@ -502,6 +502,7 @@ mod tests {
 
     #[test]
     fn the_root_cause_is_the_innermost_error_under_a_failure() {
+        use super::Failure;
         use piperine_solver::prelude::{AnalogError, SolverDomain};
         let under = |detail: &str, cause: Box<dyn std::error::Error + Send + Sync>| AnalogError::WithCause { domain: SolverDomain::Transient, detail: detail.into(), cause };
         let failure = Failure::Solver { analysis: "transient", error: under("outer", Box::new(under("middle", "inner".into()))) };

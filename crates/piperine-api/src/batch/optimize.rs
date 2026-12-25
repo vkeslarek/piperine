@@ -827,7 +827,7 @@ mod tests {
             GradientEntry { param: "Top.c".into(), ..Judging::entry("Top.a", Ok(9.0)) },
         ];
         let margins = [Judging::entry("Top.a", Ok(1.0)), Judging::entry("Top.b", Ok(2.0)), Judging::entry("Top.b", Err(touch.clone())), Judging::entry("Top.a", Ok(3.0))];
-        let given = Gradients { entries: others.into_iter().chain(margins).collect(), signal_columns: Vec::new() };
+        let given = Gradients { entries: others.into_iter().chain(margins).collect(), signal_columns: Vec::new(), signal_params: Vec::new() };
         let slopes = TargetSlopes::of(&written, &given, &Judging::space()).unwrap_or_else(|f| panic!("{f}"));
 
         let lines = |name: &str| slopes.margin(name).map(|margin| margin.lines.into_iter().map(|line| (line.value, line.slopes)).collect::<Vec<_>>());
@@ -844,7 +844,7 @@ mod tests {
         let (first, second) = (Judging::entry("Top.a", Ok(1.0)), Judging::entry("Top.b", Ok(2.0)));
         let cases = [vec![], vec![first.clone()], vec![second.clone(), first.clone()], vec![first.clone(), second.clone(), second]];
         for entries in cases {
-            let given = Gradients { entries, signal_columns: Vec::new() };
+            let given = Gradients { entries, signal_columns: Vec::new(), signal_params: Vec::new() };
             let paired = TargetSlopes::of(&written, &given, &Judging::space());
             assert!(matches!(&paired, Err(Failure::Backend(message)) if message.contains("`Top.r`")), "{paired:?}");
         }

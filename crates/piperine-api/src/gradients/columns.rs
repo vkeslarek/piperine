@@ -192,6 +192,16 @@ impl GradientColumns {
         &self.names
     }
 
+    /// The full path of each param.
+    pub(crate) fn params(&self) -> &[String] {
+        &self.params
+    }
+
+    /// The param of each column of `names`: each signal stands by each param in turn.
+    pub(crate) fn column_params(&self) -> Vec<String> {
+        self.params.iter().cycle().take(self.names.len()).cloned().collect()
+    }
+
     /// The names of the columns of an operating point, whose rows are the signals: one for each param.
     pub(crate) fn value_names(&self) -> Vec<String> {
         self.params.iter().map(|param| format!("d(value)/d({param})")).collect()

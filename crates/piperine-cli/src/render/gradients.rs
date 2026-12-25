@@ -77,7 +77,7 @@ mod tests {
         // GRD-12 AC 2: the four columns; a number as a table writes it, a diagnostic with its code and its event
         let missing = NoGradient::EventAppears { event: "Top.d".into() };
         let entries = vec![SampleGradients::entry("t", Ok(1e-3)), SampleGradients::entry("u", Err(missing))];
-        let text = SampleGradients::laid_out(&Gradients { entries, signal_columns: Vec::new() });
+        let text = SampleGradients::laid_out(&Gradients { entries, signal_columns: Vec::new(), signal_params: Vec::new() });
         let want = [
             "",
             "gradients",

@@ -115,7 +115,7 @@ impl Session {
         let gradients = self.gradient_columns(&circuit)?;
         if let Some(columns) = &gradients {
             options = options.with_gradients(self.gradient_request(columns, &circuit)?);
-            self.begin_gradients(columns.names().to_vec());
+            self.begin_gradients(columns.names().to_vec(), columns.column_params());
         }
         let options = LiveOptions { options, context: self.context.clone(), policy: Policy::default() };
         let mut transient = LiveTransient::new(circuit, options).map_err(|error| Failure::from_fault("transient", error, None, self.design.ir()))?;
