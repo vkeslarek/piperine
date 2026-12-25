@@ -35,7 +35,7 @@ fn a_non_advancing_delay_is_the_next_microstep() {
 }
 
 #[test]
-fn a_half_tick_tie_of_a_negative_time_goes_to_the_later_tick() {
+fn a_negative_time_on_a_half_tick_goes_to_the_later_tick() {
     // §15 T2: -2.5 s is between the ticks -3 and -2, and 2.5 s between 2 and 3
     let r = TickCounts::ticks(1.0);
     assert_eq!(r.tick_of(-2.5), Ok(DigitalTick(-2)));
