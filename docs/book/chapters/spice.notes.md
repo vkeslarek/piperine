@@ -51,3 +51,9 @@ Base: `content.html` lines 13858-14432 (old chapter 24). A touch. Runs made with
    (`1.078474e+00` twice); Piperine gives the latched state the page shows. Both are operating points of the circuit,
    so neither is wrong, but the section rests on Piperine's path. If the solver is aligned with ngspice the example
    must change (a transient from `ic` would then be the robust form).
+
+## To run again after the repair of `nodeset` and `off`
+- The section "Starting conditions" stands on Piperine's path for `off` (finding 2). Run both commands of `latch.msl`
+  again once the repair is in. If the repaired `--nodeset c1=0.07 --nodeset c2=4.6` picks the latched state as
+  ngspice's `.nodeset` does, the section should show that run too, beside `off`: it is what a SPICE user tries first,
+  and chapter 11 taught it. If `off` then gives the balanced point, as in ngspice, the nodeset run takes its place.
