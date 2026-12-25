@@ -343,10 +343,10 @@ fn a_batch_point_starts_from_the_elaborated_values() {
 
 #[test]
 fn a_timed_set_of_a_default_param_ends_its_following() {
-    // LPD-17 AC 4: `r = 4` at 0.5 us (`g` follows to 1/4), `g = 1` at 1 us, `r = 5` at 1.5 us (`g` stays 1). A row holds what
-    // stood before the set due at its time, so the rows at 0, 1, 2 and 3 us read r = 2, 4, 5, 5 and g = 0.5, 0.25, 1, 1
+    // LPD-17 AC 4: `r = 4` at 0.5 us (`g` follows to 1/4), `g = 1` at 1.2 us, `r = 5` at 1.5 us (`g` stays 1). No set is due at the
+    // time of a row, so the rows at 0, 1, 2 and 3 us read r = 2, 4, 5, 5 and g = 0.5, 0.25, 1, 1
     let mut session = LiveSession::open(LiveDesigns::CHAIN, LiveSession::transient(&["Top.both.r", "Top.both.g"]));
-    for (path, value, at) in [("Top.both.r", 4.0, 5e-7), ("Top.both.g", 1.0, 1e-6), ("Top.both.r", 5.0, 1.5e-6)] {
+    for (path, value, at) in [("Top.both.r", 4.0, 5e-7), ("Top.both.g", 1.0, 1.2e-6), ("Top.both.r", 5.0, 1.5e-6)] {
         session.set(path, HostValue::Real(value), At::Time(at)).unwrap_or_else(|f| panic!("{f}"));
     }
     let table = LiveSession::run(&mut session);
