@@ -42,11 +42,12 @@ note 22.1.4/1	definition	0aa9a1a183c7e54c	-	-	see 22.1.4/2, 22.1.4/3; why the tw
 22.1.6/4	value	eb2067c42d142db3	test:piperine-api/host::library_instants::init_does_not_fire_in_an_analysis_at_the_last_instant	value	
 22.1.6/5	value	4b8c3a1e02470283	case:library_1/events_in_time.msl	value	
 22.1.6/6	value	ad1c997ca69b2f8c	case:library_1/events_in_time.msl;case:library_1/library_at_an_operating_point.msl	value	
-22.1.7/1	value	aaadf1465b7d36e4	test:piperine-parity/source_execution::time::every_from_the_standard_library_fires_once_per_period	value	
+22.1.7/1	value	5775d208a5e7bb67	test:piperine-parity/source_execution::time::every_from_the_standard_library_fires_once_per_period;case:library_1/library_in_a_transient.msl;test:piperine-parity/source_execution::time::every_with_a_first_time_before_the_run_fires_at_each_time_not_past	value	
 22.1.7/2	value	ee96a2a066fd811c	test:piperine-parity/source_execution::time::every_from_the_standard_library_fires_once_per_period	value	
 22.1.7/3	value	ed1a5dd148a2ee8b	case:library_1/events_in_time.msl	value	
 22.1.7/4	value	3ba9d5a630a95b4e	case:library_1/library_at_an_operating_point.msl	value	
-22.1.7/5	value	75a941fabe92fd94	case:library_1/library_in_a_transient.msl;case:library_1/every_period_zero.msl;test:piperine-api/host::library_instants::every_keeps_its_count_over_a_continuation	value	
+22.1.7/5	value	9cd314d6ed230ab4	case:library_1/library_in_a_transient.msl;case:library_1/every_period_zero.msl;test:piperine-api/host::library_instants::every_keeps_its_count_over_a_continuation	value	
+22.1.7/6	refusable	5e28953b9fc4735e	test:piperine-api/params::session_parameters::the_session_hands_its_options_and_entries_to_the_circuit	test:piperine-api/session::timer_params::a_period_under_one_tick_is_refused_where_it_is_armed	
 22.1.8/1	value	ed99ca9c698b676d	test:piperine-parity/source_stdlib::standard_library_generic::since_reads_the_time_from_the_last_change	value	
 22.1.8/2	value	8c9c366aef7568dd	test:piperine-parity/source_stdlib::standard_library_generic::since_reads_the_time_from_the_last_change	value	
 22.1.8/3	value	805212107029fad8	test:piperine-parity/source_stdlib::standard_library_generic::since_reads_the_time_from_the_last_change	value	
@@ -59,7 +60,7 @@ note 22.1.4/1	definition	0aa9a1a183c7e54c	-	-	see 22.1.4/2, 22.1.4/3; why the tw
 22.1.9/4	value	3294433ca8ed1dbf	test:piperine-language/std::fixed_point::fix01_ac5_sfix_n_f_multiplied_sfix_m_g	value	
 22.1.9/5	refusable	00f5ba593d025f28	test:piperine-language/std::fixed_point::fix01_ac5_sfix_n_f_multiplied_sfix_m_g	case:library_1/fixed_product_is_not_narrowed.msl	
 22.2.1/1	value	ba6d8c184004ee50	case:library_1/library_at_an_operating_point.msl	value	
-22.2.1/2	value	28e256338129f2f4	case:library_1/library_at_an_operating_point.msl	value	waits for the user's answer on the abstol of a State row (§22.2.1 rule 2 against §17.1 rule 2); only what both readings share is held
+22.2.1/2	value	e371bada2ff9d55f	case:library_1/library_at_an_operating_point.msl;test:piperine-solver/host::nature_abstol_inheritance::a_rate_is_held_by_its_row_and_not_by_the_update_test	value	the tolerance of the row is that of 17.1/2
 22.2.1/3	definition	5754afe6b312dfdd	-	-	see 4/5; the recommendation of §4 rule 4, carried by the abstol rule
 22.2.1/4	value	1d876de7debc2897	test:piperine-language/std::excerpts::every_part_seven_fence_is_in_its_file	value	
 22.2.2/1	value	c8176f00449f83ad	case:library_1/library_at_an_operating_point.msl	value	
@@ -96,7 +97,7 @@ note 22.2.4/1	value	4c9bb7afad2a9c83	test:piperine-language/std::library::pnjlim
 22.2.8/3	value	5bcd7c32a65072bc	test:piperine-parity/source_stdlib::standard_library_generic::idt_and_idtmod_integrate_against_section_22	value	
 22.2.8/4	value	aa64144f5cd38e38	test:piperine-parity/source_behavior::operands::call07_ac4_idt_any_f64_expression_ddt_branch_net_derivative;case:library_1/idt_probes_its_initial_condition.msl	value	
 22.2.8/5	value	63b77b81c3276c30	case:library_1/events_in_time.msl	value	
-22.2.8/6	value	dc47fcf465868c37	case:library_1/library_in_a_transient.msl;test:piperine-api/host::library_instants::an_integral_is_one_over_j_omega_in_a_sweep_and_silent_while_reset	value	the flow abstol of the row waits with 22.2.1/2 for the user's answer
+22.2.8/6	value	1dfe6bd6790a6f65	case:library_1/library_in_a_transient.msl;test:piperine-api/host::library_instants::an_integral_is_one_over_j_omega_in_a_sweep_and_silent_while_reset	value	the tolerance of the row is that of 17.1/2
 22.2.8/7	refusable	ad480da4ccf19f2b	case:library_1/library_at_an_operating_point.msl	case:library_1/integral_without_a_loop.msl	
 22.2.8/8	value	0f0e86f5d74d660e	test:piperine-parity/source_stdlib::standard_library_generic::idt_and_idtmod_integrate_against_section_22	value	
 22.2.8/9	definition	18bc1edc8cf33d2a	-	-	see 22.2.8/8; the reference the definition follows
@@ -136,7 +137,7 @@ note 22.2.12/2	refusable	0ce0c55adfe88d00	test:piperine-parity/source_stdlib::st
 22.2.12/8	value	6f4487625d1d4636	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation	value	
 22.2.12/9	value	068f1b5f1f5e5067	case:library_1/events_in_time.msl	value	
 22.2.12/10	value	da019607241b6ec9	gap:V16	value	
-22.2.12/11	value	3d5fa720bda7db08	test:piperine-api/host::library_instants::a_sampled_filter_at_the_last_instant_gives_its_direct_current_gain_and_keeps_its_samples	value	
+22.2.12/11	value	98fbae5e4baa2cb9	test:piperine-api/host::library_instants::a_sampled_filter_at_the_last_instant_gives_its_direct_current_gain_and_keeps_its_samples;test:piperine-language/elab_digital::commits::an_element_of_an_empty_array_in_a_loop_is_no_refusal	value	
 22.2.13/1	value	a1e5d754b5cf0071	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation;case:library_1/library_at_an_operating_point.msl	value	
 22.2.13/2	refusable	51d39a18f0992b6e	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation	test:piperine-parity/source_stdlib::standard_library_generic::an_unpaired_zi_pole_is_refused	
 22.2.13/3	value	b950ad4c3b7e2190	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation	value	
@@ -145,7 +146,7 @@ note 22.2.13/1	definition	2247ed73afeae881	-	-	see 22.2.13/1; when the conversio
 22.2.14/1	value	e8427b780d31c68a	test:piperine-parity/source_stdlib::standard_library_generic::the_laplace_family_gives_the_closed_form_step_response	value	
 22.2.14/2	value	08cd6016613ebcd4	test:piperine-parity/source_stdlib::standard_library_generic::the_laplace_family_gives_the_closed_form_step_response;case:library_1/transition_edges.msl	value	
 22.2.14/3	refusable	249bccfe376b0e3f	test:piperine-parity/source_stdlib::standard_library_generic::the_laplace_family_gives_the_closed_form_step_response	test:piperine-parity/source_stdlib::standard_library_generic::an_improper_or_unpaired_laplace_is_refused;case:library_1/laplace_leading_denominator_zero.msl	
-22.2.14/4	refusable	166da71bb9ae1eea	test:piperine-parity/source_stdlib::standard_library_generic::the_laplace_family_gives_the_closed_form_step_response	test:piperine-parity/source_stdlib::standard_library_generic::an_improper_or_unpaired_laplace_is_refused;case:library_1/laplace_improper.msl	
+22.2.14/4	refusable	b274c2249ee47f1a	test:piperine-parity/source_stdlib::standard_library_generic::the_laplace_family_gives_the_closed_form_step_response	test:piperine-parity/source_stdlib::standard_library_generic::an_improper_or_unpaired_laplace_is_refused;case:library_1/laplace_improper.msl	
 22.2.14/5	value	61db146ff0f65719	case:library_1/library_at_an_operating_point.msl;test:piperine-parity/source_stdlib::standard_library_generic::the_laplace_family_gives_the_closed_form_step_response	value	
 22.2.14/6	value	0116c6c3d5ff0b20	test:piperine-parity/source_structure::capabilities::a_laplace_filter_with_coefficients_over_params_is_its_rc_low_pass	value	
 22.2.14/7	value	7b6971c5895c4e8a	test:piperine-api/host::library_instants::a_laplace_filter_shapes_the_noise_put_through_it	value	

@@ -115,6 +115,6 @@ mod tests {
     fn the_abi_holds_the_counted_items() {
         let inventory = AbiInventory::of_workspace();
         let rules = inventory.items().iter().filter(|item| item.id.as_str().starts_with('V')).count();
-        assert_eq!((inventory.items().len() - rules, rules), (64, 9));
+        assert_eq!((inventory.items().len() - rules, rules), (65, 9));
     }
 }

@@ -1,0 +1,8 @@
+//! items: 8.1.11
+//! expect: accept
+
+module Reads(in a: [Bit<u8>; 2]) { }
+module Top() {
+    signal s: [Bit<u8>; 4] = [0; 4];
+    let r = Reads(s[1..3]);
+}
