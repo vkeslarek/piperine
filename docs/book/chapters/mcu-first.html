@@ -356,12 +356,60 @@ impl Follow {
     }
 }</pre>
 
-<p>On the board, the button is whatever you model it as. Here it is a conductance from pin 1 to ground that closes at 1&nbsp;ms and opens at 2&nbsp;ms, to 10&nbsp;mS (100&nbsp;Ω) when closed, and the LED is the 1&nbsp;kΩ load on pin 0 again. The board is the lone file <code>follow.msl</code>:</p>
+<p>On the board, the button is whatever you model it as. Here it is a conductance from pin 1 to ground that closes at 1&nbsp;ms and opens at 2&nbsp;ms, to 10&nbsp;mS (100&nbsp;Ω) when closed, and the LED is the 1&nbsp;kΩ load on pin 0 again. The firmware goes in a crate <code>follow-firmware</code>, and its target, <code>follow-sim</code>, is the blink's with one line changed: <code>Follow::run(chip, PinId(1), PinId(0))</code>. The board is a lone file, <code>follow.msl</code>, beside the two crates:</p>
 
-<pre data-lang="sh">piperine run follow.msl --top Board --analysis transient --stop 3e-3 --print chip.gpio1 --print chip.gpio0 --print-step 0.25e-3</pre>
+<pre data-lang="msl">//! A button on pin 1 and the resistor of a LED on pin 0.
+use std::mcu::{GenericPackage, GenericPins, McuIo};
 
-<pre data-lang="text" data-mcu-output="follow">compiling run `follow` (top Board) with rustc
-run follow: transient, top Board
+#[link("target/debug/libfollow_sim.so")]
+extern "cosim" module Follow(io: McuIo) {}
+
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r &gt; 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +&gt; v(p, n) / r;
+}
+
+module Supply(p: Electrical, n: Electrical) {
+    volts: f64 = 3.3;
+}
+
+analog for Supply {
+    v(p, n) +&gt; volts;
+}
+
+/// A push button, pressed from 1 ms to 2 ms: 100 ohms while closed, a gigaohm while open.
+module Button(p: Electrical, n: Electrical) {
+    signal closed: Bit = false;
+    let g = transition(if closed { 10m } else { 1n }, 0.0, 1u, 1u);
+}
+
+analog for Button {
+    i(p, n) +&gt; g * v(p, n);
+}
+
+digital for Button {
+    on at(1m) { closed &lt;- true; }
+    on at(2m) { closed &lt;- false; }
+}
+
+module Board() {
+    signal chip: GenericPins;
+    signal vdd: Electrical;
+    let supply = Supply(vdd, gnd);
+    let mcu = GenericPackage(chip, vdd, gnd) { firmware: Follow };
+    let press = Button(chip.gpio1, gnd);
+    let led = Resistor(chip.gpio0, gnd) { r: 1k };
+}</pre>
+
+<p>What is new is the <code>Button</code>. Its reaction flips a bit at two instants, and <code>transition</code> (<a class="ch" href="#mixed">chapter 9</a>) turns the jump of the conductance into a ramp of a microsecond, which a solver can follow. Build the target and run the file:</p>
+
+<pre data-lang="sh">cargo build -p follow-sim
+piperine run follow.msl --top Board --analysis transient --stop 3e-3 --print chip.gpio1 --print chip.gpio0 --print-step 0.25e-3</pre>
+
+<pre data-lang="text" data-mcu-output="follow">run follow: transient, top Board
 @0.000000e0 Board.mcu.chip.core limits host=11362 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"

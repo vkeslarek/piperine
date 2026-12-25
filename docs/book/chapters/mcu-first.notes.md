@@ -16,6 +16,12 @@ Every block below ran on b63ed4b70, a day older than the tree of the other parts
 - The block numbers of the old tests (`mcu-first#1` to `#9`) are unchanged up to the table of the overloaded pin; the
   host box adds three `pre` blocks after it, so `mcu-first#7` (the button firmware) and the two after it move by three.
 
+## Changed after the first reading
+- `follow.msl` is now on the page as a whole file (it was only named); the crates are `follow-firmware` and `follow-sim`,
+  and the link is `target/debug/libfollow_sim.so`, beside the lone file. The command gained `cargo build -p follow-sim`.
+  The output `follow` is the kit's for that file (stack `host=` bytes vary). This adds one `pre` before the command.
+- No output box holds the line "compiling run ... with rustc", which comes only at a first run.
+
 ## Dropped
 - The box "Draft: what was run, and what was not" at the head of the part.
 
