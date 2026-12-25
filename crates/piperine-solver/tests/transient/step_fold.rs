@@ -3,7 +3,7 @@
 //! `reject_time_step` to it through the plan — not by owning one inline.
 //!
 //! - Parity baselines stay bit-identical through the fold. The
-//!   default `ConvergencePlan::default()` ships a `PiController::default()`,
+//!   default `ConvergencePlan::default()` ships a `ErrorController::default()`,
 //!   so existing circuits integrate exactly as before — the fold only
 //!   changes WHO owns the stepper, not WHAT it does.
 //! - A custom `StepperStrategy` plugged into the plan routes
@@ -19,14 +19,14 @@ use std::sync::Arc;
 
 // ── ABI-44: parity through the fold ────────────────────────────────────────
 
-/// The default `ConvergencePlan::default()` ships a `PiController`,
+/// The default `ConvergencePlan::default()` ships a `ErrorController`,
 /// so a transient routed through `Solver::tran()` (which builds with the
 /// default plan) produces the same number of recorded steps as before the
 /// fold. This is the structural half of the parity guarantee — value parity
 /// lives in `parity_baseline.rs::parity_rc_transient`, already pinned tight.
 ///
 /// The fold only changes WHO owns the stepper, not WHAT it does: the
-/// `PiController` body is bit-identical before and after. This test asserts
+/// `ErrorController` body is bit-identical before and after. This test asserts
 /// the structural invariant (steps_accepted > 0, time reaches stop) so a
 /// regression in routing surfaces here, not only in the value baseline.
 #[test]

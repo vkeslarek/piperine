@@ -180,8 +180,8 @@ pub struct StepperMemory {
 
 /// Transient timestep policy. The driver computes the global integration
 /// error after each accepted step and hands it here; the strategy proposes
-/// the next `dt` (and a reduced `dt` after a rejection). Stateful strategies
-/// (the PI controller) carry their own memory across steps.
+/// the next `dt` (and a reduced `dt` after a rejection). A stateful strategy
+/// carries its own memory across steps.
 pub trait StepperStrategy: Send + Sync {
     /// Propose the next timestep after an accepted step. `lte` is the
     /// normalized global error from `TrBdf2::state_lte` (~1.0 = at tolerance);
@@ -210,79 +210,30 @@ pub trait StepperStrategy: Send + Sync {
     fn resume(&mut self, _memory: &StepperMemory) {}
 }
 
-/// Proportional-Integral timestep controller — the default TR-BDF2 stepper.
-/// Replaces the reactive LTE stepper: instead of shrinking `dt` sharply when
-/// an element's local error spikes, it smooths `dt` from the **global** Milne
-/// LTE and the previous error, so `dt` does not thrash on stiff transients.
+/// The default step controller of TR-BDF2: the next step is the one the truncation error of the last allows.
 ///
-/// The law is the standard adaptive form
-/// `dt_{n+1} = dt_n · (target/lte)^p`, where the exponent `p` combines a
-/// proportional gain `kp` with an integral correction on the error history:
-/// `p = kp + ki·(lte − lte_prev)/lte`. `target = 1` (the Milne estimate is
-/// already normalized by tolerance). The result is clamped to a safe per-step
-/// range and `[dt_min, dt_max]`. A rejection resets the error memory so the
-/// retry is not biased. All gains live in [`StepperGains`].
+/// The error of a step grows as the step to the power `error_order`, so the step that would have met its tolerance is
+/// `dt·lte^(−1/error_order)`, `lte` being already normalized by the tolerance. The controller proposes `safety_factor` of it,
+/// within a range per step and the limits of the run. It keeps nothing between steps. Its factors live in [`StepperGains`].
 #[derive(Default)]
-pub struct PiController {
-    /// Gains and per-step factors used to choose the next timestep.
+pub struct ErrorController {
+    /// The factors the next step is chosen with.
     pub gains: StepperGains,
-    prev_error: Option<f64>,
 }
 
-impl PiController {
-    /// Build a controller with explicit PI gains (ngspice-lineage defaults are
-    /// `kp = 0.7`, `ki = 0.4`); the remaining stepper gains keep their
-    /// [`StepperGains`] defaults.
-    pub fn new(kp: f64, ki: f64) -> Self {
-        Self {
-            gains: StepperGains { proportional_gain: kp, integral_gain: ki, ..StepperGains::default() },
-            prev_error: None,
-        }
-    }
-}
-
-impl StepperStrategy for PiController {
+impl StepperStrategy for ErrorController {
     fn propose_time_step(
         &mut self,
         lte: f64,
         dt_actual: f64,
         limits: &StepLimits,
     ) -> f64 {
-        // No error signal (non-reactive step, or history too short): grow dt
-        // toward dt_max without biasing the PI memory.
+        // No error signal (a circuit with no `ddt` state): grow toward the largest step.
         if !lte.is_finite() || lte <= 0.0 {
-            self.prev_error = None;
             return (dt_actual * self.gains.grow_factor).clamp(limits.min_time_step, limits.max_time_step);
         }
-        // Exponent: proportional gain + integral correction on error history.
-        //
-        // Both the relative-change bound and the `max(0.0)` floor are load
-        // bearing, and for the same reason: the law `factor = lte^(-p)` is
-        // only monotone in the error while `p >= 0`. `de` is normalized by the
-        // *current* `lte`, so a step whose error IMPROVES sharply (lte falling
-        // 20x is routine right after a switching edge) yields `de ≈ -19` and
-        // `p = 0.7 + 0.4·(-19) = -6.9`. With the usual `lte < 1` of a
-        // well-resolved step, `lte^(6.9)` is astronomically small and clamps to
-        // the 0.2 shrink floor — the controller cuts `dt` hardest exactly when
-        // accuracy is best. Paired with the 1.5 growth cap that asymmetry is a
-        // ratchet: `dt` walks down to `dt_min` over a few hundred steps with
-        // zero rejections (the accept gate is happy — the error is tiny), and
-        // the run stops terminating in any useful time.
-        //
-        // Bounding `de` to +/-1 keeps the integral term a correction rather
-        // than a sign flip, and flooring `p` at 0 makes "better error" never
-        // mean "smaller step". With the default gains `p` lands in [0.3, 1.1].
-        let p = match self.prev_error {
-            Some(prev) => {
-                let de = ((lte - prev) / lte.max(1e-30)).clamp(-1.0, 1.0);
-                (self.gains.proportional_gain + self.gains.integral_gain * de).max(0.0)
-            }
-            None => self.gains.proportional_gain, // first accepted step: proportional only
-        };
-        self.prev_error = Some(lte);
-        // (target/lte)^p: error above tolerance (lte > 1) shrinks dt.
-        let (lo, hi) = self.gains.factor_clamp;
-        let factor = lte.powf(-p).clamp(lo, hi);
+        let (least, greatest) = self.gains.factor_clamp;
+        let factor = (self.gains.safety_factor * lte.powf(-1.0 / self.gains.error_order)).clamp(least, greatest);
         (dt_actual * factor).clamp(limits.min_time_step, limits.max_time_step)
     }
 
@@ -293,20 +244,10 @@ impl StepperStrategy for PiController {
     ) -> f64 {
         // Aggressive backtracking: a failed step (Newton non-convergence or
         // LTE-reject) means the local dynamics are too fast for this dt, so
-        // cut hard and let the PI regrow on the accepts that follow. The ÷8
+        // cut hard and let the controller regrow on the accepts that follow. The ÷8
         // default reaches a workable dt in one retry instead of the timid ÷2
         // cascade.
-        self.prev_error = None;
         (failed_dt / self.gains.reject_divisor).max(limits.min_time_step)
-    }
-
-    /// The previous error, or nothing before the first accepted step.
-    fn memory(&self) -> StepperMemory {
-        StepperMemory { values: self.prev_error.into_iter().collect() }
-    }
-
-    fn resume(&mut self, memory: &StepperMemory) {
-        self.prev_error = memory.values.first().copied();
     }
 }
 
@@ -383,13 +324,12 @@ impl Default for ConvergencePlan {
     /// SPICE's standard escalation: `GminStepping` first (cheap, robust), then
     /// `SourceStepping` (finds the correct solution branch where gmin stepping
     /// can settle on the wrong one — BJT/MOS amplifiers). The default stepper
-    /// is the [`PiController`] (TR-BDF2 adaptive timestep, ngspice-lineage
-    /// gains).
+    /// is the [`ErrorController`] (the adaptive step of TR-BDF2).
     fn default() -> Self {
         Self {
             newton: Box::new(NoDamping),
             strategies: vec![Box::new(GminStepping), Box::new(SourceStepping)],
-            stepper: Box::new(PiController::default()),
+            stepper: Box::new(ErrorController::default()),
             limits: PlanLimits::default(),
             schedules: Schedules::default(),
             trace: TraceFlags::default(),
@@ -403,7 +343,7 @@ impl ConvergencePlan {
         Self {
             newton: Box::new(NoDamping),
             strategies,
-            stepper: Box::new(PiController::default()),
+            stepper: Box::new(ErrorController::default()),
             limits: PlanLimits::default(),
             schedules: Schedules::default(),
             trace: TraceFlags::default(),
@@ -641,29 +581,15 @@ mod tests {
     use super::*;
     use crate::error::{AnalogError, SolverDomain};
 
-    /// A controller resumed from another's memory proposes what that one proposes next, bit for bit,
-    /// after one accept (`prev_error` set) and after several.
+    /// The controller proposes the step whose third-order error meets the tolerance, less its safety factor, within the clamp.
     #[test]
-    fn the_pi_controller_resumes_its_memory() {
+    fn the_controller_follows_the_order_of_the_error() {
         let limits = StepLimits { min_time_step: 1e-15, max_time_step: 1e-3 };
-        let errors = [0.3, 2.5, 0.7, 1.4, 0.05, 0.9];
-        let mut fresh_resumed = PiController::default();
-        fresh_resumed.resume(&PiController::default().memory());
-        assert_eq!(fresh_resumed.memory(), StepperMemory::default(), "no accept yet: nothing to resume");
-        let mut original = PiController::default();
-        for (i, lte) in errors.iter().enumerate() {
-            original.propose_time_step(*lte, 1e-6 * (i as f64 + 1.0), &limits);
-            let mut resumed = PiController::default();
-            resumed.resume(&original.memory());
-            let (next_lte, dt) = (errors[(i + 1) % errors.len()] * 1.37, 2.3e-6);
-            let (a, b) = (original.propose_time_step(next_lte, dt, &limits), resumed.propose_time_step(next_lte, dt, &limits));
-            assert_eq!(a.to_bits(), b.to_bits(), "after {} accepts", i + 1);
+        let mut controller = ErrorController::default();
+        for (lte, factor) in [(1.0, 0.9), (0.512, 1.125), (1.728, 0.75), (1e-9, 1.5), (1e6, 0.2), (0.0, 1.5)] {
+            let proposed = controller.propose_time_step(lte, 1e-6, &limits);
+            assert!((proposed - factor * 1e-6).abs() < 1e-18, "lte {lte}: {proposed:e}");
         }
-        // A controller that had accepted once differs from a fresh one: the memory is not a no-op.
-        let mut warm = PiController::default();
-        warm.propose_time_step(0.3, 1e-6, &limits);
-        let mut cold = PiController::default();
-        assert_ne!(warm.propose_time_step(2.0, 1e-6, &limits).to_bits(), cold.propose_time_step(2.0, 1e-6, &limits).to_bits());
     }
 
     /// A call of the damping strategy.

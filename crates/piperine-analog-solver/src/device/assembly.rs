@@ -1048,8 +1048,8 @@ impl Assembly {
     }
 
     /// The `DDT` states of the step the last two stages completed: per term, its value at `t_n`,
-    /// `t_{n+γ}` and `t_{n+1}` (the three newest history rows), its companion current at `t_n`
-    /// and `t_{n+1}`, and its own `abstol` when the instance gave a finite positive one. What the
+    /// `t_{n+γ}` and `t_{n+1}` (the three newest history rows), its companion current at
+    /// the same three, and its own `abstol` when the instance gave a finite positive one. What the
     /// truncation test measures (§15.2 rule 1, §17.2 Resolution); a row no stage produced reads
     /// 0 for its current.
     pub fn ddt_states(&self) -> Vec<DdtState> {
@@ -1060,7 +1060,7 @@ impl Assembly {
                 let abstol = t.abstol.map(|s| RealCell::read(&self.slots[s]));
                 out.push(DdtState {
                     charge: [h.back(3), h.back(2), h.back(1)],
-                    current: [h.current_back(3), h.current_back(1)],
+                    current: [h.current_back(3), h.current_back(2), h.current_back(1)],
                     abstol: abstol.filter(|a| a.is_finite() && *a > 0.0),
                 });
             }

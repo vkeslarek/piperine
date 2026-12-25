@@ -183,7 +183,7 @@ impl MissedLanding {
 pub(super) struct PendingStep {
     pub(super) prediction: StepPrediction,
     pub(super) snapshot: TransientStep,
-    pub(super) milne: f64,
+    pub(super) truncation_error: f64,
     /// The attempt is at the step floor and fails the truncation test: it is accepted anyway.
     pub(super) over_error_at_floor: bool,
 }
@@ -521,7 +521,7 @@ impl TransientSolver<'_> {
             if assessment.accept || over_error_at_floor {
                 let (origin, start, length) = (run.time_loop.origin, run.time_loop.current_time, prediction.time_step_actual);
                 self.keep_solve(before, &[(TrBdf2Phase::Trapezoidal, origin + (start + TrBdf2::GAMMA * length)), (TrBdf2Phase::Bdf2, origin + (start + length))]);
-                run.pending = Some(PendingStep { prediction, snapshot, milne: assessment.milne, over_error_at_floor });
+                run.pending = Some(PendingStep { prediction, snapshot, truncation_error: assessment.truncation_error, over_error_at_floor });
                 // §17.3 rule 8: a step that reads a jump does not locate its crossings.
                 if run.locates && !kind.reads_jump()
                     && let Some(landing) = self.device_locate(run, t_next)?
@@ -530,7 +530,7 @@ impl TransientSolver<'_> {
                 }
                 return Ok(AttemptOutcome::Converged);
             }
-            self.trace_rejection(run, &prediction, assessment.milne);
+            self.trace_rejection(run, &prediction, assessment.truncation_error);
             self.cut_after_failure(run, &prediction, StepControlRejection::Truncation);
             return Ok(AttemptOutcome::Rejected);
         }
@@ -628,7 +628,7 @@ impl TransientSolver<'_> {
     /// Accepts the converged attempt: `accept_step`'s bookkeeping without the
     /// old discrete engine; the restart comes with `device_deliver`.
     pub(crate) fn device_accept(&mut self, run: &mut DeviceRun) -> crate::circuit::result::Result<crate::protocol::AcceptedSolution> {
-        let PendingStep { prediction, snapshot, milne, over_error_at_floor } =
+        let PendingStep { prediction, snapshot, truncation_error, over_error_at_floor } =
             run.pending.take().expect("accept follows a converged attempt");
         run.retaking = false;
         run.undo = Some(AcceptUndo {
@@ -675,7 +675,7 @@ impl TransientSolver<'_> {
         } else {
             dt_actual
         };
-        st.time_step = self.propose_time_step(milne, grown_from, dt_proposed, kind, false);
+        st.time_step = self.propose_time_step(truncation_error, grown_from, dt_proposed, kind, false);
         // A step retaken toward a crossing is short for the crossing's sake, not the error's:
         // the next step starts from the controller's step before the retake.
         if let Some(before) = run.retaken.take() {

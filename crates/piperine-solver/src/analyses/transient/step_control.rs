@@ -15,7 +15,7 @@ use super::attempt::{DeviceRun, Located};
 /// What a transient step reads, which decides how its truncation error is measured.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StepKind {
-    /// A step that reads no change: tested with Milne's estimate.
+    /// A step that reads no change: tested with the third-order estimate.
     Ordinary,
     /// The step that reads a jump (a delivery under a restart, §15.2 rule 6).
     ReadsJump,
@@ -35,13 +35,13 @@ impl StepKind {
 }
 
 /// Phase 1 output — the candidate landing point chosen over the unified
-/// breakpoint table from the PI-proposed step size.
+/// breakpoint table from the proposed step size.
 pub(super) struct StepPrediction {
     /// Absolute landing time.
     pub(super) time_next: f64,
     /// The step size actually taken: `t_next − t_n`.
     pub(super) time_step_actual: f64,
-    /// The step size the PI controller proposed (before breakpoint clamping).
+    /// The step size the controller proposed (before breakpoint clamping).
     pub(super) time_step_proposed: f64,
     /// What the step reads.
     pub(super) kind: StepKind,
@@ -56,12 +56,12 @@ pub(super) enum StepControlRejection {
     Newton,
 }
 
-/// Phase 3 output — the Milne-LTE accept-gate verdict for a converged
+/// Phase 3 output — the truncation test's verdict for a converged
 /// candidate step.
 pub(super) struct StepAssessment {
-    /// The global Milne LTE over node-voltage unknowns (feeds the PI
-    /// controller on accept).
-    pub(super) milne: f64,
+    /// The worst truncation error over the `ddt` states, in units of its tolerance (feeds the
+    /// step controller on accept).
+    pub(super) truncation_error: f64,
     /// Gate verdict: accept the candidate step.
     pub(super) accept: bool,
 }
@@ -105,8 +105,8 @@ pub(super) struct TimeLoop {
     pub(super) last_step_accepted: bool,
     /// What the step about to be attempted reads: a jump when a change was delivered (any `Restart::Integrator*`: an
     /// instant that changed a carrier or a param `analog` reads, a settle commit, a host `set`):
-    /// its Milne window spans the discontinuity, so it is sized by §15.2 rule 6 and tested by
-    /// the first-order jump estimate (`TrBdf2::jump_lte`) instead of the PI controller's error.
+    /// the points its estimate reads lie on both sides of the discontinuity, so it is sized by §15.2 rule 6 and tested by
+    /// the first-order jump estimate (`TrBdf2::jump_lte`) instead of the third-order one.
     pub(super) next_step: StepKind,
     pub(super) min_time_step_seen: f64,
     pub(super) max_time_step_seen: f64,
@@ -229,8 +229,8 @@ impl TransientSolver<'_> {
 
     /// Phase 3 — assess: the accept gate over the truncation error of the step's
     /// `ddt` states (§15.2 rule 1, §17.2 Resolution), each normalized as ngspice's `CKTterr`
-    /// does (`TrBdf2::state_lte`): Milne's difference of the state's three values over the two
-    /// stages, against `max(h·(abstol + reltol·|i|), reltol·|q|, floor)`, the floor being `reltol·chgtol`, or the
+    /// does (`TrBdf2::state_lte`): the third-order estimate of TR-BDF2 over the state's three companion
+    /// currents, against `max(h·(abstol + reltol·|i|), reltol·|q|, floor)`, the floor being `reltol·chgtol`, or the
     /// tolerance of the state itself when it has its own. A circuit with
     /// no `ddt` state has no truncation error, so the controller grows the step. Every step is
     /// tested, whether or not it ends on a landing; the step that reads a jump is tested with the
@@ -241,25 +241,25 @@ impl TransientSolver<'_> {
         let error = match prediction.kind {
             StepKind::Ordinary => TrBdf2::state_lte(&states, tolerances, prediction.time_step_actual),
             StepKind::ReadsJump | StepKind::ReadsJumpInTurn => TrBdf2::jump_lte(&states, tolerances, prediction.time_step_actual),
-            StepKind::Retake => return StepAssessment { milne: 0.0, accept: true },
+            StepKind::Retake => return StepAssessment { truncation_error: 0.0, accept: true },
         };
-        StepAssessment { milne: error, accept: error <= tolerances.trtol }
+        StepAssessment { truncation_error: error, accept: error <= tolerances.trtol }
     }
 
-    /// The next step-size proposal after an accepted step. The PI
-    /// controller grows/shrinks `dt` from the global Milne error (always
+    /// The next step-size proposal after an accepted step. The
+    /// controller grows/shrinks `dt` from the worst truncation error (always
     /// adaptive — SPICE has been adaptive since v2); across a live-set
-    /// edge the Milne value measures the jump, not integration error, so
+    /// edge the estimate measures the jump, not integration error, so
     /// dt is held; when a set just applied the run restarts small (SPICE
     /// breakpoint convention — the next TR stage starts first-order with
-    /// `prev_h = 0`) and the PI regrows from clean LTE readings; finally
+    /// `prev_h = 0`) and the controller regrows from clean LTE readings; finally
     /// any reactive device's own LTE floor caps the proposal (audit P5).
     /// Output interpolation onto a fixed print grid is a follow-up
     /// (ROADMAP): the recorded waveform is the adaptive time grid, and
     /// statistics weight by `dt` so they stay correct.
     pub(super) fn propose_time_step(
         &mut self,
-        milne: f64,
+        truncation_error: f64,
         dt_actual: f64,
         dt_proposed: f64,
         kind: StepKind,
@@ -269,13 +269,13 @@ impl TransientSolver<'_> {
             dt_proposed
         } else {
             // NOTE: the controller targets `lte == 1` while the accept gate
-            // rejects only at `milne > trtol` (default 7). That gap is
+            // rejects only at `truncation_error > trtol` (default 7). That gap is
             // deliberate, not a bug: the controller aims ~trtol deeper into the
             // accept region than the gate demands, so rejections stay rare.
-            // Normalising `milne` by `trtol` here (tried, reverted) closes the
+            // Normalising the error by `trtol` here (tried, reverted) closes the
             // safety band and coarsens the grid enough to break `tran_rc`'s
             // ngspice parity at the steep part of the charging curve.
-            self.plan.stepper_mut().propose_time_step(milne, dt_actual, &self.options.step_limits())
+            self.plan.stepper_mut().propose_time_step(truncation_error, dt_actual, &self.options.step_limits())
         };
         if sets_just_applied {
             dt = (Self::HOST_RESTART_FRACTION * dt_actual).max(self.options.min_time_step);
@@ -451,13 +451,13 @@ impl TransientSolver<'_> {
     }
 
     /// The `REJECT` trace record of a step that failed the truncation test.
-    pub(super) fn trace_rejection(&self, run: &DeviceRun, prediction: &StepPrediction, milne: f64) {
+    pub(super) fn trace_rejection(&self, run: &DeviceRun, prediction: &StepPrediction, truncation_error: f64) {
         if self.policy.trace.transient {
             self.policy.trace.sink.write(format!(
-                "REJECT t={:.3e} dt={:.3e} milne={:.3e} (trtol={})",
+                "REJECT t={:.3e} dt={:.3e} error={:.3e} (trtol={})",
                 run.time_loop.origin + run.time_loop.current_time,
                 prediction.time_step_actual,
-                milne,
+                truncation_error,
                 self.system.context.tolerances.trtol
             ));
         }

@@ -17,7 +17,7 @@ use piperine_device_fixtures::examples::{K_B, Q};
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
 use piperine_analog_solver::tolerances::Tolerances;
 use piperine_analog_solver::device::{AnalogPlan, Assembly, JumpPosition, DdtStage};
-use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
+use piperine_analog_solver::math::integration::{DdtState, TrBdf2, TrBdf2Phase};
 use piperine_analog_solver::math::initial_value::InitialValue;
 
 const C: f64 = 1e-6;
@@ -84,44 +84,32 @@ fn a_ddt_term_stamps_the_capacitor_companion() {
 
 #[test]
 fn an_rc_step_reads_one_minus_exp() {
-    let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(2, &["v1.f"]);
-    let (top, out, f) = (&n[0], &n[1], &n[2]);
-    let (r, c) = (1.0e3, 1.0e-6);
-    let tau = r * c;
-    let v = Circuits::instance("v1", m.voltage_source, vec![Circuits::at(top), Ground, Circuits::at(f)], vec![Discrete(0)]);
-    let r1 = Circuits::instance("r1", m.resistor, vec![Circuits::at(top), Circuits::at(out)], vec![Discrete(1)]);
-    let c1 = Circuits::instance("c1", m.capacitor, vec![Circuits::at(out), Ground], vec![Discrete(2)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![v, r1, c1], &net).expect("bind"));
-    assembly.set_discrete(0, &Circuits::real_bytes(1.0));
-    assembly.set_discrete(1, &Circuits::real_bytes(r));
-    assembly.set_discrete(2, &Circuits::real_bytes(c));
-
-    // The initial row: the source at 1 V, the capacitor uncharged.
-    let x0 = [1.0, 0.0, 0.0];
-    let first = DdtStage { phase: TrBdf2Phase::Trapezoidal, time_step: tau / 100.0, prev_time_step: 0.0, jump: JumpPosition::None };
-    let mut solver = Solver::new(&mut Tran { assembly: &mut assembly, net: &net, ambient: AssemblySolves::at_time(0.0), stage: first }, AssemblySolves::size(&net), 4)
-        .expect("dry run");
-    let ivs = n.iter().zip(x0).map(|(r, value)| InitialValue { reference: r.clone(), value }).collect();
-    solver.push_initial_conditions(ivs);
-    assembly.push_stage(&x0, AssemblySolves::at_time(0.0)).expect("push the initial row");
-
-    let (dt, steps) = (tau / 100.0, 100);
-    let (mut t, mut prev_h) = (0.0, 0.0);
-    let mut x = x0.to_vec();
-    for _ in 0..steps {
-        let gamma = TrBdf2::GAMMA * dt;
-        let trap = DdtStage { phase: TrBdf2Phase::Trapezoidal, time_step: dt, prev_time_step: prev_h, jump: JumpPosition::None };
-        AssemblySolves::solve_stage(&mut solver, &mut assembly, &net, AssemblySolves::at_time(t + gamma), trap);
-        let bdf2 = DdtStage { phase: TrBdf2Phase::Bdf2, time_step: dt, prev_time_step: prev_h, jump: JumpPosition::None };
-        x = AssemblySolves::solve_stage(&mut solver, &mut assembly, &net, AssemblySolves::at_time(t + dt), bdf2).to_vec();
-        t += dt;
-        prev_h = dt;
-    }
-    let got = x[out.index().expect("out")];
-    let analytic = 1.0 - (-1.0_f64).exp();
-    assert!((t - tau).abs() < 1.0e-12, "stopped at t = {t}");
+    let (tau, steps) = (1.0e-3, 100);
+    let voltages = DdtCircuits::rc_charge(tau, tau / steps as f64, steps).0;
+    let (got, analytic) = (voltages[steps], 1.0 - (-1.0_f64).exp());
     assert!((got - analytic).abs() < 1.0e-3, "v(rc) = {got} vs 1 - 1/e = {analytic}");
+}
+
+#[test]
+fn the_truncation_estimate_falls_with_the_error_of_the_step() {
+    // The capacitor of an RC charges as v(t + h) = 1 - (1 - v(t))·exp(-h/RC), so the error of the last step alone is known from the
+    // voltage it started at. The tolerance is 1 A over the step and nothing else, so the estimate in coulombs is the ratio times h.
+    // Halving the step divides both by about 8; the straight line through the first two points of the step, h²·q'', falls by 4
+    // only, and its ratio doubles at each halving.
+    let (tau, capacitance) = (1.0e-3, DdtCircuits::CAPACITANCE);
+    let tolerances = Tolerances { reltol: 0.0, abstol: 1.0, ..Tolerances::default() };
+    let ratios: Vec<f64> = [10, 20, 40, 80]
+        .into_iter()
+        .map(|steps| {
+            let h = tau / steps as f64;
+            let (voltages, states) = DdtCircuits::rc_charge(tau, h, steps);
+            let exact = 1.0 - (1.0 - voltages[steps - 1]) * (-h / tau).exp();
+            let error = capacitance * (voltages[steps] - exact).abs();
+            TrBdf2::state_lte(&states, &tolerances, h) * h / error
+        })
+        .collect();
+    assert!(ratios.iter().all(|ratio| (0.5..2.0).contains(ratio)), "estimate over error at each halving: {ratios:?}");
+    assert!(ratios.windows(2).all(|pair| (pair[1] / pair[0] - 1.0).abs() < 0.1), "the ratio moves with the step: {ratios:?}");
 }
 
 #[test]
@@ -269,6 +257,46 @@ fn the_assembly_reports_each_ddt_state_after_a_step() {
 pub struct DdtCircuits;
 
 impl DdtCircuits {
+    /// The capacitance [F] of [`rc_charge`](Self::rc_charge).
+    const CAPACITANCE: f64 = 1.0e-6;
+
+    /// An uncharged capacitor behind a 1 V source and a resistor, of time constant `tau`, driven by hand through `steps` steps
+    /// of `dt`: its voltage at the start and after each step, and the `ddt` states of the last step.
+    fn rc_charge(tau: f64, dt: f64, steps: usize) -> (Vec<f64>, Vec<DdtState>) {
+        let m = FixtureModules::all();
+        let (net, n) = Circuits::netlist(2, &["v1.f"]);
+        let (top, out, f) = (&n[0], &n[1], &n[2]);
+        let v = Circuits::instance("v1", m.voltage_source, vec![Circuits::at(top), Ground, Circuits::at(f)], vec![Discrete(0)]);
+        let r1 = Circuits::instance("r1", m.resistor, vec![Circuits::at(top), Circuits::at(out)], vec![Discrete(1)]);
+        let c1 = Circuits::instance("c1", m.capacitor, vec![Circuits::at(out), Ground], vec![Discrete(2)]);
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![v, r1, c1], &net).expect("bind"));
+        assembly.set_discrete(0, &Circuits::real_bytes(1.0));
+        assembly.set_discrete(1, &Circuits::real_bytes(tau / Self::CAPACITANCE));
+        assembly.set_discrete(2, &Circuits::real_bytes(Self::CAPACITANCE));
+
+        // The initial row: the source at 1 V, the capacitor uncharged.
+        let x0 = [1.0, 0.0, 0.0];
+        let first = DdtStage { phase: TrBdf2Phase::Trapezoidal, time_step: dt, prev_time_step: 0.0, jump: JumpPosition::None };
+        let mut solver = Solver::new(&mut Tran { assembly: &mut assembly, net: &net, ambient: AssemblySolves::at_time(0.0), stage: first }, AssemblySolves::size(&net), 4)
+            .expect("dry run");
+        let ivs = n.iter().zip(x0).map(|(r, value)| InitialValue { reference: r.clone(), value }).collect();
+        solver.push_initial_conditions(ivs);
+        assembly.push_stage(&x0, AssemblySolves::at_time(0.0)).expect("push the initial row");
+
+        let (mut t, mut prev_time_step) = (0.0, 0.0);
+        let mut voltages = vec![0.0];
+        for _ in 0..steps {
+            let stage = |phase| DdtStage { phase, time_step: dt, prev_time_step, jump: JumpPosition::None };
+            let (trapezoidal, bdf2) = (stage(TrBdf2Phase::Trapezoidal), stage(TrBdf2Phase::Bdf2));
+            AssemblySolves::solve_stage(&mut solver, &mut assembly, &net, AssemblySolves::at_time(t + TrBdf2::GAMMA * dt), trapezoidal);
+            let x = AssemblySolves::solve_stage(&mut solver, &mut assembly, &net, AssemblySolves::at_time(t + dt), bdf2);
+            voltages.push(x[out.index().expect("out")]);
+            t += dt;
+            prev_time_step = dt;
+        }
+        (voltages, assembly.ddt_states())
+    }
+
     /// A capacitor between unknowns 0 and 1.
     fn capacitor() -> Assembly {
         let m = FixtureModules::all();

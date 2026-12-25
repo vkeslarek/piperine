@@ -2,7 +2,7 @@
 //! defaulted, documented fields. This module is **data** — no logic beyond
 //! construction. `GminSchedule`/`SourceSchedule` parameterize the homotopy
 //! strategies (owned by [`ConvergencePlan`](crate::convergence::ConvergencePlan)),
-//! `StepperGains` parameterizes the transient PI stepper, and `TraceFlags`
+//! `StepperGains` parameterizes the transient step controller, and `TraceFlags`
 //! carries the diagnostic toggles that used to be read from `PIPERINE_TRACE_*`
 //! env vars inline. Every default equals the literal it replaced (parity).
 
@@ -106,29 +106,27 @@ pub struct Schedules {
     pub source: SourceSchedule,
 }
 
-/// PI timestep-controller gains (transient). The defaults are the literals
-/// that used to live inline in `PiController::{propose_time_step, reject_time_step}` and its
-/// `Default` impl.
+/// The factors of the transient step controller ([`ErrorController`](crate::convergence::ErrorController)).
 #[derive(Debug, Clone, Copy)]
 pub struct StepperGains {
-    /// Proportional gain (ngspice lineage).
-    pub proportional_gain: f64,
-    /// Integral gain on the error history.
-    pub integral_gain: f64,
+    /// The share of the step the error allows that is proposed: under 1, so that few steps are rejected.
+    pub safety_factor: f64,
+    /// The power of the step the truncation error grows with: 3 for TR-BDF2.
+    pub error_order: f64,
     /// dt growth when there is no usable error signal (non-reactive step or
     /// short history).
     pub grow_factor: f64,
     /// Divisor applied to a rejected step (aggressive backtracking).
     pub reject_divisor: f64,
-    /// Safe per-step clamp on the PI-computed growth/shrink factor.
+    /// The least and the greatest factor one accepted step changes the next by.
     pub factor_clamp: (f64, f64),
 }
 
 impl Default for StepperGains {
     fn default() -> Self {
         Self {
-            proportional_gain: 0.7,
-            integral_gain: 0.4,
+            safety_factor: 0.9,
+            error_order: 3.0,
             grow_factor: 1.5,
             reject_divisor: 8.0,
             factor_clamp: (0.2, 1.5),
@@ -239,8 +237,8 @@ mod tests {
         assert_eq!(source.knee_decay, 0.1);
 
         let gains = StepperGains::default();
-        assert_eq!(gains.proportional_gain, 0.7);
-        assert_eq!(gains.integral_gain, 0.4);
+        assert_eq!(gains.safety_factor, 0.9);
+        assert_eq!(gains.error_order, 3.0);
         assert_eq!(gains.grow_factor, 1.5);
         assert_eq!(gains.reject_divisor, 8.0);
         assert_eq!(gains.factor_clamp, (0.2, 1.5));

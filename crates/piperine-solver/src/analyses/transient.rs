@@ -1,6 +1,6 @@
 //! Transient (`.tran`) — the options, the nodes held through the operating point
-//! and the adaptive TR-BDF2 driver over the device assembly: Milne-LTE accept
-//! gate, PI timestep control, and live scheduled parameter sets, the time loop
+//! and the adaptive TR-BDF2 driver over the device assembly: the truncation
+//! test, step control, and live scheduled parameter sets, the time loop
 //! itself run by the owner protocol.
 //!
 //! There is no per-analysis `TransientContext`: MD-03 is superseded

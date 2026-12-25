@@ -46,7 +46,7 @@ pub struct TransientAnalysisOptions {
     pub stop_time: f64,
 
     /// Initial timestep for the adaptive stepper (SPICE has been adaptive
-    /// since v2; the integrator varies `dt` from here via the PI controller).
+    /// since v2; the integrator varies `dt` from here via the step controller).
     /// A user-supplied `.step` becomes this initial value.
     pub time_step: f64,
 
@@ -164,7 +164,7 @@ impl TransientAnalysisOptions {
         piperine_analog_solver::convergence::StepLimits { min_time_step: self.min_time_step, max_time_step }
     }
 
-    /// Create transient options. The integrator is always adaptive (PI
+    /// Create transient options. The integrator is always adaptive (step
     /// controller); `dt` is the initial step size, grown/shrunk from there.
     pub fn new(stop_time: f64, time_step: f64) -> Self {
         Self {
