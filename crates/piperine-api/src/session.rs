@@ -75,7 +75,7 @@ use crate::cancel::CancelToken;
 use crate::compiled_design::CompiledDesign;
 use crate::composite::OptionType;
 use crate::failure::Failure;
-use crate::gradients::{GradientParams, SignalNames};
+use crate::gradients::{FloatLeaf, GradientParams, SignalNames};
 use crate::fusion::{FusionDecision, FusionRunReport};
 use crate::noise::NoiseProbe;
 use crate::held::Held;
@@ -97,7 +97,7 @@ use crate::table::Table;
 use crate::table_file::TableFile;
 use crate::project::Project;
 use crate::run_control::{SessionCall, SessionState, StopReason};
-use crate::request::{RequestAnalysis, RequestOptions, RunSpec};
+use crate::request::{PointLimit, RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
 use crate::compile_timing::{CompileStage, CompileTiming, FrontEndTiming, StageClock};
 use crate::outcome::RunOutcome;
@@ -141,8 +141,6 @@ pub struct Session {
     transfer: Option<Transfer>,
     /// The output and input a `noise` run resolved at open.
     noise: Option<NoiseProbe>,
-    /// The params a `sens` run differentiates by, resolved against the design, in the order given.
-    with_respect_to: Vec<ParamPath>,
     /// The params the run differentiates by, and those it gives no gradient, resolved against the design.
     pub(crate) gradients: GradientParams,
     /// The host's drives due after the start of the transient, and its forces and releases, in the order given before the run.
@@ -302,11 +300,6 @@ impl ParamPath {
         params.leaf_real(&self.instance, &self.param, &leaf)
     }
 
-    /// Whether this param is a `str`, whose value is fixed at elaboration.
-    fn is_text(&self, ir: &Ir) -> bool {
-        ir.instance_at(&self.instance).and_then(|i| i.body().params().iter().find(|p| p.name == self.param).map(|p| p.value_type == piperine_ir::ValueType::Text)).unwrap_or(false)
-    }
-
     /// The path of the instance a read of which took this param's value at elaboration (§8.2.8), if any.
     fn reader(&self, ir: &Ir) -> Option<String> {
         let reads = |path: &str, frozen: &piperine_ir::FrozenParam| frozen.param == self.param && format!("{path}.{}", frozen.instance) == self.instance;
@@ -341,25 +334,6 @@ impl ParamPath {
             return Ok(());
         }
         Err(Failure::Host { code: "E0803", message: format!("an initial value reads `{}` and was computed when the design was elaborated, so a write between the open and the start of the run would leave it as it was: give the value as a request param (before `open`), or write it once the run has begun", self.label()) })
-    }
-
-    /// The refusal of a `sens` by this param: a `str` param and one a read took at elaboration, and `P0010` for one an initial value reads
-    /// or others derive from, whose share the solver's difference would leave out.
-    fn refuse_sensitivity(&self, ir: &Ir) -> Result<(), Failure> {
-        // a `str` param has no number to differentiate by, and no write moves it
-        if self.is_text(ir) {
-            return Err(Params::fixed_text(&self.label()));
-        }
-        self.refuse_read_at_elaboration(ir)?;
-        let refused = |message: String| Err(Failure::Host { code: "P0010", message });
-        if self.gives_an_initial_value(ir) {
-            return refused(format!("`wrt` names `{}`, which an initial value reads: the solver's difference keeps the initial value the design was elaborated with, so the derivative would leave out its share", self.label()));
-        }
-        let derived = self.derived(ir);
-        if !derived.is_empty() {
-            return refused(format!("`wrt` names `{}`, from which the params {} derive: the solver's finite difference writes one instance only, so the derivative would skip them", self.label(), derived.join(", ")));
-        }
-        Ok(())
     }
 
     /// Whether this param's value selects the body at elaboration (the IR marks it a key param): the elaborator takes a
@@ -469,6 +443,53 @@ impl ParamTarget {
     /// same leaf.
     pub(crate) fn covers(&self, other: &ParamTarget) -> bool {
         self.param == other.param && (self.leaf.is_none() || self.leaf == other.leaf)
+    }
+
+    /// `E0802` for the sweep `from + k * step` up to `to` over this target, when it holds a whole number and one of the points is an
+    /// integer an `f64` does not hold: the point run would be another one.
+    pub(crate) fn refuse_rounded_steps(&self, ir: &Ir, from: f64, to: f64, step: f64) -> Result<(), Failure> {
+        let within = from.abs().max(to.abs()).max(step.abs()) < HostValue::EVERY_INTEGER;
+        if within || !self.holds_an_integer(ir) {
+            return Ok(());
+        }
+        // a sweep of too many points is refused where they are counted
+        let count = PointLimit::sweep(from, to, step).unwrap_or(0);
+        match (0..count).map(|k| k as f64).find(|k| !ParamTarget::is_exact_step(from, *k, step)) {
+            Some(k) => Err(self.rounded_axis(&format!("the point {from:.0} + {k} * {step:.0}"))),
+            None => Ok(()),
+        }
+    }
+
+    /// `E0802` for a `log` scale between `from` and `to` over this target, when it holds a whole number and a point between the two ends
+    /// can be past the integers an `f64` holds each of.
+    pub(crate) fn refuse_rounded_scale(&self, ir: &Ir, from: f64, to: f64, points: u32) -> Result<(), Failure> {
+        if points <= 2 || from.max(to) < HostValue::EVERY_INTEGER || !self.holds_an_integer(ir) {
+            return Ok(());
+        }
+        Err(self.rounded_axis("a point of a `log` scale past 2^53"))
+    }
+
+    /// Whether `from + k * step` is computed with no rounding: what each of the two operations drops is 0.
+    fn is_exact_step(from: f64, k: f64, step: f64) -> bool {
+        let moved = k * step;
+        let point = from + moved;
+        let taken = point - from;
+        k.mul_add(step, -moved) == 0.0 && (from - (point - taken)) + (moved - taken) == 0.0
+    }
+
+    /// The `E0802` of an axis of this target one of whose points, `what`, is rounded.
+    fn rounded_axis(&self, what: &str) -> Failure {
+        let label = self.label();
+        let message = format!("the sweep of `{label}`: {what} is a whole number an `f64` does not hold, and an axis computes its points as `f64`: give each integer as a value of an axis (`--sweeps {label}=<value>,<value>`)");
+        Failure::Host { code: "E0802", message }
+    }
+
+    /// Whether what this target names is a whole number: the param, the value of its `Some`, or the leaf.
+    fn holds_an_integer(&self, ir: &Ir) -> bool {
+        match &self.leaf {
+            Some(leaf) => self.param.declared_type(ir).is_some_and(|ty| FloatLeaf::named(ir, ty, leaf).is_none()),
+            None => self.param.held_type(ir).is_some_and(|ty| ty.is_integer()),
+        }
     }
 
     /// `value` as a text this leaf reads: the name of a flag, every digit of a whole number, else the shortest decimal.
@@ -645,7 +666,7 @@ impl Session {
         for (path, value) in point {
             joint.value(path, value)?;
         }
-        let ResolvedRequest { probes, mut streams, swept, params: _, texts: _, nodeset, transfer, with_respect_to, noise, gradients } = request;
+        let ResolvedRequest { probes, mut streams, swept, params: _, texts: _, nodeset, transfer, noise, gradients } = request;
         if streams.awaits_external() {
             streams.add_external(ExternalRecords::of(ir, compiled)?);
             streams.keep(&spec.streams)?;
@@ -662,7 +683,7 @@ impl Session {
             _ => Vec::new(),
         };
         let rows = Table { columns, rows: Default::default() };
-        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams: Arc::new(streams), rows, context, transfer, noise, with_respect_to, gradients, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), forceable_nodes: Vec::new(), force_marks: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), compile_timing, table_rows: None, verdict: RunVerdict::default() })
+        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams: Arc::new(streams), rows, context, transfer, noise, gradients, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), forceable_nodes: Vec::new(), force_marks: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), compile_timing, table_rows: None, verdict: RunVerdict::default() })
     }
 
     /// A circuit of `design` with the run's `options`, its instances in units or each as its own device as `fusion` says. The
@@ -698,7 +719,7 @@ impl Session {
     /// The fusion of a run of `spec` on `design`, as the session opens: what is decided, and its report.
     fn fusion_of(design: &CompiledDesign, spec: &RunSpec) -> (FusionDecision, FusionRunReport) {
         let (ir, plan) = (design.ir(), design.compiled().fusion());
-        let decision = FusionDecision::of(&spec.options, ir).with_gradients(!spec.gradients.is_empty());
+        let decision = FusionDecision::of(&spec.options, ir).with_gradients(!spec.differentiated().is_empty());
         let report = FusionRunReport::of(decision.clone(), &spec.options, plan, plan.report(ir));
         (decision, report)
     }
@@ -722,11 +743,12 @@ impl Session {
     /// The param, or the leaf of a composite one, a `dc` run sweeps, resolved against the design; none for any other analysis.
     fn swept_of(ir: &Ir, spec: &RunSpec) -> Result<Option<ParamTarget>, Failure> {
         Ok(match &spec.analysis {
-            RequestAnalysis::Dc { sweep, .. } => {
+            RequestAnalysis::Dc { sweep, from, to, step } => {
                 let target = ParamTarget::resolve(ir, ir.top().path(), sweep)?;
                 // a sweep of a key param needs one elaboration per value, which a batch gives (`sweeps`): refused before
                 // anything compiles, and a param an extern descriptor marks once the descriptor is read
                 target.param.refuse_structural(ir, &ExternalStructure::NONE)?;
+                target.refuse_rounded_steps(ir, *from, *to, *step)?;
                 Some(target)
             }
             _ => None,
@@ -798,7 +820,7 @@ impl Session {
     /// What the `tf`, `pz` and `sens` requests name, resolved against `ir` before anything compiles:
     /// the voltage source `input` (`E0801` for an instance with no source flow, or several, as `i(source)`), the node `output` (`E0801`), the `wrt` params (`E0801`; `P0010` for one a child
     /// derives a param from), and for `sens` that no printed signal is a discrete net (`P0010`).
-    fn small_signal_of(ir: &Ir, spec: &RunSpec, probes: &[Probe]) -> Result<(Option<Transfer>, Vec<ParamPath>), Failure> {
+    fn small_signal_of(ir: &Ir, spec: &RunSpec, probes: &[Probe]) -> Result<Option<Transfer>, Failure> {
         let top = ir.top().path();
         let full = |entry: &str| [entry.to_string(), format!("{top}.{entry}")];
         match &spec.analysis {
@@ -819,16 +841,12 @@ impl Session {
                 };
                 let node = full(output).into_iter().find_map(|path| ir.node_at(&path));
                 let node = node.ok_or_else(|| Failure::Host { code: "E0801", message: format!("`output` names no node of the design: `{output}`") })?;
-                Ok((Some(Transfer { input: transfer_input, output: NodeIdentifier::Anonymous(node.id().index()) }), Vec::new()))
+                Ok(Some(Transfer { input: transfer_input, output: NodeIdentifier::Anonymous(node.id().index()) }))
             }
-            RequestAnalysis::Sensitivity { with_respect_to: wrt } => {
-                if let Some(refusal) = probes.iter().find_map(Probe::without_derivative) {
-                    return Err(refusal);
-                }
-                let params = wrt.iter().map(|entry| ParamPath::resolve(ir, top, entry)).collect::<Result<Vec<_>, Failure>>()?;
-                params.iter().try_for_each(|param| param.refuse_sensitivity(ir))?;
-                Ok((None, params))
-            }
+            RequestAnalysis::Sensitivity { .. } => match probes.iter().find_map(Probe::without_derivative) {
+                Some(refusal) => Err(refusal),
+                None => Ok(None),
+            },
             // a `noise` run prints its densities and operating-point variables: any other entry of `print` has no column
             // there, and is refused rather than dropped
             RequestAnalysis::Noise { .. } => {
@@ -838,9 +856,9 @@ impl Session {
                         return Err(refusal);
                     }
                 }
-                Ok((None, Vec::new()))
+                Ok(None)
             }
-            _ => Ok((None, Vec::new())),
+            _ => Ok(None),
         }
     }
 

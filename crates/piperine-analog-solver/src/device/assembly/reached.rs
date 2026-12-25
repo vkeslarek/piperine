@@ -84,7 +84,7 @@ impl Assembly {
 
     /// The marked reads of instance `index`, with whether each of its limits depends on one. A slot the assembly does not have, or
     /// an unknown the instance reads and `unknowns` has no entry for, is an error.
-    fn marked_reads<'a>(&self, index: usize, unknowns: &'a [bool], slots: &'a [u32]) -> Result<(MarkedReads<'a>, Vec<bool>), AnalogError> {
+    pub(super) fn marked_reads<'a>(&self, index: usize, unknowns: &'a [bool], slots: &'a [u32]) -> Result<(MarkedReads<'a>, Vec<bool>), AnalogError> {
         self.check_slots(slots)?;
         let instance = &self.plan.instances[index];
         let outside = instance.functions.iter().flat_map(|function| &function.reads).find_map(|(source, _)| match source {

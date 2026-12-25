@@ -10875,9 +10875,9 @@ reactions         capture       triggered by   rise
 
 <p>A <strong>trace</strong> is a record that analog code writes while a solve is in progress, delivered to the host whatever becomes of the step. It is what <code>emit</code> inside an <code>analog</code> block becomes (chapter 8).</p>
 
-<h4>Twenty-eight aspects</h4>
+<h4>Twenty-nine aspects</h4>
 
-<p>Twenty aspects are facets of the eleven tables: the value of a continuous pin; the value, previous value and changed mark of a discrete pin; the fired mark of an event pin; the value and the delay of a term, and the four of a convolution's kernel, which are the lag asked for, the kernel's value there, its steady gain and its response at a frequency; the four facets of a limit; the value and the strength of a small-signal source; the value of a crossing, of an operating-point variable, and the record of a trace.</p>
+<p>Twenty-one aspects are facets of the eleven tables: the value of a continuous pin; the value, previous value and changed mark of a discrete pin; the fired mark of an event pin; the value and the delay of a term, and the four of a convolution's kernel, which are the lag asked for, the kernel's value there, its steady gain and its response at a frequency; what a term on no pin gives at a solution; the four facets of a limit; the value and the strength of a small-signal source; the value of a crossing, of an operating-point variable, and the record of a trace.</p>
 
 <p>Seven more belong to no table. They are the <strong>call environment</strong>: values that belong to one call and to no net. They are the time, the frequency, whether the solve is an equilibrium, the two values the solver varies when it approaches a hard solution in stages (a minimum conductance and a scale on the sources), the present tick of digital time, and the <em>horizon</em>, which tells a reaction how far ahead nothing it depends on can change.</p>
 
@@ -11504,7 +11504,7 @@ pub struct RawCommitQueue {
 <tr><td><code>ANALYSIS_DC_SWEEP</code></td><td>14</td><td>true at every point of a DC sweep, beside <code>ANALYSIS_DC</code></td><td>a discrete pin</td></tr>
 </tbody></table></div>
 
-<h4>The twenty-eight aspects (ABI §7.1)</h4>
+<h4>The twenty-nine aspects (ABI §7.1)</h4>
 
 <p>The column <em>Bytes</em> is the length of the buffer a read or a write of the aspect has. A dash means the aspect cannot be read, or cannot be written.</p>
 
@@ -11539,6 +11539,7 @@ pub struct RawCommitQueue {
 <tr><td><code>TERM_KERNEL_VALUE</code></td><td>26</td><td>a term</td><td>8</td><td>—</td><td>the second integral of the kernel at that lag</td></tr>
 <tr><td><code>TERM_STEADY_GAIN</code></td><td>27</td><td>a term</td><td>8</td><td>—</td><td>the integral of the kernel: its gain for a constant value</td></tr>
 <tr><td><code>TERM_RESPONSE</code></td><td>28</td><td>a term</td><td>16</td><td>—</td><td>the kernel's frequency response at the sweep's frequency: the real part, then the imaginary</td></tr>
+<tr><td><code>TERM_OUTPUT</code></td><td>29</td><td>a term</td><td>8</td><td>what the operator of a term that names no pin gives at the solution</td><td>—</td></tr>
 </tbody></table></div>
 
 <p>In MSL the first five of the call environment are <code>now()</code>, <code>freq()</code>, <code>is_static()</code>, <code>gmin()</code> and <code>source_scale()</code>, and the step bound is <code>bound_step(dt)</code>.</p>
@@ -11559,6 +11560,7 @@ pub struct RawCommitQueue {
 <tr><td><code>TERM_DELAY</code></td><td>write, on a <code>DELAY</code> term</td><td>—</td><td>—</td></tr>
 <tr><td><code>TERM_KERNEL_LAG</code></td><td>read, on a <code>CONVOLUTION</code> term, by the function that writes its kernel value</td><td>—</td><td>—</td></tr>
 <tr><td><code>TERM_KERNEL_VALUE</code>, <code>TERM_STEADY_GAIN</code>, <code>TERM_RESPONSE</code></td><td>write, on a <code>CONVOLUTION</code> term</td><td>—</td><td>—</td></tr>
+<tr><td><code>TERM_OUTPUT</code></td><td>read, on a term that names no pin and keeps a history</td><td>—</td><td>—</td></tr>
 <tr><td><code>LIMIT_VALUE</code></td><td>read, write</td><td>—</td><td>—</td></tr>
 <tr><td><code>LIMIT_PREVIOUS</code>, <code>LIMIT_AGE</code>, <code>SMALL_SIGNAL_SOURCE_VALUE</code></td><td>read</td><td>—</td><td>—</td></tr>
 <tr><td><code>TIME</code>, <code>EQUILIBRIUM</code></td><td>read</td><td>—</td><td>read</td></tr>
@@ -11567,7 +11569,7 @@ pub struct RawCommitQueue {
 <tr><td><code>TICK</code>, <code>HORIZON</code></td><td>—</td><td>—</td><td>read</td></tr>
 </tbody></table></div>
 
-<p>Five conditions complete the table. A digital function that reads a changed mark or a fired mark may write nothing but events: a change is visible for one microstep only, so a value computed from it would outlive what it was computed from. No function reads a discrete pin marked <code>UNTRACKED</code> or <code>RECORD_STREAM</code>. An analog function does not read a discrete pin that is an array. A function that writes a kernel aspect of a convolution term writes that and nothing else, declares no partial, and reads only discrete pins, the term's lag (the kernel) or the frequency (the response): a kernel is constant during an analysis. And each convolution term has exactly one function that writes each of its three kernel aspects.</p>
+<p>Six conditions complete the table. A digital function that reads a changed mark or a fired mark may write nothing but events: a change is visible for one microstep only, so a value computed from it would outlive what it was computed from. No function reads a discrete pin marked <code>UNTRACKED</code> or <code>RECORD_STREAM</code>. An analog function does not read a discrete pin that is an array. A function that writes a kernel aspect of a convolution term writes that and nothing else, declares no partial, and reads only discrete pins, the term's lag (the kernel) or the frequency (the response): a kernel is constant during an analysis. And each convolution term has exactly one function that writes each of its three kernel aspects. A function that reads <code>TERM_OUTPUT</code> runs after the solve, so it writes only what no solve needs: an operating-point variable, the strength of a noise source, or the value or the delay of another term that names no pin.</p>
 
 <h4>The entry points and the statuses (ABI §8)</h4>
 
@@ -12861,8 +12863,6 @@ flowchart LR
 <tr><td>Periodic steady state</td><td><code>pss</code></td><td>The state that repeats itself after one period, by shooting.</td><td><code>period</code></td><td><code>tstab</code>, <code>max_step</code>, <code>print_step</code>, <code>fourier</code>, <code>harmonics</code>, <code>plot</code></td></tr>
 <tr><td>Scattering parameters</td><td><code>sp</code></td><td>The S matrix of a circuit seen from its ports, over frequency.</td><td><code>ports</code>, <code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>z0</code></td></tr>
 </tbody></table></div>
-
-<p>The solver has one more analysis that a run table does not name yet: sensitivity to many params at once by one adjoint solve. It is built and tested inside the solver, and a run cannot ask for it yet.</p>
 
 <h3>Running each analysis</h3>
 
@@ -15352,19 +15352,18 @@ module Heating() {
 
 <div class="callout run">
   <p class="callout-label">Run it</p>
-<pre data-lang="sh">piperine run heating.msl --analysis transient --stop 0.8 --print-step 0.1 --print a --print rise --print d1.id</pre>
+<pre data-lang="sh">piperine run heating.msl --analysis transient --stop 0.8 --from 0.1 --print-step 0.1 --print a --print rise --print d1.id</pre>
 <pre data-lang="text">run heating: transient, top Heating
 
-time         Heating.a     Heating.rise   Heating.d1.id
-0.000000e0   8.066349e-27  -1.741761e-42  8.227656e-39
-1.000000e-1  9.536837e-1   4.613003e1     4.046316e0
-2.000000e-1  9.360360e-1   6.529587e1     4.063964e0
-3.000000e-1  9.298523e-1   7.195213e1     4.070148e0
-4.000000e-1  9.277021e-1   7.425983e1     4.072298e0
-5.000000e-1  9.269551e-1   7.506065e1     4.073045e0
-6.000000e-1  9.266962e-1   7.533822e1     4.073304e0
-7.000000e-1  9.266063e-1   7.543453e1     4.073394e0
-8.000000e-1  9.265751e-1   7.546793e1     4.073425e0</pre>
+time         Heating.a    Heating.rise  Heating.d1.id
+1.000000e-1  9.536837e-1  4.613003e1    4.046316e0
+2.000000e-1  9.360360e-1  6.529587e1    4.063964e0
+3.000000e-1  9.298523e-1  7.195213e1    4.070148e0
+4.000000e-1  9.277021e-1  7.425983e1    4.072298e0
+5.000000e-1  9.269551e-1  7.506065e1    4.073045e0
+6.000000e-1  9.266962e-1  7.533822e1    4.073304e0
+7.000000e-1  9.266063e-1  7.543453e1    4.073394e0
+8.000000e-1  9.265751e-1  7.546793e1    4.073425e0</pre>
 </div>
 
 <p>The diode carries about 4.07&nbsp;A and drops 0.927&nbsp;V at the end, so it dissipates 3.77&nbsp;W, and its junction settles 75.5&nbsp;K above ambient: the power times the 20&nbsp;K/W. It gets there with a time constant of <code>rth0 · cth0</code>, 0.1&nbsp;s. The forward drop falls as the junction warms, from 0.972&nbsp;V at 50&nbsp;ms to 0.927&nbsp;V, by the same law that separated the three diodes of the first listing.</p>
@@ -16148,16 +16147,15 @@ module Curves() {
 <div class="callout run">
   <p class="callout-label">Run it</p>
   <p>The listing has four transistors with gate voltages from 0&nbsp;V down to −1.2&nbsp;V. Sweep the drain:</p>
-<pre data-lang="sh">piperine run jfet.msl --analysis dc --sweep vd.dc --from 0 --to 10 --step 2 --print j1.id --print j2.id --print j3.id --print j4.id</pre>
+<pre data-lang="sh">piperine run jfet.msl --analysis dc --sweep vd.dc --from 2 --to 10 --step 2 --print j1.id --print j2.id --print j3.id --print j4.id</pre>
 <pre data-lang="text">run jfet: dc, top Curves
 
-Curves.vd.dc  Curves.j1.id   Curves.j2.id  Curves.j3.id  Curves.j4.id
-0.000000e0    -8.077202e-30  5.999273e-13  9.999909e-13  1.399997e-12
-2.000000e0    2.159220e-3    1.102619e-3   3.972942e-4   4.418287e-5
-4.000000e0    2.169077e-3    1.107657e-3   3.991110e-4   4.438509e-5
-6.000000e0    2.178933e-3    1.112694e-3   4.009277e-4   4.458731e-5
-8.000000e0    2.188789e-3    1.117732e-3   4.027445e-4   4.478953e-5
-1.000000e1    2.198644e-3    1.122769e-3   4.045612e-4   4.499175e-5</pre>
+Curves.vd.dc  Curves.j1.id  Curves.j2.id  Curves.j3.id  Curves.j4.id
+2.000000e0    2.159220e-3   1.102619e-3   3.972942e-4   4.418287e-5
+4.000000e0    2.169077e-3   1.107657e-3   3.991110e-4   4.438509e-5
+6.000000e0    2.178933e-3   1.112694e-3   4.009277e-4   4.458731e-5
+8.000000e0    2.188789e-3   1.117732e-3   4.027445e-4   4.478953e-5
+1.000000e1    2.198644e-3   1.122769e-3   4.045612e-4   4.499175e-5</pre>
 </div>
 
 
@@ -30958,20 +30956,20 @@ yield: 73 % (73 of 100 draws)</pre>
 
 <p>429 units fail, 419 of them on one limit and 10 on two. The gain is the main killer, the resting voltage comes second, and the current limit never matters. But a margin is not a part. You cannot buy a better <code>gain</code>; you can buy a better resistor or ask the foundry for a tighter transistor. So the next question is which part moves which margin, and chapter 36 has the tool for it. Ask for the slopes of the margins along the four parts that vary, at the centered design, rounded:</p>
 
-<pre data-lang="sh">piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print rest --from 950e-9 --print-step 100e-9</pre>
-<pre data-lang="text" data-cli-output="piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print rest --from 950e-9 --print-step 100e-9" data-cli-project="stage" data-cli-lines="9-26">run look: transient, top Stage
+<pre data-lang="sh">piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print early --from 950e-9 --print-step 100e-9</pre>
+<pre data-lang="text" data-cli-output="piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print early --from 950e-9 --print-step 100e-9" data-cli-project="stage" data-cli-varies="@9.000000e-7 Stage checks  margin  Stage.cl.c" data-cli-lines="9-26">run look: transient, top Stage
 @9.000000e-7 Stage checks kind="target" name="gain" margin=7.952338e-2
 @9.000000e-7 Stage checks kind="target" name="speed" margin=2.224614e-1
 @9.000000e-7 Stage checks kind="target" name="bias" margin=1.778985e-1
 @9.000000e-7 Stage checks kind="target" name="power" margin=3.874929e-1
 
-time         Stage.rest  d(Stage.rest)/d(Stage.rd)  d(Stage.rest)/d(Stage.cl.c)  d(Stage.rest)/d(Stage.m1.k)  d(Stage.rest)/d(Stage.m1.vt)
-1.000000e-6  1.413478e0  -1.224995e-4               0.000000e0                   -9.432355e2                  1.077983e1
+time         Stage.early  d(Stage.early)/d(Stage.rd)  d(Stage.early)/d(Stage.cl.c)  d(Stage.early)/d(Stage.m1.k)  d(Stage.early)/d(Stage.m1.vt)
+1.000000e-6  1.403103e0   -1.230847e-4                1.363344e9                    -9.484232e2                   1.080944e1
 
 gradients
 record                     field   param        value
 @9.000000e-7 Stage checks  margin  Stage.rd     7.009784e-5
-@9.000000e-7 Stage checks  margin  Stage.cl.c   0.000000e0
+@9.000000e-7 Stage checks  margin  Stage.cl.c   8.098347e-3
 @9.000000e-7 Stage checks  margin  Stage.m1.k   5.397617e2
 @9.000000e-7 Stage checks  margin  Stage.m1.vt  -3.079953e0
 @9.000000e-7 Stage checks  margin  Stage.rd     -1.640121e-4
@@ -30979,15 +30977,15 @@ record                     field   param        value
 @9.000000e-7 Stage checks  margin  Stage.m1.k   -1.426745e-5
 @9.000000e-7 Stage checks  margin  Stage.m1.vt  -1.198371e-7
 @9.000000e-7 Stage checks  margin  Stage.rd     -1.020829e-4
-@9.000000e-7 Stage checks  margin  Stage.cl.c   0.000000e0
+@9.000000e-7 Stage checks  margin  Stage.cl.c   2.282174e-4
 @9.000000e-7 Stage checks  margin  Stage.m1.k   -7.860296e2
 @9.000000e-7 Stage checks  margin  Stage.m1.vt  8.983195e0
 @9.000000e-7 Stage checks  margin  Stage.rd     6.124975e-10
-@9.000000e-7 Stage checks  margin  Stage.cl.c   0.000000e0
+@9.000000e-7 Stage checks  margin  Stage.cl.c   8.891587e-5
 @9.000000e-7 Stage checks  margin  Stage.m1.k   -3.062453e2
 @9.000000e-7 Stage checks  margin  Stage.m1.vt  3.499946e0</pre>
 
-<p>Four rows for each margin, in the order <code>gain</code>, <code>speed</code>, <code>bias</code>, <code>power</code>. A slope alone says little here, since the units differ from row to row: per ohm, per farad, per volt. Multiply each slope by the spread of its part, and you get how far that part, on its own, typically pushes the margin. The spreads are the ones of <code>vary</code>: 1&nbsp;% of 15.4&nbsp;kΩ is 154&nbsp;Ω, 5&nbsp;% of 1&nbsp;pF is 0.05&nbsp;pF, 5&nbsp;% of <code>k</code> is 0.1&nbsp;mA/V², and <code>vt</code> spreads by 10&nbsp;mV.</p>
+<p>Four rows for each margin, in the order <code>gain</code>, <code>speed</code>, <code>bias</code>, <code>power</code>. The load capacitor moves only <code>speed</code>: its small figures for the other three margins are rounding, and the true slope there is zero. A slope alone says little here, since the units differ from row to row: per ohm, per farad, per volt. Multiply each slope by the spread of its part, and you get how far that part, on its own, typically pushes the margin. The spreads are the ones of <code>vary</code>: 1&nbsp;% of 15.4&nbsp;kΩ is 154&nbsp;Ω, 5&nbsp;% of 1&nbsp;pF is 0.05&nbsp;pF, 5&nbsp;% of <code>k</code> is 0.1&nbsp;mA/V², and <code>vt</code> spreads by 10&nbsp;mV.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Margin</th><th><code>rd</code></th><th><code>cl.c</code></th><th><code>m1.k</code></th><th><code>m1.vt</code></th><th>All four together</th><th>Spread of the 2000 draws</th></tr></thead>

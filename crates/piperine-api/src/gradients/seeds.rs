@@ -19,6 +19,7 @@ use piperine_solver::prelude::{GradientParam, ParamTangent};
 use super::{FloatLeaf, GradientParams};
 use crate::failure::Failure;
 use crate::params::{Derive, Params};
+use crate::pins::PinPins;
 use crate::session::ParamPath;
 
 /// What the seeds of a run are read from.
@@ -31,6 +32,8 @@ pub(crate) struct GradientSeeds<'s> {
     pub(crate) derive: &'s dyn Derive,
     /// What the build of the design differentiates against.
     pub(crate) reads: &'s GradientReads,
+    /// Which params a device of the circuit reads.
+    pub(crate) pins: &'s dyn PinPins,
 }
 
 impl GradientSeeds<'_> {
@@ -42,7 +45,8 @@ impl GradientSeeds<'_> {
         params.paths().iter().map(|path| self.param(path)).collect()
     }
 
-    /// The seeds of `path`: itself, by 1, then what derives from it.
+    /// The seeds of `path`: itself, by 1, then what derives from it. A param no device reads only hands its value to the params
+    /// below it, which are seeds of their own: it has no place in the circuit, and is not one.
     fn param(&self, path: &ParamPath) -> Result<GradientParam, Failure> {
         let value = self.table.get(&path.instance, &path.param).ok_or_else(|| Failure::Backend(format!("`{}` has a gradient and holds no number", path.label())))?;
         let mut moves = vec![ParamTangent { label: path.instance.clone(), param: path.param.clone(), leaf: 0, value: 1.0 }];
@@ -53,6 +57,7 @@ impl GradientSeeds<'_> {
             moves.extend(moving.map(|(real, value)| ParamTangent { label: real.instance.clone(), param: real.param.clone(), leaf: real.leaf, value }));
         }
         moves.iter().try_for_each(|moved| self.require_read(path, moved))?;
+        moves.retain(|moved| self.pins.holds(&moved.label, &moved.param));
         Ok(GradientParam { name: path.label(), value, moves })
     }
 

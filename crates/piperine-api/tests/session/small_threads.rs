@@ -1,5 +1,5 @@
 //! Scope: a design is compiled from a thread with the stack a thread has by default, 2 MiB, however long its chains of `let`s, of
-//! `const`s, of params and of operators are and however large its models: the host asks from the thread it has, and an overflow would end its
+//! `const`s, of params, of carriers and of operators are and however large its models: the host asks from the thread it has, and an overflow would end its
 //! process. A design here is taken up to its printed Rust; `rustc` is a process of its own.
 
 use piperine_api::{CompileStage, Failure, Project, RequestOverrides, Session};
@@ -12,7 +12,7 @@ impl SmallThread {
     /// The stack of a thread by default, in bytes: 2 MiB.
     const STACK: usize = 2 << 20;
 
-    /// The `let`s, the `const`s and the params of a chain.
+    /// The `let`s, the `const`s, the params and the carriers of a chain.
     const LINKS: usize = 10_000;
 
     /// The operators of an expression.
@@ -81,6 +81,13 @@ fn a_chain_of_ten_thousand_params_compiles_from_a_small_thread() {
     let params: String = (1..=SmallThread::LINKS).map(|link| format!("p{link}: f64 = p{} + 1.0;\n", link - 1)).collect();
     let last = SmallThread::LINKS;
     SmallThread::prints(format!("module R(a: Electrical) {{ p0: f64 = 1.0;\n{params}}}\nanalog for R {{ i(a) +> v(a) * p{last}; }}\nmodule Top() {{ signal o: Electrical; let r = R(o); }}\n"));
+}
+
+#[test]
+fn a_chain_of_ten_thousand_carriers_compiles_from_a_small_thread() {
+    // each definition reads the signal before it, which is no loop however long the chain is (§8.2.3)
+    let links: String = (1..=SmallThread::LINKS).map(|link| format!("signal s{link}: Bit; s{link} = !s{};\n", link - 1)).collect();
+    SmallThread::prints(format!("module Top() {{ signal s0: Bit = false;\n{links}}}\n"));
 }
 
 #[test]

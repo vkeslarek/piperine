@@ -263,6 +263,7 @@ impl EveryDevice {
         vec![
             ListedDevice::of_implemented::<solver_devices::bind::BoundValuesProbe>(solver_devices::bind::BoundValuesProbe::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::bind::CreateCounter>(solver_devices::bind::CreateCounter::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::bind::NetPins>(solver_devices::bind::NetPins::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::bind::PortKernel>(solver_devices::bind::PortKernel::module(), Check::Generic),
         ]
     }
@@ -427,6 +428,13 @@ impl EveryDevice {
         ]
     }
 
+    /// The devices of `solver_devices::session_values`.
+    fn solver_devices_session_values() -> Vec<ListedDevice> {
+        vec![
+            ListedDevice::of_implemented::<solver_devices::session_values::GivenBySession>(solver_devices::session_values::GivenBySession::module(), Check::Generic),
+        ]
+    }
+
     /// The devices of `solver_devices::settled_value`.
     fn solver_devices_settled_value() -> Vec<ListedDevice> {
         vec![
@@ -463,6 +471,14 @@ impl EveryDevice {
             ListedDevice::of_implemented::<solver_devices::truncation::CubicCapacitor>(solver_devices::truncation::CubicCapacitor::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::truncation::FaultOnce>(solver_devices::truncation::FaultOnce::module(), Check::Holding(&[(0, 2, 0.0)])),
             ListedDevice::of_implemented::<solver_devices::truncation::StepSource>(solver_devices::truncation::StepSource::module(), Check::Holding(&[(0, 5, 0.0)])),
+        ]
+    }
+
+    /// The devices of `solver_devices::undeclared_slope`.
+    fn solver_devices_undeclared_slope() -> Vec<ListedDevice> {
+        vec![
+            ListedDevice::of_implemented::<solver_devices::undeclared_slope::PreviousLevel>(solver_devices::undeclared_slope::PreviousLevel::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::undeclared_slope::UndeclaredSlope>(solver_devices::undeclared_slope::UndeclaredSlope::module(), Check::Exempt("declares no partial on purpose: its tests ask a difference what its slope is")),
         ]
     }
 
@@ -503,11 +519,13 @@ impl EveryDevice {
         every.extend(EveryDevice::solver_devices_protocol_transient());
         every.extend(EveryDevice::solver_devices_pz_device_fault());
         every.extend(EveryDevice::solver_devices_sensitivity_fallback());
+        every.extend(EveryDevice::solver_devices_session_values());
         every.extend(EveryDevice::solver_devices_settled_value());
         every.extend(EveryDevice::solver_devices_solver_entry());
         every.extend(EveryDevice::solver_devices_temperature());
         every.extend(EveryDevice::solver_devices_term_rates());
         every.extend(EveryDevice::solver_devices_truncation());
+        every.extend(EveryDevice::solver_devices_undeclared_slope());
         every
     }
 }

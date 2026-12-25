@@ -70,7 +70,7 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
     fn block(&self, t: &mut Text, f: &FunctionPlan, densities: &[ExpressionId], reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
         let printer = self.printer;
         let values = densities.iter().map(|density| printer.values_in(f.mode).expression(*density)).collect::<Result<Vec<_>, _>>()?;
-        t.comment(&format!("{}: the densities of its noise sources", printer.body.name()), printer.body.origin());
+        t.comment(&format!("{}: the densities of its noise sources", Text::body_label(printer.body.name())), printer.body.origin());
         t.line(&format!("fn noise_densities_block<R: RuntimeReal>({}) -> [R; {}] {{", printer.block_params(reads)?, densities.len()));
         printer.input_block(t, f.mode, densities, format!("[{}]", values.join(", ")))?;
         t.line("}");

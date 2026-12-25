@@ -102,6 +102,6 @@ fn a_diode_warms_by_its_power_times_its_thermal_resistance() {
     // spice-diode~3becd037 "The forward drop falls as the junction warms, from 0.972 V at 50 ms to 0.927 V, by the same l..."
     let chapter = Chapter::read();
     let heating = chapter.lone("heating.msl", &["spice-diode#13"]);
-    let ran = heating.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(0.8), print_step: Some(0.1), print: ["a", "rise", "d1.id"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
-    Stated::table(&ran, 9, &[(0, "Heating.a", 8.066349e-27), (0, "Heating.rise", -1.741761e-42), (0, "Heating.d1.id", 8.227656e-39), (4, "Heating.a", 0.9277021), (4, "Heating.rise", 74.25983), (4, "Heating.d1.id", 4.072298), (8, "Heating.a", 0.9265751), (8, "Heating.rise", 75.46793), (8, "Heating.d1.id", 4.073425)]);
+    let ran = heating.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(0.8), from: Some(0.1), print_step: Some(0.1), print: ["a", "rise", "d1.id"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
+    Stated::table(&ran, 8, &[(0, "Heating.a", 0.9536837), (0, "Heating.rise", 46.13003), (0, "Heating.d1.id", 4.046316), (3, "Heating.a", 0.9277021), (3, "Heating.rise", 74.25983), (3, "Heating.d1.id", 4.072298), (7, "Heating.a", 0.9265751), (7, "Heating.rise", 75.46793), (7, "Heating.d1.id", 4.073425)]);
 }

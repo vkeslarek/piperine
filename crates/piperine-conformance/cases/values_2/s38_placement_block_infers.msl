@@ -1,0 +1,12 @@
+//! items: 3.8.7
+//! expect: accept
+// §3.8.7: the values of the param block of a placement are arguments for the inference, an empty array included.
+
+module Taps<const N: usize, const D: usize>(p: Electrical) {
+    num: [f64; N];
+    den: [f64; D];
+}
+module Top() {
+    signal p: Electrical;
+    let t = Taps(p) { num: [0.5, 0.5], den: [] };
+}

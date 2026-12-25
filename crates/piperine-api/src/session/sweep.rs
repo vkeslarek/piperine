@@ -51,7 +51,7 @@ impl<'s> DcSweepRunner<'s> {
             *at.borrow_mut() = Some(SweptPoint { name: label.clone(), value });
             HostWrite::one(&mut session.params, session.design.compiled(), solver.circuit_mut(), |write| Session::give_value(write, &design, &swept, &HostValue::Real(value)))?;
             // the values of this point, the swept one among them, are in the table by now
-            let request = gradients.as_ref().map(|columns| session.gradient_request(columns)).transpose()?;
+            let request = gradients.as_ref().map(|columns| session.gradient_request(columns, solver.circuit())).transpose()?;
             let (result, view) = solver
                 .dc()
                 // the settle commits of a point land at the next one (§15 S6)

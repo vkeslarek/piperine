@@ -82,7 +82,7 @@ functions of one name stay the parser's `E0143`. An item or an explicit `use` sh
 nature Bit; impl Discrete<bool> for Bit {}
 const K: f64 = 1.0;
 module Top(a: Bit) {
-    let K = 2.0;            // a body `let` shadows the namespace item
+    signal K: Bit;          // a signal of the body shadows the namespace item
     signal s: Bit;
     s = a;                  // `a`: a port of the enclosing module
 }
@@ -95,7 +95,7 @@ let src = r#"
 nature Bit; impl Discrete<bool> for Bit {}
 const K: f64 = 1.0;
 module Top(a: Bit) {
-    let K = 2.0;
+    signal K: Bit;
     signal s: Bit;
     s = a;
 }
@@ -105,7 +105,7 @@ assert!(design.diagnostics().is_empty());
 let top = design.module("Top").unwrap();
 // `a` resolved to the port of the enclosing module.
 assert_eq!(top.port("a").unwrap().references().len(), 1);
-// The namespace-level `K` is not referenced: the body `let K` shadows it in `Top`.
+// The namespace-level `K` is not referenced: the signal `K` shadows it in `Top`.
 let k = design.root().children().into_iter().find_map(|d| d.as_const()).unwrap();
 assert!(k.declaration().references().is_empty());
 ```

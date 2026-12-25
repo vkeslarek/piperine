@@ -173,7 +173,7 @@ impl<'a> KernelPrinter<'a> {
                 t.line("let commits_ = runtime::SharedCommits::new();");
             }
             let name = self.digital.plan.shape().reactions.get(k).map_or("", |r| r.name.as_str());
-            t.comment(&format!("{name} of body {}: a kernel, its commits applied after every triggered member ran", self.digital.body.name()), &lines.origin);
+            t.comment(&format!("{name} of body {}: a kernel, its commits applied after every triggered member ran", Text::body_label(self.digital.body.name())), &lines.origin);
             for line in &lines.lines {
                 t.line(line);
             }

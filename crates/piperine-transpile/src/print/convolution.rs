@@ -136,7 +136,7 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
         let block_reads: Vec<(usize, PlanSource)> = reads.iter().copied().filter(|(_, s)| used.contains(s)).collect();
         let returns = if part == KernelPart::Response { "(R, R)" } else { "R" };
         let mut t = Text::new();
-        t.comment(&format!("{}.convolution {index}: its {}", printer.body.name(), part.suffix()), &site.origin);
+        t.comment(&format!("{}.convolution {index}: its {}", Text::body_label(printer.body.name()), part.suffix()), &site.origin);
         t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> {returns} {{", printer.block_params(&block_reads)?));
         printer.input_block(&mut t, f.mode, &[expression], value)?;
         t.line("}");
@@ -191,7 +191,7 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
             roots.push(given);
         }
         let mut t = Text::new();
-        t.comment(&format!("{}.convolution {index}: its compaction tolerances", printer.body.name()), &site.origin);
+        t.comment(&format!("{}.convolution {index}: its compaction tolerances", Text::body_label(printer.body.name())), &site.origin);
         t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> [R; {}] {{", printer.block_params(&reads)?, values.len()));
         printer.input_block(&mut t, f.mode, &roots, format!("[{}]", values.join(", ")))?;
         t.line("}");

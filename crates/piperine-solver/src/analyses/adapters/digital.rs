@@ -88,6 +88,8 @@ pub(crate) struct DigitalSolverAdapter {
     refusal: Option<String>,
     /// Why derivatives of the run are missing; `None` in a run asked for none.
     reasons: Option<MissingReasons>,
+    /// The tick of the instant the look-ahead was running when it failed.
+    failed_instant: Option<Tick>,
 }
 
 impl DigitalSolverAdapter {
@@ -168,7 +170,7 @@ impl DigitalSolverAdapter {
         }
         let first_force_net = names.forces.first().map_or(DigitalNetId(u32::MAX), |force| force.net);
         let (slot_nets, slot_windows) = (names.slot_nets.clone(), names.slot_windows.clone());
-        Ok(DigitalSolverAdapter { digital, net_slots, slot_nets, first_force_net, slot_windows, slot_ranges, copy, on_start, settled: None, rewound: false, microsteps: bound.microsteps, changes: Vec::new(), refusal: None, reasons: None })
+        Ok(DigitalSolverAdapter { digital, net_slots, slot_nets, first_force_net, slot_windows, slot_ranges, copy, on_start, settled: None, rewound: false, microsteps: bound.microsteps, changes: Vec::new(), refusal: None, reasons: None, failed_instant: None })
     }
 
     /// This side as the next point of a sweep: the engine holds what the point before left, `changes` are the nets the
@@ -516,14 +518,22 @@ impl DigitalSide for DigitalSolverAdapter {
 
     fn advance(&mut self, to: Tick, delivery: &mut dyn InstantDelivery) -> Result<AdvanceOutcome> {
         loop {
-            let microsteps = self.microsteps;
-            match self.digital.advance_instant(DigitalTick(to)).map_err(|e| DigitalSolverAdapter::instant_error(e, microsteps))? {
+            let (microsteps, due) = (self.microsteps, self.digital.next_due());
+            let step = self.digital.advance_instant(DigitalTick(to)).map_err(|e| {
+                self.failed_instant = due.map(|tick| tick.0);
+                DigitalSolverAdapter::instant_error(e, microsteps)
+            })?;
+            match step {
                 AdvanceStep::Ran(tick) => delivery.instant_finished(tick.0, &mut |out| self.drain(out)),
                 AdvanceStep::Reached => return Ok(AdvanceOutcome::Reached),
                 AdvanceStep::Landing { tick, cause } => return Ok(AdvanceOutcome::Landing { tick: tick.0, cause: cause.into() }),
                 AdvanceStep::Final(tick) => return Ok(AdvanceOutcome::Final(tick.0)),
             }
         }
+    }
+
+    fn failed_instant(&self) -> Option<Tick> {
+        self.failed_instant
     }
 
     fn closed_crossings(&mut self, start: &DigitalMark, end: Tick) -> ClosedCrossings {

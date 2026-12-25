@@ -1,23 +1,28 @@
-//! Transfer function (`.tf`) — the analysis options and the DC small-signal
-//! driver: gain, input resistance, and output resistance from unit
-//! excitations on the system linearized at the operating point.
+//! Transfer function (`.tf`) — the analysis options and the small-signal
+//! driver at zero frequency: gain, input resistance, and output resistance
+//! from unit excitations on the sweep's own system (§16.3) as its frequency
+//! falls to 0.
+//!
+//! An integrator has an infinite gain there, and a loop around it a finite
+//! one. Each number is the limit where there is one, and a run whose number
+//! grows without bound is refused by name.
 //!
 //! There is no per-analysis `TfContext`: MD-03 is superseded
 //! (p6-cleanup-architecture D2). The input source and output measurement
 //! travel on [`TransferFunctionAnalysisOptions`], and the shared
 //! [`AnalysisContext`](crate::analyses::AnalysisContext) carries what every analysis shares.
-use piperine_abi::shape::specification::LinkageKind;
-use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdentifier};
-use crate::analyses::transfer_input::{ResolvedTransferInput, TransferInput};
-use crate::analyses::AnalysisContext;
-use crate::analyses::adapters::HostHooks;
-use crate::analyses::dc::DcSolver;
-use crate::circuit::instance::CircuitInstance;
-use piperine_analog_solver::math::faer::FaerSymbolicMatrix;
-use crate::prelude::DcAnalysisResult;
-use crate::prelude::{TransferFunctionAnalysisResult, TransferType};
-
 use ndarray::Array1;
+use piperine_abi::shape::specification::LinkageKind;
+use piperine_analog_solver::error::{AnalogError, RunCode, SolverDomain};
+use piperine_analog_solver::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
+use piperine_analog_solver::netlist::{AnalogVariable, NodeIdentifier};
+
+use crate::analyses::adapters::HostHooks;
+use crate::analyses::small_signal::{LinearizedCircuit, TransferPath, ZeroFrequencySystem};
+use crate::analyses::transfer_input::{ResolvedTransferInput, ResolvedTransferOutput, TransferInput};
+use crate::analyses::AnalysisContext;
+use crate::circuit::instance::CircuitInstance;
+use crate::prelude::{TransferFunctionAnalysisResult, TransferType};
 
 // ── request/state ────────────────────────────────────────────────────────
 
@@ -54,7 +59,7 @@ pub struct TransferFunctionAnalysisOptions {
 
 /// Transfer Function solver.
 ///
-/// Computes DC small-signal transfer characteristics:
+/// Computes the small-signal transfer characteristics at zero frequency:
 /// - **Gain:** Small-signal transfer ratio dOutput/dInput
 /// - **Input Resistance:** Resistance seen by the input source
 /// - **Output Resistance:** Thévenin/Norton equivalent at output
@@ -65,39 +70,62 @@ pub struct TransferFunctionAnalysisOptions {
 /// 3. Solving the linearized system with unit excitations
 pub struct TransferFunctionSolver<'a> {
     circuit: &'a mut CircuitInstance,
-    context: AnalysisContext,
-    dc_point: DcAnalysisResult,
+    /// The circuit linearized at the operating point.
+    small_signal: LinearizedCircuit,
     options: TransferFunctionAnalysisOptions,
-    symbolic_matrix: FaerSymbolicMatrix,
-
-    // Cached references for efficiency
     input: ResolvedTransferInput,
-    output_ref: AnalogReference,
-    output_ref_node: Option<AnalogReference>,
+    output: ResolvedTransferOutput,
+}
+
+/// What an excitation gives at zero frequency: the terms of the solution in `s⁰, s⁻¹, …`, the first alone in a circuit that does
+/// not integrate.
+struct ZeroFrequencyResponse {
+    terms: Vec<Array1<f64>>,
+}
+
+/// A quantity read from a response.
+enum ZeroFrequencyValue {
+    /// Its limit.
+    Limit(f64),
+    /// It grows without bound as the frequency falls to 0.
+    Unbounded,
+}
+
+impl ZeroFrequencyResponse {
+    /// How many roundings of its larger part the difference of two unknowns that grow alike may be and still be 0.
+    const ROUNDINGS: f64 = 16.0;
+
+    /// The quantity whose value in a solution is the sum of the unknowns of `rows`, `(unknown, factor)`.
+    fn quantity(&self, rows: &[(usize, f64)]) -> ZeroFrequencyValue {
+        let sum = |term: &Array1<f64>| rows.iter().map(|(unknown, factor)| factor * term[*unknown]).fold(0.0, |sum, part| sum + part);
+        let largest = |term: &Array1<f64>| rows.iter().map(|(unknown, factor)| (factor * term[*unknown]).abs()).fold(0.0, f64::max);
+        if self.terms[1..].iter().any(|term| sum(term).abs() > Self::ROUNDINGS * f64::EPSILON * largest(term)) {
+            return ZeroFrequencyValue::Unbounded;
+        }
+        ZeroFrequencyValue::Limit(sum(&self.terms[0]))
+    }
+
+    /// The unknowns that grow without bound.
+    fn unbounded_unknowns(&self) -> Vec<usize> {
+        (0..self.terms[0].len()).filter(|&unknown| self.terms[1..].iter().any(|term| term[unknown] != 0.0)).collect()
+    }
+}
+
+impl ZeroFrequencyValue {
+    /// The resistance of 1 V across the quantity, a current: 0 for one that grows without bound. No current is an open circuit, 1e20
+    /// as ngspice's `.tf` prints it (`tfanal.c`).
+    fn resistance(&self) -> f64 {
+        match *self {
+            ZeroFrequencyValue::Unbounded => 0.0,
+            ZeroFrequencyValue::Limit(current) if current.abs() < 1e-20 => 1e20,
+            ZeroFrequencyValue::Limit(current) => 1.0 / current,
+        }
+    }
 }
 
 impl<'a> TransferFunctionSolver<'a> {
-    /// Creates a new Transfer Function solver.
-    ///
-    /// # Process
-    /// 1. Initializes solver configuration
-    /// 2. Solves DC operating point (required for linearization)
-    /// 3. Builds symbolic matrix structure (sparsity pattern)
-    /// 4. Validates and resolves input source reference
-    /// 5. Validates and resolves output reference(s)
-    ///
-    /// # Arguments
-    /// * `circuit` - Circuit instance to analyze
-    /// * `options` - Transfer function analysis parameters (input source, output variable)
-    /// * `context` - Solver context with tolerances and settings
-    ///
-    /// # Returns
-    /// Initialized transfer function solver ready for analysis
-    ///
-    /// # Errors
-    /// - If input source branch is not found in circuit
-    /// - If output node/branch is not found in circuit
-    /// - If DC operating point fails to converge
+    /// Creates a new Transfer Function solver: solves the operating point and resolves the input and the output, each an error
+    /// when the circuit does not have it.
     pub fn new(
         circuit: &'a mut CircuitInstance,
         options: TransferFunctionAnalysisOptions,
@@ -113,117 +141,39 @@ impl<'a> TransferFunctionSolver<'a> {
         context: AnalysisContext,
         host: HostHooks<'_>,
     ) -> crate::circuit::result::Result<Self> {
-        AnalysisContext::initialize_global();
-        circuit.setup_all(&context)?;
-
-        // Solve the operating point; the models see `Ac` (§16.3)
-        let mut operating_point = DcSolver::under(circuit, context.clone(), LinkageKind::AnalysisAc)?;
-        operating_point.host = host;
-        let dc_point = operating_point.solve()?;
-
-        // Resolve the input: a voltage source's branch row, or a current source's two node rows
-        let input = options.input.resolve(circuit.netlist(), piperine_analog_solver::error::SolverDomain::Tf)?;
-
-        // Resolve output reference
-        let output_ref = circuit
-            .netlist()
-            .reference_for(&options.output)
-            .ok_or_else(|| {
-                piperine_analog_solver::error::AnalogError::simple(
-                    piperine_analog_solver::error::SolverDomain::Tf,
-                    "Output variable not found in circuit",
-                )
-            })?
-            .clone();
-
-        // Resolve output reference node (for differential voltage)
-        let output_ref_node = if let Some(ref_node) = &options.output_ref {
-            let ref_var = AnalogVariable::Node(ref_node.clone());
-            Some(
-                circuit
-                    .netlist()
-                    .reference_for(&ref_var)
-                    .ok_or_else(|| {
-                        piperine_analog_solver::error::AnalogError::simple(
-                            piperine_analog_solver::error::SolverDomain::Tf,
-                            "Output reference node not found in circuit",
-                        )
-                    })?
-                    .clone(),
-            )
-        } else {
-            None
-        };
-
-        // Build symbolic matrix structure
-        let size = circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);
-        let symbolic_stamps = Self::assemble_dc_stamps(circuit, &dc_point, &context)?;
-        let symbolic_matrix = FaerSymbolicMatrix::new(size, symbolic_stamps)?;
-
-        Ok(Self {
-            circuit,
-            context,
-            dc_point,
-            options,
-            symbolic_matrix,
-            input,
-            output_ref,
-            output_ref_node,
-        })
+        // the models see `Ac` (§16.3)
+        let small_signal = LinearizedCircuit::around_operating_point(circuit, &context, LinkageKind::AnalysisAc, Vec::new(), host)?;
+        let input = options.input.resolve(circuit.netlist(), SolverDomain::Tf)?;
+        let output = ResolvedTransferOutput::resolve(circuit.netlist(), &options.output, options.output_ref.as_ref(), SolverDomain::Tf)?;
+        Ok(Self { circuit, small_signal, options, input, output })
     }
 
     /// Performs Transfer Function analysis.
     ///
     /// Calculates gain, input resistance, and output resistance by solving
-    /// the linearized system with appropriate excitations.
+    /// the linearized system with appropriate excitations. A gain or a
+    /// resistance with no limit at zero frequency is refused (`E0503`),
+    /// naming it and the unknowns that grow without bound.
     ///
     /// # Returns
     /// Complete transfer function analysis result with gain, R_in, R_out, and transfer type
     pub fn solve(&mut self) -> crate::circuit::result::Result<TransferFunctionAnalysisResult> {
-        // Determine TF type from input/output variables
-        let tf_type = self.determine_tf_type();
-
-        // Calculate gain and get solution vector (for R_in calculation)
-        let (gain, solution) = self.calculate_gain()?;
-
-        // Calculate input resistance using same solution
-        let input_resistance = self.calculate_input_resistance(&solution)?;
-
-        // Calculate output resistance (requires new solve)
-        let output_resistance = self.calculate_output_resistance()?;
-
+        // each end is driven and measured, for the resistances
+        let ends: Vec<(usize, f64)> = self.input.rows().into_iter().chain(self.output.rows()).collect();
+        let system = self.small_signal.zero_frequency(self.circuit, SolverDomain::Tf, &TransferPath::new(&ends, &ends))?;
+        let driven = self.response(&system, &self.input.rows())?;
+        let gain = self.limit("gain", &driven, driven.quantity(&self.output.rows()))?;
         Ok(TransferFunctionAnalysisResult {
             gain,
-            input_resistance,
-            output_resistance,
-            tf_type,
+            input_resistance: self.input_resistance(&driven)?,
+            output_resistance: self.output_resistance(&system)?,
+            tf_type: self.transfer_type(),
         })
     }
 
-    /// The DC stamps of the system linearized at the operating point: the Jacobian and the right side of the device
-    /// assembly. `.pz` reads its conductance matrix from the same stamps.
-    pub(crate) fn assemble_dc_stamps(
-        circuit: &mut CircuitInstance,
-        dc_point: &DcAnalysisResult,
-        context: &AnalysisContext,
-    ) -> crate::circuit::result::Result<Vec<piperine_analog_solver::math::linear::Stamp<AnalogReference, f64>>> {
-        let op = crate::analyses::ac::AcSystem::operating_vector(circuit, dc_point);
-        let amb = piperine_analog_solver::device::SolveEnvironment {
-            time: 0.0,
-            frequency: 0.0,
-            is_static: true,
-            equilibrium: true,
-            gmin: context.tolerances.gmin,
-            source_scale: 1.0,
-        };
-        circuit.abi.analog.linearize_dc(&op, amb)
-    }
-
     /// Determines the type of transfer function based on input/output variables.
-    fn determine_tf_type(&self) -> TransferType {
-        let output_is_voltage = self.options.output.is_node();
-        let input_is_voltage = self.input_is_voltage_source();
-        match (input_is_voltage, output_is_voltage) {
+    fn transfer_type(&self) -> TransferType {
+        match (self.input.is_voltage(), self.options.output.is_node()) {
             (true, true) => TransferType::VoltageGain,
             (true, false) => TransferType::Transconductance,
             (false, true) => TransferType::Transresistance,
@@ -231,159 +181,67 @@ impl<'a> TransferFunctionSolver<'a> {
         }
     }
 
-    /// Whether the resolved input is a voltage source (a current source is excited at its two nodes).
-    fn input_is_voltage_source(&self) -> bool {
-        self.input.is_voltage()
+    /// The resistance the input sees: 1 V over the current a voltage source gives, which leaves it by its negative end, or the
+    /// voltage 1 A develops across a current source.
+    fn input_resistance(&self, driven: &ZeroFrequencyResponse) -> crate::circuit::result::Result<f64> {
+        if self.input.is_voltage() {
+            return Ok(driven.quantity(&Self::negated(&self.input.rows())).resistance());
+        }
+        self.limit("input resistance", driven, driven.quantity(&self.input.rows()))
     }
 
-    /// Calculates transfer function gain.
-    ///
-    /// Returns (gain, solution_vector) tuple.
-    /// Solution vector is reused for input resistance calculation.
-    ///
-    /// Algorithm (from ngspice):
-    /// 1. Build Jacobian matrix at DC operating point (no RHS terms)
-    /// 2. Apply ONLY unit excitation at input (all other RHS = 0)
-    /// 3. Solve linearized system
-    /// 4. Read output response
-    fn calculate_gain(&mut self) -> crate::circuit::result::Result<(f64, Array1<f64>)> {
-        use piperine_analog_solver::math::faer::FaerSparseLinearSystem;
-        use piperine_analog_solver::math::linear::Stamp;
+    /// The resistance the output sees: the voltage 1 A drawn from an output node develops, its sign turned, or 1 V over the
+    /// current it drives through an output branch.
+    fn output_resistance(&self, system: &ZeroFrequencySystem) -> crate::circuit::result::Result<f64> {
+        if !self.output.is_voltage() {
+            return Ok(self.response(system, &self.output.rows())?.quantity(&self.output.rows()).resistance());
+        }
+        let drawn = Self::negated(&self.output.rows());
+        let tested = self.response(system, &drawn)?;
+        self.limit("output resistance", &tested, tested.quantity(&drawn))
+    }
 
-        // Build linear system with ONLY matrix stamps (no RHS)
-        // Filter out RHS stamps - we only want the Jacobian matrix
-        let all_stamps = Self::assemble_dc_stamps(self.circuit, &self.dc_point, &self.context)?;
-        let matrix_only_stamps: Vec<_> = all_stamps
-            .into_iter()
-            .filter(|stamp| !matches!(stamp, Stamp::RightHandSide(_, _)))
-            .collect();
+    /// `rows` with each factor's sign turned.
+    fn negated(rows: &[(usize, f64)]) -> Vec<(usize, f64)> {
+        rows.iter().map(|(row, factor)| (*row, -factor)).collect()
+    }
 
-        let mut system = FaerSparseLinearSystem::new(self.symbolic_matrix.size());
-        system.apply_stamps(matrix_only_stamps);
-
-        // Now apply ONLY the unit excitation at input: 1 V on a voltage source's branch row, 1 A injected at a current source's nodes
-        system.apply_stamps(self.input.unit_drive());
-
-        // Solve: Y × V = RHS
-        let solution = system.solve_with_backend(&self.symbolic_matrix)?;
-
-        // Extract output from solution
-        let output_value = if self.options.output.is_node() {
-            // Output is voltage V(node) or V(n1, n2)
-            let v_pos = if let Some(idx) = self.output_ref.index() {
-                solution[idx]
-            } else {
-                0.0
-            };
-
-            let v_neg = if let Some(ref_node) = &self.output_ref_node {
-                if let Some(idx) = ref_node.index() {
-                    solution[idx]
-                } else {
-                    0.0
-                }
-            } else {
-                0.0 // GND reference
-            };
-
-            v_pos - v_neg
-        } else {
-            // Output is current I(branch)
-            if let Some(idx) = self.output_ref.index() {
-                solution[idx]
-            } else {
-                0.0
+    /// The response of `system` to the right side `drive`, its entries `(row, value)`. The right side of the operating point (a
+    /// source's own value) is no part of it.
+    fn response(&self, system: &ZeroFrequencySystem, drive: &[(usize, f64)]) -> crate::circuit::result::Result<ZeroFrequencyResponse> {
+        let mut right_side = vec![0.0; self.small_signal.size()];
+        for (row, value) in drive {
+            right_side[*row] += value;
+        }
+        let terms = match system {
+            ZeroFrequencySystem::Regular(stamps) => {
+                let symbolic = FaerSymbolicMatrix::new(right_side.len(), stamps.clone())?;
+                let mut linear = FaerSparseLinearSystem::new(right_side.len());
+                linear.apply_stamps(stamps.clone());
+                linear.right_hand_side_vector = right_side;
+                vec![linear.solve_with_backend(&symbolic)?]
+            }
+            ZeroFrequencySystem::Limit(pencil) => {
+                let terms = pencil.terms(&right_side).ok_or_else(|| {
+                    AnalogError::run(RunCode::E0503, SolverDomain::Tf, "the small-signal system is singular at every frequency, so it has no transfer function")
+                })?;
+                terms.into_iter().map(Array1::from_vec).collect()
             }
         };
-
-        // Gain = output_value / 1.0 (unit input)
-        let gain = output_value;
-
-        Ok((gain, solution))
+        Ok(ZeroFrequencyResponse { terms })
     }
 
-    /// Calculates the input resistance from the gain solution: a voltage source's `V / I_branch` for the unit volt applied, the
-    /// voltage a unit current develops across a current source.
-    fn calculate_input_resistance(&self, solution: &Array1<f64>) -> crate::circuit::result::Result<f64> {
-        Ok(self.input.input_resistance(solution))
-    }
-
-    /// Calculates output resistance with new solve.
-    ///
-    /// Applies unit perturbation at output and measures response.
-    /// For voltage output: Apply 1A test current, measure voltage change
-    /// For current output: Apply 1V test voltage, measure current change
-    fn calculate_output_resistance(&mut self) -> crate::circuit::result::Result<f64> {
-        use piperine_analog_solver::math::faer::FaerSparseLinearSystem;
-        use piperine_analog_solver::math::linear::Stamp;
-
-        // Build the linear system the way the gain does: the Jacobian only. The right-hand side
-        // of the operating point (a source's own value) is not part of the small-signal problem,
-        // and would add the DC solution to the test response.
-        let stamps = Self::assemble_dc_stamps(self.circuit, &self.dc_point, &self.context)?;
-        let mut system = FaerSparseLinearSystem::new(self.symbolic_matrix.size());
-        system.apply_stamps(stamps.into_iter().filter(|stamp| !matches!(stamp, Stamp::RightHandSide(_, _))).collect());
-
-        // Apply unit excitation at OUTPUT
-        if self.options.output.is_node() {
-            // Voltage output: apply 1A test current between output nodes
-            let out_stamps = if let Some(ref_node) = &self.output_ref_node {
-                // Differential: I flows from output to ref
-                vec![
-                    Stamp::RightHandSide(self.output_ref.clone(), -1.0),
-                    Stamp::RightHandSide(ref_node.clone(), 1.0),
-                ]
-            } else {
-                // Single-ended: I flows from output to GND
-                vec![Stamp::RightHandSide(self.output_ref.clone(), -1.0)]
-            };
-
-            system.apply_stamps(out_stamps);
-
-            // Solve
-            let solution = system.solve_with_backend(&self.symbolic_matrix)?;
-
-            // Measure voltage response
-            let v_pos = if let Some(idx) = self.output_ref.index() {
-                solution[idx]
-            } else {
-                0.0
-            };
-
-            let v_neg = if let Some(ref_node) = &self.output_ref_node {
-                if let Some(idx) = ref_node.index() {
-                    solution[idx]
-                } else {
-                    0.0
-                }
-            } else {
-                0.0
-            };
-
-            let v_response = v_pos - v_neg;
-
-            // R_out = V_response / I_test
-            // Note: Thévenin resistance has opposite sign from what we get
-            Ok(-v_response / 1.0)
-        } else {
-            // Current output: apply 1V test voltage at branch
-            system.apply_stamps(vec![Stamp::RightHandSide(self.output_ref.clone(), 1.0)]);
-
-            // Solve
-            let solution = system.solve_with_backend(&self.symbolic_matrix)?;
-
-            // Measure current response
-            let i_response = if let Some(idx) = self.output_ref.index() {
-                solution[idx]
-            } else {
-                0.0
-            };
-
-            if i_response.abs() < 1e-20 {
-                Ok(1e20) // Open circuit
-            } else {
-                // R_out = V_test / I_response
-                Ok(1.0 / i_response)
+    /// The limit `value` of the quantity `name` of `response`, or the refusal of one that has none.
+    fn limit(&self, name: &str, response: &ZeroFrequencyResponse, value: ZeroFrequencyValue) -> crate::circuit::result::Result<f64> {
+        match value {
+            ZeroFrequencyValue::Limit(limit) => Ok(limit),
+            ZeroFrequencyValue::Unbounded => {
+                let message = format!(
+                    "the {name} has no limit at zero frequency: it grows without bound as the frequency falls to 0, as an \
+                     integrator's does (an `ac` run gives it at a frequency)"
+                );
+                let error = AnalogError::run(RunCode::E0503, SolverDomain::Tf, message).with_unknowns(response.unbounded_unknowns());
+                Err(self.circuit.name_error(error))
             }
         }
     }

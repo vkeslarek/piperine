@@ -6,25 +6,27 @@
 //! `set_discrete` (ABI Annex D). A non-finite value or seeded partial that the
 //! solve reads fails it, naming instance, cell and origin (A4).
 
+mod corners;
 mod crossing_motion;
 mod outputs;
 mod reached;
 mod tangent;
 
 use num_complex::Complex64;
-use piperine_abi::shape::index::{DiscretePinIndex, EventPinIndex};
+use piperine_abi::shape::index::EventPinIndex;
 use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};
 
 use super::cell::RealCell;
 use super::ddt::{DdtStamp, History, DdtStage, JumpPosition};
 use super::convolution::{CompactionTolerances, ConvolutionStamp, ConvolutionStep, Convolved};
 use super::delay::{DelayStamp, Delayed};
+use super::dependence::TranscendentalEntry;
 use super::flow::FlowStamp;
 use super::limit::{LimitState, Limits};
 use super::slot_view::SlotView;
 use super::small_signal::{ComplexStamps, NoiseColumn, SmallSignal, StimulusColumn, TermLinearization};
 use super::watch::{RunWarning, VariableValue, WatchAccepted, TraceRecord, Watched, Watches};
-use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, HeldRead, KernelRole, TermPlan};
+use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole, TermPlan};
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::integration::DdtState;
 use crate::math::linear::Stamp;
@@ -922,6 +924,18 @@ impl Assembly {
         Ok((matrix, rhs))
     }
 
+    /// The entries of the small-signal matrix at operating point `op` whose response is no ratio of polynomials in `s`: those of the
+    /// `DELAY` and `CONVOLUTION` terms.
+    pub fn transcendental_entries(&mut self, op: &[f64], amb: SolveEnvironment) -> Result<Vec<TranscendentalEntry>, AnalogError> {
+        self.evaluate_for(op, amb, Need::AC)?;
+        let omega = 2.0 * std::f64::consts::PI * amb.frequency;
+        let mut entries = Vec::new();
+        for (instance, state) in self.plan.instances.iter().zip(&self.state) {
+            SmallSignal::new(instance, state, omega).transcendental_entries(&mut entries);
+        }
+        Ok(entries)
+    }
+
     /// The noise sources at operating point `op` and sweep frequency
     /// `amb.freq`: one column per `NOISE` input, through every term that
     /// reads it, with its density `PSD` (ABI Annex D). Densities are
@@ -1054,66 +1068,6 @@ impl Assembly {
         out
     }
 
-    /// `∂F/∂param` of one instance at the equilibrium iterate `x` (ABI Annex D
-    /// "Host procedures"): the residual-shaped right-side stamps
-    /// `Rhs(plus, Σ g·d)` and `Rhs(minus, −Σ g·d)` of every `FLOW` or `DELAY` term
-    /// (at an equilibrium a delayed value is the present one) whose value has a partial `g` against a discrete pin of `wrt`, its own or
-    /// through the limits it reads. `wrt` lists
-    /// each such pin with `d`, the derivative of its bytes with respect to the
-    /// param (1 for the param's own pin, the chained product through discrete
-    /// functions for a derived pin). Partials against a param are seeded only
-    /// here (never in a Newton solve); a `DDT` or `LAST_ACCEPTED` term adds nothing at
-    /// an equilibrium; a `CONVOLUTION` term adds `g·∂x/∂p + ∂g/∂p·x` of its
-    /// steady gain `g` and its value `x`. A term with no declared path yields no stamp.
-    pub fn param_stamps(
-        &mut self,
-        instance: usize,
-        wrt: &[(DiscretePinIndex, f64)],
-        x: &[f64],
-        amb: SolveEnvironment,
-    ) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
-        let inst = &self.plan.instances[instance];
-        let st = &self.state[instance];
-        let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held, outputs: &st.outputs, lag: 0.0 };
-        let pins = ParamPins { listed: wrt };
-        let mut scratch: Vec<u8> = Vec::new();
-        let d = pins.term_derivatives(inst, st, &ctx, &mut scratch)?;
-        let mut out = Vec::new();
-        for (ti, t) in inst.terms.iter().enumerate().filter(|(_, t)| !t.unlinked) {
-            let g = match t.operator {
-                TermOperator::Direct | TermOperator::Delay => d[ti],
-                TermOperator::Convolution => pins.convolution_derivative(inst, ti, d[ti], &ctx, &mut scratch)?,
-                TermOperator::TimeDerivative | TermOperator::LastAccepted => continue,
-            };
-            if g == 0.0 {
-                continue;
-            }
-            if let Some(p) = &t.plus {
-                out.push(Stamp::RightHandSide(p.clone(), g));
-            }
-            if let Some(m) = &t.minus {
-                out.push(Stamp::RightHandSide(m.clone(), -g));
-            }
-        }
-        Ok(out)
-    }
-
-    /// The relative step of every central difference a parameter's derivative takes: the steady gain of a
-    /// `CONVOLUTION` term here, and the sensitivity's fallback over a param (`.sens`'s step). A step, not a tolerance.
-    pub const RELATIVE_DIFFERENCE_STEP: f64 = piperine_abi::difference::CentralDifference::RELATIVE_STEP;
-
-    /// Whether `param_stamps` of instance `instance` against the pins `wrt` takes a central difference: the instance has
-    /// a `CONVOLUTION` term whose steady-gain function reads a listed pin that moves with the param. Its kernel
-    /// functions declare no partial (ABI §7.3, condition 4), so such a derivative is not the analytic one, and a host
-    /// that reports how each derivative was computed says so.
-    pub fn differences_steady_gain(&self, instance: usize, wrt: &[(DiscretePinIndex, f64)]) -> bool {
-        let inst = &self.plan.instances[instance];
-        let pins = ParamPins { listed: wrt };
-        inst.terms.iter().filter(|t| t.operator == TermOperator::Convolution).filter_map(|t| t.kernel.steady_gain).any(|(function, _)| {
-            inst.functions[function].discrete_reads.iter().any(|read| pins.derivative(*read).is_some_and(|(_, change)| *change != 0.0))
-        })
-    }
-
     /// The term histories and limit states, to restore when a step is rejected.
     pub fn snapshot(&self) -> AssemblySnapshot {
         AssemblySnapshot {
@@ -1138,172 +1092,6 @@ impl Assembly {
             st.outputs.clone_from(&snap.outputs[i]);
             st.watched.clone_from(&snap.watched[i]);
         }
-    }
-}
-
-/// The pins of one instance's shape against which a parameter's derivative is known: the
-/// discrete pins `wrt` lists, each with `d`, the derivative of its bytes with respect to the
-/// param.
-struct ParamPins<'a> {
-    /// Each such pin with `d`.
-    listed: &'a [(DiscretePinIndex, f64)],
-}
-
-/// The derivatives of one instance's values against a param, at an iterate.
-struct ParamDerivatives {
-    /// Of each term's value.
-    terms: Vec<f64>,
-    /// Of each limit's proposed value, with those of the limits it reads.
-    limits: Vec<f64>,
-}
-
-impl ParamPins<'_> {
-    /// The entry of `listed` for the discrete pin a read reads, when it is one of them.
-    fn derivative(&self, read: Option<DiscretePinIndex>) -> Option<&(DiscretePinIndex, f64)> {
-        let pin = read?;
-        self.listed.iter().find(|(q, _)| *q == pin)
-    }
-
-    /// The derivative against the param of what a `CONVOLUTION` term `ti` adds at an equilibrium, `gain · x`:
-    /// `gain · dx + dgain · x`, where `dx` is the derivative of its value the declared partials gave. The kernel
-    /// functions declare no partial (ABI §7.3, condition 4), so `dgain` is the central difference of the steady
-    /// gain function along the listed pins, by `Assembly::RELATIVE_DIFFERENCE_STEP`, the step of the sensitivity's own
-    /// fallback.
-    fn convolution_derivative(&self, inst: &DeviceInstancePlan, ti: usize, value_derivative: f64, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>) -> Result<f64, AnalogError> {
-        let t = &inst.terms[ti];
-        let (Some((gain_function, gain_write)), Some((value_function, value_write))) = (t.kernel.steady_gain, t.value) else {
-            return Err(AnalogError::device_entry(&inst.path, "term", &t.name, &t.origin, "no function writes its steady gain or its value (ABI §7.3, condition 5)".into()));
-        };
-        let gain_plan = &inst.functions[gain_function];
-        let gain = self.written_real(inst, gain_plan, gain_write, ctx, scratch, &[])?;
-        let value = self.written_real(inst, &inst.functions[value_function], value_write, ctx, scratch, &[])?;
-        let mut shifts = self.listed_reads(gain_plan, ctx, scratch);
-        let largest = shifts.iter().map(|(_, _, change)| change.abs()).fold(0.0, f64::max);
-        let mut gain_derivative = 0.0;
-        if largest > 0.0 {
-            let size = shifts.iter().map(|(_, at, _)| at.abs()).fold(1e-12, f64::max);
-            let step = Assembly::RELATIVE_DIFFERENCE_STEP * size / largest;
-            for shift in &mut shifts {
-                shift.2 *= step;
-            }
-            let plus = self.written_real(inst, gain_plan, gain_write, ctx, scratch, &shifts)?;
-            for shift in &mut shifts {
-                shift.2 = -shift.2;
-            }
-            let minus = self.written_real(inst, gain_plan, gain_write, ctx, scratch, &shifts)?;
-            gain_derivative = (plus - minus) / (2.0 * step);
-        }
-        Ok(gain * value_derivative + gain_derivative * value)
-    }
-
-    /// For each read of `f` that is a listed pin: `(read position, its present value, the derivative of that pin)`.
-    fn listed_reads(&self, f: &FnPlan, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>) -> Vec<(usize, f64, f64)> {
-        let mut at = 0;
-        scratch.clear();
-        for (source, len) in &f.reads {
-            ctx.push(*source, *len, scratch);
-        }
-        let mut found = Vec::new();
-        for (position, (_, len)) in f.reads.iter().enumerate() {
-            let cell = &scratch[at..at + len];
-            at += len;
-            let listed = f.discrete_reads.get(position).copied().flatten().and_then(|pin| self.derivative(Some(pin)));
-            if let (Some((_, change)), true) = (listed, *len == RealCell::WIDTH) {
-                found.push((position, RealCell::read(cell), *change));
-            }
-        }
-        found
-    }
-
-    /// The real that write `write` of function `f` holds when `f` reads what `ctx` gives, each read of `shifts`
-    /// moved by the amount it names: a fresh evaluation, seeding no partial.
-    fn written_real(&self, inst: &DeviceInstancePlan, f: &FnPlan, write: usize, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>, shifts: &[(usize, f64, f64)]) -> Result<f64, AnalogError> {
-        scratch.clear();
-        for (source, len) in &f.reads {
-            ctx.push(*source, *len, scratch);
-        }
-        let mut cells: Vec<Vec<u8>> = Vec::with_capacity(f.reads.len());
-        let mut at = 0;
-        for (_, len) in &f.reads {
-            cells.push(scratch[at..at + len].to_vec());
-            at += len;
-        }
-        for (position, present, change) in shifts {
-            cells[*position][..RealCell::WIDTH].copy_from_slice(&(present + change).to_le_bytes());
-        }
-        let input: Vec<&[u8]> = cells.iter().map(Vec::as_slice).collect();
-        let mut out: Vec<Vec<u8>> = f.write_lengths.iter().map(|n| vec![0; *n]).collect();
-        let mut output: Vec<&mut [u8]> = out.iter_mut().map(Vec::as_mut_slice).collect();
-        let (seed, mut jac) = (vec![0u8; f.seed.len()], vec![0.0; f.seed.len()]);
-        inst.handle.evaluate(f.function_index, &input, &mut output, &seed, &mut jac).map_err(|e| {
-            AnalogError::device(format!("instance `{}`: function `{}` ({}): {e}", inst.path, f.name, f.origin))
-        })?;
-        Ok(RealCell::read(&out[write]))
-    }
-
-    /// The derivative of each term's value: its own partials against the listed pins, and those of the limits it reads by its
-    /// partial against each. The partials against the limits are those of the last evaluation.
-    fn term_derivatives(&self, inst: &DeviceInstancePlan, st: &InstanceState, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>) -> Result<Vec<f64>, AnalogError> {
-        let mut d = ParamDerivatives { terms: vec![0.0; inst.terms.len()], limits: vec![0.0; inst.limits.len()] };
-        for &function in &inst.limit_order {
-            self.add_derivatives(inst, &inst.functions[function], ctx, scratch, &mut d)?;
-            for (position, limit) in inst.limits.iter().enumerate() {
-                let Some((proposer, _)) = limit.proposed.filter(|(proposer, _)| *proposer == function) else { continue };
-                d.limits[position] += limit.chain.iter().map(|link| st.functions[proposer].jacobian[link.partial] * d.limits[link.limit]).sum::<f64>();
-            }
-        }
-        for f in inst.functions.iter().filter(|f| f.rows && !f.limits) {
-            self.add_derivatives(inst, f, ctx, scratch, &mut d)?;
-        }
-        for (derivative, term) in d.terms.iter_mut().zip(&inst.terms) {
-            let Some((writer, _)) = term.value else { continue };
-            for (partial, held) in &term.via {
-                if let HeldRead::Limit(limit) = held {
-                    *derivative += st.functions[writer].jacobian[*partial] * d.limits[*limit];
-                }
-            }
-        }
-        Ok(d.terms)
-    }
-
-    /// Adds to `d`, per term and per limit, `g·d` for every partial `g` of function `f` that a pin of `listed` reaches:
-    /// evaluates `f` seeding only those partials. A function none of them reach is not called.
-    fn add_derivatives(&self, inst: &DeviceInstancePlan, f: &FnPlan, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>, d: &mut ParamDerivatives) -> Result<(), AnalogError> {
-        let reads_of_partials = f.partial_reads.iter().map(|read| f.discrete_reads.get(*read).copied().flatten());
-        let seed: Vec<u8> = reads_of_partials.clone().map(|read| u8::from(self.derivative(read).is_some())).collect();
-        if seed.iter().all(|s| *s == 0) {
-            return Ok(());
-        }
-        scratch.clear();
-        for (source, len) in &f.reads {
-            ctx.push(*source, *len, scratch);
-        }
-        let mut at = 0;
-        let input: Vec<&[u8]> = f
-            .reads
-            .iter()
-            .map(|(_, len)| {
-                let cell = &scratch[at..at + len];
-                at += len;
-                cell
-            })
-            .collect();
-        let mut out: Vec<Vec<u8>> = f.write_lengths.iter().map(|n| vec![0; *n]).collect();
-        let mut output: Vec<&mut [u8]> = out.iter_mut().map(Vec::as_mut_slice).collect();
-        let mut jac = vec![0.0; seed.len()];
-        inst.handle.evaluate(f.function_index, &input, &mut output, &seed, &mut jac).map_err(|e| {
-            AnalogError::device(format!("instance `{}`: function `{}` ({}): {e}", inst.path, f.name, f.origin))
-        })?;
-        for (pi, read) in reads_of_partials.enumerate() {
-            let Some((_, dp)) = self.derivative(read) else { continue };
-            if let Some(term) = f.term_partials[pi] {
-                d.terms[term] += jac[pi] * dp;
-            }
-            if let Some(limit) = f.limit_partials[pi] {
-                d.limits[limit] += jac[pi] * dp;
-            }
-        }
-        Ok(())
     }
 }
 

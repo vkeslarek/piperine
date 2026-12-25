@@ -103,8 +103,8 @@ its only effect is *commits*, made through its **commit sites**. A commit is a w
 discrete pin, or a firing of an event pin, that applies at a later instant.
 
 **The catalogue of aspects.** An **aspect** is one facet of the entries of one table; with an index, it
-is how code names anything it reads or writes. Twenty aspects belong to the tables (section 7.1 lists
-them), four of them the kernel of a convolution term. Eight belong to no table: the seven values of the **call environment**, which a call receives
+is how code names anything it reads or writes. Twenty-one aspects belong to the tables (section 7.1
+lists them), four of them the kernel of a convolution term. Eight belong to no table: the seven values of the **call environment**, which a call receives
 (the time, the frequency, the two continuation values, whether the solve is an equilibrium, the tick
 and the horizon), and the **step bound**, a result that caps the next transient step and needs no entry
 to hold it.

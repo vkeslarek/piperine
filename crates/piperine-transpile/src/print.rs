@@ -3,6 +3,7 @@
 //! origin) so the text reads the same on every build.
 
 pub mod analog;
+pub mod body_names;
 pub use analog::{limit, site};
 pub mod contribution;
 pub mod convolution;
@@ -31,6 +32,7 @@ pub mod types;
 
 pub use analog::AnalogPrinter;
 pub use analog::chunks::BlockChunks;
+pub use body_names::BodyNames;
 pub use contribution::ContributionSums;
 pub use convolution::ConvolutionPrinter;
 pub use last_accepted::LastAcceptedPrinter;

@@ -107,7 +107,8 @@ pub struct CircuitInstance {
     pub(crate) recipe: crate::circuit::bind::Recipe,
     /// The name each node was given to `CircuitBuilder::node` (ground excluded).
     pub(crate) node_names: Vec<(String, piperine_analog_solver::netlist::AnalogReference)>,
-    is_set_up: bool,
+    /// The temperature the host set for the analyses whose context gives none, kelvin.
+    host_temperature: Option<f64>,
 }
 
 impl CircuitInstance {
@@ -220,25 +221,14 @@ impl CircuitInstance {
     }
 
     /// DC sensitivity analysis (`.sens`): `∂(output)/∂(param)` at the
-    /// operating point over the restamp path — see
+    /// operating point, carried through its solve — see
     /// `SensitivitySolver`.
     pub fn sensitivity(
         &mut self,
-        options: crate::analyses::finite_difference_sensitivity::SensitivityAnalysisOptions,
+        options: crate::analyses::dc_sensitivity::SensitivityAnalysisOptions,
         context: AnalysisContext,
-    ) -> crate::circuit::result::Result<crate::analyses::finite_difference_sensitivity::SensitivitySolver<'_>> {
-        crate::analyses::finite_difference_sensitivity::SensitivitySolver::new(self, options, context)
-    }
-
-    /// DC adjoint sensitivity: `∂(output)/∂(param)`
-    /// at the operating point from **one** transpose solve of `Jᵀλ = ∂f/∂x`,
-    /// combined with each parameter's `∂F/∂p` — see [`AdjointSolver`](crate::analyses::adjoint::AdjointSolver).
-    pub fn adjoint(
-        &mut self,
-        options: crate::analyses::adjoint::AdjointOptions,
-        context: AnalysisContext,
-    ) -> crate::circuit::result::Result<crate::analyses::adjoint::AdjointSolver<'_>> {
-        crate::analyses::adjoint::AdjointSolver::new(self, options, context)
+    ) -> crate::circuit::result::Result<crate::analyses::dc_sensitivity::SensitivitySolver<'_>> {
+        crate::analyses::dc_sensitivity::SensitivitySolver::new(self, options, context)
     }
 
     /// Periodic steady state via single shooting — see
@@ -276,14 +266,17 @@ impl CircuitInstance {
     //
     // Host writes to the bound device instances, and the per-run temperature.
 
-    /// Sets the bound devices' temperature once before analysis: the one `ctx` gives, else the one the host set, else the
-    /// default of `ctx`.
+    /// Sets the bound devices' temperature before each analysis: the one `ctx` gives, else the one the host set, else the
+    /// default of `ctx`. An analysis at the temperature of the one before writes nothing.
     pub(crate) fn setup_all(&mut self, ctx: &AnalysisContext) -> crate::circuit::result::Result<()> {
-        if self.is_set_up { return Ok(()); }
-        if ctx.tolerances.temperature_given || self.recipe.run_temperature.is_none() {
-            self.say_temperature(ctx.tolerances.temperature, ctx.tolerances.temperature_given);
+        let of_context = (ctx.tolerances.temperature, ctx.tolerances.temperature_given);
+        let wanted = match self.host_temperature {
+            Some(kelvin) if !ctx.tolerances.temperature_given => (kelvin, true),
+            _ => of_context,
+        };
+        if self.recipe.run_temperature != Some(wanted) {
+            self.say_temperature(wanted.0, wanted.1);
         }
-        self.is_set_up = true;
         Ok(())
     }
 
@@ -312,6 +305,7 @@ impl CircuitInstance {
     /// from the next analysis on, `TEMPERATURE_GIVEN` says the run set it, and a
     /// device that reads them recomputes.
     pub fn set_temperature(&mut self, t: f64) {
+        self.host_temperature = Some(t);
         self.say_temperature(t, true);
     }
 
@@ -518,6 +512,6 @@ impl CircuitInstance {
         abi: crate::circuit::bind::BindBound,
         recipe: crate::circuit::bind::Recipe,
     ) -> Self {
-        Self { title: title.into(), netlist, abi, recipe, node_names: Vec::new(), is_set_up: false }
+        Self { title: title.into(), netlist, abi, recipe, node_names: Vec::new(), host_temperature: None }
     }
 }

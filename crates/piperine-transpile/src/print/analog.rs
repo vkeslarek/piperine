@@ -26,6 +26,7 @@ pub(crate) mod terms_function;
 
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, ExpressionRead, Ir, Operator, QuantityRole, Statement, StatementId, Terminal, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget, PlanTerm, PreparedValues};
@@ -39,7 +40,7 @@ use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit};
 use open_blocks::OpenBlocks;
 use read_tangent::TangentCall;
 use terms_function::TermsFunction;
-use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, OutputPrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter};
+use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, OutputPrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, BodyNames};
 
 /// Prints the analog functions of one body from its plan.
 #[derive(Debug)]
@@ -80,8 +81,9 @@ impl<'a> AnalogPrinter<'a> {
     /// A printer for the body's plan, with analog reads and contribution sums prepared.
     pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> AnalogPrinter<'a> {
         let sums = ContributionSums::needed(body).then(|| ContributionSums::of(body));
+        let names = Rc::new(BodyNames::of(body));
         let printer = |at_solution: bool| {
-            ExpressionPrinter::of_body(body.ir(), body).with_reads(ExpressionReads { at_solution, ..Self::expression_reads(body) }).with_differentiated(plan.differentiated_carriers())
+            ExpressionPrinter::over(body.ir(), body, names.clone(), body.locals()).with_reads(ExpressionReads { at_solution, ..Self::expression_reads(body) }).with_differentiated(plan.differentiated_carriers())
         };
         let values = match &sums {
             Some(sums) => printer(false).with_contribution_sums(sums.clone()),
@@ -95,7 +97,7 @@ impl<'a> AnalogPrinter<'a> {
     /// The expression printer of a site's own code over `locals`, the site's table of locals (a delay's, a
     /// convolution's closures'): a `Local` read indexes it.
     pub(crate) fn site_values(&self, locals: &[piperine_ir::Local]) -> ExpressionPrinter<'a> {
-        ExpressionPrinter::of_body(self.ir, self.body).with_reads(Self::expression_reads(self.body)).with_differentiated(self.plan.differentiated_carriers()).with_locals(self.body, locals)
+        ExpressionPrinter::over(self.ir, self.body, self.values.names.clone(), locals).with_reads(Self::expression_reads(self.body)).with_differentiated(self.plan.differentiated_carriers())
     }
 
     /// The expression printer of the code of a function of `mode`.
@@ -603,7 +605,7 @@ impl<'a> AnalogPrinter<'a> {
     /// The `let` that binds read `i` of a function from its lens `cx`: a real as an `f64`, a
     /// `bool` param as a `bool`, an integer param decoded (an unwritten one is 0), a carrier's
     /// pin decoded into its value.
-    pub(crate) fn decode(&self, cx: &str, i: usize, s: PlanSource) -> Result<String, TranspileError> {
+    pub(crate) fn decode(&self, cx: &str, frame: &[PlanSource], i: usize, s: PlanSource) -> Result<String, TranspileError> {
         let name = self.read_name(s);
         Ok(match s {
             PlanSource::Param(p) | PlanSource::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.value_type) {
@@ -631,7 +633,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven => format!("let {name} = {};", FrameAccess::flag(cx, i)),
             // the pin of a session parameter holds an `Option<f64>`: known when the host gave it
             PlanSource::SessionParameter(_) => format!("let {name} = {};", FrameAccess::decoded(cx, i, "(pin_[8] != 0).then(|| f64::from_le_bytes([pin_[0], pin_[1], pin_[2], pin_[3], pin_[4], pin_[5], pin_[6], pin_[7]]))")),
-            PlanSource::Prepared => self.decode_prepared(cx, i),
+            PlanSource::Prepared => self.decode_prepared(cx, frame, i)?,
             _ => format!("let {name} = {};", FrameAccess::real(cx, i)),
         })
     }
@@ -726,7 +728,7 @@ impl<'a> AnalogPrinter<'a> {
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
         let outputs = values.iter().map(|value| self.values_in(PlanMode::Signals).expression(*value)).collect::<Result<Vec<_>, _>>()?;
         let mut t = Text::new();
-        t.comment(&format!("{}: the explicit nodes the host reads", self.body.name()), self.body.origin());
+        t.comment(&format!("{}: the explicit nodes the host reads", Text::body_label(self.body.name())), self.body.origin());
         t.line(&format!("fn signals_block<R: RuntimeReal>({}) -> [R; {}] {{", self.block_params(&reads)?, values.len()));
         self.input_block(&mut t, PlanMode::Signals, &values, format!("[{}]", outputs.join(", ")))?;
         t.line("}");
@@ -807,7 +809,7 @@ impl<'a> AnalogPrinter<'a> {
         if !self.body.traces().is_empty() {
             params.push(TracePrinter::parameter(self.body));
         }
-        t.comment(&format!("{}.analog", self.body.name()), self.body.origin());
+        t.comment(&format!("{}.analog", Text::body_label(self.body.name())), self.body.origin());
         let returns = if self.block_faults() { format!("Result<[R; {}], Fault>", f.writes.len()) } else { format!("[R; {}]", f.writes.len()) };
         // the states of the derivative sites come first, outside every condition (§14 rule 9)
         let mut lines = states.lines.clone();

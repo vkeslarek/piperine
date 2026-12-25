@@ -17,6 +17,16 @@ impl SweepAxis {
         }
     }
 
+    /// `E0802` when `target`, the param of the axis, holds a whole number and a value the axis computes for it is rounded. A list computes
+    /// none.
+    fn refuse_rounded(&self, target: &ParamTarget, ir: &Ir) -> Result<(), Failure> {
+        match self {
+            SweepAxis::Linear { from, to, step, .. } => target.refuse_rounded_steps(ir, *from, *to, *step),
+            SweepAxis::Log { from, to, points, .. } => target.refuse_rounded_scale(ir, *from, *to, *points),
+            SweepAxis::Values { .. } => Ok(()),
+        }
+    }
+
     /// The values, in order: `from + k * step` while not past `to` (the `dc` rule, with its 1e-9 tolerance on `k`); the list
     /// as given; `from * (to / from).powf(k / (points - 1))`, the last exactly `to`. `P0010` naming the param for an axis with
     /// no point or more than the limit, a `step` that does not move toward `to`, or a `log` scale with a bound not greater than 0.
@@ -116,6 +126,7 @@ impl SweepGrid {
                 return Err(refused(format!("the sweep axis of `{}`: another axis names `{label}`", axis.param())));
             }
             let axis_values = axis.values()?;
+            axis.refuse_rounded(&target, ir)?;
             points = PointLimit::product(points, axis_values.len())
                 .ok_or_else(|| refused(format!("the sweep axis of `{}`: the grid has more than {} points", axis.param(), PointLimit::MOST)))?;
             targets.push(target);

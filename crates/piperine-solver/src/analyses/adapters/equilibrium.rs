@@ -5,7 +5,7 @@ use piperine_analog_solver::error::Result;
 
 use crate::analyses::dc::DcSolver;
 use crate::circuit::bind::BindBound;
-use crate::protocol::{AcceptedSolution, AnalogSide, AttemptOutcome, DeliveredChange, HostCrossing, InstantMotion, Motion, PointMotions, Restart, SideObservation, SlotMotion, TangentSolve};
+use crate::protocol::{AcceptedSolution, AnalogSide, AttemptOutcome, DeliveredChange, HostCrossing, InstantMotion, Motion, PointMotions, Restart, SideObservation, SlotMotion, TangentSolve, VariableReading};
 
 /// The analog side of an operating point: the DC driver's plan and the assembly.
 pub(crate) struct EquilibriumSide<'s, 'c> {
@@ -114,8 +114,8 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
         self.solution.as_ref().and_then(|solution| solution.as_slice()).unwrap_or_default()
     }
 
-    fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&VariableValue> {
-        self.dc.system.circuit.abi.analog.variable(instance, name)
+    fn operating_point_variable(&self, instance: &str, name: &str) -> Option<VariableReading<'_>> {
+        self.dc.system.circuit.abi.analog.variable(instance, name).map(VariableValue::reading)
     }
 
     fn term_value(&self, instance: &str, term: &str) -> Option<f64> {

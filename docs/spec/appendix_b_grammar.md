@@ -151,7 +151,7 @@ that probes is not (`E0321`, §8.1.19). *(PARA REVISÃO, pending user review)*
 
 Row 16 is judged by elaboration, which alone knows the branch a contribution reaches (`E0414`, `E0415`; `E0418` in the run): which contributions share a branch is known only once the nodes a port, an alias or an index names are resolved; the content stage of a selector adds nothing to its stage. The carrier and the `b` of a function over a carrier are references, read as a probe's are, and are in no row; the function stands where a probe stands (rows 20, 22, 23 and 24) and the result of `last_accepted` is `solve`. In row 20 the operands are those of a module placed in a module body: inside `analog` they are statements of row 23. Rows 20 and 24 admit `linearized` as row 23 does (SM-23, user-approved 2026-12-22): `ddx`, `ac_stim` and `bound_step` stand wherever the module computes a run-time value, and only a reaction body (row 22) refuses them, `E0450`, since no small-signal sweep exists at an event instant (PARA REVISÃO). A `linearized` read in a definition is the code of row 12, `E0336`. Row 15 holds the `max` of `delay` beside its `td`: either sizes the delay line once per analysis (§14.6.2). *(PARA REVISÃO, pending user review)*
 
-`emit` where the position does not emit is `E0601`. `<-` and `+>` in a block of the wrong kind are `E0404`, in a `fn` `E0121`.
+`emit` where the position does not emit is `E0601`; of row 22, the guard does not (§19 rule 10). `<-` and `+>` in a block of the wrong kind are `E0404`, in a `fn` `E0121`.
 
 ### B.2.2 What follows from the table
 

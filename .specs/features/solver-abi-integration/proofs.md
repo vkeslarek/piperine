@@ -26,7 +26,7 @@
 | C17 | `run solver / test reshape_is_refused_in_a_transient_and_rebinds_between_analyses ... ok` | pass |
 | C18 | `run solver / test a_scheduled_host_write_lands_and_restarts_small ... ok` | pass |
 | C19 | `run solver / test globals_hold_the_session_values ... ok` | pass |
-| C20 | `run solver / test sensitivity_uses_declared_partials_and_falls_back_to_a_finite_difference ... ok` | pass |
+| C20 | `run solver / test sensitivity_uses_declared_partials ... ok` | pass |
 | C21 | `run drivers / test divider_reads_the_analytic_ratio_on_devices ... ok` | pass |
 | C21 | `run drivers / test rc_step_reads_one_minus_exp_on_devices ... ok` | pass |
 | C21 | `run drivers / test an_rlc_peak_matches_the_baseline_on_devices ... ok` | pass |

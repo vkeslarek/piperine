@@ -599,7 +599,8 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
     }
 
     /// Keeps the definers of every constant local the functions read as it is. The value of a `let` is walked in its turn, so what is
-    /// worth storing in it is; a local some statement writes is kept as it is written, with all it reads.
+    /// worth storing in it is; a local some statement writes is kept as it is written, with all it reads. A `let` left to the
+    /// functions (`Demand::left`) has no standing here, though its local is constant until the demand is asked again.
     fn keep_what_is_read(&mut self) {
         while let Some(local) = self.read.pop() {
             if !self.settled.insert(local) {
@@ -609,7 +610,7 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
             let definers = constancy.definers(local);
             self.demand.kept.extend(&definers);
             match definers.as_slice() {
-                [binding] if constancy.statement(*binding).written.is_empty() => {
+                [binding] if constancy.statement(*binding).written.is_empty() && self.standings.contains_key(binding) => {
                     let named = PlaceValue { local, writes: 0, path: Vec::new() };
                     self.here = self.demand.position(*binding).inside();
                     (self.standing, self.unsure) = (self.standings[binding].clone(), false);

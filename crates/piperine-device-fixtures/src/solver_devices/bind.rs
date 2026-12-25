@@ -10,7 +10,7 @@ use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
-    ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write,
+    ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write,
 };
 
 use crate::examples::ShapeParts;
@@ -186,5 +186,47 @@ impl BindShapes {
         let mut builder = ShapeBuilder::new();
         builder.continuous_pin(ContinuousPinSpecification::new("a", Linkage::port(0)));
         builder.freeze().expect("the create counter freezes")
+    }
+}
+
+/// Pins that say something of the net they are on, and no code.
+/// pins: branch=0 (PRIVATE continuous, potential tolerance 1e-3, flow tolerance 1e-15); port=1 (PORT continuous, flow tolerance 2e-14);
+/// silent=0 (PORT BYTE); structural=1 (PORT BYTE, STRUCTURAL, starts at 7); untracked=2 (PORT BYTE, UNTRACKED, starts at 9);
+/// relaxed=3 (PORT BYTE, RELAXED_LOOP_ALLOWED)
+pub struct NetPins;
+
+impl NetPins {
+    /// The shape of `NetPins`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        builder.continuous_pin(ContinuousPinSpecification::new("branch", Linkage::private()).potential_tolerance(1e-3).flow_tolerance(1e-15));
+        builder.continuous_pin(ContinuousPinSpecification::new("port", Linkage::port(0)).flow_tolerance(2e-14));
+        let byte = |name, position| DiscretePinSpecification::new(name, &BYTE, Linkage::port(position));
+        builder.discrete_pin(byte("silent", 1));
+        builder.discrete_pin(byte("structural", 2).flag(DiscretePinFlag::Structural).initial_value(&[7]));
+        builder.discrete_pin(byte("untracked", 3).flag(DiscretePinFlag::Untracked).initial_value(&[9]));
+        builder.discrete_pin(byte("relaxed", 4).flag(DiscretePinFlag::RelaxedLoopAllowed));
+        builder.freeze().expect("the shape of the net pins freezes")
+    }
+
+    /// The module of the device, built once.
+    pub fn module() -> &'static RawDeviceType {
+        static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
+        ShapeParts::module_of::<NetPins>(&MODULE, "net_pins")
+    }
+}
+
+impl DeviceImplementation for NetPins {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, NetPins::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((NetPins, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        Ok(())
     }
 }

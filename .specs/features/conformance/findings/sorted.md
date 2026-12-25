@@ -100,9 +100,10 @@ Each has an owner; the last cell says what is repaired. T61 to T63 hold these; n
 | 91 | §3.8, §7 | the arguments of a named bundle are not compared through an `Fn` bound | types | T61 | repaired, 022b3c5c7, in `all-join`; confirmed on f2dceab50 |
 | 92 | §3.8 | a width over a generation index at a connection is `E0251` | types | T61 | repaired, 794bb779e, in `all-join`; confirmed on f2dceab50 |
 | 93 | §7 rule 8 | `Via(Pipe { q: row[0] })` is `E0188` | types | T61 | repaired, 022b3c5c7, in `all-join`; confirmed on f2dceab50 |
-| 94 | §14.2.3 | **silent**: `v(a) +> ddx(v(held.w) + v(g), v(g))`, where the instance gives `v(w) +> 2.0 * v(p)`, is 1, as the rule says of a signal of an instance; it was 3 when the block has `v(e) +> 2.0 * v(g); v(f) +> ddx(v(e), v(g));`, with `e` an explicit signal, and the run prints `e` (an `op` run with no `--print` prints it): what is printed changes the value. It was the red of `behavior/section_14.msl`, check `14.2.3 instance` | elaboration | T62 | repaired, 584c6c817, in `all-join`: a printed signal is no unknown any more, and the value is 1 for each choice of `--print`; the table of the signals a copy may compute (`contributed_signals.rs`) is still not filtered by nature, `sc-chosen-closures` |
-| 95 | §6 rule 19 | **silent omission**, `main` too: a node whose potential is the constant 0 cannot be printed (`E0801`), and the default table leaves it out | elaboration, api | T62 | written, `sc-open-ranges`, not in this tree |
+| 94 | §14.2.3 | **silent**: `v(a) +> ddx(v(held.w) + v(g), v(g))`, where the instance gives `v(w) +> 2.0 * v(p)`, is 1, as the rule says of a signal of an instance; it was 3 when the block has `v(e) +> 2.0 * v(g); v(f) +> ddx(v(e), v(g));`, with `e` an explicit signal, and the run prints `e` (an `op` run with no `--print` prints it): what is printed changes the value. It was the red of `behavior/section_14.msl`, check `14.2.3 instance` | elaboration | T62 | repaired, 584c6c817, in `all-join`: a printed signal is no unknown any more, and the value is 1 for each choice of `--print`; the table of the signals a copy may compute (`contributed_signals.rs`) holds signal-flow nodes alone since 310eec14e |
+| 95 | §6 rule 19 | **silent omission**, `main` too: a node whose potential is the constant 0 cannot be printed (`E0801`), and the default table leaves it out | elaboration, api | T62 | repaired, 0b064a211, in `all-join-round-3` |
 | 96 | §7 rule 8 | **silent**, `main` too: a whole array at an `out` field of a bundle literal is not handed over, and two drivers of it are accepted | elaboration | T62 | repaired, 022b3c5c7, in `all-join`; held by `carriers/whole_array_of_a_literal_with_two_drivers.msl` |
+| 97 | §8.2.8 | a member of a result that hides a `pub` item of another type is checked with the type of the item: `m.level + 1u8` is `E0180`, a drive is `E0337`, and `m.level + 1.0` is an internal error (an ill-formed IR); with one type for both it is right | types | none | the coordinator: no lane has it; the case `structure/member_of_another_type_than_the_item_accept.msl` is red until the repair |
 
 "Confirmed on f2dceab50" is a run of the finding's program with the `piperine` of that commit: `piperine check` for a code, and `piperine run --all-checks` with a `require`
 that says the value where the finding is about one. The programs and the commands are in the queue file, under "Confirmation of the repaired findings".
@@ -137,9 +138,9 @@ Every case or test that failed on one of them, with its entry:
 
 | Case or test | Entry |
 | --- | --- |
-| `values_1/1.4-node-named-by-let.msl` | text 1, red until the answer |
-| `values_2/s32_no_candidate_by_dot.msl` | text 2, red until the answer |
-| `carriers/dc_sweep_keeps_an_initial_value.msl` | text 3, red until the answer |
+| `values_1/1.4-node-named-by-let.msl` | text 1, answered by 96cf2950f; green on 814efa7e5 |
+| `values_2/s32_no_candidate_by_dot.msl` | text 2, answered by 2a5a56330; green on 814efa7e5 |
+| `carriers/dc_sweep_keeps_an_initial_value.msl` | text 3, answered by a9513d045; green on 814efa7e5 |
 | `behavior/section_14.msl`, check `14.2.3 instance` | 94, a defect; text 4 (question 53) is held by the new check `14.2.3 result` |
 | `gallery_d::d5_ac_and_noise_at_a_transients_last_instant_are_singular` | text 5, decided (question 56): §16.4 rule 2 holds; now `…_have_a_response` |
 | `gallery_f::loop_every_analysis_without_holds_is_singular_at_the_filter` | text 5, decided (question 56); the last instant is now `loop_small_signal_at_a_transients_last_instant_has_a_solution` |

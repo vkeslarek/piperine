@@ -4,6 +4,7 @@
 mod connected_widths;
 mod bundles;
 mod carrier_arrays;
+mod carrier_chains;
 mod carrier_methods;
 mod digital;
 mod closure_params;

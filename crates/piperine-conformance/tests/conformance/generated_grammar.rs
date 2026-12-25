@@ -94,14 +94,10 @@ struct OpenCell {
 }
 
 /// The cells that wait for the text.
-const OPEN_CELLS: [OpenCell; 2] = [
-    OpenCell {
-        program: "row 1, bound of a range index: an expression of stage `param`",
-        reason: "row 1 marks the bound `†`, so a param read is structural there; the list of structural positions of §8.1.2 leaves the bound out",
-    },
+const OPEN_CELLS: [OpenCell; 1] = [
     OpenCell {
         program: "row 22, guard: an `emit`",
-        reason: "row 22 admits an `emit` in a guard; §19 rule 10 admits it in a reaction and in `analog` alone, and §13 rule 2 names the guard apart from the reaction body",
+        reason: "the cell of row 22 admits an `emit` in a guard; the amendment of §19 rule 10 refuses it there with `E0601`, and the cell was not rewritten",
     },
 ];
 

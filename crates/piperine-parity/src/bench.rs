@@ -74,8 +74,8 @@ impl Bench {
         Self::bound(fixture, &Design::builder().root_file(path).build(), overrides, settings, &[])
     }
 
-    /// `design` elaborated under `overrides`, its variables `observed` (paths below the top) marked, compiled with `settings`
-    /// and bound.
+    /// `design` elaborated under `overrides` for a host that reads its variables `observed` (paths below the top), those
+    /// marked, compiled with `settings` and bound.
     fn bound(fixture: &str, design: &Design, overrides: &StructuralOverrides, settings: &Settings, observed: &[String]) -> Bench {
         if !design.diagnostics().is_empty() {
             Self::fail(fixture, "parse", design.diagnostics());
@@ -87,7 +87,7 @@ impl Bench {
         if let Err(found) = Types::check(design, top) {
             Self::fail(fixture, "typeck", &found);
         }
-        let ir = Elaborator::new(design).run_with(top, overrides).unwrap_or_else(|found| Self::fail(fixture, "elaborate", &found));
+        let ir = Elaborator::new(design).run_with(top, &overrides.clone().with_observed(observed)).unwrap_or_else(|found| Self::fail(fixture, "elaborate", &found));
         let observed: Result<Vec<ObservedVariable>, String> = observed.iter().map(|path| ObservedVariable::find(&ir, &format!("{top}.{path}"))).collect();
         let ir = ObservedVariable::mark(ir, &observed.unwrap_or_else(|refusal| panic!("{fixture}: stage `observe`: {refusal}")));
         let transpiler = Transpiler::new(Arc::new(ir.clone())).unwrap_or_else(|error| panic!("{fixture}: stage `transpile`: {error}"));

@@ -8,7 +8,7 @@
 4/11	refusable	027d579808e75116	case:carriers/nature_rules.msl	case:carriers/nature_bound_missing_probe.msl	
 4/12	value	b198059a8fe72166	case:carriers/nature_rules.msl	value	
 4/13	refusable	bd00f3f1ec027bc1	case:carriers/nature_rules.msl	case:carriers/connect_other_quantity.msl;case:carriers/connect_other_discrete_nature.msl;case:carriers/connect_other_nature_argument.msl	
-note 4/1	definition	9a463056aadf655d	-	-	see 4/11
+note 4/1	definition	b7b8a099f3ca3b84	-	-	see 4/11
 note 4/2	refusable	32c747d4232084c6	case:carriers/nature_rules.msl	case:carriers/connect_other_flow_quantity.msl	
 note 4/3	definition	f6a5c45824c30724	-	-	see 6/10
 note 4/4	value	67decd61b04f056f	case:carriers/nature_rules.msl;test:piperine-parity/source_carriers::nets::the_hosts_drive_of_a_top_port_comes_first;test:piperine-parity/source_carriers::resolved::resolve_receives_the_drives_in_instance_path_order	value	
@@ -93,7 +93,7 @@ note 6/4	definition	f2976a3c0592dd7a	-	-	see 6/5
 7/7	value	6ddc1dcb5aa9f48e	case:carriers/bundle_rules.msl	value	
 7/8	refusable	0fd440e149691b38	case:carriers/bundle_rules.msl	case:carriers/literal_with_a_missing_field.msl;case:carriers/whole_array_of_a_literal_with_two_drivers.msl;case:carriers/literal_field_of_another_nature.msl	
 7/9	refusable	cc75fd3d257a833f	case:carriers/bundle_rules.msl	case:carriers/initial_value_on_a_bundle_port.msl;case:carriers/bundle_as_a_param.msl;case:carriers/bundle_as_a_carried_type.msl;case:carriers/bundle_as_an_operand.msl	
-7/10	refusable	46290a20e9aa7b0c	case:carriers/bundle_rules.msl;case:carriers/bundle_array_with_field_initial.msl	case:carriers/initial_value_on_a_bundle_port.msl;case:carriers/initial_value_on_a_field_without_direction.msl	
+7/10	refusable	f632c0fdf7b4e3b8	case:carriers/bundle_rules.msl;case:carriers/bundle_array_with_field_initial.msl	case:carriers/initial_value_on_a_bundle_port.msl;case:carriers/initial_value_on_a_field_without_direction.msl	
 7/11	value	6dc1a67c94c9ec85	case:carriers/bundle_rules.msl;case:carriers/bundle_array_with_field_initial.msl	value	
 7/12	refusable	d8aed6bf87a8517c	case:carriers/bundle_rules.msl	case:carriers/carrier_method_on_a_bundle.msl	
 7/13	refusable	7cd21135d4bbede6	case:carriers/bundle_rules.msl	case:carriers/write_through_a_bundle_in_a_function.msl	

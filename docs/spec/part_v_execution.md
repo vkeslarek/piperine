@@ -843,8 +843,10 @@ A digital clock that nothing analog depends on costs the solver nothing.
 > what the integrator advances. The error of a state is tested against the larger of two
 > bounds: the step times the state's current tolerance, the session's flow `abstol` plus
 > `reltol` of the larger magnitude of the state's two currents; and `reltol` of the larger
-> magnitude of the state's value, which is at least the tolerance of the state. The
-> tolerance of the state of `ddt(a, b)` is the `ABSTOL` of the `Potential<Q>` impl of the
+> magnitude of the state's value, or the floor of the state when that is larger. The floor is
+> the tolerance of the state itself, since a potential is solved to its `ABSTOL` and no closer
+> (§17.1 rule 1); where that tolerance is `chgtol`, it is `reltol` times it (question 98,
+> approved 2026-12-24). The tolerance of the state of `ddt(a, b)` is the `ABSTOL` of the `Potential<Q>` impl of the
 > nature of the carrier (§14.5.2); where that is the default of the session's charge
 > tolerance `chgtol` (`1e-14`, as `Charge` and `Flux` declare), it is `chgtol`, so the
 > option still sets it. The states contributed to one branch are one state, with the

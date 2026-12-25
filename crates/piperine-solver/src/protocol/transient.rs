@@ -618,7 +618,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         if heeds {
             self.discrete.heed_cancel(self.cancel.clone());
         }
-        let advanced = self.discrete.advance(tick_c, &mut self.delivery).map_err(|e| Self::at(self.time(tick_c), e));
+        // a failure is of the instant that was running, not of the end of the step
+        let advanced = self.discrete.advance(tick_c, &mut self.delivery).map_err(|e| Self::at(self.time(self.discrete.failed_instant().unwrap_or(tick_c)), e));
         if heeds {
             self.discrete.heed_cancel(None);
         }

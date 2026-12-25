@@ -107,6 +107,7 @@ impl RecordedSlope {
 fn the_crowding_of_the_base_resistance_responds() {
     // BJT-5
     RecordedSlope { twin: RecordedTwin { file: "bipolar/currents/base_crowding_ac.msl", top: "BaseCrowdingAc" }, probe: "b", frequency: 1.0, slope: 0.716794853, ngspice: 0.756540228 }.hold();
+    RecordedSlope { twin: RecordedTwin { file: "bipolar/currents/base_minimum_ac.msl", top: "BaseMinimumAc" }, probe: "b", frequency: 1.0, slope: 0.647420, ngspice: 0.7022338 }.hold();
 }
 
 #[test]

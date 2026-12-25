@@ -6,7 +6,6 @@
 //! param's `where` over the params it reads, as a generic block run over `f64` returning `bool`,
 //! written as the known `BIT` `HIGH` or `LOW`.
 
-use std::collections::BTreeSet;
 
 use piperine_ir::{EventSource, Expression, ExpressionId, IrOrigin, Statement};
 use piperine_plan::{FunctionPlan, PlanMode, PlanSource, PlanTarget};
@@ -35,7 +34,7 @@ impl<'a> AnalogPrinter<'a> {
         let slice = self.slice_of(guard.mode, &[guard.condition], guard.statement);
         let reads: Vec<(usize, PlanSource)> =
             guard.function.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
-        t.comment(&format!("{}.analog, the condition of `{name}`", self.body.name()), origin);
+        t.comment(&format!("{}.analog, the condition of `{name}`", Text::body_label(self.body.name())), origin);
         t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> bool {{", self.block_params(&reads)?));
         let mut lines = self.slice_lines(guard.mode, &slice)?;
         lines.push(self.values_in(guard.mode).expression(guard.condition)?);
@@ -66,14 +65,9 @@ impl<'a> AnalogPrinter<'a> {
 
     /// The `let` that binds each read of function `f` its blocks use from `cx_`, as `decode` does: a real, a
     /// `bool`, an integer, or a carrier's pin decoded into its value (ABI §7.2:
-    /// an analog function may read discrete pins). With the prepared values come the reads they are computed again from when one
-    /// holds a fault.
+    /// an analog function may read discrete pins). A function binds no other read of its shape.
     pub(crate) fn bind_reads(&self, f: &FunctionPlan, reads: &[(usize, PlanSource)]) -> Result<Vec<String>, TranspileError> {
-        let prepared = self.plan.prepared();
-        let used: BTreeSet<usize> = reads.iter().map(|(i, _)| *i).collect();
-        let recomputes = prepared.can_fault() && reads.iter().any(|(_, source)| *source == PlanSource::Prepared);
-        let bound = |i: usize, source: PlanSource| used.contains(&i) || (recomputes && prepared.reads().contains(&source));
-        f.reads.iter().copied().enumerate().filter(|(i, source)| bound(*i, *source)).map(|(i, source)| self.decode("cx_", i, source)).collect()
+        reads.iter().map(|(i, source)| self.decode("cx_", &f.reads, *i, *source)).collect()
     }
 
     /// The parameters of a block over the reads it uses, typed as `block_type` types them: `R` for a
@@ -110,7 +104,7 @@ impl<'a> AnalogPrinter<'a> {
 
         let mut t = Text::new();
         let returns = if phase.is_some() { "(R, R)" } else { "R" };
-        t.comment(&format!("{}.analog, `ac_stim` site `{name}`: its magnitude and phase", self.body.name()), origin);
+        t.comment(&format!("{}.analog, `ac_stim` site `{name}`: its magnitude and phase", Text::body_label(self.body.name())), origin);
         t.line(&format!("fn {name}_stim_block<R: RuntimeReal>({}) -> {returns} {{", self.block_params(&reads)?));
         let mut lines = self.slice_lines(PlanMode::Stimulus(site_index), &slice)?;
         lines.push(match phase {
@@ -183,7 +177,7 @@ impl<'a> AnalogPrinter<'a> {
         };
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         let mut t = Text::new();
-        t.comment(&format!("{}.cross {e}: its {name}", self.body.name()), &event.origin);
+        t.comment(&format!("{}.cross {e}: its {name}", Text::body_label(self.body.name())), &event.origin);
         t.line(&format!("fn {name}{e}_block<R: RuntimeReal>({}) -> R {{", self.block_params(&reads)?));
         // the locals it binds are the drives' (`Body::drive_locals`)
         let value = self.site_values(self.body.drive_locals()).expression(value)?;
@@ -247,7 +241,7 @@ impl<'a> AnalogPrinter<'a> {
             f.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
 
         let mut t = Text::new();
-        t.comment(&format!("{}.analog, `bound_step` site {site}: its value", self.body.name()), origin);
+        t.comment(&format!("{}.analog, `bound_step` site {site}: its value", Text::body_label(self.body.name())), origin);
         t.line(&format!("fn cap{site}_block<R: RuntimeReal>({}) -> R {{", self.block_params(&reads)?));
         let mut lines = self.slice_lines(PlanMode::Cap(site), &slice)?;
         lines.push(self.values.expression(value)?);
@@ -337,7 +331,7 @@ impl<'a> AnalogPrinter<'a> {
         let name = &param.name;
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         let mut t = Text::new();
-        t.comment(&format!("{}.{name}: its `where`", self.body.name()), &param.origin);
+        t.comment(&format!("{}.{name}: its `where`", Text::body_label(self.body.name())), &param.origin);
         t.line(&format!("fn {name}_check_block<R: RuntimeReal>({}) -> bool {{", self.block_params(&reads)?));
         let condition = self.values_in(f.mode).expression(condition)?;
         t.indented(|t| t.line(&condition));

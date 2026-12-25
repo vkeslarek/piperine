@@ -2,9 +2,12 @@
 //! Newton evaluates holds none of their arithmetic and does not grow with their number; a step that can fault is an attempt, and
 //! its fault is raised where the statement stood and where its value is read.
 
+use std::sync::Arc;
+
 use piperine_ir::Ir;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_plan::{BodyPlan, PlanMode};
+use piperine_transpile::Transpiler;
 use piperine_transpile::print::{AnalogPrinter, PreparedPrinter};
 
 /// The printed functions of one body of a design.
@@ -84,9 +87,19 @@ fn a_step_that_can_fault_is_an_attempt_and_its_fault_is_raised_where_it_stood_an
     for expected in ["let fault0_ = step0_.fault();", "let item0_: runtime::Attempt<R> = runtime::Attempt::of(|| {", "runtime::PreparedFaults::of(vec![fault0_, fault1_, fault2_])", "faults_.mark(&mut out_[8..9]);"] {
         assert!(printed.prepared.contains(expected), "no `{expected}` in\n{}", printed.prepared);
     }
-    for expected in ["prepared_.raise(0);", "R::constant(prepared_.sound(2).at::<f64>(0))", "let prepared_faults_ = || Self::prepared_block::<f64>(r).1;", "prepared_pin_.with_faults(&prepared_faults_);"] {
+    for expected in [
+        "prepared_.raise(0);",
+        "R::constant(prepared_.sound(2).at::<f64>(0))",
+        "let prepared_reads_ = runtime::HeldReads::when(prepared_pin_.holds_mark(8), cx_, &[",
+        "let prepared_faults_ = || prepared_reads_.faults(Self::prepared_faults);",
+        "prepared_pin_.with_faults(&prepared_faults_);",
+    ] {
         assert!(printed.terms.contains(expected), "no `{expected}` in\n{}", printed.terms);
     }
+    for expected in ["#[inline(never)]\nfn prepared_faults(reads_: &runtime::HeldReads) -> Result<runtime::PreparedFaults, Fault> {", "let r = reads_.read::<f64>(ReadPosition::at(0))?;", "Ok(Self::prepared_block::<f64>(r).1)"] {
+        assert!(printed.prepared.contains(expected), "no `{expected}` in\n{}", printed.prepared);
+    }
+    assert!(!printed.terms.contains("let r = cx_"), "`terms` uses no `r` and binds none:\n{}", printed.terms);
     assert!(!printed.terms.contains("r is negative"), "the message comes from the computation:\n{}", printed.terms);
 }
 
@@ -105,4 +118,64 @@ fn a_long_step_runs_under_its_tests_and_after_no_fault() {
         assert!(printed.prepared.contains(expected), "no `{expected}` in\n{}", printed.prepared);
     }
     assert!(printed.terms.contains("if prepared_.at::<bool>(0) {"), "the block asks the same test:\n{}", printed.terms);
+}
+
+/// The functions of a printed library and the reads each binds from its lens.
+struct BoundReads<'s> {
+    /// The source of the library.
+    source: &'s str,
+}
+
+impl<'s> BoundReads<'s> {
+    /// Each function that takes a lens, as its name and the lines of its body that are no comment.
+    fn functions(&self) -> Vec<(&'s str, Vec<&'s str>)> {
+        let mut found = Vec::new();
+        let mut lines = self.source.lines();
+        while let Some(line) = lines.next() {
+            let Some((indent, header)) = line.split_once("fn ") else { continue };
+            let Some((name, parameters)) = header.split_once('(') else { continue };
+            if !indent.trim().is_empty() || !parameters.starts_with("cx_: &mut FunctionFrameLens") {
+                continue;
+            }
+            let end = format!("{indent}}}");
+            found.push((name, lines.by_ref().take_while(|line| *line != end).filter(|line| !line.trim_start().starts_with("//")).collect()));
+        }
+        found
+    }
+
+    /// The variable `line` binds from the lens, when it does.
+    fn bound(line: &str) -> Option<&str> {
+        let (name, value) = line.trim_start().strip_prefix("let ")?.split_once(" = ")?;
+        ["cx_.read::<", "cx_.with_bytes(", "cx_.array("].iter().any(|access| value.starts_with(access)).then_some(name)
+    }
+
+    /// The times the word `name` stands in `body`.
+    fn uses_of(body: &[&str], name: &str) -> usize {
+        body.iter().flat_map(|line| line.split(|c: char| !(c.is_alphanumeric() || c == '_'))).filter(|word| *word == name).count()
+    }
+
+    /// Each read a function binds and does not use, as `function: name`.
+    fn unused(&self) -> Vec<String> {
+        let mut unused = Vec::new();
+        for (function, body) in self.functions() {
+            let names = body.iter().filter_map(|line| Self::bound(line));
+            unused.extend(names.filter(|name| Self::uses_of(&body, name) == 1).map(|name| format!("{function}: {name}")));
+        }
+        unused
+    }
+}
+
+#[test]
+fn a_function_binds_no_read_its_body_does_not_use() {
+    // a BSIM4 transistor: values of its params can fault, so its functions can ask for their messages, and the reads of that
+    // computation are bound by `prepared_faults` alone
+    let ir = SourceElaboration::ir(
+        "use std::spice::bsim::Bsim4;\nmodule Top() { signal d: Electrical; signal g: Electrical; let m = Bsim4(d, g, gnd, gnd) { l: 1u, w: 10u }; }",
+        "Top",
+    );
+    let source = Transpiler::new(Arc::new(ir)).expect("checked").source().expect("source");
+    let bound = BoundReads { source: &source };
+    assert!(source.contains("fn prepared_faults("), "a value of the params can fault");
+    assert!(bound.functions().iter().any(|(_, body)| body.iter().any(|line| line.contains("runtime::HeldReads::when("))), "a function asks for the faults");
+    assert_eq!(bound.unused(), Vec::<String>::new());
 }

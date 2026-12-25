@@ -76,7 +76,7 @@ None blocks the work: each has a default the tasks follow.
 | Assumption / decision | Chosen default | Rationale | Confirmed? |
 | --------------------- | -------------- | --------- | ---------- |
 | Carrier sensitivities | a central difference of the reaction (Q18 (c)) | no ABI change now | n - orchestrator, delegated (Q18) |
-| Transient method | forward; DC adjoint at an operating point (Q2 (c)) | Q2 recommendation | y - user 2026-12-10 (Q19) |
+| Transient method | forward in every analysis, by the fewer solves of one for each param and one transposed for each unknown; the separate DC adjoint of Q2 (c) was reached by no run and is deleted (finding 8 of the closing review) | Q2 recommendation, then the simplification review | y - user 2026-12-10 (Q19); the deletion: the user's decision on finding 8 |
 | Quantities and surface | records, per-row signals, run key (Q3 (c)) | Q3 recommendation | y - user 2026-11-18 (Q3) |
 | The oracle | a closed form where one exists; else the central finite difference of whole runs at `p(1 ± 1e-3)` and `p(1 ± 5e-4)`, whose disagreement bounds its own error, compared under a new `ToleranceContract::GRADIENT` with its rationale; for an operating point also ngspice's `.sens` | MD-38; the test never reads the implementation's derivative code | n - planner |
 | Excluded params | the run key `exclude_gradients = [paths]`, with its flag | the approved host API (B5) | y - approved API |
