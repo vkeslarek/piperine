@@ -39,6 +39,15 @@ pub enum RecordArgument {
     },
 }
 
+/// An argument passed through a `lift` (§3.2.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct LiftedArgument {
+    /// The `lift` function, with the arguments of its `impl`.
+    pub(super) lift: Instantiation,
+    /// The type it gives: the type of the parameter.
+    pub(super) given: CheckedType,
+}
+
 /// The types of everything one top module reaches.
 ///
 /// Equality compares the tables, not the borrowed design.
@@ -57,9 +66,7 @@ pub struct Types<'d> {
     /// The `omitted` function each parameter left out of a call takes its value from (§3.2.2), by the call and the slot.
     pub(super) omissions: BTreeMap<(BodyExpressionId, usize), Instantiation>,
     /// The `lift` function each argument that did not unify with its parameter is passed through (§3.2.3), by the argument.
-    pub(super) lifts: BTreeMap<BodyExpressionId, Instantiation>,
-    /// The type the `lift` of each of those arguments gives: the type of its parameter.
-    pub(super) lifted_types: BTreeMap<BodyExpressionId, CheckedType>,
+    pub(super) lifts: BTreeMap<BodyExpressionId, LiftedArgument>,
     pub(super) carriers: BTreeMap<DeclarationId, CheckedType>,
     /// The reads of a signal's own name inside its `where` (§5.1.11): each is the value being committed.
     pub(super) committed_reads: BTreeSet<BodyExpressionId>,
@@ -248,7 +255,7 @@ pub struct ImplHeader {
 
 impl PartialEq for Types<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.lifted_types == other.lifted_types && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.probe_choices == other.probe_choices && self.widths == other.widths && self.open_widths == other.open_widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.emits == other.emits && self.assigned == other.assigned
+        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.probe_choices == other.probe_choices && self.widths == other.widths && self.open_widths == other.open_widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.emits == other.emits && self.assigned == other.assigned
     }
 }
 
@@ -259,11 +266,11 @@ impl Types<'_> {
         for ty in self.expressions.iter_mut().flatten() {
             *ty = settled.apply(ty);
         }
-        let types = self.locals.values_mut().chain(self.carriers.values_mut()).chain(self.written.values_mut()).chain(self.template_items.values_mut()).chain(self.lifted_types.values_mut());
+        let types = self.locals.values_mut().chain(self.carriers.values_mut()).chain(self.written.values_mut()).chain(self.template_items.values_mut()).chain(self.lifts.values_mut().map(|lifted| &mut lifted.given));
         for ty in types {
             *ty = settled.apply(ty);
         }
-        let instantiations = self.instantiations.values_mut().chain(self.lifts.values_mut()).chain(self.omissions.values_mut());
+        let instantiations = self.instantiations.values_mut().chain(self.lifts.values_mut().map(|lifted| &mut lifted.lift)).chain(self.omissions.values_mut());
         for instantiation in instantiations {
             instantiation.arguments = instantiation.arguments.iter().map(|argument| settled.apply_value(argument)).collect();
         }
@@ -306,7 +313,6 @@ impl<'d> Types<'d> {
             somes: BTreeSet::new(),
             omissions: BTreeMap::new(),
             lifts: BTreeMap::new(),
-            lifted_types: BTreeMap::new(),
             carriers: BTreeMap::new(),
             committed_reads: BTreeSet::new(),
             deferred_coverage: super::carrier::coverage::DeferredCoverage::default(),
@@ -421,12 +427,12 @@ impl<'d> Types<'d> {
     /// The `lift` function the argument `expr` is passed through (§3.2.3), with the arguments of its `impl` when that is
     /// generic: `None` for an argument passed as it is.
     pub fn lifted(&self, expr: BodyExpressionId) -> Option<&Instantiation> {
-        self.lifts.get(&expr)
+        self.lifts.get(&expr).map(|lifted| &lifted.lift)
     }
 
     /// The type of what the `lift` of the argument `expr` gives; `None` for an argument passed as it is.
     pub fn lifted_type(&self, expr: BodyExpressionId) -> Option<&CheckedType> {
-        self.lifted_types.get(&expr)
+        self.lifts.get(&expr).map(|lifted| &lifted.given)
     }
 
     /// The value of the slot `slot` of the call `call` that the call leaves out (§3.2.2): the `omitted` function of the
