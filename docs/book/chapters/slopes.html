@@ -1,0 +1,454 @@
+<section id="slopes" class="chapter">
+<p class="ch-num">Chapter 15</p>
+<h2>What moves what: slopes</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> write the wishes of a design as margins and read them over a sweep (<a class="ch" href="#exploring">chapter 14</a>). <strong>By the end of this chapter</strong> you have asked one run of the amplifier stage for the slope of every margin along every param, held that table against one made by hand, predicted a run from it before making it, taken the slope of the time of a comparator's edge, and seen what the tool prints where an edge has no slope. <strong>It prepares</strong> <a class="ch" href="#sizing">chapter 16</a>, whose second search method follows these slopes, and <a class="ch" href="#tolerances">chapter 17</a>, where slopes times tolerances say which part costs the yield.</p>
+</div>
+
+<p>The map of <a class="ch" href="#exploring">chapter 14</a> took 754 runs to show how four margins depend on two params. Most of the time you do not need the whole map. You stand at one design and ask a smaller question: if this resistor grows a little, which wishes gain and which lose? The answer is a <strong>slope</strong>: the change of a result for a small change of a param, the one divided by the other. The slopes of one result along several params, taken together, are its <strong>gradient</strong>.</p>
+
+<p>You could measure a slope with two runs, one at the value and one a little beside it. You do not have to. A run can carry its slopes along with its values, exactly and in one pass, for as many params as you name.</p>
+
+<h3>Ask a run for its slopes</h3>
+
+<p>A gradient is worth reading even when no search follows it. It answers a question a designer asks all day: if I change this part a little, what moves, and by how much? You ask a run for it by naming the params, with the key <code>gradients</code> or the flag <code>--gradients</code>, once for each param.</p>
+
+<p>Start where a pencil can follow: the file <code>divider.msl</code> of <a class="ch" href="#simulation">chapter 10</a>, 5&nbsp;V into 1&nbsp;kΩ over 4&nbsp;kΩ. The divider rule says what to expect. The node <code>b</code> is at 5&nbsp;V&nbsp;·&nbsp;<code>r2</code>&nbsp;/&nbsp;(<code>r1</code>&nbsp;+&nbsp;<code>r2</code>), and the slope of that along <code>r2</code> is 5&nbsp;V&nbsp;·&nbsp;<code>r1</code>&nbsp;/&nbsp;(<code>r1</code>&nbsp;+&nbsp;<code>r2</code>)²:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Signal</th><th>Value</th><th>Its slope along <code>r2.r</code>, by the divider rule</th><th>In words</th></tr></thead>
+<tbody>
+<tr><td><code>Divider.a</code></td><td>5&nbsp;V</td><td>0</td><td>The source holds <code>a</code>; no resistor moves it.</td></tr>
+<tr><td><code>Divider.b</code></td><td>4&nbsp;V</td><td>2&nbsp;·&nbsp;10<sup>−4</sup>&nbsp;V/Ω</td><td>One more ohm in <code>r2</code> raises <code>b</code> by 0.2&nbsp;mV.</td></tr>
+</tbody></table></div>
+
+<p>Now the run:</p>
+
+<pre data-lang="sh">piperine run divider.msl --analysis op --gradients r2.r</pre>
+<pre data-lang="text" data-cli-output="piperine run divider.msl --analysis op --gradients r2.r">run divider: op, top Divider
+
+signal     value       d(value)/d(Divider.r2.r)
+Divider.a  5.000000e0  0.000000e0
+Divider.b  4.000000e0  2.000000e-4
+
+gradients
+record  field  param  value</pre>
+
+<p>The run is the run you know, and its table has one more column, named after the param by its full path: <code>d(value)/d(Divider.r2.r)</code>. Read the name as a fraction: the change of the value, for a change of <code>r2.r</code>. Both rows are the hand values. The second table, headed <code>gradients</code>, is for the slopes of records. This run wrote no record, so only the heading is there.</p>
+
+<p>A gradient is a slope at one point, so it is good for small changes. Ten ohms more give 2&nbsp;mV more, closely. Four times the resistance does not give four times anything: the grid of <a class="ch" href="#exploring">chapter 14</a> went from 4&nbsp;kΩ to 16&nbsp;kΩ and gained 0.7&nbsp;V, not 2.4&nbsp;V.</p>
+
+<p>The same key works at each point of a <code>dc</code> sweep. Step the supply of the divider from 5&nbsp;V to 15&nbsp;V, and the slope of <code>b</code> comes with every row:</p>
+
+<pre data-lang="sh">piperine run divider.msl --analysis dc --sweep v1.dc --from 5 --to 15 --step 5 --gradients r2.r --print b</pre>
+<pre data-lang="text" data-cli-output="piperine run divider.msl --analysis dc --sweep v1.dc --from 5 --to 15 --step 5 --gradients r2.r --print b">run divider: dc, top Divider
+
+Divider.v1.dc  Divider.b   d(Divider.b)/d(Divider.r2.r)
+5.000000e0     4.000000e0  2.000000e-4
+1.000000e1     8.000000e0  4.000000e-4
+1.500000e1     1.200000e1  6.000000e-4
+
+gradients
+record  field  param  value</pre>
+
+<p>The slope grows with the supply, as the formula says it must: 2, 4 and 6&nbsp;·&nbsp;10<sup>−4</sup>&nbsp;V/Ω. And it works along a <code>transient</code>. A transient adds a column <code>d(&lt;signal&gt;)/d(&lt;param&gt;)</code> for each printed signal and each param, with one slope on every row: how the waveform at that time would move. And every record gets its slopes too. After the run's own table comes a second one, headed <code>gradients</code>, with the columns <code>record</code>, <code>field</code>, <code>param</code> and <code>value</code>: one row for each real field of each record and each param.</p>
+
+<p>A margin is a field of a record. So the gradient of a <code>target</code> is the slope of a wish along a part, and a run of the amplifier that names both params, <code>--gradients vg --gradients rd</code>, tells you how each one pulls on each wish. Make the table by hand first. The formulas of the stage, in the second column, give what to expect at the first guess, <code>vg</code>&nbsp;=&nbsp;0.9&nbsp;V and <code>rd</code>&nbsp;=&nbsp;5&nbsp;kΩ, where the overdrive is 0.4&nbsp;V:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Margin</th><th>By the formula</th><th>Slope along <code>vg</code>, per volt</th><th>Slope along <code>rd</code>, per ohm</th></tr></thead>
+<tbody>
+<tr><td><code>gain</code></td><td><code>k</code>&nbsp;·&nbsp;overdrive&nbsp;·&nbsp;<code>rd</code>&nbsp;/&nbsp;10&nbsp;−&nbsp;1</td><td>1.0</td><td>8.0&nbsp;·&nbsp;10<sup>−5</sup></td></tr>
+<tr><td><code>bias</code></td><td>(3.3&nbsp;−&nbsp;current&nbsp;·&nbsp;<code>rd</code>)&nbsp;/&nbsp;1.2&nbsp;−&nbsp;1</td><td>−3.3</td><td>−1.3&nbsp;·&nbsp;10<sup>−4</sup></td></tr>
+<tr><td><code>power</code></td><td>1&nbsp;−&nbsp;current&nbsp;/&nbsp;200&nbsp;µA</td><td>−4.0</td><td>0</td></tr>
+</tbody></table></div>
+
+<p>Read a row as a trade. Ten millivolts more at the gate buy 0.01 of gain margin and cost 0.033 of bias margin and 0.04 of power margin. The zero says something too: the resting current does not depend on <code>rd</code> at all, so no change of the resistor will ever fix a power problem. This table is what the gradient method of <a class="ch" href="#sizing">chapter 16</a> sees at its first candidate, and a designer who has it can often see the next move without any search.</p>
+
+<p>Two promises come with gradients. A run that asks for them gives the same values, the same event times and the same records as the run without; the slopes are added, and nothing is disturbed. And a run that asks for none computes none, and costs what it always did.</p>
+
+<h4>The table, from the run</h4>
+
+<p>Here is that run, with the tolerance of <a class="ch" href="#exploring">chapter 14</a> and one row of one signal kept:</p>
+
+<pre data-lang="sh">piperine run look --reltol 1e-6 --gradients vg --gradients rd --print rest --from 950e-9 --print-step 100e-9</pre>
+
+<pre data-lang="text" data-cli-output="piperine run look --reltol 1e-6 --gradients vg --gradients rd --print rest --from 950e-9 --print-step 100e-9" data-cli-project="stage">run look: transient, top Stage
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-5.995020e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.994445e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.083323e0
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999875e-1
+
+time         Stage.rest  d(Stage.rest)/d(Stage.vg)  d(Stage.rest)/d(Stage.rd)
+1.000000e-6  2.499988e0  -3.999980e0                -1.600017e-4
+
+gradients
+record                     field   param     value
+@9.000000e-7 Stage checks  margin  Stage.vg  9.999950e-1
+@9.000000e-7 Stage checks  margin  Stage.rd  8.009920e-5
+@9.000000e-7 Stage checks  margin  Stage.vg  -4.450485e-7
+@9.000000e-7 Stage checks  margin  Stage.rd  -1.312212e-6
+@9.000000e-7 Stage checks  margin  Stage.vg  -3.333317e0
+@9.000000e-7 Stage checks  margin  Stage.rd  -1.333347e-4
+@9.000000e-7 Stage checks  margin  Stage.vg  -3.999980e0
+@9.000000e-7 Stage checks  margin  Stage.rd  8.000087e-10</pre>
+
+<p>Three things are printed. First the four margins, as in every run of this bench. Then the table of the signal, with two more columns. Then the table headed <code>gradients</code>: two rows for each record, one for each param, in the order the records were written, so the first pair belongs to <code>gain</code>, the second to <code>speed</code>, the third to <code>bias</code> and the last to <code>power</code>.</p>
+
+<p>Hold it against the table you made by hand. The gain margin gains 1.00 per volt of <code>vg</code> and 8.0&nbsp;·&nbsp;10<sup>−5</sup> per ohm of <code>rd</code>. The bias margin loses 3.33 per volt and 1.33&nbsp;·&nbsp;10<sup>−4</sup> per ohm. The power margin loses 4.00 per volt, and its slope along <code>rd</code> is 8&nbsp;·&nbsp;10<sup>−10</sup>, which is the zero of the hand table as a solver computes it. The second pair is the one the hand table left out: the <code>speed</code> margin barely moves along either param here, because at 5&nbsp;kΩ the drain settles long before it is measured.</p>
+
+<p>The signal's own columns are worth a look too. The slope of the resting voltage along <code>vg</code> is −4.0: one millivolt more at the gate, four millivolts less at the drain. That is the gain of the stage at this design, read from a run in which the gate never moved.</p>
+
+<h3>From slopes to a move</h3>
+
+<p>A slope lets you predict a run before you make it. The gain margin at the first guess is −0.60, and its slope along <code>rd</code> is 8.0&nbsp;·&nbsp;10<sup>−5</sup> per ohm. So 1&nbsp;kΩ more should give 0.08 more. The coarse sweep of <a class="ch" href="#exploring">chapter 14</a> ran that point: at 6&nbsp;kΩ the gain margin is −0.52. The prediction holds, and it would hold as well for 10&nbsp;kΩ more, because the gain of this stage is a straight line in <code>rd</code>.</p>
+
+<p>Along <code>vg</code> it is not. The slope of the power margin is −4.0 per volt, and the margin is 0.20, so the straight line says that the stage reaches its current limit 50&nbsp;mV higher, at 0.95&nbsp;V. The formula says 0.947&nbsp;V: close, and not equal, because the current grows with the square of the overdrive. A slope is the truth at one point and an estimate around it, better the smaller the step.</p>
+
+<p>The slopes also tell you what cannot be done from here. To raise the gain margin from −0.60 to zero by <code>vg</code> alone would take 0.6&nbsp;V at this slope, and the power margin, at −4.0 per volt, is gone after 0.05&nbsp;V. By <code>rd</code> alone it takes 0.60&nbsp;/&nbsp;8.0&nbsp;·&nbsp;10<sup>−5</sup>, or 7.5&nbsp;kΩ more, and the bias margin, at −1.33&nbsp;·&nbsp;10<sup>−4</sup> per ohm, pays 1.0 of the 1.08 it has. So <code>rd</code> is the param to move, the resting voltage is what it will cost, and the design at 12.5&nbsp;kΩ will be nearly out of bias room. That is the lower end of the window of <a class="ch" href="#exploring">chapter 14</a>, found from one run.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistake</p>
+  <p>Comparing two slopes with different units. 1.0 per volt against 8.0&nbsp;·&nbsp;10<sup>−5</sup> per ohm says nothing about which param is stronger: a volt is a huge change of <code>vg</code>, and an ohm is no change of <code>rd</code> at all. Multiply each slope by a change you could really make, one percent of the value or the tolerance of the part, and compare the products. One percent of <code>vg</code> is 9&nbsp;mV and moves the gain margin by 0.009; one percent of <code>rd</code> is 50&nbsp;Ω and moves it by 0.004.</p>
+</div>
+
+<p>That multiplication, for every margin and every param, is a small program. A session that asked for gradients has them in its outcome, in the order of the table: for each record, each param. The program pairs them with the margins and prints what one percent of each value does:</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="trade" data-host-project="stage">import piperine
+
+steps = {"Stage.vg": 0.01 * 0.9, "Stage.rd": 0.01 * 5e3}  # one percent of each value
+
+with piperine.Project.open(".").session("look", gradients=["vg", "rd"], reltol=1e-6) as session:
+    session.run()
+    names = [path for path, _ in session.verdict().targets]
+    slopes = session.outcome.gradients.entries
+
+print("margin        1 % of vg  1 % of rd")
+for row, name in enumerate(names):
+    moves = [entry.value * steps[entry.param] for entry in slopes[2 * row : 2 * row + 2]]
+    print(f"{name:&lt;12}  {moves[0]:+9.4f}  {moves[1]:+9.4f}")</pre>
+<pre data-lang="rust" data-host-run="trade" data-host-project="stage">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, Verdict};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let steps = [0.01 * 0.9, 0.01 * 5e3]; // one percent of vg and of rd
+    let project = Project::at(Path::new("."))?;
+    let flags = RequestOverrides { gradients: vec!["vg".into(), "rd".into()], reltol: Some(1e-6), ..RequestOverrides::default() };
+    let spec = project.request(Some("look"), &amp;flags)?;
+    let mut session = Session::open(&amp;project, &amp;spec, &amp;Settings::from_environment()?)?;
+    let mut verdict = Verdict::new();
+    session.run(&amp;mut verdict)?;
+    let gradients = session.outcome().gradients.as_ref().ok_or("the run carried no gradients")?;
+
+    println!("margin        1 % of vg  1 % of rd");
+    for (target, slopes) in verdict.targets().iter().zip(gradients.entries.chunks(2)) {
+        if let [Ok(along_vg), Ok(along_rd)] = [&amp;slopes[0].value, &amp;slopes[1].value] {
+            println!("{:&lt;12}  {:+9.4}  {:+9.4}", target.label(), along_vg * steps[0], along_rd * steps[1]);
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="trade">margin        1 % of vg  1 % of rd
+Stage.gain      +0.0090    +0.0040
+Stage.speed     -0.0000    -0.0001
+Stage.bias      -0.0300    -0.0067
+Stage.power     -0.0360    +0.0000</pre>
+
+<p>Now the columns can be compared, because both are in the same unit: margin per one percent. The gate is the stronger knob on every margin it touches, and the costly one: one percent of <code>vg</code> buys 0.009 of gain and pays 0.030 of bias and 0.036 of power. One percent of <code>rd</code> buys 0.004 of gain for 0.007 of bias and no power at all. Per unit of gain bought, the resistor costs 1.7 of bias where the gate costs 3.3 of bias and 4 of power, and that ratio is the whole argument for moving <code>rd</code>.</p>
+
+<p>The <code>speed</code> row is zero to four places: at this design the drain has settled long before it is read, and the sign in front of a zero only says from which side it was rounded.</p>
+
+<h3>A slope through an event</h3>
+
+<p>So far every result was a voltage, or made of voltages. Many results of a mixed-signal design are something else: the time at which something happened. When does the comparator fire? How long is the pulse? Such a time is the time of an event, and an event has a slope too.</p>
+
+<p>The smallest example is a delay. A capacitor charges through a resistor towards 1&nbsp;V, and the comparator of <a class="ch" href="#mixed">chapter 9</a> fires when it passes a threshold of 0.5&nbsp;V. The project is called <code>edge</code>, and the parts are in its crate root:</p>
+
+<!-- cli-file: edge/src/lib.msl -->
+<pre data-lang="msl">/// Ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// Ideal capacitor, empty at the start.
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+/// A constant voltage on `p`, referred to ground.
+pub module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+
+/// Comparator, right from the operating point: the event says which way it went.
+pub module Comparator(inp: Electrical, inn: Electrical, out q: Bit = false) {
+    ttol: f64 = 1p;
+    signal over: Tracked;
+    signal under: Tracked;
+    let up = above(over, ttol);
+    let dn = above(under, ttol);
+}
+analog for Comparator { potential(over) +> v(inp, inn); potential(under) +> -v(inp, inn); }
+digital for Comparator { on up || dn { q <- up; } }</pre>
+
+<p>The bench wires them and writes down the time of the edge, as a record and as two margins that the next chapter will use:</p>
+
+<!-- cli-file: edge/benches/edge.msl -->
+<pre data-lang="msl">use edge::{Capacitor, Comparator, Resistor, Vdc};
+
+/// A capacitor charges through a resistor; the comparator fires when it passes the threshold.
+module Edge() {
+    /// The charging resistor, in ohms.
+    r: f64 = 1k where r >= 100.0 && r <= 10k;
+    signal supply: Electrical;
+    signal cap: Electrical = 0.0;
+    signal level: Electrical;
+    signal fired: Bit;
+    let v1 = Vdc(supply) { dc: 1.0 };
+    let r1 = Resistor(supply, cap) { r };
+    let c1 = Capacitor(cap, gnd) { c: 1u };
+    let vth = Vdc(level) { dc: 0.5 };
+    let cmp = Comparator(cap, level, fired);
+}
+digital for Edge {
+    on fired.rise() {
+        emit("edge", t: now());
+        target("late", now() / 1m - 1.0);
+        target("soon", 1.0 - now() / 2m);
+    }
+}</pre>
+
+<!-- cli-file: edge/Piperine.toml -->
+<pre data-lang="toml">[package]
+name = "edge"
+version = "0.1.0"
+
+[run.fire]
+bench = "benches/edge.msl"
+analysis = "transient"
+stop = 4e-3
+max_step = 10e-6
+print = ["cap"]
+from = 3.9e-3
+print_step = 100e-6</pre>
+
+<p>You can say when the edge comes before any run. The capacitor follows 1&nbsp;V&nbsp;·&nbsp;(1&nbsp;−&nbsp;e<sup>−t/RC</sup>), with RC&nbsp;=&nbsp;1&nbsp;kΩ&nbsp;·&nbsp;1&nbsp;µF&nbsp;=&nbsp;1&nbsp;ms, and it passes half of its final value at RC&nbsp;·&nbsp;ln&nbsp;2: 693&nbsp;µs. Two slopes follow from the same formula. A higher threshold is reached later, by RC&nbsp;/&nbsp;(1&nbsp;V&nbsp;−&nbsp;threshold), or 2&nbsp;ms for each volt. And the time is proportional to the resistor, so its slope along <code>r</code> is the time over the resistance: 693&nbsp;µs&nbsp;/&nbsp;1&nbsp;kΩ, or 0.693&nbsp;µs for each ohm. Now ask the run:</p>
+
+<pre data-lang="sh">piperine run fire --gradients vth.dc --gradients r</pre>
+
+<pre data-lang="text" data-cli-output="piperine run fire --gradients vth.dc --gradients r" data-cli-project="edge">run fire: transient, top Edge
+@6.931651e-4 Edge checks kind="target" name="late" margin=-3.068349e-1
+@6.931651e-4 Edge checks kind="target" name="soon" margin=6.534175e-1
+@6.931651e-4 Edge edge t=6.931651e-4
+
+time         Edge.cap     d(Edge.cap)/d(Edge.vth.dc)  d(Edge.cap)/d(Edge.r)
+3.900000e-3  9.797578e-1  -4.918695e-7                -7.894455e-5
+4.000000e-3  9.816843e-1  -4.450569e-7                -7.326317e-5
+
+gradients
+record                    field   param        value
+@6.931651e-4 Edge checks  margin  Edge.vth.dc  2.000000e0
+@6.931651e-4 Edge checks  margin  Edge.r       6.931321e-4
+@6.931651e-4 Edge checks  margin  Edge.vth.dc  -1.000000e0
+@6.931651e-4 Edge checks  margin  Edge.r       -3.465661e-4
+@6.931651e-4 Edge edge    t       Edge.vth.dc  2.000000e-3
+@6.931651e-4 Edge edge    t       Edge.r       6.931321e-7</pre>
+
+<p>The last two rows are the slopes of the field <code>t</code> of the record <code>edge</code>: 2.000&nbsp;·&nbsp;10<sup>−3</sup> seconds per volt of threshold and 6.931&nbsp;·&nbsp;10<sup>−7</sup> seconds per ohm. Both are the hand values. The four rows above them are the two margins, which are that same time divided by a millisecond and by two.</p>
+
+<p>How can an event have a slope, when it either happens or does not? Because of how it is found. The comparator fires when a waveform crosses a level. Move a param a little and the waveform moves a little, up or down, at every instant. The crossing then comes a little earlier or later, and by how much is plain geometry: the amount the waveform moved at the crossing, divided by how steeply it was rising there. A waveform that rises fast gives a time that hardly moves; one that creeps up to its level gives a time that moves a lot.</p>
+
+<p>The run knows both numbers at the moment of the crossing, so it knows the slope of the time. Everything the event then sets in motion, a bit that flips, a switch that closes, a pulse that starts, inherits that slope.</p>
+
+<p>Look once more at the signal's table. The slope of <code>cap</code> along <code>vth.dc</code> should be zero, since no threshold moves the charging of a capacitor, and the run prints −4.9&nbsp;·&nbsp;10<sup>−7</sup>. The threshold moves the edge, the solver lands a step on the edge, and the small error of the steps moves with them. A slope is as exact as the run it comes from: tighten <code>reltol</code> and this one shrinks towards zero with the error.</p>
+
+<h4>A param without a slope</h4>
+
+<p>The comparator has a param of its own, <code>ttol</code>: how exactly the crossing is to be found in time. Ask for the slope of the edge along it:</p>
+
+<pre data-lang="sh">piperine run fire --gradients cmp.ttol</pre>
+
+<pre data-lang="text" data-cli-output="piperine run fire --gradients cmp.ttol" data-cli-project="edge" data-cli-stream="stderr">error: E0809: `Edge.cmp.ttol` has no gradient: it is structural: another value of it makes the instance again</pre>
+
+<p>The run is refused before it starts. <code>ttol</code> is an argument of <code>above</code>, and such an argument is part of how the instance is built: another value of it makes another detector, and two detectors have no slope between them. The table of params of <code>piperine info</code> says so ahead of any run, in its last column. The listing shows that table; the command prints more below it, which <a class="ch" href="#cli">chapter 41</a> goes through.</p>
+
+<pre data-lang="sh">piperine info fire</pre>
+
+<pre data-lang="text" data-cli-output="piperine info fire" data-cli-project="edge" data-cli-lines="1-10">info fire: top Edge
+
+params
+path           type  value         where                   origin     structural  gradient
+Edge.r         f64   1.000000e3    r &gt;= 100.0 &amp;&amp; r &lt;= 10k  default    false       yes
+Edge.v1.dc     f64   1.000000e0    -                       placement  false       yes
+Edge.r1.r      f64   1.000000e3    r &gt; 0.0                 placement  false       yes
+Edge.c1.c      f64   1.000000e-6   c &gt; 0.0                 placement  false       yes
+Edge.vth.dc    f64   5.000000e-1   -                       placement  false       yes
+Edge.cmp.ttol  f64   1.000000e-12  -                       default    true        structural
+
+ports
+name  direction  type
+
+streams
+stream       fields
+Edge.edge    t: f64
+Edge.checks  margin: f64
+
+aliases
+alias  target  bindings  instances
+
+opvars
+path            type
+Edge.c1.q       f64
+Edge.cmp.over   f64
+Edge.cmp.under  f64
+
+items
+item  kind  type
+
+sites
+site         fields
+Edge.edge    t: f64
+Edge.checks  kind: str, name: str, margin: f64
+Edge.checks  kind: str, name: str, margin: f64</pre>
+
+<h3>An edge that is about to vanish</h3>
+
+<p>The edge of the delay always comes: a capacitor that charges towards 1&nbsp;V passes 0.5&nbsp;V sooner or later. Many edges are less sure. A comparator that watches a sine fires only if the sine reaches its level, and the nearer the level is to the peak, the less it takes to lose the edge altogether. What is the slope of an edge that a hair more of threshold would remove? Add a bench to <code>edge</code>, and a run for it:</p>
+
+<!-- cli-file: edge/benches/peak.msl -->
+<pre data-lang="msl">use edge::{Comparator, Vdc};
+
+/// A sine of 1 V and 1 kHz around ground.
+module Sine(p: Electrical) {}
+analog for Sine { v(p) +&gt; (2.0 * PI * 1k * now()).sin(); }
+
+/// A sine and a level: the comparator fires when the sine passes the level on its way up.
+module Peak() {
+    signal wave: Electrical;
+    signal level: Electrical;
+    signal fired: Bit;
+    signal when: Bit&lt;f64&gt; = 0.0;
+    let v1 = Sine(wave);
+    let vth = Vdc(level) { dc: 0.5 };
+    let cmp = Comparator(wave, level, fired);
+}
+digital for Peak {
+    on fired.rise() { when &lt;- now(); emit("edge", t: now()); }
+    on at(400u) { emit("seen", t: when); }
+}</pre>
+
+<!-- cli-file: edge/Piperine.toml -->
+<pre data-lang="toml">[run.peak]
+bench = "benches/peak.msl"
+analysis = "transient"
+stop = 0.5e-3
+max_step = 2e-6
+print = ["wave"]
+from = 450e-6
+print_step = 100e-6</pre>
+
+<p>The source writes its voltage from the time, <code>now()</code>. The bench keeps the time of the edge in <code>when</code>, which stays at 0 until an edge comes, and writes two records: <code>edge</code> at the edge itself, and <code>seen</code> at 400&nbsp;µs, which reports <code>when</code> whether an edge came or not.</p>
+
+<p>The pencil first. A sine of 1&nbsp;V and 1&nbsp;kHz passes a level <em>L</em> on its way up at arcsin(<em>L</em>)&nbsp;/&nbsp;(2π&nbsp;·&nbsp;1&nbsp;kHz), which is 83.3&nbsp;µs for 0.5&nbsp;V. The slope of that time along the level is 1 over how fast the sine rises there, 1&nbsp;/&nbsp;(2π&nbsp;·&nbsp;1&nbsp;kHz&nbsp;·&nbsp;√(1&nbsp;−&nbsp;<em>L</em>²)): 0.184&nbsp;ms for each volt at 0.5&nbsp;V, 1.13&nbsp;ms at 0.99&nbsp;V and 11.3&nbsp;ms at 0.9999&nbsp;V. The sine is flat at its peak, so the slope grows without end as the level climbs to 1&nbsp;V, and above 1&nbsp;V there is no edge. Sweep the threshold through six values, three below the peak, two a hair to either side of it and one clear above:</p>
+
+<pre data-lang="sh">piperine run peak --gradients vth.dc --sweeps vth.dc=0.5,0.99,0.9999,0.9999999,1.0000005,1.001 --jobs 4</pre>
+<pre data-lang="text" data-cli-output="piperine run peak --gradients vth.dc --sweeps vth.dc=0.5,0.99,0.9999,0.9999999,1.0000005,1.001 --jobs 4" data-cli-project="edge" data-cli-lines="1-42">run peak: transient, top Peak, 6 points, 4 at once
+point 0 (Peak.vth.dc = 0.5):
+@8.333333e-5 Peak edge t=8.333333e-5
+@4.000000e-4 Peak seen t=8.333333e-5
+
+gradients
+record                  field  param        value
+@8.333333e-5 Peak edge  t      Peak.vth.dc  1.837763e-4
+@4.000000e-4 Peak seen  t      Peak.vth.dc  1.837763e-4
+point 1 (Peak.vth.dc = 0.99):
+@2.274733e-4 Peak edge t=2.274733e-4
+@4.000000e-4 Peak seen t=2.274733e-4
+
+gradients
+record                  field  param        value
+@2.274733e-4 Peak edge  t      Peak.vth.dc  1.128220e-3
+@4.000000e-4 Peak seen  t      Peak.vth.dc  1.128220e-3
+point 2 (Peak.vth.dc = 0.9999):
+@2.477527e-4 Peak edge t=2.477527e-4
+@4.000000e-4 Peak seen t=2.477527e-4
+
+gradients
+record                  field  param        value
+@2.477527e-4 Peak edge  t      Peak.vth.dc  1.127171e-2
+@4.000000e-4 Peak seen  t      Peak.vth.dc  1.127171e-2
+point 3 (Peak.vth.dc = 0.9999999):
+@2.500000e-4 Peak edge t=2.500000e-4
+@4.000000e-4 Peak seen t=2.500000e-4
+
+gradients
+record                  field  param        value
+@2.500000e-4 Peak edge  t      Peak.vth.dc  E0807: `Peak.cmp.cross:0` only touches its level at 2.5e-4 s, so its time has no derivative
+@4.000000e-4 Peak seen  t      Peak.vth.dc  E0808: a small change of the param makes `Peak.cmp.cross:0` appear, disappear, change its order or commit another value
+point 4 (Peak.vth.dc = 1.0000005):
+@4.000000e-4 Peak seen t=0.000000e0
+
+gradients
+record                  field  param        value
+@4.000000e-4 Peak seen  t      Peak.vth.dc  E0808: a small change of the param makes `Peak.cmp.cross:0` appear, disappear, change its order or commit another value
+point 5 (Peak.vth.dc = 1.001):
+@4.000000e-4 Peak seen t=0.000000e0
+
+gradients
+record                  field  param        value
+@4.000000e-4 Peak seen  t      Peak.vth.dc  0.000000e0
+Peak.vth.dc  time         Peak.wave     d(Peak.wave)/d(Peak.vth.dc)
+5.000000e-1  5.000000e-4  1.224647e-16  0.000000e0
+9.900000e-1  5.000000e-4  1.224647e-16  0.000000e0
+9.999000e-1  5.000000e-4  1.224647e-16  0.000000e0
+9.999999e-1  5.000000e-4  1.224647e-16  0.000000e0
+1.000001e0   5.000000e-4  1.224647e-16  0.000000e0
+1.001000e0   5.000000e-4  1.224647e-16  0.000000e0</pre>
+
+<p>Each point of a sweep prints its own table of gradients. Read the six in order:</p>
+
+<ul>
+<li><strong>At 0.5&nbsp;V, 0.99&nbsp;V and 0.9999&nbsp;V</strong> the edge has the slope of the pencil: 1.84&nbsp;·&nbsp;10<sup>−4</sup>, 1.13&nbsp;·&nbsp;10<sup>−3</sup> and 1.13&nbsp;·&nbsp;10<sup>−2</sup> seconds per volt. The record <code>seen</code> has the same slope as <code>edge</code>: it reads a signal that holds the time of the edge, and what an event writes inherits the slope of the event.</li>
+<li><strong>At 0.9999999&nbsp;V</strong> the edge still comes, at the top of the sine, and the run prints no number for its slope. It prints <strong>E0807</strong>: the crossing only touches its level. The name in the message, <code>Peak.cmp.cross:0</code>, is the first crossing detector inside the instance <code>cmp</code>. The record <code>seen</code> gets <strong>E0808</strong>: what it reports hangs on an event that a small change of the param would remove.</li>
+<li><strong>At 1.0000005&nbsp;V</strong> there is no edge, and <code>seen</code> reports 0. Its slope is not 0, and the run does not say so: a hair less threshold and an edge appears, and the 0 jumps to 250&nbsp;µs. E0808 again.</li>
+<li><strong>At 1.001&nbsp;V</strong> the level is out of reach, no small change brings an edge, and the slope of <code>seen</code> is a true zero. The run prints it as a number.</li>
+</ul>
+
+<p>The two codes are the tool declining to print a number that would mislead: a slope of eleven milliseconds per volt is a fact about the circuit, and a slope taken where the edge is about to vanish is a fact about nothing. A diagnostic stands in the place of the number, in that row only. The run itself is not refused, and its values and records are the ones of the run without gradients.</p>
+
+<h3>What has no gradient, and why</h3>
+
+<p>This section is the part of the chapter to come back to. A slope exists only where a small change of the param makes a small change of the result. Where that fails, the tool does not print a zero or a guess. It refuses by name, or puts a diagnostic in the place of the number. You have seen three of the four cases happen:</p>
+
+<div class="table-wrap"><table class="codes">
+<thead><tr><th>Code</th><th>What happened</th><th>Why there is no slope</th></tr></thead>
+<tbody>
+<tr><td>E0809</td><td>The run asks for the gradient by a param that has none. It is refused before it starts, with the reason: the param only selects (it is read by nothing but an <code>if</code> or a <code>match</code>, or by a <code>for</code> or an <code>if</code> that places hardware, <a class="ch" href="#modules">chapter 5</a>), it feeds only values that are not real numbers, it changes the structure, as <code>ttol</code> did, it is not an <code>f64</code>, or the run rules it out itself.</td><td>Such a param does not move anything smoothly. It switches between circuits, and two circuits have no slope between them.</td></tr>
+<tr><td>E0807</td><td>A crossing fired where its expression barely touches the level: a grazing crossing, as the sine at 0.9999999&nbsp;V. The diagnostic names the crossing and the time.</td><td>A touch more of the param and the waveform misses the level altogether. The event's time has no slope at the point where the event is about to vanish.</td></tr>
+<tr><td>E0808</td><td>An event would appear, disappear or change places with another for a tiny change of the param, as the edge of the sine on either side of its peak. The diagnostic names the event.</td><td>The run on either side of that change is a different sequence of events. The result jumps there.</td></tr>
+<tr><td>P0010</td><td>The run asks for a gradient it does not carry: in an analysis other than <code>op</code>, <code>dc</code> and <code>transient</code>; through a reaction that runs a firmware (Part 4); or together with a host program that sets a param in the middle of the run (<a class="ch" href="#host">chapter 42</a>).</td><td>A firmware cannot be run again a little differently to see what changes, and a param with two values in one run has no single slope.</td></tr>
+</tbody></table></div>
+
+<p>Three things about these. First, a diagnostic replaces only the numbers that depend on the event it names. The rest of the table keeps its slopes. Second, a run can rule a param out on purpose, with the key <code>exclude_gradients</code> or the flag <code>--exclude-gradients</code>, a list of paths like <code>gradients</code>. A manifest does that for a param whose slope nobody should take, so that a flag or a search that asks for it is told so. The request is then the refusal of the first row:</p>
+
+<pre data-lang="sh">piperine run fire --gradients r --exclude-gradients r</pre>
+<pre data-lang="text" data-cli-output="piperine run fire --gradients r --exclude-gradients r" data-cli-project="edge" data-cli-stream="stderr">error: E0809: `Edge.r` has no gradient: the request excludes it (`exclude_gradients`)</pre>
+
+<p>Third, a value that is not a real number, a <code>bool</code> or a count, never has a slope of its own, and that is not an error. It acts on the result through the <em>times</em> of the events it causes, and those times do have slopes: a comparator's edge moves earlier or later as a threshold moves, and everything after the edge feels it. This is how a gradient passes through the switching of a converter.</p>
+
+<p><code>piperine info</code> tells you ahead of any run which params have a gradient: its table of params has a column <code>gradient</code>, with <code>yes</code> or the reason why not. In a search that follows the slopes (<code>method = "gradient"</code>, <a class="ch" href="#sizing">chapter 16</a>), a candidate that meets E0807 or E0808 makes the search shrink its region and try nearer; if it cannot get away from the event, the search ends with that diagnostic and not with a made-up answer.</p>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>In <code>edge</code>, ask for the slope of the edge's time along <code>c1.c</code>. Work it out first: the time is proportional to the capacitance, as it is to the resistance. Then raise the threshold to 0.9&nbsp;V with <code>--param vth.dc=0.9</code> and ask for the slope along <code>vth.dc</code> again. It was 2&nbsp;ms per volt at 0.5&nbsp;V. Why is it five times larger now, and what happens to it as the threshold nears 1&nbsp;V?</p>
+  <p>(Along <code>c1.c</code> the run prints 6.93&nbsp;·&nbsp;10<sup>2</sup> seconds per farad: 693&nbsp;µs over 1&nbsp;µF, the mirror of the slope along <code>r</code>. At 0.9&nbsp;V the edge comes at 2.30&nbsp;ms and its slope is 1.000&nbsp;·&nbsp;10<sup>−2</sup> seconds per volt, RC&nbsp;/&nbsp;(1&nbsp;V&nbsp;−&nbsp;0.9&nbsp;V): the capacitor creeps up to a level near its final value, and a time read off a creeping waveform moves a lot. The slope grows without end as the threshold nears 1&nbsp;V, where the edge never comes.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>One run now tells you which part to move, what the move buys and what it costs, for voltages and for the times of events alike. So far you made the moves yourself, one prediction at a time. In <a class="ch" href="#sizing">chapter 16</a> a program makes them: first by comparing candidates, with no slopes at all, and then along the slopes of this chapter, which is where a table of slopes turns hundreds of runs into tens. And in <a class="ch" href="#tolerances">chapter 17</a> the same table, multiplied by the tolerance of each part, says which part is to blame for a unit that fails.</p>
+</section>
+

@@ -1,0 +1,1589 @@
+<section id="tolerances" class="chapter">
+<p class="ch-num">Chapter 17</p>
+<h2>Parts that are not exact</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> size a design with a search, and tell a search that ended in the wrong place (<a class="ch" href="#sizing">chapter 16</a>). <strong>By the end of this chapter</strong> you have built the winner of that search five hundred times with parts that are not exact and found that one unit in four works, let the search centre the design to 80&nbsp;%, confirmed 78.5&nbsp;% on two thousand units it had never seen, and found from one run with slopes which part costs the yield: the transistor, and not the resistor. <strong>It prepares</strong> <a class="ch" href="#converter">chapter 18</a>, which asks all of this of a converter.</p>
+</div>
+
+<p>The search of <a class="ch" href="#sizing">chapter 16</a> answered for one exact circuit: this transistor, this resistor, this load. Nobody builds that circuit. A resistor is its value give or take a percent, a transistor is whatever the wafer made of it, and the design has to work for nearly all of them. The share of the units that meet every wish is the <strong>yield</strong>, and the tool that counts it is the Monte Carlo run, the second of the loops over runs: build the circuit many times over with parts drawn at random, and count. You need <a class="ch" href="#exploring">chapter 14</a> and <a class="ch" href="#sizing">chapter 16</a>, and the slopes of <a class="ch" href="#slopes">chapter 15</a> for one section.</p>
+
+<h3>A first count: a thousand dividers</h3>
+
+<p>A 1&nbsp;kΩ resistor from a drawer is not 1&nbsp;kΩ. Take the divider of the project <code>tune</code> (<a class="ch" href="#exploring">chapter 14</a>), 5&nbsp;V into 1&nbsp;kΩ over 4&nbsp;kΩ, and suppose each of the two resistors is off by about 1&nbsp;%, while the node <code>b</code> has to stay within 20&nbsp;mV of 4&nbsp;V. How many of the dividers you build will? First let the design judge itself. Add this to <code>benches/divider.msl</code>:</p>
+
+<!-- cli-file: tune/benches/divider.msl -->
+<pre data-lang="msl">digital for Divider {
+    on at(1u) {
+        let away = (v(b) - 4.0).abs();
+        target("margin", 0.02 - away);
+        require("window", away < 0.02);
+    }
+}</pre>
+
+<p>One microsecond into a transient, <code>require</code> says pass or fail, and <code>target</code> gives the margin: how much of the 20&nbsp;mV is left. Then add a run that builds a thousand dividers:</p>
+
+<!-- cli-file: tune/Piperine.toml -->
+<pre data-lang="toml">[run.yield]
+bench = "benches/divider.msl"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 1000, seed = 7 }
+vary = [{ param = "Resistor::r", dist = "normal", rel = 0.01, per = "instance" }]</pre>
+
+<p><code>vary</code> names what is not exact: the <code>r</code> of every <code>Resistor</code>, drawn from a normal distribution around the value the design gives it, with a standard deviation of 1&nbsp;% of that value. <code>per = "instance"</code> draws <code>r1</code> and <code>r2</code> apart, as two parts from a drawer are; <code>per = "global"</code> would move both by the same deviate, as two parts of one wafer move. Each build is a <strong>draw</strong>. A thousand rows are a lot to read, so ask the command for four:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run yield --mc draws=4,seed=7 --jobs 4</pre>
+<pre data-lang="text" data-cli-output="piperine run yield --mc draws=4,seed=7 --jobs 4" data-cli-project="tune">run yield: transient, top Divider, 4 draws, seed 7, 4 at once
+point 0 (Divider.r1.r = 1010.3443952659143, Divider.r2.r = 4036.4023189960344):
+@1.000000e-6 Divider checks kind="target" name="margin" margin=1.901416e-2
+point 1 (Divider.r1.r = 1022.048225729503, Divider.r2.r = 4032.4643854105034):
+@1.000000e-6 Divider checks kind="target" name="margin" margin=8.974502e-3
+point 2 (Divider.r1.r = 990.79550270237, Divider.r2.r = 3964.626833214483):
+@1.000000e-6 Divider checks kind="target" name="margin" margin=1.970844e-2
+point 3 (Divider.r1.r = 986.7374849256605, Divider.r2.r = 4004.562520775312):
+@1.000000e-6 Divider checks kind="target" name="margin" margin=8.457400e-3
+draw  Divider.r1.r  Divider.r2.r  Divider.margin  window
+0     1.010344e3    4.036402e3    1.901416e-2     true
+1     1.022048e3    4.032464e3    8.974502e-3     true
+2     9.907955e2    3.964627e3    1.970844e-2     true
+3     9.867375e2    4.004563e3    8.457400e-3     true
+yield: 100 % (4 of 4 draws)</pre>
+<pre data-lang="python" data-host-run="tolerance" data-host-project="tune">import piperine
+
+report = piperine.Project.open(".").monte_carlo("yield")
+for path, value in report.draws[0].values.items():
+    print(f"draw 0: {path} = {value:.1f}")
+passed = round(report.yield_share * len(report.draws))
+print(f"{passed} of {len(report.draws)} draws pass: yield {100 * report.yield_share:.1f} %")</pre>
+<pre data-lang="rust" data-host-run="tolerance" data-host-project="tune">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, Unwatched};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::at(Path::new("."))?;
+    let spec = project.request(Some("yield"), &RequestOverrides::default())?;
+    let design = CompiledDesign::build(&project, &spec, &Settings::from_environment()?)?;
+    let batch = Batch::of(&spec)?.ok_or("the run has no batch key")?;
+    if let BatchReport::MonteCarlo(report) = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched)? {
+        for (path, value) in &report.draws[0].values {
+            println!("draw 0: {path} = {value:.1}");
+        }
+        let passed = report.draws.iter().filter(|draw| draw.passed(&[])).count();
+        println!("{passed} of {} draws pass: yield {:.1} %", report.draws.len(), 100.0 * report.yield_share);
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="tolerance">draw 0: Divider.r1.r = 1010.3
+draw 0: Divider.r2.r = 4036.4
+935 of 1000 draws pass: yield 93.5 %</pre>
+
+<p>The yield is 93.5&nbsp;%, so about one divider in fifteen misses the window. The <code>seed</code> is what makes this a result you can keep. The same seed gives the same draws, value for value, on one core or on eight, and the four rows the command printed are the first four of the thousand.</p>
+
+<p>A pencil gets close to that count. By the divider rule, a relative error of a resistor moves <code>b</code> by a fifth of it, up for <code>r2</code> and down for <code>r1</code>: 4&nbsp;V&nbsp;·&nbsp;0.2&nbsp;·&nbsp;1&nbsp;% is 8&nbsp;mV for each resistor. Two independent errors add by their squares, so <code>b</code> spreads by 8&nbsp;mV&nbsp;·&nbsp;√2, which is 11.3&nbsp;mV. The window is 20&nbsp;mV to each side, 1.77 spreads, and a normal error stays within 1.77 spreads 92.3&nbsp;% of the time. The run counted 93.5&nbsp;% of a thousand. A count of a thousand is good to about a point, for a reason this chapter comes to.</p>
+
+<h3>Will it survive real parts?</h3>
+
+<p>The winner of <code>size</code> sits in a corner, with two constraints at zero. That is what a search does: it uses up every bit of room, because room is what it trades for the objective. Now build that stage a thousand times with real parts. The resistor is off by a percent, the load by five, and no two transistors are alike. What happens to a design with no room at all?</p>
+
+<p>Set the params to the winner, say what is not exact, and name the margins that a good unit must keep:</p>
+
+<!-- cli-file: stage/Piperine.toml -->
+<pre data-lang="toml">[run.spread]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+reltol = 1e-6
+streams = ["sim"]
+params = { vg = 0.8547, rd = 16.69e3 }
+mc = { draws = 500, seed = 1, constraints = ["gain", "speed", "bias", "power"] }
+vary = [
+    { param = "rd", dist = "normal", rel = 0.01 },
+    { param = "cl.c", dist = "normal", rel = 0.05 },
+    { param = "m1.k", dist = "normal", rel = 0.05 },
+    { param = "m1.vt", dist = "normal", sigma = 10e-3 },
+]</pre>
+
+<p>The entry <code>constraints</code> of <code>mc</code> is what makes a margin count: a draw passes when every margin named there is zero or above. A draw is made around the value the design has at that moment, so the resistor is drawn around the 16.69&nbsp;kΩ of <code>params</code>. The resistor is drawn at <code>rd</code>, the param of the bench, and not at <code>load.r</code>. A param that an instance gets from another param is set through that one, and a draw of it is refused before anything runs:</p>
+
+<pre data-lang="sh">piperine run spread --mc draws=4,seed=1 --vary load.r=normal,rel=0.01</pre>
+<pre data-lang="text" data-cli-output="piperine run spread --mc draws=4,seed=1 --vary load.r=normal,rel=0.01" data-cli-project="stage" data-cli-stream="stderr">error: E0802: `Stage.load.r` is derived from `rd` of `Stage` by its placement: set that param instead</pre>
+
+<p>E0802 is the code of <a class="ch" href="#sizing">chapter 16</a> for a value that a param does not take from outside the source. Now the run as the manifest has it. First four draws, to see their shape:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run spread --mc draws=4,seed=1 --jobs 4</pre>
+<pre data-lang="text" data-cli-output="piperine run spread --mc draws=4,seed=1 --jobs 4" data-cli-project="stage">run spread: transient, top Stage, 4 draws, seed 1, 4 at once
+draw  Stage.rd    Stage.cl.c    Stage.m1.k   Stage.m1.vt  Stage.gain   Stage.speed   Stage.bias    Stage.power
+0     1.689605e4  9.944717e-13  2.133206e-3  5.054669e-1  2.605131e-1  -1.988464e-2  -8.164466e-2  3.495600e-1
+1     1.642755e4  1.024499e-12  2.053495e-3  4.921769e-1  2.245980e-1  -2.482096e-2  -9.726843e-2  3.253034e-1
+2     1.670291e4  9.852073e-13  2.062797e-3  4.982618e-1  2.297998e-1  4.215188e-2   -7.393570e-2  3.448078e-1
+3     1.689609e4  9.349466e-13  2.006461e-3  5.079202e-1  1.773053e-1  1.562573e-1   5.129584e-2   3.967703e-1
+yield: 25 % (1 of 4 draws)</pre>
+</div>
+
+<p>One row for each draw: the four values drawn, then the four margins. Three of these four units fail, each by a few percent of a limit. Now all five hundred:</p>
+
+<pre data-lang="sh">piperine test spread</pre>
+<pre data-lang="text" data-cli-output="piperine test spread" data-cli-project="stage">PASS spread (500 draws)
+yield: 25.4 % (127 of 500 draws)
+1 runs, 1 passed, 0 failed</pre>
+
+<p>One unit in four works. It could not be otherwise: the design sits on two edges, a random part pushes it over each edge half of the time, and a half of a half is a quarter. The search was not wrong. It answered the question it was given, which was about one exact circuit, and the question you care about is a thousand inexact ones. Note that the test still says <code>PASS</code>: margins only report, in a Monte Carlo run too. The yield line is the result.</p>
+
+<h3>Search for the yield</h3>
+
+<p>You could back away from the corner by hand. You can also ask the search for what you want: the values that make the most units pass. Give a run both <code>mc</code> and <code>optimize</code>, with <code>objective = "yield"</code>:</p>
+
+<!-- cli-file: stage/Piperine.toml -->
+<pre data-lang="toml">[run.center]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+reltol = 1e-6
+streams = ["sim"]
+params = { vg = 0.8547, rd = 16.69e3 }
+mc = { draws = 100, seed = 1, constraints = ["gain", "speed", "bias", "power"] }
+vary = [
+    { param = "rd", dist = "normal", rel = 0.01 },
+    { param = "cl.c", dist = "normal", rel = 0.05 },
+    { param = "m1.k", dist = "normal", rel = 0.05 },
+    { param = "m1.vt", dist = "normal", sigma = 10e-3 },
+]
+optimize = { vary = ["vg", "rd"], objective = "yield", max_iterations = 40 }</pre>
+
+<p>Each candidate is now a whole Monte Carlo run of a hundred draws, and its score is its yield. Every candidate gets the same hundred sets of part errors, because the seed is the same; so two candidates differ by their values and not by their luck. The search starts from the old winner, and this time the start matters twice: at your first guess no unit has a gain of 10, the yield is zero all around it, and a search for yield would stand on a plain.</p>
+
+<pre data-lang="sh">piperine test center</pre>
+<pre data-lang="text" data-cli-output="piperine test center" data-cli-project="stage">PASS center (90 candidates)
+best: Stage.vg = 0.8495808288574218, Stage.rd = 15423.073806762699 | yield = 8.000000e-1
+stopped: max_iterations (40 iterations) after 90 candidates
+1 runs, 1 passed, 0 failed</pre>
+
+<p>From 25&nbsp;% to 80&nbsp;%, by moving <code>rd</code> down to 15.4&nbsp;kΩ and <code>vg</code> down by 5&nbsp;mV: away from both edges. The budget of 40 moves is there on purpose. A yield is a count, so it moves in steps of one unit in a hundred. Near the top, many candidates have the same count, the search has nothing to compare, and it would spend hundreds of expensive candidates to learn nothing more. A larger budget would go to candidates that tie.</p>
+
+<p>One check is left, and it is the one people skip. The 80&nbsp;% was counted on the hundred draws the search itself tuned for, and a search will fit whatever it is shown. Judge the winner on draws it has never seen: another seed, and more of them.</p>
+
+<!-- cli-file: stage/Piperine.toml -->
+<pre data-lang="toml">[run.proof]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+reltol = 1e-6
+streams = ["sim"]
+params = { vg = 0.8496, rd = 15.42e3 }
+mc = { draws = 2000, seed = 2, constraints = ["gain", "speed", "bias", "power"] }
+vary = [
+    { param = "rd", dist = "normal", rel = 0.01 },
+    { param = "cl.c", dist = "normal", rel = 0.05 },
+    { param = "m1.k", dist = "normal", rel = 0.05 },
+    { param = "m1.vt", dist = "normal", sigma = 10e-3 },
+]</pre>
+
+<pre data-lang="sh">piperine test proof</pre>
+<pre data-lang="text" data-cli-output="piperine test proof" data-cli-project="stage">PASS proof (2000 draws)
+yield: 78.5 % (1571 of 2000 draws)
+1 runs, 1 passed, 0 failed</pre>
+
+<p>78.5&nbsp;% on two thousand fresh units. A little under the 80&nbsp;% the search reported, as expected, and a number you can put in a design review. The figure shows why it is not 100&nbsp;%:</p>
+
+<figure class="fig" id="fig-sizing-scatter">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 322" role="img" aria-labelledby="fig-sizing-scatter-t">
+<title id="fig-sizing-scatter-t">Five hundred units of the corner design and of the centered design</title>
+<line x1="70" y1="244.5" x2="340" y2="244.5" class="gr"/>
+<text x="62" y="248.5" class="mu sm" text-anchor="end">-0.2</text>
+<line x1="70" y1="189.5" x2="340" y2="189.5" class="gr"/>
+<text x="62" y="193.5" class="mu sm" text-anchor="end">0</text>
+<line x1="70" y1="134.5" x2="340" y2="134.5" class="gr"/>
+<text x="62" y="138.5" class="mu sm" text-anchor="end">0.2</text>
+<line x1="70" y1="79.5" x2="340" y2="79.5" class="gr"/>
+<text x="62" y="83.5" class="mu sm" text-anchor="end">0.4</text>
+<line x1="115.0" y1="272" x2="115.0" y2="277" class="ax"/>
+<text x="115.0" y="291" class="mu sm" text-anchor="middle">-0.4</text>
+<line x1="205.0" y1="272" x2="205.0" y2="277" class="ax"/>
+<text x="205.0" y="291" class="mu sm" text-anchor="middle">0</text>
+<line x1="295.0" y1="272" x2="295.0" y2="277" class="ax"/>
+<text x="295.0" y="291" class="mu sm" text-anchor="middle">0.4</text>
+<line x1="70" y1="272" x2="340" y2="272" class="ax"/>
+<line x1="70" y1="52" x2="70" y2="272" class="ax"/>
+<text x="340" y="308" class="mu sm" text-anchor="end">speed margin</text>
+<text x="70" y="42" class="mu sm">bias margin</text>
+<rect x="205.0" y="52" width="135.0" height="137.5" class="box-acc" style="stroke:none"/>
+<line x1="205.0" y1="52" x2="205.0" y2="272" class="ln s-mu"/>
+<line x1="70" y1="189.5" x2="340" y2="189.5" class="ln s-mu"/>
+<circle cx="200.5" cy="212.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="199.4" cy="216.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="214.5" cy="209.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="240.2" cy="175.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="180.7" cy="186.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="228.2" cy="221.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="198.0" cy="158.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="162.2" cy="228.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="240.7" cy="209.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="133.2" cy="181.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="263.4" cy="211.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="219.8" cy="197.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="155.5" cy="131.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="239.1" cy="117.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="243.7" cy="220.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="196.3" cy="179.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="237.4" cy="202.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="214.3" cy="224.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="220.5" cy="180.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="169.9" cy="157.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="191.5" cy="148.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="230.7" cy="152.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="231.6" cy="156.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="179.7" cy="165.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="202.4" cy="187.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="219.4" cy="119.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="231.8" cy="156.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="198.3" cy="178.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="255.0" cy="217.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="214.7" cy="256.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="162.3" cy="189.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="204.5" cy="140.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="152.1" cy="238.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="213.0" cy="140.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="173.5" cy="226.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="188.8" cy="243.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="242.9" cy="168.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="247.7" cy="243.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="230.6" cy="123.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="206.1" cy="200.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="256.9" cy="166.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="184.9" cy="175.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="205.8" cy="169.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="176.2" cy="268.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="207.2" cy="164.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="224.7" cy="220.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="188.5" cy="167.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="233.6" cy="210.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="164.8" cy="205.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="210.9" cy="242.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="257.4" cy="197.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="168.2" cy="148.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="180.6" cy="197.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="234.6" cy="228.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="192.3" cy="216.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="196.8" cy="153.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="242.4" cy="196.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="149.2" cy="195.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="222.1" cy="182.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="242.9" cy="270.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="210.8" cy="104.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="164.2" cy="177.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="183.0" cy="190.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="146.0" cy="178.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="176.5" cy="197.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="229.9" cy="175.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="223.1" cy="156.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="233.5" cy="213.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="245.7" cy="124.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="231.1" cy="220.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="197.4" cy="249.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="151.5" cy="191.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="205.9" cy="202.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="185.0" cy="150.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="242.0" cy="227.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="190.7" cy="161.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="182.8" cy="194.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="233.3" cy="165.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="150.5" cy="129.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="211.7" cy="177.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="176.7" cy="166.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="221.6" cy="235.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="229.6" cy="219.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="141.5" cy="156.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="243.9" cy="247.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="258.9" cy="218.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="153.7" cy="189.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="196.2" cy="177.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="191.2" cy="205.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="224.6" cy="222.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="162.6" cy="226.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="232.1" cy="153.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="246.5" cy="148.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="255.9" cy="258.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="220.6" cy="209.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="228.7" cy="158.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="244.1" cy="135.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="165.8" cy="176.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="206.5" cy="140.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="115.9" cy="207.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="238.4" cy="192.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="224.7" cy="161.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="259.8" cy="189.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="206.7" cy="174.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="181.9" cy="159.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="162.3" cy="183.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="192.0" cy="168.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="311.4" cy="228.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="195.0" cy="172.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="215.3" cy="247.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="217.4" cy="165.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="191.2" cy="194.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="210.4" cy="245.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="229.1" cy="186.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="180.1" cy="207.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="224.0" cy="213.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="194.2" cy="239.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="165.5" cy="174.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="201.8" cy="178.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="222.7" cy="141.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="226.7" cy="196.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="177.6" cy="197.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="181.4" cy="147.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="225.2" cy="183.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="230.0" cy="225.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="146.5" cy="152.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="134.6" cy="182.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="214.9" cy="206.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="170.0" cy="140.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="161.3" cy="210.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="178.3" cy="230.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="213.0" cy="223.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="246.6" cy="185.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="229.4" cy="224.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="212.9" cy="179.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="246.3" cy="144.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="193.3" cy="243.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="204.0" cy="219.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="199.5" cy="239.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="219.8" cy="135.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="181.3" cy="198.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="206.0" cy="237.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="168.2" cy="188.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="220.6" cy="170.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="135.0" cy="177.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="229.3" cy="156.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="263.2" cy="133.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="203.0" cy="208.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="245.6" cy="231.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="214.7" cy="150.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="170.5" cy="192.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="181.7" cy="195.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="223.3" cy="157.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="216.0" cy="171.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="156.9" cy="194.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="236.3" cy="193.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="197.9" cy="225.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="213.3" cy="133.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="214.3" cy="166.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="254.6" cy="176.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="184.2" cy="211.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="257.3" cy="168.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="115.9" cy="192.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="198.3" cy="138.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="191.8" cy="175.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="205.0" cy="243.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="175.7" cy="227.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="241.3" cy="199.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="164.5" cy="156.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="214.9" cy="203.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="164.5" cy="194.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="247.9" cy="230.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="115.7" cy="236.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="221.3" cy="213.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="222.6" cy="206.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="207.1" cy="171.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="227.1" cy="198.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="216.6" cy="193.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="210.0" cy="209.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="218.4" cy="194.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="207.7" cy="244.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="227.9" cy="223.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="287.5" cy="162.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="214.7" cy="204.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="224.8" cy="226.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="277.4" cy="163.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="160.3" cy="152.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="226.1" cy="118.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="221.3" cy="226.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="195.7" cy="202.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="152.5" cy="215.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="231.6" cy="194.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="183.5" cy="244.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="223.5" cy="185.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="156.9" cy="192.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="226.5" cy="183.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="172.4" cy="252.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="180.5" cy="187.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="174.7" cy="146.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="207.2" cy="181.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="179.8" cy="217.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="221.1" cy="194.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="181.8" cy="164.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="195.8" cy="213.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="212.8" cy="227.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="195.5" cy="247.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="220.8" cy="190.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="212.7" cy="222.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="176.7" cy="148.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="200.2" cy="182.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="200.7" cy="181.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="215.6" cy="136.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="225.7" cy="213.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="196.8" cy="243.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="232.0" cy="172.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="212.4" cy="218.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="235.2" cy="192.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="190.9" cy="205.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="181.6" cy="260.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="191.1" cy="220.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="198.3" cy="164.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="202.0" cy="163.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="180.2" cy="240.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="208.6" cy="229.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="172.6" cy="140.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="204.9" cy="195.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="189.5" cy="214.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="251.2" cy="195.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="192.6" cy="168.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="192.1" cy="133.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="237.7" cy="150.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="200.8" cy="200.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="249.5" cy="169.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="222.0" cy="201.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="215.3" cy="213.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="182.1" cy="231.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="160.3" cy="188.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="180.2" cy="188.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="259.6" cy="182.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="221.3" cy="199.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="238.2" cy="182.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="219.1" cy="168.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="203.4" cy="262.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="200.8" cy="214.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="209.6" cy="239.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="263.0" cy="182.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="123.8" cy="176.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="201.7" cy="175.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="188.5" cy="212.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="299.3" cy="205.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="201.7" cy="161.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="206.1" cy="242.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="193.5" cy="208.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="249.0" cy="178.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="188.5" cy="171.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="197.9" cy="206.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="170.1" cy="220.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="195.6" cy="147.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="193.6" cy="221.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="192.7" cy="192.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="232.9" cy="175.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="208.8" cy="192.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="182.9" cy="149.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="294.6" cy="237.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="153.1" cy="211.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="177.7" cy="165.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="173.1" cy="172.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="175.1" cy="205.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="201.3" cy="164.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="117.0" cy="170.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="178.3" cy="190.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="185.8" cy="192.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="202.4" cy="127.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="271.5" cy="153.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="177.2" cy="255.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="234.0" cy="141.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="262.8" cy="215.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="263.2" cy="152.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="208.9" cy="179.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="206.9" cy="112.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="169.7" cy="187.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="191.4" cy="122.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="229.6" cy="224.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="166.3" cy="163.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="215.1" cy="212.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="216.9" cy="229.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="140.9" cy="115.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="204.2" cy="181.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="183.5" cy="156.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="171.8" cy="184.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="225.8" cy="183.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="196.5" cy="202.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="207.8" cy="168.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="216.6" cy="139.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="221.7" cy="162.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="192.7" cy="200.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="234.2" cy="217.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="229.7" cy="204.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="150.4" cy="156.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="204.0" cy="186.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="147.6" cy="183.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="212.0" cy="168.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="184.4" cy="232.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="258.5" cy="189.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="216.4" cy="244.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="201.8" cy="152.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="222.9" cy="234.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="190.2" cy="166.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="150.8" cy="262.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="192.2" cy="180.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="245.1" cy="179.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="189.6" cy="204.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="198.2" cy="158.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="256.2" cy="226.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="244.2" cy="149.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="187.6" cy="257.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="150.4" cy="156.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="223.0" cy="202.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="228.2" cy="238.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="226.3" cy="216.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="264.7" cy="233.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="217.5" cy="160.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="195.1" cy="151.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="243.2" cy="222.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="227.9" cy="159.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="201.0" cy="134.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="206.0" cy="179.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="237.7" cy="268.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="225.2" cy="134.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="209.3" cy="144.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="191.2" cy="173.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="147.4" cy="163.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="191.9" cy="185.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="151.3" cy="188.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="148.4" cy="222.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="192.0" cy="242.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="173.2" cy="170.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="217.9" cy="154.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="242.0" cy="175.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="205.7" cy="167.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="179.5" cy="188.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="221.9" cy="173.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="229.9" cy="163.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="175.3" cy="127.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="209.0" cy="179.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="193.1" cy="171.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="127.3" cy="159.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="222.3" cy="199.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="146.7" cy="202.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="247.2" cy="225.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="228.6" cy="126.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="77.5" cy="164.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="172.0" cy="229.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="205.0" cy="187.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="174.7" cy="170.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="187.3" cy="183.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="245.4" cy="134.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="211.3" cy="192.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="222.7" cy="162.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="216.7" cy="161.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="199.0" cy="247.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="193.7" cy="169.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="202.4" cy="171.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="203.0" cy="173.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="232.3" cy="158.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="179.6" cy="179.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="238.8" cy="143.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="227.9" cy="216.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="208.5" cy="187.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="162.8" cy="147.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="258.8" cy="148.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="164.6" cy="175.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="220.6" cy="202.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="209.3" cy="188.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="188.6" cy="157.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="141.4" cy="180.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="199.5" cy="195.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="137.8" cy="260.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="271.5" cy="178.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="254.7" cy="222.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="200.8" cy="183.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="170.1" cy="200.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="245.2" cy="186.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="236.2" cy="247.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="203.5" cy="233.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="150.0" cy="145.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="213.4" cy="133.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="206.2" cy="189.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="181.8" cy="222.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="172.5" cy="247.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="185.4" cy="184.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="211.7" cy="135.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="201.9" cy="245.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="194.2" cy="158.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="236.3" cy="216.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="237.7" cy="241.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="227.4" cy="174.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="202.2" cy="113.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="254.6" cy="189.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="185.6" cy="223.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="207.0" cy="122.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="210.3" cy="253.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="240.0" cy="154.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="203.5" cy="217.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="142.5" cy="176.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="206.9" cy="193.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="210.2" cy="163.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="198.0" cy="131.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="128.5" cy="185.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="271.3" cy="201.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="218.9" cy="221.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="242.5" cy="145.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="197.8" cy="158.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="205.3" cy="221.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="194.0" cy="174.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="205.2" cy="166.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="210.3" cy="171.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="194.5" cy="238.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="224.0" cy="232.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="171.9" cy="149.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="261.1" cy="178.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="180.7" cy="197.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="194.4" cy="138.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="177.7" cy="197.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="260.0" cy="187.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="227.5" cy="168.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="225.8" cy="183.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="212.2" cy="179.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="238.4" cy="185.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="213.6" cy="200.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="203.2" cy="213.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="230.5" cy="230.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="140.3" cy="204.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="142.0" cy="208.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="238.4" cy="237.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="183.4" cy="154.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="192.8" cy="155.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="226.9" cy="132.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="265.7" cy="197.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="206.6" cy="242.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="206.1" cy="165.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="171.7" cy="219.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="206.2" cy="240.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="153.6" cy="237.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="191.4" cy="206.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="219.9" cy="188.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="159.3" cy="161.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="234.8" cy="120.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="131.0" cy="214.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="223.0" cy="164.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="241.3" cy="189.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="240.5" cy="164.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="238.8" cy="191.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="229.7" cy="239.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="184.3" cy="151.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="190.1" cy="187.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="193.9" cy="160.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="222.4" cy="234.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="217.8" cy="199.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="195.2" cy="179.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="252.1" cy="212.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="190.0" cy="217.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="168.2" cy="159.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="259.6" cy="169.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="162.7" cy="181.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="198.9" cy="181.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="212.5" cy="120.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="194.9" cy="204.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="210.5" cy="122.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="188.7" cy="264.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="228.4" cy="214.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="233.9" cy="189.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="173.0" cy="202.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="180.4" cy="156.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="178.9" cy="155.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="201.2" cy="205.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="229.1" cy="143.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="183.6" cy="206.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="127.8" cy="173.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="186.1" cy="142.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="118.9" cy="210.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="179.3" cy="109.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="233.5" cy="179.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="157.9" cy="135.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="184.8" cy="156.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="141.5" cy="162.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="239.7" cy="177.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="252.4" cy="200.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="204.7" cy="216.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="174.1" cy="222.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="269.5" cy="149.8" r="2" class="f-acc" opacity="0.6"/>
+<text x="205.0" y="16" class="hd" text-anchor="middle">the corner design: 127 of 500 pass</text>
+<line x1="410" y1="244.5" x2="680" y2="244.5" class="gr"/>
+<text x="402" y="248.5" class="mu sm" text-anchor="end">-0.2</text>
+<line x1="410" y1="189.5" x2="680" y2="189.5" class="gr"/>
+<text x="402" y="193.5" class="mu sm" text-anchor="end">0</text>
+<line x1="410" y1="134.5" x2="680" y2="134.5" class="gr"/>
+<text x="402" y="138.5" class="mu sm" text-anchor="end">0.2</text>
+<line x1="410" y1="79.5" x2="680" y2="79.5" class="gr"/>
+<text x="402" y="83.5" class="mu sm" text-anchor="end">0.4</text>
+<line x1="455.0" y1="272" x2="455.0" y2="277" class="ax"/>
+<text x="455.0" y="291" class="mu sm" text-anchor="middle">-0.4</text>
+<line x1="545.0" y1="272" x2="545.0" y2="277" class="ax"/>
+<text x="545.0" y="291" class="mu sm" text-anchor="middle">0</text>
+<line x1="635.0" y1="272" x2="635.0" y2="277" class="ax"/>
+<text x="635.0" y="291" class="mu sm" text-anchor="middle">0.4</text>
+<line x1="410" y1="272" x2="680" y2="272" class="ax"/>
+<line x1="410" y1="52" x2="410" y2="272" class="ax"/>
+<text x="680" y="308" class="mu sm" text-anchor="end">speed margin</text>
+<text x="410" y="42" class="mu sm">bias margin</text>
+<rect x="545.0" y="52" width="135.0" height="137.5" class="box-acc" style="stroke:none"/>
+<line x1="545.0" y1="52" x2="545.0" y2="272" class="ln s-mu"/>
+<line x1="410" y1="189.5" x2="680" y2="189.5" class="ln s-mu"/>
+<circle cx="590.4" cy="160.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="589.5" cy="164.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="602.2" cy="158.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="623.8" cy="127.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="573.6" cy="137.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="613.8" cy="169.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="588.3" cy="112.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="557.8" cy="174.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="624.2" cy="158.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="532.8" cy="132.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="643.1" cy="159.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="606.7" cy="147.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="552.0" cy="87.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="622.9" cy="75.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="626.7" cy="167.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="586.9" cy="131.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="621.5" cy="152.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="602.1" cy="172.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="607.3" cy="131.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="564.4" cy="110.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="582.8" cy="103.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="615.9" cy="107.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="616.6" cy="109.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="572.7" cy="118.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="592.0" cy="138.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="606.4" cy="77.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="616.8" cy="110.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="588.5" cy="129.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="636.1" cy="165.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="602.4" cy="200.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="557.8" cy="140.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="593.8" cy="96.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="549.1" cy="184.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="601.0" cy="95.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="567.5" cy="173.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="580.5" cy="189.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="626.1" cy="121.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="630.1" cy="188.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="615.8" cy="80.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="595.2" cy="149.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="637.7" cy="119.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="577.2" cy="127.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="594.9" cy="122.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="569.7" cy="211.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="596.1" cy="117.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="610.9" cy="167.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="580.2" cy="120.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="618.3" cy="158.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="560.0" cy="154.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="599.2" cy="188.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="638.1" cy="147.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="562.9" cy="102.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="573.5" cy="147.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="619.1" cy="175.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="583.4" cy="164.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="587.3" cy="107.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="625.7" cy="146.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="546.6" cy="145.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="608.6" cy="134.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="626.0" cy="213.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="599.2" cy="63.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="559.5" cy="128.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="575.5" cy="141.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="543.8" cy="129.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="570.0" cy="147.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="615.2" cy="127.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="609.5" cy="110.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="618.2" cy="161.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="628.4" cy="80.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="616.2" cy="167.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="587.8" cy="194.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="548.6" cy="142.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="595.0" cy="151.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="577.3" cy="104.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="625.3" cy="174.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="582.2" cy="115.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="575.4" cy="145.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="618.0" cy="118.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="547.7" cy="86.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="599.9" cy="129.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="570.2" cy="119.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="608.3" cy="182.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="614.9" cy="167.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="540.0" cy="110.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="626.9" cy="193.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="639.4" cy="166.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="550.5" cy="139.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="586.8" cy="128.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="582.6" cy="154.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="610.7" cy="169.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="558.1" cy="173.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="617.0" cy="107.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="629.0" cy="102.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="636.8" cy="202.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="607.4" cy="157.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="614.2" cy="112.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="627.0" cy="91.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="560.8" cy="128.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="595.5" cy="96.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="517.7" cy="156.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="622.3" cy="143.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="610.9" cy="114.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="640.1" cy="140.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="595.7" cy="126.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="574.6" cy="112.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="557.8" cy="134.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="583.2" cy="121.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="585.8" cy="124.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="602.9" cy="192.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="604.7" cy="118.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="582.5" cy="144.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="598.8" cy="191.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="614.6" cy="137.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="573.1" cy="156.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="610.3" cy="161.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="585.1" cy="184.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="560.6" cy="126.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="591.5" cy="130.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="609.1" cy="96.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="612.5" cy="146.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="571.0" cy="146.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="574.2" cy="102.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="611.3" cy="134.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="615.3" cy="172.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="544.3" cy="106.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="534.0" cy="133.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="602.6" cy="155.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="564.4" cy="95.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="557.0" cy="158.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="571.5" cy="177.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="600.9" cy="171.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="629.2" cy="136.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="614.8" cy="171.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="600.9" cy="130.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="628.9" cy="99.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="584.3" cy="188.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="593.3" cy="167.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="589.6" cy="184.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="606.7" cy="91.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="574.1" cy="148.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="595.1" cy="182.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="562.9" cy="139.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="607.4" cy="122.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="534.3" cy="129.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="614.7" cy="110.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="642.9" cy="89.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="592.5" cy="157.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="628.3" cy="178.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="602.4" cy="105.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="564.8" cy="142.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="574.5" cy="145.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="609.6" cy="111.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="603.5" cy="123.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="553.3" cy="145.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="620.5" cy="143.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="588.2" cy="173.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="601.3" cy="89.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="602.1" cy="119.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="635.8" cy="127.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="576.5" cy="160.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="638.0" cy="121.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="517.8" cy="142.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="588.5" cy="94.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="583.0" cy="127.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="594.2" cy="189.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="569.4" cy="174.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="624.7" cy="149.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="559.7" cy="109.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="602.6" cy="152.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="559.7" cy="144.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="630.2" cy="177.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="517.6" cy="182.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="608.0" cy="161.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="609.1" cy="155.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="596.0" cy="123.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="612.8" cy="147.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="604.0" cy="144.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="598.4" cy="158.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="605.5" cy="145.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="596.5" cy="190.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="613.5" cy="171.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="662.8" cy="115.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="602.4" cy="153.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="610.9" cy="173.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="654.5" cy="116.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="556.1" cy="106.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="612.0" cy="76.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="607.9" cy="173.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="586.4" cy="151.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="549.4" cy="163.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="616.6" cy="144.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="576.0" cy="190.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="609.8" cy="136.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="553.2" cy="142.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="612.3" cy="135.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="562.1" cy="232.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="566.5" cy="197.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="573.4" cy="138.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="568.5" cy="101.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="596.1" cy="132.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="572.8" cy="165.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="607.8" cy="144.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="574.5" cy="117.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="586.4" cy="162.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="600.8" cy="175.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="586.2" cy="192.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="607.6" cy="140.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="600.7" cy="170.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="570.2" cy="102.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="590.1" cy="133.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="590.5" cy="133.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="603.2" cy="92.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="611.6" cy="161.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="587.3" cy="188.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="616.9" cy="124.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="600.5" cy="166.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="619.7" cy="143.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="582.2" cy="154.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="574.3" cy="204.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="582.4" cy="168.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="588.5" cy="117.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="591.7" cy="116.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="573.2" cy="186.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="597.3" cy="176.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="566.7" cy="95.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="594.1" cy="145.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="581.1" cy="162.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="633.0" cy="145.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="583.8" cy="121.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="583.3" cy="89.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="621.7" cy="104.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="590.6" cy="150.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="631.5" cy="121.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="608.6" cy="150.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="602.9" cy="161.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="574.7" cy="178.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="597.8" cy="217.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="556.1" cy="139.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="573.1" cy="139.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="639.9" cy="134.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="608.0" cy="149.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="622.1" cy="133.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="606.1" cy="121.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="592.8" cy="205.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="590.6" cy="162.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="598.1" cy="185.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="642.7" cy="133.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="524.7" cy="127.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="591.4" cy="127.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="580.3" cy="160.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="672.4" cy="154.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="591.4" cy="114.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="631.5" cy="223.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="595.2" cy="187.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="584.5" cy="157.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="631.1" cy="130.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="580.2" cy="124.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="588.2" cy="155.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="564.6" cy="168.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="586.2" cy="102.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="584.5" cy="169.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="583.8" cy="142.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="617.7" cy="127.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="597.5" cy="142.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="575.5" cy="104.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="668.6" cy="183.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="589.4" cy="221.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="549.9" cy="160.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="571.0" cy="118.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="567.1" cy="125.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="568.8" cy="154.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="591.1" cy="117.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="518.7" cy="122.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="571.5" cy="141.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="578.0" cy="142.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="592.1" cy="83.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="649.7" cy="107.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="570.6" cy="199.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="618.7" cy="96.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="642.5" cy="164.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="642.9" cy="106.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="597.5" cy="130.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="595.9" cy="70.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="564.2" cy="138.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="582.7" cy="79.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="615.0" cy="171.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="561.3" cy="116.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="602.7" cy="161.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="604.3" cy="176.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="539.4" cy="73.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="593.6" cy="132.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="576.0" cy="110.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="566.0" cy="135.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="611.8" cy="134.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="587.0" cy="151.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="596.6" cy="121.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="604.0" cy="95.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="608.3" cy="115.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="583.8" cy="149.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="618.8" cy="165.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="615.0" cy="153.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="547.6" cy="110.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="593.4" cy="138.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="545.2" cy="135.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="600.2" cy="121.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="576.8" cy="179.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="639.0" cy="140.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="603.9" cy="190.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="591.5" cy="106.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="609.3" cy="180.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="581.6" cy="118.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="548.0" cy="206.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="583.4" cy="131.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="627.9" cy="130.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="581.2" cy="153.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="588.5" cy="112.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="637.1" cy="174.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="627.1" cy="104.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="579.4" cy="201.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="547.7" cy="110.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="609.4" cy="152.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="613.7" cy="184.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="612.1" cy="164.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="644.1" cy="180.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="604.8" cy="114.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="585.8" cy="105.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="626.3" cy="169.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="613.5" cy="113.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="590.8" cy="89.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="595.1" cy="131.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="621.7" cy="211.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="611.2" cy="90.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="597.9" cy="99.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="582.6" cy="126.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="545.0" cy="116.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="583.1" cy="136.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="548.4" cy="139.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="545.9" cy="170.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="583.2" cy="187.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="567.2" cy="123.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="605.1" cy="108.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="625.3" cy="127.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="594.8" cy="120.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="572.5" cy="138.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="608.4" cy="126.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="615.2" cy="116.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="569.0" cy="84.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="597.6" cy="131.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="584.2" cy="123.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="527.7" cy="112.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="608.8" cy="149.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="538.5" cy="245.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="544.4" cy="151.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="629.6" cy="172.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="614.1" cy="83.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="484.2" cy="117.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="566.1" cy="176.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="594.2" cy="138.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="568.5" cy="122.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="579.2" cy="134.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="628.1" cy="90.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="599.5" cy="142.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="609.2" cy="115.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="604.1" cy="114.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="589.1" cy="192.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="584.7" cy="122.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="592.1" cy="123.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="592.6" cy="126.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="617.2" cy="112.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="572.7" cy="131.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="622.6" cy="98.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="613.6" cy="164.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="597.2" cy="138.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="558.2" cy="102.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="639.3" cy="103.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="559.8" cy="127.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="607.4" cy="152.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="597.9" cy="139.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="580.3" cy="110.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="539.9" cy="132.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="589.6" cy="145.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="536.7" cy="204.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="649.7" cy="130.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="635.9" cy="170.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="590.7" cy="134.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="590.4" cy="217.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="564.5" cy="150.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="628.0" cy="137.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="620.4" cy="192.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="592.9" cy="180.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="547.3" cy="100.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="601.3" cy="89.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="595.3" cy="139.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="574.6" cy="169.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="566.6" cy="192.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="577.6" cy="135.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="599.9" cy="91.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="591.6" cy="190.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="585.1" cy="111.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="620.5" cy="165.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="621.7" cy="187.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="613.1" cy="126.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="591.8" cy="71.1" r="2" class="f-er" opacity="0.6"/>
+<circle cx="635.8" cy="139.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="577.8" cy="171.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="595.9" cy="79.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="598.7" cy="198.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="623.6" cy="108.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="593.0" cy="165.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="540.8" cy="128.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="595.9" cy="143.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="598.6" cy="116.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="588.3" cy="87.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="528.7" cy="137.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="649.6" cy="150.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="605.9" cy="168.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="625.7" cy="101.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="588.2" cy="111.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="594.5" cy="169.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="584.9" cy="127.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="594.4" cy="119.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="598.7" cy="123.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="585.3" cy="184.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="610.2" cy="179.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="566.1" cy="103.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="641.1" cy="130.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="573.6" cy="147.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="585.3" cy="93.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="571.0" cy="147.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="640.3" cy="138.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="613.1" cy="121.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="611.7" cy="134.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="600.3" cy="130.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="622.3" cy="137.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="601.5" cy="150.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="592.7" cy="162.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="615.6" cy="177.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="538.9" cy="153.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="540.4" cy="156.8" r="2" class="f-er" opacity="0.6"/>
+<circle cx="622.3" cy="182.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="575.9" cy="108.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="583.9" cy="109.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="612.7" cy="89.2" r="2" class="f-er" opacity="0.6"/>
+<circle cx="644.9" cy="147.1" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="595.5" cy="187.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="569.2" cy="240.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="595.2" cy="118.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="565.9" cy="167.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="595.2" cy="186.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="550.4" cy="183.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="582.7" cy="155.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="606.8" cy="138.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="555.3" cy="114.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="619.3" cy="77.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="530.9" cy="162.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="609.4" cy="117.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="624.7" cy="140.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="624.0" cy="117.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="622.6" cy="141.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="615.0" cy="185.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="576.7" cy="105.6" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="581.6" cy="137.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="562.1" cy="237.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="584.8" cy="113.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="608.9" cy="181.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="605.0" cy="148.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="585.9" cy="130.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="633.7" cy="160.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="581.5" cy="165.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="562.9" cy="112.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="639.9" cy="122.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="558.2" cy="132.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="589.1" cy="132.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="600.6" cy="78.5" r="2" class="f-er" opacity="0.6"/>
+<circle cx="585.7" cy="154.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="598.9" cy="79.6" r="2" class="f-er" opacity="0.6"/>
+<circle cx="580.4" cy="208.3" r="2" class="f-er" opacity="0.6"/>
+<circle cx="613.9" cy="163.0" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="618.6" cy="140.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="567.0" cy="151.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="573.4" cy="110.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="572.1" cy="109.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="591.0" cy="154.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="614.5" cy="98.2" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="576.0" cy="155.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="528.1" cy="125.9" r="2" class="f-er" opacity="0.6"/>
+<circle cx="578.2" cy="97.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="520.4" cy="159.0" r="2" class="f-er" opacity="0.6"/>
+<circle cx="572.4" cy="67.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="618.2" cy="131.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="554.1" cy="90.9" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="569.1" cy="216.7" r="2" class="f-er" opacity="0.6"/>
+<circle cx="577.1" cy="110.8" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="540.0" cy="116.4" r="2" class="f-er" opacity="0.6"/>
+<circle cx="623.4" cy="129.7" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="634.0" cy="150.3" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="594.0" cy="164.4" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="568.0" cy="169.5" r="2" class="f-acc" opacity="0.6"/>
+<circle cx="648.0" cy="104.4" r="2" class="f-acc" opacity="0.6"/>
+<text x="545.0" y="16" class="hd" text-anchor="middle">the centered design: 396 of 500 pass</text>
+</svg>
+<figcaption>Five hundred draws of each design, seed 1. A unit passes in the shaded quarter, if its gain and power margins are positive too. Red units fail.</figcaption>
+</figure>
+
+<p>Each dot is a unit, placed by its <code>speed</code> and <code>bias</code> margins. In the corner design the cloud is centered on the crossing of the two limits, and three quarters of it is outside. The centered design moved the cloud up and to the right as far as it could go. It cannot go further, because another limit waits on the other side: with less <code>rd</code> the gain falls under 10. The cloud is wider than the room between the limits. No choice of <code>vg</code> and <code>rd</code> passes every unit; for that you need better parts or a looser wish. That, too, is a result, and you have it before the first board is built.</p>
+
+<h3>How far to trust a yield</h3>
+
+<p>Is 78.5&nbsp;% different from 80&nbsp;%? A yield is a count of random draws, so it has an error of its own, and you should know its size before you compare two of them. Run the centered design six times with a hundred draws each, changing nothing but the seed. One of the six, from the shell:</p>
+
+<pre data-lang="sh">piperine run proof --mc draws=100,seed=14 --jobs 4</pre>
+<pre data-lang="text" data-cli-output="piperine run proof --mc draws=100,seed=14 --jobs 4" data-cli-project="stage" data-cli-lines="103">run proof: transient, top Stage, 100 draws, seed 14, 4 at once
+draw  Stage.rd    Stage.cl.c    Stage.m1.k   Stage.m1.vt  Stage.gain    Stage.speed   Stage.bias    Stage.power
+0     1.549774e4  1.003058e-12  2.011262e-3  5.110528e-1  5.679458e-2   1.985574e-1   2.614273e-1   4.236943e-1
+1     1.512979e4  9.842161e-13  1.806990e-3  4.915992e-1  -1.989577e-2  3.042672e-1   2.900053e-1   4.210121e-1
+2     1.548347e4  1.082220e-12  1.871027e-3  5.180282e-1  -3.800303e-2  -1.126564e-2  4.229125e-1   4.857403e-1
+3     1.548492e4  1.014927e-12  1.876721e-3  5.020162e-1  1.154609e-2   1.700438e-1   2.870743e-1   4.331545e-1
+4     1.573844e4  1.052033e-12  2.115200e-3  4.948228e-1  1.826971e-1   2.415703e-2   4.109097e-3   3.344100e-1
+5     1.547289e4  1.034181e-12  1.910146e-3  4.941486e-1  5.201514e-2   1.214509e-1   1.940616e-1   3.966459e-1
+6     1.550239e4  1.009852e-12  1.975259e-3  4.857533e-1  1.156571e-1   1.801350e-1   6.091088e-2   3.462598e-1
+7     1.539598e4  1.028710e-12  2.082090e-3  5.094701e-1  9.190047e-2   1.493805e-1   2.047792e-1   3.978089e-1
+8     1.514939e4  9.685751e-13  2.206544e-3  5.034246e-1  1.588417e-1   3.379487e-1   8.085865e-2   3.389271e-1
+9     1.537633e4  1.077809e-12  1.899935e-3  4.951110e-1  3.704998e-2   2.155049e-2   2.203535e-1   4.031164e-1
+10    1.533106e4  8.802352e-13  1.899039e-3  5.007947e-1  1.696166e-2   5.085845e-1   2.740665e-1   4.223751e-1
+11    1.520277e4  9.174302e-13  2.164046e-3  4.946014e-1  1.695549e-1   4.455740e-1   2.243164e-2   3.181895e-1
+12    1.522672e4  1.034135e-12  1.976321e-3  5.107144e-1  2.129341e-2   1.649401e-1   3.099927e-1   4.325734e-1
+13    1.543606e4  1.013151e-12  1.905628e-3  5.103138e-1  -5.215944e-4  1.829863e-1   3.390818e-1   4.515756e-1
+14    1.526306e4  1.024436e-12  1.954751e-3  5.055225e-1  2.804790e-2   1.834574e-1   2.782295e-1   4.214384e-1
+15    1.554980e4  1.055091e-12  1.972777e-3  5.126139e-1  3.526579e-2   5.105870e-2   2.984852e-1   4.399226e-1
+16    1.560429e4  9.806186e-13  1.964167e-3  5.108248e-1  3.984332e-2   2.385479e-1   2.843157e-1   4.364304e-1
+17    1.546905e4  1.086056e-12  1.961829e-3  5.049832e-1  4.733139e-2   -1.927538e-2  2.482695e-1   4.175219e-1
+18    1.552646e4  9.548205e-13  1.903543e-3  4.845523e-1  8.036946e-2   3.144975e-1   1.089283e-1   3.658288e-1
+19    1.531533e4  1.067532e-12  2.186169e-3  5.157700e-1  1.193831e-1   6.099164e-2   1.952712e-1   3.909128e-1
+20    1.561780e4  9.760954e-13  2.110810e-3  5.100435e-1  1.210195e-1   2.478031e-1   1.662497e-1   3.915595e-1
+21    1.538539e4  9.906657e-13  1.911645e-3  5.129048e-1  -8.277152e-3  2.483590e-1   3.607361e-1   4.582143e-1
+22    1.517012e4  9.175559e-13  2.100136e-3  5.275021e-1  2.775878e-2   4.497414e-1   3.727671e-1   4.552845e-1
+23    1.527135e4  9.816589e-13  1.908810e-3  4.987477e-1  2.417945e-2   2.884206e-1   2.548567e-1   4.125692e-1
+24    1.553995e4  1.026610e-12  1.944234e-3  4.916084e-1  8.310432e-2   1.296830e-1   1.366179e-1   3.770704e-1
+25    1.545486e4  1.030905e-12  1.895704e-3  5.038166e-1  1.452005e-2   1.333732e-1   2.903840e-1   4.333372e-1
+26    1.542255e4  1.027669e-12  2.034808e-3  5.074293e-1  7.535016e-2   1.474721e-1   2.190558e-1   4.044004e-1
+27    1.590809e4  9.989029e-13  2.012892e-3  4.890673e-1  1.560539e-1   1.403397e-1   1.571444e-2   3.458854e-1
+28    1.547714e4  1.013981e-12  2.107134e-3  5.103399e-1  1.080225e-1   1.737400e-1   1.859799e-1   3.936788e-1
+29    1.528585e4  9.916817e-13  1.986098e-3  5.047421e-1  4.846265e-2   2.616999e-1   2.455948e-1   4.094910e-1
+30    1.547261e4  1.034928e-12  1.890642e-3  5.026464e-1  1.639610e-2   1.195747e-1   2.827290e-1   4.310186e-1
+31    1.546531e4  1.080202e-12  1.981786e-3  5.022680e-1  6.605134e-2   -2.240418e-3  2.093681e-1   4.022886e-1
+32    1.533959e4  9.760498e-13  2.238969e-3  4.979921e-1  2.092917e-1   2.912820e-1   -1.917869e-2  3.079951e-1
+33    1.549576e4  9.889080e-13  1.910444e-3  4.812435e-1  9.193777e-2   2.348614e-1   7.630278e-2   3.519401e-1
+34    1.578174e4  9.623481e-13  2.015519e-3  5.012189e-1  1.097173e-1   2.569798e-1   1.414129e-1   3.884372e-1
+35    1.540811e4  1.089249e-12  1.944566e-3  5.033238e-1  3.899827e-2   -1.619501e-2  2.530342e-1   4.170736e-1
+36    1.541666e4  9.965940e-13  1.831071e-3  5.017942e-1  -1.678307e-2  2.284491e-1   3.271341e-1   4.462356e-1
+37    1.547563e4  9.239779e-13  2.071228e-3  5.165681e-1  6.907151e-2   3.945603e-1   2.687026e-1   4.256915e-1
+38    1.540178e4  1.003467e-12  1.938432e-3  5.088951e-1  1.866217e-2   2.134611e-1   3.059801e-1   4.374599e-1
+39    1.555130e4  9.873376e-13  1.855174e-3  4.972548e-1  1.795566e-2   2.299808e-1   2.576094e-1   4.242062e-1
+40    1.573232e4  1.022147e-12  1.895224e-3  5.076975e-1  2.090045e-2   1.079038e-1   2.977122e-1   4.461259e-1
+41    1.555817e4  1.026254e-12  2.110840e-3  4.850638e-1  1.987900e-1   1.273241e-1   -6.839181e-2  2.987382e-1
+42    1.537356e4  1.118732e-12  1.970919e-3  4.943353e-1  7.795238e-2   -9.213368e-2  1.565402e-1   3.781039e-1
+43    1.533184e4  1.000883e-12  1.985565e-3  5.067558e-1  4.520511e-2   2.314414e-1   2.590385e-1   4.165235e-1
+44    1.517996e4  1.077436e-12  2.144104e-3  4.894474e-1  1.738133e-1   5.988621e-2   -9.065826e-3  3.047153e-1
+45    1.525708e4  1.095233e-12  1.962254e-3  4.899315e-1  7.826603e-2   -3.074050e-3  1.362916e-1   3.653931e-1
+46    1.553675e4  1.052448e-12  1.925247e-3  5.007266e-1  4.503234e-2   6.068166e-2   2.330313e-1   4.141751e-1
+47    1.524401e4  1.012219e-12  2.118943e-3  5.016392e-1  1.255530e-1   2.174552e-1   1.204315e-1   3.586065e-1
+48    1.549794e4  9.917295e-13  2.016604e-3  4.940611e-1  1.127184e-1   2.273729e-1   1.038776e-1   3.627066e-1
+49    1.549591e4  9.021795e-13  2.022754e-3  4.986078e-1  1.017145e-1   4.409789e-1   1.410275e-1   3.770076e-1
+50    1.511842e4  9.647374e-13  2.051873e-3  5.004333e-1  8.468716e-2   3.514987e-1   1.741456e-1   3.745955e-1
+51    1.513179e4  9.977972e-13  1.960189e-3  4.876336e-1  7.510098e-2   2.713023e-1   1.307350e-1   3.579350e-1
+52    1.547055e4  1.091407e-12  1.920860e-3  4.987670e-1  4.403176e-2   -3.455912e-2  2.259595e-1   4.089259e-1
+53    1.532807e4  1.015589e-12  1.959053e-3  4.876780e-1  8.828184e-2   1.948619e-1   1.110840e-1   3.584647e-1
+54    1.536662e4  9.741339e-13  2.084872e-3  5.052112e-1  1.049188e-1   2.918702e-1   1.667496e-1   3.818094e-1
+55    1.551101e4  1.038311e-12  1.980654e-3  4.997165e-1  7.642915e-2   1.036177e-1   1.829268e-1   3.938215e-1
+56    1.539037e4  1.027063e-12  2.088837e-3  4.793170e-1  1.919735e-1   1.545138e-1   -8.659366e-2  2.839961e-1
+57    1.513634e4  1.059542e-12  2.029344e-3  5.080203e-1  5.074522e-2   1.153060e-1   2.566725e-1   4.080496e-1
+58    1.517864e4  9.915362e-13  1.952289e-3  4.985256e-1  4.180750e-2   2.790432e-1   2.281590e-1   3.984277e-1
+59    1.537458e4  1.055902e-12  1.881722e-3  5.038541e-1  1.697351e-3   8.132080e-2   3.089886e-1   4.376386e-1
+60    1.537349e4  9.968067e-13  1.949247e-3  5.124650e-1  1.176633e-2   2.349187e-1   3.308047e-1   4.461134e-1
+61    1.575049e4  1.049530e-12  1.865466e-3  5.036181e-1  1.801759e-2   2.908124e-2   2.845091e-1   4.417352e-1
+62    1.536537e4  9.640990e-13  2.034106e-3  5.131189e-1  5.321125e-2   3.163347e-1   2.755418e-1   4.242412e-1
+63    1.544011e4  9.751780e-13  2.140671e-3  4.890900e-1  1.931989e-1   2.778372e-1   -3.989415e-2  3.044500e-1
+64    1.584426e4  1.023976e-12  1.981188e-3  5.009548e-1  9.596547e-2   8.295918e-2   1.601402e-1   3.979422e-1
+65    1.552395e4  1.071613e-12  2.092373e-3  4.992013e-1  1.397681e-1   1.022299e-2   8.827321e-2   3.577434e-1
+66    1.557556e4  1.051825e-12  2.061407e-3  4.940425e-1  1.431964e-1   5.511543e-2   5.870170e-2   3.484798e-1
+67    1.542013e4  9.655796e-13  1.985152e-3  4.950944e-1  8.670133e-2   3.044326e-1   1.470447e-1   3.762872e-1
+68    1.557569e4  9.509474e-13  2.158040e-3  4.946933e-1  1.946084e-1   3.164865e-1   -1.411828e-2  3.204340e-1
+69    1.535044e4  9.658941e-13  2.028298e-3  4.958591e-1  1.029215e-1   3.141889e-1   1.266339e-1   3.654776e-1
+70    1.548415e4  9.564032e-13  1.926177e-3  4.959548e-1  5.622970e-2   3.170223e-1   1.957773e-1   3.977497e-1
+71    1.553618e4  1.040163e-12  1.888648e-3  5.074140e-1  5.506417e-3   9.417787e-2   3.184229e-1   4.471315e-1
+72    1.564426e4  9.355788e-13  1.957588e-3  5.125184e-1  3.382779e-2   3.437540e-1   3.000898e-1   4.439199e-1
+73    1.520276e4  1.014115e-12  1.919111e-3  4.985338e-1  2.570626e-2   2.196724e-1   2.517138e-1   4.086786e-1
+74    1.548926e4  1.030552e-12  2.071188e-3  4.983305e-1  1.285008e-1   1.281224e-1   1.006053e-1   3.610821e-1
+75    1.548268e4  9.766406e-13  2.198633e-3  4.940775e-1  2.119081e-1   2.675749e-1   -4.277362e-2  3.052470e-1
+76    1.541870e4  9.524406e-13  1.926718e-3  5.080652e-1  1.608388e-2   3.362279e-1   3.061215e-1   4.381322e-1
+77    1.532033e4  1.098000e-12  2.022567e-3  5.001794e-1  8.426112e-2   -2.319263e-2  1.736168e-1   3.826307e-1
+78    1.560926e4  9.545800e-13  1.915428e-3  4.816609e-1  1.015569e-1   3.026846e-1   6.347461e-2   3.517212e-1
+79    1.526431e4  9.902123e-13  2.127605e-3  4.830198e-1  1.921268e-1   2.685538e-1   -6.843698e-2  2.852200e-1
+80    1.532746e4  1.123040e-12  1.990840e-3  4.970350e-1  7.734430e-2   -9.481631e-2  1.695579e-1   3.813292e-1
+81    1.563691e4  9.851411e-13  1.943982e-3  4.795762e-1  1.262958e-1   2.216340e-1   1.581574e-2   3.345803e-1
+82    1.587857e4  9.493487e-13  1.846693e-3  4.944593e-1  4.282329e-2   2.752080e-1   2.090048e-1   4.177075e-1
+83    1.525461e4  1.019656e-12  1.920698e-3  4.995351e-1  2.712186e-2   1.970166e-1   2.539312e-1   4.115607e-1
+84    1.568958e4  9.856440e-13  1.980852e-3  4.900042e-1  1.191145e-1   2.118301e-1   7.549815e-2   3.596380e-1
+85    1.512045e4  1.005175e-12  1.975827e-3  5.090083e-1  1.900980e-2   2.552819e-1   3.059686e-1   4.269888e-1
+86    1.535455e4  1.033219e-12  2.174576e-3  5.047209e-1  1.531906e-1   1.448109e-1   9.522614e-2   3.533744e-1
+87    1.538739e4  1.082792e-12  1.963772e-3  5.255667e-1  -1.936218e-2  5.826082e-3   4.280003e-1   4.845130e-1
+88    1.530556e4  9.727500e-13  2.215731e-3  4.880495e-1  2.278031e-1   3.044408e-1   -9.712453e-2  2.759006e-1
+89    1.524547e4  9.799012e-13  2.084871e-3  5.064224e-1  9.235764e-2   2.966323e-1   1.902608e-1   3.861499e-1
+90    1.543144e4  9.478478e-13  1.966405e-3  4.877719e-1  9.944869e-2   3.451352e-1   9.469710e-2   3.563909e-1
+91    1.543036e4  9.894338e-13  1.975831e-3  4.863779e-1  1.088907e-1   2.440561e-1   7.404121e-2   3.483137e-1
+92    1.540049e4  1.030340e-12  2.181941e-3  4.781663e-1  2.497879e-1   1.441445e-1   -1.816643e-1  2.474273e-1
+93    1.554644e4  1.085400e-12  1.909077e-3  4.885280e-1  7.310599e-2   -3.268615e-2  1.377376e-1   3.777629e-1
+94    1.558186e4  1.025199e-12  1.826701e-3  5.063406e-1  -2.155880e-2  1.262100e-1   3.525793e-1   4.619048e-1
+95    1.553927e4  1.037020e-12  2.013498e-3  5.074201e-1  7.216970e-2   1.020188e-1   2.235422e-1   4.106062e-1
+96    1.536408e4  1.035889e-12  1.917197e-3  4.978444e-1  3.758745e-2   1.362454e-1   2.313778e-1   4.069458e-1
+97    1.546800e4  8.697692e-13  2.210419e-3  4.967198e-1  2.082147e-1   5.139652e-1   -2.400809e-2  3.118663e-1
+98    1.567886e4  9.782068e-13  1.946707e-3  5.008643e-1  6.592559e-2   2.327546e-1   2.033150e-1   4.081132e-1
+99    1.528959e4  1.048104e-12  1.968408e-3  4.915139e-1  7.918972e-2   1.174097e-1   1.420247e-1   3.689921e-1
+yield: 73 % (73 of 100 draws)</pre>
+
+<p>The command prints a row for each of its hundred draws, and the listing keeps the last line: the count. The six seeds are a loop of a few lines:</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="seeds" data-host-project="stage">import piperine
+
+project = piperine.Project.open(".")
+for seed in range(11, 17):
+    report = project.monte_carlo("proof", draws=100, seed=seed)
+    print(f"seed {seed}: {100 * report.yield_share:.0f} %")</pre>
+<pre data-lang="rust" data-host-run="seeds" data-host-project="stage">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, Unwatched};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = Project::at(Path::new("."))?;
+    for seed in 11..17 {
+        let flags = RequestOverrides { mc: Some(format!("draws=100,seed={seed}")), ..RequestOverrides::default() };
+        let spec = project.request(Some("proof"), &amp;flags)?;
+        let design = CompiledDesign::build(&amp;project, &amp;spec, &amp;Settings::from_environment()?)?;
+        let batch = Batch::of(&amp;spec)?.ok_or("the run has no batch key")?;
+        if let BatchReport::MonteCarlo(report) = batch.run(&amp;design, &amp;spec, &amp;BatchOptions::default(), &amp;mut Unwatched)? {
+            println!("seed {seed}: {:.0} %", 100.0 * report.yield_share);
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="seeds">seed 11: 81 %
+seed 12: 78 %
+seed 13: 80 %
+seed 14: 73 %
+seed 15: 79 %
+seed 16: 84 %</pre>
+
+<p>One design, six answers, from 73&nbsp;% to 84&nbsp;%. Nothing is wrong with any of them. Each is a sample of a hundred from the same endless line of units, and samples differ. How much they differ follows from the count alone. If the true yield is <em>p</em> and you draw <em>N</em> units, the yield you count is off by about the square root of <em>p</em>&nbsp;·&nbsp;(1&nbsp;−&nbsp;<em>p</em>)&nbsp;/&nbsp;<em>N</em>, and by twice that now and then:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Draws</th><th>Typical error of a yield near 80&nbsp;%</th><th>What it can tell apart</th></tr></thead>
+<tbody>
+<tr><td>100</td><td>4 points</td><td>a design that works from one that does not</td></tr>
+<tr><td>500</td><td>1.8 points</td><td>80&nbsp;% from 70&nbsp;%</td></tr>
+<tr><td>2000</td><td>0.9 points</td><td>80&nbsp;% from 77&nbsp;%</td></tr>
+<tr><td>10&nbsp;000</td><td>0.4 points</td><td>80&nbsp;% from 78.5&nbsp;%</td></tr>
+</tbody></table></div>
+
+<p>The error shrinks with the square root of the draws: to halve it, draw four times as many. That is why the search for the yield could work with a hundred draws, it only had to tell better from worse on the same hundred, and why the proof took two thousand. It is also why a yield of 100&nbsp;% from a hundred draws is no promise. It says the yield is probably above 97&nbsp;%, and nothing finer.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistake</p>
+  <p>Comparing two designs on different draws. If design A gets 81&nbsp;% on seed 11 and design B gets 78&nbsp;% on seed 12, you have learned nothing: the six seeds above show that one design does that to itself. Give both the same seed. Then every unit of A has a twin in B with the same part errors, and the difference of the two counts is the difference of the designs.</p>
+</div>
+
+<h3>Which limit fails, and which part does it</h3>
+
+<p>78.5&nbsp;% is a verdict. To improve it you need to know what the other 21.5&nbsp;% die of. The table of a Monte Carlo run has a column for each margin, so the answer is a count of the negative entries of each column. Two thousand rows are not counted by eye. A host gets the same table as a list of draws, each with its margins by full path, and the count is a program. It also takes the spread of each margin, its standard deviation over the draws, which the next step needs:</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="blame" data-host-project="stage">import statistics
+
+import piperine
+
+report = piperine.Project.open(".").monte_carlo("proof")
+names = ["gain", "speed", "bias", "power"]
+print("margin  draws that break it  spread")
+for name in names:
+    margins = [draw.targets[f"Stage.{name}"] for draw in report.draws]
+    broken = sum(margin &lt; 0 for margin in margins)
+    print(f"{name:&lt;6}  {broken:&gt;5} ({100 * broken / len(margins):4.1f} %)      {statistics.pstdev(margins):.3f}")
+broken = [sum(draw.targets[f"Stage.{name}"] &lt; 0 for name in names) for draw in report.draws]
+print(f"{sum(count &gt; 0 for count in broken)} draws fail: {broken.count(1)} on one limit, {sum(count &gt; 1 for count in broken)} on two or more")</pre>
+<pre data-lang="rust" data-host-run="blame" data-host-project="stage">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, TargetMargin, Unwatched};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = Project::at(Path::new("."))?;
+    let spec = project.request(Some("proof"), &amp;RequestOverrides::default())?;
+    let design = CompiledDesign::build(&amp;project, &amp;spec, &amp;Settings::from_environment()?)?;
+    let batch = Batch::of(&amp;spec)?.ok_or("the run has no batch key")?;
+    let BatchReport::MonteCarlo(report) = batch.run(&amp;design, &amp;spec, &amp;BatchOptions::default(), &amp;mut Unwatched)? else {
+        return Err("the run is no Monte Carlo run".into());
+    };
+
+    let names = ["gain", "speed", "bias", "power"];
+    let margins_of = |targets: &amp;[TargetMargin]| names.map(|name| TargetMargin::worst(targets, name).unwrap_or(f64::NAN));
+    let rows: Vec&lt;[f64; 4]&gt; = report.draws.iter().filter_map(|draw| draw.result.as_ref().ok()).map(|result| margins_of(&amp;result.targets)).collect();
+    let count = rows.len() as f64;
+    println!("margin  draws that break it  spread");
+    for (column, name) in names.iter().enumerate() {
+        let broken = rows.iter().filter(|row| row[column] &lt; 0.0).count();
+        let mean = rows.iter().map(|row| row[column]).sum::&lt;f64&gt;() / count;
+        let spread = (rows.iter().map(|row| (row[column] - mean).powi(2)).sum::&lt;f64&gt;() / count).sqrt();
+        println!("{name:&lt;6}  {broken:&gt;5} ({:4.1} %)      {spread:.3}", 100.0 * broken as f64 / count);
+    }
+    let broken: Vec&lt;usize&gt; = rows.iter().map(|row| row.iter().filter(|margin| **margin &lt; 0.0).count()).collect();
+    let (failing, once) = (broken.iter().filter(|count| **count &gt; 0).count(), broken.iter().filter(|count| **count == 1).count());
+    println!("{failing} draws fail: {once} on one limit, {} on two or more", failing - once);
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="blame">margin  draws that break it  spread
+gain      210 (10.5 %)      0.064
+speed      82 ( 4.1 %)      0.126
+bias      147 ( 7.3 %)      0.123
+power       0 ( 0.0 %)      0.048
+429 draws fail: 419 on one limit, 10 on two or more</pre>
+
+<p>429 units fail, 419 of them on one limit and 10 on two. The gain is the main killer, the resting voltage comes second, and the current limit never matters. But a margin is not a part. You cannot buy a better <code>gain</code>; you can buy a better resistor or ask the foundry for a tighter transistor. So the next question is which part moves which margin, and <a class="ch" href="#slopes">chapter 15</a> has the tool for it. Ask for the slopes of the margins along the four parts that vary, at the centered design, rounded:</p>
+
+<pre data-lang="sh">piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print early --from 950e-9 --print-step 100e-9</pre>
+<pre data-lang="text" data-cli-output="piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print early --from 950e-9 --print-step 100e-9" data-cli-project="stage" data-cli-varies="@9.000000e-7 Stage checks  margin  Stage.cl.c" data-cli-lines="9-26">run look: transient, top Stage
+@9.000000e-7 Stage checks kind="target" name="gain" margin=7.952338e-2
+@9.000000e-7 Stage checks kind="target" name="speed" margin=2.224614e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.778985e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=3.874929e-1
+
+time         Stage.early  d(Stage.early)/d(Stage.rd)  d(Stage.early)/d(Stage.cl.c)  d(Stage.early)/d(Stage.m1.k)  d(Stage.early)/d(Stage.m1.vt)
+1.000000e-6  1.403103e0   -1.230847e-4                1.363344e9                    -9.484232e2                   1.080944e1
+
+gradients
+record                     field   param        value
+@9.000000e-7 Stage checks  margin  Stage.rd     7.009784e-5
+@9.000000e-7 Stage checks  margin  Stage.cl.c   8.098347e-3
+@9.000000e-7 Stage checks  margin  Stage.m1.k   5.397617e2
+@9.000000e-7 Stage checks  margin  Stage.m1.vt  -3.079953e0
+@9.000000e-7 Stage checks  margin  Stage.rd     -1.640121e-4
+@9.000000e-7 Stage checks  margin  Stage.cl.c   -2.525826e12
+@9.000000e-7 Stage checks  margin  Stage.m1.k   -1.426745e-5
+@9.000000e-7 Stage checks  margin  Stage.m1.vt  -1.198371e-7
+@9.000000e-7 Stage checks  margin  Stage.rd     -1.020829e-4
+@9.000000e-7 Stage checks  margin  Stage.cl.c   2.282174e-4
+@9.000000e-7 Stage checks  margin  Stage.m1.k   -7.860296e2
+@9.000000e-7 Stage checks  margin  Stage.m1.vt  8.983195e0
+@9.000000e-7 Stage checks  margin  Stage.rd     6.124975e-10
+@9.000000e-7 Stage checks  margin  Stage.cl.c   8.891587e-5
+@9.000000e-7 Stage checks  margin  Stage.m1.k   -3.062453e2
+@9.000000e-7 Stage checks  margin  Stage.m1.vt  3.499946e0</pre>
+
+<p>Four rows for each margin, in the order <code>gain</code>, <code>speed</code>, <code>bias</code>, <code>power</code>. The load capacitor moves only <code>speed</code>: its small figures for the other three margins are rounding, and the true slope there is zero. A slope alone says little here, since the units differ from row to row: per ohm, per farad, per volt. Multiply each slope by the spread of its part, and you get how far that part, on its own, typically pushes the margin. The spreads are the ones of <code>vary</code>: 1&nbsp;% of 15.4&nbsp;kΩ is 154&nbsp;Ω, 5&nbsp;% of 1&nbsp;pF is 0.05&nbsp;pF, 5&nbsp;% of <code>k</code> is 0.1&nbsp;mA/V², and <code>vt</code> spreads by 10&nbsp;mV.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Margin</th><th><code>rd</code></th><th><code>cl.c</code></th><th><code>m1.k</code></th><th><code>m1.vt</code></th><th>All four together</th><th>Spread of the 2000 draws, from the program</th></tr></thead>
+<tbody>
+<tr><td><code>gain</code></td><td>0.011</td><td>0</td><td>0.054</td><td>0.031</td><td>0.063</td><td>0.064</td></tr>
+<tr><td><code>speed</code></td><td>0.025</td><td>0.126</td><td>0</td><td>0</td><td>0.129</td><td>0.126</td></tr>
+<tr><td><code>bias</code></td><td>0.016</td><td>0</td><td>0.079</td><td>0.090</td><td>0.120</td><td>0.123</td></tr>
+<tr><td><code>power</code></td><td>0</td><td>0</td><td>0.031</td><td>0.035</td><td>0.047</td><td>0.048</td></tr>
+</tbody></table></div>
+
+<p>Each cell is a slope times a spread, without its sign. Independent errors do not add up plainly; their squares do. So the column "all four together" is the square root of the sum of the squares of its row. The last column is the standard deviation of that margin over the two thousand draws of <code>proof</code>. The two columns agree to a few percent: one run with slopes has predicted the spread that two thousand runs measured.</p>
+
+<p>And it says who is responsible, which the two thousand runs do not. Read the rows:</p>
+
+<ul>
+<li><strong>Gain</strong> spreads because of the transistor's <code>k</code>, and a little because of its threshold. The resistor, at one percent, hardly counts.</li>
+<li><strong>Speed</strong> is the load capacitor, alone.</li>
+<li><strong>Bias</strong> is the transistor again, <code>vt</code> and <code>k</code> in nearly equal parts.</li>
+</ul>
+
+<p>The estimate even gives the count. The gain margin of the centered design is 0.080 and its spread is 0.063, so the limit is 1.3 spreads away, and a normal error is beyond 1.3 spreads on one side in 10&nbsp;% of the draws. The run counted 10.5&nbsp;%.</p>
+
+<p>A Monte Carlo run can confirm the blame directly: draw one part at a time and leave the others exact. From the shell, <code>--vary</code> flags take the place of the manifest's list, so <code>piperine run proof --vary m1.k=normal,rel=0.05</code> draws the current factor alone. Seven such cases are a loop again, and in a program the list is a mapping from each param to its distribution:</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="parts" data-host-project="stage">import piperine
+from piperine import normal
+
+project = piperine.Project.open(".")
+spreads = {"rd": normal(rel=0.01), "cl.c": normal(rel=0.05), "m1.k": normal(rel=0.05), "m1.vt": normal(sigma=10e-3)}
+cases = {f"{part} alone": {part: spread} for part, spread in spreads.items()}
+cases["all four"] = spreads
+cases["all four, k at 2.5 %"] = {**spreads, "m1.k": normal(rel=0.025)}
+cases["all four, rd at 0.1 %"] = {**spreads, "rd": normal(rel=0.001)}
+for name, vary in cases.items():
+    report = project.monte_carlo("proof", vary=vary)
+    passed = round(report.yield_share * len(report.draws))
+    print(f"{name:&lt;22} {passed:&gt;4} of {len(report.draws)}: {100 * report.yield_share:5.1f} %")</pre>
+<pre data-lang="rust" data-host-run="parts" data-host-project="stage">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, Unwatched};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = Project::at(Path::new("."))?;
+    let spreads = [("rd", "normal,rel=0.01"), ("cl.c", "normal,rel=0.05"), ("m1.k", "normal,rel=0.05"), ("m1.vt", "normal,sigma=10e-3")];
+    let all = |changed: &amp;str, to: &amp;str| spreads.iter().map(|(part, spread)| format!("{part}={}", if *part == changed { to } else { spread })).collect::&lt;Vec&lt;String&gt;&gt;();
+    let mut cases: Vec&lt;(String, Vec&lt;String&gt;)&gt; = spreads.iter().map(|(part, spread)| (format!("{part} alone"), vec![format!("{part}={spread}")])).collect();
+    cases.push(("all four".to_string(), all("", "")));
+    cases.push(("all four, k at 2.5 %".to_string(), all("m1.k", "normal,rel=0.025")));
+    cases.push(("all four, rd at 0.1 %".to_string(), all("rd", "normal,rel=0.001")));
+
+    for (name, vary) in cases {
+        let spec = project.request(Some("proof"), &amp;RequestOverrides { vary, ..RequestOverrides::default() })?;
+        let design = CompiledDesign::build(&amp;project, &amp;spec, &amp;Settings::from_environment()?)?;
+        let batch = Batch::of(&amp;spec)?.ok_or("the run has no batch key")?;
+        if let BatchReport::MonteCarlo(report) = batch.run(&amp;design, &amp;spec, &amp;BatchOptions::default(), &amp;mut Unwatched)? {
+            let passed = (report.yield_share * report.draws.len() as f64).round();
+            println!("{name:&lt;22} {passed:&gt;4} of {}: {:5.1} %", report.draws.len(), 100.0 * report.yield_share);
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="parts">rd alone               2000 of 2000: 100.0 %
+cl.c alone             1915 of 2000:  95.8 %
+m1.k alone             1835 of 2000:  91.8 %
+m1.vt alone            1944 of 2000:  97.2 %
+all four               1571 of 2000:  78.5 %
+all four, k at 2.5 %   1786 of 2000:  89.3 %
+all four, rd at 0.1 %  1571 of 2000:  78.5 %</pre>
+
+<p>The last two rows are the point of the exercise. A resistor ten times better, at ten times the price, buys nothing: the count stays at 1571 of two thousand. A transistor with half the spread in <code>k</code> takes the yield from 78.5&nbsp;% to 89.3&nbsp;%. You now know where the money goes before you spend it.</p>
+
+<h3>The forms of a draw</h3>
+
+<p>An entry of <code>vary</code> names a param and says how it is drawn. The centre of the draw is always the value the param has in the run, so a search that moves a param moves its draws with it.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Entry</th><th>The value drawn</th><th>Use it for</th></tr></thead>
+<tbody>
+<tr><td><code>dist = "normal", rel = 0.05</code></td><td>A bell curve around the value, with a standard deviation of 5&nbsp;% of it.</td><td>What a process makes: a threshold, a sheet resistance.</td></tr>
+<tr><td><code>dist = "normal", sigma = 10e-3</code></td><td>The same, with the standard deviation in the param's own unit.</td><td>A spread that is known in volts or ohms and not as a share.</td></tr>
+<tr><td><code>dist = "uniform", rel = 0.2</code></td><td>Any value within 20&nbsp;% of the value, each as likely as the next.</td><td>A part sold with a tolerance, such as an inductor of ±20&nbsp;%: all you know is the band.</td></tr>
+<tr><td><code>dist = "uniform", sigma = 0.5</code></td><td>Any value within 0.5, in the param's unit, of the value.</td><td>A band given in the unit.</td></tr>
+<tr><td><code>dist = "uniform", lo = 9.0, hi = 15.0</code></td><td>Any value between the two ends; the param's own value plays no part.</td><td>A condition that can be anywhere in a range, such as an input voltage.</td></tr>
+</tbody></table></div>
+
+<p>A param can be named two ways. A path, such as <code>m1.vt</code>, is that one param of that one instance. A module and a param, such as <code>Resistor::r</code>, is that param of every instance of the module, and then <code>per</code> says how they go together. With <code>per = "instance"</code>, the default, each instance gets a draw of its own: two resistors of one reel, each with its own error. With <code>per = "global"</code>, one draw is shared by all of them: the same part seen in several places, or a whole wafer that came out strong. The converter of <a class="ch" href="#converter">chapter 18</a> needs the second, and shows what goes wrong with the first.</p>
+
+<p>On the command line an entry is one <code>--vary</code> flag, <code>--vary rd=normal,rel=0.01</code>, and <code>--mc draws=…,seed=…</code> sets the count and the seed. A seed fixes every draw: the same seed gives the same units, whatever the number of jobs. Change the seed to get fresh units, and keep it to compare.</p>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>The table of blame says the load capacitor decides the spread of <code>speed</code>. Suppose the next stage can promise 2&nbsp;% instead of 5&nbsp;%. Work out the new spread of the <code>speed</code> margin from the table, and estimate how many of the 82 failures on that limit are left. Then run <code>proof</code> with the four <code>--vary</code> flags and <code>cl.c</code> at 0.02, and see. (The capacitor's share falls to 0.126&nbsp;·&nbsp;2&nbsp;/&nbsp;5&nbsp;=&nbsp;0.050; with the resistor's 0.025 the spread is 0.056. The margin of 0.22 is then four spreads from its limit, and no failure on <code>speed</code> should be left. The run agrees: the yield is 82.2&nbsp;%, 1643 of 2000, and the 357 units that still fail break <code>gain</code> or <code>bias</code>.)</p>
+  <p>With that room gained, can a new search for the yield move the design and win back units on the gain as well? Run <code>center</code> with the same four flags, then <code>proof</code> at its winner. (The search moves to <code>vg</code>&nbsp;=&nbsp;0.842&nbsp;V and <code>rd</code>&nbsp;=&nbsp;15.88&nbsp;kΩ and reports 89&nbsp;% on its hundred draws. On the two thousand fresh ones that design passes 85.2&nbsp;%, 1705 units: three points more than the better capacitor gave by itself.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>The path is now complete on a stage that a pencil can check: wishes as margins, a map, slopes, a search, a yield, and the part to blame for it. Every step was held against a formula, and that is why the stage was chosen. A real design rarely offers one. In <a class="ch" href="#converter">chapter 18</a> the same path is walked on the converter of <a class="ch" href="#mixed">chapter 9</a>, where a candidate is two hundred switching periods, the margins hang on events, and no formula gives the answer. The checks of these four chapters are then all you have.</p>
+</section>
+
