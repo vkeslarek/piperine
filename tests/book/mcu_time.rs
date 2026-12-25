@@ -4,7 +4,7 @@
 use crate::support;
 
 use support::chapter::Chapter;
-use support::firmware::{BoardRun, Boards, FirmwareCrate, FirmwareWorkspace, Repository, Shown, Target};
+use support::firmware::{BoardRun, Boards, FirmwareCrate, FirmwareWorkspace, Repository, Shown, FirmwareTarget};
 
 #[test]
 fn the_echoes_and_the_watchdog_lines_compile() {
@@ -40,7 +40,7 @@ fn the_two_tasks_share_the_firmware() {
          let mut led = ProvidesGpio::output(&mut chip, PinId(0), Level::Low).expect(\"an output\");\nlet mut delay = chip.delay();\n{}",
         chapter.text("mcu-time#4")
     );
-    FirmwareWorkspace::build(&[FirmwareCrate::simulated("book-tasks-sim", &Target::source(preamble, &body))]);
+    FirmwareWorkspace::build(&[FirmwareCrate::simulated("book-tasks-sim", &FirmwareTarget::source(preamble, &body))]);
     let top = Boards::top("    signal host_tx: [Bit<u8>; 8] = [72, 105, 0, 0, 0, 0, 0, 0];\n    let led = Resistor(chip.gpio0, gnd) { r: 1k };\n    let pull_rx = Resistor(v3, chip.gpio5) { r: 10k };");
     let msl = format!("{}{}{top}", Boards::parts(), Boards::firmware("book-tasks-sim"));
     let printed = BoardRun::with(&[("tasks.msl", &msl)]).run(&chapter.text("mcu-time#5"));
@@ -56,7 +56,7 @@ fn a_watchdog_that_is_not_fed_resets_the_chip() {
     let preamble = "use piperine_embedded::hal::{delay::DelayNs, digital::OutputPin};\nuse piperine_embedded::watchdog::Watchdog;";
     let body = "let mut led = ProvidesGpio::output(&mut chip, PinId(0), Level::High).expect(\"an output\");\nlet _ = led.set_high();\nlet mut delay = chip.delay();\n\
         let mut watchdog = chip.watchdog(Duration::milliseconds(50)).expect(\"the chip has a watchdog\");\ndelay.delay_ms(10);\nwatchdog.feed();\nloop {\n    delay.delay_ms(1);\n}";
-    FirmwareWorkspace::build(&[FirmwareCrate::simulated("book-watchdog-sim", &Target::source(preamble, body))]);
+    FirmwareWorkspace::build(&[FirmwareCrate::simulated("book-watchdog-sim", &FirmwareTarget::source(preamble, body))]);
     let top = Boards::top("    let load = Resistor(chip.gpio0, gnd) { r: 1k };");
     let msl = format!("{}{}{top}", Boards::parts(), Boards::firmware("book-watchdog-sim"));
     let printed = BoardRun::with(&[("watchdog.msl", &msl)]).run(&chapter.text("mcu-time#8"));
@@ -67,7 +67,7 @@ fn a_watchdog_that_is_not_fed_resets_the_chip() {
 fn the_isolated_declaration_checks() {
     // mcu-time#10 (fragment of mcu-targets#6: the firmware's declaration, with `isolated`); it is checked, not run
     let chapter = Chapter::read();
-    FirmwareWorkspace::build(&[FirmwareCrate::simulated("book-isolated-sim", &Target::source("", "        let mut delay = chip.delay();\n        loop {\n            piperine_embedded::hal::delay::DelayNs::delay_ms(&mut delay, 1);\n        }"))]);
+    FirmwareWorkspace::build(&[FirmwareCrate::simulated("book-isolated-sim", &FirmwareTarget::source("", "        let mut delay = chip.delay();\n        loop {\n            piperine_embedded::hal::delay::DelayNs::delay_ms(&mut delay, 1);\n        }"))]);
     let declaration = chapter.text("mcu-time#10");
     let link = "../../target/debug/libbench_supply_sim.so";
     assert!(declaration.contains(link), "the declaration names its library");

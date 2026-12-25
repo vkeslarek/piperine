@@ -2168,7 +2168,7 @@ Proof: run esp32 | test the_chip_half_implements_the_capabilities_it_claims ... 
 Proof: run esp32 | test the_description_half_has_no_chip_hal_in_its_graph ... ok
 
 **C89** - The Book gives the simulator's and the chip's command lines with the versions they were tried with. (DUO-04; T71)
-Proof: run book | test mcu::the_two_command_lines_are_in_the_chapter ... ok
+Proof: run book | test mcu_targets::the_two_command_lines_are_in_the_chapter ... ok
 
 **C90** - The same library type-checks against a second chip type that is not `Simulated`. (DUO-05; T59)
 Proof: run session | test mcu_chip::the_bench_supply_builds_for_a_second_chip ... ok

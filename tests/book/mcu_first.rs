@@ -4,7 +4,7 @@
 use crate::support;
 
 use support::chapter::Chapter;
-use support::firmware::{BoardRun, Boards, FirmwareCrate, FirmwareWorkspace, Repository, Shown, Target};
+use support::firmware::{BoardRun, Boards, FirmwareCrate, FirmwareWorkspace, Repository, Shown, FirmwareTarget};
 
 /// The blink of the chapter: its two crates and its package.
 struct Blink;
@@ -56,7 +56,7 @@ fn the_led_follows_the_button() {
     // Book claims held here: mcu-first~833684ba, mcu-first~838b9820, mcu-first~f6215ef0
     // mcu-first#7 (held: built), mcu-first#9 (held: the output of mcu-first#8)
     let chapter = Chapter::read();
-    let wrapper = Target::source("", "        book_follow_firmware::Follow::run(chip, PinId(1), PinId(0))");
+    let wrapper = FirmwareTarget::source("", "        book_follow_firmware::Follow::run(chip, PinId(1), PinId(0))");
     FirmwareWorkspace::build(&[
         FirmwareCrate::library("book-follow-firmware", &chapter.text("mcu-first#7")),
         FirmwareCrate::simulated("book-follow-sim", &wrapper).over("book-follow-firmware"),

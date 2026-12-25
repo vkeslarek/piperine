@@ -5,7 +5,7 @@
 use crate::support;
 
 use support::chapter::Chapter;
-use support::firmware::{BoardRun, Boards, FirmwareCrate, FirmwareWorkspace, Repository, Shown, Target};
+use support::firmware::{BoardRun, Boards, FirmwareCrate, FirmwareWorkspace, Repository, Shown, FirmwareTarget};
 use support::rust_listing::HeldText;
 
 /// The thermometer of the chapter, on the boards of the chapter.
@@ -25,7 +25,7 @@ impl Bench {
         let body = body.replace("book_firmware", &library.replace('-', "_"));
         FirmwareWorkspace::build(&[
             FirmwareCrate::library(&library, source).with(Self::DRIVER),
-            FirmwareCrate::simulated(&format!("book-{name}-sim"), &Target::source("", &body)).over(&library),
+            FirmwareCrate::simulated(&format!("book-{name}-sim"), &FirmwareTarget::source("", &body)).over(&library),
         ]);
     }
 

@@ -125,9 +125,9 @@ impl FirmwareWorkspace {
 
 /// The simulator's target of a firmware that the Book does not spell out: the entry around `body`, the statements of
 /// `SimulatedFirmware::run`, on the chip `description`.
-pub struct Target;
+pub struct FirmwareTarget;
 
-impl Target {
+impl FirmwareTarget {
     /// The source of the library: `preamble` (imports and items) and the entry.
     pub fn source(preamble: &str, body: &str) -> String {
         format!(

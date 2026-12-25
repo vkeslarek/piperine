@@ -107,3 +107,15 @@ fn the_chapter_bench_supply_run_prints_its_table() {
     // the Book prints the two ends to a millivolt
     assert!((6.3935..6.3945).contains(&lowest) && (6.4030..6.4045).contains(&highest), "while the sensor is read: {lowest} to {highest}");
 }
+
+#[test]
+fn the_two_command_lines_are_in_the_chapter() {
+    // Book claims held here: mcu-targets~8238f8c3
+    let chapter = Chapter::read();
+    let shown = [("mcu-targets#7", "cargo build -p bench-supply-sim\ncd board\npiperine run board"), ("mcu-targets#10", "cd esp32\ncargo +esp build --release\nespflash flash --monitor target/xtensa-esp32-none-elf/release/bench-supply-esp32")];
+    for (block, commands) in shown {
+        assert_eq!(chapter.text(block).trim(), commands, "{block}");
+    }
+    let page = Repository::text("docs/book/content.html");
+    assert!(page.contains("the simulator's was run on Linux with Rust 1.100.1, and the chip's has no tool version to give, because it was not run"), "the versions the lines were tried with");
+}

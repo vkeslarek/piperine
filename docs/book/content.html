@@ -33265,6 +33265,8 @@ espflash flash --monitor target/xtensa-esp32-none-elf/release/bench-supply-esp32
 
 <p><code>+esp</code> selects the Rust toolchain for this processor family, which you install once with the community's installer. <code>espflash</code> writes the program into the module over USB and then shows what it prints on its serial port: the same <code>vout=… t=…</code> lines the simulated terminal received. Once more: these three lines are what the code was written for, and they were not run here.</p>
 
+<p>The two command lines have been tried unequally: the simulator's was run on Linux with Rust 1.100.1, and the chip's has no tool version to give, because it was not run.</p>
+
 <p>With the real program built, the question of chapter 43, will it fit, has an exact answer:</p>
 
 <pre data-lang="sh">piperine-mcu size esp32/target/xtensa-esp32-none-elf/release/bench-supply-esp32 --chip ESP32-WROOM-32E</pre>

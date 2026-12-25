@@ -5,7 +5,7 @@
 use crate::support;
 
 use support::chapter::Chapter;
-use support::firmware::{BoardRun, Boards, CodeOnly, FirmwareCrate, FirmwareWorkspace, Repository, Shown, Target};
+use support::firmware::{BoardRun, Boards, CodeOnly, FirmwareCrate, FirmwareWorkspace, Repository, Shown, FirmwareTarget};
 
 /// The firmware of the break input, around the listings of the modulator and of the break.
 struct Trip;
@@ -39,7 +39,7 @@ fn the_firmware_reads_the_divider() {
     // Book claims held here: mcu-measure~9f6c22a0, mcu-measure~558fdd64, mcu-measure~4e91d852, mcu-measure~6c91be6c, mcu-measure~9d258303, mcu-measure~eba2b9c5, mcu-measure~cd3c8a86
     // mcu-measure#1 (held: built), mcu-measure#2 (run: the divider), mcu-measure#4 (held: the output of mcu-measure#3)
     let chapter = Chapter::read();
-    let wrapper = Target::source("", "        let console = chip.console();\n        book_meter_firmware::Meter::run(chip, ChipDescription::GENERIC.adc_pin(2), console)");
+    let wrapper = FirmwareTarget::source("", "        let console = chip.console();\n        book_meter_firmware::Meter::run(chip, ChipDescription::GENERIC.adc_pin(2), console)");
     FirmwareWorkspace::build(&[
         FirmwareCrate::library("book-meter-firmware", &chapter.text("mcu-measure#1")),
         FirmwareCrate::simulated("book-meter-sim", &wrapper).over("book-meter-firmware"),
@@ -79,7 +79,7 @@ fn the_break_input_stops_the_stage() {
     // mcu-measure#6 and mcu-measure#9 (held: built and run), mcu-measure#11 (held: the output of mcu-measure#10)
     let chapter = Chapter::read();
     let body = Trip::body(&chapter.text("mcu-measure#6"), &chapter.text("mcu-measure#9"));
-    FirmwareWorkspace::build(&[FirmwareCrate::simulated("book-trip-sim", &Target::source(Trip::PREAMBLE, &body))]);
+    FirmwareWorkspace::build(&[FirmwareCrate::simulated("book-trip-sim", &FirmwareTarget::source(Trip::PREAMBLE, &body))]);
     let top = Boards::top(
         "    let comparator = Button(v3, chip.gpio4);\n    let pull_down = Resistor(chip.gpio4, gnd) { r: 10k };\n    let high_gate = Resistor(chip.gpio18, gnd) { r: 10k };\n    let low_gate = Resistor(chip.gpio19, gnd) { r: 10k };",
     );
