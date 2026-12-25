@@ -1,5 +1,5 @@
 //! The host entry point into the analyses layer: `Solver` owns the circuit and
-//! the run configuration (`Context`/`Policy`/transient options) and hands out
+//! the run configuration (`Context`/transient options) and hands out
 //! the analyses, initializing the process globals once on `build` (MD-06).
 
 use crate::analyses::AnalysisContext;
@@ -15,7 +15,6 @@ use crate::analyses::finite_difference_sensitivity::{SensitivityAnalysisOptions,
 pub struct Solver<'s> {
     circuit: crate::circuit::instance::CircuitInstance,
     context: AnalysisContext,
-    policy: Policy,
     tran_opts: transient::TransientAnalysisOptions,
     /// The host's waiters and step observer; its sink is `sink`.
     host: crate::analyses::adapters::HostHooks<'static>,
@@ -24,12 +23,11 @@ pub struct Solver<'s> {
 }
 
 impl<'s> Solver<'s> {
-    /// Owns a circuit with default analysis context, policy, and transient options.
+    /// Owns a circuit with default analysis context and transient options.
     pub fn new(circuit: crate::circuit::instance::CircuitInstance) -> Self {
         Self {
             circuit,
             context: AnalysisContext::default(),
-            policy: Policy::default(),
             tran_opts: transient::TransientAnalysisOptions::new(1e-3, 1e-6),
             host: Default::default(),
             sink: None,
@@ -42,9 +40,10 @@ impl<'s> Solver<'s> {
         self
     }
 
-    /// Kept for a host that fixes the policy of a solver (`tests/checkpoint_restore.rs`).
+    /// Kept for a host that fixes the policy of a solver (`tests/checkpoint_restore.rs`). The policy is the context's, so a context
+    /// given after it brings its own.
     pub fn with_policy(mut self, policy: Policy) -> Self {
-        self.policy = policy;
+        self.context.policy = policy;
         self
     }
 
@@ -86,10 +85,9 @@ impl<'s> Solver<'s> {
         self
     }
 
-    /// Prepares a DC analysis with this solver's policy and host hooks.
+    /// Prepares a DC analysis with this solver's context and host hooks.
     pub fn dc(&mut self) -> crate::circuit::result::Result<dc::DcSolver<'_>> {
         let mut solver = self.circuit.dc(self.context.clone())?;
-        solver.policy = self.policy.clone();
         solver.host = HostHooks::lend(&self.host, &self.sink);
         Ok(solver)
     }
@@ -97,17 +95,14 @@ impl<'s> Solver<'s> {
     /// Prepares a transient analysis with the configured options and host hooks.
     pub fn tran(&mut self) -> crate::circuit::result::Result<transient::TransientSolver<'_>> {
         let mut solver = self.circuit.transient(self.tran_opts.clone(), self.context.clone())?;
-        solver.policy = self.policy.clone();
         solver.host = HostHooks::lend(&self.host, &self.sink);
         Ok(solver)
     }
 
-    /// Prepares an AC analysis with this solver's policy and host hooks.
+    /// Prepares an AC analysis with this solver's context and host hooks.
     pub fn ac(&mut self) -> crate::circuit::result::Result<ac::AcSolver<'_>> {
         let host = HostHooks::lend(&self.host, &self.sink);
-        let mut solver = ac::AcSolver::observed_by(&mut self.circuit, self.context.clone(), host)?;
-        solver.policy = self.policy.clone();
-        Ok(solver)
+        ac::AcSolver::observed_by(&mut self.circuit, self.context.clone(), host)
     }
 
     /// Prepares a noise analysis with the requested options and host hooks.
@@ -131,25 +126,19 @@ impl<'s> Solver<'s> {
     /// Prepares an S-parameter analysis between the requested ports, its operating point observed.
     pub fn sp(&mut self, opts: sp::SpOptions) -> crate::circuit::result::Result<sp::SpSolver<'_>> {
         let host = HostHooks::lend(&self.host, &self.sink);
-        let mut solver = sp::SpSolver::observed_by(&mut self.circuit, opts, self.context.clone(), host)?;
-        solver.policy = self.policy.clone();
-        Ok(solver)
+        sp::SpSolver::observed_by(&mut self.circuit, opts, self.context.clone(), host)
     }
 
-    /// Prepares a DC sensitivity analysis with this solver's policy, its operating point observed.
+    /// Prepares a DC sensitivity analysis with this solver's context, its operating point observed.
     pub fn sensitivity(&mut self, opts: SensitivityAnalysisOptions) -> crate::circuit::result::Result<SensitivitySolver<'_>> {
         let host = HostHooks::lend(&self.host, &self.sink);
-        let mut solver = SensitivitySolver::new(&mut self.circuit, opts, self.context.clone())?.observed_by(host);
-        solver.policy = self.policy.clone();
-        Ok(solver)
+        Ok(SensitivitySolver::new(&mut self.circuit, opts, self.context.clone())?.observed_by(host))
     }
 
-    /// Prepares a periodic steady state with this solver's policy, its operating point and its period observed.
+    /// Prepares a periodic steady state with this solver's context, its operating point and its period observed.
     pub fn pss(&mut self, opts: pss::PssAnalysisOptions) -> crate::circuit::result::Result<pss::PssSolver<'_>> {
         let host = HostHooks::lend(&self.host, &self.sink);
-        let mut solver = pss::PssSolver::new(&mut self.circuit, opts, self.context.clone())?.observed_by(host);
-        solver.policy = self.policy.clone();
-        Ok(solver)
+        Ok(pss::PssSolver::new(&mut self.circuit, opts, self.context.clone())?.observed_by(host))
     }
 
     /// The circuit owned by this solver.

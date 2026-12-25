@@ -11,7 +11,6 @@ use std::cell::RefCell;
 use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::device::AnalysisMark;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
-use piperine_analog_solver::tolerances::Policy;
 use piperine_digital_solver::engine::aside::EngineAside;
 use piperine_digital_solver::engine::EngineDigital;
 use piperine_digital_solver::net::DigitalNetId;
@@ -154,11 +153,10 @@ impl LiveTransient {
         let (sink, observer) = (RefCell::new(sink), RefCell::new(observer));
         // the flag that pauses the run cancels the analysis
         let cancel = self.options.cancel.clone().or_else(|| self.context.cancel.clone());
-        let context = AnalysisContext { cancel, ..self.context.clone() };
+        let context = AnalysisContext { cancel, policy: self.policy.clone(), ..self.context.clone() };
         let mut run = InstantRun {
             circuit: &mut self.circuit,
             context: &context,
-            policy: &self.policy,
             point: InstantPoint { time: at.time, tick: at.tick, solution, globals: analysis.globals() },
             sink: &sink,
             observer: &observer,
@@ -184,8 +182,6 @@ struct InstantRun<'r> {
     circuit: &'r mut CircuitInstance,
     /// The run's configuration.
     context: &'r AnalysisContext,
-    /// The run's convergence tunables.
-    policy: &'r Policy,
     /// The instant.
     point: InstantPoint<'r>,
     /// The host's sink.
@@ -200,7 +196,6 @@ impl InstantRun<'_> {
     /// the settle commits this one holds land at it (§15 S6). The flag is whether the model wrote `finish` there.
     fn operating_point(&mut self, more_points: bool) -> Result<(DcAnalysisResult, bool)> {
         let mut dc = DcSolver::at_instant(self.circuit, self.context.clone(), self.point, self.observer)?.followed_by_another_point(more_points);
-        dc.policy = self.policy.clone();
         dc.host = HostHooks { sink: Some(self.sink), ..HostHooks::default() };
         let solved = dc.solve()?;
         Ok((solved, dc.has_finished()))
@@ -209,8 +204,7 @@ impl InstantRun<'_> {
     /// A small-signal sweep around the transient's solution, at the instant (§16.2 rule 3).
     fn small_signal(&mut self, options: &AcSweepAnalysisOptions, terms: &[FlowTerm]) -> Result<AcAnalysisResult> {
         let solved = self.point.solved(self.circuit);
-        let mut ac = AcSolver::at_point(self.circuit, self.context.clone(), solved, self.point.time)?;
-        ac.policy = self.policy.clone();
+        let ac = AcSolver::at_point(self.circuit, self.context.clone(), solved, self.point.time)?;
         ac.with_terms(terms.to_vec()).solve_sweep(options.clone())
     }
 

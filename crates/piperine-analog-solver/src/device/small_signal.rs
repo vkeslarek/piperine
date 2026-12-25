@@ -14,6 +14,7 @@ use crate::math::linear::Stamp;
 use crate::netlist::AnalogReference;
 
 use super::assembly::InstanceState;
+use super::dependence::TranscendentalEntry;
 use super::limit::Limits;
 use super::cell::RealCell;
 use super::plan::{DeviceInstancePlan, HeldRead, SourcePlan, TermPlan};
@@ -101,6 +102,29 @@ impl<'a> SmallSignal<'a> {
         let w = self.response(t);
         self.stamp_matrix(t, w, matrix);
         self.stimulus(t, w, rhs);
+    }
+
+    /// The response of an operator that is no ratio of polynomials in `s`, as §16.2 writes it; `None` for the others: a flow, a
+    /// `ddt` and an accepted value, which has none.
+    fn transcendental_response(operator: TermOperator) -> Option<&'static str> {
+        match operator {
+            TermOperator::Delay => Some("a `delay`, whose response is exp(-jω·td)"),
+            TermOperator::Convolution => Some("a `convolve`, whose response is the function response(f) it is given"),
+            TermOperator::Direct | TermOperator::TimeDerivative | TermOperator::LastAccepted => None,
+        }
+    }
+
+    /// Appends the entries of the matrix whose response is no ratio of polynomials in `s`. A term in an arm that is not taken reads
+    /// nothing, and has none.
+    pub(crate) fn transcendental_entries(&self, out: &mut Vec<TranscendentalEntry>) {
+        for term in &self.instance.terms {
+            let Some(response) = Self::transcendental_response(term.operator) else { continue };
+            for (column, _) in Limits::new(self.instance).linear(term, self.state).cols().filter(|(_, partial)| *partial != 0.0) {
+                for (row, column) in [&term.plus, &term.minus].into_iter().flatten().filter_map(|end| Some((end.index()?, column.index()?))) {
+                    out.push(TranscendentalEntry { term: format!("{}.{} ({})", self.instance.path, term.name, term.origin), response, row, column });
+                }
+            }
+        }
     }
 
     /// Adds `w·g` at (`plus`, `j`) and its negative at (`minus`, `j`) for each

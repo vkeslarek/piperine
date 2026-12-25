@@ -7,7 +7,7 @@
 use piperine_analog_solver::error::AnalogError;
 use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::netlist::AnalogReference;
-use piperine_analog_solver::tolerances::Tolerances;
+use piperine_analog_solver::tolerances::{Policy, Tolerances};
 use faer::{Par, set_global_parallelism};
 use std::num::NonZeroUsize;
 use std::sync::Once;
@@ -46,9 +46,8 @@ impl ContextAnalysisKind {
 }
 
 /// The shared context every analysis receives: the immutable
-/// [`Tolerances`].
-/// Mutable convergence state lives on [`Policy`], owned by the driver;
-/// simulation time reaches elements through their analysis context or as an
+/// [`Tolerances`], and the [`Policy`] each solve of the analysis starts from, the operating point inside a small-signal one among
+/// them. Simulation time reaches elements through their analysis context or as an
 /// explicit argument (MD-04).
 ///
 /// `Debug`/`Default` are hand-written — see the impls below.
@@ -56,6 +55,8 @@ impl ContextAnalysisKind {
 pub struct AnalysisContext {
     /// Numerical tolerances shared by the analysis.
     pub tolerances: Tolerances,
+    /// The convergence tunables of every solve of the analysis.
+    pub policy: Policy,
     /// The bound on the rounds of an operating point (`E0506`); 20 unless the host says otherwise.
     pub max_rounds: u32,
     /// The first Newton iterate of every operating point the analysis takes: node values the
@@ -75,6 +76,7 @@ impl std::fmt::Debug for AnalysisContext {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Context")
             .field("tolerances", &self.tolerances)
+            .field("policy", &self.policy)
             .field("max_rounds", &self.max_rounds)
             .field("nodeset", &self.nodeset.len())
             .field("cancel", &self.cancel)
@@ -87,6 +89,7 @@ impl Default for AnalysisContext {
     fn default() -> Self {
         Self {
             tolerances: Tolerances::default(),
+            policy: Policy::default(),
             max_rounds: Self::DEFAULT_MAX_ROUNDS,
             nodeset: Vec::new(),
             cancel: None,

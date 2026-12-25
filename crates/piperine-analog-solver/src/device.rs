@@ -10,6 +10,7 @@ mod convolution;
 mod crossing_motion;
 mod ddt;
 mod delay;
+mod dependence;
 mod differentiation;
 pub(crate) mod flow;
 mod force;
@@ -27,6 +28,7 @@ pub use assembly::{SolveEnvironment, Assembly, AssemblySnapshot, CrossingPlace, 
 pub use convolution::CompactionTolerances;
 pub use crossing_motion::{CrossingMotion, CrossingSlope};
 pub use delay::Delayed;
+pub use dependence::{Dependence, TranscendentalEntry};
 pub use ddt::{JumpPosition, DdtStage};
 pub use force::ForceRow;
 pub use history_tangent::HistoryTangents;

@@ -3018,7 +3018,8 @@ analog<N> for CoupledTransmissionLines<N> {
             far_drawn[j] += inverse_modes[mode][j] * drawn[1][mode];
         }
     }
-    if is_static() {
+    // a sweep at 0 Hz takes the exact equilibrium too: the fitted lines only come near it
+    if is_static() || ((analysis(Analysis::Ac) || analysis(Analysis::Noise)) && freq() == 0.0) {
         // the chain matrix (deviation CPL-4): v_far = F v_near - Zs i_near, F^T i_near = Ws v_near - i_far, the near
         // currents set through the near ends' rows: i_near = -i_far + Ws v_near - (F^T - I) i_near
         let chain = approximation.equilibrium;

@@ -24,6 +24,7 @@ pub mod last_instant;
 mod parameter_reach;
 mod pencil;
 pub mod sensitivity;
+mod small_signal;
 pub mod solver;
 pub mod sp;
 #[cfg(test)]

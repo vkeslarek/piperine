@@ -13,3 +13,4 @@ mod mixed_analyses;
 mod multiplicity;
 mod printed_signals;
 mod scattering;
+mod small_signal;

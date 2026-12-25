@@ -122,13 +122,13 @@ pub struct SensitivitySolver<'a> {
 }
 
 impl<'a> SensitivitySolver<'a> {
-    /// Prepares finite-difference sensitivity analysis with the default convergence policy.
+    /// Prepares finite-difference sensitivity analysis with the context's convergence policy.
     pub fn new(
         circuit: &'a mut CircuitInstance,
         options: SensitivityAnalysisOptions,
         context: AnalysisContext,
     ) -> crate::circuit::result::Result<Self> {
-        Ok(Self { circuit, options, context, policy: Policy::default(), host: Default::default() })
+        Ok(Self { circuit, options, policy: context.policy.clone(), context, host: Default::default() })
     }
 
     /// The analysis with its operating point delivered to the host's sink of `host`, as an `ac` run delivers its own.
