@@ -7,10 +7,11 @@
 //! | ------ | --------- | ------------- | ---- |
 //! | Admits | an expression of a stage | the stage is at most the one admitted; a param too in a row marked † | the row's code, `E0323` for an `analysis` read where the cell names it |
 //! | Emits | a function that emits a trace | the cell begins with `yes` | `E0601` (the text under the table) |
-//! | Places | a placement of a module whose result is a constant | the cell is `yes` | the code of the cell, or the row's own when it gives none |
+//! | Places | a placement of a module whose result is a constant | the cell is `yes`, or says so of the stage of the parameter | the code of the cell, or the row's own when it gives none |
 //!
-//! A row that admits "what the call site admits" has sites that call it, each naming the row of its caller. A row or a form no program is written for
-//! is a fault that names it.
+//! A row that admits "what the call site admits" has sites that call it, each naming the row of its caller. The row of the staged parameters admits
+//! "`S`", the stage the parameter is declared with, so each of its sites names its parameter and that stage. A row or a form no program is written
+//! for is a fault that names it.
 
 /// The stages of a value, from the earliest to the latest (Part I §3).
 pub const STAGES: [&str; 7] = ["const", "param", "analysis", "discrete", "solve", "continuous", "linearized"];
@@ -63,14 +64,21 @@ impl PlacementRow {
         }
     }
 
-    /// Whether the row is marked as one where a param read is structural, and so admitted.
-    fn is_structural(&self) -> bool {
-        self.position.contains('†')
+    /// The parameter `site` is an argument of when the row admits the stage it is declared with, `None` for a row that names its stage.
+    fn staged_parameter(&self, site: &PlacementHole) -> Option<StagedParameter> {
+        site.given.filter(|_| self.admits == "`S`")
     }
 
-    /// The place of the latest stage the row admits in `STAGES`.
-    fn latest_stage(&self) -> Result<usize, String> {
-        STAGES.iter().position(|stage| self.admits == format!("`{stage}`")).ok_or_else(|| format!("row {}: `{}` names no stage", self.number, self.admits))
+    /// Whether a param read at `site` is structural, and so admitted: every site of a row marked †, and the argument of a `#[stage(const)]` parameter
+    /// that is no stream.
+    fn is_structural(&self, site: &PlacementHole) -> bool {
+        self.position.contains('†') || self.staged_parameter(site).is_some_and(|parameter| parameter.stage == "const" && !parameter.stream)
+    }
+
+    /// The place of the latest stage the row admits at `site` in `STAGES`.
+    fn latest_stage(&self, site: &PlacementHole) -> Result<usize, String> {
+        let admitted = self.staged_parameter(site).map_or_else(|| self.admits.clone(), |parameter| format!("`{}`", parameter.stage));
+        STAGES.iter().position(|stage| admitted == format!("`{stage}`")).ok_or_else(|| format!("row {}: `{admitted}` names no stage", self.number))
     }
 
     /// The first code written in `text` between backticks.
@@ -121,6 +129,17 @@ enum SitePart {
     Analog,
 }
 
+/// A parameter declared `#[stage(S)]`, at whose argument a site of the row that admits "`S`" stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct StagedParameter {
+    /// The parameter and its callee, for a report.
+    name: &'static str,
+    /// The stage it is declared with.
+    stage: &'static str,
+    /// Whether it is the stream of a record, where a param read is not structural.
+    stream: bool,
+}
+
 /// One position of a row, as a program with a hole.
 #[derive(Clone, Copy, Debug)]
 pub struct PlacementHole {
@@ -132,6 +151,8 @@ pub struct PlacementHole {
     coded: &'static str,
     /// The row of the caller, for the body of a function; empty for any other row.
     caller: &'static str,
+    /// The parameter whose argument the site is, for the row that admits the stage of a parameter; `None` for any other row.
+    given: Option<StagedParameter>,
     /// Where the text stands.
     part: SitePart,
     /// The text; `{e}` is the hole.
@@ -141,17 +162,32 @@ pub struct PlacementHole {
 impl PlacementHole {
     /// A site whose code is the first of its row.
     const fn new(row: &'static str, position: &'static str, part: SitePart, text: &'static str) -> PlacementHole {
-        PlacementHole { row, position, coded: "", caller: "", part, text }
+        PlacementHole { row, position, coded: "", caller: "", given: None, part, text }
     }
 
     /// A site whose code stands in the words `coded` of its row.
     const fn coded(row: &'static str, position: &'static str, coded: &'static str, part: SitePart, text: &'static str) -> PlacementHole {
-        PlacementHole { row, position, coded, caller: "", part, text }
+        PlacementHole { row, position, coded, caller: "", given: None, part, text }
     }
 
     /// The body of a function, called at a position of the row `caller`.
     const fn called(position: &'static str, caller: &'static str, part: SitePart, text: &'static str) -> PlacementHole {
-        PlacementHole { row: "24", position, coded: "", caller, part, text }
+        PlacementHole { row: "24", position, coded: "", caller, given: None, part, text }
+    }
+
+    /// The argument of the parameter `name`, declared `#[stage(stage)]`.
+    const fn staged(name: &'static str, stage: &'static str, part: SitePart, text: &'static str) -> PlacementHole {
+        PlacementHole { row: "5", position: "argument of a parameter declared `#[stage(S)]`", coded: "", caller: "", given: Some(StagedParameter { name, stage, stream: false }), part, text }
+    }
+
+    /// The stream of the record `name` writes, a `#[stage(const)]` parameter where a param read is not structural.
+    const fn stream(name: &'static str, part: SitePart, text: &'static str) -> PlacementHole {
+        PlacementHole { row: "5", position: "in a stream name not", coded: "", caller: "", given: Some(StagedParameter { name, stage: "const", stream: true }), part, text }
+    }
+
+    /// What a report calls the site.
+    fn name(&self) -> &'static str {
+        self.given.map_or(self.position, |parameter| parameter.name)
     }
 
     /// The positions a program is written for. Each row of the table has at least one; row 21, which takes a reference and no expression, has its own.
@@ -163,7 +199,6 @@ impl PlacementHole {
         PlacementHole::new("1", "const generic argument", SitePart::Body, "let sized = wide::<{ ({e}) as usize }>();"),
         PlacementHole::new("1", "discriminant", SitePart::Items, "#[repr(u8)]\nenum Numbered { A = ({e}) as u8, B }"),
         PlacementHole::new("1", "`where` of a `fn`", SitePart::Items, "fn bounded() -> f64 where ({e}) > 0.5 { 1.0 }"),
-        PlacementHole::new("1", "argument of a `#[stage(const)]` parameter", SitePart::Body, "let given = simparam(if ({e}) > 0.5 { \"one\" } else { \"two\" });"),
         PlacementHole::new("2", "integer or float width", SitePart::Body, "sized: UInt<{ ({e}) as usize }> = 1;"),
         PlacementHole::new("2", "integer or float width", SitePart::Body, "sized: Float<{ ({e}) as usize * 16 }> = 1.0;"),
         PlacementHole::new("3", "condition of a `for`/`if` at the statement level of a module body", SitePart::Body, "if ({e}) > 0.5 { signal made: Bit = false; }"),
@@ -175,8 +210,17 @@ impl PlacementHole {
         PlacementHole::coded("4", "a definition", "`E0188` (an index that does not fold)", SitePart::Body, "signal bus: [Bit<f64>; 4] = [0.0; 4]; bus[({e}) as usize] = 1.0 after 1n;"),
         PlacementHole::coded("4", "the target of a contribution", "`E0188` (an index that does not fold)", SitePart::Analog, "i(nodes[({e}) as usize]) +> 1.0;"),
         PlacementHole::coded("4", "an event head", "`E0188` (an index that does not fold)", SitePart::Digital, "on lines[({e}) as usize].changed() { }"),
-        PlacementHole::new("5", "stream name of `emit`", SitePart::Analog, "emit(if ({e}) > 0.5 { \"one\" } else { \"two\" }, v: 1.0);"),
-        PlacementHole::new("6", "argument of `include_str`", SitePart::Body, "let text = include_str(if ({e}) > 0.5 { \"one.txt\" } else { \"two.txt\" });"),
+        PlacementHole::staged("argument of `simparam`", "const", SitePart::Body, "let given = simparam(if ({e}) > 0.5 { \"one\" } else { \"two\" });"),
+        PlacementHole::stream("stream name of `emit`", SitePart::Analog, "emit(if ({e}) > 0.5 { \"one\" } else { \"two\" }, v: 1.0);"),
+        PlacementHole::staged("argument of `include_str`", "const", SitePart::Body, "let text = include_str(if ({e}) > 0.5 { \"one.txt\" } else { \"two.txt\" });"),
+        PlacementHole::staged("argument of `at`", "discrete", SitePart::Digital, "on at(({e}) * 1n) { }"),
+        PlacementHole::staged("`td` of `delay`", "analysis", SitePart::Analog, "let late = delay(a, ({e}) * 1p);"),
+        PlacementHole::staged("`max` of `delay_within`", "analysis", SitePart::Analog, "let late = delay_within(a, 1p, ({e}) * 1n);"),
+        PlacementHole::staged("`ttol` of `cross`", "param", SitePart::Digital, "on cross(a, ttol: ({e}) * 1p) { }"),
+        PlacementHole::staged("`etol` of `cross`", "param", SitePart::Digital, "on cross(a, etol: ({e}) * 1u) { }"),
+        PlacementHole::staged("`steady` of `convolve`", "analysis", SitePart::Analog, "let folded = convolve(a, |t: f64| t, {e}, |f: f64| (1.0, 0.0));"),
+        PlacementHole::staged("`second_integral` of `convolve`", "analysis", SitePart::Analog, "let folded = convolve(a, if ({e}) > 0.5 { |t: f64| t } else { |t: f64| t * 2.0 }, 1.0, |f: f64| (1.0, 0.0));"),
+        PlacementHole::staged("`reltol` of `convolve`", "analysis", SitePart::Analog, "let folded = convolve(a, |t: f64| t, 1.0, |f: f64| (1.0, 0.0), reltol: ({e}) * 1m);"),
         PlacementHole::new("7", "default of a param", SitePart::Body, "later: f64 = {e};"),
         PlacementHole::new("8", "a placement's block", SitePart::Body, "let placed = Leaf { gain: {e} }(a);"),
         PlacementHole::new("8", "an alias's block", SitePart::Items, "alias Fast = Leaf { gain: {e} };"),
@@ -191,16 +235,8 @@ impl PlacementHole {
         PlacementHole::new("12", "definition", SitePart::Body, "signal held: Bit<f64>; held = {e};"),
         PlacementHole::new("12", "the delay of its `after`", SitePart::Body, "signal held: Bit<f64> = 0.0; held = s after ({e}) * 1n;"),
         PlacementHole::new("13", "argument of an `in` port", SitePart::Body, "let placed = Reader({e});"),
-        PlacementHole::new("14", "argument of `at`", SitePart::Digital, "on at(({e}) * 1n) { }"),
-        PlacementHole::new("15", "`td` of `delay` when `max` is left out", SitePart::Analog, "let late = delay(a, ({e}) * 1p);"),
-        PlacementHole::new("15", "`max` of `delay`", SitePart::Analog, "let late = delay(a, 1p, ({e}) * 1n);"),
         PlacementHole::new("16", "selector of a contribution", SitePart::Analog, "if ({e}) > 0.5 { v(a, b) +> 1.0; } else { i(a, b) +> 1.0; }"),
-        PlacementHole::new("17", "`ttol`", SitePart::Digital, "on cross(a, ttol: ({e}) * 1p) { }"),
-        PlacementHole::new("17", "`etol`", SitePart::Digital, "on cross(a, etol: ({e}) * 1u) { }"),
         PlacementHole::new("18", "trip count of a loop", SitePart::Analog, "for k in 0..(({e}) as usize) { i(a) +> 1.0; }"),
-        PlacementHole::new("19", "`steady`", SitePart::Analog, "let folded = convolve(a, |t: f64| t, {e}, |f: f64| (1.0, 0.0));"),
-        PlacementHole::new("19", "`second_integral`", SitePart::Analog, "let folded = convolve(a, if ({e}) > 0.5 { |t: f64| t } else { |t: f64| t * 2.0 }, 1.0, |f: f64| (1.0, 0.0));"),
-        PlacementHole::new("19", "`reltol`", SitePart::Analog, "let folded = convolve(a, |t: f64| t, 1.0, |f: f64| (1.0, 0.0), reltol: ({e}) * 1m);"),
         PlacementHole::new("20", "body `let`", SitePart::Body, "let named = {e};"),
         PlacementHole::new("20", "operand of a module with a result", SitePart::Body, "let named = Twice({e});"),
         PlacementHole::new("20", "result expression", SitePart::Items, "module Resulting() -> f64 { {e} }"),
@@ -287,7 +323,7 @@ impl PlacementTable {
             for construct in constructs {
                 let Some(value) = site.filling(construct) else { continue };
                 let Some(refused) = self.expected(row, site, construct)? else { continue };
-                programs.push(GeneratedProgram { name: format!("row {}, {}: {}", row.number, site.position, construct.name()), text: site.program(value), refused: refused.0, alone: false });
+                programs.push(GeneratedProgram { name: format!("row {}, {}: {}", row.number, site.name(), construct.name()), text: site.program(value), refused: refused.0, alone: false });
             }
         }
         Ok(programs)
@@ -312,6 +348,7 @@ impl PlacementTable {
                 "n/a" => None,
                 "yes" => Some(RowAnswer(None)),
                 "no" => Some(RowAnswer(Some(PlacementTable::own_code(row, site)?))),
+                cell if cell.ends_with("where `S` is `const`, else yes)") && row.staged_parameter(site).is_some_and(|parameter| parameter.stage != "const") => Some(RowAnswer(None)),
                 cell if cell.starts_with("no (") => Some(RowAnswer(PlacementRow::first_code(cell))),
                 cell => return Err(format!("row {}: the cell `{cell}` of \"Places\" is not understood", row.number)),
             }),
@@ -320,8 +357,8 @@ impl PlacementTable {
 
     /// What `row` says of an expression of the stage at `stage`.
     fn of_stage(row: &PlacementRow, site: &PlacementHole, stage: usize) -> Result<RowAnswer, String> {
-        let latest = row.latest_stage()?;
-        if stage <= latest || (STAGES[stage] == "param" && row.is_structural()) {
+        let latest = row.latest_stage(site)?;
+        if stage <= latest || (STAGES[stage] == "param" && row.is_structural(site)) {
             return Ok(RowAnswer(None));
         }
         if STAGES[stage] == "analysis" && row.codes.contains("`E0323`") {
@@ -487,12 +524,20 @@ mod tests {
     #[test]
     fn a_function_is_judged_at_its_caller() {
         let rows = [
-            "1 | initializer of a `const`; array length; bound of a range index; const generic argument; discriminant; `where` of a `fn`; argument of a `#[stage(const)]` parameter | `const` | no | no (`E0352`) | `E0188`",
+            "1 | initializer of a `const`; array length; bound of a range index; const generic argument; discriminant; `where` of a `fn` | `const` | no | no (`E0352`) | `E0188`",
             "23 | `analog` block: statements, the right side of `+>` | `linearized` | yes, a trace | yes | none",
             "24 | body of a `fn`, a method, a closure | what the call site admits | if the call site does | no (`E0350`) | at the call",
         ];
         assert_eq!(Planted::codes(&rows, "row 24, body of a `fn`"), ["accepted", "E0188", "E0188", "E0188", "E0188", "E0601", "E0350"]);
         assert_eq!(Planted::codes(&rows, "row 24, a closure"), ["accepted", "accepted", "accepted", "accepted", "accepted", "accepted", "accepted", "accepted", "E0350"]);
+    }
+
+    #[test]
+    fn an_argument_is_judged_by_the_stage_of_its_parameter() {
+        let row = "5 | argument of a parameter declared `#[stage(S)]` (a param read there is structural where `S` is `const`, in a stream name not) | `S` | no | no (`E0352`, where `S` is `const`, else yes) | `E0903`";
+        assert_eq!(Planted::codes(&[row], "argument of `include_str`"), ["accepted", "accepted", "E0903", "E0903", "E0903", "E0903", "E0903", "E0601", "E0352"]);
+        assert_eq!(Planted::codes(&[row], "stream name of `emit`"), ["accepted", "E0903", "E0903", "E0903", "E0903", "E0903", "E0903", "E0601", "E0352"]);
+        assert_eq!(Planted::codes(&[row], "argument of `at`"), ["accepted", "accepted", "accepted", "accepted", "E0903", "E0903", "E0903", "E0601", "accepted"]);
     }
 
     #[test]
