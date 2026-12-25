@@ -19,7 +19,8 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 # The branches the preview reads chapter files from, in this order (a later one wins).
-PREVIEW_BRANCHES = ["book-excellence/part1a", "book-excellence/part1b", "book-excellence/part1c", "book-excellence/part2"]
+PREVIEW_BRANCHES = ["book-excellence/part1a", "book-excellence/part1b", "book-excellence/part1c", "book-excellence/part2",
+                    "book-excellence/part3", "book-excellence/part5", "book-excellence/part6"]
 MAIN_PAGE = "index.html"
 # The chapter numbers of the Book before it was reordered (`content.html`, and the MCU chapters after it). A text
 # that was moved but not yet rewritten still names chapters by these.
@@ -202,10 +203,11 @@ class Entry:
     title: str = ""
     lead: str = ""
     is_part: bool = False
+    appendix: bool = False
 
 
 def read_order():
-    entries, chapter, part = [], 0, 0
+    entries, chapter, part, appendix = [], 0, 0, 0
     for line in (HERE / "order.txt").read_text().splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
@@ -216,7 +218,8 @@ def read_order():
             entries.append(Entry(pid, str(part), title=title, lead=lead, is_part=True))
         elif line.startswith("appendix "):
             _, cid, page = line.split()
-            entries.append(Entry(cid, "A", page=page))
+            entries.append(Entry(cid, "ABCDEFGH"[appendix], page=page, appendix=True))
+            appendix += 1
         elif line.startswith("+"):
             entries.append(Entry(line[1:]))
         else:
@@ -233,7 +236,11 @@ def git(*words):
 
 
 def branch_chapters():
-    """The chapter files of the writers' branches, read by `git show`: id -> (branch, text)."""
+    """The chapter files of the writers' branches, read by `git show`: id -> (branch, text).
+
+    A branch may carry another's file as it was when it started from it, so of the branches that hold a file the
+    one whose last commit to it is newest wins.
+    """
     found = {}
     for branch in PREVIEW_BRANCHES:
         ref = next((r for r in (branch, f"origin/{branch}") if git("rev-parse", "--verify", "--quiet", r).returncode == 0), None)
@@ -243,10 +250,10 @@ def branch_chapters():
         for path in git("ls-tree", "-r", "--name-only", ref, "docs/book/chapters/").stdout.split():
             if path.endswith(".html"):
                 cid = pathlib.PurePath(path).stem
-                if cid in found:
-                    print(f"warning: {cid} is in {found[cid][0]} and in {branch}; {branch} is shown", file=sys.stderr)
-                found[cid] = (branch, git("show", f"{ref}:{path}").stdout)
-    return found
+                written = int(git("log", "-1", "--format=%ct", ref, "--", path).stdout or 0)
+                if cid not in found or written > found[cid][0]:
+                    found[cid] = (written, branch, git("show", f"{ref}:{path}").stdout)
+    return {cid: (branch, text) for cid, (_, branch, text) in found.items()}
 
 
 def same_text(text):
@@ -324,7 +331,7 @@ class Book:
 
     def resolve(self, section, entry):
         """`section` with its number, its references' numbers, and links that cross pages."""
-        label = f"Appendix {entry.label}" if entry.page != MAIN_PAGE else f"Chapter {entry.label}"
+        label = f"Appendix {entry.label}" if entry.appendix else f"Chapter {entry.label}"
         number = f'<p class="ch-num">{label}</p>' if entry.label else ""
         section = re.sub(r'<p class="ch-num">[^<]*</p>\n?', number + "\n", section, count=1)
 
@@ -336,7 +343,7 @@ class Book:
             if other is None:
                 self.errors.append(f"{entry.id}: a reference to `{target}`, which order.txt does not have")
                 return text
-            kind = "appendix" if other.page != MAIN_PAGE else "chapter"
+            kind = "appendix" if other.appendix else "chapter"
             if re.fullmatch(r"\s*\d+\s*", text):
                 shown = other.label
             else:
@@ -375,7 +382,7 @@ class Book:
                 content.append(self.resolve(section, entry))
             if entry.label is None:
                 continue
-            chapters += entry.page == MAIN_PAGE
+            chapters += not entry.appendix
             title = re.search(r"<h2>(.*?)</h2>", section, re.S).group(1)
             badge = ' <span class="new">new</span>' if entry.id in self.new else ""
             target = f' data-target="{entry.id}"' if entry.page == page else ""

@@ -4,7 +4,7 @@
 #   part <id> | <title> | <lead>     opens a part
 #   <id>                             a chapter, numbered
 #   +<id>                            a section that belongs to the chapter before it and takes no number of its own
-#   appendix <id> <page>             an appendix on a page of its own
+#   appendix <id> <page>             an appendix, lettered in order, on the page named
 part part-circuits | Circuits | Run a circuit and watch it, then learn the language one design at a time: analog, digital, both together, and what the solver does with them.
 welcome
 language
@@ -59,3 +59,4 @@ pom
 +structure
 abi
 appendix spice-reference params.html
+appendix coming-from index.html
