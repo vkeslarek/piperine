@@ -8216,7 +8216,7 @@ z0         = 50.0                 # sp: the reference impedance, one or one per 
 <tr><td><code>streams</code></td><td><code>--stream</code>, repeatable</td><td>all</td><td>The record streams to keep.</td></tr>
 <tr><td><code>params</code></td><td><code>--param path=value</code>, repeatable</td><td>all</td><td>Params to set before the analysis.</td></tr>
 <tr><td><code>csv</code></td><td><code>--csv</code></td><td>all</td><td>Write the table to this file.</td></tr>
-<tr><td><code>plot</code></td><td><code>--plot</code></td><td><code>dc</code>, <code>ac</code>, <code>transient</code></td><td>Write the result as a picture: a path that ends in <code>.svg</code> or <code>.png</code>, or <code>-</code> for a plot drawn in text on the terminal.</td></tr>
+<tr><td><code>plot</code></td><td><code>--plot</code></td><td><code>dc</code>, <code>ac</code>, <code>noise</code>, <code>transient</code></td><td>Write the result as a picture: a path that ends in <code>.svg</code> or <code>.png</code>, or <code>-</code> for a plot drawn in text on the terminal.</td></tr>
 <tr><td><code>raw</code></td><td><code>--raw</code></td><td><code>op</code>, <code>dc</code>, <code>ac</code>, <code>noise</code>, <code>transient</code>, <code>pss</code></td><td>Write the table to this file as an ngspice raw file.</td></tr>
 <tr><td><code>raw_format</code></td><td><code>--raw-format</code></td><td>with <code>raw</code></td><td>The form of the raw file: <code>binary</code>, the default, or <code>ascii</code>.</td></tr>
 <tr><td><code>records</code></td><td><code>--records</code></td><td>all</td><td>Write the records to this file.</td></tr>
@@ -12856,7 +12856,7 @@ flowchart LR
 <tr><td>Operating point</td><td><code>op</code></td><td>The equilibrium: every <code>ddt</code> is zero, digital settled.</td><td>none</td><td></td></tr>
 <tr><td>DC sweep</td><td><code>dc</code></td><td>An operating point at each value of one param.</td><td><code>sweep</code>, <code>from</code>, <code>to</code>, <code>step</code></td><td><code>plot</code></td></tr>
 <tr><td>AC</td><td><code>ac</code></td><td>The small-signal response over frequency, linearized at the operating point.</td><td><code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>plot</code></td></tr>
-<tr><td>Noise</td><td><code>noise</code></td><td>The noise density at one output over frequency, and its total over the band.</td><td><code>output</code>, <code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>input</code></td></tr>
+<tr><td>Noise</td><td><code>noise</code></td><td>The noise density at one output over frequency, and its total over the band.</td><td><code>output</code>, <code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>input</code>, <code>plot</code></td></tr>
 <tr><td>Transient</td><td><code>transient</code></td><td>The response over time, with an adaptive step.</td><td><code>stop</code></td><td><code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>fourier</code>, <code>harmonics</code>, <code>plot</code></td></tr>
 <tr><td>Transfer function</td><td><code>tf</code></td><td>DC gain, input resistance and output resistance.</td><td><code>input</code>, <code>output</code></td><td></td></tr>
 <tr><td>Pole-zero</td><td><code>pz</code></td><td>The poles and zeros of a transfer function.</td><td><code>input</code>, <code>output</code></td><td></td></tr>
