@@ -1,0 +1,243 @@
+<section id="nets" class="chapter">
+<p class="ch-num">Chapter 37</p>
+<h2>Nets with many drivers</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> declare a nature and give a line two open-drain drivers and a pull-up (<a class="ch" href="#natures">chapter 4</a>), and write an <code>impl</code> of a trait (<a class="ch" href="#generics">chapter 35</a>). <strong>By the end of this chapter</strong> you have written three kinds of shared net as a library would offer them, a wired AND, a three-state bus with a keeper and a bus that reports contention, and you have seen what each holds when nobody drives, when one drives and when two disagree. <strong>It prepares</strong> <a class="ch" href="#device-authoring">chapter 38</a>, the last tool of this part.</p>
+</div>
+
+<p>A wire with one driver needs no rule: it holds what its driver says. A wire with several needs one, and there is no single right rule. An interrupt line is low when anyone pulls it low. A three-state bus holds the level of whoever is enabled, and an unknown when two are. A data bus with a protocol wants to know that two parts talked at once, not which bits survived. So the language has no built-in shared net and the library declares none. A net's rule is written by whoever knows what the net means, as an <code>impl Resolve</code> on its nature, and this chapter writes three.</p>
+
+<p>The alarm line of <a class="ch" href="#natures">chapter 4</a> was the first. Its nature said "the strongest drive wins". Here the question is asked from the library's side: which natures does a bus library offer, and what does each cost its user?</p>
+
+<h3>The plainest shared line: a wired AND</h3>
+
+<p>Nothing here needs a strength or a four-state level. A module drives a <code>bool</code>, and the nature says what the line holds for any number of drives: true when all of them are true. A line with no driver at all is an empty "all", which is true, and that is the pull-up.</p>
+
+<!-- cli-file: nets.msl -->
+<pre data-lang="msl">pub nature AndWire; impl Discrete<bool> for AndWire {}
+
+impl Resolve<bool> for AndWire {
+    fn resolve<const N: usize>(drives: [bool; N]) -> bool { drives.iter().all(|d| d) }
+}
+
+module IrqSource(irq_n: AndWire, in pending: Bit) { irq_n = !pending; }   // drives a plain bool
+
+/// The bench: two sources on one line, and a record at every change of the line.
+module WiredAnd() {
+    signal a: Bit = false;
+    signal b: Bit = false;
+    signal irq_n: AndWire;                 // no value of its own: it is resolve of its drives
+    let s0 = IrqSource(irq_n, a);
+    let s1 = IrqSource(irq_n, b);
+}
+digital for WiredAnd {
+    on at(1u) { a <- true; }
+    on at(2u) { b <- true; }
+    on at(3u) { a <- false; b <- false; }
+    on irq_n.changed() { emit("irq", a: a, b: b, irq_n: irq_n); }
+}</pre>
+
+<ul>
+<li><strong><code>impl Discrete&lt;bool&gt; for AndWire</code></strong> says the net holds a <code>bool</code>, and <strong><code>impl Resolve&lt;bool&gt;</code></strong> says how drives of type <code>bool</code> combine into it. <code>resolve</code> is an ordinary function over a table of any length: it gets the drives that are present, as plain values.</li>
+<li><strong><code>irq_n: AndWire</code></strong> is a port with no direction. Any module that sees the net may drive it, and <code>irq_n = !pending;</code> is one drive.</li>
+<li><strong>The signal has no value of its own.</strong> <code>signal irq_n: AndWire;</code> takes no initial value: what it holds is <code>resolve</code> of its drives, from the first instant.</li>
+</ul>
+
+<p>Predict the stream. Both sources start released, so the line is high. At 1&nbsp;µs the first pulls it low. At 2&nbsp;µs the second pulls too, and the line does not change. At 3&nbsp;µs both let go.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run nets.msl --analysis transient --stop 5e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run nets.msl --analysis transient --stop 5e-6">run nets: transient, top WiredAnd
+@0.000000e0 WiredAnd irq a=false b=false irq_n=true
+@1.000000e-6 WiredAnd irq a=true b=false irq_n=false
+@3.000000e-6 WiredAnd irq a=false b=false irq_n=true
+
+time         WiredAnd.a  WiredAnd.b  WiredAnd.irq_n
+0.000000e0   false       false       true
+5.000000e-6  false       false       true</pre>
+  <p>Three records, not four: the second source changed its drive at 2&nbsp;µs and the line stayed low.</p>
+</div>
+
+<p>The nature is also a fence. A user who drives this line with a level and a strength, <code>irq_n = Driven::strong(!pending);</code>, is refused, because the net was declared for plain bits:</p>
+
+<pre data-lang="diag">E0180
+
+  × mismatched types: expected `bool`, found `struct `Driven``: a drive of `AndWire` is a `bool` (its `impl Resolve`, §5.2.15)
+   ╭─[nets.msl:7:61]
+ 6 │ 
+ 7 │ module IrqSource(irq_n: AndWire, in pending: Bit) { irq_n = Driven::strong(!pending); }
+   ·                                                             ────────────┬───────────
+   ·                                                                         ╰── expected `bool`, found `struct `Driven``
+ 8 │ </pre>
+
+<h3>Level and strength: a three-state bus with a keeper</h3>
+
+<p>A bus where parts take turns needs more than true and false: a part that is not enabled drives nothing, and "nothing" must lose against anything. The library's type for that is <code>Driven</code>, a level and a strength, which the alarm line used. Its strengths are five, <code>HighZ</code> below <code>Weak</code>, <code>Pull</code>, <code>Strong</code> and <code>Supply</code>, and <code>Driven::strongest</code> is the usual rule over them: the strongest drive wins, and equal strongest drives that disagree give <code>x</code>.</p>
+
+<p>The library also has parts written for any net of that kind. <code>Tribuf(line, d, oe)</code> drives <code>d</code> at <code>Strong</code> while <code>oe</code> is high and releases otherwise. <code>Keeper(line)</code> remembers the last level that was driven and holds it at <code>Weak</code>, so a released bus does not float. Add a bus to the file:</p>
+
+<pre data-lang="msl">pub nature TriBus; impl Discrete<Driven> for TriBus {}
+
+impl Resolve<Driven> for TriBus {
+    fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) }
+}
+
+/// The bench: two buffers and a keeper on one line.
+module Bus() {
+    signal d0: Bit = true;
+    signal oe0: Bit = false;
+    signal d1: Bit = false;
+    signal oe1: Bit = false;
+    signal line: TriBus;
+    let a = Tribuf(line, d0, oe0);
+    let b = Tribuf(line, d1, oe1);
+    let k = Keeper(line);
+}
+digital for Bus {
+    on at(1u) { oe0 <- true; }
+    on at(2u) { oe0 <- false; }
+    on at(3u) { oe1 <- true; }
+    on at(4u) { oe0 <- true; }
+    on line.changed() { emit("line", level: line.v, strength: line.s, bit: line.v.to_bit()); }
+}</pre>
+
+<p>Predict five records. Before any buffer has driven, the keeper has nothing to remember. At 1&nbsp;µs the first buffer drives a 1. At 2&nbsp;µs it releases, and the keeper holds that 1, weakly. At 3&nbsp;µs the second buffer drives a 0. At 4&nbsp;µs the first is enabled again, against it.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run nets.msl --top Bus --analysis transient --stop 5e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run nets.msl --top Bus --analysis transient --stop 5e-6">run nets: transient, top Bus
+@0.000000e0 Bus line level=x strength=Weak bit=None
+@1.000000e-6 Bus line level=1 strength=Strong bit=Some(true)
+@2.000000e-6 Bus line level=1 strength=Weak bit=Some(true)
+@3.000000e-6 Bus line level=0 strength=Strong bit=Some(false)
+@4.000000e-6 Bus line level=x strength=Strong bit=None
+
+time         Bus.d0  Bus.oe0  Bus.d1  Bus.oe1  Bus.line
+0.000000e0   true    false    false   false    Driven { v: x, s: Strength::Weak }
+5.000000e-6  true    true     false   true     Driven { v: x, s: Strength::Strong }</pre>
+  <p>The first record is <code>x</code> at <code>Weak</code>: the model says the bus was never driven, which a <code>bool</code> could not say. The record at 2&nbsp;µs keeps the level and drops the strength. <code>line.v</code> is the level, a <code>Logic</code>, and <code>line.s</code> the strength; <code>to_bit()</code> turns the level into an <code>Option&lt;bool&gt;</code>, which is <code>None</code> when the level is not a 0 or a 1.</p>
+</div>
+
+<h3>A conflict is a value</h3>
+
+<p>Look at the last record again. Two <code>Strong</code> drives disagree, and the line holds <code>x</code> at <code>Strong</code>. Nothing stopped. A reader sees <code>line.v.is_x()</code>, <code>to_bit()</code> gives <code>None</code>, and the run goes on to its end. A conflict on a net is a state of the circuit, and a model that wants to treat it as a failure says so, with a <code>require</code> on <code>line.v.is_x()</code>.</p>
+
+<p>That is the difference between a net and a wire of <code>Bit</code>. Two <code>out</code> ports on one <code>Bit</code> are refused when the design is built (E0220), because a <code>Bit</code> promises one driver. A nature with <code>Resolve</code> promises a rule, and every combination of drives has an answer under it.</p>
+
+<h3>A net that holds more than its drivers say</h3>
+
+<p>The bus above tells you that two parts collided only through an <code>x</code>, and only when their levels differ. A data bus with a protocol can do better: each part either puts a byte on the bus or puts nothing, and the bus itself says whether it is free, carries a byte, or is contended. What is driven and what is held are then two types, and <code>Resolve</code> takes both: <code>Resolve&lt;X, V&gt;</code>, the type driven and the type held.</p>
+
+<pre data-lang="msl">#[derive(Repr, PartialEq)]
+pub enum Data { Free, Byte(u8), Contended }
+
+pub nature DataBus; impl Discrete<Data> for DataBus {}
+
+impl Resolve<Option<u8>, Data> for DataBus {
+    fn resolve<const N: usize>(drives: [Option<u8>; N]) -> Data {
+        drives.iter().fold(Data::Free, |a, x| match (a, x) {
+            (y, None) => y,
+            (Data::Free, Some(b)) => Data::Byte(b),
+            _ => Data::Contended,
+        })
+    }
+}
+
+/// Puts its byte on the bus while `talk` is high, and nothing otherwise.
+module Talker(bus: DataBus, in talk: Bit) {
+    byte: u8;
+    bus = if talk { Some(byte) } else { None };
+}
+
+/// The bench: two talkers that overlap for a microsecond.
+module Shared() {
+    signal t0: Bit = false;
+    signal t1: Bit = false;
+    signal bus: DataBus;
+    let first = Talker(bus, t0) { byte: 0x11 };
+    let second = Talker(bus, t1) { byte: 0x22 };
+}
+digital for Shared {
+    on at(1u) { t0 <- true; }
+    on at(2u) { t1 <- true; }
+    on at(3u) { t0 <- false; }
+    on at(4u) { t1 <- false; }
+    on bus.changed() { emit("bus", holds: bus, contended: bus == Data::Contended); }
+}</pre>
+
+<ul>
+<li><strong>A drive is an <code>Option&lt;u8&gt;</code>:</strong> a byte, or nothing. No strength and no <code>z</code> are needed to say "I am not talking".</li>
+<li><strong>The net holds a <code>Data</code>,</strong> an enum whose middle variant carries the byte.</li>
+<li><strong><code>resolve</code> folds the drives into one value.</strong> It starts at <code>Free</code>; a <code>None</code> changes nothing; the first byte makes it <code>Byte</code>; any byte after that makes it <code>Contended</code>.</li>
+</ul>
+
+<p>Two talkers overlap from 2 to 3&nbsp;µs. The bus should be free, carry 0x11, be contended, carry 0x22, and be free again.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run nets.msl --top Shared --analysis transient --stop 5e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run nets.msl --top Shared --analysis transient --stop 5e-6">run nets: transient, top Shared
+@0.000000e0 Shared bus holds=Data::Free contended=false
+@1.000000e-6 Shared bus holds=Data::Byte(17) contended=false
+@2.000000e-6 Shared bus holds=Data::Contended contended=true
+@3.000000e-6 Shared bus holds=Data::Byte(34) contended=false
+@4.000000e-6 Shared bus holds=Data::Free contended=false
+
+time         Shared.t0  Shared.t1  Shared.bus
+0.000000e0   false      false      Data::Free
+5.000000e-6  false      false      Data::Free</pre>
+  <p>17 and 34 are 0x11 and 0x22. The contention is a named value a reader matches on, and it is reported whatever the two bytes were.</p>
+</div>
+
+<p>A drive of the wrong type is refused here too. A talker that writes <code>bus = byte;</code> gets:</p>
+
+<pre data-lang="diag">E0180
+
+  × mismatched types: expected `Option<u8>`, found `u8`: a drive of `DataBus` is a `Option<u8>` (its `impl Resolve`, §5.2.15)
+    ╭─[nets.msl:67:11]
+ 66 │     byte: u8;
+ 67 │     bus = byte;
+    ·           ──┬─
+    ·             ╰── expected `Option<u8>`, found `u8`
+ 68 │ }</pre>
+
+<h3>Which nature for which net</h3>
+
+<div class="table-wrap"><table>
+<thead><tr><th>The net is</th><th>Driven</th><th>Held</th><th>Rule</th></tr></thead>
+<tbody>
+<tr><td>a wire with one owner</td><td colspan="2"><code>Bit&lt;T&gt;</code>: the value</td><td>none; a second driver is E0220</td></tr>
+<tr><td>a wired AND or OR of plain bits</td><td><code>bool</code></td><td><code>bool</code></td><td><code>all</code> or <code>any</code> of the drives</td></tr>
+<tr><td>open-drain, three-state, pulled or kept</td><td><code>Driven</code></td><td><code>Driven</code></td><td><code>Driven::strongest</code>; works with <code>Pullup</code>, <code>Pulldown</code>, <code>Tribuf</code>, <code>Keeper</code></td></tr>
+<tr><td>a bus with a protocol</td><td>a type of the protocol, often an <code>Option</code></td><td>an enum of the bus's states</td><td>yours</td></tr>
+</tbody></table></div>
+
+<p>A library that offers the third row gets the library's parts for nothing, since they are written for any nature with <code>Resolve&lt;Driven&gt;</code>. One that offers the fourth gives its user a bus that cannot be misread, and writes its own drivers.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table class="codes">
+  <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+  <tbody>
+  <tr><td>E0180</td><td><code>irq_n = Driven::strong(false);</code> on an <code>AndWire</code></td><td>A drive has the type the net's <code>impl Resolve</code> names. Drive a <code>bool</code>, or declare the net with <code>Resolve&lt;Driven&gt;</code>.</td></tr>
+  <tr><td>E0180</td><td><code>bus = byte;</code> on a <code>DataBus</code></td><td>The drive of this bus is an <code>Option&lt;u8&gt;</code>: <code>bus = Some(byte);</code>.</td></tr>
+  <tr><td>E0220</td><td>two <code>out</code> ports on one <code>Bit</code></td><td>A <code>Bit</code> has one driver. For several, declare a nature with <code>Resolve</code>.</td></tr>
+  </tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Take the keeper off the bus and predict the first and the third record. (<code>level=z strength=HighZ bit=None</code> both times: with no drive at all the net holds <code>Driven::Z</code>.)</p>
+  <p>Give both talkers the same byte, 0x11. Is the bus still contended at 2&nbsp;µs? (Yes: <code>holds=Data::Contended</code>. The rule counts talkers and does not compare bytes. A bus on which equal bytes may overlap is another <code>resolve</code>, three lines long, and it is yours to write.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>A net is now something a library can offer: a nature, a rule, and drivers that speak its type. Its user cannot put the wrong kind of value on it, and reads from it what the net means.</p>
+
+<p>Everything in this part so far was written in MSL and compiled for you. One tool is left for the rare model that MSL cannot say, or that already exists as code: a device written by hand, in Rust, against the same interface the compiler writes to. <a class="ch" href="#device-authoring">Chapter 38</a> writes one.</p>
+</section>
