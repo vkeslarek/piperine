@@ -375,12 +375,12 @@ pub module Jfet2(d: Electrical, g: Electrical, s: Electrical) {
     /// The charge of the gate-drain branch [C] (`QGD_NOW`): the whole gate charge outside a transient's steps, then the
     /// previous charge plus the average of the two changes of the gate charge with `vgd`.
     signal gate_drain_charge: Charge;
-    /// The first gate voltage `PSids` reads, kept for its rate.
-    signal first_gate_voltage: Tracked;
-    /// The second gate voltage `PSids` reads, kept for its rate.
-    signal second_gate_voltage: Tracked;
-    /// The power the drain current dissipates, kept for its rate.
-    signal dissipated_power: Tracked;
+    /// The first gate voltage `PSids` reads less its deviation: the voltage behind the lag `taug`, kept for its rate.
+    signal first_gate_lagged: Tracked;
+    /// The second gate voltage `PSids` reads less its deviation: the voltage behind the lag `taug`, kept for its rate.
+    signal second_gate_lagged: Tracked;
+    /// The power the drain current dissipates less its deviation: the power behind the lag `taud`, kept for its rate.
+    signal power_lagged: Tracked;
     /// The charge of the drain-source capacitance, kept for its rate.
     signal stored_drain_source_charge: Charge;
 
@@ -527,6 +527,9 @@ pub module Jfet2(d: Electrical, g: Electrical, s: Electrical) {
     let vgd_before = last_accepted(gate_drain_history);
     /// The gate charge of Statz at the present gate voltages [C] (`qgga`).
     let charge_present = gate_charge(vgs, vgd, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area);
+    /// The gate charges where no accepted point stands before [C]: a transient counts them from its start, where ngspice's
+    /// operating point leaves them at 0 (jfet2load.c 212-213); every other solve takes the charge of the point.
+    let charge_at_start = if analysis(Analysis::Transient) { 0.0 } else { charge_present };
     /// The charge of the drain-source capacitance [C] (`JFET2qds`).
     let drain_source_charge = cds * area * (vgs - vgd);
 }
@@ -555,14 +558,14 @@ analog for Jfet2 {
             - gate_charge(vgs_old, vgd, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)
             + gate_charge(vgs, vgd_old, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)
             - gate_charge(vgs_old, vgd_old, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)),
-        _ => charge_present,
+        _ => charge_at_start,
     };
     charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), vgs_before, vgd_before) {
         (Some(before), Some(vgs_old), Some(vgd_old)) => before + 0.5 * (charge_present
             - gate_charge(vgs, vgd_old, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)
             + gate_charge(vgs_old, vgd, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)
             - gate_charge(vgs_old, vgd_old, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)),
-        _ => charge_present,
+        _ => charge_at_start,
     };
 
     // the internal nodes: each resistance that is not zero has its node and its thermal noise, the others are short
@@ -581,14 +584,15 @@ analog for Jfet2 {
 
     // PSacload: in a small-signal sweep the trap and the averaged power lag their inputs by `taug` and `taud` (in a `Dc`
     // solve `ddt` is 0 and the rows hold the deviations at zero); in a transient (its operating point included) they are the
-    // states of the body, and the deviations are zero
-    potential(first_gate_voltage) +> first;
-    potential(second_gate_voltage) +> second;
-    potential(dissipated_power) +> instant_power;
+    // states of the body, and the deviations are zero. Each deviation is `tau` times the rate of what lags: one `ddt` of a
+    // value that reads the deviation itself, so no `ddt` differentiates a drive, and none forms a second derivative (§17.2)
+    potential(first_gate_lagged) +> first - pos(first_trap_deviation);
+    potential(second_gate_lagged) +> second - pos(second_trap_deviation);
+    potential(power_lagged) +> instant_power - pos(power_deviation);
     if !analysis(Analysis::Transient) {
-        rate(first_trap_deviation) +> taug * ddt(first_trap_deviation) + pos(first_trap_deviation) - taug * ddt(first_gate_voltage);
-        rate(second_trap_deviation) +> taug * ddt(second_trap_deviation) + pos(second_trap_deviation) - taug * ddt(second_gate_voltage);
-        rate(power_deviation) +> taud * ddt(power_deviation) + pos(power_deviation) - taud * ddt(dissipated_power);
+        rate(first_trap_deviation) +> pos(first_trap_deviation) - taug * ddt(first_gate_lagged);
+        rate(second_trap_deviation) +> pos(second_trap_deviation) - taug * ddt(second_gate_lagged);
+        rate(power_deviation) +> pos(power_deviation) - taud * ddt(power_lagged);
     } else {
         rate(first_trap_deviation) +> pos(first_trap_deviation);
         rate(second_trap_deviation) +> pos(second_trap_deviation);
