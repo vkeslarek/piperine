@@ -173,7 +173,7 @@ fn a_value_for_an_option_parameter_is_some_of_it() {
         piperine_language::pom::BodyExpressionKind::Call { arguments: args, .. } => args[0].value,
         _ => unreachable!("a call"),
     };
-    let read_as_some: Vec<(String, bool)> = calls.iter().map(|c| (src[design.expression_node(argument(*c)).span.range()].to_string(), types.implicit_some(argument(*c)))).collect();
+    let read_as_some: Vec<(String, bool)> = calls.iter().map(|c| (src[design.expression_node(argument(*c)).span.range()].to_string(), types.lifted(argument(*c)).is_some())).collect();
     let expected: Vec<(String, bool)> = [("x", true), ("o", false), ("None", false), ("Some(1.0)", false), ("5", true)].iter().map(|(t, s)| (t.to_string(), *s)).collect();
     assert_eq!(read_as_some, expected);
     assert_eq!(types.value_type(argument(calls[4])), Some(&CheckedType::UnsignedInteger(8)), "the literal takes the payload's type");
