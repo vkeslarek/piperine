@@ -13,7 +13,7 @@
 use piperine_abi::shape::specification::DelayInterpolation;
 
 use crate::error::AnalogError;
-use crate::math::linear::Stamp;
+use crate::math::linear::StampList;
 use crate::netlist::AnalogReference;
 
 use super::flow::{FlowStamp, Linear};
@@ -282,7 +282,7 @@ pub(crate) struct DelayStamp<'a> {
 impl DelayStamp<'_> {
     /// The stamps of a `DELAY` term of current value `linear` at time `now` with
     /// delay `td` and bound `max`, in a transient stage.
-    pub fn stamp(&self, x: &[f64], out: &mut Vec<Stamp<AnalogReference, f64>>) -> Result<(), AnalogError> {
+    pub fn stamp(&self, x: &[f64], out: &mut StampList<AnalogReference, f64>) -> Result<(), AnalogError> {
         FlowStamp::new(self.term, self.delayed()?).norton(x, out);
         Ok(())
     }

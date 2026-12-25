@@ -10,7 +10,7 @@
 //! the scale of its tolerance are those of the circuit without the row. The positions are the same on and off, so one
 //! symbolic analysis serves the whole run.
 
-use crate::math::linear::Stamp;
+use crate::math::linear::{Stamp, StampList};
 use crate::math::number::NumberScalar;
 use crate::netlist::AnalogReference;
 
@@ -66,26 +66,27 @@ impl ForceRow {
 
     /// Adds the row to a real solve: the voltage of the slot in `slots`, scaled as an independent source is by the
     /// continuation's `source_scale` (1 in every last solve of a sequence).
-    pub(crate) fn stamp(&self, slots: &[Vec<u8>], source_scale: f64, out: &mut Vec<Stamp<AnalogReference, f64>>) {
+    pub(crate) fn stamp(&self, slots: &[Vec<u8>], source_scale: f64, out: &mut StampList<AnalogReference, f64>) {
         let held = Self::held(&slots[self.slot]);
-        self.stamp_matrix(held.is_some(), out);
-        out.push(Stamp::RightHandSide(self.current.clone(), held.map_or(0.0, |voltage| voltage * source_scale)));
+        for (row, column, value) in self.matrix_entries(held.is_some()) {
+            out.matrix(row, column, value);
+        }
+        out.right_hand_side(&self.current, held.map_or(0.0, |voltage| voltage * source_scale));
     }
 
     /// Adds the row to a small-signal system: a node held at a voltage has no small signal, `v(node) = 0`; one that is
     /// not held has the row `i = 0`. Neither has a right side.
     pub(crate) fn stamp_small_signal<E: NumberScalar>(&self, slots: &[Vec<u8>], matrix: &mut Vec<Stamp<AnalogReference, E>>) {
-        self.stamp_matrix(Self::held(&slots[self.slot]).is_some(), matrix);
+        let entries = self.matrix_entries(Self::held(&slots[self.slot]).is_some());
+        matrix.extend(entries.map(|(row, column, value)| Stamp::Matrix(row.clone(), column.clone(), value)));
     }
 
-    /// Adds the matrix part. All three positions are stamped, a zero included, so the pattern never moves.
-    fn stamp_matrix<E: NumberScalar>(&self, on: bool, out: &mut Vec<Stamp<AnalogReference, E>>) {
+    /// The matrix part. All three positions are stamped, a zero included, so the pattern never moves.
+    fn matrix_entries<E: NumberScalar>(&self, on: bool) -> [(&AnalogReference, &AnalogReference, E); 3] {
         let (one, zero) = (num_traits::one::<E>(), num_traits::zero::<E>());
         let (coupling, own) = if on { (one, zero) } else { (zero, one) };
-        let [in_node, in_row, of_current] = self.positions();
-        for ((row, column), value) in [(in_node, coupling), (in_row, coupling), (of_current, own)] {
-            out.push(Stamp::Matrix(row, column, value));
-        }
+        let (node, current) = (&self.node, &self.current);
+        [(node, current, coupling), (current, node, coupling), (current, current, own)]
     }
 }
 
@@ -134,28 +135,28 @@ mod tests {
 
     #[test]
     fn a_held_node_is_at_the_voltage_through_the_current() {
-        let mut stamps = Vec::new();
+        let mut stamps = StampList::default();
         OneRow::row().stamp(&OneRow::slots(2.5, true), 1.0, &mut stamps);
-        let (matrix, right) = OneRow::entries(&stamps);
+        let (matrix, right) = OneRow::entries(stamps.as_slice());
         assert_eq!(matrix, [(NODE, CURRENT, 1.0), (CURRENT, NODE, 1.0), (CURRENT, CURRENT, 0.0)]);
         assert_eq!(right, [(CURRENT, 2.5)]);
     }
 
     #[test]
     fn a_node_not_held_shares_no_value_with_the_row() {
-        let mut stamps = Vec::new();
+        let mut stamps = StampList::default();
         // the voltage of the last force is still in the slot
         OneRow::row().stamp(&OneRow::slots(2.5, false), 1.0, &mut stamps);
-        let (matrix, right) = OneRow::entries(&stamps);
+        let (matrix, right) = OneRow::entries(stamps.as_slice());
         assert_eq!(matrix, [(NODE, CURRENT, 0.0), (CURRENT, NODE, 0.0), (CURRENT, CURRENT, 1.0)]);
         assert_eq!(right, [(CURRENT, 0.0)]);
     }
 
     #[test]
     fn the_voltage_follows_the_continuation_of_the_sources() {
-        let mut stamps = Vec::new();
+        let mut stamps = StampList::default();
         OneRow::row().stamp(&OneRow::slots(2.0, true), 0.25, &mut stamps);
-        assert_eq!(OneRow::entries(&stamps).1, [(CURRENT, 0.5)]);
+        assert_eq!(OneRow::entries(stamps.as_slice()).1, [(CURRENT, 0.5)]);
     }
 
     #[test]

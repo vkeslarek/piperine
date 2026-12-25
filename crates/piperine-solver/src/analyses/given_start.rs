@@ -5,7 +5,7 @@
 //! `MODEINITFIX`, `cktload.c`).
 
 use piperine_analog_solver::math::initial_value::InitialValue;
-use piperine_analog_solver::math::linear::Stamp;
+use piperine_analog_solver::math::linear::StampList;
 use piperine_analog_solver::netlist::AnalogReference;
 
 /// The given start values of an operating point and whether they are held now.
@@ -43,10 +43,10 @@ impl GivenStart {
     }
 
     /// Adds the source of each value to `stamps` while they are held.
-    pub(crate) fn stamp(&self, stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
+    pub(crate) fn stamp(&self, stamps: &mut StampList<AnalogReference, f64>) {
         for given in self.values.iter().filter(|_| self.is_held) {
-            stamps.push(Stamp::Matrix(given.reference.clone(), given.reference.clone(), Self::HOLDING_CONDUCTANCE));
-            stamps.push(Stamp::RightHandSide(given.reference.clone(), Self::HOLDING_CONDUCTANCE * given.value));
+            stamps.matrix(&given.reference, &given.reference, Self::HOLDING_CONDUCTANCE);
+            stamps.right_hand_side(&given.reference, Self::HOLDING_CONDUCTANCE * given.value);
         }
     }
 }

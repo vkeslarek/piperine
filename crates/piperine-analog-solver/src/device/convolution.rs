@@ -14,7 +14,7 @@ use super::flow::{FlowStamp, Linear};
 use super::history_tangent::SampleTangent;
 use super::plan::TermPlan;
 use crate::error::AnalogError;
-use crate::math::linear::Stamp;
+use crate::math::linear::StampList;
 use crate::netlist::AnalogReference;
 use crate::tolerances::Tolerances;
 
@@ -427,13 +427,13 @@ pub(crate) struct ConvolutionStamp<'a> {
 
 impl ConvolutionStamp<'_> {
     /// The stamps of a transient solve: `past + weight·x`, the partials times `weight`.
-    pub fn transient(&self, step: ConvolutionStep, x: &[f64], out: &mut Vec<Stamp<AnalogReference, f64>>) {
+    pub fn transient(&self, step: ConvolutionStep, x: &[f64], out: &mut StampList<AnalogReference, f64>) {
         let at = self.linear.scaled(step.past + step.weight * self.linear.value, step.weight);
         FlowStamp::new(self.term, at).norton(x, out);
     }
 
     /// The stamps of an equilibrium solve: `gain·x`, the partials times `gain`.
-    pub fn equilibrium(&self, gain: f64, x: &[f64], out: &mut Vec<Stamp<AnalogReference, f64>>) {
+    pub fn equilibrium(&self, gain: f64, x: &[f64], out: &mut StampList<AnalogReference, f64>) {
         let at = self.linear.scaled(gain * self.linear.value, gain);
         FlowStamp::new(self.term, at).norton(x, out);
     }

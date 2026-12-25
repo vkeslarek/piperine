@@ -29,7 +29,7 @@ use super::watch::{RunWarning, VariableValue, WatchAccepted, TraceRecord, Watche
 use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole, ReadLayout, TermPlan};
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::integration::DdtState;
-use crate::math::linear::Stamp;
+use crate::math::linear::{Stamp, StampList};
 use crate::netlist::AnalogReference;
 use crate::terms::last_accepted::{LastAccepted, LastAcceptedStamp};
 
@@ -769,18 +769,23 @@ impl Assembly {
     /// nothing (its positions carry 0). The row of a node the host may hold
     /// is stamped in every solve, whether it holds the node or not.
     pub fn assemble_dc(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
-        let mut out = Vec::new();
-        self.assemble(x, amb, None, Need::EQUILIBRIUM, &mut out)?;
-        Ok(out)
+        let mut out = StampList::default();
+        self.assemble_dc_into(x, amb, &mut out)?;
+        Ok(out.into_vec())
+    }
+
+    /// [`assemble_dc`](Self::assemble_dc) into `out`, which is emptied first and which a caller that iterates keeps.
+    pub fn assemble_dc_into(&mut self, x: &[f64], amb: SolveEnvironment, out: &mut StampList<AnalogReference, f64>) -> Result<(), AnalogError> {
+        self.assemble(x, amb, None, Need::EQUILIBRIUM, out)
     }
 
     /// The stamps of the equilibrium linearized at its solution `op`: those of [`assemble_dc`](Self::assemble_dc) with every
     /// limit at `x̂ = x`. After an acceptance `assemble_dc` is the first iterate of a new solve, which a limit starts from its
     /// seed: its matrix is that of the seed and not of the solution.
     pub fn linearize_dc(&mut self, op: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
-        let mut out = Vec::new();
+        let mut out = StampList::default();
         self.assemble(op, amb, None, Need::LINEARIZATION, &mut out)?;
-        Ok(out)
+        Ok(out.into_vec())
     }
 
     /// The stamps of transient stage `stage` at iterate `x`: `FLOW` terms in
@@ -794,9 +799,9 @@ impl Assembly {
         amb: SolveEnvironment,
         stage: DdtStage,
     ) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
-        let mut out = Vec::new();
+        let mut out = StampList::default();
         self.assemble_tran_into(x, amb, stage, &mut out)?;
-        Ok(out)
+        Ok(out.into_vec())
     }
 
     /// [`assemble_tran`](Self::assemble_tran) into `out`, which is emptied first: a caller that
@@ -806,7 +811,7 @@ impl Assembly {
         x: &[f64],
         amb: SolveEnvironment,
         stage: DdtStage,
-        out: &mut Vec<Stamp<AnalogReference, f64>>,
+        out: &mut StampList<AnalogReference, f64>,
     ) -> Result<(), AnalogError> {
         self.assemble(x, amb, Some(stage), Need::NEWTON, out)
     }
@@ -819,7 +824,7 @@ impl Assembly {
         amb: SolveEnvironment,
         stage: Option<DdtStage>,
         need: Need,
-        out: &mut Vec<Stamp<AnalogReference, f64>>,
+        out: &mut StampList<AnalogReference, f64>,
     ) -> Result<(), AnalogError> {
         self.evaluate_for(x, amb, need)?;
         self.stage = stage;

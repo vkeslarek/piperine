@@ -4,7 +4,7 @@ use ndarray::ArrayView1;
 use piperine_analog_solver::device::{DdtStage, LimitState, SolveEnvironment};
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::integration::TrBdf2Phase;
-use piperine_analog_solver::math::linear::Stamp;
+use piperine_analog_solver::math::linear::{Stamp, StampList};
 use piperine_analog_solver::math::newton_raphson::NonLinearSystem;
 use piperine_analog_solver::device::JumpPosition;
 use piperine_analog_solver::netlist::AnalogReference;
@@ -43,15 +43,15 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for TransientSystem<'a> {
         &mut self,
         state: &CircularArrayBuffer2<f64>,
     ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, f64>>> {
-        let mut stamps = Vec::new();
+        let mut stamps = StampList::default();
         self.assemble_device(state, &mut stamps)?;
-        Ok(stamps)
+        Ok(stamps.into_vec())
     }
 
     fn assemble_into(
         &mut self,
         state: &CircularArrayBuffer2<f64>,
-        out: &mut Vec<Stamp<AnalogReference, f64>>,
+        out: &mut StampList<AnalogReference, f64>,
     ) -> crate::circuit::result::Result<()> {
         self.assemble_device(state, out)
     }
@@ -113,7 +113,7 @@ impl TransientSystem<'_> {
     pub(super) fn assemble_device(
         &mut self,
         state: &CircularArrayBuffer2<f64>,
-        out: &mut Vec<Stamp<AnalogReference, f64>>,
+        out: &mut StampList<AnalogReference, f64>,
     ) -> crate::circuit::result::Result<()> {
         let owned;
         let x: &[f64] = match state.latest().and_then(|row| row.to_slice()) {
@@ -127,11 +127,13 @@ impl TransientSystem<'_> {
         let amb = self.ambient();
         let bound = &mut self.circuit.abi;
         bound.analog.assemble_tran_into(x, amb, stage, out)?;
-        if let Some(err) = piperine_analog_solver::stamp_validation::StampValidation::non_finite_error("devices", out) {
+        if let Some(err) = piperine_analog_solver::stamp_validation::StampValidation::non_finite_error("devices", out.as_slice()) {
             return Err(err);
         }
         let gshunt = self.context.tolerances.gshunt;
-        out.extend(self.shunted_nodes().into_iter().map(|node| Stamp::Matrix(node.clone(), node, gshunt)));
+        for node in self.shunted_nodes() {
+            out.matrix(&node, &node, gshunt);
+        }
         Ok(())
     }
 

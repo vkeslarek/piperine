@@ -9,7 +9,7 @@
 //! An equilibrium solve, or a step that is not positive, adds nothing.
 
 use crate::math::integration::{TrBdf2, TrBdf2Phase};
-use crate::math::linear::Stamp;
+use crate::math::linear::StampList;
 use crate::netlist::AnalogReference;
 
 use super::flow::{FlowStamp, Linear};
@@ -135,7 +135,7 @@ impl DdtStamp<'_> {
     /// trapezoidal stage after a regular step), the Jacobian `c0·∂q/∂x_j` and the
     /// right side `c0·Σ ∂q/∂x_j·x_j − i`. With `h ≤ 0` every position is stamped
     /// with 0.
-    pub fn stamp(&self, x: &[f64], out: &mut Vec<Stamp<AnalogReference, f64>>) {
+    pub fn stamp(&self, x: &[f64], out: &mut StampList<AnalogReference, f64>) {
         let rows = FlowStamp::new(self.term, self.linear);
         if self.stage.time_step <= 0.0 {
             rows.rows(0.0, 0.0, out);
