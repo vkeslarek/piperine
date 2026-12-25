@@ -1,0 +1,984 @@
+<section id="mcu-measure" class="chapter">
+<p class="ch-num">Chapter 30</p>
+<h2>Measure and act</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> run a firmware beside a circuit and read what a pin does (<a class="ch" href="#mcu-first">chapter 29</a>), and you have a converter whose ideal controller passes four margins at two corners, with gains you found by search (<a class="ch" href="#converter">chapter 18</a>).</p>
+  <p><strong>By the end of this chapter</strong> you have replaced that ideal controller by a firmware on a chip. You have read a voltage as a code and said what the code means, run the loop and seen it fail, found by measurement how often it really runs, and put a number on what the chip's time, the age of a sample and whole-number arithmetic each cost against the ideal. Your firmware passes the same eight margins, and you can say how a stage is switched off when the loop is too slow to do it.</p>
+  <p><strong>It prepares</strong> <a class="ch" href="#mcu-buses">chapter 31</a>, where the firmware talks to a sensor, and <a class="ch" href="#mcu-time">chapter 32</a>, which looks closely at the time a firmware takes.</p>
+</div>
+
+<p>A blinking pin proves that the pieces fit. The reason to simulate firmware with a circuit is a loop: the program measures something, decides, and acts on the circuit, which changes what it measures next. In <a class="ch" href="#converter">chapter 18</a> the deciding was done by <code>PidControl</code>, a few lines of MSL that read the output with perfect precision, computed in no time, and set a duty of any value. No chip does any of the three. The question of this chapter is the one every digital power supply asks: <em>will my loop still hold when a real chip runs it?</em></p>
+
+<h3>Measure: what number is 3.3 V?</h3>
+
+<p>An <strong>ADC</strong>, analog-to-digital converter, turns a voltage on a pin into a number, the <strong>code</strong>. Before any loop, find out what code the output of the supply gives. Start small: a firmware that reads one pin and prints the code. In the workspace of <a class="ch" href="#mcu-first">chapter 29</a>, it is a crate <code>meter-firmware</code>:</p>
+
+<pre data-lang="rust" data-mcu-run="built">//! A meter: it prints the code of one input.
+#![no_std]
+#![forbid(unsafe_code)]
+
+use core::fmt::Write;
+
+use piperine_embedded::adc::{AdcConfig, OneShot};
+use piperine_embedded::hal::delay::DelayNs;
+use piperine_embedded::{AdcPin, ProvidesAdc};
+
+/// Prints the code of one input, every millisecond.
+pub struct Meter;
+
+impl Meter {
+    /// Reads `input` on `chip` and writes each code to `console`.
+    pub fn run&lt;C: ProvidesAdc&gt;(mut chip: C, input: AdcPin, mut console: impl Write) -&gt; ! {
+        let mut sense = chip.adc(input, &amp;AdcConfig::default()).expect("the pin is an ADC input");
+        let mut delay = chip.delay();
+        loop {
+            let code = sense.read().expect("a conversion");
+            let _ = writeln!(console, "code={code}");
+            delay.delay_ms(1);
+        }
+    }
+}</pre>
+
+<p><code>OneShot</code> is the plainest way to use a converter: one call, one conversion, one code. <code>embedded-hal</code> has no ADC trait (each chip family does it its own way), so this one is in <code>piperine_embedded</code>, and each chip's support crate implements it. The <code>console</code> is anything that takes text. The target, <code>meter-sim</code>, is the blink's with two lines in <code>run</code>:</p>
+
+<pre data-lang="rust" data-mcu-run="built">        let console = chip.console();
+        meter_firmware::Meter::run(chip, ChipDescription::GENERIC.adc_pin(2), console)</pre>
+
+<p><code>chip.console()</code> is a debug output that only the simulated chip has: each line becomes a record of the stream <code>serial</code>, with the time it was written. On the board, pin 2 looks at a 3.3&nbsp;V rail through a divider of two equal resistors. The output of the supply is at the top of the chip's range, and a converter should work in the middle of its range, where it can see the output go over as well as under. The board is the lone file <code>adc.msl</code>:</p>
+
+<pre data-lang="msl">//! A meter on the divider of a 3.3 V output.
+use std::mcu::{GenericPackage, GenericPins, McuIo};
+
+#[link("target/debug/libmeter_sim.so")]
+extern "cosim" module Meter(io: McuIo) {}
+
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r &gt; 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +&gt; v(p, n) / r;
+}
+
+module Supply(p: Electrical, n: Electrical) {
+    volts: f64 = 3.3;
+}
+
+analog for Supply {
+    v(p, n) +&gt; volts;
+}
+
+module Board() {
+    signal chip: GenericPins;
+    signal vdd: Electrical;
+    signal vout: Electrical;
+    let supply = Supply(vdd, gnd);
+    let mcu = GenericPackage(chip, vdd, gnd) { firmware: Meter };
+    let rail = Supply(vout, gnd);
+    let upper = Resistor(vout, chip.gpio2) { r: 10k };
+    let lower = Resistor(chip.gpio2, gnd) { r: 10k };
+}</pre>
+
+<p>Estimate first. The divider gives half of 3.3&nbsp;V, 1.65&nbsp;V. The converter has 12 bits, so its codes go from 0 to 4095, and full scale is its <strong>reference</strong>, here the chip's supply of 3.3&nbsp;V. Half of full scale is code 2047.5, so expect 2047 or 2048.</p>
+
+<pre data-lang="sh">cargo build -p meter-sim
+piperine run adc.msl --top Board --analysis transient --stop 5e-3 --print chip.gpio2 --print-step 1e-3</pre>
+
+<pre data-lang="text" data-mcu-output="adc">run adc: transient, top Board
+@0.000000e0 Board.mcu.chip.core limits host=14032 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=896 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
+@1.500000e-6 Board.mcu.chip.core limits host=1056 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
+@1.500000e-6 Board.mcu.chip.core serial text="code=2047"
+@1.004000e-3 Board.mcu.chip.core serial text="code=2047"
+@2.006500e-3 Board.mcu.chip.core serial text="code=2047"
+@3.009000e-3 Board.mcu.chip.core serial text="code=2047"
+@4.011500e-3 Board.mcu.chip.core serial text="code=2047"
+
+time         Board.chip.gpio2
+0.000000e0   1.650000e0
+1.000000e-3  1.650000e0
+2.000000e-3  1.650000e0
+3.000000e-3  1.650000e0
+4.000000e-3  1.650000e0
+5.000000e-3  1.650000e0</pre>
+
+<p>The pin is at 1.650&nbsp;V and every line says <code>code=2047</code>: the converter rounds down. Seen from the output, one code is 3.3&nbsp;V&nbsp;/&nbsp;4095 at the pin and twice that before the divider, <strong>1.61&nbsp;mV</strong>. That is the finest change of the output this chip can notice.</p>
+
+<p>Look at the times of the lines too: 1.5&nbsp;µs, then 1.004&nbsp;ms, 2.0065&nbsp;ms. Each turn of the loop is the 1&nbsp;ms of the delay plus 2.5&nbsp;µs for the conversion and the line, so the readings slowly drift later. A firmware that must sample on a fixed grid uses a timer, not a delay. (The extra <code>limits</code> line at 1.5&nbsp;µs is the stack: it grew when the firmware first printed. <a class="ch" href="#mcu-time">Chapter 32</a> reads those lines.)</p>
+
+<p>Because the reference is the supply, the reading is <strong>ratiometric</strong>: the code says what fraction of the chip's supply the pin is at, not how many volts. In the simulation that holds by itself, since the reference is a node of the circuit.</p>
+
+<h3>What does the converter do to the pin?</h3>
+
+<p>A converter does not look at the pin for free. Its input is a small <strong>sampling capacitor</strong> behind a switch:</p>
+
+<ol>
+<li>The switch closes for the <strong>sample time</strong>, and the capacitor (<code>csample</code>, 10&nbsp;pF by default) charges from the pin through the switch's resistance (<code>rsample</code>, 500&nbsp;Ω).</li>
+<li>The switch opens. The capacitor holds the voltage it reached.</li>
+<li>The held voltage is turned into the code, which the firmware gets one <strong>conversion time</strong> later.</li>
+</ol>
+
+<p>On the generic chip the sample time is 1&nbsp;µs unless the firmware asks for another, and the conversion time is 0.5&nbsp;µs. That is the 1.5&nbsp;µs of the first line above.</p>
+
+<p>Step 1 is where boards go wrong. Seen from the pin, the divider above is a source of 5&nbsp;kΩ (two resistors of 10&nbsp;kΩ in parallel). With the switch that is 5.5&nbsp;kΩ charging 10&nbsp;pF: a time constant of 55&nbsp;ns. A sample time of 1&nbsp;µs is eighteen of those, and the capacitor gets there, as the run showed. The "Try it" at the end of the chapter makes the divider a hundred times weaker, and you will see what the converter reads then.</p>
+
+<p>The model also has an offset, a gain error and noise, all zero by default. The noise comes from a generator with a seed, so two runs give the same numbers.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Way to convert</th><th>Capability</th><th>For</th></tr></thead>
+<tbody>
+<tr><td>One shot</td><td><code>ProvidesAdc</code></td><td>One code when the firmware asks.</td></tr>
+<tr><td>A sequence</td><td><code>ProvidesAdcSequence</code></td><td>Several inputs, one after another, in one call.</td></tr>
+<tr><td>Triggered</td><td><code>ProvidesTriggeredAdc</code></td><td>A conversion started by a timer, at an exact instant of its period, with no firmware in between.</td></tr>
+<tr><td>A stream</td><td><code>ProvidesAdcStream</code></td><td>Conversions at a fixed rate into a buffer.</td></tr>
+</tbody></table></div>
+
+<p>Not every chip has all four. A firmware names the one it uses, and only chips that have it build.</p>
+
+<h3>Act: how fine is a pulse?</h3>
+
+<p>The firmware's hand on the converter is a <strong>PWM</strong>, pulse-width modulation: a pin that is high for a part of each period, the <strong>duty</strong>, and low for the rest. In <a class="ch" href="#mixed">chapter 9</a> you built one by hand, a counter and a comparison, and saw that a duty made of counts moves in steps. A chip's timer is that counter. The firmware asks for a frequency and gets a pin whose duty it sets in <strong>counts</strong>:</p>
+
+<pre data-lang="rust" data-mcu-run="built">let switching = PwmConfig::default().with_frequency(Hertz::kilo(500));
+let mut gate = chip.pwm(wiring.modulator, wiring.gate, &amp;switching).expect("the PWM pin");</pre>
+
+<p><code>gate.max_duty_cycle()</code> says how many counts one period has: the timer's clock divided by the frequency. The generic chip clocks its timers at 100&nbsp;MHz, so a 500&nbsp;kHz period has <strong>200 counts</strong>, and the duty moves in steps of half a percent. For a buck the output is the duty times the input, so one count is 45&nbsp;mV of output at the 9&nbsp;V corner and 75&nbsp;mV at the 15&nbsp;V corner. The margin <code>settled</code> of <a class="ch" href="#converter">chapter 18</a> allows 33&nbsp;mV. Keep that in mind: on paper, no count gives 3.3&nbsp;V closely enough.</p>
+
+<p>The pin is a pad of 3.3&nbsp;V, and the stage of <a class="ch" href="#converter">chapter 18</a> takes a bit for its switch. Between the two sits a gate driver, which here only decides whether the pin is high. It is the crossing you wrote in <a class="ch" href="#mixed">chapter 9</a>, and you will find it in the board below as <code>GateDriver</code>.</p>
+
+<h3>Both: will the converter's loop hold in a chip?</h3>
+
+<p>Here is the reference. <a class="ch" href="#converter">Chapter 18</a> ended its search at kp&nbsp;=&nbsp;0.1401, ki&nbsp;=&nbsp;11.58e-3 and kd&nbsp;=&nbsp;1.009. Give those gains a run of their own in the supply's <code>Piperine.toml</code>:</p>
+
+<pre data-lang="toml">[run.ideal]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+params = { kp = 0.1401, ki = 11.58e-3, kd = 1.009 }
+print = ["low.vout", "high.vout"]
+print_step = 50e-6</pre>
+
+<pre data-lang="sh">piperine run ideal</pre>
+
+<pre data-lang="text" data-mcu-output="ideal">run ideal: transient, top Startup
+@1.990000e-4 Startup.high checks kind="target" name="tracking" margin=7.831017e-1
+@1.990000e-4 Startup.high checks kind="target" name="overshoot" margin=1.167753e-2
+@1.990000e-4 Startup.high checks kind="target" name="inrush" margin=2.166486e-1
+@1.990000e-4 Startup.high checks kind="target" name="settled" margin=7.223322e-1
+@1.990000e-4 Startup.low checks kind="target" name="tracking" margin=7.108674e-1
+@1.990000e-4 Startup.low checks kind="target" name="overshoot" margin=3.021145e-2
+@1.990000e-4 Startup.low checks kind="target" name="inrush" margin=3.031874e-1
+@1.990000e-4 Startup.low checks kind="target" name="settled" margin=9.570523e-1
+
+time         Startup.low.vout  Startup.high.vout
+0.000000e0   4.304348e-7       7.388059e-7
+5.000000e-5  3.040246e0        3.352236e0
+1.000000e-4  3.244402e0        3.317599e0
+1.500000e-4  3.288150e0        3.301819e0
+2.000000e-4  3.297431e0        3.300117e0</pre>
+
+<p>Eight margins, all positive. The tightest are the two <code>overshoot</code>, at 0.012 and 0.030. The <code>inrush</code> of the high corner is 0.22: the surge of current into the empty capacitor stays 22&nbsp;% under its limit. This is what an ideal controller gets from this stage. Everything the chip does differently will show as a change of these numbers.</p>
+
+<h4>The arithmetic, in whole numbers</h4>
+
+<p>A small chip has no floating point, or a slow one, so a control loop computes in integers. The trick is a <strong>binary point</strong>: a duty from 0 to 1 is kept as a whole number from 0 to 2<sup>24</sup>, and a gain is kept as the duty it adds <em>per code</em>, times 2<sup>24</sup>. One code is 1.61&nbsp;mV, so:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Gain</th><th>Per volt</th><th>Per code (× 1.6117e-3)</th><th>× 2<sup>24</sup>, rounded</th></tr></thead>
+<tbody>
+<tr><td><code>kp</code></td><td>0.1401</td><td>2.258e-4</td><td>3788</td></tr>
+<tr><td><code>ki</code></td><td>11.58e-3</td><td>1.866e-5</td><td>313</td></tr>
+<tr><td><code>kd</code></td><td>1.009</td><td>1.626e-3</td><td>27283</td></tr>
+</tbody></table></div>
+
+<p>The loop's arithmetic has nothing to do with hardware, so it lives alone in a file, <code>control.rs</code>, where a plain unit test can reach it. Line by line it is the <code>PidControl</code> of <a class="ch" href="#converter">chapter 18</a>:</p>
+
+<pre data-lang="rust" data-mcu-run="built">//! The arithmetic of the loop: no chip in it, so a plain test reaches it.
+
+/// The controller of the supply in whole numbers: the error in codes of the converter, the duty as a fraction of
+/// the period times `1 &lt;&lt; SHIFT`.
+pub struct Pid {
+    /// The code to hold.
+    target: i32,
+    /// The counts of a whole period.
+    full: i32,
+    /// The integral term.
+    sum: i32,
+    /// The code of the sample before.
+    last: i32,
+    /// The switching periods between two samples.
+    periods: i32,
+}
+
+impl Pid {
+    /// Duty per code of error.
+    const KP: i32 = 3788;
+    /// Duty per code of error, added at every switching period.
+    const KI: i32 = 313;
+    /// Duty per code that the output rose in one switching period.
+    const KD: i32 = 27283;
+    /// The binary point of the duty and of the three gains.
+    const SHIFT: u32 = 24;
+    /// The largest duty: nine tenths.
+    const TOP: i32 = 9 * (1 &lt;&lt; Pid::SHIFT) / 10;
+
+    /// A loop that holds `target`, sampled once in `periods` switching periods, on a timer of `full` counts.
+    pub fn new(target: u16, full: u16, periods: u8) -&gt; Pid {
+        Pid { target: i32::from(target), full: i32::from(full), sum: 0, last: 0, periods: i32::from(periods) }
+    }
+
+    /// The duty that follows the sample `code`, in counts of the timer.
+    pub fn step(&amp;mut self, code: u16) -&gt; u16 {
+        let code = i32::from(code);
+        let error = self.target - code;
+        self.sum = (self.sum + Pid::KI * self.periods * error).clamp(0, Pid::TOP);
+        let duty = (Pid::KP * error + self.sum - Pid::KD / self.periods * (code - self.last)).clamp(0, Pid::TOP);
+        self.last = code;
+        ((i64::from(duty) * i64::from(self.full)) &gt;&gt; Pid::SHIFT) as u16
+    }
+}</pre>
+
+<p>The sum is clamped where it is added, as before, so it cannot wind up while the duty is at its bound. The last line turns the fraction into counts, and it is the only place that needs 64 bits. Does everything else fit in 32? The largest term is the derivative: 27283 times a jump of 4095 codes is 1.1e8, well under the 2.1e9 an <code>i32</code> holds. Check that bound whenever you change a gain or the binary point. The parameter <code>periods</code> is 1 for now. It will matter sooner than you would like.</p>
+
+<h4>The firmware and its target</h4>
+
+<p>The firmware is the crate <code>regulator-firmware</code>, in a new Cargo workspace <code>firmware</code> inside the supply's project. Its <code>lib.rs</code> asks the chip for three things and loops:</p>
+
+<pre data-lang="rust" data-mcu-run="built">//! The regulator of the supply: it samples the output, computes, and sets the pulse of the switch.
+#![no_std]
+#![forbid(unsafe_code)]
+
+pub mod control;
+
+use piperine_embedded::adc::{AdcConfig, OneShot};
+use piperine_embedded::hal::pwm::SetDutyCycle;
+use piperine_embedded::timer::PeriodicTimer;
+use piperine_embedded::{AdcPin, Duration, Hertz, PinId, ProvidesAdc, ProvidesPwm, ProvidesTimer, PwmConfig, TimerId};
+
+use crate::control::Pid;
+
+/// What of the chip the regulator uses.
+pub struct Wiring {
+    /// The pin of the gate command.
+    pub gate: PinId,
+    /// The timer that makes the pulse.
+    pub modulator: TimerId,
+    /// The pin that reads the output, through its divider.
+    pub vout: AdcPin,
+    /// The timer of the loop.
+    pub tick: TimerId,
+}
+
+/// The regulator.
+pub struct Regulator;
+
+impl Regulator {
+    /// Regulates on `chip`, wired as `wiring` says, for ever.
+    pub fn run&lt;C: ProvidesPwm + ProvidesAdc + ProvidesTimer&gt;(mut chip: C, wiring: &amp;Wiring) -&gt; ! {
+        let switching = PwmConfig::default().with_frequency(Hertz::kilo(500));
+        let mut gate = chip.pwm(wiring.modulator, wiring.gate, &amp;switching).expect("the PWM pin");
+        let mut sense = chip.adc(wiring.vout, &amp;AdcConfig::default()).expect("the ADC input");
+        let mut tick = chip.timer(wiring.tick, Duration::microseconds(2)).expect("the timer of the loop");
+        let mut control = Pid::new(sense.max_code() / 2 + 1, gate.max_duty_cycle(), 1);
+        loop {
+            tick.wait();
+            let code = sense.read().expect("a conversion");
+            let _ = gate.set_duty_cycle(control.step(code));
+        }
+    }
+}</pre>
+
+<p>A timer ticks every 2&nbsp;µs, once in a switching period. At each tick the firmware converts, computes and writes the duty. The target to hold is half of the converter's range plus one, code 2048, since the meter read 2047 for a hair under it. The <code>Wiring</code> names what of the chip the firmware uses, and the firmware never says which pins those are. The target does, in <code>regulator-sim</code>:</p>
+
+<pre data-lang="rust" data-mcu-run="built">//! The simulator's target: the regulator on the generic chip.
+
+use piperine_embedded::ChipDescription;
+use piperine_mcu::firmware::SimulatedFirmware;
+use piperine_mcu::piperine_abi::raw::RawLibrary;
+use piperine_mcu::simulated::Simulated;
+use regulator_firmware::{Regulator, Wiring};
+
+/// The regulator bound to its chip.
+pub struct RegulatorOnChip;
+
+impl RegulatorOnChip {
+    /// The chip of this board.
+    const CHIP: ChipDescription = ChipDescription::GENERIC;
+    /// The wiring of this board: the gate on pin 20, the divider of the output on pin 2.
+    const WIRING: Wiring = Wiring {
+        gate: Self::CHIP.output_pin(20),
+        modulator: Self::CHIP.timer(0),
+        vout: Self::CHIP.adc_pin(2),
+        tick: Self::CHIP.timer(1),
+    };
+}
+
+impl SimulatedFirmware for RegulatorOnChip {
+    const DESCRIPTION: &amp;'static ChipDescription = &amp;Self::CHIP;
+
+    fn run(chip: Simulated) -&gt; ! {
+        Regulator::run(chip, &amp;Self::WIRING)
+    }
+}
+
+/// The library's one entry.
+#[unsafe(no_mangle)]
+pub extern "C" fn piperine_abi_1() -&gt; *const RawLibrary {
+    Simulated::export::&lt;RegulatorOnChip&gt;()
+}</pre>
+
+<h4>The board</h4>
+
+<p>The board is a new bench of the supply, <code>benches/chip.msl</code>. It is the <code>Converter</code> of <a class="ch" href="#converter">chapter 18</a> with the chip, the gate driver and the divider in the place of <code>PidControl</code>, and the same four margins, judged the same way:</p>
+
+<pre data-lang="msl">//! The supply of chapter 18 with its controller in a chip.
+use std::mcu::{GenericPackage, GenericPins, McuIo};
+use supply::{FastStage, Resistor, Vdc};
+
+#[link("../firmware/target/debug/libregulator_sim.so")]
+extern "cosim" module Regulator(io: McuIo) {}
+
+/// A gate driver: `hs` is high while the pin is above half of the 3.3 V of the chip.
+module GateDriver(pin: Electrical, out hs: Bit = false) {
+    signal rising: Tracked;
+    signal falling: Tracked;
+}
+
+analog for GateDriver {
+    potential(rising) +&gt; v(pin) - 1.65;
+    potential(falling) +&gt; 1.65 - v(pin);
+}
+
+digital for GateDriver {
+    on above(rising) { hs &lt;- true; }
+    on above(falling) { hs &lt;- false; }
+}
+
+/// The supply at one input voltage and one load, with a chip for a controller, judging its own start.
+module ChipConverter() {
+    vin: f64 = 12.0;
+    rload: f64 = 1.65;
+    vpeak: f64 = 3.4;
+    ipeak: f64 = 6.0;
+    signal chip: GenericPins;
+    signal v3: Electrical;
+    signal input: Electrical;
+    pub signal vout: Electrical;
+    signal hs: Bit;
+    signal ise: Bit&lt;f64&gt; = 0.0;
+    signal peak: Bit&lt;f64&gt; = 0.0;
+    signal surge: Bit&lt;f64&gt; = 0.0;
+    let logic = Vdc(v3) { dc: 3.3 };
+    let source = Vdc(input) { dc: vin };
+    pub let mcu = GenericPackage(chip, v3, gnd) { firmware: Regulator };
+    let driver = GateDriver(chip.gpio20, hs);
+    pub let power = FastStage(input, vout, hs);
+    let load = Resistor(vout, gnd) { r: rload };
+    let upper = Resistor(vout, chip.gpio2) { r: 10k };
+    let lower = Resistor(chip.gpio2, gnd) { r: 10k };
+    let sample = every(2u, 2u);
+}
+
+digital for ChipConverter {
+    on sample {
+        let err = 3.3 - v(vout);
+        ise &lt;- ise + err * err * 2u;
+        peak &lt;- peak.max(v(vout));
+        surge &lt;- surge.max(flux(power.ind.phi) / 4.7u);
+    }
+    on at(199u) {
+        target("tracking", 1.0 - ise / 400u);
+        target("overshoot", 1.0 - peak / vpeak);
+        target("inrush", 1.0 - surge / ipeak);
+        target("settled", 1.0 - (3.3 - v(vout)).abs() / 33m);
+    }
+}
+
+/// The two corners of chapter 18, each with a chip of its own.
+module Board() {
+    pub let low = ChipConverter() { vin: 9.0, rload: 1.1 };
+    pub let high = ChipConverter() { vin: 15.0, rload: 3.3 };
+}</pre>
+
+<p>Each corner has a chip of its own, running its own copy of the firmware. The run goes in <code>Piperine.toml</code>:</p>
+
+<pre data-lang="toml">[run.chip]
+bench = "benches/chip.msl"
+top = "Board"
+analysis = "transient"
+stop = 200e-6
+streams = ["checks"]
+print = ["low.vout", "high.vout"]
+print_step = 50e-6</pre>
+
+<p>The project now looks like this:</p>
+
+<pre data-lang="text" data-expected="shown">supply/
+├── Piperine.toml
+├── src/lib.msl                  the stages and the ideal controller
+├── benches/startup.msl          the bench of chapter 18
+├── benches/chip.msl             the bench with the chip
+└── firmware/                    a Cargo workspace
+    ├── Cargo.toml
+    ├── regulator-firmware/      src/lib.rs, src/control.rs
+    └── regulator-sim/           src/lib.rs</pre>
+
+<pre data-lang="sh">cargo build --manifest-path firmware/Cargo.toml
+piperine run chip</pre>
+
+<pre data-lang="text" data-mcu-output="chip-first">run chip: transient, top Board
+@1.990000e-4 Board.high checks kind="target" name="tracking" margin=-1.014047e-1
+@1.990000e-4 Board.high checks kind="target" name="overshoot" margin=-8.007067e-1
+@1.990000e-4 Board.high checks kind="target" name="inrush" margin=-8.589084e-1
+@1.990000e-4 Board.high checks kind="target" name="settled" margin=-6.293857e1
+@1.990000e-4 Board.low checks kind="target" name="tracking" margin=4.800218e-1
+@1.990000e-4 Board.low checks kind="target" name="overshoot" margin=-1.490851e-1
+@1.990000e-4 Board.low checks kind="target" name="inrush" margin=-1.995028e-1
+@1.990000e-4 Board.low checks kind="target" name="settled" margin=-7.393041e0
+
+time         Board.low.vout  Board.high.vout
+0.000000e0   4.304337e-7     7.388041e-7
+5.000000e-5  2.239075e0      4.790632e0
+1.000000e-4  2.937966e0      5.384755e0
+1.500000e-4  3.812227e0      5.270584e0
+2.000000e-4  3.431351e0      5.347319e0</pre>
+
+<p>It does not hold. Seven of the eight margins are negative. At the high corner the output sits above 5&nbsp;V, and <code>settled</code> is at −63, sixty-three times its allowance. The arithmetic is the ideal controller's, and so are the gains. Something else differs.</p>
+
+<h3>How often does the loop really run?</h3>
+
+<p>The firmware <em>asked</em> for a tick every 2&nbsp;µs. Whether it keeps up is another matter, and the way to know is to let it say so. Give <code>run</code> a third parameter, <code>mut log: impl Write</code> (with <code>use core::fmt::Write;</code> at the top), and print the code of the first five passes:</p>
+
+<pre data-lang="rust" data-mcu-run="built">        let mut passes = 0;
+        loop {
+            tick.wait();
+            let code = sense.read().expect("a conversion");
+            let _ = gate.set_duty_cycle(control.step(code));
+            if passes &lt; 5 {
+                let _ = writeln!(log, "code={code}");
+                passes += 1;
+            }
+        }</pre>
+
+<p>In the target, hand it the console:</p>
+
+<pre data-lang="rust" data-mcu-run="built">        let log = chip.console();
+        Regulator::run(chip, &amp;Self::WIRING, log)</pre>
+
+<pre data-lang="sh">cargo build --manifest-path firmware/Cargo.toml
+piperine run chip --stop 24e-6 --stream serial --print-step 12e-6</pre>
+
+<pre data-lang="text" data-mcu-output="chip-probe">run chip: transient, top Board
+@5.500000e-6 Board.high.mcu.chip.core serial text="code=0"
+@5.500000e-6 Board.low.mcu.chip.core serial text="code=0"
+@9.500000e-6 Board.high.mcu.chip.core serial text="code=127"
+@9.500000e-6 Board.low.mcu.chip.core serial text="code=75"
+@1.350000e-5 Board.high.mcu.chip.core serial text="code=814"
+@1.350000e-5 Board.low.mcu.chip.core serial text="code=473"
+@1.750000e-5 Board.high.mcu.chip.core serial text="code=1665"
+@1.750000e-5 Board.low.mcu.chip.core serial text="code=978"
+@2.150000e-5 Board.high.mcu.chip.core serial text="code=2208"
+@2.150000e-5 Board.low.mcu.chip.core serial text="code=1264"
+
+time         Board.low.vout  Board.high.vout
+0.000000e0   4.304337e-7     7.388041e-7
+1.200000e-5  7.721883e-1     1.329072e0
+2.400000e-5  2.115852e0      3.827513e0</pre>
+
+<p>The lines of each chip are <strong>4&nbsp;µs</strong> apart: 5.5, 9.5, 13.5. The loop runs every second period. A pencil could have said so. A conversion takes its 1.5&nbsp;µs. Writing the duty is a call into the chip, and the generic chip's description charges every call 1&nbsp;µs. That is 2.5&nbsp;µs, the tick at 2&nbsp;µs has already passed, and <code>wait</code> waits for the next one.</p>
+
+<p>That 1&nbsp;µs is no measurement of any chip. It is the entry of the <strong>cost table</strong> of the chip's description, and the generic chip, which is nobody's chip, has a round placeholder in it. <a class="ch" href="#mcu-time">Chapter 32</a> says what the table is and how little it claims. What matters here is the mechanism: a loop that takes longer than its period silently runs at a lower rate, and nothing in the firmware reports it.</p>
+
+<p>Why does half the rate break the loop? Look at <code>step</code> again. <code>KI</code> is added <em>once per sample</em>, and <code>KD</code> multiplies the rise <em>since the last sample</em>. Both gains were found for one sample per period. At one sample in two periods the integral grows half as fast, and the derivative sees twice the rise and pushes twice as hard. That is what <code>periods</code> is for. Take the two changes of the probe out again, and tell the controller the truth:</p>
+
+<pre data-lang="rust" data-mcu-run="built">        let mut control = Pid::new(sense.max_code() / 2 + 1, gate.max_duty_cycle(), 2);</pre>
+
+<pre data-lang="text" data-mcu-output="chip-two">run chip: transient, top Board
+@1.990000e-4 Board.high checks kind="target" name="tracking" margin=4.778202e-1
+@1.990000e-4 Board.high checks kind="target" name="overshoot" margin=-4.113233e-1
+@1.990000e-4 Board.high checks kind="target" name="inrush" margin=-7.922689e-1
+@1.990000e-4 Board.high checks kind="target" name="settled" margin=-2.500563e1
+@1.990000e-4 Board.low checks kind="target" name="tracking" margin=6.526867e-1
+@1.990000e-4 Board.low checks kind="target" name="overshoot" margin=2.112075e-2
+@1.990000e-4 Board.low checks kind="target" name="inrush" margin=-1.565967e-1
+@1.990000e-4 Board.low checks kind="target" name="settled" margin=9.411735e-1
+
+time         Board.low.vout  Board.high.vout
+0.000000e0   4.304337e-7     7.388041e-7
+5.000000e-5  3.229352e0      4.551697e0
+1.000000e-4  3.328189e0      3.297154e0
+1.500000e-4  3.320133e0      2.764732e0
+2.000000e-4  3.299933e0      2.557660e0</pre>
+
+<p>Better, and not enough. The low corner now misses only <code>inrush</code>. The high corner still swings between 2.5&nbsp;V and 4.6&nbsp;V. The gains are right again, so what is left is <strong>delay</strong>: this loop acts on news that is up to 4&nbsp;µs old, and a controller that the search of <a class="ch" href="#converter">chapter 18</a> pushed to the edge of its margins has none to spare for that. No constant in <code>control.rs</code> repairs a late answer. Either the gains are found again for the slow loop, or the loop gets faster.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistake</p>
+  <p>Tuning a loop at one sample rate and running it at another. The integral and derivative gains of a sampled controller carry the sample period inside them. A firmware whose loop slows down, because a line of logging or a second task was added, has changed its gains without a single constant being touched.</p>
+</div>
+
+<h3>What does a faster chip buy?</h3>
+
+<p>Suppose the chip you mean to buy answers a call in 100&nbsp;ns. A description is plain data, so the target can say so in one field and keep the rest of the generic chip. Put <code>periods</code> back to 1, and in <code>regulator-sim</code> write:</p>
+
+<pre data-lang="rust" data-mcu-run="built">use piperine_embedded::description::CostTable;
+
+    /// The chip of this board: the generic one, with calls of 100 ns.
+    const CHIP: ChipDescription = ChipDescription { costs: CostTable::uniform(100), ..ChipDescription::GENERIC };</pre>
+
+<p>The firmware crate does not change by a letter: the chip is the target's business. The pencil now says 1.5&nbsp;µs for the conversion and 0.1&nbsp;µs for the write, 1.6&nbsp;µs, inside the period. With the probe put in for a moment, the run agrees:</p>
+
+<pre data-lang="text" data-mcu-output="chip-quick-probe">run chip: transient, top Board
+@3.700000e-6 Board.high.mcu.chip.core serial text="code=0"
+@3.700000e-6 Board.low.mcu.chip.core serial text="code=0"
+@5.700000e-6 Board.high.mcu.chip.core serial text="code=48"
+@5.700000e-6 Board.low.mcu.chip.core serial text="code=29"
+@7.700000e-6 Board.high.mcu.chip.core serial text="code=266"
+@7.700000e-6 Board.low.mcu.chip.core serial text="code=155"
+@9.700000e-6 Board.high.mcu.chip.core serial text="code=597"
+@9.700000e-6 Board.low.mcu.chip.core serial text="code=358"
+@1.170000e-5 Board.high.mcu.chip.core serial text="code=919"
+@1.170000e-5 Board.low.mcu.chip.core serial text="code=587"
+
+time         Board.low.vout  Board.high.vout
+0.000000e0   4.304337e-7     7.388041e-7
+1.200000e-5  1.114658e0      1.701811e0
+2.400000e-5  2.424440e0      2.848292e0</pre>
+
+<p>A line every 2&nbsp;µs. And without the probe:</p>
+
+<pre data-lang="text" data-mcu-output="chip-quick">run chip: transient, top Board
+@1.990000e-4 Board.high checks kind="target" name="tracking" margin=7.542956e-1
+@1.990000e-4 Board.high checks kind="target" name="overshoot" margin=2.164212e-2
+@1.990000e-4 Board.high checks kind="target" name="inrush" margin=-1.787877e-2
+@1.990000e-4 Board.high checks kind="target" name="settled" margin=9.060748e-1
+@1.990000e-4 Board.low checks kind="target" name="tracking" margin=6.699139e-1
+@1.990000e-4 Board.low checks kind="target" name="overshoot" margin=3.056406e-2
+@1.990000e-4 Board.low checks kind="target" name="inrush" margin=2.195870e-1
+@1.990000e-4 Board.low checks kind="target" name="settled" margin=9.790664e-1
+
+time         Board.low.vout  Board.high.vout
+0.000000e0   4.304337e-7     7.388041e-7
+5.000000e-5  3.030378e0      3.300562e0
+1.000000e-4  3.243030e0      3.306148e0
+1.500000e-4  3.285651e0      3.294636e0
+2.000000e-4  3.295396e0      3.292610e0</pre>
+
+<p>Seven margins pass, and most sit close to the ideal controller's: <code>tracking</code> 0.75 against 0.78 at the high corner, <code>overshoot</code> a little <em>better</em>. One fails by a hair: <code>inrush</code> at the high corner, −0.018 where the ideal controller had +0.217. The surge of current at the start is 23&nbsp;% of the limit larger than it was. The loop runs at the right rate, with the right gains. What still differs?</p>
+
+<h3>How old is a sample when it acts?</h3>
+
+<p>A PWM never changes a pulse halfway: a duty written during a period takes effect at the start of the next one. So follow one sample through the chip. The tick comes 0.1&nbsp;µs after the start of a period. The converter samples for 1&nbsp;µs, converts for 0.5&nbsp;µs, the firmware writes, and the new duty waits for the period to end. From the instant the sampling capacitor let go of the output to the instant the duty acts, 0.9&nbsp;µs pass. The ideal controller read and acted at the same instant.</p>
+
+<p>Here is an experiment that looks like an improvement. Ask the converter to sample for only 200&nbsp;ns:</p>
+
+<pre data-lang="rust" data-mcu-run="built">        let mut sense = chip.adc(wiring.vout, &amp;AdcConfig::default().with_sample_time_ns(200)).expect("the ADC input");</pre>
+
+<pre data-lang="text" data-mcu-output="chip-short">run chip: transient, top Board
+@1.990000e-4 Board.high checks kind="target" name="tracking" margin=7.743669e-1
+@1.990000e-4 Board.high checks kind="target" name="overshoot" margin=2.577603e-2
+@1.990000e-4 Board.high checks kind="target" name="inrush" margin=-2.464437e-1
+@1.990000e-4 Board.high checks kind="target" name="settled" margin=7.313186e-1
+@1.990000e-4 Board.low checks kind="target" name="tracking" margin=6.848833e-1
+@1.990000e-4 Board.low checks kind="target" name="overshoot" margin=2.808926e-2
+@1.990000e-4 Board.low checks kind="target" name="inrush" margin=1.058723e-1
+@1.990000e-4 Board.low checks kind="target" name="settled" margin=7.202783e-1
+
+time         Board.low.vout  Board.high.vout
+0.000000e0   4.304337e-7     7.388041e-7
+5.000000e-5  3.047971e0      3.253374e0
+1.000000e-4  3.258649e0      3.300761e0
+1.500000e-4  3.293487e0      3.302474e0
+2.000000e-4  3.306290e0      3.300483e0</pre>
+
+<p>The conversion is faster and the loop is <em>worse</em>: <code>inrush</code> at the high corner falls from −0.018 to −0.246. The write now lands earlier in the period, and then waits longer, because the pulse still changes only at the period's start. The sample was taken 0.8&nbsp;µs earlier, so it is 1.7&nbsp;µs old when it acts. Half a microsecond of the age is the conversion time, which no setting removes. The rest is where in the period the sample is taken, and the rule is the opposite of the instinct: <strong>sample as late as the write still fits</strong>. Put the sample time back to its default.</p>
+
+<h3>What do whole numbers cost?</h3>
+
+<p>Two things were rounded: the gains, to whole numbers over 2<sup>24</sup>, and the duty, to 200 counts. To see the first alone, write <code>control.rs</code> again in floating point, with the three gains as <a class="ch" href="#converter">chapter 18</a> has them, and round only at the end:</p>
+
+<pre data-lang="rust" data-mcu-run="built">//! The arithmetic of the loop in floating point, to compare with the whole numbers.
+
+/// The controller of the supply as chapter 18 wrote it, on volts and a duty from 0 to 1.
+pub struct Pid {
+    /// The code to hold.
+    target: f64,
+    /// The counts of a whole period.
+    full: f64,
+    /// The integral term.
+    sum: f64,
+    /// The code of the sample before.
+    last: f64,
+}
+
+impl Pid {
+    /// The volts of the output that one code stands for: the divider halves it.
+    const VOLTS: f64 = 2.0 * 3.3 / 4095.0;
+
+    /// A loop that holds `target` on a timer of `full` counts.
+    pub fn new(target: u16, full: u16, _periods: u8) -&gt; Pid {
+        Pid { target: f64::from(target), full: f64::from(full), sum: 0.0, last: 0.0 }
+    }
+
+    /// The duty that follows the sample `code`, in counts of the timer.
+    pub fn step(&amp;mut self, code: u16) -&gt; u16 {
+        let code = f64::from(code);
+        let error = (self.target - code) * Pid::VOLTS;
+        self.sum = (self.sum + 11.58e-3 * error).clamp(0.0, 0.9);
+        let duty = (0.1401 * error + self.sum - 1.009 * (code - self.last) * Pid::VOLTS).clamp(0.0, 0.9);
+        self.last = code;
+        (duty * self.full) as u16
+    }
+}</pre>
+
+<pre data-lang="text" data-mcu-output="chip-float">run chip: transient, top Board
+@1.990000e-4 Board.high checks kind="target" name="tracking" margin=7.542956e-1
+@1.990000e-4 Board.high checks kind="target" name="overshoot" margin=2.164212e-2
+@1.990000e-4 Board.high checks kind="target" name="inrush" margin=-1.787877e-2
+@1.990000e-4 Board.high checks kind="target" name="settled" margin=9.060781e-1
+@1.990000e-4 Board.low checks kind="target" name="tracking" margin=6.699181e-1
+@1.990000e-4 Board.low checks kind="target" name="overshoot" margin=3.038974e-2
+@1.990000e-4 Board.low checks kind="target" name="inrush" margin=2.195870e-1
+@1.990000e-4 Board.low checks kind="target" name="settled" margin=8.927144e-1
+
+time         Board.low.vout  Board.high.vout
+0.000000e0   4.304337e-7     7.388041e-7
+5.000000e-5  3.030001e0      3.300567e0
+1.000000e-4  3.244664e0      3.306150e0
+1.500000e-4  3.283553e0      3.294633e0
+2.000000e-4  3.293086e0      3.292610e0</pre>
+
+<p>Put this output beside the one of the whole numbers. At the high corner <code>tracking</code>, <code>overshoot</code> and <code>inrush</code> are the same to seven digits. Only the two <code>settled</code> differ, and by little: at the low corner 0.893 against 0.979, which is 3&nbsp;mV of the 33&nbsp;mV allowance. The integers cost nothing that a margin can see.</p>
+
+<p>And the 200 counts, which on paper could not give 3.3&nbsp;V within 33&nbsp;mV? Both versions have them, and both end within 10&nbsp;mV of the target. The loop does not look for one right count. It writes a new count every period, now the one below and now the one above, and the inductor and the capacitor average them. The price is that the output never rests. Put the whole numbers back, and print the last rows of the run every period:</p>
+
+<pre data-lang="sh">piperine run chip --print-step 2e-6 | tail -6</pre>
+
+<pre data-lang="text" data-mcu-output="chip-tail">1.900000e-4  3.293679e0      3.291837e0
+1.920000e-4  3.294202e0      3.293198e0
+1.940000e-4  3.295385e0      3.295520e0
+1.960000e-4  3.296082e0      3.296472e0
+1.980000e-4  3.295700e0      3.295458e0
+2.000000e-4  3.295396e0      3.292610e0</pre>
+
+<p>At the high corner the output climbs 4.6&nbsp;mV and falls 3.9&nbsp;mV within ten microseconds. That wander is why <code>settled</code>, one look at one instant, moves between two versions that agree everywhere else.</p>
+
+<h3>Can the firmware buy the last margin back?</h3>
+
+<p>One margin is still negative, and the cause is known: 0.9&nbsp;µs of age that the chip cannot give back. So spend something else. The surge happens because the controller asks for 3.3&nbsp;V from an empty capacitor at once. A firmware need not ask at once. It can raise its target step by step, a <strong>soft start</strong>. Give <code>Pid</code> a way to move its target:</p>
+
+<pre data-lang="rust" data-mcu-run="built">    /// Changes the code to hold.
+    pub fn aim(&amp;mut self, target: u16) {
+        self.target = i32::from(target);
+    }</pre>
+
+<p>And in the firmware, climb 256 codes per pass, which reaches code 2048 in eight periods:</p>
+
+<pre data-lang="rust" data-mcu-run="built">        let goal = sense.max_code() / 2 + 1;
+        let mut aim = 0;
+        let mut control = Pid::new(aim, gate.max_duty_cycle(), 1);
+        loop {
+            tick.wait();
+            let code = sense.read().expect("a conversion");
+            aim = (aim + 256).min(goal);
+            control.aim(aim);
+            let _ = gate.set_duty_cycle(control.step(code));
+        }</pre>
+
+<pre data-lang="sh">cargo build --manifest-path firmware/Cargo.toml
+piperine run chip</pre>
+
+<pre data-lang="text" data-mcu-output="chip-final">run chip: transient, top Board
+@1.990000e-4 Board.high checks kind="target" name="tracking" margin=5.759988e-1
+@1.990000e-4 Board.high checks kind="target" name="overshoot" margin=1.131691e-2
+@1.990000e-4 Board.high checks kind="target" name="inrush" margin=4.038326e-1
+@1.990000e-4 Board.high checks kind="target" name="settled" margin=9.370297e-1
+@1.990000e-4 Board.low checks kind="target" name="tracking" margin=4.957317e-1
+@1.990000e-4 Board.low checks kind="target" name="overshoot" margin=3.046864e-2
+@1.990000e-4 Board.low checks kind="target" name="inrush" margin=3.429627e-1
+@1.990000e-4 Board.low checks kind="target" name="settled" margin=8.721735e-1
+
+time         Board.low.vout  Board.high.vout
+0.000000e0   4.304337e-7     7.388041e-7
+5.000000e-5  2.946765e0      3.295041e0
+1.000000e-4  3.226364e0      3.321837e0
+1.500000e-4  3.283487e0      3.295129e0
+2.000000e-4  3.291769e0      3.293760e0</pre>
+
+<p>All eight pass. To see what the ramp cost and what it bought, put the two controllers side by side. Reading sixteen margins off two outputs is a job for a program:</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="compare" data-host-project="supply">import piperine
+
+project = piperine.Project.open(".")
+
+
+def margins(run):
+    """The margins of `run`, each under its corner and its name."""
+    with project.session(run) as session:
+        session.run()
+        return {path.split(".", 1)[1]: margin for path, margin in session.verdict().targets}
+
+
+ideal, chip = margins("ideal"), margins("chip")
+print("margin           ideal    chip  change")
+for name, before in ideal.items():
+    print(f"{name:&lt;14}  {before:6.3f}  {chip[name]:6.3f}  {chip[name] - before:+6.3f}")</pre>
+<pre data-lang="rust" data-host-run="compare" data-host-project="supply">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, Unobserved};
+
+/// The supply's project, asked for the margins of one run at a time.
+struct Supply {
+    project: Project,
+    settings: Settings,
+}
+
+impl Supply {
+    /// The margins of `run`, each under its corner and its name.
+    fn margins(&amp;self, run: &amp;str) -&gt; Result&lt;Vec&lt;(String, f64)&gt;, Box&lt;dyn std::error::Error&gt;&gt; {
+        let spec = self.project.request(Some(run), &amp;RequestOverrides::default())?;
+        let mut session = Session::open(&amp;self.project, &amp;spec, &amp;self.settings)?;
+        session.run(&amp;mut Unobserved)?;
+        let corner = |instance: &amp;str| instance.split_once('.').map_or(String::new(), |(_, corner)| corner.to_string());
+        Ok(session.verdict().targets().iter().map(|target| (format!("{}.{}", corner(&amp;target.instance), target.name), target.margin)).collect())
+    }
+}
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let supply = Supply { project: Project::at(Path::new("."))?, settings: Settings::from_environment()? };
+    let (ideal, chip) = (supply.margins("ideal")?, supply.margins("chip")?);
+    println!("margin           ideal    chip  change");
+    for ((name, before), (_, after)) in ideal.iter().zip(&amp;chip) {
+        println!("{name:&lt;14}  {before:6.3}  {after:6.3}  {:+6.3}", after - before);
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="compare">margin           ideal    chip  change
+high.tracking    0.783   0.576  -0.207
+high.overshoot   0.012   0.011  -0.000
+high.inrush      0.217   0.404  +0.187
+high.settled     0.722   0.937  +0.215
+low.tracking     0.711   0.496  -0.215
+low.overshoot    0.030   0.030  +0.000
+low.inrush       0.303   0.343  +0.040
+low.settled      0.957   0.872  -0.085</pre>
+
+<p>The ramp is a trade, and the table shows both sides of it. <code>tracking</code> lost 0.21 at each corner: for the first sixteen microseconds the firmware holds the output back on purpose, and the margin counts every one of them as error. <code>inrush</code> gained 0.19 at the corner where it had failed. <code>overshoot</code> did not move. The firmware now stands where the ideal controller stood, with its margins spread differently, and you know what each difference is made of:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>What the chip does</th><th>What it cost here</th><th>What repaired it</th></tr></thead>
+<tbody>
+<tr><td>Takes time for each pass</td><td>The loop ran at half its rate, with gains found for the full rate: seven margins lost.</td><td>A chip whose pass fits in the period. Telling the controller its true rate helped, and was not enough.</td></tr>
+<tr><td>Acts on a sample that has aged</td><td>0.23 of <code>inrush</code> for 0.9&nbsp;µs; 0.46 for 1.7&nbsp;µs.</td><td>Sampling late in the period, then a soft start, paid for with <code>tracking</code>.</td></tr>
+<tr><td>Computes in whole numbers, on 200 counts</td><td>Nothing in three margins; a few millivolts of wander in <code>settled</code>.</td><td>Nothing needed.</td></tr>
+</tbody></table></div>
+
+<h3>Switching off: what if the loop is too slow?</h3>
+
+<p>A loop is the slow way to react. When the current through a switch runs away, waiting for the next sample is too late. Chips made for power therefore have a <strong>power PWM</strong>, a timer that drives the two switches of a half bridge as one <strong>leg</strong>: a complementary pair of pins where one falls, both stay low for a short <strong>dead time</strong>, and only then the other rises, so that the two switches never conduct together. Such a timer has a <strong>break input</strong>: a pin wired to a comparator on the board. When that pin goes to its active level, the timer itself puts every leg in its idle state, both switches off, at once, with no firmware involved. This is called a <strong>trip</strong>.</p>
+
+<p>The stage of this book turns its two switches from one bit, with no time between them, so it has nothing for a dead time to protect. Here is the mechanism alone, in the workspace of <a class="ch" href="#mcu-first">chapter 29</a>: a firmware <code>trip-firmware</code> that holds a duty of a half on one leg and looks every 10&nbsp;µs whether the stage tripped.</p>
+
+<pre data-lang="rust" data-mcu-run="built">//! Holds a duty of a half on one leg of a power PWM, and says when the stage tripped.
+#![no_std]
+#![forbid(unsafe_code)]
+
+use core::fmt::Write;
+
+use piperine_embedded::hal::delay::DelayNs;
+use piperine_embedded::hal::pwm::SetDutyCycle;
+use piperine_embedded::power_pwm::{Alignment, BreakConfig, BreakInput, DeadTime, LegPins, PowerPwm, PowerPwmConfig, UpdatePoint};
+use piperine_embedded::{Hertz, Level, PinId, ProvidesBreakInput, ProvidesPowerPwm, TimerId};
+
+/// What of the chip the stage uses.
+pub struct Wiring {
+    /// The timer of the legs.
+    pub timer: TimerId,
+    /// The two gate commands of the leg.
+    pub gate: LegPins,
+    /// The pin the comparator drives.
+    pub overcurrent: PinId,
+}
+
+/// The stage and its trip.
+pub struct Trip;
+
+impl Trip {
+    /// Switches the leg on `chip` for ever, and writes a line to `port` at each trip it finds.
+    pub fn run&lt;C: ProvidesPowerPwm + ProvidesBreakInput&gt;(mut chip: C, wiring: &amp;Wiring, mut port: impl Write) -&gt; ! {
+        let modulator = PowerPwmConfig::default()
+            .with_frequency(Hertz::kilo(200))
+            .with_alignment(Alignment::Centre)
+            .with_dead_time(DeadTime::symmetric_ns(50))
+            .with_update(UpdatePoint::PeriodStart);
+        let mut pwm = chip.power_pwm(wiring.timer, wiring.gate, &amp;modulator).expect("the timer and the pins of the PWM");
+        let trip = BreakConfig::at(wiring.overcurrent).with_active(Level::High).with_filter_ns(200);
+        chip.break_input(&amp;mut pwm, &amp;trip).expect("the break pin");
+        let half = pwm.period_counts() / 2;
+        let _ = pwm.leg(0).set_duty_cycle(half as u16);
+        pwm.enable_outputs();
+        let mut delay = chip.delay();
+        loop {
+            delay.delay_us(10);
+            if pwm.tripped() {
+                let _ = writeln!(port, "tripped");
+                pwm.clear();
+            }
+        }
+    }
+}</pre>
+
+<p>Each line of the configuration is a decision a power designer makes. Centre-aligned means the on-time sits in the middle of the period. The dead time is 50&nbsp;ns on each edge. The update point says in so many words what the plain PWM did silently above: a new duty acts at the start of a period. The filter of the break input ignores pulses shorter than 200&nbsp;ns, so a switching spike does not trip the stage, and after a trip the outputs stay off until the firmware calls <code>clear</code>. The target, <code>trip-sim</code>, places the leg on pins 18 and 19 and the break input on pin 4:</p>
+
+<pre data-lang="rust" data-mcu-run="built">//! The simulator's target: the trip on the generic chip.
+
+use piperine_embedded::ChipDescription;
+use piperine_embedded::power_pwm::LegPins;
+use piperine_mcu::firmware::SimulatedFirmware;
+use piperine_mcu::piperine_abi::raw::RawLibrary;
+use piperine_mcu::simulated::Simulated;
+use trip_firmware::{Trip, Wiring};
+
+/// The trip bound to its chip.
+pub struct TripOnChip;
+
+impl TripOnChip {
+    /// The chip of this board.
+    const CHIP: ChipDescription = ChipDescription::GENERIC;
+    /// The wiring of this board: the leg on pins 18 and 19, the comparator on pin 4.
+    const WIRING: Wiring = Wiring {
+        timer: Self::CHIP.power_timer(0),
+        gate: LegPins { high: Self::CHIP.output_pin(18), low: Self::CHIP.output_pin(19) },
+        overcurrent: Self::CHIP.input_pin(4),
+    };
+}
+
+impl SimulatedFirmware for TripOnChip {
+    const DESCRIPTION: &amp;'static ChipDescription = &amp;Self::CHIP;
+
+    fn run(mut chip: Simulated) -&gt; ! {
+        let port = chip.console();
+        Trip::run(chip, &amp;Self::WIRING, port)
+    }
+}
+
+/// The library's one entry.
+#[unsafe(no_mangle)]
+pub extern "C" fn piperine_abi_1() -&gt; *const RawLibrary {
+    Simulated::export::&lt;TripOnChip&gt;()
+}</pre>
+
+<p>On the board a switch to the supply plays the comparator: it closes at 30&nbsp;µs and opens at 60&nbsp;µs, on pin 4, which a resistor holds low the rest of the time. The board is the lone file <code>break.msl</code>:</p>
+
+<pre data-lang="msl">//! A leg of a power PWM and the comparator that trips it.
+use std::mcu::{GenericPackage, GenericPins, McuIo};
+
+#[link("target/debug/libtrip_sim.so")]
+extern "cosim" module Trip(io: McuIo) {}
+
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r &gt; 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +&gt; v(p, n) / r;
+}
+
+module Supply(p: Electrical, n: Electrical) {
+    volts: f64 = 3.3;
+}
+
+analog for Supply {
+    v(p, n) +&gt; volts;
+}
+
+/// The comparator of the board, as a switch to the supply: it says "too much current" from 30 µs to 60 µs.
+module Comparator(p: Electrical, n: Electrical) {
+    signal closed: Bit = false;
+    let g = transition(if closed { 10m } else { 1n }, 0.0, 1u, 1u);
+}
+
+analog for Comparator {
+    i(p, n) +&gt; g * v(p, n);
+}
+
+digital for Comparator {
+    on at(30u) { closed &lt;- true; }
+    on at(60u) { closed &lt;- false; }
+}
+
+module Board() {
+    signal chip: GenericPins;
+    signal vdd: Electrical;
+    let supply = Supply(vdd, gnd);
+    let mcu = GenericPackage(chip, vdd, gnd) { firmware: Trip };
+    let comparator = Comparator(vdd, chip.gpio4);
+    let pull_down = Resistor(chip.gpio4, gnd) { r: 10k };
+    let high_gate = Resistor(chip.gpio18, gnd) { r: 10k };
+    let low_gate = Resistor(chip.gpio19, gnd) { r: 10k };
+}</pre>
+
+<pre data-lang="sh">cargo build -p trip-sim
+piperine run break.msl --top Board --analysis transient --stop 70e-6 --print chip.gpio4 --print chip.gpio18 --print chip.gpio19 --print-step 2.5e-6</pre>
+
+<pre data-lang="text" data-mcu-output="break">run break: transient, top Board
+@0.000000e0 Board.mcu.chip.core limits host=15041 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=2176 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
+@3.700000e-5 Board.mcu.chip.core serial text="tripped"
+@5.000000e-5 Board.mcu.chip.core serial text="tripped"
+@6.300000e-5 Board.mcu.chip.core serial text="tripped"
+
+time         Board.chip.gpio4  Board.chip.gpio18  Board.chip.gpio19
+0.000000e0   3.299967e-5       0.000000e0         0.000000e0
+2.500000e-6  3.299967e-5       0.000000e0         0.000000e0
+5.000000e-6  3.299967e-5       0.000000e0         3.291771e0
+7.500000e-6  3.299967e-5       3.291771e0         0.000000e0
+1.000000e-5  3.299967e-5       0.000000e0         3.291771e0
+1.250000e-5  3.299967e-5       3.291771e0         0.000000e0
+1.500000e-5  3.299967e-5       0.000000e0         3.291771e0
+1.750000e-5  3.299967e-5       3.291771e0         0.000000e0
+2.000000e-5  3.299967e-5       0.000000e0         3.291771e0
+2.250000e-5  3.299967e-5       3.291771e0         0.000000e0
+2.500000e-5  3.299967e-5       0.000000e0         3.291771e0
+2.750000e-5  3.299967e-5       3.291771e0         0.000000e0
+3.000000e-5  3.299967e-5       0.000000e0         3.291771e0
+3.250000e-5  3.267327e0        0.000000e0         0.000000e0
+3.500000e-5  3.267327e0        0.000000e0         0.000000e0
+3.750000e-5  3.267327e0        0.000000e0         0.000000e0
+4.000000e-5  3.267327e0        0.000000e0         0.000000e0
+4.250000e-5  3.267327e0        0.000000e0         0.000000e0
+4.500000e-5  3.267327e0        0.000000e0         0.000000e0
+4.750000e-5  3.267327e0        0.000000e0         0.000000e0
+5.000000e-5  3.267327e0        0.000000e0         0.000000e0
+5.250000e-5  3.267327e0        0.000000e0         0.000000e0
+5.500000e-5  3.267327e0        0.000000e0         0.000000e0
+5.750000e-5  3.267327e0        0.000000e0         0.000000e0
+6.000000e-5  3.267327e0        0.000000e0         0.000000e0
+6.250000e-5  3.299967e-5       0.000000e0         0.000000e0
+6.500000e-5  3.299967e-5       0.000000e0         3.291771e0
+6.750000e-5  3.299967e-5       3.291771e0         0.000000e0
+7.000000e-5  3.299967e-5       0.000000e0         3.291771e0</pre>
+
+<p>The two gates switch in turn until 30&nbsp;µs. From the first row after the comparator closes, at 32.5&nbsp;µs, both rest low. The firmware sees the trip at its next look, 37&nbsp;µs, and calls <code>clear</code>, but the pin is still high, so the stage trips again at once. It prints <code>tripped</code> three times, and the gates switch again only after the comparator opens at 60&nbsp;µs.</p>
+
+<p>In the simulation the trip happens at the instant the comparator's output crosses the pad's threshold, in the circuit's time, not at the firmware's next call. The capability is <code>ProvidesBreakInput</code>, and not every chip's support crate gives it. A firmware that asks for a break input does not build for a chip without one, and <a class="ch" href="#mcu-targets">chapter 33</a> shows what such a refusal looks like.</p>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Save power in the meter's divider: in <code>adc.msl</code>, make both resistors 1&nbsp;MΩ. The pin still sits at 1.65&nbsp;V. Before you run, work out the time constant that the sampling capacitor now sees, and what part of the way it gets in a sample time of 1&nbsp;µs. What will the first code be? And the second?</p>
+  <p>(The source is now 500&nbsp;kΩ, and with 10&nbsp;pF that is 5&nbsp;µs. In 1&nbsp;µs the capacitor covers 1&nbsp;−&nbsp;e<sup>−0.2</sup>, 18&nbsp;% of the way: the run prints <code>code=371</code> where 2047 is right, while the table shows the pin at 1.650&nbsp;V all along. Each sample starts from the charge the one before left and covers 18&nbsp;% of what remains, so the codes climb: 371, 674, 923, 1127, 1294. A reading that depends on the readings before it is the mark of a source too weak for the sample time. The usual cure is a capacitor at the pin, large against <code>csample</code>, that lends the charge at once.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>You have a firmware that regulates the converter of <a class="ch" href="#converter">chapter 18</a> and passes its eight margins, and you know what each gap between it and the ideal controller is made of. So far the chip has dealt in volts on a pin and pulses on another. Much of what a firmware knows about its board arrives another way, as bytes from a part that measures for it. <a class="ch" href="#mcu-buses">Chapter 31</a> puts a temperature sensor on a bus of two wires, with a driver somebody else wrote, and asks what the wires need for the bytes to arrive.</p>
+</section>

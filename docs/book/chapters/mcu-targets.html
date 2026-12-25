@@ -1,0 +1,287 @@
+<section id="mcu-targets" class="chapter">
+<p class="ch-num">Chapter 33</p>
+<h2>One firmware, two targets</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> write a firmware against capabilities and bind it to a chip in a target of a few lines (<a class="ch" href="#mcu-first">chapter 29</a>), regulate a converter with it (<a class="ch" href="#mcu-measure">chapter 30</a>), and say what the simulated clock claims (<a class="ch" href="#mcu-time">chapter 32</a>).</p>
+  <p><strong>By the end of this chapter</strong> you have given the regulator a second target, for the description of a real module, without touching the firmware. You have seen what the build refuses and what the run refuses when the wiring, the board or the chip does not fit, each by its own message, and you have read from one run which number of that module you must measure on the bench before you trust the loop.</p>
+  <p><strong>It prepares</strong> the step this book cannot take for you: the build for the chip itself. It also closes the part. <a class="ch" href="#types-depth">Chapter 34</a> goes back to the language.</p>
+</div>
+
+<p>Everything so far ran on the generic chip, which is nobody's chip. The point of writing firmware against capabilities, and not against the simulator, is the last step: <em>can the firmware I simulated be the firmware I flash?</em> The answer is in how the project is laid out. There is one firmware crate. Every target compiles it, and a target is a few lines that say which chip and which pins.</p>
+
+<h3>What does the firmware know of its chip?</h3>
+
+<p>Look at the regulator of <a class="ch" href="#mcu-measure">chapter 30</a> once more, at the two places where a chip could have crept in:</p>
+
+<pre data-lang="rust" data-mcu-run="built">    pub fn run&lt;C: ProvidesPwm + ProvidesAdc + ProvidesTimer&gt;(mut chip: C, wiring: &amp;Wiring) -&gt; ! {</pre>
+
+<p>The firmware takes <em>any</em> chip that provides a PWM, a converter and a timer, and a <code>Wiring</code> that says where they are. It names no chip and no pin. Both arrive from the target. So a second chip is a second target, beside the first:</p>
+
+<pre data-lang="text" data-expected="shown">supply/
+├── Piperine.toml
+├── benches/chip.msl             the board with the generic chip
+├── benches/wroom.msl            the board with the module
+└── firmware/
+    ├── Cargo.toml
+    ├── regulator-firmware/      the firmware: the same for every target
+    ├── regulator-sim/           a target: the generic chip, simulated
+    └── regulator-wroom/         a target: the module, simulated</pre>
+
+<p>A target for the chip itself is one more directory of the same kind: a program of a few lines, whose <code>main</code> takes the chip from its support crate and calls <code>Regulator::run</code> with a wiring. It is built with the chip's own toolchain, which is why it lives apart from the workspace: building for the simulator must never ask for the chip's tools. This chapter stays on the simulator's side of that line, where every block can run on your computer.</p>
+
+<h3>A real module, as data</h3>
+
+<p>The module is an ESP32-WROOM-32E. Its description is in the crate <code>piperine-embedded-esp32</code>, which is constant data and builds anywhere. The target names it, and chooses pins that the module really has:</p>
+
+<pre data-lang="rust" data-mcu-run="built">//! The simulator's target for the module: the regulator on an ESP32-WROOM-32E.
+
+use piperine_embedded::ChipDescription;
+use piperine_embedded_esp32::description::ESP32_WROOM_32E;
+use piperine_mcu::firmware::SimulatedFirmware;
+use piperine_mcu::piperine_abi::raw::RawLibrary;
+use piperine_mcu::simulated::Simulated;
+use regulator_firmware::{Regulator, Wiring};
+
+/// The regulator bound to the module.
+pub struct RegulatorOnModule;
+
+impl RegulatorOnModule {
+    /// The chip of this board.
+    const CHIP: ChipDescription = ESP32_WROOM_32E;
+    /// The wiring of this board: the gate on GPIO18, the divider of the output on GPIO34.
+    const WIRING: Wiring = Wiring {
+        gate: Self::CHIP.output_pin(18),
+        modulator: Self::CHIP.timer(0),
+        vout: Self::CHIP.adc_pin(34),
+        tick: Self::CHIP.timer(1),
+    };
+}
+
+impl SimulatedFirmware for RegulatorOnModule {
+    const DESCRIPTION: &amp;'static ChipDescription = &amp;Self::CHIP;
+
+    fn run(chip: Simulated) -&gt; ! {
+        Regulator::run(chip, &amp;Self::WIRING)
+    }
+}
+
+/// The library's one entry.
+#[unsafe(no_mangle)]
+pub extern "C" fn piperine_abi_1() -&gt; *const RawLibrary {
+    Simulated::export::&lt;RegulatorOnModule&gt;()
+}</pre>
+
+<p>Beside the generic target, three things changed: the description, the two pin numbers, and nothing else. On the board the package changes to match. <code>benches/wroom.msl</code> is <code>benches/chip.msl</code> with these lines in the place of their counterparts:</p>
+
+<pre data-lang="msl">use std::mcu::McuIo;
+use std::mcu::esp32::{Esp32Wroom32E, Esp32Wroom32EPins};
+
+#[link("../firmware/target/debug/libregulator_wroom.so")]
+extern "cosim" module Regulator(io: McuIo) {}
+
+    signal chip: Esp32Wroom32EPins;
+    pub let mcu = Esp32Wroom32E(chip, v3, gnd) { firmware: Regulator };
+    let driver = GateDriver(chip.gpio18, hs);
+    let upper = Resistor(vout, chip.gpio34) { r: 10k };
+    let lower = Resistor(chip.gpio34, gnd) { r: 10k };</pre>
+
+<p><code>Esp32Wroom32E</code> is the generic chip with this module's numbers and the names of its pins: there is a <code>gpio34</code> and no <code>gpio20</code>, as on the part. The source of <code>std::mcu::esp32</code> says, number by number, which come from the module's datasheets and which are placeholders. A run of its own goes in <code>Piperine.toml</code>:</p>
+
+<pre data-lang="toml">[run.wroom]
+bench = "benches/wroom.msl"
+top = "Board"
+analysis = "transient"
+stop = 200e-6
+streams = ["checks"]
+print = ["low.vout", "high.vout"]
+print_step = 50e-6</pre>
+
+<h3>What if the wiring is wrong?</h3>
+
+<p>Before the run, make a mistake on purpose. GPIO18 is a fine output and no input of the converter. Ask for it as one:</p>
+
+<pre data-lang="rust" data-mcu-run="built">        vout: Self::CHIP.adc_pin(18),</pre>
+
+<pre data-lang="sh">cargo build --manifest-path firmware/Cargo.toml -p regulator-wroom 2&gt;&amp;1 | head -5</pre>
+
+<pre data-lang="text" data-mcu-output="wrong-pin">error[E0080]: evaluation panicked: pin 18 cannot be an ADC input
+   --&gt; wrong-pin/src/lib.rs:20:15
+    |
+ 20 |         vout: Self::CHIP.adc_pin(18),
+    |               ^^^^^^^^^^^^^^^^^^^^^^ evaluation of `RegulatorOnModule::WIRING` failed inside this call</pre>
+
+<p>The build stops, at the line, with the reason. <code>WIRING</code> is a constant, <code>adc_pin</code> is evaluated by the compiler against the description, and a pin that cannot do the job is an error before any program exists. No run is needed to find it, and no board. Put 34 back.</p>
+
+<h3>What if the board has another chip?</h3>
+
+<p>The second mistake is one of the board. Link the module's firmware into the bench of the generic chip, by writing <code>libregulator_wroom.so</code> in the link of <code>benches/chip.msl</code>:</p>
+
+<pre data-lang="sh">piperine run chip 2&gt;&amp;1 | grep -o "error: .*"</pre>
+
+<pre data-lang="text" data-mcu-output="mismatch">error: the transient analysis failed: Digital: fault 4 in `Board.low.mcu.chip.core` at tick 0: the chip is not the one the firmware was built for: `pads` is 64 in the design and 40 in the description of `ESP32-WROOM-32E`</pre>
+
+<p>This is the comparison <a class="ch" href="#mcu-first">chapter 29</a> promised: the firmware carries the description it was built for, the package on the board has its own, and the run is refused on the first difference, by name. A firmware built for one chip cannot run unnoticed on the board of another. Put the link back.</p>
+
+<h3>What if a chip lacks something?</h3>
+
+<p>The third mistake is the chip's. Suppose a chip with no PWM, no converter and no timer: a type that is a <code>Chip</code> and provides nothing. Here is a target for it:</p>
+
+<pre data-lang="rust" data-mcu-run="refused">//! A target for a chip that has a delay and nothing else.
+
+use piperine_embedded::{Chip, ChipDescription, hal};
+use regulator_firmware::{Regulator, Wiring};
+
+/// The chip.
+pub struct Bare;
+
+/// Its delay.
+pub struct BareDelay;
+
+impl hal::delay::DelayNs for BareDelay {
+    fn delay_ns(&amp;mut self, _ns: u32) {}
+}
+
+impl Chip for Bare {
+    type Native = ();
+    type Delay = BareDelay;
+
+    fn description(&amp;self) -&gt; &amp;'static ChipDescription {
+        &amp;ChipDescription::GENERIC
+    }
+
+    fn delay(&amp;mut self) -&gt; BareDelay {
+        BareDelay
+    }
+
+    fn uptime_us(&amp;self) -&gt; u64 {
+        0
+    }
+
+    fn native(&amp;mut self) -&gt; &amp;mut () {
+        Box::leak(Box::new(()))
+    }
+}
+
+impl Bare {
+    /// The wiring of this board.
+    const WIRING: Wiring = Wiring {
+        gate: ChipDescription::GENERIC.output_pin(20),
+        modulator: ChipDescription::GENERIC.timer(0),
+        vout: ChipDescription::GENERIC.adc_pin(2),
+        tick: ChipDescription::GENERIC.timer(1),
+    };
+
+    /// The regulator on this chip.
+    pub fn main() -&gt; ! {
+        Regulator::run(Bare, &amp;Self::WIRING)
+    }
+}</pre>
+
+<pre data-lang="sh">cargo build --manifest-path firmware/Cargo.toml -p bare-target 2&gt;&amp;1 | head -19</pre>
+
+<pre data-lang="text" data-mcu-output="bare">error[E0277]: the trait bound `Bare: ProvidesPwm` is not satisfied
+  --&gt; bare-target/src/lib.rs:48:24
+   |
+48 |         Regulator::run(Bare, &amp;Self::WIRING)
+   |         -------------- ^^^^ unsatisfied trait bound
+   |         |
+   |         required by a bound introduced by this call
+   |
+help: the trait `ProvidesPwm` is not implemented for `Bare`
+  --&gt; bare-target/src/lib.rs:7:1
+   |
+ 7 | pub struct Bare;
+   | ^^^^^^^^^^^^^^^
+note: required by a bound in `Regulator::run`
+  --&gt; regulator-firmware/src/lib.rs:31:19
+   |
+29 | impl Regulator {
+30 |     /// Regulates on `chip`, wired as `wiring` says, for ever.
+31 |     pub fn run&lt;C: ProvidesPwm + ProvidesAdc + ProvidesTimer&gt;(mut chip: C, wiring: &amp;Wiring) -&gt; ! {</pre>
+
+<p>The capability is a trait, the chip's type does not implement it, and the build stops at the line that hands the chip to the firmware. The message names the trait that is missing and the bound of <code>Regulator::run</code> that asked for it, and one such error follows for each of the other two. Compare that with finding out on the bench. The break input of <a class="ch" href="#mcu-measure">chapter 30</a> is the same case: a firmware that asks for <code>ProvidesBreakInput</code> builds only for chips whose support crate gives one.</p>
+
+<p>And when a chip has something the capabilities do not cover, the door is not closed. <code>chip.native()</code> gives the firmware the chip's own library, for the one line that needs it. That line then builds for that chip only, and the simulator cannot follow it, so keep such lines few and in one place.</p>
+
+<h3>Does the loop hold on the module?</h3>
+
+<p>Now the run, with the wiring right:</p>
+
+<pre data-lang="sh">cargo build --manifest-path firmware/Cargo.toml
+piperine run wroom</pre>
+
+<pre data-lang="text" data-mcu-output="wroom">run wroom: transient, top Board
+@1.990000e-4 Board.high checks kind="target" name="tracking" margin=-2.301988e-1
+@1.990000e-4 Board.high checks kind="target" name="overshoot" margin=-6.455555e-1
+@1.990000e-4 Board.high checks kind="target" name="inrush" margin=-7.985224e-1
+@1.990000e-4 Board.high checks kind="target" name="settled" margin=-3.670320e1
+@1.990000e-4 Board.low checks kind="target" name="tracking" margin=6.623512e-2
+@1.990000e-4 Board.low checks kind="target" name="overshoot" margin=-1.661722e-1
+@1.990000e-4 Board.low checks kind="target" name="inrush" margin=-1.933254e-1
+@1.990000e-4 Board.low checks kind="target" name="settled" margin=-1.263844e1
+
+time         Board.low.vout  Board.high.vout
+0.000000e0   4.304337e-7     7.388041e-7
+5.000000e-5  1.851752e0      2.280478e0
+1.000000e-4  3.355370e0      4.536593e0
+1.500000e-4  3.393988e0      4.713253e0
+2.000000e-4  2.814099e0      4.897781e0</pre>
+
+<p>Seven margins are negative. You have seen this picture twice, in <a class="ch" href="#mcu-measure">chapter 30</a> and in <a class="ch" href="#mcu-time">chapter 32</a>, and both times the cause was a pass longer than a period. It is the cause here too, and it is important to read it correctly. The description of this module has no measured costs: its cost table is the same round microsecond per call that the generic chip had. So this run does <em>not</em> say that the module is too slow for the loop. It says that <em>if</em> a write of the duty takes a microsecond there, the loop will not hold, and that nothing on your computer can settle the "if".</p>
+
+<p>That is the number to bring back from the bench: the time of one pass of this loop on the module, measured with a pin and an oscilloscope. Everything else the run needed was already in the description. The module clocks its timers at 80&nbsp;MHz, so a period has 160 counts where the generic chip had 200, and <a class="ch" href="#mcu-measure">chapter 30</a> showed how little the counts matter.</p>
+
+<p>One more table comes with the description of a real part. The module has memory limits, so the table of <a class="ch" href="#mcu-time">chapter 32</a> has its last two columns:</p>
+
+<pre data-lang="sh">piperine run wroom --stream limits --records run.jsonl
+piperine-mcu limits run.jsonl</pre>
+
+<pre data-lang="text" data-mcu-output="limits">Estimates from the host's build of the firmware, not measurements of the chip. Bytes.
+instance             memory           host   estimate      limit      margin  state
+Board.high.mcu.chip.core flash           15730          -    4194304     4178574  not calibrated (debug)
+Board.high.mcu.chip.core static ram          0          -     532480      532480  not calibrated (debug)
+Board.high.mcu.chip.core heap                0          -     532480      532480  not measured (debug)
+Board.high.mcu.chip.core stack            1232          -          -           -  not calibrated (debug)
+Board.low.mcu.chip.core flash           15730          -    4194304     4178574  not calibrated (debug)
+Board.low.mcu.chip.core static ram          0          -     532480      532480  not calibrated (debug)
+Board.low.mcu.chip.core heap                0          -     532480      532480  not measured (debug)
+Board.low.mcu.chip.core stack            1232          -          -           -  not calibrated (debug)</pre>
+
+<p>4&nbsp;MB of flash and 520&nbsp;kB of RAM, against a firmware of 16&nbsp;kB on your computer. The first line of the table still holds: these are estimates from the host's build. For this firmware no estimate needs to be good.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistake</p>
+  <p>Reading a simulated run on a described chip as a measurement of that chip. A description is a set of numbers somebody wrote down. Where they come from a datasheet the run inherits the datasheet's truth, and where they are placeholders the run is a placeholder too. Know which is which for the numbers your result hangs on.</p>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Play the bench's answer through before you have it. Suppose the measurement says a call takes 100&nbsp;ns on the module. In <code>regulator-wroom</code>, keep the module's description and replace only its cost table, as <a class="ch" href="#mcu-measure">chapter 30</a> did for the generic chip: <code>ChipDescription { costs: CostTable::uniform(100), ..ESP32_WROOM_32E }</code>. Before you run, say which margins you expect to pass, and whether 160 counts in the place of 200 will show.</p>
+  <p>(All eight pass:</p>
+<pre data-lang="text" data-mcu-output="whatif">run wroom: transient, top Board
+@1.990000e-4 Board.high checks kind="target" name="tracking" margin=5.764217e-1
+@1.990000e-4 Board.high checks kind="target" name="overshoot" margin=9.915837e-3
+@1.990000e-4 Board.high checks kind="target" name="inrush" margin=4.019069e-1
+@1.990000e-4 Board.high checks kind="target" name="settled" margin=9.959474e-1
+@1.990000e-4 Board.low checks kind="target" name="tracking" margin=4.953505e-1
+@1.990000e-4 Board.low checks kind="target" name="overshoot" margin=3.187717e-2
+@1.990000e-4 Board.low checks kind="target" name="inrush" margin=3.414167e-1
+@1.990000e-4 Board.low checks kind="target" name="settled" margin=8.850385e-1
+
+time         Board.low.vout  Board.high.vout
+0.000000e0   4.304337e-7     7.388041e-7
+5.000000e-5  2.941993e0      3.279577e0
+1.000000e-4  3.234811e0      3.328860e0
+1.500000e-4  3.282253e0      3.292217e0
+2.000000e-4  3.292607e0      3.289922e0</pre>
+  <p><code>tracking</code>, <code>overshoot</code> and <code>inrush</code> are within 0.002 of those the generic chip gave with the same costs: <code>inrush</code> at the high corner is 0.402 against 0.404. Only <code>settled</code>, the one look at an output that wanders, differs more. A period of 160 counts regulates as well as one of 200. The answer to "does the loop hold on the module" is therefore one measurement away, and you know which.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>This is the end of the part. You started it with a pin that blinked. You end it with a converter regulated by a firmware in whole numbers, a sensor read over two wires, three ways for a chip to reset, and one firmware bound to two chips by a few lines of data each. Along the way the simulator told you where it stops: it keeps the order of events and the time of everything the circuit and the peripherals do, and it leaves the time of your own code to the bench.</p>
+
+<p>The next part returns to MSL itself. The modules of these chapters took a firmware as a param, <code>firmware: Regulator</code>, and a package took a struct of nets for its pins. Both are the type system at work, and <a class="ch" href="#types-depth">chapter 34</a> opens it up.</p>
+</section>
