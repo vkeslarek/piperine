@@ -6,7 +6,6 @@
 //! param's `where` over the params it reads, as a generic block run over `f64` returning `bool`,
 //! written as the known `BIT` `HIGH` or `LOW`.
 
-use std::collections::BTreeSet;
 
 use piperine_ir::{EventSource, Expression, ExpressionId, IrOrigin, Statement};
 use piperine_plan::{FunctionPlan, PlanMode, PlanSource, PlanTarget};
@@ -66,14 +65,9 @@ impl<'a> AnalogPrinter<'a> {
 
     /// The `let` that binds each read of function `f` its blocks use from `cx_`, as `decode` does: a real, a
     /// `bool`, an integer, or a carrier's pin decoded into its value (ABI §7.2:
-    /// an analog function may read discrete pins). With the prepared values come the reads they are computed again from when one
-    /// holds a fault.
+    /// an analog function may read discrete pins). A function binds no other read of its shape.
     pub(crate) fn bind_reads(&self, f: &FunctionPlan, reads: &[(usize, PlanSource)]) -> Result<Vec<String>, TranspileError> {
-        let prepared = self.plan.prepared();
-        let used: BTreeSet<usize> = reads.iter().map(|(i, _)| *i).collect();
-        let recomputes = prepared.can_fault() && reads.iter().any(|(_, source)| *source == PlanSource::Prepared);
-        let bound = |i: usize, source: PlanSource| used.contains(&i) || (recomputes && prepared.reads().contains(&source));
-        f.reads.iter().copied().enumerate().filter(|(i, source)| bound(*i, *source)).map(|(i, source)| self.decode("cx_", i, source)).collect()
+        reads.iter().map(|(i, source)| self.decode("cx_", &f.reads, *i, *source)).collect()
     }
 
     /// The parameters of a block over the reads it uses, typed as `block_type` types them: `R` for a

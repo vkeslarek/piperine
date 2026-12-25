@@ -87,7 +87,7 @@ pub use array::{CarrierArray, ElementIndex};
 pub use commits::{Commits, SharedCommits, TimerClock};
 pub use control::{ControlDepth, ControlIndex, Panic, Trips};
 pub use pin::{Carried, LevelWords};
-pub use prepared::{Attempt, PreparedFaults, PreparedPin, PreparedStop};
+pub use prepared::{Attempt, HeldReads, PreparedFaults, PreparedPin, PreparedStop};
 pub use integer::{Integer, UnsignedInteger};
 pub use real::{RealDual, RuntimeReal};
 pub use table::TableModel;

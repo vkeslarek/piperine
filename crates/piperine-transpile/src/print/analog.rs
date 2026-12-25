@@ -603,7 +603,7 @@ impl<'a> AnalogPrinter<'a> {
     /// The `let` that binds read `i` of a function from its lens `cx`: a real as an `f64`, a
     /// `bool` param as a `bool`, an integer param decoded (an unwritten one is 0), a carrier's
     /// pin decoded into its value.
-    pub(crate) fn decode(&self, cx: &str, i: usize, s: PlanSource) -> Result<String, TranspileError> {
+    pub(crate) fn decode(&self, cx: &str, frame: &[PlanSource], i: usize, s: PlanSource) -> Result<String, TranspileError> {
         let name = self.read_name(s);
         Ok(match s {
             PlanSource::Param(p) | PlanSource::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.value_type) {
@@ -631,7 +631,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven => format!("let {name} = {};", FrameAccess::flag(cx, i)),
             // the pin of a session parameter holds an `Option<f64>`: known when the host gave it
             PlanSource::SessionParameter(_) => format!("let {name} = {};", FrameAccess::decoded(cx, i, "(pin_[8] != 0).then(|| f64::from_le_bytes([pin_[0], pin_[1], pin_[2], pin_[3], pin_[4], pin_[5], pin_[6], pin_[7]]))")),
-            PlanSource::Prepared => self.decode_prepared(cx, i),
+            PlanSource::Prepared => self.decode_prepared(cx, frame, i)?,
             _ => format!("let {name} = {};", FrameAccess::real(cx, i)),
         })
     }

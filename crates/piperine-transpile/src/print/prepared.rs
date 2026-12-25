@@ -9,7 +9,9 @@
 //! run. What such a step gives is an attempt too (`attempt<k>_` for local `k`), and a step that reads it opens it first, so the
 //! message goes with the value. `prepared_block` then returns the faults beside the values, and the pin ends in a mark for each
 //! slot that holds one: a function that reads a value so marked runs `prepared_block` again, for the message, and raises it there.
-//! One that reads no such value computes nothing again.
+//! One that reads no such value computes nothing again. It runs it through `prepared_faults`, one function for the body, not
+//! generic and out of line, which decodes the reads of the values: a function that reads the pin binds none of them, and hands
+//! that function their bytes (`runtime::HeldReads`), taken only when the pin holds a mark.
 //!
 //! A step the plan gives tests runs under them, each the value of an item. One that may run long (`PreparedStep::waits`) is asked
 //! of `stop_`, a `runtime::PreparedStop`, which holds the first fault the run of the block ends in, or that the params fail a
@@ -64,9 +66,28 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
         body.extend(self.write_lines(&printer.block_arguments(&reads)));
         t.indented(|t| body.iter().for_each(|line| t.line(line)));
         t.line("}");
+        if printer.plan.prepared().can_fault() {
+            t.line("");
+            self.faults_function(&mut t, &reads)?;
+        }
         let mut text = t.finish();
         text.pop();
         Ok(text)
+    }
+
+    /// `prepared_faults`: the reads of the values from the bytes a function held, and the faults `prepared_block` finds in them.
+    fn faults_function(&self, t: &mut Text, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
+        let printer = self.printer;
+        let frame: Vec<PlanSource> = reads.iter().map(|(_, source)| *source).collect();
+        let binds = printer.bind_held(&frame, reads)?;
+        t.line("#[inline(never)]");
+        t.line("fn prepared_faults(reads_: &runtime::HeldReads) -> Result<runtime::PreparedFaults, Fault> {");
+        t.indented(|t| {
+            binds.iter().for_each(|line| t.line(line));
+            t.line(&format!("Ok(Self::prepared_block::<f64>({}).1)", printer.block_arguments(reads)));
+        });
+        t.line("}");
+        Ok(())
     }
 
     /// The reads of `f`, each with its index.
@@ -326,18 +347,32 @@ impl AnalogPrinter<'_> {
         format!("runtime::PreparedPin<{}>", self.plan.prepared().size())
     }
 
-    /// The lines that bind read `i` of a function, the pin of the prepared values, from its lens `cx`: its bytes, with
-    /// the computation that says the message of a fault it holds. The reads the values are computed from are bound before it.
-    pub(crate) fn decode_prepared(&self, cx: &str, i: usize) -> String {
+    /// The `let`s that bind the reads of the values from the bytes a function held, as `decode` does from a lens.
+    fn bind_held(&self, frame: &[PlanSource], reads: &[(usize, PlanSource)]) -> Result<Vec<String>, TranspileError> {
+        reads.iter().map(|(i, source)| self.decode("reads_", frame, *i, *source)).collect()
+    }
+
+    /// The lines that bind read `i` of a function whose reads are `frame`, the pin of the prepared values, from its lens `cx`:
+    /// its bytes and, when a step can fault, the computation that says the message of a fault it holds, over the bytes of the
+    /// reads it takes, held only when the pin holds a mark.
+    pub(crate) fn decode_prepared(&self, cx: &str, frame: &[PlanSource], i: usize) -> Result<String, TranspileError> {
         let (name, held) = (ExpressionPrinter::prepared_name(), Text::generated("prepared_pin"));
-        let mut lines = vec![format!("let {held} = {cx}.with_bytes(ReadPosition::at({i}), runtime::PreparedPin::<{}>::of)?;", self.plan.prepared().size())];
-        if self.plan.prepared().can_fault() {
-            let arguments: Vec<String> = self.plan.functions().iter().filter(|f| f.mode == PlanMode::Prepared).flat_map(|f| &f.reads).map(|source| self.read_name(*source)).collect();
-            let faults = Text::generated("prepared_faults");
-            lines.push(format!("let {faults} = || Self::prepared_block::<f64>({}).1;", arguments.join(", ")));
+        let prepared = self.plan.prepared();
+        let mut lines = vec![format!("let {held} = {cx}.with_bytes(ReadPosition::at({i}), runtime::PreparedPin::<{}>::of)?;", prepared.size())];
+        if prepared.can_fault() {
+            let mut places = Vec::new();
+            for source in self.plan.functions().iter().filter(|f| f.mode == PlanMode::Prepared).flat_map(|f| &f.reads) {
+                let Some(place) = frame.iter().position(|read| read == source) else {
+                    return Err(self.unsupported(&format!("a function that reads the prepared values and not `{}`", self.read_name(*source))));
+                };
+                places.push(place.to_string());
+            }
+            let (reads, faults) = (Text::generated("prepared_reads"), Text::generated("prepared_faults"));
+            lines.push(format!("let {reads} = runtime::HeldReads::when({held}.holds_mark({}), {cx}, &[{}])?;", prepared.faults().start, places.join(", ")));
+            lines.push(format!("let {faults} = || {reads}.faults(Self::prepared_faults);"));
             lines.push(format!("let {held} = {held}.with_faults(&{faults});"));
         }
         lines.push(format!("let {name} = &{held};"));
-        lines.join("\n")
+        Ok(lines.join("\n"))
     }
 }

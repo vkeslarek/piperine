@@ -4,9 +4,16 @@
 //! The function `prepared:values` computes the values in `f64` and writes them to one pin, one after another. It never
 //! faults for a value: a step that panics is caught (`Attempt`), and what needed it holds the same message. The pin ends in one
 //! bit a slot, set when the slot holds a fault; a function that reads a value so marked computes the values again, for the
-//! message, and raises it there. A fault nothing reads costs a run nothing.
+//! message, and raises it there. A fault nothing reads computes nothing again. The function takes the reads of that computation
+//! from its frame as bytes (`HeldReads`), only when the pin holds a mark, and decodes them only where the message is asked.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+
+use piperine_abi::device::Fault;
+use piperine_abi::lens::FunctionFrameLens;
+use piperine_abi::raw::PlainOldData;
+use piperine_abi::raw::status;
+use piperine_abi::shape::index::ReadPosition;
 
 use super::control::Panic;
 use super::pin::Carried;
@@ -141,6 +148,57 @@ impl PreparedFaults {
     }
 }
 
+/// The bytes of the reads the values are computed from, taken from a function's frame while its lens is its own to lend, so
+/// the computation that says the message of a fault asks for them while the function writes. The computation is one function for
+/// the whole body: it reads them as `0..`, the order it takes them in, whatever their places in each function's frame.
+#[derive(Debug, Default)]
+pub struct HeldReads {
+    /// The bytes of every read, one after another.
+    bytes: Vec<u8>,
+    /// Where the bytes of each read end.
+    ends: Vec<usize>,
+}
+
+impl HeldReads {
+    /// The reads of `cx` at `places`, in that order, when `marked`, the pin holding a fault; none otherwise, with nothing
+    /// read.
+    pub fn when(marked: bool, cx: &FunctionFrameLens<'_>, places: &[u32]) -> Result<HeldReads, Fault> {
+        let mut held = HeldReads::default();
+        if marked {
+            for place in places {
+                cx.with_bytes(ReadPosition::at(*place), |bytes| held.bytes.extend_from_slice(bytes))?;
+                held.ends.push(held.bytes.len());
+            }
+        }
+        Ok(held)
+    }
+
+    /// The faults `compute` finds over these reads; a read it cannot take is the fault of the function.
+    pub fn faults(&self, compute: fn(&HeldReads) -> Result<PreparedFaults, Fault>) -> PreparedFaults {
+        compute(self).unwrap_or_else(|fault| Panic::raise(fault.message))
+    }
+
+    /// The bytes of the read at `position`.
+    fn bytes(&self, position: ReadPosition) -> Result<&[u8], Fault> {
+        let at = position.position() as usize;
+        let start = at.checked_sub(1).map_or(Some(0), |before| self.ends.get(before).copied());
+        let found = start.zip(self.ends.get(at)).and_then(|(start, end)| self.bytes.get(start..*end));
+        found.ok_or_else(|| Fault::new(status::FAULT, format!("read {at} does not exist: {} reads are held", self.ends.len())))
+    }
+
+    /// A copy of the type `T` from the read at `position`.
+    pub fn read<T: PlainOldData>(&self, position: ReadPosition) -> Result<T, Fault> {
+        let bytes = self.bytes(position)?;
+        T::copy_from_bytes(bytes)
+            .ok_or_else(|| Fault::new(status::FAULT, format!("read {} holds {} bytes, too few for {} bytes", position.position(), bytes.len(), size_of::<T>())))
+    }
+
+    /// What `read` makes of the bytes of the read at `position`.
+    pub fn with_bytes<R>(&self, position: ReadPosition, read: impl FnOnce(&[u8]) -> R) -> Result<R, Fault> {
+        Ok(read(self.bytes(position)?))
+    }
+}
+
 /// The bytes of the pin of the prepared values, `N` of them, as a function read them, and how to find the faults computing the
 /// values raised.
 #[derive(Clone, Copy)]
@@ -162,6 +220,11 @@ impl<'f, const N: usize> PreparedPin<'f, N> {
     /// This pin, whose faults `compute` gives: asked only where a value whose fault is held is read.
     pub fn with_faults(self, compute: &'f dyn Fn() -> PreparedFaults) -> PreparedPin<'f, N> {
         PreparedPin { faults: Some(compute), ..self }
+    }
+
+    /// Whether a mark is set in the bytes from `start`, where the marks of the faults are.
+    pub fn holds_mark(&self, start: usize) -> bool {
+        self.bytes[start..].iter().any(|byte| *byte != 0)
     }
 
     /// The value of type `T` at byte `offset`.
@@ -187,7 +250,10 @@ impl<'f, const N: usize> PreparedPin<'f, N> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Attempt, Panic, PreparedFaults, PreparedPin, PreparedStop};
+    use piperine_abi::lens::FunctionFrameLens;
+    use piperine_abi::shape::index::ReadPosition;
+
+    use super::{Attempt, HeldReads, Panic, PreparedFaults, PreparedPin, PreparedStop};
 
     /// The text a caught panic carries.
     struct Raised;
@@ -255,5 +321,22 @@ mod tests {
         assert_eq!(Raised::message(|| pin.raise(1)), "the loop ran too long");
         assert_eq!(Raised::message(|| assert!(pin.sound(9).at::<bool>(8))), "the index is out of range");
         assert_eq!(asked.get(), 2, "the read of a value that faulted does, once each");
+    }
+
+    #[test]
+    fn the_reads_of_the_values_are_held_from_their_places_when_the_pin_holds_a_mark() {
+        let (first, second, third) = (1.5f64.to_le_bytes(), [1u8], 2.5f64.to_le_bytes());
+        let mut partials: [f64; 0] = [];
+        let cx = FunctionFrameLens::new(vec![&first, &second, &third], Vec::new(), &[], &mut partials);
+        let held = HeldReads::when(true, &cx, &[2, 1]).expect("both places are reads of the frame");
+        assert_eq!(held.read::<f64>(ReadPosition::at(0)).expect("the read at place 2"), 2.5);
+        assert_eq!(held.read::<u8>(ReadPosition::at(1)).expect("the read at place 1"), 1);
+        assert!(held.read::<f64>(ReadPosition::at(1)).is_err(), "too few bytes");
+        assert!(held.read::<u8>(ReadPosition::at(2)).is_err(), "no third read is held");
+        assert!(HeldReads::when(true, &cx, &[3]).is_err(), "no such read of the frame");
+        let unmarked = HeldReads::when(false, &cx, &[3]).expect("nothing is read");
+        assert!(unmarked.read::<u8>(ReadPosition::at(0)).is_err());
+        assert!(!PreparedPin::<3>::of(&[9, 0, 0]).holds_mark(1));
+        assert!(PreparedPin::<3>::of(&[0, 0, 4]).holds_mark(1));
     }
 }

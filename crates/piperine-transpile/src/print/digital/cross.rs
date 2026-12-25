@@ -45,7 +45,7 @@ impl<'a> DigitalPrinter<'a> {
         let mut binds = Vec::with_capacity(reads.len());
         for (i, s) in &reads {
             params.push(format!("{}: {}", self.names.read_name(*s), self.names.block_type(*s)?));
-            binds.push(self.names.decode("cx_", *i, *s)?);
+            binds.push(self.names.decode("cx_", &f.reads, *i, *s)?);
         }
         let names: Vec<String> = f.reads.iter().map(|s| self.names.read_name(*s)).collect();
         let write = self.names.write_name(f.writes.first().copied().unwrap_or(piperine_plan::PlanTarget::Watch(e)));
