@@ -2810,4 +2810,3 @@ piperine-project	project	update_follows_a_new_default_branch	kept: asserts an up
 piperine-project	project	update_of_one_package_moves_each_of_its_sources	kept: asserts an update of one package moves every source that package is asked for from
 piperine-project	project	update_refuses_a_branch_that_is_gone	kept: asserts an update of a branch that is gone is E0172 naming it, the lockfile unchanged
 piperine-api	session	removing_an_absent_name_through_the_host_lists_the_dependencies	kept: asserts `remove` of an absent name through the host is P0010 listing the dependencies in manifest order, or saying there is none
-piperine-mcu	(unit tests) firmware_copy.rs	a_thread_slow_to_take_its_mask_is_waited_for	kept: asserts that a thread with every signal blocked for 0.3 s is waited for and does not count as one of the firmware; its nearest test in the file, a_thread_started_by_a_marked_one_has_its_mark_whatever_its_name, asserts one that keeps the mark
