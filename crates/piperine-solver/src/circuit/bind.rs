@@ -144,11 +144,11 @@ impl ParamValue {
     }
 
     /// The bytes of the value the session gave in the layout of a `SESSION_PARAMETER` pin: [`encode`](Self::encode),
-    /// and a second field named `known`, of leaf `BOOL`, set to 1 (ABI §5.3). A field of that name on a pin of
-    /// another linkage is an ordinary field.
+    /// and a second field of leaf `BOOL`, where the layout has one, set to 1 (ABI §5.3). The fields are read by position;
+    /// on a pin of another linkage a second field is an ordinary one.
     pub(crate) fn encode_session(&self, layout: &ShapeLayout) -> std::result::Result<Vec<u8>, String> {
         let mut bytes = self.encode(layout)?;
-        let flag = layout.fields.iter().nth(1).filter(|field| field.name.as_str() == "known" && field.leaf == leaf::BOOL);
+        let flag = layout.fields.iter().nth(1).filter(|field| field.leaf == leaf::BOOL);
         if let Some(byte) = flag.filter(|_| !matches!(self, ParamValue::Bytes(_))).and_then(|flag| bytes.get_mut(flag.offset as usize)) {
             *byte = 1;
         }
