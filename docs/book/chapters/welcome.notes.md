@@ -16,3 +16,6 @@ Base: `content.html` lines 8-466. A touch: no listing changed, none added.
 - References are now by id: `#language`, `#values`, `#analog`, `#cli`, `#host`, `#exploring`.
 
 - **Corrected (2026-12-25):** the 0.04 ns between the run (693.107 ns) and the theory (693.147 ns) is the waveform's error at the default `reltol`, not the time tolerance of the crossing (1 ps); the sentence now says so and points to `simulation` (10).
+
+- **Added (2026-12-25, asked by the user):** `Tracked` and `potential(over)` explained in the walk through the monitor. Claims to hold:
+  `cross(v(a) - level)` is refused (E0187, "a value has no past"; run); a `Tracked` signal has no unit and no flow (`std/analog.msl`).
