@@ -42,7 +42,8 @@ fn a_potential_of_limited_slope_has_no_derivative_after_it_leaves_its_input() {
     for param in [rise, square] {
         let reason = result.missing(end, param);
         assert!(["E0807", "E0808"].contains(&reason.code()), "{param}: {reason}");
-        assert!(reason.to_string().contains("GradientSlewed.follower.cross:0"), "{param}: {reason}");
+        // `cross(gap_back)` of `slew`, after the two crossings of each `above` and `cross(gap)`
+        assert!(reason.to_string().contains("GradientSlewed.follower.cross:5"), "{param}: {reason}");
     }
 }
 
