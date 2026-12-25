@@ -3,12 +3,12 @@
 A.1/1	refusable	33c7b84fdfd92296	test:piperine-language/msl::lexer::doc_comments_are_tokens	test:piperine-language/msl::lexer::non_utf8_one_diagnostic	
 A.1/2	refusable	09c4d87fd1acd18f	test:piperine-language/msl::lexer::inherited_lexical_forms_tokenize	test:piperine-language/msl::lexer::dropped_token_class_reports_e0905	
 A.1/3	refusable	688350709a47df49	test:piperine-language/msl::parser::inherited_rust_forms_parse	test:piperine-language/msl::errors::every_reference_form_is_e0101_once;test:piperine-language/msl::errors::removed_rust_forms_report_targeted_messages	
-A.1/4	refusable	1727ccaa580f1c19	case:appendices/a1_emit_accepted.msl	test:piperine-language/msl::errors::every_macro_reports_e0901	
-A.1/5	refusable	cb7927f006e7d5ed	test:piperine-language/msl::lexer::raw_identifier_of_an_added_keyword_is_an_identifier	test:piperine-language/msl::errors::raw_identifier_of_another_word_is_e0900	
-A.1/6	refusable	be01563699eeab71	test:piperine-language/msl::lexer::keywords_reserved_versus_contextual;test:piperine-language/msl::parser::name05_ac3_struct_field_enum_variant_named_gnd_accept;case:appendices/a1_shadow_core_name_accepted.msl	case:appendices/a1_gnd_name_refused.msl;case:appendices/a1_gnd_as_port_and_binding_refused.msl	
-A.1/8	refusable	58fed5926f70a54f	case:appendices/a1_shadow_core_name_accepted.msl	case:appendices/a1_undeclared_name_refused.msl	
+A.1/4	refusable	dd093d5a73419876	case:appendices/a1_emit_accepted.msl	test:piperine-language/msl::errors::every_macro_reports_e0901	
+A.1/5	refusable	58a102516a6f5543	test:piperine-language/msl::lexer::raw_identifier_of_an_added_keyword_is_an_identifier	test:piperine-language/msl::errors::raw_identifier_of_another_word_is_e0900	
+A.1/6	refusable	ec09270b3995076e	test:piperine-language/msl::lexer::keywords_reserved_versus_contextual;test:piperine-language/msl::parser::name05_ac3_struct_field_enum_variant_named_gnd_accept;case:appendices/a1_shadow_core_name_accepted.msl	case:appendices/a1_gnd_name_refused.msl;case:appendices/a1_gnd_as_port_and_binding_refused.msl	
+A.1/8	refusable	9e4c4b748c5c7f0a	case:appendices/a1_shadow_core_name_accepted.msl	case:appendices/a1_undeclared_name_refused.msl	
 note A.1/1	refusable	ed63469f25c0ca89	test:piperine-language/msl::lexer::keywords_reserved_versus_contextual	test:piperine-language/msl::errors::keyword_diagnostics_cover_both_halves_of_e0903;test:piperine-language/msl::errors::the_markers_are_reserved_words_with_a_help_each	
-note A.1/2	refusable	07e4a1ce279262ea	case:appendices/a1_raw_out_accepted.msl	case:appendices/a1_out_reserved_refused.msl	
+note A.1/2	refusable	1c0903f2dbd50817	case:appendices/a1_raw_out_accepted.msl	case:appendices/a1_out_reserved_refused.msl	
 note A.1/3	refusable	be74e5a51e9a9376	test:piperine-language/msl::lexer::literal_accessors_return_cooked_values	test:piperine-language/msl::errors::a_lifetime_is_e0905_static_included;test:piperine-language/msl::lexer::dropped_token_class_reports_e0905	
 note A.1/4	refusable	b51e6a010119ce27	test:piperine-language/msl::errors::diag01_ac3_attribute_has_form_row_4_does_not	test:piperine-language/types_modules::structure::an_attribute_a1_does_not_list_is_e0904	
 note A.2/1	value	49e3db47fc970b5b	test:piperine-language/msl::lexer::si_literal_scaled_value_and_raw_text	value	
@@ -38,7 +38,7 @@ A.7/2	refusable	bd1f1ea4cf7cee93	case:appendices/a7_underscore_accepted.msl	case
 A.7/3	refusable	f15064388b2bde87	test:piperine-language/msl::lexer::keywords_reserved_versus_contextual	test:piperine-language/msl::errors::keyword_as_identifier_reports_e0903	
 A.7/4	value	1230039febe26d56	case:appendices/lexis_and_grammar_run.msl	value	
 A.7/5	value	f84b64d45f76201c	case:appendices/lexis_and_grammar_run.msl	value	
-A.7/6	definition	7d70b25001c90f8f	-	-	see A.1/5
+A.7/6	definition	5f002edb77ad6249	-	-	see A.1/5
 note A.7/1	definition	a88553098be74b81	-	-	see A.7/4
 A.8/1	refusable	d665b5baf86fe8d4	test:piperine-language/msl::lexer::literal_accessors_return_cooked_values	test:piperine-language/msl::lexer::the_lexical_forms_of_cd_39_to_43_are_errors	
 A.8/2	refusable	4968668f184a1ac3	test:piperine-language/msl::lexer::literal_accessors_return_cooked_values	test:piperine-language/msl::lexer::the_lexical_forms_of_cd_39_to_43_are_errors	
@@ -71,7 +71,7 @@ note B.1.2/1	refusable	d0b68b4e677a8f99	test:piperine-language/msl::parser::name
 note B.1.2/2	definition	34471d687c77b58a	-	-	see B.3.3/1
 B.2.2/1	refusable	94a5c7f1f818fc6e	test:piperine-language/types_analog::stages::stage01_ac1_give_expression_stage_list_const_param_analysis	test:piperine-language/types_analog::positions::discrete_rows::pos03_ac1_definition_anonymous_definition_delay_after_later_than;test:piperine-language/types_analog::positions::const_rows::pos01_ac1_initializer_const_array_length_bound_range_index	
 B.2.2/2	refusable	12e1ea457c617fbe	case:appendices/b2_derivative_in_analog_accepted.msl	test:piperine-language/types_analog::positions::linearized_forms::sm23_ac4_reaction_reading_linearized_is_e0450;case:behavior/14_2_1_ddx_in_a_reaction.msl	
-B.2.2/3	refusable	681894e727f49abd	test:piperine-language/types_analog::positions::continuous_rows::pos04_ac1_body_let_argument_value_input_result_expression;case:appendices/b2_at_in_an_event_fn_accepted.msl	test:piperine-language/types_analog::positions::continuous_rows::pos04_ac2_module_placed_reaction_body_body_fn_method;case:appendices/b2_instance_in_a_run_loop_refused.msl	
+B.2.2/3	refusable	77a0822a3d55b94a	test:piperine-language/types_analog::positions::continuous_rows::pos04_ac1_body_let_argument_value_input_result_expression;case:appendices/b2_at_in_an_event_fn_accepted.msl	test:piperine-language/types_analog::positions::continuous_rows::pos04_ac2_module_placed_reaction_body_body_fn_method;case:appendices/b2_instance_in_a_run_loop_refused.msl	
 B.2.2/4	refusable	2c4e2360c5d8d791	case:appendices/lexis_and_grammar_run.msl;test:piperine-language/elab_structure::generation::generation_for_makes_arrays_and_if_keeps_the_taken_arm;case:appendices/b2_const_arm_dropped_accepted.msl	case:appendices/b2_run_arm_kept_refused.msl	
 B.2.2/5	refusable	47584b8edb39f8cd	test:piperine-language/types_analog::stages::stage01_ac2_classify_temperature_simparam_analysis_multiplicity_analysis_read	test:piperine-language/types_analog::positions::const_rows::pos01_ac1_initializer_const_array_length_bound_range_index	
 B.2.3/1	refusable	e094b946d8678d41	case:appendices/b2_local_assigned_accepted.msl	case:appendices/b2_module_let_assigned_refused.msl	
@@ -86,7 +86,7 @@ note B.3.1/1	refusable	cbfd42530d5355ef	case:appendices/b3_list_commas_accepted.
 B.3.3/1	value	d8bbce2844e1f5c1	case:appendices/b3_where_ends_default_accepted.msl	value	
 B.3.3/2	value	0c6eb1b9488b45ec	case:appendices/b3_flip_type_accepted.msl	value	
 B.3.3/3	refusable	7c860ddc68740a33	case:appendices/b3_block_after_head_accepted.msl	case:appendices/b3_struct_at_head_refused.msl	
-B.3.3/4	refusable	074525341e8b7c48	test:piperine-language/msl::parser::an_element_of_a_local_is_a_place	test:piperine-language/msl::errors::parenthesized_place_is_rejected_in_both_forms;test:piperine-language/msl::errors::commit_target_must_be_a_place	
+B.3.3/4	refusable	b7eebfa360f9c724	test:piperine-language/msl::parser::an_element_of_a_local_is_a_place	test:piperine-language/msl::errors::parenthesized_place_is_rejected_in_both_forms;test:piperine-language/msl::errors::commit_target_must_be_a_place	
 B.3.3/5	refusable	17c1e6920cf1eab6	test:piperine-language/msl::errors::module_forms_report_e0302_and_e0303	test:piperine-language/msl::errors::module_forms_report_e0302_and_e0303	
 B.3.3/6	refusable	e0df4661f053ba88	test:piperine-language/msl::parser::inherited_rust_forms_parse_items;case:appendices/b3_shorthand_and_shapes_accepted.msl	test:piperine-language/msl::errors::eval04_ac2_keyword_const_written_before_fn_report_parse	
 B.3.3/8	refusable	7b299366502a586c	case:appendices/b3_named_last_accepted.msl	case:appendices/b3_named_then_positional_refused.msl	
@@ -106,7 +106,7 @@ note B.3.5/1	definition	bbceaa403f765260	-	-	see 0.4/2
 note B.3.5/2	definition	de7c6b231a0e37d0	-	-	see 0.4/2
 note B.3.5/3	value	2a92e146b835de5e	case:appendices/b3_impl_const_accepted.msl	value	
 note B.3.5/4	refusable	e27d1d48fc1a1766	case:appendices/b3_block_after_head_accepted.msl	case:appendices/b3_struct_at_head_refused.msl;case:appendices/b3_struct_at_where_head_refused.msl	
-note B.3.5/5	refusable	e88b81b2ee5f3305	case:appendices/b3_emit_stream_accepted.msl	test:piperine/book::errors::e0602_is_an_emit_whose_stream_is_no_text_known_at_elaboration;test:piperine-language/msl::errors::body_let_annotation_has_its_own_message	
+note B.3.5/5	refusable	e88b81b2ee5f3305	case:appendices/b3_emit_stream_accepted.msl	test:piperine/book::errors::e0188_is_an_emit_whose_stream_is_no_text_known_at_elaboration;test:piperine-language/msl::errors::body_let_annotation_has_its_own_message	
 note B.3.6/1	refusable	8e482ac239bcff6b	case:appendices/b3_reference_operators_accepted.msl	test:piperine-language/msl::errors::every_reference_form_is_e0101_once;test:piperine-language/msl::errors::the_markers_are_reserved_words_with_a_help_each	
 note B.3.6/2	refusable	967b3f97e8cd5e9c	case:appendices/b3_const_item_accepted.msl	case:appendices/b3_static_refused.msl	
 B.3.7/1	refusable	1753b6efd8746b03	case:appendices/lexis_and_grammar_run.msl	test:piperine-language/msl::errors::comparisons_do_not_chain;case:appendices/b3_range_chain_refused.msl	
@@ -217,7 +217,7 @@ H.10/1	refusable	63be0be121892ed6	case:appendices/methods_and_operators_run.msl	
 H.10/2	refusable	40f96505e71ee061	case:appendices/methods_and_operators_run.msl	case:appendices/h10_two_impls_for_one_operand_pair_refused.msl	
 H.10/3	value	159d0efe80da9a7f	case:appendices/methods_and_operators_run.msl	value	
 H.10/4	value	30764a281b803b5d	case:appendices/methods_and_operators_run.msl	value	
-H.10/5	value	33a9e1d777a20dd6	case:appendices/methods_and_operators_run.msl;case:appendices/h10_negation_with_another_out_accepted.msl;case:appendices/h10_path_form_on_a_number_accepted.msl	value	
+H.10/5	value	ea866de73ded26f1	case:appendices/methods_and_operators_run.msl;case:appendices/h10_negation_with_another_out_accepted.msl;case:appendices/h10_path_form_on_a_number_accepted.msl	value	
 H.10/1#2	refusable	2b78c289d479ce74	case:appendices/methods_and_operators_run.msl	case:appendices/h10_try_outside_a_function_refused.msl;case:appendices/h10_try_into_a_type_without_try_refused.msl	
 H.10/2#2	refusable	02836aea970b5090	case:appendices/methods_and_operators_run.msl	case:appendices/h10_no_lift_at_a_let_refused.msl	
 H.10/3#2	refusable	f065fa12e059b04f	case:appendices/methods_and_operators_run.msl	case:appendices/h10_cast_without_impl_refused.msl	
@@ -237,7 +237,7 @@ note 0.3/1	refusable	7a6bf1775fce673f	test:piperine-api/host::batch_sweep::smo02
 0.4/1	definition	bae55b9d693f0fc0	-	-	see 0.4/2, 0.4/4
 0.4/2	refusable	05a3b2c241cac06f	test:piperine-language/msl::corpus::every_valid_spec_block_parses_clean	test:piperine-language/msl::errors::forms_outside_the_grammar_are_parse_errors	
 0.4/3	definition	576b9876c696bbda	-	-	see 0.4/2
-0.4/4	refusable	b800b5d03e83df6c	case:appendices/idx_library_accepted.msl	case:appendices/idx_unknown_method_refused.msl	
+0.4/4	refusable	f5577a06f1c9fb3e	case:appendices/idx_library_accepted.msl	case:appendices/idx_unknown_method_refused.msl	
 0.4/5	definition	a4aa71361667a458	-	-	see 0.4/2
 0.6/1	definition	166db2cfb414009f	-	-	see A.5/1, A.5/2
 0.6/2	refusable	d0d8b936a778a02a	case:appendices/idx_let_names_accepted.msl	case:appendices/idx_commit_to_let_refused.msl	
