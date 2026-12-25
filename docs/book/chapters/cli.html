@@ -431,7 +431,6 @@ value
 
 <p>A program writes the file itself. The three tabs save the table of <code>step</code> as <code>step.csv</code>:</p>
 
-
 <div class="ways">
 <pre data-lang="sh">piperine run step --csv step.csv</pre>
 <pre data-lang="text" data-cli-output="piperine run step --csv step.csv" data-cli-project="rc" data-cli-written="step.csv">time,Step.vin,Step.vout
@@ -463,8 +462,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut csv = table.columns.join(",") + "\n";
     for row in &table.rows {
         let cells: Vec<String> = row.iter().map(|cell| if let TableCell::Real(value) = cell { format!("{value:?}") } else { format!("{cell:?}") }).collect();
+        csv += &(cells.join(",") + "\n");
+    }
+    std::fs::write("step.csv", &csv)?;
+    let lines: Vec<&str> = csv.lines().collect();
+    println!("{}", lines[0]);
+    println!("{} rows", lines.len() - 1);
+    Ok(())
+}</pre>
+</div>
 
-<p>The shell tab shows the file the command wrote. Python's `table.to_csv(path)` writes the same header and the same rows; in Rust the library has no CSV writer, and the nine lines of the listing are one. What differs is the text of a number, because that is presentation and each host has its own: the command writes the seven digits of the terminal, `6.320928e-1`, and a program writes every digit the solver computed, `0.6320927765548511`. The two programs print:</p>
+<p>The shell tab shows the file the command wrote. Python's <code>table.to_csv(path)</code> writes the same header and the same rows; in Rust the library has no CSV writer, and the nine lines of the listing are one. What differs is the text of a number, because that is presentation and each host has its own: the command writes the seven digits of the terminal, <code>6.320928e-1</code>, and a program writes every digit the solver computed, <code>0.6320927765548511</code>. The two programs print:</p>
 
 <pre data-lang="text" data-host-output="csv">time,Step.vin,Step.vout
 6 rows</pre>
@@ -624,7 +632,6 @@ module Lowpass() {
     let c1 = Capacitor(vout, gnd) { c: 1u };
 }</pre>
 
-
 <div class="ways">
 <pre data-lang="sh">piperine info lowpass.msl</pre>
 <pre data-lang="python" data-host-run="metadata">import piperine
@@ -641,8 +648,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let flags = RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() };
     let spec = project.request(None, &flags)?;
     let session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    for param in session.metadata().params {
+        println!("{}: {}, where {}", param.path, param.value_type, param.check.as_deref().unwrap_or("-"));
+    }
+    Ok(())
+}</pre>
+</div>
 
-<p>The metadata has the seven tables of `info` as seven lists, `params`, `ports`, `streams`, `aliases`, `operating_point_variables`, `items` and `sites`, and each entry has the columns as fields. A program uses them to find out what it may set and what it may listen to before it decides on a run. The two programs print the first table's paths, types and conditions:</p>
+<p>The metadata has the seven tables of <code>info</code> as seven lists, <code>params</code>, <code>ports</code>, <code>streams</code>, <code>aliases</code>, <code>operating_point_variables</code>, <code>items</code> and <code>sites</code>, and each entry has the columns as fields. A program uses them to find out what it may set and what it may listen to before it decides on a run. The two programs print the first table's paths, types and conditions:</p>
 
 <pre data-lang="text" data-host-output="metadata">Lowpass.v1.dc: f64, where -
 Lowpass.r1.r: f64, where r > 0.0
