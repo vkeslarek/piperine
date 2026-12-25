@@ -26,7 +26,7 @@ digital for Top {
         require("1.1.8 division", (unit - 1.0) / (unit - 1.0) != (unit - 1.0) / (unit - 1.0));
         require("1.1.8 infinities", inf - inf != inf - inf && 0.0 * inf != 0.0 * inf);
         require("1.1.8 operand", nan + 1.0 != nan + 1.0 && !(nan < 1.0) && !(nan >= 1.0));
-        require("1.1.9 integer", u16::MIN == 0 && u16::MAX == 65535 && u16::BITS == 16 && i16::BITS == 16);
+        require("1.1.9 integer", u16::MIN == 0 && u16::MAX == 65535 && u16::BITS == 16 && i16::BITS == 16 && i1::MIN == -1i1 && i1::MAX == 0i1);
         require("1.1.9 float", f64::EPSILON == 2.220446049250313e-16 && f32::EPSILON == 1.1920929e-7f32);
         require("1.1.9 bounds", f64::MIN == -f64::MAX && f64::MIN_POSITIVE == 2.2250738585072014e-308);
         require("1.1.9 nonfinite", f64::INFINITY == inf && f64::NEG_INFINITY == -inf && f64::NAN != f64::NAN);

@@ -1,0 +1,12 @@
+//! items: 8.2.3
+//! expect: accept
+// §8.2.3: the dependencies of a one-driver carrier are tracked per field.
+
+#[derive(Repr)]
+struct Pair { m: u8, n: u8 }
+module Top() {
+    signal x: Bit<u8> = 1;
+    signal st: Bit<Pair>;
+    st.m = st.n + 1;
+    st.n = x;
+}

@@ -105,7 +105,11 @@ digital for Top {
         buf[0] <<= 1;
         let cell = Cell { v: 1 };
         cell.v -= 1;
-        require("1.5.12", buf == [0u8, 7u8] && cell.v == 0);
+        // the indices of the place, its old value and then the value
+        let steps = 0u8;
+        let old = [1u8, 10u8];
+        old[{ steps = steps * 10 + 1; 1usize }] += { steps = steps * 10 + 2; old[1] = 50; 3u8 };
+        require("1.5.12", buf == [0u8, 7u8] && cell.v == 0 && steps == 12 && old == [1u8, 13u8]);
         let off = 10u8;
         let add = |a: u8| -> u8 { a + off };
         off = 20;

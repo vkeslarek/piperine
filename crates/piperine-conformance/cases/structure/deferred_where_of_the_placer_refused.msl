@@ -1,0 +1,13 @@
+//! items: 8.1.1
+//! expect: refuse E0317 at 8:27
+
+module Scale(p: Electrical) { k: f64 where k > 0.0; }
+module Stage(p: Electrical) {
+    g: f64 = 1.0;
+    // the param of the placed module is named, `k`, and not the placer's
+    let s = Scale(p) { k: g };
+}
+module Top() {
+    signal n: Electrical;
+    let a = Stage(n) { g: -2.0 };
+}

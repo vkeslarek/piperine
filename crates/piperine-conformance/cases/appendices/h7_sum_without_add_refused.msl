@@ -1,0 +1,6 @@
+//! items: H.7/3
+//! expect: refuse E0187 at 5:14
+
+module Top() {
+    k: u32 = [true, false].iter().sum() as u32;
+}
