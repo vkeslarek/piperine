@@ -54,14 +54,15 @@ impl CurrentRun {
     }
 }
 
-/// A waveform of `std::spice::source`, whose value over the first 4 ns is not 0.
+/// A waveform of `std::spice::source`, whose value over the first 4 ns is not 0: the two modulated ones are 0 until their delay has
+/// passed, so theirs is before time 0.
 const WAVEFORMS: [&str; 8] = [
     "pulse { v1: 0.5, v2: 1.5, td: 1n, tr: 1n, tf: 1n, pw: 1n }",
     "sine { vo: 1.0, va: 0.5, freq: 100M }",
     "exponential { v1: 0.5, v2: 2.0, td1: 1n, tau1: 1n, td2: 3n, tau2: 1n }",
     "piecewise_linear::<3> { points: [(0.0, 0.5), (2n, 1.5), (4n, 1.0)] }",
-    "frequency_modulated { vo: 1.0, va: 0.5, fc: 100M, mdi: 1.0, fm: 50M }",
-    "amplitude_modulated { vo: 1.0, vmo: 0.5, vma: 0.2, fm: 50M, fc: 200M }",
+    "frequency_modulated { vo: 1.0, va: 0.5, fc: 100M, mdi: 1.0, fm: 50M, td: -1n }",
+    "amplitude_modulated { vo: 1.0, vmo: 0.5, vma: 0.2, fm: 50M, fc: 200M, td: -1n }",
     "transient_random { kind: RandomKind::Uniform, ts: 1n, param1: 0.1, param2: 1.0 }",
     "transient_noise { na: 0.1, nt: 1n, dc: 1.0 }",
 ];
