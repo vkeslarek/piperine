@@ -527,17 +527,6 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// `include_str(path)` is the text of a file, a `str`, and a const expression wherever an expression stands (§20 rule 1): its
-    /// one argument is a position of row 6 of T1, so a path later than `const` is `E0611` (the judge says it). Its one
-    /// argument is a `str`.
-    pub(super) fn include_str(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
-        if let [argument] = args {
-            self.state.positions.note(argument.value, 6, "the path of `include_str`");
-        }
-        self.apply(expr, &[CheckedType::Str], args)?;
-        Some(CheckedType::Str)
-    }
-
     /// Notes that the value of `expr`, an arithmetic expression through parentheses, is bound by a `let` with no type, so an
     /// open integer literal in it stays open until a later use fixes it (§1.4.9): the choice of `Int<_>` an operator makes
     /// for operands that are open literals is made where the value is read for a type, not where it is bound.

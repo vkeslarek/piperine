@@ -235,14 +235,11 @@ impl AnalogTyping<'_, '_> {
         declared
     }
 
-    /// The arguments `slots` holds for the ports of the core module `module`, which is `item`, recorded as positions of the rows
-    /// their declarations give them: a `#[stage(const)]` limit its own row, `at` row 14, any other input row 20 (Appendix B.2.1).
-    pub(in crate::types) fn note_core_inputs(&mut self, module: DeclarationId, item: LanguageItem, args: &[BodyArgument], slots: &[Option<BodyExpressionId>]) {
+    /// The arguments `slots` holds for the ports of the core module `module`, recorded as positions of the rows
+    /// their declarations give them: row 5 with a `#[stage(S)]` limit, else row 20 (Appendix B.2.1).
+    pub(in crate::types) fn note_core_inputs(&mut self, module: DeclarationId, slots: &[Option<BodyExpressionId>]) {
         let (design, context) = (self.state.design, self.state.values.context());
         StagedArguments::note(&mut self.state.positions, design, module, slots);
-        if item == LanguageItem::At {
-            self.carriers().scheduled_time(args);
-        }
         ContinuousInputs::note(&mut self.state.positions, design, context, module, slots);
     }
 
@@ -257,43 +254,5 @@ impl AnalogTyping<'_, '_> {
         let at = self.state.design.expression_node(value).span;
         self.coded(file, "E0451", at, "an argument checked against a `Probe` bound must be a probe call of a potential or a flow of a branch of this module (§14.2.2); `p.inflow()` is not accepted".to_string(), "not a probe call");
         self.expressions().infer(value);
-    }
-
-    /// `analysis(kind)` (§14.4): a `bool`. `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac` and `Analysis::Noise`
-    /// tell which analysis runs (`is_static()` tells an equilibrium solve). Any other argument is `E0180`.
-    pub(in crate::types) fn analysis_call(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
-        self.state.result.callees.insert(expr, Callee::Core(LanguageItem::AnalysisFunction));
-        let file = self.file_of_expression(expr);
-        let span = self.state.design.expression_node(expr).span;
-        let [arg] = args else {
-            self.expressions().arity_mismatch(file, span, 1, args);
-            return None;
-        };
-        let resolution = match &self.state.design.expression_node(self.state.design.inside_parentheses(arg.value)).kind {
-            BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.last().map(|s| s.resolution),
-            _ => None,
-        };
-        let kind = match resolution {
-            // the kind is read at elaboration: the argument is no value of the run, so it takes no type
-            Some(PomResolution::Declaration(variant)) => {
-                let analysis = self.state.design.language_items().declaration(LanguageItem::Analysis);
-                analysis.is_some() && self.state.design.declaration_data(variant).parent == analysis && matches!(self.state.design.declaration_data(variant).kind, DeclarationKind::Variant(_))
-            }
-            _ => false,
-        };
-        if !kind {
-            let at = self.state.design.expression_node(arg.value).span;
-            let found = match resolution {
-                Some(PomResolution::Declaration(declaration)) => {
-                    let data = self.state.design.declaration_data(declaration);
-                    let name = data.name.as_ref().map_or_else(String::new, |name| format!("{}, a ", name.text));
-                    format!("{name}{}", RefusedForm::declaration_name(&data.kind))
-                }
-                _ => "another expression".to_string(),
-            };
-            self.mismatch_text(file, at, "a variant of `Analysis`, written by its name (§14.4)", &found);
-            return None;
-        }
-        Some(CheckedType::Bool)
     }
 }

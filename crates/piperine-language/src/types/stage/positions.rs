@@ -6,7 +6,6 @@
 //! reports the row's first code.
 
 use super::Stage;
-use crate::pom::LanguageItem;
 
 /// What a position admits: the latest stage an expression there may have (the "Admits" column).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,28 +85,24 @@ impl PositionRow {
         &rows[rows.partition_point(|row| row.number < number)]
     }
 
-    /// The clause of row 5 for an argument of a parameter of `item` declared `#[stage(stage)]`: the code is the one the item's
-    /// section gives, `E0188` when it gives none. `None` for a stage another row holds (the `t` of `at`, row 14).
-    pub(in crate::types) fn staged(item: Option<LanguageItem>, stage: Stage) -> Option<&'static PositionRow> {
-        match (item, stage) {
-            (_, Stage::Const) => Some(&Self::STAGED_CONST),
-            (Some(LanguageItem::Cross), Stage::Param) => Some(&Self::STAGED_CROSS),
-            (Some(LanguageItem::Convolve), Stage::Analysis) => Some(&Self::STAGED_CONVOLVE),
-            (Some(LanguageItem::Delay | LanguageItem::DelayWithin), Stage::Analysis) => Some(&Self::STAGED_ANALYSIS),
-            _ => None,
-        }
+    /// The clause of row 5 for an argument of a parameter declared `#[stage(stage)]`: an excess is `E0188`, whatever the
+    /// item. A position that admits `const` places no instance and makes the params it reads structural.
+    pub(in crate::types) fn staged(stage: Stage) -> &'static PositionRow {
+        &Self::STAGED[stage as usize]
     }
 
-    /// The clause of row 5 for a `const` parameter whose item gives no code of its own.
-    const STAGED_CONST: PositionRow = PositionRow::clause(Stage::Const, true, InstancePlacement::Refused("E0352", ""), &["E0188"]);
-    /// The clause of row 5 for the `td` of `delay` and the `max` of `delay_within`.
-    const STAGED_ANALYSIS: PositionRow = PositionRow::clause(Stage::Analysis, false, InstancePlacement::Allowed, &["E0188"]);
-    /// The clause of row 5 for the `ttol` and `etol` of `cross`.
-    const STAGED_CROSS: PositionRow = PositionRow::clause(Stage::Param, false, InstancePlacement::No, &["E0444", "E0510"]);
-    /// The clause of row 5 for the kernel inputs of `convolve`.
-    const STAGED_CONVOLVE: PositionRow = PositionRow::clause(Stage::Analysis, false, InstancePlacement::No, &["E0458"]);
+    /// The clause of row 5 for each stage, in the order of the stages.
+    const STAGED: [PositionRow; 7] = [
+        PositionRow::clause(Stage::Const, true, InstancePlacement::Refused("E0352", ""), &["E0188"]),
+        PositionRow::clause(Stage::Param, false, InstancePlacement::Allowed, &["E0188"]),
+        PositionRow::clause(Stage::Analysis, false, InstancePlacement::Allowed, &["E0188"]),
+        PositionRow::clause(Stage::Discrete, false, InstancePlacement::Allowed, &["E0188"]),
+        PositionRow::clause(Stage::Solve, false, InstancePlacement::Allowed, &["E0188"]),
+        PositionRow::clause(Stage::Continuous, false, InstancePlacement::Allowed, &["E0188"]),
+        PositionRow::clause(Stage::Linearized, false, InstancePlacement::Allowed, &["E0188"]),
+    ];
     /// The clause of row 5 for the stream name of `emit`, which elaboration judges: no site of the judge stands at it.
-    pub(crate) const STREAM_NAME: PositionRow = PositionRow::clause(Stage::Const, false, InstancePlacement::No, &["E0602", "E0607"]);
+    pub(crate) const STREAM_NAME: PositionRow = PositionRow::clause(Stage::Const, false, InstancePlacement::No, &["E0188", "E0607"]);
 
     /// One clause of row 5: what a parameter of `stage` admits.
     const fn clause(stage: Stage, structural: bool, places: InstancePlacement, codes: &'static [&'static str]) -> PositionRow {
@@ -158,8 +153,8 @@ impl PositionRow {
     }
 }
 
-/// The rows of T1, in the order of B.2.1. Rows 15, 17 and 19 are retired (row 5 holds them) and their numbers are not reused.
-pub const POSITIONS: [PositionRow; 21] = [
+/// The rows of T1, in the order of B.2.1. Rows 6, 14, 15, 17 and 19 are retired (row 5 holds them) and their numbers are not reused.
+pub const POSITIONS: [PositionRow; 19] = [
     PositionRow {
         number: 1,
         position: "initializer of a `const`; array length; bound of a range index; const generic argument; discriminant; `where` of a `fn`",
@@ -214,23 +209,11 @@ pub const POSITIONS: [PositionRow; 21] = [
         structural: false,
         admits: Admits::Declared,
         emits: Emits::No,
-        places: InstancePlacement::Refused("E0352", "where the code is `E0188`"),
-        codes: &["E0188", "E0602", "E0607", "E0444", "E0510", "E0458"],
+        places: InstancePlacement::Refused("E0352", "where `S` is `const`, else yes"),
+        codes: &["E0188", "E0607", "E0510"],
         analysis_code: None,
         judged: true,
         calls_content: true,
-    },
-    PositionRow {
-        number: 6,
-        position: "argument of `include_str`",
-        structural: false,
-        admits: Admits::Stage(Stage::Const),
-        emits: Emits::No,
-        places: InstancePlacement::No,
-        codes: &["E0611"],
-        analysis_code: None,
-        judged: true,
-        calls_content: false,
     },
     PositionRow {
         number: 7,
@@ -312,18 +295,6 @@ pub const POSITIONS: [PositionRow; 21] = [
         emits: Emits::No,
         places: InstancePlacement::Allowed,
         codes: &["E0316"],
-        analysis_code: None,
-        judged: true,
-        calls_content: false,
-    },
-    PositionRow {
-        number: 14,
-        position: "argument of `at`",
-        structural: false,
-        admits: Admits::Stage(Stage::Discrete),
-        emits: Emits::No,
-        places: InstancePlacement::Allowed,
-        codes: &["E0442"],
         analysis_code: None,
         judged: true,
         calls_content: false,

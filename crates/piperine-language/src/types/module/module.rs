@@ -487,8 +487,8 @@ impl ModuleTyping<'_, '_> {
         let connected = self.connections(expr, module, args, file);
         self.state.generics.replace_placement_substitution(outer);
         self.state.modules.placing.pop();
-        if let Some(item) = core {
-            self.analog().note_core_inputs(module, item, args, &connected?);
+        if core.is_some() {
+            self.analog().note_core_inputs(module, &connected?);
         }
         self.param_block(&fields, substitution.as_ref());
         if let Some(substitution) = &substitution {

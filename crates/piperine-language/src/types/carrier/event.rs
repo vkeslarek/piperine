@@ -198,14 +198,6 @@ impl CarrierTyping<'_, '_> {
         }
     }
 
-    /// The argument of `at`: a position of row 14 of T1, so one later than `discrete` is `E0442` (§13 rule 11), which the judge
-    /// reports.
-    pub(in crate::types) fn scheduled_time(&mut self, args: &[BodyArgument]) {
-        if let Some(arg) = args.first() {
-            self.state.positions.note(arg.value, 14, "the argument of `at`");
-        }
-    }
-
     /// Whether `expr`, through parentheses, is an `at` placed in an `analog` block, or a call of a `fn` that gives a `cross` or
     /// an `at`, which stands there as they do (§13 rule 10), or a `cross` a statement of one holds or a `let` of one names (§13 rule 8): its
     /// `Event` is no value out of place. A `cross` in any other expression of the block is judged as an edge is (§13 rule 22). A call

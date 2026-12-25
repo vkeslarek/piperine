@@ -171,8 +171,6 @@ pub enum LanguageItem {
     GreaterThanFunction,
     /// `std::traits::PartialOrd::ge`, the function of `>=` (H.10).
     GreaterEqualFunction,
-    /// `std::core::Analysis`, the kinds of analysis (§11.1.1).
-    Analysis,
     /// `std::core::Analysis::Dc`, an operating point or a DC sweep (§11.1.1).
     AnalysisDc,
     /// `std::core::Analysis::Transient`, a transient (§11.1.1).
@@ -590,7 +588,6 @@ impl LanguageItem {
         (LanguageItem::LessEqualFunction, "traits::PartialOrd::le", ItemShape::Function),
         (LanguageItem::GreaterThanFunction, "traits::PartialOrd::gt", ItemShape::Function),
         (LanguageItem::GreaterEqualFunction, "traits::PartialOrd::ge", ItemShape::Function),
-        (LanguageItem::Analysis, "core::Analysis", ItemShape::Enum),
         (LanguageItem::AnalysisDc, "core::Analysis::Dc", ItemShape::Variant),
         (LanguageItem::AnalysisTransient, "core::Analysis::Transient", ItemShape::Variant),
         (LanguageItem::AnalysisAc, "core::Analysis::Ac", ItemShape::Variant),

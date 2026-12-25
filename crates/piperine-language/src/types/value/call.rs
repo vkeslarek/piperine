@@ -237,16 +237,12 @@ impl ExpressionTyping<'_, '_> {
         if let Some(typed) = self.method_as_the_dot(expr, callee, function, args) {
             return typed;
         }
-        // `include_str` is typed by its own rules, not as a call of its declaration (§20)
-        if self.state.design.language_items().item(function) == Some(LanguageItem::IncludeStr) {
-            return self.include_str(expr, args);
-        }
         if let Some(item) = self.state.design.language_items().item(function).filter(|item| item.reads_a_carrier()) {
             return self.analog().carrier_call(expr, function, item, args);
         }
         // a core function is typed by its declared signature, its bounds held by its arguments (`ddx<P: Probe>`)
-        if let Some(item) = self.core_function(function) {
-            return if item == LanguageItem::AnalysisFunction { self.analog().analysis_call(expr, args) } else { self.declared_call(expr, callee, function, args) };
+        if self.core_function(function).is_some() {
+            return self.declared_call(expr, callee, function, args);
         }
         // the function a path to a trait function reaches is the impl's own, chosen by the receiver (`trait_path_call`), not
         // the trait's, whose signature may name `Self::WIDTH`
