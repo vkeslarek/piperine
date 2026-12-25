@@ -306,10 +306,17 @@ impl DigitalLowering<'_, '_, '_> {
         self.emit(Expression::Index { expression: array, index }, wide, origin.clone())
     }
 
-    /// Whether the position `index` is `at`.
-    pub(super) fn is_position(&mut self, index: LoweredExpr, at: u64, origin: &IrOrigin) -> LoweredExpr {
+    /// The commits `then` where the position `index` is `at`, `otherwise` where it is another: the one `if` a commit has for each
+    /// position the run may give.
+    pub(super) fn at_position(&mut self, (index, at): (LoweredExpr, u64), then: LoweredExpr, otherwise: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
         let at = self.wide_integer(at, origin);
-        self.emit(Expression::Binary { operator: BinaryOp::Eq, left: index, right: at }, ValueType::Bool, origin.clone())
+        let condition = self.emit(Expression::Binary { operator: BinaryOp::Eq, left: index, right: at }, ValueType::Bool, origin.clone());
+        self.emit(Expression::If { condition, then, otherwise }, ValueType::Unit, origin.clone())
+    }
+
+    /// The block that runs `statements` and has no value.
+    pub(super) fn block_of(&mut self, statements: Vec<LoweredStmt>, origin: &IrOrigin) -> LoweredExpr {
+        self.emit(Expression::Block { statements, value: None }, ValueType::Unit, origin.clone())
     }
 
     /// The commit of `value` after `after` to the elements `target` names of an array of `count` resolved carriers, appended to
@@ -353,11 +360,9 @@ impl DigitalLowering<'_, '_, '_> {
         let (last, before) = positions.split_last().map_or((0, &[][..]), |(last, before)| (*last, before));
         let mut chosen = self.commit_carrier(scope, written.2.carrier + (last + at) as u32, written, origin);
         for position in before.iter().rev() {
-            let condition = self.is_position(first, *position, origin);
             let commit = self.commit_carrier(scope, written.2.carrier + (position + at) as u32, written, origin);
-            let then = self.emit(Expression::Block { statements: vec![commit], value: None }, ValueType::Unit, origin.clone());
-            let otherwise = self.emit(Expression::Block { statements: vec![chosen], value: None }, ValueType::Unit, origin.clone());
-            let branch = self.emit(Expression::If { condition, then, otherwise }, ValueType::Unit, origin.clone());
+            let (then, otherwise) = (self.block_of(vec![commit], origin), self.block_of(vec![chosen], origin));
+            let branch = self.at_position((first, *position), then, otherwise, origin);
             chosen = self.statement(Statement::Expression(branch));
         }
         chosen
