@@ -4,6 +4,7 @@
 //! behind a digital switch reports one jump step per delivery, and a step forced over the
 //! tolerance reports its rejection by cause.
 
+use piperine_device_fixtures::scheduled::ScheduledRun;
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
@@ -52,10 +53,9 @@ impl Scenario {
         );
         CircuitBuilding::add_resistor(&mut builder, "r1", 1.0e3, &source, &output);
         CircuitBuilding::add_capacitor(&mut builder, "c1", 1.0e-7, &output, &ground);
-        let mut circuit = builder.build().expect("build");
-        let mut solver = circuit.transient(TransientAnalysisOptions::new(2.0e-4, 1.0e-6), AnalysisContext::default()).expect("tran");
-        solver.schedule_write(2.0e-6, "code", ParamValue::Bool(true));
-        solver.solve().expect("solve")
+        let circuit = builder.build().expect("build");
+        let writes = vec![(2.0e-6, ScheduledRun::write("code", ParamValue::Bool(true)))];
+        ScheduledRun::run(circuit, TransientAnalysisOptions::new(2.0e-4, 1.0e-6), writes).0.expect("solve")
     }
 
     /// A sine-driven RC low-pass with a first step far over the tolerance: Newton always converges.

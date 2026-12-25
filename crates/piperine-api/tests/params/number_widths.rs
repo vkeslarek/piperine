@@ -128,7 +128,7 @@ impl WidthDesign {
         let value = session.metadata().params.into_iter().find(|param| param.path == format!("Top.{path}")).unwrap_or_else(|| panic!("no param `{path}`")).value;
         match value {
             TableCell::Composite(composite) => match *composite {
-                CompositeCell::Option(Some(payload)) => match *payload {
+                CompositeCell::Variant { optional: true, mut fields, .. } if fields.len() == 1 => match fields.remove(0).1 {
                     CompositeCell::Scalar(cell) => cell,
                     other => panic!("{path}: a scalar, found {other:?}"),
                 },
@@ -196,9 +196,9 @@ fn a_set_gives_every_width_what_is_read_and_computed() {
 #[test]
 fn a_request_gives_every_width_what_is_read_and_computed() {
     let design = WidthDesign::open();
-    let numbers = RequestOverrides { params: design.given(|width| width.number), ..RequestOverrides::default() };
+    let numbers = RequestOverrides { params: design.given(|width| HostValue::Real(width.number)), ..RequestOverrides::default() };
     design.assert_given(design.session(numbers).unwrap_or_else(|f| panic!("{f}")), "a number of the request", |width| &width.read);
-    let texts = RequestOverrides { param_texts: design.given(|width| width.text.to_string()), ..RequestOverrides::default() };
+    let texts = RequestOverrides { params: design.given(|width| HostValue::Text(width.text.to_string())), ..RequestOverrides::default() };
     design.assert_given(design.session(texts).unwrap_or_else(|f| panic!("{f}")), "a text of the request", |width| &width.read_text);
 }
 
@@ -248,7 +248,7 @@ fn a_number_a_width_does_not_hold_is_e0802_at_every_door() {
             };
             let mut session = design.session(RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
             code(session.set(&path, HostValue::Real(value), At::Start), "set");
-            let numbers = RequestOverrides { params: vec![(path.clone(), value)], ..RequestOverrides::default() };
+            let numbers = RequestOverrides { params: vec![(path.clone(), HostValue::Real(value))], ..RequestOverrides::default() };
             code(design.session(numbers).map(drop), "the request");
             let swept = RequestOverrides { analysis: Some("dc".into()), sweep: Some(path.clone()), from: Some(value), to: Some(value), step: Some(1.0), print: vec![format!("{node}{k}")], ..RequestOverrides::default() };
             code(design.session(swept).and_then(|mut session| session.run(&mut Ignore)).map(drop), "the dc sweep");

@@ -49,7 +49,7 @@ impl SizingProject {
 
     /// The overrides that set the params `values` and ask the solver for `reltol`.
     fn at(values: &[(&str, f64)], reltol: f64) -> RequestOverrides {
-        RequestOverrides { params: values.iter().map(|(path, value)| (path.to_string(), *value)).collect(), reltol: Some(reltol), ..RequestOverrides::default() }
+        RequestOverrides { params: values.iter().map(|(path, value)| (path.to_string(), piperine::HostValue::Real(*value))).collect(), reltol: Some(reltol), ..RequestOverrides::default() }
     }
 
     /// The report of the search the run `run` of `model` asks for, or why it is refused.
@@ -261,7 +261,7 @@ fn the_divider_gains_less_over_a_large_change_than_its_slope_would_give() {
     // the slope is the closed form, and a run 10 Ω away holds it
     let divider = Chapter::read().marked("divider.msl", "simulation#1");
     let node = |name: &str, resistance: f64| {
-        let asked = RequestOverrides { analysis: Some("op".to_string()), print: vec!["a".to_string(), "b".to_string()], params: vec![("r2.r".to_string(), resistance)], ..RequestOverrides::default() };
+        let asked = RequestOverrides { analysis: Some("op".to_string()), print: vec!["a".to_string(), "b".to_string()], params: vec![("r2.r".to_string(), piperine::HostValue::Real(resistance))], ..RequestOverrides::default() };
         divider.run(asked).unwrap_or_else(|failure| panic!("r2 = {resistance}: {failure}")).signal(name)
     };
     let slope = 5.0 * 1e3 / (1e3 + 4e3_f64).powi(2);

@@ -64,7 +64,7 @@ mod tests {
             vec![("kind", RecordField::Text("require".into())), ("name", RecordField::Text("crossed_upward".into())), ("pass", RecordField::Bool(true))],
         );
         assert_eq!(SampleRecord::line(&check), "@6.931472e-7 Step.mon checks kind=\"require\" name=\"crossed_upward\" pass=true\n");
-        let absent = RecordField::Composite(Box::new(CompositeCell::Option(None)));
+        let absent = RecordField::Composite(Box::new(CompositeCell::Variant { enum_name: "Option".into(), variant: "None".into(), form: piperine_api::TypeFieldsForm::Unit, optional: true, fields: vec![] }));
         let lost = SampleRecord::record(5e-7, "AdderTop.add", "lost", vec![("t", RecordField::Real(5e-7)), ("a", RecordField::Integer(3)), ("b", absent)]);
         assert_eq!(SampleRecord::line(&lost), "@5.000000e-7 AdderTop.add lost t=5.000000e-7 a=3 b=None\n");
         assert_eq!(SampleRecord::line(&SampleRecord::record(0.0, "Top", "tick", vec![])), "@0.000000e0 Top tick\n");

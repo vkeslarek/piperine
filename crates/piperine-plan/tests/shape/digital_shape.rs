@@ -1255,7 +1255,7 @@ fn a_resolved_net_binds_drives_value_and_others() {
         let k = names.pin_names[i].iter().find(|(_, n)| *n == pin).map(|(place, _)| place).unwrap_or_else(|| panic!("no pin {pin} on {instance}"));
         // a site is a net when it prints as `Net(<id>)`; the design-wide net of that name is the one it prints as
         let site = format!("{:?}", names.pins[i][k]);
-        names.nets.iter().find(|(_, id)| format!("Net({id:?})") == site).map(|(name, _)| name.trim_start_matches("net:").to_string()).unwrap_or(site)
+        names.nets.iter().find(|(_, id)| format!("Net({id:?})") == site).map(|(key, _)| match key { piperine_solver::prelude::NetKey::Wire(name) => name.clone(), other => format!("{other:?}") }).unwrap_or(site)
     };
     assert_eq!(net_of("Source", "w"), "Source.w", "the value pin meets the value net");
     assert_eq!(net_of("Source", "w.drive"), "Source.w$drive0", "the holder's drive pin is the net of its drive (the first, in instance-path order)");

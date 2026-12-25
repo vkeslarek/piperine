@@ -57,7 +57,7 @@ The analog solver proposes the end of the step (step control, step bounds, the s
 commit). The digital solver runs the instants due before it, and stops before a **landing**: an instant
 that changes a discrete pin that an analog function reads for a term, a limit, a small-signal source, a crossing, a step
 bound, a trace or its own fault, or that gives a tolerance or the maximum delay of a term or a crossing, or fires a reaction
-that reads a continuous pin, or fires an `IRREVERSIBLE` reaction or a host waiter. A function whose only writes are
+that reads a continuous pin, or fires an `IRREVERSIBLE` reaction or a host watch. A function whose only writes are
 `OPERATING_POINT_VARIABLE_VALUE` is evaluated for the host: a pin that only such functions read makes no landing and no restart
 when it changes, and the variable takes its value at the next accepted solution. In a circuit with no unknown and nothing else
 to report, a step ends where such a pin changes, so that the host can read the variable; that instant is no time point. A
@@ -116,9 +116,8 @@ false the write is refused and nothing changes. If a digital function of the con
 the write is refused inside a transient; between analyses the owner destroys, re-creates and re-binds
 the instances. A write to a `STRUCTURAL` parameter re-creates on every accepted write and is refused
 during a run. A host write may address a byte offset inside a net, and may be tried without being made.
-A host drive of any other net is an ordinary commit by the host. A host waiter on an event is treated
-as an `IRREVERSIBLE` reaction. A host watch on a discrete net or a record stream does the same to the
-instant that fires it. `HORIZON` ends before the tick the host waits for or stops at, and is the instant
+A host drive of any other net is an ordinary commit by the host. A host watch on an event, a discrete net or a record stream treats the
+instant that fires it as an `IRREVERSIBLE` reaction would. `HORIZON` ends before the tick the host waits for or stops at, and is the instant
 itself while a watch on a net, a record or a crossing is armed.
 
 **Observation.** One sink receives changes of discrete nets, commits with the reaction and commit site

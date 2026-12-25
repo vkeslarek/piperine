@@ -7,6 +7,8 @@
 use piperine_device_fixtures::solver_devices::bind::{BoundValuesProbe, CREATES, CreateCounter, NetPins};
 
 use piperine_abi::raw::RawDeviceType;
+use piperine_abi::shape::specification::LinkageKind;
+use piperine_solver::prelude::NetKey;
 use piperine_solver::device_authoring::{ParamValue, BindPort, BoundNet};
 use piperine_solver::prelude::{AnalogReference, CircuitBuilder, Tolerances};
 
@@ -168,42 +170,16 @@ fn a_discrete_net_an_analog_function_reads_is_flagged() {
     let circuit = b.build().expect("bind");
     let bound = circuit.bound();
     let nets = &bound.digital.plan().nets;
-    let net = |key: &str| &nets[bound.names.nets[key].0 as usize];
+    let net = |key: NetKey| &nets[bound.names.nets[&key].0 as usize];
+    let wire = |name: &str| net(NetKey::Wire(name.into()));
 
-    assert!(net("net:read").analog_reads, "an analog function reads `code`");
-    assert!(!net("net:unread").analog_reads, "no analog function reads `other`");
+    assert!(wire("read").analog_reads, "an analog function reads `code`");
+    assert!(!wire("unread").analog_reads, "no analog function reads `other`");
     // The parameter and the globals the function reads are the analog side's too.
-    assert!(net("global:temperature").analog_reads);
-    assert!(net("named:k").analog_reads);
+    assert!(net(NetKey::Global(LinkageKind::Temperature)).analog_reads);
+    assert!(net(NetKey::Session("k".into())).analog_reads);
     // Each flagged net has a slot in the analog copy.
     assert_eq!(bound.names.slot_nets.len(), 4, "code, r, temp and k");
-}
-
-#[test]
-fn a_shared_param_net_feeds_every_instance_bound_to_it() {
-    let mut b = CircuitBuilder::new("card");
-    let n = b.node("n");
-    b.session_param("k", ParamValue::Real(1.0));
-    b.param_net("card", ParamValue::Real(5.0e3));
-    for path in ["x1", "x2"] {
-        b.device(
-            BoundProbe::probe(),
-            path,
-            &[("r", ParamValue::Shared("card".into()))],
-            &[BindPort::Node(n.clone()), BindPort::Node(n.clone())],
-        );
-    }
-    b.device(BoundProbe::probe(), "x3", &[("r", ParamValue::Real(9.0e3))], &[BindPort::Node(n.clone()), BindPort::Node(n)]);
-    let circuit = b.build().expect("bind");
-    let bound = circuit.bound();
-    let net = |path: &str| bound.names.params[&(path.to_string(), "r".to_string())];
-
-    assert_eq!(net("x1"), net("x2"), "one net for the model card");
-    assert_ne!(net("x1"), net("x3"));
-    let nets = &bound.digital.plan().nets;
-    assert_eq!(BoundProbe::real(&nets[net("x1").0 as usize].initial_value), 5.0e3);
-    assert_eq!(BoundProbe::real(&nets[net("x3").0 as usize].initial_value), 9.0e3);
-    assert_eq!(bound.names.slots[&net("x1")], bound.names.slots[&net("x2")], "one analog slot for both");
 }
 
 #[test]
@@ -290,7 +266,7 @@ fn a_shared_net_has_every_flag_of_its_pins_and_the_first_initial_value() {
     let circuit = b.build().expect("bind");
     let bound = circuit.bound();
     let read = |name: &str| {
-        let spec = &bound.digital.plan().nets[bound.names.nets[&format!("net:{name}")].0 as usize];
+        let spec = &bound.digital.plan().nets[bound.names.nets[&NetKey::Wire(name.to_string())].0 as usize];
         ((spec.quiet, spec.structural, spec.relax, spec.record), spec.initial_value.clone())
     };
     // x1.silent, x1.relaxed, x2.structural (7), x2.untracked (9): one flag of each, from pins of two instances

@@ -176,6 +176,19 @@ impl Failure {
         Failure::Host { code: "E0702", message }
     }
 
+    /// The innermost of the errors that caused the solver to fail this analysis, or the point whose design did not build for
+    /// it; `None` for a failure with no error under it.
+    pub fn root_cause(&self) -> Option<String> {
+        let error: &dyn std::error::Error = match self {
+            // the failed point of a scattering sweep holds its error in a field its `source` does not give
+            Failure::Solver { error: piperine_solver::prelude::AnalogError::Scattering { cause, .. }, .. } => &**cause,
+            Failure::Solver { error, .. } => error,
+            Failure::Structure { cause, .. } => return cause.root_cause(),
+            _ => return None,
+        };
+        std::iter::successors(error.source(), |under| under.source()).last().map(ToString::to_string)
+    }
+
     /// The same failure, naming the record field `field` whose bytes could not be read (ABI §1.7). Only a backend fault
     /// carries a message of its own to name it in.
     pub(crate) fn in_field(self, field: &str) -> Failure {
@@ -485,6 +498,16 @@ mod tests {
             let missing: Vec<&String> = found.iter().filter(|code| !Code::WRITTEN.contains(&code.as_str())).collect();
             assert!(missing.is_empty(), "`Code::WRITTEN` has no row for {missing:?} of {place}: `Failure::code` would lose them");
         }
+    }
+
+    #[test]
+    fn the_root_cause_is_the_innermost_error_under_a_failure() {
+        use super::Failure;
+        use piperine_solver::device_authoring::{AnalogError, SolverDomain};
+        let under = |detail: &str, cause: Box<dyn std::error::Error + Send + Sync>| AnalogError::WithCause { domain: SolverDomain::Transient, detail: detail.into(), cause };
+        let failure = Failure::Solver { analysis: "transient", error: under("outer", Box::new(under("middle", "inner".into()))) };
+        assert_eq!(failure.root_cause().as_deref(), Some("inner"));
+        assert_eq!(Failure::Backend("no cause".into()).root_cause(), None);
     }
 
     #[test]

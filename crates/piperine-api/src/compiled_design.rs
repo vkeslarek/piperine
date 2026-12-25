@@ -256,20 +256,14 @@ impl DesignStructure {
         let top = ir.top().path();
         let mut bound = BTreeMap::new();
         for (entry, value) in &spec.params {
-            let target = ParamTarget::resolve(ir, top, entry)?;
+            let target = ParamTarget::resolve(ir, top, entry, Some(value))?;
             if target.param.fixes_design(ir) {
-                bound.insert(target.label(), HostValue::Real(*value).shown());
-            }
-        }
-        for (entry, text) in &spec.param_texts {
-            let target = ParamTarget::resolve_text(ir, top, entry)?;
-            if target.param.fixes_design(ir) {
-                bound.insert(target.label(), text.trim().to_string());
+                bound.insert(target.label(), value.shown().trim().to_string());
             }
         }
         // the run starts at the first point of its sweep, whose value an initial value that reads the param holds
         if let RequestAnalysis::Dc { sweep, from, .. } = &spec.analysis {
-            let swept = ParamTarget::resolve(ir, top, sweep)?;
+            let swept = ParamTarget::resolve(ir, top, sweep, Some(&HostValue::Real(*from)))?;
             if swept.param.gives_an_initial_value(ir) {
                 bound.insert(swept.label(), HostValue::Real(*from).shown());
             }

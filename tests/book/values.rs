@@ -267,7 +267,7 @@ fn the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek() {
         // values~c30bad4d: `a == b` of `1010` and the undriven `xxxx` is `x`, `same(a, b)` is false, and `sure` is false
         assert_eq!((Fields::of(record, "eq"), Fields::of(record, "same"), Fields::of(record, "sure")), (&RecordField::Variant("x".to_string()), &RecordField::Bool(false), &RecordField::Bool(false)), "eq, same, sure");
     }
-    assert!((0..peek.table.rows.len()).all(|row| peek.cell(row, "PeekTop.b") == &TableCell::Text("xxxx".to_string())), "the undriven `b` stays at xxxx");
+    assert!((0..peek.table.rows.len()).all(|row| peek.cell(row, "PeekTop.b") == &TableCell::Logic("xxxx".to_string())), "the undriven `b` stays at xxxx");
 }
 
 #[test]

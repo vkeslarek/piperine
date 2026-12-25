@@ -32,6 +32,8 @@ pub struct Gradients {
     pub entries: Vec<GradientEntry>,
     /// The names of the columns `d(<signal>)/d(<param>)` the run adds to its table, in order.
     pub signal_columns: Vec<String>,
+    /// The param of each of `signal_columns`, by its full path.
+    pub signal_params: Vec<String>,
 }
 
 impl Gradients {
@@ -39,7 +41,7 @@ impl Gradients {
     /// `table`, the run's own, with the first reason: a host prints them, so that a table of codes is not read as a result.
     pub fn lost(&self, table: &Table) -> Vec<String> {
         let mut params: Vec<&str> = Vec::new();
-        let columns = self.signal_columns.iter().filter_map(|column| Self::param_of(column));
+        let columns = self.signal_params.iter().map(String::as_str);
         for param in self.entries.iter().map(|entry| entry.param.as_str()).chain(columns) {
             if !params.contains(&param) {
                 params.push(param);
@@ -51,7 +53,8 @@ impl Gradients {
     /// The line of `param`; `None` when something has a derivative by it, or when nothing was there to have one.
     fn lost_by(&self, param: &str, table: &Table) -> Option<String> {
         let entries: Vec<&Result<f64, NoGradient>> = self.entries.iter().filter(|entry| entry.param == param).map(|entry| &entry.value).collect();
-        let named: Vec<bool> = table.columns.iter().map(|column| self.signal_columns.contains(column) && Self::param_of(column) == Some(param)).collect();
+        let by_param = |column: &String| self.signal_columns.iter().zip(&self.signal_params).any(|(name, by)| name == column && by == param);
+        let named: Vec<bool> = table.columns.iter().map(by_param).collect();
         let cells: Vec<&TableCell> = table.rows.iter().flat_map(|row| row.iter().zip(&named).filter(|(_, named)| **named).map(|(cell, _)| cell)).collect();
         if entries.iter().any(|value| value.is_ok()) || cells.iter().any(|cell| matches!(cell, TableCell::Real(_))) {
             return None;
@@ -59,11 +62,6 @@ impl Gradients {
         let of_an_entry = entries.iter().find_map(|value| value.as_ref().err()).map(NoGradient::to_string);
         let code = cells.iter().find_map(|cell| if let TableCell::Text(code) = cell { Some(format!("{code} in the place of every number")) } else { None });
         Some(format!("nothing asked for has a derivative by `{param}`: {}", of_an_entry.or(code)?))
-    }
-
-    /// The param of the column `d(<signal>)/d(<param>)`.
-    fn param_of(column: &str) -> Option<&str> {
-        column.rsplit_once(")/d(")?.1.strip_suffix(')')
     }
 }
 
@@ -157,16 +155,23 @@ impl From<&MissingGradient> for NoGradient {
     }
 }
 
+impl NoGradient {
+    /// Why there is no derivative, without the code.
+    pub(crate) fn reason(&self) -> String {
+        match self {
+            NoGradient::Grazing { cross, time } => format!("`{cross}` only touches its level at {time:e} s, so its time has no derivative"),
+            NoGradient::EventAppears { event } => format!("a small change of the param makes `{event}` appear, disappear, change its order or commit another value"),
+            NoGradient::EventUndecided { event } => format!("whether a small change of the param makes `{event}` appear cannot be told: in the first step after a jump, or of the run, the step does not resolve where its value meets the level"),
+            NoGradient::NotCarried { what } => format!("the run does not carry the derivative of `{what}`"),
+            NoGradient::Rounded { read, written } => format!("{read} moves with the param and reaches {written} through a cast to `f16`, `f32` or `f128`, which carries no derivative"),
+            NoGradient::NoDerivative { why } => format!("{why}"),
+        }
+    }
+}
+
 impl fmt::Display for NoGradient {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            NoGradient::Grazing { cross, time } => write!(f, "{}: `{cross}` only touches its level at {time:e} s, so its time has no derivative", self.code()),
-            NoGradient::EventAppears { event } => write!(f, "{}: a small change of the param makes `{event}` appear, disappear, change its order or commit another value", self.code()),
-            NoGradient::EventUndecided { event } => write!(f, "{}: whether a small change of the param makes `{event}` appear cannot be told: in the first step after a jump, or of the run, the step does not resolve where its value meets the level", self.code()),
-            NoGradient::NotCarried { what } => write!(f, "{}: the run does not carry the derivative of `{what}`", self.code()),
-            NoGradient::Rounded { read, written } => write!(f, "{}: {read} moves with the param and reaches {written} through a cast to `f16`, `f32` or `f128`, which carries no derivative", self.code()),
-            NoGradient::NoDerivative { why } => write!(f, "{}: {why}", self.code()),
-        }
+        write!(f, "{}: {}", self.code(), self.reason())
     }
 }
 
@@ -266,7 +271,7 @@ mod tests {
 
         /// The gradients of `entries`, with a column of the signal `v` by each param.
         fn gradients(entries: Vec<GradientEntry>) -> Gradients {
-            Gradients { entries, signal_columns: vec!["d(v)/d(Top.a)".into(), "d(v)/d(Top.b)".into()] }
+            Gradients { entries, signal_columns: vec!["d(v)/d(Top.a)".into(), "d(v)/d(Top.b)".into()], signal_params: vec!["Top.a".into(), "Top.b".into()] }
         }
 
         /// The table whose one row has `a` and `b` in the columns of the two.

@@ -13,6 +13,7 @@ use piperine_device_fixtures::scripted::{Call, ScriptedAnalog, ScriptedDiscrete,
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use piperine_solver::prelude::NetKey;
 use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, ExactStop, Solver, TimePointRule, TransientAnalysisOptions, TransientAnalysisResult, TransientStep};
 use piperine_solver::protocol::{Ended, Protocol, ProtocolOptions, SideObservation, ObservationKind, Sink, StepEnd, StepStatistics};
@@ -147,7 +148,7 @@ fn the_counter_counts_every_edge_in_both_rules() {
         let mut circuit = builder.build().expect("build");
         circuit.transient(TransientAnalysisOptions::new(STOP, 1.0e-7), AnalysisContext::default()).expect("tran").solve().expect("solve");
         let bound = circuit.bound();
-        let n = mixed_design::MixedParts::count_of(bound.digital.read(bound.names.nets["net:n"]));
+        let n = mixed_design::MixedParts::count_of(bound.digital.read(bound.names.nets[&NetKey::Wire("n".into())]));
         assert_eq!(n, 700, "{rule:?}");
     }
 }

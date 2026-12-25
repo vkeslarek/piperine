@@ -19,7 +19,7 @@ use crate::pins::PinPins;
 use crate::probe::{Column, Probe};
 use crate::record::SweptPoint;
 use crate::recorder::Tap;
-use crate::request::{PointLimit, RequestAnalysis, RequestGrid};
+use crate::request::{PointLimit, RequestAnalysis};
 use crate::run_control::SessionCall;
 use crate::run_sink::RunSink;
 use crate::run_stack::RunStack;
@@ -247,31 +247,9 @@ impl Session {
         })
     }
 
-    /// `P0010` for an end of the sweep `request` that a run of it alone refuses: one that is not finite, and for a sweep over
-    /// frequency a `from` that is not greater than 0 or a `to` under it, or a grid with more frequencies than the limit.
+    /// `P0010` for an end of the sweep `request` that a run of it alone refuses ([`RequestAnalysis::checked`]).
     fn refuse_ends(request: &RequestAnalysis) -> Result<(), Failure> {
-        let (from, to, over_frequency) = match request {
-            RequestAnalysis::Dc { from, to, .. } => (*from, *to, false),
-            RequestAnalysis::Ac { from, to, .. } | RequestAnalysis::Noise { from, to, .. } => (*from, *to, true),
-            _ => return Ok(()),
-        };
-        let refused = |message: String| Err(Failure::Host { code: "P0010", message: format!("a `{}` analysis at the last instant: {message}", request.name()) });
-        if let Some((key, value)) = [("from", from), ("to", to)].into_iter().find(|(_, value)| !value.is_finite()) {
-            return refused(format!("`{key}` must be a finite number, found {value}"));
-        }
-        if over_frequency && !(from > 0.0) {
-            return refused(format!("`from` must be greater than 0, found {from}"));
-        }
-        if over_frequency && to < from {
-            return refused(format!("`to` ({to}) is less than `from` ({from})"));
-        }
-        if let RequestAnalysis::Ac { grid, .. } | RequestAnalysis::Noise { grid, .. } = request
-            && PointLimit::frequencies(*grid, from, to).is_none()
-        {
-            let key = if matches!(grid, RequestGrid::PerDecade(_)) { "per_decade" } else { "points" };
-            return refused(format!("`{key}` gives more than {} frequencies from {from} to {to} hertz", PointLimit::MOST));
-        }
-        Ok(())
+        request.checked().map_err(|fault| Failure::Host { code: "P0010", message: format!("a `{}` analysis at the last instant: {}", request.name(), fault.message) })
     }
 
     /// The terms of each signal of `probes` that is a branch with no potential contribution or an explicit node, in their order.
@@ -291,7 +269,7 @@ impl Session {
     /// `table`.
     fn instant_sweep(&self, probes: Vec<Probe>, mut table: Params, sweep: &str, (from, to, step): (f64, f64, f64)) -> Result<InstantJob, Failure> {
         let ir = self.design.ir().clone();
-        let target = ParamTarget::resolve(&ir, ir.top().path(), sweep)?;
+        let target = ParamTarget::resolve(&ir, ir.top().path(), sweep, Some(&HostValue::Real(from)))?;
         target.param.refuse_structural(&ir, self.design.compiled().external_structure())?;
         target.refuse_rounded_steps(&ir, from, to, step)?;
         // the points of a `dc` run (`DcSweepRunner`), counted the same way

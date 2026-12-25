@@ -126,7 +126,8 @@ class RequestKeys:
     COMMAND_LINE_ONLY = {"csv", "records", "plot", "raw", "raw_format", "all_checks"}
     #: A field the Python host spells differently.
     SPELLING = {"with_respect_to": "wrt"}
-    #: The keywords that are no field of `RequestOverrides`: the alias of `resolution`, and the token, a field of `RequestOptions`.
+    #: The keywords that are no field of `RequestOverrides`: the alias of `resolution`
+    #: and the token, a field of `RequestOptions`.
     HOST_ONLY = {"time_resolution", "cancel"}
 
     @staticmethod

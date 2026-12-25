@@ -6,6 +6,7 @@ use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::solver_devices::settled_value::{FIRED, SettledWatch, TwoWrites};
 
 use piperine_abi::layout::LOW;
+use piperine_solver::prelude::NetKey;
 use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, Solver, TransientAnalysisOptions};
 
@@ -23,7 +24,7 @@ fn unknown_changed_does_not_fire_when_the_settled_value_is_unchanged() {
     // value it held: no change, so `x.changed()` fires no second time.
     assert_eq!(FIRED.with(|f| f.get()), 1, "x.changed() fired although the settled value is the one before the microstep");
     let bound = solver.circuit().bound();
-    assert_eq!(bound.digital.read(bound.names.nets["net:x"]), LOW, "the later statement wins");
+    assert_eq!(bound.digital.read(bound.names.nets[&NetKey::Wire("x".into())]), LOW, "the later statement wins");
 }
 
 /// The net whose settled value is read.

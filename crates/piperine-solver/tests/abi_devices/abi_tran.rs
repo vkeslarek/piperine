@@ -7,10 +7,8 @@
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::abi_tran::{ChargedCapacitor, FlakyCapacitor};
-use piperine_device_fixtures::circuits::Counting;
 use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
-use std::sync::Arc;
 
 use piperine_abi::raw::RawDeviceType;
 use piperine_solver::device_authoring::{ParamValue, BindPort};
@@ -200,34 +198,6 @@ fn a_rejected_stage_restores_the_term_history() {
 }
 
 #[test]
-fn the_transient_driver_iterates_with_the_plans_strategy() {
-    // Every Newton solve of a run goes through the strategy of the plan the driver was given,
-    // the transient's operating point included (HYG-10 AC 1): one damp_update per iteration, so
-    // the strategy's count is the steps' iterations plus the iterations of the same operating
-    // point solved alone under the same plan.
-    let counting_plan = || {
-        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let plan = piperine_analog_solver::convergence::ConvergencePlan::default().with_newton(Box::new(Counting(Arc::clone(&calls))));
-        (calls, plan)
-    };
-    let (operating_calls, operating_plan) = counting_plan();
-    let mut alone = ChargedCircuit::diode_clamp();
-    let operating = alone.dc(AnalysisContext::default()).expect("dc").with_plan(operating_plan).solve().expect("the operating point");
-    let operating_iterations = operating_calls.load(std::sync::atomic::Ordering::SeqCst);
-    assert!(operating_iterations > 2, "the operating point needs several iterations: {operating_iterations}");
-    assert_eq!(operating_iterations, operating.stats.newton_iterations, "the strategy sees every iteration of a DC solve");
-
-    let (calls, plan) = counting_plan();
-    let mut circuit = ChargedCircuit::diode_clamp();
-    let mut solver = circuit.transient(TransientAnalysisOptions::new(1.0e-4, 1.0e-6), AnalysisContext::default()).expect("tran");
-    solver.set_plan(plan);
-    let result = solver.solve().expect("solve");
-    let seen = calls.load(std::sync::atomic::Ordering::SeqCst);
-    assert!(result.len() > 10, "the run took steps");
-    assert_eq!(seen, operating_iterations + result.stats.newton_iterations, "the strategy saw the steps and the operating point ({operating_iterations} op, {} steps)", result.stats.newton_iterations);
-}
-
-#[test]
 fn the_step_after_a_jump_is_capped_at_a_tenth_of_the_last() {
     // One timer edges every microsecond; a controller that has grown its step (the RC is at rest
     // between edges, the ceiling is 100 ns) would otherwise take a full step into the jump.
@@ -333,20 +303,6 @@ impl ChargedCircuit {
     /// The discharge helper `discharge`.
     fn discharge() -> (piperine_solver::prelude::CircuitInstance, piperine_solver::prelude::AnalogReference) {
         ChargedCircuit::discharge_of(ChargedCircuit::charged_capacitor())
-    }
-
-    /// A 5 V source through 1 kohm into a diode (the operating point needs several Newton
-    /// iterations) with a 1 uF capacitor across it, as a built circuit.
-    fn diode_clamp() -> piperine_solver::prelude::CircuitInstance {
-        let mut b = CircuitBuilder::new("clamp");
-        let gnd = b.ground();
-        let top = b.node("top");
-        let out = b.node("out");
-        CircuitBuilding::add_voltage_source(&mut b, "v1", 5.0, &top, &gnd);
-        CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &out);
-        CircuitBuilding::add_diode(&mut b, "d1", 1.0e-14, &out, &gnd);
-        CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-6, &out, &gnd);
-        b.build().expect("build")
     }
 
     /// A timer on `code` toggling every `half`, a DAC of 1 V on it driving `o`, and `o` charging 1 nF

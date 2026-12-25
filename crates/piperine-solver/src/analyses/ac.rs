@@ -147,7 +147,7 @@ impl<'a> AcSolver<'a> {
     /// 1. Initialize solver configuration
     /// 2. Solve for DC operating point (required for linearization)
     /// 3. Set up complex-valued linear system
-    /// 4. Initialize Newton-Raphson solver (converges in 1 iteration for linear systems)
+    /// 4. Initialize the sparse solver of the system
     ///
     /// # Arguments
     /// * `circuit` - Circuit instance to analyze
@@ -213,7 +213,7 @@ impl<'a> AcSolver<'a> {
     /// 1. Generate frequency points from options (linear or log spacing)
     /// 2. For each frequency:
     ///    - Update system frequency
-    ///    - Solve linear system (single iteration, no Newton needed)
+    ///    - Solve the linear system
     ///    - Store complex voltages/currents
     /// 3. Return complete frequency response
     ///
@@ -235,10 +235,9 @@ impl<'a> AcSolver<'a> {
             self.system.context.refuse_cancelled(self.system.small_signal.time())?;
             self.system.frequency = f_hz;
 
-            let max_iter = self.system.context.policy.max_iter;
             let solution = self
                 .solver
-                .solve(&mut self.system, max_iter)
+                .solve_linear(&mut self.system)
                 .map_err(|error| self.system.circuit.name_error(error))?;
 
             let mut values = HashMap::new();

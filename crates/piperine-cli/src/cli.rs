@@ -587,8 +587,7 @@ impl Cli {
             points: count("points"),
             print: texts("print"),
             streams: texts("stream"),
-            params: Vec::new(),
-            param_texts: Cli::given_params(m),
+            params: Cli::given_params(m),
             all_checks: m.get_flag("all-checks").then_some(true),
             reltol: real("reltol"),
             abstol: real("abstol"),
@@ -641,9 +640,9 @@ impl Cli {
         Cli::simparam_entries(m).1
     }
 
-    /// The `--param` entries of `m`, in the order given.
-    fn given_params(m: &clap::ArgMatches) -> Vec<(String, String)> {
-        m.get_many::<(String, String)>("param").map(|v| v.cloned().collect()).unwrap_or_default()
+    /// The `--param` entries of `m`, in the order given, each value as the text it was written.
+    fn given_params(m: &clap::ArgMatches) -> Vec<(String, HostValue)> {
+        m.get_many::<(String, String)>("param").into_iter().flatten().map(|(path, text)| (path.clone(), HostValue::Text(text.clone()))).collect()
     }
 
     /// The `--simparam` entries of `m` whose value is a number, in order, and the fault of the
@@ -869,8 +868,7 @@ mod tests {
             points: Some(20),
             print: vec!["a".into(), "b".into()],
             streams: vec!["s1".into(), "s2".into()],
-            params: vec![],
-            param_texts: vec![("r1.r".into(), "2000".into()), ("c1.c".into(), "1e-9".into())],
+            params: vec![("r1.r".into(), HostValue::Text("2000".into())), ("c1.c".into(), HostValue::Text("1e-9".into()))],
             csv: Some("o.csv".into()),
             records: Some("r.jsonl".into()),
             plot: Some("p.svg".into()),
@@ -939,8 +937,8 @@ mod tests {
         // it when the session opens (an integer literal in a radix, a variant name, `None`, a number, a flag).
         let args = ["piperine", "run", "--param", "a.x=1e-9", "--param", "a.n=0x1F", "--param", "a.md=Slow", "--param", "a.rs=None", "--param", "a.f=true"];
         let Ok(Invocation::Run { overrides, .. }) = Cli::parse(args) else { panic!("the params parse") };
-        assert!(overrides.params.is_empty(), "no `--param` is read as a real before its type is known");
-        let texts: Vec<(&str, &str)> = overrides.param_texts.iter().map(|(path, text)| (path.as_str(), text.as_str())).collect();
+        // no `--param` is read as a real before its type is known
+        let texts: Vec<(&str, &str)> = overrides.params.iter().map(|(path, value)| (path.as_str(), match value { HostValue::Text(text) => text.as_str(), other => panic!("a text, found {other:?}") })).collect();
         assert_eq!(texts, [("a.x", "1e-9"), ("a.n", "0x1F"), ("a.md", "Slow"), ("a.rs", "None"), ("a.f", "true")]);
     }
 

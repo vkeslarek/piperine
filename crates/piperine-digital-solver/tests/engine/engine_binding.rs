@@ -1,6 +1,7 @@
 //! An engine over placed devices, and the instants it runs.
 
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
+use piperine_digital_solver::host_watch::{HostWatch, WatchCondition};
 use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode, EngineOutcome};
 use piperine_digital_solver::limits::DigitalLimits;
 use piperine_digital_solver::landing::TimePointRule;
@@ -19,6 +20,17 @@ impl EngineBinding {
     /// The net helper `net`.
     pub(crate) fn net(d: &EngineDigital, name: &str) -> DigitalNetId {
         PlanBinding::net_named(d.plan(), name)
+    }
+
+    /// The host waits for a change of each net of `nets` from now on, the wait of each its position.
+    pub(crate) fn watch(d: &mut EngineDigital, nets: &[DigitalNetId]) {
+        let watches = (0..).zip(nets).map(|(wait, net)| (wait, HostWatch { place: (*net, None), condition: WatchCondition::Change }));
+        d.watch_host(watches.collect(), None);
+    }
+
+    /// The waits that suspended the part of an instant that gave `outcome`; empty when it ran to its end.
+    pub(crate) fn suspended(outcome: &EngineOutcome) -> Vec<u32> {
+        outcome.host_stop.as_ref().map_or_else(Vec::new, |stop| stop.fired.clone())
     }
 
     /// The instant helper `instant`.

@@ -147,11 +147,11 @@ fn smo17_ac5_another_top_print_or_structure_is_p0010() {
     DesignRun::refuses(&design, &DesignRun::with(&spec, |spec| spec.bench = Some(PathBuf::from("other.msl"))), "bench");
     DesignRun::refuses(&design, &DesignRun::with(&spec, |spec| spec.top = Some("Other".into())), "top");
     DesignRun::refuses(&design, &DesignRun::with(&spec, |spec| spec.print = vec!["s".into()]), "print");
-    let open = DesignRun::with(&spec, |spec| spec.params = vec![("m.short".into(), 0.0)]);
+    let open = DesignRun::with(&spec, |spec| spec.params = vec![("m.short".into(), piperine_api::HostValue::Real(0.0))]);
     DesignRun::refuses(&design, &open, "params");
-    DesignRun::refuses(&design, &DesignRun::with(&spec, |spec| spec.param_texts = vec![("Top.m.short".into(), "0".into())]), "params");
+    DesignRun::refuses(&design, &DesignRun::with(&spec, |spec| spec.params = vec![("Top.m.short".into(), piperine_api::HostValue::Text("0".into()))]), "params");
     // any other param is a session's own: 1 kOhm or 2 kOhm, the source of `Sw` holds `a` at 0.25 V
-    let resistance = DesignRun::with(&spec, |spec| spec.params = vec![("r1.r".into(), 2000.0)]);
+    let resistance = DesignRun::with(&spec, |spec| spec.params = vec![("r1.r".into(), piperine_api::HostValue::Real(2000.0))]);
     assert!((DesignRun::volts(&design, &resistance) - 0.25).abs() < 1e-9);
     // and `variant` gives the design of the request refused: the branch open, `a` is the source's 1 V
     let other = design.variant(&open).unwrap_or_else(|f| panic!("{f}"));

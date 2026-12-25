@@ -4,11 +4,10 @@
 use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::device::{AssemblySnapshot, LimitState, SolveEnvironment};
 use piperine_analog_solver::netlist::AnalogReference;
-use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
+use piperine_analog_solver::convergence::HomotopyDriver;
 use crate::analyses::AnalysisContext;
 use crate::analyses::gradient::{ForwardSensitivity, GradientRequest, SolvedEquilibrium};
 use crate::analyses::held_nodes::HeldNodes;
-use piperine_analog_solver::tolerances::Policy;
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::initial_value::InitialValue;
@@ -134,12 +133,12 @@ pub struct DcSystem<'a> {
     pub circuit: &'a mut CircuitInstance,
     pub context: AnalysisContext,
     /// Extra node-to-ground conductance for **gmin stepping** (SPICE homotopy):
-    /// 0 in normal operation, ramped large → 0 by `GminStepping::converge`
+    /// 0 in normal operation, ramped large → 0 by `gmin_stepping`
     /// so each intermediate problem is diagonally dominant. Owned here, not in
     /// the shared immutable `Context`.
     pub gmin_extra: f64,
     /// Forced-source scale for **source stepping** (SPICE homotopy): 1.0 in
-    /// normal operation, ramped 0 → 1 by `SourceStepping::converge`.
+    /// normal operation, ramped 0 → 1 by `source_stepping`.
     /// Read by the devices as the `SOURCE_SCALE` ambient input.
     pub source_scale: f64,
     /// The nodes held at their initial value: those of the circuit in the operating point of a transient, none in any other
@@ -180,10 +179,6 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
 
     fn netlist(&self) -> &piperine_analog_solver::netlist::AnalogNetlist {
         self.circuit.netlist()
-    }
-
-    fn static_solve(&self) -> bool {
-        true
     }
 
     fn limiting_report(&self) -> Vec<LimitState> {
@@ -280,25 +275,18 @@ pub struct DcSolver<'a> {
     pub system: DcSystem<'a>,
     /// The Newton iteration that solves the system.
     pub solver: NewtonRaphsonSolver<AnalogReference, f64>,
-    /// Convergence tunables for this analysis: those of its context, which
-    /// a host may override before [`solve`](Self::solve).
-    pub policy: Policy,
-    /// How many plain-Newton attempts the convergence plan drove (1 = no
+    /// How many plain-Newton attempts the operating point drove (1 = no
     /// homotopy). `SolverStats::homotopy_levels` is this minus the first.
     newton_calls: usize,
-    /// The first value that was not finite in the attempts of the plan that runs.
+    /// The first value that was not finite in the attempts of the escalation that runs.
     first_non_finite: Option<piperine_analog_solver::error::RunError>,
     /// One-deep checkpoint, taken before each homotopy attempt and
     /// restored on strategy fallthrough: the assembly's term histories and
     /// limit states start clean on the next retry.
     assembly_checkpoint: Option<AssemblySnapshot>,
-    /// The convergence plan: its Newton strategy iterates every solve of this driver, and its
-    /// homotopies escalate the first equilibrium. Shared so the plan can run with the driver as
-    /// its [`HomotopyDriver`].
-    plan: std::sync::Arc<ConvergencePlan>,
     /// The homotopy that converged the first equilibrium of a circuit of devices.
     homotopy_strategy: Option<&'static str>,
-    /// The host's sink and waiters, for a circuit of devices.
+    /// The host's sink, for a circuit of devices.
     pub(crate) host: crate::analyses::adapters::HostHooks<'a>,
     /// The analysis globals the operating point's digital side carries: those of the analysis it is for.
     globals: AnalysisGlobals,
@@ -387,7 +375,6 @@ impl<'a> DcSolver<'a> {
             port_terminations,
         };
 
-        let policy = system.context.policy.clone();
         let solver = match NewtonRaphsonSolver::new(&mut system, size, 1) {
             Ok(solver) => solver,
             Err(error) => return Err(system.circuit.name_error(error)),
@@ -396,11 +383,9 @@ impl<'a> DcSolver<'a> {
         let mut dc = Self {
             system,
             solver,
-            policy,
             newton_calls: 0,
             first_non_finite: None,
             assembly_checkpoint: None,
-            plan: std::sync::Arc::new(ConvergencePlan::default()),
             homotopy_strategy: None,
             host: Default::default(),
             globals: AnalysisGlobals::of(LinkageKind::AnalysisDc),
@@ -467,18 +452,6 @@ impl<'a> DcSolver<'a> {
         self
     }
 
-    /// Replace the convergence plan: its Newton strategy and homotopies drive every solve.
-    pub fn with_plan(mut self, plan: ConvergencePlan) -> Self {
-        self.plan = std::sync::Arc::new(plan);
-        self
-    }
-
-    /// The convergence plan back from a driver that was lent it through [`with_plan`](Self::with_plan):
-    /// the transient hands its own plan to the driver of its operating point and takes it back.
-    pub(crate) fn into_plan(self) -> ConvergencePlan {
-        std::sync::Arc::try_unwrap(self.plan).unwrap_or_else(|_| unreachable!("the plan is shared only while a solve runs"))
-    }
-
     /// Seed the DC Newton initial guess with node-voltage hints (the host
     /// §5.1 `OpConfig.nodeset`). Applied before [`solve`](Self::solve); the
     /// solver still converges to the operating point — this only changes the
@@ -490,35 +463,34 @@ impl<'a> DcSolver<'a> {
     }
 
     /// One equilibrium solve of a circuit of devices: the first runs the
-    /// convergence plan (plain Newton, then the homotopies), unless Newton
+    /// escalation ([`HomotopyDriver::operating_point`]), unless Newton
     /// converges from the previous sweep point (§16.1 rule 5); a later round
-    /// re-solves from the last solution with the plan's Newton strategy.
+    /// re-solves from the last solution with plain Newton.
     pub(crate) fn equilibrium(&mut self, first: bool) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
         if first {
             if let Some(solution) = self.from_previous_point() {
                 return Ok(solution);
             }
-            let plan = std::sync::Arc::clone(&self.plan);
-            let trace = self.policy.trace.clone();
+            let trace = self.system.context.policy.trace.clone();
             self.first_non_finite = None;
-            // a plan that does not converge reports the first value that was not finite, which names its instance and term; with
+            // an escalation that does not converge reports the first value that was not finite, which names its instance and term; with
             // none, its last failure
-            let outcome = plan.solve_traced(self, trace).map_err(|last| {
+            let outcome = self.operating_point(&trace).map_err(|last| {
                 let reported = self.first_non_finite.take().map_or(last, piperine_analog_solver::error::AnalogError::Run);
                 self.system.held.named(reported)
             })?;
-            self.homotopy_strategy = outcome.strategy;
+            self.homotopy_strategy = outcome.homotopy;
             return Ok(outcome.solution);
         }
         self.newton_from_latest()
     }
 
-    /// One Newton solve from the newest row of the solver's history, with the plan's Newton strategy.
+    /// One Newton solve from the newest row of the solver's history.
     fn newton_from_latest(&mut self) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
         self.system.context.refuse_cancelled(self.system.time)?;
-        let policy = self.policy.clone();
+        let policy = self.system.context.policy.clone();
         let tolerances = self.system.context.tolerances.clone();
-        let solved = self.solver.solve_with_strategy(&mut self.system, self.plan.newton(), &tolerances, &policy);
+        let solved = self.solver.solve_to_tolerances(&mut self.system, &tolerances, &policy);
         solved.map_err(|error| self.system.held.named(error))
     }
 
@@ -640,7 +612,6 @@ impl<'a> DcSolver<'a> {
         }
         let run_gradients = self.gradients.as_ref().map(ForwardSensitivity::run_gradients);
         let hooks = self.host.clone();
-        let nets = hooks.nets(bound);
         let options = ProtocolOptions { max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(spt) };
         let mut protocol = Protocol::new(side, EquilibriumSide { dc: self, solution: None }, options).with_gradients(run_gradients);
         if after_point {
@@ -650,8 +621,8 @@ impl<'a> DcSolver<'a> {
             protocol.resume_at_tick(time, tick, Vec::new());
             protocol = protocol.with_step_observer(Box::new(LentObserver(observer)));
         }
-        let mut protocol = hooks.install(protocol, nets.as_deref().unwrap_or(&[]));
-        let ran = nets.and_then(|_| protocol.operating_point());
+        let mut protocol = hooks.install(protocol);
+        let ran = protocol.operating_point();
         if instant.is_some() && ran.is_ok() {
             protocol.observe_step(time);
         }
@@ -698,7 +669,7 @@ impl<'a> DcSolver<'a> {
 }
 
 impl HomotopyDriver for DcSolver<'_> {
-    /// One attempt of the plan. One that fails leaves the iterate and the limits as they were before it, so the next starts from the
+    /// One attempt of the escalation. One that fails leaves the iterate and the limits as they were before it, so the next starts from the
     /// last solution reached, or from the first guess, and never from where this one ran to.
     fn newton(&mut self) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
         use piperine_analog_solver::error::{AnalogError, RunCode};
@@ -706,11 +677,10 @@ impl HomotopyDriver for DcSolver<'_> {
         self.newton_calls += 1;
         let rows = self.solver.state_snapshot();
         let devices = self.system.circuit.abi.analog.snapshot();
-        let policy = self.policy.clone();
+        let policy = self.system.context.policy.clone();
         let tolerances = self.system.context.tolerances.clone();
-        self.solver.solve_with_strategy(
+        self.solver.solve_to_tolerances(
             &mut self.system,
-            self.plan.newton(),
             &tolerances,
             &policy,
         )
