@@ -361,10 +361,7 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(holds);
         }
         let bindings = self.unrolled_bindings(scope)?;
-        match self.state.constants.value(cond, &bindings) {
-            Ok(TypeConstant::Bool(holds)) => Some(holds),
-            _ => None,
-        }
+        self.structure().condition_over(&bindings, cond)
     }
 
     /// The arm a `match` on `scrutinee` selects at elaboration, by the same two rules.

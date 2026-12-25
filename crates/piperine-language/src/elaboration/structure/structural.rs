@@ -23,11 +23,12 @@
 use super::StructureLowering;
 use super::multipliers::Multiplier;
 use super::choices::ReducedArm;
+use super::function_reads::FunctionReads;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use piperine_ir::{BodyId, TypeConstant};
 
-use crate::elaboration::constants::Bindings;
+use crate::elaboration::constants::{Bindings, ConstEval, ConstTree};
 use crate::elaboration::functions::instances::FunctionInstance;
 use super::body::ModulePlan;
 use crate::elaboration::elaborator::Elaboration;
@@ -148,10 +149,21 @@ impl BodyVariants {
     }
 }
 
+/// A part of a `let` name, read by the code beneath `depth` placements: the whole where `part` is empty.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct LetPart {
+    binding: DeclarationId,
+    /// The names of the fields read, outermost first.
+    part: Vec<String>,
+    depth: usize,
+}
+
 /// The params an expression reads, when it reads nothing else but constants and operators on
 /// them: what a condition that depends on params only is made of. An expression written in a
 /// hoisted frame reads through the placements that lead to it (`within`): a value input is the
-/// caller's argument, so it reads what that argument reads.
+/// caller's argument, so it reads what that argument reads. A `let` reads what its value reads, one of the module's body and one of
+/// an `analog` block that nothing assigns alike, and of a composite only the part that is read counts: `soft_recovery(card)` reads the
+/// params that the two fields its body names are written from.
 pub(in crate::elaboration) struct StructuralParamReads<'a, 'd> {
     design: &'d Design,
     types: &'a Types<'d>,
@@ -163,10 +175,12 @@ pub(in crate::elaboration) struct StructuralParamReads<'a, 'd> {
     known: Option<&'a Bindings>,
     /// Whether a read went through a value input of a placement.
     through_input: std::cell::Cell<bool>,
-    /// Whether each function asked about reads nothing but its arguments.
-    pure_functions: std::cell::RefCell<BTreeMap<DeclarationId, bool>>,
-    /// The body `let`s being read through, so one that reads itself ends.
+    /// What the functions the expression calls read of their arguments.
+    functions: FunctionReads<'a, 'd>,
+    /// The `let`s being read through, so one that reads itself ends.
     open_lets: std::cell::RefCell<Vec<DeclarationId>>,
+    /// The params each part of a `let` read so far reads, so a chain of `let`s that each read the one before twice is read once.
+    read_lets: std::cell::RefCell<BTreeMap<LetPart, Option<BTreeSet<DeclarationId>>>>,
     /// Whether an item of an instance (`g.n`, §8.2.8) is read as the params that fix it.
     through_instances: bool,
 }
@@ -179,7 +193,7 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
 
     /// A reader of expressions written in the frame that `placements` lead to.
     pub(in crate::elaboration) fn within(design: &'d Design, types: &'a Types<'d>, placements: &'a [BodyExpressionId]) -> Self {
-        StructuralParamReads { design, types, placements, known: None, through_input: std::cell::Cell::new(false), pure_functions: std::cell::RefCell::default(), open_lets: std::cell::RefCell::default(), through_instances: false }
+        StructuralParamReads { design, types, placements, known: None, through_input: std::cell::Cell::new(false), functions: FunctionReads::new(design, types), open_lets: std::cell::RefCell::default(), read_lets: std::cell::RefCell::default(), through_instances: false }
     }
 
     /// The reader, with a name the pattern of a taken arm binds read as the constant `known` holds for it.
@@ -212,33 +226,40 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
     /// the environment, a local or calls anything but a method of the catalogue.
     pub(in crate::elaboration) fn of(&self, expr: BodyExpressionId) -> Option<BTreeSet<DeclarationId>> {
         let mut params = BTreeSet::new();
-        self.collect(expr, self.placements.len(), &mut params).then_some(params)
+        self.collect(expr, &[], self.placements.len(), &mut params).then_some(params)
     }
 
-    /// Adds the params `expr` reads to `params`; `false` when it reads anything else. `depth` is how
-    /// many of the placements the expression is written beneath.
-    fn collect(&self, expr: BodyExpressionId, depth: usize, params: &mut BTreeSet<DeclarationId>) -> bool {
+    /// Adds the params the part `part` of `expr` (the whole where it is empty) reads to `params`; `false` when it reads anything else.
+    /// `depth` is how many of the placements the expression is written beneath.
+    fn collect(&self, expr: BodyExpressionId, part: &[String], depth: usize, params: &mut BTreeSet<DeclarationId>) -> bool {
         // a block that only yields its value (`{ m }`) reads what the value reads
         let expr = self.design.same_value(expr);
         match &self.design.expression_node(expr).kind {
             BodyExpressionKind::Literal(_) => true,
             // the bounds of a generation range, or of the range an array length is
-            BodyExpressionKind::Range { low: lo, high: hi, .. } => lo.iter().chain(hi.iter()).all(|bound| self.collect(*bound, depth, params)),
-            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Cast { expression: inner, .. } | BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg | SyntaxUnaryOperator::Not, expression: inner } => self.collect(*inner, depth, params),
-            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.collect(*lhs, depth, params) && self.collect(*rhs, depth, params),
+            BodyExpressionKind::Range { low: lo, high: hi, .. } => lo.iter().chain(hi.iter()).all(|bound| self.collect(*bound, &[], depth, params)),
+            BodyExpressionKind::Parenthesized(inner) => self.collect(*inner, part, depth, params),
+            BodyExpressionKind::Cast { expression: inner, .. } | BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg | SyntaxUnaryOperator::Not, expression: inner } => self.collect(*inner, &[], depth, params),
+            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.collect(*lhs, &[], depth, params) && self.collect(*rhs, &[], depth, params),
             // a `match` over params and constants: the scrutinee, each guard and each arm read params only (SM-09)
-            BodyExpressionKind::Match { scrutinee, arms } => self.collect(*scrutinee, depth, params) && arms.iter().all(|arm| arm.guard.is_none_or(|guard| self.collect(guard, depth, params)) && self.collect(arm.body, depth, params)),
+            BodyExpressionKind::Match { scrutinee, arms } => self.collect(*scrutinee, &[], depth, params) && arms.iter().all(|arm| arm.guard.is_none_or(|guard| self.collect(guard, &[], depth, params)) && self.collect(arm.body, part, depth, params)),
             // an `if` that gives a value reads what its condition and the value of each branch read
             BodyExpressionKind::If { condition, then, else_: Some(other) } => {
                 let [only] = then.statements.as_slice() else { return false };
                 let BodyStatementKind::Expression { expression, semi: false } = &self.design.statement_node(*only).kind else { return false };
-                self.collect(*condition, depth, params) && self.collect(*expression, depth, params) && self.collect(*other, depth, params)
+                self.collect(*condition, &[], depth, params) && self.collect(*expression, part, depth, params) && self.collect(*other, part, depth, params)
             }
-            BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::Call { .. } if self.types.method(expr).is_some() => self.design.called_operands(expr).into_iter().all(|operand| self.collect(operand, depth, params)),
-            // a call of a function whose body reads nothing but its arguments is a value of what they read (§11 rule 3):
+            BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::Call { .. } if self.types.method(expr).is_some() => self.design.called_operands(expr).into_iter().all(|operand| self.collect(operand, &[], depth, params)),
+            // a call of a function whose body reads nothing but its arguments is a value of what it reads of them (§11 rule 3):
             // `rsw.is_some()` runs `std`'s `Option::is_some`, a function like any other (C148)
-            BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } if self.calls_a_pure_function(expr) => self.collect(*recv, depth, params) && args.iter().all(|a| self.collect(a.value, depth, params)),
-            BodyExpressionKind::Call { arguments: args, .. } if self.calls_a_pure_function(expr) => args.iter().all(|a| self.collect(a.value, depth, params)),
+            BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::Call { .. } if let Some(function) = self.functions.pure_callee(expr) => {
+                self.design.called_operands(expr).into_iter().enumerate().all(|(position, operand)| self.functions.parts_read(function, position).iter().all(|read| self.collect(operand, read, depth, params)))
+            }
+            // a composite as it is written: the field that is read, or every one
+            BodyExpressionKind::Struct { fields, class, .. } if !matches!(class, crate::pom::StructClass::Template(_)) => match part.split_first() {
+                Some((name, inner)) => fields.iter().find(|field| field.name.text == *name).is_some_and(|field| self.collect(field.value, inner, depth, params)),
+                None => fields.iter().all(|field| self.collect(field.value, &[], depth, params)),
+            },
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match &self.design.declaration_data(decl).kind {
                     // a param of a placed callee is a constant of its frame, not a read of the body
@@ -253,118 +274,76 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
                     DeclarationKind::Binding(binding) if binding.origin == crate::pom::BindingOrigin::GenerationFor => true,
                     // a const parameter is a constant of the instance being elaborated (`if N > 2 { .. }`, §8.3.14)
                     DeclarationKind::GenericParam(_) => self.known.is_some(),
-                    // a name of a taken arm (`Some(n) => ..`) is the constant its pattern bound, one of a body `let` reads what its value reads
-                    DeclarationKind::Binding(_) => self.known.is_some_and(|known| known.get(decl).is_some()) || self.collect_let(decl, depth, params),
-                    DeclarationKind::Port(_) => self.collect_input(decl, depth, params),
+                    // a name of a taken arm (`Some(n) => ..`) is the constant its pattern bound, one of a `let` reads what its value reads
+                    DeclarationKind::Binding(_) => self.known.is_some_and(|known| known.get(decl).is_some()) || self.collect_let(decl, part, depth, params),
+                    DeclarationKind::Port(_) => self.collect_input(decl, part, depth, params),
                     _ => false,
                 },
                 _ => false,
             },
-            BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } if self.through_instances => match &self.design.declaration_data(*item).kind {
-                DeclarationKind::Param(_) => {
-                    params.insert(*item);
+            BodyExpressionKind::Field { expression: whole, name, resolution } => match self.item_of_instance(*resolution) {
+                Some((item, true)) => {
+                    params.insert(item);
                     true
                 }
-                DeclarationKind::Binding(_) => self.collect_let(*item, 0, params),
-                _ => false,
+                Some((item, false)) => self.collect_let(item, part, 0, params),
+                None => {
+                    let read: Vec<String> = std::iter::once(name.text.clone()).chain(part.iter().cloned()).collect();
+                    self.collect(*whole, &read, depth, params)
+                }
             },
             _ => false,
         }
     }
 
-    /// Adds the params the value of the body `let` name `binding` reads; `false` when it reads anything else, or when `binding` is
-    /// no name of a body `let`.
-    fn collect_let(&self, binding: DeclarationId, depth: usize, params: &mut BTreeSet<DeclarationId>) -> bool {
-        let Some(source) = crate::elaboration::constants::ConstEval::body_let_source(self.design, binding) else { return false };
+    /// The param (`true`) or the `let` (`false`) of an instance that a field read resolved to `resolution` is, where the reader reads
+    /// through instances.
+    fn item_of_instance(&self, resolution: PomResolution) -> Option<(DeclarationId, bool)> {
+        let item = resolution.declaration().filter(|_| self.through_instances)?;
+        match self.design.declaration_data(item).kind {
+            DeclarationKind::Param(_) => Some((item, true)),
+            DeclarationKind::Binding(_) => Some((item, false)),
+            _ => None,
+        }
+    }
+
+    /// Adds the params the part `part` of the `let` name `binding` reads; `false` when it reads anything else, or when `binding` is no
+    /// name of a `let` this reader follows.
+    fn collect_let(&self, binding: DeclarationId, part: &[String], depth: usize, params: &mut BTreeSet<DeclarationId>) -> bool {
+        let asked = LetPart { binding, part: part.to_vec(), depth };
+        if let Some(known) = self.read_lets.borrow().get(&asked) {
+            params.extend(known.iter().flatten());
+            return known.is_some();
+        }
+        let Some((value, inner)) = self.let_value(binding, part) else { return false };
         if self.open_lets.borrow().contains(&binding) {
             return false;
         }
         self.open_lets.borrow_mut().push(binding);
-        let reads_params_alone = self.collect(source, depth, params);
+        let mut read = BTreeSet::new();
+        let reads_params_alone = self.collect(value, inner, depth, &mut read);
         self.open_lets.borrow_mut().pop();
+        params.extend(&read);
+        self.read_lets.borrow_mut().insert(asked, reads_params_alone.then_some(read));
         reads_params_alone
     }
 
-    /// Whether the call `call` names a function (or a method) whose body reads nothing but its arguments.
-    fn calls_a_pure_function(&self, call: BodyExpressionId) -> bool {
-        match self.types.callee(call) {
-            Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function)) => self.pure_function(function),
-            _ => false,
+    /// The expression the `let` name `binding` is computed from and the part of it that `part` of the name is: of a `let` of a module's
+    /// body, and of one of an `analog` block that nothing assigns. A name that a pattern takes out of its value reads the whole value.
+    fn let_value<'p>(&self, binding: DeclarationId, part: &'p [String]) -> Option<(BodyExpressionId, &'p [String])> {
+        if let Some(source) = ConstEval::body_let_source(self.design, binding) {
+            return Some((source, if ConstEval::taken_from(self.design, binding).is_some() { &[] } else { part }));
         }
+        let statement = self.design.let_statement(binding)?;
+        self.design.analog_block_statements(self.design.statement_node(statement).owner)?;
+        let BodyStatementKind::Let { initial_value: Some(value), .. } = self.design.statement_node(statement).kind else { return None };
+        let whole = self.design.single_name_let(statement).is_some();
+        (!self.types.is_assigned(binding)).then_some((value, if whole { part } else { &[] }))
     }
 
-    /// Whether the body of the function `function` reads nothing but its arguments: it calls no core function (a probe, the
-    /// environment, `now()`), no module and no function value, and every function it calls is pure as well, the one an
-    /// operator of a written `impl` runs included. The functions it reaches are each looked at once, a recursion included.
-    fn pure_function(&self, function: DeclarationId) -> bool {
-        if let Some(known) = self.pure_functions.borrow().get(&function) {
-            return *known;
-        }
-        let mut reached = BTreeSet::new();
-        let mut pending = vec![function];
-        let mut pure = true;
-        while pure && let Some(next) = pending.pop() {
-            if reached.insert(next) {
-                pure = self.body_reads_arguments_alone(next, &mut pending);
-            }
-        }
-        self.pure_functions.borrow_mut().insert(function, pure);
-        pure
-    }
-
-    /// Whether the body of `function` itself reads nothing but its arguments, the functions it calls added to `called`. A
-    /// function with no body (`extern`, `intrinsic`) is not.
-    fn body_reads_arguments_alone(&self, function: DeclarationId, called: &mut Vec<DeclarationId>) -> bool {
-        let DeclarationKind::Fn(data) = &self.design.declaration_data(function).kind else { return false };
-        let Some(body) = &data.body else { return false };
-        let walk = crate::pom::BodyWalk::new(self.design);
-        let mut expressions = Vec::new();
-        for expression in walk.block_expressions(body) {
-            walk.descendants_depth_first(expression, &mut expressions);
-        }
-        expressions.into_iter().all(|expression| self.pure_expression(expression, called))
-    }
-
-    /// Whether the expression `expression` of a function body reads nothing but the function's arguments: a call in it is
-    /// a catalogue method or a call of a pure function, and an operator a `impl` gives is the call of its function.
-    fn pure_expression(&self, expression: BodyExpressionId, called: &mut Vec<DeclarationId>) -> bool {
-        match &self.design.expression_node(expression).kind {
-            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if self.types.method(expression).is_some() => true,
-            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } => match self.types.callee(expression) {
-                Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function)) => {
-                    called.push(function);
-                    true
-                }
-                _ => false,
-            },
-            // every other expression with a callee is an operator that runs a function (§3.7.8)
-            _ => match self.types.callee(expression) {
-                Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function) | crate::types::Callee::Bound { item: function }) => self.pure_operator(function, called),
-                Some(crate::types::Callee::Core(_) | crate::types::Callee::Module(_)) => false,
-                None => true,
-            },
-        }
-    }
-
-    /// Whether the operator that runs `function` reads nothing but its operands: an `impl`'s function with a body is judged
-    /// by it, an `extern "intrinsic"` one is the engine's operator, and a trait's own declaration (a derive, or a call
-    /// through a bound) is pure when every written `impl` of it is.
-    fn pure_operator(&self, function: DeclarationId, called: &mut Vec<DeclarationId>) -> bool {
-        let DeclarationKind::Fn(data) = &self.design.declaration_data(function).kind else { return false };
-        if data.is_intrinsic() {
-            return true;
-        }
-        if data.body.is_some() {
-            called.push(function);
-            return true;
-        }
-        let written = self.types.implementations_of(function);
-        written.into_iter().filter(|own| *own != function).all(|own| self.pure_operator(own, called))
-    }
-
-    /// Adds the params the caller's argument for the value input `input` reads; `false` when
+    /// Adds the params the part `part` of the caller's argument for the value input `input` reads; `false` when
     /// `input` is no value input of the placement the expression is beneath.
-    fn collect_input(&self, input: DeclarationId, depth: usize, params: &mut BTreeSet<DeclarationId>) -> bool {
+    fn collect_input(&self, input: DeclarationId, part: &[String], depth: usize, params: &mut BTreeSet<DeclarationId>) -> bool {
         if !self.is_operand(input) {
             return false;
         }
@@ -380,7 +359,7 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
         let BodyExpressionKind::Call { arguments: args, .. } = &self.design.expression_node(call).kind else { return false };
         let Some(argument) = args.get(position) else { return false };
         self.through_input.set(true);
-        self.collect(argument.value, depth - 1, params)
+        self.collect(argument.value, part, depth - 1, params)
     }
 }
 
@@ -1004,10 +983,28 @@ impl StructureLowering<'_, '_, '_> {
     /// lowered as written.
     pub(in crate::elaboration) fn folded_condition(&mut self, keys: &Bindings, placements: &[BodyExpressionId], cond: BodyExpressionId) -> Option<bool> {
         let bindings = self.fold_bindings(keys, placements, cond)?;
-        match self.state.constants.value(cond, &bindings) {
+        self.condition_over(&bindings, cond)
+    }
+
+    /// The value of the condition `cond` over `bindings`; `None` when it has none.
+    pub(in crate::elaboration) fn condition_over(&mut self, bindings: &Bindings, cond: BodyExpressionId) -> Option<bool> {
+        match self.evaluated_over(bindings, cond, |constants| constants.value(cond, bindings)) {
             Ok(TypeConstant::Bool(holds)) => Some(holds),
             _ => None,
         }
+    }
+
+    /// The tree of `expr`, written in the frame `placements` lead to, when it is a value of the key params `keys` as
+    /// [`Self::fold_bindings`] says.
+    pub(in crate::elaboration) fn folded_tree(&mut self, keys: &Bindings, placements: &[BodyExpressionId], expr: BodyExpressionId) -> Option<ConstTree> {
+        let bindings = self.fold_bindings(keys, placements, expr)?;
+        self.evaluated_over(&bindings, expr, |constants| constants.tree(expr, &bindings)).ok()
+    }
+
+    /// What `evaluate` gives of `expr` over `bindings`. Where all that `expr` reads is bound, the locals and the composites on the way to
+    /// it may hold what is not: that is no part of the value.
+    pub(super) fn evaluated_over<T>(&mut self, bindings: &Bindings, expr: BodyExpressionId, evaluate: impl FnOnce(&mut ConstEval<'_, '_>) -> T) -> T {
+        if self.reads_known(bindings, expr) { self.state.constants.past_unbound(evaluate) } else { evaluate(&mut self.state.constants) }
     }
 
     /// What `expr`, written in the frame `placements` lead to, is evaluated over for a fold: `keys`
@@ -1015,7 +1012,7 @@ impl StructureLowering<'_, '_, '_> {
     /// value inputs, each the caller's argument evaluated one level up. `None` when `expr` is not a
     /// value of the key params alone, or (beneath a placement) reads no value input, which
     /// the frame lowers as written as it always did.
-    pub(in crate::elaboration) fn fold_bindings(&mut self, keys: &Bindings, placements: &[BodyExpressionId], expr: BodyExpressionId) -> Option<Bindings> {
+    fn fold_bindings(&mut self, keys: &Bindings, placements: &[BodyExpressionId], expr: BodyExpressionId) -> Option<Bindings> {
         let reads = StructuralParamReads::within(self.state.design, self.state.types, placements);
         let params = reads.of(expr)?;
         if keys.is_empty() || !params.iter().all(|param| keys.get(*param).is_some()) || (!placements.is_empty() && !reads.reads_an_input()) {
@@ -1068,7 +1065,7 @@ impl StructureLowering<'_, '_, '_> {
     /// (`ConstEval::taken_arm`), with every name its pattern binds a constant of the arm. `None` when the value or a guard is
     /// not known, no arm is taken, or a name is no constant: one with no constant form, or one a body assigns.
     pub(in crate::elaboration) fn constant_arm(&mut self, bindings: &Bindings, scrutinee: BodyExpressionId, arms: &[BodyArm]) -> Option<ReducedArm> {
-        let taken = self.state.constants.taken_arm(scrutinee, arms, bindings)?;
+        let taken = self.evaluated_over(bindings, scrutinee, |constants| constants.taken_arm(scrutinee, arms, bindings))?;
         let pattern = arms[taken.position].pattern;
         let arm = self.arm_with_names(scrutinee, taken.position, taken.names);
         let constant = self.state.design.pattern_bindings(pattern).into_iter().all(|name| arm.names.get(name).is_some() && !self.state.types.is_assigned(name));
@@ -1125,7 +1122,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Whether `expr` folds to the real zero.
     fn is_constant_zero(&mut self, expr: BodyExpressionId) -> bool {
-        matches!(self.state.constants.value(expr, &Bindings::new()), Ok(TypeConstant::Real(value)) if value.get() == 0.0)
+        matches!(self.evaluated_over(&Bindings::new(), expr, |constants| constants.value(expr, &Bindings::new())), Ok(TypeConstant::Real(value)) if value.get() == 0.0)
     }
 
     /// The branches (sorted pairs of ends) whose flow an expression of `module`, or of a module it

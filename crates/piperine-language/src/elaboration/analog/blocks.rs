@@ -281,11 +281,14 @@ impl AnalogLowering<'_, '_, '_> {
     fn analysis_kind(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<ValueAnalysisKind> {
         let chain = self.structure().placement_chain(scope.values.frame);
         let keys = scope.values.keys.clone();
-        let bindings = match self.structure().fold_bindings(&keys, &chain, expr) {
-            Some(bindings) => bindings,
-            None => self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled),
+        let folded = match self.structure().folded_tree(&keys, &chain, expr) {
+            Some(tree) => Ok(tree),
+            None => {
+                let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+                self.state.constants.tree(expr, &bindings)
+            }
         };
-        let tag = match self.state.constants.tree(expr, &bindings) {
+        let tag = match folded {
             Ok(ConstTree::Scalar(TypeConstant::Integer(tag))) => Some(tag),
             Ok(_) => None,
             Err(fault) => {

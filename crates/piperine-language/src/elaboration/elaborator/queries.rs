@@ -40,12 +40,17 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.state.design.declaration_data(function).children.iter().any(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)) && (self.state.types.handle(*child) || self.holds_optional_node(self.typed_local(*child).as_ref())))
     }
 
+    /// The `let` statement that binds `local` with a name.
+    fn named_let(&self, local: DeclarationId) -> Option<crate::pom::BodyStatementId> {
+        self.state.design.let_statement(local).filter(|statement| self.state.design.single_name_let(*statement) == Some(local))
+    }
+
     /// The initializer of the `let` that binds `local` with a name, in a statement or a module's body.
     pub(in crate::elaboration) fn let_initializer(&self, local: DeclarationId) -> Option<BodyExpressionId> {
         if let Some(value) = self.body_let_value(local) {
             return Some(value);
         }
-        match self.state.design.statement_node(self.design_index().let_of(local)?).kind {
+        match self.state.design.statement_node(self.named_let(local)?).kind {
             BodyStatementKind::Let { initial_value, .. } => initial_value,
             _ => None,
         }
@@ -133,7 +138,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// The statements of the block that declares the `let` `local` with a name, and the index of its `let` among them: the body
     /// of a function, an `analog` block or a reaction, or a block of an expression of the same owner.
     pub(in crate::elaboration) fn block_declaring(&self, local: DeclarationId) -> Option<(Vec<crate::pom::BodyStatementId>, usize)> {
-        let statement = self.design_index().let_of(local)?;
+        let statement = self.named_let(local)?;
         let declares = |candidate: &crate::pom::BodyStatementId| *candidate == statement;
         let owner = self.state.design.statement_node(statement).owner;
         let mut blocks: Vec<Vec<crate::pom::BodyStatementId>> = match &self.state.design.declaration_data(owner).kind {

@@ -94,7 +94,7 @@ impl StructureLowering<'_, '_, '_> {
                     if !self.reads_known(bindings, expression) {
                         return None;
                     }
-                    let taken = self.state.constants.taken_let(pattern, expression, bindings)?;
+                    let taken = self.state.constants.past_unbound(|constants| constants.taken_let(pattern, expression, bindings))?;
                     Some(self.arm_with_names(expression, taken.position, taken.names))
                 }
                 _ => match self.constant_of(bindings, condition)? {
@@ -106,7 +106,7 @@ impl StructureLowering<'_, '_, '_> {
                 if !self.reads_known(bindings, scrutinee) {
                     return None;
                 }
-                let taken = self.state.constants.taken_arm(scrutinee, &arms, bindings)?;
+                let taken = self.state.constants.past_unbound(|constants| constants.taken_arm(scrutinee, &arms, bindings))?;
                 Some(self.arm_with_names(scrutinee, taken.position, taken.names))
             }
             _ => None,
@@ -216,11 +216,11 @@ impl StructureLowering<'_, '_, '_> {
         if !self.reads_known(bindings, expression) {
             return None;
         }
-        self.state.constants.value(expression, bindings).ok()
+        self.state.constants.past_unbound(|constants| constants.value(expression, bindings)).ok()
     }
 
     /// Whether `expression` reads only constants, and params and names of taken arms `bindings` holds.
-    fn reads_known(&self, bindings: &Bindings, expression: BodyExpressionId) -> bool {
+    pub(super) fn reads_known(&self, bindings: &Bindings, expression: BodyExpressionId) -> bool {
         let read = StructuralParamReads::new(self.state.design, self.state.types).knowing(bindings).of(expression);
         read.is_some_and(|read| read.iter().all(|param| bindings.get(*param).is_some()))
     }

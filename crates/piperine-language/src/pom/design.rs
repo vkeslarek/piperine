@@ -109,6 +109,11 @@ impl Design {
         self.index.0.get_or_init(|| IndexBuilder::new(self).build())
     }
 
+    /// The `let` statement of a block whose pattern binds the name `binding`; `None` for any other name.
+    pub(crate) fn let_statement(&self, binding: DeclarationId) -> Option<BodyStatementId> {
+        self.index().let_statement(binding)
+    }
+
     /// Whether `declaration` is written in the crate `std`.
     pub fn is_declared_in_std(&self, declaration: DeclarationId) -> bool {
         self.file_data(self.declaration_data(declaration).file).crate_id == self.std_crate

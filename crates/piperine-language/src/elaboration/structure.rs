@@ -10,6 +10,7 @@ pub(super) mod callables;
 mod children;
 pub(super) mod choices;
 pub(super) mod frame_params;
+mod function_reads;
 pub(super) mod generated_arrays;
 mod external;
 pub(super) mod generation;
