@@ -191,6 +191,27 @@ digital for Top {
     );
 }
 
+/// `decode` of a generic type takes its arguments from the type expected of the call, in a const and in a reaction.
+#[test]
+fn a_generic_decode_takes_its_arguments_from_the_expected_type() {
+    Required::pass(
+        "#[derive(Repr, PartialEq)] struct G<T> { a: T, b: bool }
+const O: Option<G<u8>> = G::decode([true, false, false, false, false, false, false, false, false]);
+const P: Option<Option<u8>> = Option::decode([true, false, false, false, false, false, false, false, false]);
+module Top() {}
+digital for Top {
+    on at(1n) {
+        require(\"struct\", O == Some(G { a: 1, b: false }));
+        require(\"option\", P == Some(Some(0)));
+        let q: Option<G<u8>> = G::decode([false, false, false, false, false, false, false, false, true]);
+        require(\"run\", q == Some(G { a: 128, b: false }));
+    }
+}
+",
+        &["struct", "option", "run"],
+    );
+}
+
 /// `.iter()` over instances a `for` names (§8.4.6) reads as the `for` over them does: instances with a result give their
 /// results, `v(a) * 2 = 6` twice, and a part of one reads them; instances with no result are values no run holds, `E0112`
 /// by either form.
