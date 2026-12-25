@@ -247,7 +247,7 @@ pub(super) struct ExplicitSearch<'s, 'd, 't> {
     /// The module.
     module: DeclarationId,
     /// Its `analog` blocks.
-    pub(super) blocks: Vec<DeclarationId>,
+    blocks: Vec<DeclarationId>,
     /// The def-use table of each of them, made for a search (`ExplicitSearch::run`).
     tables: BTreeMap<DeclarationId, Rc<BlockDependencies>>,
     /// Where it names each node.
@@ -261,13 +261,7 @@ pub(super) struct ExplicitSearch<'s, 'd, 't> {
 impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     /// The search in `module`, whose nodes are named by `uses`, with no candidate.
     pub(super) fn over(elaboration: &'s Elaboration<'d, 't>, module: DeclarationId, uses: NodeUses) -> Self {
-        let design = elaboration.state.design;
-        let is_analog = |block: &DeclarationId| matches!(&design.declaration_data(*block).kind, DeclarationKind::Behavior(behavior) if behavior.kind == BehaviorKind::Analog);
-        let blocks = match &design.declaration_data(module).kind {
-            DeclarationKind::Module(data) => data.behaviors.iter().copied().filter(is_analog).collect(),
-            _ => Vec::new(),
-        };
-        ExplicitSearch { elaboration, module, blocks, tables: BTreeMap::new(), uses, definitions: BTreeMap::new(), steps: Cell::new(0) }
+        ExplicitSearch { elaboration, module, blocks: elaboration.analog_blocks(module), tables: BTreeMap::new(), uses, definitions: BTreeMap::new(), steps: Cell::new(0) }
     }
 
     /// Makes the def-use table of each `analog` block.
@@ -310,20 +304,13 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             match named {
                 NodeUse::Read => {}
                 NodeUse::Target(target) => targets.push(*target),
-                NodeUse::Passed { module: owner, port: node } | NodeUse::Given { function: owner, parameter: node } if self.only_reads(*owner, *node, &mut BTreeSet::new()) => {}
+                NodeUse::Passed { module: owner, port: node } | NodeUse::Given { function: owner, parameter: node } if self.elaboration.only_reads(*owner, *node, &mut BTreeSet::new()) => {}
                 NodeUse::Passed { .. } | NodeUse::Given { .. } | NodeUse::Node => return None,
             }
         }
         let [target] = targets[..] else { return None };
         let design = self.elaboration.state.design;
-        let BodyExpressionKind::Call { callee, .. } = &design.expression_node(target).kind else { return None };
-        let nodes = self.elaboration.call_arguments(target);
-        let to_ground = match nodes[..] {
-            [_] => true,
-            [_, second] => self.is_ground(second),
-            _ => false,
-        };
-        if self.elaboration.quantity_role(*callee) != Some(ProbeRole::Potential) || !to_ground || self.elaboration.state.design.named_by(nodes[0]) != Some(signal) {
+        if !self.elaboration.contributes_a_potential_alone(target) || self.elaboration.call_arguments(target).first().and_then(|node| design.named_by(*node)) != Some(signal) {
             return None;
         }
         self.blocks.iter().find_map(|block| {
@@ -335,44 +322,13 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         })
     }
 
-    /// Whether the node argument `argument` is the reference, `gnd`.
-    pub(super) fn is_ground(&self, argument: BodyExpressionId) -> bool {
-        let design = self.elaboration.state.design;
-        let argument = self.elaboration.state.design.inside_parentheses(argument);
-        matches!(&design.expression_node(argument).kind, BodyExpressionKind::Path(path) if matches!(design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Ground)))
-    }
-
-    /// Whether `owner` reads the potential of its node `node`, the port of a module or the parameter of a function, and does nothing
-    /// else with it. `visited` holds the nodes being asked about: a module that places itself is refused elsewhere (`E0341`), and a
-    /// function that calls itself reads no more than its body does.
-    pub(super) fn only_reads(&self, owner: DeclarationId, node: DeclarationId, visited: &mut BTreeSet<DeclarationId>) -> bool {
-        if !visited.insert(node) {
-            return true;
-        }
-        let uses = NodeUses::of(self.elaboration, owner);
-        uses.uses.get(&node).is_none_or(|uses| uses.iter().all(|(_, named)| match named {
-            NodeUse::Read => true,
-            NodeUse::Passed { module: owner, port: node } | NodeUse::Given { function: owner, parameter: node } => self.only_reads(*owner, *node, visited),
-            NodeUse::Target(_) | NodeUse::Node => false,
-        }))
-    }
-
-    /// Whether `node` is given to a port of an operator that another module reads by its name (`c.op.p`), directly or through the
-    /// operators that port is given to: the reader finds a node of the body there (`reach/slots.rs`). `visited` holds the ports asked about.
-    pub(super) fn is_given_to_a_reached_port(&self, uses: &NodeUses, node: DeclarationId, reached: &ReachedItems, visited: &mut BTreeSet<DeclarationId>) -> bool {
-        uses.uses.get(&node).into_iter().flatten().any(|(_, named)| match named {
-            NodeUse::Passed { module, port } if visited.insert(*port) => reached.names_item(self.elaboration.state.design, *port) || self.is_given_to_a_reached_port(&NodeUses::of(self.elaboration, *module), *port, reached, visited),
-            _ => false,
-        })
-    }
-
     /// The signals another module reads: named by a field expression, by the value of a `let` of this module that one names, or as a port of
     /// an operator they are given to. The reader of a `let` follows a derivative through the signals the `let` reads
     /// (`reach/signal_copies.rs`), so what the values contributed to those read is read too.
     pub(super) fn read_by_others(&self, reached: &ReachedItems) -> BTreeSet<DeclarationId> {
         let design = self.elaboration.state.design;
         let is_reached = |declaration: DeclarationId| reached.names_item(design, declaration);
-        let is_read = |signal: &DeclarationId| is_reached(*signal) || self.is_given_to_a_reached_port(&self.uses, *signal, reached, &mut BTreeSet::new());
+        let is_read = |signal: &DeclarationId| is_reached(*signal) || self.elaboration.is_given_to_a_reached_port(&self.uses, *signal, reached, &mut BTreeSet::new());
         let mut read = BTreeSet::new();
         for binding in self.body_lets().into_iter().filter(|binding| is_reached(*binding)) {
             if let Some(value) = self.elaboration.body_let_source(binding) {
@@ -435,7 +391,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             if let BodyExpressionKind::Call { callee, .. } = kind {
                 // the last accepted solution is no part of this one
                 if self.elaboration.state.types.core_item(expression) == Some(LanguageItem::LastAccepted) {
-                    let carrier = self.inside(expression).into_iter().filter_map(|inside| self.elaboration.state.design.path_declaration(inside));
+                    let carrier = self.elaboration.expressions_in(expression).into_iter().filter_map(|inside| self.elaboration.state.design.path_declaration(inside));
                     reached.past.extend(carrier.filter(|named| matches!(design.declaration_data(*named).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_))));
                     continue;
                 }
@@ -479,7 +435,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     fn stands_for_its_value(&self, signal: DeclarationId) -> bool {
         let value = self.definitions[&signal].value;
         let reached = self.reach(&[value]);
-        !reached.nodes.contains(&signal) && !self.makes_a_place(value) && reached.flows.iter().all(|flow| self.is_solved_flow(*flow))
+        !reached.nodes.contains(&signal) && !self.elaboration.makes_a_place(value) && reached.flows.iter().all(|flow| self.is_solved_flow(*flow))
     }
 
     /// Whether nothing outside the solve can tell the expression of `signal` from its unknown (`explicit_readers.rs`): the value moves
@@ -493,38 +449,9 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         if sources.hold_the_left_value() {
             return true;
         }
-        let inside: BTreeSet<BodyExpressionId> = self.inside(value).into_iter().collect();
+        let inside: BTreeSet<BodyExpressionId> = self.elaboration.expressions_in(value).into_iter().collect();
         let reads = self.uses.uses.get(&signal).into_iter().flatten().filter(|(read, named)| !matches!(named, NodeUse::Target(_)) && !inside.contains(read)).map(|(read, _)| *read);
         self.elaboration.readers_of(self.module, reads).cannot_tell(sources)
-    }
-
-    /// Whether `value` itself holds a placement of a module, or a core form that has one place in the block.
-    pub(super) fn makes_a_place(&self, value: BodyExpressionId) -> bool {
-        self.inside(value).into_iter().any(|expression| match self.elaboration.state.types.callee(expression) {
-            Some(Callee::Module(_)) => true,
-            Some(Callee::Core(item)) => CoreSite::of(Some(item)).is_some_and(CoreSite::has_one_place),
-            // a function, or a closure a `let` names, that limits: its site is of the block that calls it
-            Some(Callee::Function(function) | Callee::Method(function) | Callee::Bound { item: function }) => self.elaboration.function_reach(function).limits,
-            // one the run chooses may be such a closure
-            None if let BodyExpressionKind::Call { callee, .. } = self.elaboration.state.design.expression_node(expression).kind && self.elaboration.is_numbered(callee) => true,
-            None => self.elaboration.state.design.path_declaration(expression).is_some_and(|name| self.is_limiting_closure(name)),
-        })
-    }
-
-    /// Whether `name` is a `let` that binds a closure whose body limits.
-    fn is_limiting_closure(&self, name: DeclarationId) -> bool {
-        if !matches!(self.elaboration.typed_local(name), Some(CheckedType::Fn(..))) {
-            return false;
-        }
-        let Some(value) = self.elaboration.let_initializer(name).map(|value| self.elaboration.state.design.inside_parentheses(value)) else { return false };
-        matches!(self.elaboration.state.design.expression_node(value).kind, BodyExpressionKind::Closure { .. }) && self.elaboration.expression_reach(value).limits
-    }
-
-    /// `expression` and every expression below it.
-    pub(super) fn inside(&self, expression: BodyExpressionId) -> Vec<BodyExpressionId> {
-        let mut inside = Vec::new();
-        BodyWalk::new(self.elaboration.state.design).descendants_depth_first(expression, &mut inside);
-        inside
     }
 
     /// Whether the flow the probe `probe` reads is that of a branch the module gives a potential contribution, which the solver
@@ -547,7 +474,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     fn ends(&self, probe: BodyExpressionId) -> Option<[Option<DeclarationId>; 2]> {
         let end = |argument: BodyExpressionId| match self.elaboration.state.design.named_by(argument) {
             Some(node) => Some(Some(node)),
-            None => self.is_ground(argument).then_some(None),
+            None => self.elaboration.is_reference(argument).then_some(None),
         };
         let mut ends = match self.elaboration.call_arguments(probe)[..] {
             [plus] => [end(plus)?, None],
@@ -580,8 +507,8 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         loop {
             let before = held.len();
             for (signal, definition) in &self.definitions {
-                let named: Vec<DeclarationId> = self.inside(definition.value).into_iter().filter_map(|expression| self.elaboration.state.design.path_declaration(expression)).collect();
-                if named.iter().any(|name| held.contains(name) || self.is_block_let(*name, definition)) {
+                let named: Vec<DeclarationId> = self.elaboration.expressions_in(definition.value).into_iter().filter_map(|expression| self.elaboration.state.design.path_declaration(expression)).collect();
+                if named.iter().any(|name| held.contains(name) || self.elaboration.is_block_let(*name, definition)) {
                     held.insert(*signal);
                 }
             }
@@ -591,22 +518,12 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         }
     }
 
-    /// Whether `name` is a `let` of the block around the contribution `definition`: neither one of the module's body nor one the
-    /// expression binds itself.
-    pub(super) fn is_block_let(&self, name: DeclarationId, definition: &NodeDefinition) -> bool {
-        let design = self.elaboration.state.design;
-        let data = design.declaration_data(name);
-        let expression = design.expression_node(definition.value).span;
-        let own = expression.start <= data.span.start && data.span.end <= expression.end;
-        matches!(data.kind, DeclarationKind::Binding(_)) && !own && self.elaboration.body_let_value(name).is_none()
-    }
-
     /// Whether every read of `signal` stands in the block of its contribution, after it, and is evaluated there: not in the
     /// argument of a placement, which is read where the placed module reads its input.
     fn reads_follow_the_binding(&self, signal: DeclarationId) -> bool {
         let definition = &self.definitions[&signal];
         let design = self.elaboration.state.design;
-        let own: BTreeSet<BodyExpressionId> = self.inside(definition.value).into_iter().collect();
+        let own: BTreeSet<BodyExpressionId> = self.elaboration.expressions_in(definition.value).into_iter().collect();
         self.uses.uses.get(&signal).into_iter().flatten().all(|(expression, named)| match named {
             NodeUse::Target(_) => true,
             // a read of its own last accepted value, in the expression itself
@@ -712,6 +629,79 @@ impl NodeUses {
 }
 
 impl Elaboration<'_, '_> {
+    /// The `analog` blocks of `module`; none for a declaration that is no module.
+    pub(super) fn analog_blocks(&self, module: DeclarationId) -> Vec<DeclarationId> {
+        let design = self.state.design;
+        let is_analog = |block: &DeclarationId| matches!(&design.declaration_data(*block).kind, DeclarationKind::Behavior(behavior) if behavior.kind == BehaviorKind::Analog);
+        match &design.declaration_data(module).kind {
+            DeclarationKind::Module(data) => data.behaviors.iter().copied().filter(is_analog).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Whether the node argument `argument` is the reference.
+    pub(super) fn is_reference(&self, argument: BodyExpressionId) -> bool {
+        let design = self.state.design;
+        let argument = self.state.design.inside_parentheses(argument);
+        matches!(&design.expression_node(argument).kind, BodyExpressionKind::Path(path) if matches!(design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Ground)))
+    }
+
+    /// Whether `owner` reads the potential of its node `node`, the port of a module or the parameter of a function, and does nothing
+    /// else with it. `visited` holds the nodes being asked about: a module that places itself is refused elsewhere (`E0341`), and a
+    /// function that calls itself reads no more than its body does.
+    pub(super) fn only_reads(&self, owner: DeclarationId, node: DeclarationId, visited: &mut BTreeSet<DeclarationId>) -> bool {
+        if !visited.insert(node) {
+            return true;
+        }
+        let uses = NodeUses::of(self, owner);
+        uses.uses.get(&node).is_none_or(|uses| uses.iter().all(|(_, named)| match named {
+            NodeUse::Read => true,
+            NodeUse::Passed { module: owner, port: node } | NodeUse::Given { function: owner, parameter: node } => self.only_reads(*owner, *node, visited),
+            NodeUse::Target(_) | NodeUse::Node => false,
+        }))
+    }
+
+    /// Whether `node` is given to a port of an operator that another module reads by its name (`c.op.p`), directly or through the
+    /// operators that port is given to: the reader finds a node of the body there (`reach/slots.rs`). `visited` holds the ports asked about.
+    pub(super) fn is_given_to_a_reached_port(&self, uses: &NodeUses, node: DeclarationId, reached: &ReachedItems, visited: &mut BTreeSet<DeclarationId>) -> bool {
+        uses.uses.get(&node).into_iter().flatten().any(|(_, named)| match named {
+            NodeUse::Passed { module, port } if visited.insert(*port) => reached.names_item(self.state.design, *port) || self.is_given_to_a_reached_port(&NodeUses::of(self, *module), *port, reached, visited),
+            _ => false,
+        })
+    }
+
+    /// Whether `value` itself holds a placement of a module, or a core form that has one place in the block.
+    pub(super) fn makes_a_place(&self, value: BodyExpressionId) -> bool {
+        self.expressions_in(value).into_iter().any(|expression| match self.state.types.callee(expression) {
+            Some(Callee::Module(_)) => true,
+            Some(Callee::Core(item)) => CoreSite::of(Some(item)).is_some_and(CoreSite::has_one_place),
+            // a function, or a closure a `let` names, that limits: its site is of the block that calls it
+            Some(Callee::Function(function) | Callee::Method(function) | Callee::Bound { item: function }) => self.function_reach(function).limits,
+            // one the run chooses may be such a closure
+            None if let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(expression).kind && self.is_numbered(callee) => true,
+            None => self.state.design.path_declaration(expression).is_some_and(|name| self.is_limiting_closure(name)),
+        })
+    }
+
+    /// Whether `name` is a `let` that binds a closure whose body limits.
+    fn is_limiting_closure(&self, name: DeclarationId) -> bool {
+        if !matches!(self.typed_local(name), Some(CheckedType::Fn(..))) {
+            return false;
+        }
+        let Some(value) = self.let_initializer(name).map(|value| self.state.design.inside_parentheses(value)) else { return false };
+        matches!(self.state.design.expression_node(value).kind, BodyExpressionKind::Closure { .. }) && self.expression_reach(value).limits
+    }
+
+    /// Whether `name` is a `let` of the block around the contribution `definition`: neither one of the module's body nor one the
+    /// expression binds itself.
+    pub(super) fn is_block_let(&self, name: DeclarationId, definition: &NodeDefinition) -> bool {
+        let design = self.state.design;
+        let data = design.declaration_data(name);
+        let expression = design.expression_node(definition.value).span;
+        let own = expression.start <= data.span.start && data.span.end <= expression.end;
+        matches!(data.kind, DeclarationKind::Binding(_)) && !own && self.body_let_value(name).is_none()
+    }
+
     /// The arguments of the call `call` as the checker bound them, those left out omitted.
     pub(super) fn call_arguments(&self, call: BodyExpressionId) -> Vec<BodyExpressionId> {
         match (self.state.types.binding(call), &self.state.design.expression_node(call).kind) {
