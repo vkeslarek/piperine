@@ -70,4 +70,10 @@ Blocks with `data-cli-lines` hold the whole output of their command; the attribu
 3. Two records of one reaction in one microstep print `flip` before `state` although `state` is emitted first
    (`debounce.msl`, `--stream state --stream flip`, at 5.5 ms). The page asks for one stream per command.
 4. `piperine test` takes no `--param`; the failing run of the page is a third run table with `params`.
-5. The kit at `/var/tmp/book-kit/` has no `piperine` module in its Python yet, so the host box was not run again.
+5. (Closed: the host box was run again with the kit, see the last section.)
+
+## Host box, run again (2026-12-25)
+
+The Python and the Rust program of the box `verdict` were run with the kit (`/var/tmp/book-kit/run-python.sh`,
+`run-rust.sh`, commit 8180cdbc0) as they stand on the page: both print the output block, byte for byte. Files:
+`/var/tmp/bk1b/host/verdict/`. Nothing on the page changed.

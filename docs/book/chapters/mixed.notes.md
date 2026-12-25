@@ -77,3 +77,9 @@ compare the body of `PowerStage` and ignore a leading `pub`.
    set of time points differs. A re-pin after a solver change will move these rows.
 
 Blocks with `data-cli-lines` hold the whole output of their command; the attribute picks the lines the page shows.
+
+## Host box, run again (2026-12-25)
+
+The Python and the Rust program of the box `period` were run with the kit (`/var/tmp/book-kit/run-python.sh`,
+`run-rust.sh`, commit 8180cdbc0) as they stand on the page: both print the output block, byte for byte. Files:
+`/var/tmp/bk1b/host/period/`. Nothing on the page changed.

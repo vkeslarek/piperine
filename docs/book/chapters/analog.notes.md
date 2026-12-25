@@ -54,3 +54,9 @@ except the two refused on purpose. The files as run are in `/var/tmp/bk1b/ch7/`.
    "a bare `exp` that overflowed" for E0507; the row is kept, but this case does not show it.
 
 Blocks with `data-cli-lines` hold the whole output of their command; the attribute picks the lines the page shows.
+
+## Host box, run again (2026-12-25)
+
+The Python and the Rust program of the box `frame` were run with the kit (`/var/tmp/book-kit/run-python.sh`,
+`run-rust.sh`, commit 8180cdbc0) as they stand on the page: both print the output block, byte for byte. Files:
+`/var/tmp/bk1b/host/frame/`. Nothing on the page changed.
