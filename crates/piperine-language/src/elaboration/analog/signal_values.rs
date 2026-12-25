@@ -275,9 +275,8 @@ impl OrderedStatement {
     /// Whether this statement, which stands before `later`, has to stay before it.
     fn stays_before(&self, later: &OrderedStatement) -> bool {
         let (first, second) = (&self.facts, &later.facts);
-        let values = !first.writes.is_disjoint(&second.reads) || !first.writes.is_disjoint(&second.writes) || !first.reads.is_disjoint(&second.writes);
         let flows = !first.adds.is_disjoint(&second.flow_reads) || !first.flow_reads.is_disjoint(&second.adds);
-        values || flows || (first.effects && second.effects) || !first.writes.is_disjoint(&later.signals)
+        first.gives_a_value_order(second) || flows || (first.effects && second.effects) || !first.writes.is_disjoint(&later.signals)
     }
 
     /// Moves the statement at `last`, with the statements it depends on, ahead of the one at `first`; `false`, moving nothing, when it

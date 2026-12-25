@@ -131,8 +131,8 @@ impl AnalogLowering<'_, '_, '_> {
             SymbolicSelector::Condition(condition) => self.folded_choice(scope, condition),
             SymbolicSelector::Pattern { pattern, .. } if self.takes_every_value(pattern) => Some(true),
             SymbolicSelector::Pattern { subject, pattern } => {
-                let bindings = self.scope_bindings(scope).naming_nodes();
-                self.state.constants.matched_names(pattern, subject, &bindings).ok().map(|matched| matched.is_some())
+                let bindings = self.scope_bindings(scope);
+                self.state.constants.naming_nodes(|constants| constants.matched_names(pattern, subject, &bindings)).ok().map(|matched| matched.is_some())
             }
         };
         match holds {

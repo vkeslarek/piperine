@@ -194,33 +194,6 @@ impl<'d, 't> ConstEval<'d, 't> {
         }
     }
 
-    /// The value `local` holds after the statements `stmts` run at elaboration over `bindings` (a node chosen by a `let` its body
-    /// assigns, §1.4.7). A statement that does not fold (a contribution, a `let` of a probe) runs no further: its `let` binds
-    /// nothing and every local it assigns is forgotten, so a later read of one does not fold either. `None` when `local` has no scalar value
-    /// then.
-    pub(in crate::elaboration) fn local_after(&mut self, at: BodyExpressionId, stmts: &[BodyStatementId], local: DeclarationId, bindings: &Bindings) -> Option<TypeConstant> {
-        let outer = std::mem::take(&mut self.locals);
-        for stmt in stmts {
-            if self.exec_block(at, &[*stmt], bindings).is_err() {
-                self.leaving = None;
-                for written in self.written_by(*stmt) {
-                    self.locals.remove(&written);
-                }
-            }
-        }
-        let value = self.locals.get(&local).copied().filter(|value| self.composite_of(*value).is_none());
-        self.locals = outer;
-        value
-    }
-
-    /// The value of `expr` over `bindings` with locals of its own: what it assigns (`{ s = !s; s }`) is gone once it is folded.
-    pub(in crate::elaboration) fn value_in_a_scope_of_its_own(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let outer = std::mem::take(&mut self.locals);
-        let value = self.value(expr, bindings);
-        self.locals = outer;
-        value
-    }
-
     /// The arm of `arms` that a `match` on `scrutinee` takes over `bindings`: the first whose pattern accepts the value and whose
     /// guard holds, with what the names its pattern binds hold. `None` when the value or a guard is not known here, or when no arm is
     /// taken.

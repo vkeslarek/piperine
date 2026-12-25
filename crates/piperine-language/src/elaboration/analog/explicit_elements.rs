@@ -158,7 +158,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
             let named = uses.uses.get(&array).map(Vec::as_slice).unwrap_or_default();
             let resolved = named.iter().all(|(path, named)| {
                 let Some(places) = self.places(array, *path, &LoopPass::default()) else { return false };
-                let passed = matches!(named, NodeUse::Passed { module: owner, port: node } | NodeUse::Given { function: owner, parameter: node } if self.elaboration.only_reads_node(*owner, *node));
+                let passed = matches!(named, NodeUse::Passed { module: owner, port: node } | NodeUse::Given { function: owner, parameter: node } if self.elaboration.only_reads(*owner, *node, &mut BTreeSet::new()));
                 for (elements, pass) in places {
                     match named {
                         NodeUse::Target(target) if elements.end - elements.start == 1 => defined.entry(elements.start).or_default().push((*target, pass)),
@@ -203,7 +203,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
             let (value, pass) = (self.definitions[name].written.value, self.definitions[name].pass.clone());
             let named = self.elements_named(value, &pass);
             let reach = self.reach(value, &pass);
-            if reach.solved && !self.elaboration.value_makes_a_place(value) {
+            if reach.solved && !self.elaboration.makes_a_place(value) {
                 solved.insert(*name);
             }
             if let Some(definition) = self.definitions.get_mut(name) {
@@ -296,11 +296,10 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
 
     /// The candidates whose value names a `let` of the block, or a node held in it, directly or through another such candidate.
     fn held_in_block(&self) -> BTreeSet<ElementName> {
-        let search = ExplicitSearch::over(self.elaboration, self.module, NodeUses::none());
         let names_a_block_value = |definition: &ElementDefinition| {
-            search.inside(definition.written.value).into_iter().filter_map(|expression| self.elaboration.state.design.path_declaration(expression)).any(|named| {
+            self.elaboration.expressions_in(definition.written.value).into_iter().filter_map(|expression| self.elaboration.state.design.path_declaration(expression)).any(|named| {
                 let counts = definition.pass.binds(named);
-                (!counts && search.is_block_let(named, &definition.written)) || self.signals.iter().any(|signal| signal.declaration == named && signal.holding != Holding::Body)
+                (!counts && self.elaboration.is_block_let(named, &definition.written)) || self.signals.iter().any(|signal| signal.declaration == named && signal.holding != Holding::Body)
             })
         };
         let mut held: BTreeSet<ElementName> = self.definitions.iter().filter(|(_, definition)| names_a_block_value(definition)).map(|(name, _)| *name).collect();
@@ -494,24 +493,9 @@ impl Elaboration<'_, '_> {
         let mut search = ExplicitSearch::over(self, module, NodeUses::none());
         search.read_blocks();
         let mut read = search.read_by_others(reached);
-        let is_read = |array: &DeclarationId| reached.names_item(self.state.design, *array) || search.is_given_to_a_reached_port(uses, *array, reached, &mut BTreeSet::new());
+        let is_read = |array: &DeclarationId| reached.names_item(self.state.design, *array) || self.is_given_to_a_reached_port(uses, *array, reached, &mut BTreeSet::new());
         read.extend(arrays.iter().copied().filter(is_read));
         read
-    }
-
-    /// Whether `owner` reads the potential of `node`, its node port or its parameter, and does nothing else with it.
-    fn only_reads_node(&self, owner: DeclarationId, node: DeclarationId) -> bool {
-        ExplicitSearch::over(self, owner, NodeUses::none()).only_reads(owner, node, &mut BTreeSet::new())
-    }
-
-    /// Whether `value` places a module or holds a core form that has one place in the block.
-    fn value_makes_a_place(&self, value: BodyExpressionId) -> bool {
-        ExplicitSearch::over(self, self.state.design.expression_node(value).owner, NodeUses::none()).makes_a_place(value)
-    }
-
-    /// Whether the node argument `argument` is the reference.
-    pub(super) fn is_reference(&self, argument: BodyExpressionId) -> bool {
-        ExplicitSearch::over(self, self.state.design.expression_node(argument).owner, NodeUses::none()).is_ground(argument)
     }
 
     /// Whether `target`, the left side of a contribution, is the potential of its first node against the reference.
@@ -543,7 +527,7 @@ impl Elaboration<'_, '_> {
     fn contributions_of_each_iteration(&self, module: DeclarationId) -> BTreeMap<BodyExpressionId, NodeDefinition> {
         let design = self.state.design;
         let mut found = BTreeMap::new();
-        for block in ExplicitSearch::over(self, module, NodeUses::none()).blocks {
+        for block in self.analog_blocks(module) {
             let DeclarationKind::Behavior(behavior) = &design.declaration_data(block).kind else { continue };
             let mut open: Vec<BodyStatementId> = behavior.body.clone();
             while let Some(statement) = open.pop() {
@@ -574,7 +558,7 @@ impl Elaboration<'_, '_> {
     /// The left sides of the potential contributions of `module`, wherever its `analog` blocks write them.
     fn potential_contributions(&self, module: DeclarationId) -> Vec<BodyExpressionId> {
         let design = self.state.design;
-        let blocks = ExplicitSearch::over(self, module, NodeUses::none()).blocks;
+        let blocks = self.analog_blocks(module);
         let statements = blocks.iter().filter_map(|block| match &design.declaration_data(*block).kind {
             DeclarationKind::Behavior(behavior) => Some(BodyWalk::new(design).nested_statements(&behavior.body)),
             _ => None,
@@ -593,7 +577,7 @@ impl Elaboration<'_, '_> {
     fn writes_of_block_lets(&mut self, module: DeclarationId) -> BTreeMap<DeclarationId, Vec<BodyExpressionId>> {
         let design = self.state.design;
         let mut writes: BTreeMap<DeclarationId, Vec<BodyExpressionId>> = BTreeMap::new();
-        for block in ExplicitSearch::over(self, module, NodeUses::none()).blocks {
+        for block in self.analog_blocks(module) {
             let DeclarationKind::Behavior(behavior) = &design.declaration_data(block).kind else { continue };
             for statement in BodyWalk::new(design).nested_statements(&behavior.body) {
                 let BodyStatementKind::Let { pattern, initial_value: Some(value), .. } = &design.statement_node(statement).kind else { continue };

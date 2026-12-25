@@ -50,8 +50,6 @@ pub struct Bindings {
     placed: std::rc::Rc<PlacedLengths>,
     /// The items read of the instances of the body (`structure/reach/instance_items.rs`), shared as the lengths are.
     instance_items: std::rc::Rc<InstanceItems>,
-    /// Whether a name of a node is the node it names (`evaluator/nodes.rs`), else what no fold reads.
-    names_nodes: bool,
 }
 
 impl Bindings {
@@ -140,7 +138,6 @@ impl Bindings {
     /// These bindings with those of `other` added: `other` wins where both bind a name.
     pub(in crate::elaboration) fn overlaid(&self, other: &Bindings) -> Bindings {
         let mut merged = self.clone();
-        merged.names_nodes |= other.names_nodes;
         merged.values.extend(&other.values);
         merged.trees.extend(&other.trees);
         merged.held.extend(&other.held);
@@ -182,17 +179,6 @@ impl Bindings {
     /// What the read `read` of an item of an instance is, when the body knows it.
     pub(in crate::elaboration) fn instance_item(&self, read: BodyExpressionId) -> Option<&InstanceItem> {
         self.instance_items.get(&read)
-    }
-
-    /// These bindings for an evaluation that names nodes.
-    pub(in crate::elaboration) fn naming_nodes(mut self) -> Bindings {
-        self.names_nodes = true;
-        self
-    }
-
-    /// Whether the evaluation names nodes.
-    pub(in crate::elaboration) fn names_nodes(&self) -> bool {
-        self.names_nodes
     }
 
     /// Each length of `lengths`, read through an instance, has the value it gives.

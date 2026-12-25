@@ -61,7 +61,7 @@ impl DigitalLowering<'_, '_, '_> {
         let value = self.held(scope, &mut statements, "commit.value", value, origin);
         let after = after.map(|after| self.held(scope, &mut statements, "commit.delay", after, origin));
         statements.extend(self.commits_of_positions((carrier, value, after), &target, &positions, origin));
-        let block = self.emit(Expression::Block { statements, value: None }, ValueType::Unit, origin.clone());
+        let block = self.block_of(statements, origin);
         self.statement(Statement::Expression(block))
     }
 
@@ -78,10 +78,7 @@ impl DigitalLowering<'_, '_, '_> {
                 named.path[first.step] = Projection::Index(self.wide_integer(at, origin));
                 let statements = self.commits_of_positions(operands, &named, rest, origin);
                 let condition = self.is_position(first.index, at, origin);
-                let then = self.emit(Expression::Block { statements, value: None }, ValueType::Unit, origin.clone());
-                let otherwise = self.emit(Expression::Block { statements: Vec::new(), value: None }, ValueType::Unit, origin.clone());
-                let branch = self.emit(Expression::If { condition, then, otherwise }, ValueType::Unit, origin.clone());
-                self.statement(Statement::Expression(branch))
+                self.commits_where(condition, statements, Vec::new(), origin)
             })
             .collect()
     }

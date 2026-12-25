@@ -59,8 +59,21 @@ impl ConstEval<'_, '_> {
 
     /// What the `let` of `pattern` and `value` gives the local `decl`: the value, or the part the pattern binds to it.
     fn bound_by_let(&mut self, decl: DeclarationId, pattern: PatternId, value: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        self.hold_what_it_writes(value, bindings);
         let folded = self.carried(value, bindings)?;
         self.taken_part(decl, pattern, folded, value, bindings)
+    }
+
+    /// Holds what the flow left in each local around `value` that `value` writes, for a loop in it reads what its own iterations before
+    /// left, and those start from what stood ahead of it.
+    pub(super) fn hold_what_it_writes(&mut self, value: BodyExpressionId, bindings: &Bindings) {
+        for local in self.written_in(value) {
+            if bindings.get(local).is_some() || self.locals.contains_key(&local) {
+                continue;
+            }
+            let held = self.probed_local(value, local, bindings).unwrap_or_else(|fault| self.unknown_from(fault));
+            self.locals.insert(local, held);
+        }
     }
 
     /// The part of `folded`, the value of `value`, that `pattern` binds to `decl`.
@@ -323,11 +336,12 @@ impl ConstEval<'_, '_> {
     }
 
     /// Whether a probe goes on past the statement `statement`, which ended with `fault`: every local it binds or writes then stands for
-    /// the fault. Only the flow of a body goes on, past a statement that gives no value and leaves no block.
+    /// the fault. Only the flow of a body and an evaluation that names nodes go on, past a statement that gives no value and leaves no block.
     pub(super) fn passes_over(&mut self, statement: BodyStatementId, fault: &ConstFault) -> bool {
-        let Some(flow) = self.probe.as_ref().map(|probe| probe.flow) else { return false };
+        let Some(probe) = self.probe.as_ref() else { return false };
+        let goes_on = probe.names_nodes || probe.flow.is_some();
         // a statement of the body itself is read by no one but through the locals it leaves, whatever its fault is
-        let of_the_body = flow == Some(self.depth);
+        let of_the_body = probe.names_nodes || probe.flow == Some(self.depth);
         if matches!(fault, ConstFault::Leaves { .. }) || !(of_the_body || self.opens_branch(fault)) {
             return false;
         }
@@ -336,7 +350,7 @@ impl ConstEval<'_, '_> {
             written.extend(self.design.pattern_bindings(*pattern));
         }
         self.forget(written, fault);
-        flow.is_some() && !self.gives_a_value(statement) && !self.may_leave(statement)
+        goes_on && !self.gives_a_value(statement) && !self.may_leave(statement)
     }
 
     /// Whether `statement` is an expression that gives its block a value.

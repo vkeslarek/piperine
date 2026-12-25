@@ -17,6 +17,7 @@ use piperine_ir::{AggregateId, TypeConstant};
 use super::kept_region::KeptRegion;
 use super::{Bindings, CompositeKind, ConstEval, ConstFault};
 use crate::pom::{BodyExpressionId, DeclarationId};
+use crate::types::CheckedType;
 
 /// The state of one probe: the unknown values made and the params read as values on some path.
 #[derive(Debug, Default)]
@@ -39,12 +40,22 @@ pub(super) struct PresenceProbe {
     pub(super) beside: BTreeMap<DeclarationId, BTreeSet<DeclarationId>>,
     /// The params that decide beside a read of the run, for the branches the flow met.
     pub(super) beside_the_run: Vec<DeclarationId>,
+    /// Whether the evaluation names nodes (`nodes.rs`): it takes the one way a choice goes, past what it does not know and nothing reads.
+    pub(super) names_nodes: bool,
+    /// The type of the hardware asked for where the check gave the names of it the type a read of them has: an array of carriers given
+    /// as a reference (§3.1.6).
+    pub(super) reference: Option<CheckedType>,
 }
 
 impl PresenceProbe {
     /// The index of the first unknown value: in the kept region, past every entry it holds, so no arena reads it as a
     /// composite and no scope reclaims it.
     const FIRST_UNKNOWN: u32 = KeptRegion::BIT | (1 << 30);
+
+    /// The probe of an evaluation that names nodes.
+    pub(super) fn naming_nodes() -> PresenceProbe {
+        PresenceProbe { names_nodes: true, ..PresenceProbe::default() }
+    }
 }
 
 /// What one probe found: the tag, or why the evaluation could not settle it, and the params read as values on some path.
@@ -128,6 +139,11 @@ impl ConstEval<'_, '_> {
     /// Whether a probe is running.
     pub(super) fn probing(&self) -> bool {
         self.probe.is_some()
+    }
+
+    /// Whether the evaluation names nodes.
+    pub(super) fn names_nodes(&self) -> bool {
+        self.probe.as_ref().is_some_and(|probe| probe.names_nodes)
     }
 
     /// A new unknown value standing for `fault`, the read the probe could not make; outside a probe the fault is the answer.
