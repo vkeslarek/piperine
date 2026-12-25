@@ -1,0 +1,75 @@
+//! Valid programs a review found refused (bugs 16 to 23): each is run, and the values are worked out by hand; a form no run
+//! holds is refused with its own code. A form that works on a named thing works on a field or element of it, and a form that
+//! works on a plain signal array works on any array of nodes or carriers.
+
+use piperine_api::{Project, RequestOverrides, Session};
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Ignore;
+
+/// A digital design whose `require`s say what it computes.
+struct Required;
+
+impl Required {
+    /// Runs `source`, top `Top`, for 3 ns and asserts that exactly the checks `names` ran and each passed.
+    fn pass(source: &str, names: &[&str]) {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("accepted_forms.msl");
+        std::fs::write(&file, source).expect("write");
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(3e-9), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{source}: {f}"));
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let found: Vec<(String, bool)> = session.verdict().requires().to_vec();
+        let expected: Vec<(String, bool)> = names.iter().map(|name| ((*name).to_string(), true)).collect();
+        assert_eq!(found, expected, "{source}");
+    }
+
+    /// Asserts that the run of `source`, top `Top`, stops with a fault whose text holds `named`.
+    fn faults(source: &str, named: &str) {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("accepted_forms.msl");
+        std::fs::write(&file, source).expect("write");
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(3e-9), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let failure = session.run(&mut Ignore).expect_err(source);
+        assert!(failure.to_string().contains(named), "{source}: {failure}");
+    }
+}
+
+/// A definition of a signal with a `where` holds its value once, whatever computes it: a sum, a bundle, a call that writes
+/// a local, and a signal a child's port is connected to.
+#[test]
+fn a_definition_with_a_where_takes_a_computed_value() {
+    Required::pass(
+        "struct P { x: u8, y: u8 }
+fn counted(q: u8) -> u8 { let n = q; n = n + 1; n }
+module Kid(in i: Bit<u8>, out o: Bit<u8> = 0) { o = i + 1; }
+module Top() {
+    signal b: Bit<u8> = 3;
+    signal s: Bit<u8> where s < 255 && s > 0; s = b + 1;
+    signal c: Bit<u8> where c != 0; c = counted(b);
+    signal p: Bit<P> where p.x < p.y; p = P { x: b, y: b + 1 };
+    signal w: Bit<u8> where w < 10; w = b * 2; signal o: Bit<u8>; let k = Kid(w, o);
+}
+digital for Top { on at(2n) { require(\"held\", s == 4 && c == 4 && p.x == 3 && p.y == 4 && w == 6 && o == 7); } }
+",
+        &["held"],
+    );
+}
+
+/// The value of a definition with a `where` that is false for it is `E0231`, and a value that panics panics.
+#[test]
+fn a_false_where_of_a_computed_definition_is_a_fault() {
+    for (condition, value, named) in [("s < 4", "b + 1", "E0231"), ("s < 255", "b / z", "divi")] {
+        let source = format!(
+            "module Top() {{ signal b: Bit<u8> = 3; signal z: Bit<u8> = 0; signal s: Bit<u8> where {condition}; s = {value}; }}
+digital for Top {{ on at(2n) {{ require(\"read\", s == 4); }} }}
+"
+        );
+        Required::faults(&source, named);
+    }
+}
+
