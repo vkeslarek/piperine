@@ -4,6 +4,7 @@ R1 vin out 1k
 D1 out 0 dm ic=0.3
 .model dm D is=1e-14 cjo=10p tt=10n
 .options interp reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+* PARA REVISAO: the card below was added so that ngspice prints the start its junction is held at, as the other held decks do
 .ic v(out)=0.3
 .tran 1n 200n 0 10p uic
 .end

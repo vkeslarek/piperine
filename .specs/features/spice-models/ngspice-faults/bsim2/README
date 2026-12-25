@@ -1,0 +1,15 @@
+The red cell bsim/bsim2 gate_ac_subthreshold: the floor of gds in ngspice-47. PARA O USUARIO: nothing here is accepted.
+
+b2eval.c 386, "Some Limiting of DC Parameters": *gds = MAX(*gds, 1.0e-20). Below its threshold this card has a negative
+output conductance (the current falls as the drain rises), about -4.74e-8 S at the bias of the cell. The current keeps it,
+gds does not, so ac takes a drain that has no conductance.
+
+                                                    ngspice       ngspice without the floor   ours
+arg v(d) at 2.51188643e8 Hz [rad]                   0.275073438   0.274960805                 0.27496081 (round-5 run, open-cells.md)
+dv(d)/dV2 at 10 Hz                                  0.99999999    1.00047426                  not run
+dv(d)/dV1 at 10 Hz                                  -0.0196252870 -0.0196345947               not run
+
+ngspice against itself, no patch (decks/gate_ac_subthreshold.cir): central differences of its own dc give
+dv(d)/dV2 = 1.00047425 (V2 +- 1 mV) and dv(d)/dV1 = -0.0196346 (V1 +- 0.1 mV); those are the figures without the floor.
+
+To repeat: in an empty directory, `build.sh`, then `ngspice -b` and `./ngspice-gds -b` on the two decks.

@@ -1,0 +1,7 @@
+Proofs behind the cells that stay red because ngspice-47 takes a wrong derivative; one folder per model. PARA O USUARIO:
+nothing here is accepted as a deviation. Each holds what is wrong and where, the correction of that line, and the figures.
+
+The build scripts copy two trees and never write to them: /var/tmp/ngspice-47-src, the sources of ngspice-47 as released,
+and /var/tmp/ngspice-47-build, a build of them. When they are gone, unpack the release and configure it there again.
+The corrected binaries are not kept: each script makes its own in an empty directory.
+bipolar base_minimum_ac has no folder: its proof is the row BJT-5 of deviations.md.

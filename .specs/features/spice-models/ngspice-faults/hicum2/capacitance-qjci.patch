@@ -1,0 +1,11 @@
+--- a/src/spicelib/devices/hicum2/hicumL2.cpp
++++ b/src/spicelib/devices/hicum2/hicumL2.cpp
+@@ -2546,7 +2546,7 @@
+                         *(ckt->CKTstate0 + here->HICUMcqr)        = Qr_Vbici;
+ 
+                         *(ckt->CKTstate0 + here->HICUMcqjei)      = Cjei;
+-                        *(ckt->CKTstate0 + here->HICUMcqjci)      = Cjci;
++                        *(ckt->CKTstate0 + here->HICUMcqjci)      = Qjci_Vbici;
+                         *(ckt->CKTstate0 + here->HICUMcqjep)      = Qjep_Vbpei;
+                         *(ckt->CKTstate0 + here->HICUMcqcx0_t_i)  = Qjcx_i_Vbci;
+                         *(ckt->CKTstate0 + here->HICUMcqcx0_t_ii) = Qjcx_ii_Vbpci;
