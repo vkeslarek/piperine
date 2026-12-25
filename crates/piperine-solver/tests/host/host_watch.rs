@@ -4,6 +4,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::digital;
 use piperine_device_fixtures::mixed_design;
 
+use piperine_solver::prelude::NetKey;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{
     AnalysisContext, CircuitBuilder, CircuitInstance, HostHands, HostPlace, HostWait, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, 
@@ -48,7 +49,7 @@ impl WatchedClock {
     /// Runs `circuit` to its end, waiting for each rise of the clock when `watches`: where each wait stopped it, and the
     /// result.
     fn run(circuit: CircuitInstance, watches: bool) -> (Vec<LiveStop>, TransientAnalysisResult) {
-        let clock = circuit.bound().names.nets["net:clk"];
+        let clock = circuit.bound().names.nets[&NetKey::Wire("clk".into())];
         let waits = if watches { vec![HostWait::Rise(HostPlace { net: NetId(clock.0), element: None })] } else { Vec::new() };
         let until = Until { waits, stop: None };
         // a first step of 290 ns, then 35 ns at most: no step of the controller's own ends on an edge

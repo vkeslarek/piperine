@@ -7,6 +7,7 @@
 use piperine_device_fixtures::solver_devices::bind::{BoundValuesProbe, CREATES, CreateCounter, NetPins};
 
 use piperine_abi::raw::RawDeviceType;
+use piperine_solver::prelude::NetKey;
 use piperine_solver::device_authoring::{ParamValue, BindPort, BoundNet};
 use piperine_solver::prelude::{AnalogReference, CircuitBuilder, Tolerances};
 
@@ -168,10 +169,10 @@ fn a_discrete_net_an_analog_function_reads_is_flagged() {
     let circuit = b.build().expect("bind");
     let bound = circuit.bound();
     let nets = &bound.digital.plan().nets;
-    let net = |key: &str| &nets[bound.names.nets[key].0 as usize];
+    let net = |name: &str| &nets[bound.names.nets[&NetKey::Wire(name.into())].0 as usize];
 
-    assert!(net("net:read").analog_reads, "an analog function reads `code`");
-    assert!(!net("net:unread").analog_reads, "no analog function reads `other`");
+    assert!(net("read").analog_reads, "an analog function reads `code`");
+    assert!(!net("unread").analog_reads, "no analog function reads `other`");
     // The parameter and the globals the function reads are the analog side's too.
     assert!(net("global:temperature").analog_reads);
     assert!(net("named:k").analog_reads);
@@ -263,7 +264,7 @@ fn a_shared_net_has_every_flag_of_its_pins_and_the_first_initial_value() {
     let circuit = b.build().expect("bind");
     let bound = circuit.bound();
     let read = |name: &str| {
-        let spec = &bound.digital.plan().nets[bound.names.nets[&format!("net:{name}")].0 as usize];
+        let spec = &bound.digital.plan().nets[bound.names.nets[&NetKey::Wire(name.to_string())].0 as usize];
         ((spec.quiet, spec.structural, spec.relax, spec.record), spec.initial_value.clone())
     };
     // x1.silent, x1.relaxed, x2.structural (7), x2.untracked (9): one flag of each, from pins of two instances

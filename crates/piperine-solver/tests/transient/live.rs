@@ -11,6 +11,7 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::digital;
 use piperine_device_fixtures::mixed_design;
+use piperine_solver::prelude::NetKey;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{
     ActAt, AnalogError, AnalysisContext, CircuitBuilder, CircuitInstance,
@@ -312,7 +313,7 @@ fn a_paused_run_goes_on_with_its_derivatives() {
 fn nothing_said_before_a_run_is_lost() {
     // a drive, a force of a net a clock drives and a held node, then a write that binds the circuit again
     let mut live = Live::of(Live::spoken_to(), Live::options());
-    let code = HostPlace { net: NetId(live.circuit().bound().names.nets["net:code"].0), element: None };
+    let code = HostPlace { net: NetId(live.circuit().bound().names.nets[&NetKey::Wire("code".into())].0), element: None };
     let said = [
         LiveAction::Write { net: "drive".to_string(), value: ParamValue::Bool(true) },
         LiveAction::Force { place: code, bytes: vec![1] },
@@ -347,7 +348,7 @@ fn a_force_refused_before_a_run_changes_nothing() {
     let mut live = Live::of(Live::spoken_to(), Live::options());
     let names = &live.circuit().bound().names;
     let half = HostPlace { net: NetId(names.params[&("clk".to_string(), "half".to_string())].0), element: None };
-    let code = HostPlace { net: NetId(names.nets["net:code"].0), element: None };
+    let code = HostPlace { net: NetId(names.nets[&NetKey::Wire("code".into())].0), element: None };
     live.act(&LiveAction::Force { place: half, bytes: vec![0; 8] }, ActAt::Now).expect_err("a param is not forced");
     live.act(&LiveAction::Release { place: code }, ActAt::Now).expect_err("the net is not forced");
     live.act(&LiveAction::ForceNode { node: "top".to_string(), value: 0.0 }, ActAt::Now).expect_err("the node is not forceable");
@@ -362,7 +363,7 @@ fn a_force_and_a_release_end_a_wait_for_them() {
     // the clock holds `code` low up to 100 us, so the force changes nothing: it fires all the same, and so do the two that
     // are given at a pause
     let mut live = Live::of(Live::spoken_to(), Live::options());
-    let code = HostPlace { net: NetId(live.circuit().bound().names.nets["net:code"].0), element: None };
+    let code = HostPlace { net: NetId(live.circuit().bound().names.nets[&NetKey::Wire("code".into())].0), element: None };
     let name = live.digital_plan().nets[code.net.0 as usize].name.clone();
     let force = LiveAction::Force { place: code, bytes: LOW.to_vec() };
     assert_eq!(live.act(&force, ActAt::Time(5.0e-5)).expect("the net is forced"), SetOutcome::Committed);
@@ -387,7 +388,7 @@ fn a_wait_at_time_zero_is_judged_on_the_settled_operating_point() {
     // `above` has its initial 0 in the first round and goes to 1 in the second, whose solve is the settled one: it was
     // never 0 for the host, and what it had between the rounds makes no edge
     let mut live = Live::of(Live::settling_in_two_rounds(), Live::options());
-    let above = HostPlace { net: NetId(live.circuit().bound().names.nets["net:above"].0), element: None };
+    let above = HostPlace { net: NetId(live.circuit().bound().names.nets[&NetKey::Wire("above".into())].0), element: None };
     let waits = vec![HostWait::Rise(above), HostWait::Equals(above, vec![0]), HostWait::Equals(above, vec![1]), HostWait::Change(above)];
     let stop = live.advance(&Until { waits: waits.clone(), stop: None }, NoHands::lend()).expect("the run begins");
     assert_eq!((stop.reason, stop.at.tick), (LiveReason::Wait { index: 2, record: None }, 0));
@@ -563,7 +564,7 @@ fn an_action_for_a_time_that_passed_is_refused() {
     // AC 9: at the stop of 150 us, a time before it and the time of the instant itself, whose microstep 0 has run
     let mut live = Live::of(Live::spoken_to(), Live::options());
     live.advance(&Until { waits: Vec::new(), stop: Some(1.5e-4) }, NoHands::lend()).expect("the run begins");
-    let code = HostPlace { net: NetId(live.circuit().bound().names.nets["net:code"].0), element: None };
+    let code = HostPlace { net: NetId(live.circuit().bound().names.nets[&NetKey::Wire("code".into())].0), element: None };
     let actions = [
         LiveAction::Force { place: code, bytes: vec![0] },
         LiveAction::Release { place: code },

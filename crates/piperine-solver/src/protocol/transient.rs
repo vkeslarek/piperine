@@ -44,7 +44,7 @@ use retake::JumpRetake;
 use super::cancel::CancelFlags;
 use super::gradient::TangentSolve;
 use super::sides::{
-    EventNetId, AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, ClosedCrossings, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
+    AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, ClosedCrossings, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
 };
 use super::statistics::{StepEnd, StepStatistics};
 use super::sink::{SinkDelivery, Sink};

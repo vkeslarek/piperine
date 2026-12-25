@@ -8,6 +8,7 @@ use piperine_device_fixtures::solver_devices::environment::{EnvironmentProbeDevi
 use piperine_device_fixtures::mixed_design;
 
 use piperine_abi::raw::RawDeviceType;
+use piperine_solver::prelude::NetKey;
 use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TransientAnalysisOptions};
 
@@ -147,7 +148,7 @@ impl EnvironmentProbe {
     /// The `F64` net `name` holds.
     fn carrier(solver: &Solver, name: &str) -> f64 {
         let bound = solver.circuit().bound();
-        let net = bound.names.nets[&format!("net:{name}")];
+        let net = bound.names.nets[&NetKey::Wire(name.to_string())];
         f64::from_le_bytes(bound.digital.read(net).try_into().expect("an F64"))
     }
 

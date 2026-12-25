@@ -8,13 +8,14 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::solver_devices::parity_baseline::ThresholdComparator;
 use piperine_device_fixtures::digital;
-use std::cell::{Cell as StdCell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_abi::layout::{HIGH, LOW};
+use piperine_abi::layout::HIGH;
+use piperine_solver::prelude::NetKey;
 use piperine_solver::device_authoring::{AnalogReference, BindBound, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, Solver, TransientAnalysisOptions, TransientAnalysisResult};
-use piperine_solver::protocol::{NetId, SideAnalysisKind, SideObservation, ObservationKind, Sink};
+use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
 /// A sink that keeps what it sees.
 struct Collect(Rc<RefCell<Vec<SideObservation>>>);
@@ -162,7 +163,7 @@ struct SurfaceReading;
 impl SurfaceReading {
     /// The bytes of helper `bytes_of`.
     fn bytes_of(bound: &BindBound, name: &str) -> Vec<u8> {
-        bound.digital.read(bound.names.nets[&format!("net:{name}")]).to_vec()
+        bound.digital.read(bound.names.nets[&NetKey::Wire(name.to_string())]).to_vec()
     }
 
     /// A solver over `circuit` whose sink collects into the returned list.

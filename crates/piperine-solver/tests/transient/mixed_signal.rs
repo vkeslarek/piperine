@@ -13,6 +13,7 @@
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
 use piperine_abi::layout::{HIGH, LOW};
+use piperine_solver::prelude::NetKey;
 use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, TransientAnalysisOptions};
 
@@ -68,8 +69,8 @@ fn a_comparator_and_toggle_divide_the_clock() {
     // step after it, and q toggles three times.
     assert_eq!(mixed_design::ReactionCounts::of("toggle"), 3);
     let bound = circuit.bound();
-    assert_eq!(bound.digital.read(bound.names.nets["net:q"]), HIGH);
-    assert_eq!(bound.digital.read(bound.names.nets["net:c"]), LOW, "the clock is low at 2.9 ms");
+    assert_eq!(bound.digital.read(bound.names.nets[&NetKey::Wire("q".into())]), HIGH);
+    assert_eq!(bound.digital.read(bound.names.nets[&NetKey::Wire("c".into())]), LOW, "the clock is low at 2.9 ms");
 }
 
 /// A mixed-signal value read at a time.

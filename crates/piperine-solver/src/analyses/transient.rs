@@ -445,13 +445,10 @@ impl TransientSolver<'_> {
         }
     }
 
-    /// Refuses derivatives a run cannot carry: from a captured step, which holds none, and of a param the host gives another value
-    /// within the run, which has no one derivative.
+    /// Refuses derivatives a run cannot carry: from a captured step, which holds none.
     fn refuse_gradients(&self) -> Result<()> {
-        let Some(gradients) = &self.gradients else { return Ok(()) };
-        let refused = |what: String| Err(ForwardSensitivity::refused(what));
-        if self.reentry_state.is_some() {
-            return refused("a transient that goes on from a captured step has no gradients: the step holds none of the derivatives it was reached with".to_string());
+        if self.gradients.is_some() && self.reentry_state.is_some() {
+            return Err(ForwardSensitivity::refused("a transient that goes on from a captured step has no gradients: the step holds none of the derivatives it was reached with".to_string()));
         }
         Ok(())
     }

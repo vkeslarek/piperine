@@ -400,7 +400,7 @@ where
             system.before_iter_callback(&self.state, iter);
             debug!("Newton Iteration {}", iter + 1);
 
-            let current_guess = self.iterate_timed(system, iter)?;
+            let current_guess = self.iterate_timed(system)?;
 
             debug!("New guess: {:?}", current_guess);
 
@@ -458,7 +458,6 @@ where
     fn iterate_timed(
         &mut self,
         system: &mut dyn NonLinearSystem<A, f64>,
-        iter: usize,
     ) -> crate::error::Result<Array1<f64>> {
         let assembly_started = self.timer.start();
         let mut stamps = std::mem::take(&mut self.stamps);

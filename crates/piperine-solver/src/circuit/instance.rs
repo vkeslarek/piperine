@@ -13,7 +13,6 @@ use crate::analyses::dc::DcSolver;
 use crate::analyses::noise::NoiseSolver;
 use crate::analyses::tf::TransferFunctionSolver;
 use crate::analyses::transient::TransientSolver;
-use crate::circuit::bind::ParamValue;
 use crate::circuit::forceable::ForceableNode;
 use crate::circuit::ground::GroundName;
 use crate::protocol::CrossingSide;

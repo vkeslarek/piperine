@@ -305,20 +305,6 @@ impl ChargedCircuit {
         ChargedCircuit::discharge_of(ChargedCircuit::charged_capacitor())
     }
 
-    /// A 5 V source through 1 kohm into a diode (the operating point needs several Newton
-    /// iterations) with a 1 uF capacitor across it, as a built circuit.
-    fn diode_clamp() -> piperine_solver::prelude::CircuitInstance {
-        let mut b = CircuitBuilder::new("clamp");
-        let gnd = b.ground();
-        let top = b.node("top");
-        let out = b.node("out");
-        CircuitBuilding::add_voltage_source(&mut b, "v1", 5.0, &top, &gnd);
-        CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &out);
-        CircuitBuilding::add_diode(&mut b, "d1", 1.0e-14, &out, &gnd);
-        CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-6, &out, &gnd);
-        b.build().expect("build")
-    }
-
     /// A timer on `code` toggling every `half`, a DAC of 1 V on it driving `o`, and `o` charging 1 nF
     /// through 1 kohm.
     fn jump_into_rc(b: &mut CircuitBuilder, name: &str, half: f64) {

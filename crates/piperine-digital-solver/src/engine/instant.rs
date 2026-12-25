@@ -633,7 +633,7 @@ impl EngineDigital {
         if !lookahead {
             return None;
         }
-        LandingTest::new(self.rule, &self.plan).after_functions(&self.store, self.plan.microstep.firings(), analog_now)
+        LandingTest::new(self.rule, &self.plan).after_functions(self.plan.microstep.firings(), analog_now)
     }
 
     /// The microstep an instant at `at` starts at. An instant suspended for the host's waits (or reopened) continues

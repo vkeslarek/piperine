@@ -14,13 +14,12 @@ use piperine_device_fixtures::scripted::ScriptedAnalog;
 use piperine_device_fixtures::scripted::ScriptedDiscrete;
 use piperine_device_fixtures::scripted::ScriptedLog;
 use piperine_device_fixtures::solver_devices::protocol_host::KnownFlagDevice;
-use std::rc::Rc;
 
 use piperine_solver::device_authoring::{BoundNet, ParamValue};
 use piperine_solver::prelude::CircuitBuilder;
 
 use piperine_solver::protocol::{
-    EventNetId, NetId, AdvanceOutcome, SideLandingCause, AttemptOutcome, Ended, InstantMode, InstantOutcome, Protocol, ProtocolOptions, SetOutcome, ShadowOutcome,
+    NetId, AdvanceOutcome, SideLandingCause, AttemptOutcome, Ended, InstantMode, InstantOutcome, Protocol, ProtocolOptions, SetOutcome, ShadowOutcome,
 };
 
 const SPT: f64 = 0.5;

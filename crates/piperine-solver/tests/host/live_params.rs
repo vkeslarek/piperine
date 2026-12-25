@@ -74,7 +74,7 @@ fn idle_set_applies_to_the_next_analysis_run() {
 
 #[test]
 fn scheduled_op_strength_set_resolves_consistently_at_the_breakpoint() {
-    let (mut circuit, mid) = LiveDivider::divider(1000.0, 1000.0);
+    let (circuit, mid) = LiveDivider::divider(1000.0, 1000.0);
     let opts = TransientAnalysisOptions::new(10e-6, 0.5e-6);
 
     // Source value 10 → 20 V at t = 5 µs. The landing is solved on the left
@@ -105,7 +105,7 @@ fn scheduled_op_strength_set_resolves_consistently_at_the_breakpoint() {
 
 #[test]
 fn same_param_sets_at_one_time_apply_last_write_wins_with_one_breakpoint() {
-    let (mut circuit, mid) = LiveDivider::divider(1000.0, 1000.0);
+    let (circuit, mid) = LiveDivider::divider(1000.0, 1000.0);
     let opts = TransientAnalysisOptions::new(10e-6, 0.5e-6);
 
     // Two writes to the same param at the same time: application order is
@@ -132,7 +132,7 @@ fn same_param_sets_at_one_time_apply_last_write_wins_with_one_breakpoint() {
 
 #[test]
 fn scheduled_set_at_or_before_zero_applies_to_the_whole_run() {
-    let (mut circuit, mid) = LiveDivider::divider(1000.0, 1000.0);
+    let (circuit, mid) = LiveDivider::divider(1000.0, 1000.0);
     let opts = TransientAnalysisOptions::new(2e-6, 0.5e-6);
     let writes = vec![(0.0, ScheduledRun::set("r2", "r", ParamValue::Real(3000.0)))];
     let result = ScheduledRun::run(circuit, opts, writes).0.unwrap();
@@ -144,7 +144,7 @@ fn scheduled_set_at_or_before_zero_applies_to_the_whole_run() {
 
 #[test]
 fn scheduled_set_with_bad_addressing_fails_the_run_loud() {
-    let (mut circuit, _) = LiveDivider::divider(1000.0, 1000.0);
+    let (circuit, _) = LiveDivider::divider(1000.0, 1000.0);
     let opts = TransientAnalysisOptions::new(2e-6, 0.5e-6);
     let writes = vec![(1e-6, ScheduledRun::set("r2", "bogus", ParamValue::Real(1.0)))];
     let err = ScheduledRun::run(circuit, opts, writes).0.expect_err("bad scheduled set must fail the run");

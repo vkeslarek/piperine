@@ -16,6 +16,7 @@ use piperine_abi_macros::{device_code, shape_tables};
 use piperine_device_fixtures::circuit::{SineSource, VoltageSource};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::digital::Timer;
+use piperine_solver::prelude::NetKey;
 use piperine_solver::prelude::{AnalysisContext, BindPort, CircuitBuilder, ParamValue, TransientAnalysisOptions};
 
 // listing tables
@@ -239,6 +240,6 @@ impl CounterRun {
         let result = circuit.transient(TransientAnalysisOptions::new(stop, 1.0e-6), AnalysisContext::default()).expect("the analysis starts").solve().expect("the run solves");
         let rejected_steps = result.stats.steps_rejected;
         let bound = circuit.bound();
-        CounterOutcome { out: bound.digital.read(bound.names.nets["net:out"])[0], rejected_steps }
+        CounterOutcome { out: bound.digital.read(bound.names.nets[&NetKey::Wire("out".into())])[0], rejected_steps }
     }
 }

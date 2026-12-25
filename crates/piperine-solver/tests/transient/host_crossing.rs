@@ -3,6 +3,7 @@
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
+use piperine_solver::prelude::NetKey;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{
     ActAt, AnalysisContext, CircuitBuilder, CrossDirection, CrossingSide, HostHands, HostPlace, HostWait, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, 
@@ -63,7 +64,7 @@ impl StepResponse {
         }
         let circuit = builder.build().expect("build");
         let capacitor = circuit.node("out").and_then(|node| node.index()).expect("`out` is an unknown");
-        let above = circuit.bound().names.nets.get("net:above").map(|net| NetId(net.0));
+        let above = circuit.bound().names.nets.get(&NetKey::Wire("above".into())).map(|net| NetId(net.0));
         let options = LiveOptions {
             options: TransientAnalysisOptions::new(3.0e-3, LARGEST_STEP).with_max_time_step(LARGEST_STEP),
             context: AnalysisContext::default()

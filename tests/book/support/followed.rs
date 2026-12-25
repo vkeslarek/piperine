@@ -18,6 +18,7 @@ use piperine_device_fixtures::digital::Timer;
 use piperine_device_fixtures::mixed_design::BitDigitalToAnalog;
 use piperine_device_fixtures::scheduled::ScheduledRun;
 use piperine_device_fixtures::solver_devices::host_set::{CheckedResistor, Collapsible};
+use piperine_solver::prelude::NetKey;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalogReference, TransientAnalysisOptions};
 use piperine_solver::prelude::{AnalysisContext, BindPort, CircuitBuilder, CircuitInstance, ParamValue};
 use piperine_solver::protocol::SideLandingCause;
@@ -141,7 +142,7 @@ impl FollowedThrough {
         }
         circuit.dc(AnalysisContext::default()).expect("the analysis starts").solve().expect("the flip-flop solves");
         let bound = circuit.bound();
-        assert_eq!(bound.digital.read(bound.names.nets["net:q"])[0], 0, "q starts low");
+        assert_eq!(bound.digital.read(bound.names.nets[&NetKey::Wire("q".into())])[0], 0, "q starts low");
     }
 }
 
@@ -203,7 +204,7 @@ impl ClockedCircuit {
         let landings = [SideLandingCause::AnalogReadChanged, SideLandingCause::ContinuousRead, SideLandingCause::DeclaredReach, SideLandingCause::Irreversible, SideLandingCause::HostWaiter];
         let bound = circuit.bound();
         ClockedOutcome {
-            q: bound.digital.read(bound.names.nets["net:q"])[0],
+            q: bound.digital.read(bound.names.nets[&NetKey::Wire("q".into())])[0],
             rejected_steps: result.stats.steps_rejected,
             accepted_steps: statistics.accepted(),
             analog_read_landings: statistics.landings(SideLandingCause::AnalogReadChanged),
@@ -258,7 +259,7 @@ impl FollowedThrough {
         assert!(landings >= 1, "the instant that runs a reaction that reads a potential is a landing");
         assert!(result.iter().any(|step| (step.time() - Sampler::DELAY).abs() < 1.0e-12), "the step reaches the sample's time");
         let bound = circuit.bound();
-        let held = f64::from_le_bytes(bound.digital.read(bound.names.nets["net:held"]).try_into().expect("eight bytes"));
+        let held = f64::from_le_bytes(bound.digital.read(bound.names.nets[&NetKey::Wire("held".into())]).try_into().expect("eight bytes"));
         assert!((held - 2.0).abs() < 1.0e-9, "the reaction read the potential of the node: {held}");
     }
 

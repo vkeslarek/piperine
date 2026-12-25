@@ -19,7 +19,7 @@ use piperine_digital_solver::landing::{DigitalLandingCause, LandingTest, TimePoi
 use piperine_digital_solver::run::{Firing, Phase};
 use piperine_digital_solver::store::Store;
 use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
-use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
+use piperine_digital_solver::net::DigitalNetSpec;
 use piperine_digital_solver::observe::ObserveObservation;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use piperine_digital_solver::limits::DigitalLimits;
@@ -654,7 +654,7 @@ impl Landings {
         store.fire(EngineBinding::net(&d, fire));
         let firing = Firing::fired(d.plan(), Phase::Microstep, &store);
         assert_eq!(firing, Landings::reactions_on_fired_nets(&d, &store), "the engine's listing is the scan of every reaction");
-        LandingTest::new(TimePointRule::Declared, d.plan()).after_functions(&store, &firing, analog_read_changed)
+        LandingTest::new(TimePointRule::Declared, d.plan()).after_functions(&firing, analog_read_changed)
     }
 
     /// R1 as a scan written apart from the engine: every reaction of every instance of `d`, in (instance, reaction)

@@ -1,9 +1,7 @@
 //! Why a look-ahead stops before an instant (ABI §8.5, Annex D), and which rule decides it.
 
-use crate::net::DigitalNetId;
 use crate::plan::DigitalPlan;
 use crate::run::Firing;
-use crate::store::Store;
 
 /// Why the look-ahead stopped before an instant: the instant is a landing, untouched, and the
 /// analog step must end on its time.
@@ -68,7 +66,7 @@ impl<'a> LandingTest<'a> {
     /// The cause that makes the instant a landing after the functions of a microstep, or `None`
     /// when it may run ahead. `firing` are the reactions about to run, `analog_read_changed` says
     /// a carrier the analog side reads changed. The causes are tried in the order of the enum.
-    pub fn after_functions(&self, store: &Store, firing: &[Firing], analog_read_changed: bool) -> Option<DigitalLandingCause> {
+    pub fn after_functions(&self, firing: &[Firing], analog_read_changed: bool) -> Option<DigitalLandingCause> {
         let analysis = self.plan.analysis();
         let any = |test: &dyn Fn(&Firing) -> bool| firing.iter().any(test);
         if analog_read_changed {

@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 use piperine_abi::layout::{HIGH, LOW};
 use piperine_abi::raw::RawDeviceType;
+use piperine_solver::prelude::NetKey;
 use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TransientAnalysisOptions};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
@@ -47,7 +48,7 @@ fn a_crossing_between_operating_point_rounds_fires_in_the_later_round() {
     assert_eq!(fired[0].analysis, SideAnalysisKind::OperatingPoint);
     assert_eq!(mixed_design::ReactionCounts::of("comparator"), 1);
     let bound = solver.circuit().bound();
-    assert_eq!(bound.digital.read(bound.names.nets["net:out"]), HIGH);
+    assert_eq!(bound.digital.read(bound.names.nets[&NetKey::Wire("out".into())]), HIGH);
 }
 
 #[test]
@@ -66,7 +67,7 @@ fn a_crossing_between_two_operating_points_fires_at_the_later() {
     circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("point 1");
     let out = |c: &piperine_solver::prelude::CircuitInstance| {
         let bound = c.bound();
-        bound.digital.read(bound.names.nets["net:out"]).to_vec()
+        bound.digital.read(bound.names.nets[&NetKey::Wire("out".into())]).to_vec()
     };
     assert_eq!(mixed_design::ReactionCounts::of("comparator"), 0, "0.3 V: nothing fires");
     assert_eq!(out(&circuit), LOW);

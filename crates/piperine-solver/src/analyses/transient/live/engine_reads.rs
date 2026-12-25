@@ -6,7 +6,7 @@ use piperine_digital_solver::plan::DigitalPlan;
 
 use super::super::StopTick;
 use super::LiveTransient;
-use crate::circuit::result::{Result, SolverStats};
+use crate::circuit::result::SolverStats;
 use crate::protocol::StepStatistics;
 
 impl LiveTransient {
