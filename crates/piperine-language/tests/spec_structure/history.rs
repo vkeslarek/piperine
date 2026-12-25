@@ -42,11 +42,16 @@ impl MslText {
         found
     }
 
-    /// The `.msl` files of the crates, the root tests, the examples and the feature's merge point.
+    /// Whether the text is a conformance case that says the compiler refuses it (`//! expect: refuse E0187 at 6:17`).
+    fn is_refused(&self) -> bool {
+        self.text.lines().take_while(|line| line.starts_with("//!")).any(|line| line.starts_with("//! expect: refuse"))
+    }
+
+    /// The `.msl` files of the crates, the root tests, the examples and the feature's merge point, the refused cases left out.
     fn sources() -> Vec<MslText> {
         let roots = ["crates", "tests", "examples", ".specs/features/spec-closure/merge-point"];
         let files = roots.iter().flat_map(|root| MslText::files(&MslText::repository().join(root), "msl"));
-        files.map(|path| MslText { place: path.display().to_string(), text: MslText::read(&path) }).collect()
+        files.map(|path| MslText { place: path.display().to_string(), text: MslText::read(&path) }).filter(|text| !text.is_refused()).collect()
     }
 
     /// The fenced blocks of the specification and of the guide to the POM, the ones a fence says are refused left out.

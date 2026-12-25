@@ -478,10 +478,10 @@ mod tests {
         let row = "7 | default of a param † | `const` | no | no (`E0352`) | `E0321`; `E0323` when the excess is an `analysis`-stage read";
         assert_eq!(Planted::codes(&[row], ""), ["accepted", "accepted", "E0323", "E0321", "E0321", "E0321", "E0321", "E0601", "E0352"]);
         // the same position under other cells: the expectation is the text's, never this file's
-        let other = "7 | default of a param | `solve` | yes | yes | `E0999`";
-        assert_eq!(Planted::codes(&[other], ""), ["accepted", "accepted", "accepted", "accepted", "accepted", "E0999", "E0999", "accepted", "accepted"]);
-        let unmarked = "7 | default of a param | `const` | n/a | no | `E0999`";
-        assert_eq!(Planted::codes(&[unmarked], ""), ["accepted", "E0999", "E0999", "E0999", "E0999", "E0999", "E0999", "E0999"]);
+        let other = "7 | default of a param | `solve` | yes | yes | `E0903`";
+        assert_eq!(Planted::codes(&[other], ""), ["accepted", "accepted", "accepted", "accepted", "accepted", "E0903", "E0903", "accepted", "accepted"]);
+        let unmarked = "7 | default of a param | `const` | n/a | no | `E0903`";
+        assert_eq!(Planted::codes(&[unmarked], ""), ["accepted", "E0903", "E0903", "E0903", "E0903", "E0903", "E0903", "E0903"]);
     }
 
     #[test]
@@ -498,7 +498,7 @@ mod tests {
     #[test]
     fn a_row_the_programs_do_not_know_is_named() {
         let fault = |row: &str| PlacementTable::of_rows(&[Planted::cells(row)]).expect("six cells").programs().expect_err("no program can be made");
-        assert_eq!(fault("25 | a place nobody wrote | `const` | no | no | `E0999`"), ["row 25 (`a place nobody wrote`) has no program"]);
+        assert_eq!(fault("25 | a place nobody wrote | `const` | no | no | `E0903`"), ["row 25 (`a place nobody wrote`) has no program"]);
         assert_eq!(fault("7 | the start of a param | `const` | no | no | `E0321`"), ["row 7: the position `default of a param` is no longer in `the start of a param`"]);
         assert_eq!(fault("7 | default of a param | `late` | no | no | `E0321`"), ["row 7: ``late`` names no stage"]);
         assert_eq!(ForbiddenForms::of_rows(&[Planted::cells("goto | `E0900` | a loop")]).programs(), Err(vec!["the form `goto` has no program".to_string()]));
@@ -519,7 +519,7 @@ mod tests {
 
     #[test]
     fn a_forbidden_form_expects_the_code_of_its_row() {
-        let programs = ForbiddenForms::of_rows(&[Planted::cells("`static` items | `E0999` | a `const` item")]).programs().expect("a program");
-        assert_eq!(programs.iter().map(|program| program.refused.as_deref()).collect::<Vec<_>>(), [Some("E0999")]);
+        let programs = ForbiddenForms::of_rows(&[Planted::cells("`static` items | `E0903` | a `const` item")]).programs().expect("a program");
+        assert_eq!(programs.iter().map(|program| program.refused.as_deref()).collect::<Vec<_>>(), [Some("E0903")]);
     }
 }

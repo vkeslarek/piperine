@@ -56,7 +56,11 @@ impl ModuleTyping<'_, '_> {
                 self.item_type_of(*receiver, *item, file, node.span)
             }
             PomResolution::Declaration(item) if self.is_child_item(*item) => {
-                self.infer_receiver(*receiver)?;
+                let held = self.infer_receiver(*receiver)?;
+                // a member the result has, of the type a generic parameter stands for, is read before the item (§8.2.14)
+                if self.expressions().has_field(&held, &name.text) {
+                    return self.expressions().field_of_value(expr, *receiver, name);
+                }
                 self.item_type_of(*receiver, *item, file, node.span)
             }
             // A field of a value (§1.3.4): the type says whether it exists. A missing or private

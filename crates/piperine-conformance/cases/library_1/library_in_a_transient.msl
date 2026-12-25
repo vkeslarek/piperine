@@ -1,6 +1,6 @@
-//! items: 22.2.5/4, 22.2.6/2, 22.2.6/3, 22.1.7/5, 22.2.8/6
+//! items: 22.1.7/1, 22.2.5/4, 22.2.6/2, 22.2.6/3, 22.1.7/5, 22.2.8/6
 //! expect: run transient top=Top stop=40n max_step=0.1n
-//! checks: 22.2.5/4 time, 22.2.5/4, 22.2.6/2 time, 22.2.6/2, 22.2.6/3, 22.1.7/5 zero start, 22.1.7/5 past start, 22.1.7/5 negative period, 22.2.8/6 equilibrium, 22.2.8/6 step, 22.2.8/6 jump, 22.2.8/6 reset, 22.2.8/6 release
+//! checks: 22.2.5/4 time, 22.2.5/4, 22.2.6/2 time, 22.2.6/2, 22.2.6/3, 22.1.7/5 zero start, 22.1.7/1 past start, 22.1.7/5 negative period, 22.2.8/6 equilibrium, 22.2.8/6 step, 22.2.8/6 jump, 22.2.8/6 reset, 22.2.8/6 release
 // What one transient shows of the library, a module for each subject. They are one design, so the suite compiles it once.
 
 module Falling() {
@@ -45,11 +45,12 @@ digital for EveryArguments {
         if from_zero == 0 { first <- now(); }
         from_zero <- from_zero + 1;
     }
-    on every(-1n, 5n) { from_past <- from_past + 1; }
+    // the first `-2 ns + n * 5 ns` that is not before the run is 3 ns: 3, 8, 13 and 18 ns
+    on every(-2n, 5n) { from_past <- from_past + 1; }
     on every(3n, -1n) { negative <- negative + 1; }
     on at(19n) {
         require("22.1.7/5 zero start", from_zero == 4 && first == 0.0);
-        require("22.1.7/5 past start", from_past == 0);
+        require("22.1.7/1 past start", from_past == 4);
         require("22.1.7/5 negative period", negative == 1);
     }
 }
