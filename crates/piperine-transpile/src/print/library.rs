@@ -312,7 +312,7 @@ impl LibraryPrinter {
             uses.insert(path);
         }
         // a function reads and writes its frame by position (`print/frame.rs`)
-        if plan.functions().iter().any(|f| !f.reads.is_empty()) {
+        if plan.functions().iter().map(|f| &f.reads).chain(plan.reactions().iter().map(|r| &r.reads)).any(|reads| !reads.is_empty()) {
             uses.insert("piperine_abi::shape::index::ReadPosition");
         }
         if plan.functions().iter().any(|f| !f.writes.is_empty()) {

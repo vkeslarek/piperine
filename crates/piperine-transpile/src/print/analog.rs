@@ -891,7 +891,7 @@ impl<'a> AnalogPrinter<'a> {
     fn slice_unit(&self, id: StatementId, read: &BTreeSet<u32>) -> Result<BlockUnit, TranspileError> {
         let unit = self.block_unit(id)?;
         match (self.ir.statement(id), unit) {
-            (Statement::Let { local, .. }, BlockUnit::Lines(lines)) if !read.contains(local) && self.plan.prepared().omitted(id).is_none() => {
+            (Statement::Let { local, .. }, BlockUnit::Lines(lines)) if !read.contains(local) && !self.values.allows_unread(*local) && self.plan.prepared().omitted(id).is_none() => {
                 Ok(BlockUnit::Lines(lines.into_iter().map(|line| format!("#[allow(unused_variables)] {line}")).collect()))
             }
             (_, unit) => Ok(unit),

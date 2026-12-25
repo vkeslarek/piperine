@@ -324,6 +324,11 @@ impl<'a> ExpressionPrinter<'a> {
         self.statements.statement(self, s)
     }
 
+    /// Whether the `let` of `local` says already that nothing may read it.
+    pub(crate) fn allows_unread(&self, local: u32) -> bool {
+        self.statements.allows_unread(local)
+    }
+
     /// Whether the code printed so far reads the variable `name` (a param, node, carrier or
     /// environment read).
     pub fn uses(&self, name: &str) -> bool {
