@@ -4,145 +4,48 @@
 //! every field implements the trait (rule 6) and the traits it requires are derived too (`Eq` and
 //! `PartialOrd` need `PartialEq`, `Ord` needs both). The primitive types implement them by the impls `std` writes (rule 7).
 //! `Default` is never derived on an enum (rule 4). `Clone` and `Copy` are not traits: a value is
-//! copied where it is used (§1.4.6), so the table holds seven.
+//! copied where it is used (§1.4.6). A derive is an `impl` of its trait (rule 6), an entry of the table of `impl_table.rs`: what holds
+//! here is that its parts have the trait.
 
 use crate::msl::Span;
-use crate::pom::{AttributeArgumentNode, AttributeInputNode, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, PomResolution};
 
 use crate::types::value::aggregate::FieldType;
 use super::TraitTyping;
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::{Nominal, CheckedType};
 
-/// One trait of the table of H.8.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::types) enum DerivedTrait {
-    /// `==` and `!=`.
-    PartialEq,
-    /// Every value equals itself; adds nothing a model calls.
-    Eq,
-    /// `<`, `<=`, `>` and `>=`.
-    PartialOrd,
-    /// Any two values are ordered; adds nothing a model calls.
-    Ord,
-    /// `T::default()`.
-    Default,
-    /// Accepted, no effect.
-    Debug,
-    /// Accepted, no effect.
-    Hash,
-}
-
-impl DerivedTrait {
-    /// The seven traits of H.8.
-    pub(in crate::types) const ALL: [DerivedTrait; 7] = [Self::PartialEq, Self::Eq, Self::PartialOrd, Self::Ord, Self::Default, Self::Debug, Self::Hash];
-
-    /// The trait's spelling in `#[derive(..)]` and in a bound.
-    pub(in crate::types) fn name(self) -> &'static str {
-        match self {
-            Self::PartialEq => "PartialEq",
-            Self::Eq => "Eq",
-            Self::PartialOrd => "PartialOrd",
-            Self::Ord => "Ord",
-            Self::Default => "Default",
-            Self::Debug => "Debug",
-            Self::Hash => "Hash",
-        }
-    }
-
-    /// The trait's language item: its declaration in `std/traits.msl`.
-    pub(in crate::types) fn item(self) -> LanguageItem {
-        match self {
-            Self::PartialEq => LanguageItem::PartialEq,
-            Self::Eq => LanguageItem::Eq,
-            Self::PartialOrd => LanguageItem::PartialOrd,
-            Self::Ord => LanguageItem::Ord,
-            Self::Default => LanguageItem::Default,
-            Self::Debug => LanguageItem::Debug,
-            Self::Hash => LanguageItem::Hash,
-        }
-    }
-
-    /// The trait of H.8 the language item `item` is, `None` for any other item.
-    pub(in crate::types) fn of_item(item: LanguageItem) -> Option<DerivedTrait> {
-        Self::ALL.into_iter().find(|which| which.item() == item)
-    }
-
-    /// Whether `decl` carries `#[derive(.., Tr, ..)]` where `Tr` resolves to the library trait `item` (`Repr`
-    /// included): a model's own trait of the same name is another trait.
-    pub(in crate::types) fn is_listed(design: &Design, decl: DeclarationId, item: LanguageItem) -> bool {
-        design.declaration_data(decl).meta.attributes.iter().any(|attr| {
-            let is_derive = matches!(design.path_node(attr.path).segments.as_slice(), [only] if only.name.text == crate::msl::words::AttributeWord::DERIVE);
-            is_derive && matches!(&attr.input, AttributeInputNode::List(args) if args.iter().any(|arg| matches!(arg, AttributeArgumentNode::Path(p) if design.path_node(*p).segments.last().is_some_and(|s| design.language_items().names(s.resolution, item)))))
-        })
-    }
-
-    /// Whether implementing this trait gives `which`: itself and every trait it requires (`Ord` gives
-    /// `Eq`, `PartialOrd` and `PartialEq`, H.8 rules 2 and 3).
-    pub(in crate::types) fn gives(self, which: DerivedTrait) -> bool {
-        self == which || self.requires().iter().any(|required| required.gives(which))
-    }
-
-    /// The traits a type must implement before it implements this one (H.8 rules 2 and 3).
-    fn requires(self) -> &'static [DerivedTrait] {
-        match self {
-            Self::Eq | Self::PartialOrd => &[Self::PartialEq],
-            Self::Ord => &[Self::Eq, Self::PartialOrd],
-            Self::PartialEq | Self::Default | Self::Debug | Self::Hash => &[],
-        }
-    }
-}
-
 impl TraitTyping<'_, '_> {
-    /// Whether `ty` implements `which`: a primitive by an `impl` written for it (in `std`, H.8 rule 7, or by the project),
-    /// the structural types by their parts (P1.12; `()` is the tuple of none), a struct or an enum by a derive (the derive's
-    /// own validity is judged where the type is declared).
-    pub(in crate::types) fn implements(&mut self, ty: &CheckedType, which: DerivedTrait) -> bool {
-        if let Some(structural) = self.structural_implements(ty, which) {
-            return structural;
-        }
-        match ty {
-            CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::OpenInteger(_) | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::GenericFloat { .. } | CheckedType::Str => {
-                BoundCheck::new(&mut *self.checker).impl_exists(which.item(), ty)
+    /// The first part of `ty` that lacks the trait `trait_declaration`, its name and its type: an item of a tuple or an array
+    /// (P1.12; `()` has none), a field of a struct or an enum read at the arguments of `ty` (`Wrap<f64>` with a field `G<T>` reads
+    /// `G<f64>`; a variant's field is named `Variant.field`). `None` when every part has it. A part that reaches the type being
+    /// judged again holds by that derive (H.8 rule 6).
+    pub(in crate::types) fn part_without(&mut self, ty: &CheckedType, trait_declaration: DeclarationId) -> Option<(String, CheckedType)> {
+        let parts = match ty {
+            CheckedType::Array(element, _) => vec![("0".to_string(), (**element).clone())],
+            CheckedType::Tuple(items) => items.iter().enumerate().map(|(index, item)| (index.to_string(), item.clone())).collect(),
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
+                let key = (nominal.declaration, trait_declaration);
+                if self.state.generics.derives_judged.contains(&key) {
+                    return None;
+                }
+                self.state.generics.derives_judged.push(key);
+                let missing = self.parts_of(nominal).into_iter().find(|(_, part)| !self.has_trait(part, trait_declaration));
+                self.state.generics.derives_judged.retain(|judged| *judged != key);
+                return missing;
             }
-            // H.8 rules 4 and 6: a type implements a trait when it derives it and each of its parts does, or when an `impl` is
-            // written for it (that `impl` states what its arguments must have)
-            CheckedType::Struct(_) | CheckedType::Enum(_) => self.has_by_parts(ty, which) || self.written_impl(ty, which),
-            // the structural types are answered above, by `structural_implements`
-            CheckedType::Unit | CheckedType::Array(..) | CheckedType::Tuple(_) => false,
-            CheckedType::Fn(..) => which == DerivedTrait::Debug,
-            CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Event | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } | CheckedType::Record(_) => false,
-            // what a parameter implements is what its bounds give (§3 rule 9)
-            CheckedType::Param(param) => BoundCheck::new(&mut *self.checker).parameter_has(*param, which.item()),
-        }
+            _ => Vec::new(),
+        };
+        parts.into_iter().find(|(_, part)| !self.has_trait(part, trait_declaration))
     }
 
-    /// Whether `ty` has the trait `which` by its parts, with no `impl` written: a tuple, an array and `()` when each part has it
-    /// (P1.12), a struct or an enum that derives it when each part, read at the instance's arguments, does (`Wrap<f64>` with a
-    /// field `G<T>` reads `G<f64>`).
-    pub(in crate::types) fn has_by_parts(&mut self, ty: &CheckedType, which: DerivedTrait) -> bool {
-        match ty {
-            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => self.expressions().derives(nominal.declaration, which.item()) && self.part_without(nominal, which).is_none(),
-            other => self.structural_implements(other, which) == Some(true),
-        }
-    }
-
-    /// The first part of the instance `nominal` of a struct or an enum that derives `which` that lacks the trait, read at the
-    /// instance's arguments: a field's name and type (a variant's field is named `Variant.field`). `None` when every part has
-    /// it. A part that reaches the instance being judged again holds by that derive (H.8 rule 6).
-    pub(in crate::types) fn part_without(&mut self, nominal: &Nominal, which: DerivedTrait) -> Option<(String, CheckedType)> {
-        let key = (nominal.declaration, which.item());
-        if self.state.generics.derives_judged.contains(&key) {
-            return None;
-        }
-        self.state.generics.derives_judged.push(key);
-        let missing = self.parts_of(nominal).into_iter().find(|(_, part)| !self.implements(part, which));
-        self.state.generics.derives_judged.retain(|judged| *judged != key);
-        missing
+    /// Whether `ty` has the trait `trait_declaration` as a bound that writes the trait alone asks it.
+    fn has_trait(&mut self, ty: &CheckedType, trait_declaration: DeclarationId) -> bool {
+        BoundCheck::new(self).implements_trait(ty, trait_declaration, Vec::new())
     }
 
     /// The parts of the instance `nominal`, each named and read at its arguments: a struct's fields, an enum's variants' fields.
-    pub(super) fn parts_of(&mut self, nominal: &Nominal) -> Vec<(String, CheckedType)> {
+    fn parts_of(&mut self, nominal: &Nominal) -> Vec<(String, CheckedType)> {
         let substitution = self.generics().nominal_substitution(nominal);
         let owners: Vec<(Option<String>, DeclarationId)> = match self.state.design.declaration_data(nominal.declaration).kind {
             DeclarationKind::Enum(_) => self.expressions().variants_of(nominal.declaration).into_iter().map(|variant| (self.state.design.declaration_data(variant).name.as_ref().map(|name| name.text.clone()), variant)).collect(),
@@ -160,27 +63,6 @@ impl TraitTyping<'_, '_> {
         parts
     }
 
-    /// Whether the project writes the `impl` that gives `ty` the trait `which` itself: `impl Default for T`, or the plain
-    /// `impl PartialEq for T` whose `==` gives a `bool` (H.8). No other trait of H.8 is written by hand.
-    fn written_impl(&mut self, ty: &CheckedType, which: DerivedTrait) -> bool {
-        // a written impl is an impl of the trait as a derive is (H.8 rule 6): `Default` by its function, any other by its plain form
-        let written = match which {
-            DerivedTrait::Default => self.state.traits.has_written_default(ty),
-            other => self.state.traits.has_plain_impl(other.item(), ty),
-        };
-        // an `impl` written for one instance of a generic type (`impl PartialEq for G<f32>`) gives the trait to the types its
-        // self type takes, never to every instance of the head (`G<f64>` has none)
-        written && self.written_impl_takes(ty, which)
-    }
-
-    /// Whether an `impl` of the trait `which` written for the head of `ty` takes `ty` itself (`BoundCheck::impl_takes`), the bounds of its
-    /// parameters held.
-    fn written_impl_takes(&mut self, ty: &CheckedType, which: DerivedTrait) -> bool {
-        let table = std::rc::Rc::clone(&self.state.traits);
-        let entries: Vec<DeclarationId> = table.impls().iter().filter(|entry| entry.language_trait == Some(which.item()) && table.targets(entry, ty)).map(|entry| entry.declaration).collect();
-        entries.into_iter().any(|entry| BoundCheck::new(&mut *self.checker).impl_takes(entry, ty).is_some() && BoundCheck::new(&mut *self.checker).impl_bounds_hold(entry, ty))
-    }
-
     /// Judges every derive of the struct or enum `decl` whose fields are `fields` (H.8 rules 4 and
     /// 6): a required trait left out, a field without the trait and `Default` on an enum are
     /// `E0187` naming the trait, as a written `impl` that does not hold is (§3.7.3), and a field without
@@ -189,24 +71,27 @@ impl TraitTyping<'_, '_> {
         let is_enum = matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_));
         let name = if is_enum { CheckedType::enumeration(decl) } else { CheckedType::structure(decl) }.name(self.state.design);
         let mut clean = true;
-        let derived: Vec<DerivedTrait> = DerivedTrait::ALL.into_iter().filter(|t| self.expressions().derives(decl, t.item())).collect();
-        for which in derived {
-            let trait_name = which.name();
-            if is_enum && which == DerivedTrait::Default {
+        // `Repr` has its own rule (`judge_repr`)
+        for which in LanguageItem::DERIVABLE_TRAITS.into_iter().filter(|item| *item != LanguageItem::Repr && self.state.result.derives(decl, *item)).collect::<Vec<_>>() {
+            let Some(trait_declaration) = self.state.design.language_items().declaration(which) else { continue };
+            let trait_name = self.generics().library_trait_name(which);
+            if is_enum && which == LanguageItem::Default {
                 self.derive_refused(file, span, format!("`#[derive(Default)]` on {name}: an enum does not derive `Default` (H.8 rule 4)"));
                 clean = false;
             }
-            if let Some(missing) = which.requires().iter().find(|needed| !self.expressions().derives(decl, needed.item())) {
-                self.derive_refused(file, span, format!("`#[derive({trait_name})]` on {name} needs `#[derive({})]` too (H.8 rules 2 and 3)", missing.name()));
+            let required: Vec<LanguageItem> = self.state.traits.supertraits(trait_declaration).into_iter().filter_map(|required| self.state.design.language_items().item(required)).collect();
+            if let Some(missing) = required.into_iter().find(|needed| !self.state.result.derives(decl, *needed)) {
+                let missing = self.generics().library_trait_name(missing);
+                self.derive_refused(file, span, format!("`#[derive({trait_name})]` on {name} needs `#[derive({missing})]` too (H.8 rules 2 and 3)"));
                 clean = false;
             }
-            if let Some(field) = fields.iter().find(|field| !field.value_type.has_param() && !self.implements(&field.value_type, which)) {
+            if let Some(field) = fields.iter().find(|field| !field.value_type.has_param() && !self.has_trait(&field.value_type, trait_declaration)) {
                 let type_name = field.value_type.name(self.state.design);
-                if which == DerivedTrait::PartialEq && !self.state.traits.library_functions(LanguageItem::EqualFunction, &field.value_type).is_empty() {
+                if which == LanguageItem::PartialEq && !self.state.traits.library_functions(LanguageItem::EqualFunction, &field.value_type).is_empty() {
                     let field_name = field.name.as_deref().unwrap_or("a positional field");
                     let message = format!("`#[derive(PartialEq)]` on {name}: the field `{field_name}` of type `{type_name}` compares with an `impl PartialEq` whose result is not a `bool`, so the derived `==` has no `bool` to give (H.10, §22.1.2 rule 5)");
                     self.coded(file, "E0187", span, message, "a field whose `==` is not a `bool`");
-                } else if which == DerivedTrait::Default {
+                } else if which == LanguageItem::Default {
                     let field_name = field.name.as_deref().unwrap_or("a positional field");
                     let message = format!("`#[derive(Default)]` on {name}: the field `{field_name}` of type `{type_name}` does not implement `Default` (H.8 rule 4)");
                     self.coded(file, "E0187", span, message, "a field without a default");
@@ -259,18 +144,18 @@ impl TraitTyping<'_, '_> {
 
     /// `==` or `!=` on a value of `ty` needs `PartialEq`; an ordering operator needs `PartialOrd`
     /// (§1.3.10). Reports `E0180` naming the trait when `ty` lacks it.
-    pub(in crate::types) fn require_trait(&mut self, file: FileId, span: Span, ty: &CheckedType, which: DerivedTrait) {
-        if self.implements(ty, which) {
+    pub(in crate::types) fn require_trait(&mut self, file: FileId, span: Span, ty: &CheckedType, which: LanguageItem) {
+        if BoundCheck::new(self).has(ty, which) {
             return;
         }
-        let found = ty.source_name(self.state.design);
+        let (found, wanted) = (ty.source_name(self.state.design), self.generics().library_trait_name(which));
         if let CheckedType::Param(_) = ty {
-            let message = format!("mismatched types: `{found}` has no `{}`: the bounds of `{found}` do not give it (§3 rule 9), add `{found}: {}`", which.name(), which.name());
+            let message = format!("mismatched types: `{found}` has no `{wanted}`: the bounds of `{found}` do not give it (§3 rule 9), add `{found}: {wanted}`");
             self.coded(file, "E0180", span, message, "an operation no bound gives");
-        } else if which == DerivedTrait::Default {
+        } else if which == LanguageItem::Default {
             // a derive that holds but for a part names the part, read at the instance (`G<u8>` of `Wrap<u8>`)
             let part = match ty {
-                CheckedType::Struct(nominal) | CheckedType::Enum(nominal) if self.expressions().derives(nominal.declaration, which.item()) => self.part_without(nominal, which),
+                CheckedType::Struct(nominal) | CheckedType::Enum(nominal) if self.state.result.derives(nominal.declaration, which) => self.state.design.language_items().declaration(which).and_then(|declared| self.part_without(ty, declared)),
                 _ => None,
             };
             let message = match part {
@@ -279,7 +164,7 @@ impl TraitTyping<'_, '_> {
             };
             self.coded(file, "E0187", span, message, "a type without a default");
         } else {
-            self.mismatch_text(file, span, &format!("a type that derives `{}`", which.name()), &found);
+            self.mismatch_text(file, span, &format!("a type that derives `{wanted}`"), &found);
         }
     }
 
@@ -309,7 +194,7 @@ impl TraitTyping<'_, '_> {
             self.report(file, crate::msl::Diagnostic::new("E0141", format!("`default` takes no argument, found {argument_count}"), span, "no argument expected"));
             return Some(None);
         }
-        self.require_trait(file, span, &ty, DerivedTrait::Default);
+        self.require_trait(file, span, &ty, LanguageItem::Default);
         self.expressions().record_default_read(callee, &ty);
         Some(Some(ty))
     }

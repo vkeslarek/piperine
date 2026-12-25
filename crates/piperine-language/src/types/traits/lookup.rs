@@ -154,13 +154,13 @@ impl<'d> MethodLookup<'d> {
     }
 
     /// The candidates of one rank, in declaration order of their `impl`s.
-    pub fn rank_candidates(&self, rank: MethodRank, receiver: &CheckedType, name: &str, calling_crate: CrateId, oracle: BoundOracle<'_>) -> Vec<DeclarationId> {
+    pub fn rank_candidates(&self, rank: MethodRank, receiver: &CheckedType, name: &str, calling_crate: CrateId, oracle: &mut dyn BoundOracle) -> Vec<DeclarationId> {
         self.rank_entries(rank, receiver, AssociatedName::function(name), calling_crate, oracle).into_iter().map(|(_, function)| function).collect()
     }
 
     /// The candidates of one rank with the `impl` that gives each, in declaration order of the `impl`s: what the checker holds
     /// to the receiver's arguments (`impl A<u8> for W<2>` gives `W<3>` nothing) before the first rank with a candidate decides.
-    pub fn rank_entries(&self, rank: MethodRank, receiver: &CheckedType, name: AssociatedName<'_>, calling_crate: CrateId, oracle: BoundOracle<'_>) -> Vec<(DeclarationId, DeclarationId)> {
+    pub fn rank_entries(&self, rank: MethodRank, receiver: &CheckedType, name: AssociatedName<'_>, calling_crate: CrateId, oracle: &mut dyn BoundOracle) -> Vec<(DeclarationId, DeclarationId)> {
         match rank {
             MethodRank::Inherent => self.inherent_candidates(receiver, name, calling_crate),
             MethodRank::Trait => self.trait_candidates(receiver, name, calling_crate, oracle),
@@ -178,7 +178,7 @@ impl<'d> MethodLookup<'d> {
     /// `impl` gives, its own or the trait's. One candidate per `impl`: two `impl`s of one trait with other arguments
     /// (`impl A<2, u8> for S`, `impl A<3, u8> for S`) are two candidates, `E0164` at the call, even when both take the
     /// trait's default; a call through a bound that writes the arguments is the form that picks one. Each comes with its `impl`.
-    fn trait_candidates(&self, receiver: &CheckedType, name: AssociatedName<'_>, calling_crate: CrateId, oracle: BoundOracle<'_>) -> Vec<(DeclarationId, DeclarationId)> {
+    fn trait_candidates(&self, receiver: &CheckedType, name: AssociatedName<'_>, calling_crate: CrateId, oracle: &mut dyn BoundOracle) -> Vec<(DeclarationId, DeclarationId)> {
         let mut found = Vec::new();
         for entry in self.table.impls() {
             let Some(trait_declaration) = entry.trait_declaration else { continue };

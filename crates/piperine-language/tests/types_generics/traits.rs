@@ -13,7 +13,23 @@ use piperine_language_fixtures::pom::PomSource;
 const HEAD: &str = GenericSources::HEAD;
 
 use piperine_language::pom::{DeclarationId, DeclarationKind, Design, Reflect};
-use piperine_language::types::{ImplTable, CheckedType, MethodLookup, MethodRank};
+use piperine_language::types::{BoundOracle, GenericBound, ImplTable, CheckedType, MethodLookup, MethodRank};
+
+/// Answers every question of the table about a type alike.
+struct EveryType {
+    /// The answer.
+    admitted: bool,
+}
+
+impl BoundOracle for EveryType {
+    fn satisfies(&mut self, _: &CheckedType, _: &GenericBound) -> bool {
+        self.admitted
+    }
+
+    fn every_part_has(&mut self, _: &CheckedType, _: DeclarationId) -> bool {
+        self.admitted
+    }
+}
 
 /// The declarations of a source, looked up by their owner and name.
 struct Items<'d> {
@@ -71,8 +87,8 @@ fn the_impl_table_answers_inherent_visible_and_implementation() {
     let lookup = MethodLookup::new(&design, std::rc::Rc::new(ImplTable::new(&design)));
     let root = design.root_crate().id();
     let sq = items.structure("Sq");
-    let admits = &mut |_: &CheckedType, _: &piperine_language::types::GenericBound| true;
-    let refuses = &mut |_: &CheckedType, _: &piperine_language::types::GenericBound| false;
+    let admits = &mut EveryType { admitted: true };
+    let refuses = &mut EveryType { admitted: false };
 
     // rank 1 (inherent): the functions of `impl Sq`, an associated function included; a constant is no method (§3.7.8
     // rank 1 holds functions, re-pinned with the lookup by rank from the table's `inherent`, which also answered `KIND`), and a trait
@@ -292,7 +308,7 @@ fn a_bound_with_trait_arguments_is_met_by_the_impl_naming_them() {
     let met = GenericSources::analog_types(items, "let s = S { a: 1.0 }; let r = takes_u8(s);", &["r"]);
     assert_eq!(met, Ok(vec!["r = u8".to_string()]));
     let unmet = GenericSources::analog_types(items, "let s = S { a: 1.0 }; let r = takes_bool(s);", &["r"]).expect_err("an impl for u8 is not one for bool");
-    assert!(unmet[0].0 == "E0187" && unmet[0].1.contains("does not satisfy the bound `Conv`"), "{unmet:?}");
+    assert!(unmet[0].0 == "E0187" && unmet[0].1.contains("does not satisfy the bound `Conv<bool>`"), "{unmet:?}");
 }
 
 #[test]
@@ -307,7 +323,7 @@ fn a_blanket_impl_applies_to_every_type_its_bound_admits() {
     let design = PomSource::with_core(&format!("{HEAD}{items}"));
     let table = piperine_language::types::ImplTable::new(&design);
     let known = Items { design: &design }.trait_("Known");
-    let all = &mut |_: &CheckedType, _: &piperine_language::types::GenericBound| true;
+    let all = &mut EveryType { admitted: true };
     assert!(table.implements(&CheckedType::F64, known, all));
 }
 
@@ -788,4 +804,29 @@ fn a_range_without_both_bounds_is_no_source_of_elements() {
     }
     let values = IrReading::param_values(&ElaborationForms::with_params(items, "a: usize = [1u8, 2].iter().zip(0u8..3).count(); b: usize = count(0u8..=3); c: usize = back(0u8..3); d: usize = Range::into_iter(0u8..3).count(); e: usize = count([1u8]);"));
     assert_eq!(values, ["2", "4", "3", "3", "1"]);
+}
+
+/// Every derivable trait of H.8 is one entry of the table for a struct that lists it, held at a bound by the derive; a struct that does
+/// not list it, and one whose field lacks it, are `E0187` at the call.
+#[test]
+fn a_derive_meets_the_bound_of_each_trait_it_lists() {
+    let head = "#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Default, Debug, Hash)] struct All { a: () }\nstruct Bare { a: () }\n#[derive(Debug)] struct G<T> { t: T }\n";
+    for bound in ["Repr", "PartialEq", "Eq", "PartialOrd", "Ord", "Default", "Debug", "Hash"] {
+        let call = |value: &str| GenericSources::standard_codes(&format!("{head}fn needs<T: {bound}>(t: T) -> bool {{ true }}\nfn call() -> bool {{ needs({value}) }}\n"));
+        assert_eq!(call("All { a: () }"), Vec::<String>::new(), "{bound}");
+        assert_eq!(call("(All { a: () }, [All { a: () }; 2])"), Vec::<String>::new(), "{bound} of a tuple and an array, by their parts");
+        assert_eq!(call("Bare { a: () }"), ["E0187"], "{bound}");
+        assert_eq!(call("(Bare { a: () }, true)"), ["E0187"], "{bound} of a tuple with a part that lacks it");
+    }
+    let debug = |value: &str| GenericSources::standard_codes(&format!("{head}fn needs<T: Debug>(t: T) -> bool {{ true }}\nfn call() -> bool {{ needs({value}) }}\n"));
+    assert_eq!(debug("G { t: 1u8 }"), Vec::<String>::new());
+    assert_eq!(debug("G { t: Bare { a: () } }"), ["E0187"], "a derive of a generic type holds for the arguments that have the trait (H.8 rule 6)");
+}
+
+/// A bound that names the supertrait gives it: `impl<T: A> B for T` where `trait B: A`.
+#[test]
+fn a_bound_gives_the_supertrait_it_names() {
+    let traits = "trait A { fn a(self) -> bool { true } }\ntrait B: A { fn b(self) -> bool { self.a() } }\n";
+    assert_eq!(GenericSources::standard_codes(&format!("{traits}impl<T: A> B for T {{}}\n")), Vec::<String>::new());
+    assert_eq!(GenericSources::standard_codes(&format!("{traits}impl<T: Repr> B for T {{}}\n")), ["E0187"]);
 }

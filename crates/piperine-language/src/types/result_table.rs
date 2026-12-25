@@ -532,7 +532,7 @@ impl<'d> Types<'d> {
 
     /// Whether the struct or enum `decl` writes `#[derive(.., Tr, ..)]` where `Tr` is the library trait `item`.
     pub fn derives(&self, decl: DeclarationId, item: LanguageItem) -> bool {
-        super::traits::derives::DerivedTrait::is_listed(self.design, decl, item)
+        super::ImplTable::is_derived(self.design, decl, item)
     }
 
     /// The stage of an expression of the reachable set (Part I §3, P4.1): the latest stage of its parts and of what it names

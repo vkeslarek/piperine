@@ -11,7 +11,6 @@ use crate::types::stage::MisplacedPlacement;
 use super::ModuleTyping;
 use super::tables::OpenPlacement;
 use crate::types::carrier::initial_values::UnstartedPort;
-use crate::types::traits::derives::DerivedTrait;
 use crate::types::analog::nature_rules::NatureRules;
 use crate::types::{Callee, Substitution, CheckedType};
 use crate::types::value::call::CallParameters;
@@ -963,7 +962,7 @@ impl ModuleTyping<'_, '_> {
             if !self.carriers().has_initial(decl) {
                 self.reach_written_defaults(&value);
             }
-            if !is_carrier || self.state.carriers.is_hand_over_refused(decl) || self.carriers().has_initial(decl) || !NatureRules::of_carrier(&self.state.traits, nature, &value).one_driver || self.trait_typing().implements(&value, DerivedTrait::Default) {
+            if !is_carrier || self.state.carriers.is_hand_over_refused(decl) || self.carriers().has_initial(decl) || !NatureRules::of_carrier(&self.state.traits, nature, &value).one_driver || BoundCheck::new(self.checker).has(&value, crate::pom::LanguageItem::Default) {
                 continue;
             }
             // each element needs its own driver: the elements no driver names have neither value nor initial value (§3.3.4, §8.2.20)

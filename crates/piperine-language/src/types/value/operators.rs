@@ -9,7 +9,6 @@ use crate::pom::{BodyArgument, BinaryOperator, BodyExpressionId, BodyExpressionK
 
 use super::ExpressionTyping;
 use super::expression::OperandType;
-use crate::types::traits::derives::DerivedTrait;
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::{AssociatedName, Callee, CheckedType, GenericValue};
 use super::literal_variables::{LiteralVariables, WidthChoice};
@@ -242,7 +241,7 @@ impl ExpressionTyping<'_, '_> {
         }
         let functions = self.operator_functions(operator, ty);
         functions.into_iter().any(|function| self.is_run_by_the_engine(function))
-            || operator.trait_declaration(self.state.design).and_then(|declared| self.state.design.language_items().item(declared)).and_then(DerivedTrait::of_item).is_some_and(|which| self.trait_typing().has_by_parts(ty, which))
+            || operator.trait_declaration(self.state.design).is_some_and(|declared| BoundCheck::new(self).is_derived_for(ty, declared))
     }
 
     /// Whether the engine gives the body of `function` (`extern "intrinsic"`).
@@ -264,7 +263,7 @@ impl ExpressionTyping<'_, '_> {
         let written: Vec<DeclarationId> = functions.iter().copied().filter(|function| !self.is_run_by_the_engine(*function)).collect();
         let Some(rhs) = rhs.filter(|_| !written.is_empty()) else { return true };
         if written.len() == functions.len() {
-            return operator.trait_declaration(self.state.design).and_then(|declared| self.state.design.language_items().item(declared)).is_some_and(|item| self.parts_take(item, ty, rhs));
+            return self.is_operand_of(ty, rhs);
         }
         // a bare literal is of the engine's own type, and is typed when it meets the operand beside it
         self.integer_literal_text(rhs).is_some() || !self.a_written_impl_takes(&written, ty, rhs)
@@ -302,13 +301,9 @@ impl ExpressionTyping<'_, '_> {
         }).collect()
     }
 
-    /// Whether the trait `item` that `ty` has by its derive or its parts takes `other` on its right: a derive is an `impl` with the type
-    /// itself as `Rhs` (H.8 rules 2 and 3), so beside an `impl PartialEq<u8> for S` the type of the right operand chooses between them.
-    pub(super) fn parts_take(&mut self, item: LanguageItem, ty: &CheckedType, other: BodyExpressionId) -> bool {
-        let Some(which) = DerivedTrait::of_item(item) else { return false };
-        if !self.trait_typing().has_by_parts(ty, which) {
-            return false;
-        }
+    /// Whether `other` is a right operand of the type `ty` itself: a derive is an `impl` with the type itself as `Rhs` (H.8 rules 2
+    /// and 3), so beside an `impl PartialEq<u8> for S` the type of the right operand chooses between them.
+    fn is_operand_of(&mut self, ty: &CheckedType, other: BodyExpressionId) -> bool {
         match self.typed_arguments(&[other]).1.first() {
             Some(found) => found.fits(ty) && self.state.literals.admits(found, ty),
             None => self.waiting_form(other).is_some_and(|form| form.fits(ty)),

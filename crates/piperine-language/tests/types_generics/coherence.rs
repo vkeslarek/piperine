@@ -26,3 +26,12 @@ fn a_derive_and_a_written_impl_overlap() {
     let other_rhs = "impl PartialEq<u8> for P { fn eq(self, other: u8) -> bool { self.x == other } fn ne(self, other: u8) -> bool { self.x != other } }\n";
     assert_eq!(GenericSources::standard_codes(&format!("{derive_equal}{other_rhs}")), Vec::<String>::new());
 }
+
+/// A derive on a generic type is an `impl` for its instances, so an `impl` for one of them is the overlap; for another `Rhs` it is not.
+#[test]
+fn a_derive_on_a_generic_type_overlaps_an_impl_for_one_instance() {
+    let derived = "#[derive(PartialEq)] struct G<T> { t: T }\n";
+    let written = |rhs: &str, of: &str| format!("{derived}impl PartialEq{rhs} for G<f32> {{ fn eq(self, other: {of}) -> bool {{ true }} fn ne(self, other: {of}) -> bool {{ false }} }}\n");
+    assert_eq!(GenericSources::standard_codes(&written("", "G<f32>")), ["E0187"]);
+    assert_eq!(GenericSources::standard_codes(&written("<u8>", "u8")), Vec::<String>::new());
+}

@@ -53,7 +53,7 @@ impl ExpressionTyping<'_, '_> {
         let Some(trait_item) = self.state.design.language_items().declaration(LanguageItem::LiftLift) else { return Vec::new() };
         let Some(trait_decl) = self.state.design.declaration_data(trait_item).parent else { return Vec::new() };
         let table = std::rc::Rc::clone(&self.state.traits);
-        let entries: Vec<_> = table.implementing(ty, trait_decl, &mut |candidate, bound| BoundCheck::new(self).satisfies(candidate, bound)).into_iter().cloned().collect();
+        let entries: Vec<_> = table.implementing(ty, trait_decl, &mut BoundCheck::new(self)).into_iter().cloned().collect();
         let name = self.state.design.declaration_data(trait_item).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let mut candidates = Vec::new();
         for entry in entries {

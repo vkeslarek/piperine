@@ -240,6 +240,10 @@ pub enum LanguageItem {
 }
 
 impl LanguageItem {
+    /// The traits a `#[derive(..)]` gives a struct or an enum, and the structural types have by their parts (§2 rules 1 to 3,
+    /// H.8 rules 6 and 7, P1.12).
+    pub const DERIVABLE_TRAITS: [LanguageItem; 8] = [LanguageItem::Repr, LanguageItem::PartialEq, LanguageItem::Eq, LanguageItem::PartialOrd, LanguageItem::Ord, LanguageItem::Default, LanguageItem::Debug, LanguageItem::Hash];
+
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
     pub const PATHS: [(LanguageItem, &'static str, ItemShape); 109] = [

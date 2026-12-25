@@ -140,6 +140,15 @@ impl<'a> ArgumentMatch<'a> {
         fits
     }
 
+    /// What the comparison of the header of an `impl` concludes: its self type `declared` against the type `receiver` it is met by, which
+    /// binds the parameters of its `signature` first, and the arguments `given` it gives its trait against the ones `wanted`.
+    pub fn header(&mut self, signature: &GenericSignature, (declared, receiver): (&CheckedType, &CheckedType), given: &[GenericValue], wanted: &[GenericValue]) -> MatchVerdict {
+        self.learn(signature, declared, receiver);
+        self.self_types(declared, receiver);
+        self.arguments(given, wanted);
+        self.verdict()
+    }
+
     /// What the comparison concludes once every argument is compared: the constants put aside while a free parameter they read
     /// had no value are folded with every parameter bound and compared, and a free parameter bound to another is judged by the
     /// bounds of both against what that one is bound to; the result does not depend on the order the parameters were bound in.
