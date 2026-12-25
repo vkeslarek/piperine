@@ -279,6 +279,8 @@ sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
 - **§5.1.7** `changed`, `prev` and `others` are the functions of the intrinsic traits `Changes<V>` and `Shared<V>` of
   `std::core` (P1.5) and apply to **one carrier**, a param name or a field or element of a carrier. On an array of carriers and on a
   bundle they are written on an element or a field: `lines[k].changed()`; applied to the array or the bundle itself they are `E0211`.
+  In a part named by an index (`v[k].changed()`), the index may be chosen during the run: each element the index can name has a
+  history of its own, and the read takes the history of the element the index names when it is read. *(PARA REVISÃO)*
   Two receivers are not a nature type, so the engine gives their impl of `Changes<V>`: a param name (§5.3.1) and a field or element of a
   discrete carrier.
 - **§5.1.11** A signal may carry a `where`: `signal code: Bit<u8> = 0 where code <= 168;`. It stands on a signal that is

@@ -195,7 +195,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | the methods of arrays, ranges and iterators (`Range::contains`, `Iterator::map`, `Iterator::fold`, …) | `extern "intrinsic"` methods | §22.10 | H.5 to H.7 |
 | `Option` | value type | §22.11 | §1.2.8, §3.3, H.4 |
 | the methods of the optional value (`Option::unwrap_or`, `Option::map`, …) | `extern "intrinsic"` methods | §22.11 | H.4 |
-| the methods of the numbers and the booleans (`Float::sqrt`, `UInt::checked_add`, `Int::abs`, `bool::then`, …) | `extern "intrinsic"` methods | §22.12 | H.1 to H.3 |
+| the methods of the numbers and the booleans (`Float::sqrt`, `UInt::checked_add`, `Int::abs`, …) | `extern "intrinsic"` methods | §22.12 | H.1 to H.3 |
 | `Complex` | value type, with `Add`, `Sub`, `Mul`, `Div`, `Neg` | §22.14 | §22.7 |
 | `matrix_product`, `matrix_inverse`, `matrix_square_root`, `matrix_exponential` | `fn` | §22.14 | `Complex` |
 
@@ -3846,10 +3846,14 @@ impl<const N: usize> Int<N> {
 /// `bool` (H.3): an `Option` made from a condition.
 impl bool {
     /// `Some(f())` when true, `None` otherwise; `f` is called only when true.
-    pub extern "intrinsic" fn then<T, F: Fn() -> T>(self, f: F) -> Option<T>;
+    pub fn then<T, F: Fn() -> T>(self, f: F) -> Option<T> {
+        if self { Some(f()) } else { None }
+    }
 
     /// `Some(v)` when true, `None` otherwise.
-    pub extern "intrinsic" fn then_some<T>(self, v: T) -> Option<T>;
+    pub fn then_some<T>(self, v: T) -> Option<T> {
+        if self { Some(v) } else { None }
+    }
 }
 ```
 

@@ -168,7 +168,7 @@ The eight methods below `hypot` and above `is_nan` (`copysign` to `ln_1p`) are t
 
 ## H.3 `bool`
 
-The methods are declared in the standard library (§22.12), as `extern "intrinsic"` methods of `impl bool`.
+The methods are declared in the standard library (§22.12), in `impl bool`, written in MSL.
 
 | Name | Signature | Note |
 | --- | --- | --- |
