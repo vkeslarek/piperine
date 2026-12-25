@@ -86,7 +86,7 @@ note B.3.1/1	refusable	cbfd42530d5355ef	case:appendices/b3_list_commas_accepted.
 B.3.3/1	value	d8bbce2844e1f5c1	case:appendices/b3_where_ends_default_accepted.msl	value	
 B.3.3/2	value	0c6eb1b9488b45ec	case:appendices/b3_flip_type_accepted.msl	value	
 B.3.3/3	refusable	7c860ddc68740a33	case:appendices/b3_block_after_head_accepted.msl	case:appendices/b3_struct_at_head_refused.msl	
-B.3.3/4	refusable	074525341e8b7c48	test:piperine-language/msl::parser::an_element_of_a_local_is_a_place	test:piperine-language/msl::errors::parenthesized_place_is_rejected_in_both_forms;test:piperine-language/msl::errors::commit_target_must_be_a_place	
+B.3.3/4	refusable	b7eebfa360f9c724	test:piperine-language/msl::parser::an_element_of_a_local_is_a_place;test:piperine-api/session::accepted_forms::a_tuple_field_is_a_place	test:piperine-language/msl::errors::parenthesized_place_is_rejected_in_both_forms;test:piperine-language/msl::errors::commit_target_must_be_a_place	
 B.3.3/5	refusable	17c1e6920cf1eab6	test:piperine-language/msl::errors::module_forms_report_e0302_and_e0303	test:piperine-language/msl::errors::module_forms_report_e0302_and_e0303	
 B.3.3/6	refusable	e0df4661f053ba88	test:piperine-language/msl::parser::inherited_rust_forms_parse_items;case:appendices/b3_shorthand_and_shapes_accepted.msl	test:piperine-language/msl::errors::eval04_ac2_keyword_const_written_before_fn_report_parse	
 B.3.3/8	refusable	7b299366502a586c	case:appendices/b3_named_last_accepted.msl	case:appendices/b3_named_then_positional_refused.msl	
