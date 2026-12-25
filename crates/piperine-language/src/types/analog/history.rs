@@ -7,7 +7,7 @@
 
 use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, DeclarationId, FileId, LanguageItem, PomResolution, ProbeRole};
 use crate::types::module::tables::OpenPlacement;
-use crate::types::stage::{AnalysisArguments, ConstArguments, ContinuousInputs, CrossToleranceArguments, DelayArguments};
+use crate::types::stage::{ContinuousInputs, DelayArguments, StagedArguments};
 use crate::types::value::call::CallParameters;
 use crate::types::{Callee, CheckedType};
 
@@ -47,12 +47,10 @@ impl AnalogTyping<'_, '_> {
     }
 
     /// Records the arguments `operands` of a call of `function` other than its carriers, one entry per parameter, as the positions
-    /// their parameters make them (Appendix B.2.1, rows 1, 15, 17, 19 and 20).
+    /// their parameters make them (Appendix B.2.1, rows 5, 15 and 20).
     fn note_operands(&mut self, function: DeclarationId, item: LanguageItem, operands: &[Option<BodyExpressionId>]) {
         let (design, context) = (self.state.design, self.state.values.context());
-        ConstArguments::note(&mut self.state.positions, design, function, operands);
-        AnalysisArguments::note(&mut self.state.positions, design, function, operands);
-        CrossToleranceArguments::note(&mut self.state.positions, design, function, operands);
+        StagedArguments::note(&mut self.state.positions, design, function, operands);
         if item == LanguageItem::Delay {
             let state = &mut self.state;
             DelayArguments::note(&mut state.positions, design, state.analog.bindings(), (&state.result.expressions, &state.result.callees), operands);

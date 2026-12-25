@@ -8,7 +8,7 @@
 //! closures and events the check typed; a value that holds no function value has its stage as its content.
 //!
 //! A position of T1 judges the content stage of what stands there (`judge.rs`): a closure that probes a node it captured is no
-//! param value (`E0321`), and a kernel of `convolve` that reads the solve is `E0458` (row 19).
+//! param value (`E0321`), and a kernel of `convolve` that reads the solve is `E0458` (row 5).
 
 use crate::pom::BodyExpressionId;
 

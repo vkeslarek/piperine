@@ -658,7 +658,7 @@ impl ModuleTyping<'_, '_> {
     fn connect_value_input(&mut self, call: BodyExpressionId, port: DeclarationId, value: BodyExpressionId, operand: &CheckedType) {
         self.expressions().check_argument(value, operand);
         // a limited position of the callee that reads the input makes the argument a position of its row
-        // (a definition, row 12; an `at`, row 14; a tolerance, row 17; …): judged once every declaration is typed
+        // (a definition, row 12; an `at`, row 14; a tolerance, row 5; …): judged once every declaration is typed
         self.state.positions.note_given_input(call, port, Some(value));
         // in an `analog` block the argument is read by a statement of row 23, which admits `linearized` (§14.3.1)
         if self.state.values.context() != TypeCheckContext::Analog {

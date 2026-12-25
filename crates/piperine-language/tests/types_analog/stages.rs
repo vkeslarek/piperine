@@ -371,7 +371,7 @@ impl CodeWords {
 
 #[test]
 fn the_position_table_is_the_spec_table() {
-    // STAGE-03: the 24 rows of B.2.1 are `POSITIONS`, in order, each cell as written: the position (with its dagger), what it
+    // STAGE-03: the rows of B.2.1 are `POSITIONS`, in order, each cell as written: the position (with its dagger), what it
     // admits, whether it emits, whether it places (and the code of a refusal), and the codes of the last cell.
     let appendix = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/spec/appendix_b_grammar.md")).expect("the appendix of the grammar");
     let rows = SpecTables::table_rows(&SpecTables::section(&appendix, "### B.2.1"));
@@ -379,16 +379,16 @@ fn the_position_table_is_the_spec_table() {
     for (spec, row) in rows.iter().zip(POSITIONS.iter()) {
         assert_eq!(spec.len(), 6, "row {} has six cells", row.number);
         assert_eq!(spec[0], row.number.to_string(), "the rows are in order");
+        assert!(![17, 19].contains(&row.number), "rows 17 and 19 are retired: row 5 holds them");
         assert_eq!(spec[1], row.position_cell(), "row {}: position", row.number);
         assert_eq!(spec[2], row.admits_cell(), "row {}: admits", row.number);
         assert_eq!(spec[3], row.emits_cell(), "row {}: emits", row.number);
         assert_eq!(spec[4], row.places_cell(), "row {}: places", row.number);
         assert_eq!(CodeWords::of(&spec[5]), row.codes, "row {}: the codes of the last cell", row.number);
     }
-    // the codes B.2.1 restored at rows 17, 11 and 5
-    assert!(POSITIONS[16].codes.contains(&"E0444"), "row 17 names E0444");
+    // the codes of rows 11 and 5
     assert_eq!(POSITIONS[10].codes, ["E0318", "E0231"], "row 11 names E0318 and E0231");
-    assert_eq!(POSITIONS[4].codes, ["E0602", "E0607"], "row 5 names E0602 and E0607");
+    assert_eq!(POSITIONS[4].codes, ["E0188", "E0602", "E0607", "E0444", "E0510", "E0458"], "row 5 names the code of each item that has its own");
 }
 
 #[test]

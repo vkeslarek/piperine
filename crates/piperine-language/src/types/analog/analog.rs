@@ -6,7 +6,7 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 
 use crate::refusal::RefusedForm;
 use crate::types::check::TypeCheckContext;
-use crate::types::stage::{ConstArguments, ContinuousInputs, MisplacedPlacement, PlacementClass, StageContract};
+use crate::types::stage::{ContinuousInputs, MisplacedPlacement, PlacementClass, StageContract, StagedArguments};
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
 use crate::types::generics::generics::GenericBound;
@@ -239,7 +239,7 @@ impl AnalogTyping<'_, '_> {
     /// their declarations give them: a `#[stage(const)]` limit its own row, `at` row 14, any other input row 20 (Appendix B.2.1).
     pub(in crate::types) fn note_core_inputs(&mut self, module: DeclarationId, item: LanguageItem, args: &[BodyArgument], slots: &[Option<BodyExpressionId>]) {
         let (design, context) = (self.state.design, self.state.values.context());
-        ConstArguments::note(&mut self.state.positions, design, module, slots);
+        StagedArguments::note(&mut self.state.positions, design, module, slots);
         if item == LanguageItem::At {
             self.carriers().scheduled_time(args);
         }

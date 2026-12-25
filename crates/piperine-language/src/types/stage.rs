@@ -33,7 +33,7 @@ pub(in crate::types) use judge::{PositionJudge, PositionSites};
 pub(in crate::types) use optional_values::{OptionalValue, OptionalValues};
 pub(in crate::types) use structural::{InstanceReads, StructuralParams};
 pub(in crate::types) use structural_sites::StructuralSites;
-pub(in crate::types) use rows::{AnalysisArguments, ConstArguments, ContinuousInputs, CrossToleranceArguments, DelayArguments, FunctionBodyPositions, MisplacedPlacement, ReactionBody};
+pub(in crate::types) use rows::{ContinuousInputs, DelayArguments, FunctionBodyPositions, MisplacedPlacement, ReactionBody, StagedArguments};
 pub use inference::StageLink;
 pub use positions::{Admits, Emits, InstancePlacement, PositionRow, POSITIONS};
 

@@ -725,7 +725,7 @@ mod linearized_forms {
 
 #[test]
 fn a_late_cross_tolerance_has_its_code() {
-    // POS-03, row 17 (D-3): the `ttol` and `etol` of `cross` are `#[stage(param)]`, so a value later than `param` is `E0444`
+    // POS-03, row 5 (D-3): the `ttol` and `etol` of `cross` are `#[stage(param)]`, so a value later than `param` is `E0444`
     // (not the `P0001` the elaborator once refused it with), written in the call, through a `let`, through a function or through
     // an `analysis`-stage read; a constant, a param and a function of params are clean
     let top = |items: &str, head: &str| format!("{items}module Top(in clk: Bit, p: Electrical, out level: Bit<f64> = 1.0) {{ tol: f64 = 1p; }}\ndigital for Top {{ on {head} {{ }} }}");
@@ -747,7 +747,7 @@ fn a_late_cross_tolerance_has_its_code() {
 
 #[test]
 fn a_known_bad_cross_tolerance_is_e0510_at_elaboration() {
-    // D-3, row 17: a `ttol` or `etol` known at elaboration that is not finite and positive is `E0510` there (Part V §17.3); a
+    // D-3, row 5: a `ttol` or `etol` known at elaboration that is not finite and positive is `E0510` there (Part V §17.3); a
     // positive one elaborates
     use piperine_language_fixtures::elaboration::SourceElaboration;
     let top = |head: &str| format!("module Top(in clk: Bit, p: Electrical) {{ }}\ndigital for Top {{ on {head} {{ }} }}");
@@ -1107,7 +1107,7 @@ mod content_stage {
 }
 
 /// What a limited position of a callee reads through a value input, judged at each caller's argument with that position's
-/// row and code (`input_positions.rs`): one rule for rows 12, 14, 15, 17 and 19, through a `let` or a function of the callee,
+/// row and code (`input_positions.rs`): one rule for rows 5, 12, 14 and 15, through a `let` or a function of the callee,
 /// forwarded through a module between, and whichever of the two is declared first.
 mod input_positions {
     use super::PositionSource;
@@ -1177,24 +1177,24 @@ mod input_positions {
 
     #[test]
     fn a_cross_tolerance_through_a_value_input_is_e0444_at_the_argument() {
-        // row 17 (D-3, §13 rule 21): a value input the `ttol` of the callee's `cross` reads is a position of row 17 at each
+        // row 5 (D-3, §13 rule 21): a value input the `ttol` of the callee's `cross` reads is a position of row 5 at each
         // caller's argument: an `analysis`-stage read, a probe and a discrete carrier there are `E0444` at the argument, never
         // the `P0004` of an ill-formed IR or a silent run; the callee's `cross` reads it in place, through a `let`, through a
         // function, and a module between forwards it; the callee declared after its caller too
         let det = "module Det(a: Electrical, tt: f64) -> Event { cross(a, ttol: tt) }";
         for (given, names) in [("temperature().unwrap_or(300.0) * 1e-12", &["temperature"][..]), ("v(p)", &["v"][..]), ("c", &["c"][..])] {
             for callee_last in [false, true] {
-                CallerSource::assert_refused(&CallerSource::digital(det, &format!("Det(p, {given})"), callee_last), "E0444", given, "tt", 17, names);
+                CallerSource::assert_refused(&CallerSource::digital(det, &format!("Det(p, {given})"), callee_last), "E0444", given, "tt", 5, names);
             }
         }
         for callee in [
             "module Det(a: Electrical, tt: f64) -> Event { let t = tt * 2.0; cross(a, ttol: t) }",
             "module Det(a: Electrical, tt: f64) -> Event { cross(a, etol: sc(tt)) }",
         ] {
-            CallerSource::assert_refused(&CallerSource::digital(callee, "Det(p, v(p))", false), "E0444", "v(p)", "tt", 17, &["v"]);
+            CallerSource::assert_refused(&CallerSource::digital(callee, "Det(p, v(p))", false), "E0444", "v(p)", "tt", 5, &["v"]);
         }
         let forwarded = format!("{det}\nmodule Outer(a: Electrical, t: f64) -> Event {{ Det(a, t) }}");
-        CallerSource::assert_refused(&CallerSource::digital(&forwarded, "Outer(p, c)", false), "E0444", "c", "t", 17, &["c"]);
+        CallerSource::assert_refused(&CallerSource::digital(&forwarded, "Outer(p, c)", false), "E0444", "c", "t", 5, &["c"]);
         // a constant, a param and a function of params stand there
         for given in ["1p", "tol", "sc(tol)"] {
             CheckedSource::assert_standard_top_clean(&CallerSource::digital(det, &format!("Det(p, {given})"), false), "Top");
@@ -1550,13 +1550,13 @@ mod input_positions {
 
     #[test]
     fn a_convolve_input_through_a_value_input_is_e0458_at_the_argument() {
-        // row 19 (§14.14): a tolerance of `convolve` and a kernel closure that read a value input: a probe given there is `E0458`
+        // row 5 (§14.14): a tolerance of `convolve` and a kernel closure that read a value input: a probe given there is `E0458`
         // at the argument; the temperature and a param stand there
         for kernel in [
             "module Kernel(x: Electrical, t: f64) -> f64 { convolve(x, |lag| lag, 1.0, |f| (1.0, 0.0), t, None) }",
             "module Kernel(x: Electrical, t: f64) -> f64 { convolve(x, |lag| t * lag, 1.0, |f| (1.0, 0.0)) }",
         ] {
-            CallerSource::assert_refused(&CallerSource::analog(kernel, "Kernel(a, v(a) * 1e-3)"), "E0458", "v(a) * 1e-3", "t", 19, &["v"]);
+            CallerSource::assert_refused(&CallerSource::analog(kernel, "Kernel(a, v(a) * 1e-3)"), "E0458", "v(a) * 1e-3", "t", 5, &["v"]);
             CheckedSource::assert_standard_top_clean(&CallerSource::analog(kernel, "Kernel(a, tau * temperature().unwrap_or(300.0))"), "Top");
         }
     }
@@ -1671,13 +1671,13 @@ mod bundle_fields {
     }
 }
 
-/// The "Emits" column where the position's reader calls what stands there: the closures of `convolve` (row 19).
+/// The "Emits" column where the position's reader calls what stands there: the closures of `convolve` (row 5).
 mod called_content {
     use piperine_language_fixtures::checked::CheckedSource;
 
     #[test]
     fn a_kernel_closure_that_emits_is_e0601() {
-        // Appendix B.2.1 row 19, §19 rule 10: the analysis calls `second_integral` and `response`, so an `emit` written in one,
+        // Appendix B.2.1 row 5, §19 rule 10: the analysis calls `second_integral` and `response`, so an `emit` written in one,
         // reached through a function, or in a function named there or held by a `let`, is an `emit` in the position (it was an
         // internal error, `P0004`)
         let items = "fn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\nmodule Top(a: Electrical, o: Electrical) { }\n";

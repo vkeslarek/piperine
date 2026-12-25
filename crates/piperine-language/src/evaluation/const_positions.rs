@@ -58,7 +58,7 @@ impl ConstPosition {
     pub fn row(self) -> &'static PositionRow {
         match self {
             ConstPosition::Width => PositionRow::numbered(2),
-            ConstPosition::StreamName => PositionRow::numbered(5),
+            ConstPosition::StreamName => &PositionRow::STREAM_NAME,
             ConstPosition::IncludeStrArgument => PositionRow::numbered(6),
             _ => PositionRow::numbered(1),
         }

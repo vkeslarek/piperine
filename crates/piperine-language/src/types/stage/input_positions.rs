@@ -3,7 +3,7 @@
 //! `continuous`, the stage the argument of a value input admits (row 20); a value input that such a position of the callee
 //! reads, written there or through a `let`, a function's argument or a closure, makes each argument a caller gives it a
 //! position of that row, with that row's code. One rule for every row: the argument of `at` (row 14), a definition (row 12),
-//! the `td` or `max` of `delay` (row 15), the tolerances of `cross` (row 17), the kernel inputs of `convolve` (row 19), an
+//! the `td` or `max` of `delay` (row 15), the tolerances of `cross` and the kernel inputs of `convolve` (row 5), an
 //! argument of an `in` port (row 13), and any other row that reads a value input.
 //!
 //! The callee may be typed after its caller, and an argument that is itself a value input of the caller leads on to the

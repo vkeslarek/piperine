@@ -896,7 +896,7 @@ time points, and whose time the solver finds.
 
 > **Resolution.** A `ttol` or `etol` argument that is not finite and positive is error
 > `E0510`. An argument that is `None` uses the default tolerance. A tolerance is a `param` value
-> (§13 rule 21, Appendix B.2.1 row 17), so a carrier there is `E0444`.
+> (§13 rule 21, Appendix B.2.1 row 5), so a carrier there is `E0444`.
 
 > **Resolution.** A `cross` whose `e` is not finite at a solution does not fire, raises the warning `W0501` (a record on
 > `sim`, Part VI) and the analysis goes on. No crossing is located from or to such a solution: the next one compares with

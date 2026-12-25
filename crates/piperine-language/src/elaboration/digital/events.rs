@@ -482,7 +482,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The `ttol` or `etol` argument `arg` of `cross`, lowered as an optional input (`optional_inputs.rs`): `Some(None)` for one
     /// left out or given `None` (the default tolerance of §17.3 rule 2), `Some(Some(value))` for the value the checker let stand
-    /// (row 17), `None` after a diagnostic.
+    /// (row 5), `None` after a diagnostic.
     fn tolerance(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>) -> Option<Option<LoweredExpr>> {
         let lowered = self.values().optional_input(scope, arg, OptionalInputRead::EventArgument)?;
         if let (Some(value), Some(arg)) = (lowered, arg) {

@@ -45,7 +45,7 @@ impl<'c, 'd, 't> EmissionJudge<'c, 'd, 't> {
         }
     }
 
-    /// `E0601` where a call of a function value `root` holds emits, at a position whose reader calls it (row 19): at the call
+    /// `E0601` where a call of a function value `root` holds emits, at a position whose reader calls it (the kernel of `convolve`, row 5): at the call
     /// a closure literal writes, else at the value held.
     pub(in crate::types) fn judge_called_content(&mut self, root: BodyExpressionId) {
         let mut at = root;

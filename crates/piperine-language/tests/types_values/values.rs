@@ -668,7 +668,7 @@ fn name09_ac3_parse_table_parse_hex_table_model_logic() {
     refused("let a: Logic<2> = logic(\"10xz\");", "E0702", "4 characters");
     refused("let a = parse_hex(\"0a\");", "E0181", "type parameter `T` of `parse_hex`");
     // a text later than stage `const` is `E0188` wherever the call stands: its parameter is `#[stage(const)]` in `std`, a position
-    // of row 1 of T1 (T620), whose message names the row and what the text reads. Re-pinned from the check keyed by function
+    // of row 5 of T1 (T620; re-pinned when the rows of the staged parameters became one, the words naming the parameter), whose message names the row and what the text reads. Re-pinned from the check keyed by function
     // (T620): `later` read no later value before (`"10"`, a const expression) and was refused for being a call; it now reads
     // `now()`, so the text is `continuous`, and the message names the chain, not the function
     let later = "fn later(x: f64) -> str { if now() > x { \"10\" } else { \"01\" } }\n";
@@ -676,7 +676,7 @@ fn name09_ac3_parse_table_parse_hex_table_model_logic() {
         let found = CheckedSource::standard_findings(&CheckedSource::source(&format!("{items}{later}"), body));
         assert_eq!(found.len(), 1, "expected one diagnostic, got {found:?}\n{body}");
         assert_eq!(found[0].0, "E0188", "{found:?}\n{body}");
-        for words in ["an argument of a `#[stage(const)]` parameter admits at most `const`", "it reads `now` through `later`", "row 1"] {
+        for words in ["the argument of the parameter `", "` admits at most `const`", "it reads `now` through `later`", "row 5"] {
             assert!(found[0].1.contains(words), "`{}` does not name `{words}`\n{body}", found[0].1);
         }
     };

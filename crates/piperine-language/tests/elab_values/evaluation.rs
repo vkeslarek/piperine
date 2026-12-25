@@ -6,7 +6,7 @@ use piperine_ir::TypeConstant;
 use piperine_language::elaboration::{Bindings, CompositeKind, ConstFault, ConstTree};
 use piperine_language::evaluation::{EvaluationEnvironment, EvaluationLimits, Evaluator, PositionClass, PositionContent};
 use piperine_language::pom::{BodyExpressionId, Design, Reflect};
-use piperine_language::types::{Stage, Types, POSITIONS};
+use piperine_language::types::{PositionRow, Stage, Types, POSITIONS};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::elaboration_forms::{ElaborationForms, IrReading};
 
@@ -109,10 +109,10 @@ fn eval03_ac4_expression_no_required_position_lower_written_not() {
 
 #[test]
 fn eval03_ac1_position_admits_only_const_const_row_t1() {
-    // EVAL-03 AC 1, P3.3: a position that admits only `const` is required, and the rows of T1 say which: 1 to 7 and 18, and no
-    // other. The class comes from the row, never from what could be computed.
+    // EVAL-03 AC 1, P3.3: a position that admits only `const` is required, and the rows of T1 say which: 1 to 4, 6, 7 and 18, and no
+    // other (row 5 admits what each parameter declares, its stream clause asked by `ConstPosition::StreamName`). The class comes from the row, never from what could be computed.
     let required: Vec<u8> = POSITIONS.iter().filter(|row| PositionClass::of_row(row) == PositionClass::Required).map(|row| row.number).collect();
-    assert_eq!(required, [1, 2, 3, 4, 5, 6, 7, 18]);
+    assert_eq!(required, [1, 2, 3, 4, 6, 7, 18]);
     for row in POSITIONS.iter().filter(|row| !required.contains(&row.number)) {
         assert_eq!(PositionClass::of_row(row), PositionClass::Residual, "row {}", row.number);
     }
@@ -122,7 +122,7 @@ fn eval03_ac1_position_admits_only_const_const_row_t1() {
     assert_eq!(PositionClass::of(&POSITIONS[3], condition), PositionClass::Required);
     // outside them the shape of the content decides: a condition whose arm makes structure, a call whose signature has an
     // elaboration-value type, anything else
-    let reaction = &POSITIONS[21];
+    let reaction = PositionRow::numbered(22);
     assert_eq!(PositionClass::of(reaction, condition), PositionClass::Conditional);
     assert_eq!(PositionClass::of(reaction, PositionContent::Condition { arms_make_structure: false }), PositionClass::Residual);
     assert_eq!(PositionClass::of(reaction, PositionContent::Call { elaboration_value_signature: true }), PositionClass::Specialised);
