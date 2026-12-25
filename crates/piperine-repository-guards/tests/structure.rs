@@ -82,7 +82,8 @@ fn the_architecture_document_names_every_step_and_owner() {
         }
     }
     assert!(problems.is_empty(), "ARCHITECTURE.md:\n{}", problems.join("\n"));
-    let book = std::fs::read_to_string(root.join("docs/book/content.html")).expect("the Book exists");
+    // The chapter's own file when it has one, else its section of `content.html`: the order of `build.py`.
+    let book = std::fs::read_to_string(root.join("docs/book/chapters/structure.html")).or_else(|_| std::fs::read_to_string(root.join("docs/book/content.html"))).expect("the Book exists");
     let chapter = book.split("<h2>How Piperine is organized</h2>").nth(1).and_then(|rest| rest.split("</section>").next()).expect("the Book has the organization chapter");
     let claude = std::fs::read_to_string(root.join("CLAUDE.md")).expect("CLAUDE.md exists");
     for (step, owner, _) in ARCHITECTURE_STEPS {

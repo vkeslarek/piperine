@@ -94,6 +94,7 @@ allocation
 allocations
 allow
 allowance
+allowances
 allowed
 allows
 alone
@@ -964,6 +965,7 @@ disjunct
 disjunction
 disjuncts
 disk
+disorder
 dispatch
 dispatched
 dispatches
@@ -2349,6 +2351,7 @@ paper
 parabola
 parabolas
 paragraph
+paragraphs
 parallel
 parameter
 parameterised
@@ -2919,6 +2922,7 @@ routed
 routes
 row
 rows
+rubric
 rule
 rules
 run
@@ -3198,6 +3202,7 @@ split
 splits
 spoken
 spread
+spreads
 spy
 square
 squared
@@ -3670,6 +3675,7 @@ unsized
 unstable
 unstarted
 unsupported
+untagged
 untaken
 unterminated
 until
@@ -3745,6 +3751,7 @@ visited
 visiting
 visitor
 visits
+voice
 volt
 voltage
 voltages

@@ -402,13 +402,13 @@ Proof: run rubric | test rubric::every_chapter_opens_with_its_contract_and_close
 Proof: run rubric | test rubric::no_chapter_comes_before_one_it_needs ... ok
 
 **C3** - no output block is drawn by hand and no block is only shown, file trees apart (BEX-04)
-Proof: run inventory | test inventory_guard::shown_is_left_to_file_trees ... ok
+Proof: run rubric | test rubric::only_file_trees_are_shown_in_a_chapter_held_to_the_rubric ... ok
 
 **C4** - every chapter reference names a section that exists (BEX-06)
 Proof: run references | test references::every_chapter_reference_names_a_section_that_exists ... ok
 
 **C5** - a moved block keeps its row and its test (BEX-07)
-Proof: run inventory | test inventory_guard::every_block_has_its_row ... ok
+Proof: run inventory | test inventory_guard::every_block_of_the_book_has_one_row ... ok
 
 **C6** - none of the phrases of R8, no `Status` callout, no paragraph over 130 words (BEX-08)
 Proof: run rubric | test rubric::the_voice_rules_hold_in_every_chapter ... ok

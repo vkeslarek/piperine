@@ -109,7 +109,7 @@
 | C100 | `run std / test std_root_comment_names_the_namespaces ... ok` | pass |
 | C101 | `run book / test the_book_source_is_in_docs_book ... ok` | pass |
 | C102 | `run book / test book::build_python_writes_an_ignored_index ... ok` | pass |
-| C103 | `run book / test the_core_std_chapter_follows_packages ... ok` | pass |
+| C103 | `run book / test the_core_std_chapter_follows_the_cheat_sheet ... ok` | pass |
 | C104 | `run book / test the_chapter_names_every_core_name ... ok` | pass |
 | C105 | `run book / test the_chapter_has_a_part_per_namespace ... ok` | pass |
 | C106 | `run book / test the_chapter_names_every_prelude_export ... ok` | pass |

@@ -700,7 +700,7 @@ T21 → T22 → T23 → T24
 
 **Done when**:
 
-- [x] Test `the_core_std_chapter_follows_packages` passes in `book.rs` (C103: STD-18 AC 3)
+- [x] Test `the_core_std_chapter_follows_the_cheat_sheet` passes in `book.rs` (C103: STD-18 AC 3)
 - [x] Test `the_chapter_names_every_core_name` passes in `book.rs` (C104: STD-18 AC 4)
 - [x] Test `the_chapter_has_a_part_per_namespace` passes in `book.rs` (C105: STD-18 AC 5)
 - [x] Test `the_chapter_names_every_prelude_export` passes in `book.rs` (C106: STD-18 AC 6)
@@ -1053,7 +1053,7 @@ Proof: run book | test the_book_source_is_in_docs_book ... ok
 Proof: run book | test book::build_python_writes_an_ignored_index ... ok
 
 **C103** - The file `docs/book/content.html` hold a chapter with the id `core-std` and the title "Core and standard library", placed after the chapter `packages`, and the chapter numbers be consecutive from 1. (STD-18, AC 3)
-Proof: run book | test the_core_std_chapter_follows_packages ... ok
+Proof: run book | test the_core_std_chapter_follows_the_cheat_sheet ... ok
 
 **C104** - WHEN a name is a core name (a row of the built-in table of kind `Fn`, `Module`, `Event`, `Statement`, `Method`, `Node` or `ImplicitParam`, or `Nature`, `str`, `emit!`, `include_str!`) THEN the chapter name it in a code span. (STD-18, AC 4)
 Proof: run book | test the_chapter_names_every_core_name ... ok

@@ -8,7 +8,6 @@
 
 #[path = "support"]
 mod support {
-    pub mod assembly;
     pub mod book;
     pub mod chapter;
     pub mod decisions;

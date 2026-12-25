@@ -1,14 +1,14 @@
 //! The Book's source as one text: the sections of `docs/book/order.txt`, in its order, each read from
 //! `docs/book/chapters/<id>.html` when that file exists and else from `docs/book/content.html` (`build.py`
-//! assembles the pages the same way). Plain string functions and no dependency: the targets of other crates
-//! that read the Book include this file by path, so there is one rule for what the Book is.
+//! assembles the pages the same way). Plain string functions and no dependency of their own: every Rust target
+//! that reads the Book reads it here, so there is one rule for what the Book is.
 
 use std::path::Path;
 
 /// The assembly of the Book of one repository.
-pub struct Assembly;
+pub struct BookAssembly;
 
-impl Assembly {
+impl BookAssembly {
     /// The ids `order.txt` lists, in its order: chapters, joined sections (`+id`) and appendices; parts are no ids.
     pub fn order(order: &str) -> Vec<String> {
         order

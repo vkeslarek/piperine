@@ -88,7 +88,7 @@ struct BookBlocks;
 impl BookBlocks {
     /// The `msl` blocks of the Book, decoded, read with the string functions of `tests/book.rs`.
     fn book_blocks() -> Vec<String> {
-        let html = std::fs::read_to_string(RepositoryRoot::repository().join("docs/book/content.html")).expect("docs/book/content.html exists");
+        let html = piperine_language_fixtures::book_assembly::BookAssembly::read(&RepositoryRoot::repository());
         let decode = |t: &str| t.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&");
         let mut out = Vec::new();
         let mut rest = html.as_str();

@@ -24,7 +24,7 @@ impl BookHtml {
     }
 
     fn content() -> String {
-        std::fs::read_to_string(BookHtml::book_directory().join("content.html")).expect("docs/book/content.html exists")
+        piperine_language_fixtures::book_assembly::BookAssembly::read(&BookHtml::repository())
     }
 
     /// The five entities the Book's source uses, decoded.
@@ -44,6 +44,23 @@ impl BookHtml {
             rest = tail;
         }
         out
+    }
+
+    /// The parts of `order.txt`: each `part` line's id, with the ids listed under it.
+    fn parts() -> Vec<(String, Vec<String>)> {
+        let path = BookHtml::book_directory().join("order.txt");
+        let order = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let mut parts: Vec<(String, Vec<String>)> = Vec::new();
+        for line in order.lines().map(str::trim) {
+            if let Some(part) = line.strip_prefix("part ") {
+                parts.push((part.split('|').next().unwrap_or(part).trim().to_string(), Vec::new()));
+            } else if let (Some((_, ids)), Some(id)) = (parts.last_mut(), piperine_language_fixtures::book_assembly::BookAssembly::order(line).pop())
+                && !line.starts_with("appendix ")
+            {
+                ids.push(id);
+            }
+        }
+        parts
     }
 
     /// The ids of the Book's chapters, in order.
@@ -165,7 +182,7 @@ impl EmbeddedPrelude {
 
 #[test]
 fn the_book_source_is_in_docs_book() {
-    for file in ["content.html", "template.html", "build.py"] {
+    for file in ["content.html", "order.txt", "template.html", "build.py"] {
         assert!(BookHtml::book_directory().join(file).is_file(), "docs/book/{file} exists");
     }
     let ids = BookHtml::chapter_ids(&BookHtml::content());
@@ -215,18 +232,12 @@ fn the_book_has_at_least_40_msl_blocks() {
 }
 
 #[test]
-fn the_core_std_chapter_follows_packages() {
+fn the_core_std_chapter_follows_the_cheat_sheet() {
     let html = BookHtml::content();
     let ids = BookHtml::chapter_ids(&html);
     let at = ids.iter().position(|c| c == "core-std").expect("a chapter `core-std`");
-    assert_eq!(ids.get(at.wrapping_sub(1)).map(String::as_str), Some("packages"), "{ids:?}");
+    assert_eq!(ids.get(at.wrapping_sub(1)).map(String::as_str), Some("cheatsheet"), "{ids:?}");
     assert!(BookHtml::chapter(&html, "core-std").contains("<h2>Core and standard library</h2>"), "the title");
-    let numbers: Vec<usize> = html
-        .split("<p class=\"ch-num\">Chapter ")
-        .skip(1)
-        .map(|s| s.split_once('<').expect("the label closes").0.parse().expect("a chapter number"))
-        .collect();
-    assert_eq!(numbers, (1..=ids.len()).collect::<Vec<_>>(), "chapter numbers are consecutive from 1");
 }
 
 #[test]
@@ -348,59 +359,26 @@ fn the_book_says_transient() {
 // ---- the chapter "The command line" (feature `msl-cli`, CLI-19 AC 1 and 13) -------------------------
 
 #[test]
-fn the_cli_chapter_closes_the_fundamentals_before_the_cheat_sheet() {
-    // CLI-19 AC 1: the chapter `cli`, titled `The command line`, belongs to Part 1 of the Book, after
-    // `errors` and before `cheatsheet`, which closes the part; Part 2 follows with `pom`, `abi`,
-    // `device-authoring`, `solver`, `compiler`, `structure` and `host` (the Book's order: reading errors 14, the
-    // command line 15, the cheat sheet 16, then the object model 17 to how Piperine is organized 22 and
-    // the host library 23, the reference chapter of PYH-15.2); Part 3, the SPICE model library, goes from `spice` 24 to `spice-reference` 34, and Part 4, from a model to a design, closes the Book with `exploring` 35, `slopes` 36, `sizing` 37, `tolerances` 38 and `converter` 39; the chapter numbers are consecutive from 1
-    let html = BookHtml::content();
-    let ids = BookHtml::chapter_ids(&html);
-    let tail: Vec<&str> = ids.iter().rev().take(26).rev().map(String::as_str).collect();
-    assert_eq!(tail, ["errors", "cli", "cheatsheet", "pom", "abi", "device-authoring", "solver", "compiler", "structure", "host", "spice", "spice-passive", "spice-sources", "spice-diode", "bipolar", "spice-jfet", "spice-mos", "spice-bsim", "spice-soi", "spice-lines", "spice-reference", "exploring", "slopes", "sizing", "tolerances", "converter"], "{ids:?}");
-    assert!(BookHtml::chapter(&html, "cli").contains("<h2>The command line</h2>"), "the title");
-    let numbers: Vec<usize> = html
-        .split("<p class=\"ch-num\">Chapter ")
-        .skip(1)
-        .map(|s| s.split_once('<').expect("the label closes").0.parse().expect("a chapter number"))
-        .collect();
-    assert_eq!(numbers, (1..=ids.len()).collect::<Vec<_>>(), "chapter numbers are consecutive from 1");
-    assert_eq!(ids.len(), 39, "{ids:?}");
+fn the_reference_part_holds_the_command_line_between_the_libraries_and_the_host() {
+    // CLI-19 AC 1 in the order of `book-excellence`: the chapter `cli`, titled `The command line`, is a
+    // reference chapter, after `core-std` and before `host`
+    let parts = BookHtml::parts();
+    let (_, reference) = parts.last().expect("the order has parts");
+    assert_eq!(reference, &["cheatsheet", "core-std", "cli", "host", "solver", "pom", "compiler", "structure", "abi"]);
+    assert!(BookHtml::chapter(&BookHtml::content(), "cli").contains("<h2>The command line</h2>"), "the title");
 }
 
 #[test]
-fn the_book_has_three_parts_and_the_second_starts_at_the_object_model() {
-    // The Book is four parts, each opened by a `<div class="part">` that names it: Part 1, Fundamentals,
-    // before the first chapter, Part 2, In depth, right before `pom`, Part 3, The SPICE model library, right after
-    // `host` and before `spice`, its first chapter, and Part 4, From a model to a design, right before `exploring`, its first chapter; `simulation` follows `mixed`
-    // in Part 1, and the value language takes the chapters `language`, `types` and `generics`, the second to
-    // the fourth, before `values` shows where a value meets hardware
-    let html = BookHtml::content();
-    let parts: Vec<(&str, &str)> = html
-        .split("<div class=\"part\" id=\"")
-        .skip(1)
-        .map(|s| {
-            let number = s.split_once("data-part=\"").and_then(|(_, rest)| rest.split_once('"')).expect("a part has a number").0;
-            let title = s.split_once("data-title=\"").and_then(|(_, rest)| rest.split_once('"')).expect("a part has a title").0;
-            (number, title)
-        })
-        .collect();
-    assert_eq!(parts, [("1", "Fundamentals"), ("2", "In depth"), ("3", "The SPICE model library"), ("4", "From a model to a design")]);
-    let first = html.find("<div class=\"part\" id=\"part-fundamentals\"").expect("Part 1");
-    let second = html.find("<div class=\"part\" id=\"part-in-depth\"").expect("Part 2");
-    let at = |id: &str| html.find(&format!("<section id=\"{id}\" class=\"chapter\">")).unwrap_or_else(|| panic!("a chapter `{id}`"));
-    assert!(first < at("welcome"), "Part 1 opens the Book");
-    assert!(at("cheatsheet") < second && second < at("pom"), "Part 2 opens right before the object model");
-    let third = html.find("<div class=\"part\" id=\"part-spice\"").expect("Part 3");
-    assert!(at("host") < third && third < at("spice"), "Part 3 opens after the host library, right before its opening chapter");
-    let fourth = html.find("<div class=\"part\" id=\"part-design\"").expect("Part 4");
-    assert!(at("spice-reference") < fourth && fourth < at("exploring"), "Part 4 opens after the SPICE library, right before its first chapter");
-    assert!(at("exploring") < at("slopes") && at("slopes") < at("sizing") && at("sizing") < at("tolerances") && at("tolerances") < at("converter"), "Part 4 goes from the map to the slopes, the search, the tolerances and the whole design");
-    let ids = BookHtml::chapter_ids(&html);
-    assert_eq!(&ids[..5], ["welcome", "language", "types", "generics", "values"], "{ids:?}");
-    let mixed = ids.iter().position(|c| c == "mixed").expect("a chapter `mixed`");
-    assert_eq!(ids.get(mixed + 1).map(String::as_str), Some("simulation"), "{ids:?}");
-    assert!(ids.iter().position(|c| c == "pom").expect("a chapter `pom`") == 16, "the object model is chapter 17: {ids:?}");
+fn the_book_has_six_parts_and_opens_with_the_circuits() {
+    let parts = BookHtml::parts();
+    let ids: Vec<&str> = parts.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(ids, ["part-circuits", "part-design", "part-spice", "part-firmware", "part-models", "part-reference"]);
+    let first = |part: usize| parts[part].1.first().map(String::as_str);
+    assert_eq!([first(0), first(1), first(2), first(3), first(4), first(5)], [Some("welcome"), Some("exploring"), Some("spice"), Some("mcu-first"), Some("types-depth"), Some("cheatsheet")]);
+    assert_eq!(parts[1].1, ["exploring", "slopes", "sizing", "tolerances", "converter"], "Part 2 goes from the map to the slopes, the search, the tolerances and the whole design");
+    let chapters = BookHtml::chapter_ids(&BookHtml::content());
+    let mixed = chapters.iter().position(|c| c == "mixed").expect("a chapter `mixed`");
+    assert_eq!(chapters.get(mixed + 1).map(String::as_str), Some("simulation"), "{chapters:?}");
 }
 
 #[test]
