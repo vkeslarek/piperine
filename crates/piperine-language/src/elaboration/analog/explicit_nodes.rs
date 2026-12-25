@@ -29,6 +29,7 @@ use std::rc::Rc;
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, Local, StatementId as LoweredStmt, Terminal, UnaryOp, ValueType};
 
 use super::AnalogLowering;
+use super::core_sites::CoreSite;
 use super::contributed_signals::ContributedSignals;
 use super::explicit_elements::ExplicitElement;
 use super::explicit_readers::PotentialSources;
@@ -501,7 +502,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     pub(super) fn makes_a_place(&self, value: BodyExpressionId) -> bool {
         self.inside(value).into_iter().any(|expression| match self.elaboration.state.types.callee(expression) {
             Some(Callee::Module(_)) => true,
-            Some(Callee::Core(item)) => matches!(item, LanguageItem::Limit | LanguageItem::Noise | LanguageItem::AcStim | LanguageItem::BoundStep),
+            Some(Callee::Core(item)) => CoreSite::of(Some(item)).is_some_and(CoreSite::has_one_place),
             // a function, or a closure a `let` names, that limits: its site is of the block that calls it
             Some(Callee::Function(function) | Callee::Method(function) | Callee::Bound { item: function }) => self.elaboration.function_reach(function).limits,
             // one the run chooses may be such a closure
@@ -630,10 +631,6 @@ impl NodeUses {
     pub(super) fn of(elaboration: &Elaboration<'_, '_>, owner: DeclarationId) -> NodeUses {
         let design = elaboration.state.design;
         let walk = BodyWalk::new(design);
-        let targets: BTreeSet<BodyExpressionId> = (0..design.statement_count() as u32).filter_map(|index| match &design.statement_node(BodyStatementId(index)).kind {
-            BodyStatementKind::Contribution { left, .. } => Some(*left),
-            _ => None,
-        }).collect();
         let expressions = match Self::function_body(design, owner) {
             Some(body) => elaboration.body_expressions(body),
             None => elaboration.module_expressions(owner),
@@ -646,7 +643,7 @@ impl NodeUses {
             let BodyExpressionKind::Call { callee, arguments, .. } = kind else { continue };
             if let Some(role) = elaboration.quantity_role(*callee) {
                 let named = match role {
-                    _ if targets.contains(expression) => NodeUse::Target(*expression),
+                    _ if elaboration.design_index().is_contribution_target(*expression) => NodeUse::Target(*expression),
                     ProbeRole::Potential => NodeUse::Read,
                     ProbeRole::Flow => NodeUse::Node,
                 };

@@ -69,21 +69,14 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// Whether `expression` is a call that differentiates what it is given: a `ddx`, or a call of a function that reaches one.
+    /// Whether `expression` is a call that differentiates what it is given: a `ddx`, or a call of a function that reaches one, the
+    /// function called or a function value it names.
     fn differentiates(&self, expression: BodyExpressionId) -> bool {
-        match &self.state.design.expression_node(expression).kind {
-            BodyExpressionKind::Call { callee, .. } => self.state.types.core_item(expression) == Some(crate::pom::LanguageItem::Ddx) || self.expression_reach(*callee).differentiates || self.calls_a_differentiator(expression),
-            BodyExpressionKind::MethodCall { .. } => self.calls_a_differentiator(expression),
-            _ => false,
-        }
-    }
-
-    /// Whether the function `call` calls reaches a `ddx`.
-    fn calls_a_differentiator(&self, call: BodyExpressionId) -> bool {
-        use crate::types::Callee;
-        match self.state.types.callee(call) {
-            Some(Callee::Function(function) | Callee::Method(function) | Callee::Bound { item: function }) => self.function_reach(function).differentiates,
-            _ => false,
-        }
+        let callee = match &self.state.design.expression_node(expression).kind {
+            BodyExpressionKind::Call { callee, .. } => Some(*callee),
+            BodyExpressionKind::MethodCall { .. } => None,
+            _ => return false,
+        };
+        self.code_reach(&[expression]).differentiates || callee.is_some_and(|callee| self.expression_reach(callee).differentiates)
     }
 }

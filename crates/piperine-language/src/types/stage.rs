@@ -4,7 +4,7 @@
 //! function's body, a module's result). The compiler knows no item by its name or its namespace.
 //!
 //! Each concern of the stage is a file of its own and adds one `mod` line here: `inference.rs` (the one rule) and
-//! `bindings.rs` (the value a binding stands for), `content.rs` (the content stage of an elaboration value) and `contract.rs` (what an intrinsic's `#[stage]` says), `effect.rs` (the one effect, *emits*), `positions.rs` (the table of Appendix B.2.1 as data), `judge.rs` (one code per position), `input_positions.rs` (what a callee's position reads through a value input, judged at the argument), `purity.rs` (the purity of a `resolve` and a continuous result read in a const context, judged at the end), `structural.rs` (the params the † rows make structural) and `rows.rs` (what each row family adds to the judge, one file under `rows/` each).
+//! `bindings.rs` (the value a binding stands for), `content.rs` (the content stage of an elaboration value) and `contract.rs` (what an intrinsic's `#[stage]` says), `effect.rs` (the one effect, *emits*), `positions.rs` (the table of Appendix B.2.1 as data), `judge.rs` (one code per position), `input_positions.rs` (what a callee's position reads through a value input, judged at the argument), `purity.rs` (the purity of a `resolve` and a continuous result read in a const context, judged at the end), `structural.rs` (the params the † rows make structural) and `recorded_positions.rs` (the positions recorded from a whole call or body).
 
 mod bindings;
 mod content;
@@ -17,10 +17,9 @@ mod inference;
 mod input_positions;
 mod instance_item_read;
 mod judge;
-mod optional_values;
 mod positions;
 mod purity;
-mod rows;
+mod recorded_positions;
 mod structural;
 mod structural_arguments;
 mod structural_sites;
@@ -30,10 +29,9 @@ pub(in crate::types) use content::ContentStage;
 pub use contract::{PlacementClass, StageContract};
 pub(in crate::types) use inference::{StageInference, StageTable};
 pub(in crate::types) use judge::{PositionJudge, PositionSites};
-pub(in crate::types) use optional_values::{OptionalValue, OptionalValues};
 pub(in crate::types) use structural::{InstanceReads, StructuralParams};
 pub(in crate::types) use structural_sites::StructuralSites;
-pub(in crate::types) use rows::{ContinuousInputs, DelayArguments, FunctionBodyPositions, MisplacedPlacement, ReactionBody, StagedArguments};
+pub(in crate::types) use recorded_positions::{ContinuousInputs, FunctionBodyPositions, MisplacedPlacement, ReactionBody, StagedArguments};
 pub use inference::StageLink;
 pub use positions::{Admits, Emits, InstancePlacement, PositionRow, POSITIONS};
 

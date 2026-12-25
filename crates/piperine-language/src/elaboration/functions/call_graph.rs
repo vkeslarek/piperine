@@ -300,7 +300,7 @@ impl FunctionLowering<'_, '_, '_> {
             let item = self.state.types.core_item(*expression);
             found.own.intrinsics.note(item);
             found.own.reads_session |= item == Some(LanguageItem::Simparam);
-            found.own.makes_structure |= CoreSite::of(item).is_some() || matches!(item, Some(LanguageItem::AcStim | LanguageItem::BoundStep));
+            found.own.makes_structure |= CoreSite::of(item).is_some();
             found.own.gives_event |= matches!(item, Some(LanguageItem::Cross | LanguageItem::At));
             found.own.places_at |= item == Some(LanguageItem::At);
             if let Some(called) = self.called_instance(*expression) {

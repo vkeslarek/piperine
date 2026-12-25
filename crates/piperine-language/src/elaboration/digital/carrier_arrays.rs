@@ -563,10 +563,9 @@ impl DigitalLowering<'_, '_, '_> {
         let inits = self.node_array_initial_value(decl, init, &shape, frame)?;
         for flat in 0..shape.count() {
             let element = format!("{name}{}", shape.subscripts(flat));
-            let (mut spec, mut plan) = self.structure().lower_node_named(decl, role, &element, frame)?;
-            spec.initial_value = inits[flat as usize];
-            plan.initial_value = inits[flat as usize];
-            self.state.digital.structure.nodes.push((spec, plan));
+            let mut node = self.structure().lower_node_named(decl, role, &element, frame)?;
+            node.initial_value = inits[flat as usize];
+            self.state.digital.structure.nodes.push(node);
         }
         // an array of no node names no node: only its name is kept (§1.2.3)
         if shape.count() == 0 {

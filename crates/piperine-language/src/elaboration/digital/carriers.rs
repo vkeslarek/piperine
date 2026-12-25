@@ -13,7 +13,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, EventSource, FrozenParam, Hoisted, Projection, DigitalReaction, Stream, Terminal, ValueType};
 
-use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::analog::core_sites::CoreSite;
 use crate::elaboration::analog::histories::{CarrierHistories, HistoryBranch};
@@ -25,7 +24,7 @@ use crate::types::CheckedType;
 pub(in crate::elaboration) struct Structure {
     /// The nodes of the body in the order the IR numbers them: its own ports, then its own signals,
     /// then the signals of the hoisted frames (`hoist.rs`), each with the plan placement reads.
-    pub(in crate::elaboration) nodes: Vec<(BodyNode, NodePlan)>,
+    pub(in crate::elaboration) nodes: Vec<BodyNode>,
     /// The explicit nodes of the body, which it has no node for (`explicit_nodes.rs`).
     pub(in crate::elaboration) explicit_nodes: crate::elaboration::analog::explicit_nodes::ExplicitNodes,
     /// The windows of arrays of carriers each child binds: (child index, one entry per carrier port).
@@ -261,7 +260,7 @@ impl CarrierFrame {
                 CoreSite::Noise => self.noise_sources.retain(|call, _| !inside.contains(call)),
                 CoreSite::Delay => self.delays.retain(|(call, _), _| !inside.contains(call)),
                 CoreSite::Convolution => self.convolutions.retain(|(call, _), _| !inside.contains(call)),
-                CoreSite::Derivative | CoreSite::LastAccepted | CoreSite::Limit => {}
+                CoreSite::Derivative | CoreSite::LastAccepted | CoreSite::Limit | CoreSite::Stimulus | CoreSite::BoundStep => {}
             }
         }
     }

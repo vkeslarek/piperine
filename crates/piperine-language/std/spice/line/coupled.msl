@@ -2881,9 +2881,9 @@ analog<N> for CoupledTransmissionLines<N> {
             for m in 0..N {
                 let delay_time = approximation.delays[m];
                 for k in 0..N {
-                    delayed_voltage[m][k] = delay(kept_voltage[other][k], delay_time, None);
+                    delayed_voltage[m][k] = delay(kept_voltage[other][k], delay_time);
                     // the operating point's current before the delay (`cplload.c` holds it at zero: deviation CPL-8)
-                    delayed_current[m][k] = delay(kept_current[other][k], delay_time, None);
+                    delayed_current[m][k] = delay(kept_current[other][k], delay_time);
                 }
             }
             // sum_m P_m vm'(t - T_m) and sum_m H_m im'(t - T_m), at the Padé poles (set 0) and the extra poles (set 1) of
@@ -2979,11 +2979,11 @@ analog<N> for CoupledTransmissionLines<N> {
             let admittance = line.admittance;
             let propagation = line.propagation;
             let coupled = line.coupled_admittance;
-            let delayed_near = delay(kept_voltage[0][mode], delay_time, None);
-            let delayed_far = delay(kept_voltage[1][mode], delay_time, None);
+            let delayed_near = delay(kept_voltage[0][mode], delay_time);
+            let delayed_far = delay(kept_voltage[1][mode], delay_time);
             // the operating point's currents before the delay (`cplload.c` holds them at zero: deviation CPL-8)
-            let held_near = delay(kept_current[0][mode], delay_time, None);
-            let held_far = delay(kept_current[1][mode], delay_time, None);
+            let held_near = delay(kept_current[0][mode], delay_time);
+            let held_far = delay(kept_current[1][mode], delay_time);
             let admitted_near = admittance.constant * near_voltage
                 + laplace_nd::<1, 2>(near_voltage) { num: [line_filters[mode].admittance.pole.gain], den: [1.0, line_filters[mode].admittance.pole.time] }
                 + laplace_nd::<2, 3>(near_voltage) { num: [line_filters[mode].admittance.pair.zero, line_filters[mode].admittance.pair.first], den: [1.0, line_filters[mode].admittance.pair.damping, line_filters[mode].admittance.pair.curvature] };

@@ -289,7 +289,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
         let NodeDefinition { target, value, .. } = definition.written;
         let holding = if in_block { Holding::Block } else { Holding::Body };
         let inside = self.elaboration.expressions_in(value);
-        let site_calls = inside.into_iter().filter(|expression| CoreSite::of(self.elaboration.state.types.core_item(*expression)).is_some()).collect();
+        let site_calls = inside.into_iter().filter(|expression| CoreSite::of(self.elaboration.state.types.core_item(*expression)).is_some_and(CoreSite::has_a_copy_per_iteration)).collect();
         let element = ExplicitElement { index, subscripts: shape.subscripts(index), pass: definition.pass.clone(), site_calls };
         Some(ExplicitSignal { declaration, target, value, holding, element: Some(Rc::new(element)) })
     }

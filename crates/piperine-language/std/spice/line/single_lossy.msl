@@ -532,14 +532,14 @@ analog for SingleLossyTransmissionLine {
     let leak = 0.1 * gmin() * (v(p1) + v(p2));
     i(p1) +> leak;
     i(p2) +> leak;
-    let voltage_one = delay(p1, delay_time, None);
-    let voltage_two = delay(p2, delay_time, None);
+    let voltage_one = delay(p1, delay_time);
+    let voltage_two = delay(p2, delay_time);
     // before the delay both the voltage and the current are the operating point's (`txlload.c` holds the current at
     // zero, so a line that starts from a nonzero state jumps: deviation TXL-3)
     potential(kept_current_one) +> current_one;
     potential(kept_current_two) +> current_two;
-    let held_one = delay(kept_current_one, delay_time, None);
-    let held_two = delay(kept_current_two, delay_time, None);
+    let held_one = delay(kept_current_one, delay_time);
+    let held_two = delay(kept_current_two, delay_time);
     let admitted_one = admittance.constant * v(p1)
         + laplace_nd::<1, 2>(v(p1)) { num: [admittance_pole.gain], den: [1.0, admittance_pole.time] }
         + laplace_nd::<2, 3>(v(p1)) { num: [admittance_pair.zero, admittance_pair.first], den: [1.0, admittance_pair.damping, admittance_pair.curvature] };

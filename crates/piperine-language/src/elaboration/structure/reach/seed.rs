@@ -98,7 +98,7 @@ impl StructureLowering<'_, '_, '_> {
         let mut receivers = BTreeSet::new();
         for index in 0..count {
             if let BodyExpressionKind::Field { expression: expr, .. } = &self.state.design.expression_node(BodyExpressionId(index as u32)).kind {
-                receivers.insert(self.peel_receiver(*expr));
+                receivers.insert(self.indexed_receiver(*expr).0);
             }
         }
         (0..count).map(|index| BodyExpressionId(index as u32)).filter(|expr| !receivers.contains(expr) && self.typed(*expr).is_some()).filter_map(|expr| self.chain_of(expr)).collect()
@@ -117,16 +117,6 @@ impl StructureLowering<'_, '_, '_> {
         reads
     }
 
-    /// `expr` through parentheses and indexes.
-    fn peel_receiver(&self, mut expr: BodyExpressionId) -> BodyExpressionId {
-        loop {
-            match &self.state.design.expression_node(expr).kind {
-                BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Index { expression: inner, .. } => expr = *inner,
-                _ => return expr,
-            }
-        }
-    }
-
     /// The read `expr` is, when it is a field chain rooted at a name bound to a placement.
     fn chain_of(&self, expr: BodyExpressionId) -> Option<ReadChain> {
         let mut names = Vec::new();
@@ -137,7 +127,7 @@ impl StructureLowering<'_, '_, '_> {
                 _ => None,
             };
             names.push(ReadName { placement, text: name.text.clone() });
-            at = self.peel_receiver(*receiver);
+            at = self.indexed_receiver(*receiver).0;
         }
         names.reverse();
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(at).kind else { return None };

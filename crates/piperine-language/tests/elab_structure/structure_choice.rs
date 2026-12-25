@@ -40,9 +40,9 @@ fn elab03_ac1_template_head_placement_connection_target_contribution_definition(
     let head = ChosenUse::refused(&format!("{carriers}\ndigital for Top {{ on (if sig {{ x }} else {{ y }}).rise() {{ }} }}"));
     assert_eq!(head.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0133"], "{head:?}");
     assert!(head[0].1.contains("in the head of an `on`"), "{head:?}");
-    // a stream name is row 5 of B.2.1, whose code is `E0602`
+    // a stream name is row 5 of B.2.1, a `#[stage(const)]` argument, whose code is `E0188` (`E0602` retired)
     let stream = ChosenUse::refused(&format!("{carriers}\ndigital for Top {{ on sig.rise() {{ emit(if sig {{ \"a\" }} else {{ \"b\" }}); }} }}"));
-    assert_eq!(stream.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0602"], "{stream:?}");
+    assert_eq!(stream.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0188"], "{stream:?}");
 }
 
 #[test]

@@ -1,8 +1,7 @@
 //! The reads of a † row of T1 that are no site recorded where an expression is typed (Appendix B.2.1, Part III §8.1.2): the
 //! condition, the discriminant and the guards of an `if` or a `match` that chooses structure (row 4: a node the choice
 //! yields, a bundle, an array of carriers, or an instance it places), the values given to a function that gives a node, the trip
-//! count of a loop whose body places or contributes (row 18), and what decides whether the `max` of a `delay` is given (row 15 †: a choice of structure, decided at elaboration), with the table of a
-//! `table_model`, whose interpolant is computed once at elaboration (§22.2.15, Appendix C). A param read there is
+//! count of a loop whose body places or contributes (row 18), and what decides whether an optional input of a core module is given. A param read there is
 //! structural, so the checker answers `is_structural_param` for them as for every other † row. The kind of a branch a param
 //! alone selects among contributions (§11 rule 3) is held by elaboration, which reads the contributions' kinds.
 
@@ -38,7 +37,7 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
         StructuralSites { design, types, given }
     }
 
-    /// Every expression that stands at row 4 or row 18 by its form, and every table of samples.
+    /// Every expression that stands at row 4 or row 18 by its form.
     pub(in crate::types) fn roots(&self) -> Vec<BodyExpressionId> {
         let mut roots = Vec::new();
         // a choice a probe reads is a dispatch on its selector and makes no structure (`probe_choices.rs`)
@@ -56,7 +55,6 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
                 BodyExpressionKind::Match { arms, .. } if chooses(Vec::new(), arms.iter().map(|arm| arm.body).collect()) => roots.extend(kind.conditions()),
                 // a function that gives a node chooses it by the values it is given
                 BodyExpressionKind::Call { arguments, .. } | BodyExpressionKind::MethodCall { arguments, .. } if self.yields_hardware(expression) => roots.extend(arguments.iter().map(|argument| argument.value)),
-                BodyExpressionKind::Call { arguments, .. } if self.reads_a_table(expression) => roots.extend(arguments.get(1).map(|table| table.value)),
                 _ => {}
             }
         }
@@ -80,11 +78,6 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
             }
         }
         counts
-    }
-
-    /// Whether the call `expression` is one of `table_model`, whose second argument is its table.
-    fn reads_a_table(&self, expression: BodyExpressionId) -> bool {
-        matches!(self.types.callee(expression), Some(Callee::Function(function)) if self.design.language_items().item(function) == Some(LanguageItem::TableModel))
     }
 
     /// Whether the `if` or `match` `expression`, whose branches are the statements `blocks` and the expressions `branches`,

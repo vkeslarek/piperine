@@ -4,7 +4,7 @@
 
 use super::StructureLowering;
 use std::collections::BTreeMap;
-use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, TypeConstant, NatureId, NodeRole, IrOrigin, Merge, BodyParam, IrReal, Terminal, ValueType, ExpressionId as LoweredExpr};
+use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, TypeConstant, NodeRole, Merge, BodyParam, Terminal, ValueType, ExpressionId as LoweredExpr};
 
 use crate::elaboration::digital::carriers::{CarrierFrame, Structure};
 use super::children::ChildPlan;
@@ -57,22 +57,12 @@ impl ParamPlans {
     }
 }
 
-/// A node of a module: a port or a signal.
-#[derive(Clone)]
-pub(in crate::elaboration) struct NodePlan {
-    pub(in crate::elaboration) name: String,
-    pub(in crate::elaboration) role: NodeRole,
-    pub(in crate::elaboration) nature: NatureId,
-    pub(in crate::elaboration) initial_value: Option<IrReal>,
-    pub(in crate::elaboration) origin: IrOrigin,
-}
-
 /// What placement reads of a lowered module: its nodes and carriers in body order, and
 /// the placements it writes.
 #[derive(Clone)]
 pub(in crate::elaboration) struct ModulePlan {
     pub(in crate::elaboration) body: piperine_ir::BodyId,
-    pub(in crate::elaboration) nodes: Vec<NodePlan>,
+    pub(in crate::elaboration) nodes: Vec<BodyNode>,
     /// The branches the body merges: in every instance their two ends are one node.
     pub(in crate::elaboration) merges: Vec<(Terminal, Terminal)>,
     /// Every carrier of the body, in its order: each is bound to one net per instance.
@@ -300,14 +290,14 @@ impl StructureLowering<'_, '_, '_> {
         let reached = std::mem::take(&mut self.state.digital.structure.reaches);
         let operator_ports = self.operator_ports();
         let merged = scope.analog.merged.clone();
-        let (node_specs, node_plans): (Vec<BodyNode>, Vec<NodePlan>) = std::mem::take(&mut self.state.digital.structure.nodes).into_iter().unzip();
+        let nodes = std::mem::take(&mut self.state.digital.structure.nodes);
         observables.append(&mut scope.analog.observables);
         self.state.digital.structure.hoisted = self.operator_records(&scope.analog.branches);
         let body = self.elaboration.state.builder.body(BodySpec {
             name,
             origin: self.state.locator.declaration(module),
             params: param_specs,
-            nodes: node_specs,
+            nodes: nodes.clone(),
             branches: scope.analog.branches.into_branches(),
             limits: scope.analog.limits,
             stimuli: scope.analog.stimuli,
@@ -331,7 +321,7 @@ impl StructureLowering<'_, '_, '_> {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });
             self.built(built);
         }
-        self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, initial_conditions, placed_conditions, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports, freezes_params });
+        self.state.structure.plans.insert(key, ModulePlan { body, nodes, merges: merged, carriers, port_carriers, initial_conditions, placed_conditions, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports, freezes_params });
     }
 
     /// The `where` of `module` lowered over the body's params, once for each param it reads, which holds the check, so that a `set`
@@ -496,20 +486,20 @@ impl StructureLowering<'_, '_, '_> {
     /// The node `decl` as a node of the body being lowered, named `prefix` and its own name (`lag.y`
     /// for a signal of a hoisted frame): added to the structure; its terminal. `None` after a diagnostic.
     pub(super) fn add_node(&mut self, decl: DeclarationId, role: NodeRole, prefix: &str, frame: usize) -> Option<Terminal> {
-        let (spec, plan) = self.lower_node(decl, role, prefix, frame)?;
-        self.state.digital.structure.nodes.push((spec, plan));
+        let node = self.lower_node(decl, role, prefix, frame)?;
+        self.state.digital.structure.nodes.push(node);
         Some(Terminal::Node(self.state.digital.structure.nodes.len() as u32 - 1))
     }
 
-    /// Builds the body node and its plan with the frame's prefix, or returns `None` if lowering fails.
-    fn lower_node(&mut self, decl: DeclarationId, role: NodeRole, prefix: &str, frame: usize) -> Option<(BodyNode, NodePlan)> {
+    /// Builds the body node with the frame's prefix, or returns `None` if lowering fails.
+    fn lower_node(&mut self, decl: DeclarationId, role: NodeRole, prefix: &str, frame: usize) -> Option<BodyNode> {
         let data = self.state.design.declaration_data(decl).clone();
         let name = format!("{prefix}{}", data.name.as_ref().map_or("", |n| n.text.as_str()));
         self.lower_node_named(decl, role, &name, frame)
     }
 
     /// The node `decl` named `name` in the body: one node, or one element of an array of nodes (`carrier_arrays.rs`).
-    pub(in crate::elaboration) fn lower_node_named(&mut self, decl: DeclarationId, role: NodeRole, name: &str, frame: usize) -> Option<(BodyNode, NodePlan)> {
+    pub(in crate::elaboration) fn lower_node_named(&mut self, decl: DeclarationId, role: NodeRole, name: &str, frame: usize) -> Option<BodyNode> {
         let data = self.state.design.declaration_data(decl).clone();
         let name = name.to_string();
         let (ty, init) = match &data.kind {
@@ -541,8 +531,7 @@ impl StructureLowering<'_, '_, '_> {
             None => None,
         };
         let origin = self.state.locator.declaration(decl);
-        let node = BodyNode { name: name.clone(), nature, role, initial_value: init, origin: origin.clone() };
-        Some((node, NodePlan { name, role, nature, initial_value: init, origin }))
+        Some(BodyNode { name, nature, role, initial_value: init, origin })
     }
 }
 

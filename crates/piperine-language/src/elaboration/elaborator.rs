@@ -3,6 +3,7 @@
 //! diagnostics, the types it was given, the nodes it emits, the queries of the design) is `impl Elaboration` in the
 //! files below `elaborator/`.
 
+mod design_index;
 mod diagnose;
 mod documented_items;
 mod emitted;

@@ -53,7 +53,6 @@ impl ModuleTyping<'_, '_> {
             (Some(value), _) if !matches!(value.innermost(), CheckedType::Node(_) | CheckedType::Carrier { .. }) && !self.is_nature_parameter(value.innermost()) => {
                 let span = self.state.design.expression_node(default).span;
                 self.carriers().misplaced_initial_value(UnstartedPort::ValueInput, file, span);
-                self.state.positions.note_refused_input(decl);
                 self.expressions().infer(default);
             }
             // An `in` port of a top level starts at its written value too (§3.3.4, §23.1 rule 9).
@@ -487,8 +486,8 @@ impl ModuleTyping<'_, '_> {
         let connected = self.connections(expr, module, args, file);
         self.state.generics.replace_placement_substitution(outer);
         self.state.modules.placing.pop();
-        if let Some(item) = core {
-            self.analog().note_core_inputs(module, item, args, &connected?);
+        if core.is_some() {
+            self.analog().note_core_inputs(module, &connected?);
         }
         self.param_block(&fields, substitution.as_ref());
         if let Some(substitution) = &substitution {
@@ -579,9 +578,9 @@ impl ModuleTyping<'_, '_> {
         for (index, kind) in kinds.iter().cloned().enumerate() {
             let (port_decl, written, dir) = ports[index];
             let Some(value) = slots.get(index).copied().flatten() else {
-                // a value input left out: a position that holds only where it is `None` holds here
+                // a value input left out: whether an optional input it forwards is given is read from the arguments
                 if !is_core {
-                    self.state.positions.note_given_input(expr, port_decl, None);
+                    self.state.positions.note_given_input(port_decl, None);
                 }
                 continue;
             };
@@ -614,7 +613,7 @@ impl ModuleTyping<'_, '_> {
                 // an input of a core module: the rows its declaration gives it are noted once every input is typed
                 Some(operand) if is_core => self.expressions().check_argument(value, &operand),
                 // A value input: any expression of its type, a probe included (§8.1.13).
-                Some(operand) => self.while_given(value, |this| this.connect_value_input(expr, port_decl, value, &operand)),
+                Some(operand) => self.while_given(value, |this| this.connect_value_input(port_decl, value, &operand)),
                 None => {
                     self.expressions().infer(value);
                 }
@@ -653,13 +652,13 @@ impl ModuleTyping<'_, '_> {
         self.state.generics.replace_given(outer);
     }
 
-    /// The argument `value` of the placement `call` to the value input `port` of type `operand`: any expression of its type, a
+    /// The argument `value` of a placement to the value input `port` of type `operand`: any expression of its type, a
     /// probe included (§8.1.13).
-    fn connect_value_input(&mut self, call: BodyExpressionId, port: DeclarationId, value: BodyExpressionId, operand: &CheckedType) {
+    fn connect_value_input(&mut self, port: DeclarationId, value: BodyExpressionId, operand: &CheckedType) {
         self.expressions().check_argument(value, operand);
         // a limited position of the callee that reads the input makes the argument a position of its row
-        // (a definition, row 12; an `at`, row 14; a tolerance, row 5; …): judged once every declaration is typed
-        self.state.positions.note_given_input(call, port, Some(value));
+        // (a definition, row 12; a staged argument, row 5; …): judged once every declaration is typed
+        self.state.positions.note_given_input(port, Some(value));
         // in an `analog` block the argument is read by a statement of row 23, which admits `linearized` (§14.3.1)
         if self.state.values.context() != TypeCheckContext::Analog {
             self.state.positions.note(value, 20, "the argument of a value input");

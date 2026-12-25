@@ -158,7 +158,7 @@ impl MslRow {
         vec![
             row("a contribution i(p, n) +> x", "module M(p: Electrical, n: Electrical) { r: f64 = 1k; }\nanalog for M { i(p, n) +> v(p, n) / r; }", Entries::current_between_p_and_n),
             row("v(p, n) +> x", "module M(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for M { v(p, n) +> dc; }", Entries::voltage_contribution),
-            row("ddt(a), delay(a, td), convolve(a, K, steady, response)", "module M(p: Electrical, n: Electrical) { c: f64 = 1n; signal q: Charge; }\nanalog for M { charge(q) +> c * v(p, n); i(p, n) +> ddt(q) + delay(p, 1n, 2n, b: n) + convolve(p, |lag| lag, 1.0, |f| (1.0, 0.0), b: n); }", Entries::derivative_delay_and_convolution),
+            row("ddt(a), delay(a, td), convolve(a, K, steady, response)", "module M(p: Electrical, n: Electrical) { c: f64 = 1n; signal q: Charge; }\nanalog for M { charge(q) +> c * v(p, n); i(p, n) +> ddt(q) + delay_within(p, 1n, 2n, b: n) + convolve(p, |lag| lag, 1.0, |f| (1.0, 0.0), b: n); }", Entries::derivative_delay_and_convolution),
             row("limit(a, …)", "module M(p: Electrical, n: Electrical) {}\nanalog for M { let vd = limit(p, |new, old| new, 1.0, b: n); i(p, n) +> vd; }", Entries::limit),
             row("noise(…), ac_stim(…)", "module M(p: Electrical, n: Electrical) {}\nanalog for M { i(p, n) +> noise(1e-20, \"thermal\") + ac_stim(1.0, 0.0); }", Entries::noise_and_stimulus),
             row("cross(a), above(a)", "module M(p: Electrical) { signal over: Tracked; signal x: Bit = false; signal y: Bit = false; }\nanalog for M { potential(over) +> v(p) - 0.5; }\ndigital for M { on cross(over) { x <- true; } on above(over) { y <- true; } }", Entries::crossings_and_their_events),
