@@ -140,8 +140,8 @@ run cycles: transient, top CycleCounter
 
 The sine passes +0.1 V at 15.94 µs into each period, and that is where the events land: exactly
 one period apart, on no grid. Events compose (`rise`, `fall`, `changed`, `cross`, `above`, `at`,
-`every`), and the library adds `idt`, `slew`, `transition`, and Laplace and sampled filters. Nothing is specific to electricity: a thermal or a mechanical port is declared
-the same way.
+`every`), and the library adds `idt`, `slew`, `transition`, and Laplace and sampled filters. Nothing
+is specific to electricity: a thermal or a mechanical port is declared the same way.
 
 ## Types instead of netlists
 
@@ -257,8 +257,9 @@ module Buck() {
 }
 ```
 
-Each model is compared with ngspice on small circuits. Here is one of those comparisons, redone
-for this page: a BSIM4 transistor in Piperine, and the same card in ngspice 47.
+The models are being compared with ngspice, card by card, over thousands of small circuits. Here is
+one of those comparisons, redone for this page: a BSIM4 transistor in Piperine, and the same card
+in ngspice 47.
 
 <p align="center">
 <picture>
