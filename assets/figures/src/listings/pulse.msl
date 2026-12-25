@@ -1,0 +1,28 @@
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+module Pulse(p: Electrical) {
+    amp: f64 = 1.0;
+    width: f64 = 2u;
+    period: f64 = 4u;
+    edge: f64 = 1p;
+}
+analog for Pulse {
+    let ph = now() - period * (now() / period).floor();
+    let level = if ph < edge { ph / edge }
+        else if ph < width { 1.0 }
+        else if ph < width + edge { 1.0 - (ph - width) / edge }
+        else { 0.0 };
+    v(p) +> amp * level;
+}
+
+module Steady() {
+    signal vin: Electrical;
+    signal vout: Electrical;
+    let src = Pulse(vin);
+    let r1 = Resistor(vin, vout) { r: 1k };
+    let c1 = Capacitor(vout, gnd) { c: 1n };
+}

@@ -1,0 +1,27 @@
+module Reg<T: Repr>(in clk: Bit, in d: Bit<T>, out q: Bit<T> = reset) { reset: T; }
+digital<T> for Reg<T> { on clk.rise() { q <- d; } }
+
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+module Ladder<const N: usize>(a: Electrical, b: Electrical) where N >= 1 {
+    r: f64 = 1k;
+    signal tap: [Electrical; N - 1];
+    for k in 0..N {
+        let rk = Resistor(if k == 0 { a } else { tap[k - 1] },
+                          if k == N - 1 { b } else { tap[k] }) { r: r };
+    }
+}
+
+module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+
+module Bench() {
+    signal top: Electrical;
+    signal clk: Bit = false;
+    signal d: Bit<u8> = 7;
+    signal q: Bit<u8>;
+    let v1 = Vdc(top) { dc: 8.0 };
+    let ladder = Ladder::<8>(top, gnd);
+    let reg = Reg(clk, d, q) { reset: 0 };
+}

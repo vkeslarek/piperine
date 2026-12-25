@@ -1,0 +1,21 @@
+* common-emitter stage
+vsupply vcc 0 dc 12
+vin input 0 dc 0 ac 1
+cin input base 10u
+r1 vcc base 47k
+r2 base 0 10k
+rc vcc collector 4.7k
+re emitter 0 1k
+ce emitter 0 100u
+q1 collector base emitter 0 q2n2222
+.model q2n2222 npn(is=14.34f bf=255.9 vaf=74.03 ikf=0.2847 ise=14.34f ne=1.307 br=6.092 rb=10 rc=1 cjc=7.306p cje=22.01p tf=411.1p tr=46.91n)
+.control
+op
+print v(collector) v(base) v(emitter)
+ac dec 10 10 100meg
+wrdata ngspice_ac.txt vdb(collector) vp(collector)
+noise v(collector) vin dec 10 10 100meg
+setplot noise1
+wrdata ngspice_noise.txt onoise_spectrum
+.endc
+.end
