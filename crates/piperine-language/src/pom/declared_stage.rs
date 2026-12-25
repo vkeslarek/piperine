@@ -3,18 +3,16 @@
 //! (`types/stage.rs`).
 
 use super::{AttributeArgumentNode, AttributeInputNode, DeclarationId, Design};
+use crate::msl::words::AttributeWord;
 
 impl Design {
-    /// The name of the attribute that writes a stage.
-    const STAGE_ATTRIBUTE: &'static str = "stage";
-
     /// The stage `#[stage(S)]` on the declaration names, as written (`"solve"`); `None` when the declaration has no such
     /// attribute or its argument is not one plain name (the attribute catalogue reports the form).
     pub fn written_stage(&self, declaration: DeclarationId) -> Option<&str> {
         self.declaration_data(declaration).meta.attributes.iter().find_map(|attribute| {
             let segments = &self.path_node(attribute.path).segments;
             let [segment] = segments.as_slice() else { return None };
-            if segment.name.text != Self::STAGE_ATTRIBUTE {
+            if segment.name.text != AttributeWord::STAGE {
                 return None;
             }
             let AttributeInputNode::List(arguments) = &attribute.input else { return None };

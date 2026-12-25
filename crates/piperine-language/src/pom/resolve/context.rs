@@ -326,7 +326,7 @@ impl ResolveContext<'_> {
         if self.use_clash(ns, segments, visiting) {
             return None;
         }
-        let walked = self.walk(segments, ns, Prefer::of_import(glob), visiting, &mut |this, name, prefer, visiting| this.scope_lookup(ns, name, prefer, visiting));
+        let walked = self.walk_in(segments, ns, Prefer::of_import(glob), visiting);
         match walked.resolution.last() {
             Some(PomResolution::Declaration(d)) => Some(*d),
             _ => None,
@@ -358,6 +358,11 @@ impl ResolveContext<'_> {
     /// `UInt`, ..), whose associated items (`u8::MAX`) need the type the path names.
     fn defers_members(&self, declaration: DeclarationId) -> bool {
         self.design.language_items().item(declaration).and_then(LanguageItem::primitive_type).is_some()
+    }
+
+    /// [`ResolveContext::walk`] with the head looked up in the scope of the namespace `ns`, the one the path is written in.
+    pub(super) fn walk_in(&self, segments: &[PathSegment], ns: DeclarationId, last: Prefer, visiting: &mut Vec<Visit>) -> Walked {
+        self.walk(segments, ns, last, visiting, &mut |this, name, prefer, visiting| this.scope_lookup(ns, name, prefer, visiting))
     }
 
     /// Resolve `segments` one by one. The first segment is `crate`, `self`,
@@ -465,7 +470,7 @@ impl ResolveContext<'_> {
         let mut deferred = false;
         for bound in bounds {
             let node = self.design.path_node(*bound);
-            let walked = self.walk(&node.segments, from, Prefer::Types, visiting, &mut |this, n, prefer, visiting| this.scope_lookup(from, n, prefer, visiting));
+            let walked = self.walk_in(&node.segments, from, Prefer::Types, visiting);
             match walked.resolution.last() {
                 Some(PomResolution::Declaration(t)) if matches!(self.design.declaration_data(*t).kind, DeclarationKind::Trait(_)) => match self.design.language_items().item(*t) {
                     // a library trait gives the items `std` declares in it as any trait does; a name it does not declare (`Nature`, `Fn`)
@@ -501,7 +506,7 @@ impl ResolveContext<'_> {
         let Some(namespace) = self.parent_namespace(trait_declaration) else { return None };
         let required: Vec<DeclarationId> = data.supertraits.iter().filter_map(|path| {
             let node = self.design.path_node(*path);
-            let walked = self.walk(&node.segments, namespace, Prefer::Types, &mut Vec::new(), &mut |this, name, prefer, visiting| this.scope_lookup(namespace, name, prefer, visiting));
+            let walked = self.walk_in(&node.segments, namespace, Prefer::Types, &mut Vec::new());
             match walked.resolution.last() {
                 Some(PomResolution::Declaration(required)) if matches!(self.design.declaration_data(*required).kind, DeclarationKind::Trait(_)) => Some(*required),
                 _ => None,
@@ -541,7 +546,7 @@ impl ResolveContext<'_> {
         let DeclarationKind::Impl(data) = &self.design.declaration_data(holder).kind else { return None };
         let namespace = self.parent_namespace(holder)?;
         let node = self.design.path_node(data.trait_?);
-        let walked = self.walk(&node.segments, namespace, Prefer::Types, &mut Vec::new(), &mut |this, name, prefer, visiting| this.scope_lookup(namespace, name, prefer, visiting));
+        let walked = self.walk_in(&node.segments, namespace, Prefer::Types, &mut Vec::new());
         match walked.resolution.last() {
             Some(PomResolution::Declaration(found)) if matches!(self.design.declaration_data(*found).kind, DeclarationKind::Trait(_)) => Some(*found),
             _ => None,
@@ -558,7 +563,7 @@ impl ResolveContext<'_> {
             let BodyTypeKind::Path(path) = &design.type_node(imp.self_value_type).kind else { continue };
             let Some(ns) = self.parent_namespace(id) else { continue };
             let node = design.path_node(*path);
-            let walked = self.walk(&node.segments, ns, Prefer::Types, &mut Vec::new(), &mut |this, name, prefer, visiting| this.scope_lookup(ns, name, prefer, visiting));
+            let walked = self.walk_in(&node.segments, ns, Prefer::Types, &mut Vec::new());
             if let (None, Some(PomResolution::Declaration(target))) = (walked.error, walked.resolution.last()) {
                 impls.entry(self.module_behind(*target)).or_default().push(id);
             }
@@ -579,7 +584,7 @@ impl ResolveContext<'_> {
             met.push(at);
             let Some(namespace) = self.parent_namespace(at) else { break };
             let node = self.design.path_node(data.target);
-            let walked = self.walk(&node.segments, namespace, Prefer::Types, &mut Vec::new(), &mut |this, name, prefer, visiting| this.scope_lookup(namespace, name, prefer, visiting));
+            let walked = self.walk_in(&node.segments, namespace, Prefer::Types, &mut Vec::new());
             match (walked.error, walked.resolution.last()) {
                 (None, Some(PomResolution::Declaration(target))) => at = *target,
                 _ => break,
@@ -602,7 +607,7 @@ impl ResolveContext<'_> {
                     out.diagnostics.push((file, self.clash_diagnostic(*ns, local, node)));
                     continue;
                 }
-                let walked = self.walk(&node.segments, *ns, Prefer::of_import(own.glob), &mut Vec::new(), &mut |this, name, prefer, visiting| this.scope_lookup(*ns, name, prefer, visiting));
+                let walked = self.walk_in(&node.segments, *ns, Prefer::of_import(own.glob), &mut Vec::new());
                 for (i, res) in walked.resolution.iter().enumerate() {
                     out.segments.push((entry.path, i, *res));
                 }

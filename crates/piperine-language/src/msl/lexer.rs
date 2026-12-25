@@ -162,6 +162,10 @@ pub const KEYWORDS: &[(&str, Keyword)] = &[
 ];
 
 impl Keyword {
+    /// The keywords A.1 adds to Rust's: the only words `r#` can spell as identifiers.
+    pub const ADDED: [Keyword; 7] =
+        [Keyword::Module, Keyword::Nature, Keyword::Signal, Keyword::On, Keyword::Out, Keyword::Flip, Keyword::After];
+
     /// The keyword spelled `s`, if it is one.
     pub fn from_str(s: &str) -> Option<Keyword> {
         KEYWORDS.iter().find(|(w, _)| *w == s).map(|(_, k)| *k)
@@ -600,16 +604,13 @@ impl<'source> Lexer<'source> {
         }
     }
 
-    /// The seven keywords A.1 adds: the only words `r#` can spell as identifiers.
-    const ADDED_KEYWORDS: [&'static str; 7] = ["module", "nature", "signal", "on", "out", "flip", "after"];
-
     /// `r#word`: an identifier for an added keyword, `E0900` for any other word.
     fn raw_identifier(&mut self, word: &str, span: Span) {
-        if Lexer::ADDED_KEYWORDS.contains(&word) {
+        if Keyword::from_str(word).is_some_and(|keyword| Keyword::ADDED.contains(&keyword)) {
             self.tokens.push((Token::RawIdentifier(word.to_string()), span));
             return;
         }
-        let list = Lexer::ADDED_KEYWORDS.map(|word| format!("`{word}`")).join(", ");
+        let list = Keyword::ADDED.map(|keyword| format!("`{}`", keyword.as_str())).join(", ");
         self.diagnostics.push(
             Diagnostic::new(
                 "E0900",
@@ -883,7 +884,7 @@ impl<'text> NumberLiteral<'text> {
 
     /// The width and signedness of an integer type suffix: `uN` and `iN` for `N` in
     /// `1..=128` (§1 rule 5), and `usize` and `isize` (64 bits).
-    fn integer_type(suffix: &str) -> Option<(bool, u32)> {
+    pub(crate) fn integer_type(suffix: &str) -> Option<(bool, u32)> {
         let signed = suffix.starts_with('i');
         let width = match suffix {
             "usize" | "isize" => 64,

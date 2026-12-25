@@ -34,7 +34,7 @@ impl<'context, 'design> BehaviorBinding<'context, 'design> {
             let DeclarationKind::Behavior(block) = &data.kind else { continue };
             let Some(ns) = self.context.parent_namespace(id) else { continue };
             let node = design.path_node(block.target);
-            let walked = self.context.walk(&node.segments, ns, Prefer::Types, &mut Vec::new(), &mut |this, name, prefer, visiting| this.scope_lookup(ns, name, prefer, visiting));
+            let walked = self.context.walk_in(&node.segments, ns, Prefer::Types, &mut Vec::new());
             for (index, res) in walked.resolution.iter().enumerate() {
                 out.segments.push((block.target, index, *res));
             }

@@ -29,6 +29,8 @@ impl AttributeWord {
     pub const DERIVE: &'static str = "derive";
     /// `#[repr(uN)]`.
     pub const REPR: &'static str = "repr";
+    /// `#[stage(S)]`, on an item of `std` or a parameter of one.
+    pub const STAGE: &'static str = "stage";
     /// `#[on_demand]`, on a `mod` item of `std` (§3.6.2).
     pub const ON_DEMAND: &'static str = "on_demand";
 }
