@@ -564,7 +564,7 @@ module BuckMos() {
 
 <div class="callout run">
   <p class="callout-label">Run it</p>
-  <p>The command is the one that ran the stage with its ideal switch. This run takes some minutes where that one took seconds: the solver now follows both edges of each of 200 periods through their plateaus, about 880 steps for a period.</p>
+  <p>The command is the one that ran the stage with its ideal switch. The solver now follows both edges of each of 200 periods through their plateaus, about 880 steps for a period.</p>
 <pre data-lang="sh">piperine run buckmos.msl --analysis transient --stop 2e-3 --print-step 200e-6 --print load --print 'i(l1)'</pre>
 <pre data-lang="text" data-cli-output="piperine run buckmos.msl --analysis transient --stop 2e-3 --print-step 200e-6 --print load --print 'i(l1)'">run buckmos: transient, top BuckMos
 
