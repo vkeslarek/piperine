@@ -356,23 +356,10 @@ impl ValueLowering<'_, '_, '_> {
         self.state.values.type_arena.variant_field_types(*id, some).first().cloned()
     }
 
-    /// A call of an intrinsic row whose result is the `T?` `ty` (H.1, H.3, H.5): `checked_*`, `then`, `then_some`, `first`,
-    /// `last`, `get`. `None` after a diagnostic.
+    /// A call of an intrinsic row whose result is the `T?` `ty` (H.1): `checked_*`. `None` after a diagnostic.
     pub(super) fn lower_option_row(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         match (method, args) {
             (CalleeMethod::CheckedAdd | CalleeMethod::CheckedSub | CalleeMethod::CheckedMul, [other]) => self.lower_checked_option(scope, method, recv, *other, ty, origin),
-            // `c.then_some(v)`: `v` is evaluated as Rust evaluates an argument, before the test
-            (CalleeMethod::ThenSome, [value]) => {
-                let (present, value) = (self.lower_expression(scope, recv)?, self.lower_expression(scope, *value)?);
-                self.option_when(&ty, present, value, origin)
-            }
-            // `c.then(f)`: `f` runs only when `c` holds
-            (CalleeMethod::Then, [function]) => {
-                let present = self.lower_expression(scope, recv)?;
-                let value = self.lower_row_function_without_parameters(scope, *function, origin.clone())?;
-                self.option_when(&ty, present, value, origin)
-            }
-            (CalleeMethod::ArrayFirst | CalleeMethod::ArrayLast | CalleeMethod::ArrayGet, _) => self.lower_array_option(scope, method, recv, args, ty, origin),
             _ => {
                 let span = self.state.design.expression_node(expr).span;
                 self.internal_error(&format!("the row {method:?} at {span:?} reached the lowering of a row whose result is a `T?`"));
@@ -419,20 +406,6 @@ impl ValueLowering<'_, '_, '_> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Call { callee, .. } => matches!(&self.state.design.expression_node(*callee).kind, BodyExpressionKind::Path(path) if self.state.design.path_node(*path).segments.last().is_some_and(|segment| self.state.design.language_items().names(segment.resolution, LanguageItem::OptionSome))),
             _ => false,
-        }
-    }
-
-    /// What the argument `function` of `then` or `unwrap_or_else` gives: the body of a closure literal, or the call of a
-    /// function value, with no argument.
-    fn lower_row_function_without_parameters(&mut self, scope: &mut ElaboratorScope, function: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
-        // `then` takes an `FnOnce() -> T` (H.4): a closure literal has no parameter, and its body is the value
-        let body = match self.state.design.expression_node(function).kind {
-            BodyExpressionKind::Closure { body, .. } => Some(body),
-            _ => None,
-        };
-        match body {
-            Some(body) => self.lower_in_block(scope, |values, scope| values.lower_expression(scope, body)),
-            None => self.call_function_value(scope, function, &[], origin),
         }
     }
 

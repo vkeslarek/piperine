@@ -4,7 +4,7 @@
 //! (§3.7.8), and `Type::f` and `Type::NAME` name an associated function and a constant.
 
 use crate::msl::Span;
-use crate::pom::{LanguageItem, BodyArgument, BodyExpressionKind, DeclarationId, DeclarationKind, BodyExpressionId, FileId, FnParamData};
+use crate::pom::{BodyArgument, BodyExpressionKind, DeclarationId, DeclarationKind, BodyExpressionId, FileId, FnParamData};
 
 use crate::types::generics::bounds::BoundCheck;
 use super::visibility::MemberVisibility;
@@ -924,34 +924,11 @@ impl ExpressionTyping<'_, '_> {
         self.state.generics.replace_length_under(outer);
         bound?;
         self.state.result.methods.insert(expr, row);
-        // `contains` is the element's `==` applied element by element (H.5 rule 3): it runs the element's impl, so the written
-        // `eq` that impl or a part's gives is reached as a written `==` reaches it
-        if row == CalleeMethod::ArrayContains {
-            self.trait_typing().reach_part_equal_functions(recv_ty);
-        }
-        if row == CalleeMethod::IteratorSum {
-            self.reach_sum_items(&result);
-        }
         let reversible = if row == CalleeMethod::IteratorZip { self.zip_can_run_backward(recv_ty, args) } else { recv_ty.iterator_result_can_run_backward(row) };
         Some(match (result, reversible) {
             (CheckedType::Iterator { element, .. }, Some(reversible)) => CheckedType::Iterator { element, reversible },
             (result, _) => result,
         })
-    }
-
-    /// Reaches the written `add` and `ZERO` a `sum` of elements of type `element` runs (H.7 rule 9), so that they are
-    /// checked before a const expression evaluates them.
-    fn reach_sum_items(&mut self, element: &CheckedType) {
-        if !matches!(element, CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Param(_)) {
-            return;
-        }
-        for item in [LanguageItem::AddFunction, LanguageItem::ZeroConstant] {
-            let written = match (element, self.state.design.language_items().declaration(item)) {
-                (CheckedType::Param(_), Some(declared)) => self.state.traits.implementations_of(declared),
-                _ => self.state.traits.library_functions(item, element),
-            };
-            written.into_iter().for_each(|declared| self.reach(declared));
-        }
     }
 
     /// Whether the iterator `a.zip(b)` yields can run backwards (H.7 rule 3: `Reversible` is implemented for a `zip` of reversible

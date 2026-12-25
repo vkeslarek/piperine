@@ -1,9 +1,9 @@
 //! Sequences in a const expression: ranges and arrays read as iterators, and the adapters and reductions of Appendix H.7.
 
-use piperine_ir::{TypeConstant, IrReal};
+use piperine_ir::{TypeConstant};
 use super::control::{ControlArgument, FnValue};
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
-use crate::pom::{BinaryOperator, BodyExpressionId, BodyExpressionKind, LanguageItem};
+use crate::pom::{BodyExpressionId, BodyExpressionKind};
 use std::cmp::Ordering;
 use piperine_numbers::dynamic::DynamicInteger;
 use crate::types::{CalleeMethod, CheckedType};
@@ -113,7 +113,7 @@ impl ConstEval<'_, '_> {
     pub(super) fn sequence_row(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
         let is_row = matches!(
             method,
-            CalleeMethod::ArrayLen | CalleeMethod::ArrayIsEmpty | CalleeMethod::ArrayIter | CalleeMethod::ArrayContains | CalleeMethod::ArrayFirst | CalleeMethod::ArrayLast | CalleeMethod::ArrayGet | CalleeMethod::RangeContains | CalleeMethod::RangeIsEmpty | CalleeMethod::IteratorMap | CalleeMethod::IteratorFilter | CalleeMethod::IteratorFold | CalleeMethod::IteratorSum | CalleeMethod::IteratorCount | CalleeMethod::IteratorZip | CalleeMethod::IteratorEnumerate | CalleeMethod::IteratorRev | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll
+            CalleeMethod::ArrayLen | CalleeMethod::ArrayIter | CalleeMethod::RangeContains | CalleeMethod::RangeIsEmpty | CalleeMethod::IteratorMap | CalleeMethod::IteratorFilter | CalleeMethod::IteratorFold | CalleeMethod::IteratorZip | CalleeMethod::IteratorEnumerate | CalleeMethod::IteratorRev | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll
         );
         is_row.then(|| self.run_row(expr, method, recv, args, bindings))
     }
@@ -158,36 +158,9 @@ impl ConstEval<'_, '_> {
         let count = |value: usize| Ok(TypeConstant::Integer(value as i128));
         match method {
             CalleeMethod::ArrayLen => count(self.elements_of(expr, recv, receiver)?.len()),
-            CalleeMethod::ArrayIsEmpty => known(self.elements_of(expr, recv, receiver)?.is_empty()),
             CalleeMethod::ArrayIter => {
                 let elements = self.elements_of(expr, recv, receiver)?;
                 Ok(self.make(CompositeKind::Array, elements))
-            }
-            CalleeMethod::ArrayContains => {
-                let sought = self.fold(args[0], bindings)?;
-                let own = self.element_type(recv, args[0]);
-                for element in self.elements_of(expr, recv, receiver)? {
-                    if self.equal_as(expr, own.as_ref(), element, sought)? {
-                        return known(true);
-                    }
-                }
-                known(false)
-            }
-            CalleeMethod::ArrayFirst => {
-                let elements = self.elements_of(expr, recv, receiver)?;
-                Ok(self.optional(elements.first().copied()))
-            }
-            CalleeMethod::ArrayLast => {
-                let elements = self.elements_of(expr, recv, receiver)?;
-                Ok(self.optional(elements.last().copied()))
-            }
-            CalleeMethod::ArrayGet => {
-                let elements = self.elements_of(expr, recv, receiver)?;
-                let folded = self.fold(args[0], bindings)?;
-                match self.saturated_integer(args[0], folded) {
-                    Some(at) => Ok(self.optional(usize::try_from(at).ok().and_then(|at| elements.get(at)).copied())),
-                    None => Err(ConstFault::mistyped(expr, "an index that is not an integer")),
-                }
             }
             CalleeMethod::RangeContains => {
                 let own = self.element_type(recv, args[0]);
@@ -218,8 +191,6 @@ impl ConstEval<'_, '_> {
                 }
                 Ok(accumulator)
             }
-            CalleeMethod::IteratorSum => self.sum(expr, recv, receiver),
-            CalleeMethod::IteratorCount => count(self.elements_of(expr, recv, receiver)?.len()),
             CalleeMethod::IteratorZip => {
                 let other = self.fold(args[0], bindings)?;
                 let (first, second) = (self.elements_of(expr, recv, receiver)?, self.elements_of(args[0], args[0], other)?);
@@ -276,44 +247,6 @@ impl ConstEval<'_, '_> {
                 }
                 Ok(TypeConstant::Bool(true))
             }
-        }
-    }
-
-    /// `sum()`: the elements added with `+` to `T::ZERO` (H.7 rule 9), a written `impl Add` of the element type run as `a + b`
-    /// runs it.
-    pub(super) fn sum(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, receiver: TypeConstant) -> Result<TypeConstant, ConstFault> {
-        let elements = self.elements_of(expr, recv, receiver)?;
-        let own = self.typed(expr);
-        let add = own.as_ref().and_then(|own| self.written_item(LanguageItem::AddFunction, own)).filter(|add| !self.is_intrinsic_function(add.item));
-        let mut total = self.zero_of(expr, own.as_ref())?;
-        for element in elements {
-            total = match &add {
-                Some(add) => {
-                    let outer = self.set_substitution(add.substitution.clone());
-                    let added = self.apply_function(expr, add.item, vec![ControlArgument { value: total }, ControlArgument { value: element }]);
-                    self.set_substitution(outer);
-                    added?
-                }
-                None => self.known_binary(expr, BinaryOperator::Add, (expr, total), (expr, element))?,
-            };
-        }
-        Ok(total)
-    }
-
-    /// `T::ZERO` of the element type `own` of a `sum` (H.7): the zero of a number type, else the `ZERO` of its written `impl Zero`.
-    fn zero_of(&mut self, expr: BodyExpressionId, own: Option<&CheckedType>) -> Result<TypeConstant, ConstFault> {
-        match own {
-            Some(CheckedType::F64) => Ok(TypeConstant::Real(IrReal::new(0.0))),
-            Some(CheckedType::F16 | CheckedType::F32 | CheckedType::F128) => Ok(TypeConstant::FloatBits(0)),
-            Some(own) if let Some((width, signed)) = own.integer_shape() => Ok(self.integer_constant(&DynamicInteger::from_i128(width, signed, 0))),
-            Some(own) => {
-                let zero = self.written_item(LanguageItem::ZeroConstant, own).ok_or_else(|| ConstFault::internal(expr, "the checker met `Zero` with an impl the instance does not have"))?;
-                let outer = self.set_substitution(zero.substitution);
-                let value = self.fold_constant(zero.item);
-                self.set_substitution(outer);
-                value
-            }
-            None => Err(ConstFault::internal(expr, "a `sum` the checker gave no element type")),
         }
     }
 
