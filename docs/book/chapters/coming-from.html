@@ -1,0 +1,350 @@
+<!-- ===================================================== appendix B -->
+<section id="coming-from" class="chapter">
+<p class="ch-num">Appendix B</p>
+<h2>Coming from Rust, Verilog or SPICE</h2>
+
+<p>The Book teaches MSL by itself, without leaning on another language. This appendix is the one place that compares. It is for a reader who already thinks in Rust, in Verilog or Verilog-A, or in SPICE netlists, and wants to know two things fast: what the thing they know is called here, and which habit will be refused. Each section has a table of correspondences with the chapter that teaches each row, one example run, and the mistakes that habit invites, each with the code the compiler answers.</p>
+
+<h3>Coming from Rust</h3>
+
+<p>MSL borrows the surface of Rust: you will read it at sight. What you may take with you, as it is:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>You know</th><th>It is the same here</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>let</code>, shadowing, blocks that have a value, <code>if</code>, <code>match</code>, <code>if let</code>, tuples and patterns</td><td>Yes. A local may also be assigned again, with no marker.</td><td><a class="ch" href="#language">chapter 2</a></td></tr>
+<tr><td><code>fn</code>, closures, <code>for</code>, <code>while</code>, <code>loop</code>, <code>return</code></td><td>Yes.</td><td><a class="ch" href="#language">chapter 2</a>, <a class="ch" href="#types-depth">chapter 34</a></td></tr>
+<tr><td><code>struct</code>, <code>enum</code> with payloads, <code>impl</code> blocks, methods on <code>self</code></td><td>Yes. <code>self</code> is always taken by value.</td><td><a class="ch" href="#types">chapter 6</a></td></tr>
+<tr><td><code>Option&lt;T&gt;</code>, <code>Some</code>, <code>None</code>, <code>?</code>, <code>map</code>, <code>unwrap_or</code></td><td>Yes.</td><td><a class="ch" href="#types">chapter 6</a>, <a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td>traits, <code>impl Trait for Type</code>, generics with bounds in the brackets, <code>const</code> generics, associated constants</td><td>Yes.</td><td><a class="ch" href="#generics">chapter 35</a></td></tr>
+<tr><td><code>mod</code>, <code>use</code>, <code>pub</code>, <code>crate::</code>, a manifest and a lockfile</td><td>Yes. The tool is <code>piperine</code>, the manifest <code>Piperine.toml</code>.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td><code>#[derive(PartialEq)]</code>, <code>///</code> comments, <code>r#name</code></td><td>Yes.</td><td><a class="ch" href="#types">chapter 6</a>, <a class="ch" href="#cheatsheet">chapter 39</a></td></tr>
+<tr><td>the integer and float types, <code>as</code>, the method names of numbers</td><td>Yes, and any width: <code>u12</code>, <code>i24</code>.</td><td><a class="ch" href="#language">chapter 2</a>, <a class="ch" href="#core-std">chapter 40</a></td></tr>
+</tbody></table></div>
+
+<p>What differs follows from one fact: a model describes hardware that is fixed before the run starts. Nothing is created while the simulation runs, and no two pieces of code change one value behind each other's back.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In Rust</th><th>In MSL</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>let mut x</code>; <code>&amp;x</code>, <code>&amp;mut x</code>; lifetimes; <code>Clone</code>, <code>Copy</code></td><td>Every value is copied where it is used. There are no references, so nothing is borrowed and nothing needs a lifetime or a <code>mut</code>. A function gives back the new value.</td><td><a class="ch" href="#language">chapter 2</a></td></tr>
+<tr><td><code>Vec</code>, <code>String</code>, <code>Box</code>, <code>HashMap</code>; any allocation</td><td>Arrays and signals whose size is fixed when the design is built. Text is a literal of type <code>str</code>; there is no character type.</td><td><a class="ch" href="#types-depth">chapter 34</a></td></tr>
+<tr><td><code>static</code>, global state</td><td>A <code>const</code> for a fixed value, a param for one the user sets, a signal for one that changes.</td><td><a class="ch" href="#values">chapter 3</a>, <a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td>a <code>struct</code> with mutable fields as the state of an object</td><td>State lives in signals of a module. A <code>module</code> is hardware with ports; it is not a <code>mod</code>.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td>threads, <code>async</code></td><td>Reactions. Concurrency is what hardware does; the simulator orders it.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>250u8 + 10</code> panics in a debug build</td><td>Arithmetic wraps, always: the result is 4. <code>checked_add</code> and <code>saturating_add</code> are there when you want another answer.</td><td><a class="ch" href="#language">chapter 2</a>, <a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td><code>u8::default()</code> is 0; a field left out starts at zero</td><td>A number has no default. A carrier is given its first value in writing; a value that may be absent is an <code>Option</code>, one that may be undetermined a <code>Logic</code>.</td><td><a class="ch" href="#values">chapter 3</a></td></tr>
+<tr><td><code>println!</code>, <code>format!</code>, <code>macro_rules!</code></td><td>No name ends in <code>!</code>. Output is the function <code>emit</code>, which writes a typed record.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td><code>Result&lt;T, E&gt;</code>, <code>panic!</code> for a bug</td><td><code>Option</code> for a value that may be absent, <code>require</code> for a condition that must hold, <code>panic(msg)</code> for a path that must not run.</td><td><a class="ch" href="#types">chapter 6</a>, <a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td><code>where T: Bound</code>, <code>impl Trait</code> in a signature, <code>dyn Trait</code></td><td>The bound goes in the brackets: <code>fn over&lt;R: Receiver&gt;(r: R)</code>. A <code>where</code> holds a condition on constants and params. No value picks its type during the run.</td><td><a class="ch" href="#generics">chapter 35</a></td></tr>
+<tr><td><code>type Volts = f64;</code></td><td>The type, written out, or a struct for a distinct type. An <code>alias</code> names a configured module.</td><td><a class="ch" href="#templates">chapter 36</a></td></tr>
+<tr><td>default arguments by a builder; overloading by traits</td><td>A trailing <code>Option&lt;T&gt;</code> parameter may be left out or passed by name: <code>scaled(1.5, gain: 4.0)</code>.</td><td><a class="ch" href="#types-depth">chapter 34</a></td></tr>
+<tr><td><code>pub(crate)</code>, <code>pub(super)</code></td><td><code>pub</code> or nothing.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td>any method of the standard library on a number</td><td>A closed list, in <a class="ch" href="#core-std">chapter 40</a>. <code>x.recip()</code> and <code>x.clone()</code> are not on it.</td><td><a class="ch" href="#core-std">chapter 40</a></td></tr>
+</tbody></table></div>
+
+<p>One file shows most of it at work:</p>
+
+<!-- cli-file: rusty.msl -->
+<pre data-lang="msl">#[derive(Repr, PartialEq)]
+enum Range { Low, High }
+
+struct Reading { raw: u8, range: Range }
+
+impl Reading {
+    /// The reading in volts: 10 mV a count on the low range, 100 mV on the high one.
+    fn volts(self) -> f64 {
+        let step = match self.range { Range::Low => 10m, Range::High => 100m };
+        self.raw as f64 * step
+    }
+}
+
+/// `gain` may be left out; a number has no default, so the function says what "left out" means.
+fn scaled(x: f64, gain: Option<f64>) -> f64 { x * gain.unwrap_or(1.0) }
+
+module Rusty() {}
+
+digital for Rusty {
+    on init() {
+        let first = Reading { raw: 200, range: Range::Low };
+        let second = first;                       // a copy: `first` is still whole
+        let total = first.raw + second.raw;       // 400 does not fit a u8
+        let twice = |x| 2.0 * x;
+        emit("rusty", volts: first.volts(), plain: scaled(1.5), named: scaled(1.5, gain: 4.0), total: total,
+             checked: first.raw.checked_add(second.raw), twice: twice(second.volts()));
+    }
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run rusty.msl --analysis op</pre>
+<pre data-lang="text" data-cli-output="piperine run rusty.msl --analysis op" data-cli-lines="1-2">run rusty: op, top Rusty
+@0.000000e0 Rusty rusty volts=2.000000e0 plain=1.500000e0 named=6.000000e0 total=144 checked=None twice=4.000000e0
+
+signal  value</pre>
+  <p><code>second = first</code> copied the reading, and <code>first</code> was used again on the next line. The two counts of 200 add to 400, which wraps to 144 in eight bits; <code>checked_add</code> says <code>None</code> for the same sum.</p>
+</div>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+<div class="table-wrap"><table class="codes">
+<thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+<tbody>
+<tr><td>E0903</td><td><code>let mut x = 0;</code></td><td><code>mut</code> is a reserved word: a local needs no marker to be assigned. Write <code>let x = 0;</code>.</td></tr>
+<tr><td>E0101</td><td><code>fn mean(xs: &amp;[f64])</code>, <code>fn get(&amp;self)</code></td><td>Nothing is lent: there is no reference. Take the value, <code>fn mean&lt;const N: usize&gt;(xs: [f64; N])</code>, <code>fn get(self)</code>.</td></tr>
+<tr><td>E0905</td><td><code>fn first&lt;'a&gt;(xs: &amp;'a [f64])</code>, <code>let c = 'a';</code></td><td>No lifetimes, because nothing is lent, and no character type.</td></tr>
+<tr><td>E0161</td><td><code>#[derive(Clone, Copy)]</code>, <code>x.clone()</code></td><td>Copying is not a trait: every value is copied where it is used. Delete the names.</td></tr>
+<tr><td>E0161</td><td><code>Vec&lt;f64&gt;</code>, <code>String</code>, <code>Box&lt;f64&gt;</code>, <code>Result&lt;f64, str&gt;</code>, <code>use std::collections::HashMap;</code></td><td>No heap types, so the path does not resolve. Use an array, <code>[f64; 8]</code>, and <code>Option</code>.</td></tr>
+<tr><td>E0901</td><td><code>println!("vout = {}", x);</code></td><td>Macros are not part of the language. Write a record: <code>emit("dbg", vout: x);</code>.</td></tr>
+<tr><td>E0187</td><td><code>u8::default()</code></td><td>A number has no <code>Default</code>. Write the value.</td></tr>
+<tr><td>E0143</td><td><code>fn scale(x: f64, k: f64 = 2.0)</code></td><td>No default arguments. <code>k: Option&lt;f64&gt;</code> and <code>k.unwrap_or(2.0)</code>.</td></tr>
+<tr><td>E0900</td><td><code>fn over&lt;R&gt;(r: R) where R: Receiver</code>, <code>fn over(r: impl Receiver)</code></td><td>A bound is written in the brackets: <code>fn over&lt;R: Receiver&gt;(r: R)</code>.</td></tr>
+<tr><td>E0101</td><td><code>fn over(r: &amp;dyn Receiver)</code>, <code>unsafe { … }</code></td><td>No value picks its type during the run, and nothing is unsafe. Use a generic parameter, or an enum of the kinds you have.</td></tr>
+<tr><td>E0903</td><td><code>type Volts = f64;</code>, <code>static G: f64 = 1.0;</code></td><td>No type aliases and no statics. Write the type; use a <code>const</code>.</td></tr>
+<tr><td>E0900</td><td><code>pub(crate) fn f()</code></td><td>Visibility is <code>pub</code> or nothing.</td></tr>
+<tr><td>E0180</td><td><code>a + x</code> with <code>a: u8</code> and <code>x: f64</code></td><td>No number changes type by itself, as in Rust. Convert: <code>a as f64 + x</code>.</td></tr>
+</tbody></table></div>
+</div>
+
+<h3>Coming from Verilog and Verilog-AMS</h3>
+
+<p>A module is still a module, with ports, params and instances. What changes is how behavior is written: there is one way to describe a clocked process, one way to describe a wire that follows an expression, and the analog and the digital halves of a module are two blocks of the same module.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In Verilog</th><th>In MSL</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>module m(input clk, output reg [7:0] q);</code></td><td><code>module M(in clk: Bit, out q: Bit&lt;u8&gt; = 0) { … }</code>. A port has a direction and a typed carrier.</td><td><a class="ch" href="#values">chapter 3</a>, <a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td><code>wire</code>, <code>reg</code>, <code>logic [7:0]</code></td><td><code>signal x: Bit&lt;u8&gt; = 0;</code>. One kind of signal; how it is driven says what it is.</td><td><a class="ch" href="#values">chapter 3</a></td></tr>
+<tr><td>two-state and four-state values</td><td><code>Bit</code> is two-state. <code>Bit&lt;Logic&gt;</code> and <code>Bit&lt;Logic&lt;8&gt;&gt;</code> carry 0, 1, <code>x</code> and <code>z</code>. A carrier starts at the value you write, never at an unknown you did not ask for; only <code>Logic</code> starts at <code>x</code>.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>parameter R = 1000;</code> and <code>#(.R(2000))</code></td><td>A param in the body, <code>r: f64 = 1k;</code>, bound at the placement: <code>M(a, b) { r: 2k }</code>.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td><code>m u1(.a(x), .b(y));</code></td><td><code>let u1 = M(x, y);</code>. Ports connect by position.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td><code>assign y = a &amp; b;</code></td><td>A definition in the module body: <code>y = a &amp; b;</code>.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>always @(posedge clk) q &lt;= d;</code></td><td>A reaction in the <code>digital</code> block: <code>on clk.rise() { q &lt;- d; }</code>. <code>&lt;-</code> commits, and every reader sees the new value in the next microstep, as with a non-blocking assignment.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td>blocking <code>=</code> in a process</td><td>A <code>let</code> in the reaction, for a value used further down the same reaction.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>always @(a or b)</code>, <code>always @*</code></td><td><code>on a.changed() || b.changed() { … }</code>, or a definition.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>initial begin … end</code></td><td><code>on init() { … }</code></td><td><a class="ch" href="#values">chapter 3</a></td></tr>
+<tr><td><code>#5</code>, <code>always #5 clk = ~clk;</code></td><td><code>q &lt;- d after 5n;</code> for a delayed commit; <code>on every(5n, 5n) { clk &lt;- !clk; }</code> for a clock; <code>on at(12n) { … }</code> for one instant.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>$display</code>, <code>$monitor</code>, <code>$time</code></td><td><code>emit("stream", name: value)</code>, a typed record with its instant; <code>now()</code>.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#values">chapter 3</a></td></tr>
+<tr><td><code>$finish</code>, <code>$fatal</code>, <code>assert</code></td><td><code>finish()</code>, <code>fatal(msg)</code>, <code>require(name, condition)</code></td><td><a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td><code>generate for</code></td><td>A <code>for</code> in the module body.</td><td><a class="ch" href="#types-depth">chapter 34</a></td></tr>
+<tr><td><code>inout</code>, <code>tri</code>, <code>wand</code>, strengths</td><td>A nature of yours with <code>impl Resolve</code>: the model says how the drivers combine.</td><td><a class="ch" href="#natures">chapter 4</a>, <a class="ch" href="#nets">chapter 37</a></td></tr>
+<tr><td><code>$setup</code>, <code>$hold</code>, SVA properties</td><td>The monitors <code>Setup</code>, <code>Hold</code>, <code>Never</code>, <code>AckWithin</code> of the library.</td><td><a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td>a testbench module</td><td>A bench: a module without ports, in <code>benches/</code>.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#cli">chapter 41</a></td></tr>
+</tbody></table></div>
+
+<p>And for the analog half, from Verilog-A and Verilog-AMS:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In Verilog-A</th><th>In MSL</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>electrical a, b;</code></td><td><code>a: Electrical</code> as a port, <code>signal a: Electrical;</code> inside. A discipline is a nature.</td><td><a class="ch" href="#natures">chapter 4</a></td></tr>
+<tr><td><code>analog begin … end</code></td><td><code>analog for M { … }</code></td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>V(a, b) &lt;+ …;</code>, <code>I(a, b) &lt;+ …;</code></td><td><code>v(a, b) +&gt; …;</code>, <code>i(a, b) +&gt; …;</code>. The probes are lower case, and the arrow points from the branch to its value.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>ddt(C * V(a, b))</code></td><td><code>ddt</code> takes a carrier, not an expression: contribute the charge to a <code>Charge</code> signal and take <code>ddt</code> of that.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>idt</code>, <code>transition</code>, <code>slew</code>, <code>laplace_nd</code>, <code>zi_nd</code>, <code>absdelay</code></td><td><code>idt</code>, <code>transition</code>, <code>slew</code>, <code>laplace_nd</code>, <code>zi_nd</code>, <code>delay</code>: modules of the library, placed with a <code>let</code>.</td><td><a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td><code>@(cross(V(a) - vth, +1))</code></td><td><code>on cross(level)</code> or <code>on above(level)</code> in the <code>digital</code> block, with <code>level</code> a <code>Tracked</code> signal that holds <code>v(a) - vth</code>.</td><td><a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td><code>@(initial_step)</code>, <code>@(timer(t0, period))</code></td><td><code>on init()</code>, <code>on every(t0, period)</code></td><td><a class="ch" href="#values">chapter 3</a>, <a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>$temperature</code>, <code>$vt</code>, <code>$abstime</code>, <code>$bound_step</code></td><td><code>temperature()</code>, <code>vt(t)</code>, <code>now()</code>, <code>bound_step(dt)</code></td><td><a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td><code>white_noise</code>, <code>flicker_noise</code>, <code>ac_stim</code>, <code>limexp</code>, <code>$limit</code></td><td>The same names, and <code>limit</code> with <code>pnjlim</code>.</td><td><a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#core-std">chapter 40</a></td></tr>
+<tr><td><code>parameter real r = 1k from (0:inf);</code></td><td><code>r: f64 = 1k where r &gt; 0.0;</code></td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td>connect modules inserted for you</td><td>A converter you place: <code>A2D</code>, <code>D2A</code>, <code>Bidir</code>.</td><td><a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td><code>$strobe</code></td><td><code>emit</code>, from <code>analog</code> or from a reaction.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+</tbody></table></div>
+
+<p>A flip-flop with an enable, with the Verilog each line replaces as a comment:</p>
+
+<!-- cli-file: flop.msl -->
+<pre data-lang="msl">/// A flip-flop with an enable, and the AND of its two outputs.
+module Flop(in clk: Bit, in en: Bit, in d: Bit<u8>, out q: Bit<u8> = 0, out any: Bit) {
+    any = q != 0;                                   // assign any = |q;
+}
+digital for Flop {
+    on clk.rise() {                                 // always @(posedge clk)
+        if en { q <- d; }                           //     if (en) q <= d;
+    }
+}
+
+module Bench() {
+    signal clk: Bit = false;
+    signal en: Bit = false;
+    signal d: Bit<u8> = 0x5a;
+    signal q: Bit<u8>;
+    signal any: Bit;
+    let dut = Flop(clk, en, d, q, any);
+}
+digital for Bench {
+    on every(5n, 5n) { clk <- !clk; }               // always #5 clk = ~clk;
+    on at(12n) { en <- true; }                      // initial begin #12 en = 1; end
+    on q.changed() { emit("q", t: now(), q: q, any: any); }     // $display
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run flop.msl --analysis transient --stop 30e-9 --print-step 5e-9</pre>
+<pre data-lang="text" data-cli-output="piperine run flop.msl --analysis transient --stop 30e-9 --print-step 5e-9">run flop: transient, top Bench
+@0.000000e0 Bench q t=0.000000e0 q=0 any=false
+@1.500000e-8 Bench q t=1.500000e-8 q=90 any=true
+
+time         Bench.clk  Bench.en  Bench.d  Bench.q  Bench.any
+0.000000e0   false      false     90       0        false
+5.000000e-9  true       false     90       0        false
+1.000000e-8  false      false     90       0        false
+1.500000e-8  true       true      90       90       true
+2.000000e-8  false      true      90       90       true
+2.500000e-8  true       true      90       90       true
+3.000000e-8  false      true      90       90       true</pre>
+  <p>The clock rises at 5, 15 and 25&nbsp;ns. At 5&nbsp;ns <code>en</code> is false and <code>q</code> keeps its 0. At 15&nbsp;ns <code>en</code> has been true since 12&nbsp;ns, so <code>q</code> takes <code>d</code>, 0x5a, which is 90; <code>any</code> follows in the same instant, because it is defined from <code>q</code>.</p>
+</div>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+<div class="table-wrap"><table class="codes">
+<thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+<tbody>
+<tr><td>E0180</td><td><code>q &lt;= d;</code> in a reaction</td><td><code>&lt;=</code> is the comparison. A commit is <code>q &lt;- d;</code>.</td></tr>
+<tr><td>E0183</td><td><code>q = d;</code> in a reaction</td><td>A carrier is not assigned in a reaction: commit it, <code>q &lt;- d;</code>.</td></tr>
+<tr><td>E0434</td><td><code>always @(posedge clk) q &lt;- d;</code> in a <code>digital</code> block</td><td>The block holds only reactions: <code>on clk.rise() { q &lt;- d; }</code>.</td></tr>
+<tr><td>E0430</td><td><code>on clk { … }</code></td><td>A <code>Bit</code> is a level, not an event. Say which change: <code>clk.rise()</code>, <code>clk.fall()</code>, <code>clk.changed()</code>.</td></tr>
+<tr><td>E0900</td><td><code>assign y = !a;</code></td><td>No keyword: a definition is <code>y = !a;</code>.</td></tr>
+<tr><td>E0187</td><td><code>signal count: Bit&lt;u8&gt;;</code></td><td>A number has no default and never starts unknown. Write <code>= 0</code>, or use <code>Bit&lt;Logic&lt;8&gt;&gt;</code> for a register that starts at <code>x</code>.</td></tr>
+<tr><td>E0432</td><td><code>b &lt;- a;</code> with <code>a: Bit&lt;u8&gt;</code> and <code>b: Bit&lt;u4&gt;</code></td><td>Nothing is truncated or extended for you. Say it: <code>b &lt;- a as u4;</code>.</td></tr>
+<tr><td>E0900</td><td><code>M u1(.p(a), .n(b));</code></td><td>Ports connect by position: <code>let u1 = M(a, b);</code>.</td></tr>
+<tr><td>E0312</td><td><code>let r = R(a);</code> for a module with two ports</td><td>Every port is connected. A node you do not use still gets a signal.</td></tr>
+<tr><td>E0900</td><td><code>$display("x");</code>, <code>I(p, n) &lt;+ V(p, n) / r;</code></td><td>No <code>$</code> tasks, and the contribution arrow is <code>+&gt;</code>.</td></tr>
+<tr><td>E0161</td><td><code>I(p, n) +&gt; V(p, n) / r;</code></td><td>The probes are the functions <code>i</code> and <code>v</code>, in lower case.</td></tr>
+<tr><td>E0187</td><td><code>i(p, n) +&gt; ddt(c * v(p, n));</code></td><td><code>ddt</code> reads the past of a carrier, and an expression has none. Give the charge a signal: <code>charge(q) +&gt; c * v(p, n); i(p, n) +&gt; ddt(q);</code>.</td></tr>
+<tr><td>E0404</td><td><code>on cross(p) { … }</code> in an <code>analog</code> block</td><td>Events belong to the <code>digital</code> block of the same module.</td></tr>
+</tbody></table></div>
+</div>
+
+<h3>Coming from SPICE</h3>
+
+<p>A netlist becomes a module without ports: each element line is a placement, each <code>.model</code> card an alias, and every line that begins with a dot and asks for an analysis leaves the file and becomes part of the run. <a class="ch" href="#spice">Chapter 19</a> translates a deck line by line; this section is the map and the traps.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In a netlist</th><th>In MSL</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>R1 in out 1k</code></td><td><code>let r1 = Resistor(vin, vout) { r: 1k };</code>. The name is yours, the first letter means nothing, and the value is a named param.</td><td><a class="ch" href="#spice">chapter 19</a></td></tr>
+<tr><td>node <code>0</code></td><td><code>gnd</code></td><td><a class="ch" href="#welcome">chapter 1</a></td></tr>
+<tr><td>a node that appears by being used</td><td>A declaration: <code>signal vout: Electrical;</code></td><td><a class="ch" href="#welcome">chapter 1</a></td></tr>
+<tr><td><code>.model DMOD D(is=1e-6 n=1.05)</code></td><td><code>alias Dmod = Diode { is: 1e-6, n: 1.05 };</code></td><td><a class="ch" href="#spice">chapter 19</a></td></tr>
+<tr><td><code>.subckt</code> and <code>X1</code></td><td>A module with ports, and a placement of it.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td><code>.param</code></td><td>A param of the module, or a <code>const</code>.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td><code>.include</code>, <code>.lib</code></td><td><code>mod</code> and <code>use</code>; a kit is a package of <code>pub alias</code>.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td><code>.op</code>, <code>.dc</code>, <code>.ac</code>, <code>.tran</code>, <code>.noise</code>, <code>.tf</code>, <code>.pz</code>, <code>.sens</code>, <code>.four</code></td><td>The <code>analysis</code> key of a run and its numbers; <code>fourier</code> for <code>.four</code>.</td><td><a class="ch" href="#analyses">chapter 11</a>, <a class="ch" href="#cli">chapter 41</a></td></tr>
+<tr><td><code>.options reltol=…</code>, <code>.temp</code></td><td>Keys of the run with the same names: <code>reltol</code>, <code>temp</code>.</td><td><a class="ch" href="#solver">chapter 43</a></td></tr>
+<tr><td><code>.nodeset</code>, <code>.ic</code></td><td>The <code>nodeset</code> key; the <code>ic</code> params of the devices.</td><td><a class="ch" href="#analyses">chapter 11</a>, <a class="ch" href="#spice">chapter 19</a></td></tr>
+<tr><td><code>.print</code>, <code>.plot</code>, <code>.probe</code></td><td>The <code>print</code>, <code>plot</code>, <code>csv</code> and <code>raw</code> keys of a run.</td><td><a class="ch" href="#cli">chapter 41</a></td></tr>
+<tr><td><code>.meas</code></td><td>A monitor in the bench that writes a record or a check with <code>emit</code>, <code>require</code> or <code>target</code>.</td><td><a class="ch" href="#exploring">chapter 14</a></td></tr>
+<tr><td><code>.step</code>, Monte Carlo by script</td><td>The <code>sweeps</code>, <code>mc</code> and <code>vary</code> keys.</td><td><a class="ch" href="#exploring">chapter 14</a>, <a class="ch" href="#tolerances">chapter 17</a></td></tr>
+<tr><td><code>m=4</code> on a device</td><td>The param <code>m</code>, or the run's <code>multiplicity</code>.</td><td><a class="ch" href="#spice">chapter 19</a></td></tr>
+<tr><td><code>* a comment</code>, <code>+</code> to continue a line</td><td><code>//</code> and <code>///</code>; a statement ends at its <code>;</code>, on any line.</td><td><a class="ch" href="#language">chapter 2</a></td></tr>
+<tr><td><code>1MEG</code>, <code>1M</code>, <code>1U</code></td><td><code>1M</code> is 10<sup>6</sup> and <code>1m</code> is 10<sup>−3</sup>: the suffixes are those of the SI, and case matters, as it does in every name.</td><td><a class="ch" href="#language">chapter 2</a>, <a class="ch" href="#cheatsheet">chapter 39</a></td></tr>
+</tbody></table></div>
+
+<p>The same circuit both ways, a divider with a capacitor. The deck, <code>divider.cir</code>:</p>
+
+<pre data-lang="text">* a divider with a capacitor
+V1 in 0 10
+R1 in out 1k
+R2 out 0 3k
+C1 out 0 1u
+.op
+.print op v(out)
+.end</pre>
+
+<p>And the module, with the line of the deck beside each placement:</p>
+
+<!-- cli-file: divider.msl -->
+<pre data-lang="msl">use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::VoltageSource;
+
+/// The deck `divider.cir`, line for line.
+module Divider() {
+    signal vin: Electrical;
+    signal vout: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: 10.0 };  // V1 in 0 10
+    let r1 = Resistor(vin, vout) { r: 1k };         // R1 in out 1k
+    let r2 = Resistor(vout, gnd) { r: 3k };         // R2 out 0 3k
+    let c1 = Capacitor(vout, gnd) { c: 1u };        // C1 out 0 1u
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run divider.msl --analysis op --print vout</pre>
+<pre data-lang="text" data-cli-output="piperine run divider.msl --analysis op --print vout">run divider: op, top Divider
+
+signal        value
+Divider.vout  7.500000e0</pre>
+  <p>Three quarters of 10&nbsp;V, as <code>ngspice -b divider.cir</code> prints for the deck: <code>v(out) = 7.500000e+00</code>. The nodes are called <code>vin</code> and <code>vout</code> because <code>in</code> and <code>out</code> are keywords of the language.</p>
+</div>
+
+<h4>From a netlist to the library: the whole map</h4>
+
+<p>The first column is what the netlist says: the letter of the element, and for a device with a card, the type and the <code>level</code> of its <code>.model</code> line. The modules are those of <code>std::spice</code>, and appendix A lists every param of each.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Netlist</th><th>Module</th><th>Ports, in order</th></tr></thead>
+<tbody>
+<tr><td><code>R</code> with a value</td><td><code>passive::Resistor</code></td><td><code>p</code>, <code>n</code></td></tr>
+<tr><td><code>R</code> with a card (<code>.model … R</code>) and a geometry</td><td><code>passive::SemiconductorResistor</code></td><td><code>p</code>, <code>n</code></td></tr>
+<tr><td><code>C</code> with a value</td><td><code>passive::Capacitor</code></td><td><code>p</code>, <code>n</code></td></tr>
+<tr><td><code>C</code> with a card (<code>.model … C</code>) and a geometry</td><td><code>passive::SemiconductorCapacitor</code></td><td><code>p</code>, <code>n</code></td></tr>
+<tr><td><code>L</code> with a value</td><td><code>passive::Inductor</code></td><td><code>p</code>, <code>n</code></td></tr>
+<tr><td><code>L</code> with a card (<code>.model … L</code>) and a coil geometry</td><td><code>passive::GeometricInductor</code></td><td><code>p</code>, <code>n</code></td></tr>
+<tr><td><code>K</code></td><td><code>passive::MutualInductor</code></td><td>the <code>link</code> of each of the two inductors</td></tr>
+<tr><td><code>V</code>, <code>I</code></td><td><code>source::VoltageSource</code>, <code>source::CurrentSource</code></td><td><code>p</code>, <code>n</code></td></tr>
+<tr><td><code>PULSE</code>, <code>SIN</code>, <code>EXP</code>, <code>PWL</code>, <code>SFFM</code>, <code>AM</code>, <code>TRRANDOM</code>, <code>TRNOISE</code></td><td>the waveforms <code>pulse</code>, <code>sine</code>, <code>exponential</code>, <code>piecewise_linear</code>, <code>frequency_modulated</code>, <code>amplitude_modulated</code>, <code>transient_random</code>, <code>transient_noise</code> of <code>source</code></td><td>none: a waveform is the value of a source's <code>waveform</code></td></tr>
+<tr><td><code>B</code> with <code>v=</code> or <code>i=</code></td><td><code>source::BehavioralVoltageSource</code>, <code>source::BehavioralCurrentSource</code>; with a current in the expression, <code>SensingBehavioralVoltageSource</code>, <code>SensingBehavioralCurrentSource</code></td><td><code>p</code>, <code>n</code>, <code>controls</code> (and <code>sense_p</code>, <code>sense_n</code>)</td></tr>
+<tr><td><code>E</code>, <code>G</code></td><td><code>controlled::VoltageControlledVoltageSource</code>, <code>controlled::VoltageControlledCurrentSource</code></td><td><code>p</code>, <code>n</code>, <code>cp</code>, <code>cn</code></td></tr>
+<tr><td><code>F</code>, <code>H</code></td><td><code>controlled::CurrentControlledCurrentSource</code>, <code>controlled::CurrentControlledVoltageSource</code></td><td><code>p</code>, <code>n</code>, <code>sp</code>, <code>sn</code></td></tr>
+<tr><td><code>S</code> (<code>.model … SW</code>)</td><td><code>switch::VoltageControlledSwitch</code></td><td><code>p</code>, <code>n</code>, <code>cp</code>, <code>cn</code></td></tr>
+<tr><td><code>W</code> (<code>.model … CSW</code>)</td><td><code>switch::CurrentControlledSwitch</code></td><td><code>p</code>, <code>n</code>, <code>sp</code>, <code>sn</code></td></tr>
+<tr><td><code>T</code></td><td><code>line::LosslessTransmissionLine</code></td><td><code>p1</code>, <code>n1</code>, <code>p2</code>, <code>n2</code></td></tr>
+<tr><td><code>O</code> (<code>.model … LTRA</code>)</td><td><code>line::LossyTransmissionLine</code></td><td><code>p1</code>, <code>n1</code>, <code>p2</code>, <code>n2</code></td></tr>
+<tr><td><code>Y</code> (<code>.model … TXL</code>)</td><td><code>line::SingleLossyTransmissionLine</code></td><td><code>p1</code>, <code>p2</code></td></tr>
+<tr><td><code>P</code> (<code>.model … CPL</code>)</td><td><code>line::CoupledTransmissionLines</code></td><td><code>near</code>, <code>far</code>, an array of nodes each</td></tr>
+<tr><td><code>U</code> (<code>.model … URC</code>)</td><td><code>line::UniformRcLine</code></td><td><code>p1</code>, <code>p2</code>, <code>reference</code></td></tr>
+<tr><td><code>D</code>, level 1 or none</td><td><code>diode::Diode</code>; with a thermal node, <code>DiodeSelfHeating</code></td><td><code>a</code>, <code>k</code> (and <code>tj</code>)</td></tr>
+<tr><td><code>D</code>, <code>level=3</code></td><td><code>diode::GeometricDiode</code>; with a thermal node, <code>GeometricDiodeSelfHeating</code></td><td><code>a</code>, <code>k</code> (and <code>tj</code>)</td></tr>
+<tr><td><code>Q</code> (<code>NPN</code>, <code>PNP</code>), level 1 or none</td><td><code>bipolar::Bjt</code></td><td><code>c</code>, <code>b</code>, <code>e</code>, <code>s</code></td></tr>
+<tr><td><code>Q</code>, <code>level=4</code> or <code>9</code></td><td><code>bipolar::Vbic</code>, <code>VbicSelfHeating</code></td><td><code>c</code>, <code>b</code>, <code>e</code>, <code>s</code> (and <code>tj</code>)</td></tr>
+<tr><td><code>Q</code>, <code>level=8</code></td><td><code>bipolar::Hicum2</code>, <code>Hicum2SelfHeating</code></td><td><code>c</code>, <code>b</code>, <code>e</code>, <code>s</code> (and <code>tj</code>)</td></tr>
+<tr><td><code>J</code> (<code>NJF</code>, <code>PJF</code>), level 1; <code>level=2</code></td><td><code>jfet::Jfet</code>; <code>jfet::Jfet2</code></td><td><code>d</code>, <code>g</code>, <code>s</code></td></tr>
+<tr><td><code>Z</code> (<code>NMF</code>, <code>PMF</code>), level 1</td><td><code>mesfet::Mesfet</code></td><td><code>d</code>, <code>g</code>, <code>s</code></td></tr>
+<tr><td><code>Z</code>, <code>level=2</code>, <code>3</code> or <code>4</code></td><td><code>mesfet::Mesa</code>, with its param <code>level</code></td><td><code>d</code>, <code>g</code>, <code>s</code></td></tr>
+<tr><td><code>Z</code>, <code>level=5</code>; <code>level=6</code></td><td><code>mesfet::Hfet1</code>; <code>mesfet::Hfet2</code></td><td><code>d</code>, <code>g</code>, <code>s</code></td></tr>
+<tr><td><code>M</code> (<code>NMOS</code>, <code>PMOS</code>), <code>level=1</code>, <code>2</code>, <code>3</code>, <code>6</code>, <code>9</code></td><td><code>mosfet::Mos1</code>, <code>Mos2</code>, <code>Mos3</code>, <code>Mos6</code>, <code>Mos9</code></td><td><code>d</code>, <code>g</code>, <code>s</code>, <code>b</code></td></tr>
+<tr><td><code>M</code> with <code>.model … VDMOS</code></td><td><code>mosfet::Vdmos</code>; with thermal nodes, <code>VdmosSelfHeating</code></td><td><code>d</code>, <code>g</code>, <code>s</code> (and <code>tj</code>, <code>tcase</code>)</td></tr>
+<tr><td><code>M</code>, <code>level=4</code>; <code>level=5</code></td><td><code>bsim::Bsim1</code>; <code>bsim::Bsim2</code></td><td><code>d</code>, <code>g</code>, <code>s</code>, <code>b</code></td></tr>
+<tr><td><code>M</code>, <code>level=8</code> or <code>49</code></td><td><code>bsim::Bsim3</code>, or by <code>version</code>: <code>Bsim3V32</code>, <code>Bsim3V1</code>, <code>Bsim3V0</code></td><td><code>d</code>, <code>g</code>, <code>s</code>, <code>b</code></td></tr>
+<tr><td><code>M</code>, <code>level=14</code> or <code>54</code></td><td><code>bsim::Bsim4</code>, or by <code>version</code>: <code>Bsim4V7</code>, <code>Bsim4V6</code>, <code>Bsim4V5</code></td><td><code>d</code>, <code>g</code>, <code>s</code>, <code>b</code></td></tr>
+<tr><td><code>M</code>, <code>level=55</code>; <code>56</code>; <code>57</code></td><td><code>soi::Bsim3SoiFd</code>; <code>soi::Bsim3SoiDd</code>; <code>soi::Bsim3SoiPd</code></td><td><code>d</code>, <code>g</code>, <code>s</code>, <code>e</code>, then the body and thermal ports of the module chosen</td></tr>
+<tr><td><code>M</code>, <code>level=10</code> or <code>58</code></td><td><code>soi::Bsim4Soi</code></td><td><code>d</code>, <code>g</code>, <code>s</code>, <code>e</code>, then the body and thermal ports of the module chosen</td></tr>
+<tr><td><code>M</code>, <code>level=60</code></td><td><code>soi::Soi3</code></td><td><code>d</code>, <code>gf</code>, <code>s</code>, <code>gb</code> (and <code>b</code>, <code>t</code>)</td></tr>
+<tr><td><code>M</code>, <code>level=68</code></td><td><code>hisim::Hisim2</code></td><td><code>d</code>, <code>g</code>, <code>s</code>, <code>b</code></td></tr>
+<tr><td><code>M</code>, <code>level=73</code>, version 1; version 2</td><td><code>hisim::HisimHv1</code>; <code>hisim::HisimHv2</code></td><td><code>d</code>, <code>g</code>, <code>s</code>, <code>b</code> (and <code>sub</code>, <code>t</code>)</td></tr>
+<tr><td><code>X</code> and <code>.subckt</code></td><td>a <code>module</code> of yours</td><td>the subcircuit's nodes</td></tr>
+<tr><td><code>.model</code></td><td>an <code>alias</code></td><td></td></tr>
+<tr><td><code>.param</code></td><td>a param of the module, or a <code>const</code></td><td></td></tr>
+<tr><td><code>.include</code>, <code>.lib</code></td><td><code>mod</code> and <code>use</code></td><td></td></tr>
+<tr><td><code>.op</code>, <code>.dc</code>, <code>.ac</code>, <code>.tran</code>, <code>.noise</code>, <code>.temp</code>, <code>.options</code></td><td>the run: <code>--analysis</code> and its flags, <code>--temp</code>, the solver&#39;s options (<a class="ch" href="#cli">chapter 41</a>)</td><td></td></tr>
+<tr><td><code>.ic</code>, <code>.nodeset</code></td><td>the <code>ic</code> params of the devices; <code>--nodeset</code></td><td></td></tr>
+</tbody></table></div>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+<div class="table-wrap"><table class="codes">
+<thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+<tbody>
+<tr><td>E0903</td><td><code>signal out: Electrical;</code>, <code>signal in: Electrical;</code></td><td><code>in</code> and <code>out</code> are keywords. Choose <code>vin</code>, <code>vout</code>.</td></tr>
+<tr><td>E0315</td><td><code>Resistor(a, 0)</code></td><td>The reference node is <code>gnd</code>.</td></tr>
+<tr><td>E0900</td><td><code>10MEG</code>, <code>1meg</code>, <code>4k7</code></td><td>The suffixes are <code>T</code>, <code>G</code>, <code>M</code>, <code>k</code>, <code>m</code>, <code>u</code>, <code>n</code>, <code>p</code>, <code>f</code>, <code>a</code>, right after the digits: <code>10M</code>, <code>4.7k</code>.</td></tr>
+<tr><td>none</td><td><code>roff: 1M</code> meant as a milliohm</td><td>It is a megaohm. A milli is <code>1m</code>. Nothing refuses it: read the suffixes of a translated deck twice.</td></tr>
+<tr><td>E0161</td><td><code>Resistor(A, gnd)</code> for a node declared as <code>a</code></td><td>Names are case-sensitive.</td></tr>
+<tr><td>E0161</td><td><code>Resistor(a, b)</code> with no <code>use</code></td><td>The devices are not in the prelude: <code>use std::spice::passive::Resistor;</code>.</td></tr>
+<tr><td>E0503</td><td>two nodes joined to nothing else</td><td>A node with no path to <code>gnd</code> has no voltage. SPICE says "singular matrix"; here the run names the nodes.</td></tr>
+<tr><td>P0010</td><td><code>.tran</code> or <code>.op</code> expected in the file</td><td>The file describes the circuit. The analysis belongs to the run: <code>--analysis</code>, or the <code>analysis</code> key.</td></tr>
+</tbody></table></div>
+</div>
+</section>
