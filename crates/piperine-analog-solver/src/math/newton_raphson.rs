@@ -484,13 +484,27 @@ where
     /// companion row of `1 / h` carries it: it would move by more than the tolerance at each iteration. The second solve
     /// brings the error to the last digits of each unknown's own row. The iterate is a function of the stamps alone and not of
     /// the iterate before it: the same stamps give the same bits, so an iteration that one node needs does not move another.
+    ///
+    /// A row that leaves no more than the last digit of its own terms is balanced, and corrects nothing: what it leaves is the
+    /// rounding of the voltages it was read at. A flow of 1e-11 A through 1 ohm from 20 V would take the last digit of
+    /// those 20 V, 1e-15 A, for its own.
     fn solve_stamped(&self) -> crate::error::Result<Array1<f64>> {
         self.linear_system.solve_refined(&self.symbolic, |solution| {
             let mut left = vec![0.0; solution.len()];
             let mut rounded_away = vec![0.0; solution.len()];
-            Self::for_each_term(&self.stamps, solution.view(), |row, term| Self::add_exactly(&mut left[row], &mut rounded_away[row], -term));
-            left.iter_mut().zip(&rounded_away).for_each(|(left, rounded_away)| *left += *rounded_away);
-            left.iter().all(|value| value.is_finite()).then_some(left)
+            let mut magnitude = vec![0.0; solution.len()];
+            Self::for_each_term(&self.stamps, solution.view(), |row, term| {
+                Self::add_exactly(&mut left[row], &mut rounded_away[row], -term);
+                magnitude[row] += term.abs();
+            });
+            for (row, left) in left.iter_mut().enumerate() {
+                *left += rounded_away[row];
+                if left.abs() <= f64::EPSILON * magnitude[row] {
+                    *left = 0.0;
+                }
+            }
+            let unbalanced = left.iter().any(|value| *value != 0.0);
+            (unbalanced && left.iter().all(|value| value.is_finite())).then_some(left)
         })
     }
 
@@ -594,6 +608,50 @@ mod tests {
         assert_eq!(run.code, RunCode::E0505);
         assert_eq!(run.unknowns, vec![0], "only the diverging unknown failed: {err}");
         assert!(run.detail.contains("6 iterations"), "{err}");
+    }
+
+    /// A source of `volts` through 1 ohm into a conductance of 1e-12 S: the unknowns are the two voltages and the flow of the source.
+    struct LeakBehindOneOhm {
+        netlist: AnalogNetlist,
+        unknowns: Vec<AnalogReference>,
+        volts: f64,
+    }
+
+    impl LeakBehindOneOhm {
+        const LEAK: f64 = 1e-12;
+
+        /// The flow of the source, by the solver.
+        fn flow(volts: f64) -> f64 {
+            let mut netlist = AnalogNetlist::new();
+            let unknowns = (0..3).map(|index| netlist.connect_node(NodeIdentifier::Anonymous(index + 1))).collect();
+            let mut system = Self { netlist, unknowns, volts };
+            let mut solver = Solver::new(&mut system, 3, 3).expect("a pattern");
+            solver.solve_to_tolerances(&mut system, &Tolerances::default(), &Policy::default()).expect("a linear circuit")[2]
+        }
+    }
+
+    impl NonLinearSystem<AnalogReference, f64> for LeakBehindOneOhm {
+        fn assemble(&mut self, _: &CircularArrayBuffer2<f64>) -> crate::error::Result<Vec<Stamp<AnalogReference, f64>>> {
+            let entries = [(0, 0, 1.0), (0, 1, -1.0), (1, 0, -1.0), (1, 1, 1.0), (1, 1, Self::LEAK), (0, 2, 1.0), (2, 0, 1.0)];
+            let mut stamps: Vec<_> = entries.iter().map(|&(row, column, value)| Stamp::Matrix(self.unknowns[row].clone(), self.unknowns[column].clone(), value)).collect();
+            stamps.push(Stamp::RightHandSide(self.unknowns[2].clone(), self.volts));
+            Ok(stamps)
+        }
+
+        fn netlist(&self) -> &AnalogNetlist {
+            &self.netlist
+        }
+    }
+
+    #[test]
+    fn a_small_flow_does_not_take_the_last_digit_of_a_large_voltage() {
+        // -v * 1e-12 / (1 + 1e-12): 2e-11 A at 20 V, whose last digit is 3.6e-15 V
+        for volts in 1..=20 {
+            let volts = -f64::from(volts);
+            let exact = -volts * LeakBehindOneOhm::LEAK / (1.0 + LeakBehindOneOhm::LEAK);
+            let flow = LeakBehindOneOhm::flow(volts);
+            assert!((flow - exact).abs() < 1e-18, "{volts} V: {flow:e} A for {exact:e} A");
+        }
     }
 
     /// The charges of a transistor of farads whose drain and gate voltage sources hold, over one step of `1 / inverse_step`:
