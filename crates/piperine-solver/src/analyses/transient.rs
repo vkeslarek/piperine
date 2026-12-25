@@ -51,6 +51,7 @@ use crate::circuit::result::{ReentryState, Result};
 use crate::protocol::{Ended, NetId, Protocol, ProtocolOptions, StepStatistics};
 
 use step_control::TimeLoop;
+pub(crate) use step_control::StepKind;
 
 #[cfg(test)]
 mod step_tests {

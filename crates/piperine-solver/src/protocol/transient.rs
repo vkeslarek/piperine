@@ -739,11 +739,19 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     }
 
     /// §15 S2 and S3: the settle commits the instant held reach the analog side now, so the solve
-    /// that arrives at the next time point reads them; the integrator restarts from them, and that
-    /// arriving step reads a jump (`settle_delivered`).
+    /// that arrives at the next time point reads them and lands on it (`settle_delivered`). That step
+    /// reads a jump and the integrator restarts from them, unless they continue the motion of the time
+    /// points before and the instant changed nothing else `analog` reads.
     pub(super) fn deliver_settle_boundary(&mut self, unknowns: bool, outcome: &InstantOutcome) -> Result<()> {
         if unknowns && !outcome.settle_boundary.is_empty() {
-            self.deliver(&outcome.settle_boundary, Restart::Integrator)?;
+            let restart = if !outcome.boundary.is_empty() {
+                Restart::Integrator
+            } else if outcome.settle_jumps() {
+                Restart::IntegratorSettled
+            } else {
+                Restart::None
+            };
+            self.deliver(&outcome.settle_boundary, restart)?;
             self.settle_delivered = true;
         }
         Ok(())

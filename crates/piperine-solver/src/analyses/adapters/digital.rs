@@ -578,7 +578,7 @@ impl DigitalSide for DigitalSolverAdapter {
         self.restore_passed(&passing, &mut boundary);
         let settle_boundary = self.changed_slots(out.settle_boundary)?;
         let host_stop = out.host_stop.map(|stop| HostStop { fired: stop.fired, microstep: stop.microstep });
-        Ok(InstantOutcome { boundary, host_param_write: out.host_param_write, finish: out.finish, settle_boundary, passing, host_stop })
+        Ok(InstantOutcome { boundary, host_param_write: out.host_param_write, finish: out.finish, settle_boundary, settle_continues: out.settle_continues, passing, host_stop })
     }
 
     fn land_settle_commits(&mut self, tick: Tick) {

@@ -104,6 +104,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         let part = self.discrete.run_instant(at, &self.samples, limit, mode)?;
         whole.boundary.extend(part.boundary);
         whole.settle_boundary.extend(part.settle_boundary);
+        whole.settle_continues = part.settle_continues;
         // each part reports what the instant passed through so far: the last part's is the whole
         whole.passing = part.passing;
         whole.host_param_write |= part.host_param_write;

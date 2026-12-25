@@ -336,7 +336,8 @@ impl TransientSolver<'_> {
     /// Keeps the solve just made for its derivatives: its stages at `times`, in order, the last being the newest row of the
     /// Newton history.
     fn keep_solve(&mut self, before: Option<AssemblySnapshot>, times: &[(TrBdf2Phase, f64)]) {
-        let (Some(gradients), Some(before)) = (&mut self.gradients, before) else { return };
+        let (Some(gradients), Some(mut before)) = (&mut self.gradients, before) else { return };
+        before.take_input_jumps(&self.system.circuit.abi.analog);
         let rows = self.solver.state();
         let stage = |(position, (phase, time)): (usize, &(TrBdf2Phase, f64))| {
             let solution = rows.view(times.len() - 1 - position).map(|row| row.to_vec()).unwrap_or_default();
@@ -396,7 +397,7 @@ impl TransientSolver<'_> {
             run.last_time_step = analog.last_time_step();
             run.time_loop.time_step = analog.time_step();
             run.time_loop.last_step_accepted = analog.last_step_accepted();
-            run.time_loop.sets_just_applied = analog.restart_pending();
+            run.time_loop.next_step = analog.next_step();
             self.system.prev_time_step = analog.prev_time_step();
             self.system.last_read_jump = analog.last_read_jump();
             self.stepper.resume(analog.stepper());
@@ -478,7 +479,7 @@ impl TransientSolver<'_> {
             self.system.prev_time_step,
             run.last_time_step,
             run.time_loop.last_step_accepted,
-            run.time_loop.sets_just_applied,
+            run.time_loop.next_step,
             self.system.last_read_jump,
             self.stepper.memory(),
         )
@@ -555,9 +556,9 @@ impl TransientSolver<'_> {
             time_next: t_next,
             time_step_actual: t_next - st.current_time,
             time_step_proposed: st.time_step,
-            kind: if run.retaking { StepKind::Retake } else { StepKind::of(st.sets_just_applied) },
+            kind: if run.retaking { StepKind::Retake } else { st.next_step },
         };
-        self.system.jump = if st.sets_just_applied {
+        self.system.jump = if st.next_step.reads_jump() {
             JumpPosition::Reads
         } else if self.system.last_read_jump {
             JumpPosition::After
@@ -661,7 +662,7 @@ impl TransientSolver<'_> {
         let st = &mut run.time_loop;
         st.current_time = t_next;
         self.system.prev_time_step = dt_actual;
-        self.system.last_read_jump = st.sets_just_applied;
+        self.system.last_read_jump = st.next_step.reads_jump();
         // A design that locates crossings ends a step on the tick below the controller's
         // proposal: the controller grows from its proposal, or a step of a few ticks would
         // round down to the same tick forever.
@@ -676,7 +677,7 @@ impl TransientSolver<'_> {
         if let Some(before) = run.retaken.take() {
             st.time_step = st.time_step.max(before);
         }
-        st.sets_just_applied = false;
+        st.next_step = StepKind::Ordinary;
         run.delivered.clear();
         run.last_time_step = dt_actual;
         Ok(accepted)
@@ -719,9 +720,7 @@ impl TransientSolver<'_> {
         self.system.jump = JumpPosition::Reads;
         self.system.time = time;
         let before = self.before_solve();
-        let (policy, tolerances) = (self.system.context.policy.clone(), self.system.context.tolerances.clone());
-        let solved = self.solver.solve_to_tolerances(&mut self.system, &tolerances, &policy);
-        if solved.is_err() || self.system.take_callback_error().is_err() {
+        if self.solve_stage().is_err() {
             return Ok(None);
         }
         self.keep_solve(before, &[(TrBdf2Phase::Trapezoidal, time)]);
@@ -739,7 +738,7 @@ impl TransientSolver<'_> {
         self.terms_evaluated = true;
         self.keep_terms(&mut run.steps, time);
         run.cap = cap;
-        run.time_loop.sets_just_applied = true;
+        run.time_loop.next_step = StepKind::ReadsJump;
         Ok(Some(accepted))
     }
 
@@ -763,7 +762,7 @@ impl TransientSolver<'_> {
         }
         run.delivered = match restart {
             Restart::None => Vec::new(),
-            Restart::Integrator | Restart::IntegratorSmall => boundary
+            Restart::Integrator | Restart::IntegratorSettled | Restart::IntegratorSmall => boundary
                 .iter()
                 .filter_map(|b| bound.names.slot_nets.get(b.slot.position()))
                 .filter_map(|net| run.net_names.get(net.0 as usize).cloned())
@@ -773,12 +772,21 @@ impl TransientSolver<'_> {
             Restart::None => {}
             Restart::Integrator => {
                 self.system.prev_time_step = 0.0;
-                run.time_loop.sets_just_applied = true;
+                run.time_loop.next_step = StepKind::ReadsJump;
+            }
+            Restart::IntegratorSettled => {
+                self.system.prev_time_step = 0.0;
+                // a jump delivered at the same time already asks for the cut
+                if self.system.last_read_jump && run.time_loop.next_step != StepKind::ReadsJump {
+                    run.time_loop.next_step = StepKind::ReadsJumpInTurn;
+                } else {
+                    run.time_loop.next_step = StepKind::ReadsJump;
+                }
             }
             Restart::IntegratorSmall => {
                 self.system.prev_time_step = 0.0;
                 run.time_loop.time_step = (Self::HOST_RESTART_FRACTION * run.last_time_step).max(self.options.min_time_step);
-                run.time_loop.sets_just_applied = true;
+                run.time_loop.next_step = StepKind::ReadsJump;
             }
         }
     }

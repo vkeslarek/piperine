@@ -243,6 +243,8 @@ pub struct InstantOutcome {
     /// solve that arrives at the next time point reads them (§15 S2). Not yet applied on the
     /// discrete side, so no `boundary` entry repeats them.
     pub settle_boundary: Vec<DeliveredChange>,
+    /// Those commits continue the motion of the time points before (§15 S3): the step that reads them reads no jump.
+    pub settle_continues: bool,
     /// When a value the analog side reads passed within a transient instant, held at the end of
     /// one microstep and lost at a later one (a pulse, docs/spec §15.2 rule 4): the values the
     /// zero-width solve at the instant reads, each one the instant changed at the first value it
@@ -251,8 +253,8 @@ pub struct InstantOutcome {
     /// then, whatever its mode: the owner runs it after that solve. Empty otherwise.
     pub passing: Vec<DeliveredChange>,
     /// The instant suspended for a wait of the host's (`DigitalSide::watch_host`, `stop_first_microstep`): it is not
-    /// over, and the next `run_instant` at the same tick continues it at the microstep after this one, as after
-    /// `host_events`. A host write or force made meanwhile is due there.
+    /// over, and the next `run_instant` at the same tick continues it at the microstep after this one.
+    /// A host write or force made meanwhile is due there.
     pub host_stop: Option<HostStop>,
 }
 
@@ -265,6 +267,12 @@ impl InstantOutcome {
         self.host_param_write |= settled.host_param_write;
         self.finish |= settled.finish;
         self.settle_boundary = settled.settle_boundary;
+        self.settle_continues = settled.settle_continues;
+    }
+
+    /// Whether the settle commits held make the next step read a jump (§15 S3).
+    pub(super) fn settle_jumps(&self) -> bool {
+        !self.settle_boundary.is_empty() && !self.settle_continues
     }
 }
 
@@ -311,6 +319,9 @@ pub enum Restart {
     /// A value the analog side reads jumped at the accepted time: the next
     /// step starts first-order from the jump, as at a breakpoint.
     Integrator,
+    /// The jump came from a settle commit: as `Integrator`, but the step after a step that read a jump
+    /// too keeps the size the controller gives it.
+    IntegratorSettled,
     /// The jump came from a host write to a `PARAM` or `GLOBAL` net: restart,
     /// and the next step is at most 1e-3 of the last one.
     IntegratorSmall,

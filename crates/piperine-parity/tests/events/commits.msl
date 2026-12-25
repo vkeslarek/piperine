@@ -57,3 +57,103 @@ module LateBench() {
     let source = Vsrc(a) { dc: 1.0 };
     let late = Late(a, r);
 }
+
+/// The resistances of §9, examples B and C: one a function of a node, one the same function committed at each time point.
+module VcResistor(p: Electrical, n: Electrical, ctl: Electrical) { r0: f64 = 1k; k: f64 = 0.1; }
+analog for VcResistor { i(p, n) +> v(p, n) / (r0 * (1.0 + k * v(ctl))); }
+module LaggedResistor(p: Electrical, n: Electrical, ctl: Electrical) {
+    r0: f64 = 1k; k: f64 = 0.1;
+    signal r: Bit<f64> = r0;
+}
+digital for LaggedResistor { on settle() { r <- r0 * (1.0 + k * v(ctl)); } }
+analog for LaggedResistor { i(p, n) +> v(p, n) / r; }
+
+/// 1 nF charged through 1 kOhm from 0 to 2 V.
+module Charge2V(b: Electrical) {
+    signal a: Electrical; signal q: Charge;
+}
+analog for Charge2V {
+    v(a) +> 2.0;
+    i(a, b) +> v(a, b) / 1e3;
+    charge(q) +> 1e-9 * v(b);
+    i(b) +> ddt(q);
+}
+
+/// The charging voltage sets the upper resistance of a divider that charges 0.1 nF, without the lag and with it.
+module ControlledBench() {
+    signal a: Electrical; signal b: Electrical = 0.0; signal m: Electrical;
+    let source = Vsrc(a) { dc: 2.0 };
+    let charging = Charge2V(b);
+    let resistance = VcResistor(a, m, b);
+    let load = Load(m);
+}
+module LaggedBench() {
+    signal a: Electrical; signal b: Electrical = 0.0; signal m: Electrical;
+    let source = Vsrc(a) { dc: 2.0 };
+    let charging = Charge2V(b);
+    let resistance = LaggedResistor(a, m, b);
+    let load = Load(m);
+}
+module Load(p: Electrical) { signal q: Charge; }
+analog for Load {
+    i(p) +> v(p) / 1e3;
+    charge(q) +> 1e-10 * v(p);
+    i(p) +> ddt(q);
+}
+
+/// The settle phase that finds the charging voltage past 1 V sets a resistance of the divider from 1 kOhm to 3 kOhm.
+module Tripped(p: Electrical, n: Electrical, ctl: Electrical, out r: Bit<f64> = 1k) {}
+digital for Tripped { on settle() { r <- if v(ctl) > 1.0 { 3k } else { 1k }; } }
+analog for Tripped { i(p, n) +> v(p, n) / r; }
+
+module TripBench() {
+    signal a: Electrical; signal b: Electrical = 0.0; signal m: Electrical; signal r: Bit<f64>;
+    let source = Vsrc(a) { dc: 2.0 };
+    let charging = Charge2V(b);
+    let resistance = Tripped(a, m, b, r);
+    let load = Load(m);
+}
+
+/// 1 nF charged through 1 kOhm.
+module ChargedFrom(o: Electrical, b: Electrical) { signal q: Charge; }
+analog for ChargedFrom {
+    i(o, b) +> v(o, b) / 1e3;
+    charge(q) +> 1e-9 * v(b);
+    i(b) +> ddt(q);
+}
+
+/// An integer that every settle phase steps by 1 mV.
+module CountingBench() {
+    signal o: Electrical; signal b: Electrical = 0.0;
+    signal n: Bit<i32> = 0;
+    let charging = ChargedFrom(o, b);
+}
+analog for CountingBench { v(o) +> (n as f64) * 1e-3; }
+digital for CountingBench { on settle() { n <- n + 1; } }
+
+/// An integer that the settle phases step by 1 mV and by 100 mV in turn.
+module LeapingBench() {
+    signal o: Electrical; signal b: Electrical = 0.0;
+    signal n: Bit<i32> = 0; signal k: Bit<i32> = 0;
+    let charging = ChargedFrom(o, b);
+}
+analog for LeapingBench { v(o) +> (n as f64) * 1e-3; }
+digital for LeapingBench { on settle() { k <- k + 1; n <- if k % 2 == 0 { n + 1 } else { n + 100 }; } }
+
+/// Three flags of a third of a volt each, one toggled by each settle phase in turn.
+module InTurnBench() {
+    signal o: Electrical; signal b: Electrical = 0.0;
+    signal n: Bit = false; signal m: Bit = false; signal l: Bit = false; signal k: Bit<i32> = 0;
+    let charging = ChargedFrom(o, b);
+}
+analog for InTurnBench { v(o) +> ((if n { 1.0 } else { 0.0 }) + (if m { 1.0 } else { 0.0 }) + (if l { 1.0 } else { 0.0 })) / 3.0; }
+digital for InTurnBench { on settle() { k <- k + 1; if k % 3 == 0 { n <- !n; } else if k % 3 == 1 { m <- !m; } else { l <- !l; } } }
+
+/// A flag that settle phase 40 sets.
+module FlippingBench() {
+    signal o: Electrical; signal b: Electrical = 0.0;
+    signal n: Bit = false; signal k: Bit<i32> = 0;
+    let charging = ChargedFrom(o, b);
+}
+analog for FlippingBench { v(o) +> if n { 1.0 } else { 0.0 }; }
+digital for FlippingBench { on settle() { k <- k + 1; if k == 40 { n <- true; } } }

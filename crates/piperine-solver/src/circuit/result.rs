@@ -10,6 +10,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::slice::Iter;
 use std::sync::Arc;
+use crate::analyses::transient::StepKind;
 
 pub use piperine_analog_solver::error::Result;
 
@@ -344,7 +345,7 @@ pub(crate) struct ReentryState {
 /// The analog side's resume state: what a run re-entered at a captured step needs, besides the
 /// solution, to take every later step the continuous run took. The Newton history the
 /// predictor reads, the step size the controller proposed, the previous accepted step, the size of
-/// the last accepted step, whether the last step was accepted, whether a restart is pending (the
+/// the last accepted step, whether the last step was accepted, what the next step reads (the
 /// step after a discontinuity is first order and tested by the jump estimate), whether the last step read a jump, and the controller's memory.
 #[derive(Debug, Clone)]
 pub(crate) struct AnalogResume {
@@ -353,7 +354,7 @@ pub(crate) struct AnalogResume {
     prev_time_step: f64,
     last_time_step: f64,
     last_step_accepted: bool,
-    restart_pending: bool,
+    next_step: StepKind,
     last_read_jump: bool,
     stepper: Option<f64>,
 }
@@ -366,11 +367,11 @@ impl AnalogResume {
         prev_time_step: f64,
         last_time_step: f64,
         last_step_accepted: bool,
-        restart_pending: bool,
+        next_step: StepKind,
         last_read_jump: bool,
         stepper: Option<f64>,
     ) -> Self {
-        Self { newton, time_step, prev_time_step, last_time_step, last_step_accepted, restart_pending, last_read_jump, stepper }
+        Self { newton, time_step, prev_time_step, last_time_step, last_step_accepted, next_step, last_read_jump, stepper }
     }
 
     /// The Newton solution history used by the predictor.
@@ -398,9 +399,9 @@ impl AnalogResume {
         self.last_step_accepted
     }
 
-    /// Whether the next step must restart after a discontinuity.
-    pub(crate) fn restart_pending(&self) -> bool {
-        self.restart_pending
+    /// What the next step reads: a jump when it must restart after a discontinuity.
+    pub(crate) fn next_step(&self) -> StepKind {
+        self.next_step
     }
 
     /// Whether the last accepted step read a jump (the step after it is first order).
