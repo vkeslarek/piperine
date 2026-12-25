@@ -685,17 +685,17 @@ mod tests {
             let _ = WideInteger::<70, 2>::from_i64(0).clamp(WideInteger::from_i64(2), WideInteger::from_i64(1));
         })
         .expect("crossed bounds panic");
-        assert!(crossed.contains("`clamp`") && crossed.contains("Int<70>"), "{crossed}");
+        assert!(crossed.contains("`clamp` with a lower bound 2 above the upper bound 1"), "{crossed}");
         let nan_bound = PanicText::panic_of(|| {
             let _ = Float16::from_f32(1.0).clamp(Float16::NAN, Float16::from_f32(2.0));
         })
         .expect("a NaN bound panics");
-        assert!(nan_bound.contains("`clamp` on f16"), "{nan_bound}");
+        assert!(nan_bound.contains("`clamp` with a lower bound NaN above the upper bound 2.0, or a NaN bound"), "{nan_bound}");
         let quad_crossed = PanicText::panic_of(|| {
             let _ = Float128::ONE.clamp(Float128::ONE + Float128::ONE, Float128::ONE);
         })
         .expect("crossed bounds panic");
-        assert!(quad_crossed.contains("`clamp` on f128"), "{quad_crossed}");
+        assert!(quad_crossed.contains("`clamp` with a lower bound 0x40000000000000000000000000000000 above the upper bound 0x3fff0000000000000000000000000000, or a NaN bound"), "{quad_crossed}");
         assert_eq!(WideUnsignedInteger::<200, 4>::from_u64(17) / WideUnsignedInteger::from_u64(5), WideUnsignedInteger::from_u64(3));
         assert_eq!(WideInteger::<100, 2>::from_i64(-17) % WideInteger::from_i64(5), WideInteger::from_i64(-2));
         assert_eq!(WideInteger::<100, 2>::from_i64(-17).rem_euclid(WideInteger::from_i64(5)), WideInteger::from_i64(3));
