@@ -471,7 +471,7 @@ impl TypeItems<'_> {
         let bytes = TagWidth::of(width);
         let call = |function: FunctionId, argument: &str| -> Result<String, TranspileError> {
             let callee = self.ir.function(function);
-            if !ExpressionPrinter::environment_reads(self.ir, function).is_empty() {
+            if !self.ir.environment_reads(function).is_empty() {
                 return Err(unsupported(format!("the function {}, which reads the environment, in the hand-written Repr of {}", callee.name(), data.path)));
             }
             let generic = if ExpressionPrinter::is_generic(self.ir, function) { "::<f64>" } else { "" };

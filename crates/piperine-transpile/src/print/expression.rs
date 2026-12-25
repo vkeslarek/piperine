@@ -445,7 +445,7 @@ impl<'a> ExpressionPrinter<'a> {
             let ty = printer.rust_type(&local.value_type, &format!("{} param {}", printer.path, local.name))?;
             params.push(format!("{}: {ty}", Self::unused_prefix(ir, f.body(), i as u32, &printer.locals[i])));
         }
-        let envs = Self::environment_reads(ir, function);
+        let envs = ir.environment_reads(function);
         for env in &envs {
             let ty = if matches!(env, ValueEnvironment::Static | ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven) { "bool" } else { "R" };
             params.push(format!("{}: {ty}", Self::environment_name(*env)));
@@ -470,7 +470,7 @@ impl<'a> ExpressionPrinter<'a> {
     pub(super) fn call_text(&self, function: FunctionId, mut printed: Vec<String>) -> String {
         let function = &function;
         let params = self.ir.function(*function).params();
-        printed.extend(Self::environment_reads(self.ir, *function).into_iter().map(|env| self.read(Self::environment_name(env))));
+        printed.extend(self.ir.environment_reads(*function).into_iter().map(|env| self.read(Self::environment_name(env))));
         printed.extend(self.depth_argument(*function));
         // a generic function called with no argument that fixes its `RuntimeReal` type names it
         let items = TypeItems::new(self.ir);
@@ -483,7 +483,7 @@ impl<'a> ExpressionPrinter<'a> {
         // a scalar result alone, with arguments that hold no real (a method of an enum that returns an `f64`),
         // leaves `R` open where the call is an argument of a generic function, so the call names it
         let result_alone = !params.is_empty() && !params.iter().any(|p| items.fixes_real(&p.value_type));
-        let fixed = params.iter().any(|p| items.fixes_real(&p.value_type)) || (items.fixes_real(ret) && !aggregate_result && !result_alone && !(self.plain && Self::computes_real_value(self.ir, *function))) || !Self::environment_reads(self.ir, *function).is_empty();
+        let fixed = params.iter().any(|p| items.fixes_real(&p.value_type)) || (items.fixes_real(ret) && !aggregate_result && !result_alone && !(self.plain && Self::computes_real_value(self.ir, *function))) || !self.ir.environment_reads(*function).is_empty();
         let real = if (printed.is_empty() || !fixed) && Self::is_generic(self.ir, *function) { format!("::<{}>", if self.plain { "f64" } else { "R" }) } else { String::new() };
         format!("{}{real}({})", Text::identifier(self.ir.function(*function).name()), printed.join(", "))
     }
@@ -491,7 +491,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// Whether `function` is generic over `RuntimeReal`: it names a real itself, or a function it calls does. A call of a
     /// generic callee whose real is in neither an argument nor the result names `R` (`call_text`), so the caller binds it.
     pub fn is_generic(ir: &Ir, function: FunctionId) -> bool {
-        Self::reached_functions(ir, function).into_iter().any(|f| Self::names_a_real(ir, f))
+        ir.reached_functions(function).into_iter().any(|f| Self::names_a_real(ir, f))
     }
 
     /// Whether a real (or a type holding one) is among the params, the return or the locals of `function`, its body computes
@@ -502,32 +502,9 @@ impl<'a> ExpressionPrinter<'a> {
         let real = |ty: &ValueType| items.holds_real(ty);
         f.params().iter().chain(f.locals()).any(|l| real(&l.value_type))
             || real(f.return_type())
-            || Self::environment_reads(ir, function).iter().any(|e| !matches!(e, ValueEnvironment::Static | ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven))
+            || ir.environment_reads(function).iter().any(|e| !matches!(e, ValueEnvironment::Static | ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven))
             || Self::computes_real_value(ir, function)
             || Self::computes_a_float(ir, function)
-    }
-
-    /// `function` and every function it calls or takes as a value, through any number of calls, each once.
-    fn reached_functions(ir: &Ir, function: FunctionId) -> Vec<FunctionId> {
-        let mut seen = BTreeSet::new();
-        let mut reached = Vec::new();
-        let mut functions = vec![function];
-        while let Some(f) = functions.pop() {
-            if !seen.insert(f.index()) {
-                continue;
-            }
-            reached.push(f);
-            let mut exprs = vec![ir.function(f).body()];
-            while let Some(e) = exprs.pop() {
-                match ir.expression(e) {
-                    Expression::Call { function, .. } | Expression::FunctionRef(function) => functions.push(*function),
-                    Expression::Resolve { by_count, .. } => functions.extend(by_count.iter().copied()),
-                    _ => {}
-                }
-                Self::children(ir, ir.expression(e), &mut exprs);
-            }
-        }
-        reached
     }
 
     /// Whether some expression of the body of `function` (a callee's aside) is a float: code that computes one where no param, local or
@@ -599,22 +576,6 @@ impl<'a> ExpressionPrinter<'a> {
     /// `e` as the right operand of a `+`: parenthesized when it binds no stronger than `+`.
     pub fn right_of_add(&self, e: ExpressionId) -> Result<String, TranspileError> {
         Ok(self.piece(e)?.at(Precedence::Mul))
-    }
-
-    /// The environment reads of `function`, its own and those of every function it calls, in
-    /// `ValueEnvironment` order.
-    pub fn environment_reads(ir: &Ir, function: FunctionId) -> Vec<ValueEnvironment> {
-        let mut found = BTreeSet::new();
-        for f in Self::reached_functions(ir, function) {
-            let mut exprs = vec![ir.function(f).body()];
-            while let Some(e) = exprs.pop() {
-                if let Expression::Environment(env) = ir.expression(e) {
-                    found.insert(*env);
-                }
-                Self::children(ir, ir.expression(e), &mut exprs);
-            }
-        }
-        found.into_iter().collect()
     }
 
     /// The generated variable an environment read is: `temperature_`, `gmin_`, `source_scale_`,

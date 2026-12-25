@@ -324,7 +324,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// takes (the environment, the depth) so that its type is the `Fn` of its params.
     pub(super) fn function_value(&self, function: FunctionId) -> Result<ExpressionPiece, TranspileError> {
         let f = self.ir.function(function);
-        let envs = Self::environment_reads(self.ir, function);
+        let envs = self.ir.environment_reads(function);
         let depth = self.depth_argument(function);
         let generic = if Self::is_generic(self.ir, function) { format!("::<{}>", if self.plain { "f64" } else { "R" }) } else { String::new() };
         let name = format!("{}{generic}", Text::identifier(f.name()));

@@ -445,7 +445,7 @@ impl<'a> AnalogPrinter<'a> {
                 }
                 ExpressionRead::Drives(drives) => sources.extend(drives.iter().map(|c| PlanSource::Carrier(*c))),
                 // a function used as a value reads the environment its closure passes on
-                ExpressionRead::Called(function) | ExpressionRead::Named(function) => sources.extend(ExpressionPrinter::environment_reads(self.ir, function).into_iter().filter_map(Self::environment_source)),
+                ExpressionRead::Called(function) | ExpressionRead::Named(function) => sources.extend(self.ir.environment_reads(function).into_iter().filter_map(Self::environment_source)),
                 // what a site reads depends on the mode: it is told with the operands the mode walks, below
                 ExpressionRead::Limit(_) | ExpressionRead::Stimulus(_) => {}
                 ExpressionRead::Derivative(k) => {
