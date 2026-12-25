@@ -338,16 +338,16 @@ the value they give, a `code` a program that raises it, and a `definition` cites
 
 | Table | Items | By class | Behind a gap |
 | ----- | ----- | -------- | ------------ |
-| `appendices` | 243 | 31 definition, 114 refusable, 98 value | 1 |
-| `behavior` | 191 | 24 definition, 68 refusable, 99 value | 1 |
+| `appendices` | 243 | 31 definition, 115 refusable, 97 value | 1 |
+| `behavior` | 191 | 24 definition, 69 refusable, 98 value | 1 |
 | `carriers` | 100 | 9 definition, 46 refusable, 45 value | 0 |
 | `codes` | 196 | 196 code | 2 |
 | `execution` | 170 | 2 code, 6 definition, 37 refusable, 125 value | 6 |
-| `library_1` | 171 | 25 definition, 30 refusable, 116 value | 1 |
-| `library_2` | 207 | 5 definition, 52 refusable, 150 value | 1 |
-| `structure` | 161 | 41 definition, 80 refusable, 40 value | 1 |
-| `values_1` | 149 | 7 definition, 79 refusable, 63 value | 0 |
-| `values_2` | 141 | 15 definition, 88 refusable, 38 value | 4 |
+| `library_1` | 172 | 25 definition, 31 refusable, 116 value | 1 |
+| `library_2` | 208 | 5 definition, 52 refusable, 151 value | 1 |
+| `structure` | 161 | 41 definition, 81 refusable, 39 value | 1 |
+| `values_1` | 149 | 7 definition, 80 refusable, 62 value | 0 |
+| `values_2` | 141 | 15 definition, 89 refusable, 37 value | 4 |
 
 `values_1` is §1 and §2, `values_2` §3, `carriers` §4 to §7, `structure` §8 and §9, `behavior` §11 to §14, `execution` §15 to §21,
 `library_1` §22 and its first sections, `library_2` the rest of §22 and §23, `appendices` the appendices, and `codes` the diagnostics. The gaps a table cites are its `gap:` proofs.

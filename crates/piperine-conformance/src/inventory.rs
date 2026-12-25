@@ -484,9 +484,9 @@ mod tests {
 
     #[test]
     fn an_item_ends_at_the_next_one_at_a_heading_and_a_code_at_its_row() {
-        let inventory = SpecInventory::of_texts(&[("part.md", "## 1\n1. a\n\ntail\n2. b\n### Notes\nprose\n| `E0100` | c |\nprose\n")]);
+        let inventory = SpecInventory::of_texts(&[("part.md", "## 1\n1. a\n\ntail\n2. b\n### Notes\nprose\n| `E0101` | c |\nprose\n")]);
         let texts: Vec<&str> = inventory.items().iter().map(|item| item.text.as_str()).collect();
-        assert_eq!(texts, ["1. a\n\ntail", "2. b", "| `E0100` | c |"]);
+        assert_eq!(texts, ["1. a\n\ntail", "2. b", "| `E0101` | c |"]);
         assert_eq!(inventory.items()[1].line, 5);
         assert_eq!(inventory.items()[2].file, "part.md");
     }
@@ -515,7 +515,7 @@ mod tests {
         ("part_iv_behavior.md", 167, 24, 27),
         ("part_v_execution.md", 105, 25, 12),
         ("part_vi_io.md", 34, 6, 11),
-        ("part_vii_stdlib.md", 301, 18, 5),
+        ("part_vii_stdlib.md", 303, 18, 5),
         ("part_viii_host.md", 47, 12, 15),
     ];
 

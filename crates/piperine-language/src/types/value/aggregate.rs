@@ -429,6 +429,19 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// Whether a value of the type `held` has the field `name`.
+    pub(in crate::types) fn has_field(&mut self, held: &CheckedType, name: &str) -> bool {
+        let position = name.parse::<usize>().ok();
+        match held {
+            CheckedType::Struct(Nominal { declaration, .. }) => self.generics().instance_layout(*declaration, held).is_some_and(|layout| match position {
+                Some(position) => layout.get(position).is_some_and(|field| field.name.is_none()),
+                None => layout.iter().any(|field| field.name.as_deref() == Some(name)),
+            }),
+            CheckedType::Tuple(items) => position.is_some_and(|position| position < items.len()),
+            _ => false,
+        }
+    }
+
     /// `E0186`: a field access or tuple index the type does not have (§1.3.4).
     fn no_field(&mut self, file: FileId, span: Span, ty: &CheckedType, name: &Name) -> Option<CheckedType> {
         let of = ty.name(self.state.design);

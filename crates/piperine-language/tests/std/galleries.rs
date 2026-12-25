@@ -487,14 +487,14 @@ impl GalleryPlacement {
 }
 
 #[test]
-fn a_gallery_module_placed_with_a_count_its_where_refuses_is_e0304() {
+fn a_gallery_module_placed_with_a_count_its_where_refuses_is_e0317() {
     // the notes of D.1, E.3 and F.2: each `where` they add is on the module the fence itself declares
     for (section, root) in [
         ("D.1", "module Gallery() { signal a: Electrical; let s = Pwl::<0>(a, gnd) { points: [] }; }\n"),
         ("E.3", "module Gallery() { signal clk: Bit = false; signal d: Bit<Option<u8>>; signal q: Bit<Option<u8>>; let s = Delay::<Option<u8>, 0>(clk, d, q); }\n"),
         ("F.2", "module Gallery() { signal a: Bit = false; signal b: Bit; let s = Divider::<3>(a, b); }\n"),
     ] {
-        assert_eq!(GalleryPlacement::refused(section, root), ["E0304"], "{section}");
+        assert_eq!(GalleryPlacement::refused(section, root), ["E0317"], "{section}");
     }
 }
 

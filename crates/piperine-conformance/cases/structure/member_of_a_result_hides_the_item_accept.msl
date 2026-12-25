@@ -1,0 +1,15 @@
+//! items: 8.2.8, 8.2.14
+//! expect: accept
+// §8.2.8: of an instance whose module has a result the name reads the result; a name it does not have is a `pub` item.
+
+struct Reading { level: u8 }
+module Meter() -> Reading {
+    pub let level = 9u8;
+    pub let gain = 2u16;
+    Reading { level: 3 }
+}
+module Top() {
+    let m = Meter();
+    let a = m.level + 1u8;
+    let b = m.gain + 1u16;
+}

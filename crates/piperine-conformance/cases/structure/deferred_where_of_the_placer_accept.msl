@@ -1,0 +1,13 @@
+//! items: 8.1.1
+//! expect: accept
+// §8.1.1: a `where` that reads a param of the placer is judged over the values the instance of the placer has.
+
+module Scale(p: Electrical) { k: f64 where k > 0.0; }
+module Stage(p: Electrical) {
+    g: f64 = -1.0;
+    let s = Scale(p) { k: g };
+}
+module Top() {
+    signal n: Electrical;
+    let a = Stage(n) { g: 2.0 };
+}
