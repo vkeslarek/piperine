@@ -71,7 +71,7 @@ mod tests {
     }
 
     #[test]
-    fn a_text_field_is_escaped_as_a_literal() {
+    fn a_text_field_is_written_as_a_literal() {
         // a quote and a newline of a `str` do not end the field or the line
         let record = Record { time: Some(0.0), point: None, microstep: 0, instance: "Top".into(), stream: "s".into(), fields: vec![("m".into(), RecordField::Text("a \"b\"\nc".into()))], iteration: None, analysis: None };
         let mut out = Vec::new();

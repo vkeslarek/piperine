@@ -144,7 +144,7 @@ pub struct Commits {
     /// Whether a `finish` was reached (§19 Resolution).
     finished: bool,
     /// The time of an `at` that is no time of any run, `+inf` or NaN, which the flush refuses.
-    unscheduled: Option<f64>,
+    refused_time: Option<f64>,
 }
 
 impl Default for Commits {
@@ -156,7 +156,7 @@ impl Default for Commits {
 impl Commits {
     /// The commits of a reaction, none made yet.
     pub fn new() -> Commits {
-        Commits { run: [InlineCommit::EMPTY; COMMIT_RUN], held: 0, spill: Vec::new(), finished: false, unscheduled: None }
+        Commits { run: [InlineCommit::EMPTY; COMMIT_RUN], held: 0, spill: Vec::new(), finished: false, refused_time: None }
     }
 
     /// Keeps `entry` after every commit made before it.
@@ -236,7 +236,7 @@ impl Commits {
             return f64::INFINITY;
         }
         if at.is_nan() || at == f64::INFINITY {
-            self.unscheduled = Some(at);
+            self.refused_time = Some(at);
         }
         clock.delay(at)
     }
@@ -268,7 +268,7 @@ impl Commits {
     /// Hands every commit to its commit site of `cx`, in order: an arming fires its event pin, an element commit
     /// names its element. The first refusal is the fault, and an `at` of no time of any run is `E0502` before any.
     pub fn flush(self, cx: &ReactionFrameLens<'_>) -> Result<(), Fault> {
-        if let Some(at) = self.unscheduled {
+        if let Some(at) = self.refused_time {
             return Err(Fault::new(502, format!("E0502: the time of an `at` is {at} s, outside the range of the tick count")));
         }
         for entry in self.entries() {
