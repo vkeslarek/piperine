@@ -250,8 +250,9 @@ impl FirmwareThreadMark {
     const LAST_SIGNAL: i32 = 64;
     /// The bits of a thread's number: the system gives none past them.
     const NUMBER_BITS: u32 = 22;
-    /// How often a thread that blocks more than the mark is looked at.
-    const LOOKS: u32 = 50;
+    /// How often a thread that blocks more than the mark is looked at: a loaded machine may leave a thread that long before it
+    /// takes the mask it is given. A thread of the host that blocks every signal for good costs each end this whole wait.
+    const LOOKS: u32 = 1000;
     /// From one look to the next.
     const PAUSE: std::time::Duration = std::time::Duration::from_millis(1);
 
@@ -379,6 +380,30 @@ mod tests {
         })
         .join()
         .expect("the marked thread ends");
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_thread_slow_to_take_its_mask_is_waited_for() {
+        // What a thread of another chip looks like on a loaded machine: every signal blocked for 0.3 s, then none
+        let (blocked, seen) = std::sync::mpsc::channel::<()>();
+        let slow = std::thread::spawn(move || {
+            let mut every = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
+            // SAFETY: the set is filled before it is read.
+            unsafe {
+                libc::sigfillset(every.as_mut_ptr());
+                libc::pthread_sigmask(libc::SIG_BLOCK, every.as_ptr(), std::ptr::null_mut());
+            }
+            blocked.send(()).expect("the test waits");
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            // SAFETY: as above.
+            unsafe { libc::pthread_sigmask(libc::SIG_UNBLOCK, every.as_ptr(), std::ptr::null_mut()) };
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        });
+        seen.recv().expect("the thread blocks its signals");
+        let left = std::thread::spawn(|| super::FirmwareThreadMark::set().expect("the system shows the mark").is_left());
+        assert!(!left.join().expect("the marked thread ends"), "no thread of the firmware's is left");
+        slow.join().expect("it ends");
     }
 
     #[test]
