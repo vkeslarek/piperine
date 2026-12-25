@@ -1,0 +1,344 @@
+<section id="generics" class="chapter">
+<p class="ch-num">Chapter 35</p>
+<h2>Traits and generics</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> read angle brackets (<a class="ch" href="#types">chapter 6</a>) and write a library whose rules live in the functions of its types (<a class="ch" href="#types-depth">chapter 34</a>). <strong>By the end of this chapter</strong> the receiver of that library takes a logic family its author never declared: you have stated what the receiver needs as a trait, written the module and its functions once for every type that provides it, and seen what is refused when a type does not. <strong>It prepares</strong> <a class="ch" href="#templates">chapter 36</a>, where what fills the blank is a module.</p>
+</div>
+
+<p>Hardware repeats itself with small differences: a register is the same circuit for 8 bits or for an enum, a filter is the same loop for 3 taps or for 64, a comparison is the same test for volts or for codes. Writing each case by hand is how copies drift apart. A library meets this from the other side: its author cannot know every case its users will have.</p>
+
+<p>The receiver of <a class="ch" href="#types-depth">chapter 34</a> is at that point. It knows CMOS and TTL, and a user with a third family has two bad choices: edit your enum, or copy your module. This chapter gives a third. A <strong>trait</strong> names something several types can do. A <strong>generic</strong> item is written once with a blank, for a type or for a size. A <strong>closure</strong> is a small function written where it is needed and passed along like a value.</p>
+
+<h3>Say what the receiver needs: a trait</h3>
+
+<p>What does <code>Receiver</code> use of its <code>family</code>? One thing: <code>family.levels(vdd)</code>. A trait is a named list of functions and constants, and a type implements the trait by providing them. The trait itself computes nothing: it is the agreement between code that needs a capability and the types that have it. In <code>src/lib.msl</code>, replace the block <code>impl Family { … }</code> with a trait and its implementation for <code>Family</code>:</p>
+
+<!-- cli-file: receiver/src/lib.msl (part) -->
+<pre data-lang="msl">/// What a receiver must know about the logic family of its input.
+pub trait LogicFamily {
+    /// How many levels the family tells apart.
+    const LEVELS: u32;
+
+    /// The thresholds of the family on a supply of `vdd` volts.
+    fn levels(self, vdd: f64) -> Levels;
+
+    /// What `v` reads as on a supply of `vdd` volts. A type may keep this body or give its own.
+    fn reads(self, v: f64, vdd: f64) -> Level { self.levels(vdd).read(v) }
+}
+
+impl LogicFamily for Family {
+    const LEVELS: u32 = 2;
+    fn levels(self, vdd: f64) -> Levels {
+        match self {
+            Family::Cmos => Levels { low: 0.3 * vdd, high: 0.7 * vdd },
+            Family::Ttl => Levels { low: 0.8, high: 2.0 },
+        }
+    }
+}</pre>
+
+<p>Read it in three steps.</p>
+
+<ul>
+<li><strong>The trait lists what is required.</strong> An item that ends in <code>;</code> has no body: every type that implements the trait must give one. An item with a body, like <code>reads</code>, is a default: a type gets it as written unless it gives its own.</li>
+<li><strong><code>impl LogicFamily for Family</code> provides the trait for one type.</strong> It gives every item that has no default, with the signature the trait states. It may not add an item the trait does not list.</li>
+<li><strong>The functions are then methods of the type.</strong> <code>Family::Cmos.reads(2.8, 3.3)</code> uses the default body, which calls the <code>levels</code> of <code>Family</code>. The constant is read through the type: <code>Family::LEVELS</code>.</li>
+</ul>
+
+<p>Inside a trait and inside an <code>impl</code>, <code>Self</code> is the type the trait is implemented for. A trait may require another: <code>trait LogicFamily: PartialEq { … }</code> would say that every family can also be compared with <code>==</code>, and let the trait's own bodies rely on that.</p>
+
+<h3>Write the module once: a bound</h3>
+
+<p>Now the receiver and <code>worst</code> stop naming <code>Family</code>. Each takes a blank, <code>F</code>, and says what may fill it. Replace the end of the library, from <code>worst</code> on:</p>
+
+<!-- cli-file: receiver/src/lib.msl (part) -->
+<pre data-lang="msl">/// The smallest margin over a table of voltages, or `None` when one of them reads `Between`.
+pub fn worst<F: LogicFamily, const N: usize>(family: F, vdd: f64, vs: [f64; N]) -> Option<f64> where N >= 1 {
+    let levels = family.levels(vdd);
+    let least = inf;
+    for v in vs {
+        let (level, m) = levels.margin(v);
+        if level == Level::Between { return None; }
+        least = least.min(m);
+    }
+    Some(least)
+}
+
+/// Reads node `a` on every rising clock edge.
+pub module Receiver<F: LogicFamily>(a: Electrical, in clk: Bit, out level: Bit<Level> = Level::Low) {
+    family: F;
+    vdd: f64 = 3.3 where vdd > 0.0;
+    /// Extra distance, in volts, a voltage must keep from a threshold to count as a level.
+    guard: Option<f64>;
+}
+digital<F> for Receiver<F> {
+    on clk.rise() {
+        let (seen, m) = family.levels(vdd).widened(guard).margin(v(a));
+        level <- seen;
+        emit("read", v: v(a), seen: seen, margin: m);
+    }
+}</pre>
+
+<ul>
+<li><strong>A bound is a trait after a colon.</strong> <code>F: LogicFamily</code> reads "any type <code>F</code> that implements <code>LogicFamily</code>". Several traits are joined with <code>+</code>, as in <code>T: PartialOrd + Repr</code>.</li>
+<li><strong>The bound is all the body may use.</strong> Inside <code>Receiver</code>, <code>family.levels(vdd)</code> is allowed because of <code>LogicFamily</code>. <code>family == family</code> would be an error in the module itself, whatever types its users have in mind, because nothing says an <code>F</code> can be compared.</li>
+<li><strong>The bound is what every user must meet.</strong> The receiver accepts a <code>Family</code>, and any other type with an <code>impl LogicFamily</code>, and nothing else.</li>
+<li><strong>A behavior block repeats the names.</strong> <code>digital&lt;F&gt; for Receiver&lt;F&gt;</code> says that the block is written for every <code>F</code> the module is. The bound is not repeated: it is stated once, on the module.</li>
+<li><strong>The param has no default now.</strong> <code>family: F;</code> is required, because no value is right for every family.</li>
+</ul>
+
+<h3>A family the library never heard of</h3>
+
+<p>The user's side. A board has inputs whose thresholds sit at fixed fractions of the supply, 20&nbsp;% and 60&nbsp;%. The bench declares that family, implements the trait for it, and places the library's receiver on it, next to a TTL one:</p>
+
+<!-- cli-file: receiver/benches/ramp.msl -->
+<pre data-lang="msl">use receiver::{Family, Level, Levels, LogicFamily, Receiver, worst};
+
+/// A voltage that rises from 0 V at `slope` volts per second.
+module Ramp(p: Electrical) { slope: f64 = 1M; }
+analog for Ramp { v(p) +> slope * now(); }
+
+/// A free-running clock.
+module Osc(out clk: Bit = false) { f: f64 = 1M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// A family the library has never heard of: thresholds at fixed fractions of the supply.
+struct Ratio { low: f64, high: f64 }
+
+impl LogicFamily for Ratio {
+    const LEVELS: u32 = 2;
+    fn levels(self, vdd: f64) -> Levels { Levels { low: self.low * vdd, high: self.high * vdd } }
+}
+
+/// Two receivers on one ramp: TTL, and a family of the bench's own.
+module RampBench() {
+    signal x: Electrical;
+    signal clk: Bit;
+    pub signal ttl: Bit<Level>;
+    pub signal own: Bit<Level>;
+    let src = Ramp(x);
+    let osc = Osc(clk);
+    let rx = Receiver(x, clk, ttl) { family: Family::Ttl, vdd: 5.0 };
+    let ry = Receiver(x, clk, own) { family: Ratio { low: 0.2, high: 0.6 }, vdd: 5.0 };
+}
+digital for RampBench {
+    on at(1u) {
+        emit("table", ttl: worst(Family::Ttl, 5.0, [0.2, 0.4, 2.4, 3.3]),
+              own: worst(Ratio { low: 0.2, high: 0.6 }, 5.0, [0.2, 0.4, 2.4, 3.3]),
+              levels: Family::LEVELS + Ratio::LEVELS, high: Family::Cmos.reads(2.8, 3.3) == Level::High);
+    }
+}</pre>
+
+<p>Neither placement writes <code>Receiver::&lt;Family&gt;</code> or <code>Receiver::&lt;Ratio&gt;</code>. The compiler reads <code>F</code> from the value given to <code>family</code>, as it reads <code>N</code> of <code>worst</code> from the length of the table. Predict the second receiver: on 5&nbsp;V its thresholds are 1.0 and 3.0&nbsp;V, so 0.5&nbsp;V is a low with 0.5&nbsp;V to spare, and 1.5 and 2.5&nbsp;V are both in between. In the table of voltages, 2.4&nbsp;V is a high for TTL and nothing for <code>Ratio</code>.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run ramp</pre>
+<pre data-lang="text" data-cli-output="piperine run ramp" data-cli-project="receiver">run ramp: transient, top RampBench
+@5.000000e-7 RampBench.rx read v=5.000000e-1 seen=Low margin=3.000000e-1
+@5.000000e-7 RampBench.ry read v=5.000000e-1 seen=Low margin=5.000000e-1
+@1.000000e-6 RampBench table ttl=Some(4.000000e-1) own=None levels=4 high=true
+@1.500000e-6 RampBench.rx read v=1.500000e0 seen=Between margin=5.000000e-1
+@1.500000e-6 RampBench.ry read v=1.500000e0 seen=Between margin=5.000000e-1
+@2.500000e-6 RampBench.rx read v=2.500000e0 seen=High margin=5.000000e-1
+@2.500000e-6 RampBench.ry read v=2.500000e0 seen=Between margin=5.000000e-1
+
+time         RampBench.x  RampBench.clk  RampBench.ttl  RampBench.own
+0.000000e0   0.000000e0   false          Low            Low
+1.000000e-6  1.000000e0   false          Low            Low
+2.000000e-6  2.000000e0   false          Between        Between
+3.000000e-6  3.000000e0   false          High           Between</pre>
+  <p><code>rx</code> and <code>ry</code> read the same node at the same edges and disagree at 2.5&nbsp;µs, as predicted, and <code>own=None</code> in the <code>table</code> record. The library was not edited for <code>Ratio</code>, and it did not have to trust it either: the next two refusals are what it checks.</p>
+</div>
+
+<p>Hand the receiver something that is not a family, <code>family: 0.5</code>:</p>
+
+<pre data-lang="diag">E0187
+
+  × `f64` does not satisfy the bound `LogicFamily` of `F` in `Receiver` (§3.8.7)
+    ╭─[ramp.msl:28:14]
+ 27 │     let rx = Receiver(x, clk, ttl) { family: Family::Ttl, vdd: 5.0 };
+ 28 │     let ry = Receiver(x, clk, own) { family: 0.5, vdd: 5.0 };
+    ·              ───────────────────────┬───────────────────────
+    ·                                     ╰── an argument that does not satisfy its bound
+ 29 │ }</pre>
+
+<p>And leave an item out of the <code>impl</code>, here the constant:</p>
+
+<pre data-lang="diag">E0187
+
+  × `impl LogicFamily for Ratio` leaves out `LEVELS`, which the trait has no default for (§3.7.4)
+    ╭─[ramp.msl:14:1]
+ 13 │     
+ 14 │ ╭─▶ impl LogicFamily for Ratio {
+ 15 │ │       fn levels(self, vdd: f64) -> Levels { Levels { low: self.low * vdd, high: self.high * vdd } }
+ 16 │ ├─▶ }
+    · ╰──── an item the trait requires
+ 17 │     </pre>
+
+<p>Both are found when the project is checked, at the line of the user who made the mistake, and neither can reach a run.</p>
+
+<p>Three rules keep a design the same wherever it is compiled:</p>
+
+<ul>
+<li><strong>One implementation per pair.</strong> A trait is implemented at most once for a type.</li>
+<li><strong>Written next to one of the two.</strong> <code>impl Tr for T</code> stands in the crate that declares the trait or in the crate that declares the type, never in a third. (A crate is one tree of source files; <a class="ch" href="#packages">chapter 13</a>.)</li>
+<li><strong>A trait is not a type.</strong> There is no variable "of type <code>LogicFamily</code>" that could hold a <code>Family</code> now and a <code>Ratio</code> later. A trait is named in three places only: after <code>impl</code>, inside <code>#[derive(…)]</code>, and as the bound of a blank, as in <code>F: LogicFamily</code>. When a value must be one of several kinds while the model runs, the type for that is an enum.</li>
+</ul>
+
+<p>The second rule is why the bench could write <code>impl LogicFamily for Ratio</code>: it declares <code>Ratio</code>. It could not write an <code>impl</code> of your trait for your <code>Family</code>.</p>
+
+<h3>Sizes, and <code>where</code></h3>
+
+<p>A blank may also stand for a number that is known before the run. It is written <code>const N: usize</code>, and it is what lets <code>worst</code> serve tables of every length, with the length still part of each type. <code>N</code> is a constant inside the item: it may size an array, bound a loop and take part in arithmetic. Type and const blanks mix freely, as in <code>worst&lt;F: LogicFamily, const N: usize&gt;</code>.</p>
+
+<p>The header of <code>worst</code> now ends in <code>where N &gt;= 1</code>. The worst margin of no voltages is not a number, and the library says so. A <code>where</code> clause is a condition over the const blanks of the item, checked each time the item is used with new arguments. Call it with an empty table, <code>worst(Ratio { low: 0.2, high: 0.6 }, 5.0, [])</code>:</p>
+
+<pre data-lang="diag">E0127
+
+  × the `where` of `worst::<Ratio, 0>` is false for these arguments (§3 rule 8)
+    ╭─[lib.msl:60:102]
+ 59 │ /// The smallest margin over a table of voltages, or `None` when one of them reads `Between`.
+ 60 │ pub fn worst<F: LogicFamily, const N: usize>(family: F, vdd: f64, vs: [f64; N]) -> Option<f64> where N >= 1 {
+    ·                                                                                                      ───┬──
+    ·                                                                                                         ╰── a `where` that is false
+ 61 │     let levels = family.levels(vdd);
+    ╰────</pre>
+
+<p><code>where</code> has this one meaning everywhere in the language: a condition that must be true. On a function or a module it is about constants and params, as in <code>where N &gt;= 1</code>; on a single param it is about that param, as in <code>vdd: f64 = 3.3 where vdd &gt; 0.0</code>. A requirement on a type is never written there. It is a bound, and its place is in the angle brackets.</p>
+
+<p>When nothing decides a blank, or to say it for the reader, the arguments are written after <code>::</code>, as in <code>worst::&lt;Family, 4&gt;(…)</code> and <code>Ladder::&lt;3&gt;(vin, vout)</code>. The <code>::</code> is there so that <code>&lt;</code> is not read as a comparison. Written out, a number is a literal or a single name, and any other expression goes in braces: <code>Fifo&lt;u8, { DEPTH + 1 }&gt;</code>.</p>
+
+<h3>Types with a blank, operators, and functions as values</h3>
+
+<p>Three more forms belong to a library author's kit. They are small, so one file holds them all. Save it as <code>forms.msl</code>, outside the project:</p>
+
+<!-- cli-file: forms.msl -->
+<pre data-lang="msl">/// A closed range of any ordered type.
+struct Window<T: PartialOrd> { lo: T, hi: T }
+
+impl<T: PartialOrd> Window<T> {
+    /// True when `x` lies in the window, ends included.
+    fn holds(self, x: T) -> bool { self.lo <= x && x <= self.hi }
+}
+
+/// One of two values, chosen by `sel`.
+fn pick<T>(sel: bool, a: T, b: T) -> T { if sel { a } else { b } }
+
+/// The value of `f` at the middle of the window `lo ..= hi`.
+fn at_middle<F: Fn(f64) -> f64>(f: F, lo: f64, hi: f64) -> f64 { f(0.5 * (lo + hi)) }
+
+/// A pair of thresholds.
+#[derive(PartialEq)]
+struct Levels { low: f64, high: f64 }
+impl Add for Levels {
+    fn add(self, r: Levels) -> Levels { Levels { low: self.low + r.low, high: self.high + r.high } }
+}
+
+module T() {}
+digital for T { on at(1u) {
+    let guard: Option<f64> = Some(0.25);
+    let none: Option<f64> = None;
+    let sum = Levels { low: 0.8, high: 2.0 } + Levels { low: -0.1, high: 0.1 };
+    emit("g", supply: Window { lo: 3.0, hi: 3.6 }.holds(3.3), code: Window { lo: 10u8, hi: 20 }.holds(25),
+         pick: pick(true, 3.3, 0.0), doubled: guard.map(|g| 2.0 * g).unwrap_or(0.0), nothing: none.map(|g| 2.0 * g).unwrap_or(0.0),
+         mid: at_middle(|t| 1M * t, 0.0, 1u), low: sum.low, high: sum.high);
+} }</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run forms.msl --analysis transient --stop 2e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run forms.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run forms: transient, top T
+@1.000000e-6 T g supply=true code=false pick=3.300000e0 doubled=5.000000e-1 nothing=0.000000e0 mid=5.000000e-1 low=7.000000e-1 high=2.100000e0
+
+time
+0.000000e0
+2.000000e-6</pre>
+</div>
+
+<p><strong>A type with a blank.</strong> <code>Window&lt;T&gt;</code> stands for a family of types: <code>Window&lt;f64&gt;</code> is a range of voltages and <code>Window&lt;u8&gt;</code> a range of codes, two different types that share one declaration. In an expression the compiler finds the argument from the fields. An <code>impl</code> for it repeats the names and the bounds, <code>impl&lt;T: PartialOrd&gt; Window&lt;T&gt;</code>. The record has both: 3.3 lies in 3.0 to 3.6, and the code 25 does not lie in 10 to 20. <code>Option</code> is declared this way, <code>enum Option&lt;T&gt; { None, Some(T) }</code>.</p>
+
+<p><strong>A function that asks nothing.</strong> <code>pick</code> has no bound: it only passes values of type <code>T</code> along, so any type will do. Both of its values have the one type <code>T</code>, so <code>pick(true, 3.3, 0)</code> is a type error: a float and an integer are two types.</p>
+
+<p><strong>An operator.</strong> The thresholds of a family and a correction to them are both a <code>Levels</code>, and the natural way to apply one to the other is <code>+</code>. Operators are traits: a type has <code>+</code> when it implements <code>Add</code>, and <code>impl Add for Levels</code> gives the one function the trait asks for. The record shows 0.8 and 2.0 moved to 0.7 and 2.1.</p>
+
+<p><strong>A function as a value.</strong> <code>|g| 2.0 * g</code> is a closure: the parameters between two bars, then an expression. <code>map</code> is a method of <code>Option</code> that takes a function: on <code>Some(x)</code> it calls the function with <code>x</code> and wraps the result in <code>Some</code>, and on <code>None</code> it calls nothing. So the guard of 0.25 is doubled to 0.5, and the absent one stays absent. To accept a function, a parameter needs a type: <code>F: Fn(f64) -&gt; f64</code> reads "any function or closure that takes an <code>f64</code> and yields an <code>f64</code>", and <code>at_middle</code> calls the ramp it is handed at 0.5&nbsp;µs.</p>
+
+<p>Four rules describe a closure:</p>
+
+<ul>
+<li><strong>It captures by copy.</strong> A closure takes a copy of each outer name it reads, at the moment it is written. Nothing it does can change those names, and a later change of them does not reach it.</li>
+<li><strong>Its parameter types are usually read from where it is passed.</strong> They may be written, <code>|v: f64| v * gain</code>, and a body of several statements goes in braces.</li>
+<li><strong>It is computation, like a function.</strong> A closure writes no signal and places no hardware.</li>
+<li><strong>It is called by position.</strong> A call through a function value takes its arguments in order; the named and optional arguments of <a class="ch" href="#types-depth">chapter 34</a> belong to functions called by their name.</li>
+</ul>
+
+<h3>The traits the library brings</h3>
+
+<p>A few traits come with the standard library, and the compiler writes most of their implementations for you. That is what <code>#[derive(…)]</code> does: each name in its list is a trait, and the attribute asks for the standard implementation. The last two rows are the language's own bounds, not traits you implement.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Trait</th><th>What a type gains</th><th>How a type gets it</th></tr></thead>
+<tbody>
+<tr><td><code>PartialEq</code></td><td><code>==</code> and <code>!=</code>.</td><td>derived, or written</td></tr>
+<tr><td><code>PartialOrd</code></td><td><code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>: variants in the order declared, fields first to last.</td><td>derived, or written</td></tr>
+<tr><td><code>Default</code></td><td><code>T::default()</code>, the value of "nothing yet": <code>None</code> for an <code>Option</code>, <code>x</code> on every level for a <code>Logic</code>, and for a struct, a tuple or an array the default of each part. Numbers and <code>bool</code> have none.</td><td>derived on a struct whose fields all have it</td></tr>
+<tr><td><code>Repr</code></td><td>A layout as bits, which is what allows a signal to carry the type. <a class="ch" href="#types">Chapter 6</a>.</td><td>derived, or written for a special encoding</td></tr>
+<tr><td><code>Nature</code></td><td>Marks a kind of signal. <a class="ch" href="#natures">Chapter 4</a>.</td><td>by declaring a <code>nature</code></td></tr>
+<tr><td><code>Fn(A, B) -&gt; R</code></td><td>Can be called with those arguments. The closures above.</td><td>every function and closure has it</td></tr>
+</tbody></table></div>
+
+<p>The built-in types have what fits them. Numbers have <code>PartialEq</code> and <code>PartialOrd</code>; <code>bool</code> has <code>PartialEq</code> and no order; neither has <code>Default</code>. An <code>Option&lt;T&gt;</code> has <code>Default</code> whatever <code>T</code> is, and a tuple or an array has each trait when its parts do.</p>
+
+<p>Every operator has its trait: <code>Add</code>, <code>Sub</code>, <code>Mul</code>, <code>Div</code>, <code>Rem</code> and <code>Neg</code> for <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code> and the unary <code>-</code>; <code>BitAnd</code>, <code>BitOr</code>, <code>BitXor</code> and <code>Not</code> for <code>&amp;</code>, <code>|</code>, <code>^</code> and <code>!</code>; <code>Shl</code> and <code>Shr</code> for the shifts. Each trait names the type of its result, so an operator need not give back what it took: the <code>==</code> of the library's <code>Logic</code> gives a <code>Logic</code>, because its <code>PartialEq</code> says so.</p>
+
+<h3>What the compiler builds</h3>
+
+<p>A generic item is a recipe, and nothing of it exists until it is used. When the design is built, the compiler makes one concrete copy for each distinct list of arguments an item is used with. For the bench of this chapter:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>The design writes</th><th>The compiler builds</th></tr></thead>
+<tbody>
+<tr><td><code>Receiver(x, clk, ttl) { family: Family::Ttl, … }</code></td><td><code>Receiver</code> with <code>F</code> = <code>Family</code></td></tr>
+<tr><td><code>Receiver(x, clk, own) { family: Ratio { … }, … }</code></td><td><code>Receiver</code> with <code>F</code> = <code>Ratio</code></td></tr>
+<tr><td>a third receiver with <code>family: Family::Cmos</code></td><td>nothing new: <code>F</code> = <code>Family</code> exists already</td></tr>
+<tr><td><code>worst(Family::Ttl, 5.0, [0.2, 0.4, 2.4, 3.3])</code></td><td><code>worst</code> with <code>F</code> = <code>Family</code> and <code>N</code> = 4, whose loop has exactly four turns</td></tr>
+</tbody></table></div>
+
+<p>Four consequences follow, and they are what you see as a user:</p>
+
+<ol class="steps">
+<li><strong>Each copy is checked as if you had written it by hand.</strong> The bounds are checked at the use, and so is every <code>where</code>. An error is reported when the design is built and points at the use that caused it, never at a later moment of the run.</li>
+<li><strong>Equal arguments are the same thing.</strong> Two uses with the same arguments share one copy, and <code>Receiver&lt;Family&gt;</code> placed in two files is one module. <code>Window&lt;f64&gt;</code> and <code>Window&lt;u8&gt;</code> are different types, and <code>[f64; 3]</code> and <code>[f64; 4]</code> too.</li>
+<li><strong>Nothing generic is left when the run starts.</strong> There is no lookup of a type or of a method while the model runs, so a generic function costs what the hand-written copy would cost. A size is a plain number by then: the loop of <code>worst</code> for a table of four has exactly four turns.</li>
+<li><strong>A design that never uses an item never builds it.</strong> A library may offer a generic module for every width without any cost to the designs that place only one.</li>
+</ol>
+
+<p>This is also why a trait is not a type. Every call of a trait's function is tied to one concrete type when the design is built, so the compiler always knows which body runs.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table class="codes">
+  <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+  <tbody>
+  <tr><td>E0187</td><td><code>family: 0.5</code> on a <code>Receiver&lt;F: LogicFamily&gt;</code></td><td>The type of the value does not meet the bound. Give a type that implements the trait.</td></tr>
+  <tr><td>E0187</td><td>an <code>impl LogicFamily</code> without <code>LEVELS</code></td><td>An <code>impl</code> gives every item the trait has no default for.</td></tr>
+  <tr><td>E0403</td><td><code>digital for Receiver { … }</code> on <code>module Receiver&lt;F: …&gt;</code></td><td>A behavior block repeats the generic names of its module: <code>digital&lt;F&gt; for Receiver&lt;F&gt;</code>.</td></tr>
+  <tr><td>E0127</td><td><code>worst(family, 5.0, [])</code></td><td>The <code>where N &gt;= 1</code> of the function is false for this use. Give it at least one voltage.</td></tr>
+  <tr><td>E0900</td><td><code>fn over&lt;R&gt;(r: R) -&gt; f64 where R: LogicFamily</code></td><td><code>where</code> holds a condition on constants, not a bound. Put the bound in the brackets: <code>fn over&lt;R: LogicFamily&gt;(r: R)</code>.</td></tr>
+  </tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>In <code>forms.msl</code>, read <code>pick</code> again and say why <code>pick(true, 3u8, 2.5)</code> cannot be accepted. (Both values have the one type <code>T</code>, and a <code>u8</code> and an <code>f64</code> are two types.) Then write the header of a function that takes a table of any length and any ordered type and yields its largest element. (<code>fn largest&lt;T: PartialOrd, const N: usize&gt;(xs: [T; N]) -&gt; T where N &gt;= 1</code>.)</p>
+  <p>In the bench, move the high threshold of <code>Ratio</code> from 0.6 to 0.4 in both places and predict what changes. (On 5&nbsp;V the thresholds are 1.0 and 2.0&nbsp;V: the last record of <code>ry</code> becomes <code>seen=High margin=5.000000e-1</code>, and <code>own</code> becomes <code>Some(4.000000e-1)</code>.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>The library now has an opening of a stated shape. A user fills it with a type of their own, the compiler checks the type against the trait, and one concrete receiver is built for each family a design places.</p>
+
+<p>What filled the blank here was a type that holds numbers. A blank can also be filled with a <em>module</em>: a memory bank that takes its cell, an amplifier stage that takes its transistor model. <a class="ch" href="#templates">Chapter 36</a> builds such parts, and gives a configured module a name of its own.</p>
+</section>
