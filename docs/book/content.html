@@ -17794,22 +17794,20 @@ module Top() {
 
 <div class="callout run">
   <p class="callout-label">Run it</p>
-<pre data-lang="sh">piperine run soi3.msl --analysis dc --sweep vd.dc --from 0 --to 5 --step 1 --print floating.device.id --print tied.device.id</pre>
+<pre data-lang="sh">piperine run soi3.msl --analysis dc --sweep vd.dc --from 1 --to 5 --step 1 --print floating.device.id --print tied.device.id</pre>
 <pre data-lang="text">run soi3: dc, top Top
 
 Top.vd.dc   Top.floating.device.id  Top.tied.device.id
-0.000000e0  -4.267455e-29           -3.460859e-32
 1.000000e0  4.061821e-4             3.676714e-4
 2.000000e0  3.916298e-4             3.577831e-4
 3.000000e0  3.773501e-4             3.492301e-4
 4.000000e0  3.646194e-4             3.417253e-4
 5.000000e0  3.534402e-4             3.350630e-4</pre>
   <p>And the same sweep with the thermal resistance set to zero, which holds the transistors at ambient:</p>
-<pre data-lang="sh">piperine run soi3.msl --analysis dc --sweep vd.dc --from 0 --to 5 --step 1 --param floating.rt=0.0 --param tied.rt=0.0 --print floating.device.id --print tied.device.id</pre>
+<pre data-lang="sh">piperine run soi3.msl --analysis dc --sweep vd.dc --from 1 --to 5 --step 1 --param floating.rt=0.0 --param tied.rt=0.0 --print floating.device.id --print tied.device.id</pre>
 <pre data-lang="text">run soi3: dc, top Top
 
 Top.vd.dc   Top.floating.device.id  Top.tied.device.id
-0.000000e0  -4.535243e-29           4.839243e-33
 1.000000e0  4.396416e-4             3.869017e-4
 2.000000e0  4.558125e-4             3.944877e-4
 3.000000e0  4.686563e-4             4.020701e-4

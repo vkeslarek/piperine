@@ -55,10 +55,10 @@ fn an_soi_transistor_heats_itself_and_loses_current() {
     // spice-soi~7c18e3ad "The heating costs it 28 % of its current at 5 V."
     let chapter = Chapter::read();
     let soi3 = chapter.lone("soi3.msl", &["spice-soi#4"]);
-    let ran = soi3.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vd.dc".to_string()), from: Some(0.0), to: Some(5.0), step: Some(1.0), print: ["floating.device.id", "tied.device.id"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
-    Stated::table(&ran, 6, &[(0, "Top.floating.device.id", -4.267455e-29), (0, "Top.tied.device.id", -3.460859e-32), (3, "Top.floating.device.id", 0.0003773501), (3, "Top.tied.device.id", 0.0003492301), (5, "Top.floating.device.id", 0.0003534402), (5, "Top.tied.device.id", 0.000335063)]);
-    let ran = soi3.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vd.dc".to_string()), from: Some(0.0), to: Some(5.0), step: Some(1.0), print: ["floating.device.id", "tied.device.id"].map(str::to_string).to_vec(), param_texts: vec![("floating.rt".to_string(), "0.0".to_string()), ("tied.rt".to_string(), "0.0".to_string())], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
-    Stated::table(&ran, 6, &[(0, "Top.floating.device.id", -4.535243e-29), (0, "Top.tied.device.id", 4.839243e-33), (3, "Top.floating.device.id", 0.0004686563), (3, "Top.tied.device.id", 0.0004020701), (5, "Top.floating.device.id", 0.0004914421), (5, "Top.tied.device.id", 0.0004172239)]);
+    let ran = soi3.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vd.dc".to_string()), from: Some(1.0), to: Some(5.0), step: Some(1.0), print: ["floating.device.id", "tied.device.id"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
+    Stated::table(&ran, 5, &[(0, "Top.floating.device.id", 0.0004061821), (0, "Top.tied.device.id", 0.0003676714), (2, "Top.floating.device.id", 0.0003773501), (2, "Top.tied.device.id", 0.0003492301), (4, "Top.floating.device.id", 0.0003534402), (4, "Top.tied.device.id", 0.000335063)]);
+    let ran = soi3.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vd.dc".to_string()), from: Some(1.0), to: Some(5.0), step: Some(1.0), print: ["floating.device.id", "tied.device.id"].map(str::to_string).to_vec(), param_texts: vec![("floating.rt".to_string(), "0.0".to_string()), ("tied.rt".to_string(), "0.0".to_string())], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
+    Stated::table(&ran, 5, &[(0, "Top.floating.device.id", 0.0004396416), (0, "Top.tied.device.id", 0.0003869017), (2, "Top.floating.device.id", 0.0004686563), (2, "Top.tied.device.id", 0.0004020701), (4, "Top.floating.device.id", 0.0004914421), (4, "Top.tied.device.id", 0.0004172239)]);
 }
 
 #[test]

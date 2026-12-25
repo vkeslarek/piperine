@@ -620,10 +620,10 @@ block	spice-soi#1	afd3e7346f555715	run	piperine/book::spice_soi::a_floating_body
 block	spice-soi#2	d4a04b97f748819e	shown	-	-	-
 block	spice-soi#3	8db5e897f1187e2d	shown	-	-	-
 block	spice-soi#4	054b5de9644a1cca	run	piperine/book::spice_soi::an_soi_transistor_heats_itself_and_loses_current	-	-
-block	spice-soi#5	e57d0aaf0bef38cb	shown	-	-	-
-block	spice-soi#6	6b7e9e2ea543d7ab	shown	-	-	-
-block	spice-soi#7	a4ba78886372ee0f	shown	-	-	-
-block	spice-soi#8	a219934f5789418c	shown	-	-	-
+block	spice-soi#5	1adb38405e40acac	shown	-	-	-
+block	spice-soi#6	6e9f466202d2f406	shown	-	-	-
+block	spice-soi#7	83475a5c1f4fa5ec	shown	-	-	-
+block	spice-soi#8	e7c8f612c7c7009a	shown	-	-	-
 block	spice-soi#9	7a79b4fbd8d871e2	run	piperine/book::spice_soi::a_bsimsoi4_transistor_runs_from_its_default_process	-	-
 block	spice-soi#10	3f4aefd9a0e3c3c4	shown	-	-	-
 block	spice-soi#11	431dc05182da6b1e	shown	-	-	-
