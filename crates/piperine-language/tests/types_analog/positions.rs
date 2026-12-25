@@ -1309,23 +1309,24 @@ mod placements {
     const ITEMS: &str = "module Twice(x: f64) -> f64 { x * 2.0 }\n";
 
     #[test]
-    fn a_row_that_places_none_refuses_an_instance_with_its_code() {
-        // Appendix B.2.1, "Places": rows 6, 17 and 19 say no and name no code of their own, so the code is the row's
-        // (`E0188`, re-pinned by finding 28 from a code per item); each position was accepted. The path of `include_str` is row 5 since
-        // finding 28, whose refusal of an instance is that of any `const` position (`E0352`)
+    fn a_const_parameter_places_no_instance_and_a_later_one_does() {
+        // Appendix B.2.1, row 5, "Places": no where the parameter is `#[stage(const)]` (`E0352`), else yes. Re-pinned by finding
+        // 28: the tolerances of `cross` and the arguments of `convolve` had rows of their own that placed none, and are now
+        // staged parameters as any other, which take an instance
         let analog = |statement: &str| format!("{ITEMS}module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ {statement} }}");
         let head = |tolerance: &str| format!("{ITEMS}module Top(a: Electrical, out q: Bit = false) {{ }}\ndigital for Top {{ on cross(a, {tolerance}: Twice(1n)) {{ q <- true; }} }}");
-        for (src, code, at) in [
-            (format!("{ITEMS}module Top() {{ let t = include_str(if Twice(1.0) > 0.5 {{ \"one.txt\" }} else {{ \"two.txt\" }}); }}"), "E0352", "Twice(1.0)"),
-            (head("ttol"), "E0188", "Twice(1n)"),
-            (head("etol"), "E0188", "Twice(1n)"),
-            (analog("v(o) +> convolve(a, |lag: f64| lag, Twice(1.0), |f: f64| (1.0, 0.0));"), "E0188", "Twice(1.0)"),
-            (analog("v(o) +> convolve(a, if Twice(1.0) > 0.5 { |lag: f64| lag } else { |lag: f64| lag * 2.0 }, 1.0, |f: f64| (1.0, 0.0));"), "E0188", "Twice(1.0)"),
-            (analog("v(o) +> convolve(a, |lag: f64| lag, 1.0, |f: f64| (1.0, 0.0), Twice(1.0e-3), None);"), "E0188", "Twice(1.0e-3)"),
+        let path = format!("{ITEMS}module Top() {{ let t = include_str(if Twice(1.0) > 0.5 {{ \"one.txt\" }} else {{ \"two.txt\" }}); }}");
+        let found = CheckedSource::standard_expected_diagnostics(&path);
+        assert_eq!(CheckedSource::codes(&found), ["E0352"], "{:?}", CheckedSource::messages(&found));
+        assert_eq!(CheckedSource::snippet(&path, &found[0]), "Twice(1.0)");
+        for src in [
+            head("ttol"),
+            head("etol"),
+            analog("v(o) +> convolve(a, |lag: f64| lag, Twice(1.0), |f: f64| (1.0, 0.0));"),
+            analog("v(o) +> convolve(a, if Twice(1.0) > 0.5 { |lag: f64| lag } else { |lag: f64| lag * 2.0 }, 1.0, |f: f64| (1.0, 0.0));"),
+            analog("v(o) +> convolve(a, |lag: f64| lag, 1.0, |f: f64| (1.0, 0.0), Twice(1.0e-3), None);"),
         ] {
-            let found = CheckedSource::standard_expected_diagnostics(&src);
-            assert_eq!(CheckedSource::codes(&found), [code], "{src}: {:?}", CheckedSource::messages(&found));
-            assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{src}");
+            CheckedSource::assert_standard_top_clean(&src, "Top");
         }
     }
 
