@@ -13,7 +13,9 @@
 
 <p>A <strong>value</strong> is data with no time: a number, a flag. Everything a model computes with is a value. What it <em>connects to</em> is hardware, which exists for the whole simulation and whose parts react to each other.</p>
 
-<p>The two are also passed around in opposite ways, and this is the one split of the language between "by value" and "by reference". A value is copied wherever it is used, so no two names ever share one. A piece of hardware exists once: a signal, a node and an instance each have an identity, and a port is a connection to that one thing, never a copy of it. Two modules joined to one signal see the same signal. Since that is the only sharing there is, it has a strict rule for change: what a signal holds changes only when a block drives it, with <code>&lt;-</code> in a reaction or <code>+&gt;</code> in an analog block (<a class="ch" href="#analog">chapter 7</a>), at the moment the simulator gives that statement. Reading a signal gives a value, a copy of what it holds at that moment.</p>
+<p>The two are also passed around in opposite ways, and this is the one split of the language between "by value" and "by reference". A value is copied wherever it is used, so no two names ever share one. A piece of hardware exists once: a signal, a node and an instance each have an identity, and a port is a connection to that one thing, never a copy of it. Two modules joined to one signal see the same signal.</p>
+
+<p>Since that is the only sharing there is, it has a strict rule for change: what a signal holds changes only when a block drives it, with <code>&lt;-</code> in a reaction or <code>+&gt;</code> in an analog block (<a class="ch" href="#analog">chapter 7</a>), at the moment the simulator gives that statement. Reading a signal gives a value, a copy of what it holds at that moment.</p>
 
 <h3>The design</h3>
 

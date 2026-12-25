@@ -11,7 +11,11 @@
 
 <p>This book is for people who want to build a circuit, run it and know whether to trust the result. It teaches the language on the way, through complete examples, and stands on its own. Each chapter of the path sets a question about a circuit, builds the circuit, explains every new construct the first time it appears, runs the example with the <code>piperine</code> command and, where a program is the better tool, from a program of your own, holds the result against a pencil estimate, lists the mistakes you are most likely to make with the error code you will see, and ends with something to try.</p>
 
-<p>The book has six parts. <strong>Part 1, Circuits</strong>, is the path: a filter, a counter, wires of every kind, parts built from parts, then analog, digital and mixed-signal designs, what a simulation does with them, the analyses you can ask for, errors, and projects. Read it in order. <strong>Part 2, From a model to a design</strong>, goes from a model that runs to values you can trust: it takes an amplifier and a converter through sweeps, slopes, a search and parts that are not exact. <strong>Part 3, The SPICE model library</strong>, is the manual of the device models of <code>std::spice</code>, one chapter for each kind of device, each complete on its own: read the chapter of the device you place. <strong>Part 4, Firmware in the loop</strong>, runs the program of a microcontroller against the circuit it controls. <strong>Part 5, Models for others</strong>, is for the day you write a library: types in depth, traits and generics, templates, nets with many drivers, a device written by hand. <strong>Part 6, Reference</strong>, is where you look things up: the cheat sheet, the library, the command line, the host library, the solver's options and the inside of Piperine.</p>
+<p>The book has six parts. <strong>Part 1, Circuits</strong>, is the path: a filter, a counter, wires of every kind, parts built from parts, then analog, digital and mixed-signal designs, what a simulation does with them, the analyses you can ask for, errors, and projects. Read it in order.</p>
+
+<p><strong>Part 2, From a model to a design</strong>, goes from a model that runs to values you can trust: it takes an amplifier and a converter through sweeps, slopes, a search and parts that are not exact. <strong>Part 3, The SPICE model library</strong>, is the manual of the device models of <code>std::spice</code>, one chapter for each kind of device, each complete on its own: read the chapter of the device you place.</p>
+
+<p><strong>Part 4, Firmware in the loop</strong>, runs the program of a microcontroller against the circuit it controls. <strong>Part 5, Models for others</strong>, is for the day you write a library: types in depth, traits and generics, templates, nets with many drivers, a device written by hand. <strong>Part 6, Reference</strong>, is where you look things up: the cheat sheet, the library, the command line, the host library, the solver's options and the inside of Piperine.</p>
 
 <h3>A first look: one resistor</h3>
 
@@ -55,7 +59,7 @@ cd rc</pre>
 └── benches/
     └── step.msl           a bench: the circuit, its source and a monitor</pre>
 
-<p>The <strong>library</strong> holds the parts. The resistor you just read is the first of three. This is <code>src/lib.msl</code>:</p>
+<p>The <strong>library</strong> holds the parts. The resistor you read above is the first of three. This is <code>src/lib.msl</code>:</p>
 
 <pre data-lang="msl">/// Ideal resistor.
 pub module Resistor(p: Electrical, n: Electrical) {

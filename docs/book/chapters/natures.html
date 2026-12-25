@@ -325,7 +325,9 @@ signal sda:   Sda;                          // resolved: any number of drivers, 
 signal mid:   Electrical;                   // an internal node
 signal vout:  Electrical = 0.0;          // where Newton starts; held there as a transient begins</pre>
 
-<p>A discrete signal has a value from the first instant: the one you write, or its type's default when it has one, and a type without a default must be given a first value (<a class="ch" href="#values">chapter 3</a>). That value is committed at the first instant, and the commit is a change, so <code>changed()</code> fires for it, as the alarm's first record showed. Until the signal changes again, <code>prev()</code> is that initial value. An <em>edge</em> is a change that ends at a level: <code>rise()</code> is a change that ends at true, so a clock that starts high has not risen. A model that wants to act at the start says so with <code>init()</code>. On a node, <code>= 0.0</code> is where the solver begins its search for the operating point, and a transient analysis starts from that value.</p>
+<p>A discrete signal has a value from the first instant: the one you write, or its type's default when it has one, and a type without a default must be given a first value (<a class="ch" href="#values">chapter 3</a>). That value is committed at the first instant, and the commit is a change, so <code>changed()</code> fires for it, as the alarm's first record showed. Until the signal changes again, <code>prev()</code> is that initial value.</p>
+
+<p>An <em>edge</em> is a change that ends at a level: <code>rise()</code> is a change that ends at true, so a clock that starts high has not risen. A model that wants to act at the start says so with <code>init()</code>. On a node, <code>= 0.0</code> is where the solver begins its search for the operating point, and a transient analysis starts from that value.</p>
 
 <p>A port is a carrier that comes from outside. The port list decides what kind each port is, from its type:</p>
 
