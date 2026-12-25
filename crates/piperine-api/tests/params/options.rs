@@ -407,7 +407,7 @@ fn own02_ac10_give_param_last_value_bound_order_default() {
     let source = "module Level(p: Electrical) { volts: f64 = 1.0; }\nanalog for Level { v(p, gnd) +> volts; }\nalias Two = Level { volts: 2.0 };\n\
                   module Top() {\n    g: f64;\n    signal a: Electrical; signal b: Electrical; signal c: Electrical; signal d: Electrical; signal e: Electrical;\n\
                   let by_default = Level(a); let by_alias = Two(b); let by_block = Two(c) { volts: 3.0 }; let by_host = Two(d) { volts: 3.0 };\n    let of_top = Level(e) { volts: g };\n}\n";
-    let bound = |params: &[(&str, f64)]| RequestOverrides { params: params.iter().map(|(name, value)| (name.to_string(), *value)).collect(), ..OptionsSession::op(&["a", "b", "c", "d", "e"]) };
+    let bound = |params: &[(&str, f64)]| RequestOverrides { params: params.iter().map(|(name, value)| (name.to_string(), piperine_api::HostValue::Real(*value))).collect(), ..OptionsSession::op(&["a", "b", "c", "d", "e"]) };
     let (table, _) = OptionsSession::run(source, bound(&[("by_host.volts", 4.0), ("Top.g", 5.0)])).unwrap_or_else(|f| panic!("{f}"));
     let volts: Vec<f64> = ["Top.a", "Top.b", "Top.c", "Top.d", "Top.e"].iter().map(|signal| OperatingPointReading::value(&table, signal)).collect();
     assert_eq!(volts, [1.0, 2.0, 3.0, 4.0, 5.0]);

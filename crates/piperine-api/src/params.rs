@@ -15,7 +15,7 @@ use piperine_transpile::Compiled;
 use crate::composite::CellShape;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
-use crate::leaf_input::{LeafEncoding, LeafInput};
+use crate::leaf_encoding::LeafEncoding;
 use crate::number_cell::NumberCell;
 
 /// What recomputes a derived param (§8.1.19, §8.1.23): the compiled device's generated function `k`, over the pin bytes of the
@@ -371,7 +371,7 @@ impl Params {
     /// bytes. `E0801` for a param or a leaf that does not exist (the leaves are named), `E0802` for a value the leaf cannot hold
     /// (a `bool` is 0 or 1, `true` or `false`; an integer a whole number in the range of the leaf's own type, written exactly at any
     /// width).
-    pub fn leaf_change(&self, instance: &str, param: &str, leaf: &str, input: &LeafInput) -> Result<LeafChange, Failure> {
+    pub fn leaf_change(&self, instance: &str, param: &str, leaf: &str, input: &HostValue) -> Result<LeafChange, Failure> {
         let label = format!("{instance}.{param}.{leaf}");
         let composite = self
             .slot(instance)

@@ -48,7 +48,7 @@ impl GradientParams {
 
     /// The param `entry` names, whole or by one of its leaves; `None` for one that is fixed at elaboration.
     fn named(ir: &Ir, entry: &str) -> Result<Option<ParamPath>, Failure> {
-        match ParamTarget::resolve_text(ir, ir.top().path(), entry) {
+        match ParamTarget::resolve(ir, ir.top().path(), entry, None) {
             Ok(target) => Ok(Some(target.param)),
             Err(Failure::Host { code: "E0803", .. }) => Ok(None),
             Err(refusal) => Err(refusal),

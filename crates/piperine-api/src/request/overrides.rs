@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use piperine_language::msl::Span;
 
 use super::Keys;
+use crate::host_value::HostValue;
 
 /// The settings the command line gives, one per key of a run table; `None` (or empty) leaves
 /// the table's value. `params` are added after the table's, in order.
@@ -39,11 +40,10 @@ pub struct RequestOverrides {
     pub print: Vec<String>,
     /// Record streams replacing the run table's stream list.
     pub streams: Vec<String>,
-    /// Numeric parameter assignments appended to the run table's assignments.
-    pub params: Vec<(String, f64)>,
-    /// `--param` values given as text, read by the param's type (D24): an integer
-    /// literal in a radix, a variant name, `None`. Applied after `params`.
-    pub param_texts: Vec<(String, String)>,
+    /// Parameter assignments appended to the run table's assignments. A real is the number itself; any other value is read by
+    /// the param's type (D24): `--param` gives each as the text it was written, an integer literal in a radix, a variant name,
+    /// `None`.
+    pub params: Vec<(String, HostValue)>,
     /// Destination for the result table as CSV.
     pub csv: Option<PathBuf>,
     /// Destination for emitted records.
@@ -212,7 +212,6 @@ impl Keys {
             }
         }
         values.params.extend(o.params.iter().cloned());
-        values.param_texts.extend(o.param_texts.iter().cloned());
         self
     }
 }

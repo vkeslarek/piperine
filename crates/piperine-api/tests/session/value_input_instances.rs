@@ -129,7 +129,7 @@ fn a_param_of_an_instance_of_a_module_with_a_result_is_fixed_at_elaboration() {
     std::fs::write(&file, WITH_RESULT).expect("write");
     let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     for (param, expected) in [("l.r", "E0803"), ("l.nope", "E0801")] {
-        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), params: vec![(param.into(), 2000.0)], print: vec!["a".into()], ..RequestOverrides::default() };
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), params: vec![(param.into(), HostValue::Real(2000.0))], print: vec!["a".into()], ..RequestOverrides::default() };
         let refused = project.request(None, &overrides).and_then(|spec| Session::open(&project, &spec, &CompileCache::shared().settings()).map(|_| ()));
         match refused {
             Err(Failure::Host { code, message }) => {

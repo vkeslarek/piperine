@@ -57,7 +57,7 @@ fn an_soi_transistor_heats_itself_and_loses_current() {
     let soi3 = chapter.lone("soi3.msl", &["spice-soi#4"]);
     let ran = soi3.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vd.dc".to_string()), from: Some(1.0), to: Some(5.0), step: Some(1.0), print: ["floating.device.id", "tied.device.id"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::table(&ran, 5, &[(0, "Top.floating.device.id", 0.0004061821), (0, "Top.tied.device.id", 0.0003676714), (2, "Top.floating.device.id", 0.0003773501), (2, "Top.tied.device.id", 0.0003492301), (4, "Top.floating.device.id", 0.0003534402), (4, "Top.tied.device.id", 0.000335063)]);
-    let ran = soi3.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vd.dc".to_string()), from: Some(1.0), to: Some(5.0), step: Some(1.0), print: ["floating.device.id", "tied.device.id"].map(str::to_string).to_vec(), param_texts: vec![("floating.rt".to_string(), "0.0".to_string()), ("tied.rt".to_string(), "0.0".to_string())], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = soi3.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vd.dc".to_string()), from: Some(1.0), to: Some(5.0), step: Some(1.0), print: ["floating.device.id", "tied.device.id"].map(str::to_string).to_vec(), params: vec![("floating.rt".to_string(), HostValue::Text("0.0".to_string())), ("tied.rt".to_string(), HostValue::Text("0.0".to_string()))], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::table(&ran, 5, &[(0, "Top.floating.device.id", 0.0004396416), (0, "Top.tied.device.id", 0.0003869017), (2, "Top.floating.device.id", 0.0004686563), (2, "Top.tied.device.id", 0.0004020701), (4, "Top.floating.device.id", 0.0004914421), (4, "Top.tied.device.id", 0.0004172239)]);
 }
 
@@ -93,6 +93,6 @@ fn a_high_voltage_transistor_holds_its_current_to_forty_volts() {
     let hv = chapter.lone("hv.msl", &["spice-soi#15"]);
     let ran = hv.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vd.dc".to_string()), from: Some(0.0), to: Some(40.0), step: Some(5.0), print: ["m1.device.ids"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::table(&ran, 9, &[(0, "Top.m1.device.ids", 0.0), (4, "Top.m1.device.ids", 0.0002474766), (8, "Top.m1.device.ids", 0.0002495837)]);
-    let ran = hv.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vd.dc".to_string()), from: Some(0.0), to: Some(40.0), step: Some(10.0), print: ["m1.device.ids"].map(str::to_string).to_vec(), param_texts: vec![("vg.dc".to_string(), "10.0".to_string())], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = hv.run(RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("vd.dc".to_string()), from: Some(0.0), to: Some(40.0), step: Some(10.0), print: ["m1.device.ids"].map(str::to_string).to_vec(), params: vec![("vg.dc".to_string(), HostValue::Text("10.0".to_string()))], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::table(&ran, 5, &[(0, "Top.m1.device.ids", 0.0), (2, "Top.m1.device.ids", 0.004605589), (4, "Top.m1.device.ids", 0.004636082)]);
 }

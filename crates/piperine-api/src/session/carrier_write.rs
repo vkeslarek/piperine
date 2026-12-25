@@ -8,7 +8,7 @@ use piperine_plan::CompositeLayout;
 use crate::composite::CellShape;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
-use crate::leaf_input::{LeafEncoding, LeafInput};
+use crate::leaf_encoding::LeafEncoding;
 use crate::number_cell::NumberCell;
 use crate::param_text::ParamText;
 
@@ -65,7 +65,7 @@ impl CarrierWrite<'_> {
 
     /// The bytes of the composite carrier with `leaves` written and every other leaf zero; `None` for a type with no layout, the
     /// reason for a value a leaf does not hold.
-    fn leaves(&self, leaves: &[(String, LeafInput)]) -> Result<Option<Vec<u8>>, String> {
+    fn leaves(&self, leaves: &[(String, HostValue)]) -> Result<Option<Vec<u8>>, String> {
         let (Some(layout), Some(shape)) = (CompositeLayout::of(self.ir, self.value_type), CellShape::of(self.ir, self.value_type)) else { return Ok(None) };
         let mut bytes = vec![0; layout.width() as usize];
         for (name, input) in leaves {

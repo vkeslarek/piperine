@@ -48,7 +48,6 @@ impl Keys {
             print: self.values.print.clone(),
             streams: self.values.streams.clone(),
             params: self.values.params.clone(),
-            param_texts: self.values.param_texts.clone(),
             csv: self.values.csv.clone(),
             records: self.values.records.clone(),
             plot: self.values.plot.clone(),

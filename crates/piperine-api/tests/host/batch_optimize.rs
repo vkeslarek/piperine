@@ -86,7 +86,7 @@ impl Sizing {
         let overrides = RequestOverrides {
             analysis: Some("transient".into()),
             stop: Some(2e-6),
-            params: params.iter().map(|(path, value)| (path.to_string(), *value)).collect(),
+            params: params.iter().map(|(path, value)| (path.to_string(), piperine_api::HostValue::Real(*value))).collect(),
             top: top.map(str::to_string),
             ..RequestOverrides::default()
         };

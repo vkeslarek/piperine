@@ -84,8 +84,8 @@ mod tests {
         fn built(texts: &[(&str, &str)]) -> Ladder {
             let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/batch_ladder.msl");
             let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-            let param_texts = texts.iter().map(|(path, text)| (path.to_string(), text.to_string())).collect();
-            let overrides = RequestOverrides { analysis: Some("op".into()), print: vec!["out".into()], param_texts, ..RequestOverrides::default() };
+            let params = texts.iter().map(|(path, text)| (path.to_string(), HostValue::Text(text.to_string()))).collect();
+            let overrides = RequestOverrides { analysis: Some("op".into()), print: vec!["out".into()], params, ..RequestOverrides::default() };
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
             let base = CompiledDesign::build(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
             Ladder { spec, cache: DesignCache::new(&base) }

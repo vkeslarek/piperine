@@ -182,8 +182,8 @@ fn a_logic_param_of_any_width_is_set_exactly_by_its_pattern() {
     let table = Bench::op(&mut by_session);
     assert_eq!(Bench::cell(&table, "Top.held_narrow"), &TableCell::Text(narrow.clone()));
     assert_eq!(Bench::cell(&table, "Top.held_wide"), &TableCell::Text(wide.clone()));
-    let texts = vec![("Top.narrow".to_string(), narrow.clone()), ("Top.wide".to_string(), wide.clone())];
-    let mut by_flag = Bench::session_of(Bench::WIDE, "op", RequestOverrides { param_texts: texts, ..RequestOverrides::default() });
+    let texts = vec![("Top.narrow".to_string(), HostValue::Text(narrow.clone())), ("Top.wide".to_string(), HostValue::Text(wide.clone()))];
+    let mut by_flag = Bench::session_of(Bench::WIDE, "op", RequestOverrides { params: texts, ..RequestOverrides::default() });
     let table = Bench::op(&mut by_flag);
     assert_eq!(Bench::cell(&table, "Top.held_narrow"), &TableCell::Text(narrow));
     assert_eq!(Bench::cell(&table, "Top.held_wide"), &TableCell::Text(wide));
@@ -196,13 +196,13 @@ fn a_logic_param_of_any_width_is_set_exactly_by_its_leaves() {
     let narrow_value = (1u128 << 59) | (1 << 53) | 1;
     let wide_value = (1u128 << 99) | (1 << 53) | 1;
     let texts = vec![
-        ("Top.narrow.binary".to_string(), ((1u128 << 60) - 1).to_string()),
-        ("Top.narrow.value".to_string(), narrow_value.to_string()),
-        ("Top.wide.binary".to_string(), format!("0x{:x}", (1u128 << 100) - 1)),
-        ("Top.wide.value".to_string(), wide_value.to_string()),
+        ("Top.narrow.binary".to_string(), HostValue::Text(((1u128 << 60) - 1).to_string())),
+        ("Top.narrow.value".to_string(), HostValue::Text(narrow_value.to_string())),
+        ("Top.wide.binary".to_string(), HostValue::Text(format!("0x{:x}", (1u128 << 100) - 1))),
+        ("Top.wide.value".to_string(), HostValue::Text(wide_value.to_string())),
     ];
     let pattern = |levels: usize| (0..levels).rev().map(|level| if [levels - 1, 53, 0].contains(&level) { '1' } else { '0' }).collect::<String>();
-    let mut s = Bench::session_of(Bench::WIDE, "op", RequestOverrides { param_texts: texts, ..RequestOverrides::default() });
+    let mut s = Bench::session_of(Bench::WIDE, "op", RequestOverrides { params: texts, ..RequestOverrides::default() });
     let table = Bench::op(&mut s);
     assert_eq!(Bench::cell(&table, "Top.held_narrow"), &TableCell::Text(pattern(60)));
     assert_eq!(Bench::cell(&table, "Top.held_wide"), &TableCell::Text(pattern(100)));

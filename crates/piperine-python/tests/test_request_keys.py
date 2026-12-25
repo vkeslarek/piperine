@@ -126,8 +126,9 @@ class RequestKeys:
     COMMAND_LINE_ONLY = {"csv", "records", "plot", "raw", "raw_format", "all_checks"}
     #: A field the Python host spells differently.
     SPELLING = {"with_respect_to": "wrt"}
-    #: The keywords that are no field of `RequestOverrides`: the alias of `resolution`, and the token, a field of `RequestOptions`.
-    HOST_ONLY = {"time_resolution", "cancel"}
+    #: The keywords that are no field of `RequestOverrides`: the alias of `resolution`, the old name `param_texts` of `params`
+    #: given as text, and the token, a field of `RequestOptions`.
+    HOST_ONLY = {"time_resolution", "param_texts", "cancel"}
 
     @staticmethod
     def rust_fields() -> set[str]:

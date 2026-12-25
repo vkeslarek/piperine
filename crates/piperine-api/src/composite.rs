@@ -10,7 +10,7 @@ use std::borrow::Cow;
 
 use piperine_ir::{TagWidth, TypeFieldsForm, Ir, ModelTypeKind, ValueType, TypeVariantData};
 
-use crate::leaf_input::LeafInput;
+use crate::host_value::HostValue;
 use crate::failure::Failure;
 use crate::number_cell::{FloatFormat, NumberCell, WideCell};
 use crate::table::TableCell;
@@ -443,9 +443,9 @@ impl OptionType {
     /// The leaves that write `Some` of `value` to the `Option` `ty` whose leaves start with `prefix`, through every `Option` it
     /// nests (`Some(Some(value))` for `Option<Option<f64>>`, §3.2.3): each tag, then the scalar payload. `None` when `ty` is no
     /// `Option`, or when the innermost payload is a composite.
-    pub(crate) fn some_leaves(ir: &Ir, ty: &ValueType, prefix: &str, value: LeafInput) -> Option<Vec<(String, LeafInput)>> {
+    pub(crate) fn some_leaves(ir: &Ir, ty: &ValueType, prefix: &str, value: HostValue) -> Option<Vec<(String, HostValue)>> {
         let variants = OptionType::variants(ir, ty)?;
-        let mut leaves = vec![(format!("{prefix}tag"), LeafInput::Number(variants.some as f64))];
+        let mut leaves = vec![(format!("{prefix}tag"), HostValue::Real(variants.some as f64))];
         let leaf = format!("{prefix}{}", variants.payload_leaf);
         match OptionType::variants(ir, &variants.payload) {
             Some(_) => leaves.extend(OptionType::some_leaves(ir, &variants.payload, &format!("{leaf}."), value)?),

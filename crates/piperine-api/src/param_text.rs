@@ -10,7 +10,7 @@ use piperine_language::types::LogicPattern;
 
 use crate::composite::{CellShape, OptionType};
 use crate::failure::Failure;
-use crate::leaf_input::LeafInput;
+use crate::host_value::HostValue;
 use crate::number_cell::NumberCell;
 use crate::session::ParamPath;
 
@@ -60,7 +60,7 @@ pub enum ParamText {
     /// of more than 64 bits, its `tag`.
     Leaves {
         /// The leaves and what each takes.
-        leaves: Vec<(String, LeafInput)>,
+        leaves: Vec<(String, HostValue)>,
     },
     /// A `Logic<N>` param: the exact bytes of its pin, the planes `binary` and `value` its pattern lays out (ABI §4.2), at any
     /// `N`.
@@ -109,7 +109,7 @@ impl ParamText {
 
     /// What this text writes to the leaves of a param's pin, each tag then the payload, each exactly (an integer as its
     /// digits, never through an `f64`); `None` for a text that is not written by leaves.
-    pub fn leaf_inputs(&self) -> Option<&[(String, LeafInput)]> {
+    pub fn leaf_inputs(&self) -> Option<&[(String, HostValue)]> {
         let ParamText::Leaves { leaves } = self else { return None };
         Some(leaves)
     }
@@ -188,25 +188,25 @@ impl ParamTextReading<'_> {
 
     /// The one leaf a variant of the unit enum `ty`, too wide for one value, writes: its `tag`, the pattern of its
     /// discriminant (§1.3.7).
-    fn wide_variant(&self, ty: &ValueType) -> Result<Vec<(String, LeafInput)>, Failure> {
+    fn wide_variant(&self, ty: &ValueType) -> Result<Vec<(String, HostValue)>, Failure> {
         let discriminant = self.variant(ty)?;
         let levels = self.unit_tag_levels(ty).ok_or_else(|| self.refused("it is no enum".to_string()))?;
         let pattern = TypeVariantData::pattern_of(discriminant, levels) as u128;
-        Ok(vec![("tag".to_string(), LeafInput::Text(pattern.to_string()))])
+        Ok(vec![("tag".to_string(), HostValue::Text(pattern.to_string()))])
     }
 
     /// The leaves of the `Option` `ty`, whose leaf names start with `prefix`, for the text `None`, or a value of the payload
     /// type bare or as `Some(value)` (§3.2.3), read again for a payload that is an `Option` itself.
-    fn option(&self, ty: &ValueType, prefix: &str) -> Result<Vec<(String, LeafInput)>, Failure> {
+    fn option(&self, ty: &ValueType, prefix: &str) -> Result<Vec<(String, HostValue)>, Failure> {
         let Some(variants) = OptionType::variants(self.ir, ty) else { return Err(self.refused(format!("{ty} is no `Option`"))) };
         let tag = format!("{prefix}tag");
         if self.text == "None" {
-            return Ok(vec![(tag, LeafInput::Number(variants.none as f64))]);
+            return Ok(vec![(tag, HostValue::Real(variants.none as f64))]);
         }
         let inner = self.text.strip_prefix("Some(").and_then(|rest| rest.strip_suffix(')')).unwrap_or(self.text);
         let reading = ParamTextReading { ir: self.ir, label: self.label.clone(), text: inner.trim() };
         let leaf = format!("{prefix}{}", variants.payload_leaf);
-        let mut leaves = vec![(tag, LeafInput::Number(variants.some as f64))];
+        let mut leaves = vec![(tag, HostValue::Real(variants.some as f64))];
         if OptionType::variants(self.ir, &variants.payload).is_some() {
             leaves.extend(reading.option(&variants.payload, &format!("{leaf}."))?);
             return Ok(leaves);
@@ -216,12 +216,12 @@ impl ParamTextReading<'_> {
         }
         if NumberCell::is_number_width(&variants.payload) {
             reading.exact(&variants.payload)?;
-            leaves.push((leaf, LeafInput::Text(reading.text.to_string())));
+            leaves.push((leaf, HostValue::Text(reading.text.to_string())));
             return Ok(leaves);
         }
         let payload = match reading.scalar(&variants.payload)? {
-            ParamTextScalar::Real(real) => LeafInput::Number(real),
-            ParamTextScalar::Integer(integer) => LeafInput::Text(integer.to_string()),
+            ParamTextScalar::Real(real) => HostValue::Real(real),
+            ParamTextScalar::Integer(integer) => HostValue::Text(integer.to_string()),
         };
         leaves.push((leaf, payload));
         Ok(leaves)

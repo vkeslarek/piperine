@@ -14,13 +14,12 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use piperine_abi::raw::leaf;
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BodyId, ChildValue, Ir, ParamProvenance};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
-use piperine_plan::{CompositeLayout, FusionChoice, PlanNetlist, DeriveParamReads};
+use piperine_plan::{FusionChoice, PlanNetlist, DeriveParamReads};
 use piperine_solver::device_authoring::InitialValue;
 use piperine_solver::prelude::{
     AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier,
@@ -82,7 +81,6 @@ use crate::held::Held;
 use crate::host_value::HostValue;
 use crate::host::{ScheduledAction, TimedChange, TimedSet};
 use crate::metadata::{DeclaredItems, Metadata};
-use crate::leaf_input::LeafInput;
 use crate::param_text::{ParamText, ParamTextScalar as ParamScalar};
 use crate::pins::{PinPins, Unbound};
 use crate::params::{Changed, Derive, Params, Underived};
@@ -259,7 +257,7 @@ impl ParamPath {
     /// Whether this param is an `Option<T>` of a `T` of one value, through every `Option` it nests: a number given to it is
     /// `Some(number)`, under the rule a param of type `T` takes it by. An `Option` of a composite is no such param.
     fn is_option_of_one_value(&self, ir: &Ir) -> bool {
-        self.declared_type(ir).is_some_and(|ty| OptionType::some_leaves(ir, ty, "", LeafInput::Number(0.0)).is_some())
+        self.declared_type(ir).is_some_and(|ty| OptionType::some_leaves(ir, ty, "", HostValue::Real(0.0)).is_some())
     }
 
     /// `E0802` for the number `value` when the type this param holds cannot take it.
@@ -287,7 +285,7 @@ impl ParamPath {
         while let Some(option) = OptionType::variants(ir, &ty) {
             let tag = if leaf.is_empty() { "tag".to_string() } else { format!("{leaf}.tag") };
             // the tag is `Some`'s when writing it changes nothing
-            let some = params.leaf_change(&self.instance, &self.param, &tag, &LeafInput::Number(option.some as f64)).ok()?;
+            let some = params.leaf_change(&self.instance, &self.param, &tag, &HostValue::Real(option.some as f64)).ok()?;
             if some.bytes != some.old {
                 return None;
             }
@@ -396,28 +394,21 @@ pub struct ParamTarget {
 
 impl ParamTarget {
     /// `entry` as a param of `ir`, or as a leaf of a composite param (`<instance>.<param>.<leaf>`,
-    /// the instance in full or relative to `top`, and left out for a param of `top` itself). `E0801` when it names neither; a composite
-    /// param named without a leaf is `E0802` listing its leaves, except an `Option` of a value, which takes a number as `Some`.
-    pub fn resolve(ir: &Ir, top: &str, entry: &str) -> Result<ParamTarget, Failure> {
-        match ParamPath::resolve(ir, top, entry) {
-            Ok(param) => {
-                let composite = ir.instance_at(&param.instance).and_then(|i| i.body().params().iter().find(|p| p.name == param.param).map(|p| ir.is_composite_value(&p.value_type)));
-                if composite == Some(true) && !param.is_option_of_one_value(ir) {
-                    return Err(Failure::Host { code: "E0802", message: format!("`{entry}` is a composite param: name one of its leaves, `{entry}.<leaf>`") });
-                }
-                Ok(ParamTarget { param, leaf: None })
-            }
-            Err(named) => ParamTarget::leaf(ir, top, entry).ok_or(named),
+    /// the instance in full or relative to `top`, and left out for a param of `top` itself); `E0801` when it names neither.
+    /// `value`, where one is known, is what the host gives it: a real given to a composite param named without a leaf is
+    /// `E0802` listing how to name one, except an `Option` of a value, which takes it as `Some`; any other value of a whole
+    /// composite param is read by its type.
+    pub fn resolve(ir: &Ir, top: &str, entry: &str, value: Option<&HostValue>) -> Result<ParamTarget, Failure> {
+        let target = match ParamPath::resolve(ir, top, entry) {
+            Ok(param) => ParamTarget { param, leaf: None },
+            Err(named) => ParamTarget::leaf(ir, top, entry).ok_or(named)?,
+        };
+        let param = &target.param;
+        let composite = target.leaf.is_none() && param.declared_type(ir).is_some_and(|ty| ir.is_composite_value(ty));
+        if matches!(value, Some(HostValue::Real(_))) && composite && !param.is_option_of_one_value(ir) {
+            return Err(Failure::Host { code: "E0802", message: format!("`{entry}` is a composite param: name one of its leaves, `{entry}.<leaf>`") });
         }
-    }
-
-    /// `entry` as a `--param` text names it: a whole param (of any type, a composite included: its type reads the text) or,
-    /// failing that, a leaf of a composite param. `E0801` when it names neither.
-    pub fn resolve_text(ir: &Ir, top: &str, entry: &str) -> Result<ParamTarget, Failure> {
-        match ParamPath::resolve(ir, top, entry) {
-            Ok(param) => Ok(ParamTarget { param, leaf: None }),
-            Err(named) => ParamTarget::leaf(ir, top, entry).ok_or(named),
-        }
+        Ok(target)
     }
 
     /// `entry` as `<instance>.<param><leaf>`: the longest instance path, then a composite param of
@@ -493,21 +484,6 @@ impl ParamTarget {
         }
     }
 
-    /// `value` as a text this leaf reads: the name of a flag, every digit of a whole number, else the shortest decimal.
-    pub(crate) fn leaf_text(&self, ir: &Ir, value: f64) -> String {
-        let layout = ir.instance_at(&self.param.instance).and_then(|instance| {
-            let param = instance.body().params().iter().find(|param| param.name == self.param.param)?;
-            CompositeLayout::of(ir, &param.value_type)
-        });
-        let is_flag = layout.is_some_and(|layout| layout.leaves().iter().any(|held| Some(&held.name) == self.leaf.as_ref() && held.leaf == leaf::BOOL));
-        match value {
-            _ if is_flag && value == 0.0 => "false".to_string(),
-            _ if is_flag && value == 1.0 => "true".to_string(),
-            _ if value.is_finite() && value.fract() == 0.0 => format!("{value:.0}"),
-            _ => HostValue::Real(value).shown(),
-        }
-    }
-
     /// The full path, `<instance>.<param>` and the leaf.
     pub fn label(&self) -> String {
         match &self.leaf {
@@ -519,18 +495,9 @@ impl ParamTarget {
 
 impl Session {
     /// Gives `input` to `leaf` of the composite param `path` names, exactly at any width.
-    pub(crate) fn give_leaf(write: &mut HostWrite, path: &ParamPath, leaf: &str, input: &LeafInput) -> Result<(), Failure> {
+    pub(crate) fn give_leaf(write: &mut HostWrite, path: &ParamPath, leaf: &str, input: &HostValue) -> Result<(), Failure> {
         let change = write.table().leaf_change(&path.instance, &path.param, leaf, input)?;
-        Session::give_composite(write, path, change.label(), change.bytes, input.shown())
-    }
-
-    /// Gives `input`, a value of a request, to `leaf` of the composite param `path` names. A key param ([`ParamPath::selects_body`])
-    /// is an elaboration input already used, so the design holds the value and it is only checked against the leaf's type.
-    pub(crate) fn give_request_leaf(write: &mut HostWrite, ir: &Ir, path: &ParamPath, leaf: &str, input: &LeafInput) -> Result<(), Failure> {
-        if path.selects_body(ir) {
-            return write.table().leaf_change(&path.instance, &path.param, leaf, input).map(drop);
-        }
-        Session::give_leaf(write, path, leaf, input)
+        Session::give_composite(write, path, change.label(), change.bytes, input.refused_as())
     }
 
     /// Gives `text` to the param `path` names as its type reads it (D24): an integer
@@ -571,7 +538,7 @@ impl Session {
 
     /// Gives the leaves of the param `path` names, an `Option`'s each tag down to the payload (`shown` is what the host gave): all
     /// on a copy of the table, so the param changes once, whole.
-    fn give_leaves(write: &mut HostWrite, path: &ParamPath, leaves: &[(String, LeafInput)], shown: String) -> Result<(), Failure> {
+    fn give_leaves(write: &mut HostWrite, path: &ParamPath, leaves: &[(String, HostValue)], shown: String) -> Result<(), Failure> {
         let mut working = write.table().clone();
         let mut bytes = Vec::new();
         for (leaf, input) in leaves {
@@ -587,7 +554,7 @@ impl Session {
     /// `E0802`, alike for both, for a number the type does not take.
     pub(crate) fn give_number(write: &mut HostWrite, ir: &Ir, path: &ParamPath, value: f64) -> Result<(), Failure> {
         path.refuse_unfit_number(ir, write.table(), value)?;
-        let leaves = Session::param_type(ir, path).and_then(|ty| OptionType::some_leaves(ir, &ty, "", LeafInput::Number(value)));
+        let leaves = Session::param_type(ir, path).and_then(|ty| OptionType::some_leaves(ir, &ty, "", HostValue::Real(value)));
         if let Some(leaves) = leaves {
             return Session::give_leaves(write, path, &leaves, format!("Some({value})"));
         }
@@ -609,23 +576,29 @@ impl Session {
         Ok(())
     }
 
-    /// Writes the `--param` entry `text` of `target`: a leaf of a composite takes a number or a flag, a whole param is read
-    /// by its type. A key param ([`ParamPath::selects_body`]) is an elaboration input already used, so its text is only
-    /// checked against its type; every other param, one an extern descriptor marks `STRUCTURAL` included, is written, as
-    /// the numeric request path writes it.
-    pub(crate) fn give_target_text(write: &mut HostWrite, ir: &Ir, target: &ParamTarget, text: &str) -> Result<(), Failure> {
-        match &target.leaf {
-            Some(leaf) => Session::give_request_leaf(write, ir, &target.param, leaf, &LeafInput::Text(text.to_string())),
-            None if target.param.selects_body(ir) => ParamText::read(ir, &target.param, text).map(|_| ()),
-            None => Session::give_text(write, ir, &target.param, text),
+    /// Gives `value`, a value of a request, to `target`. A key param ([`ParamPath::selects_body`]) is an elaboration input
+    /// already used, so the design holds the value and it is only checked against its type; every other param, one an extern
+    /// descriptor marks `STRUCTURAL` included, is written.
+    pub(crate) fn give_request(write: &mut HostWrite, ir: &Ir, target: &ParamTarget, value: &HostValue) -> Result<(), Failure> {
+        if target.param.selects_body(ir) {
+            return Session::refuse_value(ir, write.table(), target, value);
+        }
+        Session::give_value(write, ir, target, value)
+    }
+
+    /// `E0802` for a value the param or the leaf `target` names does not hold, with nothing written.
+    pub(crate) fn refuse_value(ir: &Ir, params: &Params, target: &ParamTarget, value: &HostValue) -> Result<(), Failure> {
+        match (&target.leaf, value) {
+            (Some(leaf), value) => params.leaf_change(&target.param.instance, &target.param.param, leaf, value).map(drop),
+            (None, HostValue::Real(real)) => target.param.refuse_unfit_number(ir, params, *real),
+            (None, other) => ParamText::read(ir, &target.param, &other.shown()).map(drop),
         }
     }
 
     /// Gives `value`, a value of the host, to `target`: a real is the number itself, any other value is read by the type.
     pub(crate) fn give_value(write: &mut HostWrite, ir: &Ir, target: &ParamTarget, value: &HostValue) -> Result<(), Failure> {
         match (&target.leaf, value) {
-            (Some(leaf), HostValue::Real(real)) => Session::give_leaf(write, &target.param, leaf, &LeafInput::Number(*real)),
-            (Some(leaf), other) => Session::give_leaf(write, &target.param, leaf, &LeafInput::Text(other.shown())),
+            (Some(leaf), value) => Session::give_leaf(write, &target.param, leaf, value),
             (None, HostValue::Real(real)) => Session::give_number(write, ir, &target.param, *real),
             (None, other) => Session::give_text(write, ir, &target.param, &other.shown()),
         }
@@ -745,7 +718,7 @@ impl Session {
     fn swept_of(ir: &Ir, spec: &RunSpec) -> Result<Option<ParamTarget>, Failure> {
         Ok(match &spec.analysis {
             RequestAnalysis::Dc { sweep, from, to, step } => {
-                let target = ParamTarget::resolve(ir, ir.top().path(), sweep)?;
+                let target = ParamTarget::resolve(ir, ir.top().path(), sweep, Some(&HostValue::Real(*from)))?;
                 // a sweep of a key param needs one elaboration per value, which a batch gives (`sweeps`): refused before
                 // anything compiles, and a param an extern descriptor marks once the descriptor is read
                 target.param.refuse_structural(ir, &ExternalStructure::NONE)?;
@@ -966,7 +939,11 @@ impl Session {
     /// A checked design elaborated at `top`. The before-run bindings of key params are elaboration inputs: the
     /// elaborator lowers the variant of their values; every other binding is written after.
     fn elaborated(design: Design, top: String, spec: &RunSpec) -> Result<(Arc<Ir>, String, DeclaredItems), Failure> {
-        let bound = piperine_language::elaboration::StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts).with_observed(&spec.print);
+        let bound = spec.params.iter().fold(piperine_language::elaboration::StructuralOverrides::none(), |bound, (entry, value)| match value {
+            HostValue::Real(number) => bound.with_numbers(&[(entry.clone(), *number)]),
+            other => bound.with_texts(&[(entry.clone(), other.shown())]),
+        });
+        let bound = bound.with_observed(&spec.print);
         let bound = bound.with_read_nodes(spec.named_nodes().map(|(_, entry)| entry));
         let bound = match &spec.analysis {
             RequestAnalysis::Dc { sweep, from, .. } => bound.with_first_point(sweep, *from),
@@ -1323,7 +1300,7 @@ impl Session {
         let FrontEnd { ir, top, declared, .. } = Session::elaborate(project, spec)?;
         let excluded = GradientParams::excluded(&ir, spec)?;
         let mut table = Params::of(&ir);
-        let sets_a_param = !spec.params.is_empty() || !spec.param_texts.is_empty();
+        let sets_a_param = !spec.params.is_empty();
         let compiled = if sets_a_param && !table.plan().bindings().is_empty() {
             // the derive functions alone are read, which a gradient does not change
             let transpiler = Transpiler::new(ir.clone()).map_err(|e| Failure::Backend(e.to_string()))?;
@@ -1334,15 +1311,8 @@ impl Session {
         let derive = Session::derive_of(compiled.as_ref());
         let mut write = HostWrite::over(&table);
         for (entry, value) in &spec.params {
-            let target = ParamTarget::resolve(&ir, ir.top().path(), entry)?;
-            match &target.leaf {
-                Some(leaf) => Session::give_request_leaf(&mut write, &ir, &target.param, leaf, &LeafInput::Number(*value))?,
-                None => Session::give_number(&mut write, &ir, &target.param, *value)?,
-            }
-        }
-        for (entry, text) in &spec.param_texts {
-            let target = ParamTarget::resolve_text(&ir, ir.top().path(), entry)?;
-            Session::give_target_text(&mut write, &ir, &target, text)?;
+            let target = ParamTarget::resolve(&ir, ir.top().path(), entry, Some(value))?;
+            Session::give_request(&mut write, &ir, &target, value)?;
         }
         write.commit(&mut table, derive, &mut Unbound)?;
         Ok((top, Metadata::of(&ir, &table, &declared, &excluded)))

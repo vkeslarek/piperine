@@ -1261,6 +1261,12 @@ impl StructuralOverrides {
         StructuralOverrides { entries: entries.iter().map(|(entry, value)| (entry.clone(), StructuralGiven::Number(*value))).collect(), ..StructuralOverrides::default() }
     }
 
+    /// These bindings and the numbers `numbers` (`<instance>.<param>`, value) after them.
+    pub fn with_numbers(mut self, numbers: &[(String, f64)]) -> StructuralOverrides {
+        self.entries.extend(numbers.iter().map(|(entry, value)| (entry.clone(), StructuralGiven::Number(*value))));
+        self
+    }
+
     /// These bindings and the texts `texts` (`<instance>.<param>`, text) after them: each read by the type of its param, so a
     /// unit enum's variant name, `None` and `Some(value)` select the variant of their value.
     pub fn with_texts(mut self, texts: &[(String, String)]) -> StructuralOverrides {

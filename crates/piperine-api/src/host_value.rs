@@ -58,6 +58,14 @@ impl HostValue {
         }
     }
 
+    /// The value as the refusal of a write shows it: a real bare, any other value in backticks, as the host wrote it.
+    pub(crate) fn refused_as(&self) -> String {
+        match self {
+            HostValue::Real(value) => value.to_string(),
+            other => format!("`{}`", other.shown().trim()),
+        }
+    }
+
     /// The cell of a table that shows it.
     pub fn cell(&self) -> TableCell {
         match self {

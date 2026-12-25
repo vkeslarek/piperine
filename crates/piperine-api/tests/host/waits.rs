@@ -184,7 +184,7 @@ fn a_crossing_of_a_signal_with_no_unknown_is_that_of_the_node_it_follows() {
     // the same solution, bit for bit
     let design = DESIGN.replace("    let c1 =", "    signal same: Electrical;\n    let c1 =") + "analog for Top { v(same) +> v(r#out); }\n";
     let stopped = |probe: &str| {
-        let extra = RequestOverrides { print: vec!["out".into(), "same".into()], params: vec![("f".to_string(), 1.0)], ..RequestOverrides::default() };
+        let extra = RequestOverrides { print: vec!["out".into(), "same".into()], params: vec![("f".to_string(), HostValue::Real(1.0))], ..RequestOverrides::default() };
         let mut session = Waits::session(&design, 2e-3, 1e-5, extra);
         session.set("v1.dc", HostValue::Real(1.0), At::Time(1e-4)).expect("a step");
         let stop = Waits::until(&mut session, Wait::Cross { probe: probe.into(), level: 0.5, direction: CrossDirection::Rising });
@@ -231,7 +231,7 @@ fn a_crossing_is_located_at_ln_two() {
     // than its slope times `ttol` and one tick. A crossing within `vntol` of the level is accepted whatever its time, so `vntol`
     // is made far smaller than that. The clock is slowed to leave the steps to the filter
     let (step, ttol, tick) = (1e-4, 1e-9, 1e-15);
-    let extra = RequestOverrides { ttol: Some(ttol), vntol: Some(1e-12), params: vec![("f".to_string(), 1.0)], ..RequestOverrides::default() };
+    let extra = RequestOverrides { ttol: Some(ttol), vntol: Some(1e-12), params: vec![("f".to_string(), HostValue::Real(1.0))], ..RequestOverrides::default() };
     let mut session = Waits::session(DESIGN, 2e-3, 1e-5, extra);
     session.set("v1.dc", HostValue::Real(1.0), At::Time(step)).expect("a step");
     let wait = Wait::Cross { probe: "v(out)".into(), level: 0.5, direction: CrossDirection::Rising };

@@ -123,8 +123,6 @@ FloatFormat	-	exception	the float format is carried by the converted value
 FloatFormat::binary	-	exception	the float format is carried by the converted value
 FloatFormat::bytes	-	exception	the float format is carried by the converted value
 FloatFormat::of	-	exception	the float format is carried by the converted value
-LeafInput	-	exception	leaf input text and numbers are internal to a host param write
-LeafInput::shown	-	exception	leaf input text and numbers are internal to a host param write
 LogicPattern	-	exception	four-state patterns are text on drive
 Metadata	Metadata	bound	the declared metadata
 Metadata	Metadata.aliases	bound	a field of the declared metadata
@@ -201,7 +199,6 @@ ParamPath::refuse_read_at_elaboration	-	exception	a host value is refused inside
 ParamTarget	-	exception	resolved param targets are internal to a host param write
 ParamTarget::label	-	exception	resolved param targets are internal to a host param write
 ParamTarget::resolve	-	exception	resolved param targets are internal to a host param write
-ParamTarget::resolve_text	-	exception	resolved param targets are internal to a host param write
 ParamText	-	exception	param text is read by the request and set
 ParamText::read	-	exception	param text is read by the request and set
 ParamText::option_inputs	-	exception	the text of a param is read inside the session; Python gives the value

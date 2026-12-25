@@ -162,10 +162,7 @@ impl Session {
         let action = format!("the set of `{path}`");
         Session::not_before(at, &action)?;
         let (ir, top) = (self.ir(), self.ir().top().path());
-        let target = match &value {
-            HostValue::Real(_) => ParamTarget::resolve(ir, top, path)?,
-            _ => ParamTarget::resolve_text(ir, top, path)?,
-        };
+        let target = ParamTarget::resolve(ir, top, path, Some(&value))?;
         target.param.refuse_structural(ir, self.design.compiled().external_structure())?;
         let time = self.action_time(at, &action)?;
         if matches!(time, ActionTime::BeforeRun) {

@@ -91,7 +91,7 @@ impl RequestSource {
             "points" => values.points = Some(count()?),
             "print" => values.print = strings()?,
             "streams" => values.streams = strings()?,
-            "params" => values.params.extend(self.numbers(v, "a table of param paths and numbers", &wrong)?),
+            "params" => values.params.extend(self.numbers(v, "a table of param paths and numbers", &wrong)?.into_iter().map(|(path, number)| (path, HostValue::Real(number)))),
             "csv" => values.csv = Some(path()?),
             "records" => values.records = Some(path()?),
             "plot" => values.plot = Some(path()?),
