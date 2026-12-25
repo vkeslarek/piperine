@@ -24,6 +24,7 @@ use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr, IrOrigin, Statement
 
 use crate::elaboration::constants::{Bindings, ConstFault, CountedRange};
 use super::core_sites::CoreSite;
+use crate::elaboration::structure::choices::ReducedArm;
 use crate::elaboration::digital::emitting_callables::{CapturedNames, InlinedArgument};
 use crate::elaboration::digital::records::InlinedCall;
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -367,22 +368,13 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The arm a `match` on `scrutinee` selects at elaboration, by the same two rules.
-    pub(in crate::elaboration) fn folded_selection(&mut self, scope: &ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm]) -> Option<usize> {
+    pub(in crate::elaboration) fn folded_selection(&mut self, scope: &ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm]) -> Option<ReducedArm> {
         let chain = self.structure().placement_chain(scope.values.frame);
         if let Some(selected) = self.structure().folded_arm(&scope.values.keys.clone(), &chain, scrutinee, arms) {
             return Some(selected);
         }
         let bindings = self.unrolled_bindings(scope)?;
-        let subject = self.state.constants.value(scrutinee, &bindings).ok()?;
-        for (position, arm) in arms.iter().enumerate() {
-            if arm.guard.is_some() {
-                return None;
-            }
-            if self.structure().constant_pattern_holds(&bindings, arm.pattern, subject)? {
-                return Some(position);
-            }
-        }
-        None
+        self.structure().constant_arm(&bindings, scrutinee, arms)
     }
 
     /// What a fold reads in `scope` when an unrolling has bound something: the frame's params and

@@ -20,7 +20,7 @@ use crate::elaboration::constants::{Bindings, ConstTree};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::bundle_references::BundleStart;
 use crate::msl::Span;
-use crate::pom::{BodyArm, BlockNode, BundlePlace, DeclarationId, DeclarationKind, FnData, BodyExpressionId, BodyExpressionKind, BodyPatternKind, LanguageItem, PatternId, PomResolution, BodyStatementKind};
+use crate::pom::{BodyArm, BlockNode, BundlePlace, DeclarationId, DeclarationKind, FnData, BodyExpressionId, BodyExpressionKind, BodyPatternKind, LanguageItem, PomResolution, BodyStatementKind};
 use crate::types::{Callee, CheckedType};
 
 /// One node argument of a probe.
@@ -659,38 +659,14 @@ impl AnalogLowering<'_, '_, '_> {
         self.state.constants.local_after(at, &stmts[from..to], local, &within.bindings)
     }
 
-    /// The name the pattern `pattern` binds to the whole value it is given, when it is only a name and no constant's.
-    fn bound_whole(&self, pattern: PatternId) -> Option<DeclarationId> {
-        match self.state.design.pattern_node(pattern).kind {
-            BodyPatternKind::Identifier { binding, resolution: PomResolution::Unresolved, sub: None, .. } => Some(binding),
-            _ => None,
-        }
-    }
-
-    /// The body of the arm of a `match` over `scrutinee` that its constant selects: the first whose pattern holds and whose guard
-    /// is true. `None` when the scrutinee or a guard does not fold, or no arm matches.
+    /// The body of the arm of a `match` over `scrutinee` that its constant selects (`StructureLowering::constant_arm`), the
+    /// names its pattern binds bound for what follows. `None` when the scrutinee or a guard does not fold, or no arm matches.
     fn selected_arm(&mut self, within: &mut ChoiceScope<'_>, scrutinee: BodyExpressionId, arms: &[BodyArm]) -> Option<BodyExpressionId> {
-        let subject = self.choice_value(within, scrutinee).ok()?;
-        for arm in arms {
-            match self.bound_whole(arm.pattern) {
-                Some(binding) => {
-                    within.bindings.unbind(binding);
-                    within.bindings.bind(binding, subject);
-                }
-                None if self.structure().constant_pattern_holds(&within.bindings, arm.pattern, subject)? => {}
-                None => continue,
-            }
-            let guarded = match arm.guard {
-                Some(guard) => match self.choice_value(within, guard) {
-                    Ok(TypeConstant::Bool(holds)) => holds,
-                    _ => return None,
-                },
-                None => true,
-            };
-            if guarded {
-                return Some(arm.body);
-            }
+        for read in std::iter::once(scrutinee).chain(arms.iter().filter_map(|arm| arm.guard)) {
+            self.bind_read_lets(within, read);
         }
-        None
+        let taken = self.structure().constant_arm(&within.bindings, scrutinee, arms)?;
+        within.bindings = within.bindings.overlaid(&taken.names);
+        Some(arms[taken.position].body)
     }
 }
