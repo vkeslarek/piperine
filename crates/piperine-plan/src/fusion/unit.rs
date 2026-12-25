@@ -8,8 +8,8 @@
 //! `pass_limit`. Two digital functions, because a function that reads a
 //! change writes only firings (ABI §7.3 condition 1): `evaluate` runs the definitions and writes `derived` and the
 //! outputs they drive; `events` runs the event heads and fires `trigger`. One reaction `react`, whose commit sites are
-//! 0 `registers`, 1 `fault`, then one per boundary output a member commits, then one per member `emit` in the order of
-//! `FusedSites`. A domain with no member reaction (a combinational one) has no `events`, no reaction, and no
+//! 0 `registers`, 1 `fault`, then one per member statement that commits a boundary output, then one per member `emit`, in
+//! the order of `FusedSites`: a statement of the unit stands for one statement of the source (part IV §12.1.4). A domain with no member reaction (a combinational one) has no `events`, no reaction, and no
 //! `registers`, `fault` or `trigger`; a domain with no definition has no `evaluate`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,6 +28,7 @@ use crate::digital::RecordLayout;
 use crate::error::PlanError;
 use crate::fusion::FusedDomainPlan;
 use crate::fusion::nets::{FusedNet, FusionInputs};
+use crate::fusion::order::FusedSites;
 use crate::fusion::state::{BoundaryInput, BoundarySource, FusedState, ReadAspects, SlotWriter};
 use crate::pin::PinLayout;
 use crate::plan::{BodyPlan, PlanSource};
@@ -202,7 +203,7 @@ impl FusedUnitPlan {
         }
         if reacts {
             builder.function(Self::events(&builder, &pins, &ambient));
-            builder.reaction(Self::react(&builder, &pins, &ambient));
+            builder.reaction(Self::react(&builder, &pins, &ambient, &plan.sites));
         }
         let name = Self::name(inputs, plan);
         let shape = builder.freeze().map_err(|refused| PlanError::new(&name, format!("the unit's shape is refused: {refused}")))?;
@@ -447,8 +448,8 @@ impl FusedUnitPlan {
 
     /// The reaction `react`, on `trigger`: reads what the event heads read (it finds which member reactions run, and
     /// runs the later passes of a closed domain), `pass_limit` and the ambient values the member reactions read; commits through 0 `registers`, 1 `fault`,
-    /// then each output a member commits, then each record of `FusedSites`.
-    fn react<'a>(builder: &ShapeBuilder, pins: &FusedUnitPins, ambient: &MemberAmbientReads) -> ReactionSpecification<'a> {
+    /// then each commit of a member to an output, one site per member statement (`FusedSites::commits`), then each record.
+    fn react<'a>(builder: &ShapeBuilder, pins: &FusedUnitPins, ambient: &MemberAmbientReads, member_sites: &FusedSites) -> ReactionSpecification<'a> {
         let mut reaction = ReactionSpecification::new(Self::REACT);
         reaction.triggering_events.extend(pins.trigger);
         let mut reads = Self::event_reads(pins);
@@ -459,7 +460,8 @@ impl FusedUnitPlan {
         }
         let whole = |pin: DiscretePinIndex| CommitSiteSpecification::discrete_pin(pin, 0, builder.write_length(Write::discrete_pin_value(pin)).unwrap_or(0));
         let mut sites: Vec<CommitSiteSpecification> = pins.registers.iter().chain(&pins.fault).map(|pin| whole(*pin)).collect();
-        sites.extend(pins.outputs.iter().filter(|(_, writer)| *writer == SlotWriter::Register).map(|(pin, _)| whole(pin.index)));
+        // over the whole output, as a pass keeps a commit by its place in the output
+        sites.extend(member_sites.commits.iter().map(|site| whole(pins.outputs[site.output].0.index)));
         sites.extend(pins.records.iter().map(|pin| whole(*pin)));
         for site in sites {
             reaction.commit_site(site);

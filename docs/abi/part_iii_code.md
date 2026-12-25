@@ -363,6 +363,8 @@ the calls); the last is the value. The index of a commit site is its position in
 reaction, and a producer lists the reactions of a body, and the sites of each reaction, **in the order
 of the commits in the source of the body**: two reactions that commit to one signal at one instant give
 the value of the last reaction in source order. A commit
+site stands for one commit statement of the source: a producer that runs the bodies of several instances
+as one device MUST give each statement of each instance a site of its own. A commit
 removes the pending commits of its own site, to overlapping bytes of the same element, that are due at
 or after its own due instant. One writer is allowed per net, and per element of an array net: the
 digital function that writes it, or the instance whose commit sites name it, or else the host.

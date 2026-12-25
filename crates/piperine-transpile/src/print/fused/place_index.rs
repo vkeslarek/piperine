@@ -7,7 +7,7 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 
 use piperine_ir::InstanceId;
-use piperine_plan::{BoundarySource, FusedDomainPlan, FusedNet, MemberReaction, SlotWriter};
+use piperine_plan::{BoundarySource, FusedDomainPlan, FusedNet, MemberReaction};
 
 /// Where a net of a member is in a unit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,12 +35,10 @@ pub struct PlaceIndex {
     params: HashMap<(InstanceId, u32), usize>,
     /// Each member's position among the domain's members.
     ordinals: HashMap<InstanceId, u32>,
-    /// The statement of the unit's reaction of each member record: `(member, reaction, member statement)`.
+    /// The statement of the unit's reaction of each member record and of each member commit to a boundary output: `(member, reaction, member statement)`.
     sites: HashMap<(InstanceId, u32, u32), u32>,
     /// The offset of the trigger byte of each member reaction.
     triggers: BTreeMap<MemberReaction, u32>,
-    /// How many boundary outputs before output `k` a register commits, by `k`.
-    committed_before: Vec<u32>,
     /// The lookups asked of the index.
     lookups: Cell<u64>,
     /// The entries the lookups scanned.
@@ -77,7 +75,7 @@ impl PlaceIndex {
         index
     }
 
-    /// Fills the tables of the unit's state bytes, members, sites and committed outputs.
+    /// Fills the tables of the unit's state bytes, members and sites.
     fn fill_bytes(&mut self, domain: &FusedDomainPlan) {
         let state = &domain.state;
         for slot in &state.register_previous {
@@ -95,10 +93,8 @@ impl PlaceIndex {
         for site in &domain.sites.sites {
             self.sites.entry((site.member, site.reaction, site.member_statement)).or_insert(site.statement);
         }
-        let mut committed = 0;
-        for output in &domain.boundary.outputs {
-            self.committed_before.push(committed);
-            committed += u32::from(output.writer == SlotWriter::Register);
+        for site in &domain.sites.commits {
+            self.sites.entry((site.member, site.reaction, site.member_statement)).or_insert(site.statement);
         }
     }
 
@@ -138,7 +134,8 @@ impl PlaceIndex {
         self.ordinals.get(&member).copied()
     }
 
-    /// The statement of the unit's reaction of statement `statement` of reaction `reaction` of `member`, a record.
+    /// The statement of the unit's reaction of statement `statement` of reaction `reaction` of `member`: a record,
+    /// or a commit to a boundary output.
     pub fn site(&self, member: InstanceId, reaction: u32, statement: u32) -> Option<u32> {
         self.count();
         self.sites.get(&(member, reaction, statement)).copied()
@@ -148,12 +145,6 @@ impl PlaceIndex {
     pub fn trigger(&self, reaction: MemberReaction) -> Option<u32> {
         self.count();
         self.triggers.get(&reaction).copied()
-    }
-
-    /// How many boundary outputs before output `k` a register commits.
-    pub fn committed_before(&self, k: usize) -> Option<u32> {
-        self.count();
-        self.committed_before.get(k).copied()
     }
 
     /// The lookups asked of the index since it was built.

@@ -10,7 +10,7 @@ use piperine_abi::device::ReactionOutcome;
 use piperine_abi::raw::status;
 use piperine_abi::shape::index::ReactionIndex;
 use piperine_ir::InstanceId;
-use piperine_plan::{FusedDomainPlan, FusedNet, FusedSites, PlanMode, PlanSource, PlanTarget, ReactionMode, SlotWriter};
+use piperine_plan::{FusedDomainPlan, FusedNet, FusedSites, PlanMode, PlanSource, PlanTarget, ReactionMode};
 
 use crate::fused_source::FusedDesign;
 use crate::fused_units::{NetSnapshot, Scenario, UnitLibrary, UnitRun};
@@ -80,7 +80,8 @@ impl<'a> ReactionOracle<'a> {
                 }
                 let outputs = &self.domain.boundary.outputs;
                 let k = outputs.iter().position(|o| o.net == net).unwrap_or_else(|| panic!("{} commits a net the unit does not hold", ir.instance(member).path()));
-                CommitTarget::Unit(FusedSites::FAULT + 1 + outputs[..k].iter().filter(|o| o.writer == SlotWriter::Register).count() as u32)
+                let site = self.domain.sites.commits.iter().find(|site| (site.output, site.member, site.reaction, site.member_statement) == (k, member, r, s)).expect("the site of a commit");
+                CommitTarget::Unit(site.statement)
             }
             PlanTarget::Record(_) => {
                 let site = self.domain.sites.sites.iter().find(|site| site.member == member && site.reaction == r && site.member_statement == s).expect("the site of a record");

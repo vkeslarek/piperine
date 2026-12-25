@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use piperine_abi::raw::{RawRead, aspect};
 use piperine_ir::{InstanceHandle, InstanceId, Ir};
-use piperine_plan::{BodyPlan, ReactionMode, FusedDomainPlan, FusedNet, FusedSites, FusedUnitPlan, MemberReaction, PlanMode, PlanSource, PlanTarget};
+use piperine_plan::{BodyPlan, ReactionMode, FusedDomainPlan, FusedNet, FusedUnitPlan, MemberReaction, PlanMode, PlanSource, PlanTarget};
 
 use crate::print::fused::place_index::{NetPlace, PlaceIndex};
 
@@ -285,14 +285,15 @@ impl MemberPlaces<'_> {
     }
 
     /// Where statement `s` of the member's reaction `r` goes: the index of a register slot, or
-    /// `runtime::MemberCommits::UNIT` with a statement of the unit's reaction (a committed boundary output, a record).
+    /// `runtime::MemberCommits::UNIT` with the statement of the unit's reaction that stands for this
+    /// one (a commit to a boundary output, a record).
     pub fn statement(&self, r: u32, s: u32) -> Option<u32> {
         let statement = self.plan.reactions().get(r as usize)?.statements.get(s as usize)?;
         let unit = |statement: u32| statement | (1 << 31);
         match statement.target {
             PlanTarget::Carrier(c) => match self.net_place(&self.net(c))? {
                 NetPlace::Register(k) => Some(k as u32),
-                NetPlace::Output(k) => Some(unit(FusedSites::FAULT + 1 + self.index.committed_before(k)?)),
+                NetPlace::Output(_) => Some(unit(self.index.site(self.instance.id(), r, s)?)),
                 NetPlace::Derived(_) | NetPlace::Input(_) => None,
             },
             PlanTarget::Record(_) => {
