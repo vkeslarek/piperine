@@ -88,10 +88,13 @@ Nothing of `content.html` is edited by this chapter. What its text takes over fr
 
 ## Host box
 
-Not written yet: the Python and Rust hosts of the kit were not built when the chapter was pushed. Planned question, one
-a single command cannot answer: "the smallest capacitor of the E6 series for which the fundamental of the two-stage
-ripple is under 1 mV, and the settling time that choice costs" (a loop over `c1.c` and `c2.c` that reads harmonic 1
-from `session.outcome.fourier`, stops at the first pass, then one `pz` run for the slow pole).
+"Both numbers for a row of parts", before "The analyses, side by side": `margin`, the programs
+`/var/tmp/book-part3-runs/an-host/margin.py` and `margin.rs` beside the chapter's final `smooth.msl`, run with
+`/var/tmp/book-kit/run-python.sh` and `run-rust.sh`; both print the eight lines of `margin.py.out`. For each E12 value
+from 680 pF to 2.2 nF: one `pss` run with `fourier` (ripple from the table at a print step of 0.1 µs, fundamental from
+the outcome) and one `pz` run (the slow pole). 820 pF, 1 nF and 1.2 nF meet both numbers. The plan of a 1 mV limit was
+dropped: the chapter's own task (10 mV, −30 700 per second) is the better question. The 1 nF row says 4.94 mV where
+the section's nine rows gave 4.8 mV; the page says why.
 
 ## Findings about the program
 

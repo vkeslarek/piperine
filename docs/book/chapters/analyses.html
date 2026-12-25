@@ -912,7 +912,88 @@ mid = 2.151042e-1</pre>
 
 <p>A line that fails is reported on the error output, and the shell goes on to the next line. A second <code>run</code> is such a line: a session runs once, and the message says that <code>continue</code> is what moves the stop. The command exits with 1 when any line failed, and with 0 otherwise.</p>
 
-<!-- HOST BOX: written when the kit's hosts are built; see analyses.notes.md, "Host box". -->
+<h3>Both numbers for a row of parts</h3>
+
+<p>The two stages met the task with 1&nbsp;nF. How much room is there around that value? The answer wants two analyses for each capacitor, a periodic steady state for the ripple and a pole-zero run for the settling, and one table that joins them. No single command makes it. A program does, over the E12 values from 680&nbsp;pF to 2.2&nbsp;nF:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run smooth.msl --top TwoStage --analysis pz --input u1 --output level --param c1.c=1.2e-9 --param c2.c=1.2e-9</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --top TwoStage --analysis pz --input u1 --output level --param c1.c=1.2e-9 --param c2.c=1.2e-9">run smooth: pz, top TwoStage
+
+kind  real         imag
+pole  -2.181695e5  0.000000e0
+pole  -3.183050e4  0.000000e0</pre>
+<pre data-lang="python" data-host-run="margin">import piperine
+
+E12 = [680e-12, 820e-12, 1.0e-9, 1.2e-9, 1.5e-9, 1.8e-9, 2.2e-9]     # the capacitor of both stages, in farads
+SLOWEST = -30.7e3      # the slow pole must lie to the left of this, in 1/s
+RIPPLE = 10e-3         # the most the level may move in a period, in volts
+
+print("     c    ripple, mV  fundamental, mV  slow pole, 1/s")
+for farads in E12:
+    both = {"c1.c": farads, "c2.c": farads}
+    with piperine.Session("smooth.msl", top="TwoStage", analysis="pss", period=4e-6, max_step=1e-9, print_step=0.1e-6,
+                          print=["level"], fourier=250e3, harmonics=3, params=both) as session:
+        level = session.run()["TwoStage.level"]
+        fundamental = session.outcome.fourier["TwoStage.level"].harmonics[1].magnitude
+    with piperine.Session("smooth.msl", top="TwoStage", analysis="pz", input="u1", output="level", params=both) as session:
+        poles = session.run()["real"]
+    ripple, slow = max(level) - min(level), max(poles)
+    verdict = "meets both" if ripple &lt; RIPPLE and slow &lt; SLOWEST else "too slow" if ripple &lt; RIPPLE else "too much ripple"
+    print(f"{farads * 1e9:4.2f}n  {ripple * 1e3:8.2f}  {fundamental * 1e3:13.2f}  {slow:14.0f}   {verdict}")</pre>
+<pre data-lang="rust" data-host-run="margin" data-host-lines="6-35">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, TableCell, Verdict};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let e12 = [680e-12, 820e-12, 1.0e-9, 1.2e-9, 1.5e-9, 1.8e-9, 2.2e-9_f64]; // the capacitor of both stages, in farads
+    let slowest = -30.7e3; // the slow pole must lie to the left of this, in 1/s
+    let limit = 10e-3; // the most the level may move in a period, in volts
+    let project = Project::file(Path::new("smooth.msl"))?;
+    let settings = Settings::from_environment()?;
+
+    println!("     c    ripple, mV  fundamental, mV  slow pole, 1/s");
+    for farads in e12 {
+        let both = vec![("c1.c".to_string(), farads), ("c2.c".to_string(), farads)];
+        let steady = RequestOverrides {
+            top: Some("TwoStage".into()), analysis: Some("pss".into()), period: Some(4e-6), max_step: Some(1e-9), print_step: Some(0.1e-6),
+            print: vec!["level".into()], fourier: Some(250e3), harmonics: Some(3), params: both.clone(), ..RequestOverrides::default()
+        };
+        let mut session = Session::open(&amp;project, &amp;project.request(None, &amp;steady)?, &amp;settings)?;
+        let table = session.run(&amp;mut Verdict::new())?;
+        let level: Vec&lt;f64&gt; = table.rows.iter().filter_map(|row| match row.last() { Some(TableCell::Real(volts)) =&gt; Some(*volts), _ =&gt; None }).collect();
+        let ripple = level.iter().cloned().fold(f64::MIN, f64::max) - level.iter().cloned().fold(f64::MAX, f64::min);
+        let fundamental = session.outcome().fourier[0].harmonics[1].magnitude;
+
+        let poles = RequestOverrides {
+            top: Some("TwoStage".into()), analysis: Some("pz".into()), input: Some("u1".into()), output: Some("level".into()), params: both, ..RequestOverrides::default()
+        };
+        let mut session = Session::open(&amp;project, &amp;project.request(None, &amp;poles)?, &amp;settings)?;
+        let table = session.run(&amp;mut Verdict::new())?;
+        // each row is the kind, the real part and the imaginary part
+        let slow = table.rows.iter().filter_map(|row| match row.get(1) { Some(TableCell::Real(real)) =&gt; Some(*real), _ =&gt; None }).fold(f64::MIN, f64::max);
+
+        let verdict = if ripple &gt;= limit { "too much ripple" } else if slow &lt; slowest { "meets both" } else { "too slow" };
+        println!("{:4.2}n  {:8.2}  {:13.2}  {slow:14.0}   {verdict}", farads * 1e9, ripple * 1e3, fundamental * 1e3);
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p>A request is the flags of the command line under their own names: <code>top</code>, <code>period</code>, <code>fourier</code>, <code>input</code>. The table of the steady state gives the ripple as the distance from its lowest to its highest row, and the print step is 0.1&nbsp;µs here so that few rows miss the extremes. What a run gives beside its table is in the session's outcome: the Fourier table of each printed signal, whose row 1 is the fundamental. The pole-zero table has the columns <code>kind</code>, <code>real</code> and <code>imag</code>, and the slow pole is the largest real part. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="margin">     c    ripple, mV  fundamental, mV  slow pole, 1/s
+0.68n     10.57           5.42          -56171   too much ripple
+0.82n      7.31           3.76          -46581   meets both
+1.00n      4.94           2.54          -38197   meets both
+1.20n      3.45           1.77          -31831   meets both
+1.50n      2.21           1.14          -25464   too slow
+1.80n      1.54           0.79          -21220   too slow
+2.20n      1.03           0.53          -17362   too slow</pre>
+
+<p>Three values meet both numbers, and the 1&nbsp;nF of the section sits in the middle of them. Below it, 680&nbsp;pF leaves 10.6&nbsp;mV of ripple. Above, 1.5&nbsp;nF puts the slow pole at −25&nbsp;464 per second, right of the −30&nbsp;700 the settling needs. The pencil agrees with each column. The slow pole is 0.382 over RC, so it passes −30&nbsp;700 at 1.24&nbsp;nF, between the two rows where the verdict changes.</p>
+
+<p>Far above its corner a second-order filter passes a share that falls with the square of RC: from 1&nbsp;nF to 2.2&nbsp;nF the fundamental should fall by 2.2², 4.84, and it falls from 2.54&nbsp;mV to 0.53&nbsp;mV, 4.8 times. The row of 1&nbsp;nF says 4.94&nbsp;mV where the section read 4.8&nbsp;mV from nine rows: the finer print step found the peaks between them.</p>
 
 <h3>The analyses, side by side</h3>
 
