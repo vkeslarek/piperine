@@ -475,6 +475,17 @@ mod discrete_rows {
     }
 
     #[test]
+    fn an_argument_of_an_array_port_is_judged_as_one_of_a_single_port() {
+        // POS-03 AC 2, row 13: an `in` port of an array takes an anonymous definition too, and admits `discrete` alone
+        let items = "fn clock() -> f64 { now() }\nmodule Child(in a: [Bit<f64>; 2]) { }\n";
+        let top = |body: &str| format!("{items}module Top(p: Electrical, in x: Bit<f64>) {{ {body} }}");
+        PositionSource::assert_refused(&top("let c = Child([v(p), 1.0]);"), "E0316", "[v(p), 1.0]", &["v"]);
+        PositionSource::assert_refused(&top("let c = Child([1.0, clock()]);"), "E0316", "[1.0, clock()]", &["clock", "now"]);
+        PositionSource::assert_refused(&top("let k = [v(p), 1.0]; let c = Child(k);"), "E0316", "k", &["v"]);
+        CheckedSource::assert_standard_top_clean(&top("let c = Child([2.0 * x, 1.0]);"), "Top");
+    }
+
+    #[test]
     fn pos03_ac3_argument_later_than_discrete_written_there_through() {
         // POS-03 AC 3, row 14: the argument of `at` admits `discrete`: a later read is `E0442`, written in the call, through a
         // `let` or a function, or read through a value input of the module that calls `at`
