@@ -14198,7 +14198,7 @@ Cards.d1.p   3.952058e-1</pre>
 <p>Two things in a card or on an instance concern how a run starts, not what the device is.</p>
 
 <ul>
-<li><strong><code>off</code></strong> tells the solver to begin its search for the operating point with the device's junctions at zero volts. It changes the path to the answer and not the answer. Use it, as in SPICE, to help a circuit with more than one stable state find the one you want.</li>
+<li><strong><code>off</code></strong> tells the solver to begin its search for the operating point with the device's junctions at zero volts. It changes the path to the answer and not the answer. Use it, as in SPICE, to help a circuit with more than one stable state find the one you want. The <code>--nodeset</code> flag of a run does the same for a node, and it comes before <code>off</code>.</li>
 <li><strong><code>ic</code></strong> and the params that start with <code>ic</code> (<code>icvds</code>, <code>icvbe</code>) give a voltage or a current the device has at the start of a transient. The device holds that value while the operating point of the transient is solved, and lets go at the first step. A capacitor's <code>ic</code> is its initial voltage; an inductor's is its initial current.</li>
 </ul>
 

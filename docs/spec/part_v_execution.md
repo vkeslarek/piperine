@@ -452,7 +452,10 @@ starts another round (step 4) instead of waiting for a step.
    corrects. A `set` made before the run binds the param; it is not a change (§5.3.11).
 3. *Solve* the equilibrium with that state. Newton starts from the host's nodesets (§18),
    else from the nodes' `= value`, else from zero; at a sweep point after the first it starts
-   from the point before (§16.1 rule 5). When Newton alone fails, the simulator
+   from the point before (§16.1 rule 5). A start value reaches the devices: the circuit is first
+   solved with each given node tied to its start value, and then, the ties gone, as it is, from
+   that solution. When the tied circuit does not converge, the start values are the first iterate
+   alone. *(PARA REVISÃO)* When Newton alone fails, the simulator
    uses continuation methods. A continuation method **MUST NOT** change the answer: the last
    solve is of the unmodified circuit.
 4. *Run the microstep loop*, starting with the reactions of `(0, 0)` (step 3.3 of §15),
@@ -942,6 +945,9 @@ function over a carrier (§14.7); each site keeps its last value.
    this site returned before. On the first iteration of an equilibrium solve, `x̂_{k−1}`
    is `seed` when given, else the last accepted value or the initial guess; at a sweep point
    that starts from the one before (§16.1 rule 5) it is the value held there, seed or not.
+   The solve around the start values of §16 step 3 and the one that lets them go are one
+   equilibrium solve: a site takes its seed at the first iteration of the first, and goes into the
+   second with the value it holds. *(PARA REVISÃO)*
 2. While the site still holds its seed and the limited value would fall below it, the
    seed is kept. A junction opens near its turn-on point (ngspice `MODEINITJCT`).
 3. `x̂_k` is the result of the call: it stands where the call stands, and a read of the branch's
@@ -962,7 +968,9 @@ function over a carrier (§14.7); each site keeps its last value.
 
 A **nodeset** is a starting potential the host gives for a node, by path. It is a hint, not
 an equation, so it is not model text. It is read only as Newton's starting point in step 3 of
-§16 and never changes a converged answer.
+§16. The answer is always one of the circuit's own; in a circuit with several operating points the
+nodeset chooses among them, and it comes before the `seed` of a `limit` (and so before the `off` of
+a device of `std::spice`). *(PARA REVISÃO)*
 
 > **Resolution.** Rules 6–8 are stated here. The tolerance of rule 5 is the simulator's
 > (Appendix C.2 gives the reference value).
