@@ -10,7 +10,7 @@ use std::path::Path;
 use crate::support;
 
 use piperine_language_fixtures::book_assembly::BookAssembly;
-use support::book::{BlockId, Book};
+use support::book::Book;
 use support::inventory::{Inventory, Verdict};
 
 /// The chapters of Part 6 and the appendix, which take only the voice and output rules.
@@ -18,6 +18,9 @@ const REFERENCE: [&str; 11] = ["cheatsheet", "core-std", "cli", "host", "solver"
 
 /// The chapters that carry the converter.
 const CONVERTER: [&str; 3] = ["mixed", "converter", "mcu-measure"];
+
+/// The stage of the `supply` package the converter chapters place: its module and the two aliases of it.
+const STAGES: [&str; 3] = ["PowerStage", "FastStage", "SlowStage"];
 
 /// The chapters of Part 1, each with those its contract names as "before".
 const BEFORE: [(&str, &[&str]); 13] = [
@@ -179,6 +182,15 @@ impl<'a> Chapter<'a> {
         let module = &self.html[at..];
         Some(module.split_once("\n}").map_or(module, |(body, _)| body))
     }
+
+    /// Does the chapter import a stage of the `supply` package (`use supply::..;`)?
+    fn imports_stage(&self) -> bool {
+        self.html
+            .split("use supply::")
+            .skip(1)
+            .filter_map(|after| after.split_once(';'))
+            .any(|(items, _)| items.split(|character: char| !(character.is_alphanumeric() || character == '_')).any(|item| STAGES.contains(&item)))
+    }
 }
 
 /// The rules over one Book, its inventory and its allowances.
@@ -215,28 +227,37 @@ impl<'a> Rubric<'a> {
         chapter.voice().into_iter().chain(chapter.drawn()).collect()
     }
 
-    /// The `shown` blocks of a chapter that are no file tree.
+    /// The blocks of a chapter, file trees apart, that nothing classifies: those with no row and those whose row
+    /// says `shown` or `pending`. A row is found by the block's text, its own id first, so a block that moved
+    /// keeps its verdict.
     fn shown(&self, chapter: &Chapter) -> Vec<String> {
-        self.inventory
+        let rows = self.inventory.blocks();
+        self.book
             .blocks()
-            .into_iter()
-            .filter(|row| row.verdict == Verdict::Shown && BlockId::parse(&row.id).is_some_and(|id| id.chapter == chapter.id))
-            .filter(|row| {
-                let block = self.book.blocks().iter().find(|block| block.id().to_string() == row.id);
-                block.is_some_and(|block| !(block.text().contains('\u{251c}') || block.text().contains('\u{2514}')))
+            .iter()
+            .filter(|block| block.id().chapter == chapter.id && !(block.text().contains('\u{251c}') || block.text().contains('\u{2514}')))
+            .filter_map(|block| {
+                let id = block.id().to_string();
+                let fingerprint = block.fingerprint().to_string();
+                let same_text = || rows.iter().filter(|row| row.fingerprint == fingerprint);
+                match same_text().find(|row| row.id == id).or_else(|| same_text().next()) {
+                    None => Some(format!("{id}: the block has no row and is no file tree")),
+                    Some(row) if matches!(row.verdict, Verdict::Shown | Verdict::Pending) => Some(format!("{id}: the block is only `shown` and is no file tree")),
+                    Some(_) => None,
+                }
             })
-            .map(|row| format!("{}: the block is only `shown` and is no file tree", row.id))
             .collect()
     }
 
-    /// The converter chapters held to the rubric declare the same `PowerStage`.
+    /// The converter chapters held to the rubric declare the same `PowerStage`, or import a stage of `supply`.
     fn one_family(&self) -> Vec<String> {
         let chapters = self.chapters();
         let held: Vec<&Chapter> = chapters.iter().filter(|chapter| CONVERTER.contains(&chapter.id) && !self.allowances.contains(&chapter.id)).collect();
         let first = chapters.iter().filter(|chapter| CONVERTER.contains(&chapter.id)).filter_map(Chapter::power_stage).next();
         held.into_iter()
             .filter_map(|chapter| match chapter.power_stage() {
-                None => Some(format!("{}: declares no `PowerStage`", chapter.id)),
+                None if chapter.imports_stage() => None,
+                None => Some(format!("{}: declares no `PowerStage` and imports no stage of `supply`", chapter.id)),
                 Some(text) if Some(text) != first => Some(format!("{}: its `PowerStage` is another text", chapter.id)),
                 Some(_) => None,
             })
@@ -364,10 +385,16 @@ fn a_planted_break_of_each_rule_is_found() {
     assert_eq!(broken("It prepares", "It closes"), ["demo: the Goal box lacks what it prepares (\"prepares\")"], "`demo` is the last of no part");
     assert_eq!(broken("<h3>", "<div class=\"callout status\"></div><h3>"), ["demo: has a `Status` callout"]);
     assert_eq!(broken("a second filter.", &"word ".repeat(131)).len(), 1);
-    assert_eq!(broken("<h3>", "<pre data-lang=\"text\">stream line, written by top\n0 1</pre><h3>"), ["demo: a block draws a stream by hand (\"stream <name>, written by\")"]);
+    let drawn = "stream line, written by top\n0 1";
+    let held = format!("block\tdemo#1\t{}\tholds\t-\t-\t-", support::book::Fingerprint::of(drawn));
+    assert_eq!(Planted::judged(&MET.replace("<h3>", &format!("<pre data-lang=\"text\">{drawn}</pre><h3>")), &held, "", Planted::every), ["demo: a block draws a stream by hand (\"stream <name>, written by\")"]);
 
     let listed = MET.replace("<h3>", "<pre data-lang=\"sh\">ls</pre><pre data-lang=\"text\">a/\n\u{2514}\u{2500}\u{2500} b</pre><h3>");
-    let rows = "block\tdemo#1\t0\tshown\t-\t-\t-\nblock\tdemo#2\t0\tshown\t-\t-\t-";
+    let row = |id: &str, text: &str, verdict: &str| format!("block\t{id}\t{}\t{verdict}\t-\t-\t-", support::book::Fingerprint::of(text));
+    let rows = &[row("demo#1", "ls", "shown"), row("demo#2", "a/\n\u{2514}\u{2500}\u{2500} b", "shown")].join("\n");
+    assert_eq!(Planted::judged(&listed, "", "", Planted::every), ["demo#1: the block has no row and is no file tree"]);
+    let moved = row("gone#7", "ls", "holds");
+    assert_eq!(Planted::judged(&listed, &moved, "", Planted::every), Vec::<String>::new(), "a moved block keeps its verdict");
     assert_eq!(Planted::judged(&listed, rows, "", Planted::every), ["demo#1: the block is only `shown` and is no file tree"]);
     assert_eq!(Planted::judged(&listed, rows, "demo", Planted::every), Vec::<String>::new(), "a listed chapter is not held");
 
@@ -381,7 +408,11 @@ fn a_planted_second_power_stage_and_a_planted_disorder_are_found() {
     let same = chapter("mixed", 1) + &chapter("converter", 1);
     assert_eq!(Planted::judged(&same, "", "", |rubric| rubric.one_family()), Vec::<String>::new());
     let other = chapter("mixed", 1) + &chapter("converter", 2) + "<section id=\"mcu-measure\" class=\"chapter\"></section>";
-    assert_eq!(Planted::judged(&other, "", "", |rubric| rubric.one_family()), ["converter: its `PowerStage` is another text", "mcu-measure: declares no `PowerStage`"]);
+    assert_eq!(Planted::judged(&other, "", "", |rubric| rubric.one_family()), ["converter: its `PowerStage` is another text", "mcu-measure: declares no `PowerStage` and imports no stage of `supply`"]);
+    let importing = chapter("mixed", 1) + "<section id=\"mcu-measure\" class=\"chapter\"><pre data-lang=\"msl\">use supply::{FastStage, Vdc};</pre></section>";
+    assert_eq!(Planted::judged(&importing, "", "", |rubric| rubric.one_family()), Vec::<String>::new());
+    let unrelated = importing.replace("FastStage, Vdc", "Resistor, Vdc");
+    assert_eq!(Planted::judged(&unrelated, "", "", |rubric| rubric.one_family()), ["mcu-measure: declares no `PowerStage` and imports no stage of `supply`"]);
 
     let order: Vec<String> = BEFORE.iter().map(|(id, _)| id.to_string()).rev().collect();
     assert!(Rubric::out_of_order(&order).contains(&"language: needs `welcome`, which does not come before it".to_string()));

@@ -577,42 +577,57 @@ Every output of these chapters comes from `origin/mcu/join` b63ed4b70, run with 
 
 - rust: #1, #3, #6, #11; text: #2, #8, #10, #13, #15, #17, #18; msl: #4; toml: #5; sh: #7, #9, #12, #14, #16
 
-## Blocks that are only shown
+## Blocks that nothing classifies yet
 
-The rubric lets only a file tree be `shown`. `rubric::only_file_trees_are_shown_in_a_chapter_held_to_the_rubric` is red on the blocks below and no allowance holds them: each writer classifies every block of their chapters (run, holds, refused or diag) until the count of the chapter is zero. The count is taken by the inventory ids as they stand, so it moves when the ids of moved blocks are written.
+The rubric lets only a file tree be `shown`. `rubric::only_file_trees_are_shown_in_a_chapter_held_to_the_rubric` is red on the blocks below (those with no inventory row and those whose row says `shown`; a row is found by the block's text) and no allowance holds them: each writer classifies every block of their chapters (run, holds, refused or diag) until the count of the chapter is zero.
 
-| chapter | only shown | writer |
+| chapter | not classified | writer |
 |---|---|---|
 | `welcome` | 12 | A |
-| `language` | 4 | C |
-| `values` | 6 | A |
-| `natures` | 2 | A |
-| `modules` | 2 | C |
-| `types` | 2 | A |
-| `analog` | 4 | C |
-| `digital` | 7 | A |
-| `mixed` | 6 | B |
-| `simulation` | 8 | C |
-| `errors` | 2 | A |
-| `packages` | 17 | B |
-| `exploring` | 8 | B |
-| `slopes` | 7 | B |
-| `sizing` | 20 | B |
-| `tolerances` | 10 | B |
-| `converter` | 20 | B |
-| `spice` | 13 | B |
-| `spice-passive` | 11 | B |
-| `spice-sources` | 10 | B |
-| `spice-diode` | 10 | A |
-| `bipolar` | 17 | A |
-| `spice-jfet` | 6 | A |
-| `spice-mos` | 19 | A |
-| `spice-bsim` | 15 | B |
-| `spice-soi` | 14 | C |
-| `spice-lines` | 8 | C |
+| `language` | 8 | C |
+| `values` | 10 | A |
+| `natures` | 12 | A |
+| `modules` | 19 | C |
+| `types` | 10 | A |
+| `analog` | 30 | C |
+| `digital` | 54 | A |
+| `mixed` | 35 | B |
+| `simulation` | 13 | C |
+| `analyses` | 55 | C |
+| `errors` | 28 | A |
+| `packages` | 34 | B |
+| `exploring` | 19 | B |
+| `slopes` | 18 | B |
+| `sizing` | 30 | B |
+| `tolerances` | 22 | B |
+| `converter` | 26 | B |
+| `spice` | 26 | B |
+| `spice-passive` | 26 | B |
+| `spice-sources` | 23 | B |
+| `spice-diode` | 20 | A |
+| `bipolar` | 43 | A |
+| `spice-jfet` | 21 | A |
+| `spice-mos` | 31 | A |
+| `spice-bsim` | 59 | B |
+| `spice-soi` | 29 | C |
+| `spice-lines` | 21 | C |
+| `mcu-first` | 13 | fourth list |
+| `mcu-measure` | 43 | fourth list |
+| `mcu-buses` | 17 | fourth list |
+| `mcu-time` | 32 | fourth list |
+| `mcu-targets` | 17 | fourth list |
+| `types-depth` | 11 | A |
+| `generics` | 10 | C |
+| `templates` | 18 | C |
+| `nets` | 11 | A |
+| `device-authoring` | 3 | C |
 | `cheatsheet` | 5 | A |
-| `cli` | 21 | C |
-| `solver` | 10 | A |
-| `pom` | 2 | A |
-| `compiler` | 1 | B |
-| total | 299 | |
+| `core-std` | 29 | C |
+| `cli` | 27 | C |
+| `host` | 4 | C |
+| `solver` | 16 | A |
+| `pom` | 6 | A |
+| `compiler` | 6 | B |
+| `abi` | 11 | A |
+| `coming-from` | 10 | B |
+| total | 1023 | |
