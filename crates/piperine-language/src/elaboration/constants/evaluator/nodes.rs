@@ -1,14 +1,18 @@
 //! Nodes in a fold (§3.1.5, §3.2.8): a run holds no node, so what names one, and whether an optional one is given, is known at
-//! elaboration alone. Where the caller asks for it (`Bindings::naming_nodes`), a name of a node is the constant
-//! [`CompositeKind::Node`] that holds the expression naming it, and a value with a node in a part (`H?`, a tuple of them) folds by the
-//! rules any value folds by: its patterns, the methods of `Option`, `?`, the functions called with it.
+//! elaboration alone. Where the caller asks for it ([`ConstEval::naming_nodes`]), a name of hardware (a node, a carrier, a bundle, an
+//! array of them) is the constant [`CompositeKind::Node`] that holds the expression naming it, and what chooses one folds by the rules
+//! any value folds by: `if` and `match`, blocks, `let`s and `return`s, the functions called, the patterns and methods of `Option`, `?`.
+//!
+//! What such a fold does not know (a probe, a param nothing binds) it carries as the presence probe does (`presence.rs`): a `let` or an
+//! argument that has no value is a fault where it is read, and nowhere else. A choice that reads one does not fold.
 
 use piperine_ir::{AggregateId, TypeConstant};
 
 use super::composite::{CompositeKind, ConstTree};
 use super::{Bindings, ConstEval, ConstFault};
-use crate::pom::{BodyExpressionId, BodyWalk, DeclarationId, PomResolution, BodyExpressionKind};
-use crate::types::CheckedType;
+use super::presence::PresenceProbe;
+use crate::pom::{BodyExpressionId, BodyExpressionKind, CallClass, DeclarationId};
+use crate::types::{Callee, CheckedType};
 
 impl ConstTree {
     /// The node `expression` names.
@@ -16,10 +20,11 @@ impl ConstTree {
         ConstTree::Composite { kind: CompositeKind::Node(expression), parts: Vec::new() }
     }
 
-    /// The expression that names the node this is; `None` for any other value.
+    /// The expression that names the node this is; `None` for any other value, and for a node read of a bundle a function names, which
+    /// no expression names outside it.
     pub(in crate::elaboration) fn as_node(&self) -> Option<BodyExpressionId> {
         match self {
-            ConstTree::Composite { kind: CompositeKind::Node(expression), .. } => Some(*expression),
+            ConstTree::Composite { kind: CompositeKind::Node(expression), parts } if parts.is_empty() => Some(*expression),
             _ => None,
         }
     }
@@ -50,27 +55,83 @@ impl Bindings {
 }
 
 impl ConstEval<'_, '_> {
-    /// The node `expr` names, where the evaluation names nodes and no name in `expr` is a local of it: a local names nothing
-    /// outside the evaluation. `None` for any other expression.
-    pub(super) fn named_node(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<TypeConstant> {
-        if !bindings.names_nodes() || !matches!(self.typed(expr), Some(CheckedType::Node(_) | CheckedType::AnyNode)) {
-            return None;
-        }
-        let mut below = Vec::new();
-        BodyWalk::new(self.design).descendants_depth_first(expr, &mut below);
-        let reads_a_local = below.into_iter().any(|at| match &self.design.expression_node(at).kind {
-            BodyExpressionKind::Path(path) => self.design.path_node(*path).segments.last().is_some_and(|segment| matches!(segment.resolution, PomResolution::Declaration(name) if self.locals.contains_key(&name))),
-            _ => false,
-        });
-        (!reads_a_local).then(|| self.make(CompositeKind::Node(expr), Vec::new()))
+    /// What `evaluate` gives where a name of hardware is the constant of it.
+    pub(in crate::elaboration) fn naming_nodes<T>(&mut self, evaluate: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = self.probe.replace(PresenceProbe::naming_nodes());
+        let found = evaluate(self);
+        self.probe = outer;
+        found
     }
 
     /// The value of `expr` over `bindings`, the nodes in it named, with the locals its own.
     pub(in crate::elaboration) fn value_with_nodes(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<ConstTree, ConstFault> {
         let outer = std::mem::take(&mut self.locals);
-        let value = self.tree(expr, bindings);
+        let value = self.naming_nodes(|this| {
+            let tree = this.tree(expr, bindings)?;
+            this.all_known(&tree).map(|()| tree)
+        });
         self.locals = outer;
         self.leaving = None;
         value
+    }
+
+    /// The fault of the first unknown part of `tree`, when it has one.
+    fn all_known(&self, tree: &ConstTree) -> Result<(), ConstFault> {
+        match tree {
+            ConstTree::Scalar(value) => self.unknown_of(*value).map_or(Ok(()), |fault| Err(fault.clone())),
+            ConstTree::Composite { parts, .. } => parts.iter().try_for_each(|part| self.all_known(part)),
+        }
+    }
+
+    /// The hardware `expr` names, where the evaluation names it. A field or an element of what a local or a choice stands for keeps that
+    /// as its one part. `None` for a value, and for what gives hardware once it is run: a choice, a block, a call, a local.
+    pub(super) fn named_node(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
+        if !self.names_nodes() || !self.typed(expr).is_some_and(|ty| self.is_hardware(&ty)) {
+            return None;
+        }
+        let bundle = match &self.design.expression_node(expr).kind {
+            BodyExpressionKind::Path(_) if self.held_name(expr, bindings) => return None,
+            BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. } => match self.chain_bundle(expr, bindings)? {
+                Ok(bundle) => bundle,
+                Err(fault) => return Some(Err(fault)),
+            },
+            BodyExpressionKind::Call { class: CallClass::Instance { .. }, .. } => None,
+            BodyExpressionKind::Call { .. } if !matches!(self.types.callee(expr), Some(Callee::Module(_))) => return None,
+            BodyExpressionKind::Parenthesized(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Try(_) | BodyExpressionKind::MethodCall { .. } => return None,
+            _ => None,
+        };
+        Some(Ok(self.make(CompositeKind::Node(expr), bundle.into_iter().collect())))
+    }
+
+    /// What the chain of fields and indexes `expr` starts at, when a local or an expression that is run gives it, else nothing: the whole
+    /// chain names the hardware. `None` when it starts at a local that is no hardware (a tuple of nodes), a part of which is read.
+    fn chain_bundle(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<Result<Option<TypeConstant>, ConstFault>> {
+        let start = self.design.bundle_chain_start(expr);
+        if self.held_name(start, bindings) {
+            let held = self.fold(start, bindings);
+            let is_node = |held: &TypeConstant| self.composite_of(*held).is_some_and(|composite| matches!(composite.kind, CompositeKind::Node(_)));
+            return held.as_ref().map_or(true, is_node).then_some(held.map(Some));
+        }
+        let is_run = !matches!(self.design.expression_node(start).kind, BodyExpressionKind::Path(_)) && self.typed(start).is_some_and(|ty| self.is_bundle(&ty));
+        Some(if is_run { self.fold(start, bindings).map(Some) } else { Ok(None) })
+    }
+
+    /// Whether `expr` is a name the evaluation holds a value of.
+    fn held_name(&self, expr: BodyExpressionId, bindings: &Bindings) -> bool {
+        self.design.path_declaration(expr).is_some_and(|name| self.locals.contains_key(&name) || bindings.get(name).is_some())
+    }
+
+    /// Whether a value of type `ty` is hardware: a node, a carrier, a bundle, or an array of one.
+    fn is_hardware(&self, ty: &CheckedType) -> bool {
+        match ty {
+            CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Carrier { .. } => true,
+            CheckedType::Array(element, _) => self.is_hardware(element),
+            _ => self.is_bundle(ty),
+        }
+    }
+
+    /// Whether `ty` is a bundle.
+    fn is_bundle(&self, ty: &CheckedType) -> bool {
+        matches!(ty, CheckedType::Struct(nominal) if self.design.is_bundle_struct(nominal.declaration))
     }
 }

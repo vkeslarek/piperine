@@ -575,6 +575,9 @@ impl<'d, 't> ConstEval<'d, 't> {
         if let Some(held) = self.held_operand(expr, bindings) {
             return held;
         }
+        if let Some(node) = self.named_node(expr, bindings) {
+            return node;
+        }
         let kind = self.design.expression_node(expr).kind.clone();
         match &kind {
             BodyExpressionKind::Literal(lit) => self.literal(expr, &lit.kind),
@@ -586,8 +589,6 @@ impl<'d, 't> ConstEval<'d, 't> {
             // `Alias { .. }`: the chain's bindings, then the fields written (§8.6.9)
             BodyExpressionKind::Struct { class: StructClass::Template(module), fields, .. } => self.template_literal(expr, *module, &self.design.fields_through_alias(self.design.alias_named_by(expr), fields), bindings),
             BodyExpressionKind::Struct { path, fields, .. } => self.struct_value(expr, *path, fields, bindings),
-            // a node of a bundle or of an array of nodes
-            BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. } if let Some(node) = self.named_node(expr, bindings) => Ok(node),
             // an item of a placed instance (`instance_reads.rs`)
             BodyExpressionKind::Field { .. } if let Some(item) = self.instance_item(expr, bindings) => item,
             BodyExpressionKind::Field { expression: recv, name, .. } => self.field_value(expr, *recv, &name.text, bindings),

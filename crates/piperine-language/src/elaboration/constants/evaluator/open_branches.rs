@@ -27,7 +27,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// probe does not follow, while the probe has branches left to explore.
     pub(super) fn opens_branch(&self, fault: &ConstFault) -> bool {
         let reads_unknown = matches!(fault, ConstFault::UnboundParam { .. } | ConstFault::Dynamic { .. } | ConstFault::Internal { .. });
-        reads_unknown && self.probe.as_ref().is_some_and(|probe| probe.branches_opened < Self::MOST_BRANCHES_OPENED)
+        reads_unknown && self.probe.as_ref().is_some_and(|probe| !probe.names_nodes && probe.branches_opened < Self::MOST_BRANCHES_OPENED)
     }
 
     /// Records the param `fault` reads, when it is a read of one, and the params that decide beside it: they decide which way the

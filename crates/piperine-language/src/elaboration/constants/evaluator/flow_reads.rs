@@ -323,11 +323,12 @@ impl ConstEval<'_, '_> {
     }
 
     /// Whether a probe goes on past the statement `statement`, which ended with `fault`: every local it binds or writes then stands for
-    /// the fault. Only the flow of a body goes on, past a statement that gives no value and leaves no block.
+    /// the fault. Only the flow of a body and an evaluation that names nodes go on, past a statement that gives no value and leaves no block.
     pub(super) fn passes_over(&mut self, statement: BodyStatementId, fault: &ConstFault) -> bool {
-        let Some(flow) = self.probe.as_ref().map(|probe| probe.flow) else { return false };
+        let Some(probe) = self.probe.as_ref() else { return false };
+        let goes_on = probe.names_nodes || probe.flow.is_some();
         // a statement of the body itself is read by no one but through the locals it leaves, whatever its fault is
-        let of_the_body = flow == Some(self.depth);
+        let of_the_body = probe.names_nodes || probe.flow == Some(self.depth);
         if matches!(fault, ConstFault::Leaves { .. }) || !(of_the_body || self.opens_branch(fault)) {
             return false;
         }
@@ -336,7 +337,7 @@ impl ConstEval<'_, '_> {
             written.extend(self.design.pattern_bindings(*pattern));
         }
         self.forget(written, fault);
-        flow.is_some() && !self.gives_a_value(statement) && !self.may_leave(statement)
+        goes_on && !self.gives_a_value(statement) && !self.may_leave(statement)
     }
 
     /// Whether `statement` is an expression that gives its block a value.
