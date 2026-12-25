@@ -164,13 +164,16 @@ fn spinning_firmware_trips_the_watchdog() {
         (&requested, RequestOverrides { param_texts: vec![("core.watchdog".into(), "0.2".into())], ..transient() }),
     ];
     for (detached, (design, overrides)) in (1..).zip(runs) {
+        // the run alone is timed: the design is compiled as the session opens
+        let mut session = design.open_with(overrides).unwrap_or_else(|f| panic!("{}", f.report()));
         let started = std::time::Instant::now();
-        let report = design.run_failure_with(overrides);
+        let report = session.run(&mut Ignore).err().expect("the firmware fails the run").report();
+        let took = started.elapsed();
         assert!(report.contains("`Top.core`"), "the instance path: {report}");
         // the hangs of this process in `mcu_spin`, counted: a thread cannot be stopped, so the fault says it is detached
         let fault = format!("the firmware made no HAL call for 0.2 s of real time after t = 1e-6 s (a loop with no HAL call?); its thread is detached and holds one core until the process exits ({detached} detached in this firmware library)");
         assert!(report.contains(&fault), "the watchdog, the last firmware time and the detached thread: {report}");
-        assert!(started.elapsed() < std::time::Duration::from_secs(10), "the run ends at the watchdog, not the default 10 s");
+        assert!(took < std::time::Duration::from_secs(10), "the run ends at the watchdog, not the default 10 s: {took:?}");
     }
 }
 
