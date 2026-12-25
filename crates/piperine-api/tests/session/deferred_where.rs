@@ -65,7 +65,7 @@ impl ScaleDesign {
         let file = directory.path().join("deferred.msl");
         std::fs::write(&file, design).expect("write");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let params = params.iter().map(|(path, text)| (path.to_string(), HostValue::Text(text.to_string()))).collect();
+        let params = params.iter().map(|(path, text)| (path.to_string(), piperine_api::HostValue::Text(text.to_string()))).collect();
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["y".into()], params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;

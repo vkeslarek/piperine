@@ -397,6 +397,7 @@ impl Plot {
 
 #[cfg(test)]
 mod tests {
+    use crate::request::RequestGrid;
     use super::*;
 
     /// The table and analysis a plot is built from.

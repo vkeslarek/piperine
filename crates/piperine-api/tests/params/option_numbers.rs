@@ -246,7 +246,7 @@ impl Drawn {
     /// The source `v1.dc` given `params`, built.
     fn of(params: &[(&str, f64)]) -> Drawn {
         let sources = Sources::of(DRAWN);
-        let params = params.iter().map(|(path, value)| (path.to_string(), *value)).collect();
+        let params = params.iter().map(|(path, value)| (path.to_string(), piperine_api::HostValue::Real(*value))).collect();
         let spec = sources.request(RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), print: vec!["mid".into()], params, ..RequestOverrides::default() });
         let design = CompiledDesign::build(&sources.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         Drawn { sources, spec, design }

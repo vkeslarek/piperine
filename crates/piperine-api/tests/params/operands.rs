@@ -21,7 +21,7 @@ impl OperandRun {
         let file = directory.path().join("operand.msl");
         std::fs::write(&file, SOURCE).expect("write");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["a".into()], params, ..RequestOverrides::default() };
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["a".into()], params: params.into_iter().map(|(path, value)| (path, piperine_api::HostValue::Real(value))).collect(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }

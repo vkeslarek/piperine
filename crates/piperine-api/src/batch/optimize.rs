@@ -21,7 +21,7 @@ use crate::gradients::{GradientEntry, Gradients, NoGradient};
 use crate::host_value::HostValue;
 use crate::record::{Record, RecordField};
 use crate::render_number::RenderNumber;
-use crate::request::{RequestAnalysis, RunSpec};
+use crate::request::RunSpec;
 use crate::session::{ParamPath, ParamTrial};
 use crate::table::TableCell;
 use crate::verdict::{TargetMargin, Verdict};

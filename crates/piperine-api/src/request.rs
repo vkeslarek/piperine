@@ -625,7 +625,7 @@ points = 5
         assert_eq!(step.analysis, RequestAnalysis::Transient { stop: 10e-6, max_step: Some(10e-9), print_step: Some(1e-6), from: Some(2e-6) });
         assert_eq!(step.print, ["out", "i(v1)"]);
         assert_eq!(step.streams, ["trip", "checks"]);
-        assert_eq!(step.params, [("r1.r".to_string(), 2000.0), ("c1.c".to_string(), 1.0)], "an integer is a number");
+        assert_eq!(step.params, [("r1.r".to_string(), HostValue::Real(2000.0)), ("c1.c".to_string(), HostValue::Real(1.0))], "an integer is a number");
         assert_eq!(step.csv.as_deref(), Some(Path::new("out/step.csv")));
         assert_eq!(step.records.as_deref(), Some(Path::new("out/step.jsonl")));
         assert_eq!(step.plot.as_deref(), Some(Path::new("out/step.svg")));
@@ -800,12 +800,12 @@ points = 5
     fn a_flag_overrides_a_key() {
         // CLI-03 AC 3: the flag wins; a key no flag names keeps the table's value
         let table = RunManifest::one("[run.a]\nanalysis = \"transient\"\nstop = 1e-3\nprint_step = 1e-4\nprint = [\"out\"]\nparams = { \"r1.r\" = 2000.0 }\n");
-        let flags = RequestOverrides { stop: Some(2e-3), print: vec!["vin".into()], params: vec![("r1.r".into(), 1000.0)], ..RequestOverrides::default() };
+        let flags = RequestOverrides { stop: Some(2e-3), print: vec!["vin".into()], params: vec![("r1.r".into(), HostValue::Real(1000.0))], ..RequestOverrides::default() };
         let merged = table.merged(&flags).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!(merged.analysis, RequestAnalysis::Transient { stop: 2e-3, max_step: None, print_step: Some(1e-4), from: None });
         assert_eq!(merged.print, ["vin"], "a list flag replaces the key");
         // CLI-10 AC 1: the table's params first, then the flags'
-        assert_eq!(merged.params, [("r1.r".to_string(), 2000.0), ("r1.r".to_string(), 1000.0)]);
+        assert_eq!(merged.params, [("r1.r".to_string(), HostValue::Real(2000.0)), ("r1.r".to_string(), HostValue::Real(1000.0))]);
         assert_eq!(merged.name, "a");
         // no flag: the table's request unchanged
         assert_eq!(table.merged(&RequestOverrides::default()).ok().as_ref(), Some(&table));

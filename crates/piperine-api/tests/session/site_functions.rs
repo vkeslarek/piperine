@@ -82,7 +82,7 @@ impl DelayedRamp {
         let file = directory.path().join("look_back.msl");
         std::fs::write(&file, &source).expect("write");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
-        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(1.1e-3), max_step: Some(1e-5), params, ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(1.1e-3), max_step: Some(1e-5), params: params.into_iter().map(|(path, value)| (path, piperine_api::HostValue::Real(value))).collect(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{source}: {f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{source}: {f}"));
         let mut kept = Kept(Vec::new());

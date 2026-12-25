@@ -6,7 +6,7 @@ use piperine_plan::{GradientReach, GradientReads};
 
 use super::{GradientAvailability, NoGradientReason};
 use crate::failure::Failure;
-use crate::request::{RequestAnalysis, RunSpec};
+use crate::request::RunSpec;
 use crate::session::{ParamPath, ParamTarget};
 
 /// The params a request differentiates by, those of `gradients` or of the `wrt` of a `sens` run, and those it gives no gradient.

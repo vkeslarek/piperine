@@ -6,7 +6,6 @@
 use std::cell::Cell;
 
 use super::design_cache::DesignCache;
-use crate::verdict::Verdict;
 use super::generator::DrawGenerator;
 use super::point::{BatchPoint, PointOutcome};
 use super::runner::BatchRunner;

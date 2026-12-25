@@ -22,7 +22,7 @@ struct CountRun;
 impl CountRun {
     /// The outcome of the operating point with `r1.share` set to `share`.
     fn outcome(share: f64) -> Result<(), Failure> {
-        let overrides = RequestOverrides { analysis: Some("op".into()), print: vec!["a".into()], params: vec![("r1.share".into(), HostValue::Real(share))], ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("op".into()), print: vec!["a".into()], params: vec![("r1.share".into(), piperine_api::HostValue::Real(share))], ..RequestOverrides::default() };
         CountRun::table(SOURCE, overrides).map(|_| ())
     }
 
@@ -39,7 +39,7 @@ impl CountRun {
 
     /// The numbers of the table of `analysis` over `PARALLEL_SOURCES` with `copies` sources, row by row.
     fn numbers(copies: f64, analysis: &str, asked: RequestOverrides) -> Vec<f64> {
-        let overrides = RequestOverrides { analysis: Some(analysis.into()), params: vec![("Top.copies".into(), HostValue::Real(copies))], ..asked };
+        let overrides = RequestOverrides { analysis: Some(analysis.into()), params: vec![("Top.copies".into(), piperine_api::HostValue::Real(copies))], ..asked };
         let table = CountRun::table(PARALLEL_SOURCES, overrides).unwrap_or_else(|f| panic!("{analysis} of {copies} copies: {f}"));
         table.rows.iter().flatten().filter_map(|cell| if let TableCell::Real(value) = cell { Some(*value) } else { None }).collect()
     }

@@ -3,7 +3,6 @@
 use std::io::{self, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::composite::CellShape;
 use crate::failure::Failure;
 use crate::number_cell::WideCell;
 use crate::probe::Probe;
@@ -432,6 +431,7 @@ mod tests {
     use crate::composite::CompositeCell;
     use crate::number_cell::{FloatCell, FloatFormat};
     use crate::request::RequestGrid;
+    use crate::composite::CellShape;
 
     /// The probes, the analyses and the tables the tests write by hand.
     struct Written;

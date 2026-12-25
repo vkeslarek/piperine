@@ -80,7 +80,7 @@ impl MixedAnalysis {
             from: Some(1e3),
             to: Some(1e7),
             per_decade: Some(10),
-            params: vec![("v1.dc".into(), HostValue::Real(dc))],
+            params: vec![("v1.dc".into(), piperine_api::HostValue::Real(dc))],
             print: vec!["filtered".into()],
             ..RequestOverrides::default()
         };
