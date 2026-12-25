@@ -224,13 +224,13 @@ impl<'a> AdjointSolver<'a> {
         ))
     }
 
-    /// Prepares adjoint sensitivity analysis with the default convergence policy.
+    /// Prepares adjoint sensitivity analysis with the context's convergence policy.
     pub fn new(
         circuit: &'a mut CircuitInstance,
         options: AdjointOptions,
         context: AnalysisContext,
     ) -> Result<Self> {
-        Ok(Self { circuit, options, context, policy: Policy::default() })
+        Ok(Self { circuit, options, policy: context.policy.clone(), context })
     }
 
     /// Solve `Jᵀλ = ∂f/∂x` once at the converged operating point and combine

@@ -5,6 +5,9 @@
 //! from the other. So the infinite part is taken out before any root is computed: rows are combined until every row either holds a
 //! derivative or holds none, and a row without one, `0 = Σ a_j x_j`, gives one unknown by the others and leaves with it. What is
 //! left has a regular `C`, and its roots are all of the finite ones.
+//!
+//! The same exact combining of rows gives the solution of the pencil beside `s = 0` where the static part has none
+//! ([`ZeroFrequencyPencil`]): the limit a transfer function has at zero frequency, or the proof that it has none.
 
 use ndarray::Array2;
 use num_complex::Complex;
@@ -36,6 +39,12 @@ impl TermMatrix {
         self.entries[[row, column]] = if sum.abs() <= Self::ROUNDINGS * f64::EPSILON * term { 0.0 } else { sum };
     }
 
+    /// Makes the entry at (`row`, `column`) `value`, its own largest term.
+    fn set(&mut self, row: usize, column: usize, value: f64) {
+        self.entries[[row, column]] = value;
+        self.terms[[row, column]] = value.abs();
+    }
+
     /// Adds `factor` times row `source` to row `target`, over `columns`.
     fn add_row(&mut self, target: usize, source: usize, factor: f64, columns: &[usize]) {
         for &column in columns {
@@ -55,6 +64,114 @@ impl TermMatrix {
             .map(|(row, column, width, height)| ((size(row, column) / width) * (size(row, column) / height), (row, column)))
             .max_by(|(one, _), (other, _)| one.total_cmp(other))
             .map(|(_, place)| place)
+    }
+}
+
+/// The system `(G + sC)·x = b` beside `s = 0`, for a circuit whose `G` alone gives no solution: one that integrates, or a node that
+/// only capacitors reach.
+///
+/// A combination of rows whose `G` part is 0 reads `s·(c·x) = b`, so it is divided by `s`: `c` takes its place in `G` and its right
+/// side turns into a term in `1/s`. Once `G` is regular the solution is a series in `s` whose terms in `1/s, 1/s², …` say what grows
+/// without bound as the frequency falls, and whose constant term is the limit of all the rest.
+#[derive(Clone, Debug)]
+pub(crate) struct ZeroFrequencyPencil {
+    /// `G`.
+    fixed: TermMatrix,
+    /// `C`.
+    derivative: TermMatrix,
+    /// The right side: column `k` is its term in `s⁻ᵏ`.
+    drive: TermMatrix,
+}
+
+impl ZeroFrequencyPencil {
+    /// The system of the square matrices `fixed` and `derivative`, with no right side yet.
+    pub(crate) fn new(fixed: &Array2<f64>, derivative: &Array2<f64>) -> ZeroFrequencyPencil {
+        let size = fixed.nrows();
+        ZeroFrequencyPencil { fixed: TermMatrix::new(fixed), derivative: TermMatrix::new(derivative), drive: TermMatrix::new(&Array2::zeros((size, size + 2))) }
+    }
+
+    /// Whether the matrix `fixed` alone gives a solution: no combination of its rows is 0.
+    pub(crate) fn determines(fixed: &Array2<f64>) -> bool {
+        let size = fixed.nrows();
+        Self::new(fixed, &Array2::zeros((size, size))).eliminate().1.is_empty()
+    }
+
+    /// The solution for the right side `drive`: the vectors of its terms in `s⁰, s⁻¹, …`, the first one always there. `None` for a
+    /// system that is singular at every `s`.
+    pub(crate) fn terms(&self, drive: &[f64]) -> Option<Vec<Vec<f64>>> {
+        let mut system = self.clone();
+        for (row, value) in drive.iter().enumerate() {
+            system.drive.add(row, 0, *value);
+        }
+        // each division takes a root at 0 from the determinant, whose degree is at most the number of rows
+        for _ in 0..=drive.len() {
+            let (pivots, idle) = system.eliminate();
+            if idle.is_empty() {
+                return Some(system.expand(&pivots));
+            }
+            system.divide(&idle);
+        }
+        None
+    }
+
+    /// Combines rows until `G` is triangular over its pivots, `(row, column)` in order. The rows it leaves with no `G` part.
+    fn eliminate(&mut self) -> (Vec<(usize, usize)>, Vec<usize>) {
+        let all: Vec<usize> = (0..self.fixed.entries.nrows()).collect();
+        let powers: Vec<usize> = (0..self.drive.entries.ncols()).collect();
+        let (mut rows, mut columns, mut pivots) = (all.clone(), all.clone(), Vec::new());
+        while let Some((pivot_row, pivot_column)) = self.fixed.pivot(&rows, &columns) {
+            rows.retain(|&row| row != pivot_row);
+            for &row in &rows {
+                let factor = -self.fixed.entries[[row, pivot_column]] / self.fixed.entries[[pivot_row, pivot_column]];
+                if factor != 0.0 {
+                    self.fixed.add_row(row, pivot_row, factor, &columns);
+                    self.fixed.entries[[row, pivot_column]] = 0.0;
+                    self.derivative.add_row(row, pivot_row, factor, &all);
+                    self.drive.add_row(row, pivot_row, factor, &powers);
+                }
+            }
+            columns.retain(|&column| column != pivot_column);
+            pivots.push((pivot_row, pivot_column));
+        }
+        (pivots, rows)
+    }
+
+    /// Divides each row of `idle`, which has no `G` part, by `s`.
+    fn divide(&mut self, idle: &[usize]) {
+        for &row in idle {
+            for column in 0..self.fixed.entries.ncols() {
+                self.fixed.set(row, column, self.derivative.entries[[row, column]]);
+                self.derivative.set(row, column, 0.0);
+            }
+            for power in (1..self.drive.entries.ncols()).rev() {
+                self.drive.set(row, power, self.drive.entries[[row, power - 1]]);
+            }
+            self.drive.set(row, 0, 0.0);
+        }
+    }
+
+    /// The terms of the solution, `G` being triangular over `pivots`: `G·x_k = b_k − C·x_(k+1)`, from the highest power of `1/s`
+    /// that drives anything down.
+    fn expand(&self, pivots: &[(usize, usize)]) -> Vec<Vec<f64>> {
+        let size = pivots.len();
+        let highest = (0..self.drive.entries.ncols()).rev().find(|&power| self.drive.entries.column(power).iter().any(|value| *value != 0.0)).unwrap_or(0);
+        let mut terms: Vec<Vec<f64>> = vec![vec![0.0; size]; highest + 1];
+        for power in (0..=highest).rev() {
+            let mut right = TermMatrix::new(&Array2::from_shape_fn((size, 1), |(row, _)| self.drive.entries[[row, power]]));
+            if let Some(above) = terms.get(power + 1) {
+                for ((row, column), slope) in self.derivative.entries.indexed_iter() {
+                    right.add(row, 0, -slope * above[column]);
+                }
+            }
+            for (solved, &(row, column)) in pivots.iter().enumerate().rev() {
+                let value = right.entries[[row, 0]] / self.fixed.entries[[row, column]];
+                terms[power][column] = value;
+                for &(earlier, _) in &pivots[..solved] {
+                    right.add(earlier, 0, -self.fixed.entries[[earlier, column]] * value);
+                }
+            }
+        }
+        terms
     }
 }
 
@@ -337,5 +454,48 @@ mod tests {
     fn a_pencil_of_no_determinant_is_refused() {
         let failure = DescriptorPencil::new(&arr2(&[[1.0, 1.0], [0.0, 0.0]]), &arr2(&[[1.0, 0.0], [0.0, 0.0]])).finite_roots();
         assert!(matches!(&failure, Err(AnalogError::Simple { domain: SolverDomain::Pz, detail }) if detail.contains("singular")), "{failure:?}");
+    }
+
+    /// The solutions the tests of zero frequency read.
+    struct ZeroFrequencyPencilTests;
+
+    impl ZeroFrequencyPencilTests {
+        /// The terms of the solution of `(G + sC)·x = b` beside `s = 0`.
+        fn terms(fixed: &Array2<f64>, derivative: &Array2<f64>, drive: &[f64]) -> Option<Vec<Vec<f64>>> {
+            ZeroFrequencyPencil::new(fixed, derivative).terms(drive)
+        }
+    }
+
+    #[test]
+    fn a_node_between_two_capacitors_has_the_divider_of_its_capacitances_at_zero_frequency() {
+        // a source holds the first node; 1e-9 F to the second, 3e-9 F from it to ground: a quarter, and no current of the source
+        let fixed = arr2(&[[0.0, 0.0, 1.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]);
+        let derivative = arr2(&[[1e-9, -1e-9, 0.0], [-1e-9, 4e-9, 0.0], [0.0, 0.0, 0.0]]);
+        assert!(!ZeroFrequencyPencil::determines(&fixed));
+        let found = ZeroFrequencyPencilTests::terms(&fixed, &derivative, &[0.0, 0.0, 1.0]).expect("a solution");
+        assert!((found[0][0] - 1.0).abs() < 1e-15 && (found[0][1] - 0.25).abs() < 1e-15 && found[0][2] == 0.0, "{found:?}");
+        assert!(found[1..].iter().flatten().all(|value| *value == 0.0), "{found:?}");
+    }
+
+    #[test]
+    fn two_integrators_in_a_row_grow_as_the_square() {
+        // s·x = u, s·y = x, u = 1, and z = u beside them
+        let fixed = arr2(&[[0.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]);
+        let derivative = arr2(&[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 0.0]]);
+        let found = ZeroFrequencyPencilTests::terms(&fixed, &derivative, &[1.0, 0.0, 1.0]).expect("a solution");
+        assert_eq!(found, vec![vec![0.0, 0.0, 1.0], vec![1.0, 0.0, 0.0], vec![0.0, 1.0, 0.0]]);
+    }
+
+    #[test]
+    fn the_constant_term_holds_what_the_faster_roots_leave() {
+        // s·x = u and y = x/(1 + 2s): 1/(s(1 + 2s)) = 1/s − 2 + …
+        let fixed = arr2(&[[0.0, 0.0], [-1.0, 1.0]]);
+        let derivative = arr2(&[[1.0, 0.0], [0.0, 2.0]]);
+        assert_eq!(ZeroFrequencyPencilTests::terms(&fixed, &derivative, &[1.0, 0.0]).expect("a solution"), vec![vec![0.0, -2.0], vec![1.0, 1.0]]);
+    }
+
+    #[test]
+    fn a_system_singular_at_every_frequency_has_no_terms() {
+        assert!(ZeroFrequencyPencilTests::terms(&arr2(&[[1.0, 1.0], [0.0, 0.0]]), &arr2(&[[1.0, 0.0], [0.0, 0.0]]), &[1.0, 0.0]).is_none());
     }
 }

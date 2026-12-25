@@ -591,6 +591,9 @@ analog for LossyTransmissionLine {
         (Some(earlier), Some(time)) => if travelling { (wave_attenuation * potential(wave_two) - wave_attenuation * earlier) / (now() - time) } else { 0.0 },
         _ => 0.0,
     };
+    // at 0 Hz the admittance of a line that loses in its series resistance has no inverse there, and its responses are 0/0 or
+    // cancel: a sweep takes the limit, which is the resistance of the operating point
+    let resistive = is_static() || ((analysis(Analysis::Ac) || analysis(Analysis::Noise)) && freq() == 0.0);
     match case {
         LineCase::Rg => {
             let exponent = len * (r * g).sqrt();
@@ -655,7 +658,7 @@ analog for LossyTransmissionLine {
             let changing = slope_changes(potential(slope_two), last_accepted(slope_two).unwrap_or(potential(slope_two)), rel, abs)
                 || slope_changes(potential(slope_one), last_accepted(slope_one).unwrap_or(potential(slope_one)), rel, abs);
             let safe_step = rlc_max_safe_step(delay_time, alpha, alpha, compact_relative.unwrap_or(RELATIVE_TOLERANCE), compact_absolute.unwrap_or(ABSOLUTE_TOLERANCE));
-            if is_static() {
+            if resistive {
                 i(end_one, n1) +> -current_two;
                 v(end_two, n2) +> v(p1) - r * len * current_one - v(n2);
             } else {
@@ -678,7 +681,7 @@ analog for LossyTransmissionLine {
             let carried_one = convolve(kept_current_one, |lag| rc_h2_twice_integral(lag, rclsqr), 1.0, |f| rc_h2_response(f, r, c, len), kept_history, kept_history);
             let across_two = convolve(p2, |lag| rc_h3_dash_twice_integral(lag, cbyr, rclsqr), 0.0, |f| rc_h3_dash_response(f, r, c, len), kept_history, kept_history, b: n2);
             let across_one = convolve(p1, |lag| rc_h3_dash_twice_integral(lag, cbyr, rclsqr), 0.0, |f| rc_h3_dash_response(f, r, c, len), kept_history, kept_history, b: n1);
-            if is_static() {
+            if resistive {
                 i(end_one, n1) +> -current_two;
                 v(end_two, n2) +> v(p1) - r * len * current_one - v(n2);
             } else {

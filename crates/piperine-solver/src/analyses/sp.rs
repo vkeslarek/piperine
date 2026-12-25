@@ -34,13 +34,13 @@ use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdent
 use crate::analyses::AnalysisContext;
 use crate::analyses::adapters::HostHooks;
 use crate::analyses::ac::AcSweepAnalysisOptions;
-use crate::analyses::dc::{DcSolver, PortTermination};
+use crate::analyses::dc::PortTermination;
+use crate::analyses::small_signal::SmallSignal;
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinearSystem};
-use crate::prelude::DcAnalysisResult;
 use crate::circuit::result::SpResult;
 
 use ndarray::{Array1, Array2};
@@ -92,7 +92,8 @@ impl ResolvedPort {
 struct SpSystem<'a> {
     circuit: &'a mut CircuitInstance,
     context: AnalysisContext,
-    dc_point: DcAnalysisResult,
+    /// The circuit linearized at the operating point it has with every port terminated.
+    small_signal: SmallSignal,
     frequency: f64,
     ports: Vec<AnalogReference>,
     reference_impedance: Vec<f64>,
@@ -104,20 +105,8 @@ impl<'a> NonLinearSystem<AnalogReference, Complex<f64>> for SpSystem<'a> {
         &mut self,
         _state: &CircularArrayBuffer2<Complex<f64>>,
     ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
-        let mut stamps = Vec::new();
-        let op = crate::analyses::ac::AcSystem::operating_vector(self.circuit, &self.dc_point);
-        let amb = piperine_analog_solver::device::SolveEnvironment {
-            time: 0.0,
-            frequency: self.frequency,
-            is_static: false,
-            equilibrium: false,
-            gmin: self.context.tolerances.gmin,
-            source_scale: 1.0,
-        };
-        let bound = &mut self.circuit.abi;
         // the right-hand side holds the design's own `ac_stim`: the ports are the only stimulus here (§14.3.3, §16.3)
-        let (matrix, _) = bound.analog.assemble_ac(&op, amb)?;
-        stamps.extend(matrix);
+        let (mut stamps, _) = self.small_signal.system(self.circuit, self.frequency)?;
         for (i, reference) in self.ports.iter().enumerate() {
             let g0 = Complex::new(1.0 / self.reference_impedance[i], 0.0);
             stamps.push(Stamp::Matrix(reference.clone(), reference.clone(), g0));
@@ -140,7 +129,6 @@ pub struct SpSolver<'a> {
     solver: NewtonRaphsonSolver<AnalogReference, Complex<f64>>,
     ports: Vec<ResolvedPort>,
     sweep: AcSweepAnalysisOptions,
-    pub(crate) policy: piperine_analog_solver::tolerances::Policy,
 }
 
 impl<'a> SpSolver<'a> {
@@ -163,9 +151,6 @@ impl<'a> SpSolver<'a> {
         context: AnalysisContext,
         host: HostHooks<'_>,
     ) -> crate::circuit::result::Result<Self> {
-        AnalysisContext::initialize_global();
-        circuit.setup_all(&context)?;
-
         if options.ports.is_empty() {
             return Err(AnalogError::simple(SolverDomain::Sp, "`.sp` requires at least one port"));
         }
@@ -176,15 +161,12 @@ impl<'a> SpSolver<'a> {
 
         let terminations = resolved.iter().map(ResolvedPort::termination).collect();
         // the models see `Ac` in the whole run, at this operating point as in the sweep (§16.3)
-        let mut operating_point = DcSolver::terminated(circuit, context.clone(), terminations)?.linked_as(LinkageKind::AnalysisAc);
-        operating_point.host = host;
-        let dc_point = operating_point.solve()?;
-
-        let size = circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);
+        let small_signal = SmallSignal::around_operating_point(circuit, &context, LinkageKind::AnalysisAc, terminations, host)?;
+        let size = small_signal.size();
         let mut system = SpSystem {
             circuit,
             context,
-            dc_point,
+            small_signal,
             frequency: 0.0,
             ports: resolved.iter().map(|p| p.reference.clone()).collect(),
             reference_impedance: resolved.iter().map(|p| p.spec.reference_impedance).collect(),
@@ -192,7 +174,7 @@ impl<'a> SpSolver<'a> {
         };
         let solver = NewtonRaphsonSolver::new(&mut system, size, 1)?;
 
-        Ok(Self { system, solver, ports: resolved, sweep: options.sweep, policy: piperine_analog_solver::tolerances::Policy::default() })
+        Ok(Self { system, solver, ports: resolved, sweep: options.sweep })
     }
 
     /// Validates the port list: every `z0 > 0`, no port on ground, no duplicate `num`, no two ports on one node.
@@ -245,7 +227,7 @@ impl<'a> SpSolver<'a> {
     /// solve that fails is an error naming the frequency, the port and, for a run failure, the unknowns it concerns.
     fn solve_driven(&mut self, driven: usize) -> crate::circuit::result::Result<Array1<Complex<f64>>> {
         self.system.driven = driven;
-        let max_iter = self.policy.max_iter;
+        let max_iter = self.system.context.policy.max_iter;
         self.solver.solve(&mut self.system, max_iter).map_err(|error| AnalogError::Scattering {
             frequency: self.system.frequency,
             port: self.ports[driven].spec.number,
@@ -257,7 +239,7 @@ impl<'a> SpSolver<'a> {
     /// matrix column by column. A `finish` at the operating point leaves no frequency to sweep (§19 rule 5).
     pub fn solve_sweep(&mut self) -> crate::circuit::result::Result<SpResult> {
         let n_ports = self.ports.len();
-        let frequencies = if self.system.dc_point.is_finished() { Vec::new() } else { self.sweep.generate_frequencies() };
+        let frequencies = if self.system.small_signal.is_finished() { Vec::new() } else { self.sweep.generate_frequencies() };
 
         let mut s_list = Vec::with_capacity(frequencies.len());
         for &f_hz in &frequencies {
@@ -438,7 +420,7 @@ mod tests {
             sweep: AcSweepAnalysisOptions { start_frequency: 1e6, stop_frequency: 1e6, steps: 1, logarithmic: false },
         };
         let solver = SpSolver::new(&mut circuit, options, AnalysisContext::default()).unwrap();
-        let potential = solver.system.dc_point.get_node(&NodeIdentifier::Anonymous(0)).expect("the port's node is solved");
+        let potential = solver.system.small_signal.evaluated_at(0.0).0[solver.ports[0].reference.index().expect("the port's node is solved")];
         assert!((potential - 0.05).abs() < 1e-9, "v(a) = {potential}, expected 0.05");
     }
 

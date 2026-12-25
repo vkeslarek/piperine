@@ -1,8 +1,8 @@
 //! The input a transfer analysis (`tf`, `pz`) excites: a voltage source, whose branch has an unknown of its own, or a current
-//! source, which has none and is excited by a unit current injected at its two nodes (SPICE `.tf` takes both).
+//! source, which has none and is excited by a unit current injected at its two nodes (SPICE `.tf` takes both). And the output it
+//! measures: a potential or the current of a branch.
 
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
-use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
 
 /// What a transfer analysis excites with a unit.
@@ -59,36 +59,44 @@ impl ResolvedTransferInput {
         matches!(self, ResolvedTransferInput::Voltage(_))
     }
 
-    /// The right-hand side of the unit excitation: 1 on the branch row of a voltage source; for a current source -1 at the node the
-    /// current leaves and +1 at the node it enters (a node row with no index, ground, takes nothing).
-    pub fn unit_drive(&self) -> Vec<Stamp<AnalogReference, f64>> {
-        match self {
-            ResolvedTransferInput::Voltage(branch) => vec![Stamp::RightHandSide(branch.clone(), 1.0)],
-            ResolvedTransferInput::Current { plus, minus } => vec![Stamp::RightHandSide(plus.clone(), -1.0), Stamp::RightHandSide(minus.clone(), 1.0)],
-        }
-    }
-
-    /// The entries `(row, value)` of the unit excitation column that have a row.
-    pub fn drive_column(&self) -> Vec<(usize, f64)> {
+    /// The rows of the input, each with its factor: 1 on the branch of a voltage source; for a current source -1 at the node the
+    /// current leaves and +1 at the node it enters. Ground has no row. They are the right side of the unit excitation, and, summed
+    /// over a solution, the current of the branch or the voltage the unit current develops, `V(minus) - V(plus)`.
+    pub fn rows(&self) -> Vec<(usize, f64)> {
         let rows: Vec<(&AnalogReference, f64)> = match self {
             ResolvedTransferInput::Voltage(branch) => vec![(branch, 1.0)],
             ResolvedTransferInput::Current { plus, minus } => vec![(plus, -1.0), (minus, 1.0)],
         };
         rows.into_iter().filter_map(|(reference, value)| reference.index().map(|row| (row, value))).collect()
     }
+}
 
-    /// The input resistance a unit excitation shows, read from the solution: for a voltage source `-1 / I_branch` (open circuit
-    /// when no current flows), for a current source the voltage the unit current develops across the source, `V(minus) - V(plus)`.
-    pub fn input_resistance(&self, solution: &ndarray::Array1<f64>) -> f64 {
-        match self {
-            ResolvedTransferInput::Voltage(branch) => match branch.index().map(|row| solution[row]) {
-                Some(current) if current.abs() >= 1e-20 => -1.0 / current,
-                _ => 1e20,
-            },
-            ResolvedTransferInput::Current { plus, minus } => {
-                let at = |reference: &AnalogReference| reference.index().map_or(0.0, |row| solution[row]);
-                at(minus) - at(plus)
-            }
-        }
+/// What a transfer analysis measures, found in a netlist: a node's potential, from a second node when there is one, or the current
+/// of a branch.
+#[derive(Clone, Debug)]
+pub struct ResolvedTransferOutput {
+    /// The node or the branch.
+    measured: AnalogReference,
+    /// The node its potential is taken from; `None` for ground, and for a branch.
+    reference: Option<AnalogReference>,
+}
+
+impl ResolvedTransferOutput {
+    /// The output `measured`, taken from `reference`, in `netlist`; the error says which is missing, in the domain `domain`.
+    pub fn resolve(netlist: &AnalogNetlist, measured: &AnalogVariable, reference: Option<&NodeIdentifier>, domain: SolverDomain) -> Result<ResolvedTransferOutput, AnalogError> {
+        let find = |variable: &AnalogVariable, what: &str| netlist.reference_for(variable).cloned().ok_or_else(|| AnalogError::simple(domain, format!("{what} not found in circuit")));
+        let reference = reference.filter(|_| measured.is_node()).map(|node| find(&AnalogVariable::Node(node.clone()), "output reference node"));
+        Ok(ResolvedTransferOutput { measured: find(measured, "output variable")?, reference: reference.transpose()? })
+    }
+
+    /// Whether the output is a potential.
+    pub fn is_voltage(&self) -> bool {
+        self.measured.variable().is_node()
+    }
+
+    /// The rows of the output, each with its factor: summed over a solution they give the output.
+    pub fn rows(&self) -> Vec<(usize, f64)> {
+        let reference = self.reference.iter().filter_map(|node| Some((node.index()?, -1.0)));
+        self.measured.index().map(|row| (row, 1.0)).into_iter().chain(reference).collect()
     }
 }

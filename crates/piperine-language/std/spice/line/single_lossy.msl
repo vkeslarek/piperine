@@ -564,7 +564,8 @@ analog for SingleLossyTransmissionLine {
         + laplace_nd::<2, 3>(held_one) { num: [propagation_pair.zero, propagation_pair.first], den: [1.0, propagation_pair.damping, propagation_pair.curvature] };
     v(p1, end_one) +> 0.0;
     v(p2, end_two) +> 0.0;
-    if is_static() {
+    // ngspice's `.tf` reads the matrix of the operating point, which leaves the shunt loss out: at 0 Hz a sweep does too
+    if is_static() || ((analysis(Analysis::Ac) || analysis(Analysis::Noise)) && freq() == 0.0) {
         i(end_one) +> -current_two;
         v(end_two) +> v(p1) - r * length * current_one;
     } else {

@@ -229,7 +229,7 @@ impl<'a> PssSolver<'a> {
                 format!("tstab must be non-negative (got {})", options.tstab),
             ));
         }
-        Ok(Self { circuit, options, context, policy: Policy::default(), host: Default::default() })
+        Ok(Self { circuit, options, policy: context.policy.clone(), context, host: Default::default() })
     }
 
     /// The analysis with its operating point and its period delivered to the host's sink of `host`.
