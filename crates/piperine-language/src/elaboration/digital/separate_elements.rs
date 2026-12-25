@@ -306,12 +306,18 @@ impl DigitalLowering<'_, '_, '_> {
         self.emit(Expression::Index { expression: array, index }, wide, origin.clone())
     }
 
-    /// The commits `then` where the position `index` is `at`, `otherwise` where it is another: the one `if` a commit has for each
-    /// position the run may give.
-    pub(super) fn at_position(&mut self, (index, at): (LoweredExpr, u64), then: LoweredExpr, otherwise: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
+    /// Whether the position `index` is `at`.
+    pub(super) fn is_position(&mut self, index: LoweredExpr, at: u64, origin: &IrOrigin) -> LoweredExpr {
         let at = self.wide_integer(at, origin);
-        let condition = self.emit(Expression::Binary { operator: BinaryOp::Eq, left: index, right: at }, ValueType::Bool, origin.clone());
-        self.emit(Expression::If { condition, then, otherwise }, ValueType::Unit, origin.clone())
+        self.emit(Expression::Binary { operator: BinaryOp::Eq, left: index, right: at }, ValueType::Bool, origin.clone())
+    }
+
+    /// The commits `then` where `condition` holds, `otherwise` where it does not: the one `if` a commit has for each position the run
+    /// may give.
+    pub(super) fn commits_where(&mut self, condition: LoweredExpr, then: Vec<LoweredStmt>, otherwise: Vec<LoweredStmt>, origin: &IrOrigin) -> LoweredStmt {
+        let (then, otherwise) = (self.block_of(then, origin), self.block_of(otherwise, origin));
+        let branch = self.emit(Expression::If { condition, then, otherwise }, ValueType::Unit, origin.clone());
+        self.statement(Statement::Expression(branch))
     }
 
     /// The block that runs `statements` and has no value.
@@ -360,10 +366,9 @@ impl DigitalLowering<'_, '_, '_> {
         let (last, before) = positions.split_last().map_or((0, &[][..]), |(last, before)| (*last, before));
         let mut chosen = self.commit_carrier(scope, written.2.carrier + (last + at) as u32, written, origin);
         for position in before.iter().rev() {
+            let condition = self.is_position(first, *position, origin);
             let commit = self.commit_carrier(scope, written.2.carrier + (position + at) as u32, written, origin);
-            let (then, otherwise) = (self.block_of(vec![commit], origin), self.block_of(vec![chosen], origin));
-            let branch = self.at_position((first, *position), then, otherwise, origin);
-            chosen = self.statement(Statement::Expression(branch));
+            chosen = self.commits_where(condition, vec![commit], vec![chosen], origin);
         }
         chosen
     }

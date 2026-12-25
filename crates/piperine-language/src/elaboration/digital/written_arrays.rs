@@ -267,7 +267,8 @@ impl DigitalLowering<'_, '_, '_> {
         }
         let mut chosen = commits.pop()?;
         for (at, commit) in commits.into_iter().enumerate().rev() {
-            chosen = self.at_position((position, at as u64), commit, chosen, origin);
+            let condition = self.is_position(position, at as u64, origin);
+            chosen = self.emit(Expression::If { condition, then: commit, otherwise: chosen }, ValueType::Unit, origin.clone());
         }
         out.push(self.statement(Statement::Expression(chosen)));
         Some(())

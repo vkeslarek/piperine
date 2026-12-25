@@ -77,9 +77,8 @@ impl DigitalLowering<'_, '_, '_> {
                 let mut named = target.clone();
                 named.path[first.step] = Projection::Index(self.wide_integer(at, origin));
                 let statements = self.commits_of_positions(operands, &named, rest, origin);
-                let (then, otherwise) = (self.block_of(statements, origin), self.block_of(Vec::new(), origin));
-                let branch = self.at_position((first.index, at), then, otherwise, origin);
-                self.statement(Statement::Expression(branch))
+                let condition = self.is_position(first.index, at, origin);
+                self.commits_where(condition, statements, Vec::new(), origin)
             })
             .collect()
     }
