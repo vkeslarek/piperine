@@ -20,7 +20,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 # The branches the preview reads chapter files from, in this order (a later one wins).
 PREVIEW_BRANCHES = ["book-excellence/part1a", "book-excellence/part1b", "book-excellence/part1c", "book-excellence/part2",
-                    "book-excellence/part3", "book-excellence/part5", "book-excellence/part6"]
+                    "book-excellence/part3", "book-excellence/part3b", "book-excellence/part3c",
+                    "book-excellence/part3d", "book-excellence/part3e", "book-excellence/part4",
+                    "book-excellence/part5", "book-excellence/part6", "book-excellence/part6b"]
 MAIN_PAGE = "index.html"
 # The chapter numbers of the Book before it was reordered (`content.html`, and the MCU chapters after it). A text
 # that was moved but not yet rewritten still names chapters by these.
@@ -284,6 +286,7 @@ def link_old_references(text):
     return "".join(piece if at % 2 else BARE.sub(link, piece) for at, piece in enumerate(pieces))
 
 
+PART = re.compile(r'<div class="part" id="([\w-]+)".*?<div class="part-lead">.*?</div>\s*</div>', re.S)
 REFERENCE = re.compile(r'<a class="ch" href="#([\w-]+)">(.*?)</a>', re.S)
 
 
@@ -297,6 +300,10 @@ class Book:
         files = {path.stem: ("chapters/", path.read_text()) for path in sorted((HERE / "chapters").glob("*.html"))}
         if preview:
             files.update(branch_chapters())
+        # `chapters/parts.html` holds the writers' lead of each part; a name with a dot is a piece of a chapter.
+        leads = files.pop("parts", ("", ""))[1]
+        self.parts = {found.group(1): found.group(0) for found in PART.finditer(leads)}
+        files = {cid: found for cid, found in files.items() if "." not in cid}
         ids = [entry.id for entry in self.entries if not entry.is_part]
         self.errors += [f"{cid}: the order does not have this chapter" for cid in {*base, *files} - set(ids)]
         self.errors += [f"{cid}: listed twice in order.txt" for cid in {cid for cid in ids if ids.count(cid) > 1}]
@@ -374,7 +381,7 @@ class Book:
                 parts.append(part)
                 rows.append(f'<li class="part-row"><a href="{"" if page == MAIN_PAGE else MAIN_PAGE}#{part.id}"><span class="p">Part {part.label}</span><span class="pt">{part.title}</span></a></li>')
                 if page == MAIN_PAGE:
-                    content.append(f'<div class="part" id="{part.id}" data-part="{part.label}" data-title="{part.title}">\n<div class="part-num">Part {part.label}</div>\n'
+                    content.append(self.parts.get(part.id) or f'<div class="part" id="{part.id}" data-part="{part.label}" data-title="{part.title}">\n<div class="part-num">Part {part.label}</div>\n'
                                    f'<div class="part-title">{part.title}</div>\n<div class="part-lead">{html.escape(part.lead, quote=False)}</div>\n</div>')
                 part = None
             section = self.sections[entry.id]
