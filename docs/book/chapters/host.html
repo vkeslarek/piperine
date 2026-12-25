@@ -1,0 +1,506 @@
+<!-- ===================================================== 42 -->
+<section id="host" class="chapter">
+<p class="ch-num">Chapter 42</p>
+<h2>The host library</h2>
+
+<p>A <strong>host</strong> is a program of yours, in Python or in Rust, that opens a design, runs it and reads what it gave. The chapters before this one taught the host one run at a time, in the box where each thing was needed. This chapter is the reference behind those boxes: every part of the library by its name in both languages, every key of a request, how each kind of value arrives, and what a record, a verdict and a failure hold.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>You learned to</th><th>In</th><th>The part of the library</th></tr></thead>
+<tbody>
+<tr><td>Open a project's run and read its table</td><td><a class="ch" href="#welcome">chapter 1</a></td><td>The session, the table</td></tr>
+<tr><td>Open a lone file, pass flags, read records</td><td><a class="ch" href="#values">chapter 3</a></td><td>The request, the records</td></tr>
+<tr><td>Make a DataFrame and a plot</td><td><a class="ch" href="#analog">chapter 7</a></td><td>The table</td></tr>
+<tr><td>Judge the checks</td><td><a class="ch" href="#digital">chapter 8</a></td><td>The verdict</td></tr>
+<tr><td>Keep one stream and compute from it</td><td><a class="ch" href="#mixed">chapter 9</a></td><td>The request, the records</td></tr>
+<tr><td>Set a param at a time, stop a transient and act on it</td><td><a class="ch" href="#simulation">chapter 10</a></td><td>The actions, the waits</td></tr>
+<tr><td>Set a param and sweep it</td><td><a class="ch" href="#exploring">chapter 14</a></td><td>The request</td></tr>
+<tr><td>Read the derivatives of a run</td><td><a class="ch" href="#slopes">chapter 15</a></td><td>The outcome</td></tr>
+<tr><td>Open and check a project</td><td><a class="ch" href="#packages">chapter 13</a></td><td>The project</td></tr>
+<tr><td>Catch a failure</td><td><a class="ch" href="#errors">chapter 12</a></td><td>The failures</td></tr>
+<tr><td>Write CSV and read metadata</td><td><a class="ch" href="#cli">chapter 41</a></td><td>The table, the metadata</td></tr>
+</tbody></table></div>
+
+<h3>One library, two languages</h3>
+
+<p>The host library is the crate <code>piperine-api</code> of <a class="ch" href="#pom">chapter 44</a>. A Rust program reaches it as the crate <code>piperine</code>. The Python package <code>piperine</code> is the same library compiled into a native extension, with a thin layer of Python classes over it. So there is one implementation: the values of a table, the order of the records, the verdict and the text of a failure come from the library and are the same in the command, in Python and in Rust. What a language adds is spelling and presentation. Python's CSV text, its DataFrames and its plots are made by Python libraries from the same values, and are not a copy of the command's files.</p>
+
+<p>The names follow each language's habits. The table gives the pairs once; the sections below use both.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In Rust</th><th>In Python</th><th>What differs</th></tr></thead>
+<tbody>
+<tr><td><code>Project::at</code>, <code>Project::file</code></td><td><code>Project.open(path)</code></td><td>Python decides by the path: a directory is a project, a <code>.msl</code> file a lone file.</td></tr>
+<tr><td><code>project.request(name, &amp;overrides)</code>, then <code>Session::open</code></td><td><code>project.session(name, **keywords)</code>, or <code>Session(path, name, **keywords)</code></td><td>Python selects the run and opens the session in one call.</td></tr>
+<tr><td><code>RequestOverrides { … }</code></td><td>keyword arguments</td><td>The same keys; three spellings differ (below).</td></tr>
+<tr><td><code>Settings</code></td><td>none</td><td>Python reads the environment itself when a session opens.</td></tr>
+<tr><td><code>session.run(sink)</code></td><td><code>session.run()</code>, <code>session.records</code></td><td>In Rust the records go to your sink while the run goes on; Python keeps them for you, and takes a sink if you give one.</td></tr>
+<tr><td><code>At::Start</code>, <code>At::Now</code>, <code>At::Time(t)</code></td><td><code>piperine.START</code>, <code>piperine.NOW</code>, a number of seconds</td><td>In Rust the time of an action is always written. In Python <code>set</code> and <code>drive</code> take <code>START</code> when you leave it out, <code>force</code> and <code>release</code> take <code>NOW</code>.</td></tr>
+<tr><td><code>Table</code>, <code>TableCell</code></td><td><code>Table</code>, NumPy arrays</td><td>Rows of cells in Rust, columns in Python.</td></tr>
+<tr><td><code>Verdict</code></td><td><code>session.verdict()</code>, <code>Verdict</code></td><td>A sink in Rust, a value asked for after the run in Python.</td></tr>
+<tr><td><code>session.outcome()</code></td><td><code>session.outcome</code></td><td>A method in Rust, a property in Python. <code>fourier</code> is a list in Rust, a mapping by signal in Python.</td></tr>
+<tr><td><code>Failure</code> and its variants</td><td><code>Failure</code> and its subclasses</td><td>A <code>Result</code> in Rust, an exception in Python.</td></tr>
+<tr><td><code>SessionBuilt</code></td><td><code>Built</code></td><td>An enum in Rust, a <code>kind</code> and a <code>source</code> in Python.</td></tr>
+<tr><td>methods: <code>project.name()</code>, <code>session.top()</code></td><td>properties: <code>project.name</code>, <code>session.top</code></td><td>Spelling only.</td></tr>
+</tbody></table></div>
+<h3>Setting up</h3>
+
+<p><strong>In Python.</strong> The package needs Python 3.11 or later and NumPy, which is installed with it. pandas, Polars and Matplotlib are optional: each is imported only by the method that needs it (<code>to_pandas</code>, <code>to_polars</code>, <code>plot</code>), and a call without the library raises an <code>ImportError</code> that names it. <code>piperine py init</code> sets a project up; these are its arguments:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Argument</th><th>What it sets</th><th>Without it</th></tr></thead>
+<tbody>
+<tr><td><code>[DIR]</code></td><td>The project directory.</td><td>The current directory. A directory without a <code>Piperine.toml</code> is refused, and nothing is created.</td></tr>
+<tr><td><code>--source DIR</code></td><td>The directory of the Python package's source, <code>crates/piperine-python</code> of a Piperine checkout.</td><td>The environment variable <code>PIPERINE_PYTHON_SOURCE</code>, else the checkout found upward from the project.</td></tr>
+<tr><td><code>--python PYTHON</code></td><td>The interpreter that creates the environment.</td><td>The environment variable <code>PYTHON</code>, else <code>python3</code>, else <code>python</code>.</td></tr>
+<tr><td><code>--venv DIR</code></td><td>The virtual environment to create or reuse.</td><td><code>.venv</code> in the project. An environment that exists is reused.</td></tr>
+<tr><td><code>--run RUN</code></td><td>A run of the manifest for the first test to run.</td><td>The first test only opens the project.</td></tr>
+<tr><td><code>--force</code></td><td>Replaces an existing <code>tests/test_piperine.py</code>.</td><td>An existing test is kept, and the command says so.</td></tr>
+</tbody></table></div>
+
+<p>The command installs the package and <code>pytest</code> into the environment and writes the first test. It does not touch <code>Piperine.toml</code>, and it does not run the test: <code>pytest</code> is the test runner, <code>.venv/bin/python -m pytest</code>. A step that cannot be done ends the command with an error naming the step; it never falls back to another interpreter or environment.</p>
+
+<p><strong>In Rust.</strong> A host is a package that depends on the crate <code>piperine</code>. It needs what the command needs to run a design: a Rust compiler and a place for the cache. <code>Settings::from_environment()</code> reads both the way the command does.</p>
+<h3>The project</h3>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In Rust</th><th>In Python</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>Project::at(dir)</code></td><td><code>Project.open(dir)</code></td><td>The project whose <code>Piperine.toml</code> is in <code>dir</code>.</td></tr>
+<tr><td><code>Project::file(path)</code></td><td><code>Project.open(path)</code></td><td>A lone <code>.msl</code> file, by the rules of <a class="ch" href="#cli">chapter 41</a>: a crate by itself, or a bench of the project around it.</td></tr>
+<tr><td><code>Project::discover(start)</code></td><td>none</td><td>The project found upward from <code>start</code>, as the command finds it. Python opens the path it is given.</td></tr>
+<tr><td><code>name()</code>, <code>directory()</code></td><td><code>name</code>, <code>directory</code></td><td>The package's name, or the stem of a lone file; the directory.</td></tr>
+<tr><td><code>runs()</code></td><td><code>runs</code></td><td>The runs of the manifest in its order: each a <code>RunSpec</code> in Rust, its name in Python. Empty for a lone file.</td></tr>
+<tr><td><code>check()</code></td><td><code>check()</code></td><td>Every stage before the design is built, as <code>piperine check</code>. On success a <code>Checked</code>: the package, the number of crates and of runs, and whether a top was type-checked.</td></tr>
+</tbody></table></div>
+
+<p>A check that finds faults gives all of them. In Rust that is the <code>Err</code> of a <code>Vec&lt;Failure&gt;</code>. In Python one fault is raised as its own exception, and several as an <code>ExceptionGroup</code> that holds them in order.</p>
+<h3>The request: every key</h3>
+
+<p>A session is opened on a <strong>request</strong>: a run of the manifest, or none for a lone file, with any number of keys set over it. The keys are the keys of a run (<a class="ch" href="#cli">chapter 41</a>) and the options of <a class="ch" href="#solver">chapter 43</a>, and they mean the same here. A flag of the command, a keyword in Python and a field of <code>RequestOverrides</code> in Rust are three spellings of one key:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Keys</th><th>Keyword in Python</th><th>Field in Rust</th></tr></thead>
+<tbody>
+<tr><td><code>bench</code></td><td>a path</td><td><code>Option&lt;PathBuf&gt;</code></td></tr>
+<tr><td><code>top</code>, <code>analysis</code>, <code>sweep</code>, <code>input</code>, <code>output</code></td><td>a string</td><td><code>Option&lt;String&gt;</code></td></tr>
+<tr><td><code>stop</code>, <code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>to</code>, <code>step</code>, <code>reltol</code>, <code>abstol</code>, <code>vntol</code>, <code>trtol</code>, <code>ttol</code>, <code>dt_min</code>, <code>temp</code>, <code>resolution</code>, <code>period</code>, <code>tstab</code>, <code>fourier</code></td><td>a number</td><td><code>Option&lt;f64&gt;</code></td></tr>
+<tr><td><code>per_decade</code>, <code>points</code>, <code>maxrounds</code>, <code>maxmicro</code>, <code>max_steps</code>, <code>harmonics</code></td><td>a whole number, zero or more</td><td><code>Option&lt;u32&gt;</code></td></tr>
+<tr><td><code>print</code>, <code>streams</code>, <code>sweeps</code>, <code>vary</code>, <code>gradients</code>, <code>exclude_gradients</code></td><td>a list of strings</td><td><code>Vec&lt;String&gt;</code></td></tr>
+<tr><td><code>ports</code></td><td>a list of strings</td><td><code>Option&lt;Vec&lt;String&gt;&gt;</code></td></tr>
+<tr><td><code>z0</code></td><td>a number for every port, or a list with one for each</td><td><code>Option&lt;Vec&lt;f64&gt;&gt;</code></td></tr>
+<tr><td><code>mc</code></td><td>a string, as the flag takes it</td><td><code>Option&lt;String&gt;</code></td></tr>
+<tr><td><code>jobs</code></td><td>a whole number</td><td><code>Option&lt;usize&gt;</code></td></tr>
+<tr><td><code>wrt</code></td><td><code>wrt</code>, a list of strings</td><td><code>with_respect_to</code>, a <code>Vec&lt;String&gt;</code></td></tr>
+<tr><td><code>params</code>, <code>nodeset</code>, <code>simparam</code></td><td>a dictionary from a name to a number, or a list of pairs</td><td><code>Vec&lt;(String, f64)&gt;</code></td></tr>
+<tr><td><code>param_texts</code></td><td>a dictionary from a param's path to a text</td><td><code>Vec&lt;(String, String)&gt;</code></td></tr>
+<tr><td><code>table_file</code>, <code>record_file</code></td><td>a path</td><td><code>Option&lt;PathBuf&gt;</code></td></tr>
+<tr><td><code>cancel</code></td><td>a <code>CancelToken</code> (below)</td><td>not a field here: <code>spec.options.cancel</code></td></tr>
+<tr><td><code>csv</code>, <code>records</code>, <code>plot</code>, <code>raw</code></td><td>refused: they belong to the command</td><td><code>Option&lt;PathBuf&gt;</code></td></tr>
+<tr><td><code>raw_format</code>, <code>all_checks</code></td><td>refused: they belong to the command</td><td><code>Option&lt;String&gt;</code>, <code>Option&lt;bool&gt;</code></td></tr>
+</tbody></table></div>
+
+<p>Four details are worth knowing.</p>
+
+<ul>
+<li><strong><code>from</code> is a word of Python.</strong> It cannot be written as a keyword, so it travels in a dictionary: <code>Session("divider.msl", analysis="ac", **{"from": 1e3, "to": 1e6}, per_decade=1)</code>.</li>
+<li><strong><code>time_resolution</code></strong> is a second name of <code>resolution</code> in Python only. Giving both is refused.</li>
+<li><strong><code>params</code> and <code>param_texts</code></strong> are the two halves of <code>--param</code>. A number binds a param by value. A text is read the way the param's own type reads it, which is how a param that is not a plain number is set.</li>
+<li><strong><code>csv</code>, <code>records</code>, <code>plot</code>, <code>raw</code>, <code>raw_format</code> and <code>all_checks</code></strong> say what the command writes and prints. The library writes no file for them. In Rust they are fields, because the command builds its request with the same type; in Python each is refused with P0010 and the message names what to call instead: <code>table.to_csv</code>, <code>table.plot</code>, <code>session.verdict</code>. For a run too long to keep in memory, <code>table_file</code> and <code>record_file</code> have the library write the table as CSV and the records as JSON Lines while the run goes; the table the program gets back is then empty. They belong to one run, so a batch does not take them.</li>
+</ul>
+
+<p>In Python a keyword the library does not know, or a value of the wrong kind, is refused with P0010 before anything is read; in Rust the compiler has already said so.</p>
+
+<h3>The life of a session</h3>
+
+<p>A session is one run of one design, and it goes one way:</p>
+
+<ol class="steps">
+<li><strong>Open.</strong> The sources are read, checked and elaborated with the request's params bound, and the design is built. A fault at any of these stages is the failure of opening; no half-open session exists.</li>
+<li><strong>Prepare.</strong> Before the run, a program may read the metadata and give the actions of the table below.</li>
+<li><strong>Run.</strong> <code>run</code> executes the request's analysis and gives its table. A transient may also go in pieces, with <code>run_until</code> (below). What has run does not run again: a second <code>run</code> is refused with P0012, a <code>HostError</code>. Open another session, which costs no second compilation.</li>
+<li><strong>Read.</strong> The table, the records, the verdict and the outcome of the completed run.</li>
+<li><strong>Close.</strong> In Rust the session is released when it goes out of scope. In Python <code>close()</code> releases it, a second <code>close()</code> does nothing, and <code>with</code> closes for you. A table, the records and the verdict you already hold stay valid after the close.</li>
+</ol>
+
+<p>The actions are the ways a program acts on a design from outside. Each takes effect at the time it names; the solver lands exactly there.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Action, in both languages</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>source(port, source)</code></td><td>Gives a node port of the top a source to ground before the run: a <code>NodeSource</code> with a DC value, optionally an AC magnitude and phase (<code>with_ac</code>) and the corners of a piecewise-linear waveform (<code>with_corners</code>).</td></tr>
+<tr><td><code>drive(port, value, at)</code></td><td>Drives a discrete <code>in</code> port of the top, or changes the value of a source. A <code>Logic&lt;N&gt;</code> input takes a four-state pattern such as <code>"10xz"</code>.</td></tr>
+<tr><td><code>set(path, value, at)</code></td><td>Sets a param. A text is read as the param's type reads it.</td></tr>
+<tr><td><code>force(path, value, at)</code></td><td>Holds a carrier or a node at a value, whatever the design does to it.</td></tr>
+<tr><td><code>release(path, at)</code></td><td>Lets go of what was forced.</td></tr>
+<tr><td><code>forceable(node)</code></td><td>Names, before the run, a node you will force.</td></tr>
+<tr><td><code>subscribe(streams)</code></td><td>Narrows the record streams the session delivers.</td></tr>
+</tbody></table></div>
+
+<p>In Python a value is a plain <code>float</code>, <code>int</code>, <code>bool</code> or <code>str</code>. In Rust it is a <code>HostValue</code>, whose variants are those kinds: <code>HostValue::Real(1e3)</code>.</p>
+<p>An action is checked when it is given. A name that is no port, no param or no stream of the design is E0801, and a value the design refuses is E0802; a refused action changes nothing. <a class="ch" href="#simulation">Chapter 10</a> sets a param in the middle of a transient and forces a node; <code>source</code> and <code>drive</code> are shown here.</p>
+
+<h4>A top with ports: <code>source</code> and <code>drive</code></h4>
+
+<p>A bench has no ports: everything that acts on the design is written in it. A program can also run a module that has ports, and stand in for the bench. Each node port of the top then needs a source, given with <code>source</code> before the run, and each digital <code>in</code> port a value, given with <code>drive</code>. A run with a node port left alone is refused (E0810), and so is one with an <code>in</code> port that has no value from anywhere (E0187). This cell samples its input node every microsecond while it is enabled:</p>
+
+<!-- cli-file: cell.msl -->
+<pre data-lang="msl">/// A comparator cell: it samples its input node every microsecond while `en` is true.
+module Cell(a: Electrical, in en: Bit, out high: Bit = false) {
+    vth: f64 = 0.5;
+}
+analog for Cell { i(a) +> v(a) / 1k; }
+digital for Cell {
+    on every(1u, 1u) { high <- en & (v(a) > vth); }
+}</pre>
+
+<p>The program ramps the node <code>a</code> from 0&nbsp;V to 1.6&nbsp;V in 8&nbsp;µs, a straight line between two corners, and enables the cell at 4.5&nbsp;µs:</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="ports">import piperine
+
+with piperine.Session("cell.msl", top="Cell", analysis="transient", stop=8e-6, print_step=1e-6, print=["a", "high"]) as session:
+    for port in session.metadata().ports:
+        print(f"{port.name}: {port.direction} {port.value_type}")
+    session.source("a", piperine.NodeSource(0.0).with_corners([(0.0, 0.0), (8e-6, 1.6)]))
+    session.drive("en", False)
+    session.drive("en", True, 4.5e-6)
+    table = session.run()
+
+for time, volts, high in zip(table["time"], table["Cell.a"], table["Cell.high"]):
+    print(f"{time * 1e6:.0f} us: a = {volts:.1f} V, high = {'yes' if high else 'no'}")</pre>
+<pre data-lang="rust" data-host-run="ports" data-host-lines="17-23">use std::path::Path;
+
+use piperine::{At, HostValue, NodeSource, Project, RequestOverrides, Session, Settings, TableCell, Verdict};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::file(Path::new("cell.msl"))?;
+    let flags = RequestOverrides {
+        top: Some("Cell".into()),
+        analysis: Some("transient".into()),
+        stop: Some(8e-6),
+        print_step: Some(1e-6),
+        print: vec!["a".into(), "high".into()],
+        ..RequestOverrides::default()
+    };
+    let spec = project.request(None, &flags)?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    for port in session.metadata().ports {
+        println!("{}: {} {}", port.name, port.direction, port.value_type);
+    }
+    session.source("a", NodeSource::dc(0.0).with_corners(vec![(0.0, 0.0), (8e-6, 1.6)]))?;
+    session.drive("en", HostValue::Bool(false), At::Start)?;
+    session.drive("en", HostValue::Bool(true), At::Time(4.5e-6))?;
+    let table = session.run(&mut Verdict::new())?;
+
+    for row in &table.rows {
+        if let [TableCell::Real(time), TableCell::Real(volts), TableCell::Bool(high)] = row.as_slice() {
+            println!("{:.0} us: a = {volts:.1} V, high = {}", time * 1e6, if *high { "yes" } else { "no" });
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="ports">a: inout Electrical
+en: in bool
+high: out bool
+0 us: a = 0.0 V, high = no
+1 us: a = 0.2 V, high = no
+2 us: a = 0.4 V, high = no
+3 us: a = 0.6 V, high = no
+4 us: a = 0.8 V, high = no
+5 us: a = 1.0 V, high = yes
+6 us: a = 1.2 V, high = yes
+7 us: a = 1.4 V, high = yes
+8 us: a = 1.6 V, high = yes</pre>
+
+<p>The metadata names the three ports before anything runs. The node passes the threshold of 0.5&nbsp;V at 2.5&nbsp;µs, and nothing happens: <code>en</code> is still false at the samples of 3 and 4&nbsp;µs. The first sample after the drive, at 5&nbsp;µs, finds 1.0&nbsp;V and an enabled cell. Both the corner of a source and the time of a drive are time points of the run: the solver lands exactly there.</p>
+
+<h3>A transient in pieces</h3>
+
+<p><code>run_until</code> runs a transient until something you name happens, and the session stands still there: the program reads with <code>read</code>, acts with <code>force</code>, <code>release</code>, <code>set</code> or <code>drive</code>, and the next <code>run_until</code> goes on from the same instant. <a class="ch" href="#simulation">Chapter 10</a> builds such a sequence step by step. These are all the things to wait for:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In Python</th><th>In Rust</th><th>The run stops when</th></tr></thead>
+<tbody>
+<tr><td><code>Wait.change(path)</code></td><td><code>Wait::Change(path)</code></td><td>a discrete signal changes; its first value, at time zero, is a change</td></tr>
+<tr><td><code>Wait.rise(path)</code>, <code>Wait.fall(path)</code></td><td><code>Wait::Rise(path)</code>, <code>Wait::Fall(path)</code></td><td>a <code>Bit</code> goes from false to true, or from true to false</td></tr>
+<tr><td><code>Wait.equals(path, value)</code></td><td><code>Wait::Equals(path, value)</code></td><td>a discrete signal changes to that value: the state of a machine, for one</td></tr>
+<tr><td><code>Wait.record(stream)</code></td><td><code>Wait::Record(stream)</code></td><td>the model writes a record to that stream; you get the record with the stop</td></tr>
+<tr><td><code>Wait.time(t)</code></td><td><code>Wait::Time(t)</code></td><td>that time comes</td></tr>
+<tr><td><code>Wait.cross(probe, level, direction)</code></td><td><code>Wait::Cross { probe, level, direction }</code></td><td>a voltage, <code>v(a)</code> or <code>v(a, b)</code>, passes the level, <code>"rising"</code>, <code>"falling"</code> or <code>"either"</code></td></tr>
+</tbody></table></div>
+
+<p>Give several waits in a list, and the run stops at the first that happens. The stop says which: <code>StopReason::Wait</code> in Rust holds the <code>index</code> of the wait in your list, and in Python <code>stop.reason</code> is <code>"wait"</code> and <code>stop.index</code> its place, counted from 0. If two happen at one instant, you get the one you listed first. Always give a <code>stop</code> as well when the event may never come, and look at the reason before you trust what you read.</p>
+
+<p>The session knows where it is, and <code>session.state</code>, a method in Rust, tells you:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>State</th><th>How it got there</th><th>What you can do</th></tr></thead>
+<tbody>
+<tr><td><code>Ready</code></td><td>opened, not run</td><td>Give sources and actions, name the nodes to force, run.</td></tr>
+<tr><td><code>Suspended</code></td><td>a wait, a stop or a cancel</td><td>Read, act, go on.</td></tr>
+<tr><td><code>Finished</code></td><td>the end of the run, or a <code>finish</code> of the model</td><td>Read. After a transient, <code>continue_to(t)</code> gives it a later end and the next <code>run_until</code> goes on. <code>analyze_here</code> runs an operating point, a DC sweep, an AC sweep or a noise run on the circuit as the transient left it, and changes nothing in the transient.</td></tr>
+<tr><td><code>Failed</code></td><td>the solver failed</td><td>Open another session. The refusals name the failure.</td></tr>
+</tbody></table></div>
+
+<p>A call the state does not take is refused with P0012, and the session stays as it was. After a <code>finish</code> of the model a run cannot be continued: the model said it was over.</p>
+
+<p><code>analyze_here</code> takes the names of the signals you want, the <code>print</code> of that analysis: <code>session.analyze_here("op", print=["b"])</code> in Python, <code>session.analyze_here(RequestAnalysis::Op, &amp;["b".to_string()], sink)</code> in Rust. A name the analysis cannot give is an error, a discrete signal in an AC sweep for one. Leave the list out, empty in Rust, and you get those signals of the run's own <code>print</code> that the analysis can give. A <code>let</code> of the model is there only if the <code>print</code> of the run names it.</p>
+
+<p>Two costs are worth knowing. The first is in the last digits. A stop at a time or at a crossing adds a time point, so the steps after it fall in slightly different places, and voltages may differ from the uninterrupted run in the last digits the tolerances allow. The second cost is speed. The simulator joins parts of a digital design into units that run as one piece, and it cannot stand still inside one. A run that begins with a wait, a stop or a forced discrete signal is made without them, so a large digital design runs slower. A run that began without any of these keeps its units, and a later wait on a discrete signal is refused with P0014.</p>
+<p>A stimulus you can write in a bench belongs there: a bench runs from the command line and at full speed. Come to the program when the next move depends on something only the program knows (<a class="ch" href="#simulation">chapter 10</a>).</p>
+
+<h3>The table and its values</h3>
+
+<p>A table is the result of one analysis: column names in order, and rows of typed cells. Which columns an analysis gives is the subject of <a class="ch" href="#cli">chapter 41</a> and <a class="ch" href="#solver">chapter 43</a>; a transient has <code>time</code> and one column per printed signal, an operating point the two columns <code>signal</code> and <code>value</code>.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In Rust</th><th>In Python</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>table.columns</code></td><td><code>table.columns</code></td><td>The column names, in order.</td></tr>
+<tr><td><code>table.rows</code></td><td><code>len(table)</code>, <code>table.row_count</code></td><td>The rows; Python gives their number.</td></tr>
+<tr><td><code>table.rows[r][c]</code></td><td><code>table["name"]</code>, <code>table.column(index)</code></td><td>In Rust you read a cell of a row. Python reads a whole column, by name or by position, as a NumPy array that cannot be written to. A name that is missing, or that two columns share, is a <code>KeyError</code>.</td></tr>
+<tr><td><code>table.expanded(with_text)</code></td><td><code>table.to_csv(path)</code></td><td>In Rust it is the table with each composite column spread into one column per leaf, ready to write. Python writes that table as CSV.</td></tr>
+<tr><td>none</td><td><code>table.to_pandas()</code>, <code>table.to_polars()</code></td><td>The table as a DataFrame with the same columns in the same order.</td></tr>
+<tr><td>none</td><td><code>table.plot()</code></td><td>A Matplotlib plot of every numeric column against the first; it gives back the axes. A table with fewer than two numeric columns, an operating point for one, is a <code>ValueError</code>.</td></tr>
+</tbody></table></div>
+
+<p>A cell keeps the type the model gave the value. No value goes through an <code>f64</code> on its way to you unless it is one:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>The value in MSL</th><th>In Rust: <code>TableCell</code></th><th>In Python</th></tr></thead>
+<tbody>
+<tr><td>A real: a node's potential, a branch's flow, an <code>f64</code></td><td><code>Real(f64)</code></td><td><code>float</code>; the column is a <code>float64</code> array</td></tr>
+<tr><td><code>bool</code>, a <code>Bit</code></td><td><code>Bool(bool)</code></td><td><code>bool</code>; a <code>bool</code> array</td></tr>
+<tr><td>An integer up to 64 bits</td><td><code>Integer(i128)</code></td><td><code>int</code>; an <code>int64</code> or <code>uint64</code> array</td></tr>
+<tr><td>An integer wider than that</td><td><code>Wide(WideCell)</code></td><td>an exact <code>int</code></td></tr>
+<tr><td><code>f16</code>, <code>f32</code></td><td><code>Float(FloatCell)</code>: the format and the bits</td><td>the NumPy scalar of that width</td></tr>
+<tr><td><code>f128</code></td><td><code>Float(FloatCell)</code></td><td><code>ExactFloat</code>: the format and the bits, never rounded</td></tr>
+<tr><td>A unit variant of an enum; a signal's name</td><td><code>Text(String)</code></td><td><code>str</code></td></tr>
+<tr><td>A struct</td><td rowspan="5"><code>Composite(CompositeCell)</code></td><td>a dictionary by field name</td></tr>
+<tr><td>A tuple, an array</td><td>a tuple</td></tr>
+<tr><td>A variant with a payload</td><td>a dictionary with one entry, the variant's name</td></tr>
+<tr><td><code>Option</code>: <code>None</code></td><td><code>None</code></td></tr>
+<tr><td><code>Option</code>: <code>Some(x)</code></td><td><code>piperine.Some(x)</code>, so that <code>Some(None)</code> is not <code>None</code></td></tr>
+<tr><td>No value in this row</td><td><code>Absent</code></td><td><code>piperine.ABSENT</code>, which is neither <code>None</code> nor an unknown</td></tr>
+</tbody></table></div>
+
+<p>A Python column whose cells are all one plain number type is one NumPy array of that type. Any other column is an array of Python objects, each cell the value of the table above.</p>
+
+<h3>The records</h3>
+
+<p>A record is one <code>emit</code> as the solver delivered it. It has the same six parts in both languages:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Part</th><th>What it holds</th></tr></thead>
+<tbody>
+<tr><td><code>time</code></td><td>The instant, in seconds.</td></tr>
+<tr><td><code>instance</code></td><td>The path of the instance that wrote it.</td></tr>
+<tr><td><code>stream</code></td><td>The stream's name, as written in the <code>emit</code>.</td></tr>
+<tr><td><code>fields</code></td><td>The fields as pairs of a name and a typed value, in the order of the source. A value is a <code>RecordField</code> in Rust, with the variants of a cell and <code>Variant</code> for an enum's variant name; in Python it is the value of the table above. Python adds <code>record.field(name)</code>.</td></tr>
+<tr><td><code>iteration</code></td><td>The Newton iteration, for a record written from an <code>analog</code> block (<a class="ch" href="#analog">chapter 7</a>); none for the record of a reaction.</td></tr>
+<tr><td><code>analysis</code></td><td>The analysis that was running, when the record carries it.</td></tr>
+</tbody></table></div>
+
+<p>The two languages differ in when a program sees a record. In Rust, <code>run</code> takes a sink, any value that implements <code>RunSink</code>, and calls its <code>record</code> for each record at the moment the solver accepts it, so a host in Rust can print or count while a long run is going. The sink is lent for that one call, as <code>&amp;mut</code>, so the program reads what it kept as soon as the run is over. In Python the library keeps them: <code>session.records</code> is a list of everything delivered so far, in order, and reading it takes nothing away.</p>
+
+<p>A sink sees more than records. During a transient its <code>row</code> gets each row of the table when nothing can change it any more, and its <code>progress</code> gets each accepted step: the instant, the stop of the run and the count of steps. This is how a long run draws its curve or its progress bar while it goes. In Python any object with one or more of the methods <code>record</code>, <code>row</code> and <code>progress</code> is a sink: <code>session.run_until(sink=mine)</code>. A sink watches and does nothing else. One that calls its own session gets a <code>HostError</code>.</p>
+
+<p>Both languages keep the records delivered before a failure. A run that fails gives no table, and what it wrote up to that instant is still there to read.</p>
+
+<h3>The verdict</h3>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In Rust: <code>Verdict</code></th><th>In Python: <code>Verdict</code></th><th>What it holds</th></tr></thead>
+<tbody>
+<tr><td><code>passed()</code></td><td><code>passed</code></td><td>True when no check failed and the model called no <code>fatal</code>.</td></tr>
+<tr><td><code>checks()</code></td><td><code>checks</code></td><td>How many records the run wrote to <code>checks</code>, passing ones included.</td></tr>
+<tr><td><code>failed()</code></td><td><code>failed</code></td><td>The records of the checks whose <code>pass</code> was not true.</td></tr>
+<tr><td><code>fatal()</code></td><td><code>fatal</code></td><td>The record of the model's <code>fatal</code>, with its message among the fields, or none.</td></tr>
+<tr><td><code>targets()</code></td><td><code>targets</code></td><td>The last margin of each <code>target</code> of each instance, by the target's full path, in the order of first writing. A margin informs; it never fails a run.</td></tr>
+</tbody></table></div>
+
+<p>In Rust a verdict is built in one of two ways: hand <code>Verdict::new()</code> to <code>run</code> as the sink, as <a class="ch" href="#digital">chapter 8</a> does, or call <code>Verdict::judge(&amp;records)</code> on records another sink kept. As a sink it stores only the failures, so a long run with a million passing checks costs no memory. In Python <code>session.verdict()</code> is asked after the run; before one there is no verdict, and asking is an error.</p>
+<h3>The outcome</h3>
+
+<p>Some of what a run finds does not fit in its table. The harmonics of a wave are one row per harmonic, not one per instant; the total noise of a band is a single number. The command shows such things under the table (<a class="ch" href="#analyses">chapter 11</a>). A program reads them from the <strong>outcome</strong> of the session, after the run. Here is a square wave over an RC, <code>pulse.msl</code>, asked for the harmonics of its output:</p>
+
+<!-- cli-file: pulse.msl -->
+<pre data-lang="msl">pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+module Pulse(p: Electrical) {
+    amp: f64 = 1.0;
+    width: f64 = 2u;
+    period: f64 = 4u;
+    edge: f64 = 1p;
+}
+analog for Pulse {
+    let ph = now() - period * (now() / period).floor();
+    let level = if ph < edge { ph / edge }
+        else if ph < width { 1.0 }
+        else if ph < width + edge { 1.0 - (ph - width) / edge }
+        else { 0.0 };
+    v(p) +> amp * level;
+}
+
+module Steady() {
+    signal vin: Electrical;
+    signal vout: Electrical;
+    let src = Pulse(vin);
+    let r1 = Resistor(vin, vout) { r: 1k };
+    let c1 = Capacitor(vout, gnd) { c: 1n };
+}</pre>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="outcome">import piperine
+
+with piperine.Session("pulse.msl", analysis="pss", period=4e-6, tstab=8e-6, max_step=1e-9, print=["vout"], fourier=250e3) as session:
+    session.run()
+    found = session.outcome.fourier["Steady.vout"]
+
+for harmonic in found.harmonics[1:6:2]:
+    print(f"{harmonic.frequency / 1e3:.0f} kHz: {harmonic.magnitude:.3f} V")
+print(f"THD = {found.thd:.1f} %")</pre>
+<pre data-lang="rust" data-host-run="outcome" data-host-lines="7-24">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, Verdict};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::file(Path::new("pulse.msl"))?;
+    let flags = RequestOverrides {
+        analysis: Some("pss".into()),
+        period: Some(4e-6),
+        tstab: Some(8e-6),
+        max_step: Some(1e-9),
+        print: vec!["vout".into()],
+        fourier: Some(250e3),
+        ..RequestOverrides::default()
+    };
+    let spec = project.request(None, &flags)?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    session.run(&mut Verdict::new())?;
+
+    let found = session.outcome().fourier_of("Steady.vout").ok_or("no Fourier table")?;
+    for harmonic in found.harmonics.iter().skip(1).step_by(2).take(3) {
+        println!("{:.0} kHz: {:.3} V", harmonic.frequency / 1e3, harmonic.magnitude);
+    }
+    println!("THD = {:.1} %", found.thd);
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="outcome">250 kHz: 0.342 V
+750 kHz: 0.044 V
+1250 kHz: 0.016 V
+THD = 14.0 %</pre>
+
+<p>The programs walk the odd harmonics, because the second half of this wave mirrors the first, and such a wave has no others. With no <code>harmonics</code> in the request the table goes up to the ninth.</p>
+
+<p>The outcome has one section for each kind of report. A run fills the sections of its analysis and leaves the others empty, and before the run they are all empty, except <code>fusion</code>, which is settled when the session opens.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Section</th><th>Filled by</th><th>What it holds</th><th>In Python</th></tr></thead>
+<tbody>
+<tr><td><code>noise</code></td><td>a <code>noise</code> run</td><td>The densities by frequency, the totals of the band, and the share of each group of noise sources.</td><td>yes</td></tr>
+<tr><td><code>fourier</code></td><td>a <code>transient</code> or a <code>pss</code> with <code>fourier</code></td><td>A table for each printed signal: <code>harmonics</code>, with the mean at index 0, and <code>thd</code>, <code>hd2</code> and <code>hd3</code> in percent. A harmonic has <code>index</code>, <code>frequency</code>, <code>magnitude</code>, <code>phase</code>, <code>normalized_magnitude</code> and <code>normalized_phase</code>.</td><td>yes</td></tr>
+<tr><td><code>statistics</code></td><td>a <code>transient</code></td><td>How the time steps were spent: accepted, rejected and why.</td><td>yes</td></tr>
+<tr><td><code>gradients</code></td><td>a run with <code>gradients</code></td><td>The derivative of each printed signal and each record field by each param asked for (<a class="ch" href="#slopes">chapter 15</a>).</td><td>yes</td></tr>
+<tr><td><code>timing</code></td><td>a <code>transient</code></td><td>How long the setup, the steps and the end of the run took.</td><td>no</td></tr>
+<tr><td><code>fusion</code></td><td>opening the session</td><td>Which instances run as one compiled unit, and why the others do not.</td><td>no</td></tr>
+</tbody></table></div>
+
+<p>The last two describe how the run was executed, not what the design did, and only a Rust host reads them: the <code>Outcome</code> of the Python package has the first four.</p>
+
+<p>If the run is over and you forgot to ask, the table is enough. <code>piperine.Fourier.of(table, "Steady.vout", 250e3)</code> in Python and <code>Fourier::of(&amp;table, "Steady.vout", &amp;FourierRequest::new(250e3))</code> in Rust compute the same thing from any table whose first column is the time. They see only the rows you kept, so keep them close together: a <code>print_step</code> of a quarter of a period has lost the harmonics.</p>
+
+<h3>The metadata</h3>
+
+<p><code>session.metadata()</code> describes the design of an open session, before or after its run. Seven of its lists are the seven tables <code>piperine info</code> prints (<a class="ch" href="#cli">chapter 41</a>), each in the order of the declarations:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>List</th><th>Each entry has</th></tr></thead>
+<tbody>
+<tr><td><code>params</code></td><td><code>path</code>, the full path from the top; <code>name</code>; <code>value_type</code>; <code>value</code>, typed as a cell is; <code>check</code>, the text of its <code>where</code> or none; <code>structural</code>, whether it decides the shape of the design; <code>origin</code>, where the value came from: <code>default</code>, <code>alias &lt;path&gt;</code>, <code>placement</code>, or <code>host</code> after a <code>set</code>; <code>gradient</code>, <code>yes</code> or the reason a run cannot differentiate by it (<a class="ch" href="#slopes">chapter 15</a>).</td></tr>
+<tr><td><code>ports</code></td><td>The ports of the top: <code>name</code>, <code>direction</code> (<code>in</code>, <code>out</code> or <code>inout</code>) and <code>value_type</code>, a type or a nature.</td></tr>
+<tr><td><code>streams</code></td><td><code>path</code>, the stream under its instance, and <code>fields</code>, each value field's name with its type.</td></tr>
+<tr><td><code>aliases</code></td><td>Each alias of the design: <code>path</code>, <code>target</code> as written, <code>bindings</code> of its own block as written (the param's name and the text of its value), and <code>instances</code>, the paths of the instances placed through it.</td></tr>
+<tr><td><code>operating_point_variables</code></td><td>The named values a model works out in its <code>analog</code> block (<a class="ch" href="#cli">chapter 41</a>): <code>path</code>, which a request may <code>print</code>, and <code>value_type</code>.</td></tr>
+<tr><td><code>items</code></td><td>Each <code>pub</code> item of each instance: <code>path</code>; <code>kind</code>, one of <code>node</code>, <code>carrier</code>, <code>let</code> and <code>instance</code>; and <code>value_type</code>, its nature, type or module. A probe reads the items that are not <code>pub</code> too.</td></tr>
+<tr><td><code>sites</code></td><td>Each <code>emit</code> of each instance: <code>stream</code>, the path of its stream, and <code>fields</code>, the fields of the site with their types, a text as <code>str</code>.</td></tr>
+</tbody></table></div>
+<p>Six more lists describe the structure of the design: <code>instances</code>, each with its module; <code>nodes</code>, each with its nature; <code>carriers</code>, each with its type; <code>branches</code>, each with its instance, its two nodes and its kind; <code>drives</code>; and <code>documentation</code>, the <code>///</code> comments of the items with their file and line. An entry of most lists also has <code>docs</code>, the comment written over its declaration.</p>
+
+<p>A structural param can be bound by the request, before the design is built, and cannot be set while a transient runs: a design has one shape per session.</p>
+
+<p><strong>Aliases.</strong> A param bound by an alias (<a class="ch" href="#templates">chapter 36</a>) is a param of its instance like any other. Its origin reads <code>alias &lt;path&gt;</code>, the alias nearest the placement when several bind it. A <code>set</code> of it is checked against the <code>where</code> and moves its origin to <code>host</code>; a sweep and a gradient address it by its path. There is no <code>set</code> of an alias: an alias is text, fixed when the design is built. A host that wants one value for every instance of an alias goes through the <code>instances</code> the metadata lists for it.</p>
+
+<h3>The failures</h3>
+
+<p>Every way the library can refuse is one type, <code>Failure</code>. It has eleven kinds. In Rust they are the variants of an enum; in Python, subclasses of the exception <code>piperine.Failure</code>, so <code>except piperine.Failure</code> catches all of them and <code>except piperine.SolverError</code> one.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Variant in Rust</th><th>Class in Python</th><th>Stage</th><th>When</th></tr></thead>
+<tbody>
+<tr><td><code>Package</code></td><td><code>PackageError</code></td><td><code>package</code></td><td>The manifest or a dependency breaks a rule, or cannot be found.</td></tr>
+<tr><td><code>Diagnostics</code></td><td><code>DiagnosticsError</code></td><td>the language stage that stopped, such as <code>parse</code> or <code>typeck</code></td><td>The sources have mistakes. It carries the diagnostics.</td></tr>
+<tr><td><code>Request</code></td><td><code>RequestError</code></td><td><code>request</code></td><td>A run table of the manifest is malformed, at a place in the file. In Python a keyword the library refuses is this class too. Its stage is <code>request</code>, or <code>host</code> when the key has no place in a manifest.</td></tr>
+<tr><td><code>NoRun</code></td><td><code>NoRunError</code></td><td><code>request</code></td><td>The name is no run of the project, or none was named and the project has no run or several. It lists the run names.</td></tr>
+<tr><td><code>Host</code></td><td><code>HostError</code></td><td><code>host</code></td><td>A refusal with a code and no place in a source: a param path that names nothing, a value the design refuses, an action on a port that does not exist.</td></tr>
+<tr><td><code>Backend</code></td><td><code>BackendError</code></td><td><code>backend</code></td><td>The design cannot be built or run: a Rust compiler that is missing or fails.</td></tr>
+<tr><td><code>Solver</code></td><td><code>SolverError</code></td><td><code>solver</code></td><td>An analysis failed: no convergence, a step budget used up, a fault in a model.</td></tr>
+<tr><td><code>Io</code></td><td><code>IoError</code></td><td><code>io</code></td><td>A file cannot be read or written.</td></tr>
+<tr><td><code>Cancelled</code></td><td><code>CancelledError</code></td><td><code>cancelled</code></td><td>The program asked the run to stop (below). Nothing went wrong, so there is no code.</td></tr>
+<tr><td><code>Structure</code></td><td><code>StructureError</code></td><td>the stage of its cause</td><td>In a sweep, a Monte Carlo run or an optimization, the design of some points did not build. It names the values and carries the cause.</td></tr>
+<tr><td><code>Infeasible</code></td><td><code>InfeasibleError</code></td><td><code>optimize</code></td><td>An optimization ended and no candidate meets every constraint. It names the constraint missed by the most, with the best candidate.</td></tr>
+</tbody></table></div>
+
+<p>Whatever its kind, a failure has four things to read:</p>
+
+<ul>
+<li><strong>The stage</strong>: <code>failure.stage()</code> in Rust, <code>error.stage</code> in Python.</li>
+<li><strong>The report</strong>: <code>failure.report()</code> in Rust, <code>error.report</code> and <code>str(error)</code> in Python. It is the text the command writes on the error output for the same failure, without colours. The library never prints it by itself.</li>
+<li><strong>The message</strong>: <code>failure.to_string()</code> in Rust, <code>error.message</code> in Python, one line.</li>
+<li><strong>The codes and the diagnostics.</strong> In Rust they are in the variant: <code>Failure::Host { code, message }</code>, <code>Failure::Diagnostics { found, … }</code>. In Python <code>error.diagnostics</code> is the list, each entry with <code>code</code>, <code>message</code>, <code>file</code>, <code>line</code>, <code>column</code> and <code>excerpt</code>, and <code>error.code</code> is the code when the failure has exactly one.</li>
+</ul>
+
+<p>Three errors in Python are not failures of the library, and come as Python's own: a column that is not there is a <code>KeyError</code>, an optional package that is not installed an <code>ImportError</code>, and an argument of the wrong Python type a <code>TypeError</code>.</p>
+
+<h3>The compiler and threads</h3>
+
+<p>A session says how its design was built. <code>session.built</code> is one of two: <code>compiled</code> for this session, or found <code>cached</code>; each comes with the path of the generated Rust source, the file <code>piperine build --verbose</code> names.</p>
+<p>The compiler is found as the command finds it (<a class="ch" href="#cli">chapter 41</a>). If none can be found or fetched, or it fails, the failure is a <code>BackendError</code> with the compiler's own cause; the library has no other way to run a design.</p>
+
+<p>Opening a session and running it can take long, and both happen in native code. In Python the interpreter lock is released for the length of each call, so other Python threads go on working while a design compiles or a transient runs. Nothing of yours is called from inside the solver but the sink you gave it. A session does one thing at a time, and in Rust it may move from one thread to another between two calls, in the middle of a run too.</p>
+
+<p><strong>Stopping a run.</strong> A run you no longer want can be told to stop from another thread. You make a <code>CancelToken</code>, give it to the run, and keep it: calling <code>cancel()</code> on it is the request to stop. In Python the token is the keyword <code>cancel=token</code> of the session. In Rust it goes into the selected run, <code>spec.options.cancel = Some(token.clone())</code>, and a clone is the same token. </p>
+
+<p>A transient ends after the step it is accepting, any other analysis between two solves, and a batch between two points. A transient that is still looking for its operating point has no step to accept: the search ends, nothing has run, and the session is as ready as before. A <code>run</code> then ends in the failure <code>Cancelled</code>, <code>piperine.CancelledError</code> in Python, and the records it delivered are still there. A <code>run_until</code> comes back with the reason <code>Cancelled</code> instead, and nothing is lost: call <code>reset()</code> on the token, and the next call goes on from there. In Python, Ctrl-C does the same and raises <code>KeyboardInterrupt</code>; the session can still go on.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+<div class="table-wrap"><table class="codes">
+<thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+<tbody>
+<tr><td>E0810</td><td><code>session.run()</code> on a top with a node port and no <code>source</code></td><td>A node port of the top has nothing to hold it. Give it a source before the run: <code>session.source("a", NodeSource(0.0))</code>.</td></tr>
+<tr><td>E0187</td><td><code>session.run()</code> on a top with <code>in en: Bit</code> and no <code>drive</code></td><td>The port has no first value. Write <code>in en: Bit = false</code> in the module, or <code>session.drive("en", False)</code> before the run.</td></tr>
+<tr><td>E0801</td><td><code>session.drive("enable", True)</code></td><td>The name is no port, no param or no stream of the design. The metadata lists them.</td></tr>
+<tr><td>E0802</td><td><code>session.set("vth", "high")</code>, <code>session.set("r1.r", -5.0)</code></td><td>The design refuses the value: it is not a number, or the param's <code>where</code> fails. Nothing changed.</td></tr>
+<tr><td>P0010</td><td><code>Session(path, stopp=1e-6)</code>, <code>Session(path, csv="out.csv")</code> in Python</td><td>An unknown keyword, and a key that belongs to the command: the message lists the keys, or says what to call.</td></tr>
+<tr><td>P0012</td><td><code>session.run()</code> twice</td><td>What has run does not run again. <code>continue_to(t)</code> moves the stop of a transient; another session starts over.</td></tr>
+<tr><td>P0013</td><td><code>session.force("a", 0.3)</code> with no <code>forceable("a")</code></td><td>A node to be forced is named before the run.</td></tr>
+<tr><td>none</td><td><code>session.verdict()</code> before a run</td><td>A <code>HostError</code> with no code: there is no verdict yet.</td></tr>
+<tr><td><code>KeyError</code></td><td><code>table["nope"]</code> in Python</td><td>The message lists the columns.</td></tr>
+</tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>In <code>ports.py</code>, enable the cell at 2.5&nbsp;µs instead of 4.5&nbsp;µs. Which is the first row that reads <code>high = yes</code>? (The row of 3&nbsp;µs: the node is at 0.6&nbsp;V there, above the threshold, and <code>en</code> has been true since 2.5&nbsp;µs. The sample at 2&nbsp;µs found 0.4&nbsp;V.) Then leave out the line <code>session.source(…)</code> and read the failure. (E0810, a <code>HostError</code>: the node port <code>a</code> of the top <code>Cell</code> has no host source.)</p>
+</div>
+</section>
