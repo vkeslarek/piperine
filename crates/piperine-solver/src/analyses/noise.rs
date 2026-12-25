@@ -12,7 +12,7 @@ use piperine_analog_solver::math::integration::Integrator;
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, NodeIdentifier};
 use crate::analyses::AnalysisContext;
 use crate::analyses::ac::AcSweepAnalysisOptions;
-use crate::analyses::small_signal::SmallSignal;
+use crate::analyses::small_signal::LinearizedCircuit;
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
 use piperine_analog_solver::math::linear::Stamp;
@@ -158,7 +158,7 @@ pub struct NoiseSolver<'a> {
     /// The configuration of the run.
     context: AnalysisContext,
     /// The circuit linearized at the point the noise is taken around.
-    small_signal: SmallSignal,
+    small_signal: LinearizedCircuit,
     pub symbolic_matrix: FaerSymbolicMatrix,
     pub options: NoiseAnalysisOptions,
     output: OutputTarget,
@@ -196,7 +196,7 @@ impl<'a> NoiseSolver<'a> {
         context: AnalysisContext,
         host: crate::analyses::adapters::HostHooks<'a>,
     ) -> crate::circuit::result::Result<Self> {
-        let small_signal = SmallSignal::around_operating_point(circuit, &context, LinkageKind::AnalysisNoise, Vec::new(), host)?;
+        let small_signal = LinearizedCircuit::around_operating_point(circuit, &context, LinkageKind::AnalysisNoise, Vec::new(), host)?;
         Self::linearized(circuit, options, context, small_signal)
     }
 
@@ -209,7 +209,7 @@ impl<'a> NoiseSolver<'a> {
         solution: DcAnalysisResult,
         time: f64,
     ) -> crate::circuit::result::Result<Self> {
-        let small_signal = SmallSignal::at(circuit, &context, &solution, time);
+        let small_signal = LinearizedCircuit::at(circuit, &context, &solution, time);
         Self::linearized(circuit, options, context, small_signal)
     }
 
@@ -218,7 +218,7 @@ impl<'a> NoiseSolver<'a> {
         circuit: &'a mut CircuitInstance,
         options: NoiseAnalysisOptions,
         context: AnalysisContext,
-        small_signal: SmallSignal,
+        small_signal: LinearizedCircuit,
     ) -> crate::circuit::result::Result<Self> {
         let output = Self::resolve_output(circuit, &small_signal, &options)?;
         if let Some(path) = &options.input_source_name {
@@ -398,7 +398,7 @@ impl<'a> NoiseSolver<'a> {
     /// stimulate something: its transfer to the output is what `inoise` divides by).
     fn require_stimulus(
         circuit: &mut CircuitInstance,
-        small_signal: &SmallSignal,
+        small_signal: &LinearizedCircuit,
         path: &str,
         options: &NoiseAnalysisOptions,
     ) -> crate::circuit::result::Result<()> {
@@ -481,7 +481,7 @@ impl<'a> NoiseSolver<'a> {
     /// by name), else the `output_node`/`reference_node` pair.
     fn resolve_output(
         circuit: &mut CircuitInstance,
-        small_signal: &SmallSignal,
+        small_signal: &LinearizedCircuit,
         options: &NoiseAnalysisOptions,
     ) -> crate::circuit::result::Result<OutputTarget> {
         let refuse = |detail: String| {

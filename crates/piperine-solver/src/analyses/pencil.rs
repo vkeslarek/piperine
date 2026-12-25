@@ -91,9 +91,9 @@ impl ZeroFrequencyPencil {
     }
 
     /// Whether the matrix `fixed` alone gives a solution: no combination of its rows is 0.
-    pub(crate) fn determines(fixed: &Array2<f64>) -> bool {
+    pub(crate) fn is_regular(fixed: &Array2<f64>) -> bool {
         let size = fixed.nrows();
-        Self::new(fixed, &Array2::zeros((size, size))).eliminate().1.is_empty()
+        Self::new(fixed, &Array2::zeros((size, size))).factor().1.is_empty()
     }
 
     /// The solution for the right side `drive`: the vectors of its terms in `s⁰, s⁻¹, …`, the first one always there. `None` for a
@@ -105,7 +105,7 @@ impl ZeroFrequencyPencil {
         }
         // each division takes a root at 0 from the determinant, whose degree is at most the number of rows
         for _ in 0..=drive.len() {
-            let (pivots, idle) = system.eliminate();
+            let (pivots, idle) = system.factor();
             if idle.is_empty() {
                 return Some(system.expand(&pivots));
             }
@@ -115,7 +115,7 @@ impl ZeroFrequencyPencil {
     }
 
     /// Combines rows until `G` is triangular over its pivots, `(row, column)` in order. The rows it leaves with no `G` part.
-    fn eliminate(&mut self) -> (Vec<(usize, usize)>, Vec<usize>) {
+    fn factor(&mut self) -> (Vec<(usize, usize)>, Vec<usize>) {
         let all: Vec<usize> = (0..self.fixed.entries.nrows()).collect();
         let powers: Vec<usize> = (0..self.drive.entries.ncols()).collect();
         let (mut rows, mut columns, mut pivots) = (all.clone(), all.clone(), Vec::new());
@@ -471,14 +471,14 @@ mod tests {
         // a source holds the first node; 1e-9 F to the second, 3e-9 F from it to ground: a quarter, and no current of the source
         let fixed = arr2(&[[0.0, 0.0, 1.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]);
         let derivative = arr2(&[[1e-9, -1e-9, 0.0], [-1e-9, 4e-9, 0.0], [0.0, 0.0, 0.0]]);
-        assert!(!ZeroFrequencyPencil::determines(&fixed));
+        assert!(!ZeroFrequencyPencil::is_regular(&fixed));
         let found = ZeroFrequencyPencilTests::terms(&fixed, &derivative, &[0.0, 0.0, 1.0]).expect("a solution");
         assert!((found[0][0] - 1.0).abs() < 1e-15 && (found[0][1] - 0.25).abs() < 1e-15 && found[0][2] == 0.0, "{found:?}");
         assert!(found[1..].iter().flatten().all(|value| *value == 0.0), "{found:?}");
     }
 
     #[test]
-    fn two_integrators_in_a_row_grow_as_the_square() {
+    fn an_integral_of_an_integral_has_a_second_negative_power() {
         // s·x = u, s·y = x, u = 1, and z = u beside them
         let fixed = arr2(&[[0.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]);
         let derivative = arr2(&[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 0.0]]);

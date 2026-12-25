@@ -18,7 +18,7 @@ use piperine_analog_solver::math::faer::{FaerSparseLinearSystem, FaerSymbolicMat
 use piperine_analog_solver::netlist::{AnalogVariable, NodeIdentifier};
 
 use crate::analyses::adapters::HostHooks;
-use crate::analyses::small_signal::{SmallSignal, TransferPath, ZeroFrequencySystem};
+use crate::analyses::small_signal::{LinearizedCircuit, TransferPath, ZeroFrequencySystem};
 use crate::analyses::transfer_input::{ResolvedTransferInput, ResolvedTransferOutput, TransferInput};
 use crate::analyses::AnalysisContext;
 use crate::circuit::instance::CircuitInstance;
@@ -71,7 +71,7 @@ pub struct TransferFunctionAnalysisOptions {
 pub struct TransferFunctionSolver<'a> {
     circuit: &'a mut CircuitInstance,
     /// The circuit linearized at the operating point.
-    small_signal: SmallSignal,
+    small_signal: LinearizedCircuit,
     options: TransferFunctionAnalysisOptions,
     input: ResolvedTransferInput,
     output: ResolvedTransferOutput,
@@ -142,7 +142,7 @@ impl<'a> TransferFunctionSolver<'a> {
         host: HostHooks<'_>,
     ) -> crate::circuit::result::Result<Self> {
         // the models see `Ac` (§16.3)
-        let small_signal = SmallSignal::around_operating_point(circuit, &context, LinkageKind::AnalysisAc, Vec::new(), host)?;
+        let small_signal = LinearizedCircuit::around_operating_point(circuit, &context, LinkageKind::AnalysisAc, Vec::new(), host)?;
         let input = options.input.resolve(circuit.netlist(), SolverDomain::Tf)?;
         let output = ResolvedTransferOutput::resolve(circuit.netlist(), &options.output, options.output_ref.as_ref(), SolverDomain::Tf)?;
         Ok(Self { circuit, small_signal, options, input, output })

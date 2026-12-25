@@ -26,7 +26,7 @@ pub(crate) type SmallSignalStamps = Vec<Stamp<AnalogReference, Complex<f64>>>;
 
 /// A circuit linearized at a solved point, read at any frequency.
 #[derive(Clone, Debug)]
-pub(crate) struct SmallSignal {
+pub(crate) struct LinearizedCircuit {
     /// The solution at the point, by unknown index.
     solution: Vec<f64>,
     /// The `TIME` the devices read: 0 around an operating point, the instant around a transient's last one (§16.2 rule 3).
@@ -75,7 +75,7 @@ pub(crate) enum ZeroFrequencySystem {
     Limit(ZeroFrequencyPencil),
 }
 
-impl SmallSignal {
+impl LinearizedCircuit {
     /// The angular frequencies `C` is read at. They are far apart, so what is not affine in `jω` differs between them:
     /// a pole at 1 MHz is a capacitance to nine digits between 1 and 2 rad/s.
     const PROBES: [f64; 2] = [1.0, 1e12];
@@ -94,17 +94,17 @@ impl SmallSignal {
         linkage: LinkageKind,
         terminations: Vec<PortTermination>,
         host: HostHooks<'_>,
-    ) -> Result<SmallSignal> {
+    ) -> Result<LinearizedCircuit> {
         AnalysisContext::initialize_global();
         circuit.setup_all(context)?;
         let mut operating_point = DcSolver::terminated(circuit, context.clone(), terminations)?.linked_as(linkage);
         operating_point.host = host;
         let solved = operating_point.solve()?;
-        Ok(SmallSignal::at(circuit, context, &solved, 0.0))
+        Ok(LinearizedCircuit::at(circuit, context, &solved, 0.0))
     }
 
     /// `circuit` linearized at `solved`, a point already solved at `time`.
-    pub(crate) fn at(circuit: &CircuitInstance, context: &AnalysisContext, solved: &DcAnalysisResult, time: f64) -> SmallSignal {
+    pub(crate) fn at(circuit: &CircuitInstance, context: &AnalysisContext, solved: &DcAnalysisResult, time: f64) -> LinearizedCircuit {
         let netlist = circuit.netlist();
         let mut solution = vec![0.0; netlist.max_index().map_or(0, |index| index + 1)];
         for reference in netlist.all_references() {
@@ -115,7 +115,7 @@ impl SmallSignal {
         let gshunt = context.tolerances.gshunt;
         let nodes = netlist.all_references().into_iter().filter(|reference| gshunt > 0.0 && reference.variable().is_node() && !reference.variable().is_ground());
         let shunted = nodes.cloned().collect();
-        SmallSignal { solution, time, gmin: context.tolerances.gmin, gshunt, shunted, finished: solved.is_finished() }
+        LinearizedCircuit { solution, time, gmin: context.tolerances.gmin, gshunt, shunted, finished: solved.is_finished() }
     }
 
     /// The number of unknowns.
@@ -168,7 +168,7 @@ impl SmallSignal {
         let (_, sweep) = self.evaluated_at(0.0);
         let equilibrium = self.zero_frequency_matrix(circuit, SolveEnvironment { is_static: true, equilibrium: true, ..sweep })?;
         let stamps = self.zero_frequency_matrix(circuit, sweep)?;
-        if Self::entries(&stamps).eq(Self::entries(&equilibrium)) || ZeroFrequencyPencil::determines(&self.dense(&stamps)) {
+        if Self::entries(&stamps).eq(Self::entries(&equilibrium)) || ZeroFrequencyPencil::is_regular(&self.dense(&stamps)) {
             return Ok(ZeroFrequencySystem::Regular(stamps));
         }
         let SmallSignalPencil { conductance, capacitance } = self.pencil(circuit, domain, path)?;

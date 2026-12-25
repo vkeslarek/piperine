@@ -35,7 +35,7 @@ use crate::analyses::AnalysisContext;
 use crate::analyses::adapters::HostHooks;
 use crate::analyses::ac::AcSweepAnalysisOptions;
 use crate::analyses::dc::PortTermination;
-use crate::analyses::small_signal::SmallSignal;
+use crate::analyses::small_signal::LinearizedCircuit;
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
@@ -93,7 +93,7 @@ struct SpSystem<'a> {
     circuit: &'a mut CircuitInstance,
     context: AnalysisContext,
     /// The circuit linearized at the operating point it has with every port terminated.
-    small_signal: SmallSignal,
+    small_signal: LinearizedCircuit,
     frequency: f64,
     ports: Vec<AnalogReference>,
     reference_impedance: Vec<f64>,
@@ -161,7 +161,7 @@ impl<'a> SpSolver<'a> {
 
         let terminations = resolved.iter().map(ResolvedPort::termination).collect();
         // the models see `Ac` in the whole run, at this operating point as in the sweep (§16.3)
-        let small_signal = SmallSignal::around_operating_point(circuit, &context, LinkageKind::AnalysisAc, terminations, host)?;
+        let small_signal = LinearizedCircuit::around_operating_point(circuit, &context, LinkageKind::AnalysisAc, terminations, host)?;
         let size = small_signal.size();
         let mut system = SpSystem {
             circuit,

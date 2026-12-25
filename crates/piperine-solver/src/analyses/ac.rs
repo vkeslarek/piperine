@@ -8,7 +8,7 @@
 use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::AnalysisContext;
-use crate::analyses::small_signal::SmallSignal;
+use crate::analyses::small_signal::LinearizedCircuit;
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::linear::Stamp;
@@ -87,7 +87,7 @@ pub struct AcSystem<'a> {
     pub circuit: &'a mut CircuitInstance,
     pub context: AnalysisContext,
     /// The circuit linearized at the point the sweep is taken around.
-    small_signal: SmallSignal,
+    small_signal: LinearizedCircuit,
     pub frequency: f64,
 }
 
@@ -167,7 +167,7 @@ impl<'a> AcSolver<'a> {
         context: AnalysisContext,
         host: crate::analyses::adapters::HostHooks<'a>,
     ) -> crate::circuit::result::Result<Self> {
-        let small_signal = SmallSignal::around_operating_point(circuit, &context, LinkageKind::AnalysisAc, Vec::new(), host)?;
+        let small_signal = LinearizedCircuit::around_operating_point(circuit, &context, LinkageKind::AnalysisAc, Vec::new(), host)?;
         Self::linearized(circuit, context, small_signal)
     }
 
@@ -180,12 +180,12 @@ impl<'a> AcSolver<'a> {
         dc_point: DcAnalysisResult,
         time: f64,
     ) -> crate::circuit::result::Result<Self> {
-        let small_signal = SmallSignal::at(circuit, &context, &dc_point, time);
+        let small_signal = LinearizedCircuit::at(circuit, &context, &dc_point, time);
         Self::linearized(circuit, context, small_signal)
     }
 
     /// The sweep of `small_signal`, `circuit` linearized at a solved point.
-    fn linearized(circuit: &'a mut CircuitInstance, context: AnalysisContext, small_signal: SmallSignal) -> crate::circuit::result::Result<Self> {
+    fn linearized(circuit: &'a mut CircuitInstance, context: AnalysisContext, small_signal: LinearizedCircuit) -> crate::circuit::result::Result<Self> {
         let size = small_signal.size();
         let mut system = AcSystem { circuit, context, small_signal, frequency: 0.0 };
 
