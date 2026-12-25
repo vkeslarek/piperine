@@ -6,7 +6,7 @@ use super::{ConstEval, ConstFault};
 use piperine_ir::TypeConstant;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem};
 use super::CompositeKind;
-use crate::types::{AnyArgument, ArgumentMatch, AssociatedRead, Callee, CalleeMethod, ConstTerm, GenericBound, GenericSignature, GenericValue, InherentDispatch, Length, MatchContext, Substitution, CheckedType, Types};
+use crate::types::{AssociatedRead, Callee, CalleeMethod, ConstTerm, GenericSignature, GenericValue, InherentDispatch, Length, Substitution, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// The type whose default the call `expr` reads in this instance, when it calls `Default::default` through a type
@@ -61,8 +61,7 @@ impl ConstEval<'_, '_> {
         };
         let (chosen, found) = self.chosen_impl(trait_decl, own, &wanted, None)?;
         let found = self.completed_bindings(chosen, found);
-        let name = self.design.declaration_data(item).name.as_ref()?.text.clone();
-        let written = self.item_of(chosen, item, &name).filter(|written| *written != item)?;
+        let written = self.impls.item_of_impl(chosen, item).filter(|written| *written != item)?;
         Some(AssociatedItem { item: written, substitution: found })
     }
 
@@ -129,9 +128,8 @@ impl ConstEval<'_, '_> {
     pub(in crate::elaboration) fn bound_implementation(&mut self, expr: BodyExpressionId, item: DeclarationId, receiver: &CheckedType) -> Option<DeclarationId> {
         let wanted: Vec<GenericValue> = self.types.bound_arguments(expr).to_vec();
         let trait_decl = self.design.declaration_data(item).parent?;
-        let name = self.design.declaration_data(item).name.as_ref()?.text.clone();
         let (chosen, _) = self.chosen_impl(trait_decl, receiver, &wanted, self.types.bound_supertraits(expr))?;
-        self.item_of(chosen, item, &name)
+        self.impls.item_of_impl(chosen, item)
     }
 
     /// The row of the engine the call `expr` runs in this instance: the one the check recorded, or, for a call through a bound
@@ -202,14 +200,13 @@ impl ConstEval<'_, '_> {
             // a read through an `impl` with parameters of its own carries its header as the call's arguments gave them
             Some(entry) if !read.arguments.values.is_empty() => {
                 let wanted: Vec<GenericValue> = read.arguments.values.iter().map(|value| self.substitution.folded_value(self.types, value)).collect();
-                (entry, self.header_fits(entry, &receiver, &wanted, &[]).unwrap_or_else(|| self.self_type_bindings(entry, &receiver)))
+                (entry, self.types.impl_fits(entry, &receiver, &wanted).unwrap_or_else(|| self.types.self_type_bindings(entry, &receiver)))
             }
-            Some(entry) => (entry, self.self_type_bindings(entry, &receiver)),
+            Some(entry) => (entry, self.types.self_type_bindings(entry, &receiver)),
             None => self.chosen_impl(trait_decl, &receiver, &read.arguments.values, Some(&read.arguments.through)).ok_or_else(|| missed("is given by no single `impl` of the type the check proved has one"))?,
         };
         let found = self.completed_bindings(chosen, found);
-        let name = self.design.declaration_data(read.item).name.as_ref().map(|name| name.text.clone()).ok_or_else(|| missed("has no name"))?;
-        let item = self.item_of(chosen, read.item, &name).ok_or_else(|| missed("has no body in its `impl` nor in its trait"))?;
+        let item = self.impls.item_of_impl(chosen, read.item).ok_or_else(|| missed("has no body in its `impl` nor in its trait"))?;
         if item != read.item {
             return Ok(AssociatedItem { item, substitution: found });
         }
@@ -228,7 +225,7 @@ impl ConstEval<'_, '_> {
             GenericValue::Type(receiver) if !receiver.has_param() => receiver,
             _ => return Err(ConstFault::internal(expr, "the inherent item read through `Self` has no type for `Self` in this instance")),
         };
-        let mut fitting = dispatch.candidates.iter().filter_map(|candidate| self.self_type_fits(candidate.entry, &candidate.self_type, &receiver).map(|found| (candidate, found)));
+        let mut fitting = dispatch.candidates.iter().filter_map(|candidate| self.types.self_type_fits(candidate.entry, &candidate.self_type, &receiver).map(|found| (candidate, found)));
         let Some((chosen, found)) = fitting.next() else { return self.trait_item_of_instance(expr, dispatch, &receiver) };
         if fitting.next().is_some() {
             return Err(ConstFault::internal(expr, "two inherent `impl`s fit the instance's `Self`"));
@@ -242,7 +239,7 @@ impl ConstEval<'_, '_> {
         let fitting: Vec<&AssociatedRead> = dispatch
             .trait_reads
             .iter()
-            .filter(|read| read.implementation.and_then(|entry| Some((entry, self.types.impl_header(entry)?))).is_some_and(|(entry, header)| self.self_type_fits(entry, &header.self_type, receiver).is_some()))
+            .filter(|read| read.implementation.and_then(|entry| Some((entry, self.types.impl_header(entry)?))).is_some_and(|(entry, header)| self.types.self_type_fits(entry, &header.self_type, receiver).is_some()))
             .collect();
         match fitting.as_slice() {
             [read] => self.item_of_read(expr, read),
@@ -257,35 +254,12 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// What the parameters of the `impl` `entry`, written for `self_type`, are bound to when `receiver` fits that type by the
-    /// one comparison (§3.7.6); `None` when it does not fit.
-    fn self_type_fits(&self, entry: DeclarationId, self_type: &CheckedType, receiver: &CheckedType) -> Option<Substitution> {
-        let signature = GenericSignature::of(self.design, entry);
-        let free: Vec<DeclarationId> = signature.parameters().iter().map(|parameter| parameter.declaration).collect();
-        let mut context = AnyArgument::over(self.types);
-        let mut matching = ArgumentMatch::new(free, &mut context);
-        matching.learn(&signature, self_type, receiver);
-        (matching.self_types(self_type, receiver) && matching.verdict().fits()).then(|| matching.found().clone())
-    }
-
-    /// What the `impl` `entry` binds its parameters to when its self type is met by `receiver`: those its self type fixes.
-    /// Empty for anything with no header (a derive).
-    pub(super) fn self_type_bindings(&self, entry: DeclarationId, receiver: &CheckedType) -> Substitution {
-        let Some(header) = self.types.impl_header(entry) else { return Substitution::new() };
-        let signature = GenericSignature::of(self.design, entry);
-        let free: Vec<DeclarationId> = signature.parameters().iter().map(|parameter| parameter.declaration).collect();
-        let mut context = AnyArgument::over(self.types);
-        let mut matching = ArgumentMatch::new(free, &mut context);
-        matching.learn(&signature, &header.self_type, receiver);
-        matching.found().clone()
-    }
-
     /// The level count of `ty`, whose layout the `impl Repr` `entry` writes by hand (§2 rule 2): its `WIDTH`, what `ty` gives the
     /// parameters of the `impl` bound. `None` while the check did not type the constant.
     pub(crate) fn written_levels(&self, entry: DeclarationId, ty: &CheckedType) -> Option<u32> {
         let width = self.impls.library_item(entry, LanguageItem::ReprWidth)?;
         let DeclarationKind::Const(data) = &self.design.declaration_data(width).kind else { return None };
-        u32::try_from(self.types.fold_with(data.value?, self.self_type_bindings(entry, ty).fold_values())?).ok()
+        u32::try_from(self.types.fold_with(data.value?, self.types.self_type_bindings(entry, ty).fold_values())?).ok()
     }
 
     /// `found` with each parameter of the `impl` `entry` it leaves open bound as the instance being evaluated binds it: a read
@@ -301,13 +275,15 @@ impl ConstEval<'_, '_> {
         found
     }
 
-    /// Of the `impl`s of the trait `trait_decl` that apply to `receiver`, the one whose header fits the arguments `wanted` (read
+    /// Of the `impl`s of the trait `trait_decl` that apply to `receiver`, a derive among them, the one whose header fits the arguments `wanted` (read
     /// under the instance's substitution and the parameters of the supertrait clauses they were read through, `supertraits`,
-    /// constants folded), with what the comparison bound its parameters to; a derive, which has no header, when none are wanted.
+    /// constants folded), with what the comparison bound its parameters to; none when two fit (no arguments wanted never picks among
+    /// several `impl`s), whatever their order.
     fn chosen_impl(&self, trait_decl: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue], supertraits: Option<&Substitution>) -> Option<(DeclarationId, Substitution)> {
         let under = supertraits.map_or_else(|| self.substitution.clone(), |supertraits| self.under_supertraits(supertraits));
         let wanted: Vec<GenericValue> = wanted.iter().map(|value| under.folded_value(self.types, value)).collect();
-        self.matching_impl(trait_decl, receiver, &wanted, &[])
+        let mut fitting = self.types.fitting_impls(trait_decl, receiver, &wanted);
+        (fitting.len() == 1).then(|| fitting.remove(0))
     }
 
     /// The instance's substitution with each parameter of a trait whose supertrait clause was read (`supertraits`) bound to what it
@@ -335,62 +311,6 @@ impl ConstEval<'_, '_> {
     fn names_itself(parameter: DeclarationId, value: &GenericValue) -> bool {
         matches!(value, GenericValue::Const(ConstTerm::Param(named)) | GenericValue::Type(CheckedType::Param(named)) if *named == parameter)
     }
-
-    /// The one `impl` of the trait `trait_decl` that applies to `receiver` and whose header fits `wanted`: none chosen when two
-    /// fit (an empty `wanted` never picks among several headed `impl`s), whatever their order.
-    fn matching_impl(&self, trait_decl: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue], open: &[DeclarationId]) -> Option<(DeclarationId, Substitution)> {
-        let mut fitting = self.impls_that_fit(trait_decl, receiver, wanted, open);
-        (fitting.len() == 1).then(|| fitting.remove(0))
-    }
-
-    /// Every `impl` of the trait `trait_decl` that applies to `receiver` and whose header fits `wanted`, the parameters `open`
-    /// (those of the item a bound is written in) matching any argument, with what the comparison bound; a derive, which has no
-    /// header, when none are wanted. An `impl` the check read no header for is never one.
-    fn impls_that_fit(&self, trait_decl: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue], open: &[DeclarationId]) -> Vec<(DeclarationId, Substitution)> {
-        let entries: Vec<DeclarationId> = self.impls.implementing(receiver, trait_decl, &mut |ty, bound| self.bound_holds(ty, bound)).into_iter().map(|entry| entry.declaration).collect();
-        entries.into_iter().filter_map(|entry| match self.types.impl_header(entry) {
-            Some(_) => self.header_fits(entry, receiver, wanted, open).map(|found| (entry, found)),
-            None => (wanted.is_empty() && !matches!(self.design.declaration_data(entry).kind, DeclarationKind::Impl(_))).then(|| (entry, Substitution::new())),
-        }).collect()
-    }
-
-    /// What the `impl` `entry` binds its parameters to when its self type fits `receiver` and it gives it the trait arguments
-    /// `wanted`: its own parameters free, those its self type fixes bound first to what `receiver` gives them, each admitting what its bounds admit. `None`
-    /// when the arguments do not fit, or the check read no header for it.
-    fn header_fits(&self, entry: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue], open: &[DeclarationId]) -> Option<Substitution> {
-        let header = self.types.impl_header(entry)?;
-        let signature = GenericSignature::of(self.design, entry);
-        let mut context = HeaderMatch { evaluator: self, signature: &signature };
-        let free: Vec<DeclarationId> = signature.parameters().iter().map(|parameter| parameter.declaration).chain(open.iter().copied()).collect();
-        let mut matching = ArgumentMatch::new(free, &mut context);
-        matching.learn(&signature, &header.self_type, receiver);
-        // every argument is compared before any is judged, and a constant still pending never chooses an `impl`
-        let fits = matching.self_types(&header.self_type, receiver) && matching.arguments(&header.trait_arguments, wanted);
-        (fits && matching.verdict().fits()).then(|| matching.found().clone())
-    }
-
-    /// The item `name` that runs for the trait item `item` in the `impl` `chosen`: the `impl`'s own, else the trait's default; for
-    /// a derive, which writes no header and no function, the trait's own, whose body is the engine's (`levels.rs` for `Repr`).
-    fn item_of(&self, chosen: DeclarationId, item: DeclarationId, name: &str) -> Option<DeclarationId> {
-        match self.impls.item(chosen, name) {
-            Some(own) => Some(own),
-            None if self.impls.has_default(item) => Some(item),
-            None if self.types.impl_header(chosen).is_none() => Some(item),
-            None => None,
-        }
-    }
-
-    /// Whether `ty` satisfies `bound` for choosing among the `impl`s of the design: a trait bound is met by an `impl` (blanket
-    /// ones included) whose header fits the arguments the bound writes, by the one comparison (`T: P<u8>` is not met by
-    /// `impl P<u16> for X`); a parameter of the item the bound is written in matches any argument. The checker has judged
-    /// every other bound before the instance exists.
-    fn bound_holds(&self, ty: &CheckedType, bound: &GenericBound) -> bool {
-        let GenericBound::Trait { declaration, .. } = bound else { return true };
-        match self.types.bound_values(bound) {
-            Some(written) => !self.impls_that_fit(*declaration, ty, &written.values, &written.parameters).is_empty(),
-            None => !self.impls_that_fit(*declaration, ty, &[], &[]).is_empty(),
-        }
-    }
 }
 
 /// The item a path through a type reaches in one instance, and what its body reads its generic parameters as: the parameters
@@ -400,27 +320,6 @@ pub(in crate::elaboration) struct AssociatedItem {
     pub(in crate::elaboration) item: DeclarationId,
     /// What its body reads the generic parameters in scope as.
     pub(in crate::elaboration) substitution: Substitution,
-}
-
-/// The comparison of the header of an `impl` with what an instance gives: a parameter of the `impl` admits what its bounds accept.
-struct HeaderMatch<'e, 'd, 't> {
-    /// The evaluator of the instance.
-    evaluator: &'e ConstEval<'d, 't>,
-    /// The parameters of the `impl`.
-    signature: &'e GenericSignature,
-}
-
-impl MatchContext for HeaderMatch<'_, '_, '_> {
-    /// The types the evaluator reads.
-    fn types(&self) -> &Types<'_> {
-        self.evaluator.types
-    }
-
-    /// Whether every bound of `parameter` holds for a type; a constant is always admitted.
-    fn admits(&mut self, parameter: DeclarationId, argument: &GenericValue) -> bool {
-        let GenericValue::Type(ty) = argument else { return true };
-        self.signature.parameters().iter().filter(|own| own.declaration == parameter).flat_map(|own| own.bounds.iter()).all(|bound| self.evaluator.bound_holds(ty, bound))
-    }
 }
 
 impl AssociatedItem {

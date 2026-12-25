@@ -12,6 +12,6 @@ use super::ExpressionTyping;
 impl ExpressionTyping<'_, '_> {
     /// Whether `decl` carries `#[derive(.., Tr, ..)]` where `Tr` is the library trait `item`.
     pub(in crate::types) fn derives(&self, decl: DeclarationId, item: LanguageItem) -> bool {
-        crate::types::traits::derives::DerivedTrait::is_listed(self.state.design, decl, item)
+        crate::types::ImplTable::is_derived(self.state.design, decl, item)
     }
 }

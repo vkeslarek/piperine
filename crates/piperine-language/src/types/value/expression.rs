@@ -671,7 +671,7 @@ impl ExpressionTyping<'_, '_> {
         let name = design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         // the impls that apply to the source: written for it, or blanket with every bound met (an enum without fields, `EnumWithoutFields`)
         let table = std::rc::Rc::clone(&self.state.traits);
-        let owners: Vec<DeclarationId> = table.implementing(source, trait_declaration, &mut |candidate, bound| BoundCheck::new(&mut *self).satisfies(candidate, bound)).iter().map(|entry| entry.declaration).collect();
+        let owners: Vec<DeclarationId> = table.implementing(source, trait_declaration, &mut BoundCheck::new(self)).iter().map(|entry| entry.declaration).collect();
         owners.into_iter().any(|owner| {
             let Some((Some(self_type), arguments)) = BoundCheck::new(self).impl_header(owner, trait_declaration, source) else { return false };
             let Some(GenericValue::Type(wanted)) = arguments.first() else { return false };

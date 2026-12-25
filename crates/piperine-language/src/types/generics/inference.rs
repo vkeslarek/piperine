@@ -1223,10 +1223,7 @@ impl GenericsSolver<'_, '_> {
     /// `found` gives it, read under what `found` gives that `impl`'s parameters.
     fn learn_from_only_implementation(&mut self, inference: &mut Inference<'_>, declaration: DeclarationId, found: &CheckedType, wanted: &[GenericValue]) {
         let table = std::rc::Rc::clone(&self.state.traits);
-        let entries: Vec<DeclarationId> = {
-            let checker = &mut *self;
-            table.implementing(found, declaration, &mut |candidate, bound| BoundCheck::new(&mut *checker).satisfies(candidate, bound)).iter().map(|entry| entry.declaration).collect()
-        };
+        let entries: Vec<DeclarationId> = table.implementing(found, declaration, &mut BoundCheck::new(self)).iter().map(|entry| entry.declaration).collect();
         let [entry] = entries.as_slice() else { return };
         let Some((Some(declared), header)) = BoundCheck::new(self).impl_header(*entry, declaration, found) else { return };
         let entry_signature = self.generic_signature(*entry);

@@ -14,7 +14,6 @@ use std::ops::ControlFlow;
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
 use crate::types::generics::bounds::BoundCheck;
-use crate::types::traits::derives::DerivedTrait;
 use crate::types::{AssociatedKind, AssociatedName, AssociatedRead, CheckedType, GenericSignature, GenericValue, InherentCandidate, InherentDispatch, Substitution, TraitArguments};
 
 /// What the lookup of an item through a type gives.
@@ -197,15 +196,6 @@ impl ExpressionTyping<'_, '_> {
             };
             kind == name.kind && data.name.as_ref().is_some_and(|written| written.text == name.text)
         })
-    }
-
-    /// The read of the item `item` of a trait of H.8 (`Default`) that `own` has by a derive or by its parts, with no `impl`
-    /// written for it (H.8 rule 4, P1.12: a derived struct, a tuple, an array, `()`): dispatched in the instance to the
-    /// default built from the parts. `None` when `item` is of no such trait or `own` does not have it.
-    fn derived_read(&mut self, item: DeclarationId, own: &CheckedType) -> Option<AssociatedRead> {
-        let trait_declaration = self.trait_declaring(item)?;
-        let which = DerivedTrait::of_item(self.state.design.language_items().item(trait_declaration)?)?;
-        self.trait_typing().implements(own, which).then(|| AssociatedRead { item, receiver: own.clone(), arguments: TraitArguments::default(), implementation: None })
     }
 
     /// Records `S::default()` at the callee path `callee`, `own` the type `S` names (H.8 rule 4), as the read of `Default`'s
@@ -400,9 +390,7 @@ impl ExpressionTyping<'_, '_> {
                 AssociatedLookup::AsNamed => None,
             };
         }
-        // a derive writes the method too, with no `impl` to name it by (H.8)
-        let derived = self.trait_of_function(function).and_then(|declared| design.language_items().item(declared)).and_then(DerivedTrait::of_item).is_some_and(|which| self.trait_typing().has_by_parts(&owner_type, which));
-        if self.method_writers(callee, &owner_type, name) < 2 && !derived {
+        if self.method_writers(callee, &owner_type, name) < 2 {
             return None;
         }
         let (first, rest) = args.split_first()?;
@@ -435,11 +423,8 @@ impl ExpressionTyping<'_, '_> {
             (CheckedType::Struct(owner) | CheckedType::Enum(owner), CheckedType::Struct(own) | CheckedType::Enum(own)) => owner.declaration == own.declaration,
             _ => false,
         };
-        match self.method_of(receiver, &received, name.text).filter(|_| same_owner) {
-            Some((item, own)) => match self.function_by_parts(item, &own, rest) {
-                Some(function) => self.structural_method_call(expr, (receiver, &received), function, rest)?,
-                None => self.found_method_call(expr, (receiver, &received), item, rest),
-            },
+        match self.method_of(expr, &received, name.text).filter(|_| same_owner) {
+            Some((item, _)) => self.found_method_call(expr, (receiver, &received), item, rest),
             None => {
                 let (file, span) = (self.file_of_expression(receiver), self.state.design.expression_node(receiver).span);
                 self.mismatch(file, span, owner_type, &received);
@@ -592,12 +577,12 @@ impl ExpressionTyping<'_, '_> {
         Some(AssociatedLookup::Refused)
     }
 
-    /// How many `impl`s of `owner_type`, inherent and of traits, give the item `name`, as the path `expr` sees them.
+    /// How many `impl`s of `owner_type`, inherent and of traits, a derive among them, give the item `name`, as the path `expr` sees
+    /// them.
     fn method_writers(&mut self, expr: BodyExpressionId, owner_type: &CheckedType, name: AssociatedName<'_>) -> usize {
         let design = self.state.design;
         let calling_crate = self.state.lookup.crate_of(design.expression_node(expr).owner);
-        let entries = BoundCheck::new(self).member_entries(owner_type, name, calling_crate);
-        entries.iter().filter(|(entry, _)| matches!(design.declaration_data(*entry).kind, DeclarationKind::Impl(_))).count()
+        BoundCheck::new(self).member_entries(owner_type, name, calling_crate).len()
     }
 
     /// How many inherent `impl`s of `owner_type` write the item `name`, as the path `expr` sees them.
@@ -654,9 +639,11 @@ impl ExpressionTyping<'_, '_> {
         let calling_crate = self.state.lookup.crate_of(self.state.design.expression_node(expr).owner);
         let entries = BoundCheck::new(self).member_entries(owner_type, name, calling_crate);
         let reads: Vec<AssociatedRead> = entries.iter().filter_map(|(entry, item)| {
-            let trait_declaration = self.state.traits.trait_of_impl(*entry)?;
+            let trait_declaration = self.trait_of_function(*item)?;
             let declared = self.state.traits.item(trait_declaration, name.text).unwrap_or(*item);
-            Some(AssociatedRead { item: declared, receiver: owner_type.clone(), arguments: TraitArguments::default(), implementation: Some(*entry) })
+            // a derive writes no `impl` to name: the instance finds it among those of the trait
+            let implementation = Some(*entry).filter(|entry| matches!(self.state.design.declaration_data(*entry).kind, DeclarationKind::Impl(_)));
+            Some(AssociatedRead { item: declared, receiver: owner_type.clone(), arguments: TraitArguments::default(), implementation })
         }).collect();
         let (mut reads, taken) = self.narrowed(reads, name, arguments);
         if reads.len() > 1 {
@@ -681,10 +668,7 @@ impl ExpressionTyping<'_, '_> {
             return match own {
                 CheckedType::Param(parameter) => self.item_through_bounds(expr, parameter, name, arguments),
                 own => match self.item_through_type(expr, &own, name, arguments) {
-                    AssociatedLookup::AsNamed => match self.derived_read(item, &own) {
-                        Some(read) => AssociatedLookup::Read(read),
-                        None => self.unimplemented_for_expected(call, &own, item),
-                    },
+                    AssociatedLookup::AsNamed => self.unimplemented_for_expected(call, &own, item),
                     found => found,
                 },
             };

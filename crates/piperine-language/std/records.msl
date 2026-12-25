@@ -2,7 +2,7 @@
 
 /// A value a record field can carry (§3.2.13, §19 rule 11). It has no supertrait: `std` implements it for every type
 /// with `Repr` and for `str`, and the structural impls give it to a tuple, an array, a struct and an enum made of them, `()` included.
-pub trait RecordValue {}
+pub extern "intrinsic" trait RecordValue {}
 
 /// An unsigned integer is a record field (§3.2.13).
 impl<const N: usize> RecordValue for UInt<N> {}

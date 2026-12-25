@@ -137,7 +137,7 @@ impl ConstEval<'_, '_> {
 
     /// What the hand-written `impl` `entry` binds its parameters to for `ty`.
     fn instance_of(&self, entry: DeclarationId, ty: &CheckedType) -> Substitution {
-        self.self_type_bindings(entry, ty)
+        self.types.self_type_bindings(entry, ty)
     }
 
     /// Appends the levels of `value`, of type `ty`, to `out`, level 0 first (§2 table).

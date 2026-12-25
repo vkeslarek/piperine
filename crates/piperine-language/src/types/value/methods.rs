@@ -13,7 +13,6 @@ use super::literal_variables::WidthChoice;
 use super::call::CallParameters;
 use crate::types::generics::inference::{BoundedCall, Inference};
 use crate::types::generics::GenericsSolver;
-use crate::types::traits::derives::DerivedTrait;
 use crate::types::traits::reference_ranks::ReferenceRanks;
 use crate::types::{TraitArguments, GenericSignature};
 use crate::types::{Builtin, Callee, CalleeMethod, CheckedType, ConstTerm, GenericBound, GenericValue, Instantiation, Length, MethodCandidates, Nominal, Substitution};
@@ -178,12 +177,7 @@ impl ExpressionTyping<'_, '_> {
             }
             other => other.map(|(items, receiver, _)| (items, receiver)),
         };
-        // the derive, or the parts, of the type is a candidate too, and the argument chooses (H.8)
-        let found = found.map(|(items, receiver)| (items[0], receiver)).filter(|(item, receiver)| self.function_by_parts(*item, receiver, rest).is_none());
-        let Some((item, recv_ty)) = found else {
-            if let Some(called) = self.structural_method_call(expr, (first.value, &declared), function, rest) {
-                return called;
-            }
+        let Some((item, recv_ty)) = found.map(|(items, receiver)| (items[0], receiver)) else {
             let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
             self.checker.coded(file, "E0187", span, format!("`{}` does not implement the trait that gives `{name}` (§3.7.8)", read_ty.name(self.checker.state.design)), "a type that does not implement the trait");
             for arg in rest {
@@ -226,45 +220,11 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// The call `expr` of the trait's own function `function` (`PartialEq::eq(a, b)`, `a.lt(b)`) on `receiver`, a value and its type,
-    /// that has the trait with no `impl` written: a struct or an enum by its derive, a tuple, an array and `()` by their parts
-    /// (H.8 rules 2, 3 and 7). It is typed as the call of a bound that writes the trait alone, `PartialEq<Self, bool>`, and the
-    /// instance runs the engine's operator over the parts, as it does for `a == b`. `None` when the type has no such trait.
-    pub(super) fn structural_method_call(&mut self, expr: BodyExpressionId, (receiver, declared): (BodyExpressionId, &CheckedType), function: DeclarationId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
-        let trait_declaration = self.trait_of_function(function)?;
-        let which = self.state.design.language_items().item(trait_declaration).and_then(DerivedTrait::of_item)?;
-        let own = ReferenceRanks::of(declared).into_iter().find(|own| self.trait_typing().has_by_parts(own, which))?;
-        let values = BoundCheck::new(self).written_values(trait_declaration, &[], &own)?;
-        let signature = self.generics().generic_signature(trait_declaration);
-        self.state.generics.give_bound_substitution(Substitution::of(&signature, &values));
-        self.state.result.bound_arguments.insert(expr, TraitArguments { values, through: Substitution::new() });
-        self.trait_typing().reach_part_equal_functions(&own);
-        let result = self.method_call_of(expr, receiver, &own, function, args);
-        // a call refused before its signature was read leaves them unread
-        self.state.generics.take_bound_substitution();
-        if result.is_some() {
-            self.state.result.callees.insert(expr, Callee::Bound { item: function });
-        }
-        Some(result)
-    }
-
-    /// The trait's own function when the call of `function`, that of an `impl`, on a `receiver` with the arguments `args` is the one the
-    /// receiver's derive or its parts give: they take a value of the receiver's own type (`parts_take`).
-    pub(super) fn function_by_parts(&mut self, function: DeclarationId, receiver: &CheckedType, args: &[BodyArgument]) -> Option<DeclarationId> {
+    /// Whether `function` is a trait's own with no body: what a call reaches through a bound, or through a derive or the parts of a
+    /// structural type, whose operator over the parts the engine runs (H.8 rules 2, 3 and 7).
+    fn is_function_without_body(&self, function: DeclarationId) -> bool {
         let design = self.state.design;
-        let trait_declaration = self.trait_of_function(function)?;
-        let item = design.language_items().item(trait_declaration)?;
-        let name = design.declaration_data(function).name.as_ref()?;
-        let [other] = args else { return None };
-        if !self.parts_take(item, receiver, other.value) {
-            return None;
-        }
-        self.state.traits.item(trait_declaration, &name.text)
-    }
-
-    /// The function `name` with a `self` that a trait of H.8 declares: what the dot calls on a type that has the trait by its parts.
-    pub(super) fn structural_function(&self, name: &str) -> Option<DeclarationId> {
-        DerivedTrait::ALL.into_iter().filter_map(|which| self.state.design.language_items().declaration(which.item())).filter_map(|declared| self.state.traits.item(declared, name)).find(|function| self.takes_self(*function))
+        design.is_trait_function(function) && matches!(&design.declaration_data(function).kind, DeclarationKind::Fn(data) if data.body.is_none())
     }
 
     /// The row of the engine the method `function` is, `None` for a function that has a body of its own.
@@ -309,7 +269,7 @@ impl ExpressionTyping<'_, '_> {
     fn trait_path_entries(&mut self, function: DeclarationId, declared: &CheckedType) -> Option<(Vec<(DeclarationId, DeclarationId)>, CheckedType)> {
         let table = std::rc::Rc::clone(&self.state.traits);
         ReferenceRanks::of(declared).into_iter().find_map(|receiver| {
-            let entries = table.implementations(function, &receiver, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound));
+            let entries = table.implementations(function, &receiver, &mut BoundCheck::new(self));
             let kept: Vec<(DeclarationId, DeclarationId)> = entries.into_iter().filter(|(entry, _)| BoundCheck::new(self).self_type_admits(*entry, &receiver)).collect();
             (!kept.is_empty()).then_some((kept, receiver))
         })
@@ -514,7 +474,7 @@ impl ExpressionTyping<'_, '_> {
             return true;
         }
         let table = std::rc::Rc::clone(&self.state.traits);
-        table.implements(carrier.innermost(), trait_declaration, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound))
+        table.implements(carrier.innermost(), trait_declaration, &mut BoundCheck::new(self))
     }
 
     /// Whether `function` is a function written in an `impl` or a trait: a method of the project.
@@ -630,8 +590,7 @@ impl ExpressionTyping<'_, '_> {
     /// the arguments of the call `expr`, as an operator's right operand picks among `Shl<UInt<M>>` and `Shl<Int<M>>`
     /// (§3.7.8): one taking them, several, or none (or candidates of several traits).
     fn chosen_by_arguments(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType, functions: &[DeclarationId]) -> ArgumentChoice {
-        let BodyExpressionKind::MethodCall { arguments, .. } = &self.state.design.expression_node(expr).kind else { return ArgumentChoice::NotChosen };
-        let arguments = arguments.clone();
+        let Some((_, _, arguments)) = self.called_name(expr) else { return ArgumentChoice::NotChosen };
         self.chosen_by_call_arguments(functions, recv_ty, &arguments)
     }
 
@@ -804,7 +763,12 @@ impl ExpressionTyping<'_, '_> {
         let Some(owner) = design.declaration_data(candidate.function).parent else { return Substitution::new() };
         match design.declaration_data(owner).kind {
             DeclarationKind::Trait(_) => {
-                let arguments = candidate.entry.and_then(|entry| self.impl_trait_arguments(entry, owner, &candidate.own)).unwrap_or_default();
+                let arguments = match candidate.entry {
+                    Some(entry) => self.impl_trait_arguments(entry, owner, &candidate.own),
+                    // a derive has the trait as a bound that writes the trait alone does: `PartialEq<Self, bool>` (H.8 rule 2)
+                    None if self.is_function_without_body(candidate.function) => BoundCheck::new(self).written_values(owner, &[], &candidate.own),
+                    None => None,
+                }.unwrap_or_default();
                 let mut as_impl = Substitution::of(&GenericSignature::of(design, owner), &arguments);
                 as_impl.bind(owner, GenericValue::Type(candidate.own.clone()));
                 as_impl
@@ -860,7 +824,12 @@ impl ExpressionTyping<'_, '_> {
             }
             None => (called.params, called.result, Vec::new()),
         };
-        let callee = if matches!(recv_ty, CheckedType::Param(_)) { Callee::Bound { item: function } } else { Callee::Method(function) };
+        // a derive writes no function: the instance runs the engine's, as it does for a type parameter that stands for the type
+        let is_derived = !matches!(recv_ty, CheckedType::Param(_)) && self.is_function_without_body(function);
+        if is_derived {
+            self.trait_typing().reach_part_equal_functions(recv_ty);
+        }
+        let callee = if is_derived || matches!(recv_ty, CheckedType::Param(_)) { Callee::Bound { item: function } } else { Callee::Method(function) };
         self.state.result.callees.insert(expr, callee);
         let outer = self.state.generics.replace_length_under(under);
         let parameters = CallParameters::declared(self, function, 1, &rest);
@@ -1032,7 +1001,7 @@ impl ExpressionTyping<'_, '_> {
             return Some(Substitution::new());
         }
         let table = std::rc::Rc::clone(&self.state.traits);
-        let entries = table.implementations(function, recv_ty, &mut |ty, bound| BoundCheck::new(self).satisfies(ty, bound));
+        let entries = table.implementations(function, recv_ty, &mut BoundCheck::new(self));
         let giving: Vec<ImplCandidate> = entries.into_iter().filter(|(entry, item)| *item == function && BoundCheck::new(self).self_type_admits(*entry, recv_ty)).map(|(entry, _)| ImplCandidate { entry: Some(entry), function, own: recv_ty.clone() }).collect();
         let values: Vec<BodyExpressionId> = args.iter().map(|arg| arg.value).collect();
         let accepting = if giving.len() > 1 { self.accepting_arguments(&giving, &values) } else { giving.clone() };
