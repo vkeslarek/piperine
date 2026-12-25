@@ -706,7 +706,9 @@ impl BindBound {
 
 /// What [`Bind::run`] takes: the recipe, and the netlist its devices add their unknowns to.
 pub(crate) struct BindInput<'a> {
+    /// What bind runs on.
     pub recipe: Recipe,
+    /// The netlist the devices add their unknowns to.
     pub netlist: &'a mut AnalogNetlist,
 }
 
