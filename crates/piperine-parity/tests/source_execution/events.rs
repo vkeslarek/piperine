@@ -185,7 +185,7 @@ impl Driven {
     }
 
     /// How many steps from time point 10 on are at most a fifth of the one before, the last step apart: each reads a jump.
-    fn cuts(&self) -> usize {
+    fn short_steps(&self) -> usize {
         let steps: Vec<f64> = self.points.windows(2).skip(10).map(|step| step[1][0] - step[0][0]).collect();
         steps[..steps.len() - 1].windows(2).filter(|steps| steps[1] <= 0.2 * steps[0]).count()
     }
@@ -369,37 +369,37 @@ fn a_carrier_of_any_type_that_changes_at_every_time_point_is_followed() {
 #[test]
 fn an_f16_that_falls_through_zero_continues_its_motion() {
     // §15 S3: it changes by 1 mV as at every time point, while its bit pattern changes by the sign bit
-    assert_eq!(Driven::run("HalfBench").cuts(), 0);
+    assert_eq!(Driven::run("HalfBench").short_steps(), 0);
 }
 
 #[test]
 fn an_f128_that_falls_through_zero_continues_its_motion() {
     // §15 S3: it changes by 1 mV as at every time point, while its bit pattern changes by the sign bit
-    assert_eq!(Driven::run("QuadBench").cuts(), 0);
+    assert_eq!(Driven::run("QuadBench").short_steps(), 0);
 }
 
 #[test]
 fn a_bool_that_toggles_continues_its_motion() {
     // §15 S3: each change is 1
-    assert_eq!(Driven::run("BoolBench").cuts(), 0);
+    assert_eq!(Driven::run("BoolBench").short_steps(), 0);
 }
 
 #[test]
 fn an_enum_continues_its_motion_whatever_the_variant() {
     // §15 S3: each change is 1, that to the variant twelve levels away too
-    assert_eq!(Driven::run("EnumBench").cuts(), 0);
+    assert_eq!(Driven::run("EnumBench").short_steps(), 0);
 }
 
 #[test]
 fn a_logic_of_one_level_that_toggles_continues_its_motion() {
     // §15 S3: it is a struct of two planes, and each change is 1
-    assert_eq!(Driven::run("LogicBench").cuts(), 0);
+    assert_eq!(Driven::run("LogicBench").short_steps(), 0);
 }
 
 #[test]
 fn a_logic_of_four_levels_jumps_by_its_planes() {
     // §15 S3: it is a struct of two planes: a change of 14 after one of 1 is a jump, and that of 14 back is none
-    assert_eq!(Driven::run("LogicFourBench").cuts(), 1);
+    assert_eq!(Driven::run("LogicFourBench").short_steps(), 1);
 }
 
 #[test]

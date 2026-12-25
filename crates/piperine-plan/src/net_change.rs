@@ -20,31 +20,31 @@ pub struct NetChange<'ir> {
     /// The offset the next part lands on.
     at: usize,
     /// Whether the layout of some part does not tell how it is measured.
-    is_untold: bool,
+    is_hidden: bool,
 }
 
 impl NetChange<'_> {
     /// The measure of a net of type `ty` in the design `ir`; `None` when the layout of the net tells it, or no pin holds the type.
     pub fn measure(ir: &Ir, ty: &ValueType) -> Option<ChangeMeasure> {
-        let mut walk = NetChange { ir, parts: Vec::new(), at: 0, is_untold: false };
+        let mut walk = NetChange { ir, parts: Vec::new(), at: 0, is_hidden: false };
         walk.place(ty)?;
-        walk.is_untold.then(|| ChangeMeasure::new(walk.parts))
+        walk.is_hidden.then(|| ChangeMeasure::new(walk.parts))
     }
 
     /// Places the parts of `ty`; `None` for a type no pin holds.
     fn place(&mut self, ty: &ValueType) -> Option<()> {
         match ty {
             // whatever its encoding, an enum is one part
-            ValueType::Enum(_) => self.untold(ty, PartMeasure::Distinct),
+            ValueType::Enum(_) => self.hidden(ty, PartMeasure::Distinct),
             // the encoding is the type's: a number of its levels
             _ if self.ir.hand_written_levels(ty).is_some() => self.part(ty, PartMeasure::Unsigned),
             ValueType::Bool | ValueType::Text => self.part(ty, PartMeasure::Distinct),
             ValueType::F64 => self.part(ty, PartMeasure::Double),
             ValueType::F32 => self.part(ty, PartMeasure::Single),
-            ValueType::F16 => self.untold(ty, PartMeasure::Difference(Self::half_difference)),
-            ValueType::F128 => self.untold(ty, PartMeasure::Difference(Self::quad_difference)),
-            ValueType::UnsignedInteger(_) if ty.is_wide_integer() => self.untold(ty, PartMeasure::Unsigned),
-            ValueType::Integer(_) if ty.is_wide_integer() => self.untold(ty, PartMeasure::Signed),
+            ValueType::F16 => self.hidden(ty, PartMeasure::Difference(Self::half_difference)),
+            ValueType::F128 => self.hidden(ty, PartMeasure::Difference(Self::quad_difference)),
+            ValueType::UnsignedInteger(_) if ty.is_wide_integer() => self.hidden(ty, PartMeasure::Unsigned),
+            ValueType::Integer(_) if ty.is_wide_integer() => self.hidden(ty, PartMeasure::Signed),
             ValueType::UnsignedInteger(_) => self.part(ty, PartMeasure::Unsigned),
             ValueType::Integer(_) => self.part(ty, PartMeasure::Signed),
             ValueType::Tuple(items) => items.iter().try_for_each(|item| self.place(item)),
@@ -59,8 +59,8 @@ impl NetChange<'_> {
     }
 
     /// One part of type `ty`, whose layout does not tell `measure`.
-    fn untold(&mut self, ty: &ValueType, measure: PartMeasure) -> Option<()> {
-        self.is_untold = true;
+    fn hidden(&mut self, ty: &ValueType, measure: PartMeasure) -> Option<()> {
+        self.is_hidden = true;
         self.part(ty, measure)
     }
 
