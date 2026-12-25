@@ -224,6 +224,7 @@ fn a_position_that_folds_a_template_makes_what_its_block_reads_structural() {
     let source = |items: &str| {
         format!(
             "module M(a: Electrical) {{ g: f64 = 1.0; }}\nanalog for M {{ i(a) +> g * v(a); }}\n\
+             module P(a: Electrical) {{ pub g: f64 = 1.0; }}\nanalog for P {{ i(a) +> g * v(a); }}\n\
              module Top() {{ signal s: Electrical; gain: f64 = 2.0; {items} }}"
         )
     };
@@ -233,7 +234,7 @@ fn a_position_that_folds_a_template_makes_what_its_block_reads_structural() {
         ("cells: [M; 2] = [M { g: 1.0 }, M { g: gain * 2.0 }]; let u = cells[1](s);", true),
         ("read: f64 = (M { g: gain }).g; let u = M(s) { g: read };", true),
         ("read: f64 = gain * (M { g: 3.0 }).g; let u = M(s) { g: read };", true),
-        ("cell: M = M { }; read: f64 = gain * cell.g; let u = M(s) { g: read };", true),
+        ("cell: P = P { }; read: f64 = gain * cell.g; let u = M(s) { g: read };", true),
         ("read: f64 = gain * 2.0; let u = M(s) { g: read };", false),
         ("if (M { g: gain }).g > 1.0 { let u = M(s); }", true),
         ("let t = M { g: gain }; if t.g > 1.0 { let u = M(s); }", true),
