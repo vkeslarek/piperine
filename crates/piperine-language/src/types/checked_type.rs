@@ -563,11 +563,7 @@ impl CheckedType {
             CheckedType::Tuple(items) => items.iter().any(CheckedType::has_param),
             CheckedType::Record(record) => record.forward.is_some() || record.fields.iter().any(|field| field.value_type.has_param()),
             CheckedType::Array(element, length) => element.has_param() || matches!(length, Length::Generic(_)),
-            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) | CheckedType::Module(nominal) => nominal.arguments.iter().any(|argument| match argument {
-                GenericValue::Type(ty) => ty.has_param(),
-                GenericValue::Const(ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Expression(_) | ConstTerm::Given(_) | ConstTerm::Placed(_)) => true,
-                _ => false,
-            }),
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) | CheckedType::Module(nominal) => nominal.arguments.iter().any(GenericValue::has_param),
             _ => false,
         }
     }
@@ -765,6 +761,15 @@ pub enum GenericValue {
 }
 
 impl GenericValue {
+    /// Whether a parameter is mentioned anywhere in the argument, one the use of it has still to give.
+    pub fn has_param(&self) -> bool {
+        match self {
+            GenericValue::Type(ty) => ty.has_param(),
+            GenericValue::Const(ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Expression(_) | ConstTerm::Given(_) | ConstTerm::Placed(_)) => true,
+            _ => false,
+        }
+    }
+
     /// The argument with the const terms it is or holds replaced by what `replace` gives for them
     /// ([`CheckedType::replacing_terms`]).
     pub fn replacing_terms(&self, replace: &dyn Fn(&ConstTerm) -> Option<ConstTerm>) -> GenericValue {

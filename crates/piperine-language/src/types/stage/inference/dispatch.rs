@@ -41,18 +41,19 @@ impl StageInference<'_, '_> {
         // a blanket `impl` is a candidate when the receiver meets its bounds, judged as a call of the checker judges them
         let design = self.design;
         let mut checker = None;
-        let mut entries = self.types.traits.implementations(item, &receiver, &mut |ty, bound| BoundCheck::new(checker.get_or_insert_with(|| Checker::new(design))).satisfies(ty, bound));
-        // several headed `impl`s of one trait (`Resolve<A>`, `Resolve<B>`): the one the bound's arguments name
-        if entries.len() > 1 && !wanted.is_empty() {
-            let named: Vec<(DeclarationId, DeclarationId)> = entries.iter().copied().filter(|(entry, _)| self.types.impl_header(*entry).is_some_and(|header| header.trait_arguments == wanted)).collect();
-            if !named.is_empty() {
-                entries = named;
-            }
-        }
-        let targets: Vec<(DeclarationId, EnvironmentId)> = entries
+        let entries = self.types.traits.implementations(item, &receiver, &mut |ty, bound| BoundCheck::new(checker.get_or_insert_with(|| Checker::new(design))).satisfies(ty, bound));
+        // of several `impl`s of one trait (`Resolve<A>`, `Resolve<B>`) the call runs the one whose header takes the bound's arguments, by
+        // the one comparison; where the instance leaves an argument open, it may run any
+        let settled = !wanted.iter().any(GenericValue::has_param);
+        let read = |asked: &[GenericValue]| -> Vec<(DeclarationId, DeclarationId, Substitution)> {
+            entries.iter().filter_map(|(entry, function)| Some((*entry, *function, self.implementation_bindings(*entry, &receiver, asked)?))).collect()
+        };
+        let named = if settled { read(&wanted) } else { Vec::new() };
+        let chosen = if named.is_empty() { read(&[]) } else { named };
+        let targets: Vec<(DeclarationId, EnvironmentId)> = chosen
             .into_iter()
-            .map(|(entry, function)| {
-                let mut bindings = if function == item { self.default_bindings(trait_declaration, entry, &receiver, &wanted) } else { self.implementation_bindings(entry, &receiver) };
+            .map(|(entry, function, implemented)| {
+                let mut bindings = if function == item { self.default_bindings(trait_declaration, entry, &receiver, &wanted) } else { implemented };
                 self.bind_method_arguments(expr, function, &outer, &mut bindings);
                 (function, self.environment_of(bindings))
             })
@@ -90,14 +91,16 @@ impl StageInference<'_, '_> {
         bindings
     }
 
-    /// What the parameters of the `impl` `entry` are when its self type is met by `receiver`.
-    fn implementation_bindings(&self, entry: DeclarationId, receiver: &CheckedType) -> Substitution {
-        let Some(header) = self.types.impl_header(entry) else { return Substitution::new() };
+    /// What the parameters of the `impl` `entry` are when `receiver` meets its self type and `wanted` the arguments it gives the trait;
+    /// `None` when its header does not take `wanted`. An empty `wanted` asks nothing of them.
+    fn implementation_bindings(&self, entry: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue]) -> Option<Substitution> {
+        let Some(header) = self.types.impl_header(entry) else { return Some(Substitution::new()) };
         let signature = GenericSignature::of(self.design, entry);
         let mut context = AnyArgument::over(self.types);
         let mut matching = ArgumentMatch::new(signature.parameters().iter().map(|parameter| parameter.declaration), &mut context);
         matching.learn(&signature, &header.self_type, receiver);
-        matching.found().clone()
+        let taken = wanted.is_empty() || (matching.arguments(&header.trait_arguments, wanted) && matching.verdict().fits());
+        taken.then(|| matching.found().clone())
     }
 
     /// Binds the parameters `function` declares of its own to what the call `expr` gives them.
