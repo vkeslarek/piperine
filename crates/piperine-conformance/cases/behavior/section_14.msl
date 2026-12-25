@@ -155,7 +155,7 @@ analog for Top {
     // a `fn` that receives a carrier reads its past, and a run-time condition chooses the node a call reads
     v(through_fn) +> slope(ramp);
     // with a `max`, `td` may be any value of the run and is limited to it, and a `max` may be an environment value
-    v(clamped) +> delay(ramp, 5u * v(g), 0.5u + 0.0 * temperature().unwrap_or(0.0));
+    v(clamped) +> delay_within(ramp, 5u * v(g), 0.5u + 0.0 * temperature().unwrap_or(0.0));
     v(chosen) +> delay(if now() > 1.2u { ramp } else { g }, 0.5u);
     v(of_flow_slope) +> flow_slope;
 }

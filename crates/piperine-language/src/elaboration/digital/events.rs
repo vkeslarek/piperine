@@ -17,7 +17,7 @@
 //! | several disjuncts, one with continuous conjuncts | one, on every disjunct's event, its body under `(fired(e₁) && c₁) \|\| (fired(e₂) && c₂) …` |
 //!
 //! A `ttol` or `etol` of `cross` is `None`, a constant or a param, lowered onto the event;
-//! one of a later stage is `E0444` (§13 rule 21).
+//! one of a later stage is `E0188` (§13 rule 21).
 //!
 //! Continuity is read off the lowered IR (an expression is continuous when it reads a probe, a
 //! branch flow, `time()`, `static()`, `gmin()` or `source_scale()`, directly or through an operand

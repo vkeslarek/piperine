@@ -39,7 +39,7 @@ pub(in crate::elaboration) enum OptionalInput {
 impl ValueLowering<'_, '_, '_> {
     /// The optional input `arg`, lowered as `read` says: `Some(None)` for one left out or given `None`, `Some(Some(value))` for a
     /// value, `None` after a diagnostic. Whether it is given is a choice of structure (§8.1.2): one no fold settles before the
-    /// run is `E0452`, as the `max` of a `delay` is.
+    /// run is `E0452`.
     pub(in crate::elaboration) fn optional_input(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>, read: OptionalInputRead) -> Option<Option<LoweredExpr>> {
         match self.optional_presence(scope, arg, read)? {
             OptionalInput::Left => Some(None),
