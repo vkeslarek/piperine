@@ -247,13 +247,34 @@ analog for Top {{ v(a) +> 3.0; let r = {read}; }}
     }
 }
 
-/// A part an index of the run chooses has no history: it is refused by name.
+/// A part an index of the run chooses reads the history of the element the index names (§5.1.7): each element of `v` has a
+/// `changed()` and a `prev()` of its own.
 #[test]
-fn a_part_a_run_time_index_names_has_no_history() {
+fn a_part_a_run_time_index_names_has_the_history_of_that_element() {
+    Required::pass(
+        "module Top() {
+    signal v: Bit<[u8; 2]> = [1, 2]; signal k: Bit<u8> = 1; signal z: Bit<u8> = 0; signal tick: Bit = false;
+    signal hits: Bit<u8> = 0; signal misses: Bit<u8> = 0; signal before: Bit<u8> = 0;
+}
+digital for Top {
+    on at(1n) { v <- [1, 7]; tick <- true; }
+    on tick.rise() && v[k].changed() { hits <- hits + 1; before <- v[k].prev(); }
+    on tick.rise() && v[z].changed() { misses <- misses + 1; }
+    on at(2n) { require(\"one\", hits == 1 && misses == 0 && before == 2); }
+}
+",
+        &["one"],
+    );
+}
+
+/// An event head is settled before the run, so a part it names takes no index of the run (`E0188`), as an element of an array of
+/// carriers does not.
+#[test]
+fn an_event_head_takes_no_part_a_run_time_index_names() {
     Required::refused(
         "module Top() { signal v: Bit<[u8; 2]> = [0; 2]; signal k: Bit<u8> = 0; signal n: Bit<u8> = 0; }
 digital for Top { on v[k].changed() { n <- n + 1; } }
 ",
-        &["P0001"],
+        &["E0188"],
     );
 }

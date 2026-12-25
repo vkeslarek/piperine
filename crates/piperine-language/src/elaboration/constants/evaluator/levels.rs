@@ -95,7 +95,6 @@ impl ConstEval<'_, '_> {
             CheckedType::F128 => 128,
             CheckedType::Array(element, Length::Fixed(count)) => self.level_count(site, element)? * u32::try_from(*count).map_err(|_| no_layout())?,
             CheckedType::Tuple(items) => items.iter().map(|item| self.level_count(site, item)).sum::<Result<u32, _>>()?,
-            CheckedType::Enum(_) if let Some(payload) = ty.optional_payload(self.design) => 1 + self.level_count(site, &payload.clone())?,
             CheckedType::Struct(nominal) => self.field_types(nominal, nominal.declaration).iter().map(|field| self.level_count(site, field)).sum::<Result<u32, _>>()?,
             CheckedType::Enum(nominal) => {
                 let tag = self.types.enum_tag(nominal.declaration).map(|tag| tag.tag_levels).ok_or_else(no_layout)?;
@@ -178,17 +177,6 @@ impl ConstEval<'_, '_> {
                     self.put_levels(site, field, part, out)?;
                 }
             }
-            (CheckedType::Enum(nominal), value) if let Some(payload) = ty.optional_payload(self.design) => {
-                let payload = payload.clone();
-                let (_, parts) = self.parts_of(site.0, value, "an `Option` to lay out")?;
-                out.push(!parts.is_empty());
-                let start = out.len();
-                if let Some(held) = parts.into_iter().next() {
-                    self.put_levels(site, &payload, held, out)?;
-                }
-                let width = self.level_count(site, &CheckedType::Enum(nominal.clone()))? - 1;
-                out.resize(start + width as usize, false);
-            }
             (CheckedType::Enum(nominal), value) => self.put_variant(site, nominal, value, out)?,
             (ty, _) => return Err(Self::without_layout(site, ty)),
         }
@@ -267,13 +255,6 @@ impl ConstEval<'_, '_> {
             CheckedType::Struct(nominal) => {
                 let fields = self.field_types(nominal, nominal.declaration);
                 return Ok(self.take_parts(site, &fields, levels)?.map(|parts| self.make(CompositeKind::Struct, parts)));
-            }
-            CheckedType::Enum(_) if let Some(payload) = ty.optional_payload(self.design) => {
-                if !levels.first().copied().unwrap_or(false) {
-                    return Ok(Some(self.optional(None)));
-                }
-                let held = self.take_levels(site, &payload.clone(), levels.get(1..).unwrap_or(&[]))?;
-                return Ok(held.map(|held| self.optional(Some(held))));
             }
             CheckedType::Enum(nominal) => return self.take_variant(site, nominal, levels),
             _ => return Err(Self::without_layout(site, ty)),

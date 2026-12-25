@@ -74,11 +74,7 @@ impl ConstEval<'_, '_> {
                 value = self.callable_constant(field.value, value)?;
             }
             self.known_callable(param, value)?;
-            let mut tree = self.export(value);
-            // a bare `T` bound to an `Option<T>` param is `Some` of it (§3.2.3), as `StructureLowering::fold_param_value` holds it
-            if self.types.implicit_some(field.value) {
-                tree = ConstTree::optional(Some(tree));
-            }
+            let tree = self.export(value);
             folded.push((param, tree, field.value));
         }
         let values: Vec<BodyExpressionId> = folded.iter().map(|(_, _, value)| *value).collect();

@@ -123,10 +123,6 @@ pub enum CalleeMethod {
     Ln1p,
     /// `o.unwrap()`: a fault on `None`.
     Unwrap,
-    /// `c.then(|| v)` on a `bool`.
-    Then,
-    /// `c.then_some(v)` on a `bool`.
-    ThenSome,
     /// `a.len()` on an array (H.5).
     ArrayLen,
     /// `a.is_empty()` on an array.
@@ -170,7 +166,7 @@ pub enum CalleeMethod {
 impl CalleeMethod {
     /// Each intrinsic method of `std` by its path (the namespace of its `impl`, the head of the type the `impl` is written
     /// for, the method) with the row a call of it records.
-    pub(crate) const PATHS: [(&'static str, CalleeMethod); 116] = [
+    pub(crate) const PATHS: [(&'static str, CalleeMethod); 114] = [
         ("numbers::Float::abs", CalleeMethod::Abs),
         ("numbers::Float::sqrt", CalleeMethod::Sqrt),
         ("numbers::Float::powf", CalleeMethod::Powf),
@@ -255,8 +251,6 @@ impl CalleeMethod {
         ("numbers::Int::rotate_left", CalleeMethod::RotateLeft),
         ("numbers::Int::rotate_right", CalleeMethod::RotateRight),
         ("numbers::Int::div_euclid", CalleeMethod::DivEuclid),
-        ("numbers::bool::then", CalleeMethod::Then),
-        ("numbers::bool::then_some", CalleeMethod::ThenSome),
         ("option::Option::unwrap", CalleeMethod::Unwrap),
         ("sequences::[T; N]::len", CalleeMethod::ArrayLen),
         ("sequences::[T; N]::is_empty", CalleeMethod::ArrayIsEmpty),

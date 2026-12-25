@@ -461,7 +461,7 @@ impl AnalogLowering<'_, '_, '_> {
             return self.fold_held(within, argument);
         }
         let node = self.fold_choice(within, argument).filter(|node| node.place.is_none())?;
-        Some(ConstTree::optional(Some(ConstTree::node(node.expression))))
+        Some(ConstTree::optional(self.state.design, Some(ConstTree::node(node.expression))))
     }
 
     /// What the field or element `expr` folds to: itself, but where the bundle it is read of is a name of the function followed or
@@ -506,7 +506,7 @@ impl AnalogLowering<'_, '_, '_> {
         for (parameter, slot) in parameters.into_iter().zip(slots) {
             let may_be_left_out = self.typed_local(parameter).is_some_and(|taken| taken.is_optional(self.state.design));
             match slot {
-                None if may_be_left_out => optional.push((parameter, ConstTree::optional(None))),
+                None if may_be_left_out => optional.push((parameter, ConstTree::optional(self.state.design, None))),
                 Some(argument) if may_be_left_out && self.names_an_argument_node(argument) => match self.fold_optional_argument(within, argument) {
                     Some(held) => optional.push((parameter, held)),
                     None => return NodeFlow::Undecided,

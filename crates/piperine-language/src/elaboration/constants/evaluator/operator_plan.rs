@@ -146,14 +146,11 @@ impl ConstEval<'_, '_> {
     }
 
     /// The types of the parts a derived `==` over `own` compares: the fields of a struct, of every variant of an enum, the items
-    /// of a tuple, the element of an array and the payload of an `Option`.
+    /// of a tuple and the element of an array.
     pub(in crate::elaboration) fn equality_parts(&self, own: &CheckedType) -> Vec<CheckedType> {
         match own {
             CheckedType::Struct(nominal) => self.types.instance_fields(nominal.declaration, nominal).into_iter().map(|field| field.value_type).collect(),
-            CheckedType::Enum(nominal) => match own.optional_payload(self.design) {
-                Some(payload) => vec![payload.clone()],
-                None => self.variants_of(nominal.declaration).into_iter().flat_map(|variant| self.types.instance_fields(variant, nominal)).map(|field| field.value_type).collect(),
-            },
+            CheckedType::Enum(nominal) => self.variants_of(nominal.declaration).into_iter().flat_map(|variant| self.types.instance_fields(variant, nominal)).map(|field| field.value_type).collect(),
             CheckedType::Tuple(items) => items.clone(),
             CheckedType::Array(element, _) => vec![(**element).clone()],
             _ => Vec::new(),

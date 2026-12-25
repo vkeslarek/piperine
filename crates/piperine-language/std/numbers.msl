@@ -268,10 +268,14 @@ impl<const N: usize> Int<N> {
 /// `bool` (H.3): an `Option` made from a condition.
 impl bool {
     /// `Some(f())` when true, `None` otherwise; `f` is called only when true.
-    pub extern "intrinsic" fn then<T, F: Fn() -> T>(self, f: F) -> Option<T>;
+    pub fn then<T, F: Fn() -> T>(self, f: F) -> Option<T> {
+        if self { Some(f()) } else { None }
+    }
 
     /// `Some(v)` when true, `None` otherwise.
-    pub extern "intrinsic" fn then_some<T>(self, v: T) -> Option<T>;
+    pub fn then_some<T>(self, v: T) -> Option<T> {
+        if self { Some(v) } else { None }
+    }
 }
 
 /// `a + b` on `UInt<N>` (H.10): the arithmetic of the format.

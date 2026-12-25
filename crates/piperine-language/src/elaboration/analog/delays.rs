@@ -11,7 +11,7 @@
 use super::AnalogLowering;
 use super::histories::HistoryBranch;
 use super::site_shadow::MarkedSite;
-use crate::elaboration::constants::{CompositeKind, ConstTree};
+use crate::elaboration::constants::ConstTree;
 use crate::elaboration::value::compound::EnumLayout;
 use piperine_ir::{HistoryInterpolation, DelaySite, Expression, ExpressionId as LoweredExpr, IrOrigin, TypeConstant, ValueType};
 
@@ -53,37 +53,14 @@ impl AnalogLowering<'_, '_, '_> {
         Some(self.site_call(scope, (call, MarkedSite::Delay(site)), inputs, Expression::Delay(site), origin))
     }
 
-    /// The order `order` of a `delay` folds to (§14.6): `Linear` when it is left out or `None`,
-    /// else the variant of `DelayInterpolation` it names. The argument is `#[stage(const)]`, so the checker let it stand only
-    /// over constants and params, and a param it reads is structural (§8.1.2): it folds over the frame's key params and, beneath
-    /// a placement, over the values the placement gives. `None` after a diagnostic.
-    fn delay_interpolation(&mut self, scope: &ElaboratorScope, order: Option<BodyExpressionId>) -> Option<HistoryInterpolation> {
-        let Some(order) = order else { return Some(HistoryInterpolation::Linear) };
-        let chain = self.structure().placement_chain(scope.values.frame);
-        let keys = scope.values.keys.clone();
-        let bindings = match self.structure().fold_bindings(&keys, &chain, order) {
-            Some(bindings) => bindings,
-            None => self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled),
+    /// The order `order` of a `delay` folds to (§14.6): `Linear` when it is left out or `None`
+    /// (`optional_constant`), else the variant of `DelayInterpolation` it names. `None` after a diagnostic.
+    fn delay_interpolation(&mut self, scope: &mut ElaboratorScope, order: Option<BodyExpressionId>) -> Option<HistoryInterpolation> {
+        let Some(variant) = self.values().optional_constant(scope, order, "the order of a `delay`")? else { return Some(HistoryInterpolation::Linear) };
+        let named = match variant {
+            ConstTree::Scalar(TypeConstant::Integer(tag)) => self.interpolation_of_tag(tag),
+            _ => None,
         };
-        let written = self.state.constants.tree(order, &bindings);
-        // a plain variant given to the `Option` port is its `Some` (§3.2.3)
-        let written = match written {
-            Ok(variant) if self.state.types.implicit_some(order) => Ok(ConstTree::optional(Some(variant))),
-            other => other,
-        };
-        let tag = match written {
-            Ok(ConstTree::Composite { kind: CompositeKind::Variant(_), parts }) => match parts.first() {
-                None => return Some(HistoryInterpolation::Linear),
-                Some(ConstTree::Scalar(TypeConstant::Integer(tag))) => Some(*tag),
-                Some(_) => None,
-            },
-            Ok(_) => None,
-            Err(fault) => {
-                self.const_fault(&fault, "the order of a `delay`");
-                return None;
-            }
-        };
-        let named = tag.and_then(|tag| self.interpolation_of_tag(tag));
         if named.is_none() {
             self.internal_error("the order of a `delay` folded to no variant of `DelayInterpolation`");
         }

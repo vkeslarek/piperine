@@ -228,7 +228,8 @@ impl ValueLowering<'_, '_, '_> {
         self.emit(Expression::Field { expression: whole, index }, ty, origin.clone())
     }
 
-    /// The range value `expr` held in a local by a statement of `prelude`. `None` after a diagnostic.
+    /// The range value `expr` held for its parts to be read: in a local bound in `prelude`, or computed at each read in a scope
+    /// that holds no locals. `None` after a diagnostic.
     pub(super) fn held_range(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> Option<HeldRange> {
         let value = self.lower_expression(scope, expr)?;
         let ValueType::Tuple(parts) = self.type_of(value) else {
@@ -236,13 +237,17 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         };
         let element = parts.into_iter().next()?;
-        let local = self.hold(scope, prelude, "range", value);
+        let whole = if scope.digital.no_locals { value } else { self.read_once(scope, prelude, "range", value, origin) };
+        let mut part = |index: u32, ty: ValueType| {
+            let range = self.read_again(whole);
+            self.emit(Expression::Field { expression: range, index }, ty, origin.clone())
+        };
         Some(HeldRange {
-            low: self.tuple_part(scope, local, 0, element.clone(), origin),
-            high: self.tuple_part(scope, local, 1, element, origin),
-            has_low: self.tuple_part(scope, local, 2, ValueType::Bool, origin),
-            has_high: self.tuple_part(scope, local, 3, ValueType::Bool, origin),
-            inclusive: self.tuple_part(scope, local, 4, ValueType::Bool, origin),
+            low: part(0, element.clone()),
+            high: part(1, element),
+            has_low: part(2, ValueType::Bool),
+            has_high: part(3, ValueType::Bool),
+            inclusive: part(4, ValueType::Bool),
         })
     }
 
@@ -305,17 +310,18 @@ impl ValueLowering<'_, '_, '_> {
         self.test(BinaryOp::Or, below, included, origin)
     }
 
-    /// `r.contains(x)` of the range value `range` (H.6 rule 1): each bound it has is tested. `None` after a diagnostic.
+    /// `r.contains(x)` of the range `range` (H.6 rule 1): each bound it has is tested. The range and then the value sought are
+    /// evaluated once each (§1.5.18). `None` after a diagnostic.
     pub(super) fn held_range_contains(&mut self, scope: &mut ElaboratorScope, range: BodyExpressionId, sought: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let mut statements = Vec::new();
         let range = self.held_range(scope, range, &mut statements, &origin)?;
         let sought = self.lower_expression(scope, sought)?;
-        let sought = self.hold(scope, &mut statements, "sought", sought);
-        let value = self.read(scope, sought, &origin);
+        let value = if scope.digital.no_locals { sought } else { self.read_once(scope, &mut statements, "sought", sought, &origin) };
         let (open_low, open_high) = (self.fails(range.has_low, &origin), self.fails(range.has_high, &origin));
         let above = self.test(BinaryOp::LessEqual, range.low, value, &origin);
         let above = self.test(BinaryOp::Or, open_low, above, &origin);
-        let below = self.within_high(&range, value, &origin);
+        let again = self.read_again(value);
+        let below = self.within_high(&range, again, &origin);
         let below = self.test(BinaryOp::Or, open_high, below, &origin);
         let contained = self.test(BinaryOp::And, above, below, &origin);
         Some(self.emit(Expression::Block { statements, value: Some(contained) }, ValueType::Bool, origin))

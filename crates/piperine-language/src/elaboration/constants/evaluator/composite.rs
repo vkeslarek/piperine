@@ -21,7 +21,8 @@ use piperine_ir::{AggregateId, TypeConstant};
 use super::control::{ControlArgument};
 use super::kept_region::KeptRegion;
 use super::{Bindings, ConstEval, ConstFault};
-use crate::pom::{DeclarationId, BodyExpressionId};
+use crate::elaboration::value::compound::EnumLayout;
+use crate::pom::{BodyExpressionId, DeclarationId, Design, LanguageItem};
 use crate::types::CheckedType;
 
 /// What a composite value is made of.
@@ -56,9 +57,11 @@ pub enum CompositeKind {
 }
 
 impl CompositeKind {
-    /// The variant of the library's enum `Option` (`std/option.msl`) a value is: `None` is its first, `Some` its second.
-    pub fn optional(is_present: bool) -> CompositeKind {
-        CompositeKind::Variant(u32::from(is_present))
+    /// The variant of the library's enum `Option` (`std/option.msl`) a value is, `Some` when it holds a payload, at the position
+    /// the declaration gives it.
+    pub fn optional(design: &Design, is_present: bool) -> CompositeKind {
+        let item = if is_present { LanguageItem::OptionSome } else { LanguageItem::OptionNone };
+        CompositeKind::Variant(EnumLayout::item_tag(design, item).expect("every design reads `std::option`, which declares `Some` and `None`"))
     }
 }
 
@@ -96,8 +99,8 @@ impl ConstTree {
     }
 
     /// The value of the library's enum `Option` that holds `payload`: `Some` of it, `None` of none.
-    pub fn optional(payload: Option<ConstTree>) -> ConstTree {
-        ConstTree::Composite { kind: CompositeKind::optional(payload.is_some()), parts: payload.into_iter().collect() }
+    pub fn optional(design: &Design, payload: Option<ConstTree>) -> ConstTree {
+        ConstTree::Composite { kind: CompositeKind::optional(design, payload.is_some()), parts: payload.into_iter().collect() }
     }
 }
 

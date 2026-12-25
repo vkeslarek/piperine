@@ -135,19 +135,6 @@ impl ValueLowering<'_, '_, '_> {
         written.module_params(self.state.design).into_iter().find(|param| params.get(*param).is_none())
     }
 
-    /// The constant of `expr`, a value of type `T` bound to a param of type `Option<T>`: `Some` of it (§3.2.3).
-    pub(in crate::elaboration) fn implicit_some_constant(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let payload = self.state.constants.tree(expr, bindings)?;
-        let option = self.typed(expr).and_then(|held| crate::types::CheckedType::optional(self.state.design, held));
-        let Some(option) = option.and_then(|option| {
-            self.register_instances(&option);
-            self.value_type(&option)
-        }) else {
-            return Err(ConstFault::mistyped(expr, "an implicit `Some` of a value with no value type"));
-        };
-        self.import_tree(expr, &ConstTree::optional(Some(payload)), &option)
-    }
-
     /// `tree` as a constant of type `ty`; a tree that does not have the type is a fault at `expr`.
     pub(in crate::elaboration) fn import_tree(&mut self, expr: BodyExpressionId, tree: &ConstTree, ty: &ValueType) -> Result<TypeConstant, ConstFault> {
         self.typed_tree(tree, ty).map_err(|why| ConstFault::mistyped(expr, why))

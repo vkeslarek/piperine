@@ -62,7 +62,6 @@ pub struct Types<'d> {
     pub(super) callees: BTreeMap<BodyExpressionId, Callee>,
     pub(super) bindings: BTreeMap<BodyExpressionId, Vec<Option<BodyExpressionId>>>,
     pub(super) reached: Vec<DeclarationId>,
-    pub(super) somes: BTreeSet<BodyExpressionId>,
     /// The `omitted` function each parameter left out of a call takes its value from (§3.2.2), by the call and the slot.
     pub(super) omissions: BTreeMap<(BodyExpressionId, usize), Instantiation>,
     /// The `lift` function each argument that did not unify with its parameter is passed through (§3.2.3), by the argument.
@@ -256,7 +255,7 @@ pub struct ImplHeader {
 
 impl PartialEq for Types<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.part_histories == other.part_histories && self.probe_choices == other.probe_choices && self.widths == other.widths && self.open_widths == other.open_widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.assigned == other.assigned
+        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.part_histories == other.part_histories && self.probe_choices == other.probe_choices && self.widths == other.widths && self.open_widths == other.open_widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.assigned == other.assigned
     }
 }
 
@@ -311,7 +310,6 @@ impl<'d> Types<'d> {
             callees: BTreeMap::new(),
             bindings: BTreeMap::new(),
             reached: Vec::new(),
-            somes: BTreeSet::new(),
             omissions: BTreeMap::new(),
             lifts: BTreeMap::new(),
             carriers: BTreeMap::new(),
@@ -417,12 +415,6 @@ impl<'d> Types<'d> {
     pub fn literal(&self, expr: BodyExpressionId) -> Option<&CheckedType> {
         let is_integer_literal = matches!(&self.design.expression_node(expr).kind, BodyExpressionKind::Literal(lit) if matches!(&lit.kind, LiteralKind::Integer(text) if !crate::msl::lexer::NumberLiteral::new(text).has_double_suffix()));
         self.value_type(expr).filter(|ty| is_integer_literal && ty.is_integer())
-    }
-
-    /// Whether `expr`, an argument of type `T` for a parameter of type `Option<T>`, is read as
-    /// `Some` of it (§3.2.3).
-    pub fn implicit_some(&self, expr: BodyExpressionId) -> bool {
-        self.somes.contains(&expr)
     }
 
     /// The `lift` function the argument `expr` is passed through (§3.2.3), with the arguments of its `impl` when that is
