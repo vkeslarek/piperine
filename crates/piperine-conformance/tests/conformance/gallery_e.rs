@@ -14,7 +14,7 @@ impl DrivenCell {
     fn assert(cell: &TableCell, level: &str, strength: &str) {
         let TableCell::Composite(composite) = cell else { panic!("a `Driven`, found {cell:?}") };
         let CompositeCell::Struct { fields, .. } = composite.as_ref() else { panic!("a `Driven`, found {cell:?}") };
-        let [(_, CompositeCell::Scalar(TableCell::Text(found))), (_, CompositeCell::Variant { variant, .. })] = fields.as_slice() else {
+        let [(_, CompositeCell::Scalar(TableCell::Logic(found))), (_, CompositeCell::Variant { variant, .. })] = fields.as_slice() else {
             panic!("a `Driven`, found {fields:?}")
         };
         assert_eq!((found.as_str(), variant.as_str()), (level, strength));

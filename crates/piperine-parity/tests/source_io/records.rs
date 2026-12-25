@@ -89,7 +89,8 @@ fn emit_writes_the_records_it_wrote_before() {
         assert_eq!(record.fields[0].1, RecordField::Text("rise".into()));
         assert_eq!(record.fields[1].1, RecordField::Integer(index as i128));
         assert_eq!(record.fields[2].1, RecordField::Bool(index % 2 == 1));
-        let half = if index > 1 { format!("Composite(Option(Some(Scalar(Integer({})))))", index / 2) } else { "Composite(Option(None))".to_string() };
+        let (variant, form, payload) = if index > 1 { ("Some", "Tuple", format!("(\"0\", Scalar(Integer({})))", index / 2)) } else { ("None", "Unit", String::new()) };
+        let half = format!("Composite(Variant {{ enum_name: \"Option<u8>\", variant: \"{variant}\", form: {form}, optional: true, fields: [{payload}] }})");
         assert_eq!(format!("{:?}", record.fields[3].1), half, "half at edge {index}");
     }
     assert!(records.iter().any(|record| record.stream == "log"), "`log` writes its records: {records:?}");
