@@ -63,10 +63,10 @@ fn a_stream_is_of_the_instance_whose_body_emits_it() {
     // §19 rule 16: a dot of a name is part of the name and addresses no instance. `Top` emits `held.trip` beside its child `held`
     // that emits `trip`, a hoisted operator or a module of its own, with other fields: two streams, each of its emitter
     let operator = "module Trip(limit: f64) -> f64 { signal n: Bit = false; limit }\ndigital for Trip { on init() { emit(\"trip\", x: 1.0); } }\n";
-    let module = "module Trip(limit: f64) { signal n: Bit = false; }\ndigital for Trip { on init() { emit(\"trip\", x: 1.0); } }\n";
-    for (child, given) in [(operator, "held"), (module, "4.0")] {
+    let module = "module Trip() { signal n: Bit = false; }\ndigital for Trip { on init() { emit(\"trip\", x: 1.0); } }\n";
+    for (child, placed, given) in [(operator, "Trip(4.0)", "held"), (module, "Trip()", "4.0")] {
         let modules = format!("{child}digital for Top {{ on init() {{ emit(\"held.trip\", ready: true, y: 3u8, z: {given}); }} }}\n");
-        let text = RecordSource::design(&modules, "    let held = Trip(4.0);\n");
+        let text = RecordSource::design(&modules, &format!("    let held = {placed};\n"));
         let records = RecordRun::kept_records(&text, &["held.trip", "trip"]).unwrap_or_else(|failure| panic!("{failure}"));
         let mut places = StreamReading::places(&records);
         places.sort_unstable();
