@@ -195,13 +195,25 @@ impl ModuleGrammar {
     /// Returns a module-item parser that recovers from errors unless the supplied parser matches.
     fn recover_item<'a, I: In<'a>>(h: &Handles<'a, I>, unless: Option<P<'a, I, ()>>) -> P<'a, I, ModuleItem> {
         // `name: type = default where cond;`
-        let param = TokenInput::identifier()
-            .then_ignore(TokenInput::punctuation(Punctuation::Colon))
-            .then(h.value_type.clone())
+        let declared_type = TokenInput::punctuation(Punctuation::Colon)
+            .ignore_then(h.value_type.clone())
             .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(h.expression.clone()).or_not())
             .then(TokenInput::keyword(Keyword::Where).ignore_then(h.expression.clone()).or_not())
             .then_ignore(TokenInput::punctuation(Punctuation::Semi))
-            .map(|(((name, ty), default), where_)| ModuleItemKind::Param { name, value_type: ty, default, where_ })
+            .boxed();
+        let param = TokenInput::identifier()
+            .then(declared_type.clone())
+            .map(|(name, ((ty, default), where_))| ModuleItemKind::Param { name, value_type: ty, default, where_ })
+            .boxed();
+        // E0903: a param named by a keyword. No item goes on from a keyword with `:`, and some keywords (`gnd`, `true`) begin an
+        // expression, whose error would name the `:` instead of the word.
+        let named_by_keyword = select! { Token::Keyword(word) if !ParseDiagnostics::unused_keyword(word) => word }
+            .map_with(|word, e| (word, e.span()))
+            .then_ignore(declared_type)
+            .validate(|(word, span), _, emitter| {
+                emitter.emit(ReservedMarker::report(word, span));
+                ModuleItemKind::Error
+            })
             .boxed();
         // `let pat = expr;`: a body `let` takes no type annotation.
         let annotation = TokenInput::punctuation(Punctuation::Colon).ignore_then(h.value_type.clone()).map_with(|_, e| e.span()).or_not();
@@ -259,7 +271,7 @@ impl ModuleGrammar {
                 ModuleItemKind::Error
             })
             .boxed();
-        let declared = TokenInput::first_of(vec![ModuleGrammar::signal_declaration(h), param, let_item, nested, nested_alias]);
+        let declared = TokenInput::first_of(vec![ModuleGrammar::signal_declaration(h), param, named_by_keyword, let_item, nested, nested_alias]);
         let leaf = ItemGrammar::meta(h)
             .then(TokenInput::visibility().or_not())
             .then(declared)

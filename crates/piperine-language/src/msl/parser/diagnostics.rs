@@ -381,8 +381,7 @@ impl ParseDiagnostics {
             .with_help("Part I §1 rule 2 lists the forms left out"),
             other => {
                 let help = match other {
-                    Token::Keyword(k) if ReservedMarker::of(*k).is_some() => ReservedMarker::of(*k).map_or_else(String::new, |m| m.help.to_string()),
-                    Token::Keyword(k) if Keyword::ADDED.contains(k) => format!("choose another name, or write the keyword as a raw identifier: `r#{}`", other.to_string().trim_matches('`')),
+                    Token::Keyword(word) => ReservedMarker::help(*word),
                     _ => "choose another name".to_string(),
                 };
                 Diagnostic::new(

@@ -64,7 +64,7 @@ impl Recovery {
         )
     }
 
-    /// Skip the rest of a failed item: stop after its `{ .. }` body or `;`, or
+    /// Skip the rest of a failed item: stop after its `{ .. }` body, the `;` behind it, or its `;`, or
     /// before the next item keyword or a closing delimiter that is not ours.
     pub(crate) fn skip_rest_of_item<'a, I: In<'a>>() -> P<'a, I, ()> {
         let behavior_start = select! { Token::Identifier(s) if s == "analog" || s == "digital" => () }
@@ -98,7 +98,8 @@ impl Recovery {
         .and_is(behavior_start.not())
         .and_is(ModuleGrammar::alias_head().rewind().not());
         let done = choice((
-            any().filter(TokenInput::is_left_brace).rewind().ignore_then(Recovery::skip_group()),
+            // the `;` after a brace group ends the same item (`alias Name = Target { .. };`)
+            any().filter(TokenInput::is_left_brace).rewind().ignore_then(Recovery::skip_group()).then_ignore(just(Token::Punctuation(Punctuation::Semi)).or_not()),
             just(Token::Punctuation(Punctuation::Semi)).ignored(),
         ));
         more.repeated().ignore_then(done.or_not()).ignored().boxed()
