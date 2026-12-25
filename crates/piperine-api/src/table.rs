@@ -15,6 +15,7 @@ use piperine_solver::prelude::{AcAnalysisResult, DcAnalysisResult, FlowTerm, Pol
 use crate::composite::{ArrayPart, CompositeCell};
 use crate::number_cell::{FloatCell, NumberCell, WideCell};
 use crate::failure::Failure;
+use crate::gradients::NoGradient;
 use crate::noise::NoiseReport;
 use crate::probe::Probe;
 use crate::held::Held;
@@ -286,8 +287,8 @@ impl Table {
 
     /// The sensitivities: the column `param` (the full path), then `d(<label>)` per probe; one row
     /// per `wrt` entry in order. `outputs[i]` is the key the result holds the derivative of
-    /// `probes[i]` under: the label of the net the solver differentiated, or of a flow term's instance. A derivative the result lacks is
-    /// a `Failure`, never a zero; that of a node that is ground is the zero it is.
+    /// `probes[i]` under: the label of the net the solver differentiated, or of a flow term's instance. Where the solver says a derivative is
+    /// missing its code stands in the cell; one the result lacks is a `Failure`, never a zero; that of a node that is ground is the zero it is.
     pub fn sensitivities(probes: &[Probe], outputs: &[String], wrt: &[ParamPath], result: &SensitivityResult) -> Result<Table, Failure> {
         let mut columns = vec!["param".to_string()];
         columns.extend(probes.iter().map(|probe| format!("d({})", probe.label())));
@@ -296,6 +297,10 @@ impl Table {
             .map(|param| {
                 let mut row = vec![TableCell::Text(param.label())];
                 for (probe, output) in probes.iter().zip(outputs) {
+                    if let Some(missing) = result.missing(output, &param.instance, &param.param) {
+                        row.push(TableCell::Text(NoGradient::from(missing).code().to_string()));
+                        continue;
+                    }
                     let derivative = if probe.is_ground() { Some(0.0) } else { result.get(output, &param.instance, &param.param) };
                     let missing = || Failure::Backend(format!("the sensitivity holds no derivative of `{}` by `{}`", probe.label(), param.label()));
                     row.push(TableCell::Real(derivative.ok_or_else(missing)?));
@@ -689,7 +694,7 @@ mod tests {
         for (net, param, value) in [("v(n2)", "Top.r2.r", 6.25e-4), ("v(n2)", "Top.r1.r", -1.875e-3), ("v(n3)", "Top.r2.r", 1.0), ("v(n3)", "Top.r1.r", 2.0)] {
             d.insert((net.to_string(), param.to_string()), value);
         }
-        let table = Table::sensitivities(&probes, &outputs, &wrt, &SensitivityResult { derivatives: d }).expect("table");
+        let table = Table::sensitivities(&probes, &outputs, &wrt, &SensitivityResult { derivatives: d, missing: std::collections::HashMap::new() }).expect("table");
         assert_eq!(table.columns, ["param", "d(Top.out)", "d(Top.mid)"]);
         assert_eq!(
             table.rows,
@@ -699,7 +704,7 @@ mod tests {
             ]
         );
         // a derivative the solver did not give is a failure, never a zero
-        let empty = SensitivityResult { derivatives: std::collections::HashMap::new() };
+        let empty = SensitivityResult { derivatives: std::collections::HashMap::new(), missing: std::collections::HashMap::new() };
         assert!(Table::sensitivities(&probes, &outputs, &wrt, &empty).is_err());
     }
 }

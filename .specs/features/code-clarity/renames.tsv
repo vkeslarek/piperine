@@ -1040,11 +1040,10 @@ assemble_g	assemble_conductance_matrix	method	piperine-solver	crates/piperine-so
 assemble_y	assemble_admittance_matrix	method	piperine-solver	crates/piperine-solver/src/analyses/pz.rs	PoleZeroSolver	T134
 c	capacitance_matrix	method	piperine-solver	crates/piperine-solver/src/analyses/pz.rs	PoleZeroSolver	T134
 g	conductance_matrix	method	piperine-solver	crates/piperine-solver/src/analyses/pz.rs	PoleZeroSolver	T134
-dp_rel	parameter_step_relative	field	piperine-solver	crates/piperine-solver/src/analyses/finite_difference_sensitivity.rs	SensAnalysisOptions	T134
-d	derivatives	field	piperine-solver	crates/piperine-solver/src/analyses/finite_difference_sensitivity.rs	SensResult	T134
-SensAnalysisOptions	SensitivityAnalysisOptions	type	piperine-solver	crates/piperine-solver/src/analyses/finite_difference_sensitivity.rs		T134
-SensResult	SensitivityResult	type	piperine-solver	crates/piperine-solver/src/analyses/finite_difference_sensitivity.rs		T134
-SensSolver	SensitivitySolver	type	piperine-solver	crates/piperine-solver/src/analyses/finite_difference_sensitivity.rs		T134
+d	derivatives	field	piperine-solver	crates/piperine-solver/src/analyses/dc_sensitivity.rs	SensResult	T134
+SensAnalysisOptions	SensitivityAnalysisOptions	type	piperine-solver	crates/piperine-solver/src/analyses/dc_sensitivity.rs		T134
+SensResult	SensitivityResult	type	piperine-solver	crates/piperine-solver/src/analyses/dc_sensitivity.rs		T134
+SensSolver	SensitivitySolver	type	piperine-solver	crates/piperine-solver/src/analyses/dc_sensitivity.rs		T134
 num	number	field	piperine-solver	crates/piperine-solver/src/analyses/sp.rs	SpPort	T134
 z0	reference_impedance	field	piperine-solver	crates/piperine-solver/src/analyses/sp.rs	SpPort	T134
 z0	reference_impedance	field	piperine-solver	crates/piperine-solver/src/analyses/sp.rs	SpSystem	T134

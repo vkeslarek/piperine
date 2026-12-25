@@ -474,7 +474,9 @@ batch (`sweeps`, `mc`, `optimize`) takes `gradients` as a lone run does, and eac
 gives its own. A `dc` run may differentiate by the param it sweeps: the derivative at each point
 is that of a shift of the whole sweep, and a real carrier that keeps a value committed at an
 earlier point keeps its sensitivity too. A field that holds no value (a `None`) has no
-gradient, and that is not 0. A value that is not a float has none: it acts on a record through the times of
+gradient, and that is not 0. A `sens` run gives the sensitivity of each printed node and flow by each param of
+`wrt` at the operating point: the one `op` gives by the params of `gradients`, missing and refused where that one is.
+A value that is not a float has none: it acts on a record through the times of
 the events it causes. A param that reaches a device only through a param another instance
 derives from it has the derivative of the whole chain. Where a derivative cannot be given, the
 diagnostic stands in the place of the number, and it is never 0.
@@ -636,7 +638,7 @@ than it changes the values.
 > the run starts from: of a capacitor `c` that discharges into `r` from `= v0`, `d v(t)/d v0` is
 > `exp(-t / (r * c))`. An implementation that computes the initial value at elaboration does not carry that
 > motion, so a request for the derivative by such a param is refused (`E0809`), in every analysis, and never
-> answered without that share. `sens` refuses it with `P0010`, as it refuses a param others derive from.
+> answered without that share, by `sens` as by `gradients`.
 > Decided under the user's delegation, 2026-12-24; pending user review.
 
 > **Resolution.** "Real type" in rule 4 is a float type (`Float<N>`). In a composite value,

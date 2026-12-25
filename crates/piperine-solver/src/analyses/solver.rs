@@ -6,7 +6,7 @@ use crate::analyses::AnalysisContext;
 use crate::analyses::adapters::HostHooks;
 use piperine_analog_solver::tolerances::Policy;
 use crate::analyses::{ac, dc, noise, pss, pz, sp, tf, transient};
-use crate::analyses::finite_difference_sensitivity::{SensitivityAnalysisOptions, SensitivitySolver};
+use crate::analyses::dc_sensitivity::{SensitivityAnalysisOptions, SensitivitySolver};
 
 // ── host entry ───────────────────────────────────────────────────────────
 

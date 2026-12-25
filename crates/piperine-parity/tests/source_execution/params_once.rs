@@ -14,10 +14,11 @@ use piperine_abi::shape::builder::SharedShape;
 use piperine_abi::shape::index::{DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_ir::BodyId;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
+use piperine_parity::host::HostRun;
 use piperine_parity::project::{ParityProject, Running};
 use piperine_plan::{BodyPlan, Modules, PlanNetlist};
 use piperine_solver::prelude::{
-    AcSweepAnalysisOptions, AdjointOptions, AdjointParam, AnalogVariable, AnalysisContext, CircuitInstance, NodeIdentifier, NoiseAnalysisOptions, ParamValue, PoleZeroOptions, SensitivityAnalysisOptions, SpOptions,
+    AcSweepAnalysisOptions, AdjointOptions, AdjointParam, AnalogVariable, AnalysisContext, CircuitInstance, NodeIdentifier, NoiseAnalysisOptions, ParamValue, PoleZeroOptions, SpOptions,
     SpPort, TransferFunctionAnalysisOptions, TransferInput, TransientAnalysisOptions,
 };
 
@@ -98,10 +99,14 @@ impl DeviceBench {
         let node = AnalogVariable::Node(Self::output(&running));
         let output = running.circuit.nets().into_iter().find(|net| net.analog_variable().is_some_and(|variable| **variable == node)).expect("a net for v(o)");
         let label = output.label().to_string();
-        let params = vec![("Bench.d".to_string(), param.to_string())];
-        let solved = running.circuit.sensitivity(SensitivityAnalysisOptions::new(vec![output.clone()], params), AnalysisContext::default()).expect("sens").solve().expect("the sensitivity solves");
+        let run = HostRun::of(&self.directory.path().join("bench.msl"), "params once", "sens").keys(|keys| {
+            keys.top = Some("Bench".into());
+            keys.with_respect_to = vec![format!("d.{param}")];
+            keys.print = vec!["o".into()];
+        });
+        let solved = HostRun::real(&HostRun::row(&run.table(), &format!("Bench.d.{param}"))[1]);
         let adjoint = running.circuit.adjoint(AdjointOptions::new(output, vec![AdjointParam::alone("Bench.d", param)]), AnalysisContext::default()).expect("adjoint").solve().expect("the adjoint solves");
-        [solved.get(&label, "Bench.d", param).expect("the sensitivity by the param"), adjoint.get(&label, "Bench.d", param).expect("the adjoint by the param")]
+        [solved, adjoint.get(&label, "Bench.d", param).expect("the adjoint by the param")]
     }
 }
 

@@ -333,6 +333,14 @@ const RUN_KEYS: [&str; 50] = [
 const ANALYSIS_KEYS: [&str; 18] = ["stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "plot", "input", "output", "wrt", "period", "tstab", "ports", "z0", "gradients"];
 
 impl RunSpec {
+    /// The params the run differentiates by, as written: those of `wrt` for a `sens` run, else those of `gradients`.
+    pub(crate) fn differentiated(&self) -> &[String] {
+        match &self.analysis {
+            RequestAnalysis::Sensitivity { with_respect_to } => with_respect_to,
+            _ => &self.gradients,
+        }
+    }
+
     /// Every `[run.<name>]` of the manifest `text` (the content of `file`), in source order. A
     /// manifest with no `run` table has no run. Every fault of every run is returned.
     pub fn read(text: &str, file: &Path) -> Result<Vec<RunSpec>, Vec<Failure>> {

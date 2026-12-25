@@ -2,8 +2,8 @@
 //! the oracle test that makes DC-first (D6) worth it. The adjoint and
 //! `.sens` compute the same physical quantity on a differentiable circuit
 //! — `∂(output)/∂(param)` at the operating point — by totally different
-//! routes (one transpose solve vs central finite differences). Their
-//! agreement, within the finite difference's own error tolerance, is the
+//! routes (one transpose solve vs one forward solve for each param). Their
+//! agreement is the
 //! defensible differentiator the spec bets on.
 //!
 //! Fixtures cover three regimes:

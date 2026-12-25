@@ -292,6 +292,6 @@ impl DesignStructure {
 
     /// The four keys of `spec` that need no design to be read, and no structural param.
     fn named(spec: &RunSpec) -> DesignStructure {
-        DesignStructure { bench: spec.bench.clone(), top: spec.top.clone(), print: spec.print.clone(), gradients: spec.gradients.clone(), structural: Vec::new() }
+        DesignStructure { bench: spec.bench.clone(), top: spec.top.clone(), print: spec.print.clone(), gradients: spec.differentiated().to_vec(), structural: Vec::new() }
     }
 }
