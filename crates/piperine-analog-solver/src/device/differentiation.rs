@@ -21,17 +21,17 @@ use super::plan::{DeviceInstancePlan, HeldRead, TermPlan};
 
 /// The rows a matching gives each column and the column it gives each row; `None` where none.
 #[derive(Debug)]
-struct Matching {
+pub(super) struct Matching {
     /// Per row, its column.
-    column_of_row: Vec<Option<usize>>,
+    pub(super) column_of_row: Vec<Option<usize>>,
     /// Per column, its row.
-    row_of_column: Vec<Option<usize>>,
+    pub(super) row_of_column: Vec<Option<usize>>,
 }
 
 impl Matching {
     /// A maximum matching of the rows of `adjacency` (the columns of each row) to `columns` columns, by
     /// Hopcroft and Karp's shortest augmenting paths after a greedy start.
-    fn maximum(adjacency: &[Vec<usize>], columns: usize) -> Matching {
+    pub(super) fn maximum(adjacency: &[Vec<usize>], columns: usize) -> Matching {
         let mut matching = Matching { column_of_row: vec![None; adjacency.len()], row_of_column: vec![None; columns] };
         for (row, adjacent) in adjacency.iter().enumerate() {
             if let Some(&column) = adjacent.iter().find(|column| matching.row_of_column[**column].is_none()) {

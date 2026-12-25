@@ -190,8 +190,49 @@ fn a_sampled_filter_has_its_gain_at_z_one_and_no_poles_of_a_pencil() {
     for period in ["1e-6", "1e-3"] {
         let filter = Transfer::of("", &format!("v(o) +> zi_nd::<1, 1>(v(a), {period}) {{ num: [0.5], den: [-0.5] }};"));
         filter.assert_transfer([1.0, OPEN, 0.0]);
-        filter.assert_refused("pz", &["not affine in jω"]);
+        filter.assert_refused("pz", &["`delay`", "stands between the input and the output"]);
     }
+}
+
+/// A low pass of 1 ms at `r`, its delayed copy at `o`, that copy added to it at `z`, and `r` through a lag of 1 us given as a kernel at `l`.
+const HISTORIES: [&str; 2] = [
+    "signal r: Electrical; signal l: Electrical; signal z: Electrical;",
+    "v(r) +> idt((v(a) - v(r)) * 1e3); v(o) +> delay(r, 1u); v(z) +> v(r) - 0.5 * delay(r, 1u);
+     v(l) +> convolve(r, |lag| lag - 1u * (1.0 - (-lag / 1u).exp()), 1.0,
+         |f| { let wt = 2.0 * PI * f * 1u; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });",
+];
+
+#[test]
+fn a_delay_or_a_convolution_before_the_output_has_no_poles_and_zeros() {
+    let [parts, analog] = HISTORIES;
+    let histories = Transfer::of(parts, analog);
+    for (output, operator) in [("o", "`delay`"), ("z", "`delay`"), ("l", "`convolve`")] {
+        histories.assert_refused_at("pz", output, &[operator, "stands between the input and the output"]);
+    }
+}
+
+#[test]
+fn a_delay_and_a_convolution_beside_the_path_leave_the_poles() {
+    let [parts, analog] = HISTORIES;
+    Transfer::of(parts, analog).assert_poles_at("r", &[-1e3]);
+}
+
+#[test]
+fn a_delay_in_a_loop_on_the_path_is_refused_and_in_one_beside_it_is_not() {
+    let low_pass = "v(o) +> idt((v(a) - v(o)) * 1e3);";
+    let beside = Transfer::of("signal w: Electrical;", &format!("{low_pass} v(w) +> v(o) + 0.5 * delay(w, 1u);"));
+    beside.assert_poles(&[-1e3]);
+    beside.assert_transfer([1.0, OPEN, 0.0]);
+    let around = Transfer::of("", "v(o) +> idt((v(a) - delay(o, 1u)) * 1e3);");
+    around.assert_refused("pz", &["`delay`", "stands between the input and the output"]);
+    around.assert_transfer([1.0, OPEN, 0.0]);
+}
+
+#[test]
+fn a_delay_in_an_arm_that_is_not_taken_is_no_part_of_the_transfer() {
+    let arm = |delayed: bool| Transfer::of("", &format!("let x = if {delayed} {{ delay(a, 1u) }} else {{ v(a) }}; v(o) +> idt((x - v(o)) * 1e3);"));
+    arm(false).assert_poles(&[-1e3]);
+    arm(true).assert_refused("pz", &["`delay`"]);
 }
 
 #[test]
@@ -208,5 +249,6 @@ fn a_line_with_series_resistance_is_that_resistance_at_zero_frequency() {
         let matched = Transfer::of(&format!("signal m: Electrical; let r1 = Resistor {{ r: 50.0 }}(a, m); let y1 = {line}; let r2 = Resistor {{ r: 50.0 }}(o, gnd);"), "");
         let [gain, input, output] = matched.numbers();
         assert!((gain - 0.25).abs() < 1e-9 && (input - 200.0).abs() < 1e-6 && (output - 37.5).abs() < 1e-6, "{line}: {gain} {input} {output}");
+        matched.assert_refused("pz", &["stands between the input and the output"]);
     }
 }

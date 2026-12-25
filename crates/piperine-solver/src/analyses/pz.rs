@@ -7,8 +7,10 @@
 //! `C` the reactive (charge/flux) matrix. Its transfer function is
 //! `H(s) = lᵀ(sC + G)⁻¹b`.
 //!
-//! **The pencil.** Every Piperine AC stamp is affine in `jω`: `Y(jω) = G + jω·C`. Both matrices are read from the sweep's own system at one probe, and a second probe far from it
-//! guards the assumption: a stamp that is *not* affine in `jω` (a delay, a value that reads `freq()`) fails the comparison, and the analysis
+//! **The pencil.** Every Piperine AC stamp is affine in `jω`: `Y(jω) = G + jω·C`, but those of a `delay` and of a
+//! `convolve`, whose responses are no ratio of polynomials (§16.2): one on the way from the input to the output is refused by name,
+//! and one that is not is left out. Both matrices are read from the sweep's own system at one probe, and a second probe far from it
+//! guards the assumption: a stamp that is *not* affine in `jω` (a value that reads `freq()`) fails the comparison, and the analysis
 //! fails loud (`SmallSignal::pencil`).
 //!
 //! **Poles.** The finite generalized eigenvalues of `(−G, C)`. The roots "at
@@ -27,7 +29,7 @@ use crate::analyses::transfer_input::{ResolvedTransferInput, ResolvedTransferOut
 use crate::analyses::AnalysisContext;
 use crate::analyses::adapters::HostHooks;
 use crate::analyses::pencil::DescriptorPencil;
-use crate::analyses::small_signal::{SmallSignal, SmallSignalPencil};
+use crate::analyses::small_signal::{SmallSignal, SmallSignalPencil, TransferPath};
 use std::marker::PhantomData;
 
 use crate::circuit::instance::CircuitInstance;
@@ -95,7 +97,7 @@ impl<'a> PoleZeroSolver<'a> {
         let small_signal = SmallSignal::around_operating_point(circuit, &context, LinkageKind::AnalysisAc, Vec::new(), host)?;
         let input = options.input.resolve(circuit.netlist(), SolverDomain::Pz)?;
         let output = ResolvedTransferOutput::resolve(circuit.netlist(), &options.output, options.output_ref.as_ref(), SolverDomain::Pz)?;
-        let SmallSignalPencil { conductance, capacitance } = small_signal.pencil(circuit, SolverDomain::Pz)?;
+        let SmallSignalPencil { conductance, capacitance } = small_signal.pencil(circuit, SolverDomain::Pz, &TransferPath::new(&input.rows(), &output.rows()))?;
         Ok(Self { circuit_borrow: PhantomData, size: small_signal.size(), conductance_matrix: conductance, capacitance_matrix: capacitance, input, output })
     }
 
@@ -309,7 +311,7 @@ mod tests {
         let small_signal = SmallSignal::around_operating_point(&mut circuit, &context, LinkageKind::AnalysisAc, Vec::new(), HostHooks::default()).unwrap();
         assert_eq!(small_signal.size(), 2);
 
-        let SmallSignalPencil { conductance: g, capacitance: c } = small_signal.pencil(&mut circuit, SolverDomain::Pz).expect("linear AC stamps");
+        let SmallSignalPencil { conductance: g, capacitance: c } = small_signal.pencil(&mut circuit, SolverDomain::Pz, &TransferPath::new(&[], &[])).expect("linear AC stamps");
 
         let i_in = n_in.index().unwrap();
         let i_out = n_out.index().unwrap();
@@ -341,7 +343,7 @@ mod tests {
         circuit.setup_all(&context).unwrap();
         let small_signal = SmallSignal::around_operating_point(&mut circuit, &context, LinkageKind::AnalysisAc, Vec::new(), HostHooks::default()).unwrap();
 
-        let result = small_signal.pencil(&mut circuit, SolverDomain::Pz);
+        let result = small_signal.pencil(&mut circuit, SolverDomain::Pz, &TransferPath::new(&[], &[]));
         assert!(result.is_err(), "frequency-nonlinear AC stamp must fail loud (PZ-06)");
         let msg = result.unwrap_err().to_string();
         assert!(msg.contains("not affine in jω"), "error should name the linearity guard: {msg}");

@@ -7,7 +7,7 @@
 use ndarray::Array2;
 use num_complex::Complex;
 use piperine_abi::shape::specification::LinkageKind;
-use piperine_analog_solver::device::SolveEnvironment;
+use piperine_analog_solver::device::{Dependence, SolveEnvironment, TranscendentalEntry};
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::math::number::NumberScalar;
@@ -39,6 +39,23 @@ pub(crate) struct SmallSignal {
     shunted: Vec<AnalogReference>,
     /// Whether the model wrote `finish` at the operating point, which ends the analysis there (§19 rule 5).
     finished: bool,
+}
+
+/// The transfer a pencil is asked for. Only a term it goes through can keep it from being a ratio of polynomials.
+#[derive(Clone, Debug)]
+pub(crate) struct TransferPath {
+    /// The equations driven.
+    driven: Vec<usize>,
+    /// The unknowns measured.
+    measured: Vec<usize>,
+}
+
+impl TransferPath {
+    /// The transfer from the right sides `driven` to the unknowns `measured`, each `(index, factor)`.
+    pub(crate) fn new(driven: &[(usize, f64)], measured: &[(usize, f64)]) -> TransferPath {
+        let indices = |rows: &[(usize, f64)]| rows.iter().map(|(index, _)| *index).collect();
+        TransferPath { driven: indices(driven), measured: indices(measured) }
+    }
 }
 
 /// The matrices of `(G + sC)·x = b`, dense.
@@ -147,14 +164,14 @@ impl SmallSignal {
     /// The system at zero frequency. The operating point was solved with the matrix of the equilibrium, so a circuit that has the
     /// same one here has a solution. Any other (an `idt` its `ic` held, a branch another arm of `is_static()` drives) is judged by
     /// its own rank.
-    pub(crate) fn zero_frequency(&self, circuit: &mut CircuitInstance, domain: SolverDomain) -> Result<ZeroFrequencySystem> {
+    pub(crate) fn zero_frequency(&self, circuit: &mut CircuitInstance, domain: SolverDomain, path: &TransferPath) -> Result<ZeroFrequencySystem> {
         let (_, sweep) = self.evaluated_at(0.0);
         let equilibrium = self.zero_frequency_matrix(circuit, SolveEnvironment { is_static: true, equilibrium: true, ..sweep })?;
         let stamps = self.zero_frequency_matrix(circuit, sweep)?;
         if Self::entries(&stamps).eq(Self::entries(&equilibrium)) || ZeroFrequencyPencil::determines(&self.dense(&stamps)) {
             return Ok(ZeroFrequencySystem::Regular(stamps));
         }
-        let SmallSignalPencil { conductance, capacitance } = self.pencil(circuit, domain)?;
+        let SmallSignalPencil { conductance, capacitance } = self.pencil(circuit, domain, path)?;
         Ok(ZeroFrequencySystem::Limit(ZeroFrequencyPencil::new(&conductance, &capacitance)))
     }
 
@@ -175,17 +192,67 @@ impl SmallSignal {
         matrix
     }
 
-    /// `G` and `C` of `Y(jω) = G + jω·C`, both read from the sweep's own matrix, and refused in `domain` where it is not
-    /// affine in `jω` (a delay, a value that reads `freq()`), naming the first entry that differs between the two probes.
-    pub(crate) fn pencil(&self, circuit: &mut CircuitInstance, domain: SolverDomain) -> Result<SmallSignalPencil> {
+    /// `G` and `C` of `Y(jω) = G + jω·C`, both read from the sweep's own matrix, for the transfer `path`. A `delay` or a `convolve`
+    /// on the path is refused in `domain` by name: its response is no ratio of polynomials in `s` (§16.2). What is left that is not
+    /// affine in `jω` (a value that reads `freq()`) is refused too, naming the first entry that differs between the two probes.
+    pub(crate) fn pencil(&self, circuit: &mut CircuitInstance, domain: SolverDomain, path: &TransferPath) -> Result<SmallSignalPencil> {
         let [near, far] = Self::PROBES;
         let mut probe = |omega: f64| Ok::<_, AnalogError>(self.dense(&self.system(circuit, omega / (2.0 * std::f64::consts::PI))?.0));
-        let (low, high) = (probe(near)?, probe(far)?);
+        let (mut low, mut high) = (probe(near)?, probe(far)?);
+        let (solution, ambient) = self.evaluated_at(near / (2.0 * std::f64::consts::PI));
+        let transcendental = circuit.abi.analog.transcendental_entries(solution, ambient)?;
+        Self::separate(&transcendental, path, domain, [&mut low, &mut high])?;
         for ((place, one), other) in low.indexed_iter().zip(high.iter()) {
             Self::require_affine(domain, place, "Im(Y)/ω", one.im / near, other.im / far)?;
             Self::require_affine(domain, place, "Re(Y)", one.re, other.re)?;
         }
         Ok(SmallSignalPencil { conductance: low.mapv(|value| value.re), capacitance: low.mapv(|value| value.im / near) })
+    }
+
+    /// Takes the `entries` that are off `path` out of `matrices`, and refuses the first that is on it.
+    ///
+    /// An entry off the path is in no product of the transfer. One that feeds forward is in no term of the determinant either, so it
+    /// is dropped. One that closes a loop is: the loop's equations are replaced by `x = 0`, for its natural frequencies, infinitely
+    /// many, are neither excited by the input nor seen at the output.
+    fn separate(entries: &[TranscendentalEntry], path: &TransferPath, domain: SolverDomain, matrices: [&mut Array2<Complex<f64>>; 2]) -> Result<()> {
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let is_entry = |row: usize, column: usize| matrices.iter().any(|matrix| matrix[[row, column]] != num_traits::zero::<Complex<f64>>());
+        let size = matrices[0].nrows();
+        let adjacency: Vec<Vec<usize>> = (0..size).map(|row| (0..size).filter(|column| is_entry(row, *column)).collect()).collect();
+        let dependence = Dependence::of(&adjacency);
+        let on_path = dependence.as_ref().map(|found| found.between(&path.driven, &path.measured));
+        let mut loops = vec![false; size];
+        for entry in entries {
+            let Some((dependence, on_path)) = dependence.as_ref().zip(on_path.as_ref()).filter(|(found, on_path)| !found.is_on(on_path, entry.row, entry.column)) else {
+                return Err(Self::transcendental(domain, entry));
+            };
+            let around = dependence.between(&[entry.row], &[entry.column]);
+            loops.iter_mut().zip(around).for_each(|(marked, around)| *marked |= around);
+            debug_assert!(!loops.iter().zip(on_path).any(|(looped, on_path)| *looped && *on_path), "a loop that shares an equation with the path is on it");
+        }
+        let Some(dependence) = dependence else { return Ok(()) };
+        for matrix in matrices {
+            for entry in entries {
+                matrix[[entry.row, entry.column]] = num_traits::zero();
+            }
+            for equation in (0..size).filter(|equation| loops[*equation]) {
+                matrix.row_mut(equation).fill(num_traits::zero());
+                matrix[[equation, dependence.unknown_of(equation)]] = Complex::new(1.0, 0.0);
+            }
+        }
+        Ok(())
+    }
+
+    /// The refusal of `entry`, which stands between the input and the output.
+    fn transcendental(domain: SolverDomain, entry: &TranscendentalEntry) -> AnalogError {
+        let message = format!(
+            "`{}` is {}, and stands between the input and the output: that is no ratio of polynomials in s, so the circuit has no \
+             pencil G + sC to take poles, zeros or a limit at zero frequency from",
+            entry.term, entry.response
+        );
+        AnalogError::simple(domain, message)
     }
 
     /// Refuses `part` of the entry at `place` when its values `one` and `other` at the two probes differ.

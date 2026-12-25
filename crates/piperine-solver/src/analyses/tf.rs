@@ -18,7 +18,7 @@ use piperine_analog_solver::math::faer::{FaerSparseLinearSystem, FaerSymbolicMat
 use piperine_analog_solver::netlist::{AnalogVariable, NodeIdentifier};
 
 use crate::analyses::adapters::HostHooks;
-use crate::analyses::small_signal::{SmallSignal, ZeroFrequencySystem};
+use crate::analyses::small_signal::{SmallSignal, TransferPath, ZeroFrequencySystem};
 use crate::analyses::transfer_input::{ResolvedTransferInput, ResolvedTransferOutput, TransferInput};
 use crate::analyses::AnalysisContext;
 use crate::circuit::instance::CircuitInstance;
@@ -158,7 +158,9 @@ impl<'a> TransferFunctionSolver<'a> {
     /// # Returns
     /// Complete transfer function analysis result with gain, R_in, R_out, and transfer type
     pub fn solve(&mut self) -> crate::circuit::result::Result<TransferFunctionAnalysisResult> {
-        let system = self.small_signal.zero_frequency(self.circuit, SolverDomain::Tf)?;
+        // each end is driven and measured, for the resistances
+        let ends: Vec<(usize, f64)> = self.input.rows().into_iter().chain(self.output.rows()).collect();
+        let system = self.small_signal.zero_frequency(self.circuit, SolverDomain::Tf, &TransferPath::new(&ends, &ends))?;
         let driven = self.response(&system, &self.input.rows())?;
         let gain = self.limit("gain", &driven, driven.quantity(&self.output.rows()))?;
         Ok(TransferFunctionAnalysisResult {

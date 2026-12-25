@@ -19,6 +19,7 @@ use super::cell::RealCell;
 use super::ddt::{DdtStamp, History, DdtStage, JumpPosition};
 use super::convolution::{CompactionTolerances, ConvolutionStamp, ConvolutionStep, Convolved};
 use super::delay::{DelayStamp, Delayed};
+use super::dependence::TranscendentalEntry;
 use super::flow::FlowStamp;
 use super::limit::{LimitState, Limits};
 use super::slot_view::SlotView;
@@ -879,6 +880,18 @@ impl Assembly {
             force.stamp_small_signal(&self.slots, &mut matrix);
         }
         Ok((matrix, rhs))
+    }
+
+    /// The entries of the small-signal matrix at operating point `op` whose response is no ratio of polynomials in `s`: those of the
+    /// `DELAY` and `CONVOLUTION` terms.
+    pub fn transcendental_entries(&mut self, op: &[f64], amb: SolveEnvironment) -> Result<Vec<TranscendentalEntry>, AnalogError> {
+        self.evaluate_for(op, amb, Need::AC)?;
+        let omega = 2.0 * std::f64::consts::PI * amb.frequency;
+        let mut entries = Vec::new();
+        for (instance, state) in self.plan.instances.iter().zip(&self.state) {
+            SmallSignal::new(instance, state, omega).transcendental_entries(&mut entries);
+        }
+        Ok(entries)
     }
 
     /// The noise sources at operating point `op` and sweep frequency
