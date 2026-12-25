@@ -172,7 +172,7 @@ module ChainTop() {
 <ul>
 <li><strong><code>impl Resistive for Resistor</code></strong> is written for a module. Inside it <code>self</code> is a template of that module, and <code>self.r</code> and <code>self.m</code> are its params. The <code>impl</code> of a module holds functions of its params, never behavior.</li>
 <li><strong><code>C: Resistive + Fn(Electrical, Electrical)</code></strong> joins the two needs. The chain accepts only a module that implements the trait and has those ports.</li>
-<li><strong>The loop places the template <code>N</code> times.</strong> Each <code>part(tap[k], tap[k + 1])</code> is an instance of its own, named <code>link[0]</code>, <code>link[1]</code> and so on.</li>
+<li><strong>The loop places the template <code>N</code> times.</strong> Each <code>part(tap[k], tap[k + 1])</code> is an instance of its own, named <code>link[0]</code>, <code>link[1]</code> and so on. <code>Short</code>, the library module that makes two nodes one, joins the ports to the two ends of the array, as in the ladder of <a class="ch" href="#modules">chapter 5</a>.</li>
 <li><strong><code>digital&lt;C, N&gt; for Chain&lt;C, N&gt;</code></strong> repeats the names of both blanks. <code>init()</code> is the event of the start of a run, and <code>part.ohms()</code> asks the template, not an instance.</li>
 </ul>
 
