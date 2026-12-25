@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{Expression, ExpressionId as LoweredExpr};
 
+use super::components::ReadGraph;
 use super::drive_overlaps::ElementReach;
 use crate::msl::Diagnostic;
 use crate::pom::DeclarationId;
@@ -24,10 +25,41 @@ struct CarrierPart {
     element: Option<u64>,
 }
 
-impl CarrierPart {
-    /// Whether a write of this part reaches a read of `read`.
-    fn feeds(self, read: CarrierPart) -> bool {
-        self.carrier == read.carrier && (self.element.is_none() || read.element.is_none() || self.element == read.element)
+/// A point of the graph of the undelayed drives of a body: a drive, or a part of a carrier some drive reads. A drive reads parts, and a
+/// part reads the drives that write it, so the edges are as many as the reads and the writes and not as the pairs of drives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum LoopPoint {
+    /// The drive, by its place among the undelayed ones.
+    Drive(usize),
+    /// The part read.
+    Part(CarrierPart),
+}
+
+/// The undelayed drives of a body, by what they write.
+#[derive(Default)]
+struct WrittenParts {
+    /// The drives that write each part, in order.
+    of_part: BTreeMap<CarrierPart, Vec<usize>>,
+    /// The drives that write each carrier, whole or an element of it, in order.
+    of_carrier: BTreeMap<u32, Vec<usize>>,
+}
+
+impl WrittenParts {
+    /// The drive at `drive` writes `written`.
+    fn add(&mut self, drive: usize, written: CarrierPart) {
+        self.of_part.entry(written).or_default().push(drive);
+        self.of_carrier.entry(written.carrier).or_default().push(drive);
+    }
+
+    /// The drives a read of `read` depends on: those of the whole carrier and, for an element, those of that element; every one of the
+    /// carrier for a read of the whole, or of an element only the run knows.
+    fn feeding(&self, read: CarrierPart) -> Vec<LoopPoint> {
+        let whole = CarrierPart { carrier: read.carrier, element: None };
+        let found = match read.element {
+            None => [self.of_carrier.get(&read.carrier), None],
+            Some(_) => [self.of_part.get(&whole), self.of_part.get(&read)],
+        };
+        found.into_iter().flatten().flatten().map(|drive| LoopPoint::Drive(*drive)).collect()
     }
 }
 
@@ -35,36 +67,34 @@ impl DigitalLowering<'_, '_, '_> {
     /// `E0339` for each loop of the undelayed drives of the body through a one-driver carrier, as the instance `instance`
     /// elaborates them. A loop whose drives the checker judged already (whole carriers only) never reaches here.
     pub(in crate::elaboration) fn judge_drive_loops(&mut self, instance: &str) {
-        let drives: Vec<(usize, CarrierPart, BTreeSet<CarrierPart>)> = self
-            .state.digital.structure
-            .drives
-            .iter()
-            .enumerate()
-            .filter(|(_, drive)| drive.after.is_none())
-            .map(|(k, drive)| (k, CarrierPart { carrier: drive.carrier, element: drive.element }, self.parts_read(drive.value)))
-            .collect();
+        let mut reads: ReadGraph<LoopPoint> = ReadGraph::default();
+        let mut written = Vec::new();
+        let mut writers = WrittenParts::default();
+        let mut parts = BTreeSet::new();
+        for drive in self.state.digital.structure.drives.iter().filter(|drive| drive.after.is_none()) {
+            let of_drive = self.parts_read(drive.value);
+            let part = CarrierPart { carrier: drive.carrier, element: drive.element };
+            writers.add(written.len(), part);
+            reads.add(LoopPoint::Drive(written.len()), of_drive.iter().map(|read| LoopPoint::Part(*read)), "");
+            written.push(part);
+            parts.extend(of_drive);
+        }
+        for part in parts {
+            reads.add(LoopPoint::Part(part), writers.feeding(part), "");
+        }
         let one_driver = self.one_driver_carriers();
-        let successors: Vec<Vec<usize>> = drives
-            .iter()
-.map(|(_, written, _)| (0..drives.len()).filter(|to| drives[*to].2.iter().any(|read| written.feeds(*read))).collect())
-            .collect();
-        let mut reported = BTreeSet::new();
-        for start in 0..drives.len() {
-            if reported.contains(&start) {
-                continue;
-            }
-            let ahead = Self::reachable(&successors, start);
-            if !ahead.contains(&start) {
-                continue;
-            }
-            let cycle: Vec<usize> = (0..drives.len()).filter(|k| ahead.contains(k) && Self::reachable(&successors, *k).contains(&start)).collect();
-            reported.extend(cycle.iter().copied());
+        // the drives come before the parts in the order of the points, so a loop starts at its first drive and the loops are in the
+        // order of theirs
+        let loops = reads.loops();
+        self.state.statistics.loop_steps += reads.net_visits();
+        for points in loops {
+            let cycle: Vec<CarrierPart> = points.into_iter().filter_map(|point| if let LoopPoint::Drive(drive) = point { Some(written[drive]) } else { None }).collect();
             // a loop among drives of resolved carriers only settles by relaxation (§8.2.3)
-            if !cycle.iter().any(|k| one_driver.contains_key(&drives[*k].1.carrier)) {
+            if !cycle.iter().any(|part| one_driver.contains_key(&part.carrier)) {
                 continue;
             }
-            let names: Vec<String> = cycle.iter().map(|k| format!("`{}`", self.part_name(&one_driver, drives[*k].1))).collect();
-            self.report_loop(drives[start].1, &one_driver, &names, instance);
+            let names: Vec<String> = cycle.iter().map(|part| format!("`{}`", self.part_name(&one_driver, *part))).collect();
+            self.report_loop(cycle[0], &one_driver, &names, instance);
         }
     }
 
@@ -79,18 +109,6 @@ impl DigitalLowering<'_, '_, '_> {
             }
         }
         found
-    }
-
-    /// The drives reachable from drive `start` along `successors`, `start` itself only through a cycle.
-    fn reachable(successors: &[Vec<usize>], start: usize) -> BTreeSet<usize> {
-        let mut seen = BTreeSet::new();
-        let mut stack: Vec<usize> = successors[start].clone();
-        while let Some(next) = stack.pop() {
-            if seen.insert(next) {
-                stack.extend(successors[next].iter().copied());
-            }
-        }
-        seen
     }
 
     /// The parts of carriers the lowered expression `value` reads, through every operand and statement.

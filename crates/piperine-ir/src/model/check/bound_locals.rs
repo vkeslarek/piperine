@@ -44,6 +44,15 @@ impl BoundLocals {
         bound
     }
 
+    /// The first `bound` of `count` locals, bound.
+    pub(super) fn first(count: usize, bound: usize) -> BoundLocals {
+        let mut locals = BoundLocals { count, levels: count.next_power_of_two().ilog2(), parts: Vec::new(), known: HashMap::new(), current: BoundSet(Self::NONE) };
+        for local in 0..bound.min(count) {
+            locals.bind(local as u32);
+        }
+        locals
+    }
+
     /// The set where the walk stands.
     pub(super) fn current(&self) -> BoundSet {
         self.current

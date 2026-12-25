@@ -635,7 +635,7 @@ impl StructureLowering<'_, '_, '_> {
             return false;
         }
         let frame = self.state.structure.frames.get(scope.values.frame);
-        let Some(declaration) = frame.and_then(|frame| frame.carriers.iter().find(|(_, held)| **held == carrier).map(|(declaration, _)| *declaration)) else { return true };
+        let Some(declaration) = frame.and_then(|frame| frame.carriers.declared_as(carrier).first().copied()) else { return true };
         let (code, message, label) = match &self.state.design.declaration_data(declaration).kind {
             DeclarationKind::Port(port) if port.direction == Some(crate::pom::Direction::In) => {
                 ("E0314", "an `in` port of the parent is connected to an `out` port of the module the template names: the parent may not hand over what it does not drive (§8.1.11)", "an `in` port at an `out` port")

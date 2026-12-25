@@ -8,6 +8,7 @@
 //! expression names. Frame 0 is the body's own module.
 
 use super::DigitalLowering;
+use super::frame_carriers::FrameCarriers;
 use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, EventSource, FrozenParam, Hoisted, Projection, DigitalReaction, Stream, Terminal, ValueType};
@@ -124,7 +125,7 @@ pub(in crate::elaboration) struct CarrierFrame {
     /// `gate.` for `let gate = transition(..)`.
     pub(in crate::elaboration) prefix: String,
     /// The carrier of the body each discrete port or signal declaration of `module` is.
-    pub(in crate::elaboration) carriers: BTreeMap<DeclarationId, u32>,
+    pub(in crate::elaboration) carriers: FrameCarriers,
     /// The array of carriers of its own each array of resolved carriers of `module` is: its first carrier, and the shape its
     /// consecutive carriers have (`separate_elements.rs`).
     pub(in crate::elaboration) resolved_arrays: BTreeMap<DeclarationId, (u32, super::carrier_arrays::ArrayShape)>,
@@ -262,7 +263,7 @@ impl CarrierFrame {
 
     /// The frame of the body's own module.
     pub(in crate::elaboration) fn root(module: DeclarationId) -> CarrierFrame {
-        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), resolved_arrays: BTreeMap::new(), nodes: BTreeMap::new(), published: BTreeMap::new(), node_shapes: BTreeMap::new(), node_elements: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), explicit_elements: None, deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placed_inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), block_placements: BTreeSet::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), noise_sources: BTreeMap::new(), analog_begun: false, child: None, placement: None, connection: None, connecting: BTreeSet::new(), unrolled: Bindings::new(), loop_ordinals: Vec::new(), placed: BTreeMap::new(), instance_items: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
+        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: FrameCarriers::default(), resolved_arrays: BTreeMap::new(), nodes: BTreeMap::new(), published: BTreeMap::new(), node_shapes: BTreeMap::new(), node_elements: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), explicit_elements: None, deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placed_inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), block_placements: BTreeSet::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), noise_sources: BTreeMap::new(), analog_begun: false, child: None, placement: None, connection: None, connecting: BTreeSet::new(), unrolled: Bindings::new(), loop_ordinals: Vec::new(), placed: BTreeMap::new(), instance_items: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
     }
 }
 

@@ -107,7 +107,7 @@ impl<'a> TypeCheck<'a> {
     /// A read of local `i`: a local of the owner, of its type, bound in this scope (reported once).
     fn local_read(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, i: u32) {
         let origin = &visit.origin;
-        match walk.owner.locals.get(i as usize) {
+        match walk.owner.locals.types.get(i as usize) {
             Some(local) => {
                 if visit.first {
                     self.own(walk, origin, visit.recorded_type, &local.clone());
@@ -117,7 +117,7 @@ impl<'a> TypeCheck<'a> {
                     self.wrong(walk, origin.clone(), format!("local {i} read before its `let`"));
                 }
             }
-            None if visit.first => self.wrong(walk, origin.clone(), format!("local {i} out of range ({} locals)", walk.owner.locals.len())),
+            None if visit.first => self.wrong(walk, origin.clone(), format!("local {i} out of range ({} locals)", walk.owner.locals.types.len())),
             None => {}
         }
     }
@@ -131,9 +131,9 @@ impl<'a> TypeCheck<'a> {
         if !walk.owner.in_body {
             self.wrong(walk, origin, "param read outside a body".to_string());
         } else {
-            match walk.owner.params.get(i as usize) {
+            match walk.owner.bounds.params.get(i as usize) {
                 Some(p) => self.own(walk, &origin, visit.recorded_type, &p.clone()),
-                None => self.wrong(walk, origin, format!("param {i} out of range ({} params)", walk.owner.params.len())),
+                None => self.wrong(walk, origin, format!("param {i} out of range ({} params)", walk.owner.bounds.params.len())),
             }
         }
     }
@@ -355,7 +355,7 @@ impl<'a> TypeCheck<'a> {
             self.wrong(walk, visit.origin.clone(), format!("the arm of `{}` binds {} locals for {} fields", variant.name, arm.environment.len(), variant.fields.len()));
         }
         for (local, (_, field)) in arm.environment.iter().zip(&variant.fields) {
-            match walk.owner.locals.get(*local as usize) {
+            match walk.owner.locals.types.get(*local as usize) {
                 Some(held) if held != field => self.wrong(walk, visit.origin.clone(), format!("the arm of `{}` binds local {local} of type {held} to a field of type {field}", variant.name)),
                 Some(_) => {}
                 None => self.wrong(walk, visit.origin.clone(), format!("dispatch environment local {local} out of range")),
@@ -376,8 +376,8 @@ impl<'a> TypeCheck<'a> {
         }
         for t in terminals {
             match t {
-                Terminal::Node(i) if walk.owner.in_body && i as usize >= walk.owner.nodes => {
-                    self.wrong(walk, origin.clone(), format!("probe terminal node {i} out of range ({} nodes)", walk.owner.nodes));
+                Terminal::Node(i) if walk.owner.in_body && i as usize >= walk.owner.bounds.nodes => {
+                    self.wrong(walk, origin.clone(), format!("probe terminal node {i} out of range ({} nodes)", walk.owner.bounds.nodes));
                 }
                 Terminal::Own(i) => self.wrong(walk, origin.clone(), format!("probe terminal own{i}: an own terminal belongs in a child's node slot only")),
                 Terminal::Node(_) | Terminal::Ground => {}
@@ -394,9 +394,9 @@ impl<'a> TypeCheck<'a> {
         self.own(walk, origin, visit.recorded_type, &ValueType::F64);
         if !walk.owner.in_body {
             self.wrong(walk, origin.clone(), "a flow read outside a body".to_string());
-        } else if branch as usize >= walk.owner.branches.len() {
-            self.wrong(walk, origin.clone(), format!("flow of branch {branch}, out of range ({} branches)", walk.owner.branches.len()));
-        } else if !walk.owner.driven.contains(&branch) {
+        } else if branch as usize >= walk.owner.bounds.branches.len() {
+            self.wrong(walk, origin.clone(), format!("flow of branch {branch}, out of range ({} branches)", walk.owner.bounds.branches.len()));
+        } else if !walk.owner.bounds.driven.contains(&branch) {
             self.wrong(walk, origin.clone(), format!("flow of branch {branch}, which the body does not drive with a potential contribution"));
         }
     }
@@ -523,10 +523,10 @@ impl<'a> TypeCheck<'a> {
         if !walk.owner.in_body {
             self.wrong(walk, origin, "the previous value of a param outside a body".to_string());
         } else {
-            match walk.owner.params.get(p as usize) {
+            match walk.owner.bounds.params.get(p as usize) {
                 // A param's previous value has its type.
                 Some(param) => self.own(walk, &origin, visit.recorded_type, &param.clone()),
-                None => self.wrong(walk, origin, format!("previous value of param {p}, out of range ({} params)", walk.owner.params.len())),
+                None => self.wrong(walk, origin, format!("previous value of param {p}, out of range ({} params)", walk.owner.bounds.params.len())),
             }
         }
     }
@@ -539,8 +539,8 @@ impl<'a> TypeCheck<'a> {
         self.own(walk, &visit.origin, visit.recorded_type, &ValueType::F64);
         if !walk.owner.in_body {
             self.wrong(walk, visit.origin.clone(), "a derivative read outside a body".to_string());
-        } else if k as usize >= walk.owner.derivatives {
-            self.wrong(walk, visit.origin.clone(), format!("derivative read of site {k}, out of range ({} sites)", walk.owner.derivatives));
+        } else if k as usize >= walk.owner.bounds.derivatives {
+            self.wrong(walk, visit.origin.clone(), format!("derivative read of site {k}, out of range ({} sites)", walk.owner.bounds.derivatives));
         }
     }
 
@@ -552,8 +552,8 @@ impl<'a> TypeCheck<'a> {
         self.own(walk, &visit.origin, visit.recorded_type, &ValueType::F64);
         if !walk.owner.in_body {
             self.wrong(walk, visit.origin.clone(), "a delay read outside a body".to_string());
-        } else if k as usize >= walk.owner.delays {
-            self.wrong(walk, visit.origin.clone(), format!("delay read of site {k}, out of range ({} sites)", walk.owner.delays));
+        } else if k as usize >= walk.owner.bounds.delays {
+            self.wrong(walk, visit.origin.clone(), format!("delay read of site {k}, out of range ({} sites)", walk.owner.bounds.delays));
         }
     }
 
@@ -565,8 +565,8 @@ impl<'a> TypeCheck<'a> {
         self.own(walk, &visit.origin, visit.recorded_type, &ValueType::F64);
         if !walk.owner.in_body {
             self.wrong(walk, visit.origin.clone(), "a convolution read outside a body".to_string());
-        } else if k as usize >= walk.owner.convolutions {
-            self.wrong(walk, visit.origin.clone(), format!("convolution read of site {k}, out of range ({} sites)", walk.owner.convolutions));
+        } else if k as usize >= walk.owner.bounds.convolutions {
+            self.wrong(walk, visit.origin.clone(), format!("convolution read of site {k}, out of range ({} sites)", walk.owner.bounds.convolutions));
         }
     }
 
@@ -578,8 +578,8 @@ impl<'a> TypeCheck<'a> {
         self.own(walk, &visit.origin, visit.recorded_type, &ValueType::F64);
         if !walk.owner.in_body {
             self.wrong(walk, visit.origin.clone(), "a last-accepted read outside a body".to_string());
-        } else if k as usize >= walk.owner.last_accepted {
-            self.wrong(walk, visit.origin.clone(), format!("last-accepted read of site {k}, out of range ({} sites)", walk.owner.last_accepted));
+        } else if k as usize >= walk.owner.bounds.last_accepted {
+            self.wrong(walk, visit.origin.clone(), format!("last-accepted read of site {k}, out of range ({} sites)", walk.owner.bounds.last_accepted));
         }
     }
 
@@ -591,8 +591,8 @@ impl<'a> TypeCheck<'a> {
         self.own(walk, &visit.origin, visit.recorded_type, &ValueType::F64);
         if !walk.owner.in_body {
             self.wrong(walk, visit.origin.clone(), "a noise read outside a body".to_string());
-        } else if k as usize >= walk.owner.noise_sources {
-            self.wrong(walk, visit.origin.clone(), format!("noise read of source {k}, out of range ({} sources)", walk.owner.noise_sources));
+        } else if k as usize >= walk.owner.bounds.noise_sources {
+            self.wrong(walk, visit.origin.clone(), format!("noise read of source {k}, out of range ({} sources)", walk.owner.bounds.noise_sources));
         }
     }
 
@@ -608,8 +608,8 @@ impl<'a> TypeCheck<'a> {
         self.own(walk, &visit.origin, visit.recorded_type, &read);
         if !walk.owner.in_body {
             self.wrong(walk, visit.origin.clone(), "a session parameter read outside a body".to_string());
-        } else if parameter as usize >= walk.owner.session_parameters {
-            self.wrong(walk, visit.origin.clone(), format!("session parameter read {parameter}, out of range ({} parameters)", walk.owner.session_parameters));
+        } else if parameter as usize >= walk.owner.bounds.session_parameters {
+            self.wrong(walk, visit.origin.clone(), format!("session parameter read {parameter}, out of range ({} parameters)", walk.owner.bounds.session_parameters));
         }
     }
 
@@ -624,8 +624,8 @@ impl<'a> TypeCheck<'a> {
             self.wrong(walk, origin, "`fired` outside a reaction or the guard of an event".to_string());
         } else if walk.owner.event == Some(e) {
             self.wrong(walk, origin, format!("the guard of event {e} reads its own `fired`"));
-        } else if e as usize >= walk.owner.events {
-            self.wrong(walk, origin, format!("`fired` of event {e}, out of range ({} events)", walk.owner.events));
+        } else if e as usize >= walk.owner.bounds.events {
+            self.wrong(walk, origin, format!("`fired` of event {e}, out of range ({} events)", walk.owner.bounds.events));
         }
     }
 
@@ -641,12 +641,12 @@ impl<'a> TypeCheck<'a> {
             self.wrong(walk, origin, "carrier read outside a body".to_string());
             return;
         }
-        match walk.owner.carriers.get(i as usize) {
-            Some(c) => match walk.owner.counts.get(i as usize).copied().flatten() {
+        match walk.owner.bounds.carriers.get(i as usize) {
+            Some(c) => match walk.owner.bounds.counts.get(i as usize).copied().flatten() {
                 Some(count) => self.own(walk, &origin, visit.recorded_type, &ValueType::Array(Box::new(c.clone()), count)),
                 None => self.own(walk, &origin, visit.recorded_type, &Typing::read_of(c)),
             },
-            None => self.wrong(walk, origin, format!("carrier {i} out of range ({} carriers)", walk.owner.carriers.len())),
+            None => self.wrong(walk, origin, format!("carrier {i} out of range ({} carriers)", walk.owner.bounds.carriers.len())),
         }
     }
 
@@ -656,11 +656,11 @@ impl<'a> TypeCheck<'a> {
             return;
         }
         let origin = visit.origin.clone();
-        match walk.owner.carriers.get(i as usize) {
+        match walk.owner.bounds.carriers.get(i as usize) {
             _ if !walk.owner.in_body => self.wrong(walk, origin, "`others()` outside a body".to_string()),
-            Some(held) if walk.owner.drive_types.get(i as usize).is_some_and(Option::is_some) => self.own(walk, &origin, visit.recorded_type, held),
+            Some(held) if walk.owner.bounds.drive_types.get(i as usize).is_some_and(Option::is_some) => self.own(walk, &origin, visit.recorded_type, held),
             Some(_) => self.wrong(walk, origin, format!("`others()` of carrier {i}, which is not a resolved carrier")),
-            None => self.wrong(walk, origin, format!("`others()` of carrier {i}, out of range ({} carriers)", walk.owner.carriers.len())),
+            None => self.wrong(walk, origin, format!("`others()` of carrier {i}, out of range ({} carriers)", walk.owner.bounds.carriers.len())),
         }
     }
 
@@ -681,12 +681,12 @@ impl<'a> TypeCheck<'a> {
             self.wrong(walk, origin, "a previous-value read outside a body".to_string());
             return;
         }
-        match walk.owner.carriers.get(i as usize) {
-            Some(_) if walk.owner.counts.get(i as usize).copied().flatten().is_some() => {
+        match walk.owner.bounds.carriers.get(i as usize) {
+            Some(_) if walk.owner.bounds.counts.get(i as usize).copied().flatten().is_some() => {
                 self.wrong(walk, origin, format!("previous value of carrier {i}, an array of carriers: read one element's"));
             }
             Some(c) => self.own(walk, &origin, visit.recorded_type, &Typing::read_of(c)),
-            None => self.wrong(walk, origin, format!("previous value of carrier {i}, out of range ({} carriers)", walk.owner.carriers.len())),
+            None => self.wrong(walk, origin, format!("previous value of carrier {i}, out of range ({} carriers)", walk.owner.bounds.carriers.len())),
         }
     }
 
@@ -725,7 +725,7 @@ impl<'a> TypeCheck<'a> {
                     if let (Some(l), Some(h)) = (self.reader.type_of(*low), self.reader.type_of(*high)) {
                         if l != h || !l.is_integer() {
                             self.wrong(walk, origin.clone(), format!("the bounds of a `for` range must have one integer type, found {l} and {h}"));
-                        } else if walk.owner.locals.get(*local as usize) != Some(l) {
+                        } else if walk.owner.locals.types.get(*local as usize) != Some(l) {
                             self.wrong(walk, origin.clone(), format!("the variable of a `for` range must be a local of type {l}"));
                         }
                     }
@@ -838,7 +838,7 @@ impl<'a> TypeCheck<'a> {
     /// position, range, and the distinct expressions that claim the site. A result is a named value
     /// read many times, which is one node with many parents: it counts once.
     fn site(&mut self, walk: &mut CodeWalk, user: ExpressionId, origin: &IrOrigin, kind: &str, site: u32, position: WalkPosition) {
-        let count = if kind == "limit" { walk.owner.limits } else { walk.owner.stimulus_sites };
+        let count = if kind == "limit" { walk.owner.bounds.limits } else { walk.owner.bounds.stimulus_sites };
         if !walk.owner.analog && !(kind == "ac_stim" && walk.owner.value_input) {
             self.wrong(walk, origin.clone(), format!("{kind} outside the analog block of a body"));
         } else if position.closure.is_some() {
@@ -854,7 +854,7 @@ impl<'a> TypeCheck<'a> {
         // the conditions its result is read again under, so a read under one is judged at the end of the walk.
         if kind == "limit" && walk.owner.analog && position.closure.is_none() {
             // a site under a condition is written at the top of the block with an `enabled` that says when it is on
-            if position.conditional && !walk.owner.limit_guards[site as usize] {
+            if position.conditional && !walk.owner.bounds.limit_guards[site as usize] {
                 self.wrong(walk, origin.clone(), format!("limit site {site} under an `if` or a short-circuit operator has no `enabled`"));
             }
         }
