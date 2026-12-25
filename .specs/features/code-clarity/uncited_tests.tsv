@@ -2852,3 +2852,4 @@ piperine-digital-solver	boundary	a_negative_time_on_a_half_tick_goes_to_the_late
 piperine-solver	analyses	converged_is_the_update_and_the_residual_within_the_tolerance	kept: asserts both sides of the update and residual tolerances; its nearest test in the file asserts where a sweep point starts
 piperine-solver	transient	a_default_transient_reaches_its_stop_time	kept: asserts the last row of a default transient is its stop time; its nearest test in the file asserts what the controller proposes
 piperine-solver	transient	the_default_controller_shrinks_a_rejected_step	kept: asserts the controller shrinks a rejected step; its nearest test in the file asserts where a run ends
+piperine-solver	protocol	a_reshape_outside_a_transient_is_reported	kept: asserts a reshape outside a transient is reported to the host; its nearest test in the file asserts how a host write reaches the solve
