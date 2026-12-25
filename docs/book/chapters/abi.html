@@ -1,0 +1,613 @@
+<!-- ===================================================== 45 -->
+<section id="abi" class="chapter">
+<p class="ch-num">Chapter 45</p>
+<h2>The device ABI</h2>
+
+<p>Everything the solver simulates is a <strong>device</strong>: a resistor compiled from MSL, a flip-flop, a simulator of some other kind wrapped to look like a component. The solver meets all of them through one interface, the <strong>device ABI</strong>. The letters stand for <em>application binary interface</em>: an agreement about bytes and calls, written so that the two sides can be built apart, in different languages, and still fit.</p>
+
+<p>You never write against this interface when you write MSL; the compiler does it for you. This chapter is for the day you want to know what your module becomes, or you want to bring a device that was not written in MSL. It is a guide: it gives the ideas, follows a resistor and a flip-flop through every phase of a simulation, and then says where each thing is specified. What it uses from Part 1 is Newton's method, the checkpoint and the landing of <a class="ch" href="#simulation">chapter 10</a> and the microstep of <a class="ch" href="#digital">chapter 8</a>. <a class="ch" href="#device-authoring">Chapter 38</a> writes devices, step by step.</p>
+
+<p>The specification of record is the folder <code>docs/abi/</code> of the repository, cited here as <code>ABI §n.m</code>. It has the offset of every field and the exact rule behind every row; this chapter does not repeat them. The two listings marked <em>rust</em> are regions of the source of the crate <code>piperine-abi</code>, so they compile with it.</p>
+
+<h3>What a device is</h3>
+
+<p>Think of the solver as a mathematician who knows physics and time and has never seen your model. To simulate a circuit it needs, from each component, the answers to two questions. <em>What are you made of?</em> Which nodes do you touch, which parameters do you take, which values do you keep. And <em>what do you compute?</em> Given these voltages, what current flows; given this clock edge, what changes.</p>
+
+<p>A device answers the first question with data and the second with code, and that is all a device is:</p>
+
+<ul>
+<li>a <strong>shape</strong>, which is plain data that describes one instance: its connections, its parameters, the places where its results go, and the list of its code;</li>
+<li><strong>functions</strong>, which are code that turns values it reads into values it writes, and does nothing else;</li>
+<li><strong>reactions</strong>, which are code that runs when an event fires and asks for changes to happen.</li>
+</ul>
+
+<p>A simulator often grows one interface per kind of model: one for compiled analog models, one for digital primitives, one for a co-simulated program, each with its own calls for setup, temperature, saving and restoring. Piperine has one interface for all of them. A fault in how analog and digital meet is then found once and corrected once, for every device there is.</p>
+
+<h3>A device has no memory</h3>
+
+<p>Here is the idea the rest of the chapter rests on. <strong>A device keeps nothing between two calls.</strong> Every value that has to survive a call is kept by the solver, in a place the shape declared. A device that needs to remember something, the output of a flip-flop or the registers of an emulated processor, declares a place for it and asks the solver to store it there, exactly as a model in MSL keeps its state in a <code>signal</code>.</p>
+
+<p>This sounds like a restriction. It is what makes the interface small, because of what the solver can then do without asking the device anything:</p>
+
+<ul>
+<li><strong>Undo.</strong> A transient step that turns out too long is thrown away. The solver puts its own storage back as it was and tries a shorter one. The device is never told, because it has nothing to put back.</li>
+<li><strong>Redo.</strong> The solver may call the same function twice with the same values, or call it on a copy of its storage to try something out. The answers are the same, so no harm is done.</li>
+<li><strong>Skip.</strong> When the values a function reads did not change since its last call, the solver keeps the last answer and does not call at all.</li>
+<li><strong>Run ahead.</strong> The digital side may run instants that the analog side has not reached yet, and take them back if the analog side disagrees.</li>
+<li><strong>Run in parallel.</strong> Two instances share nothing, so their code can run on two threads at once.</li>
+<li><strong>Test.</strong> A recorded call is a complete test: the same bytes in must give the same bytes out, on any implementation of the device.</li>
+</ul>
+
+<p>So there is no call to save a device, none to restore it, none to tell it that a step was rejected, and no list of capabilities to declare. The device says only <em>what</em> a value is. A capacitor says "this is a charge"; what an equilibrium does with a charge, how it is integrated in time, how it answers at a frequency and what happens to its history when a step is undone are the solver's business.</p>
+
+<p>To check the sentence "the device has no memory" you need to know where memory <em>is</em>. These are the solver's own storage areas that a device author meets. Each is declared by one table of the shape, and each is put back when a step is undone, with the one exception noted.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>The solver keeps</th><th>What it holds</th><th>Declared by</th></tr></thead>
+<tbody>
+<tr><td>the solution vector</td><td>one real number per continuous pin: a potential or a flow</td><td>the continuous pins</td></tr>
+<tr><td>the discrete store</td><td>for each discrete pin its bytes, its bytes before the latest change, and whether it changed</td><td>the discrete pins</td></tr>
+<tr><td>the event marks</td><td>whether each event fired in the present microstep</td><td>the event pins</td></tr>
+<tr><td>the commit queue</td><td>the changes that were asked for and are not due yet</td><td>the commit sites of the reactions</td></tr>
+<tr><td>the term histories</td><td>past values of what is differentiated in time, delayed or convolved</td><td>the terms</td></tr>
+<tr><td>the limit memory</td><td>the value a nonlinear quantity is held at during Newton's method</td><td>the limits</td></tr>
+<tr><td>the accepted values</td><td>each crossing's value and each operating-point variable at the last accepted solution</td><td>the crossings, the operating-point variables</td></tr>
+<tr><td>the function results</td><td>the last answer of each analog function, so an unchanged call can be skipped</td><td>the functions</td></tr>
+<tr><td>the trace records</td><td>what the model printed from inside a solve; kept even when the step is undone, because their purpose is to show what the solver tried</td><td>the traces</td></tr>
+</tbody></table></div>
+
+<h3>Two devices to keep in mind</h3>
+
+<p>Two small models are followed through the whole chapter. Meet them before any definition, so that each definition has something to point at.</p>
+
+<p><strong>A resistor.</strong> In MSL it is one line of behavior:</p>
+
+<pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) { r: f64 = 1k; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }</pre>
+
+<p>The compiler turns it into a device with this shape. Read it as a form with five sections; the sections that a resistor leaves empty are not shown.</p>
+
+<pre data-lang="text" data-held="tests/book/listings/device_shapes.txt">continuous_pins   p         linkage PORT, position 0
+                  n         linkage PORT, position 1
+discrete_pins     r         linkage PARAMETER   layout F64   initial value 1000.0
+terms             i         operator DIRECT     positive p   negative n
+functions         current   reads     p (CONTINUOUS_PIN_VALUE)
+                                      n (CONTINUOUS_PIN_VALUE)
+                                      r (DISCRETE_PIN_VALUE)
+                            writes    i (TERM_VALUE)
+                            partials  ∂i/∂p   ∂i/∂n   ∂i/∂r</pre>
+
+<p>In words: the resistor touches two nodes that the circuit connects, takes one parameter with a default of 1 kΩ, produces one current that leaves <code>p</code> and enters <code>n</code>, and has one piece of code that computes that current from the two potentials and the resistance, with its three derivatives.</p>
+
+<p><strong>A D flip-flop.</strong> It has no analog part at all:</p>
+
+<pre data-lang="msl">module Dff(in clk: Bit, in d: Bit, out q: Bit = false) {}
+digital for Dff { on clk.rise() { q <- d; } }</pre>
+
+<pre data-lang="text" data-held="tests/book/listings/device_shapes.txt">discrete_pins     clk       linkage PORT, position 0   layout BIT
+                  d         linkage PORT, position 1   layout BIT
+                  q         linkage PORT, position 2   layout BIT   initial value false
+event_pins        rise      linkage PRIVATE
+functions         rising_edge   reads   clk (DISCRETE_PIN_VALUE)
+                                        clk (DISCRETE_PIN_PREVIOUS)
+                                        clk (DISCRETE_PIN_CHANGED)
+                                writes  rise (EVENT_PIN_FIRED)
+reactions         capture       triggered by   rise
+                                reads          d (DISCRETE_PIN_VALUE)
+                                commit sites   q (DISCRETE_PIN_VALUE)</pre>
+
+<p>The edge <code>clk.rise()</code> became a function that looks at the clock and fires a private event when the clock went from low to high. The <code>on</code> block became a reaction that this event triggers. The commit <code>q &lt;- d</code> became a commit site: the one place through which the reaction may change <code>q</code>.</p>
+
+<p>Every word in capitals in these two listings is defined below. For now, notice only that both devices are described by the same form, and that neither holds a value of its own: the resistance, the clock, the output <code>q</code> all live in the solver.</p>
+
+<h3>The nine kinds</h3>
+
+<p>The interface is built from nine kinds of thing. Hold these nine and you are oriented: anything else you meet is an entry of one of four short, closed lists, which the next section gives. Each kind is introduced here with the question it answers and where it shows in the two devices above.</p>
+
+<h4>1. Library and device type</h4>
+
+<p><em>What is loaded?</em> A <strong>library</strong> is a file of compiled code that the solver opens, or code already in the same program. It is a collection of device types with a name and a version. A <strong>device type</strong> is one kind of device: <code>Resistor</code> is a device type, and so is <code>Dff</code>. A device type consists of four entry points, which are the four calls the solver can make on it, and a <em>default shape</em>: the shape an instance has when no parameter value is given. The default shape lets a tool learn what parameters a device type takes without creating anything.</p>
+
+<h4>2. Instance</h4>
+
+<p><em>What is placed in the circuit?</em> An <strong>instance</strong> is one occurrence of a device type. A divider with two resistors has two instances of the device type <code>Resistor</code>. To the solver an instance is an opaque pointer: a handle it passes back on every call and never looks inside. Whatever the instance holds, the solver does not need to know about it, which is the rule of the previous section seen from the other side.</p>
+
+<h4>3. Shape</h4>
+
+<p><em>What is this instance made of?</em> A <strong>shape</strong> is the complete, unchanging description of one instance. It is eleven tables, in three groups: three tables of pins, six analog tables, and two tables of code. The two listings above are shapes with their empty tables left out. A shape depends on structure only, never on values: a resistor of 1 kΩ and one of 2 kΩ have the same shape, and the solver stores a different number for each.</p>
+
+<h4>4. Layout</h4>
+
+<p><em>What do these bytes mean?</em> A <strong>layout</strong> is the only description of bytes in the interface: a size, an alignment, and a list of named fields, each a number of a known width at a known offset. The resistance has the layout <code>F64</code>, one 64-bit real number. A bit has the layout <code>BIT</code>, one byte that is 0 or 1. Whenever the solver stores or passes bytes for a device, a layout says how to read them.</p>
+
+<h4>5. Pin</h4>
+
+<p><em>What does the instance share with the rest of the circuit?</em> A <strong>net</strong> is something of the circuit that instances share: a node whose potential the solver finds, a stored value, an event. A <strong>pin</strong> is one instance's end of one net. The resistor has three pins: <code>p</code> and <code>n</code> on two nodes, and <code>r</code> on the net that stores its resistance. A pin is the only thing two instances can have in common, and every value a device keeps over time is on a pin.</p>
+
+<h4>6. Linkage</h4>
+
+<p><em>Which net is this pin on?</em> The <strong>linkage</strong> is the field of a pin that answers. The resistor's <code>p</code> has the linkage <code>PORT</code> with position 0: it is on whatever net the circuit connects first. Its <code>r</code> has the linkage <code>PARAMETER</code>: it is on a net that the host program writes under the name <code>r</code>. The flip-flop's <code>rise</code> has the linkage <code>PRIVATE</code>: its net belongs to the instance and nothing else reaches it.</p>
+
+<h4>7. Analog table</h4>
+
+<p><em>Where does a result of analog code go?</em> Digital code puts its results in pins: the flip-flop's reaction changes <code>q</code>, which is a pin. Analog code cannot do that. The net of <code>p</code> is a potential that the solver is <em>solving for</em>; nobody assigns it. So everything analog code produces needs another place to go, and the six <strong>analog tables</strong> are those places. The resistor's current goes into a <em>term</em>, the first of the six. The others hold the remaining things that analog code produces: a limit, a small-signal source, a crossing, an operating-point variable and a trace.</p>
+
+<h4>8. Code</h4>
+
+<p><em>What computes?</em> Two tables. A <strong>function</strong> is pure code: called when a result of it is needed, it reads, computes and writes, and has no other effect. A <strong>reaction</strong> is code called at the moment an event fires; its only effect is to make <em>commits</em>, which are requests for a change that applies later, and it makes them through its <strong>commit sites</strong>. The resistor has one function and no reaction. The flip-flop has one of each.</p>
+
+<h4>9. Aspect</h4>
+
+<p><em>How does code say what it reads and writes?</em> In one notation for everything: an <strong>aspect</strong> and an index. An aspect is one facet of the entries of one table. A discrete pin has three facets code can read: its value, its previous value, and whether it changed. So the flip-flop's function reads the pin <code>clk</code> three times, once per aspect: <code>DISCRETE_PIN_VALUE</code>, <code>DISCRETE_PIN_PREVIOUS</code>, <code>DISCRETE_PIN_CHANGED</code>. Reading an aspect gives the facet's present state, and writing it sets that state. The resistor's function writes the aspect <code>TERM_VALUE</code> of the term <code>i</code>.</p>
+
+<p>Those are the nine. One fact ties three of them together and is worth saying once more, because it explains the form of every shape. <strong>The solver keeps, and the code computes.</strong> A shape lists where values are kept (pins, and the analog tables for what pins cannot hold) and what computes (functions and reactions), and nothing else.</p>
+
+<h3>The four catalogues</h3>
+
+<p>Under four of the nine kinds there is a closed list. Closed means that the list is part of the interface: a device cannot add to it. This section says what each entry is for. The number of every entry is in the specification, at the section the last table of this chapter names.</p>
+
+<h4>Three pins</h4>
+
+<p>There are three sorts of net, so there are three sorts of pin, each in its own table.</p>
+
+<p>A <strong>continuous pin</strong> is on an <em>unknown</em>: one real number that the analog solver determines. It is the potential of a node, or the flow through a branch. <code>p</code> and <code>n</code> of the resistor are continuous pins. Code may read a continuous pin and may never write it.</p>
+
+<p>A <strong>discrete pin</strong> is on a net that holds bytes of a layout. The bytes change only at a <em>microstep</em>, which is one indivisible step of digital time, so between two microsteps the value is constant. A discrete pin holds one value, or an array of values. The resistance <code>r</code>, the clock <code>clk</code> and the output <code>q</code> are discrete pins. Parameters, signals, state, and constants that the compiler computes once are all discrete pins.</p>
+
+<p>An <strong>event pin</strong> is on an <em>event</em>: a net that holds nothing at all and <em>fires</em> at a microstep. <code>rise</code> of the flip-flop is an event pin. A timer, a detected threshold and the start of a run are events.</p>
+
+<h4>Fourteen linkages</h4>
+
+<p>A linkage names the net a pin is on, and fourteen nets can be named. Three are the ones you have met:</p>
+
+<ul>
+<li><strong>private</strong>: a net of the instance's own. State is private, and so is the current of a voltage-source branch. An internal node is not: it is a port that the circuit wires to a node of its own (ABI §4.1).</li>
+<li><strong>port</strong>: the net that the circuit connects at a given position. The position counts over the three pin tables together, from 0.</li>
+<li><strong>parameter</strong>: a net that the host writes under the pin's name. The pin's initial value is the parameter's default.</li>
+</ul>
+
+<p>The other eleven are the <strong>session nets</strong>: nets that the session, which is one run of the simulator, provides to the whole design. A device that needs the temperature links a discrete pin to the temperature net and reads it like any other pin. </p>
+<p>The eleven are the temperature; whether the run set a temperature; the time resolution; five that say which analysis is running (DC, transient, AC, noise, and a DC sweep, which holds beside DC at every point of a sweep); the event <code>START</code>, which fires once when an analysis begins from initial values; the event <code>SETTLE</code>, which fires at the end of each time point, that is, each instant the analog side lands on (<a class="ch" href="#simulation">chapter 10</a>); and a named <em>session parameter</em>, a value the host gives to the whole run under a name.</p>
+
+<p>A linkage may also be marked <code>OPTIONAL</code>. The mark says what happens when nothing provides the net: the pin is then absent and reads as zero bytes, where otherwise an unconnected port gets a net of its own and a missing session parameter is an error.</p>
+
+<h4>Six analog tables</h4>
+
+<p>Each analog table is one promise by the solver about what it does with a result.</p>
+
+<p>A <strong>term</strong> is a real value added to the equation of one unknown and subtracted from the equation of another. The equation of a node says that the currents into it sum to zero, so a term on <code>p</code> and <code>n</code> is a current from one to the other: every circuit simulator calls this a contribution. A term has an <em>operator</em> that says how the value enters: <code>DIRECT</code> adds it as it is (a current), <code>TIME_DERIVATIVE</code> adds its derivative in time (the value is a charge), <code>DELAY</code> adds the value it had some time ago, and <code>CONVOLUTION</code> adds the value's whole history weighed by a kernel, which three more functions of the device describe: its second integral at a lag, its steady gain and its frequency response.</p>
+
+<p>A <strong>limit</strong> is a value the solver holds still between two iterations of Newton's method, for one strongly nonlinear quantity such as the voltage across a junction. An exponential explodes when a guess overshoots; a limit lets the device say "I propose this voltage, but compute with that gentler one for now", and the solver does not declare the solve finished while the two differ.</p>
+
+<p>A <strong>small-signal source</strong> is a source that is zero in every ordinary solve and is injected by one small-signal analysis. It is a <em>noise source</em>, injected by a noise analysis, or a <em>stimulus source</em>, injected by an AC analysis.</p>
+
+<p>A <strong>crossing</strong> is a real value that the solver follows for the moment it passes from non-positive to positive. The solver finds that moment in time and fires an event there. It is how a threshold detected in analog reaches digital code.</p>
+
+<p>An <strong>operating-point variable</strong> is a named value that the solver stores at each accepted solution for the host to read: the transconductance of a transistor, for example.</p>
+
+<p>A <strong>trace</strong> is a record that analog code writes while a solve is in progress, delivered to the host whatever becomes of the step. It is what <code>emit</code> inside an <code>analog</code> block becomes (<a class="ch" href="#analog">chapter 7</a>).</p>
+
+<h4>Twenty-nine aspects</h4>
+
+<p>Twenty-one aspects are facets of the eleven tables. The two devices use six of them: the resistor reads <code>CONTINUOUS_PIN_VALUE</code> and <code>DISCRETE_PIN_VALUE</code> and writes <code>TERM_VALUE</code>; the flip-flop also reads <code>DISCRETE_PIN_PREVIOUS</code> and <code>DISCRETE_PIN_CHANGED</code> and writes <code>EVENT_PIN_FIRED</code>. The other fifteen are the facets of the remaining tables: the delay of a term and the five of a convolution, the four of a limit, the two of a small-signal source, and the value of a crossing, of an operating-point variable and of a trace. ABI §7.1 lists each with what a read gives and what a write sets.</p>
+<p>Seven more belong to no table. They are the <strong>call environment</strong>: values that belong to one call and to no net. They are the time, the frequency, whether the solve is an equilibrium, the two values the solver varies when it approaches a hard solution in stages (a minimum conductance and a scale on the sources), the present tick of digital time, and the <em>horizon</em>, which tells a reaction how far ahead nothing it depends on can change.</p>
+
+<p>The last one, the <strong>step bound</strong>, is a result that needs no table: a function writes it to say "the next transient step is at most this long", and the solver keeps only the smallest.</p>
+
+<h3>How the solver uses a shape</h3>
+
+<p>Now follow the two devices through a simulation. The solver is three parts (<a class="ch" href="#simulation">chapter 10</a>): an <em>analog solver</em> that owns the unknowns, a <em>digital solver</em> that owns the discrete nets and the events, and an <em>owner</em> above both that owns the clock. Devices sit below, and each part calls only the code that concerns it.</p>
+
+<pre class="mermaid">
+flowchart TB
+  H["Host program"]
+  O["Owner<br/>the clock, checkpoints, what the host observes"]
+  A["Analog solver<br/>solution vector, term histories,<br/>limit memory"]
+  D["Digital solver<br/>discrete store, event marks,<br/>commit queue"]
+  H -- "writes parameters, reads results" --> O
+  O -- "values an analog function reads" --> A
+  A -- "a crossing fires an event" --> O
+  O -- "instants" --> D
+  subgraph DEV["Devices: a shape and code, no memory"]
+    AF["analog functions"]
+    DF["digital functions"]
+    R["reactions"]
+  end
+  A -- "evaluate" --> AF
+  D -- "evaluate" --> DF
+  D -- "react" --> R
+  R -- "commit" --> D
+</pre>
+
+<p>A device has five entry points. One is the exported symbol <code>piperine_abi_1</code>, which hands over the library. The other four belong to each device type: <code>create</code> makes an instance, <code>destroy</code> frees it, <code>evaluate</code> runs one function, and <code>react</code> runs one reaction. The solver offers two calls in return, both usable only from inside a call it made: <code>commit</code>, through which a reaction asks for a change, and a read of one element of an array.</p>
+
+<h4>Load</h4>
+
+<p>The loader calls <code>piperine_abi_1</code> and gets the library: its name, its version and its device types. It checks the version and reads each default shape. For a design compiled from MSL the compiler has its own idea of what each shape must be, and it compares the two entry by entry; a library that disagrees is not used. At this point a host can already list the parameters of <code>Resistor</code>: it reads the discrete pins of the default shape whose linkage is <code>PARAMETER</code> and finds one, named <code>r</code>, of layout <code>F64</code>, with the initial value 1000.</p>
+
+<h4>Create and bind</h4>
+
+<p>Take a divider: a source of 3 V, a first resistor of 1 kΩ from the source to a node <code>mid</code>, and a second of 2 kΩ from <code>mid</code> to ground. In MSL, after the <code>Resistor</code> above in a file <code>divider.msl</code>:</p>
+<pre data-lang="msl">module Source(p: Electrical, n: Electrical) { dc: f64 = 3.0; }
+analog for Source { v(p, n) +&gt; dc; }
+
+/// 3 V across 1 kΩ on top of 2 kΩ.
+module Divider() {
+    signal top: Electrical;
+    signal mid: Electrical;
+    let v1 = Source(top, gnd);
+    let r1 = Resistor(top, mid);
+    let r2 = Resistor(mid, gnd) { r: 2k };
+}</pre>
+<p> The owner calls <code>create</code> twice on the device type <code>Resistor</code>, once per instance, passing each the parameter values it was given. Each call hands back an instance and its shape. Both instances get the same shape, because a resistance changes a value, not a structure.</p>
+
+<p>Then the solver <strong>binds</strong>: it checks each shape against the rules of the interface, and connects every pin to its net by reading the pin's linkage. For the first resistor, <code>p</code> is a port at position 0, so it joins the net of the source; <code>n</code> is at position 1, so it joins <code>mid</code>. Its <code>r</code> is a parameter, so the solver makes a net for it and stores 1000 there; the second resistor's net gets 2000. The flip-flop's <code>rise</code> is private, so it gets a net of its own.</p>
+
+<p>From the analog tables the analog solver learns the equations. The term <code>i</code> of the first resistor says: one value, added to the equation of the source node and subtracted from the equation of <code>mid</code>. From the <em>partials</em> that the function <code>current</code> declares, which are the derivatives it promises to compute, the solver learns which entries of its matrix can be nonzero. This pattern depends on declarations only, so it is settled here, once.</p>
+
+<p>From the code tables the solver learns who calls what. A function that writes an analog table is an <strong>analog function</strong>, and the analog solver calls it. A function that writes a pin is a <strong>digital function</strong>, and the digital solver calls it. Nothing in the shape stores this: it follows from what the function writes. <code>current</code> writes a term, so it is analog; <code>rising_edge</code> writes an event pin, so it is digital. The digital solver also works out the order of the digital functions, and which of them depend only on parameters and session nets.</p>
+
+<h4>A DC solve</h4>
+
+<p>To find the operating point the analog solver guesses the unknowns and improves the guess: Newton's method (<a class="ch" href="#simulation">chapter 10</a>). At each iteration it calls <code>evaluate</code> on the analog functions. For the first resistor the call goes like this. The solver prepares a <strong>frame</strong>, which is the set of buffers for one call. It holds one buffer per read, filled in: the present guess for <code>p</code>, the present guess for <code>n</code>, and the bytes of <code>r</code>. It holds one buffer per write, here one for the value of the term <code>i</code>, and one slot per partial. The function computes <code>(p − n) / r</code> and its derivatives, fills the buffers and returns.</p>
+
+<p>The solver adds the value to the two equations the term names, and uses the partials against <code>p</code> and <code>n</code>, which are the conductance <code>1 / r</code> and its negative, to fill its matrix. It does not ask for the partial against <code>r</code> in an ordinary solve: each call says which partials are wanted, and that one matters only to an analysis of sensitivity.</p>
+
+<p>If an iteration leaves <code>p</code>, <code>n</code> and <code>r</code> exactly as they were, the solver does not call again: a function is called only when the bytes it reads differ from those of its last call. A linear circuit such as the divider is solved in one step of Newton's method and confirmed by the next. The middle node must sit at 2 V: the first resistor then carries (3 − 2) / 1 kΩ = 1 mA into it and the second carries 2 / 2 kΩ = 1 mA out of it. The run agrees:</p>
+<pre data-lang="sh">piperine run divider.msl --analysis op --print mid --print 'i(r1)' --print 'i(r2)'</pre>
+<pre data-lang="text">run divider: op, top Divider
+
+signal         value
+Divider.mid    2.000000e0
+i(Divider.r1)  1.000000e-3
+i(Divider.r2)  1.000000e-3</pre>
+
+<p>Each term enters a DC solve according to its operator. A <code>DIRECT</code> term is added as it is. A <code>TIME_DERIVATIVE</code> term contributes nothing, because at equilibrium nothing changes in time: this is why a capacitor is an open circuit at DC, and the capacitor's code never has to say so. When the solution is accepted, the solver evaluates the functions that write operating-point variables, crossings and step bounds, and stores those results.</p>
+
+<h4>A transient step</h4>
+
+<p>A transient advances in steps. Before each step the owner takes a <em>checkpoint</em>: a copy of everything the two solvers keep. The analog solver proposes how far to go and solves at the new time, calling the same analog functions with the same frames as in a DC solve. Only the solver's treatment of the terms differs: a <code>TIME_DERIVATIVE</code> term is now differentiated by the integration rule, and the solver keeps the history that the rule needs and tests whether the step was too long for it.</p>
+
+<p>If the step is rejected, the owner restores the checkpoint and the analog solver tries a shorter one. This is the place where having no memory pays: the resistor was called for a step that never happened, and nothing needs to be told to it or undone in it.</p>
+
+<p>The digital side moves between analog steps. The digital solver runs the instants that are due before the end of the proposed step, and stops before a <strong>landing</strong>: an instant whose effect the analog side must see, or that needs to see the analog side. An instant is a landing when it changes a discrete pin that an analog function reads, or runs a reaction that reads a continuous pin. At a landing the analog solver first completes its step up to that time, and only then does the instant run.</p>
+
+<h4>Crossings</h4>
+
+<p>Suppose a device declares a crossing whose value is <code>v − 0.6</code>. After each step the analog solver evaluates the function that writes this value and compares it with the value at the last accepted solution. If it went from non-positive to positive, the threshold was passed somewhere inside the step. The solver then locates the moment inside the step, to within the tolerances in time and in value that the crossing names, and fires the crossing's event pin at that moment. A crossing it cannot locate makes it shorten the step and look again. From there on it is an event like any other, and reactions it triggers run.</p>
+
+<h4>Events and reactions</h4>
+
+<p>Digital time is made of <strong>instants</strong>. An instant is a time, counted in <em>ticks</em> of the session's resolution, together with a <em>microstep</em> number that orders the things that happen at that same time. Nothing digital changes between two microsteps.</p>
+
+<p>Follow the flip-flop through one clock edge. The data port <code>d</code> is high, and at 1 µs something changes <code>clk</code> from low to high.</p>
+
+<ol class="steps">
+<li><strong>The digital solver sees that <code>clk</code> changed.</strong> The function <code>rising_edge</code> reads <code>clk</code>, so the solver calls <code>evaluate</code> on it. The frame holds the value of <code>clk</code> (high), its previous value (low) and its changed mark (1).</li>
+<li><strong>The function writes 1 to the aspect <code>EVENT_PIN_FIRED</code> of <code>rise</code>.</strong> The event fires in this microstep.</li>
+<li><strong>The reaction <code>capture</code> is triggered by <code>rise</code>, so the solver calls <code>react</code> on it.</strong> Its frame holds the value of <code>d</code> as it was when the microstep began: every reaction of a microstep reads the same snapshot, so the order in which they run cannot be observed.</li>
+<li><strong>The reaction makes one commit through its commit site: "set <code>q</code> to high, after no delay".</strong> It does this by calling the solver's <code>commit</code>. Nothing changes yet.</li>
+<li><strong>The commit is due at the next microstep.</strong> There the solver applies it, <code>q</code> becomes high, and whatever reads <code>q</code> is called in turn.</li>
+</ol>
+
+<p>To see it, put the flip-flop in a bench that holds <code>d</code> high and raises the clock at 1 µs, in a file <code>dff.msl</code> after the <code>Dff</code> above:</p>
+<pre data-lang="msl">/// `d` held high, and a clock edge at 1 µs.
+module Edge() {
+    signal clk: Bit = false;
+    signal d: Bit = true;
+    signal q: Bit;
+    let ff = Dff(clk, d, q);
+}
+digital for Edge {
+    on at(1u) { clk &lt;- true; }
+    on q.changed() &amp;&amp; now() &gt; 0.0 { emit("q", t: now(), q: q); }
+}</pre>
+<pre data-lang="sh">piperine run dff.msl --analysis transient --stop 2e-6 --print q --print-step 1e-6</pre>
+<pre data-lang="text">run dff: transient, top Edge
+
+time         Edge.q
+0.000000e0   false
+1.000000e-6  true
+2.000000e-6  true</pre>
+<p><code>q</code> starts low, and after the edge it is high. The record that the bench emits when <code>q</code> changes carries microstep 2: the bench's commit to <code>clk</code> is due at microstep 1 and the flip-flop's commit to <code>q</code> one later, as in step 5. The flip-flop's memory, the bit it holds between edges, is the discrete pin <code>q</code> in the solver's store. If the analog solver rejects the step that led here, the store is put back and the edge is replayed; the flip-flop's code is called again and gives the same answer.</p>
+
+<p>A commit may carry a delay. A commit with a delay to a private event pin is how a device says "wake me then", and it is the only timer the interface has. A reaction may also read the aspect <code>HORIZON</code>: the last tick through which nothing that triggers it, and nothing it reads, can change. A device with a clock of its own uses it to do the work of many of its cycles in one call (<a class="ch" href="#device-authoring">chapter 38</a> builds one).</p>
+
+<h4>AC and noise</h4>
+
+<p>The small-signal analyses do not run instants. They start from an operating point and ask how the circuit answers a small disturbance at each frequency. The solver already has what it needs from the last <code>evaluate</code>: the partials. Each term contributes its partials multiplied by the response of its operator: 1 for <code>DIRECT</code>, <code>jω</code> for <code>TIME_DERIVATIVE</code>, a phase rotation for <code>DELAY</code>, and for <code>CONVOLUTION</code> the response its device's function writes at that frequency. The resistor is therefore not called again at any frequency, and a capacitor behaves as <code>jω·c</code> although its code only ever computed a charge. A function is called again per frequency only if it reads the aspect <code>FREQUENCY</code>.</p>
+
+<p>The disturbance itself comes from the small-signal sources. In an AC analysis each stimulus source injects the phasor that a function wrote as its strength. In a noise analysis each noise source injects the spectral density that a function wrote, and the report lists every source by the name the shape gave it.</p>
+
+<h4>Host writes and where conditions</h4>
+
+<p>Between analyses, or during a run, the host may write a parameter: set the first resistor's <code>r</code> to 5 kΩ. The solver does not store the number at once. It first tries the write on a copy of the discrete store, called the <strong>shadow store</strong>, and runs the <strong>parameter cone</strong> there: the digital functions that depend only on parameters and session nets, which the digital solver picked out at bind.</p>
+
+<p>Suppose the resistor had been declared with <code>r: f64 = 1k where r &gt; 0.0</code>. The compiler would have added two entries to its shape: a private boolean discrete pin marked as a <strong>where condition</strong>, and a digital function, in the parameter cone, that computes it from <code>r</code>. After the cone has run on the shadow store, the solver reads every where condition of every instance. If any is false the write is refused, nothing changes, and the refusal names the instance and the pin of the condition. Write −5 to <code>r</code> and that is what happens; write 5000 and the condition holds, so the write is made for real.</p>
+
+<p>For an instance called <code>x</code>, the refusal reads like this; <code>ok</code> is the name of the pin of the condition:</p>
+
+<pre data-lang="text" data-held="tests/book/listings/host_write_refusal.txt">Device: `x.r`: the write is refused, where condition x.ok is false</pre>
+<p>From the command line the same refusal is the error E0802 (<a class="ch" href="#modules">chapter 5</a> has the <code>where</code>). With <code>where r &gt; 0.0</code> on the resistor of the divider:</p>
+<pre data-lang="sh">piperine run divider.msl --analysis op --param r1.r=-5</pre>
+<pre data-lang="text">error: E0802: `Divider.r1.r` refuses the value `-5`: where condition Divider.r1.r is false</pre>
+
+<p>Two more outcomes exist for devices whose structure depends on a parameter. A parameter may be marked <code>STRUCTURAL</code>: every change of it needs another shape, so the owner destroys and creates the instances again on each accepted write, and refuses such a write during a run. And a digital function of the parameter cone may return the status <code>RESHAPE</code> when one particular value does not fit the present shape; only the device can know this. Between analyses the owner then creates the instance again with the new value; inside a transient the write is refused.</p>
+
+<h3>Reading the data</h3>
+
+<p>Every structure of the interface is fixed in memory: fields in a listed order, at listed offsets, the same whatever language produced them. In the crate <code>piperine-abi</code> each has the prefix <code>Raw</code> and the marker <code>#[repr(C)]</code>, which is how Rust spells "lay this out as the C language would". Two of them are enough to read all the others, and ABI §2 to §8 have every field of the rest.</p>
+
+<p>Four conventions hold everywhere (ABI §1):</p>
+
+<ul>
+<li><strong>Text and lists are views.</strong> <code>Str</code> is a pointer and a length over text, <code>Bytes</code> the same over bytes, and <code>List&lt;T&gt;</code> a pointer, a length and a stride over elements.</li>
+<li><strong>An index is a position in a named table of the same shape,</strong> counted from 0, in 32 bits. When the term <code>i</code> names its positive pin, it stores the position of <code>p</code> in the table of continuous pins.</li>
+<li><strong>An enumeration is a 32-bit number whose first constant is 1.</strong> A zero where an enumeration is expected is never valid, so a forgotten field is caught.</li>
+<li><strong>Every entry of every table begins with a name and an origin,</strong> the <code>file:line:column</code> of the source it came from. An error about an entry can therefore point at the line of the model that made it.</li>
+</ul>
+
+<h4>The shape</h4>
+
+<p>The shape is the eleven tables, each a list, in three groups. Its first field is its own size in bytes, so that a reader built for an older, shorter shape knows where to stop.</p>
+
+<pre data-lang="rust" data-listing="crates/piperine-abi/src/raw/shape.rs#shape">/// The complete, immutable description of an instance (ABI §3): the specification's `Shape`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawShape&lt;'a&gt; {
+    /// The size of this descriptor in bytes.
+    pub size: u32,
+    /// The continuous pin table.
+    pub continuous_pins: List&lt;'a, RawContinuousPin&lt;'a&gt;&gt;,
+    /// The discrete pin table.
+    pub discrete_pins: List&lt;'a, RawDiscretePin&lt;'a&gt;&gt;,
+    /// The event pin table.
+    pub event_pins: List&lt;'a, RawEventPin&lt;'a&gt;&gt;,
+    /// The term table.
+    pub terms: List&lt;'a, RawTerm&lt;'a&gt;&gt;,
+    /// The limit table.
+    pub limits: List&lt;'a, RawLimit&lt;'a&gt;&gt;,
+    /// The small-signal source table.
+    pub small_signal_sources: List&lt;'a, RawSmallSignalSource&lt;'a&gt;&gt;,
+    /// The crossing table.
+    pub crossings: List&lt;'a, RawCrossing&lt;'a&gt;&gt;,
+    /// The operating-point variable table.
+    pub operating_point_variables: List&lt;'a, RawOperatingPointVariable&lt;'a&gt;&gt;,
+    /// The trace table.
+    pub traces: List&lt;'a, RawTrace&lt;'a&gt;&gt;,
+    /// The function table.
+    pub functions: List&lt;'a, RawFunction&lt;'a&gt;&gt;,
+    /// The reaction table.
+    pub reactions: List&lt;'a, RawReaction&lt;'a&gt;&gt;,
+}</pre>
+
+<p>A shape must be complete: how many bytes every read and write has, and whether every index is valid, can be decided from the shape alone, without calling the device. That is what lets the solver check a shape before it trusts it.</p>
+
+<p>Each table is one promise by the solver (ABI §3.4):</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Table</th><th>For each entry, the solver must</th></tr></thead>
+<tbody>
+<tr><td><code>continuous_pins</code></td><td>Solve the pin's unknown, and give code its value.</td></tr>
+<tr><td><code>discrete_pins</code></td><td>Hold the net's bytes; change them only at a microstep; say what changed.</td></tr>
+<tr><td><code>event_pins</code></td><td>Mark the microsteps in which the net fires, and run the reactions it triggers.</td></tr>
+<tr><td>(the linkage of those three)</td><td>Put the pin on the net the linkage names.</td></tr>
+<tr><td><code>terms</code></td><td>Add the value, through the term's operator, to the equation of one unknown and subtract it from another's.</td></tr>
+<tr><td><code>limits</code></td><td>Hold a value between Newton iterations, and not converge while it differs from the device's proposal.</td></tr>
+<tr><td><code>small_signal_sources</code></td><td>Read as zero in every solve; in the source's small-signal analysis, inject the strength through the declared partials.</td></tr>
+<tr><td><code>crossings</code></td><td>When the value goes from non-positive to positive between accepted solutions, locate the moment and fire an event.</td></tr>
+<tr><td><code>operating_point_variables</code></td><td>At each accepted solution, store the value for the host to read by name.</td></tr>
+<tr><td><code>traces</code></td><td>Deliver every record that an evaluation wrote, whatever becomes of the step.</td></tr>
+<tr><td><code>functions</code></td><td>Call the code when its kind's schedule requires, and never otherwise.</td></tr>
+<tr><td><code>reactions</code></td><td>Call the code when an event that triggers it fires, and queue its commits.</td></tr>
+</tbody></table></div>
+
+<h4>What a pin holds</h4>
+
+<p>A discrete pin holds the bytes of its type and nothing else. A layout is a size, an alignment and a list of fields, and each field is a <em>leaf</em>: a boolean, an integer of 8 to 64 bits, a real of 32 or 64 bits, or text. The layouts of the types you write in MSL follow from that (ABI §3.2):</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>A pin of type</th><th>Layout</th></tr></thead>
+<tbody>
+<tr><td><code>bool</code> (<code>BIT</code>)</td><td>One field, <code>v: BOOL</code> at offset 0: size 1, alignment 1. <code>BYTE</code> is <code>v: U8</code> and <code>F64</code> is <code>v: F64</code>, size 8.</td></tr>
+<tr><td><code>Option&lt;T&gt;</code></td><td>A <code>BOOL</code> presence field, then the layout of <code>T</code>. A param that may be left out is such a pin.</td></tr>
+<tr><td><code>Logic&lt;N&gt;</code></td><td>Two fields of the leaf of <code>UInt&lt;N&gt;</code>: <code>binary</code> at offset 0 and <code>value</code> after it. Two bits per level, and no byte for a flag.</td></tr>
+<tr><td>a drive of a resolved net</td><td>The layout of the type driven, then a <code>driving: BOOL</code> field: 0 is a drive that is absent from what <code>resolve</code> receives, 1 a present one. The value pin has the layout of the nature's <code>value</code> type.</td></tr>
+</tbody></table></div>
+
+<h4>The frames</h4>
+
+<p>A frame is what one call receives. It is built by the solver for the duration of the call and is gone after it.</p>
+
+<pre data-lang="rust" data-listing="crates/piperine-abi/src/raw/frames.rs#frames">/// What `evaluate` receives (ABI §8).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawFunctionFrame {
+    /// The size of this frame in bytes.
+    pub size: u32,
+    /// One pointer per read.
+    pub reads: *const *const u8,
+    /// One pointer per write.
+    pub writes: *const *mut u8,
+    /// One byte per partial: 1 when the caller wants it.
+    pub wanted: *const u8,
+    /// One real per partial, zeroed.
+    pub partials: *mut f64,
+    /// Where a fault leaves its text.
+    pub message: *mut RawFailureMessage,
+}
+
+/// What `react` receives (ABI §8).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawReactionFrame {
+    /// The size of this frame in bytes.
+    pub size: u32,
+    /// One pointer per read.
+    pub reads: *const *const u8,
+    /// Where the reaction's commits go.
+    pub commit_queue: *const RawCommitQueue,
+    /// The context `commit` receives.
+    pub commit_queue_context: *mut c_void,
+    /// Where a fault leaves its text.
+    pub message: *mut RawFailureMessage,
+}
+
+/// The reaction's handle on the commit queue (ABI §8, annex C).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RawCommitQueue {
+    /// The size of this struct in bytes.
+    pub size: u32,
+    /// Asks for a commit.
+    pub commit: CommitFunction,
+}</pre>
+
+<p><strong>A function frame</strong> has one pointer per read, each to a buffer the solver filled, and one pointer per write, each to a buffer the function fills. <code>wanted</code> has one byte per declared partial, 1 when this call needs that derivative, and <code>partials</code> has one real per declared partial for the answers. The buffers carry no alignment: a real may start at an odd address, so a device copies bytes out of a read buffer and copies its results back.</p>
+
+<p><strong>A reaction frame</strong> has the reads and, in place of writes, the one call <code>commit</code>. A reaction passes it the number of one of its commit sites, the bytes, and a delay in seconds. With no delay the commit is due at the next microstep; with a delay it is due at the tick nearest to the present time plus the delay.</p>
+
+<p>Every call returns a <strong>status</strong>: <code>OK</code>; <code>FAULT</code>, with the message filled in; <code>RESHAPE</code>, only from a digital function that is trying out a parameter value; or <code>FINISH</code>, only from a reaction, which ends the analysis after the present instant. A failure is a status, never an exception that crosses the call.</p>
+
+<h3>Checking a shape and a library</h3>
+
+
+<p>Before the solver uses a shape it validates it against nine rules, in this order, and refuses the shape at the first one it breaks. A refusal names the rule, the table and the name of the entry, its origin and a detail, so the author of the device is told exactly which entry is wrong.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Rule</th><th>A shape is refused when</th></tr></thead>
+<tbody>
+<tr><td><code>UnreadableList</code></td><td>a list cannot be read safely: its stride is smaller than an element, or its pointer is misaligned</td></tr>
+<tr><td><code>UnrecognizedConstant</code></td><td>a constant is not one its field allows, or a flag or presence bit is not defined</td></tr>
+<tr><td><code>IndexOutOfRange</code></td><td>an index points past the end of its table, of an array's elements, or of a layout's bytes</td></tr>
+<tr><td><code>NotApplicable</code></td><td>something is set where it must be zero: an optional field whose presence bit is clear, an element on an aspect that is not of a discrete pin, a port position on a linkage that is not a port</td></tr>
+<tr><td><code>LinkageNotAllowed</code></td><td>a linkage is used on a sort of pin that cannot have it: a parameter on a continuous pin, for example</td></tr>
+<tr><td><code>LinkageRepeated</code></td><td>the port positions are not 0, 1, 2 and so on, each once; or two parameters have the same name</td></tr>
+<tr><td><code>ValueNotAsRequired</code></td><td>bytes do not have the form their use needs: a partial that does not point at a real, a tolerance pin that holds no real, a where condition that holds no boolean, an array with zero elements</td></tr>
+<tr><td><code>AccessNotAllowed</code></td><td>a read, a write or a commit target is outside the table of who may use an aspect; or one function writes both a pin and an analog table</td></tr>
+<tr><td><code>LimitCorrection</code></td><td>a function writes a limit and a term without saying it owns the correction, or says so and still declares a partial against that limit</td></tr>
+</tbody></table></div>
+
+<p>Each rule is shown with the refusal of a small shape that breaks it and nothing else, in the order of the table:</p>
+
+<pre data-lang="text" data-held="tests/book/listings/validation_refusals.txt">: shape `terms` (V1 UnreadableList): its stride or pointer does not fit its element
+book.msl:7:1: terms `i` (V2 UnrecognizedConstant): operator 9
+book.msl:7:1: terms `i` (V3 IndexOutOfRange): positive 7 of 2
+book.msl:1:1: continuous_pins `p` (V4 NotApplicable): hold_potential is set and its presence bit is clear
+book.msl:1:1: continuous_pins `p` (V5 LinkageNotAllowed): linkage kind 3 is not allowed in continuous_pins
+book.msl:4:1: discrete_pins `r` (V6 LinkageRepeated): another parameter has this name
+book.msl:9:1: functions `current` (V7 ValueNotAsRequired): partial 0 write byte 4 is not the start of a real
+book.msl:9:1: functions `current` (V8 AccessNotAllowed): read 2 of aspect 4 is not allowed to AnalogFunction
+book.msl:9:1: functions `current` (V9 LimitCorrection): writes a limit and a term without OWNS_LIMIT_CORRECTION</pre>
+
+<p>Some checks need more than one shape and are made at bind: that each net has one writer, that the pins on one net agree on its layout, that a loop of digital functions passes only through nets that allow it.</p>
+
+<p>A whole library is held to the interface by one command, which loads it, reads every default shape and calls every function and reaction at a set of points. Each line of its report cites the section of the specification it checked. For the library the divider was compiled into, which is the file <code>libdesign.so</code> of its folder in the cache (<a class="ch" href="#pom">chapter 44</a>), the report has 51 checks and ends:</p>
+
+<pre data-lang="sh">piperine abi-check libdesign.so</pre>
+<pre data-lang="text">26 passed, 0 failed, 12 not applicable, 13 not exercised</pre>
+
+<p>"Not applicable" is a check with nothing to look at: a resistor has no reaction. "Not exercised" is a check whose case the command could not provoke, such as a call that fails; the line says what was tried. <a class="ch" href="#device-authoring">Chapter 38</a> reads a whole report, for a device written by hand.</p>
+
+
+<h3>Where each thing is specified</h3>
+
+<p>Each row names one part of the interface, how many entries it has, where this Book explains it and where the specification gives every entry with its number.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>You look for</th><th>Entries</th><th>Explained in</th><th>Specified in</th></tr></thead>
+<tbody>
+<tr><td>views, indices, enumerations, name and origin</td><td></td><td>"Reading the data"</td><td>ABI §1</td></tr>
+<tr><td>the library, the device type, the exported symbol</td><td></td><td>"The nine kinds", "Load"</td><td>ABI §2</td></tr>
+<tr><td>the shape and its tables; the layout</td><td>11 tables</td><td>"The shape"</td><td>ABI §3</td></tr>
+<tr><td>the pins and their flags</td><td>3 pins, 5 flags</td><td>"Three pins"</td><td>ABI §4</td></tr>
+<tr><td>the linkages</td><td>14</td><td>"Fourteen linkages"</td><td>ABI §5</td></tr>
+<tr><td>the analog tables; the operators of a term</td><td>6 tables, 4 operators</td><td>"Six analog tables"; <a class="ch" href="#analog">chapter 7</a> for what each is in MSL</td><td>ABI §6</td></tr>
+<tr><td>the aspects; who may read or write each</td><td>29</td><td>"Twenty-nine aspects"</td><td>ABI §7.1, §7.3</td></tr>
+<tr><td>the entry points, the frames, the statuses</td><td>5 entry points, 4 statuses</td><td>"How the solver uses a shape", "The frames"; <a class="ch" href="#device-authoring">chapter 38</a></td><td>ABI §8</td></tr>
+<tr><td>when the solver calls what</td><td></td><td>"How the solver uses a shape"; <a class="ch" href="#simulation">chapter 10</a></td><td>ABI §9, annex D</td></tr>
+<tr><td>the rules a shape must pass</td><td>9</td><td>"Checking a shape and a library"</td><td>ABI §10</td></tr>
+<tr><td>versions; threads; how a fault is reported</td><td></td><td><a class="ch" href="#device-authoring">chapter 38</a></td><td>ABI §11, §12, §13</td></tr>
+<tr><td>where memory is</td><td>9 areas a device author meets</td><td>"A device has no memory"</td><td>annex C</td></tr>
+<tr><td>"where does X go?", as one list</td><td></td><td>"Where does X go?"</td><td>annex A</td></tr>
+<tr><td>every noun against the language's</td><td></td><td>"What your MSL becomes"</td><td>annex B</td></tr>
+<tr><td>the Rust traits and attributes for writing a device</td><td></td><td><a class="ch" href="#device-authoring">chapter 38</a></td><td>annex E</td></tr>
+</tbody></table></div>
+
+<h3>Where does X go?</h3>
+
+<p>The question this interface was arranged to answer is "I have this; where do I put it?". There is one place for each thing a device author has in hand.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>You have</th><th>It goes in</th></tr></thead>
+<tbody>
+<tr><td>a port</td><td>a pin whose linkage is <code>PORT</code></td></tr>
+<tr><td>an internal node</td><td>a continuous pin whose linkage is <code>PORT</code>, which the circuit wires to a node of its own</td></tr>
+<tr><td>the current through a voltage source</td><td>a continuous pin whose linkage is <code>PRIVATE</code></td></tr>
+<tr><td>the initial condition of a node</td><td><code>hold_potential</code> of its continuous pin</td></tr>
+<tr><td>a parameter; its default</td><td>a discrete pin whose linkage is <code>PARAMETER</code>; its <code>initial_value</code></td></tr>
+<tr><td>a parameter whose every change alters the structure</td><td>the same pin, flagged <code>STRUCTURAL</code></td></tr>
+<tr><td>one parameter value that this structure cannot take</td><td>the status <code>RESHAPE</code>, from a digital function of the parameter cone</td></tr>
+<tr><td>a rule a parameter must obey</td><td>a digital function that computes a boolean discrete pin flagged <code>WHERE_CONDITION</code></td></tr>
+<tr><td>the temperature, a session parameter, the kind of analysis</td><td>a discrete pin linked to that session net</td></tr>
+<tr><td>the time, the frequency, the tick, the horizon</td><td>a read of that aspect of the call environment</td></tr>
+<tr><td>setup code; anything that depends on parameters or temperature only</td><td>a digital function that reads those pins and writes a private discrete pin</td></tr>
+<tr><td>memory; a piece of state; a register</td><td>a private discrete pin, written by commits</td></tr>
+<tr><td>an array; a memory with addresses</td><td>a discrete pin with an <code>element_count</code></td></tr>
+<tr><td>a timer; a breakpoint; "wake me at"</td><td>a commit with a delay to a private event pin</td></tr>
+<tr><td>a current; a charge; a delayed value; a convolved value</td><td>a term with the operator <code>DIRECT</code>; <code>TIME_DERIVATIVE</code>; <code>DELAY</code>; <code>CONVOLUTION</code></td></tr>
+<tr><td>junction limiting</td><td>a limit</td></tr>
+<tr><td>a noise source; an AC stimulus</td><td>a small-signal source of kind <code>NOISE</code>; <code>STIMULUS</code></td></tr>
+<tr><td>a threshold to detect</td><td>a crossing, and the event pin it fires</td></tr>
+<tr><td>a cap on the time step</td><td>a write of the aspect <code>STEP_BOUND</code></td></tr>
+<tr><td>a value the user may want to inspect</td><td>an operating-point variable</td></tr>
+<tr><td>a message from inside a solve</td><td>a trace</td></tr>
+<tr><td>a record from a reaction</td><td>a commit to a discrete pin flagged <code>RECORD_STREAM</code></td></tr>
+<tr><td>the Jacobian</td><td>the partials of the functions</td></tr>
+<tr><td>a failure; a request to end the run</td><td>the status <code>FAULT</code> with a message; the status <code>FINISH</code> from a reaction</td></tr>
+<tr><td>a checkpoint, a restore, a list of capabilities</td><td>nowhere: the device has no memory</td></tr>
+</tbody></table></div>
+
+<h3>What your MSL becomes</h3>
+
+<p>Read from the other side, each construct of the language lands on one piece of the interface. This is the work the compiler does for you.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>You write</th><th>The device gets</th></tr></thead>
+<tbody>
+<tr><td>a contribution <code>i(p, n) +> x</code></td><td>a <strong>term</strong> between <code>p</code> and <code>n</code> with the operator <code>DIRECT</code></td></tr>
+<tr><td><code>v(p, n) +> x</code></td><td>two <code>DIRECT</code> terms and a private continuous pin for the current of the branch</td></tr>
+<tr><td><code>ddt(a)</code>, <code>delay(a, td)</code>, <code>convolve(a, K, steady, response)</code></td><td>a term with the operator <code>TIME_DERIVATIVE</code>, <code>DELAY</code>, <code>CONVOLUTION</code>; the last with three functions that write its kernel</td></tr>
+<tr><td><code>limit(a, …)</code></td><td>a <strong>limit</strong></td></tr>
+<tr><td><code>noise(…)</code>, <code>ac_stim(…)</code></td><td>a <strong>small-signal source</strong> of kind <code>NOISE</code>, <code>STIMULUS</code></td></tr>
+<tr><td><code>cross(a)</code>, <code>above(a)</code></td><td>a <strong>crossing</strong> and the private event pin it fires</td></tr>
+<tr><td><code>bound_step(dt)</code></td><td>a write of <code>STEP_BOUND</code></td></tr>
+<tr><td>a named <code>let</code> in an <code>analog</code> block</td><td>an <strong>operating-point variable</strong></td></tr>
+<tr><td><code>emit</code> in an <code>analog</code> block</td><td>a <strong>trace</strong></td></tr>
+<tr><td><code>now()</code>, <code>freq()</code>, <code>is_static()</code>, <code>gmin()</code>, <code>source_scale()</code></td><td>a read of the <strong>call environment</strong></td></tr>
+<tr><td><code>on clk.rise() { … }</code></td><td>a <strong>reaction</strong> triggered by an event pin, which a digital function fires at the edge</td></tr>
+<tr><td><code>q &lt;- d</code>, with or without <code>after td</code></td><td>a <strong>commit site</strong>, and a commit through it with its delay</td></tr>
+<tr><td>a param <code>r: f64</code>; its <code>where</code></td><td>a discrete pin linked as a <code>PARAMETER</code>; a where condition and the digital function that computes it</td></tr>
+<tr><td>a <code>signal</code>; an internal node</td><td>a private discrete pin; a <code>PORT</code> continuous pin that the circuit wires to a node of its own</td></tr>
+<tr><td><code>temperature()</code>, <code>settle</code></td><td>a pin linked to a session net</td></tr>
+<tr><td><code>emit</code> in a reaction</td><td>a commit to a discrete pin flagged <code>RECORD_STREAM</code></td></tr>
+</tbody></table></div>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table>
+  <thead><tr><th>You expected</th><th>What the interface does</th></tr></thead>
+  <tbody>
+  <tr><td>A device stores its state in a field of its own and reads it back at the next call.</td><td>The solver may undo a step, repeat a call or skip one, and the field would then be wrong. State goes in a private discrete pin, changed by commits.</td></tr>
+  <tr><td>A function sets the potential of a node.</td><td>No code writes a continuous pin. A function writes a term, and the solver finds the potential that balances the equations.</td></tr>
+  <tr><td>A commit changes the pin at once.</td><td>A commit is due at the next microstep at the earliest. The reaction that made it, and every other reaction of the same microstep, still read the old value.</td></tr>
+  <tr><td>Two resistors of different values have two shapes.</td><td>They share one. A shape is structure; the values are in the solver's store.</td></tr>
+  <tr><td>A function is told whether it is called for DC, a transient or AC.</td><td>It is not. It computes the same thing every time, and the solver treats each term according to its operator.</td></tr>
+  </tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>A capacitor in MSL is <code>charge(q) +> c * v(p, n);</code> and <code>i(p, n) +> ddt(q);</code>. Without looking back, write down its shape: which pins, which linkage each has, which term with which operator, and what its one function reads and writes. Then say in which solve the term contributes nothing. (Two continuous pins that are ports and a discrete pin <code>c</code> that is a parameter; one term between them with the operator <code>TIME_DERIVATIVE</code>; a function that reads the two potentials and <code>c</code> and writes the charge <code>c · (p − n)</code> as the term's value. The term contributes nothing in a DC solve.)</p>
+</div>
+</section>

@@ -92,9 +92,9 @@ Divider.mid  7.500000e0</pre>
 
 <h3>One path: compiled Rust</h3>
 
-<p>The intermediate form runs one way: it is compiled. The compiler prints the whole design as one Rust source file, builds it with the <code>rustc</code> it finds on the machine, and loads the library through the device interface of <a class="ch" href="#abi">chapter 45</a>. Analog, digital and mixed designs take the same path. A design is compiled once and cached by a hash of everything that went into it, so a second run starts at once and nothing is compiled while a simulation runs. The cache entry is checked against its recorded hash before it is loaded.</p>
+<p>The intermediate form runs one way: it is compiled. The compiler prints the whole design as one Rust source file, builds it with the <code>rustc</code> of the machine, and loads the library through the device interface of <a class="ch" href="#abi">chapter 45</a>. Analog, digital and mixed designs take the same path. A design is compiled once and cached by a hash of everything that went into it, so a second run starts at once and nothing is compiled while a simulation runs. The cache entry is checked against its recorded hash before it is loaded.</p>
 
-<p>There is nothing to choose: the command line has no flag for it and a host program no key. If the compiler cannot be found or run, the run fails and says why. The first run of a design prints one line on the error stream while it builds, <code>compiling run `divider` (top Divider) with rustc</code>, and later runs print none.</p>
+<p>There is nothing to choose: the command line has no flag for it and a host program no key. The <code>rustc</code> used is the one the variable <code>PIPERINE_RUSTC</code> names, else the one on <code>PATH</code>. When the machine has none, Piperine says so, downloads one pinned release of Rust into the folder <code>toolchain</code> of the cache, once, checks it against a hash written in the program and uses it from then on; the run fails, and says why, only when that cannot be done (<a class="ch" href="#cli">chapter 41</a>). The first run of a design prints one line on the error stream while it builds, <code>compiling run `divider` (top Divider) with rustc</code>, and later runs print none.</p>
 
 <h3>Reading what runs</h3>
 

@@ -72,3 +72,7 @@ P0001, P0003, P0004, P0010, P0012, E0170, E0175, E0180, E0220, E0339, E0350, E04
   `coverage.tsv`. **To check:** chapter 19 says "one case of 86 for the diodes", and `tests/spice/diode/` holds
   80 decks; a case is not always one deck, so the page gives the round number only.
 - Codes added for chapter 39: E0161, E0317, E0900.
+- "One path: compiled Rust" now says which `rustc` is used and what happens with none (`PIPERINE_RUSTC`, then
+  `PATH`, then one pinned release downloaded into `<cache>/toolchain`). Source: `crates/piperine-transpile/src/
+  toolchain.rs` and `settings.rs`; the download was seen by the writer of chapter 41, not run by me. The old
+  sentence "if the compiler cannot be found or run, the run fails" was wrong for the first case.
