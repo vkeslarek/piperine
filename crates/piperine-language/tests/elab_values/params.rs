@@ -416,7 +416,10 @@ fn a_param_has_a_width_over_an_earlier_param() {
     assert_eq!(WidthOverParam::refused(&lifted("UInt<{ n }>", "w: 9")), ["E0909"], "a lifted literal is judged in the width of its instance");
     for option in ["Option<u3>", "Option<UInt<{ n }>>"] {
         let default = |written: &str| SourceElaboration::ir(&format!("module Top() {{ n: usize = 3; w: {option} = {written}; }}"), "Top");
-        assert_eq!(default("5").to_string(), default("Some(5)").to_string(), "{option}");
+        for written in ["5", "Some(5)"] {
+            let text = default(written).to_string();
+            assert!(text.contains("= \"Option<u3>\"::Some(5)\nbody"), "{option} = {written}: {text}");
+        }
         assert_eq!(WidthOverParam::refused(&format!("module Top() {{ n: usize = 3; w: {option} = 9; }}")), ["E0909"], "{option}");
         assert_eq!(WidthOverParam::refused(&format!("module Top() {{ n: usize = 3; w: {option} = true; }}")), ["E0180"], "{option}");
     }
