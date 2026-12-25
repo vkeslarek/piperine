@@ -1388,7 +1388,10 @@ analog for Lowpass { v(b) +> y; }
   against the two linear pieces that meet at it, which `K` gives at the lags to the sample and to its two
   neighbours. The present sample's weight is `K(h)/h` for a step `h`, and it is the partial of `y` against `x`
   that the solver's linearization uses. `K` is read at lags above 0 alone, so a step response unbounded at lag 0
-  (the `h1'` kernel of an RC line, `K(τ) = sqrt(4 cbyr τ / π)`) needs no value of `K'` (SM-26).
+  (the `h1'` kernel of an RC line, `K(τ) = sqrt(4 cbyr τ / π)`) needs no value of `K'` (SM-26). The history steps only
+  where `x` itself jumps: in the step that reads a jump (§15.2), an `x` that changes by more than ten times what its last
+  slope gives over the step is taken as constant from the last accepted point, at which it jumped, and any other `x`
+  as linear. A jump elsewhere in the design does not change `y`. *(PARA REVISÃO)*
 - **§14.14.7** A sample of the history that lies within `reltol` and `abstol` of the line through its neighbours
   **MAY** be dropped. The sample at the operating point is never dropped.
 - **§14.14.8** In a small-signal sweep the result is `response(freq()) · x`, complex. In `Noise` it applies to a

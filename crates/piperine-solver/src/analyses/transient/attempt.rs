@@ -340,7 +340,8 @@ impl TransientSolver<'_> {
     /// Keeps the solve just made for its derivatives: its stages at `times`, in order, the last being the newest row of the
     /// Newton history.
     fn keep_solve(&mut self, before: Option<AssemblySnapshot>, times: &[(TrBdf2Phase, f64)]) {
-        let (Some(gradients), Some(before)) = (&mut self.gradients, before) else { return };
+        let (Some(gradients), Some(mut before)) = (&mut self.gradients, before) else { return };
+        before.take_input_jumps(&self.system.circuit.abi.analog);
         let rows = self.solver.state();
         let stage = |(position, (phase, time)): (usize, &(TrBdf2Phase, f64))| {
             let solution = rows.view(times.len() - 1 - position).map(|row| row.to_vec()).unwrap_or_default();
@@ -723,9 +724,7 @@ impl TransientSolver<'_> {
         self.system.jump = JumpPosition::Reads;
         self.system.time = time;
         let before = self.before_solve();
-        let (policy, tolerances) = (self.policy.clone(), self.system.context.tolerances.clone());
-        let solved = self.solver.solve_with_strategy(&mut self.system, self.plan.newton(), &tolerances, &policy);
-        if solved.is_err() || self.system.take_callback_error().is_err() {
+        if self.solve_stage().is_err() {
             return Ok(None);
         }
         self.keep_solve(before, &[(TrBdf2Phase::Trapezoidal, time)]);

@@ -241,6 +241,7 @@ impl InstanceState {
         let Some((kf, kw)) = t.kernel.second_integral else {
             return Err(AnalogError::device_entry(&inst.path, "term", &t.name, &t.origin, "no function writes its kernel value (ABI §7.3, condition 5)".into()));
         };
+        let jump = self.convolution[ti].jumps_at(reads.ambient.time, jump);
         let InstanceState { functions, convolution, held, .. } = self;
         let held: &[AssemblyHeld] = held;
         convolution[ti].step(reads.ambient.time, gain, jump, |lag| {
@@ -339,6 +340,16 @@ pub struct AssemblySnapshot {
     last_accepted: Vec<Vec<LastAccepted>>,
     outputs: Vec<Vec<f64>>,
     watched: Vec<Watched>,
+}
+
+impl AssemblySnapshot {
+    /// Takes the jumps of the convolutions' inputs that the solves of `assembly` since this snapshot found: a derivative of those
+    /// solves, computed from here, steps the histories they stepped.
+    pub fn take_input_jumps(&mut self, assembly: &Assembly) {
+        for (kept, state) in self.convolution.iter_mut().zip(&assembly.state) {
+            kept.iter_mut().zip(&state.convolution).for_each(|(kept, solved)| kept.take_jumps(solved));
+        }
+    }
 }
 
 /// The device assembly of one circuit: its plan, the discrete slots its
@@ -559,7 +570,13 @@ impl Assembly {
                 }
                 if t.operator == TermOperator::Convolution {
                     let v = Limits::new(inst).linear(t, st).value;
-                    st.convolution[ti].accept(amb.time, v, amb.equilibrium, self.jump_read, slots.compaction_of(t, self.compaction));
+                    let (history, tolerances) = (&mut st.convolution[ti], slots.compaction_of(t, self.compaction));
+                    // no solve found whether the value of a term in no equation jumped
+                    if self.jump_read && t.keeps_output() {
+                        history.find_jump(amb.time, v, tolerances);
+                    }
+                    let jumped = history.jumps_at(amb.time, self.jump_read);
+                    history.accept(amb.time, v, amb.equilibrium, jumped, tolerances);
                 }
                 if t.operator == TermOperator::LastAccepted {
                     let v = Limits::new(inst).linear(t, st).value;
@@ -814,7 +831,8 @@ impl Assembly {
                 let linear = Limits::new(inst).linear(t, st);
                 match (t.operator, stage) {
                     (TermOperator::Convolution, Some(_)) => {
-                        let step = st.convolution[ti].step_at(amb.time, self.jump_read).ok_or_else(|| AnalogError::device(format!("instance `{}`: term `{}`: no convolution step at {}", inst.path, t.name, amb.time)))?;
+                        let history = &st.convolution[ti];
+                        let step = history.step_at(amb.time, history.jumps_at(amb.time, self.jump_read)).ok_or_else(|| AnalogError::device(format!("instance `{}`: term `{}`: no convolution step at {}", inst.path, t.name, amb.time)))?;
                         ConvolutionStamp { term: t, linear }.transient(step, x, out);
                     }
                     (TermOperator::Convolution, None) => {
@@ -850,7 +868,7 @@ impl Assembly {
     }
 
     /// Computes, for every `CONVOLUTION` term, the history part of a transient solve at `amb.time`,
-    /// once per time (ABI Annex D, "A convolution in a transient step").
+    /// once per time, and again when its input is found to jump there (ABI Annex D, "A convolution in a transient step").
     fn prepare_convolutions(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
         for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
             for ti in (0..inst.terms.len()).filter(|ti| inst.terms[*ti].operator == TermOperator::Convolution && !inst.terms[*ti].unlinked) {
@@ -859,6 +877,29 @@ impl Assembly {
             }
         }
         Ok(())
+    }
+
+    /// Whether a solve may find that the input of a convolution jumped ([`Self::find_input_jumps`]).
+    pub fn has_convolutions(&self) -> bool {
+        self.plan.instances.iter().any(|inst| inst.terms.iter().any(|t| t.operator == TermOperator::Convolution && !t.unlinked))
+    }
+
+    /// Whether the solve just made at `time`, of a step that reads a jump of the design, found a convolution whose own input jumped, one no
+    /// solve at `time` had found before (docs/spec §14.14.6): the solve is then made again, its history stepping there. A history whose input
+    /// did not jump is linear across the step, whatever else of the design jumped.
+    pub fn find_input_jumps(&mut self, time: f64) -> bool {
+        if !self.jump_read {
+            return false;
+        }
+        let slots = SlotView { bytes: &self.slots, written: &self.written };
+        let mut found = false;
+        for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
+            for (ti, t) in inst.terms.iter().enumerate().filter(|(_, t)| t.operator == TermOperator::Convolution && !t.unlinked) {
+                let value = Limits::new(inst).linear(t, st).value;
+                found |= st.convolution[ti].find_jump(time, value, slots.compaction_of(t, self.compaction));
+            }
+        }
+        found
     }
 
     /// The small-signal system at operating point `op` and sweep frequency
