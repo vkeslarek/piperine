@@ -119,7 +119,7 @@ fn an_unknown_command_exits_2_listing_the_built_in_ones() {
     let out = Programs::new().piperine(&["frobnicate", "now"]);
     let err = PiperineProcess::failed(&out, 2);
     assert!(out.stdout.is_empty(), "{}", PiperineProcess::text(&out.stdout));
-    assert!(err.starts_with("error: no such command: `frobnicate`; the commands are check, build, run, test, new, clean, fmt, info, add, remove, tree, update, repl, py\n"), "{err}");
+    assert!(err.starts_with("error: no such command: `frobnicate`; the commands are check, build, run, test, new, clean, fmt, info, add, remove, tree, update, repl, abi-check, py\n"), "{err}");
     assert!(err.contains("Usage:"), "{err}");
 }
 
@@ -141,7 +141,7 @@ fn list_shows_the_built_in_commands_and_the_external_ones() {
     let text = PiperineProcess::stdout_of(&out);
     let lines: Vec<&str> = text.lines().collect();
     let names: Vec<&str> = lines.iter().filter_map(|line| line.split_whitespace().next()).collect();
-    assert_eq!(names, ["check", "build", "run", "test", "new", "clean", "fmt", "info", "add", "remove", "tree", "update", "repl", "py", "hello", "zed"], "{text}");
+    assert_eq!(names, ["check", "build", "run", "test", "new", "clean", "fmt", "info", "add", "remove", "tree", "update", "repl", "abi-check", "py", "hello", "zed"], "{text}");
     assert_eq!(lines[lines.len() - 2..], ["hello  (piperine-hello)", "zed  (piperine-zed)"], "{text}");
 }
 
