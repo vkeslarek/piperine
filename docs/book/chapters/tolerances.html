@@ -1,19 +1,96 @@
 <section id="tolerances" class="chapter">
-<p class="ch-num">Chapter 38</p>
+<p class="ch-num">Chapter 17</p>
 <h2>Parts that are not exact</h2>
 
 <div class="callout goal">
   <p class="callout-label">Goal</p>
-  <p>By the end of this chapter you can check a sized design against parts that are not exact, say what share of the units will work and how far that number can be trusted, find which limit fails and which part makes it fail, and let the search look for the values that pass the most units.</p>
+  <p><strong>You can already</strong> size a design with a search, and tell a search that ended in the wrong place (<a class="ch" href="#sizing">chapter 16</a>). <strong>By the end of this chapter</strong> you have built the winner of that search five hundred times with parts that are not exact and found that one unit in four works, let the search centre the design to 80&nbsp;%, confirmed 78.5&nbsp;% on two thousand units it had never seen, and found from one run with slopes which part costs the yield: the transistor, and not the resistor. <strong>It prepares</strong> <a class="ch" href="#converter">chapter 18</a>, which asks all of this of a converter.</p>
 </div>
 
-<p>The search of chapter 37 answered for one exact circuit: this transistor, this resistor, this load. Nobody builds that circuit. A resistor is its value give or take a percent, a transistor is whatever the wafer made of it, and the design has to work for nearly all of them. The share of the units that meet every wish is the <strong>yield</strong>, and the tool that counts it is the Monte Carlo run of chapter 11: build the circuit many times over with parts drawn at random, and count. You need chapters 35 and 37, and the slopes of chapter 36 for one section.</p>
+<p>The search of <a class="ch" href="#sizing">chapter 16</a> answered for one exact circuit: this transistor, this resistor, this load. Nobody builds that circuit. A resistor is its value give or take a percent, a transistor is whatever the wafer made of it, and the design has to work for nearly all of them. The share of the units that meet every wish is the <strong>yield</strong>, and the tool that counts it is the Monte Carlo run, the second of the loops over runs: build the circuit many times over with parts drawn at random, and count. You need <a class="ch" href="#exploring">chapter 14</a> and <a class="ch" href="#sizing">chapter 16</a>, and the slopes of <a class="ch" href="#slopes">chapter 15</a> for one section.</p>
+
+<h3>A first count: a thousand dividers</h3>
+
+<p>A 1&nbsp;kΩ resistor from a drawer is not 1&nbsp;kΩ. Take the divider of the project <code>tune</code> (<a class="ch" href="#exploring">chapter 14</a>), 5&nbsp;V into 1&nbsp;kΩ over 4&nbsp;kΩ, and suppose each of the two resistors is off by about 1&nbsp;%, while the node <code>b</code> has to stay within 20&nbsp;mV of 4&nbsp;V. How many of the dividers you build will? First let the design judge itself. Add this to <code>benches/divider.msl</code>:</p>
+
+<!-- cli-file: tune/benches/divider.msl -->
+<pre data-lang="msl">digital for Divider {
+    on at(1u) {
+        let away = (v(b) - 4.0).abs();
+        target("margin", 0.02 - away);
+        require("window", away < 0.02);
+    }
+}</pre>
+
+<p>One microsecond into a transient, <code>require</code> says pass or fail, and <code>target</code> gives the margin: how much of the 20&nbsp;mV is left. Then add a run that builds a thousand dividers:</p>
+
+<!-- cli-file: tune/Piperine.toml -->
+<pre data-lang="toml">[run.yield]
+bench = "benches/divider.msl"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 1000, seed = 7 }
+vary = [{ param = "Resistor::r", dist = "normal", rel = 0.01, per = "instance" }]</pre>
+
+<p><code>vary</code> names what is not exact: the <code>r</code> of every <code>Resistor</code>, drawn from a normal distribution around the value the design gives it, with a standard deviation of 1&nbsp;% of that value. <code>per = "instance"</code> draws <code>r1</code> and <code>r2</code> apart, as two parts from a drawer are; <code>per = "global"</code> would move both by the same deviate, as two parts of one wafer move. Each build is a <strong>draw</strong>. A thousand rows are a lot to read, so ask the command for four:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run yield --mc draws=4,seed=7 --jobs 4</pre>
+<pre data-lang="text" data-cli-output="piperine run yield --mc draws=4,seed=7 --jobs 4" data-cli-project="tune">run yield: transient, top Divider, 4 draws, seed 7, 4 at once
+point 0 (Divider.r1.r = 1010.3443952659143, Divider.r2.r = 4036.4023189960344):
+@1.000000e-6 Divider checks kind="target" name="margin" margin=1.901416e-2
+point 1 (Divider.r1.r = 1022.048225729503, Divider.r2.r = 4032.4643854105034):
+@1.000000e-6 Divider checks kind="target" name="margin" margin=8.974502e-3
+point 2 (Divider.r1.r = 990.79550270237, Divider.r2.r = 3964.626833214483):
+@1.000000e-6 Divider checks kind="target" name="margin" margin=1.970844e-2
+point 3 (Divider.r1.r = 986.7374849256605, Divider.r2.r = 4004.562520775312):
+@1.000000e-6 Divider checks kind="target" name="margin" margin=8.457400e-3
+draw  Divider.r1.r  Divider.r2.r  Divider.margin  window
+0     1.010344e3    4.036402e3    1.901416e-2     true
+1     1.022048e3    4.032464e3    8.974502e-3     true
+2     9.907955e2    3.964627e3    1.970844e-2     true
+3     9.867375e2    4.004563e3    8.457400e-3     true
+yield: 100 % (4 of 4 draws)</pre>
+<pre data-lang="python" data-host-run="tolerance" data-host-project="tune">import piperine
+
+report = piperine.Project.open(".").monte_carlo("yield")
+for path, value in report.draws[0].values.items():
+    print(f"draw 0: {path} = {value:.1f}")
+passed = round(report.yield_share * len(report.draws))
+print(f"{passed} of {len(report.draws)} draws pass: yield {100 * report.yield_share:.1f} %")</pre>
+<pre data-lang="rust" data-host-run="tolerance" data-host-project="tune">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, Unwatched};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::at(Path::new("."))?;
+    let spec = project.request(Some("yield"), &RequestOverrides::default())?;
+    let design = CompiledDesign::build(&project, &spec, &Settings::from_environment()?)?;
+    let batch = Batch::of(&spec)?.ok_or("the run has no batch key")?;
+    if let BatchReport::MonteCarlo(report) = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched)? {
+        for (path, value) in &report.draws[0].values {
+            println!("draw 0: {path} = {value:.1}");
+        }
+        let passed = report.draws.iter().filter(|draw| draw.passed(&[])).count();
+        println!("{passed} of {} draws pass: yield {:.1} %", report.draws.len(), 100.0 * report.yield_share);
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="tolerance">draw 0: Divider.r1.r = 1010.3
+draw 0: Divider.r2.r = 4036.4
+935 of 1000 draws pass: yield 93.5 %</pre>
+
+<p>The yield is 93.5&nbsp;%, so about one divider in fifteen misses the window. The <code>seed</code> is what makes this a result you can keep. The same seed gives the same draws, value for value, on one core or on eight, and the four rows the command printed are the first four of the thousand.</p>
+
+<p>A pencil gets close to that count. By the divider rule, a relative error of a resistor moves <code>b</code> by a fifth of it, up for <code>r2</code> and down for <code>r1</code>: 4&nbsp;V&nbsp;·&nbsp;0.2&nbsp;·&nbsp;1&nbsp;% is 8&nbsp;mV for each resistor. Two independent errors add by their squares, so <code>b</code> spreads by 8&nbsp;mV&nbsp;·&nbsp;√2, which is 11.3&nbsp;mV. The window is 20&nbsp;mV to each side, 1.77 spreads, and a normal error stays within 1.77 spreads 92.3&nbsp;% of the time. The run counted 93.5&nbsp;% of a thousand. A count of a thousand is good to about a point, for a reason this chapter comes to.</p>
 
 <h3>Will it survive real parts?</h3>
 
 <p>The winner of <code>size</code> sits in a corner, with two constraints at zero. That is what a search does: it uses up every bit of room, because room is what it trades for the objective. Now build that stage a thousand times with real parts. The resistor is off by a percent, the load by five, and no two transistors are alike. What happens to a design with no room at all?</p>
 
-<p>Chapter 11 gave you the tool: a Monte Carlo run. Set the params to the winner, say what is not exact, and name the margins that a good unit must keep:</p>
+<p>Set the params to the winner, say what is not exact, and name the margins that a good unit must keep:</p>
 
 <!-- cli-file: stage/Piperine.toml -->
 <pre data-lang="toml">[run.spread]
@@ -31,7 +108,12 @@ vary = [
     { param = "m1.vt", dist = "normal", sigma = 10e-3 },
 ]</pre>
 
-<p>The entry <code>constraints</code> of <code>mc</code> is what makes a margin count: a draw passes when every margin named there is zero or above. A draw is made around the value the design has at that moment, so the resistor is drawn around the 16.69&nbsp;kΩ of <code>params</code>. The resistor is drawn at <code>rd</code>, the param of the bench, and not at <code>load.r</code>: a param that an instance gets from another param is set through that one, and a draw of it is refused (E0802). First four draws, to see their shape:</p>
+<p>The entry <code>constraints</code> of <code>mc</code> is what makes a margin count: a draw passes when every margin named there is zero or above. A draw is made around the value the design has at that moment, so the resistor is drawn around the 16.69&nbsp;kΩ of <code>params</code>. The resistor is drawn at <code>rd</code>, the param of the bench, and not at <code>load.r</code>. A param that an instance gets from another param is set through that one, and a draw of it is refused before anything runs:</p>
+
+<pre data-lang="sh">piperine run spread --mc draws=4,seed=1 --vary load.r=normal,rel=0.01</pre>
+<pre data-lang="text" data-cli-output="piperine run spread --mc draws=4,seed=1 --vary load.r=normal,rel=0.01" data-cli-project="stage" data-cli-stream="stderr">error: E0802: `Stage.load.r` is derived from `rd` of `Stage` by its placement: set that param instead</pre>
+
+<p>E0802 is the code of <a class="ch" href="#sizing">chapter 16</a> for a value that a param does not take from outside the source. Now the run as the manifest has it. First four draws, to see their shape:</p>
 
 <div class="ways">
 <pre data-lang="sh">piperine run spread --mc draws=4,seed=1 --jobs 4</pre>
@@ -82,7 +164,7 @@ best: Stage.vg = 0.8495808288574218, Stage.rd = 15423.073806762699 | yield = 8.0
 stopped: max_iterations (40 iterations) after 90 candidates
 1 runs, 1 passed, 0 failed</pre>
 
-<p>From 25&nbsp;% to 80&nbsp;%, by moving <code>rd</code> down to 15.4&nbsp;kΩ and <code>vg</code> down by 5&nbsp;mV: away from both edges. The budget of 40 moves is there on purpose. A yield is a count, so it moves in steps of one unit in a hundred. Near the top, many candidates have the same count, the search has nothing to compare, and it would spend hundreds of expensive candidates to learn nothing more. Left to converge, this search runs more than three times as long and gains one unit in a hundred.</p>
+<p>From 25&nbsp;% to 80&nbsp;%, by moving <code>rd</code> down to 15.4&nbsp;kΩ and <code>vg</code> down by 5&nbsp;mV: away from both edges. The budget of 40 moves is there on purpose. A yield is a count, so it moves in steps of one unit in a hundred. Near the top, many candidates have the same count, the search has nothing to compare, and it would spend hundreds of expensive candidates to learn nothing more. A larger budget would go to candidates that tie.</p>
 
 <p>One check is left, and it is the one people skip. The 80&nbsp;% was counted on the hundred draws the search itself tuned for, and a search will fit whatever it is shown. Judge the winner on draws it has never seen: another seed, and more of them.</p>
 
@@ -1154,7 +1236,7 @@ yield: 78.5 % (1571 of 2000 draws)
 
 <h3>How far to trust a yield</h3>
 
-<p>A yield is a count of random draws, so it has an error of its own, and you should know its size before you compare two of them. Run the centered design six times with a hundred draws each, changing nothing but the seed:</p>
+<p>Is 78.5&nbsp;% different from 80&nbsp;%? A yield is a count of random draws, so it has an error of its own, and you should know its size before you compare two of them. Run the centered design six times with a hundred draws each, changing nothing but the seed. One of the six, from the shell:</p>
 
 <pre data-lang="sh">piperine run proof --mc draws=100,seed=14 --jobs 4</pre>
 <pre data-lang="text" data-cli-output="piperine run proof --mc draws=100,seed=14 --jobs 4" data-cli-project="stage" data-cli-lines="103">run proof: transient, top Stage, 100 draws, seed 14, 4 at once
@@ -1261,11 +1343,40 @@ draw  Stage.rd    Stage.cl.c    Stage.m1.k   Stage.m1.vt  Stage.gain    Stage.sp
 99    1.528959e4  1.048104e-12  1.968408e-3  4.915139e-1  7.918972e-2   1.174097e-1   1.420247e-1   3.689921e-1
 yield: 73 % (73 of 100 draws)</pre>
 
-<div class="table-wrap"><table>
-<thead><tr><th>Seed</th><th>11</th><th>12</th><th>13</th><th>14</th><th>15</th><th>16</th></tr></thead>
-<tbody>
-<tr><td>Yield of 100 draws</td><td>81&nbsp;%</td><td>78&nbsp;%</td><td>80&nbsp;%</td><td>73&nbsp;%</td><td>79&nbsp;%</td><td>84&nbsp;%</td></tr>
-</tbody></table></div>
+<p>The command prints a row for each of its hundred draws, and the listing keeps the last line: the count. The six seeds are a loop of a few lines:</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="seeds" data-host-project="stage">import piperine
+
+project = piperine.Project.open(".")
+for seed in range(11, 17):
+    report = project.monte_carlo("proof", draws=100, seed=seed)
+    print(f"seed {seed}: {100 * report.yield_share:.0f} %")</pre>
+<pre data-lang="rust" data-host-run="seeds" data-host-project="stage">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, Unwatched};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = Project::at(Path::new("."))?;
+    for seed in 11..17 {
+        let flags = RequestOverrides { mc: Some(format!("draws=100,seed={seed}")), ..RequestOverrides::default() };
+        let spec = project.request(Some("proof"), &amp;flags)?;
+        let design = CompiledDesign::build(&amp;project, &amp;spec, &amp;Settings::from_environment()?)?;
+        let batch = Batch::of(&amp;spec)?.ok_or("the run has no batch key")?;
+        if let BatchReport::MonteCarlo(report) = batch.run(&amp;design, &amp;spec, &amp;BatchOptions::default(), &amp;mut Unwatched)? {
+            println!("seed {seed}: {:.0} %", 100.0 * report.yield_share);
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="seeds">seed 11: 81 %
+seed 12: 78 %
+seed 13: 80 %
+seed 14: 73 %
+seed 15: 79 %
+seed 16: 84 %</pre>
 
 <p>One design, six answers, from 73&nbsp;% to 84&nbsp;%. Nothing is wrong with any of them. Each is a sample of a hundred from the same endless line of units, and samples differ. How much they differ follows from the count alone. If the true yield is <em>p</em> and you draw <em>N</em> units, the yield you count is off by about the square root of <em>p</em>&nbsp;·&nbsp;(1&nbsp;−&nbsp;<em>p</em>)&nbsp;/&nbsp;<em>N</em>, and by twice that now and then:</p>
 
@@ -1282,23 +1393,66 @@ yield: 73 % (73 of 100 draws)</pre>
 
 <div class="callout mistake">
   <p class="callout-label">Common mistake</p>
-  <p>Comparing two designs on different draws. If design A gets 81&nbsp;% on seed 11 and design B gets 78&nbsp;% on seed 12, you have learned nothing: the table above shows that one design does that to itself. Give both the same seed. Then every unit of A has a twin in B with the same part errors, and the difference of the two counts is the difference of the designs.</p>
+  <p>Comparing two designs on different draws. If design A gets 81&nbsp;% on seed 11 and design B gets 78&nbsp;% on seed 12, you have learned nothing: the six seeds above show that one design does that to itself. Give both the same seed. Then every unit of A has a twin in B with the same part errors, and the difference of the two counts is the difference of the designs.</p>
 </div>
 
 <h3>Which limit fails, and which part does it</h3>
 
-<p>78.5&nbsp;% is a verdict. To improve it you need to know what the other 21.5&nbsp;% die of. The table of a Monte Carlo run has a column for each margin, so the answer is a count of the negative entries of each column. Write the table to a file with <code>--csv</code> and count them, for the two thousand draws of <code>proof</code>:</p>
+<p>78.5&nbsp;% is a verdict. To improve it you need to know what the other 21.5&nbsp;% die of. The table of a Monte Carlo run has a column for each margin, so the answer is a count of the negative entries of each column. Two thousand rows are not counted by eye. A host gets the same table as a list of draws, each with its margins by full path, and the count is a program. It also takes the spread of each margin, its standard deviation over the draws, which the next step needs:</p>
 
-<div class="table-wrap"><table>
-<thead><tr><th>Margin</th><th>Draws that break it</th><th>Share</th></tr></thead>
-<tbody>
-<tr><td><code>gain</code></td><td>210</td><td>10.5&nbsp;%</td></tr>
-<tr><td><code>bias</code></td><td>147</td><td>7.4&nbsp;%</td></tr>
-<tr><td><code>speed</code></td><td>82</td><td>4.1&nbsp;%</td></tr>
-<tr><td><code>power</code></td><td>0</td><td>0&nbsp;%</td></tr>
-</tbody></table></div>
+<div class="ways">
+<pre data-lang="python" data-host-run="blame" data-host-project="stage">import statistics
 
-<p>429 units fail, 419 of them on one limit and 10 on two. The gain is the main killer, the resting voltage comes second, and the current limit never matters. But a margin is not a part. You cannot buy a better <code>gain</code>; you can buy a better resistor or ask the foundry for a tighter transistor. So the next question is which part moves which margin, and chapter 36 has the tool for it. Ask for the slopes of the margins along the four parts that vary, at the centered design, rounded:</p>
+import piperine
+
+report = piperine.Project.open(".").monte_carlo("proof")
+names = ["gain", "speed", "bias", "power"]
+print("margin  draws that break it  spread")
+for name in names:
+    margins = [draw.targets[f"Stage.{name}"] for draw in report.draws]
+    broken = sum(margin &lt; 0 for margin in margins)
+    print(f"{name:&lt;6}  {broken:&gt;5} ({100 * broken / len(margins):4.1f} %)      {statistics.pstdev(margins):.3f}")
+broken = [sum(draw.targets[f"Stage.{name}"] &lt; 0 for name in names) for draw in report.draws]
+print(f"{sum(count &gt; 0 for count in broken)} draws fail: {broken.count(1)} on one limit, {sum(count &gt; 1 for count in broken)} on two or more")</pre>
+<pre data-lang="rust" data-host-run="blame" data-host-project="stage">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, TargetMargin, Unwatched};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = Project::at(Path::new("."))?;
+    let spec = project.request(Some("proof"), &amp;RequestOverrides::default())?;
+    let design = CompiledDesign::build(&amp;project, &amp;spec, &amp;Settings::from_environment()?)?;
+    let batch = Batch::of(&amp;spec)?.ok_or("the run has no batch key")?;
+    let BatchReport::MonteCarlo(report) = batch.run(&amp;design, &amp;spec, &amp;BatchOptions::default(), &amp;mut Unwatched)? else {
+        return Err("the run is no Monte Carlo run".into());
+    };
+
+    let names = ["gain", "speed", "bias", "power"];
+    let margins_of = |targets: &amp;[TargetMargin]| names.map(|name| TargetMargin::worst(targets, name).unwrap_or(f64::NAN));
+    let rows: Vec&lt;[f64; 4]&gt; = report.draws.iter().filter_map(|draw| draw.result.as_ref().ok()).map(|result| margins_of(&amp;result.targets)).collect();
+    let count = rows.len() as f64;
+    println!("margin  draws that break it  spread");
+    for (column, name) in names.iter().enumerate() {
+        let broken = rows.iter().filter(|row| row[column] &lt; 0.0).count();
+        let mean = rows.iter().map(|row| row[column]).sum::&lt;f64&gt;() / count;
+        let spread = (rows.iter().map(|row| (row[column] - mean).powi(2)).sum::&lt;f64&gt;() / count).sqrt();
+        println!("{name:&lt;6}  {broken:&gt;5} ({:4.1} %)      {spread:.3}", 100.0 * broken as f64 / count);
+    }
+    let broken: Vec&lt;usize&gt; = rows.iter().map(|row| row.iter().filter(|margin| **margin &lt; 0.0).count()).collect();
+    let (failing, once) = (broken.iter().filter(|count| **count &gt; 0).count(), broken.iter().filter(|count| **count == 1).count());
+    println!("{failing} draws fail: {once} on one limit, {} on two or more", failing - once);
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="blame">margin  draws that break it  spread
+gain      210 (10.5 %)      0.064
+speed      82 ( 4.1 %)      0.126
+bias      147 ( 7.3 %)      0.123
+power       0 ( 0.0 %)      0.048
+429 draws fail: 419 on one limit, 10 on two or more</pre>
+
+<p>429 units fail, 419 of them on one limit and 10 on two. The gain is the main killer, the resting voltage comes second, and the current limit never matters. But a margin is not a part. You cannot buy a better <code>gain</code>; you can buy a better resistor or ask the foundry for a tighter transistor. So the next question is which part moves which margin, and <a class="ch" href="#slopes">chapter 15</a> has the tool for it. Ask for the slopes of the margins along the four parts that vary, at the centered design, rounded:</p>
 
 <pre data-lang="sh">piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print early --from 950e-9 --print-step 100e-9</pre>
 <pre data-lang="text" data-cli-output="piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print early --from 950e-9 --print-step 100e-9" data-cli-project="stage" data-cli-varies="@9.000000e-7 Stage checks  margin  Stage.cl.c" data-cli-lines="9-26">run look: transient, top Stage
@@ -1332,7 +1486,7 @@ record                     field   param        value
 <p>Four rows for each margin, in the order <code>gain</code>, <code>speed</code>, <code>bias</code>, <code>power</code>. The load capacitor moves only <code>speed</code>: its small figures for the other three margins are rounding, and the true slope there is zero. A slope alone says little here, since the units differ from row to row: per ohm, per farad, per volt. Multiply each slope by the spread of its part, and you get how far that part, on its own, typically pushes the margin. The spreads are the ones of <code>vary</code>: 1&nbsp;% of 15.4&nbsp;kΩ is 154&nbsp;Ω, 5&nbsp;% of 1&nbsp;pF is 0.05&nbsp;pF, 5&nbsp;% of <code>k</code> is 0.1&nbsp;mA/V², and <code>vt</code> spreads by 10&nbsp;mV.</p>
 
 <div class="table-wrap"><table>
-<thead><tr><th>Margin</th><th><code>rd</code></th><th><code>cl.c</code></th><th><code>m1.k</code></th><th><code>m1.vt</code></th><th>All four together</th><th>Spread of the 2000 draws</th></tr></thead>
+<thead><tr><th>Margin</th><th><code>rd</code></th><th><code>cl.c</code></th><th><code>m1.k</code></th><th><code>m1.vt</code></th><th>All four together</th><th>Spread of the 2000 draws, from the program</th></tr></thead>
 <tbody>
 <tr><td><code>gain</code></td><td>0.011</td><td>0</td><td>0.054</td><td>0.031</td><td>0.063</td><td>0.064</td></tr>
 <tr><td><code>speed</code></td><td>0.025</td><td>0.126</td><td>0</td><td>0</td><td>0.129</td><td>0.126</td></tr>
@@ -1352,21 +1506,55 @@ record                     field   param        value
 
 <p>The estimate even gives the count. The gain margin of the centered design is 0.080 and its spread is 0.063, so the limit is 1.3 spreads away, and a normal error is beyond 1.3 spreads on one side in 10&nbsp;% of the draws. The run counted 10.5&nbsp;%.</p>
 
-<p>A Monte Carlo run can confirm the blame directly: draw one part at a time and leave the others exact. The flag <code>--vary</code> takes the place of the manifest's list:</p>
+<p>A Monte Carlo run can confirm the blame directly: draw one part at a time and leave the others exact. From the shell, <code>--vary</code> flags take the place of the manifest's list, so <code>piperine run proof --vary m1.k=normal,rel=0.05</code> draws the current factor alone. Seven such cases are a loop again, and in a program the list is a mapping from each param to its distribution:</p>
 
-<pre data-lang="sh">piperine run proof --jobs 4 --vary m1.k=normal,rel=0.05</pre>
+<div class="ways">
+<pre data-lang="python" data-host-run="parts" data-host-project="stage">import piperine
+from piperine import normal
 
-<div class="table-wrap"><table>
-<thead><tr><th>What varies</th><th>Yield of 2000 draws</th></tr></thead>
-<tbody>
-<tr><td><code>rd</code> alone, 1&nbsp;%</td><td>100&nbsp;%</td></tr>
-<tr><td><code>m1.vt</code> alone, 10&nbsp;mV</td><td>97.2&nbsp;%</td></tr>
-<tr><td><code>cl.c</code> alone, 5&nbsp;%</td><td>95.8&nbsp;%</td></tr>
-<tr><td><code>m1.k</code> alone, 5&nbsp;%</td><td>91.8&nbsp;%</td></tr>
-<tr><td>all four</td><td>78.5&nbsp;%</td></tr>
-<tr><td>all four, with <code>k</code> at 2.5&nbsp;%</td><td>89.3&nbsp;%</td></tr>
-<tr><td>all four, with <code>rd</code> at 0.1&nbsp;%</td><td>78.5&nbsp;%</td></tr>
-</tbody></table></div>
+project = piperine.Project.open(".")
+spreads = {"rd": normal(rel=0.01), "cl.c": normal(rel=0.05), "m1.k": normal(rel=0.05), "m1.vt": normal(sigma=10e-3)}
+cases = {f"{part} alone": {part: spread} for part, spread in spreads.items()}
+cases["all four"] = spreads
+cases["all four, k at 2.5 %"] = {**spreads, "m1.k": normal(rel=0.025)}
+cases["all four, rd at 0.1 %"] = {**spreads, "rd": normal(rel=0.001)}
+for name, vary in cases.items():
+    report = project.monte_carlo("proof", vary=vary)
+    passed = round(report.yield_share * len(report.draws))
+    print(f"{name:&lt;22} {passed:&gt;4} of {len(report.draws)}: {100 * report.yield_share:5.1f} %")</pre>
+<pre data-lang="rust" data-host-run="parts" data-host-project="stage">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, Unwatched};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = Project::at(Path::new("."))?;
+    let spreads = [("rd", "normal,rel=0.01"), ("cl.c", "normal,rel=0.05"), ("m1.k", "normal,rel=0.05"), ("m1.vt", "normal,sigma=10e-3")];
+    let all = |changed: &amp;str, to: &amp;str| spreads.iter().map(|(part, spread)| format!("{part}={}", if *part == changed { to } else { spread })).collect::&lt;Vec&lt;String&gt;&gt;();
+    let mut cases: Vec&lt;(String, Vec&lt;String&gt;)&gt; = spreads.iter().map(|(part, spread)| (format!("{part} alone"), vec![format!("{part}={spread}")])).collect();
+    cases.push(("all four".to_string(), all("", "")));
+    cases.push(("all four, k at 2.5 %".to_string(), all("m1.k", "normal,rel=0.025")));
+    cases.push(("all four, rd at 0.1 %".to_string(), all("rd", "normal,rel=0.001")));
+
+    for (name, vary) in cases {
+        let spec = project.request(Some("proof"), &amp;RequestOverrides { vary, ..RequestOverrides::default() })?;
+        let design = CompiledDesign::build(&amp;project, &amp;spec, &amp;Settings::from_environment()?)?;
+        let batch = Batch::of(&amp;spec)?.ok_or("the run has no batch key")?;
+        if let BatchReport::MonteCarlo(report) = batch.run(&amp;design, &amp;spec, &amp;BatchOptions::default(), &amp;mut Unwatched)? {
+            let passed = (report.yield_share * report.draws.len() as f64).round();
+            println!("{name:&lt;22} {passed:&gt;4} of {}: {:5.1} %", report.draws.len(), 100.0 * report.yield_share);
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="parts">rd alone               2000 of 2000: 100.0 %
+cl.c alone             1915 of 2000:  95.8 %
+m1.k alone             1835 of 2000:  91.8 %
+m1.vt alone            1944 of 2000:  97.2 %
+all four               1571 of 2000:  78.5 %
+all four, k at 2.5 %   1786 of 2000:  89.3 %
+all four, rd at 0.1 %  1571 of 2000:  78.5 %</pre>
 
 <p>The last two rows are the point of the exercise. A resistor ten times better, at ten times the price, buys nothing: the count stays at 1571 of two thousand. A transistor with half the spread in <code>k</code> takes the yield from 78.5&nbsp;% to 89.3&nbsp;%. You now know where the money goes before you spend it.</p>
 
@@ -1384,13 +1572,18 @@ record                     field   param        value
 <tr><td><code>dist = "uniform", lo = 9.0, hi = 15.0</code></td><td>Any value between the two ends; the param's own value plays no part.</td><td>A condition that can be anywhere in a range, such as an input voltage.</td></tr>
 </tbody></table></div>
 
-<p>A param can be named two ways. A path, such as <code>m1.vt</code>, is that one param of that one instance. A module and a param, such as <code>Resistor::r</code>, is that param of every instance of the module, and then <code>per</code> says how they go together. With <code>per = "instance"</code>, the default, each instance gets a draw of its own: two resistors of one reel, each with its own error. With <code>per = "global"</code>, one draw is shared by all of them: the same part seen in several places, or a whole wafer that came out strong. Chapter 39 needs the second, and shows what goes wrong with the first.</p>
+<p>A param can be named two ways. A path, such as <code>m1.vt</code>, is that one param of that one instance. A module and a param, such as <code>Resistor::r</code>, is that param of every instance of the module, and then <code>per</code> says how they go together. With <code>per = "instance"</code>, the default, each instance gets a draw of its own: two resistors of one reel, each with its own error. With <code>per = "global"</code>, one draw is shared by all of them: the same part seen in several places, or a whole wafer that came out strong. The converter of <a class="ch" href="#converter">chapter 18</a> needs the second, and shows what goes wrong with the first.</p>
 
 <p>On the command line an entry is one <code>--vary</code> flag, <code>--vary rd=normal,rel=0.01</code>, and <code>--mc draws=…,seed=…</code> sets the count and the seed. A seed fixes every draw: the same seed gives the same units, whatever the number of jobs. Change the seed to get fresh units, and keep it to compare.</p>
 
 <div class="callout try">
   <p class="callout-label">Try it</p>
-  <p>The table of blame says the load capacitor alone decides the spread of <code>speed</code>. Suppose the next stage can promise 2&nbsp;% instead of 5&nbsp;%. Work out the new spread of the <code>speed</code> margin from the slope, and estimate how many of the 82 failures on that limit are left. Then run <code>proof</code> with the four <code>--vary</code> flags and <code>cl.c</code> at 0.02, and see. With that room gained, could a new search for the yield move the design and win back units on the gain as well?</p>
+  <p>The table of blame says the load capacitor decides the spread of <code>speed</code>. Suppose the next stage can promise 2&nbsp;% instead of 5&nbsp;%. Work out the new spread of the <code>speed</code> margin from the table, and estimate how many of the 82 failures on that limit are left. Then run <code>proof</code> with the four <code>--vary</code> flags and <code>cl.c</code> at 0.02, and see. (The capacitor's share falls to 0.126&nbsp;·&nbsp;2&nbsp;/&nbsp;5&nbsp;=&nbsp;0.050; with the resistor's 0.025 the spread is 0.056. The margin of 0.22 is then four spreads from its limit, and no failure on <code>speed</code> should be left. The run agrees: the yield is 82.2&nbsp;%, 1643 of 2000, and the 357 units that still fail break <code>gain</code> or <code>bias</code>.)</p>
+  <p>With that room gained, can a new search for the yield move the design and win back units on the gain as well? Run <code>center</code> with the same four flags, then <code>proof</code> at its winner. (The search moves to <code>vg</code>&nbsp;=&nbsp;0.842&nbsp;V and <code>rd</code>&nbsp;=&nbsp;15.88&nbsp;kΩ and reports 89&nbsp;% on its hundred draws. On the two thousand fresh ones that design passes 85.2&nbsp;%, 1705 units: three points more than the better capacitor gave by itself.)</p>
 </div>
+
+<h3>Where this goes</h3>
+
+<p>The path is now complete on a stage that a pencil can check: wishes as margins, a map, slopes, a search, a yield, and the part to blame for it. Every step was held against a formula, and that is why the stage was chosen. A real design rarely offers one. In <a class="ch" href="#converter">chapter 18</a> the same path is walked on the converter of <a class="ch" href="#mixed">chapter 9</a>, where a candidate is two hundred switching periods, the margins hang on events, and no formula gives the answer. The checks of these four chapters are then all you have.</p>
 </section>
 
