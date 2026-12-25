@@ -1,0 +1,1132 @@
+<section id="device-authoring" class="chapter">
+<p class="ch-num">Chapter 38</p>
+<h2>Writing a device by hand</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> write a model in MSL, share it as a package and leave holes in it for its user's parts (<a class="ch" href="#templates">chapter 36</a>, <a class="ch" href="#nets">chapter 37</a>). <strong>By the end of this chapter</strong> you can write a device without MSL: declare its shape, write its functions and reactions, test it, and check any device library from outside. You will have read six devices: a resistor written twice, a flip-flop, a diode, a comparator, and a counter that runs a clock of its own. <strong>It prepares</strong> the reference part, where <a class="ch" href="#abi">chapter 45</a> is the guide to the interface this chapter writes against.</p>
+</div>
+
+<p>Most devices are written in MSL and compiled for you. You write one by hand when the thing you want to simulate is not a model in MSL: a table measured in a laboratory, an existing simulator of a part, an emulator of a processor, a block whose behavior is a program you already have.</p>
+
+<p>A <strong>device</strong> is what the solver runs. Every module you have simulated so far was compiled into one, and a device you write yourself stands beside those with no difference the solver can see. This chapter is the practice: every section adds one idea to a device small enough to read in one sitting, and each idea is explained where it is first needed.</p>
+
+<p>The examples are in Rust, the language the solver and the compiler are written in. The interface itself is bytes and calls, so a device can be written in any language that can produce them. Every listing here compiles and runs, and the values the text states are the ones it prints.</p>
+
+<h3>Three ideas before any code</h3>
+
+<p><strong>A device is a type.</strong> You declare a type, <code>Resistor</code>, and each value of that type is one instance in a circuit. A device keeps no memory of its own: whatever must last from one call to the next is on a pin, where the solver can see it, save it and take it back. So the type usually has nothing in it at all. What it has is methods: the code of the device.</p>
+
+<p><strong>A shape is built once.</strong> The shape of a resistor does not depend on its resistance, so you build it one time, when it is first needed, and every instance shares it. You build it by calling a <em>builder</em>: an object that collects pins, terms and code, one call per entry, and at the end checks the whole and freezes it into a shape.</p>
+
+<p><strong>A function is a method that turns reads into writes.</strong> The solver hands your method the values it declared it reads; the method computes; it hands back the values it declared it writes. It may not do anything else, and that is all the solver ever asks of it.</p>
+
+<p>Two crates are involved. <code>piperine-abi</code> holds the interface, the builder and everything a device needs; it depends on nothing. <code>piperine-abi-macros</code> holds the <em>attributes</em>, an optional convenience that writes the repetitive part of a device for you. The chapter writes the first device without the attributes, so that you see every line, and then shows what they save.</p>
+
+<h3>A resistor by hand</h3>
+
+<p>A resistor has two ports <code>p</code> and <code>n</code>, a parameter <code>r</code>, one term <code>i</code> from <code>p</code> to <code>n</code>, and one function that computes the current. Writing it takes five steps.</p>
+
+<h4>Step 1: the tables</h4>
+
+<p>Start with the entries that hold values: the pins and the term. Each call to the builder adds one entry to one table of the shape and hands back the <em>index</em> of that entry, which is its position in the table. You need those indices later, to say what the code reads and writes, so keep them together in a structure.</p>
+
+<pre data-lang="rust" data-listing="resistor_by_hand.rs#tables">/// A resistor. It keeps nothing: its resistance is on a pin.
+pub struct Resistor;
+
+/// Where each entry of a resistor's shape is.
+pub struct ResistorTables {
+    p: ContinuousPinIndex,
+    n: ContinuousPinIndex,
+    r: DiscretePinIndex,
+    i: TermIndex,
+}
+
+impl ResistorTables {
+    /// Adds the pins and the term of a resistor to `shape`.
+    fn declare(shape: &amp;mut ShapeBuilder) -&gt; ResistorTables {
+        let p = shape.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let n = shape.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)));
+        let r = shape.discrete_pin(
+            DiscretePinSpecification::new("r", &amp;F64, Linkage::parameter()).initial_value(1.0e3_f64.as_bytes()),
+        );
+        let i = shape.term(TermSpecification::new("i", TermOperator::Direct, TermEnd::Pin(p), TermEnd::Pin(n)));
+        ResistorTables { p, n, r, i }
+    }
+}</pre>
+
+<p>Read it one line at a time.</p>
+
+<ol class="steps">
+<li><strong><code>pub struct Resistor;</code></strong> declares a type with no fields. Each instance of the device is a value of this type, and it holds nothing.</li>
+<li><strong><code>impl ResistorTables { … }</code></strong> An <code>impl</code> block holds the functions that belong to a type. <code>declare</code> belongs to <code>ResistorTables</code> and is called as <code>ResistorTables::declare(…)</code>.</li>
+<li><strong><code>shape: &amp;mut ShapeBuilder</code></strong> The mark <code>&amp;mut</code> before a type means that the function receives the caller's own value and may change it. Here it changes the builder by adding entries to it.</li>
+<li><strong><code>ContinuousPinSpecification::new("p", Linkage::port(0))</code></strong> A <em>specification</em> is the description of one entry before it is added. This one describes a continuous pin named <code>p</code> whose linkage is a port at position 0. <code>shape.continuous_pin(…)</code> adds it and hands back its index.</li>
+<li><strong><code>DiscretePinSpecification::new("r", &amp;F64, Linkage::parameter()).initial_value(1.0e3_f64.as_bytes())</code></strong> A discrete pin needs a layout; <code>F64</code> is the shipped layout of one real number. Its linkage is a parameter, and its initial value, 1000, is the parameter's default, given as the bytes of the number.</li>
+<li><strong><code>TermSpecification::new("i", TermOperator::Direct, TermEnd::Pin(p), TermEnd::Pin(n))</code></strong> A term named <code>i</code> that is added directly: a current, out of <code>p</code> and into <code>n</code>. <code>TermEnd::Pin</code> takes a <code>ContinuousPinIndex</code> and nothing else; the other end a term may have is <code>TermEnd::Ground</code>.</li>
+</ol>
+
+<p>The last point is worth a second look. Each table has its own type of index: <code>ContinuousPinIndex</code>, <code>DiscretePinIndex</code>, <code>TermIndex</code> and so on. If you write <code>TermEnd::Pin(r)</code>, giving a discrete pin where a term needs a continuous one, the program does not compile. A whole family of mistakes, "index 2 of the wrong table", cannot be written.</p>
+
+<h4>Step 2: what the function reads and writes</h4>
+
+<p>Now describe the function <code>current</code>. Its description is a <code>FunctionSpecification</code>: the reads in order, the writes in order, and the partials.</p>
+
+<pre data-lang="rust" data-listing="resistor_by_hand.rs#specification">impl Resistor {
+    /// What `current` reads, writes and differentiates.
+    fn current_specification(tables: &amp;ResistorTables) -&gt; FunctionSpecification&lt;'static&gt; {
+        let mut specification = FunctionSpecification::new("current");
+        let p = specification.read::&lt;f64&gt;(Read::continuous_pin_value(tables.p));
+        let n = specification.read::&lt;f64&gt;(Read::continuous_pin_value(tables.n));
+        let r = specification.read::&lt;f64&gt;(Read::discrete_pin_value(tables.r));
+        let i = specification.write::&lt;f64&gt;(Write::term_value(tables.i));
+        specification.partial(i, p);
+        specification.partial(i, n);
+        specification.partial(i, r);
+        specification
+    }
+}</pre>
+
+<p><code>Read::continuous_pin_value(tables.p)</code> is a read of one aspect: the value of the continuous pin <code>p</code>. There is one such constructor per aspect that can be read, and one <code>Write::…</code> per aspect that can be written, each taking the index type of its own table. The <code>::&lt;f64&gt;</code> after <code>read</code> names the type you will read the bytes as. The builder remembers its size, and when the shape is frozen it checks that the size is the one the aspect has, so a read of a potential as a 32-bit number is refused before the device ever runs.</p>
+
+<p>Each <code>read</code> hands back the position of that read in the function's list, and each <code>write</code> the position of that write. <code>specification.partial(i, p)</code> then declares one derivative: of the write <code>i</code> with respect to the read <code>p</code>. The three calls declare the three derivatives of the current, and their order is the order in which the function will hand them over.</p>
+
+<h4>Step 3: the code</h4>
+
+<p>The physics is an ordinary method with ordinary parameters. Nothing in it knows about frames or buffers.</p>
+
+<pre data-lang="rust" data-listing="resistor_by_hand.rs#code">impl Resistor {
+    /// The current through the resistor and its gradient against `p`, `n` and `r`.
+    fn current(&amp;self, p: f64, n: f64, r: f64, i: &amp;mut f64, gradient: &amp;mut [f64; 3]) -&gt; Result&lt;(), Fault&gt; {
+        let v = p - n;
+        *i = v / r;
+        *gradient = [1.0 / r, -1.0 / r, -v / (r * r)];
+        Ok(())
+    }
+}</pre>
+
+<p><code>&amp;self</code> is the instance the method is called on. <code>p</code>, <code>n</code> and <code>r</code> arrive by value: they are the three reads. <code>i: &amp;mut f64</code> is a place the method fills, and <code>*i = v / r</code> stores into it: that is the write. <code>gradient: &amp;mut [f64; 3]</code> is a place for three reals, the three partials, in the order they were declared.</p>
+
+<p>The return type <code>Result&lt;(), Fault&gt;</code> says that the method either succeeds with nothing more to hand back, which is written <code>Ok(())</code>, or fails with a <code>Fault</code>: a code and a message that the solver reports with the name of the instance. A method that divides by a resistance of zero could return <code>Err(Fault::new(…))</code> in place of a number that is not finite.</p>
+
+<h4>Step 4: from the frame to the method and back</h4>
+
+<p>The solver does not call <code>current</code> directly; it calls <code>evaluate</code> with a <em>frame</em>: a block of memory that holds the values the function declared it reads, and room for the ones it declared it writes. Something must take the values out of the frame, call the method, and put the results back. In Rust the frame is seen through a <em>lens</em>, <code>FunctionFrameLens</code>: a safe view of the frame that copies values out and in.</p>
+
+<pre data-lang="rust" data-listing="resistor_by_hand.rs#frame">impl Resistor {
+    /// Unpacks the frame of `current`, calls it and stores its results.
+    fn current_from_frame(&amp;self, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
+        let p = frame.read::&lt;f64&gt;(ReadPosition::at(0))?;
+        let n = frame.read::&lt;f64&gt;(ReadPosition::at(1))?;
+        let r = frame.read::&lt;f64&gt;(ReadPosition::at(2))?;
+        let mut i = f64::default();
+        let mut gradient = [0.0_f64; 3];
+        self.current(p, n, r, &amp;mut i, &amp;mut gradient)?;
+        frame.write(WritePosition::at(0), &amp;i)?;
+        frame.partials(&amp;gradient)
+    }
+}</pre>
+
+<p><code>frame.read::&lt;f64&gt;(0)</code> copies read number 0 out of the frame as a real. The <code>?</code> after a call means: if this failed, stop here and pass the failure to my caller. <code>frame.write(0, &amp;i)</code> copies the result into write number 0, and <code>frame.partials(&amp;gradient)</code> stores the three derivatives. The <code>&lt;'_&gt;</code> after the lens's name says that the lens borrows the frame for the length of this call and cannot be kept afterwards, which is the rule that a frame is valid during its call only, enforced by the compiler.</p>
+
+<p>The lens always copies. It offers no way to borrow a value in place, because the buffers of a frame carry no alignment: a value may start at any byte.</p>
+
+<p>Look at the numbers 0, 1 and 2. They must agree with the order of the <code>read</code> calls in step 2, and the order inside <code>gradient</code> must agree with the order of the <code>partial</code> calls. Nothing checks that agreement but you. Keep this in mind; it is the reason the attributes exist.</p>
+
+<h4>Step 5: wiring it up</h4>
+
+<p>Three small pieces remain. The first adds the function to the shape and remembers where it is. The second sends a call for function number <em>k</em> to the right method.</p>
+
+<pre data-lang="rust" data-listing="resistor_by_hand.rs#wiring">impl Resistor {
+    /// The position of `current` in `functions`.
+    const CURRENT: FunctionIndex = FunctionIndex::at(0);
+
+    /// Adds the code of a resistor to `shape`.
+    fn declare_code(shape: &amp;mut ShapeBuilder, tables: &amp;ResistorTables) {
+        shape.function(Resistor::current_specification(tables));
+    }
+
+    /// Runs the function at `function`.
+    fn evaluate_function(&amp;self, function: FunctionIndex, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
+        match function {
+            Resistor::CURRENT =&gt; self.current_from_frame(frame),
+            other =&gt; Err(Fault::unknown_function(other)),
+        }
+    }
+}</pre>
+
+<p><code>const</code> declares a value fixed when the program is compiled. <code>match</code> compares <code>function</code> with each case in turn and runs the first that fits; the last case, which gives the value the name <code>other</code>, catches everything else.</p>
+
+<p>The third piece is the shape itself and the promise that makes <code>Resistor</code> a device.</p>
+
+<pre data-lang="rust" data-listing="resistor_by_hand.rs#shape">impl Resistor {
+    /// The shape every resistor shares.
+    fn shape() -&gt; Result&lt;SharedShape, ShapeRefused&gt; {
+        let mut shape = ShapeBuilder::new();
+        let tables = ResistorTables::declare(&amp;mut shape);
+        Resistor::declare_code(&amp;mut shape, &amp;tables);
+        shape.freeze()
+    }
+}
+
+impl DeviceImplementation for Resistor {
+    fn default_shape() -&gt; &amp;'static SharedShape {
+        static SHAPE: OnceLock&lt;SharedShape&gt; = OnceLock::new();
+        SHAPE.get_or_init(|| Resistor::shape().expect("the shape of a resistor passes validation"))
+    }
+    fn create(_values: &amp;ParameterValues&lt;'_&gt;) -&gt; Result&lt;(Resistor, SharedShape), Fault&gt; {
+        Ok((Resistor, Resistor::default_shape().clone()))
+    }
+    fn evaluate(&amp;self, function: FunctionIndex, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
+        self.evaluate_function(function, frame)
+    }
+}</pre>
+
+<p><code>shape()</code> is the three lines that every device has: make a builder, declare the tables, declare the code, freeze. <code>freeze</code> validates the whole against the nine rules of a shape, which <a class="ch" href="#abi">chapter 45</a> lists, and checks the size of every typed read and write; it gives either a <code>SharedShape</code>, which is a shape that many instances can hold at once, or a <code>ShapeRefused</code> that names the rule and the entry.</p>
+
+<p>A <em>trait</em> is a named list of methods that a type promises to have. <code>DeviceImplementation</code> is the promise "this type is a device", and <code>impl DeviceImplementation for Resistor</code> keeps it with four methods, which are the four entry points of a device in typed form:</p>
+
+<ul>
+<li><code>default_shape</code> hands over the shape of an instance with no parameter given. A resistor builds its one shape the first time it is asked and keeps it for as long as the library is loaded.</li>
+<li><code>create</code> makes an instance for the given parameter values and hands it back with its shape. A resistor ignores the values, since they change no structure, and hands back a <code>Resistor</code> and the shared shape. The solver puts the values on the parameter pins itself.</li>
+<li><code>evaluate</code> runs one function. It passes the call to <code>evaluate_function</code>.</li>
+<li><code>react</code> runs one reaction. The trait supplies a version that continues, for devices that have none, so the resistor does not write it.</li>
+</ul>
+
+<p>There is no <code>destroy</code> to write: the instance is an ordinary value, and it is released when the solver is done with it.</p>
+
+<p>Last, the device type and the library. <code>DeviceType::implemented_by::&lt;Resistor&gt;("Resistor")</code> makes a device type out of your type: it produces the four entry points in the binary form the solver calls, which unpack the raw frame into a lens, call your trait's methods, and turn a <code>Fault</code> into the status <code>FAULT</code> with its message. A failure that would abort the program inside your code is caught there too and becomes a <code>FAULT</code>, so nothing ever travels across the boundary but a status. <code>Library::of(name, build, device_types)</code> collects device types into the library that the symbol <code>piperine_abi_1</code> hands to the solver.</p>
+
+<p>Place two of these in a divider across 3 V, with 1 kΩ on top and 2 kΩ below, and the solver calls <code>create</code> twice and <code>evaluate</code> on each at every iteration.</p>
+
+<!-- RUN (T25, by the kit): the library of this resistor built, a design that places two of them in the divider, the run and its numbers. The text above stays; the run goes here. -->
+
+<h3>The same resistor with the attributes</h3>
+
+<p>Steps 2, 4 and 5 are bookkeeping. They contain no decision: once you have written the method of step 3 and said which parameter is which read, every line of them follows. They are also where the mistakes are, since three lists and a set of numbered positions must be kept in agreement by hand.</p>
+
+<p>An <strong>attribute</strong> is a note in square brackets, written <code>#[…]</code>, placed just before a declaration. By itself a note does nothing. A tool that runs inside the compiler may read it and add code beside the declaration. The attributes of <code>piperine-abi-macros</code> are read by such a tool, and what it adds is exactly the bookkeeping. Here is the whole resistor again:</p>
+
+<pre data-lang="rust" data-listing="resistor_with_attributes.rs#tables">/// A resistor. It keeps nothing: its resistance is on a pin.
+pub struct Resistor;
+
+/// Where each entry of a resistor's shape is.
+#[shape_tables]
+pub struct ResistorTables {
+    #[continuous_pin(linkage = port(0))]
+    p: ContinuousPinIndex,
+    #[continuous_pin(linkage = port(1))]
+    n: ContinuousPinIndex,
+    #[discrete_pin(linkage = parameter, layout = F64, initial_value = 1.0e3_f64)]
+    r: DiscretePinIndex,
+    #[term(operator = direct, positive = p, negative = n)]
+    i: TermIndex,
+}
+
+#[device_code(tables = ResistorTables)]
+impl Resistor {
+    /// The current through the resistor and its gradient against `p`, `n` and `r`.
+    #[function]
+    fn current(
+        &amp;self,
+        #[read(continuous_pin_value(tables.p))] p: f64,
+        #[read(continuous_pin_value(tables.n))] n: f64,
+        #[read(discrete_pin_value(tables.r))] r: f64,
+        #[write(term_value(tables.i))] i: &amp;mut f64,
+        #[partials(of = i, against(p, n, r))] gradient: &amp;mut [f64; 3],
+    ) -&gt; Result&lt;(), Fault&gt; {
+        let v = p - n;
+        *i = v / r;
+        *gradient = [1.0 / r, -1.0 / r, -v / (r * r)];
+        Ok(())
+    }
+}</pre>
+
+<p>The body of <code>current</code> is the method of step 3, unchanged. What is new is that each thing is said once, where it is declared:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>The attribute</th><th>On</th><th>Adds, on your own type</th></tr></thead>
+<tbody>
+<tr><td><code>#[shape_tables]</code></td><td>the structure of indices</td><td>the method <code>declare</code> of step 1, with one builder call per field, in the order of the fields</td></tr>
+<tr><td><code>#[continuous_pin(…)]</code>, <code>#[discrete_pin(…)]</code>, <code>#[term(…)]</code></td><td>a field</td><td>the one builder call for that entry; the field's name is the entry's name</td></tr>
+<tr><td><code>#[function]</code></td><td>a method</td><td><code>current_specification</code> of step 2 and <code>current_from_frame</code> of step 4</td></tr>
+<tr><td><code>#[read(…)]</code></td><td>a parameter taken by value</td><td>one <code>specification.read</code> and one <code>frame.read</code></td></tr>
+<tr><td><code>#[write(…)]</code></td><td>a parameter <code>&amp;mut T</code></td><td>one <code>specification.write</code> and one <code>frame.write</code></td></tr>
+<tr><td><code>#[partials(of = i, against(p, n, r))]</code></td><td>a parameter <code>&amp;mut [f64; N]</code></td><td>three <code>specification.partial</code> calls, and the storing of the gradient</td></tr>
+<tr><td><code>#[device_code(tables = ResistorTables)]</code></td><td>the <code>impl</code> block</td><td>the constant <code>CURRENT</code>, <code>declare_code</code> and <code>evaluate_function</code> of step 5</td></tr>
+</tbody></table></div>
+
+<p>What the tool adds to this listing is, line for line, what you wrote by hand in steps 1, 2, 4 and 5. A test of the attribute crate keeps a copy of that expansion as plain source and fails if the two ever differ, so you can always read what was added.</p>
+
+<p>What stays yours is the last piece of step 5, and it is identical in both forms: the function <code>shape()</code> and the <code>impl DeviceImplementation for Resistor</code>. The attributes never write them, so the builder and the trait stay in your file, where you can see them.</p>
+
+<h4>Three rules that keep the attributes plain</h4>
+
+<p>A tool that writes code for you can become hard to trust: something happens and you cannot see where. These attributes are held to three rules so that they stay plain to see through.</p>
+
+<ol class="steps">
+<li><strong>An attribute adds constants and methods to your own type, and nothing else.</strong> It implements no trait, declares no new type, keeps no global value and registers nothing behind you. Your own declaration is left as you wrote it.</li>
+<li><strong>The attributes know no list of the interface.</strong> <code>#[read(continuous_pin_value(tables.p))]</code> becomes <code>Read::continuous_pin_value(tables.p)</code>. If you name an aspect that does not exist, or give the index of the wrong table, the mistake is found by the Rust compiler itself, on your own text.</li>
+<li><strong>Position is order.</strong> The first <code>#[read]</code> parameter is read 0, the second is read 1. The first field of a kind is entry 0 of its table. The first <code>#[function]</code> method is function 0. There is no other numbering to learn.</li>
+</ol>
+
+<p>Inside <code>#[device_code(tables = ResistorTables)]</code>, the word <code>tables</code> in an attribute stands for the <code>ResistorTables</code> that <code>declare</code> handed back. This is the one thing an attribute takes from its surroundings, and it shows in the expansion as the parameter <code>tables: &amp;ResistorTables</code> of step 2.</p>
+
+<h3>A D flip-flop</h3>
+
+<p>The resistor was all analog. A flip-flop is all digital, and it brings the other half of the interface: a function that fires an event, a reaction, and a commit site.</p>
+
+<pre data-lang="rust" data-listing="flip_flop_with_attributes.rs#code">/// A D flip-flop. Its stored bit is the pin `q`.
+pub struct FlipFlop;
+
+/// Where each entry of a flip-flop's shape is.
+#[shape_tables]
+pub struct FlipFlopTables {
+    #[discrete_pin(linkage = port(0), layout = BIT)]
+    clk: DiscretePinIndex,
+    #[discrete_pin(linkage = port(1), layout = BIT)]
+    d: DiscretePinIndex,
+    #[discrete_pin(linkage = port(2), layout = BIT, initial_value = LOW)]
+    q: DiscretePinIndex,
+    #[event_pin(linkage = private)]
+    rise: EventPinIndex,
+}
+
+#[device_code(tables = FlipFlopTables)]
+impl FlipFlop {
+    /// Fires `rise` in the microstep in which the clock goes from low to high.
+    #[function]
+    fn rising_edge(
+        &amp;self,
+        #[read(discrete_pin_value(tables.clk))] now: u8,
+        #[read(discrete_pin_previous(tables.clk))] before: u8,
+        #[read(discrete_pin_changed(tables.clk))] changed: u8,
+        #[write(event_pin_fired(tables.rise))] fired: &amp;mut u8,
+    ) -&gt; Result&lt;(), Fault&gt; {
+        *fired = u8::from(changed == 1 &amp;&amp; now == 1 &amp;&amp; before == 0);
+        Ok(())
+    }
+
+    /// At a rising edge, asks for `q` to take the value of `d`.
+    #[reaction(triggering_events(tables.rise))]
+    fn capture(
+        &amp;self,
+        #[read(discrete_pin_value(tables.d))] d: u8,
+        #[commit_site(discrete_pin_value(tables.q), length = 1)] q: CommitSiteHandle&lt;'_, '_&gt;,
+    ) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
+        q.commit(&amp;d, 0.0)?;
+        Ok(ReactionOutcome::Continue)
+    }
+}</pre>
+
+<p><strong>The digital function.</strong> <code>rising_edge</code> reads three aspects of the same pin: the clock's value, its previous value, and whether it changed in this microstep. It writes the aspect <code>EVENT_PIN_FIRED</code> of the private event pin <code>rise</code>, and a true byte there fires the event. Nothing in the listing says "this function is digital". It writes a pin, so it is one, and the digital solver calls it whenever the clock changes. Because it reads a changed mark, it may write nothing but events: that is one of the nine rules, and <code>freeze</code> refuses a shape that breaks it.</p>
+
+<p><strong>The reaction.</strong> <code>#[reaction(triggering_events(tables.rise))]</code> declares a reaction and the event pins that trigger it. A reaction has reads, like a function, and it has no writes. In their place it has <strong>commit sites</strong>. The parameter <code>q</code> is one: <code>#[commit_site(discrete_pin_value(tables.q))]</code> declares that this reaction may commit to the value of the pin <code>q</code>, and gives the method a <code>CommitSiteHandle</code>, which is a handle on that one site.</p>
+
+<p><code>q.commit(&amp;d, 0.0)</code> asks: set this pin to the value of <code>d</code>, after a delay of 0 seconds. The solver queues the request. With no delay it is due at the next microstep, and until then <code>q</code> keeps its value. A handle has two more methods: <code>element</code>, which hands back the handle of one element of an array pin, and <code>fire</code>, for a site whose target is an event pin.</p>
+
+<p>A reaction returns <code>Result&lt;ReactionOutcome, Fault&gt;</code>. <code>ReactionOutcome::Continue</code> is the ordinary answer. <code>ReactionOutcome::Finish</code> ends the run after the present instant: it is the status <code>FINISH</code>.</p>
+
+<p>Here is what the attributes wrote for the reaction, so that you can see there is nothing more to it than there was for the function:</p>
+
+<pre data-lang="rust" data-listing="flip_flop_by_hand.rs#reaction">impl FlipFlop {
+    /// What `capture` is triggered by, reads and may commit to.
+    fn capture_specification(tables: &amp;FlipFlopTables) -&gt; ReactionSpecification&lt;'static&gt; {
+        let mut specification = ReactionSpecification::new("capture");
+        specification.triggered_by(tables.rise);
+        specification.read::&lt;u8&gt;(Read::discrete_pin_value(tables.d));
+        specification.commit_site(CommitSiteSpecification::discrete_pin(tables.q, 0, 1));
+        specification
+    }
+
+    /// Unpacks the frame of `capture` and calls it.
+    fn capture_from_frame(&amp;self, frame: &amp;mut ReactionFrameLens&lt;'_&gt;) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
+        let d = frame.read::&lt;u8&gt;(ReadPosition::at(0))?;
+        let q = frame.commit_site(CommitSiteIndex::at(0));
+        self.capture(d, q)
+    }
+}</pre>
+
+<p>The trait implementation gains one method, because this device has a reaction. <code>run_reaction</code> is the counterpart of <code>evaluate_function</code> and is added by <code>#[device_code]</code> in the same way.</p>
+
+<pre data-lang="rust" data-listing="flip_flop_by_hand.rs#wiring">impl FlipFlop {
+    /// The shape every flip-flop shares.
+    fn shape() -&gt; SharedShape {
+        let mut shape = ShapeBuilder::new();
+        let tables = FlipFlopTables::declare(&amp;mut shape);
+        FlipFlop::declare_code(&amp;mut shape, &amp;tables);
+        shape.freeze().expect("the flip-flop's shape follows the rules")
+    }
+}
+
+impl DeviceImplementation for FlipFlop {
+    fn default_shape() -&gt; &amp;'static SharedShape {
+        static SHAPE: OnceLock&lt;SharedShape&gt; = OnceLock::new();
+        SHAPE.get_or_init(FlipFlop::shape)
+    }
+    fn create(_values: &amp;ParameterValues&lt;'_&gt;) -&gt; Result&lt;(FlipFlop, SharedShape), Fault&gt; {
+        Ok((FlipFlop, FlipFlop::default_shape().clone()))
+    }
+    fn evaluate(&amp;self, function: FunctionIndex, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
+        self.evaluate_function(function, frame)
+    }
+    fn react(&amp;self, reaction: ReactionIndex, frame: &amp;mut ReactionFrameLens&lt;'_&gt;) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
+        self.run_reaction(reaction, frame)
+    }
+}</pre>
+
+<p>Where is the flip-flop's memory? Not in <code>FlipFlop</code>, which has no fields. It is the pin <code>q</code>, in the solver's store. The reaction reads <code>d</code> and commits to <code>q</code>, and that is the whole of the state.</p>
+
+<h3>A diode</h3>
+
+<p>A diode's current grows exponentially with its voltage, and that makes Newton's method fragile: one guess a little too high, and the computed current is a number too large to be useful. Every circuit simulator defends itself with <strong>limiting</strong>: while it iterates, the device is not evaluated at the voltage Newton proposed but at a nearby voltage that moved only a little since the previous iteration. This needs memory, the voltage of the previous iteration, and a device has none. So the memory is a <strong>limit</strong>, and the solver keeps it.</p>
+
+<p>A limit has four aspects. Two voltages are involved, and it helps to give them names. The <em>proposed</em> value is the junction voltage that follows from the present guess: anode minus cathode. The <em>held</em> value is the one the device will actually compute with in this iteration.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Aspect</th><th>What it is</th><th>Who touches it</th></tr></thead>
+<tbody>
+<tr><td><code>LIMIT_PROPOSED</code></td><td>the value that follows from the present guess</td><td>the limiting function writes it</td></tr>
+<tr><td><code>LIMIT_PREVIOUS</code></td><td>the held value of the iteration before</td><td>the limiting function reads it</td></tr>
+<tr><td><code>LIMIT_AGE</code></td><td>whether a previous value exists: 0 when nothing is held yet</td><td>the limiting function reads it</td></tr>
+<tr><td><code>LIMIT_VALUE</code></td><td>the held value of this iteration</td><td>the limiting function writes it; every other function reads it</td></tr>
+</tbody></table></div>
+
+<p>The diode has three functions. One limits. One computes the current at the held voltage. One says how strong the noise is.</p>
+
+<pre data-lang="rust" data-listing="diode.rs#tables">/// The thermal voltage at 300.15 K, in volts.
+const THERMAL_VOLTAGE: f64 = 0.025_865;
+/// The elementary charge, in coulombs.
+const ELEMENTARY_CHARGE: f64 = 1.602_176_634e-19;
+/// The junction voltage above which the exponential is steep enough to need limiting, in volts.
+const CRITICAL_VOLTAGE: f64 = 0.6;
+/// The most the held junction voltage may move in one iteration, in volts.
+const LARGEST_MOVE: f64 = 2.0 * THERMAL_VOLTAGE;
+
+/// A junction diode.
+pub struct Diode;
+
+/// Where each entry of a diode's shape is.
+#[shape_tables]
+pub struct DiodeTables {
+    #[continuous_pin(linkage = port(0))]
+    anode: ContinuousPinIndex,
+    #[continuous_pin(linkage = port(1))]
+    cathode: ContinuousPinIndex,
+    #[discrete_pin(linkage = parameter, layout = F64, initial_value = 1.0e-14_f64)]
+    saturation_current: DiscretePinIndex,
+    #[limit]
+    junction_voltage: LimitIndex,
+    #[small_signal_source(kind = noise)]
+    shot_noise: SmallSignalSourceIndex,
+    #[term(operator = direct, positive = anode, negative = cathode)]
+    current: TermIndex,
+}</pre>
+
+<p><strong>The limiting function</strong> comes first, because the other two read what it writes. It is three small methods: the decision, what the function reads and writes, and the code that moves values between the frame and the decision.</p>
+
+<pre data-lang="rust" data-listing="diode.rs#limit">impl Diode {
+    /// The position of `limit_junction` in `functions`: after the two that the attributes declared.
+    const LIMIT_JUNCTION: FunctionIndex = FunctionIndex::at(2);
+
+    /// The voltage to compute with in this iteration: the proposed one, unless the junction is forward biased and the
+    /// proposal jumped by more than the largest move since the previous iteration.
+    fn held_voltage(proposed: f64, previous: f64, age: u8) -&gt; f64 {
+        let step = proposed - previous;
+        let too_far = age != 0 &amp;&amp; proposed &gt; CRITICAL_VOLTAGE &amp;&amp; step.abs() &gt; LARGEST_MOVE;
+        if too_far { previous + LARGEST_MOVE.copysign(step) } else { proposed }
+    }
+
+    /// What `limit_junction` reads, writes and differentiates.
+    fn limit_junction_specification(tables: &amp;DiodeTables) -&gt; FunctionSpecification&lt;'static&gt; {
+        let mut specification = FunctionSpecification::new("limit_junction");
+        let anode = specification.read::&lt;f64&gt;(Read::continuous_pin_value(tables.anode));
+        let cathode = specification.read::&lt;f64&gt;(Read::continuous_pin_value(tables.cathode));
+        specification.read::&lt;f64&gt;(Read::limit_previous(tables.junction_voltage));
+        specification.read::&lt;u8&gt;(Read::limit_age(tables.junction_voltage));
+        let proposed = specification.write::&lt;f64&gt;(Write::limit_proposed(tables.junction_voltage));
+        specification.write::&lt;f64&gt;(Write::limit_value(tables.junction_voltage));
+        specification.partial(proposed, anode);
+        specification.partial(proposed, cathode);
+        specification
+    }
+
+    /// Proposes the junction voltage and chooses the one to compute with in this iteration.
+    fn limit_junction_from_frame(&amp;self, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
+        let anode = frame.read::&lt;f64&gt;(ReadPosition::at(0))?;
+        let cathode = frame.read::&lt;f64&gt;(ReadPosition::at(1))?;
+        let previous = frame.read::&lt;f64&gt;(ReadPosition::at(2))?;
+        let age = frame.read::&lt;u8&gt;(ReadPosition::at(3))?;
+        let proposed = anode - cathode;
+        frame.write(WritePosition::at(0), &amp;proposed)?;
+        frame.write(WritePosition::at(1), &amp;Diode::held_voltage(proposed, previous, age))?;
+        frame.partials(&amp;[1.0, -1.0])
+    }
+}</pre>
+
+<p><code>limit_junction</code> writes the proposed voltage, anode minus cathode, and its two derivatives, 1 and −1. Then it decides the held voltage, in <code>held_voltage</code>. On the first iteration (<code>age</code> is 0) there is nothing to compare with, so the held voltage is the proposed one. Later, if the junction is forward biased and the proposal jumped by more than two thermal voltages, the held voltage moves only that far in the same direction. The limiter of a production model uses a logarithmic step; this one is the same idea in three lines.</p>
+
+<p>This function is written against the lens, as step 4 of the resistor was, and the other two use the attributes. A function with many reads and writes is often plainer that way: with the attributes its four reads, two writes and one gradient would be seven annotated parameters of one method. A device may mix the two forms freely. <code>LIMIT_JUNCTION</code> is its position among the functions, after the two that the attributes declare.</p>
+
+<p><strong>The current and the noise</strong> are the two functions the attributes declare:</p>
+
+<pre data-lang="rust" data-listing="diode.rs#code">#[device_code(tables = DiodeTables)]
+impl Diode {
+    /// The current through the junction, computed at the held voltage.
+    #[function]
+    fn conduct(
+        &amp;self,
+        #[read(limit_value(tables.junction_voltage))] voltage: f64,
+        #[read(discrete_pin_value(tables.saturation_current))] saturation_current: f64,
+        #[read(small_signal_source_value(tables.shot_noise))] noise: f64,
+        #[write(term_value(tables.current))] current: &amp;mut f64,
+        #[partials(of = current, against(voltage, saturation_current, noise))] gradient: &amp;mut [f64; 3],
+    ) -&gt; Result&lt;(), Fault&gt; {
+        let exponential = (voltage / THERMAL_VOLTAGE).exp();
+        *current = saturation_current * (exponential - 1.0) + noise;
+        *gradient = [saturation_current * exponential / THERMAL_VOLTAGE, exponential - 1.0, 1.0];
+        Ok(())
+    }
+
+    /// The spectral density of the shot noise: twice the elementary charge times the current.
+    #[function]
+    fn shot_noise_density(
+        &amp;self,
+        #[read(limit_value(tables.junction_voltage))] voltage: f64,
+        #[read(discrete_pin_value(tables.saturation_current))] saturation_current: f64,
+        #[write(small_signal_source_strength(tables.shot_noise))] density: &amp;mut f64,
+    ) -&gt; Result&lt;(), Fault&gt; {
+        let current = saturation_current * ((voltage / THERMAL_VOLTAGE).exp() - 1.0);
+        *density = 2.0 * ELEMENTARY_CHARGE * current.abs();
+        Ok(())
+    }
+}</pre>
+
+<p><strong>The wiring</strong> adds the specification of the hand-written function after the ones <code>declare_code</code> added, and <code>evaluate</code> sends that one position to it and every other to the generated code:</p>
+
+<pre data-lang="rust" data-listing="diode.rs#wiring">impl Diode {
+    /// The shape every diode shares: the attributes' functions first, then the one written by hand.
+    fn shape() -&gt; SharedShape {
+        let mut shape = ShapeBuilder::new();
+        let tables = DiodeTables::declare(&amp;mut shape);
+        Diode::declare_code(&amp;mut shape, &amp;tables);
+        shape.function(Diode::limit_junction_specification(&amp;tables));
+        shape.freeze().expect("the diode's shape follows the rules")
+    }
+}
+
+impl DeviceImplementation for Diode {
+    fn default_shape() -&gt; &amp;'static SharedShape {
+        static SHAPE: OnceLock&lt;SharedShape&gt; = OnceLock::new();
+        SHAPE.get_or_init(Diode::shape)
+    }
+    fn create(_values: &amp;ParameterValues&lt;'_&gt;) -&gt; Result&lt;(Diode, SharedShape), Fault&gt; {
+        Ok((Diode, Diode::default_shape().clone()))
+    }
+    fn evaluate(&amp;self, function: FunctionIndex, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
+        match function {
+            Diode::LIMIT_JUNCTION =&gt; self.limit_junction_from_frame(frame),
+            other =&gt; self.evaluate_function(other, frame),
+        }
+    }
+}</pre>
+
+
+<p><strong>The current.</strong> <code>conduct</code> never sees the two pins. It reads the limit's value, the held voltage, and computes the current there. Its first partial is against that read: the conductance of the junction at the held voltage.</p>
+
+<p>This is where the solver does a piece of work for you. The current was computed at the held voltage, and the circuit needs it at the proposed one. The solver knows both values and knows the conductance, because you declared it as a partial against the limit, so it adds the conductance times the difference to the term. To fill its matrix it also needs the derivative of the current against the two pins, which <code>conduct</code> never read. It gets it by chaining: the conductance times the derivatives of the proposed voltage, which <code>limit_junction</code> declared. And it does not call the solve finished while the held and the proposed values differ by more than the tolerance, so a limited iteration is never mistaken for the answer.</p>
+
+<p>In each iteration the solver calls the functions that write a limit first and the functions that write terms second, so <code>conduct</code> always reads the voltage that <code>limit_junction</code> chose in the same iteration. You declared no order. It follows from what the two functions write.</p>
+
+<p><strong>The noise.</strong> A noise source has two aspects. Its <em>value</em> reads as 0 in every solve. <code>conduct</code> adds it to the current all the same and declares a partial against it, the last entry of the gradient, which is 1: this is how the device says "the noise enters here, as a current, with this gain". Its <em>strength</em> is the spectral density, and <code>shot_noise_density</code> writes it. An ordinary solve never needs that write, so it never calls the function; a noise analysis does. The report of the analysis then has one row for this source, under the name <code>shot_noise</code> and the path of the instance.</p>
+
+<p>One flag exists for devices that would rather do the correction themselves. A function marked <code>owns_limit_correction</code> writes the limit and the terms that depend on it in one call, declares no partial against the limit, and hands over values that are already corrected. The solver then only applies the convergence test. Models translated from other simulators often arrive in that form.</p>
+
+<h3>A comparator</h3>
+
+<p>A comparator looks at two analog voltages and produces a digital bit. It is the smallest device that crosses from the analog side to the digital side, and the thing that carries it across is a <strong>crossing</strong>.</p>
+
+<p>Analog code cannot fire an event: the analog solver works between instants. What analog code can do is write a real value into a crossing. The solver follows that value from one accepted solution to the next, and when it passes from non-positive to positive it locates the moment and fires the event pin that the crossing names. A crossing detects one direction only, so a comparator that switches both ways declares two.</p>
+
+<pre data-lang="rust" data-listing="comparator.rs#code">/// A comparator: `out` is high while `plus` is above `minus`.
+pub struct Comparator;
+
+/// Where each entry of a comparator's shape is.
+#[shape_tables]
+pub struct ComparatorTables {
+    #[continuous_pin(linkage = port(0))]
+    plus: ContinuousPinIndex,
+    #[continuous_pin(linkage = port(1))]
+    minus: ContinuousPinIndex,
+    #[discrete_pin(linkage = port(2), layout = BIT, initial_value = LOW)]
+    out: DiscretePinIndex,
+    #[event_pin(linkage = start)]
+    start: EventPinIndex,
+    #[event_pin(linkage = private)]
+    rose: EventPinIndex,
+    #[event_pin(linkage = private)]
+    fell: EventPinIndex,
+    #[crossing(event_pin = rose)]
+    rising: CrossingIndex,
+    #[crossing(event_pin = fell)]
+    falling: CrossingIndex,
+}
+
+#[device_code(tables = ComparatorTables)]
+impl Comparator {
+    /// The two values whose passage through zero the solver locates.
+    #[function]
+    fn difference(
+        &amp;self,
+        #[read(continuous_pin_value(tables.plus))] plus: f64,
+        #[read(continuous_pin_value(tables.minus))] minus: f64,
+        #[write(crossing_value(tables.rising))] rising: &amp;mut f64,
+        #[write(crossing_value(tables.falling))] falling: &amp;mut f64,
+    ) -&gt; Result&lt;(), Fault&gt; {
+        *rising = plus - minus;
+        *falling = minus - plus;
+        Ok(())
+    }
+
+    /// Sets the output: by the direction of the crossing, or at the start by comparing.
+    #[reaction(triggering_events(tables.start, tables.rose, tables.fell))]
+    fn decide(
+        &amp;self,
+        #[read(event_pin_fired(tables.rose))] rose: u8,
+        #[read(event_pin_fired(tables.fell))] fell: u8,
+        #[read(continuous_pin_value(tables.plus))] plus: f64,
+        #[read(continuous_pin_value(tables.minus))] minus: f64,
+        #[commit_site(discrete_pin_value(tables.out), length = 1)] out: CommitSiteHandle&lt;'_, '_&gt;,
+    ) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
+        let high = if rose == 1 { 1_u8 } else if fell == 1 { 0_u8 } else { u8::from(plus &gt; minus) };
+        out.commit(&amp;high, 0.0)?;
+        Ok(ReactionOutcome::Continue)
+    }
+}</pre>
+
+<p><strong>The tables.</strong> The two ports draw no current, so there is no term: a continuous pin with no term of its own only reads a node that other devices drive. <code>#[crossing(event_pin = rose)]</code> declares a crossing and names the event pin it fires; <code>rose</code> is another field of the same structure, declared above it. A crossing may also name two discrete pins that hold its tolerances in time and in value. Left out, as here, the session's own tolerances apply. The event pin <code>start</code> has the linkage <code>start</code>: it is on the session net that fires once when an analysis begins.</p>
+
+<p><strong>The function.</strong> <code>difference</code> writes the two crossing values. It writes analog tables, so it is an analog function, and the solver evaluates it at each accepted solution. It declares no partial: a crossing's value enters no equation.</p>
+
+<p><strong>The reaction.</strong> <code>decide</code> is triggered by three events. It reads the fired marks of <code>rose</code> and <code>fell</code> to know which one brought it here, and commits high or low accordingly. When neither fired, it was the start of the analysis, and there is no crossing to go by, so it reads the two continuous pins and compares them. A reaction may read a continuous pin: it receives the accepted solution of its instant.</p>
+
+<p>Why not compare the two voltages every time, and leave the fired marks out? Because a crossing is located <em>within a tolerance</em>. At the instant the solver reports the crossing, the difference is very close to zero and can be on either side of it. The direction of the crossing is certain; the sign of the difference at that instant is not.</p>
+
+<p>Reading a continuous pin has a cost that is worth knowing. An instant that runs such a reaction is a <em>landing</em> (<a class="ch" href="#simulation">chapter 10</a>): the analog solver must have an accepted solution at exactly that time before the reaction can run. Here that is no loss, since each of the three events is tied to the analog solution anyway.</p>
+
+<h3>A foreign device: a programmable counter with its own clock</h3>
+
+<p>The last device is of another kind. Imagine something that is not a circuit model at all: an emulator of a microcontroller, a block of firmware, a simulator of another sort. It has a clock of its own, much faster than anything else in the design, and it finds out what it will do next only by running. The interface has to answer two questions for it. How does a device with no memory hold a running machine? And how does it avoid being called once for every tick of its own clock?</p>
+
+<p>A small device shows both answers: a counter in the style of a microcontroller's timer. It counts from 0 up to a value <code>top</code>, one count every <code>period</code> seconds. When it passes <code>top</code> it starts again from 0 and toggles its output. A rising edge on <code>reset</code> starts the count again. And it is <em>programmable</em>: each time it wraps, it samples an analog control voltage and takes its next <code>top</code> from it, one count per 100 mV.</p>
+
+<pre data-lang="rust" data-listing="counter.rs#tables">/// A counter with a clock of its own. Its registers are private pins.
+pub struct Counter;
+
+/// Where each entry of a counter's shape is.
+#[shape_tables]
+pub struct CounterTables {
+    #[discrete_pin(linkage = port(0), layout = BIT)]
+    reset: DiscretePinIndex,
+    #[discrete_pin(linkage = port(1), layout = BIT, initial_value = LOW)]
+    out: DiscretePinIndex,
+    #[continuous_pin(linkage = port(2))]
+    control: ContinuousPinIndex,
+    #[discrete_pin(linkage = parameter, layout = F64, initial_value = 1.0e-6_f64)]
+    period: DiscretePinIndex,
+    #[discrete_pin(linkage = resolution, layout = F64)]
+    resolution: DiscretePinIndex,
+    #[discrete_pin(linkage = private, layout = BYTE, initial_value = 0_u8)]
+    count: DiscretePinIndex,
+    #[discrete_pin(linkage = private, layout = F64, initial_value = 0.0_f64)]
+    counted_until: DiscretePinIndex,
+    #[discrete_pin(linkage = private, layout = BYTE, initial_value = 9_u8)]
+    top: DiscretePinIndex,
+    #[event_pin(linkage = start)]
+    start: EventPinIndex,
+    #[event_pin(linkage = private)]
+    restart: EventPinIndex,
+    #[event_pin(linkage = private)]
+    wake: EventPinIndex,
+    #[event_pin(linkage = private)]
+    sample: EventPinIndex,
+}</pre>
+
+<p><strong>State is private pins.</strong> The counter's registers are three private discrete pins: <code>count</code>, the present count; <code>top</code>, the value it counts to; and <code>counted_until</code>, the time up to which <code>count</code> is true. That third one is what a device with its own clock always needs: a note of how far its own time has run. Because the registers are pins, the solver saves them in every checkpoint and puts them back on a rejected step, and the counter needs no code for either. A real emulator does the same with one large pin whose layout lists its registers and its memory.</p>
+
+<p><strong>A session net.</strong> <code>resolution</code> is a discrete pin linked to the session net of the same name. It holds the length of one tick in seconds, and the counter needs it to turn ticks into time.</p>
+
+<p>Two small pieces of code use the attributes. The first is the edge detector of the flip-flop again, on <code>reset</code>. The second is the reaction that programs <code>top</code>.</p>
+
+<pre data-lang="rust" data-listing="counter.rs#code">#[device_code(tables = CounterTables)]
+impl Counter {
+    /// Fires `restart` in the microstep in which `reset` goes from low to high.
+    #[function]
+    fn reset_rose(
+        &amp;self,
+        #[read(discrete_pin_value(tables.reset))] now: u8,
+        #[read(discrete_pin_previous(tables.reset))] before: u8,
+        #[read(discrete_pin_changed(tables.reset))] changed: u8,
+        #[write(event_pin_fired(tables.restart))] fired: &amp;mut u8,
+    ) -&gt; Result&lt;(), Fault&gt; {
+        *fired = u8::from(changed == 1 &amp;&amp; now == 1 &amp;&amp; before == 0);
+        Ok(())
+    }
+
+    /// Reads the control voltage and programs the top of the count: one count per 100 mV.
+    #[reaction(triggering_events(tables.sample))]
+    fn program(
+        &amp;self,
+        #[read(continuous_pin_value(tables.control))] control: f64,
+        #[commit_site(discrete_pin_value(tables.top), length = 1)] top: CommitSiteHandle&lt;'_, '_&gt;,
+    ) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
+        let counts = (control / 0.1).round().clamp(1.0, 255.0) as u8;
+        top.commit(&amp;counts, 0.0)?;
+        Ok(ReactionOutcome::Continue)
+    }
+}</pre>
+
+<p><strong>Only the samples cost a landing.</strong> <code>program</code> reads a continuous pin, so each instant that runs it is a landing and needs an analog solution at that time. That is why the analog reading is a reaction of its own, triggered by its own event. The main reaction below reads nothing analog, and runs without disturbing the analog solver at all.</p>
+
+<p>The main reaction, <code>run</code>, is written by hand against the builder and the lens. It has ten reads and five commit sites, far too many to be parameters of one method, and it shows the hand-written form of a reaction in full.</p>
+
+<pre data-lang="rust" data-listing="counter.rs#specification">impl Counter {
+    /// The position of `run` in `reactions`: after `program`, the one reaction the attributes declared.
+    const RUN: ReactionIndex = ReactionIndex::at(1);
+
+    /// What `run` is triggered by, reads and may commit to.
+    fn run_specification(tables: &amp;CounterTables) -&gt; ReactionSpecification&lt;'static&gt; {
+        let mut specification = ReactionSpecification::new("run");
+        specification.triggered_by(tables.start);
+        specification.triggered_by(tables.restart);
+        specification.triggered_by(tables.wake);
+        specification.read::&lt;u8&gt;(Read::discrete_pin_value(tables.count));              // read 0
+        specification.read::&lt;f64&gt;(Read::discrete_pin_value(tables.counted_until));     // read 1
+        specification.read::&lt;u8&gt;(Read::discrete_pin_value(tables.top));                // read 2
+        specification.read::&lt;u8&gt;(Read::discrete_pin_value(tables.out));              // read 3
+        specification.read::&lt;f64&gt;(Read::discrete_pin_value(tables.period));            // read 4
+        specification.read::&lt;f64&gt;(Read::discrete_pin_value(tables.resolution));        // read 5
+        specification.read::&lt;u8&gt;(Read::event_pin_fired(tables.restart));             // read 6
+        specification.read::&lt;f64&gt;(Read::time());                                       // read 7
+        specification.read::&lt;i64&gt;(Read::tick());                                       // read 8
+        specification.read::&lt;i64&gt;(Read::horizon());                                    // read 9
+        specification.commit_site(CommitSiteSpecification::discrete_pin(tables.count, 0, 1));          // site 0
+        specification.commit_site(CommitSiteSpecification::discrete_pin(tables.counted_until, 0, 8));  // site 1
+        specification.commit_site(CommitSiteSpecification::discrete_pin(tables.out, 0, 1));            // site 2
+        specification.commit_site(CommitSiteSpecification::event_pin(tables.sample));            // site 3
+        specification.commit_site(CommitSiteSpecification::event_pin(tables.wake).replaces_pending()); // site 4
+        specification
+    }
+}</pre>
+
+<p>The last three reads are aspects of the call environment and name no pin: the time of the instant in seconds, its tick, and the horizon. The last commit site is the timer, marked <code>replaces_pending</code>.</p>
+
+<pre data-lang="rust" data-listing="counter.rs#frame">impl Counter {
+    /// Runs the counter's own clock as far as it safely can, and asks to be woken for the rest.
+    fn run_from_frame(&amp;self, frame: &amp;mut ReactionFrameLens&lt;'_&gt;) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
+        let mut count = frame.read::&lt;u8&gt;(ReadPosition::at(0))?;
+        let mut counted_until = frame.read::&lt;f64&gt;(ReadPosition::at(1))?;
+        let top = frame.read::&lt;u8&gt;(ReadPosition::at(2))?;
+        let out = frame.read::&lt;u8&gt;(ReadPosition::at(3))?;
+        let period = frame.read::&lt;f64&gt;(ReadPosition::at(4))?;
+        let resolution = frame.read::&lt;f64&gt;(ReadPosition::at(5))?;
+        let restarted = frame.read::&lt;u8&gt;(ReadPosition::at(6))?;
+        let time = frame.read::&lt;f64&gt;(ReadPosition::at(7))?;
+        let tick = frame.read::&lt;i64&gt;(ReadPosition::at(8))?;
+        let horizon = frame.read::&lt;i64&gt;(ReadPosition::at(9))?;
+
+        if restarted == 1 {
+            count = 0;
+            counted_until = time;
+        }
+
+        // Nothing this reaction depends on can change before the horizon,
+        // so its own clock may run that far. A commit lands on the nearest tick: allow half of one.
+        let safe_until = time + (horizon - tick) as f64 * resolution + 0.5 * resolution;
+        let mut wrapped_at = None;
+        while wrapped_at.is_none() &amp;&amp; counted_until + period &lt;= safe_until {
+            counted_until += period;
+            if count &gt;= top {
+                count = 0;
+                wrapped_at = Some(counted_until);      // the first visible action: stop here
+            } else {
+                count += 1;
+            }
+        }
+
+        if let Some(at) = wrapped_at {
+            frame.commit_site(CommitSiteIndex::at(2)).commit(&amp;(1 - out), at - time)?;   // the edge keeps its exact time
+            frame.commit_site(CommitSiteIndex::at(3)).fire(at - time)?;            // sample the control voltage then
+        }
+        frame.commit_site(CommitSiteIndex::at(0)).commit(&amp;count, 0.0)?;
+        frame.commit_site(CommitSiteIndex::at(1)).commit(&amp;counted_until, 0.0)?;
+        frame.commit_site(CommitSiteIndex::at(4)).fire(counted_until + period - time)?;   // wake me for the next count
+        Ok(ReactionOutcome::Continue)
+    }
+}</pre>
+
+<p>Four ideas are in this method, and they are the four that any device with a clock of its own uses.</p>
+
+<ol class="steps">
+<li><strong>The state comes in as reads and leaves as commits.</strong> The method copies <code>count</code> and <code>counted_until</code> out of the frame, works on the copies, and commits the new values at the end. Between two calls the method holds nothing. If the solver calls it twice for the same instant, both calls start from the same reads.</li>
+<li><strong>The horizon says how far it may run.</strong> <code>HORIZON</code> is the last tick through which nothing that triggers this reaction, and nothing it reads, can change. Up to that time the counter's future is decided, so the method steps its own clock, count by count, through as many periods as fit. One call does the work of all of them. An emulator runs its instructions in this loop.</li>
+<li><strong>It stops at its first visible action.</strong> When the count wraps, the output toggles, and something else in the design may act on that. So the loop stops there. The toggle is committed with the delay <code>at - time</code>, so the edge is placed at its exact time although it was computed early, and <code>sample</code> is fired with the same delay.</li>
+<li><strong>"Wake me at" is a commit to a private event pin.</strong> The last commit fires <code>wake</code> at the time of the next count the method could not run. <code>wake</code> triggers this same reaction, so the counter is called again then. The site is marked <code>replaces_pending</code>: each new commit through it removes the one still waiting. When a reset arrives in between, the method runs, sets a new wake time, and the old one is gone.</li>
+</ol>
+
+<p>Follow it with the defaults: a period of 1 µs and a <code>top</code> of 9. From 0 the counter needs ten periods to wrap, so the output toggles every 10 µs. If nothing else in the design can disturb it, the horizon is far away, and each call runs straight to the next wrap: one call per toggle, where a counter woken at each of its counts would have taken ten.</p>
+
+<p>The solver may find, after the call, that something will change earlier than it had assumed. It then calls the reaction again for the same instant with a smaller horizon, and only the commits of the last call stand. The method needs no code for this, because it started from its reads and kept nothing.</p>
+
+<p>The shape is built as before, with one more line for the reaction written by hand, and <code>react</code> sends each index to the right place.</p>
+
+<pre data-lang="rust" data-listing="counter.rs#wiring">impl Counter {
+    /// The shape every counter shares.
+    fn shape() -&gt; Result&lt;SharedShape, ShapeRefused&gt; {
+        let mut shape = ShapeBuilder::new();
+        let tables = CounterTables::declare(&amp;mut shape);
+        Counter::declare_code(&amp;mut shape, &amp;tables);              // `reset_rose`, and `program` as reaction 0
+        shape.reaction(Counter::run_specification(&amp;tables));     // `run` as reaction 1
+        shape.freeze()
+    }
+}
+
+impl DeviceImplementation for Counter {
+    fn default_shape() -&gt; &amp;'static SharedShape {
+        static SHAPE: OnceLock&lt;SharedShape&gt; = OnceLock::new();
+        SHAPE.get_or_init(|| Counter::shape().expect("the shape of a counter passes validation"))
+    }
+    fn create(_values: &amp;ParameterValues&lt;'_&gt;) -&gt; Result&lt;(Counter, SharedShape), Fault&gt; {
+        Ok((Counter, Counter::default_shape().clone()))
+    }
+    fn evaluate(&amp;self, function: FunctionIndex, frame: &amp;mut FunctionFrameLens&lt;'_&gt;) -&gt; Result&lt;(), Fault&gt; {
+        self.evaluate_function(function, frame)
+    }
+    fn react(&amp;self, reaction: ReactionIndex, frame: &amp;mut ReactionFrameLens&lt;'_&gt;) -&gt; Result&lt;ReactionOutcome, Fault&gt; {
+        if reaction == Counter::RUN { self.run_from_frame(frame) } else { self.run_reaction(reaction, frame) }
+    }
+}</pre>
+
+<h4>When the state cannot be a pin</h4>
+
+<p>Some foreign devices cannot hand over their state: the emulator is another program, or a piece of hardware on a cable. Such a device keeps its state outside the solver, and the solver cannot rewind it. The interface has one honest answer: mark the reaction <code>irreversible</code>. The solver then never runs that reaction ahead of the accepted analog time, gives it an exact horizon, and calls it once per instant.</p>
+
+<p>The price is real. Every instant that runs an irreversible reaction is a landing, so the analog solver must step to each of them, and a session that contains one cannot be rewound by the host. A device that can express its state as a pin, as the counter does, should.</p>
+
+<h3>The compile errors</h3>
+
+<p>When an attribute is used in a way that cannot be turned into a device, the build stops with a message at the exact word that is wrong. There are ten such messages. Each names what is wrong and what to write; Annex E of the device ABI specification lists all ten.</p>
+
+<p>Take the most common: a parameter that was given no attribute.</p>
+
+<pre data-lang="rust" data-held="tests/book/listings/compile_errors.txt">#[function]
+fn current(
+    &self,
+    #[read(continuous_pin_value(tables.p))] p: f64,
+    n: f64,
+    #[write(term_value(tables.i))] i: &mut f64,
+) -> Result<(), Fault> {
+    *i = p - n;
+    Ok(())
+}</pre>
+
+<pre data-lang="text" data-held="tests/book/listings/compile_errors.txt">error: `n` is neither read nor written: add #[read(...)], #[write(...)], #[partials(...)] or #[commit_site(...)]
+  --> src/resistor.rs:5:5
+   |
+ 5 |     n: f64,
+   |     ^</pre>
+
+<p>Every parameter of a function is one entry of one list, so a parameter that is on no list has no meaning, and the tool says so. The full set:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>You wrote</th><th>The message</th></tr></thead>
+<tbody>
+<tr><td>a parameter other than <code>&amp;self</code> with no attribute</td><td><code>`n` is neither read nor written: add #[read(...)], #[write(...)], #[partials(...)] or #[commit_site(...)]</code></td></tr>
+<tr><td>two attributes on one parameter</td><td><code>`n` has two ABI attributes; a parameter is one entry of one list</code></td></tr>
+<tr><td><code>#[partials(of = w, against(r))]</code> where <code>w</code> is not a <code>#[write]</code> parameter of this function, or <code>r</code> is not a <code>#[read]</code> one</td><td><code>`w` is not a #[write] parameter of `current`</code></td></tr>
+<tr><td>a gradient whose array is not as long as its list of reads</td><td><code>the gradient of `i` lists 3 reads and its type holds 2</code></td></tr>
+<tr><td><code>#[write]</code> or <code>#[partials]</code> on a parameter that is not <code>&amp;mut T</code>; or <code>#[read]</code> on a reference</td><td><code>a write is a `&amp;mut T`: the function fills it</code>; <code>a read is taken by value: the frame gives no alignment (ABI §8.1)</code></td></tr>
+<tr><td><code>#[commit_site]</code> in a function; or <code>#[write]</code> or <code>#[partials]</code> in a reaction</td><td><code>a function writes, a reaction commits (ABI §7)</code></td></tr>
+<tr><td><code>#[reaction]</code> with no <code>triggering_events(…)</code></td><td><code>a reaction names the event pins that trigger it: #[reaction(triggering_events(...))]</code></td></tr>
+<tr><td>another return type</td><td><code>a function returns Result&lt;(), Fault&gt;</code>; <code>a reaction returns Result&lt;ReactionOutcome, Fault&gt;</code></td></tr>
+<tr><td>a method with no <code>&amp;self</code>, or one that is generic, <code>async</code> or <code>unsafe</code></td><td><code>an ABI function is a plain method taking &amp;self</code></td></tr>
+<tr><td>a key or an attribute that does not exist</td><td><code>unknown key `positiv`; `term` takes: operator, positive, negative, state_tolerance, maximum_delay, compaction_relative_tolerance, compaction_absolute_tolerance, name</code></td></tr>
+</tbody></table></div>
+
+<p>Everything else is caught by the Rust compiler with its own messages, because of the second rule: the attributes pass your words through. Give a read the index of the wrong table and you get an ordinary type error, pointing at the index:</p>
+
+<pre data-lang="rust" data-held="tests/book/listings/compile_errors.txt">#[read(continuous_pin_value(tables.r))] r: f64,     // `r` is a DiscretePinIndex</pre>
+
+<pre data-lang="text" data-held="tests/book/listings/compile_errors.txt">error[E0308]: mismatched types
+  --> src/resistor.rs:22:37
+   |
+22 |     #[read(continuous_pin_value(tables.r))] r: f64,
+   |                                 ^^^^^^^^ expected `ContinuousPinIndex`, found `DiscretePinIndex`</pre>
+
+<p>Two mistakes are found later than the build, when the shape is frozen. A read whose type has another size than its aspect, a potential read as a 32-bit number for example, is refused by <code>freeze</code> with the name of the function and the read. And a shape that breaks one of the nine rules is refused with the rule and the entry. Both happen in the first line of your own test, before any solver is involved.</p>
+
+<h3>Testing a device</h3>
+
+<p>A device takes little to test, for one reason: a function is pure. The same values in give the same values out, with no setup and nothing to clean up. Three tests are worth writing for every device.</p>
+
+<p><strong>The shape is accepted.</strong> Build the shape and check that <code>freeze</code> accepts it. This runs the whole validation: every index in range, every linkage allowed where it is used, every read and write permitted to the kind of code that makes it.</p>
+
+<p><strong>The method computes what you meant.</strong> With the attributes, or with step 3 by hand, the physics is a plain method. Call it with numbers and compare.</p>
+
+<p><strong>The gradient is the derivative.</strong> A wrong partial is the most common fault in a hand-written device, and the hardest to see: the simulation still runs, and merely converges badly or not at all. Check each partial against a <em>finite difference</em>: move one read a little up and a little down, and divide the change of the result by the size of the move.</p>
+
+<pre data-lang="rust" data-listing="resistor_by_hand.rs#testing">#[test]
+fn the_shape_of_a_resistor_is_accepted() {
+    Resistor::shape().expect("the shape passes validation");
+}
+
+#[test]
+fn a_resistor_carries_one_milliampere_per_volt_at_one_kilohm() {
+    let (mut i, mut gradient) = (0.0, [0.0; 3]);
+    Resistor.current(3.0, 2.0, 1.0e3, &amp;mut i, &amp;mut gradient).expect("the current");
+    assert!((i - 1.0e-3).abs() &lt; 1.0e-15);
+}
+
+#[test]
+fn the_gradient_of_the_current_is_its_derivative() {
+    // The current at a point, without its gradient.
+    let current_at = |p: f64, n: f64, r: f64| {
+        let (mut i, mut gradient) = (0.0, [0.0; 3]);
+        Resistor.current(p, n, r, &amp;mut i, &amp;mut gradient).expect("the current");
+        i
+    };
+    let (p, n, r, move_by) = (3.0, 2.0, 1.0e3, 1.0e-6);
+    let (mut i, mut gradient) = (0.0, [0.0; 3]);
+    Resistor.current(p, n, r, &amp;mut i, &amp;mut gradient).expect("the current");
+
+    let against_p = (current_at(p + move_by, n, r) - current_at(p - move_by, n, r)) / (2.0 * move_by);
+    let against_n = (current_at(p, n + move_by, r) - current_at(p, n - move_by, r)) / (2.0 * move_by);
+    let against_r = (current_at(p, n, r + move_by) - current_at(p, n, r - move_by)) / (2.0 * move_by);
+    assert!((gradient[0] - against_p).abs() &lt; 1.0e-9);
+    assert!((gradient[1] - against_n).abs() &lt; 1.0e-9);
+    assert!((gradient[2] - against_r).abs() &lt; 1.0e-9);
+}</pre>
+
+<p>The mark <code>#[test]</code> is an attribute of the language itself: it makes a function a test. <code>.expect("…")</code> stops the test with that text if the call failed. <code>current_at</code> is a small function declared in place, between two bars, for use in this test only.</p>
+
+<p>You do not have to write the third test by hand for every function. The crate <code>piperine-abi</code> has a <strong>partials verifier</strong> that does it through <code>evaluate</code>, for every partial a function declares. Given an instance, the number of a function and the bytes of its reads, it calls the function, moves each read that a partial names, calls again, and compares each declared derivative with its finite difference.</p>
+
+<p>It lists every partial that disagrees, with the declared and the measured value. At a point where a limit is active, that is, where the held and the proposed values differ, it skips the comparison and says so, because there the function is deliberately not the derivative of what it reads. A debug session of the solver runs the same check on every device while it simulates.</p>
+
+<p>When a shape is refused, the refusal is a value with five parts: the rule, the table, the name of the entry, its origin and a detail. Give two ports the position 0, for example, and <code>freeze</code> refuses with the rule <code>LinkageRepeated</code> and the name of the second pin. An entry declared with an attribute carries the file, line and column of its declaration as its origin, so the refusal points into your source.</p>
+
+<p>Last, a technique for the cautious. A device written twice, once by hand and once with the attributes, must give the same shape, entry by entry, and for the same reads the same writes and partials, byte for byte. The attribute crate tests itself this way on six devices: a resistor, a capacitor, a diode, a flip-flop, a comparator and a converter from digital to analog. The same comparison works between any two implementations of one device, such as a compiled model and a hand-written device.</p>
+
+<h3>Checking a device library</h3>
+
+<p>The tests above look at your device from inside, in the language you wrote it in. The solver looks from outside: it has a file, the symbol <code>piperine_abi_1</code>, some shapes and four entry points. The command <code>piperine abi-check</code> takes the same view. It opens a library, makes instances of every device type in it, calls their entries at many points, and compares what comes back with the rules of the device ABI. It asks nothing about the language, so it is the test to run on a library that somebody else wrote.</p>
+
+<p>The library of this section is written in C. Its one device type, <code>comparing_resistor</code>, is a resistor with a third port that says whether its voltage is over a threshold. The source is the file <code>device.c</code> among the fixtures of the crate <code>piperine-abi-conformance</code>. A C compiler makes the library with <code>cc -std=c11 -shared -fPIC device.c -o libdevice.so -lm</code>, and <code>piperine abi-check libdevice.so</code> checks it. The first lines of the answer are these:</p>
+
+<pre data-lang="text" data-cli-output="piperine abi-check libdevice.so" data-cli-library="" data-cli-lines="1-14">checking libdevice.so
+§2.2 comparing_resistor: passed
+§2.3 comparing_resistor: passed
+§2.5 comparing_resistor `conductance`: passed
+§2.5 comparing_resistor `threshold`: passed
+§3.3 comparing_resistor: passed
+§8.1.4 comparing_resistor: not exercised: none of the 3 creations tried faults, and none left a message
+§8.1.1 comparing_resistor `current`: passed
+§8.1.1 comparing_resistor `margins`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.1 comparing_resistor `conductance_holds`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.2 comparing_resistor `current`: passed
+§8.1.2 comparing_resistor `margins`: passed
+§8.1.2 comparing_resistor `conductance_holds`: passed
+§8.1.3 comparing_resistor `current`: passed
+§8.1.3 comparing_resistor `margins`: passed
+§8.1.3 comparing_resistor `conductance_holds`: passed
+§8.1.4 comparing_resistor `current`: passed
+§8.1.4 comparing_resistor `margins`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.1.4 comparing_resistor `conductance_holds`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.4 comparing_resistor `current`: passed
+§8.4 comparing_resistor `margins`: passed
+§8.4 comparing_resistor `conductance_holds`: passed
+§8.1.1 comparing_resistor `compare`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.2 comparing_resistor `compare`: passed
+§8.1.3 comparing_resistor `compare`: passed
+§8.1.4 comparing_resistor `compare`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.3 comparing_resistor: passed
+§8.5 comparing_resistor `compare`: passed
+§8.6 comparing_resistor `compare`: passed
+§12.2 comparing_resistor: passed
+§12.5 comparing_resistor: passed
+§12.6 comparing_resistor: passed
+§3.2 comparing_resistor: passed
+§8.2 comparing_resistor: passed
+§1.1 every device type: not exercised: a struct laid out otherwise is read as other values, so a wrong layout shows as another failure or as none
+§2.1 every device type: not exercised: the loader finds the symbol; that the library stays valid and unwritten until the process ends is not seen
+§11.3 every device type: not exercised: the loader refuses a library of another minor version or size before the kit has a device type
+§11.5 every device type: not exercised: the loader refuses a library of another revision before the kit has a device type
+§12.3 every device type: not exercised: a commit made after its call returned, or on another thread, reaches no queue the kit still holds
+§12.7 every device type: not exercised: state a library keeps shows only when a result depends on it, which sections 8.4, 8.5 and 12.2 judge
+§12.8 every device type: not exercised: a thread that still runs after `destroy` leaves nothing the kit reads
+26 passed, 0 failed, 0 not applicable, 14 not exercised</pre>
+
+<p>Each line is one check, in four parts: the section of the ABI, the device type, the function or the reaction when the check is about one, and the verdict. There are four verdicts.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Verdict</th><th>What it says</th></tr></thead>
+<tbody>
+<tr><td><code>passed</code></td><td>The rule was put to the test, and the device kept it.</td></tr>
+<tr><td><code>failed</code></td><td>The device broke the rule, in the way the rest of the line describes.</td></tr>
+<tr><td><code>not applicable</code></td><td>The rule is about something this device does not have.</td></tr>
+<tr><td><code>not exercised</code></td><td>The rule may be kept or broken: no call the command made could show which, and the line says why.</td></tr>
+</tbody></table></div>
+
+<p>The fourth verdict deserves attention, because it is not a pass. Section 8.1.1 is about how a call fails: it comes back with a status, and nothing else crosses the boundary. The function <code>current</code> has a value it refuses, so the check saw it fail and judged it. The function <code>margins</code> accepted every point tried, so there was no failure to look at. That is no fault of the device. It is a question you must answer in another way, with a test of your own.</p>
+
+<p>The last line of the answer, which the listing leaves out, counts the verdicts: <code>26 passed, 0 failed, 0 not applicable, 14 not exercised</code>. The exit code is 0 when some check passed and none failed, 1 when a check failed or the file is no device library, and 2 when the command line itself is wrong.</p>
+
+<p><strong>A broken device.</strong> The same source has a switch for each rule it can break. The switch <code>BREAK_PARTIAL</code> gives one partial of the current the wrong sign, the fault this chapter called the hardest to see. Compile with <code>-DBREAK_PARTIAL</code>, check again, and one line changes:</p>
+
+<pre data-lang="text" data-cli-output="piperine abi-check libdevice.so" data-cli-library="BREAK_PARTIAL" data-cli-exit="1" data-cli-lines="20">checking libdevice.so
+§2.2 comparing_resistor: passed
+§2.3 comparing_resistor: passed
+§2.5 comparing_resistor `conductance`: passed
+§2.5 comparing_resistor `threshold`: passed
+§3.3 comparing_resistor: passed
+§8.1.4 comparing_resistor: not exercised: none of the 3 creations tried faults, and none left a message
+§8.1.1 comparing_resistor `current`: passed
+§8.1.1 comparing_resistor `margins`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.1 comparing_resistor `conductance_holds`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.2 comparing_resistor `current`: passed
+§8.1.2 comparing_resistor `margins`: passed
+§8.1.2 comparing_resistor `conductance_holds`: passed
+§8.1.3 comparing_resistor `current`: passed
+§8.1.3 comparing_resistor `margins`: passed
+§8.1.3 comparing_resistor `conductance_holds`: passed
+§8.1.4 comparing_resistor `current`: passed
+§8.1.4 comparing_resistor `margins`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.1.4 comparing_resistor `conductance_holds`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.4 comparing_resistor `current`: failed: partial 1, of write 0 at byte 0 against read 1 at byte 0, is 9.52878439755182e-4 where the finite difference is -9.528784397406587e-4; the reads: ContinuousPinValue 0 = [94, e5, 02, 97, 50, a8, fd, bf] (-1.8535924815063014e0 as a real), ContinuousPinValue 1 = [ae, 5a, e7, 3d, f0, c3, f8, bf] (-1.5478365343202927e0 as a real), DiscretePinValue 0 = [8a, 16, 2f, de, 52, 39, 4f, 3f] (9.52878439755182e-4 as a real)
+§8.4 comparing_resistor `margins`: passed
+§8.4 comparing_resistor `conductance_holds`: passed
+§8.1.1 comparing_resistor `compare`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.2 comparing_resistor `compare`: passed
+§8.1.3 comparing_resistor `compare`: passed
+§8.1.4 comparing_resistor `compare`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.3 comparing_resistor: passed
+§8.5 comparing_resistor `compare`: passed
+§8.6 comparing_resistor `compare`: passed
+§12.2 comparing_resistor: passed
+§12.5 comparing_resistor: passed
+§12.6 comparing_resistor: passed
+§3.2 comparing_resistor: passed
+§8.2 comparing_resistor: passed
+§1.1 every device type: not exercised: a struct laid out otherwise is read as other values, so a wrong layout shows as another failure or as none
+§2.1 every device type: not exercised: the loader finds the symbol; that the library stays valid and unwritten until the process ends is not seen
+§11.3 every device type: not exercised: the loader refuses a library of another minor version or size before the kit has a device type
+§11.5 every device type: not exercised: the loader refuses a library of another revision before the kit has a device type
+§12.3 every device type: not exercised: a commit made after its call returned, or on another thread, reaches no queue the kit still holds
+§12.7 every device type: not exercised: state a library keeps shows only when a result depends on it, which sections 8.4, 8.5 and 12.2 judge
+§12.8 every device type: not exercised: a thread that still runs after `destroy` leaves nothing the kit reads
+25 passed, 1 failed, 0 not applicable, 14 not exercised</pre>
+
+<p>Read it from the left. Section 8.4 is the one that says what <code>evaluate</code> owes the solver. Partial 1 is the derivative of the first result, the current, against the second read, the voltage at <code>n</code>. The device declares a positive slope. The command moved that voltage a little, called the function again, and measured the same size with a minus. The values of all the reads follow, as bytes and as numbers, so you can repeat the very call in a test of your own.</p>
+
+<p><strong>What a pass does not say.</strong> The command judges the calls it made, so a pass means that no broken rule was found at those points. It knows the rules of the interface and nothing of physics: a resistor that carries twice the current it should, with partials to match, passes every check. The last lines of every answer name seven sections that no call can show, each with its reason. And a device that ends the whole process takes the command down with it. The name of a check is written before the check starts, so the last line on the screen then tells you where it happened.</p>
+
+<h3>The pieces, in one place</h3>
+
+<p>This section lists what the chapter used, for when you come back to look something up. It is a table to consult, not to read through: the record, with every key of every attribute, is Annex E of the device ABI specification.</p>
+
+<h4>The builder</h4>
+
+<p><code>ShapeBuilder::new()</code> makes an empty builder. It has one method per table, each taking a specification and handing back the typed index of the new entry: <code>continuous_pin</code>, <code>discrete_pin</code>, <code>event_pin</code>, <code>term</code>, <code>limit</code>, <code>small_signal_source</code>, <code>crossing</code>, <code>operating_point_variable</code>, <code>trace</code>, <code>function</code> and <code>reaction</code>. <code>freeze</code> validates and hands back the shared shape or a refusal.</p>
+
+<p>A linkage is made by <code>Linkage::private()</code>, <code>Linkage::port(position)</code>, <code>Linkage::parameter()</code>, or the constructor named after a session net; <code>.optional()</code> marks it optional.</p>
+
+<h4>The specifications of code</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Call</th><th>What it declares</th></tr></thead>
+<tbody>
+<tr><td><code>FunctionSpecification::new(name)</code></td><td>a function with no reads and no writes yet</td></tr>
+<tr><td><code>.read::&lt;T&gt;(Read)</code></td><td>the next read, taken as the type <code>T</code>; hands back its position</td></tr>
+<tr><td><code>.write::&lt;T&gt;(Write)</code></td><td>the next write; hands back its position</td></tr>
+<tr><td><code>.partial(write, read)</code></td><td>one derivative, of that write against that read</td></tr>
+<tr><td><code>.partial_at(write, write_offset, read, read_offset)</code></td><td>the same for a real inside a write or a read that has several fields</td></tr>
+<tr><td><code>.owns_limit_correction()</code></td><td>the flag of a function that corrects for its own limit</td></tr>
+<tr><td><code>ReactionSpecification::new(name)</code></td><td>a reaction with nothing declared yet</td></tr>
+<tr><td><code>.triggered_by(EventPinIndex)</code></td><td>one event pin that triggers it</td></tr>
+<tr><td><code>.commit_site(CommitSiteSpecification)</code></td><td>the next commit site; hands back its index</td></tr>
+<tr><td><code>.irreversible()</code></td><td>the flag of a reaction the solver cannot take back</td></tr>
+</tbody></table></div>
+
+<p>On a read of a discrete pin that is an array, <code>.element(n)</code> picks one element and <code>.whole_array()</code> asks for the whole, which the method then receives as an <code>ArrayView</code>.</p>
+
+<h4>The lenses</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Call</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>FunctionFrameLens::read::&lt;T&gt;(position)</code></td><td>copies one read out of the frame</td></tr>
+<tr><td><code>.write(position, &amp;value)</code></td><td>copies one result into the frame</td></tr>
+<tr><td><code>.partials(&amp;[f64])</code></td><td>stores the partials, in the declared order</td></tr>
+<tr><td><code>.wanted(partial)</code></td><td>says whether this call needs that partial, for a function that would rather not compute an expensive one in vain</td></tr>
+<tr><td><code>.array(position)</code></td><td>the view of a read of a whole array</td></tr>
+<tr><td><code>ReactionFrameLens::read::&lt;T&gt;(position)</code></td><td>copies one read out of the frame</td></tr>
+<tr><td><code>.commit_site(CommitSiteIndex)</code></td><td>the handle of one commit site</td></tr>
+<tr><td><code>CommitSiteHandle::commit(&amp;value, after)</code></td><td>asks for the pin to take the value after that many seconds</td></tr>
+<tr><td><code>.element(element)</code></td><td>the handle of one element of an array pin</td></tr>
+<tr><td><code>.fire(after)</code></td><td>asks for the event pin to fire after that many seconds</td></tr>
+</tbody></table></div>
+
+<p>A type can be read and written through a lens when it is <em>plain data</em>: a number, or a structure of those with a fixed arrangement in memory. The crate marks such types with the trait <code>PlainOldData</code>.</p>
+
+<h4>The seventeen attributes</h4>
+
+<p>Four attributes do the work, and thirteen more are written inside them to describe a field or a parameter. Each is named after the piece of the interface it declares.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Attribute</th><th>Goes on</th><th>Declares</th></tr></thead>
+<tbody>
+<tr><td><code>#[shape_tables]</code></td><td>a structure whose fields are typed indices</td><td>the pins and the analog tables of a shape</td></tr>
+<tr><td><code>#[continuous_pin(linkage, unit, hold_potential, potential_tolerance, flow_tolerance)]</code></td><td>a field <code>ContinuousPinIndex</code></td><td>a continuous pin</td></tr>
+<tr><td><code>#[discrete_pin(linkage, layout, unit, initial_value, element_count, untracked, record_stream, relaxed_loop_allowed, structural, where_condition)]</code></td><td>a field <code>DiscretePinIndex</code></td><td>a discrete pin and its five flags</td></tr>
+<tr><td><code>#[event_pin(linkage)]</code></td><td>a field <code>EventPinIndex</code></td><td>an event pin</td></tr>
+<tr><td><code>#[term(operator, positive, negative, state_tolerance, maximum_delay, compaction_relative_tolerance, compaction_absolute_tolerance, interpolation)]</code></td><td>a field <code>TermIndex</code></td><td>a term; the operator is <code>direct</code>, <code>time_derivative</code>, <code>delay</code> or <code>convolution</code>, and a delay's <code>interpolation</code> is <code>linear</code>, <code>quadratic</code> or <code>mixed</code></td></tr>
+<tr><td><code>#[limit]</code></td><td>a field <code>LimitIndex</code></td><td>a limit</td></tr>
+<tr><td><code>#[small_signal_source(kind)]</code></td><td>a field <code>SmallSignalSourceIndex</code></td><td>a small-signal source; the kind is <code>noise</code> or <code>stimulus</code></td></tr>
+<tr><td><code>#[crossing(event_pin, time_tolerance, value_tolerance)]</code></td><td>a field <code>CrossingIndex</code></td><td>a crossing</td></tr>
+<tr><td><code>#[operating_point_variable(layout)]</code></td><td>a field <code>OperatingPointVariableIndex</code></td><td>an operating-point variable</td></tr>
+<tr><td><code>#[trace(layout)]</code></td><td>a field <code>TraceIndex</code></td><td>a trace</td></tr>
+<tr><td><code>#[device_code(tables = T)]</code></td><td>an <code>impl</code> block</td><td>the two code tables of a shape</td></tr>
+<tr><td><code>#[function(name, owns_limit_correction)]</code></td><td>a method</td><td>a function</td></tr>
+<tr><td><code>#[reaction(triggering_events(…), irreversible)]</code></td><td>a method</td><td>a reaction</td></tr>
+<tr><td><code>#[read(aspect(index), element = n | whole_array)]</code></td><td>a parameter taken by value</td><td>one read</td></tr>
+<tr><td><code>#[write(aspect(index))]</code></td><td>a parameter <code>&amp;mut T</code></td><td>one write</td></tr>
+<tr><td><code>#[partials(of = w, against(r1, r2, …))]</code></td><td>a parameter <code>&amp;mut [f64; N]</code></td><td>the gradient of one write: N partials</td></tr>
+<tr><td><code>#[commit_site(aspect(index), offset, length, minimum_delay, replaces_pending)]</code></td><td>a parameter <code>CommitSiteHandle</code></td><td>one commit site</td></tr>
+</tbody></table></div>
+
+<p>A key that is a flag of the interface is written bare, as <code>structural</code> or <code>replaces_pending</code>. A key that is a field is written <code>key = value</code>. In a field attribute, a value such as <code>positive = p</code> names another field of the same structure, declared above it. The attributes cover a shape with a fixed list of entries; a shape whose number of entries depends on a parameter is built with the builder, and the two mix, since <code>declare</code> is an ordinary method.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table>
+  <thead><tr><th>You expected</th><th>What happens</th></tr></thead>
+  <tbody>
+  <tr><td>A field of the device's own type is a good place for its state.</td><td>The solver may repeat, skip or undo calls, and the field would disagree with the simulation. Declare a private discrete pin and commit to it.</td></tr>
+  <tr><td>A function may cache its last result in the instance to save time.</td><td>It may keep scratch that nothing can observe, and no more. The solver already skips a call whose reads did not change.</td></tr>
+  <tr><td>A wrong partial makes the simulation give wrong answers.</td><td>Usually it makes Newton's method converge slowly or not at all, with correct equations. Run the partials verifier.</td></tr>
+  <tr><td>A reaction can compare two voltages at a crossing to learn its direction.</td><td>The crossing is located within a tolerance, so the sign at that instant is not certain. Read which event fired.</td></tr>
+  <tr><td>The order of the methods in the <code>impl</code> block is a matter of taste.</td><td>With the attributes, position is order: the first <code>#[function]</code> is function 0. Moving a method renumbers the ones after it, which is harmless as long as you use the generated constants and no literal numbers.</td></tr>
+  </tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Write the tables and the one function of a capacitor with the attributes. It is the resistor with two changes. (The term's operator is <code>time_derivative</code>, and the method writes a charge, <code>c * (p - n)</code>, as the term's value, with the gradient <code>[c, -c, p - n]</code>. Nothing in the method differentiates in time: the operator asks the solver to.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>You have now written against the interface that every compiled model uses, and nothing in a design tells the two kinds apart: a device by hand is placed, connected, probed and swept like any module. The counter is the pattern for anything that brings a machine of its own. The microcontroller of Part 4 reaches the solver through this same interface, with its firmware running behind a reaction.</p>
+
+<p>This is the end of the part for authors of libraries. What follows is reference, to consult when a question comes up: the cheat sheet, the library, the command line, the host, the solver's options. <a class="ch" href="#abi">Chapter 45</a> is the guide to the device interface, and the place to go when a rule of this chapter needs its reason.</p>
+</section>
