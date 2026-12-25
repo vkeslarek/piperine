@@ -92,18 +92,12 @@ impl TraitTyping<'_, '_> {
     /// the type: the `impl` is in the crate of the trait or of the type, every supertrait is
     /// implemented, every item of the trait without a default is defined and none the trait lacks is,
     /// each with the trait's signature under `Self = T` and the trait's arguments, and no item is `pub`.
+    /// The crate and `pub` rules hold for every trait. `Repr` has its signatures from §2 (`repr_impl_rules`), and `Resolve`
+    /// has its shape, its items and its supertrait `Discrete` from §4 rule 8, each `E0203` (`ResolveImpls::check`).
     fn trait_impl_rules(&mut self, decl: DeclarationId) {
         let DeclarationKind::Impl(data) = self.state.design.declaration_data(decl).kind.clone() else { return };
         let Some(path) = data.trait_ else { return };
         let language_trait = self.state.traits.impls().iter().find(|entry| entry.declaration == decl).and_then(|entry| entry.language_trait);
-        if language_trait == Some(LanguageItem::Repr) {
-            self.repr_impl_rules(decl, data.self_value_type);
-            return;
-        }
-        if language_trait == Some(LanguageItem::Resolve) {
-            crate::types::analog::nature::ResolveImpls::new(self).check(decl);
-            return;
-        }
         let Some(PomResolution::Declaration(trait_decl)) = self.state.design.path_node(path).segments.last().map(|segment| segment.resolution) else { return };
         let (file, span) = (self.state.design.declaration_data(decl).file, self.state.design.declaration_data(decl).span);
         // a value type, a nature, a bundle or a module type (§3.1.9)
@@ -111,13 +105,26 @@ impl TraitTyping<'_, '_> {
         let trait_name = self.state.design.declaration_data(trait_decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let head = format!("`impl {trait_name} for {}`", self_ty.source_name(self.state.design));
         self.impl_crate_rule(decl, trait_decl, data.self_value_type, &head, file, span);
-        self.supertrait_rule(trait_decl, &self_ty, &head, file, span);
-        let substitution = self.trait_substitution(trait_decl, path, &self_ty, file, span);
-        let (trait_items, impl_items) = (self.state.design.declaration_data(trait_decl).children.clone(), self.state.design.declaration_data(decl).children.clone());
+        let impl_items = self.state.design.declaration_data(decl).children.clone();
         let items = |owner: &[DeclarationId], this: &Self| -> Vec<(String, DeclarationId)> {
             owner.iter().filter(|child| matches!(this.state.design.declaration_data(**child).kind, DeclarationKind::Fn(_) | DeclarationKind::Const(_))).filter_map(|child| Some((this.state.design.declaration_data(*child).name.as_ref()?.text.clone(), *child))).collect()
         };
-        let (declared, defined) = (items(&trait_items, self), items(&impl_items, self));
+        let defined = items(&impl_items, self);
+        for (name, item) in &defined {
+            let data = self.state.design.declaration_data(*item);
+            if data.public {
+                self.coded(data.file, "E0187", data.span, format!("{head}: the item `{name}` is written `pub`, and an item of a trait impl has the visibility of the trait (§3.7.11)"), "`pub` in a trait impl");
+            }
+        }
+        if language_trait == Some(LanguageItem::Resolve) {
+            crate::types::analog::nature::ResolveImpls::new(self).check(decl);
+            return;
+        }
+        self.supertrait_rule(trait_decl, &self_ty, &head, file, span);
+        let hand_written_repr = language_trait == Some(LanguageItem::Repr);
+        let substitution = if hand_written_repr { None } else { self.trait_substitution(trait_decl, path, &self_ty, file, span) };
+        let trait_items = self.state.design.declaration_data(trait_decl).children.clone();
+        let declared = items(&trait_items, self);
         for (name, item) in &declared {
             if !defined.iter().any(|(own, _)| own == name) && !self.state.traits.has_default(*item) {
                 self.coded(file, "E0187", span, format!("{head} leaves out `{name}`, which the trait has no default for (§3.7.4)"), "an item the trait requires");
@@ -125,13 +132,13 @@ impl TraitTyping<'_, '_> {
         }
         for (name, item) in &defined {
             let (item_file, item_span) = (self.state.design.declaration_data(*item).file, self.state.design.declaration_data(*item).span);
-            if self.state.design.declaration_data(*item).public {
-                self.coded(item_file, "E0187", item_span, format!("{head}: the item `{name}` is written `pub`, and an item of a trait impl has the visibility of the trait (§3.7.11)"), "`pub` in a trait impl");
-            }
             match declared.iter().find(|(declared, _)| declared == name) {
                 None => self.coded(item_file, "E0187", item_span, format!("{head} defines `{name}`, which the trait does not have (§3.7.4)"), "an item the trait lacks"),
                 Some((_, required)) => self.signature_rule(*required, *item, substitution.as_ref(), &head, name),
             }
+        }
+        if hand_written_repr {
+            self.repr_impl_rules(decl, &self_ty, &head);
         }
     }
 

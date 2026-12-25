@@ -3,7 +3,7 @@
 //! `const WIDTH: u32`, an `encode` to `[bool; WIDTH]` and a `decode` back to `Option<Self>`; the
 //! type then has `Repr` of `WIDTH` levels, so a carrier may hold it and `T::WIDTH` reads it.
 
-use crate::pom::{DeclarationId, DeclarationKind, LanguageItem, BodyTypeId};
+use crate::pom::{DeclarationId, DeclarationKind, LanguageItem};
 
 use super::TraitTyping;
 use crate::types::generics::bounds::BoundCheck;
@@ -105,31 +105,11 @@ impl TraitTyping<'_, '_> {
         self.state.result.reached.len() > before
     }
 
-    /// Holds the `impl Repr for T` `decl` to §2: it defines `WIDTH`, `encode` and `decode` and no other
-    /// item, `WIDTH` is a `u32`, `encode` takes `Self` and returns `[bool; WIDTH]`, `decode` takes
-    /// `[bool; WIDTH]` and returns `Option<Self>`. Each is `E0187` naming `Repr` and the type.
-    pub(super) fn repr_impl_rules(&mut self, decl: DeclarationId, self_ty: BodyTypeId) {
-        let (file, span) = (self.state.design.declaration_data(decl).file, self.state.design.declaration_data(decl).span);
-        let Some(own) = self.expressions().lower_type(self_ty) else { return };
-        let head = format!("`impl Repr for {}`", own.source_name(self.state.design));
-        let repr = self.state.design.language_items().declaration(LanguageItem::Repr);
-        for item in Self::REPR_ITEMS {
-            if self.state.traits.library_item(decl, item).is_none() {
-                let name = self.state.design.language_items().declaration(item).and_then(|declaration| self.state.design.declaration_data(declaration).name.as_ref()).map_or_else(String::new, |name| name.text.clone());
-                self.coded(file, "E0187", span, format!("{head} leaves out `{name}`, which §2 requires"), "an item of `Repr` left out");
-            }
-        }
-        let children = self.state.design.declaration_data(decl).children.clone();
-        for child in children {
-            let item = self.state.design.declaration_data(child);
-            let (item_file, item_span, name) = (item.file, item.span, item.name.as_ref().map_or_else(String::new, |n| n.text.clone()));
-            if !matches!(item.kind, DeclarationKind::Fn(_) | DeclarationKind::Const(_)) {
-                continue;
-            }
-            if repr.and_then(|repr| self.state.traits.item(repr, &name)).is_none() {
-                self.coded(item_file, "E0187", item_span, format!("{head} defines `{name}`, which `Repr` does not have (§2)"), "an item `Repr` lacks");
-            }
-        }
+    /// The signatures §2 gives the items of the `impl Repr for T` `decl`, `own` being `T` and `head` the words of the `impl`:
+    /// `WIDTH` is a `u32`, `encode` takes `Self` and returns `[bool; WIDTH]`, `decode` takes `[bool; WIDTH]` and returns
+    /// `Option<Self>`. Each is `E0187` naming `Repr` and the type. Which items it defines is the rule of every trait `impl`.
+    pub(super) fn repr_impl_rules(&mut self, decl: DeclarationId, own: &CheckedType, head: &str) {
+        let own = own.clone();
         let Some(width) = self.hand_written_levels(&own) else { return };
         let levels = CheckedType::array(CheckedType::Bool, u64::from(width));
         let Some(decoded) = CheckedType::optional(self.state.design, own.clone()) else { return };

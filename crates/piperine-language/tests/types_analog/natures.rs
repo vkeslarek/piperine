@@ -173,8 +173,6 @@ fn an_impl_resolve_of_another_shape_is_e0203() {
     let wrong = [
         // `StandardValue` is not the nature's value
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64, bool> for Total { fn resolve<const N: usize>(d: [f64; N]) -> bool { false } }\nmodule Top() { }",
-        // a continuous nature
-        "impl Resolve<f64> for Electrical { fn resolve<const N: usize>(d: [f64; N]) -> f64 { 0.0 } }\nmodule Top() { }",
         // the parameter is not `[X; N]`
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: f64) -> f64 { d } }\nmodule Top() { }",
         // the result is not `StandardValue`
@@ -193,6 +191,10 @@ fn an_impl_resolve_of_another_shape_is_e0203() {
         let diagnostics = Types::check_model(&source.design).expect_err(text);
         assert_eq!(diagnostics.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>().first().map(String::as_str), Some("E0203"), "{text}");
     }
+    // a continuous nature: of `std`, so the crate rule (§3.7.7) refuses the impl too, before the shape is judged
+    let continuous = Source::new("impl Resolve<f64> for Electrical { fn resolve<const N: usize>(d: [f64; N]) -> f64 { 0.0 } }\nmodule Top() { }");
+    let diagnostics = Types::check_model(&continuous.design).expect_err("a continuous nature");
+    assert_eq!(diagnostics.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0187", "E0203"]);
     let source = Source::new("nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64, bool> for Total { fn resolve<const N: usize>(d: [f64; N]) -> bool { false } }\nmodule Top() { }");
     let diagnostics = Types::check_model(&source.design).expect_err("E0203");
     assert!(diagnostics[0].diagnostic.message.contains("Total"), "{}", diagnostics[0].diagnostic.message);

@@ -226,6 +226,39 @@ fn an_impl_is_written_in_the_crate_of_the_trait_or_of_the_type() {
 }
 
 #[test]
+fn an_impl_of_repr_or_resolve_is_held_to_the_crate_rule() {
+    // §3.7.7: `Repr` and `Resolve` are traits like any other, so an `impl` in a crate that declares neither the trait nor the
+    // type is `E0187`
+    use piperine_language::pom::CrateGraph;
+    let mut graph = CrateGraph::new();
+    let app = graph.add_crate("app", "app/lib.msl").unwrap();
+    let util = graph.add_crate("util", "util/lib.msl").unwrap();
+    graph.add_dependency(app, "util", util).unwrap();
+    let lib = "pub enum E { A, B }\npub nature Pad;\nimpl Discrete<bool> for Pad {}\n";
+    let repr = "use util::E;\nimpl Repr for E { const WIDTH: u32 = 1; fn encode(self) -> [bool; 1] { [match self { E::A => false, E::B => true }] } fn decode(b: [bool; 1]) -> Option<E> { if b[0] { Some(E::B) } else { Some(E::A) } } }\n";
+    let resolve = "use util::Pad;\nimpl Resolve<bool> for Pad { fn resolve<const N: usize>(d: [bool; N]) -> bool { false } }\n";
+    for src in [repr, resolve] {
+        let design = Design::builder().source("app/lib.msl", src).source("util/lib.msl", lib).crates(graph.clone()).build();
+        assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
+        let found = piperine_language::types::Types::check_model(&design).err().unwrap_or_default();
+        assert_eq!(found.iter().map(|d| d.diagnostic.code.as_ref()).collect::<Vec<_>>(), ["E0187"], "{src}: {found:?}");
+        assert!(found[0].diagnostic.message.contains("declares neither the trait nor the type"), "{found:?}");
+    }
+}
+
+#[test]
+fn an_item_of_an_impl_of_repr_or_resolve_is_not_pub() {
+    // §3.7.11: an item of a trait impl has the visibility of the trait, `Repr` and `Resolve` as any other
+    let repr = "#[derive(PartialEq)] enum Pick { A, B }\nimpl Repr for Pick { const WIDTH: u32 = 1; pub fn encode(self) -> [bool; 1] { [self == Pick::B] } fn decode(b: [bool; 1]) -> Option<Pick> { if b[0] { Some(Pick::B) } else { Some(Pick::A) } } }\n";
+    let resolve = "nature Pad; impl Discrete<bool> for Pad {}\nimpl Resolve<bool> for Pad { pub fn resolve<const N: usize>(d: [bool; N]) -> bool { false } }\n";
+    for (src, name) in [(repr, "encode"), (resolve, "resolve")] {
+        let found = GenericSources::e0187_messages(src);
+        assert_eq!(found.len(), 1, "{src}: {found:?}");
+        assert!(found[0].contains(&format!("the item `{name}` is written `pub`")), "{}", found[0]);
+    }
+}
+
+#[test]
 fn trait_methods_resolve_on_values_through_bounds_and_by_path() {
     // §3.7.8: a trait's method on a value is the impl's item or the trait's default (`Callee::Method`), through a
     // bound it is the trait's function (`Callee::Bound`), and `Tr::f(x)` and `T::f(x)` call a trait item by path
