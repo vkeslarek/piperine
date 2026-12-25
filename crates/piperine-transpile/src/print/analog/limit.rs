@@ -110,7 +110,7 @@ impl<'a> AnalogPrinter<'a> {
         let params = self.block_params(&reads)?;
         let site_origin = self.body.limits().get(site_index as usize).map_or_else(|| self.body.origin(), |s| &s.origin);
         let returns = if site.seed.is_some() { "(R, impl Fn(R, R) -> R, R)" } else { "(R, impl Fn(R, R) -> R)" };
-        t.comment(&format!("{}.analog, `limit` site `{name}`: its input, its function and its seed", self.body.name()), site_origin);
+        t.comment(&format!("{}.analog, `limit` site `{name}`: its input, its function and its seed", Text::body_label(self.body.name())), site_origin);
         t.line(&format!("fn {name}_limit_block<R: RuntimeReal>({}) -> {returns} {{", params));
         let mut lines = self.slice_lines(mode, &slice)?;
         let mut tuple = vec![self.values.expression(site.input)?, self.values.limiter(site.function)?];

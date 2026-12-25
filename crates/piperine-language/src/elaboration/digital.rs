@@ -5,6 +5,7 @@ pub(super) mod carrier_arrays;
 pub(super) mod carriers;
 mod chosen_positions;
 mod drive_loops;
+mod frame_carriers;
 pub(super) mod drive_overlaps;
 pub(super) mod drives;
 pub(super) mod element_commits;

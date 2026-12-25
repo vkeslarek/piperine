@@ -1,6 +1,7 @@
 //! `HostValue`: a value a host gives a param or a port, of any kind the language has. A batch carries the values of its points
 //! as these: `JointParams::value` reads the ones a session opens with, and `Session::set` and `Session::drive` take one later.
 
+use crate::failure::Failure;
 use crate::table::TableCell;
 
 /// A value a host gives a param or a port (host document B2.1).
@@ -19,6 +20,30 @@ pub enum HostValue {
 }
 
 impl HostValue {
+    /// The whole number under which an `f64` holds each one: 2^53.
+    pub(crate) const EVERY_INTEGER: f64 = 9_007_199_254_740_992.0;
+
+    /// The number `text` writes, for a key that is read as an `f64`. `None` for a text that is no number; `E0802` for a whole number written
+    /// digit by digit that no `f64` is: it would become another one.
+    pub fn number(text: &str) -> Option<Result<f64, Failure>> {
+        let number = text.parse::<f64>().ok()?;
+        if HostValue::holds_digits(text, number) {
+            return Some(Ok(number));
+        }
+        let message = format!("`{text}` is a whole number an `f64` does not hold, and it is read as one: the nearest is {number:.0}. An axis that lists its values holds every digit");
+        Some(Err(Failure::Host { code: "E0802", message }))
+    }
+
+    /// Whether `number`, read from `text`, is what `text` writes; asked of a text that is digits alone, any other being a real.
+    pub(crate) fn holds_digits(text: &str, number: f64) -> bool {
+        let digits = text.strip_prefix(['-', '+']).unwrap_or(text);
+        if digits.is_empty() || !digits.bytes().all(|digit| digit.is_ascii_digit()) {
+            return true;
+        }
+        let significant = digits.trim_start_matches('0');
+        format!("{:.0}", number.abs()) == if significant.is_empty() { "0" } else { significant }
+    }
+
     /// The text a host would write for it: `1000`, `-3`, `true`, `Fast`, `10xz`. A real is the shortest decimal that reads
     /// back as the same value, with an exponent where the plain digits would be long (`1e-12`).
     pub fn shown(&self) -> String {

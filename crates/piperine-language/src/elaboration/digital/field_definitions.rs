@@ -73,7 +73,7 @@ impl DigitalLowering<'_, '_, '_> {
         let structure = &self.state.digital.structure;
         let defined = structure.drives.iter().filter(|drive| drive.carrier == carrier && drive.after.is_none()).count() as u64;
         let elements = structure.carriers[carrier as usize].count.unwrap_or(1);
-        let Some(decl) = self.state.structure.frames.iter().find_map(|frame| frame.carriers.iter().find(|(_, held)| **held == carrier).map(|(decl, _)| *decl)) else { return };
+        let Some(decl) = self.state.structure.frames.iter().find_map(|frame| frame.carriers.declared_as(carrier).first().copied()) else { return };
         if defined >= elements && self.declared_start(decl).is_some() {
             self.initial_value_under_definitions(decl, instance);
         }

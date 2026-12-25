@@ -220,25 +220,14 @@ impl CircuitInstance {
     }
 
     /// DC sensitivity analysis (`.sens`): `∂(output)/∂(param)` at the
-    /// operating point over the restamp path — see
+    /// operating point, carried through its solve — see
     /// `SensitivitySolver`.
     pub fn sensitivity(
         &mut self,
-        options: crate::analyses::finite_difference_sensitivity::SensitivityAnalysisOptions,
+        options: crate::analyses::dc_sensitivity::SensitivityAnalysisOptions,
         context: AnalysisContext,
-    ) -> crate::circuit::result::Result<crate::analyses::finite_difference_sensitivity::SensitivitySolver<'_>> {
-        crate::analyses::finite_difference_sensitivity::SensitivitySolver::new(self, options, context)
-    }
-
-    /// DC adjoint sensitivity: `∂(output)/∂(param)`
-    /// at the operating point from **one** transpose solve of `Jᵀλ = ∂f/∂x`,
-    /// combined with each parameter's `∂F/∂p` — see [`AdjointSolver`](crate::analyses::adjoint::AdjointSolver).
-    pub fn adjoint(
-        &mut self,
-        options: crate::analyses::adjoint::AdjointOptions,
-        context: AnalysisContext,
-    ) -> crate::circuit::result::Result<crate::analyses::adjoint::AdjointSolver<'_>> {
-        crate::analyses::adjoint::AdjointSolver::new(self, options, context)
+    ) -> crate::circuit::result::Result<crate::analyses::dc_sensitivity::SensitivitySolver<'_>> {
+        crate::analyses::dc_sensitivity::SensitivitySolver::new(self, options, context)
     }
 
     /// Periodic steady state via single shooting — see

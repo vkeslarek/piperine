@@ -88,7 +88,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
         let name = format!("delay{site}_maximum");
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         let mut t = Text::new();
-        t.comment(&format!("{}.delay {site}: its maximum", printer.body.name()), &delay.origin);
+        t.comment(&format!("{}.delay {site}: its maximum", Text::body_label(printer.body.name())), &delay.origin);
         t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> R {{", printer.block_params(&reads)?));
         printer.input_block(&mut t, f.mode, &[bound], value)?;
         t.line("}");

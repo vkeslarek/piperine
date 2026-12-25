@@ -26,6 +26,17 @@ impl MatrixBlocks {
         blocks
     }
 
+    /// The block of `row`, by its least row.
+    pub(super) fn of_row(&self, row: usize) -> usize {
+        self.first[row]
+    }
+
+    /// The unknowns of the blocks of `rows`.
+    pub(super) fn together_with(&self, rows: &[usize]) -> Vec<bool> {
+        let blocks: BTreeSet<usize> = rows.iter().map(|row| self.first[*row]).collect();
+        self.first.iter().map(|first| blocks.contains(first)).collect()
+    }
+
     /// The least row known to be connected to `row`.
     fn root(&self, mut row: usize) -> usize {
         while self.first[row] != row {
@@ -55,6 +66,8 @@ impl MatrixBlocks {
 pub(super) struct Losses {
     /// By unknown. One that lost its derivative stays without it to the end of the run: its charges remember the time it had none.
     unknowns: Vec<Option<u32>>,
+    /// By unknown, one that stands on a corner at the last point: the next solve may give it one again.
+    turned: Vec<Option<u32>>,
     /// The slots last changed at an instant whose time has no derivative.
     late: BTreeMap<u32, u32>,
     /// The slots whose value has none.
@@ -64,7 +77,7 @@ pub(super) struct Losses {
 impl Losses {
     /// Nothing is lost of a circuit of `size` unknowns.
     pub(super) fn new(size: usize) -> Losses {
-        Losses { unknowns: vec![None; size], ..Losses::default() }
+        Losses { unknowns: vec![None; size], turned: vec![None; size], ..Losses::default() }
     }
 
     /// Before the slots are told again: `changed` were changed at an instant that moves by `instant`.
@@ -95,7 +108,23 @@ impl Losses {
 
     /// Why `unknown` has no derivative; `None` when it has one.
     pub(super) fn unknown(&self, unknown: usize) -> Option<u32> {
-        self.unknowns.get(unknown).copied().flatten()
+        self.unknowns.get(unknown).copied().flatten().or_else(|| self.turned.get(unknown).copied().flatten())
+    }
+
+    /// The unknowns `reached` marks stand on a corner at the point; the reason one does first stays.
+    pub(super) fn turn(&mut self, reached: &[bool], reason: u32) {
+        self.turned.iter_mut().zip(reached).filter(|(_, reached)| **reached).for_each(|(turned, _)| *turned = Some(turned.unwrap_or(reason)));
+    }
+
+    /// The unknowns on a corner at the point, marked, by reason.
+    pub(super) fn turned(&self) -> BTreeMap<u32, Vec<bool>> {
+        let reasons: BTreeSet<u32> = self.turned.iter().flatten().copied().collect();
+        reasons.into_iter().map(|reason| (reason, self.turned.iter().map(|turned| *turned == Some(reason)).collect())).collect()
+    }
+
+    /// Another solve begins: it stands on no corner yet.
+    pub(super) fn clear_turned(&mut self) {
+        self.turned.fill(None);
     }
 
     /// `unknown` has no derivative; the reason it lost it for first stays.
@@ -106,11 +135,13 @@ impl Losses {
     /// `unknown` is a value of the host's from here on.
     pub(super) fn regain_unknown(&mut self, unknown: usize) {
         self.unknowns[unknown] = None;
+        self.turned[unknown] = None;
     }
 
     /// Every unknown has its derivative again: an equilibrium remembers no solve before it.
     pub(super) fn forget_unknowns(&mut self) {
         self.unknowns.fill(None);
+        self.clear_turned();
     }
 
     /// Takes the derivative of the unknowns in the blocks of `blocks` that read a value without one; `reading` tells the
@@ -148,6 +179,11 @@ impl Losses {
                 return Ok(Some(reason));
             }
         }
+        for (reason, unknowns) in self.turned() {
+            if reads(&unknowns, &[])? {
+                return Ok(Some(reason));
+            }
+        }
         Ok(None)
     }
 }
@@ -178,6 +214,20 @@ mod tests {
         losses.changed(&[DeliveredChange { slot: AnalogCopySlot(7), bytes: vec![0] }], Ok(0.0));
         assert!(losses.slots().is_empty());
         assert_eq!(losses.unknown(0), Some(5));
+    }
+
+    #[test]
+    fn a_corner_takes_the_derivative_at_its_point_alone() {
+        let mut losses = Losses::new(3);
+        losses.turn(&[false, true, false], 4);
+        losses.turn(&[false, true, true], 6);
+        assert_eq!([0, 1, 2].map(|unknown| losses.unknown(unknown)), [None, Some(4), Some(6)]);
+        assert_eq!(losses.reached(|unknowns, _| Ok(unknowns[2])).unwrap(), Some(6));
+        // it spreads to no block, and is gone at the next solve
+        losses.spread(&MatrixBlocks::of(3, &[(0, 1)]), |_, _| Ok(Vec::new())).unwrap();
+        assert_eq!(losses.unknown(0), None);
+        losses.clear_turned();
+        assert_eq!(losses, Losses::new(3));
     }
 
     #[test]

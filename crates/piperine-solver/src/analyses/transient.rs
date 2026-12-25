@@ -160,6 +160,7 @@ impl<'a> TransientSolver<'a> {
         }
 
         let gshunt = context.tolerances.gshunt;
+        let policy = context.policy.clone();
         let request = options.gradients.clone();
         let gradients = request.map(|request| ForwardSensitivity::new(request, circuit, gshunt, options.ttol)).transpose()?;
         let size = circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);
@@ -196,7 +197,7 @@ impl<'a> TransientSolver<'a> {
             options,
             initial_conditions: Vec::new(),
             plan,
-            policy: piperine_analog_solver::tolerances::Policy::default(),
+            policy,
             sets: Vec::new(),
             net_writes: Vec::new(),
             reentry_state: None,

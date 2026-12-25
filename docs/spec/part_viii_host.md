@@ -162,6 +162,9 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
     `Logic<N>` is refused with `E0802`. A `Logic<N>` param (§8.1.15) is written as the same
     pattern, whole (`--param Top.pat=01zx`, or a `set` of the text), or by the path of one plane leaf
     (`Top.pat.binary`), at any `N`: the planes are written exactly, never through an `f64`.
+    A whole number is written exactly too, at any width, or refused. The ends and the step of an axis (a
+    `Dc` sweep's, or one of a batch) are `f64`, so a point of an integer param that no `f64` is, and an end or a
+    step written with digits no `f64` holds, are `E0802`; the values an axis lists are read from their digits.
 
 **Suspended transients.** A **suspended transient** is one that stopped at an instant `(t, n)`
 before its end and can go on from there. A **wait** is what the host asks it to stop at.
@@ -471,7 +474,9 @@ batch (`sweeps`, `mc`, `optimize`) takes `gradients` as a lone run does, and eac
 gives its own. A `dc` run may differentiate by the param it sweeps: the derivative at each point
 is that of a shift of the whole sweep, and a real carrier that keeps a value committed at an
 earlier point keeps its sensitivity too. A field that holds no value (a `None`) has no
-gradient, and that is not 0. A value that is not a float has none: it acts on a record through the times of
+gradient, and that is not 0. A `sens` run gives the sensitivity of each printed node and flow by each param of
+`wrt` at the operating point: the one `op` gives by the params of `gradients`, missing and refused where that one is.
+A value that is not a float has none: it acts on a record through the times of
 the events it causes. A param that reaches a device only through a param another instance
 derives from it has the derivative of the whole chain. Where a derivative cannot be given, the
 diagnostic stands in the place of the number, and it is never 0.
@@ -517,9 +522,19 @@ solved value, times the param, with the rounding of the value.
   derivative by any param that moves the two apart.
 - Of a crossing that grazes or cannot be told, only the params that move something `e` reads lose the
   derivative (**PARA REVISAO**).
-- **A value on a corner or a jump** (`P0010`, **PARA REVISAO**): what a reaction or a device writes
-  where it jumps or turns a corner has no derivative by a param that moves what it reads, also when
-  the param moves it by less than its rounding.
+- **A value on a corner or a jump** (`P0010`, **PARA REVISAO**): what any body writes, a reaction, a
+  definition or an `analog` block, where it jumps or turns a corner has no derivative by a param that
+  moves what it reads, also when the param moves it by less than its rounding.
+  - The number stays where the two sides have the same derivative, to `1e-6` of it, where the param
+    does not move the value across the corner (a tie nothing moves, two values that meet and move
+    alike), and in every result the corner does not reach.
+  - In an `analog` block the sides are looked at along the motion of the whole solution, up to
+    `1.6e-8` of the value of what moves: a corner that near is told as one the value stands on. A
+    jump of less than `1e-6` of the value is not told, nor is a difference between the sides that is
+    less than the rounding of the solve in every unknown.
+  - On a row of a `transient` the loss is of that row, unless a term keeps the value for a later step
+    (`ddt`, `delay`, `convolve`, `last_accepted`): what that term gives then has none to the end of
+    the run.
 - A diagnostic replaces the number of every record and signal that depends on the named event,
   through whatever reads it, and of no other: the rest of the design keeps its numbers. The
   equations that a missing carrier or a missing event time reaches are those of its connected
@@ -558,8 +573,8 @@ solved value, times the param, with the rounding of the value.
 - `prev()` of a real carrier, or of one element of an array of them, in an `analog` block, once the
   carrier has moved with the param; and a param of `gradients` that reaches an `analog` block by
   its bits or by `prev()`.
-- A value that jumps or has a corner where the param is, in a reaction, a definition or an `analog`
-  block that is differenced: no one number is the derivative there.
+- A value that jumps or turns a corner where the param is, whose derivatives on the two sides differ,
+  in any body: a reaction, a definition or an `analog` block. No one number is the derivative there.
 - A `limit` whose limiter proposes no value, when a param or a carrier moves its input.
 - A real that moves inside a variant of an `enum`.
 - A delay whose `td` moves with the unknowns of the circuit, or that is 0 and moves at a jump; and
@@ -623,7 +638,7 @@ than it changes the values.
 > the run starts from: of a capacitor `c` that discharges into `r` from `= v0`, `d v(t)/d v0` is
 > `exp(-t / (r * c))`. An implementation that computes the initial value at elaboration does not carry that
 > motion, so a request for the derivative by such a param is refused (`E0809`), in every analysis, and never
-> answered without that share. `sens` refuses it with `P0010`, as it refuses a param others derive from.
+> answered without that share, by `sens` as by `gradients`.
 > Decided under the user's delegation, 2026-12-24; pending user review.
 
 > **Resolution.** "Real type" in rule 4 is a float type (`Float<N>`). In a composite value,

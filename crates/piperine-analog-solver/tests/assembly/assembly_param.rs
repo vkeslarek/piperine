@@ -1,6 +1,6 @@
 //! `∂F/∂param` of an instance (ABI Annex D): the declared partial of a `FLOW` term against a
 //! discrete pin, scaled by the derivative of the pin's bytes with respect to
-//! the param, as residual-shaped right-side stamps. Values are computed here
+//! the param, as the tangent of an equilibrium adds it to each equation. Values are computed here
 //! by hand.
 
 use piperine_device_fixtures::analog::{FixtureModules};
@@ -11,11 +11,10 @@ use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::lens::FunctionFrameLens;
 use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
-use piperine_abi::shape::index::{DiscretePinIndex, FunctionIndex, WritePosition};
+use piperine_abi::shape::index::{FunctionIndex, WritePosition};
 use piperine_abi::shape::specification::{ContinuousPinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, Write};
 use piperine_analog_solver::device::AnalogBinding::Discrete;
-use piperine_analog_solver::device::{AnalogPlan, Assembly};
-use piperine_analog_solver::math::linear::Stamp;
+use piperine_analog_solver::device::{AnalogPlan, Assembly, LeafTangent, PointTangent, ReadTangents};
 
 use std::sync::OnceLock;
 
@@ -30,19 +29,13 @@ fn a_flow_term_has_its_declared_derivative_against_a_param() {
     let x = [0.7, 0.2];
 
     // F_p = (V_p - V_n)/r, so dF_p/dr = -(V_p - V_n)/r^2 and the opposite at n.
-    let r_pin = DiscretePinIndex::at(0);
-    let stamps = assembly.param_stamps(0, &[(r_pin, 1.0)], &x, AssemblySolves::at_rest()).expect("stamps");
     let want = -(x[0] - x[1]) / (r * r);
-    let b = ParamCircuits::right_hand_side(&stamps, 2);
-    AssemblySolves::close(b[0], want, 1e-14, "rhs(p)");
-    AssemblySolves::close(b[1], -want, 1e-14, "rhs(n)");
+    let moved = ParamCircuits::moved(&mut assembly, &x, 1.0);
+    AssemblySolves::close(moved[0], want, 1e-14, "at p");
+    AssemblySolves::close(moved[1], -want, 1e-14, "at n");
 
-    // The pin's bytes depend on the param with derivative 3: the chain scales the stamp.
-    let chained = assembly.param_stamps(0, &[(r_pin, 3.0)], &x, AssemblySolves::at_rest()).expect("stamps");
-    AssemblySolves::close(ParamCircuits::right_hand_side(&chained, 2)[0], 3.0 * want, 1e-14, "chained rhs(p)");
-
-    // A continuous pin is never a param, and `wrt` names discrete pins only: a row past the resistor's one discrete pin gives no stamp.
-    assert!(assembly.param_stamps(0, &[(DiscretePinIndex::at(1), 1.0)], &x, AssemblySolves::at_rest()).expect("stamps").is_empty());
+    // The pin's bytes depend on the param with derivative 3: the chain scales what the term adds.
+    AssemblySolves::close(ParamCircuits::moved(&mut assembly, &x, 3.0)[0], 3.0 * want, 1e-14, "chained, at p");
 }
 
 #[test]
@@ -52,7 +45,7 @@ fn a_ddt_term_has_no_equilibrium_derivative() {
     let cap = Circuits::instance("c1", m.capacitor, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![cap], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(1e-6));
-    assert!(assembly.param_stamps(0, &[(DiscretePinIndex::at(0), 1.0)], &[0.4, 0.1], AssemblySolves::at_rest()).expect("stamps").is_empty());
+    assert_eq!(ParamCircuits::moved(&mut assembly, &[0.4, 0.1], 1.0), [0.0, 0.0]);
 }
 
 #[test]
@@ -64,8 +57,7 @@ fn a_delay_term_has_the_derivative_of_its_present_value_at_an_equilibrium() {
     let device = Circuits::instance("x1", module, vec![Circuits::at(&n[0])], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![device], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(1.0e-3));
-    let stamps = assembly.param_stamps(0, &[(DiscretePinIndex::at(0), 1.0)], &[0.7], AssemblySolves::at_rest()).expect("stamps");
-    AssemblySolves::close(ParamCircuits::right_hand_side(&stamps, 1)[0], 1.4, 1e-14, "both terms");
+    AssemblySolves::close(ParamCircuits::moved(&mut assembly, &[0.7], 1.0)[0], 1.4, 1e-14, "both terms");
 }
 
 /// A conductance `g` and the same one read 1 us late.
@@ -118,15 +110,13 @@ impl DeviceImplementation for DelayedConductance {
 pub struct ParamCircuits;
 
 impl ParamCircuits {
-    /// The right-side stamps as a dense vector.
-    fn right_hand_side(stamps: &[Stamp<piperine_analog_solver::netlist::AnalogReference, f64>], size: usize) -> Vec<f64> {
-        let mut b = vec![0.0; size];
-        for s in stamps {
-            match s {
-                Stamp::RightHandSide(r, v) => b[r.index().expect("a row")] += v,
-                Stamp::Matrix(..) => panic!("a parameter derivative stamps only the right side"),
-            }
-        }
-        b
+    /// By how much the residual of each equation of `assembly` moves at the equilibrium `solution` when the real of slot 0 moves by
+    /// `slot`: what the tangent adds to its right side, with the sign of the residual.
+    fn moved<const N: usize>(assembly: &mut Assembly, solution: &[f64; N], slot: f64) -> [f64; N] {
+        let slots = [vec![LeafTangent { byte: 0, value: slot }]];
+        let at = PointTangent { solution, ambient: AssemblySolves::at_rest(), time: 0.0, reads: ReadTangents { slots: &slots, scale: 1.0 } };
+        let mut side = [0.0; N];
+        assembly.equilibrium_tangent(&at, &mut side).expect("the tangent");
+        side.map(|value| 0.0 - value)
     }
 }

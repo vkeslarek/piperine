@@ -14,10 +14,11 @@ use piperine_abi::shape::builder::SharedShape;
 use piperine_abi::shape::index::{DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_ir::BodyId;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
+use piperine_parity::host::HostRun;
 use piperine_parity::project::{ParityProject, Running};
 use piperine_plan::{BodyPlan, Modules, PlanNetlist};
 use piperine_solver::prelude::{
-    AcSweepAnalysisOptions, AdjointOptions, AdjointParam, AnalogVariable, AnalysisContext, CircuitInstance, NodeIdentifier, NoiseAnalysisOptions, ParamValue, PoleZeroOptions, SensitivityAnalysisOptions, SpOptions,
+    AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, CircuitInstance, NodeIdentifier, NoiseAnalysisOptions, ParamValue, PoleZeroOptions, SpOptions,
     SpPort, TransferFunctionAnalysisOptions, TransferInput, TransientAnalysisOptions,
 };
 
@@ -91,17 +92,14 @@ impl DeviceBench {
         !BodyPlan::build(body).unwrap_or_else(|error| panic!("{name}: {error:?}")).prepared().is_empty()
     }
 
-    /// The derivative of `v(o)` by the param `param` of the device: of the difference of two solves (`sens`), then of the
-    /// adjoint.
-    fn derivatives(&self, param: &str) -> [f64; 2] {
-        let mut running = self.running();
-        let node = AnalogVariable::Node(Self::output(&running));
-        let output = running.circuit.nets().into_iter().find(|net| net.analog_variable().is_some_and(|variable| **variable == node)).expect("a net for v(o)");
-        let label = output.label().to_string();
-        let params = vec![("Bench.d".to_string(), param.to_string())];
-        let solved = running.circuit.sensitivity(SensitivityAnalysisOptions::new(vec![output.clone()], params), AnalysisContext::default()).expect("sens").solve().expect("the sensitivity solves");
-        let adjoint = running.circuit.adjoint(AdjointOptions::new(output, vec![AdjointParam::alone("Bench.d", param)]), AnalysisContext::default()).expect("adjoint").solve().expect("the adjoint solves");
-        [solved.get(&label, "Bench.d", param).expect("the sensitivity by the param"), adjoint.get(&label, "Bench.d", param).expect("the adjoint by the param")]
+    /// The derivative of `v(o)` by the param `param` of the device: as `sens` gives it.
+    fn derivative(&self, param: &str) -> f64 {
+        let run = HostRun::of(&self.directory.path().join("bench.msl"), "params once", "sens").keys(|keys| {
+            keys.top = Some("Bench".into());
+            keys.with_respect_to = vec![format!("d.{param}")];
+            keys.print = vec!["o".into()];
+        });
+        HostRun::real(&HostRun::row(&run.table(), &format!("Bench.d.{param}"))[1])
     }
 }
 
@@ -292,13 +290,11 @@ fn a_nan_operand_of_min_and_max_gives_the_other_prepared_or_not() {
 #[test]
 fn a_sensitivity_sees_what_the_cone_computes_from_the_param() {
     // the device conducts `g = 1 / r`, which a drive computes from the param: `v(o) = r / (r + 1000)`, so by `r` it is
-    // `1000 / (r + 1000)^2 = 2.5e-4` at 1000. The block reads `g` alone, so an adjoint that moved only the param's own
-    // slot of the analog side gave 0
+    // `1000 / (r + 1000)^2 = 2.5e-4` at 1000. The block reads `g` alone, so a derivative that moved only the param's own
+    // slot of the analog side would be 0
     let bench = DeviceBench::new("module Device(a: Electrical) { r: f64 = 1000.0; signal g: Bit<f64>; g = 1.0 / r; } analog for Device { i(a, gnd) +> v(a) * g; }");
     let at = Point::new("a drive over a param", "d v(o) / d r", Coordinate::OperatingPoint);
-    for derivative in bench.derivatives("r") {
-        ToleranceContract::SENSITIVITY.assert(&at, 2.5e-4, derivative);
-    }
+    ToleranceContract::SENSITIVITY.assert(&at, 2.5e-4, bench.derivative("r"));
 }
 
 #[test]
@@ -310,9 +306,7 @@ fn a_derivative_by_a_param_goes_through_a_prepared_value() {
         let bench = DeviceBench::new(&format!("module Device(a: Electrical) {{ r: f64 = 1000.0; }} analog for Device {{ let g = 1.0 / (r * r).sqrt(); {block} }}"));
         assert!(DeviceBench::prepares(&bench.running()), "g is prepared");
         let at = Point::new("a prepared conductance", block, Coordinate::OperatingPoint);
-        for found in bench.derivatives("r") {
-            ToleranceContract::SENSITIVITY.assert(&at, derivative, found);
-        }
+        ToleranceContract::SENSITIVITY.assert(&at, derivative, bench.derivative("r"));
     }
 }
 
@@ -716,4 +710,50 @@ fn neither_an_iteration_nor_a_step_computes_the_values() {
     assert_eq!(short.prepared, long.prepared, "no step computes them");
     assert!(long.terms >= short.terms + 180, "each step evaluates the terms: {} calls, then {}", short.terms, long.terms);
     assert!(short.terms > short.prepared, "nor does an iteration: {} calls of the terms, {} of the values", short.terms, short.prepared);
+}
+
+#[test]
+fn a_held_fault_is_said_from_the_reads_of_each_form_as_the_function_that_reads_them_at_once_says_it() {
+    // the test of the panic reads a `bool`, an integer, a real and the temperature, which the function that reads `g` binds for
+    // nothing else: they are decoded only when the message is asked. The twin reads the time as well, which no function prepares
+    let outcome = |also: &str| {
+        let bench = DeviceBench::new(&format!(
+            "use std::core::panic;
+            module Device(a: Electrical) {{ r: f64 = 1000.0; n: u8 = 3; armed: bool = false; }}
+            analog for Device {{
+                if v(a) > 2.0 {{
+                    let g = if armed && (n as f64) > 2.0 && r < temperature().unwrap_or(300.0){also} {{
+                        panic(\"r is below the temperature\")
+                    }} else {{ 1.0 / r }};
+                    i(a, gnd) +> v(a) * g;
+                }}
+                i(a, gnd) +> v(a) * 1.0e-3;
+            }}"
+        ));
+        let mut running = bench.running();
+        running.circuit.set("Bench.d", "armed", ParamValue::Bool(true)).expect("set armed");
+        DeviceBench::set(&mut running, "Bench.d", "r", 100.0);
+        DeviceBench::set(&mut running, "Bench.feed", "volts", 50.0);
+        DeviceBench::operating_point(&mut running).expect_err("the fault is reached")
+    };
+    let message = outcome("");
+    assert!(message.contains("r is below the temperature"), "{message}");
+    assert_eq!(message, outcome(" && now() >= 0.0"), "the message and the place of the function that prepares nothing");
+}
+
+#[test]
+fn a_long_let_left_to_the_functions_and_captured_by_a_closure_is_computed_where_it_stands() {
+    // the recursion may run long and stands under `v(a)`, so the functions run its `let`: the closure that captures it, a `let`
+    // of constants alone until then, reads no constant either. `c` is 2^3 = 8, so the device conducts 1 + 8 mS
+    let bench = DeviceBench::new(
+        "fn power(x: f64, n: u32) -> f64 { if n == 0 { 1.0 } else { x * power(x, n - 1) } }
+        module Device(a: Electrical) { r: f64 = 2.0; }
+        analog for Device {
+            i(a, gnd) +> v(a) * 1.0e-3;
+            let q = if v(a) > 0.05 { let c = power(r, 3); let f = |x: f64| x * c * 1.0e-3; f(v(a)) } else { 0.0 };
+            i(a, gnd) +> q;
+        }",
+    );
+    let mut running = bench.running();
+    DeviceBench::assert_divider("v(o) through the closure", 9.0e-3, DeviceBench::operating_point(&mut running).expect("the operating point solves"));
 }

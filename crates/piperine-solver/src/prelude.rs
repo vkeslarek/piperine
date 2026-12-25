@@ -30,11 +30,7 @@ pub use crate::analyses::pss::{PssAnalysisOptions, PssResult, PssStats};
 pub use crate::analyses::dc::DcSolver;
 pub use crate::analyses::gradient::{ForwardSensitivity, TangentCounts, GradientParam, GradientRequest, ImmediateSite, ObservedReal, ParamTangent, RoundedPlace, RoundedRead};
 pub use crate::analyses::pz::{PoleZeroOptions, PoleZeroSolver};
-pub use crate::analyses::finite_difference_sensitivity::{SensitivityAnalysisOptions, SensitivityResult, VariableOutput};
-pub use crate::analyses::adjoint::{AdjointOptions, AdjointParam, AdjointResult, AdjointSolver};
-pub use crate::analyses::sensitivity::{
-    ParamDerivative, ParamRequest, ParamStampCollector, SensitivityEngine,
-};
+pub use crate::analyses::dc_sensitivity::{SensitivityAnalysisOptions, SensitivityResult, VariableOutput};
 pub use crate::analyses::sp::{SpOptions, SpPort, SpSolver};
 pub use crate::analyses::transient::{ExactStop, Keep, Reentry, StopTick, TransientAnalysisOptions};
 pub use crate::analyses::transient::{ActAt, HostHands, HostWait, LiveAction, LiveInstant, LiveOptions, LiveReason, LiveStop, LiveTransient, Until};

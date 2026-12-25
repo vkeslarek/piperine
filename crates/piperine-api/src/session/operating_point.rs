@@ -25,7 +25,7 @@ impl<'s> OperatingPointRunner<'s> {
         // the terms of each printed branch that is no potential branch: a resistive one, a charge one or both
         let flows = session.probes.iter().map(|probe| probe.flow_outputs(&circuit)).collect::<Result<Vec<_>, Failure>>()?;
         let gradients = session.gradient_columns(&circuit)?;
-        let request = gradients.as_ref().map(|columns| session.gradient_request(columns)).transpose()?;
+        let request = gradients.as_ref().map(|columns| session.gradient_request(columns, &circuit)).transpose()?;
         if let Some(columns) = &gradients {
             session.begin_gradients(columns.value_names());
         }

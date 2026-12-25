@@ -212,7 +212,7 @@ analog for Top { i(a, gnd) +> y - 1.0; }
 2. IF a timed `set` would do the same at its time THEN the system SHALL refuse it with `E0802` when it is scheduled (LPD-09)
 3. IF a `set` during a run names a param that R1 leaves structural (example 2, `Top.b.k`) THEN the system SHALL refuse it with `E0803` naming the param (LPD-10)
 4. IF a `set` after `open` names a param read by the default of a param a reader took at elaboration (example 3, `Top.u.r`) THEN the system SHALL refuse it with `E0803` naming the reader (LPD-11)
-5. IF `sens` names in `wrt` a param that a default of a param holding it reads THEN the system SHALL refuse the run with `P0010` naming the dependants (LPD-12)
+5. WHEN `sens` names in `wrt` a param that a default of a param holding it reads THEN the derivative SHALL be the whole one, through the default (LPD-12). Amended 2026-12-25: `sens` gives the derivatives of `gradients` since the trunk's `46ee4c164`, so the refusal of Q3 (`P0010`) lost its reason (PARA REVISÃO)
 6. IF a design that was not compiled is asked for a param that holds a default reading a request param THEN the system SHALL refuse with `E0802` naming that param, as for a placement-derived one (LPD-13)
 7. WHEN the IR lists a live default whose expression reads a later param, a carrier, a node, a probe or the environment THEN `Ir::check` SHALL report it (LPD-14)
 

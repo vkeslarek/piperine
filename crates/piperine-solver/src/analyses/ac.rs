@@ -5,10 +5,10 @@
 //! architecture D2). The sweep tunables travel as
 //! [`AcSweepAnalysisOptions`] arguments, and the shared
 //! [`AnalysisContext`](crate::analyses::AnalysisContext) carries what every analysis shares.
-use piperine_analog_solver::device::SolveEnvironment;
+use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::AnalysisContext;
-use crate::analyses::dc::DcSolver;
+use crate::analyses::small_signal::LinearizedCircuit;
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::linear::Stamp;
@@ -86,10 +86,9 @@ impl AcSweepAnalysisOptions {
 pub struct AcSystem<'a> {
     pub circuit: &'a mut CircuitInstance,
     pub context: AnalysisContext,
-    pub dc_point: DcAnalysisResult,
+    /// The circuit linearized at the point the sweep is taken around.
+    small_signal: LinearizedCircuit,
     pub frequency: f64,
-    /// The `TIME` the devices read: 0 around an operating point, the instant around a transient's last one (§16.2 rule 3).
-    pub(crate) time: f64,
 }
 
 impl<'a> NonLinearSystem<AnalogReference, Complex<f64>> for AcSystem<'a> {
@@ -100,7 +99,10 @@ impl<'a> NonLinearSystem<AnalogReference, Complex<f64>> for AcSystem<'a> {
         &mut self,
         _state: &CircularArrayBuffer2<Complex<f64>>,
     ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
-        self.assemble_device()
+        // the small-signal system of ABI Annex D: no reaction runs and no pin changes during a sweep
+        let (mut matrix, stimulus) = self.small_signal.system(self.circuit, self.frequency)?;
+        matrix.extend(stimulus);
+        Ok(matrix)
     }
 
     fn netlist(&self) -> &piperine_analog_solver::netlist::AnalogNetlist {
@@ -110,54 +112,17 @@ impl<'a> NonLinearSystem<AnalogReference, Complex<f64>> for AcSystem<'a> {
 
 
 impl AcSystem<'_> {
-    /// The operating point as a vector by unknown index.
-    pub(crate) fn operating_vector(circuit: &CircuitInstance, dc_point: &DcAnalysisResult) -> Vec<f64> {
-        let mut op = vec![0.0; circuit.netlist().max_index().map_or(0, |i| i + 1)];
-        for reference in circuit.netlist().all_references() {
-            if let (Some(i), Some(v)) = (reference.index(), dc_point.values().get(reference.variable())) {
-                op[i] = *v;
-            }
-        }
-        op
-    }
-
-
-    /// The small-signal system of a circuit of devices at the operating point
-    /// (ABI Annex D): the matrix and the stimulus right side of the
-    /// assembly. No reaction runs and no pin changes during a sweep.
-    fn assemble_device(&mut self) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
-        let op = Self::operating_vector(self.circuit, &self.dc_point);
-        let amb = self.ambient();
-        let bound = &mut self.circuit.abi;
-        let (mut matrix, rhs) = bound.analog.assemble_ac(&op, amb)?;
-        matrix.extend(rhs);
-        Ok(matrix)
-    }
-
-    /// The coordinates of a solve at the system's frequency (ABI §7.1).
-    fn ambient(&self) -> SolveEnvironment {
-        SolveEnvironment {
-            time: self.time,
-            frequency: self.frequency,
-            is_static: false,
-            equilibrium: false,
-            gmin: self.context.tolerances.gmin,
-            source_scale: 1.0,
-        }
-    }
-
     /// The phasor of each of `terms` at the system's frequency, where the unknowns have the phasors `solution`. A
     /// circuit asked for no term evaluates nothing.
     fn term_phasors(&mut self, terms: &[FlowTerm], solution: &[Complex<f64>]) -> crate::circuit::result::Result<HashMap<FlowTerm, Complex<f64>>> {
         if terms.is_empty() {
             return Ok(HashMap::new());
         }
-        let operating_point = Self::operating_vector(self.circuit, &self.dc_point);
-        let ambient = self.ambient();
+        let (operating_point, ambient) = self.small_signal.evaluated_at(self.frequency);
         let analog = &mut self.circuit.abi.analog;
         terms
             .iter()
-            .map(|asked| Ok((asked.clone(), analog.term_phasor(&operating_point, ambient, &asked.instance, &asked.term, solution)?)))
+            .map(|asked| Ok((asked.clone(), analog.term_phasor(operating_point, ambient, &asked.instance, &asked.term, solution)?)))
             .collect()
     }
 }
@@ -171,8 +136,6 @@ pub struct AcSolver<'a> {
     pub system: AcSystem<'a>,
     pub solver:
         NewtonRaphsonSolver<AnalogReference, Complex<f64>>,
-    /// Convergence tunables (MD-04); AC is linear, so only `max_iter` matters.
-    pub policy: piperine_analog_solver::tolerances::Policy,
     /// The flow terms each step of the sweep gives the phasor of.
     terms: Vec<FlowTerm>,
 }
@@ -204,13 +167,8 @@ impl<'a> AcSolver<'a> {
         context: AnalysisContext,
         host: crate::analyses::adapters::HostHooks<'a>,
     ) -> crate::circuit::result::Result<Self> {
-        AnalysisContext::initialize_global();
-        circuit.setup_all(&context)?;
-
-        let mut dc_solver = DcSolver::under(circuit, context.clone(), piperine_abi::shape::specification::LinkageKind::AnalysisAc)?;
-        dc_solver.host = host;
-        let dc_point = dc_solver.solve()?;
-        Self::at_point(circuit, context, dc_point, 0.0)
+        let small_signal = LinearizedCircuit::around_operating_point(circuit, &context, LinkageKind::AnalysisAc, Vec::new(), host)?;
+        Self::linearized(circuit, context, small_signal)
     }
 
     /// A sweep around `dc_point`, a point already solved at `time`, with no operating point of its own: that of the
@@ -222,23 +180,21 @@ impl<'a> AcSolver<'a> {
         dc_point: DcAnalysisResult,
         time: f64,
     ) -> crate::circuit::result::Result<Self> {
-        let netlist = circuit.netlist();
-        let size = netlist.max_index().map(|i| i + 1).unwrap_or(0);
+        let small_signal = LinearizedCircuit::at(circuit, &context, &dc_point, time);
+        Self::linearized(circuit, context, small_signal)
+    }
 
-        let mut system = AcSystem {
-            circuit,
-            context,
-            dc_point,
-            frequency: 0.0,
-            time,
-        };
+    /// The sweep of `small_signal`, `circuit` linearized at a solved point.
+    fn linearized(circuit: &'a mut CircuitInstance, context: AnalysisContext, small_signal: LinearizedCircuit) -> crate::circuit::result::Result<Self> {
+        let size = small_signal.size();
+        let mut system = AcSystem { circuit, context, small_signal, frequency: 0.0 };
 
         let solver = match NewtonRaphsonSolver::new(&mut system, size, 1) {
             Ok(solver) => solver,
             Err(error) => return Err(system.circuit.name_error(error)),
         };
 
-        Ok(Self { system, solver, policy: piperine_analog_solver::tolerances::Policy::default(), terms: Vec::new() })
+        Ok(Self { system, solver, terms: Vec::new() })
     }
 
     /// The flow terms whose phasor each step of the sweep gives (`AcAnalysisStep::term_phasor`), in place of those
@@ -271,15 +227,15 @@ impl<'a> AcSolver<'a> {
         &mut self,
         options: AcSweepAnalysisOptions,
     ) -> crate::circuit::result::Result<AcAnalysisResult> {
-        let frequencies = if self.system.dc_point.is_finished() { Vec::new() } else { options.generate_frequencies() };
+        let frequencies = if self.system.small_signal.is_finished() { Vec::new() } else { options.generate_frequencies() };
 
         let mut data = Vec::new();
 
         for &f_hz in frequencies.iter() {
-            self.system.context.refuse_cancelled(self.system.time)?;
+            self.system.context.refuse_cancelled(self.system.small_signal.time())?;
             self.system.frequency = f_hz;
 
-            let max_iter = self.policy.max_iter;
+            let max_iter = self.system.context.policy.max_iter;
             let solution = self
                 .solver
                 .solve(&mut self.system, max_iter)

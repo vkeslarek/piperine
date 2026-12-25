@@ -118,6 +118,9 @@ pub struct RunStatistics {
     /// How many times a param was said to be a key of its module, and how many keys moved to make room for one: in line with the params
     /// the modules declare, however many of them read one another.
     pub key_steps: usize,
+    /// How many visits the searches for loops of undelayed drives (part III §8.2.3) made, of drives and of the parts of carriers they
+    /// read: each is entered once and left once.
+    pub loop_steps: usize,
 }
 
 /// One run: its state and the order of its passes. A concern's lowering is a view of it (`values`, `functions`, `analog`,
@@ -177,6 +180,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         statistics.explicit_steps += self.state.structure.explicit_steps;
         statistics.key_steps += self.state.structure.keys.steps();
         statistics.shadow_statements += self.state.statistics.shadow_statements;
+        statistics.loop_steps += self.state.statistics.loop_steps;
         statistics.tangent_statements += self.state.statistics.tangent_statements;
         (result, std::mem::take(&mut self.state.structure.nested_demands))
     }

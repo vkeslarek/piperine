@@ -134,6 +134,13 @@ impl Text {
         self.line(&format!("// {path} @ {}:{}:{}", origin.file, origin.line, origin.column));
     }
 
+    /// The name a comment gives the body `name`: its module's, without the values that tell this body from the others of the module. The
+    /// comment above the body's module has them all, once; they grow with the params, so an item that repeated them would make the
+    /// printed text grow with their square.
+    pub fn body_label(name: &str) -> &str {
+        name.split_once('~').map_or(name, |(module, _)| module)
+    }
+
     /// The text written so far.
     pub fn finish(self) -> String {
         self.out

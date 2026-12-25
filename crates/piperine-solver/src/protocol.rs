@@ -15,6 +15,7 @@ mod step;
 mod transient;
 
 pub use sides::{
+    VariableReading,
     AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, DeliveredChange, DigitalSide, DigitalWaits, DigitalWatch,
     DigitalWatchCondition, CrossingSide, HostCrossing, HostPlace, HostStop, HostWork, ClosedCrossings, InstantDelivery, SideHorizon, InstantMode, SideLandingCause,
     SideObservation, SideObservations, ObservationKind, SideOrigin, InstantOutcome, ProposalBound, Restart, ShadowOutcome, Tick,

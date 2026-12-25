@@ -280,8 +280,8 @@ pub struct DcSolver<'a> {
     pub system: DcSystem<'a>,
     /// The Newton iteration that solves the system.
     pub solver: NewtonRaphsonSolver<AnalogReference, f64>,
-    /// Convergence tunables for this analysis (MD-04). Defaults on
-    /// construction; hosts override before [`solve`](Self::solve).
+    /// Convergence tunables for this analysis: those of its context, which
+    /// a host may override before [`solve`](Self::solve).
     pub policy: Policy,
     /// How many plain-Newton attempts the convergence plan drove (1 = no
     /// homotopy). `SolverStats::homotopy_levels` is this minus the first.
@@ -387,6 +387,7 @@ impl<'a> DcSolver<'a> {
             port_terminations,
         };
 
+        let policy = system.context.policy.clone();
         let solver = match NewtonRaphsonSolver::new(&mut system, size, 1) {
             Ok(solver) => solver,
             Err(error) => return Err(system.circuit.name_error(error)),
@@ -395,7 +396,7 @@ impl<'a> DcSolver<'a> {
         let mut dc = Self {
             system,
             solver,
-            policy: Policy::default(),
+            policy,
             newton_calls: 0,
             first_non_finite: None,
             assembly_checkpoint: None,

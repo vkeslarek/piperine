@@ -4,7 +4,6 @@
 //! neither sub-solver depends on the owner; `solver-abi-integration` writes one
 //! thin adapter per side.
 
-use piperine_analog_solver::device::VariableValue;
 use piperine_analog_solver::error::Result;
 
 use super::cancel::CancelFlags;
@@ -13,6 +12,9 @@ use super::sink::SinkInterest;
 
 /// A discrete instant's time in session ticks.
 pub type Tick = i64;
+
+/// What an operating-point variable gave at a solution: its bytes, or the message of the panic of its function (§21 rule 6).
+pub type VariableReading<'a> = std::result::Result<&'a [u8], &'a str>;
 
 /// A discrete net as the seam names it: its index in the digital side's plan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -555,6 +557,11 @@ pub trait DigitalSide {
     /// Runs the due instants strictly before `to`, stopping before a landing (ABI §8.5, Annex D). After each instant that
     /// ran and stays run the side calls `delivery.instant_finished`; an instant it rewinds is never delivered.
     fn advance(&mut self, to: Tick, delivery: &mut dyn InstantDelivery) -> Result<AdvanceOutcome>;
+    /// The tick of the instant the last `advance` that failed was running: the instant its failure names, which lies before
+    /// the target of a step that holds several. `None` from a side that runs no instant of its own before the target.
+    fn failed_instant(&self) -> Option<Tick> {
+        None
+    }
     /// The crossings whose guard is false over the step from `start`, the mark taken where it begins, to `end`, once `advance` ran the
     /// instants between. Nothing changes. A side that cannot tell answers none: every crossing is located.
     fn closed_crossings(&mut self, _start: &Self::Mark, _end: Tick) -> ClosedCrossings {
@@ -774,9 +781,9 @@ pub trait AnalogSide {
     fn solution(&self) -> &[f64] {
         &[]
     }
-    /// What operating-point variable `name` of instance `instance` gave at the last accepted solution (ABI §6.5),
-    /// which the host's step observer reads by path; `None`: the side keeps no such variable.
-    fn operating_point_variable(&self, _instance: &str, _name: &str) -> Option<&VariableValue> {
+    /// What operating-point variable `name` of instance `instance` gave at the last accepted solution (ABI §6.5), its bytes or the
+    /// message of the panic of its function, which the host's step observer reads by path; `None`: the side keeps no such variable.
+    fn operating_point_variable(&self, _instance: &str, _name: &str) -> Option<VariableReading<'_>> {
         None
     }
     /// The flow of term `term` of instance `instance` at the last accepted solution, which the host's step observer

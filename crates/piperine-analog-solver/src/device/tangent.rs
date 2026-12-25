@@ -144,3 +144,19 @@ pub enum ObservedValue<'a> {
         byte: u32,
     },
 }
+
+/// A term whose value stands on a corner or a jump along the motion of a solution: what it gives has another derivative on each side.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TermCorner {
+    /// The index of the instance and the position of the term in it.
+    pub term: (usize, usize),
+    /// The equations it adds to and takes from; `None` for ground, or for a term that names no pin.
+    pub ends: [Option<usize>; 2],
+    /// How far apart the two derivatives of what it adds to its equations in the solve are: 0 where it adds nothing there, infinite where that is
+    /// not known.
+    pub apart: f64,
+    /// Whether a later solve reads the value.
+    pub keeps: bool,
+    /// What stands there, in words.
+    pub why: String,
+}

@@ -220,7 +220,7 @@ impl<'a> SchedulePrinter<'a> {
             }
             cells.extend(row);
         }
-        let about = format!("{} {} of body {}", match kind { RunKind::Reaction => "reaction", RunKind::Definition | RunKind::Event => "function" }, run.kernel, self.ir.body(run.body).name());
+        let about = format!("{} {} of body {}", match kind { RunKind::Reaction => "reaction", RunKind::Definition | RunKind::Event => "function" }, run.kernel, Text::body_label(self.ir.body(run.body).name()));
         let offsets = match kind {
             RunKind::Reaction => self.statement_offsets(run)?,
             RunKind::Definition | RunKind::Event => Vec::new(),

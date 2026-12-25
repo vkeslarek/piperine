@@ -33,7 +33,7 @@ beyond the limiting tolerance. Under homotopy the device sees only `MINIMUM_COND
 `SOURCE_SCALE` move. At the accepted solution the solver evaluates the functions that write
 operating-point variables, crossings or step bounds. A trace is recorded whenever a function that
 writes one is called, and never causes a call. The same evaluation serves the analyses built on
-the linearized operating point: transfer function, pole-zero, S-parameters, adjoint sensitivity and
+the linearized operating point: transfer function, pole-zero, S-parameters, sensitivity and
 periodic steady state.
 
 **Gradients.** With gradients asked (MSL §23.3), the solver converges, tests and accepts each step as

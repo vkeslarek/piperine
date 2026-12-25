@@ -46,6 +46,7 @@ CancelToken::is_cancelled	CancelToken.cancelled	bound	a property
 CancelToken::new	CancelToken.__init__	bound	the constructor
 HostValue	-	exception	a value a host gives is a plain Python value
 HostValue::cell	-	exception	a value a host gives is a plain Python value
+HostValue::number	-	exception	the number a text writes; a Python number is a number already
 HostValue::shown	-	exception	a value a host gives is a plain Python value
 RecordField	-	exception	record fields arrive as typed Python values, not mirror classes
 TargetMargin	-	exception	a target is the pair of its full path and its margin in `Verdict.targets` and `Draw.targets`

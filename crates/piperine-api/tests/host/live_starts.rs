@@ -153,14 +153,14 @@ fn the_metadata_lists_the_params_of_the_source_alone() {
 
 #[test]
 fn a_sensitivity_to_a_param_a_carrier_starts_at_is_refused() {
-    // the finite difference writes the param's net, and the carrier would keep its start: a silent zero
+    // the run does not carry the derivative of a start (§23.3 rule 6), by `sens` as by `gradients`: the number would be a silent zero
     let design = format!("{}analog for Top {{ v(e, gnd) +> x; }}\n", HELD.replace("    signal x:", "    signal e: Electrical;\n    signal x:"));
     let request = RequestOverrides { with_respect_to: vec!["a.seed".into()], ..Started::request("sens", &["e"]) };
     let (_directory, project) = Started::project(&design);
     let spec = project.request(None, &request).unwrap_or_else(|f| panic!("{f}"));
     let outcome = Session::open(&project, &spec, &CompileCache::shared().settings()).and_then(|mut session| session.run(&mut Ignore).map(|_| ()));
     match outcome {
-        Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("the initial value of `held`"), "{message}"),
-        other => panic!("P0010, found {other:?}"),
+        Err(Failure::Host { code: "E0809", message }) => assert!(message.contains("`Top.a.seed` has no gradient: an initial value reads it"), "{message}"),
+        other => panic!("E0809, found {other:?}"),
     }
 }

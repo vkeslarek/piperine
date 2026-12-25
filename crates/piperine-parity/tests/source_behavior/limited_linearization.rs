@@ -1,12 +1,13 @@
-//! The linearization of an operating point whose junction is limited: `.tf`, `.pz` and the adjoint take it at the solution, and
+//! The linearization of an operating point whose junction is limited: `.tf`, `.pz` and `.sens` take it at the solution, and
 //! not at the seed the limit starts a new solve from. Each is held to the slope of the operating points themselves.
 #![cfg(unix)]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_solver::prelude::{AdjointOptions, AdjointParam, AnalogVariable, AnalysisContext, PoleZeroOptions, TransferFunctionAnalysisOptions};
+use piperine_parity::host::HostRun;
+use piperine_solver::prelude::{AnalogVariable, AnalysisContext, PoleZeroOptions, TransferFunctionAnalysisOptions};
 
 /// The runs of a bench of `tests/fixes`: 5 V and 1 kOhm into a limited junction with 1 uF beside it, measured at `k`.
 struct LimitedJunction {
@@ -22,7 +23,12 @@ impl LimitedJunction {
 
     /// The compiled bench.
     fn bench(&self) -> Bench {
-        Bench::load_file(self.bench, Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixes/{}.msl", self.bench)))
+        Bench::load_file(self.bench, self.path())
+    }
+
+    /// The source of the bench.
+    fn path(&self) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixes/{}.msl", self.bench))
     }
 
     /// Operating points solved far below the bound the slope is held to.
@@ -44,6 +50,20 @@ impl LimitedJunction {
             solved.get_node(&node).expect("v(k)")
         };
         (at(value + step) - at(value - step)) / (2.0 * step)
+    }
+
+    /// `d v(k)` by each of `params`, paths under the top `top`, as a `sens` run of a session gives it at the tolerances of [`Self::context`].
+    fn sensitivities(&self, top: &str, params: &[&str]) -> Vec<f64> {
+        let table = HostRun::of(&self.path(), self.bench, "sens")
+            .keys(|keys| {
+                keys.top = Some(top.into());
+                keys.with_respect_to = params.iter().map(|param| param.to_string()).collect();
+                keys.print = vec!["k".into()];
+                keys.reltol = Some(Self::context().tolerances.reltol);
+                keys.vntol = Some(Self::context().tolerances.vntol);
+            })
+            .table();
+        params.iter().map(|param| HostRun::real(&HostRun::row(&table, &format!("{top}.{param}"))[1])).collect()
     }
 
     /// Holds `found` to `wanted` under the contract of a transfer ratio.
@@ -71,17 +91,9 @@ fn the_pole_of_a_limited_junction_is_that_of_its_operating_point() {
 }
 
 #[test]
-fn the_adjoint_of_a_limited_junction_is_the_slope_of_its_operating_points() {
-    for finite_difference_only in [false, true] {
-        let mut bench = LimitedJunction::DIODE.bench();
-        let node = AnalogVariable::Node(bench.node("k"));
-        let output = bench.circuit().nets().into_iter().find(|net| net.analog_variable().is_some_and(|variable| **variable == node)).expect("a net for v(k)");
-        let (label, instance) = (output.label().to_string(), bench.path("r1"));
-        let mut options = AdjointOptions::new(output, vec![AdjointParam::alone(&instance, "r")]);
-        options.finite_difference_only = finite_difference_only;
-        let result = bench.circuit().adjoint(options, LimitedJunction::context()).and_then(|solver| solver.solve()).unwrap_or_else(|error| panic!("{error}"));
-        LimitedJunction::assert("d v(k) / d r", LimitedJunction::DIODE.slope("r1", "r", 1e3, 1.0), result.get(&label, &instance, "r").expect("d v(k) / d r"));
-    }
+fn the_sensitivity_of_a_limited_junction_is_the_slope_of_its_operating_points() {
+    let junction = LimitedJunction::DIODE;
+    LimitedJunction::assert("d v(k) / d r", junction.slope("r1", "r", 1e3, 1.0), junction.sensitivities("LimitedJunctionBench", &["r1.r"])[0]);
 }
 
 #[test]
@@ -89,15 +101,8 @@ fn a_param_differenced_first_leaves_the_next_one_at_the_solution() {
     // `emission` reaches the current through the limit alone; `saturation` has a declared partial, which reads the limited
     // exponent: a difference over the one leaves the limit at the moved param
     let junction = LimitedJunction::EMISSION;
-    let mut bench = junction.bench();
-    let node = AnalogVariable::Node(bench.node("k"));
-    let output = bench.circuit().nets().into_iter().find(|net| net.analog_variable().is_some_and(|variable| **variable == node)).expect("a net for v(k)");
-    let (label, instance) = (output.label().to_string(), bench.path("d1"));
-    let options = AdjointOptions::new(output, ["emission", "saturation"].map(|param| AdjointParam::alone(&instance, param)).to_vec());
-    let result = bench.circuit().adjoint(options, LimitedJunction::context()).and_then(|solver| solver.solve()).unwrap_or_else(|error| panic!("{error}"));
-    for (param, value, step) in [("emission", 1.0, 1e-4), ("saturation", 1e-14, 1e-18)] {
-        let quantity = format!("d v(k) / d {param}");
-        let found = result.get(&label, &instance, param).unwrap_or_else(|| panic!("{quantity} is not listed"));
-        LimitedJunction::assert(&quantity, junction.slope("d1", param, value, step), found);
+    let found = junction.sensitivities("LimitedJunctionBench", &["d1.emission", "d1.saturation"]);
+    for ((param, value, step), found) in [("emission", 1.0, 1e-4), ("saturation", 1e-14, 1e-18)].into_iter().zip(found) {
+        LimitedJunction::assert(&format!("d v(k) / d {param}"), junction.slope("d1", param, value, step), found);
     }
 }

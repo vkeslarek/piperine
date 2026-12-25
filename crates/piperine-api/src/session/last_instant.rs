@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use piperine_solver::prelude::{CircuitInstance, FlowTerm, HostHands, InstantAnalysis, InstantResult, LiveTransient, ParamWrite, StepObserver, StepView, WriteRefusal};
+use piperine_solver::prelude::{CircuitInstance, FlowTerm, HostHands, InstantAnalysis, InstantResult, LiveTransient, ParamWrite, StepObserver, StepView, VariableValue, WriteRefusal};
 
 use super::live::RunStage;
 use super::{HostWrite, ParamTarget, Session};
@@ -297,6 +297,7 @@ impl Session {
         let ir = self.design.ir().clone();
         let target = ParamTarget::resolve(&ir, ir.top().path(), sweep)?;
         target.param.refuse_structural(&ir, self.design.compiled().external_structure())?;
+        target.refuse_rounded_steps(&ir, from, to, step)?;
         // the points of a `dc` run (`DcSweepRunner`), counted the same way
         let count = PointLimit::sweep(from, to, step).ok_or_else(|| Failure::Host {
             code: "P0010",
@@ -320,7 +321,7 @@ impl Session {
         let transient = self.suspended()?;
         // `ac` and `noise` solve no point: an operating-point variable is the one of the instant (§21 rule 6)
         let view = transient.view();
-        let variable = |instance: &str, name: &str| view.variable_value(instance, name).cloned();
+        let variable = |instance: &str, name: &str| view.variable_value(instance, name).map(VariableValue::from);
         match (shape, result) {
             (InstantShape::OperatingPoint, InstantResult::OperatingPoint(_)) => {
                 let cells = points.into_iter().next().ok_or_else(other)?;

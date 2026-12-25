@@ -554,7 +554,7 @@ Proof: run host | test live_defaults::a_default_that_reaches_structure_is_e0803 
 Proof: run host | test live_defaults::a_param_read_by_a_frozen_default_is_e0803_naming_the_reader ... ok
 
 **C23** - `sens` with `wrt` `both.r` is `P0010` naming `g` and `g2`. (LPD-12, AC 5)
-Proof: run host | test live_defaults::sens_refuses_a_param_a_default_reads ... ok
+Proof: run host | test live_defaults::sens_takes_the_defaults_that_read_a_param_whole ... ok
 
 **C24** - An uncompiled design asked to recompute a default is `E0802` naming the param. (LPD-13, AC 6)
 Proof: run api | test params::tests::a_default_of_a_design_that_was_not_compiled_is_e0802 ... ok
@@ -613,6 +613,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 - A default that reads an item of a template (`(M { g: gain }).g`) is folded at elaboration, so what it reads stays structural (§8.1.2, PARA REVISÃO).
 - `a_template_gives_its_module_the_defaults_over_its_block` is re-pinned: a read of a param through a value of the module fixes no structure since `8812dc20b`, so the default stays live. The values are the same.
 - `a_timed_set_of_a_default_param_ends_its_following` gives its second `set` at 1.2 us and not at 1 us: a param on a net shows its new value at the row of the instant of its `set`. The expected values are the same.
+- `sens` by a param that defaults follow gives the whole derivative, where Q3 refused it: the trunk's `sens` takes the derivatives of `gradients` (`46ee4c164`). By a param an initial value reads it is `E0809`.
 
 **Dispatched:** none (T22 is of another agent)
 

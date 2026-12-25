@@ -1,4 +1,4 @@
-//! Gradients at an operating point: one transpose solve per output, a param read only through a derived one, a real carrier a reaction writes, and
+//! Gradients at an operating point: the fewer solves of one for each param and one for each output, a param read only through a derived one, a real carrier a reaction writes, and
 //! the points of a sweep.
 
 use piperine_device_fixtures::circuit::OptionalResistor;
@@ -7,7 +7,7 @@ use piperine_device_fixtures::digital::Sampler;
 use piperine_device_fixtures::mixed_design::Delay;
 use piperine_device_fixtures::solver_devices::sensitivity_fallback::FallbackConductance;
 use piperine_solver::prelude::{
-    AdjointOptions, AdjointParam, AnalogReference, AnalysisContext, BindPort, CircuitBuilder, CircuitInstance, CircuitNet, GradientParam, GradientRequest, MissingGradient, NetId, ObservedReal,
+    AnalogReference, AnalysisContext, BindPort, CircuitBuilder, CircuitInstance, CircuitNet, GradientParam, GradientRequest, MissingGradient, NetId, ObservedReal,
     ParamTangent, ParamValue, RoundedPlace, RoundedRead, TangentCounts,
 };
 
@@ -75,7 +75,7 @@ impl Divider {
 }
 
 #[test]
-fn one_transpose_solve_for_eight_params() {
+fn eight_params_take_one_transposed_solve_for_each_unknown() {
     // v(mid) = V g1 / G, with G the sum of the conductances: by r1 it moves by -(V g1^2 (G - g1)) / G^2, by a load r by V g1 g^2 / G^2, by V by
     // g1 / G
     let loads: Vec<(String, f64)> = (2..=7).map(|index| (format!("r{index}"), f64::from(index) * 1.0e3)).collect();
@@ -93,18 +93,13 @@ fn one_transpose_solve_for_eight_params() {
     assert_eq!(params.len(), 8);
 
     for count in [1, 8] {
-        let (mut circuit, mid, net) = build();
-        let asked = params[..count].iter().map(|param| AdjointParam::alone(&param.moves[0].label, &param.moves[0].param)).collect();
-        let adjoint = circuit.adjoint(AdjointOptions::new(net.clone(), asked), AnalysisContext::default()).expect("adjoint").solve().expect("the adjoint solve");
-        assert_eq!(adjoint.transpose_solves, 1, "{count} params, one output, one transpose solve");
+        let (mut circuit, mid, _) = build();
         let (gradients, counts) = Divider::gradients(&mut circuit, &mid, &params[..count]);
         // every one of the three unknowns is an output of the run, which takes the fewer solves: one by param, or one by unknown
         let solves = if count == 1 { (1, 0) } else { (0, 3) };
         assert_eq!(counts, TangentCounts { factorizations: 1, solves: solves.0, transposed_solves: solves.1 });
         for ((param, gradient), expected) in params.iter().zip(gradients).zip(&expected) {
-            let ParamTangent { label, param: name, .. } = &param.moves[0];
             Divider::assert_agrees(&param.name, gradient, *expected);
-            Divider::assert_agrees(&param.name, adjoint.get(net.label(), label, name).expect("asked"), *expected);
         }
     }
 }
@@ -130,19 +125,11 @@ fn a_param_read_only_through_a_derived_param_is_not_zero() {
         ..Divider::param("spare", "r", spare)
     };
 
-    let (mut circuit, mid, net) = build();
-    let (gradients, _) = Divider::gradients(&mut circuit, &mid, std::slice::from_ref(&derived));
-    let mut adjoint = |param: AdjointParam| {
-        let result = circuit.adjoint(AdjointOptions::new(net.clone(), vec![param]), AnalysisContext::default()).expect("adjoint").solve().expect("the adjoint solve");
-        (result.get(net.label(), "spare", "r").expect("asked"), result.transpose_solves)
-    };
-    assert_eq!(adjoint(AdjointParam::alone("spare", "r")).0, 0.0, "said to move alone, it reaches nothing");
-    let (through, solves) = adjoint(AdjointParam::moving("spare", "r", derived.moves));
-    assert_eq!(solves, 1);
+    let (mut circuit, mid, _) = build();
+    let (gradients, _) = Divider::gradients(&mut circuit, &mid, &[Divider::param("spare", "r", spare), derived]);
+    assert_eq!(gradients[0], 0.0, "said to move alone, it reaches nothing");
     // the difference of the conductance is of a step of 1e-6 of its value, exact but for the rounding of what it subtracts
-    for (what, given) in [("the run", gradients[0]), ("the adjoint", through)] {
-        assert!((given / expected - 1.0).abs() < 1.0e-6, "{what}: {given} against {expected}");
-    }
+    assert!((gradients[1] / expected - 1.0).abs() < 1.0e-6, "{} against {expected}", gradients[1]);
 }
 
 #[test]

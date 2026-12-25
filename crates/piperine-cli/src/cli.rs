@@ -11,7 +11,7 @@ use clap::builder::{OsStringValueParser, PathBufValueParser};
 use clap::error::ErrorKind;
 use clap::{Arg, ArgAction, Command};
 
-use piperine_api::{GitRef, ManifestSource, RequestOverrides, Resolution};
+use piperine_api::{GitRef, HostValue, ManifestSource, RequestOverrides, Resolution};
 
 use crate::commands::abi_check::AbiCheckCommand;
 use crate::commands::add::AddCommand;
@@ -81,7 +81,10 @@ struct CliValues;
 impl CliValues {
     /// A real number.
     fn real(text: &str) -> Result<f64, String> {
-        text.parse::<f64>().map_err(|_| format!("`{text}` is not a number"))
+        match HostValue::number(text) {
+            Some(number) => number.map_err(|refusal| refusal.to_string()),
+            None => Err(format!("`{text}` is not a number")),
+        }
     }
 
     /// A text that is not empty.

@@ -128,11 +128,11 @@ fn info_of_a_live_default_prints_no_structural_param() {
     let stdout = PiperineProcess::stdout_of(&PiperineProcess::piperine_cached(dir.path(), cache.path(), &["info", "chain.msl"]));
     let rows: Vec<Vec<&str>> = stdout.lines().map(PiperineProcess::cells).collect();
     let row = |path: &str| rows.iter().find(|cells| cells.first() == Some(&path)).unwrap_or_else(|| panic!("no param {path} in\n{stdout}")).clone();
-    assert_eq!(row("Top.k"), ["Top.k", "f64", "4.000000e0", "-", "default", "false"], "{stdout}");
-    assert_eq!(row("Top.fed.r"), ["Top.fed.r", "f64", "4.000000e0", "(r", ">", "0.0)", "placement", "false"], "{stdout}");
-    assert_eq!(row("Top.fed.g"), ["Top.fed.g", "f64", "2.500000e-1", "(g", "<", "10.0)", "default", "false"], "{stdout}");
-    assert_eq!(row("Top.both.r"), ["Top.both.r", "f64", "2.000000e0", "(r", ">", "0.0)", "default", "false"], "{stdout}");
-    assert_eq!(row("Top.both.g"), ["Top.both.g", "f64", "5.000000e-1", "(g", "<", "10.0)", "default", "false"], "{stdout}");
+    assert_eq!(row("Top.k"), ["Top.k", "f64", "4.000000e0", "-", "default", "false", "yes"], "{stdout}");
+    assert_eq!(row("Top.fed.r"), ["Top.fed.r", "f64", "4.000000e0", "r", ">", "0.0", "placement", "false", "yes"], "{stdout}");
+    assert_eq!(row("Top.fed.g"), ["Top.fed.g", "f64", "2.500000e-1", "g", "<", "10.0", "default", "false", "yes"], "{stdout}");
+    assert_eq!(row("Top.both.r"), ["Top.both.r", "f64", "2.000000e0", "r", ">", "0.0", "default", "false", "yes"], "{stdout}");
+    assert_eq!(row("Top.both.g"), ["Top.both.g", "f64", "5.000000e-1", "g", "<", "10.0", "default", "false", "yes"], "{stdout}");
 }
 
 #[test]

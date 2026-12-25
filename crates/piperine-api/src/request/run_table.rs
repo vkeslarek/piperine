@@ -8,6 +8,7 @@ use toml::de::{DeString, DeTable, DeValue};
 
 use super::{RequestGiven, Keys, RUN_KEYS, RunSpec, RequestSource};
 use crate::failure::Failure;
+use crate::host_value::HostValue;
 
 pub(super) type Key<'i> = Spanned<DeString<'i>>;
 pub(super) type Value<'i> = Spanned<DeValue<'i>>;
@@ -65,7 +66,10 @@ impl RequestSource {
         let text = || v.as_str().map(|s| RequestGiven { value: s.to_string(), at }).ok_or_else(|| wrong("a string"));
         let path = || v.as_str().map(|s| RequestGiven { value: PathBuf::from(s), at }).ok_or_else(|| wrong("a string"));
         let flag = || v.as_bool().map(|b| RequestGiven { value: b, at }).ok_or_else(|| wrong("a boolean"));
-        let real = || Keys::number(v).map(|n| RequestGiven { value: n, at }).ok_or_else(|| wrong("a number"));
+        let real = || {
+            Keys::refuse_rounded(v)?;
+            Keys::number(v).map(|n| RequestGiven { value: n, at }).ok_or_else(|| wrong("a number"))
+        };
         let count = || Keys::i64_of(v).and_then(|n| u32::try_from(n).ok()).map(|n| RequestGiven { value: n, at }).ok_or_else(|| wrong("a whole number"));
         let strings = || {
             let array = v.as_array().ok_or_else(|| wrong("an array of strings"))?;
@@ -132,6 +136,7 @@ impl RequestSource {
     /// The `path = number` entries of the table `v`; a fault named by `wants` when it is no such table.
     fn numbers(&self, v: &DeValue<'_>, wants: &str, wrong: &dyn Fn(&str) -> Failure) -> Result<Vec<(String, f64)>, Failure> {
         let table = v.as_table().ok_or_else(|| wrong(wants))?;
+        table.iter().try_for_each(|(_, number)| Keys::refuse_rounded(number.get_ref()))?;
         Keys::entries(table).into_iter().map(|(path, n)| Keys::number(n.get_ref()).map(|n| (path.get_ref().to_string(), n)).ok_or_else(|| wrong(wants))).collect()
     }
 
@@ -174,6 +179,12 @@ impl Keys {
             return f.as_str().replace('_', "").parse::<f64>().ok();
         }
         Keys::i64_of(v).map(|n| n as f64)
+    }
+
+    /// `E0802` for a TOML integer no `f64` is, in a key that is read as one.
+    fn refuse_rounded(v: &DeValue<'_>) -> Result<(), Failure> {
+        let rounded = Keys::i64_of(v).and_then(|whole| HostValue::number(&whole.to_string()));
+        rounded.transpose().map(drop)
     }
 
     /// One number, or an array of them.

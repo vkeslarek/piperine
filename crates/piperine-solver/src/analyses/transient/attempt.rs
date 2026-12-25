@@ -8,7 +8,7 @@ use crate::analyses::held_nodes::HeldNodes;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use piperine_analog_solver::math::initial_value::InitialValue;
-use crate::protocol::{DeliveredChange, InstantMotion, Motion, ProposalBound, SlotMotion, TangentSolve};
+use crate::protocol::{DeliveredChange, InstantMotion, Motion, ProposalBound, SlotMotion, TangentSolve, VariableReading};
 use crate::prelude::TransientStep;
 use std::collections::HashMap;
 
@@ -205,8 +205,8 @@ impl TransientSolver<'_> {
     }
 
     /// What operating-point variable `name` of instance `instance` gave at the last accepted solution (ABI §6.5).
-    pub(crate) fn device_variable(&self, instance: &str, name: &str) -> Option<&VariableValue> {
-        self.system.circuit.abi.analog.variable(instance, name)
+    pub(crate) fn device_variable(&self, instance: &str, name: &str) -> Option<VariableReading<'_>> {
+        self.system.circuit.abi.analog.variable(instance, name).map(VariableValue::reading)
     }
 
     /// The flow of term `term` of instance `instance` at the last accepted solution; `None` for a term the circuit does

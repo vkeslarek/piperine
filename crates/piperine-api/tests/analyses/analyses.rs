@@ -423,14 +423,13 @@ fn sensitivity_of_a_discrete_net_is_refused() {
 }
 
 #[test]
-fn sensitivity_with_respect_to_a_derived_param_is_refused() {
-    // HII-18's edge: `Mid.rr` is the value its child's `r` derives from (the probe of GAPS S2), so
-    // a finite difference of `rr` alone would skip the child: P0010 naming both
+fn sensitivity_with_respect_to_a_param_others_derive_from_is_that_of_the_chain() {
+    // `Mid.rr` is the value its child's `r` derives from (the probe of GAPS S2): v(b) = 3k / (rr + 3k), so -3k / 16e6 at 1k
     let text = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Mid(a: Electrical, b: Electrical) {\n    rr: f64 = 1k;\n    let r = Resistor { r: rr }(a, b);\n}\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let m = Mid(a, b);\n    let r2 = Resistor(b, gnd) { r: 3k };\n}\n";
     let sens = RequestOverrides { with_respect_to: vec!["m.rr".into()], print: vec!["b".into()], ..AnalysisOverrides::small_signal("sens") };
-    let Err(Failure::Host { code, message }) = AnalysisRun::run_text(text, sens) else { panic!("a param a child derives from is refused") };
-    assert_eq!(code, "P0010");
-    assert!(message.contains("Top.m.rr") && message.contains("r.r"), "{message}");
+    let table = AnalysisRun::run_text(text, sens).unwrap_or_else(|f| panic!("{f}"));
+    let TableCell::Real(found) = table.rows[0][1] else { panic!("{table:?}") };
+    assert!((found / (-3e3 / 16e6) - 1.0).abs() < 1e-9, "{found}");
     // the child's own param is not derived from anything: it is accepted
     let own = RequestOverrides { with_respect_to: vec!["r2.r".into()], print: vec!["b".into()], ..AnalysisOverrides::small_signal("sens") };
     let table = AnalysisRun::run_text(text, own).unwrap_or_else(|f| panic!("{f}"));
@@ -736,15 +735,52 @@ analog for High { i(a, b) +> v(a, b) / r; }\n\
 module Top() { signal a: Electrical; signal b: Electrical; let s = Src(a); let r1 = Low(a, b); let r2 = High(b, gnd); }\n";
 
 #[test]
-fn sens_of_a_param_on_the_bound_of_its_where_differences_one_side() {
+fn sens_of_a_param_on_the_bound_of_its_where_is_the_derivative_there() {
     // v(b) = r2 / (r1 + r2) at r1 = 1, r2 = 3: d/dr1 = -r2 / 16 and d/dr2 = r1 / 16; the other side of each is refused by its
-    // `where`, and a difference of one side with a step of 1e-6 of the value is within 1e-5 of the derivative
+    // `where`, which a derivative does not ask
     let overrides = RequestOverrides { analysis: Some("sens".into()), print: vec!["b".into()], with_respect_to: vec!["r1.r".into(), "r2.r".into()], ..RequestOverrides::default() };
     let table = AnalysisRun::run_text(ON_ITS_BOUND, overrides).unwrap_or_else(|f| panic!("{f}"));
     for (row, wanted) in [-3.0 / 16.0, 1.0 / 16.0].into_iter().enumerate() {
         let TableCell::Real(found) = table.rows[row][1] else { panic!("{table:?}") };
         assert!(((found - wanted) / wanted).abs() < 1e-5, "row {row}: {found} against {wanted}");
     }
+}
+
+/// A diode behind a resistor, and a node on a corner of `Top.k` beside one that is not.
+const NONLINEAR: &str = "module Vs(p: Electrical) { dc: f64 = 1.0; }\n\
+analog for Vs { v(p) +> dc; }\n\
+module Res(a: Electrical, b: Electrical) { r: f64 = 1e3; }\n\
+analog for Res { i(a, b) +> v(a, b) / r; }\n\
+module Dio(a: Electrical) { is: f64 = 1e-14; }\n\
+analog for Dio { i(a) +> is * ((v(a) / vt(300.15)).exp() - 1.0); }\n\
+module Top() { k: f64 = 2.0; signal x: Electrical; signal d: Electrical; signal corner: Electrical; signal beside: Electrical; let s = Vs(x); let r = Res(x, d); let dd = Dio(d); }\n\
+analog for Top { v(corner) +> (k - 2.0).abs(); v(beside) +> 3.0 * k; }\n";
+
+#[test]
+fn sens_gives_the_derivatives_and_the_codes_of_gradients() {
+    let wrt = ["s.dc", "r.r", "dd.is", "k"];
+    let print = ["d", "corner", "beside"];
+    let texts = |entries: &[&str]| entries.iter().map(|entry| entry.to_string()).collect::<Vec<String>>();
+    let of = |analysis: &str| RequestOverrides { analysis: Some(analysis.into()), print: texts(&print), ..RequestOverrides::default() };
+    let sens = AnalysisRun::run_text(NONLINEAR, RequestOverrides { with_respect_to: texts(&wrt), ..of("sens") }).unwrap_or_else(|f| panic!("{f}"));
+    let point = AnalysisRun::run_text(NONLINEAR, RequestOverrides { gradients: texts(&wrt), ..of("op") }).unwrap_or_else(|f| panic!("{f}"));
+    for param in 0..wrt.len() {
+        for signal in 0..print.len() {
+            assert_eq!(sens.rows[param][signal + 1], point.rows[signal][param + 2], "d({})/d({})", print[signal], wrt[param]);
+        }
+    }
+    assert_eq!(sens.rows[3][2], TableCell::Text("P0010".into()), "the corner");
+    // (dc - v) / r = is (exp(v / vt) - 1), solved here by bisection
+    let vt = 1.380649e-23 * 300.15 / 1.602176634e-19;
+    let (mut low, mut high) = (0.0_f64, 1.0_f64);
+    for _ in 0..200 {
+        let middle = 0.5 * (low + high);
+        if (1.0 - middle) / 1e3 > 1e-14 * ((middle / vt).exp() - 1.0) { low = middle } else { high = middle }
+    }
+    let slope = 1e-14 * (low / vt).exp() / vt;
+    let expected = 1e-3 / (1e-3 + slope);
+    let TableCell::Real(found) = sens.rows[0][1] else { panic!("{sens:?}") };
+    assert!((found / expected - 1.0).abs() < 1e-3, "{found} against {expected}");
 }
 
 /// Two derivatives of calls that emit, one of which takes a text the run chooses: `ddx(2x^2)` and `ddx(3x^2)` at `x` 0.75.

@@ -113,9 +113,10 @@ impl EntryValue {
     }
 
     /// The value the flag of an axis wrote as `text`: a number is a real, `true` and `false` are flags, anything else is the
-    /// text the param's type reads.
+    /// text the param's type reads. So is a whole number no `f64` is: its digits are the value.
     fn flagged_value(text: &str) -> HostValue {
         match (text.parse::<f64>(), text.parse::<bool>()) {
+            (Ok(real), _) if !HostValue::holds_digits(text, real) => HostValue::Text(text.to_string()),
             (Ok(real), _) if real.is_finite() => HostValue::Real(real),
             (_, Ok(flag)) => HostValue::Bool(flag),
             _ => HostValue::Text(text.to_string()),
@@ -200,8 +201,8 @@ impl<'a> BatchEntry<'a> {
         let wrong = || entry.fault(None, format!("`{text}` is not an axis: {SWEEP_FLAG_SHAPES}"));
         let (param, rest) = text.split_once('=').filter(|(param, _)| !param.is_empty()).ok_or_else(wrong)?;
         if rest.contains(':') {
-            let numbers: Option<Vec<f64>> =
-                rest.split(':').map(|number| number.parse::<f64>().ok().filter(|n: &f64| n.is_finite())).collect();
+            let read = |number| HostValue::number(number).transpose().map(|number| number.filter(|n| n.is_finite()));
+            let numbers: Option<Vec<f64>> = rest.split(':').map(read).collect::<Result<Vec<_>, _>>()?.into_iter().collect();
             return match numbers.as_deref() {
                 Some(&[from, to, step]) => Ok(SweepAxis::Linear { param: param.to_string(), from, to, step }),
                 _ => Err(wrong()),
@@ -285,6 +286,7 @@ impl<'a> BatchEntry<'a> {
     fn real(&self, name: &str) -> Result<Option<f64>, Failure> {
         match self.field(name) {
             None => Ok(None),
+            Some(EntryField { value: EntryValue::Number { whole: Some(whole), .. }, .. }) => HostValue::number(&whole.to_string()).transpose(),
             Some(EntryField { value: EntryValue::Number { real, .. }, .. }) if real.is_finite() => Ok(Some(*real)),
             Some(field) => Err(self.wrong(field, "a finite number")),
         }

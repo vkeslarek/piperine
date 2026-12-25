@@ -5,7 +5,7 @@
 use std::ops::Range;
 
 use piperine_plan::PinLayout;
-use piperine_solver::prelude::{CircuitInstance, LiveTransient, VariableValue};
+use piperine_solver::prelude::{CircuitInstance, LiveTransient};
 
 use super::Session;
 use super::live::RunStage;
@@ -84,7 +84,7 @@ impl Session {
             return cell;
         }
         if let Probe::OperatingPointVariable { instance, name, .. } = probe
-            && let Some(VariableValue::Panicked(message)) = view.variable_value(instance, name)
+            && let Some(Err(message)) = view.variable_value(instance, name)
         {
             return Err(Failure::from_let(&probe.label(), message, view.time()));
         }

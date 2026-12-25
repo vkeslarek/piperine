@@ -2,7 +2,6 @@
 
 use std::sync::PoisonError;
 
-use piperine_analog_solver::device::VariableValue;
 use piperine_analog_solver::error::Result;
 use piperine_digital_solver::engine::EngineCheckpoint;
 
@@ -10,6 +9,7 @@ use super::digital::Settled;
 use crate::analyses::transient::{DeviceMark, DeviceRun, TransientSolver};
 use crate::circuit::result::{ReentryState, TransientStep};
 use crate::protocol::{
+    VariableReading,
     AcceptedSolution, AnalogSide, AttemptOutcome, DeliveredChange, EventNetId, HostCrossing, InstantMotion, Motion, PointMotions, ProposalBound,
     Restart, SideObservation, SideOrigin, SlotMotion, TangentSolve,
 };
@@ -156,7 +156,7 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_solution()
     }
 
-    fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&VariableValue> {
+    fn operating_point_variable(&self, instance: &str, name: &str) -> Option<VariableReading<'_>> {
         self.tran.device_variable(instance, name)
     }
 

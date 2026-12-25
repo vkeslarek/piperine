@@ -114,7 +114,7 @@ impl Session {
         let mut options = Session::bounded(Session::transient_options(stop, max_step), &self.spec.options);
         let gradients = self.gradient_columns(&circuit)?;
         if let Some(columns) = &gradients {
-            options = options.with_gradients(self.gradient_request(columns)?);
+            options = options.with_gradients(self.gradient_request(columns, &circuit)?);
             self.begin_gradients(columns.names().to_vec());
         }
         let options = LiveOptions { options, context: self.context.clone(), policy: Policy::default() };
