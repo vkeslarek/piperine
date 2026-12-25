@@ -388,6 +388,9 @@ impl<'a> IrPrinter<'a> {
             Expression::FloatBits(bits) => next.push(text(IrPrinter::float_bits_text(&data.value_type, *bits))),
             Expression::Wide(id) => next.push(text(self.wide_text(*id))),
             Expression::Cast { expression, to } => next.extend([text("(".into()), PrintPiece::Expression(*expression), text(format!(" as {to})"))]),
+            Expression::Method { method, receiver, .. } if method.facts().called => {
+                next.extend([text(format!("{}(", IrPrinter::method_name(*method))), PrintPiece::Expression(*receiver), text(")".into())]);
+            }
             Expression::Method { method, receiver, arguments: args } => {
                 next.extend([PrintPiece::Expression(*receiver), text(format!(".{}(", IrPrinter::method_name(*method)))]);
                 IrPrinter::list(next, args);

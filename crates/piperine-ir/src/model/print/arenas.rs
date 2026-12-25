@@ -236,6 +236,7 @@ impl<'a> IrPrinter<'a> {
             Expression::FloatBits(bits) => format!("bits 0x{bits:x}"),
             Expression::Wide(id) => format!("wide {}", id.0),
             Expression::Cast { expression, to } => format!("cast {} to {to}", e(expression)),
+            Expression::Method { method, receiver, .. } if method.facts().called => format!("{} ({})", IrPrinter::method_name(*method), e(receiver)),
             Expression::Method { method, receiver, arguments: args } => format!("{} {} ({})", IrPrinter::method_name(*method), e(receiver), ids(args)),
             Expression::Carrier(i) => format!("carrier {i}"),
             Expression::Flow { branch } => format!("flow b{branch}"),

@@ -462,8 +462,8 @@ fn a_tuple_let_is_one_local_per_component() {
 fn numeric_rows_lower_to_methods_and_checked_operations_to_pairs() {
     // CAT-01, CAT-02 (design C6): every f64 and integer row of Appendix H lowers to one
     // `Expr::Method` of its own, with the type H gives (`bool` for `is_nan`, `is_finite`,
-    // `is_infinite`, the receiver's otherwise); `exp`, `ln`, `sqrt`, `abs` of an `f64` stay
-    // `Math` (the twins' text does not move). `checked_op(a, b)` is `Some(a op b)` when `!op_overflows(a, b)`, else `None`:
+    // `is_infinite`, the receiver's otherwise); `exp`, `ln`, `sqrt`, `abs` of an `f64` are methods
+    // too. `checked_op(a, b)` is `Some(a op b)` when `!op_overflows(a, b)`, else `None`:
     // re-pinned by T250 (C148), the `Option` is the arena enum, no pair (the name is kept as the plans cite it).
     let items = "fn real(x: f64, y: f64) -> f64 {\n\
                    let a = x.sin() + x.cos() + x.tan() + x.asin() + x.acos() + x.atan() + x.atan2(y) + x.sinh() + x.cosh() + x.tanh();\n\
@@ -489,7 +489,7 @@ fn numeric_rows_lower_to_methods_and_checked_operations_to_pairs() {
     };
     use ValueMethod::*;
     let real: Vec<ValueMethod> = methods("real").into_iter().map(|(m, _)| m).collect();
-    let mut want: Vec<ValueMethod> = vec![Sin, Cos, Tan, Asin, Acos, Atan, Atan2, Sinh, Cosh, Tanh, Powf, Powi, Log10, Log2, Ceil, Round, Trunc, Fract, Signum, RemEuclid, Hypot, Floor, IsNan, IsFinite, IsInfinite];
+    let mut want: Vec<ValueMethod> = vec![Sin, Cos, Tan, Asin, Acos, Atan, Atan2, Sinh, Cosh, Tanh, Powf, Powi, Log10, Log2, Ceil, Round, Trunc, Fract, Signum, RemEuclid, Hypot, Floor, IsNan, IsFinite, IsInfinite, Exp, Ln, Sqrt, Abs];
     want.sort_by_key(|m| m.name());
     assert_eq!(real, want);
     for (method, ty) in methods("real") {
@@ -501,6 +501,7 @@ fn numeric_rows_lower_to_methods_and_checked_operations_to_pairs() {
         assert!(real_text.contains(call), "`{call}` in:\n{real_text}");
     }
     assert!(read.reach(read.body_of("real")).iter().any(|e| matches!(ir.expression(*e), Expression::Method { method: ValueMethod::Exp, .. })), "`exp` is a method");
+    assert!(real_text.contains("exp(x)"), "`exp` prints as a call:\n{real_text}");
 
     let whole: Vec<ValueMethod> = methods("whole").into_iter().map(|(m, _)| m).collect();
     let mut want: Vec<ValueMethod> = vec![IntegerAbs, Signum, Pow, RemEuclid, SaturatingAdd, SaturatingSub, SaturatingMul, Pow, RemEuclid, SaturatingAdd];
