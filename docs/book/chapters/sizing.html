@@ -1,0 +1,1534 @@
+<section id="sizing" class="chapter">
+<p class="ch-num">Chapter 37</p>
+<h2>Sizing a circuit</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you can size a circuit with a search and say how far the answer can be trusted. You can choose the params to free and their ranges, read every line the search prints, tell why it stopped, and notice a search that ended in the wrong place. You also know the two search methods and when to use each.</p>
+</div>
+
+<p>Chapter 35 wrote the four wishes of the amplifier stage as margins and found, on a map, where a design can exist. Chapter 36 read the slopes of those margins at one design. This chapter lets a program choose the values: it takes the third loop of chapter 11, the search, to that same stage, where the pencil gets slow. You need chapters 10, 11 and 35; the second search method also uses the slopes of chapter 36.</p>
+
+<p>Three words first. <strong>Sizing</strong> is choosing the values of a design: a resistor, a bias voltage, a gain of a controller. <strong>Optimization</strong> is letting a program do it: the program tries values, runs the circuit with them, and keeps what is better. Each set of values it tries is a <strong>candidate</strong>, and the program that tries them is the <strong>search</strong>.</p>
+
+<h3>What a search needs from you</h3>
+
+<p>A search is patient and fast, and it knows nothing about your circuit. It cannot tell a good amplifier from a bad one unless a number says so. That leaves three jobs to you, and the chapter follows them in order; the first half of the first one, the wishes, is done since chapter 35:</p>
+
+<ol class="steps">
+<li><strong>Before the search, say what is good and what may change.</strong> You write each wish as a number the model computes, and you name the params the search may move and how far.</li>
+<li><strong>During the search, read what it does.</strong> Every candidate is a line. The lines show whether the search is climbing, stuck or lost.</li>
+<li><strong>After the search, check the answer.</strong> A search finds the best of what it tried. Whether that is the best there is, and whether it survives real parts, is still your question.</li>
+</ol>
+
+<h3>Free the params, and fence them</h3>
+
+<p>The second thing a search needs is what it may change. Two decisions: which params, and how far.</p>
+
+<p><strong>Which params.</strong> Free the ones you would turn yourself at the bench, and only those. Here they are <code>vg</code> and <code>rd</code>. The supply is 3.3&nbsp;V because the board says so, and the load is 1&nbsp;pF because the next stage says so: they are part of the question, so they stay fixed. Every param you free makes the search longer, so start with few.</p>
+
+<p><strong>How far.</strong> The <code>where</code> clause of a param is its fence. You wrote two in the bench:</p>
+
+<pre data-lang="msl">vg: f64 = 0.9 where vg >= 0.3 && vg <= 1.5;
+rd: f64 = 5k where rd >= 1k && rd <= 50k;</pre>
+
+<p>The search reads them as bounds and never leaves them. Write the range you would accept on a real board, and no wider. A resistor of 50&nbsp;MΩ would never be soldered, so the search should not spend runs there. The range does one more thing: the search measures its steps in it. Its first moves are a twentieth of each range, here 0.06&nbsp;V and 2450&nbsp;Ω, and it stops when its candidates agree to a millionth of each range. A range a thousand times too wide makes the first steps a thousand times too coarse.</p>
+
+<p>Three details about fences:</p>
+
+<ul>
+<li>A <code>where</code> made of comparisons with constants, joined by <code>&amp;&amp;</code>, is a box, and the search stays inside it. Any other <code>where</code> still holds, such as a rule that ties two params together: a candidate that breaks it is not simulated, and counts as worse than every candidate that ran.</li>
+<li>A param with no bound on one side has no fence there. The search then measures its steps against the starting value.</li>
+<li>Only an <code>f64</code> param can be freed. Naming a param of another type, or the same param twice, is refused before anything runs (P0010).</li>
+</ul>
+
+<h3>Ask for the search</h3>
+
+<p>Now the run. It is the run you already have, with one more key:</p>
+
+<!-- cli-file: stage/Piperine.toml -->
+<pre data-lang="toml">[run.size]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+reltol = 1e-6
+streams = ["sim"]
+optimize = { vary = ["vg", "rd"], objectives = ["gain"], constraints = ["speed", "bias", "power"] }</pre>
+
+<p><code>optimize</code> states the problem in three lists:</p>
+
+<ul>
+<li><strong><code>vary</code></strong>: the params the search may move, by path below the top.</li>
+<li><strong><code>objectives</code></strong>: the margins to make as large as possible. An <strong>objective</strong> is a wish with no "enough".</li>
+<li><strong><code>constraints</code></strong>: the margins that only have to stay at zero or above. A <strong>constraint</strong> is a wish with a limit: once it is met, more of it is worth nothing.</li>
+</ul>
+
+<p>The model wrote four margins and did not say which is which. That choice is in the run, and you will change it later without touching the model. Two more lines are new. <code>reltol = 1e-6</code> asks the solver for more digits; a later section shows what happens without it. <code>streams = ["sim"]</code> keeps the printout short: the run prints only the stream <code>sim</code>, which is empty here. Without the line, each candidate is followed by its four <code>target</code> records. The search reads the margins either way.</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run size</pre>
+<pre data-lang="text" data-cli-output="piperine run size" data-cli-project="stage" data-cli-lines="1-7">run size: transient, top Stage, optimize 2 params
+candidate 0: Stage.vg = 0.9, Stage.rd = 5000 | gain = -5.995020e-1, speed = 9.994445e-1, bias = 1.083323e0, power = 1.999875e-1 | feasible
+candidate 1: Stage.vg = 0.9600000000000002, Stage.rd = 5000 | gain = -5.395023e-1, speed = 9.994386e-1, bias = 8.683240e-1, power = -5.801121e-2 | infeasible
+candidate 2: Stage.vg = 0.9, Stage.rd = 7450 | gain = -4.032594e-1, speed = 9.764198e-1, bias = 7.566536e-1, power = 1.999895e-1 | feasible
+candidate 3: Stage.vg = 0.8400000000000001, Stage.rd = 7450.000000000001 | gain = -4.926588e-1, speed = 9.767046e-1, bias = 1.032302e0, power = 4.219878e-1 | feasible
+candidate 4: Stage.vg = 0.8400000000000001, Stage.rd = 9900.000000000004 | gain = -3.258167e-1, speed = 8.728109e-1, bias = 7.962822e-1, power = 4.219892e-1 | feasible
+candidate 5: Stage.vg = 0.81, Stage.rd = 12350.000000000004 | gain = -2.330745e-1, speed = 6.519354e-1, bias = 7.609491e-1, power = 5.194894e-1 | feasible
+candidate 6: Stage.vg = 0.8700000000000001, Stage.rd = 12350.000000000004 | gain = -8.487630e-2, speed = 6.516733e-1, bias = 3.410543e-1, power = 3.154920e-1 | feasible
+candidate 7: Stage.vg = 0.885, Stage.rd = 14800.000000000002 | gain = 1.410631e-1, speed = 3.182919e-1, bias = -7.812198e-2, power = 2.588695e-1 | infeasible
+candidate 8: Stage.vg = 0.78, Stage.rd = 17250.000000000004 | gain = -3.229169e-2, speed = -1.013359e-1, bias = 6.229720e-1, power = 6.079903e-1 | infeasible
+candidate 9: Stage.vg = 0.8700000000000001, Stage.rd = 9900 | gain = -2.664173e-1, speed = 8.727132e-1, bias = 6.205590e-1, power = 3.154903e-1 | feasible
+candidate 10: Stage.vg = 0.81, Stage.rd = 14800.000000000005 | gain = -8.093360e-2, speed = 3.186461e-1, bias = 5.647435e-1, power = 5.194906e-1 | feasible
+candidate 11: Stage.vg = 0.78, Stage.rd = 17250.000000000007 | gain = -3.229169e-2, speed = -1.013359e-1, bias = 6.229720e-1, power = 6.079903e-1 | infeasible
+candidate 12: Stage.vg = 0.8700000000000001, Stage.rd = 14800.000000000002 | gain = 9.666377e-2, speed = 3.183659e-1, bias = 6.155096e-2, power = 3.154936e-1 | feasible
+candidate 13: Stage.vg = 0.9, Stage.rd = 16025.000000000004 | gain = 2.835819e-1, speed = 1.171904e-1, bias = -3.866765e-1, power = 1.999963e-1 | infeasible
+candidate 14: Stage.vg = 0.81, Stage.rd = 17250 | gain = 7.120652e-2, speed = -1.014915e-1, bias = 3.685389e-1, power = 5.194918e-1 | infeasible
+candidate 15: Stage.vg = 0.855, Stage.rd = 13575.000000000002 | gain = -3.483060e-2, speed = 4.977460e-1, bias = 3.243242e-1, power = 3.698671e-1 | feasible
+candidate 16: Stage.vg = 0.9150000000000003, Stage.rd = 13574.999999999998 | gain = 1.280672e-1, speed = 4.974832e-1, bias = -1.983062e-1, power = 1.388702e-1 | infeasible
+candidate 17: Stage.vg = 0.8362500000000002, Stage.rd = 14493.750000000004 | gain = -2.386009e-2, speed = 3.655459e-1, bias = 3.843781e-1, power = 4.346714e-1 | feasible
+candidate 18: Stage.vg = 0.8512500000000001, Stage.rd = 15718.750000000004 | gain = 1.057967e-1, speed = 1.694879e-1, bias = 1.338777e-1, power = 3.831104e-1 | feasible
+candidate 19: Stage.vg = 0.8493750000000002, Stage.rd = 16790.625000000007 | gain = 1.749043e-1, speed = -1.765017e-2, bias = 4.205565e-2, power = 3.896793e-1 | infeasible
+candidate 20: Stage.vg = 0.885, Stage.rd = 16025.000000000004 | gain = 2.355077e-1, speed = 1.172510e-1, bias = -2.294337e-1, power = 2.588704e-1 | infeasible
+candidate 21: Stage.vg = 0.8484375000000002, Stage.rd = 14876.562500000004 | gain = 3.818266e-2, speed = 3.064939e-1, bias = 2.448615e-1, power = 3.929491e-1 | feasible
+candidate 22: Stage.vg = 0.8728125, Stage.rd = 15642.187500000004 | gain = 1.678666e-1, speed = 1.822410e-1, bias = -6.176010e-2, power = 3.050486e-1 | infeasible
+candidate 23: Stage.vg = 0.8545312500000002, Stage.rd = 15067.968750000004 | gain = 6.990383e-2, speed = 2.761746e-1, bias = 1.717080e-1, power = 3.715309e-1 | feasible
+candidate 24: Stage.vg = 0.86671875, Stage.rd = 15450.781250000004 | gain = 1.347458e-1, speed = 2.140333e-1, bias = 1.843270e-2, power = 3.275807e-1 | feasible
+candidate 25: Stage.vg = 0.8728125, Stage.rd = 15642.187500000004 | gain = 1.678666e-1, speed = 1.822410e-1, bias = -6.176010e-2, power = 3.050486e-1 | infeasible
+candidate 26: Stage.vg = 0.8479687500000002, Stage.rd = 16369.531250000005 | gain = 1.408353e-1, speed = 5.745053e-2, bias = 9.826561e-2, power = 3.945822e-1 | feasible
+candidate 27: Stage.vg = 0.8369531250000002, Stage.rd = 17154.296875000007 | gain = 1.577344e-1, speed = -8.394371e-2, bias = 1.269353e-1, power = 4.323062e-1 | infeasible
+candidate 28: Stage.vg = 0.8634375000000001, Stage.rd = 16101.562500000004 | gain = 1.719736e-1, speed = 1.041462e-1, bias = -2.235252e-2, power = 3.395601e-1 | infeasible
+candidate 29: Stage.vg = 0.8542968750000002, Stage.rd = 15814.453125000004 | gain = 1.221660e-1, speed = 1.533258e-1, bias = 9.570817e-2, power = 3.723620e-1 | feasible
+candidate 30: Stage.vg = 0.8603906250000002, Stage.rd = 16005.859375000004 | gain = 1.552544e-1, speed = 1.206427e-1, bias = 1.759749e-2, power = 3.505869e-1 | feasible
+candidate 31: Stage.vg = 0.8634375000000001, Stage.rd = 16101.562500000004 | gain = 1.719736e-1, speed = 1.041462e-1, bias = -2.235252e-2, power = 3.395601e-1 | infeasible
+candidate 32: Stage.vg = 0.8416406250000001, Stage.rd = 16924.609375000007 | gain = 1.580997e-1, speed = -4.189797e-2, bias = 1.038047e-1, power = 4.164018e-1 | infeasible
+candidate 33: Stage.vg = 0.8604492187500001, Stage.rd = 15819.238281250005 | gain = 1.419703e-1, speed = 1.524783e-1, bias = 3.723942e-2, power = 3.503756e-1 | feasible
+candidate 34: Stage.vg = 0.8728710937500002, Stage.rd = 15455.566406250004 | gain = 1.541145e-1, speed = 2.132226e-1, bias = -4.070773e-2, power = 3.048300e-1 | infeasible
+candidate 35: Stage.vg = 0.8541943359375002, Stage.rd = 16141.040039062507 | gain = 1.450086e-1, speed = 9.734247e-2, bias = 6.252283e-2, power = 3.727255e-1 | feasible
+candidate 36: Stage.vg = 0.8541357421875002, Stage.rd = 16327.661132812505 | gain = 1.580555e-1, speed = 6.479301e-2, bias = 4.357741e-2, power = 3.729331e-1 | feasible
+candidate 37: Stage.vg = 0.8509790039062501, Stage.rd = 16581.872558593757 | gain = 1.656167e-1, speed = 1.981096e-2, bias = 4.776689e-2, power = 3.840624e-1 | feasible
+candidate 38: Stage.vg = 0.8571752929687502, Stage.rd = 16446.691894531254 | gain = 1.764957e-1, speed = 4.379599e-2, bias = 1.505699e-3, power = 3.621230e-1 | feasible
+candidate 39: Stage.vg = 0.8586657714843753, Stage.rd = 16599.517822265625 | gain = 1.923759e-1, speed = 1.663958e-2, bias = -2.950013e-2, power = 3.567885e-1 | infeasible
+candidate 40: Stage.vg = 0.8477636718750003, Stage.rd = 17022.705078125004 | gain = 1.856578e-1, speed = -5.983189e-2, bias = 3.438351e-2, power = 3.952959e-1 | infeasible
+candidate 41: Stage.vg = 0.8572338867187501, Stage.rd = 16260.070800781254 | gain = 1.633367e-1, speed = 7.661820e-2, bias = 2.077840e-2, power = 3.619136e-1 | feasible
+candidate 42: Stage.vg = 0.8509204101562502, Stage.rd = 16768.493652343754 | gain = 1.785384e-1, speed = -1.365812e-2, bias = 2.918407e-2, power = 3.842682e-1 | infeasible
+candidate 43: Stage.vg = 0.8556555175781251, Stage.rd = 16387.17651367188 | gain = 1.672575e-1, speed = 5.431211e-2, bias = 2.262671e-2, power = 3.675396e-1 | feasible
+candidate 44: Stage.vg = 0.8618518066406251, Stage.rd = 16251.995849609377 | gain = 1.777689e-1, speed = 7.800651e-2, bias = -2.333520e-2, power = 3.453105e-1 | infeasible
+candidate 45: Stage.vg = 0.8536972045898439, Stage.rd = 16499.40338134766 | gain = 1.687892e-1, speed = 3.447305e-2, bias = 2.989666e-2, power = 3.744853e-1 | feasible
+candidate 46: Stage.vg = 0.855216979980469, Stage.rd = 16558.91876220703 | gain = 1.780382e-1, speed = 2.388844e-2, bias = 8.825367e-3, power = 3.690984e-1 | feasible
+candidate 47: Stage.vg = 0.8549977111816409, Stage.rd = 16644.78988647461 | gain = 1.834172e-1, speed = 8.550114e-3, bias = 1.956159e-3, power = 3.698771e-1 | feasible
+candidate 48: Stage.vg = 0.858475799560547, Stage.rd = 16592.078399658203 | gain = 1.912112e-1, speed = 1.796290e-2, bias = -2.681894e-2, power = 3.574697e-1 | infeasible
+candidate 49: Stage.vg = 0.8548918533325198, Stage.rd = 16522.572135925297 | gain = 1.743781e-1, speed = 3.036549e-2, bias = 1.582599e-2, power = 3.702528e-1 | feasible
+candidate 50: Stage.vg = 0.8572811508178713, Stage.rd = 16568.909645080566 | gain = 1.855891e-1, speed = 2.210109e-2, bias = -1.253165e-2, power = 3.617450e-1 | infeasible
+candidate 51: Stage.vg = 0.8554891777038576, Stage.rd = 16534.15651321411 | gain = 1.771767e-1, speed = 2.829387e-2, bias = 8.763645e-3, power = 3.681312e-1 | feasible
+candidate 52: Stage.vg = 0.8533115959167483, Stage.rd = 16732.25450515747 | gain = 1.839933e-1, speed = -7.135253e-3, bias = 9.423110e-3, power = 3.758485e-1 | infeasible
+candidate 53: Stage.vg = 0.8562093687057497, Stage.rd = 16518.082547187805 | gain = 1.784115e-1, speed = 3.114412e-2, bias = 3.401098e-3, power = 3.655684e-1 | feasible
+candidate 54: Stage.vg = 0.855717902183533, Stage.rd = 16628.715920448303 | gain = 1.846696e-1, speed = 1.142593e-2, bias = -3.448510e-3, power = 3.673179e-1 | infeasible
+candidate 55: Stage.vg = 0.8555463588237764, Stage.rd = 16557.79636502266 | gain = 1.790491e-1, speed = 2.408387e-2, bias = 5.713145e-3, power = 3.679279e-1 | feasible
+candidate 56: Stage.vg = 0.8543347012996676, Stage.rd = 16684.503704309464 | gain = 1.840284e-1, speed = 1.435517e-3, bias = 4.324212e-3, power = 3.722286e-1 | feasible
+candidate 57: Stage.vg = 0.8533973675966264, Stage.rd = 16767.714282870293 | gain = 1.867901e-1, speed = -1.352969e-2, bias = 4.887486e-3, power = 3.755455e-1 | infeasible
+candidate 58: Stage.vg = 0.8537860536575319, Stage.rd = 16771.497225761414 | gain = 1.883616e-1, speed = -1.421700e-2, bias = 6.521608e-4, power = 3.741711e-1 | infeasible
+candidate 59: Stage.vg = 0.8551062825322153, Stage.rd = 16611.221580207348 | gain = 1.813913e-1, speed = 1.455477e-2, bias = 4.414249e-3, power = 3.694916e-1 | feasible
+candidate 60: Stage.vg = 0.854226129949093, Stage.rd = 16718.072010576725 | gain = 1.860476e-1, speed = -4.595962e-3, bias = 1.883808e-3, power = 3.726132e-1 | infeasible
+candidate 61: Stage.vg = 0.8548862443864349, Stage.rd = 16637.934187799692 | gain = 1.825589e-1, speed = 9.778594e-3, bias = 3.773229e-3, power = 3.702727e-1 | feasible
+candidate 62: Stage.vg = 0.8544461680948736, Stage.rd = 16691.35940298438 | gain = 1.848870e-1, speed = 2.031942e-4, bias = 2.508016e-3, power = 3.718336e-1 | feasible
+candidate 63: Stage.vg = 0.854226129949093, Stage.rd = 16718.072010576725 | gain = 1.860476e-1, speed = -4.595962e-3, bias = 1.883808e-3, power = 3.726132e-1 | infeasible
+candidate 64: Stage.vg = 0.8537831582129003, Stage.rd = 16731.073220819235 | gain = 1.854877e-1, speed = -6.930508e-3, bias = 4.897072e-3, power = 3.741814e-1 | infeasible
+candidate 65: Stage.vg = 0.8546940729394557, Stage.rd = 16666.360720060766 | gain = 1.839388e-1, speed = 4.687123e-3, bias = 2.683623e-3, power = 3.709546e-1 | feasible
+candidate 66: Stage.vg = 0.8540867964550853, Stage.rd = 16709.50238723308 | gain = 1.849740e-1, speed = -3.053189e-3, bias = 4.154090e-3, power = 3.731067e-1 | infeasible
+candidate 67: Stage.vg = 0.8545422538183631, Stage.rd = 16677.146136853844 | gain = 1.841986e-1, speed = 2.753836e-3, bias = 3.049299e-3, power = 3.714929e-1 | feasible
+candidate 68: Stage.vg = 0.8546537206135694, Stage.rd = 16684.00183552876 | gain = 1.850573e-1, speed = 1.522495e-3, bias = 1.232103e-3, power = 3.710977e-1 | feasible
+candidate 69: Stage.vg = 0.8548132302705203, Stage.rd = 16683.75090113841 | gain = 1.855717e-1, speed = 1.566712e-3, bias = -3.149413e-4, power = 3.705319e-1 | infeasible
+candidate 70: Stage.vg = 0.8545576348900796, Stage.rd = 16698.215101659298 | gain = 1.857460e-1, speed = -1.029084e-3, bias = 6.905708e-4, power = 3.714384e-1 | infeasible
+candidate 71: Stage.vg = 0.8545460990862923, Stage.rd = 16682.413378055207 | gain = 1.845854e-1, speed = 1.808476e-3, bias = 2.459654e-3, power = 3.714793e-1 | feasible
+candidate 72: Stage.vg = 0.8545537896221507, Stage.rd = 16692.947860457934 | gain = 1.853591e-1, speed = -8.298550e-5, bias = 1.280289e-3, power = 3.714520e-1 | infeasible
+candidate 73: Stage.vg = 0.8545480217202568, Stage.rd = 16685.04699865589 | gain = 1.847788e-1, speed = 1.335703e-3, bias = 2.164822e-3, power = 3.714725e-1 | feasible
+candidate 74: Stage.vg = 0.854551866988186, Stage.rd = 16690.314239857253 | gain = 1.851657e-1, speed = 3.899722e-4, bias = 1.575140e-3, power = 3.714589e-1 | feasible
+candidate 75: Stage.vg = 0.8545537896221507, Stage.rd = 16692.94786045793 | gain = 1.853591e-1, speed = -8.298550e-5, bias = 1.280289e-3, power = 3.714520e-1 | infeasible
+candidate 76: Stage.vg = 0.8547594195068817, Stage.rd = 16682.95667240163 | gain = 1.853357e-1, speed = 1.709465e-3, bias = 2.992049e-4, power = 3.707228e-1 | feasible
+candidate 77: Stage.vg = 0.8549160452128857, Stage.rd = 16678.755307110252 | gain = 1.855597e-1, speed = 2.462769e-3, bias = -8.050566e-4, power = 3.701670e-1 | infeasible
+candidate 78: Stage.vg = 0.8546575658814985, Stage.rd = 16689.26907673012 | gain = 1.854443e-1, speed = 5.769219e-4, bias = 6.420833e-4, power = 3.710841e-1 | feasible
+candidate 79: Stage.vg = 0.854659488515463, Stage.rd = 16691.9026973308 | gain = 1.856377e-1, speed = 1.040446e-4, bias = 3.470642e-4, power = 3.710772e-1 | feasible
+candidate 80: Stage.vg = 0.8548670410341586, Stage.rd = 16684.545129875183 | gain = 1.858077e-1, speed = 1.424038e-3, bias = -9.292186e-4, power = 3.703409e-1 | infeasible
+candidate 81: Stage.vg = 0.8546306604996792, Stage.rd = 16688.871962361736 | gain = 1.853262e-1, speed = 6.483826e-4, bias = 9.491076e-4, power = 3.711795e-1 | feasible
+candidate 82: Stage.vg = 0.8547882475226656, Stage.rd = 16685.9874073707 | gain = 1.856473e-1, speed = 1.165411e-3, bias = -3.030716e-4, power = 3.706205e-1 | infeasible
+candidate 83: Stage.vg = 0.8546700572554258, Stage.rd = 16688.150823613974 | gain = 1.854065e-1, speed = 7.776130e-4, bias = 6.360771e-4, power = 3.710397e-1 | feasible
+candidate 84: Stage.vg = 0.8545701262640071, Stage.rd = 16697.096848543144 | gain = 1.857083e-1, speed = -8.282866e-4, bias = 6.844673e-4, power = 3.713941e-1 | infeasible
+candidate 85: Stage.vg = 0.854712096196163, Stage.rd = 16686.491716437005 | gain = 1.854290e-1, speed = 1.075220e-3, bias = 3.953173e-4, power = 3.708906e-1 | feasible
+candidate 86: Stage.vg = 0.8547015274562002, Stage.rd = 16690.243590153834 | gain = 1.856602e-1, speed = 4.017316e-4, bias = 1.062131e-4, power = 3.709281e-1 | feasible
+candidate 87: Stage.vg = 0.8547172625565875, Stage.rd = 16691.289973423765 | gain = 1.857871e-1, speed = 2.137941e-4, bias = -1.587585e-4, power = 3.708723e-1 | infeasible
+candidate 88: Stage.vg = 0.8546489197755003, Stage.rd = 16695.654571047624 | gain = 1.858689e-1, speed = -5.696629e-4, bias = 5.809494e-5, power = 3.711147e-1 | infeasible
+candidate 89: Stage.vg = 0.8546963020909975, Stage.rd = 16688.78243008966 | gain = 1.855390e-1, speed = 6.640826e-4, bias = 3.109580e-4, power = 3.709467e-1 | feasible
+candidate 90: Stage.vg = 0.854664713880666, Stage.rd = 16693.363857394972 | gain = 1.857590e-1, speed = -1.583588e-4, bias = 1.423468e-4, power = 3.710587e-1 | infeasible
+candidate 91: Stage.vg = 0.8546884050384145, Stage.rd = 16689.92778691599 | gain = 1.855940e-1, speed = 4.584931e-4, bias = 2.687917e-4, power = 3.709747e-1 | feasible
+candidate 92: Stage.vg = 0.854672610933249, Stage.rd = 16692.218500568644 | gain = 1.857040e-1, speed = 4.727243e-5, bias = 1.844861e-4, power = 3.710307e-1 | feasible
+candidate 93: Stage.vg = 0.854664713880666, Stage.rd = 16693.363857394972 | gain = 1.857590e-1, speed = -1.583588e-4, bias = 1.423468e-4, power = 3.710587e-1 | infeasible
+candidate 94: Stage.vg = 0.8547146498739862, Stage.rd = 16690.55939339168 | gain = 1.857265e-1, speed = 3.449746e-4, bias = -5.637527e-5, power = 3.708816e-1 | infeasible
+candidate 95: Stage.vg = 0.8546732788550937, Stage.rd = 16691.566871346018 | gain = 1.856599e-1, speed = 1.642751e-4, bias = 2.462040e-4, power = 3.710283e-1 | feasible
+candidate 96: Stage.vg = 0.8547008595343553, Stage.rd = 16690.895219376456 | gain = 1.857043e-1, speed = 2.847401e-4, bias = 4.448431e-5, power = 3.709305e-1 | feasible
+candidate 97: Stage.vg = 0.8547146498739862, Stage.rd = 16690.55939339168 | gain = 1.857265e-1, speed = 3.449746e-4, bias = -5.637527e-5, power = 3.708816e-1 | infeasible
+candidate 98: Stage.vg = 0.854671943011404, Stage.rd = 16692.87012979127 | gain = 1.857480e-1, speed = -6.973415e-5, bias = 1.227688e-4, power = 3.710331e-1 | infeasible
+candidate 99: Stage.vg = 0.8546941313450012, Stage.rd = 16690.900225063193 | gain = 1.856822e-1, speed = 2.838720e-4, bias = 1.103457e-4, power = 3.709544e-1 | feasible
+candidate 100: Stage.vg = 0.8546793391226031, Stage.rd = 16692.213494881908 | gain = 1.857261e-1, speed = 4.813916e-5, bias = 1.186235e-4, power = 3.710068e-1 | feasible
+candidate 101: Stage.vg = 0.854671943011404, Stage.rd = 16692.87012979127 | gain = 1.857480e-1, speed = -6.973415e-5, bias = 1.227688e-4, power = 3.710331e-1 | infeasible
+candidate 102: Stage.vg = 0.8547075877237094, Stage.rd = 16690.890213689727 | gain = 1.857264e-1, speed = 2.856091e-4, bias = -2.137827e-5, power = 3.709066e-1 | infeasible
+candidate 103: Stage.vg = 0.8546813551308641, Stage.rd = 16691.886428848913 | gain = 1.857096e-1, speed = 1.068573e-4, bias = 1.330181e-4, power = 3.709997e-1 | feasible
+candidate 104: Stage.vg = 0.8546598347191117, Stage.rd = 16693.204704354364 | gain = 1.857314e-1, speed = -1.297554e-4, bias = 2.071734e-4, power = 3.710760e-1 | infeasible
+candidate 105: Stage.vg = 0.8546906033305444, Stage.rd = 16691.472590620935 | gain = 1.857111e-1, speed = 1.811207e-4, bias = 8.515047e-5, power = 3.709669e-1 | feasible
+candidate 106: Stage.vg = 0.8546885873222836, Stage.rd = 16691.799656653933 | gain = 1.857276e-1, speed = 1.224041e-4, bias = 7.075413e-5, power = 3.709740e-1 | feasible
+candidate 107: Stage.vg = 0.8546922034179931, Stage.rd = 16691.75627055644 | gain = 1.857365e-1, speed = 1.301779e-4, bias = 3.962189e-5, power = 3.709612e-1 | feasible
+candidate 108: Stage.vg = 0.8546809392100518, Stage.rd = 16692.49717481742 | gain = 1.857516e-1, speed = -2.806369e-6, bias = 7.309661e-5, power = 3.710012e-1 | infeasible
+candidate 109: Stage.vg = 0.8546881873004213, Stage.rd = 16691.728736670055 | gain = 1.857212e-1, speed = 1.351400e-4, bias = 8.213615e-5, power = 3.709754e-1 | feasible
+candidate 110: Stage.vg = 0.8546833552401749, Stage.rd = 16692.241028768298 | gain = 1.857414e-1, speed = 4.317645e-5, bias = 7.610922e-5, power = 3.709926e-1 | feasible
+candidate 111: Stage.vg = 0.8546809392100518, Stage.rd = 16692.49717481742 | gain = 1.857516e-1, speed = -2.806369e-6, bias = 7.309661e-5, power = 3.710012e-1 | infeasible
+candidate 112: Stage.vg = 0.8546962195355652, Stage.rd = 16691.78380444283 | gain = 1.857519e-1, speed = 1.252161e-4, bias = -2.892945e-6, power = 3.709470e-1 | infeasible
+candidate 113: Stage.vg = 0.8546835592258435, Stage.rd = 16692.106072272138 | gain = 1.857325e-1, speed = 6.740823e-5, bias = 8.824433e-5, power = 3.709919e-1 | feasible
+candidate 114: Stage.vg = 0.8546919994323245, Stage.rd = 16691.891227052598 | gain = 1.857455e-1, speed = 1.059467e-4, bias = 2.748611e-5, power = 3.709619e-1 | feasible
+candidate 115: Stage.vg = 0.8546962195355652, Stage.rd = 16691.78380444283 | gain = 1.857519e-1, speed = 1.252161e-4, bias = -2.892945e-6, power = 3.709470e-1 | infeasible
+candidate 116: Stage.vg = 0.8546831512545063, Stage.rd = 16692.375985264454 | gain = 1.857503e-1, speed = 1.894450e-5, bias = 6.397415e-5, power = 3.709933e-1 | feasible
+candidate 117: Stage.vg = 0.8546786251727629, Stage.rd = 16692.68584261846 | gain = 1.857572e-1, speed = -3.667361e-5, bias = 7.615191e-5, power = 3.710094e-1 | infeasible
+candidate 118: Stage.vg = 0.854691795446656, Stage.rd = 16692.026183548758 | gain = 1.857544e-1, speed = 8.171541e-5, bias = 1.535035e-5, power = 3.709627e-1 | feasible
+candidate 119: Stage.vg = 0.8546960155498966, Stage.rd = 16691.918760938992 | gain = 1.857608e-1, speed = 1.009851e-4, bias = -1.502903e-5, power = 3.709477e-1 | infeasible
+candidate 120: Stage.vg = 0.8546829472688378, Stage.rd = 16692.510941760615 | gain = 1.857593e-1, speed = -5.287618e-6, bias = 5.183911e-5, power = 3.709940e-1 | infeasible
+candidate 121: Stage.vg = 0.8546897363914527, Stage.rd = 16692.046155729604 | gain = 1.857489e-1, speed = 7.813850e-5, bias = 3.357395e-5, power = 3.709700e-1 | feasible
+candidate 122: Stage.vg = 0.8546852103097093, Stage.rd = 16692.35601308361 | gain = 1.857558e-1, speed = 2.252134e-5, bias = 4.575045e-5, power = 3.709860e-1 | feasible
+candidate 123: Stage.vg = 0.8546829472688378, Stage.rd = 16692.510941760615 | gain = 1.857593e-1, speed = -5.287618e-6, bias = 5.183911e-5, power = 3.709940e-1 | infeasible
+candidate 124: Stage.vg = 0.8546938545018592, Stage.rd = 16692.006211367916 | gain = 1.857598e-1, speed = 8.529238e-5, bias = -2.873318e-6, power = 3.709553e-1 | infeasible
+candidate 125: Stage.vg = 0.8546858270663444, Stage.rd = 16692.28354179032 | gain = 1.857527e-1, speed = 3.553151e-5, bias = 4.726214e-5, power = 3.709838e-1 | feasible
+candidate 126: Stage.vg = 0.8546911786900209, Stage.rd = 16692.098654842048 | gain = 1.857574e-1, speed = 6.870544e-5, bias = 1.383841e-5, power = 3.709648e-1 | feasible
+candidate 127: Stage.vg = 0.854693854501859, Stage.rd = 16692.006211367916 | gain = 1.857598e-1, speed = 8.529237e-5, bias = -2.873318e-6, power = 3.709553e-1 | infeasible
+candidate 128: Stage.vg = 0.8546845935530742, Stage.rd = 16692.4284843769 | gain = 1.857589e-1, speed = 9.511109e-6, bias = 4.423880e-5, power = 3.709882e-1 | feasible
+candidate 129: Stage.vg = 0.8546809926062835, Stage.rd = 16692.629634790967 | gain = 1.857612e-1, speed = -2.659158e-5, bias = 5.868377e-5, power = 3.710010e-1 | infeasible
+candidate 130: Stage.vg = 0.8546905619333858, Stage.rd = 16692.171126135334 | gain = 1.857605e-1, speed = 5.569541e-5, bias = 1.232651e-5, power = 3.709670e-1 | feasible
+candidate 131: Stage.vg = 0.8546932377452239, Stage.rd = 16692.078682661195 | gain = 1.857629e-1, speed = 7.228244e-5, bias = -4.385319e-6, power = 3.709575e-1 | infeasible
+candidate 132: Stage.vg = 0.8546839767964391, Stage.rd = 16692.500955670184 | gain = 1.857620e-1, speed = -3.499169e-6, bias = 4.272719e-5, power = 3.709904e-1 | infeasible
+candidate 133: Stage.vg = 0.8546893782166254, Stage.rd = 16692.199230049082 | gain = 1.857586e-1, speed = 5.065442e-5, bias = 2.106042e-5, power = 3.709712e-1 | feasible
+candidate 134: Stage.vg = 0.8546857772698346, Stage.rd = 16692.400380463147 | gain = 1.857608e-1, speed = 1.455213e-5, bias = 3.550481e-5, power = 3.709840e-1 | feasible
+candidate 135: Stage.vg = 0.8546839767964394, Stage.rd = 16692.500955670177 | gain = 1.857620e-1, speed = -3.499161e-6, bias = 4.272719e-5, power = 3.709904e-1 | infeasible
+candidate 136: Stage.vg = 0.8546917456501462, Stage.rd = 16692.143022221586 | gain = 1.857625e-1, speed = 6.073642e-5, bias = 3.592604e-6, power = 3.709628e-1 | feasible
+candidate 137: Stage.vg = 0.8546953216986821, Stage.rd = 16692.00029114393 | gain = 1.857643e-1, speed = 8.634894e-5, bias = -1.673012e-5, power = 3.709501e-1 | infeasible
+candidate 138: Stage.vg = 0.854686960986595, Stage.rd = 16692.372276549395 | gain = 1.857628e-1, speed = 1.959314e-5, bias = 2.677082e-5, power = 3.709798e-1 | feasible
+candidate 139: Stage.vg = 0.8546851605131998, Stage.rd = 16692.47285175643 | gain = 1.857639e-1, speed = 1.541861e-6, bias = 3.399316e-5, power = 3.709862e-1 | feasible
+candidate 140: Stage.vg = 0.8546911288935111, Stage.rd = 16692.215493514865 | gain = 1.857656e-1, speed = 4.772638e-5, bias = 2.080707e-6, power = 3.709650e-1 | feasible
+candidate 141: Stage.vg = 0.8546938047053494, Stage.rd = 16692.123050040726 | gain = 1.857679e-1, speed = 6.431348e-5, bias = -1.463120e-5, power = 3.709555e-1 | infeasible
+candidate 142: Stage.vg = 0.8546845437565647, Stage.rd = 16692.54532304971 | gain = 1.857670e-1, speed = -1.146846e-5, bias = 3.248155e-5, power = 3.709884e-1 | infeasible
+candidate 143: Stage.vg = 0.8546899451767507, Stage.rd = 16692.243597428616 | gain = 1.857636e-1, speed = 4.268535e-5, bias = 1.081466e-5, power = 3.709692e-1 | feasible
+candidate 144: Stage.vg = 0.8546863442299599, Stage.rd = 16692.44474784268 | gain = 1.857659e-1, speed = 6.582906e-6, bias = 2.525913e-5, power = 3.709820e-1 | feasible
+candidate 145: Stage.vg = 0.8546845437565647, Stage.rd = 16692.54532304971 | gain = 1.857670e-1, speed = -1.146846e-5, bias = 3.248155e-5, power = 3.709884e-1 | infeasible
+candidate 146: Stage.vg = 0.8546923126102715, Stage.rd = 16692.187389601117 | gain = 1.857675e-1, speed = 5.276741e-5, bias = -6.653240e-6, power = 3.709608e-1 | infeasible
+candidate 147: Stage.vg = 0.8546869485374675, Stage.rd = 16692.401486217597 | gain = 1.857648e-1, speed = 1.434829e-5, bias = 2.383147e-5, power = 3.709798e-1 | feasible
+candidate 148: Stage.vg = 0.8546905245860035, Stage.rd = 16692.25875513995 | gain = 1.857666e-1, speed = 3.996106e-5, bias = 3.508267e-6, power = 3.709672e-1 | feasible
+candidate 149: Stage.vg = 0.8546923126102715, Stage.rd = 16692.18738960112 | gain = 1.857675e-1, speed = 5.276741e-5, bias = -6.653240e-6, power = 3.709608e-1 | infeasible
+candidate 150: Stage.vg = 0.8546857399224523, Stage.rd = 16692.488009467757 | gain = 1.857669e-1, speed = -1.182500e-6, bias = 2.668681e-5, power = 3.709841e-1 | infeasible
+candidate 151: Stage.vg = 0.8546897816507464, Stage.rd = 16692.28362250309 | gain = 1.857659e-1, speed = 3.549921e-5, bias = 8.232147e-6, power = 3.709698e-1 | feasible
+candidate 152: Stage.vg = 0.8546939620067899, Stage.rd = 16692.09762980036 | gain = 1.857667e-1, speed = 6.887717e-5, bias = -1.351834e-5, power = 3.709550e-1 | infeasible
+candidate 153: Stage.vg = 0.8546882486741674, Stage.rd = 16692.3579683321 | gain = 1.857661e-1, speed = 2.215654e-5, bias = 1.556462e-5, power = 3.709752e-1 | feasible
+candidate 154: Stage.vg = 0.8546889916094245, Stage.rd = 16692.333100968957 | gain = 1.857668e-1, speed = 2.661840e-5, bias = 1.084072e-5, power = 3.709726e-1 | feasible
+candidate 155: Stage.vg = 0.8546885965887636, Stage.rd = 16692.35784020189 | gain = 1.857672e-1, speed = 2.217800e-5, bias = 1.214501e-5, power = 3.709740e-1 | feasible
+candidate 156: Stage.vg = 0.8546908725005995, Stage.rd = 16692.258627009734 | gain = 1.857678e-1, speed = 3.998251e-5, bias = 8.865806e-8, power = 3.709659e-1 | feasible
+candidate 157: Stage.vg = 0.8546921844138156, Stage.rd = 16692.20895634855 | gain = 1.857686e-1, speed = 4.889550e-5, bias = -7.649279e-6, power = 3.709613e-1 | infeasible
+candidate 158: Stage.vg = 0.8546889445033596, Stage.rd = 16692.357712071676 | gain = 1.857684e-1, speed = 2.219945e-5, bias = 8.725403e-6, power = 3.709728e-1 | feasible
+candidate 159: Stage.vg = 0.8546881544620377, Stage.rd = 16692.40719053754 | gain = 1.857693e-1, speed = 1.331860e-5, bias = 1.133401e-5, power = 3.709756e-1 | feasible
+candidate 160: Stage.vg = 0.8546904303738736, Stage.rd = 16692.307977345386 | gain = 1.857698e-1, speed = 3.112319e-5, bias = -7.224056e-7, power = 3.709675e-1 | infeasible
+candidate 161: Stage.vg = 0.854689055035041, Stage.rd = 16692.345374487762 | gain = 1.857679e-1, speed = 2.441429e-5, bias = 8.928157e-6, power = 3.709724e-1 | feasible
+candidate 162: Stage.vg = 0.854686336996479, Stage.rd = 16692.49393801557 | gain = 1.857694e-1, speed = -2.249717e-6, bias = 2.017367e-5, power = 3.709820e-1 | infeasible
+candidate 163: Stage.vg = 0.8546897386245695, Stage.rd = 16692.317454761192 | gain = 1.857682e-1, speed = 2.942450e-5, bias = 5.109848e-6, power = 3.709699e-1 | feasible
+candidate 164: Stage.vg = 0.854688838051566, Stage.rd = 16692.379270810972 | gain = 1.857696e-1, speed = 1.832884e-5, bias = 7.515682e-6, power = 3.709731e-1 | feasible
+candidate 165: Stage.vg = 0.8546887295598284, Stage.rd = 16692.39621897258 | gain = 1.857704e-1, speed = 1.528611e-5, bias = 6.809447e-6, power = 3.709735e-1 | feasible
+candidate 166: Stage.vg = 0.8546871453972966, Stage.rd = 16692.485954748925 | gain = 1.857715e-1, speed = -8.198625e-7, bias = 1.303370e-5, power = 3.709791e-1 | infeasible
+candidate 167: Stage.vg = 0.8546890903177513, Stage.rd = 16692.359579758126 | gain = 1.857690e-1, speed = 2.186344e-5, bias = 7.090779e-6, power = 3.709722e-1 | feasible
+candidate 168: Stage.vg = 1.1546887295598285, Stage.rd = 16692.39621897258 | gain = -9.685636e-1, speed = 1.000000e0, bias = -8.633110e-1, power = 6.065817e-2 | infeasible
+candidate 169: Stage.vg = 0.5546887295598285, Stage.rd = 16692.39621897258 | gain = -8.157566e-1, speed = 3.340169e-3, bias = 1.708351e0, power = 9.850295e-1 | feasible
+candidate 170: Stage.vg = 0.8546887295598284, Stage.rd = 28942.396218972575 | gain = -8.630512e-1, speed = 9.999998e-1, bias = -8.200354e-1, power = 4.672102e-1 | infeasible
+candidate 171: Stage.vg = 0.8546887295598284, Stage.rd = 4442.396218972576 | gain = -6.844236e-1, speed = 9.999284e-1, bias = 1.284263e0, power = 3.709658e-1 | feasible
+candidate 172: Stage.vg = 0.739304114175213, Stage.rd = 28000.088526664884 | gain = 3.428697e-1, speed = -2.353030e0, bias = 4.137388e-1, power = 7.136592e-1 | infeasible
+candidate 173: Stage.vg = 0.9700733449444441, Stage.rd = 5384.7039112802695 | gain = -4.932231e-1, speed = 9.985866e-1, bias = 7.584469e-1, power = -1.048553e-1 | infeasible
+candidate 174: Stage.vg = 1.1316118064829053, Stage.rd = 21403.93468051104 | gain = -9.751122e-1, speed = 1.000000e0, bias = -8.910436e-1, power = 2.596566e-1 | infeasible
+candidate 175: Stage.vg = 0.5777656526367516, Stage.rd = 11980.857757434113 | gain = -8.124643e-1, speed = 6.954491e-1, bias = 1.689589e0, power = 9.697464e-1 | feasible
+candidate 176: Stage.vg = 0.9296887295598284, Stage.rd = 16692.39621897258 | gain = -7.115691e-1, speed = 9.999325e-1, bias = -7.140640e-1, power = 1.143043e-1 | infeasible
+candidate 177: Stage.vg = 0.7796887295598285, Stage.rd = 16692.39621897258 | gain = -6.461136e-2, speed = 3.812631e-4, bias = 6.618258e-1, power = 6.088611e-1 | feasible
+candidate 178: Stage.vg = 0.8546887295598284, Stage.rd = 19754.896218972575 | gain = 4.033156e-1, speed = -5.913073e-1, bias = -3.210524e-1, power = 3.709755e-1 | infeasible
+candidate 179: Stage.vg = 0.8546887295598284, Stage.rd = 13629.896218972577 | gain = -3.177609e-2, speed = 4.902223e-1, bias = 3.210680e-1, power = 3.709716e-1 | feasible
+candidate 180: Stage.vg = 0.8858259136753519, Stage.rd = 19478.497302005067 | gain = 5.009196e-1, speed = -4.855506e-1, bias = -6.663406e-1, power = 2.556898e-1 | infeasible
+candidate 181: Stage.vg = 0.823551545444305, Stage.rd = 13906.295135940087 | gain = -9.874125e-2, speed = 4.517613e-1, bias = 5.368212e-1, power = 4.765628e-1 | feasible
+candidate 182: Stage.vg = 0.9229197764912365, Stage.rd = 15420.961200922036 | gain = 3.058879e-1, speed = 2.187157e-1, bias = -5.485158e-1, power = 1.056916e-1 | infeasible
+candidate 183: Stage.vg = 0.7864576826284206, Stage.rd = 17963.831237023118 | gain = 3.095336e-2, speed = -2.359617e-1, bias = 5.215759e-1, power = 5.897009e-1 | infeasible
+candidate 184: Stage.vg = 0.8734387295598285, Stage.rd = 16692.39621897258 | gain = 2.483658e-1, speed = -5.885091e-5, bias = -1.898993e-1, power = 3.027127e-1 | infeasible
+candidate 185: Stage.vg = 0.8359387295598284, Stage.rd = 16692.39621897258 | gain = 1.231750e-1, speed = 9.871750e-5, bias = 1.801324e-1, power = 4.357188e-1 | feasible
+candidate 186: Stage.vg = 0.8546887295598284, Stage.rd = 17458.021218972575 | gain = 2.401568e-1, speed = -1.404509e-1, bias = -8.025819e-2, power = 3.709740e-1 | infeasible
+candidate 187: Stage.vg = 0.8546887295598284, Stage.rd = 15926.771218972577 | gain = 1.313839e-1, speed = 1.342098e-1, bias = 8.027193e-2, power = 3.709730e-1 | feasible
+candidate 188: Stage.vg = 0.8367440986873453, Stage.rd = 16470.416353200766 | gain = 1.108918e-1, speed = 3.969961e-2, bias = 1.935728e-1, power = 4.330099e-1 | feasible
+candidate 189: Stage.vg = 0.8726333604323118, Stage.rd = 16914.37608474439 | gain = 2.622422e-1, speed = -4.017068e-2, bias = -2.072269e-1, power = 3.057171e-1 | infeasible
+candidate 190: Stage.vg = 0.8492524879490901, Stage.rd = 17425.135312932307 | gain = 2.188756e-1, speed = -1.342683e-1, bias = -2.124286e-2, power = 3.901076e-1 | infeasible
+candidate 191: Stage.vg = 0.8601249711705667, Stage.rd = 15959.657125012844 | gain = 1.510718e-1, speed = 1.285754e-1, bias = 2.514376e-2, power = 3.515439e-1 | feasible
+candidate 192: Stage.vg = 0.8593762295598284, Stage.rd = 16692.39621897258 | gain = 2.014193e-1, speed = -3.732893e-6, bias = -4.655279e-2, power = 3.542379e-1 | infeasible
+candidate 193: Stage.vg = 0.8500012295598285, Stage.rd = 16692.39621897258 | gain = 1.701215e-1, speed = 3.541924e-5, bias = 4.595512e-2, power = 3.874894e-1 | feasible
+candidate 194: Stage.vg = 0.8546887295598284, Stage.rd = 16883.80246897258 | gain = 1.993670e-1, speed = -3.454415e-2, bias = -2.005945e-2, power = 3.709736e-1 | infeasible
+candidate 195: Stage.vg = 0.8546887295598284, Stage.rd = 16500.98996897258 | gain = 1.721738e-1, speed = 3.419034e-2, bias = 2.007308e-2, power = 3.709734e-1 | feasible
+candidate 196: Stage.vg = 0.8577974873560863, Stage.rd = 16549.139981966342 | gain = 1.858834e-1, speed = 2.561641e-2, bias = -1.552050e-2, power = 3.598989e-1 | infeasible
+candidate 197: Stage.vg = 0.8515799717635708, Stage.rd = 16835.652455978812 | gain = 1.854792e-1, speed = -2.580050e-2, bias = 1.579177e-2, power = 3.819515e-1 | infeasible
+candidate 198: Stage.vg = 0.8511804135515124, Stage.rd = 16565.455275625383 | gain = 1.651299e-1, speed = 2.273701e-2, bias = 4.749997e-2, power = 3.833553e-1 | feasible
+candidate 199: Stage.vg = 0.8581970455681445, Stage.rd = 16819.337162319767 | gain = 2.065890e-1, speed = -2.287774e-2, bias = -4.835528e-2, power = 3.584687e-1 | infeasible
+candidate 200: Stage.vg = 0.8558606045598285, Stage.rd = 16692.39621897258 | gain = 1.896826e-1, speed = 2.036352e-5, bias = -1.157578e-2, power = 3.668102e-1 | infeasible
+candidate 201: Stage.vg = 0.8535168545598284, Stage.rd = 16692.39621897258 | gain = 1.818582e-1, speed = 3.156441e-5, bias = 1.155120e-2, power = 3.751231e-1 | feasible
+candidate 202: Stage.vg = 0.8546887295598284, Stage.rd = 16740.24778147258 | gain = 1.891696e-1, speed = -8.586960e-3, bias = -5.009757e-3, power = 3.709736e-1 | infeasible
+candidate 203: Stage.vg = 0.8546887295598284, Stage.rd = 16644.54465647258 | gain = 1.823713e-1, speed = 8.597098e-3, bias = 5.023376e-3, power = 3.709735e-1 | feasible
+candidate 204: Stage.vg = 0.8554659190088929, Stage.rd = 16656.582159721016 | gain = 1.858154e-1, speed = 6.438266e-3, bias = -3.899443e-3, power = 3.682139e-1 | infeasible
+candidate 205: Stage.vg = 0.853911540110764, Stage.rd = 16728.210278224135 | gain = 1.857143e-1, speed = -6.416821e-3, bias = 3.929165e-3, power = 3.737271e-1 | infeasible
+candidate 206: Stage.vg = 0.8538116505577495, Stage.rd = 16660.66098313578 | gain = 1.805936e-1, speed = 5.723123e-3, bias = 1.196126e-2, power = 3.740805e-1 | feasible
+candidate 207: Stage.vg = 0.8555658085619076, Stage.rd = 16724.131454809376 | gain = 1.909584e-1, speed = -5.682003e-3, bias = -1.200195e-2, power = 3.678589e-1 | infeasible
+candidate 208: Stage.vg = 0.8546887295598284, Stage.rd = 16692.39621897258 | gain = 1.857704e-1, speed = 1.528611e-5, bias = 6.809447e-6, power = 3.709735e-1 | feasible
+candidate 209: Stage.vg = 0.9146887295598285, Stage.rd = 16692.39621897258 | gain = 3.860612e-1, speed = -2.090217e-5, bias = -6.421201e-1, power = 1.401641e-1 | infeasible
+candidate 210: Stage.vg = 0.8546887295598284, Stage.rd = 19142.396218972575 | gain = 3.598066e-1, speed = -4.674744e-1, bias = -2.568408e-1, power = 3.709751e-1 | infeasible
+candidate 211: Stage.vg = 0.9146887295598285, Stage.rd = 14242.396218972577 | gain = 1.826396e-1, speed = 4.027077e-1, bias = -2.910255e-1, power = 1.401620e-1 | infeasible
+candidate 212: Stage.vg = 0.8546887295598284, Stage.rd = 14242.396218972573 | gain = 1.173331e-2, speed = 4.029777e-1, bias = 2.568556e-1, power = 3.709720e-1 | feasible
+candidate 213: Stage.vg = 0.7946887295598284, Stage.rd = 16692.39621897257 | gain = -1.453500e-2, speed = 2.982923e-4, bias = 5.419811e-1, power = 5.657835e-1 | feasible
+candidate 214: Stage.vg = 0.8246887295598284, Stage.rd = 16079.896218972573 | gain = 4.578339e-2, speed = 1.080498e-1, bias = 3.373225e-1, power = 4.728781e-1 | feasible
+candidate 215: Stage.vg = 0.8246887295598284, Stage.rd = 18529.896218972575 | gain = 2.051204e-1, speed = -3.459184e-1, bias = 1.220850e-1, power = 4.728794e-1 | infeasible
+candidate 216: Stage.vg = 0.8471887295598286, Stage.rd = 15314.271218972573 | gain = 6.490359e-2, speed = 2.365000e-1, bias = 2.116627e-1, power = 3.972927e-1 | feasible
+candidate 217: Stage.vg = 0.8771887295598286, Stage.rd = 15926.771218972577 | gain = 2.030532e-1, speed = 1.341202e-1, bias = -1.382829e-1, power = 2.886381e-1 | infeasible
+candidate 218: Stage.vg = 0.8378137295598285, Stage.rd = 16041.614968972575 | gain = 8.540231e-2, speed = 1.145952e-1, bias = 2.244480e-1, power = 4.294021e-1 | feasible
+candidate 219: Stage.vg = 0.8453137295598285, Stage.rd = 17419.73996897258 | gain = 2.047761e-1, speed = -1.332473e-1, bias = 1.901794e-2, power = 4.037860e-1 | infeasible
+candidate 220: Stage.vg = 0.8467199795598286, Stage.rd = 15840.638406472573 | gain = 1.000198e-1, speed = 1.489090e-1, bias = 1.630830e-1, power = 3.989193e-1 | feasible
+candidate 221: Stage.vg = 0.8635949795598286, Stage.rd = 16491.41965647257 | gain = 2.008688e-1, speed = 3.584943e-2, bias = -6.683811e-2, power = 3.389879e-1 | infeasible
+candidate 222: Stage.vg = 0.8442590420598286, Stage.rd = 16154.066140847577 | gain = 1.138341e-1, speed = 9.512366e-2, bias = 1.545750e-1, power = 4.074216e-1 | feasible
+candidate 223: Stage.vg = 0.8522277920598285, Stage.rd = 17005.82395334758 | gain = 1.996649e-1, speed = -5.676753e-2, bias = -8.198235e-3, power = 3.796720e-1 | infeasible
+candidate 224: Stage.vg = 0.8480969326848284, Stage.rd = 16131.934793191325 | gain = 1.246905e-1, speed = 9.895784e-2, bias = 1.210400e-1, power = 3.941359e-1 | feasible
+candidate 225: Stage.vg = 0.8585266201848285, Stage.rd = 16670.26487131632 | gain = 1.969938e-1, speed = 3.976329e-3, bias = -3.569786e-2, power = 3.572875e-1 | infeasible
+candidate 226: Stage.vg = 0.8478259365910785, Stage.rd = 16283.115823464763 | gain = 1.343478e-1, speed = 7.261951e-2, bias = 1.083334e-1, power = 3.950789e-1 | feasible
+candidate 227: Stage.vg = 0.8544177334660785, Stage.rd = 16843.577249246016 | gain = 1.955967e-1, speed = -2.723937e-2, bias = -1.314516e-2, power = 3.719344e-1 | infeasible
+candidate 228: Stage.vg = 0.8496771328801409, Stage.rd = 16309.845407204997 | gain = 1.422484e-1, speed = 6.793649e-2, bias = 8.808923e-2, power = 3.886230e-1 | feasible
+candidate 229: Stage.vg = 0.856539925848891, Stage.rd = 16719.125802712813 | gain = 1.938591e-1, speed = -4.795602e-3, bias = -2.113911e-2, power = 3.643905e-1 | infeasible
+candidate 230: Stage.vg = 0.8500044339055317, Stage.rd = 16392.11831827677 | gain = 1.490832e-1, speed = 5.346200e-2, bias = 7.657788e-2, power = 3.874780e-1 | feasible
+candidate 231: Stage.vg = 0.8550160305852192, Stage.rd = 16774.669130044353 | gain = 1.927127e-1, speed = -1.478339e-2, bias = -1.186541e-2, power = 3.698122e-1 | infeasible
+candidate 232: Stage.vg = 0.8510118573064105, Stage.rd = 16426.051337914836 | gain = 1.547714e-1, speed = 4.748299e-2, bias = 6.344696e-2, power = 3.839470e-1 | feasible
+candidate 233: Stage.vg = 0.8556961529607072, Stage.rd = 16726.32923861064 | gain = 1.915509e-1, speed = -6.080170e-3, bias = -1.352571e-2, power = 3.673953e-1 | infeasible
+candidate 234: Stage.vg = 0.8514273636693257, Stage.rd = 16475.671048360244 | gain = 1.596288e-1, speed = 3.869145e-2, bias = 5.434512e-2, power = 3.824877e-1 | feasible
+candidate 235: Stage.vg = 0.8551042359227436, Stage.rd = 16742.015929417983 | gain = 1.906864e-1, speed = -8.899732e-3, bias = -9.309731e-3, power = 3.694990e-1 | infeasible
+candidate 236: Stage.vg = 0.8520349519604937, Stage.rd = 16505.042485790622 | gain = 1.637017e-1, speed = 3.348003e-2, bias = 4.544364e-2, power = 3.803507e-1 | feasible
+candidate 237: Stage.vg = 0.8552963178509967, Stage.rd = 16721.76765640296 | gain = 1.898888e-1, speed = -5.255987e-3, bias = -9.083451e-3, power = 3.688167e-1 | infeasible
+candidate 238: Stage.vg = 0.8523946022147433, Stage.rd = 16537.195200370923 | gain = 1.671581e-1, speed = 2.777674e-2, bias = 3.863179e-2, power = 3.790840e-1 | feasible
+candidate 239: Stage.vg = 0.855048379814078, Stage.rd = 16724.548933552873 | gain = 1.892574e-1, speed = -5.759894e-3, bias = -6.921443e-3, power = 3.696973e-1 | infeasible
+candidate 240: Stage.vg = 0.8527883089238899, Stage.rd = 16559.91909773118 | gain = 1.700658e-1, speed = 2.372139e-2, bias = 3.244894e-2, power = 3.776959e-1 | feasible
+candidate 241: Stage.vg = 0.8550824362689748, Stage.rd = 16715.120116332837 | gain = 1.887008e-1, speed = -4.065074e-3, bias = -6.267825e-3, power = 3.695764e-1 | infeasible
+candidate 242: Stage.vg = 0.8530665607283012, Stage.rd = 16581.676429361403 | gain = 1.725258e-1, speed = 1.983772e-2, bias = 2.747847e-2, power = 3.767139e-1 | feasible
+candidate 243: Stage.vg = 0.85496698136424, Stage.rd = 16714.153550602794 | gain = 1.882461e-1, speed = -3.892504e-3, bias = -5.024452e-3, power = 3.699862e-1 | infeasible
+candidate 244: Stage.vg = 0.8533329770339773, Stage.rd = 16598.477710949082 | gain = 1.745983e-1, speed = 1.683772e-2, bias = 2.313006e-2, power = 3.757729e-1 | feasible
+candidate 245: Stage.vg = 0.8549551458655045, Stage.rd = 16709.197500560258 | gain = 1.878542e-1, speed = -3.002155e-3, bias = -4.387069e-3, power = 3.700282e-1 | infeasible
+candidate 246: Stage.vg = 0.8535387070126021, Stage.rd = 16613.55669716112 | gain = 1.763489e-1, speed = 1.414581e-2, bias = 1.954798e-2, power = 3.750458e-1 | feasible
+candidate 247: Stage.vg = 0.8548944595384533, Stage.rd = 16707.475205184608 | gain = 1.875290e-1, speed = -2.693053e-3, bias = -3.606477e-3, power = 3.702436e-1 | infeasible
+candidate 248: Stage.vg = 0.8537233476600963, Stage.rd = 16625.727084507966 | gain = 1.778246e-1, speed = 1.197401e-2, bias = 1.647109e-2, power = 3.743929e-1 | feasible
+candidate 249: Stage.vg = 0.8548733702073228, Stage.rd = 16704.566606319426 | gain = 1.872518e-1, speed = -2.170632e-3, bias = -3.092832e-3, power = 3.703185e-1 | infeasible
+candidate 250: Stage.vg = 0.8538723728112823, Stage.rd = 16636.309174450696 | gain = 1.790701e-1, speed = 1.008627e-2, bias = 1.390585e-2, power = 3.738656e-1 | feasible
+candidate 251: Stage.vg = 0.8548377547110144, Stage.rd = 16702.978308915306 | gain = 1.870199e-1, speed = -1.885408e-3, bias = -2.574323e-3, power = 3.704449e-1 | infeasible
+candidate 252: Stage.vg = 0.8540019494228259, Stage.rd = 16645.0398906098 | gain = 1.801202e-1, speed = 8.519831e-3, bias = 1.172250e-2, power = 3.734070e-1 | feasible
+candidate 253: Stage.vg = 0.8548183061713721, Stage.rd = 16701.126935131684 | gain = 1.868234e-1, speed = -1.552890e-3, bias = -2.187985e-3, power = 3.705139e-1 | infeasible
+candidate 254: Stage.vg = 0.8541088561513046, Stage.rd = 16652.513614620944 | gain = 1.810061e-1, speed = 7.178325e-3, bias = 9.891512e-3, power = 3.730285e-1 | feasible
+candidate 255: Stage.vg = 0.8547956362883073, Stage.rd = 16699.869942983718 | gain = 1.866584e-1, speed = -1.327127e-3, bias = -1.832240e-3, power = 3.705943e-1 | infeasible
+candidate 256: Stage.vg = 0.8542003711391963, Stage.rd = 16658.74740370328 | gain = 1.817531e-1, speed = 6.059056e-3, bias = 8.340274e-3, power = 3.727044e-1 | feasible
+candidate 257: Stage.vg = 0.8547802445477202, Stage.rd = 16698.63000805491 | gain = 1.865189e-1, speed = -1.104423e-3, bias = -1.550195e-3, power = 3.706489e-1 | infeasible
+candidate 258: Stage.vg = 0.8542767032504084, Stage.rd = 16664.042712979433 | gain = 1.823831e-1, speed = 5.108152e-3, bias = 7.035688e-3, power = 3.724340e-1 | feasible
+candidate 259: Stage.vg = 0.8547650616710407, Stage.rd = 16697.69152824873 | gain = 1.864015e-1, speed = -9.358579e-4, bias = -1.301857e-3, power = 3.707028e-1 | infeasible
+candidate 260: Stage.vg = 0.8543415437721573, Stage.rd = 16668.483434839643 | gain = 1.829144e-1, speed = 4.310606e-3, bias = 5.933007e-3, power = 3.722043e-1 | feasible
+candidate 261: Stage.vg = 0.8547535700815774, Stage.rd = 16696.83694083278 | gain = 1.863024e-1, speed = -7.823623e-4, bias = -1.098781e-3, power = 3.707435e-1 | infeasible
+candidate 262: Stage.vg = 0.8543959199582007, Stage.rd = 16672.241269942773 | gain = 1.833624e-1, speed = 3.635662e-3, bias = 5.004396e-3, power = 3.720116e-1 | feasible
+candidate 263: Stage.vg = 0.8547431057458719, Stage.rd = 16696.154054075705 | gain = 1.862189e-1, speed = -6.597028e-4, bias = -9.238664e-4, power = 3.707807e-1 | infeasible
+candidate 264: Stage.vg = 0.854441934265586, Stage.rd = 16675.401089648658 | gain = 1.837401e-1, speed = 3.068096e-3, bias = 4.220440e-3, power = 3.718486e-1 | feasible
+candidate 265: Stage.vg = 0.8547347438672137, Stage.rd = 16695.556038678464 | gain = 1.861485e-1, speed = -5.522888e-4, bias = -7.786154e-4, power = 3.708103e-1 | infeasible
+candidate 266: Stage.vg = 0.854480625935454, Stage.rd = 16678.069962126694 | gain = 1.840586e-1, speed = 2.588701e-3, bias = 3.559817e-3, power = 3.717114e-1 | feasible
+candidate 267: Stage.vg = 0.8547274212296965, Stage.rd = 16695.065091450615 | gain = 1.860892e-1, speed = -4.641044e-4, bias = -6.548568e-4, power = 3.708363e-1 | infeasible
+candidate 268: Stage.vg = 0.8545133060066137, Stage.rd = 16680.317090099146 | gain = 1.843271e-1, speed = 2.185054e-3, bias = 3.002450e-3, power = 3.715956e-1 | feasible
+candidate 269: Stage.vg = 0.8547214096309881, Stage.rd = 16694.64334694503 | gain = 1.860391e-1, speed = -3.883506e-4, bias = -5.512996e-4, power = 3.708576e-1 | infeasible
+candidate 270: Stage.vg = 0.8545408218593376, Stage.rd = 16682.21330833128 | gain = 1.845536e-1, speed = 1.844437e-3, bias = 2.532631e-3, power = 3.714980e-1 | feasible
+candidate 271: Stage.vg = 0.8547162454125523, Stage.rd = 16694.292437204705 | gain = 1.859970e-1, speed = -3.253194e-4, bias = -4.635368e-4, power = 3.708759e-1 | infeasible
+candidate 272: Stage.vg = 0.8545640408580983, Stage.rd = 16683.810926875536 | gain = 1.847445e-1, speed = 1.557455e-3, bias = 2.136375e-3, power = 3.714157e-1 | feasible
+candidate 273: Stage.vg = 0.8547119485585892, Stage.rd = 16693.993837516835 | gain = 1.859614e-1, speed = -2.716844e-4, bias = -3.898216e-4, power = 3.708912e-1 | infeasible
+candidate 274: Stage.vg = 0.8545836035341505, Stage.rd = 16685.158440627667 | gain = 1.849055e-1, speed = 1.315400e-3, bias = 1.802318e-3, power = 3.713463e-1 | feasible
+candidate 275: Stage.vg = 0.8547082922358806, Stage.rd = 16693.74373272471 | gain = 1.859314e-1, speed = -2.267598e-4, bias = -3.275143e-4, power = 3.709041e-1 | infeasible
+candidate 276: Stage.vg = 0.8546001037025439, Stage.rd = 16686.29412833783 | gain = 1.850412e-1, speed = 1.111396e-3, bias = 1.520616e-3, power = 3.712878e-1 | feasible
+candidate 277: Stage.vg = 0.854705229728222, Stage.rd = 16693.531906682736 | gain = 1.859062e-1, speed = -1.887110e-4, bias = -2.750819e-4, power = 3.709150e-1 | infeasible
+candidate 278: Stage.vg = 0.8546140100826682, Stage.rd = 16687.251807141438 | gain = 1.851556e-1, speed = 9.393674e-4, bias = 1.283119e-3, power = 3.712385e-1 | feasible
+candidate 279: Stage.vg = 0.8547026359399528, Stage.rd = 16693.353897776182 | gain = 1.858849e-1, speed = -1.567364e-4, bias = -2.308217e-4, power = 3.709242e-1 | infeasible
+candidate 280: Stage.vg = 0.8546257367618961, Stage.rd = 16688.059070697418 | gain = 1.852521e-1, speed = 7.943586e-4, bias = 1.082864e-3, power = 3.711969e-1 | feasible
+candidate 281: Stage.vg = 0.8547004562390563, Stage.rd = 16693.20348252856 | gain = 1.858669e-1, speed = -1.297182e-4, bias = -1.935415e-4, power = 3.709319e-1 | infeasible
+candidate 282: Stage.vg = 0.8546356216217654, Stage.rd = 16688.73972598822 | gain = 1.853334e-1, speed = 6.720927e-4, bias = 9.140306e-4, power = 3.711619e-1 | feasible
+candidate 283: Stage.vg = 0.8546986144196975, Stage.rd = 16693.076874263377 | gain = 1.858518e-1, speed = -1.069763e-4, bias = -1.620920e-4, power = 3.709385e-1 | infeasible
+candidate 284: Stage.vg = 0.8546439561763466, Stage.rd = 16689.313521588905 | gain = 1.854020e-1, speed = 5.690223e-4, bias = 7.716794e-4, power = 3.711323e-1 | feasible
+candidate 285: Stage.vg = 0.8546970641144098, Stage.rd = 16692.970014573264 | gain = 1.858390e-1, speed = -8.778176e-5, bias = -1.355901e-4, power = 3.709440e-1 | infeasible
+candidate 286: Stage.vg = 0.8546509822449264, Stage.rd = 16689.79729813448 | gain = 1.854598e-1, speed = 4.821222e-4, bias = 6.516641e-4, power = 3.711074e-1 | feasible
+candidate 287: Stage.vg = 0.8546957556284083, Stage.rd = 16692.87999551815 | gain = 1.858282e-1, speed = -7.161215e-5, bias = -1.132402e-4, power = 3.709486e-1 | infeasible
+candidate 288: Stage.vg = 0.8546569060393621, Stage.rd = 16690.205140071215 | gain = 1.855085e-1, speed = 4.088623e-4, bias = 5.504770e-4, power = 3.710864e-1 | feasible
+candidate 289: Stage.vg = 0.8546946533542641, Stage.rd = 16692.804060909315 | gain = 1.858192e-1, speed = -5.797244e-5, bias = -9.440209e-5, power = 3.709525e-1 | infeasible
+candidate 290: Stage.vg = 0.8546619000222608, Stage.rd = 16690.548988828188 | gain = 1.855496e-1, speed = 3.470975e-4, bias = 4.651671e-4, power = 3.710687e-1 | feasible
+candidate 291: Stage.vg = 0.8546937235427274, Stage.rd = 16692.740067729545 | gain = 1.858115e-1, speed = -4.647770e-5, bias = -7.851782e-5, power = 3.709558e-1 | infeasible
+candidate 292: Stage.vg = 0.8546661104152034, Stage.rd = 16690.838871985798 | gain = 1.855843e-1, speed = 2.950265e-4, bias = 3.932422e-4, power = 3.710537e-1 | feasible
+candidate 293: Stage.vg = 0.854692939952771, Stage.rd = 16692.68610213019 | gain = 1.858051e-1, speed = -3.678414e-5, bias = -6.512781e-5, power = 3.709586e-1 | infeasible
+candidate 294: Stage.vg = 0.8546696600048884, Stage.rd = 16691.083267153685 | gain = 1.856135e-1, speed = 2.511265e-4, bias = 3.326032e-4, power = 3.710412e-1 | feasible
+candidate 295: Stage.vg = 0.8546922791495135, Stage.rd = 16692.640614140466 | gain = 1.857996e-1, speed = -2.861338e-5, bias = -5.383826e-5, power = 3.709609e-1 | infeasible
+candidate 296: Stage.vg = 0.8546726525987809, Stage.rd = 16691.289307524465 | gain = 1.856381e-1, speed = 2.141161e-4, bias = 2.814791e-4, power = 3.710305e-1 | feasible
+candidate 297: Stage.vg = 0.8546917221537209, Stage.rd = 16692.602259343355 | gain = 1.857950e-1, speed = -2.172390e-5, bias = -4.432094e-5, power = 3.709629e-1 | infeasible
+candidate 298: Stage.vg = 0.8546751755420965, Stage.rd = 16691.463015201105 | gain = 1.856589e-1, speed = 1.829136e-4, bias = 2.383772e-4, power = 3.710216e-1 | feasible
+candidate 299: Stage.vg = 0.8546912525031443, Stage.rd = 16692.569926649216 | gain = 1.857912e-1, speed = -1.591615e-5, bias = -3.629689e-5, power = 3.709646e-1 | infeasible
+candidate 300: Stage.vg = 0.8546773025748717, Stage.rd = 16691.609462305652 | gain = 1.856764e-1, speed = 1.566078e-4, bias = 2.020386e-4, power = 3.710141e-1 | feasible
+candidate 301: Stage.vg = 0.8546908565926037, Stage.rd = 16692.542666077126 | gain = 1.857879e-1, speed = -1.101948e-5, bias = -2.953225e-5, power = 3.709660e-1 | infeasible
+candidate 302: Stage.vg = 0.8546790958047232, Stage.rd = 16691.73292792011 | gain = 1.856911e-1, speed = 1.344302e-4, bias = 1.714023e-4, power = 3.710077e-1 | feasible
+candidate 303: Stage.vg = 0.8546905227896802, Stage.rd = 16692.519684587034 | gain = 1.857852e-1, speed = -6.891416e-6, bias = -2.382908e-5, power = 3.709672e-1 | infeasible
+candidate 304: Stage.vg = 0.8546806076285738, Stage.rd = 16691.837017876 | gain = 1.857036e-1, speed = 1.157329e-4, bias = 1.455735e-4, power = 3.710023e-1 | feasible
+candidate 305: Stage.vg = 0.854690241383679, Stage.rd = 16692.500308928466 | gain = 1.857828e-1, speed = -3.411071e-6, bias = -1.902099e-5, power = 3.709682e-1 | infeasible
+candidate 306: Stage.vg = 0.8546818821994622, Stage.rd = 16691.9247731722 | gain = 1.857141e-1, speed = 9.996980e-5, bias = 1.237978e-4, power = 3.709978e-1 | feasible
+candidate 307: Stage.vg = 0.8546900041307168, Stage.rd = 16692.483974268776 | gain = 1.857809e-1, speed = -4.769513e-7, bias = -1.496740e-5, power = 3.709690e-1 | infeasible
+candidate 308: Stage.vg = 0.8546829567541097, Stage.rd = 16691.998756974193 | gain = 1.857229e-1, speed = 8.668039e-5, bias = 1.054392e-4, power = 3.709940e-1 | feasible
+candidate 309: Stage.vg = 0.8546898041144759, Stage.rd = 16692.470202774573 | gain = 1.857793e-1, speed = 1.996757e-6, bias = -1.154996e-5, power = 3.709697e-1 | infeasible
+candidate 310: Stage.vg = 0.8546838626782156, Stage.rd = 16692.06113057279 | gain = 1.857304e-1, speed = 7.547649e-5, bias = 8.996148e-5, power = 3.709908e-1 | feasible
+candidate 311: Stage.vg = 0.8546896354839344, Stage.rd = 16692.458592571173 | gain = 1.857779e-1, speed = 4.082240e-6, bias = -8.668812e-6, power = 3.709703e-1 | infeasible
+candidate 312: Stage.vg = 0.8546846264365657, Stage.rd = 16692.113715873442 | gain = 1.857366e-1, speed = 6.603081e-5, bias = 7.691263e-5, power = 3.709881e-1 | feasible
+candidate 313: Stage.vg = 0.8546894933181786, Stage.rd = 16692.448804273226 | gain = 1.857767e-1, speed = 5.840464e-6, bias = -6.239811e-6, power = 3.709708e-1 | infeasible
+candidate 314: Stage.vg = 0.8546852703382064, Stage.rd = 16692.1580489979 | gain = 1.857419e-1, speed = 5.806746e-5, bias = 6.591148e-5, power = 3.709858e-1 | feasible
+candidate 315: Stage.vg = 0.8546893734614689, Stage.rd = 16692.440552097036 | gain = 1.857757e-1, speed = 7.322749e-6, bias = -4.191989e-6, power = 3.709712e-1 | infeasible
+candidate 316: Stage.vg = 0.8546858131927915, Stage.rd = 16692.195424929338 | gain = 1.857464e-1, speed = 5.135379e-5, bias = 5.663671e-5, power = 3.709839e-1 | feasible
+candidate 317: Stage.vg = 0.8546892724144137, Stage.rd = 16692.433594904014 | gain = 1.857749e-1, speed = 8.572435e-6, bias = -2.465535e-6, power = 3.709716e-1 | infeasible
+candidate 318: Stage.vg = 0.8546862708572582, Stage.rd = 16692.226935474428 | gain = 1.857502e-1, speed = 4.569369e-5, bias = 4.881739e-5, power = 3.709822e-1 | feasible
+candidate 319: Stage.vg = 0.854689187224295, Stage.rd = 16692.42772951767 | gain = 1.857742e-1, speed = 9.626015e-6, bias = -1.010013e-6, power = 3.709719e-1 | infeasible
+candidate 320: Stage.vg = 0.8546866567006675, Stage.rd = 16692.25350107642 | gain = 1.857533e-1, speed = 4.092184e-5, bias = 4.222514e-5, power = 3.709809e-1 | feasible
+candidate 321: Stage.vg = 0.8546891154032377, Stage.rd = 16692.422784574566 | gain = 1.857736e-1, speed = 1.051423e-5, bias = 2.170935e-7, power = 3.709722e-1 | feasible
+candidate 322: Stage.vg = 0.8546905376762275, Stage.rd = 16692.520709124634 | gain = 1.857853e-1, speed = -7.075461e-6, bias = -2.408339e-5, power = 3.709671e-1 | infeasible
+candidate 323: Stage.vg = 0.8546911882623989, Stage.rd = 16692.565502470723 | gain = 1.857906e-1, speed = -1.512145e-5, bias = -3.519916e-5, power = 3.709648e-1 | infeasible
+candidate 324: Stage.vg = 0.8546877895911003, Stage.rd = 16692.331501424997 | gain = 1.857627e-1, speed = 2.691100e-5, bias = 2.286928e-5, power = 3.709769e-1 | feasible
+candidate 325: Stage.vg = 0.8546900553719659, Stage.rd = 16692.487502122145 | gain = 1.857813e-1, speed = -1.110643e-6, bias = -1.584287e-5, power = 3.709688e-1 | infeasible
+candidate 326: Stage.vg = 0.8546883560363168, Stage.rd = 16692.370501599285 | gain = 1.857673e-1, speed = 1.990558e-5, bias = 1.319129e-5, power = 3.709749e-1 | feasible
+candidate 327: Stage.vg = 0.8546894889267496, Stage.rd = 16692.44850194786 | gain = 1.857767e-1, speed = 5.894766e-6, bias = -6.164783e-6, power = 3.709708e-1 | infeasible
+candidate 328: Stage.vg = 0.854688639258925, Stage.rd = 16692.390001686428 | gain = 1.857697e-1, speed = 1.640289e-5, bias = 8.352287e-6, power = 3.709738e-1 | feasible
+candidate 329: Stage.vg = 1.1546891154032377, Stage.rd = 16692.422784574566 | gain = -9.685637e-1, speed = 1.000000e0, bias = -8.633113e-1, power = 6.065954e-2 | infeasible
+candidate 330: Stage.vg = 0.5546891154032377, Stage.rd = 16692.422784574566 | gain = -8.157551e-1, speed = 3.335285e-3, bias = 1.708350e0, power = 9.850293e-1 | feasible
+candidate 331: Stage.vg = 0.8546891154032377, Stage.rd = 28942.422784574566 | gain = -8.630528e-1, speed = 9.999998e-1, bias = -8.200361e-1, power = 4.672106e-1 | infeasible
+candidate 332: Stage.vg = 0.8546891154032377, Stage.rd = 4442.422784574567 | gain = -6.844214e-1, speed = 9.999284e-1, bias = 1.284260e0, power = 3.709645e-1 | feasible
+candidate 333: Stage.vg = 0.5675750214435062, Stage.rd = 13140.744932225572 | gain = -8.210911e-1, speed = 5.585217e-1, bias = 1.699960e0, power = 9.771519e-1 | feasible
+candidate 334: Stage.vg = 1.1418032093629693, Stage.rd = 20244.100636923562 | gain = -9.743698e-1, speed = 1.000000e0, bias = -8.864955e-1, power = 2.185885e-1 | infeasible
+candidate 335: Stage.vg = 0.7677092496314256, Stage.rd = 28416.24828793027 | gain = 5.242568e-1, speed = -2.442024e0, bias = 5.285127e-2, power = 6.416525e-1 | infeasible
+candidate 336: Stage.vg = 0.9416689811750498, Stage.rd = 4968.597281218863 | gain = -5.606103e-1, speed = 9.994483e-1, bias = 9.422973e-1, power = 2.463090e-2 | feasible
+candidate 337: Stage.vg = 0.9296891154032376, Stage.rd = 16692.422784574566 | gain = -7.115775e-1, speed = 9.999325e-1, bias = -7.140660e-1, power = 1.143050e-1 | infeasible
+candidate 338: Stage.vg = 0.7796891154032377, Stage.rd = 16692.422784574566 | gain = -6.460858e-2, speed = 3.764857e-4, bias = 6.618210e-1, power = 6.088600e-1 | feasible
+candidate 339: Stage.vg = 0.8546891154032377, Stage.rd = 19754.922784574566 | gain = 4.033190e-1, speed = -5.913127e-1, bias = -3.210597e-1, power = 3.709741e-1 | infeasible
+candidate 340: Stage.vg = 0.8546891154032377, Stage.rd = 13629.922784574566 | gain = -3.177315e-2, speed = 4.902187e-1, bias = 3.210621e-1, power = 3.709702e-1 | feasible
+candidate 341: Stage.vg = 0.8458960119549619, Stage.rd = 19733.802094919396 | gain = 3.671151e-1, speed = -5.869708e-1, bias = -2.175421e-1, power = 4.017750e-1 | infeasible
+candidate 342: Stage.vg = 0.8634822188515137, Stage.rd = 13651.043474229738 | gain = -6.266147e-3, speed = 4.872669e-1, bias = 2.470108e-1, power = 3.393959e-1 | feasible
+candidate 343: Stage.vg = 0.9291718740239274, Stage.rd = 17051.474508712497 | gain = -7.494304e-1, speed = 1.000001e0, bias = -7.255669e-1, power = 1.289081e-1 | infeasible
+candidate 344: Stage.vg = 0.7802063567825481, Stage.rd = 16333.371060436637 | gain = -8.303876e-2, speed = 6.416996e-2, bias = 6.812855e-1, power = 6.074119e-1 | feasible
+candidate 345: Stage.vg = 0.8734391154032377, Stage.rd = 16692.422784574566 | gain = 2.483691e-1, speed = -6.363035e-5, bias = -1.899064e-1, power = 3.027113e-1 | infeasible
+candidate 346: Stage.vg = 0.8359391154032376, Stage.rd = 16692.422784574566 | gain = 1.231780e-1, speed = 9.394165e-5, bias = 1.801262e-1, power = 4.357175e-1 | feasible
+candidate 347: Stage.vg = 0.8546891154032377, Stage.rd = 17458.047784574566 | gain = 2.401601e-1, speed = -1.404559e-1, bias = -8.026496e-2, power = 3.709726e-1 | infeasible
+candidate 348: Stage.vg = 0.8546891154032377, Stage.rd = 15926.797784574566 | gain = 1.313870e-1, speed = 1.342053e-1, bias = 8.026551e-2, power = 3.709717e-1 | feasible
+candidate 349: Stage.vg = 0.8727679106105839, Stage.rd = 16895.441518155065 | gain = 2.612839e-1, speed = -3.672847e-2, bias = -2.064480e-1, power = 3.052157e-1 | infeasible
+candidate 350: Stage.vg = 0.8366103201958917, Stage.rd = 16489.40405099407 | gain = 1.117313e-1, speed = 3.633433e-2, bias = 1.930163e-1, power = 4.334603e-1 | feasible
+candidate 351: Stage.vg = 0.8596610027562295, Stage.rd = 15954.205313607934 | gain = 1.491982e-1, speed = 1.294997e-1, bias = 3.017292e-2, power = 3.532136e-1 | feasible
+candidate 352: Stage.vg = 0.8497172280502461, Stage.rd = 17430.6402555412 | gain = 2.208808e-1, speed = -1.353035e-1, bias = -2.652080e-2, power = 3.884835e-1 | infeasible
+candidate 353: Stage.vg = 0.8593766154032376, Stage.rd = 16692.422784574566 | gain = 2.014225e-1, speed = -8.500462e-6, bias = -4.655950e-2, power = 3.542365e-1 | infeasible
+candidate 354: Stage.vg = 0.8500016154032377, Stage.rd = 16692.422784574566 | gain = 1.701247e-1, speed = 3.064830e-5, bias = 4.594865e-2, power = 3.874881e-1 | feasible
+candidate 355: Stage.vg = 0.8546891154032377, Stage.rd = 16883.829034574566 | gain = 1.993702e-1, speed = -3.454898e-2, bias = -2.006609e-2, power = 3.709723e-1 | infeasible
+candidate 356: Stage.vg = 0.8546891154032377, Stage.rd = 16501.016534574566 | gain = 1.721770e-1, speed = 3.418564e-2, bias = 2.006653e-2, power = 3.709720e-1 | feasible
+candidate 357: Stage.vg = 0.8530334809286579, Stage.rd = 16513.353226979434 | gain = 1.675854e-1, speed = 3.200528e-2, bias = 3.489726e-2, power = 3.768306e-1 | feasible
+candidate 358: Stage.vg = 0.8563447498778176, Stage.rd = 16871.492342169702 | gain = 2.040804e-1, speed = -3.230867e-2, bias = -3.532358e-2, power = 3.650863e-1 | infeasible
+candidate 359: Stage.vg = 0.8503037384825405, Stage.rd = 16760.027858953243 | gain = 1.758764e-1, speed = -1.212280e-2, bias = 3.609228e-2, power = 3.864302e-1 | infeasible
+candidate 360: Stage.vg = 0.8590744923239348, Stage.rd = 16624.817710195894 | gain = 1.955522e-1, speed = 1.211090e-2, bias = -3.627636e-2, power = 3.553218e-1 | infeasible
+candidate 361: Stage.vg = 0.8558609904032377, Stage.rd = 16692.422784574566 | gain = 1.896858e-1, speed = 1.558227e-5, bias = -1.158240e-2, power = 3.668088e-1 | infeasible
+candidate 362: Stage.vg = 0.8535172404032376, Stage.rd = 16692.422784574566 | gain = 1.818614e-1, speed = 2.678300e-5, bias = 1.154463e-2, power = 3.751217e-1 | feasible
+candidate 363: Stage.vg = 0.8546891154032377, Stage.rd = 16740.274347074566 | gain = 1.891727e-1, speed = -8.591739e-3, bias = -5.016360e-3, power = 3.709722e-1 | infeasible
+candidate 364: Stage.vg = 0.8546891154032377, Stage.rd = 16644.571222074566 | gain = 1.823744e-1, speed = 8.592334e-3, bias = 5.016794e-3, power = 3.709721e-1 | feasible
+candidate 365: Stage.vg = 0.8542161506423689, Stage.rd = 16648.64161760626 | gain = 1.810888e-1, speed = 7.870373e-3, bias = 9.241723e-3, power = 3.726485e-1 | feasible
+candidate 366: Stage.vg = 0.8551620801641064, Stage.rd = 16736.203951542877 | gain = 1.904667e-1, speed = -7.853347e-3, bias = -9.271992e-3, power = 3.692935e-1 | infeasible
+candidate 367: Stage.vg = 0.853616923559116, Stage.rd = 16711.735512310042 | gain = 1.835619e-1, speed = -3.447439e-3, bias = 8.551667e-3, power = 3.747693e-1 | infeasible
+candidate 368: Stage.vg = 0.8557613072473595, Stage.rd = 16673.110056839094 | gain = 1.879770e-1, speed = 3.482295e-3, bias = -8.558734e-3, power = 3.671635e-1 | infeasible
+candidate 369: Stage.vg = 0.8546891154032377, Stage.rd = 16692.422784574566 | gain = 1.857736e-1, speed = 1.051423e-5, bias = 2.170935e-7, power = 3.709722e-1 | feasible
+candidate 370: Stage.vg = 0.9146891154032377, Stage.rd = 16692.422784574566 | gain = 3.860613e-1, speed = 2.080670e-5, bias = -6.421284e-1, power = 1.401625e-1 | infeasible
+candidate 371: Stage.vg = 0.8546891154032377, Stage.rd = 19142.422784574566 | gain = 3.598100e-1, speed = -4.674797e-1, bias = -2.568479e-1, power = 3.709737e-1 | infeasible
+candidate 372: Stage.vg = 0.9146891154032377, Stage.rd = 14242.422784574568 | gain = 1.826429e-1, speed = 4.027038e-1, bias = -2.910331e-1, power = 1.401604e-1 | infeasible
+candidate 373: Stage.vg = 0.8546891154032377, Stage.rd = 14242.422784574565 | gain = 1.173630e-2, speed = 4.029738e-1, bias = 2.568496e-1, power = 3.709706e-1 | feasible
+candidate 374: Stage.vg = 0.7946891154032376, Stage.rd = 16692.422784574563 | gain = -1.453215e-2, speed = 2.935166e-4, bias = 5.419760e-1, power = 5.657824e-1 | feasible
+candidate 375: Stage.vg = 0.8246891154032376, Stage.rd = 16079.922784574565 | gain = 4.578636e-2, speed = 1.080452e-1, bias = 3.373168e-1, power = 4.728769e-1 | feasible
+candidate 376: Stage.vg = 0.8246891154032376, Stage.rd = 18529.922784574566 | gain = 2.051235e-1, speed = -3.459236e-1, bias = 1.220788e-1, power = 4.728782e-1 | infeasible
+candidate 377: Stage.vg = 0.8471891154032378, Stage.rd = 15314.297784574565 | gain = 6.490662e-2, speed = 2.364956e-1, bias = 2.116566e-1, power = 3.972913e-1 | feasible
+candidate 378: Stage.vg = 0.8771891154032379, Stage.rd = 15926.797784574566 | gain = 2.030565e-1, speed = 1.341157e-1, bias = -1.382899e-1, power = 2.886367e-1 | infeasible
+candidate 379: Stage.vg = 0.8378141154032377, Stage.rd = 16041.641534574566 | gain = 8.540534e-2, speed = 1.145906e-1, bias = 2.244420e-1, power = 4.294008e-1 | feasible
+candidate 380: Stage.vg = 0.8453141154032378, Stage.rd = 17419.76653457457 | gain = 2.047792e-1, speed = -1.332522e-1, bias = 1.901143e-2, power = 4.037847e-1 | infeasible
+candidate 381: Stage.vg = 0.8467203654032378, Stage.rd = 15840.664972074565 | gain = 1.000229e-1, speed = 1.489045e-1, bias = 1.630768e-1, power = 3.989180e-1 | feasible
+candidate 382: Stage.vg = 0.8635953654032378, Stage.rd = 16491.446222074563 | gain = 2.008720e-1, speed = 3.584473e-2, bias = -6.684490e-2, power = 3.389865e-1 | infeasible
+candidate 383: Stage.vg = 0.8442594279032378, Stage.rd = 16154.092706449566 | gain = 1.138372e-1, speed = 9.511905e-2, bias = 1.545688e-1, power = 4.074203e-1 | feasible
+candidate 384: Stage.vg = 0.8522281779032377, Stage.rd = 17005.85051894957 | gain = 1.996681e-1, speed = -5.677239e-2, bias = -8.204834e-3, power = 3.796706e-1 | infeasible
+candidate 385: Stage.vg = 0.8480973185282377, Stage.rd = 16131.961358793316 | gain = 1.246936e-1, speed = 9.895325e-2, bias = 1.210337e-1, power = 3.941346e-1 | feasible
+candidate 386: Stage.vg = 0.8585270060282377, Stage.rd = 16670.291436918313 | gain = 1.969970e-1, speed = 3.971555e-3, bias = -3.570455e-2, power = 3.572861e-1 | infeasible
+candidate 387: Stage.vg = 0.8478263224344877, Stage.rd = 16283.142389066754 | gain = 1.343510e-1, speed = 7.261485e-2, bias = 1.083271e-1, power = 3.950776e-1 | feasible
+candidate 388: Stage.vg = 0.8544181193094877, Stage.rd = 16843.603814848007 | gain = 1.955999e-1, speed = -2.724419e-2, bias = -1.315178e-2, power = 3.719331e-1 | infeasible
+candidate 389: Stage.vg = 0.8496775187235501, Stage.rd = 16309.871972806988 | gain = 1.422515e-1, speed = 6.793182e-2, bias = 8.808286e-2, power = 3.886216e-1 | feasible
+candidate 390: Stage.vg = 0.8565403116923003, Stage.rd = 16719.1523683148 | gain = 1.938623e-1, speed = -4.800384e-3, bias = -2.114575e-2, power = 3.643892e-1 | infeasible
+candidate 391: Stage.vg = 0.8500048197489409, Stage.rd = 16392.144883878762 | gain = 1.490863e-1, speed = 5.345731e-2, bias = 7.657148e-2, power = 3.874767e-1 | feasible
+candidate 392: Stage.vg = 0.8550164164286285, Stage.rd = 16774.695695646344 | gain = 1.927159e-1, speed = -1.478820e-2, bias = -1.187203e-2, power = 3.698108e-1 | infeasible
+candidate 393: Stage.vg = 0.8510122431498197, Stage.rd = 16426.077903516827 | gain = 1.547745e-1, speed = 4.747829e-2, bias = 6.344053e-2, power = 3.839456e-1 | feasible
+candidate 394: Stage.vg = 0.8556965388041164, Stage.rd = 16726.35580421263 | gain = 1.915541e-1, speed = -6.084961e-3, bias = -1.353233e-2, power = 3.673939e-1 | infeasible
+candidate 395: Stage.vg = 0.8514277495127349, Stage.rd = 16475.69761396223 | gain = 1.596319e-1, speed = 3.868673e-2, bias = 5.433866e-2, power = 3.824864e-1 | feasible
+candidate 396: Stage.vg = 0.8551046217661529, Stage.rd = 16742.042495019974 | gain = 1.906896e-1, speed = -8.904503e-3, bias = -9.316346e-3, power = 3.694976e-1 | infeasible
+candidate 397: Stage.vg = 0.852035337803903, Stage.rd = 16505.069051392613 | gain = 1.637048e-1, speed = 3.347532e-2, bias = 4.543716e-2, power = 3.803493e-1 | feasible
+candidate 398: Stage.vg = 0.8552967036944059, Stage.rd = 16721.79422200495 | gain = 1.898920e-1, speed = -5.260751e-3, bias = -9.090066e-3, power = 3.688153e-1 | infeasible
+candidate 399: Stage.vg = 0.8523949880581525, Stage.rd = 16537.221765972914 | gain = 1.671612e-1, speed = 2.777200e-2, bias = 3.862529e-2, power = 3.790826e-1 | feasible
+candidate 400: Stage.vg = 0.8550487656574872, Stage.rd = 16724.575499154864 | gain = 1.892605e-1, speed = -5.764664e-3, bias = -6.928052e-3, power = 3.696959e-1 | infeasible
+candidate 401: Stage.vg = 0.8527886947672991, Stage.rd = 16559.945663333172 | gain = 1.700689e-1, speed = 2.371665e-2, bias = 3.244243e-2, power = 3.776945e-1 | feasible
+candidate 402: Stage.vg = 0.8550828221123841, Stage.rd = 16715.146681934828 | gain = 1.887039e-1, speed = -4.069843e-3, bias = -6.274433e-3, power = 3.695750e-1 | infeasible
+candidate 403: Stage.vg = 0.8530669465717104, Stage.rd = 16581.702994963394 | gain = 1.725290e-1, speed = 1.983298e-2, bias = 2.747194e-2, power = 3.767125e-1 | feasible
+candidate 404: Stage.vg = 0.8549673672076492, Stage.rd = 16714.180116204785 | gain = 1.882493e-1, speed = -3.897275e-3, bias = -5.031056e-3, power = 3.699849e-1 | infeasible
+candidate 405: Stage.vg = 0.8533333628773865, Stage.rd = 16598.504276551073 | gain = 1.746014e-1, speed = 1.683297e-2, bias = 2.312352e-2, power = 3.757715e-1 | feasible
+candidate 406: Stage.vg = 0.8549555317089137, Stage.rd = 16709.22406616225 | gain = 1.878574e-1, speed = -3.006925e-3, bias = -4.393673e-3, power = 3.700269e-1 | infeasible
+candidate 407: Stage.vg = 0.8535390928560114, Stage.rd = 16613.583262763106 | gain = 1.763520e-1, speed = 1.414107e-2, bias = 1.954144e-2, power = 3.750444e-1 | feasible
+candidate 408: Stage.vg = 0.8548948453818626, Stage.rd = 16707.5017707866 | gain = 1.875322e-1, speed = -2.697824e-3, bias = -3.613078e-3, power = 3.702423e-1 | infeasible
+candidate 409: Stage.vg = 0.8537237335035055, Stage.rd = 16625.753650109957 | gain = 1.778277e-1, speed = 1.196927e-2, bias = 1.646454e-2, power = 3.743915e-1 | feasible
+candidate 410: Stage.vg = 0.854873756050732, Stage.rd = 16704.593171921417 | gain = 1.872550e-1, speed = -2.175403e-3, bias = -3.099432e-3, power = 3.703171e-1 | infeasible
+candidate 411: Stage.vg = 0.8538727586546915, Stage.rd = 16636.335740052687 | gain = 1.790732e-1, speed = 1.008153e-2, bias = 1.389930e-2, power = 3.738643e-1 | feasible
+candidate 412: Stage.vg = 0.8548381405544236, Stage.rd = 16703.004874517297 | gain = 1.870231e-1, speed = -1.890179e-3, bias = -2.580922e-3, power = 3.704435e-1 | infeasible
+candidate 413: Stage.vg = 0.8540023352662351, Stage.rd = 16645.066456211793 | gain = 1.801233e-1, speed = 8.515063e-3, bias = 1.171594e-2, power = 3.734057e-1 | feasible
+candidate 414: Stage.vg = 0.8548186920147813, Stage.rd = 16701.15350073367 | gain = 1.868266e-1, speed = -1.557662e-3, bias = -2.194583e-3, power = 3.705125e-1 | infeasible
+candidate 415: Stage.vg = 0.8541092419947138, Stage.rd = 16652.54018022293 | gain = 1.810093e-1, speed = 7.173556e-3, bias = 9.884944e-3, power = 3.730272e-1 | feasible
+candidate 416: Stage.vg = 0.8547960221317166, Stage.rd = 16699.89650858571 | gain = 1.866615e-1, speed = -1.331898e-3, bias = -1.838837e-3, power = 3.705929e-1 | infeasible
+candidate 417: Stage.vg = 0.8542007569826056, Stage.rd = 16658.77396930527 | gain = 1.817563e-1, speed = 6.054285e-3, bias = 8.333702e-3, power = 3.727031e-1 | feasible
+candidate 418: Stage.vg = 0.8547806303911294, Stage.rd = 16698.656573656903 | gain = 1.865220e-1, speed = -1.109195e-3, bias = -1.556791e-3, power = 3.706475e-1 | infeasible
+candidate 419: Stage.vg = 0.8542770890938176, Stage.rd = 16664.069278581424 | gain = 1.823863e-1, speed = 5.103381e-3, bias = 7.029113e-3, power = 3.724327e-1 | feasible
+candidate 420: Stage.vg = 0.8547654475144499, Stage.rd = 16697.718093850723 | gain = 1.864046e-1, speed = -9.406295e-4, bias = -1.308453e-3, power = 3.707014e-1 | infeasible
+candidate 421: Stage.vg = 0.8543419296155665, Stage.rd = 16668.510000441634 | gain = 1.829175e-1, speed = 4.305834e-3, bias = 5.926430e-3, power = 3.722029e-1 | feasible
+candidate 422: Stage.vg = 0.8547539559249866, Stage.rd = 16696.863506434773 | gain = 1.863056e-1, speed = -7.871339e-4, bias = -1.105376e-3, power = 3.707422e-1 | infeasible
+candidate 423: Stage.vg = 0.85439630580161, Stage.rd = 16672.267835544764 | gain = 1.833655e-1, speed = 3.630890e-3, bias = 4.997816e-3, power = 3.720103e-1 | feasible
+candidate 424: Stage.vg = 0.8547434915892811, Stage.rd = 16696.180619677696 | gain = 1.862221e-1, speed = -6.644745e-4, bias = -9.304611e-4, power = 3.707793e-1 | infeasible
+candidate 425: Stage.vg = 0.8544423201089952, Stage.rd = 16675.42765525065 | gain = 1.837433e-1, speed = 3.063324e-3, bias = 4.213858e-3, power = 3.718472e-1 | feasible
+candidate 426: Stage.vg = 0.8547351297106229, Stage.rd = 16695.582604280455 | gain = 1.861517e-1, speed = -5.570605e-4, bias = -7.852097e-4, power = 3.708089e-1 | infeasible
+candidate 427: Stage.vg = 0.8544810117788633, Stage.rd = 16678.096527728685 | gain = 1.840618e-1, speed = 2.583930e-3, bias = 3.553234e-3, power = 3.717100e-1 | feasible
+candidate 428: Stage.vg = 0.8547278070731057, Stage.rd = 16695.091657052606 | gain = 1.860924e-1, speed = -4.688761e-4, bias = -6.614507e-4, power = 3.708349e-1 | infeasible
+candidate 429: Stage.vg = 0.8545136918500229, Stage.rd = 16680.343655701137 | gain = 1.843303e-1, speed = 2.180282e-3, bias = 2.995865e-3, power = 3.715942e-1 | feasible
+candidate 430: Stage.vg = 0.8547217954743973, Stage.rd = 16694.669912547022 | gain = 1.860423e-1, speed = -3.931223e-4, bias = -5.578934e-4, power = 3.708562e-1 | infeasible
+candidate 431: Stage.vg = 0.8545412077027468, Stage.rd = 16682.239873933268 | gain = 1.845568e-1, speed = 1.839665e-3, bias = 2.526045e-3, power = 3.714966e-1 | feasible
+candidate 432: Stage.vg = 0.8547166312559615, Stage.rd = 16694.319002806697 | gain = 1.860002e-1, speed = -3.300912e-4, bias = -4.701303e-4, power = 3.708746e-1 | infeasible
+candidate 433: Stage.vg = 0.8545644267015076, Stage.rd = 16683.837492477527 | gain = 1.847477e-1, speed = 1.552683e-3, bias = 2.129788e-3, power = 3.714143e-1 | feasible
+candidate 434: Stage.vg = 0.8547123344019985, Stage.rd = 16694.020403118826 | gain = 1.859646e-1, speed = -2.764562e-4, bias = -3.964149e-4, power = 3.708898e-1 | infeasible
+candidate 435: Stage.vg = 0.8545839893775597, Stage.rd = 16685.185006229658 | gain = 1.849086e-1, speed = 1.310628e-3, bias = 1.795730e-3, power = 3.713450e-1 | feasible
+candidate 436: Stage.vg = 0.8547086780792899, Stage.rd = 16693.7702983267 | gain = 1.859346e-1, speed = -2.315316e-4, bias = -3.341075e-4, power = 3.709028e-1 | infeasible
+candidate 437: Stage.vg = 0.8546004895459531, Stage.rd = 16686.320693939822 | gain = 1.850444e-1, speed = 1.106624e-3, bias = 1.514027e-3, power = 3.712865e-1 | feasible
+candidate 438: Stage.vg = 0.8547056155716313, Stage.rd = 16693.558472284727 | gain = 1.859093e-1, speed = -1.934828e-4, bias = -2.816750e-4, power = 3.709136e-1 | infeasible
+candidate 439: Stage.vg = 0.8546143959260775, Stage.rd = 16687.27837274343 | gain = 1.851588e-1, speed = 9.345954e-4, bias = 1.276530e-3, power = 3.712371e-1 | feasible
+candidate 440: Stage.vg = 0.854703021783362, Stage.rd = 16693.380463378173 | gain = 1.858880e-1, speed = -1.615082e-4, bias = -2.374146e-4, power = 3.709228e-1 | infeasible
+candidate 441: Stage.vg = 0.8546261226053053, Stage.rd = 16688.08563629941 | gain = 1.852552e-1, speed = 7.895866e-4, bias = 1.076274e-3, power = 3.711956e-1 | feasible
+candidate 442: Stage.vg = 0.8547008420824656, Stage.rd = 16693.23004813055 | gain = 1.858701e-1, speed = -1.344901e-4, bias = -2.001343e-4, power = 3.709306e-1 | infeasible
+candidate 443: Stage.vg = 0.8546360074651747, Stage.rd = 16688.76629159021 | gain = 1.853366e-1, speed = 6.673207e-4, bias = 9.074405e-4, power = 3.711605e-1 | feasible
+candidate 444: Stage.vg = 0.8546990002631067, Stage.rd = 16693.103439865365 | gain = 1.858549e-1, speed = -1.117482e-4, bias = -1.686848e-4, power = 3.709371e-1 | infeasible
+candidate 445: Stage.vg = 0.8546443420197558, Stage.rd = 16689.340087190896 | gain = 1.854052e-1, speed = 5.642504e-4, bias = 7.650890e-4, power = 3.711309e-1 | feasible
+candidate 446: Stage.vg = 0.854697449957819, Stage.rd = 16692.996580175255 | gain = 1.858422e-1, speed = -9.255359e-5, bias = -1.421828e-4, power = 3.709426e-1 | infeasible
+candidate 447: Stage.vg = 0.8546513680883356, Stage.rd = 16689.82386373647 | gain = 1.854630e-1, speed = 4.773502e-4, bias = 6.450733e-4, power = 3.711060e-1 | feasible
+candidate 448: Stage.vg = 0.8546961414718175, Stage.rd = 16692.90656112014 | gain = 1.858314e-1, speed = -7.638399e-5, bias = -1.198329e-4, power = 3.709472e-1 | infeasible
+candidate 449: Stage.vg = 0.8546572918827713, Stage.rd = 16690.231705673206 | gain = 1.855117e-1, speed = 4.040903e-4, bias = 5.438860e-4, power = 3.710850e-1 | feasible
+candidate 450: Stage.vg = 0.8546950391976733, Stage.rd = 16692.830626511306 | gain = 1.858223e-1, speed = -6.274428e-5, bias = -1.009947e-4, power = 3.709511e-1 | infeasible
+candidate 451: Stage.vg = 0.8546622858656701, Stage.rd = 16690.57555443018 | gain = 1.855528e-1, speed = 3.423255e-4, bias = 4.585759e-4, power = 3.710673e-1 | feasible
+candidate 452: Stage.vg = 0.8546941093861367, Stage.rd = 16692.766633331536 | gain = 1.858147e-1, speed = -5.124953e-5, bias = -8.511038e-5, power = 3.709544e-1 | infeasible
+candidate 453: Stage.vg = 0.8546664962586126, Stage.rd = 16690.86543758779 | gain = 1.855875e-1, speed = 2.902546e-4, bias = 3.866508e-4, power = 3.710524e-1 | feasible
+candidate 454: Stage.vg = 0.8546933257961802, Stage.rd = 16692.71266773218 | gain = 1.858082e-1, speed = -4.155598e-5, bias = -7.172034e-5, power = 3.709572e-1 | infeasible
+candidate 455: Stage.vg = 0.8546700458482976, Stage.rd = 16691.109832755676 | gain = 1.856167e-1, speed = 2.463546e-4, bias = 3.260117e-4, power = 3.710398e-1 | feasible
+candidate 456: Stage.vg = 0.8546926649929227, Stage.rd = 16692.667179742453 | gain = 1.858028e-1, speed = -3.338522e-5, bias = -6.043077e-5, power = 3.709596e-1 | infeasible
+candidate 457: Stage.vg = 0.8546730384421901, Stage.rd = 16691.315873126456 | gain = 1.856413e-1, speed = 2.093442e-4, bias = 2.748874e-4, power = 3.710292e-1 | feasible
+candidate 458: Stage.vg = 0.8546921079971301, Stage.rd = 16692.628824945346 | gain = 1.857982e-1, speed = -2.649575e-5, bias = -5.091342e-5, power = 3.709615e-1 | infeasible
+candidate 459: Stage.vg = 0.8546755613855057, Stage.rd = 16691.489580803096 | gain = 1.856620e-1, speed = 1.781417e-4, bias = 2.317854e-4, power = 3.710202e-1 | feasible
+candidate 460: Stage.vg = 0.8546916383465535, Stage.rd = 16692.596492251207 | gain = 1.857943e-1, speed = -2.068800e-5, bias = -4.288935e-5, power = 3.709632e-1 | infeasible
+candidate 461: Stage.vg = 0.854677688418281, Stage.rd = 16691.636027907643 | gain = 1.856795e-1, speed = 1.518360e-4, bias = 1.954468e-4, power = 3.710127e-1 | feasible
+candidate 462: Stage.vg = 0.8546912424360129, Stage.rd = 16692.569231679117 | gain = 1.857911e-1, speed = -1.579131e-5, bias = -3.612469e-5, power = 3.709646e-1 | infeasible
+candidate 463: Stage.vg = 0.8546794816481325, Stage.rd = 16691.759493522102 | gain = 1.856943e-1, speed = 1.296583e-4, bias = 1.648104e-4, power = 3.710063e-1 | feasible
+candidate 464: Stage.vg = 0.8546909086330894, Stage.rd = 16692.546250189025 | gain = 1.857883e-1, speed = -1.166327e-5, bias = -3.042151e-5, power = 3.709658e-1 | infeasible
+candidate 465: Stage.vg = 0.854680993471983, Stage.rd = 16691.863583477993 | gain = 1.857067e-1, speed = 1.109610e-4, bias = 1.389815e-4, power = 3.710010e-1 | feasible
+candidate 466: Stage.vg = 0.8546906272270882, Stage.rd = 16692.526874530457 | gain = 1.857860e-1, speed = -8.182904e-6, bias = -2.561341e-5, power = 3.709668e-1 | infeasible
+candidate 467: Stage.vg = 0.8546822680428714, Stage.rd = 16691.95133877419 | gain = 1.857172e-1, speed = 9.519792e-5, bias = 1.172057e-4, power = 3.709964e-1 | feasible
+candidate 468: Stage.vg = 0.854690389974126, Stage.rd = 16692.510539870767 | gain = 1.857841e-1, speed = -5.248798e-6, bias = -2.155980e-5, power = 3.709676e-1 | infeasible
+candidate 469: Stage.vg = 0.8546833425975189, Stage.rd = 16692.025322576184 | gain = 1.857261e-1, speed = 8.190852e-5, bias = 9.884706e-5, power = 3.709926e-1 | feasible
+candidate 470: Stage.vg = 0.8546901899578851, Stage.rd = 16692.496768376564 | gain = 1.857824e-1, speed = -2.775093e-6, bias = -1.814236e-5, power = 3.709683e-1 | infeasible
+candidate 471: Stage.vg = 0.8546842485216248, Stage.rd = 16692.08769617478 | gain = 1.857335e-1, speed = 7.070462e-5, bias = 8.336933e-5, power = 3.709894e-1 | feasible
+candidate 472: Stage.vg = 0.8546900213273436, Stage.rd = 16692.485158173164 | gain = 1.857810e-1, speed = -6.896092e-7, bias = -1.526120e-5, power = 3.709689e-1 | infeasible
+candidate 473: Stage.vg = 0.854685012279975, Stage.rd = 16692.140281475433 | gain = 1.857398e-1, speed = 6.125896e-5, bias = 7.032045e-5, power = 3.709867e-1 | feasible
+candidate 474: Stage.vg = 0.8546898791615878, Stage.rd = 16692.475369875217 | gain = 1.857799e-1, speed = 1.068610e-6, bias = -1.283220e-5, power = 3.709694e-1 | infeasible
+candidate 475: Stage.vg = 0.8546856561816156, Stage.rd = 16692.18461459989 | gain = 1.857451e-1, speed = 5.329560e-5, bias = 5.931928e-5, power = 3.709844e-1 | feasible
+candidate 476: Stage.vg = 0.8546897593048781, Stage.rd = 16692.467117699027 | gain = 1.857789e-1, speed = 2.550914e-6, bias = -1.078437e-5, power = 3.709699e-1 | infeasible
+candidate 477: Stage.vg = 0.8546861990362007, Stage.rd = 16692.22199053133 | gain = 1.857496e-1, speed = 4.658193e-5, bias = 5.004448e-5, power = 3.709825e-1 | feasible
+candidate 478: Stage.vg = 0.854689658257823, Stage.rd = 16692.460160506005 | gain = 1.857781e-1, speed = 3.800595e-6, bias = -9.057912e-6, power = 3.709702e-1 | infeasible
+candidate 479: Stage.vg = 0.8546866567006675, Stage.rd = 16692.25350107642 | gain = 1.857533e-1, speed = 4.092184e-5, bias = 4.222514e-5, power = 3.709809e-1 | feasible
+candidate 480: Stage.vg = 0.8546895730677042, Stage.rd = 16692.45429511966 | gain = 1.857773e-1, speed = 4.854159e-6, bias = -7.602385e-6, power = 3.709705e-1 | infeasible
+candidate 481: Stage.vg = 0.8546870425440767, Stage.rd = 16692.28006667841 | gain = 1.857565e-1, speed = 3.614999e-5, bias = 3.563288e-5, power = 3.709795e-1 | feasible
+candidate 482: Stage.vg = 0.8546895012466469, Stage.rd = 16692.449350176557 | gain = 1.857768e-1, speed = 5.742396e-6, bias = -6.375276e-6, power = 3.709708e-1 | infeasible
+candidate 483: Stage.vg = 0.8546873678371623, Stage.rd = 16692.302463351458 | gain = 1.857592e-1, speed = 3.212697e-5, bias = 3.007512e-5, power = 3.709784e-1 | feasible
+candidate 484: Stage.vg = 0.8546894406963232, Stage.rd = 16692.44518124761 | gain = 1.857763e-1, speed = 6.491244e-6, bias = -5.340736e-6, power = 3.709710e-1 | infeasible
+candidate 485: Stage.vg = 0.8546876420821383, Stage.rd = 16692.32134532071 | gain = 1.857615e-1, speed = 2.873530e-5, bias = 2.538953e-5, power = 3.709774e-1 | feasible
+candidate 486: Stage.vg = 0.8546893896482137, Stage.rd = 16692.44166654382 | gain = 1.857758e-1, speed = 7.122577e-6, bias = -4.468547e-6, power = 3.709712e-1 | infeasible
+candidate 487: Stage.vg = 0.854687873289925, Stage.rd = 16692.337264149544 | gain = 1.857634e-1, speed = 2.587587e-5, bias = 2.143925e-5, power = 3.709766e-1 | feasible
+candidate 488: Stage.vg = 0.8546893466110246, Stage.rd = 16692.4387034034 | gain = 1.857755e-1, speed = 7.654833e-6, bias = -3.733231e-6, power = 3.709713e-1 | infeasible
+candidate 489: Stage.vg = 0.8546880682143598, Stage.rd = 16692.35068484138 | gain = 1.857650e-1, speed = 2.346519e-5, bias = 1.810887e-5, power = 3.709759e-1 | feasible
+candidate 490: Stage.vg = 0.8546893103276725, Stage.rd = 16692.436205266404 | gain = 1.857752e-1, speed = 8.103556e-6, bias = -3.113307e-6, power = 3.709715e-1 | infeasible
+candidate 491: Stage.vg = 0.8546882325493619, Stage.rd = 16692.36199942876 | gain = 1.857663e-1, speed = 2.143279e-5, bias = 1.530113e-5, power = 3.709753e-1 | feasible
+candidate 492: Stage.vg = 0.8546892797382399, Stage.rd = 16692.434099161947 | gain = 1.857749e-1, speed = 8.481870e-6, bias = -2.590668e-6, power = 3.709716e-1 | infeasible
+candidate 493: Stage.vg = 0.8546883710953299, Stage.rd = 16692.371538421525 | gain = 1.857675e-1, speed = 1.971934e-5, bias = 1.293400e-5, power = 3.709748e-1 | feasible
+candidate 494: Stage.vg = 0.8546892539492057, Stage.rd = 16692.43232356733 | gain = 1.857747e-1, speed = 8.800807e-6, bias = -2.150047e-6, power = 3.709717e-1 | infeasible
+candidate 495: Stage.vg = 0.8546884878993228, Stage.rd = 16692.379580463403 | gain = 1.857684e-1, speed = 1.827479e-5, bias = 1.093835e-5, power = 3.709744e-1 | feasible
+candidate 496: Stage.vg = 0.8546892322072308, Stage.rd = 16692.430826616444 | gain = 1.857745e-1, speed = 9.069689e-6, bias = -1.778572e-6, power = 3.709717e-1 | infeasible
+candidate 497: Stage.vg = 0.8546885863733051, Stage.rd = 16692.386360470253 | gain = 1.857692e-1, speed = 1.705693e-5, bias = 9.255866e-6, power = 3.709740e-1 | feasible
+best: Stage.vg = 0.8546891154032377, Stage.rd = 16692.422784574566 | gain = 1.857736e-1, speed = 1.051423e-5, bias = 2.170935e-7, power = 3.709722e-1
+stopped: converged after 498 candidates</pre>
+<pre data-lang="python" data-host-run="sized" data-host-project="stage">import piperine
+
+report = piperine.Project.open(".").optimize("size")
+for path, value in report.best.items():
+    print(f"{path} = {value:.4f}")
+for name, margin in report.margins.items():
+    print(f"{name}: {margin:.3f}")
+print(f"on a bound: {report.at_bounds}")
+print(f"{report.candidates} candidates, {report.stopped}")</pre>
+<pre data-lang="rust" data-host-run="sized" data-host-project="stage">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, OptimizeStop, Project, RequestOverrides, Settings, Unwatched};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::at(Path::new("."))?;
+    let spec = project.request(Some("size"), &RequestOverrides::default())?;
+    let design = CompiledDesign::build(&project, &spec, &Settings::from_environment()?)?;
+    let batch = Batch::of(&spec)?.ok_or("the run has no batch key")?;
+    if let BatchReport::Optimize(report) = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched)? {
+        for (path, value) in &report.best {
+            println!("{path} = {value:.4}");
+        }
+        for (name, margin) in &report.margins {
+            println!("{name}: {margin:.3}");
+        }
+        println!("on a bound: {:?}", report.at_bounds);
+        let stopped = if report.stopped == OptimizeStop::Converged { "converged" } else { "max_iterations" };
+        println!("{} candidates, {stopped}", report.candidates);
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p>The command prints one line for each candidate, and the listing shows the first six. Read one line in three parts, split by the bars. First the values tried. Then every margin the run named, objectives first. Then the verdict: <code>feasible</code> when no constraint is negative, <code>infeasible</code> when one is.</p>
+
+<p>Candidate 0 is your own design, untouched: the search starts from the values the design has. It is feasible, although its gain margin is −0.60. The gain is the objective here, and an objective cannot be missed, only improved. Candidate 1 raises <code>vg</code> by a twentieth of its range and candidate 2 raises <code>rd</code> the same way: the search is feeling its way around the start. Candidate 1 draws too much current, so its <code>power</code> is negative and it is infeasible. From candidate 3 on, each line is a move decided by the ones before it.</p>
+
+<p>The whole list is some hundreds of lines. <code>piperine test</code> prints only the end, and the two programs print the same from the report:</p>
+
+<pre data-lang="sh">piperine test size</pre>
+<pre data-lang="text" data-cli-output="piperine test size" data-cli-project="stage">PASS size (498 candidates)
+best: Stage.vg = 0.8546891154032377, Stage.rd = 16692.422784574566 | gain = 1.857736e-1, speed = 1.051423e-5, bias = 2.170935e-7, power = 3.709722e-1
+stopped: converged after 498 candidates
+1 runs, 1 passed, 0 failed</pre>
+
+<pre data-lang="text" data-host-output="sized">Stage.vg = 0.8547
+Stage.rd = 16692.4228
+gain: 0.186
+speed: 0.000
+bias: 0.000
+power: 0.371
+on a bound: []
+498 candidates, converged</pre>
+
+<p>The gain margin went from −0.60 to 0.19: a gain of 11.9, with <code>vg</code>&nbsp;=&nbsp;0.8547&nbsp;V and <code>rd</code>&nbsp;=&nbsp;16.69&nbsp;kΩ. The report has five things, and each answers a question you should ask of every search:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In the report</th><th>The question it answers</th></tr></thead>
+<tbody>
+<tr><td><code>best</code></td><td>Which values won? They are the best feasible candidate, by full path.</td></tr>
+<tr><td><code>margins</code></td><td>How good is the winner, wish by wish?</td></tr>
+<tr><td><code>at_bounds</code>, the line <code>at a bound:</code></td><td>Did a fence decide the answer? It lists the params that ended on a bound of their <code>where</code>. Here there is none.</td></tr>
+<tr><td><code>candidates</code></td><td>What did it cost? It counts the candidates whose run finished.</td></tr>
+<tr><td><code>stopped</code></td><td>Why did it end: <code>converged</code>, or <code>max_iterations</code>?</td></tr>
+</tbody></table></div>
+
+<h3>What happens at each candidate</h3>
+
+<p>Each line of the list cost one whole run. For every candidate the search does the same four things:</p>
+
+<ol class="steps">
+<li><strong>It writes the values into the design.</strong> The design was compiled once, before candidate 0; a candidate only sets params, as <code>--param</code> does. A value that breaks a <code>where</code> stops here: the candidate is not simulated.</li>
+<li><strong>It runs the analysis of the run, from start to end.</strong> Here that is the transient of 1&nbsp;µs. Nothing is reused from the candidate before.</li>
+<li><strong>It reads the margins.</strong> For each <code>target</code> it keeps the last record the run wrote. A <code>require</code> that failed, or a <code>fatal</code>, counts against the candidate.</li>
+<li><strong>It ranks the candidate</strong> against the ones it already has, and chooses the next from that order.</li>
+</ol>
+
+<p>The order is what makes the lists of the run mean something. Candidates fall in three groups, and any candidate of a later group beats every candidate of an earlier one:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Group</th><th>Who is in it</th><th>Order inside the group</th></tr></thead>
+<tbody>
+<tr><td>did not run</td><td>A candidate that broke a <code>where</code>, or whose run failed.</td><td>All equal.</td></tr>
+<tr><td>infeasible</td><td>It ran, and a constraint is negative or a <code>require</code> failed.</td><td>The smaller the total miss, the better: the negative constraints are added up. The objectives do not count.</td></tr>
+<tr><td>feasible</td><td>It ran and broke nothing.</td><td>The larger the objective, the better.</td></tr>
+</tbody></table></div>
+
+<p>So a search that starts from a broken design first works on the constraints and nothing else, until one candidate is feasible. Only then does it start to trade room for the objective. A feasible candidate with a poor objective always beats an infeasible one with a splendid objective: the search never buys gain with a broken limit.</p>
+
+<p>The picture shows the search you just ran. Every dot is one of its candidates, in the plane of the two params:</p>
+
+<figure class="fig" id="fig-sizing-plane">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 320" role="img" aria-labelledby="fig-sizing-plane-t">
+<title id="fig-sizing-plane-t">The candidates of the search in the plane of vg and rd</title>
+<line x1="70" y1="243.3" x2="510" y2="243.3" class="gr"/>
+<text x="62" y="247.3" class="mu sm" text-anchor="end">4&#8239;k</text>
+<line x1="70" y1="190.0" x2="510" y2="190.0" class="gr"/>
+<text x="62" y="194.0" class="mu sm" text-anchor="end">8&#8239;k</text>
+<line x1="70" y1="136.7" x2="510" y2="136.7" class="gr"/>
+<text x="62" y="140.7" class="mu sm" text-anchor="end">12&#8239;k</text>
+<line x1="70" y1="83.3" x2="510" y2="83.3" class="gr"/>
+<text x="62" y="87.3" class="mu sm" text-anchor="end">16&#8239;k</text>
+<line x1="70" y1="30.0" x2="510" y2="30.0" class="gr"/>
+<text x="62" y="34.0" class="mu sm" text-anchor="end">20&#8239;k</text>
+<line x1="86.9" y1="270" x2="86.9" y2="275" class="ax"/>
+<text x="86.9" y="289" class="mu sm" text-anchor="middle">0.75</text>
+<line x1="171.5" y1="270" x2="171.5" y2="275" class="ax"/>
+<text x="171.5" y="289" class="mu sm" text-anchor="middle">0.80</text>
+<line x1="256.2" y1="270" x2="256.2" y2="275" class="ax"/>
+<text x="256.2" y="289" class="mu sm" text-anchor="middle">0.85</text>
+<line x1="340.8" y1="270" x2="340.8" y2="275" class="ax"/>
+<text x="340.8" y="289" class="mu sm" text-anchor="middle">0.90</text>
+<line x1="425.4" y1="270" x2="425.4" y2="275" class="ax"/>
+<text x="425.4" y="289" class="mu sm" text-anchor="middle">0.95</text>
+<line x1="510.0" y1="270" x2="510.0" y2="275" class="ax"/>
+<text x="510.0" y="289" class="mu sm" text-anchor="middle">1.00</text>
+<line x1="70" y1="270" x2="510" y2="270" class="ax"/>
+<line x1="70" y1="30" x2="70" y2="270" class="ax"/>
+<text x="510" y="306" class="mu sm" text-anchor="end">vg, in volts</text>
+<text x="70" y="20" class="mu sm">rd, in ohms</text>
+<line x1="70" y1="74.1" x2="510" y2="74.1" class="ln s-ana"/>
+<polyline points="215.5,33.2 218.9,36.4 222.3,39.6 225.7,42.6 229.1,45.7 232.5,48.7 235.8,51.6 239.2,54.5 242.6,57.3 246.0,60.1 249.4,62.8 252.8,65.5 256.2,68.1 259.5,70.7 262.9,73.2 266.3,75.7 269.7,78.2 273.1,80.6 276.5,83.0 279.8,85.3 283.2,87.6 286.6,89.9 290.0,92.1 293.4,94.3 296.8,96.5 300.2,98.6 303.5,100.7 306.9,102.8 310.3,104.8 313.7,106.8 317.1,108.7 320.5,110.7 323.8,112.6 327.2,114.5 330.6,116.3 334.0,118.1 337.4,119.9 340.8,121.7 344.2,123.4 347.5,125.1 350.9,126.8 354.3,128.5 357.7,130.1 361.1,131.7 364.5,133.3 367.8,134.9 371.2,136.4 374.6,137.9 378.0,139.4 381.4,140.9 384.8,142.4 388.2,143.8 391.5,145.2 394.9,146.6 398.3,148.0 401.7,149.4 405.1,150.7 408.5,152.0 411.8,153.3 415.2,154.6 418.6,155.9 422.0,157.2 425.4,158.4 428.8,159.6 432.2,160.8 435.5,162.0 438.9,163.2 442.3,164.3 445.7,165.5 449.1,166.6 452.5,167.7 455.8,168.8 459.2,169.9 462.6,171.0 466.0,172.0 469.4,173.1 472.8,174.1 476.2,175.1 479.5,176.1 482.9,177.1 486.3,178.1 489.7,179.1 493.1,180.0 496.5,181.0 499.8,181.9 503.2,182.9 506.6,183.8 510.0,184.7" class="ln s-dig"/>
+<line x1="420.7" y1="30" x2="420.7" y2="270" class="ln s-mu da"/>
+<polyline points="73.4,131.4 76.8,132.7 80.2,134.1 83.5,135.4 86.9,136.7 90.3,137.9 93.7,139.2 97.1,140.4 100.5,141.6 103.8,142.8 107.2,144.0 110.6,145.2 114.0,146.3 117.4,147.4 120.8,148.5 124.2,149.6 127.5,150.7 130.9,151.7 134.3,152.8 137.7,153.8 141.1,154.8 144.5,155.8 147.8,156.8 151.2,157.8 154.6,158.7 158.0,159.7 161.4,160.6 164.8,161.5 168.2,162.4 171.5,163.3 174.9,164.2 178.3,165.1 181.7,165.9 185.1,166.8 188.5,167.6 191.8,168.5 195.2,169.3 198.6,170.1 202.0,170.9 205.4,171.7 208.8,172.4 212.2,173.2 215.5,174.0 218.9,174.7 222.3,175.5 225.7,176.2 229.1,176.9 232.5,177.6 235.8,178.3 239.2,179.0 242.6,179.7 246.0,180.4 249.4,181.1 252.8,181.7 256.2,182.4 259.5,183.0 262.9,183.7 266.3,184.3 269.7,184.9 273.1,185.6 276.5,186.2 279.8,186.8 283.2,187.4 286.6,188.0 290.0,188.6 293.4,189.1 296.8,189.7 300.2,190.3 303.5,190.8 306.9,191.4 310.3,192.0 313.7,192.5 317.1,193.0 320.5,193.6 323.8,194.1 327.2,194.6 330.6,195.1 334.0,195.7 337.4,196.2 340.8,196.7 344.2,197.2 347.5,197.7 350.9,198.1 354.3,198.6 357.7,199.1 361.1,199.6 364.5,200.0 367.8,200.5 371.2,201.0 374.6,201.4 378.0,201.9 381.4,202.3 384.8,202.8 388.2,203.2 391.5,203.6 394.9,204.1 398.3,204.5 401.7,204.9 405.1,205.3 408.5,205.8 411.8,206.2 415.2,206.6 418.6,207.0 422.0,207.4 425.4,207.8 428.8,208.2 432.2,208.6 435.5,208.9 438.9,209.3 442.3,209.7 445.7,210.1 449.1,210.5 452.5,210.8 455.8,211.2 459.2,211.6 462.6,211.9 466.0,212.3 469.4,212.6 472.8,213.0 476.2,213.3 479.5,213.7 482.9,214.0 486.3,214.4 489.7,214.7 493.1,215.0 496.5,215.4 499.8,215.7 503.2,216.0 506.6,216.3 510.0,216.7" class="gr da"/>
+<polyline points="86.9,30.0 90.3,32.1 93.7,34.2 97.1,36.2 100.5,38.3 103.8,40.3 107.2,42.2 110.6,44.1 114.0,46.0 117.4,47.9 120.8,49.8 124.2,51.6 127.5,53.4 130.9,55.1 134.3,56.9 137.7,58.6 141.1,60.3 144.5,61.9 147.8,63.6 151.2,65.2 154.6,66.8 158.0,68.4 161.4,69.9 164.8,71.4 168.2,73.0 171.5,74.4 174.9,75.9 178.3,77.4 181.7,78.8 185.1,80.2 188.5,81.6 191.8,83.0 195.2,84.4 198.6,85.7 202.0,87.0 205.4,88.3 208.8,89.6 212.2,90.9 215.5,92.2 218.9,93.4 222.3,94.6 225.7,95.9 229.1,97.1 232.5,98.3 235.8,99.4 239.2,100.6 242.6,101.7 246.0,102.9 249.4,104.0 252.8,105.1 256.2,106.2 259.5,107.3 262.9,108.3 266.3,109.4 269.7,110.4 273.1,111.5 276.5,112.5 279.8,113.5 283.2,114.5 286.6,115.5 290.0,116.5 293.4,117.5 296.8,118.4 300.2,119.4 303.5,120.3 306.9,121.2 310.3,122.1 313.7,123.1 317.1,124.0 320.5,124.8 323.8,125.7 327.2,126.6 330.6,127.5 334.0,128.3 337.4,129.2 340.8,130.0 344.2,130.8 347.5,131.7 350.9,132.5 354.3,133.3 357.7,134.1 361.1,134.9 364.5,135.6 367.8,136.4 371.2,137.2 374.6,137.9 378.0,138.7 381.4,139.4 384.8,140.2 388.2,140.9 391.5,141.6 394.9,142.3 398.3,143.1 401.7,143.8 405.1,144.5 408.5,145.2 411.8,145.8 415.2,146.5 418.6,147.2 422.0,147.9 425.4,148.5 428.8,149.2 432.2,149.8 435.5,150.5 438.9,151.1 442.3,151.7 445.7,152.4 449.1,153.0 452.5,153.6 455.8,154.2 459.2,154.8 462.6,155.4 466.0,156.0 469.4,156.6 472.8,157.2 476.2,157.8 479.5,158.4 482.9,158.9 486.3,159.5 489.7,160.1 493.1,160.6 496.5,161.2 499.8,161.7 503.2,162.3 506.6,162.8 510.0,163.3" class="gr da"/>
+<circle cx="340.8" cy="230.0" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="442.3" cy="230.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="340.8" cy="197.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="239.2" cy="197.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="239.2" cy="164.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="188.5" cy="132.0" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="290.0" cy="132.0" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="315.4" cy="99.3" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="137.7" cy="66.7" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="290.0" cy="164.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="188.5" cy="99.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="137.7" cy="66.7" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="290.0" cy="99.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="340.8" cy="83.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="188.5" cy="66.7" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.6" cy="115.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="366.2" cy="115.7" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="232.9" cy="103.4" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="258.3" cy="87.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="255.1" cy="72.8" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="315.4" cy="83.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="253.5" cy="98.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="294.8" cy="88.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.8" cy="95.8" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="284.4" cy="90.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="294.8" cy="88.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="252.7" cy="78.4" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="234.1" cy="67.9" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="278.9" cy="82.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.4" cy="85.8" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="273.7" cy="83.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="278.9" cy="82.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="242.0" cy="71.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="273.8" cy="85.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="294.9" cy="90.6" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.3" cy="81.5" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="263.2" cy="79.0" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="257.8" cy="75.6" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="268.3" cy="77.4" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="270.8" cy="75.3" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="252.4" cy="69.7" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="268.4" cy="79.9" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="257.7" cy="73.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="265.7" cy="78.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="276.2" cy="80.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="262.4" cy="76.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="265.0" cy="75.9" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.6" cy="74.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="270.5" cy="75.4" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.4" cy="76.4" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="268.5" cy="75.7" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="265.4" cy="76.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="261.8" cy="73.6" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="266.7" cy="76.4" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="265.8" cy="75.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="265.5" cy="75.9" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="263.5" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="261.9" cy="73.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="262.6" cy="73.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.8" cy="75.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="263.3" cy="73.8" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.4" cy="74.8" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="263.7" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="263.3" cy="73.8" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="262.6" cy="73.6" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.4" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="263.1" cy="73.9" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.8" cy="74.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.0" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.3" cy="74.2" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.9" cy="74.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.8" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="263.9" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.9" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="263.9" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="263.9" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.2" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.5" cy="74.3" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.0" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.4" cy="74.2" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.3" cy="74.2" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="263.9" cy="74.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.0" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.0" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.0" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="237.4" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="459.4" cy="224.9" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="391.0" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="137.2" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="33.3" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="114.9" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="316.8" cy="37.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="211.4" cy="111.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="379.6" cy="91.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="148.6" cy="57.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="295.8" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="232.4" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="63.9" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="84.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="233.7" cy="77.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="294.5" cy="71.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="254.9" cy="64.3" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="273.3" cy="83.9" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="272.0" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="256.2" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="71.5" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="76.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="269.3" cy="76.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="258.8" cy="72.2" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="258.2" cy="75.8" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="270.0" cy="72.4" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="266.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="262.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="73.5" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="265.4" cy="74.6" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="262.8" cy="73.6" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="262.6" cy="74.5" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="265.6" cy="73.7" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="365.6" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="41.4" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="365.6" cy="106.8" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="106.8" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="162.6" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="213.3" cy="82.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="213.3" cy="49.6" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="251.4" cy="92.5" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="302.2" cy="84.3" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="235.5" cy="82.8" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="248.2" cy="64.4" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="250.6" cy="85.5" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="279.2" cy="76.8" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="246.4" cy="81.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="259.9" cy="69.9" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="252.9" cy="81.6" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="270.6" cy="74.4" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="252.5" cy="79.6" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="263.6" cy="72.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="255.6" cy="79.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="267.2" cy="73.7" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="256.2" cy="78.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.6" cy="73.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="257.9" cy="77.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="265.8" cy="73.6" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="258.6" cy="77.0" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.8" cy="73.4" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="259.6" cy="76.6" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="265.1" cy="73.7" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="260.2" cy="76.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.7" cy="73.7" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="260.9" cy="75.9" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.8" cy="73.8" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="261.3" cy="75.6" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.6" cy="73.8" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="261.8" cy="75.4" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.5" cy="73.9" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="262.1" cy="75.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.4" cy="73.9" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="262.5" cy="75.0" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.4" cy="73.9" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="262.7" cy="74.8" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.3" cy="74.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="262.9" cy="74.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.3" cy="74.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.1" cy="74.6" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.3" cy="74.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.3" cy="74.6" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.2" cy="74.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.4" cy="74.5" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.2" cy="74.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.5" cy="74.4" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.2" cy="74.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.6" cy="74.4" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.2" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.7" cy="74.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.2" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.7" cy="74.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.2" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.8" cy="74.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.8" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.9" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.9" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.9" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="237.4" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="411.3" cy="230.4" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="391.0" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="137.2" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="33.3" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="114.9" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="249.2" cy="33.5" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="279.0" cy="114.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="390.1" cy="69.3" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="138.0" cy="78.9" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="295.8" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="232.4" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="63.9" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="84.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="294.7" cy="71.4" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="233.5" cy="76.8" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="272.5" cy="83.9" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="255.7" cy="64.3" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="272.0" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="256.2" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="71.5" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="76.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="261.3" cy="76.5" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="266.9" cy="71.7" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="256.7" cy="73.2" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="271.5" cy="75.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="266.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="262.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="73.5" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="263.3" cy="74.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.9" cy="73.5" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="262.3" cy="73.8" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="265.9" cy="74.4" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="365.6" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="41.4" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="365.6" cy="106.8" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="106.8" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="162.6" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="213.3" cy="82.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="213.3" cy="49.6" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="251.4" cy="92.5" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="302.2" cy="84.3" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="235.5" cy="82.8" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="248.2" cy="64.4" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="250.6" cy="85.5" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="279.2" cy="76.8" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="246.4" cy="81.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="259.9" cy="69.9" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="252.9" cy="81.6" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="270.6" cy="74.4" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="252.5" cy="79.6" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="263.6" cy="72.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="255.6" cy="79.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="267.2" cy="73.7" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="256.2" cy="78.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.6" cy="73.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="257.9" cy="77.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="265.8" cy="73.6" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="258.6" cy="77.0" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.8" cy="73.4" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="259.6" cy="76.6" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="265.1" cy="73.7" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="260.2" cy="76.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.7" cy="73.7" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="260.9" cy="75.9" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.8" cy="73.8" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="261.3" cy="75.6" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.6" cy="73.8" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="261.8" cy="75.4" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.5" cy="73.9" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="262.1" cy="75.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.4" cy="73.9" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="262.5" cy="75.0" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.4" cy="73.9" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="262.7" cy="74.8" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.3" cy="74.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="262.9" cy="74.7" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.3" cy="74.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.1" cy="74.6" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.3" cy="74.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.3" cy="74.5" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.2" cy="74.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.4" cy="74.5" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.2" cy="74.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.5" cy="74.4" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.2" cy="74.0" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.6" cy="74.4" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.2" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.7" cy="74.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.2" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.7" cy="74.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.2" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.8" cy="74.3" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.8" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.9" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.9" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="263.9" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.2" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.0" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-mu" opacity="0.55"/>
+<circle cx="264.1" cy="74.1" r="2.2" class="f-acc" opacity="0.55"/>
+<polyline points="340.8,230.0 340.8,197.3 239.2,164.7 188.5,132.0 290.0,132.0 188.5,99.3 290.0,99.3 258.3,87.1 284.4,90.7 252.7,78.4 273.7,83.3 263.2,79.0 257.8,75.6 268.3,77.4 265.0,75.9 264.6,74.7 263.5,74.2 263.7,74.1 264.0,74.2 263.9,74.1 264.2,74.2 264.0,74.1 264.0,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1 264.1,74.1" class="ln s-acc"/>
+<circle cx="340.8" cy="230.0" r="5" class="ln s-acc f-bg"/>
+<text x="349.8" y="246.0" class="t-acc sm">candidate 0</text>
+<circle cx="264.1" cy="74.1" r="5" class="f-acc"/>
+<text x="273.1" y="66.1" class="t-acc sm">the winner</text>
+<text x="78.5" y="68.1" class="t-ana sm">speed = 0</text>
+<text x="445.7" y="172.7" class="t-dig sm">bias = 0</text>
+<text x="425.7" y="256.7" class="mu sm">power = 0</text>
+<text x="171.5" y="174.0" class="mu sm">gain 6</text>
+<text x="430.5" y="138.0" class="mu sm">gain 10</text>
+<text x="540" y="56" class="hd">Seen from above</text>
+<text x="540" y="78" class="mu sm">Filled dots: feasible candidates.</text>
+<text x="540" y="95" class="mu sm">Grey dots: infeasible ones.</text>
+<text x="540" y="112" class="mu sm">The line joins each candidate</text>
+<text x="540" y="129" class="mu sm">that was the best so far.</text>
+<text x="540" y="146" class="mu sm"></text>
+<text x="540" y="163" class="mu sm">Feasible is below the speed</text>
+<text x="540" y="180" class="mu sm">edge, left of the bias curve</text>
+<text x="540" y="197" class="mu sm">and left of the power edge.</text>
+<text x="540" y="214" class="mu sm"></text>
+<text x="540" y="231" class="mu sm">486 of the 498 candidates</text>
+<text x="540" y="248" class="mu sm">fall inside this window.</text>
+</svg>
+<figcaption>The candidates of <code>size</code>. The edges and the two dashed curves of equal gain are drawn from the formulas of the next section; the dots are the run.</figcaption>
+</figure>
+
+<p>The three lines are the edges of the three constraints, where each margin is zero. The feasible candidates lie in the region they enclose. Gain grows up and to the right, so the search climbs until two edges stop it, and the winner sits in the corner where <code>speed</code> and <code>bias</code> meet. Most of the dots crowd around that corner: once the search is near the answer, it spends its runs making sure.</p>
+
+<h3>Check the answer by hand</h3>
+
+<p>Look at the margins of the winner again: <code>speed</code> and <code>bias</code> are zero to five digits, and <code>power</code> is 0.37. A constraint at zero is <strong>tight</strong>: it is what stopped the search. A constraint with room is <strong>slack</strong>: it played no part, and you could have left it out. Here the speed and the resting voltage limit the gain, and the current budget does not.</p>
+
+<p>Tight constraints are a gift, because each one is an equation. This stage is small enough to solve them with a pencil, and you should, once, to know that the search and you agree.</p>
+
+<ul>
+<li><strong>Speed.</strong> The drain settles as an exponential with the time constant <code>rd</code>&nbsp;·&nbsp;1&nbsp;pF. A twentieth of the move is left after ln&nbsp;20, about 3, time constants. So 50&nbsp;ns is 3 time constants, the time constant is 16.69&nbsp;ns, and <code>rd</code> is 16.69&nbsp;kΩ.</li>
+<li><strong>Bias.</strong> The drain rests at 1.2&nbsp;V, so 2.1&nbsp;V lie across the resistor and the current is 2.1&nbsp;V over 16.69&nbsp;kΩ, 125.8&nbsp;µA. The transistor carries <code>k</code>&nbsp;/&nbsp;2 times the overdrive squared, which gives an overdrive of 0.3547&nbsp;V, and <code>vg</code> is 0.8547&nbsp;V.</li>
+<li><strong>Gain.</strong> The gain of the stage is <code>k</code> times the overdrive times <code>rd</code>: 11.84.</li>
+</ul>
+
+<p>The search found the same two values to four digits. Its gain margin is 0.186 and the pencil gives 0.184. The difference is the bench: it measures with a step of 1&nbsp;mV, which is small and not zero. Half a millivolt more overdrive, on average, is a seventh of a percent more gain.</p>
+
+<h3>A margin smaller than the solver's error</h3>
+
+<p>The run had a line that the runs of other chapters do not have: <code>reltol = 1e-6</code>. Here is the same search without it:</p>
+
+<!-- cli-file: stage/Piperine.toml -->
+<pre data-lang="toml">[run.loose]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+streams = ["sim"]
+optimize = { vary = ["vg", "rd"], objectives = ["gain"], constraints = ["speed", "bias", "power"] }</pre>
+
+<pre data-lang="sh">piperine test loose</pre>
+<pre data-lang="text" data-cli-output="piperine test loose" data-cli-project="stage">PASS loose (419 candidates)
+best: Stage.vg = 0.8522398792841523, Stage.rd = 16925.360807276025 | gain = 1.940297e-1, speed = 3.568033e-6, bias = 4.496625e-7, power = 3.796293e-1
+stopped: converged after 419 candidates
+1 runs, 1 passed, 0 failed</pre>
+
+<p>It converged, the margins look as clean, and <code>rd</code> is 16.93&nbsp;kΩ where the pencil says 16.69&nbsp;kΩ. Nothing is wrong with the search. The solver's default <code>reltol</code> lets a voltage be off by about a thousandth of its size, and the drain sits near 1.2&nbsp;V, so about a millivolt. The step moves the drain by 12&nbsp;mV, and the <code>speed</code> margin looks at the last 5&nbsp;% of that move: 0.6&nbsp;mV. The margin was measuring less than the solver's error. The search then found, with great care, the best place in the solver's rounding.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistake</p>
+  <p>Searching on a margin the solver cannot resolve. A search magnifies whatever its margins hold, error included: it walks to wherever the error happens to help. Before you search, ask how large the quantity behind each margin is, and compare it with the tolerances of chapter 11. When a margin lives on a small difference of large numbers, tighten <code>reltol</code> for that run. The cost is more steps per candidate; a wrong optimum costs more.</p>
+</div>
+
+<h3>When the search stops</h3>
+
+<p>A search ends for one of two reasons, and the last line names it.</p>
+
+<p><strong><code>converged</code></strong> means the search ran out of improvements. Its candidates came together until they agreed to a millionth of each range. That alone is not believed. The search then tries a ring of candidates around the best one, at five sizes from a quarter of the range down, along each param and along slanted directions; if any is better, it goes on from there. Last, it opens a fresh set of candidates at the best one and tries once more. Only when all of that finds nothing better does it say <code>converged</code>. This is why the list is long. By candidate 92 the search of <code>size</code> was within a thousandth of its final gain margin; the four hundred candidates after it were spent on being sure.</p>
+
+<p><strong><code>max_iterations</code></strong> means the budget ended first. The budget is an entry of <code>optimize</code>, 200 for each varied param when you give none, so 400 here. It counts the moves of the search, and one move may try more than one candidate, so the count of candidates is of the same size and not equal. A search that ends this way gives the best candidate it has. That is an answer you can use; it is not a failure, and <code>piperine test</code> passes it.</p>
+
+<p>The budget is also a tool. A search usually gains most of what it will ever gain early, and then polishes. When each candidate is expensive, a small budget buys most of the result for a fraction of the cost. The converter of chapter 39 uses one.</p>
+
+<h3>A candidate that fails</h3>
+
+<p>Not every candidate gives margins. Starve the solver to see one fail: this run has a budget of 150 steps per transient, which some candidates need more than, and a search budget of six moves to keep the list short.</p>
+
+<!-- cli-file: stage/Piperine.toml -->
+<pre data-lang="toml">[run.starved]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+reltol = 1e-6
+max_steps = 150
+streams = ["sim"]
+optimize = { vary = ["vg", "rd"], objectives = ["gain"], constraints = ["speed", "bias", "power"], max_iterations = 6 }</pre>
+
+<pre data-lang="sh">piperine run starved</pre>
+<pre data-lang="text" data-cli-output="piperine run starved" data-cli-project="stage">run starved: transient, top Stage, optimize 2 params
+candidate 0: Stage.vg = 0.9, Stage.rd = 5000 | gain = -5.995020e-1, speed = 9.994445e-1, bias = 1.083323e0, power = 1.999875e-1 | feasible
+candidate 1: Stage.vg = 0.9600000000000002, Stage.rd = 5000 | gain = -5.395023e-1, speed = 9.994386e-1, bias = 8.683240e-1, power = -5.801121e-2 | infeasible
+candidate 2: Stage.vg = 0.9, Stage.rd = 7450 | failed: Transient: exceeded the 150 step budget at t = 9.786625e-7 s of 1.000000e-6 s (97.87% of the run) with dt = 1.000e-8 s (accepted 149, rejected 1, step floor hits 0, smallest dt seen 1.152e-10 s). The timestep has collapsed: the circuit is either stiff at a switching edge or has a discontinuity the stepper cannot land on. Raise `max_steps` to let it run longer, or soften the discontinuity (a source that jumps, a hard step across a capacitor, a switch with no transition time).
+candidate 3: Stage.vg = 0.9600000000000002, Stage.rd = 2549.9999999999995 | gain = -7.651456e-1, speed = 1.000000e0, bias = 1.300344e0, power = -5.801380e-2 | infeasible
+candidate 4: Stage.vg = 0.9450000000000001, Stage.rd = 3774.9999999999995 | gain = -6.636488e-1, speed = 1.000005e0, bias = 1.127038e0, power = 9.862238e-3 | feasible
+candidate 5: Stage.vg = 0.8849999999999998, Stage.rd = 3775 | gain = -7.089486e-1, speed = 1.000002e0, bias = 1.283700e0, power = 2.588613e-1 | feasible
+candidate 6: Stage.vg = 0.90375, Stage.rd = 4081.2499999999995 | gain = -6.700323e-1, speed = 1.000003e0, bias = 1.195573e0, power = 1.849165e-1 | feasible
+candidate 7: Stage.vg = 0.9412499999999999, Stage.rd = 4693.75 | gain = -5.853091e-1, speed = 9.998005e-1, bias = 9.884236e-1, power = 2.648026e-2 | feasible
+candidate 8: Stage.vg = 0.96, Stage.rd = 5000 | gain = -5.395023e-1, speed = 9.994386e-1, bias = 8.683240e-1, power = -5.801121e-2 | infeasible
+candidate 9: Stage.vg = 0.8962500000000002, Stage.rd = 5918.75 | gain = -5.303500e-1, speed = 9.964923e-1, bias = 9.755492e-1, power = 2.149178e-1 | feasible
+candidate 10: Stage.vg = 0.8718750000000002, Stage.rd = 6990.624999999999 | failed: Transient: exceeded the 150 step budget at t = 9.957028e-7 s of 1.000000e-6 s (99.57% of the run) with dt = 1.000e-8 s (accepted 149, rejected 1, step floor hits 0, smallest dt seen 1.152e-10 s). The timestep has collapsed: the circuit is either stiff at a switching edge or has a discontinuity the stepper cannot land on. Raise `max_steps` to let it run longer, or soften the discontinuity (a source that jumps, a hard step across a capacitor, a switch with no transition time).
+candidate 11: Stage.vg = 0.9375, Stage.rd = 5612.5 | gain = -5.083478e-1, speed = 9.977766e-1, bias = 8.547666e-1, power = 4.295762e-2 | feasible
+candidate 12: Stage.vg = 0.95625, Stage.rd = 5918.750000000001 | failed: Transient: exceeded the 150 step budget at t = 9.074967e-7 s of 1.000000e-6 s (90.75% of the run) with dt = 3.848e-9 s (accepted 149, rejected 1, step floor hits 0, smallest dt seen 6.674e-11 s). The timestep has collapsed: the circuit is either stiff at a switching edge or has a discontinuity the stepper cannot land on. Raise `max_steps` to let it run longer, or soften the discontinuity (a source that jumps, a hard step across a capacitor, a switch with no transition time).
+candidate 13: Stage.vg = 0.8925000000000001, Stage.rd = 6837.500000000001 | gain = -4.625762e-1, speed = 9.874087e-1, bias = 8.721875e-1, power = 2.297075e-1 | feasible
+candidate 14: Stage.vg = 0.8681250000000003, Stage.rd = 7909.375000000001 | gain = -4.168859e-1, speed = 9.649251e-1, bias = 8.567795e-1, power = 3.224088e-1 | feasible
+best: Stage.vg = 0.8681250000000003, Stage.rd = 7909.375000000001 | gain = -4.168859e-1, speed = 9.649251e-1, bias = 8.567795e-1, power = 3.224088e-1
+stopped: max_iterations (6 iterations) after 15 candidates, 3 failed</pre>
+
+<p>Candidates 2, 10 and 12 have no margins. Their line ends in <code>failed:</code> and what the solver said: the transient ran out of steps. A failed candidate is in the first group of the table above, below everything that ran, and the search simply turns away from it. The last line counts all 15 candidates of the list, and says that 3 of them failed. A candidate stopped by a <code>where</code> has a line of the same shape, ending in <code>not simulated: E0802</code>.</p>
+
+<p>One failed candidate costs nothing. Many are a wall. A search cannot see through a region where every run fails; it walks along the edge of it and stops there. The same search with this step budget and no limit on its moves ends at <code>rd</code>&nbsp;=&nbsp;9.8&nbsp;kΩ and says <code>converged</code>, far from the answer, because every candidate with a slower drain needed more steps than it was given. So read the list for failures before you read the result, and when you see many, run one of them alone. Chapter 11 tells you how to read what the solver says then.</p>
+
+<h3>The same margins, another question</h3>
+
+<p>The model wrote margins and left their roles to the run. Use that. Suppose the gain of 10 is enough, and what you want is the least current that still gives it. Nothing changes in the model. The gain becomes a constraint and the power becomes the objective:</p>
+
+<!-- cli-file: stage/Piperine.toml -->
+<pre data-lang="toml">[run.frugal]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+reltol = 1e-6
+streams = ["sim"]
+optimize = { vary = ["vg", "rd"], objectives = ["power"], constraints = ["gain", "speed", "bias"] }</pre>
+
+<pre data-lang="sh">piperine test frugal</pre>
+<pre data-lang="text" data-cli-output="piperine test frugal" data-cli-project="stage">PASS frugal (655 candidates)
+best: Stage.vg = 0.7990158500408182, Stage.rd = 16693.88688868987 | power = 5.529386e-1, gain = 5.050229e-8, speed = 9.523625e-6, bias = 5.061345e-1
+stopped: converged after 655 candidates
+1 runs, 1 passed, 0 failed</pre>
+
+<p>The stage now draws 89&nbsp;µA instead of 126&nbsp;µA. The tight constraints changed with the question: <code>gain</code> and <code>speed</code> are at zero, and <code>bias</code> has room. The gain is exactly 10, and not a hair more, because every bit of gain above the limit would cost current.</p>
+
+<h4>When nothing is feasible</h4>
+
+<p>Ask for more than the circuit can give and the search tells you so. The gain asked for is the param <code>goal</code>; set it to 15:</p>
+
+<pre data-lang="sh">piperine run frugal --param goal=15</pre>
+<pre data-lang="text" data-cli-output="piperine run frugal --param goal=15" data-cli-project="stage" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2">compiling run `frugal` (top Stage) with rustc
+error: no candidate meets every constraint: `gain` is -0.20948286087862833 at the best one (Stage.vg = 0.8546884697145107, Stage.rd = 16692.48305239586)</pre>
+
+<p>The command exits with status 1, and a host in Python or in Rust gets the failure <code>Infeasible</code>. Read the message as a measurement. With no feasible candidate, the search spent all its runs making the total miss smaller, so the candidate it names is the closest the circuit gets. The gain margin there is −0.21 against a goal of 15: a gain of 11.9, the most this stage can give within the other limits, as you found above. The message has told you which wish to relax, and by how much.</p>
+
+<h4>When a fence decides</h4>
+
+<p>Now make the opposite mistake and forget a wish. This run asks for gain and leaves <code>speed</code> out:</p>
+
+<!-- cli-file: stage/Piperine.toml -->
+<pre data-lang="toml">[run.forgot]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+reltol = 1e-6
+streams = ["sim"]
+optimize = { vary = ["vg", "rd"], objectives = ["gain"], constraints = ["bias", "power"] }</pre>
+
+<pre data-lang="sh">piperine test forgot</pre>
+<pre data-lang="text" data-cli-output="piperine test forgot" data-cli-project="stage">PASS forgot (238 candidates)
+best: Stage.vg = 0.7049348645371354, Stage.rd = 50000 | gain = 1.054244e0, bias = 2.088634e-5, power = 7.900025e-1
+at a bound: Stage.rd
+stopped: converged after 238 candidates
+1 runs, 1 passed, 0 failed</pre>
+
+<p>A gain of 20, and a new line: <code>at a bound: Stage.rd</code>. With nothing to hold it back, the search pushed <code>rd</code> until it hit the fence at 50&nbsp;kΩ. The answer is the fence, not the circuit: move the fence and the answer moves with it. Whenever this line appears, stop and ask why. Sometimes the bound is a real limit of the board, and the answer stands. More often a wish is missing from the run, as here.</p>
+
+<h4>Several things to make large</h4>
+
+<p><code>objectives</code> is a list. With more than one entry the search needs one number to compare, and <code>combine</code> says how to make it. The default, <code>combine = "worst"</code>, takes the smallest of the objective margins, so the search always works on the weakest wish. <code>combine = "sum"</code> adds them up, so room lost on one wish can be paid for with room gained on another. Try both on gain and power:</p>
+
+<!-- cli-file: stage/Piperine.toml -->
+<pre data-lang="toml">[run.both]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+reltol = 1e-6
+streams = ["sim"]
+optimize = { vary = ["vg", "rd"], objectives = ["gain", "power"], constraints = ["speed", "bias"] }
+
+[run.sum]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+reltol = 1e-6
+streams = ["sim"]
+optimize = { vary = ["vg", "rd"], objectives = ["gain", "power"], constraints = ["speed", "bias"], combine = "sum" }</pre>
+
+<div class="ways">
+<pre data-lang="sh">piperine test both</pre>
+<pre data-lang="text" data-cli-output="piperine test both" data-cli-project="stage">PASS both (339 candidates)
+best: Stage.vg = 0.8546889744662838, Stage.rd = 16692.43494208213 | gain = 1.857740e-1, power = 3.709727e-1, speed = 8.331866e-6, bias = 3.332476e-7
+stopped: converged after 339 candidates
+1 runs, 1 passed, 0 failed</pre>
+</div>
+<div class="ways">
+<pre data-lang="sh">piperine test sum</pre>
+<pre data-lang="text" data-cli-output="piperine test sum" data-cli-project="stage">PASS sum (657 candidates)
+best: Stage.vg = 0.8346192448126173, Stage.rd = 16693.074374424825 | gain = 1.188154e-1, power = 4.401427e-1, speed = 2.058076e-11, bias = 1.923766e-1
+stopped: max_iterations (400 iterations) after 657 candidates
+1 runs, 1 passed, 0 failed</pre>
+</div>
+
+<p>With <code>worst</code> the search ends where <code>size</code> ended. The gain margin is the smaller of the two everywhere near the top, so it alone is worked on, and the power margin is ignored. With <code>sum</code> the search gives up 0.07 of gain margin and takes 0.07 of power margin: near the top the two trade almost one for one, the sum barely changes, and the search wanders along that flat ridge until its budget ends. This is where the habit of dividing each margin by its limit pays: the smallest of two margins, or their sum, means something only when both are in the same unit. A gain in volts per volt added to a current in amperes would be the current's loss every time.</p>
+
+<h3>Where you start</h3>
+
+<p>The search starts from the values the design has, or from the ones the run or a <code>--param</code> gives them. It then moves by comparing candidates near the ones it holds. So it finds the top of the hill it starts on. Whether that is the highest hill is not something it can know. A top that is not the highest is a <strong>local optimum</strong>.</p>
+
+<p>The way to find out is to start from more than one place. A loop of your own does it: the same run, three starts.</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run size --param vg=0.4 --param rd=5e3
+piperine run size --param vg=1.4 --param rd=45e3</pre>
+<pre data-lang="python" data-host-run="starts" data-host-project="stage">import piperine
+
+project = piperine.Project.open(".")
+for vg, rd in [(0.9, 5e3), (0.4, 5e3), (1.4, 45e3)]:
+    report = project.optimize("size", params={"vg": vg, "rd": rd})
+    print(f"from vg = {vg:.1f} V, rd = {rd / 1e3:.0f} k: gain margin {report.margins['gain']:.3f} after {report.candidates} candidates")</pre>
+<pre data-lang="rust" data-host-run="starts" data-host-project="stage">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, Unwatched};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::at(Path::new("."))?;
+    for (vg, rd) in [(0.9, 5e3), (0.4, 5e3), (1.4, 45e3)] {
+        let start = RequestOverrides { params: vec![("vg".to_string(), vg), ("rd".to_string(), rd)], ..RequestOverrides::default() };
+        let spec = project.request(Some("size"), &start)?;
+        let design = CompiledDesign::build(&project, &spec, &Settings::from_environment()?)?;
+        let batch = Batch::of(&spec)?.ok_or("the run has no batch key")?;
+        if let BatchReport::Optimize(report) = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched)? {
+            let gain = report.margins.iter().find(|(name, _)| name == "gain").ok_or("no gain")?.1;
+            println!("from vg = {vg:.1} V, rd = {:.0} k: gain margin {gain:.3} after {} candidates", rd / 1e3, report.candidates);
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="starts">from vg = 0.9 V, rd = 5 k: gain margin 0.186 after 498 candidates
+from vg = 0.4 V, rd = 5 k: gain margin 0.186 after 379 candidates
+from vg = 1.4 V, rd = 45 k: gain margin -1.000 after 391 candidates</pre>
+
+<p>Two starts agree and the third does not. From <code>vg</code>&nbsp;=&nbsp;1.4&nbsp;V and <code>rd</code>&nbsp;=&nbsp;45&nbsp;kΩ the search ends with a gain margin of −1: no gain at all. It says <code>converged</code>, and it is wrong about the circuit and right about what it saw. At that start the transistor is pushed so hard that the drain lies on the ground, and the first thing the search did was to back away from the broken <code>bias</code>. It backed into the region where the transistor is off. There the drain rests at 3.3&nbsp;V, no current flows, every constraint is met, and the gain margin is −1 at every candidate around. A plain where every neighbor is as good as you are looks, to a search that only compares, like a top.</p>
+
+<p>The second start is as dead as that, with <code>vg</code> below the threshold, and the search got out: some of the candidates it tried landed in the live region. That was luck of geometry, not a promise. Look at its first candidates in the list, too: the <code>speed</code> margin of candidate 0 is 41, and that of candidate 2 is <code>inf</code>. The step moved the drain by nothing, and the reaction divided by that nothing. A margin should still mean something when the circuit is broken; this one does not, and a search that had trusted it would have been misled.</p>
+
+<p>What to take from the three starts:</p>
+
+<ul>
+<li><strong>Start from a design that works.</strong> A hand design that does roughly the right thing puts the search on the right hill. Sizing by search refines a design; it does not replace having one.</li>
+<li><strong>Read the margins of the winner, not only the word <code>converged</code>.</strong> The word says the search is done. The margins say whether you are.</li>
+<li><strong>Try a second start</strong> when the result matters. Two starts that end in the same place are not a proof, and they are far better than one.</li>
+</ul>
+
+<h3>Two ways to search</h3>
+
+<p>Every search so far used the default method, <code>nelder-mead</code>. There is a second one, and choosing between them is part of the job.</p>
+
+<h4>The simplex: compare and move</h4>
+
+<p>The default method keeps a small set of candidates: one more than the number of freed params, so three for the amplifier. Three points in a plane are a triangle, and the general name of the shape is a <strong>simplex</strong>. The first simplex is the start and one candidate beside it for each param, a twentieth of the range away: the candidates 0, 1 and 2 you read in the list. Then it repeats one move. Take the worst corner of the simplex and try its mirror image through the others. If that is better than everything, try twice as far. If it is worse, try halfway. If nothing helps, shrink the whole simplex toward its best corner. The simplex tumbles uphill and gets smaller as it nears a top. The rings of candidates at the end are there because a simplex can also shrink onto the edge of a constraint and stop short; the rings look along the edge.</p>
+
+<p>This method only ever compares two candidates. It never needs to know <em>how much</em> better one is, nor why. That is its strength: any margin will do, smooth or not, from any analysis, a yield included. It is also its cost. It learns one comparison from each run, so it needs many runs, and more for each param you free: some 500 for the two params of the amplifier, and the first search of the converter of chapter 39, with three, is stopped by its budget.</p>
+
+<h4>The gradient: follow the slope</h4>
+
+<p>The other method asks more of each run. Besides the margins, it asks for their <strong>gradient</strong>: the slope of every margin along every freed param, that is, how much the margin changes for a small change of the param. With the slopes in hand, the search no longer has to feel around. At the best candidate so far it treats each margin as a straight line with that slope, works out where those lines promise the best score with every constraint met, and tries that point. It trusts the lines only inside a region around the candidate, a quarter of each range at first. When a step delivers at least three quarters of what the lines promised, the region doubles; when it does not, the region halves. The search ends when the region is smaller than a millionth of each range, or after <code>max_iterations</code> candidates.</p>
+
+<p>You ask for it with one entry:</p>
+
+<!-- cli-file: stage/Piperine.toml -->
+<pre data-lang="toml">[run.steep]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+reltol = 1e-6
+streams = ["sim"]
+optimize = { vary = ["vg", "rd"], objectives = ["gain"], constraints = ["speed", "bias", "power"], method = "gradient" }</pre>
+
+<p>Everything else is the same: the same box, the same start, the same order of candidates, the same lines printed, the same report. In Python it is the keyword <code>method="gradient"</code> of <code>optimize</code>. Each candidate is still one run, a slower one, since the slopes are computed along with it. What changes is how many candidates it takes: each run now tells the search which way is up, along every param at once.</p>
+
+<h4>The two on the same stage</h4>
+
+<p>Add that run to the manifest and let it go:</p>
+
+<pre data-lang="sh">piperine test steep</pre>
+<pre data-lang="text" data-cli-output="piperine test steep" data-cli-project="stage">PASS steep (24 candidates)
+best: Stage.vg = 0.8546886135275102, Stage.rd = 16692.471845429598 | gain = 1.857754e-1, speed = 1.707070e-6, bias = 2.602676e-8, power = 3.709739e-1
+stopped: converged after 24 candidates
+1 runs, 1 passed, 0 failed</pre>
+
+<p>The same corner: <code>vg</code>&nbsp;=&nbsp;0.8547&nbsp;V, <code>rd</code>&nbsp;=&nbsp;16.69&nbsp;kΩ, a gain margin of 0.186, with <code>speed</code> and <code>bias</code> at zero. The simplex needed 498 candidates to get there. The slopes needed 24.</p>
+
+<p>The delay of chapter 36 shows how far that can go. Its bench writes two margins at the edge: <code>late</code> is zero when the edge comes at 1&nbsp;ms and positive after it, and <code>soon</code> grows as the edge comes earlier. Ask for the earliest edge that is not before 1&nbsp;ms, with the charging resistor free:</p>
+
+<!-- cli-file: edge/Piperine.toml -->
+<pre data-lang="toml">[run.delay]
+bench = "benches/edge.msl"
+analysis = "transient"
+stop = 4e-3
+max_step = 10e-6
+streams = ["sim"]
+optimize = { vary = ["r"], objectives = ["soon"], constraints = ["late"], method = "gradient" }</pre>
+
+<pre data-lang="sh">piperine test delay</pre>
+<pre data-lang="text" data-cli-output="piperine test delay" data-cli-project="edge">PASS delay (2 candidates)
+best: Edge.r = 1442.678860010845 | soon = 4.999994e-1, late = 1.182876e-6
+stopped: converged after 2 candidates
+1 runs, 1 passed, 0 failed</pre>
+
+<p>Two candidates. The first guess, 1&nbsp;kΩ, fires at 693&nbsp;µs: too early. The time of the edge is a straight line in <code>r</code>, the search has the slope of that line from the first run, and one step along it lands on 1442.7&nbsp;Ω, where the edge comes at 1&nbsp;ms to a millionth. The pencil agrees: 1&nbsp;ms&nbsp;/&nbsp;(1&nbsp;µF&nbsp;·&nbsp;ln&nbsp;2) is 1442.7&nbsp;Ω. Take <code>method</code> out of the run and the simplex finds the same resistor in 92 candidates. Note what the search walked through here: the margins hang on the time of an event, and the event is a comparator's edge. A search by slopes can size what happens in the digital half of a design, as long as it happens at a time that moves smoothly.</p>
+
+<h4>Which one</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th></th><th><code>nelder-mead</code> (the default)</th><th><code>gradient</code></th></tr></thead>
+<tbody>
+<tr><td>What it needs from a run</td><td>the margins</td><td>the margins and their slopes</td></tr>
+<tr><td>Analyses</td><td>any</td><td><code>op</code>, <code>dc</code> and <code>transient</code>; another is refused (P0010)</td></tr>
+<tr><td>A yield as the objective</td><td>yes</td><td>no: a count of draws has no slope (P0010)</td></tr>
+<tr><td>Params</td><td>any <code>f64</code></td><td>an <code>f64</code> that has a gradient; another is refused before any candidate runs (E0809)</td></tr>
+<tr><td>A margin that moves in steps or jumps</td><td>works, slowly</td><td>has no slope to follow</td></tr>
+<tr><td>Candidates, as params are added</td><td>grow fast</td><td>grow slowly</td></tr>
+<tr><td>A local optimum</td><td>possible</td><td>possible</td></tr>
+</tbody></table></div>
+
+<p>So: use the gradient method when the margins are smooth, the analysis is one it takes, and each candidate is expensive or the params are many. A converter that switches for a hundred periods per candidate is that case. Keep the simplex for a yield, for a margin that counts something, and for the first rough look at a new problem, where its indifference to what a margin is made of is worth more than speed. Neither method saves you from the checks of this part: a second start, the margins of the winner, the real parts.</p>
+
+<h3>The entries of optimize</h3>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Entry</th><th>Value</th><th>When left out</th></tr></thead>
+<tbody>
+<tr><td><code>vary</code></td><td>The params to free, by path below the top. Each an <code>f64</code>, each once.</td><td>required</td></tr>
+<tr><td><code>objectives</code></td><td>The margins to make large, by bare name or by path.</td><td>required, unless the objective is a yield</td></tr>
+<tr><td><code>constraints</code></td><td>The margins to keep at zero or above.</td><td>none</td></tr>
+<tr><td><code>combine</code></td><td><code>"worst"</code> or <code>"sum"</code>: how several objectives become one number.</td><td><code>"worst"</code></td></tr>
+<tr><td><code>objective</code></td><td><code>"targets"</code> or <code>"yield"</code>. A yield needs <code>mc</code> and <code>vary</code> in the run, and the constraints then go in <code>mc</code>.</td><td><code>"targets"</code></td></tr>
+<tr><td><code>method</code></td><td><code>"nelder-mead"</code> or <code>"gradient"</code>.</td><td><code>"nelder-mead"</code></td></tr>
+<tr><td><code>max_iterations</code></td><td>The budget of the search, in moves.</td><td>200 for each varied param</td></tr>
+</tbody></table></div>
+
+<p>An <code>optimize</code> is written in the manifest and has no flags of its own: it is a problem a project keeps. The other flags of a run still apply to it, so <code>--param</code> moves the start and <code>--jobs</code> sets how many candidates run at once when the search has several to try. A name in <code>objectives</code> or <code>constraints</code> that no <code>target</code> of the design writes is refused (E0801).</p>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>The stage has a wish nobody wrote down: the transistor should stay a current source, which it is only while the drain rests above the overdrive, <code>vg</code> less 0.5&nbsp;V. Add a fifth margin for it to the bench, as a share of the overdrive, and name it in the constraints of <code>size</code>. Does the winner move? Then start the search from <code>vg</code>&nbsp;=&nbsp;1.4&nbsp;V and <code>rd</code>&nbsp;=&nbsp;45&nbsp;kΩ again, where the new margin is deeply negative, and read the first twenty candidates: what is the search working on?</p>
+</div>
+</section>
+

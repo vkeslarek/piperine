@@ -1,0 +1,547 @@
+<section id="converter" class="chapter">
+<p class="ch-num">Chapter 39</p>
+<h2>A design from end to end</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you have taken one design, the controller of a buck converter, from a list of requirements to values you can ship, and you know the order of the steps: write the requirements as margins, look at the first guess, put every operating condition in the bench, search with room to spare, and ask the boards. You can also read a search that answers "no", and tell which requirement to talk about.</p>
+</div>
+
+<p>The four chapters before this one each took one tool to a small amplifier. This one takes all of them to a design with a clock in it: a switching converter, where a candidate is two hundred switching periods and the result depends on events. Nothing new is introduced until late in the chapter. What is new is the order, and the judgment between the steps.</p>
+
+<p>Here is what the board asks of the supply. Every line of it becomes a margin, a corner or a draw before the chapter ends:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Requirement</th><th>Value</th><th>Where it goes</th></tr></thead>
+<tbody>
+<tr><td>Output</td><td>3.3&nbsp;V, within 1&nbsp;% once started</td><td>the margin <code>settled</code></td></tr>
+<tr><td>Start-up</td><td>as fast as the rest allows</td><td>the margin <code>tracking</code>, the objective</td></tr>
+<tr><td>Output never above</td><td>3.4&nbsp;V</td><td>the margin <code>overshoot</code></td></tr>
+<tr><td>Inductor current never above</td><td>6&nbsp;A</td><td>the margin <code>inrush</code></td></tr>
+<tr><td>Input</td><td>9&nbsp;V to 15&nbsp;V</td><td>two corners, as instances</td></tr>
+<tr><td>Load</td><td>1&nbsp;A to 3&nbsp;A</td><td>the same two corners</td></tr>
+<tr><td>Inductor and capacitor</td><td>±20&nbsp;%</td><td>a Monte Carlo run on the winner</td></tr>
+</tbody></table></div>
+
+<h3>A converter: one controller, two corners</h3>
+
+<p>The circuit is the buck converter of chapter 10, grown a little. It switches at 500&nbsp;kHz, makes 3.3&nbsp;V, and its controller is now a PID: once per period it samples the output and sets the duty cycle from the error (<code>kp</code>), from the sum of the errors so far (<code>ki</code>) and from how fast the output is rising (<code>kd</code>). The question is the one every power supply has to answer: which three gains?</p>
+
+<p>The project is called <code>supply</code>. The power stage and the controller are in the crate root. They are the modules of chapter 10 with new values and two more terms in the reaction:</p>
+
+<!-- cli-file: supply/src/lib.msl -->
+<pre data-lang="msl">pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+pub module Inductor(p: Electrical, n: Electrical) { l: f64 where l > 0.0; pub signal phi: Flux; }
+analog for Inductor { flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi); }
+
+pub module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+
+/// A switch: `ron` while `ctl` is high, `roff` otherwise.
+pub module RSwitch(a: Electrical, b: Electrical, in ctl: Bit) { ron: f64 = 50m; roff: f64 = 1M; }
+analog for RSwitch { i(a, b) +> v(a, b) / if ctl { ron } else { roff }; }
+
+/// Half bridge and LC filter. `hs` high connects the switch node to `vin`, low to ground.
+pub module PowerStage(vin: Electrical, vout: Electrical, in hs: Bit) {
+    l: f64 = 4.7u;
+    c: f64 = 22u;
+    signal sw: Electrical;
+    let high = RSwitch(vin, sw, hs);
+    let low = RSwitch(sw, gnd, !hs);
+    pub let ind = Inductor(sw, vout) { l };
+    let cap = Capacitor(vout, gnd) { c };
+}
+
+/// A PID controller. Once per switching period it samples `vout`, computes the
+/// duty cycle and starts a high-side pulse of that width.
+pub module PidControl(vout: Electrical, out hs: Bit = false) {
+    vref: f64 = 3.3;
+    fsw: f64 = 500k where fsw > 0.0;
+    /// Duty per volt of error.
+    kp: f64 = 0.0;
+    /// Duty per volt of error, added every period.
+    ki: f64 = 1m;
+    /// Duty per volt that the output rose since the last period, taken away.
+    kd: f64 = 0.0;
+    signal sum: Bit<f64> = 0.0;
+    signal last: Bit<f64> = 0.0;
+    let tick = every(1.0 / fsw, 1.0 / fsw);
+}
+digital for PidControl {
+    on tick {
+        let err = vref - v(vout);
+        let s = (sum + ki * err).clamp(0.0, 0.9);
+        let d = (kp * err + s - kd * (v(vout) - last)).clamp(0.0, 0.9);
+        sum <- s;
+        last <- v(vout);
+        hs <- true;
+        hs <- false after d / fsw;
+    }
+}</pre>
+
+<p>With <code>kp</code> and <code>kd</code> at zero this is the integrator of chapter 10. The test is the start-up: the output begins at 0&nbsp;V and has to reach 3.3&nbsp;V. Four wishes, written by the converter itself so that each instance of it judges its own start:</p>
+
+<!-- cli-file: supply/src/lib.msl -->
+<pre data-lang="msl">/// The supply at one input voltage and one load, judging its own start.
+pub module Converter() {
+    vin: f64 = 12.0;
+    rload: f64 = 1.65;
+    kp: f64 = 0.0;
+    ki: f64 = 1m;
+    kd: f64 = 0.0;
+    /// The highest output voltage allowed, in volts.
+    vpeak: f64 = 3.4;
+    /// The highest inductor current allowed, in amperes.
+    ipeak: f64 = 6.0;
+    signal input: Electrical;
+    pub signal vout: Electrical;
+    signal hs: Bit;
+    signal ise: Bit<f64> = 0.0;
+    signal peak: Bit<f64> = 0.0;
+    signal surge: Bit<f64> = 0.0;
+    let source = Vdc(input) { dc: vin };
+    pub let power = PowerStage(input, vout, hs);
+    let load = Resistor(vout, gnd) { r: rload };
+    let ctl = PidControl(vout, hs) { kp, ki, kd };
+    let sample = every(2u, 2u);
+}
+
+digital for Converter {
+    on sample {
+        let err = 3.3 - v(vout);
+        ise <- ise + err * err * 2u;
+        peak <- peak.max(v(vout));
+        surge <- surge.max(flux(power.ind.phi) / 4.7u);
+    }
+    on at(199u) {
+        target("tracking", 1.0 - ise / 400u);
+        target("overshoot", 1.0 - peak / vpeak);
+        target("inrush", 1.0 - surge / ipeak);
+        target("settled", 1.0 - (3.3 - v(vout)).abs() / 33m);
+    }
+}</pre>
+
+<p>Every 2&nbsp;µs the reaction <code>on sample</code> updates three memories. <code>ise</code> adds up the square of the error times the period: a start that reaches 3.3&nbsp;V sooner collects less of it. <code>peak</code> keeps the highest output seen, and <code>surge</code> the highest inductor current, read from the flux of the inductor. At the end, four margins:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Margin</th><th>The wish</th><th>Zero means</th></tr></thead>
+<tbody>
+<tr><td><code>tracking</code></td><td>Come up fast: little squared error collected on the way.</td><td>the start collected the whole budget of 400&nbsp;µV²·s</td></tr>
+<tr><td><code>overshoot</code></td><td>Never rise above <code>vpeak</code>, 3.4&nbsp;V.</td><td>the peak touched 3.4&nbsp;V</td></tr>
+<tr><td><code>inrush</code></td><td>Never push more than <code>ipeak</code>, 6&nbsp;A, through the inductor, which saturates above it.</td><td>the current touched 6&nbsp;A</td></tr>
+<tr><td><code>settled</code></td><td>Be within 1&nbsp;% of 3.3&nbsp;V at the end.</td><td>33&nbsp;mV off at 199&nbsp;µs</td></tr>
+</tbody></table></div>
+
+<p>The two limits are params, <code>vpeak</code> and <code>ipeak</code>, and not numbers in the reaction. You will see why soon.</p>
+
+<h4>Corners are instances</h4>
+
+<p>A supply does not live at one operating point. The input may be anywhere from 9&nbsp;V to 15&nbsp;V, and the load anywhere from 1&nbsp;A to 3&nbsp;A. A controller tuned at one of these and shipped to all of them is a classic way to fail. The extreme conditions a design must survive are its <strong>corners</strong>.</p>
+
+<p>You might reach for <code>sweeps</code> here, a search at each value of the input. That is not what you want, and a run with both <code>optimize</code> and <code>sweeps</code> is refused (P0010): it would give one set of gains for each corner, and the board has one controller. What you want is one candidate judged at every corner at once. So put the corners in the bench, as instances that share the three gains:</p>
+
+<!-- cli-file: supply/benches/startup.msl -->
+<pre data-lang="msl">use supply::Converter;
+
+/// Two corners of the supply under one controller setting.
+module Startup() {
+    kp: f64 = 0.0 where kp >= 0.0 && kp <= 0.5;
+    ki: f64 = 1m where ki >= 0.0 && ki <= 50m;
+    kd: f64 = 0.0 where kd >= 0.0 && kd <= 2.0;
+    vpeak: f64 = 3.4;
+    ipeak: f64 = 6.0;
+    pub let low = Converter() { vin: 9.0, rload: 1.1, kp, ki, kd, vpeak, ipeak };
+    pub let high = Converter() { vin: 15.0, rload: 3.3, kp, ki, kd, vpeak, ipeak };
+}</pre>
+
+<p><code>low</code> is the weak corner: the least input voltage and the heaviest load, 3&nbsp;A. <code>high</code> is the lively one: the most input voltage and the lightest load, 1&nbsp;A. One run simulates both converters side by side, and each writes its own four margins.</p>
+
+<!-- cli-file: supply/Piperine.toml -->
+<pre data-lang="toml">[package]
+name = "supply"
+version = "0.1.0"
+
+[run.start]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+print = ["low.vout", "high.vout"]
+print_step = 10e-6</pre>
+
+<pre data-lang="sh">piperine test start</pre>
+<pre data-lang="text" data-cli-output="piperine test start" data-cli-project="supply">PASS start (8 checks)
+  target Startup.high.tracking margin=-7.840771e-1
+  target Startup.high.overshoot margin=2.613959e-1
+  target Startup.high.inrush margin=8.509121e-1
+  target Startup.high.settled margin=-2.258680e1
+  target Startup.low.tracking margin=-1.664783e0
+  target Startup.low.overshoot margin=4.462103e-1
+  target Startup.low.inrush margin=7.472067e-1
+  target Startup.low.settled margin=-4.159274e1
+1 runs, 1 passed, 0 failed</pre>
+
+<p>Eight margins, each under the path of its instance. With the integrator alone, neither corner is anywhere near 3.3&nbsp;V after 200&nbsp;µs: <code>settled</code> is missed by twenty and forty times its limit. This start is infeasible, so the search will first have to find a design that works at all.</p>
+
+<p>A name in <code>objectives</code> or <code>constraints</code> can be written two ways. A path, such as <code>low.tracking</code>, is the margin of that one instance. A bare name, <code>tracking</code>, is <strong>the worst of all the instances that write it</strong>. The bare name is the one that makes a corner search: a candidate is as good as its worst corner.</p>
+
+<h4>Tune at one corner, and see why not</h4>
+
+<p>First make the classic mistake, on purpose. Tune for the weak corner alone, by path:</p>
+
+<!-- cli-file: supply/Piperine.toml -->
+<pre data-lang="toml">[run.slow]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+optimize = { vary = ["kp", "ki", "kd"], objectives = ["low.tracking"], constraints = ["low.overshoot", "low.inrush", "low.settled"], max_iterations = 250 }</pre>
+
+<pre data-lang="sh">piperine test slow</pre>
+<pre data-lang="text" data-cli-output="piperine test slow" data-cli-project="supply">PASS slow (499 candidates)
+best: Startup.kp = 0.22360450551810174, Startup.ki = 0.02263092324303978, Startup.kd = 1.2916005351227364 | low.tracking = 7.934396e-1, low.overshoot = 7.039249e-3, low.inrush = 5.763153e-6, low.settled = 8.766773e-1
+stopped: max_iterations (250 iterations) after 499 candidates
+1 runs, 1 passed, 0 failed</pre>
+
+<p>A candidate of this search is two converters switching for 200&nbsp;µs, a hundred periods each, so the budget matters: 250 moves instead of the 600 that three params would get. The result is a fine start-up at the weak corner, with the inductor current exactly at its limit. Now look at both corners with these gains. A run with <code>params</code> and no search prints all eight margins:</p>
+
+<!-- cli-file: supply/Piperine.toml -->
+<pre data-lang="toml">[run.check]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+params = { kp = 0.2236, ki = 22.63e-3, kd = 1.292 }</pre>
+
+<pre data-lang="sh">piperine test check</pre>
+<pre data-lang="text" data-cli-output="piperine test check" data-cli-project="supply">PASS check (8 checks)
+  target Startup.high.tracking margin=8.416799e-1
+  target Startup.high.overshoot margin=-2.762687e-2
+  target Startup.high.inrush margin=-2.754237e-1
+  target Startup.high.settled margin=7.261177e-1
+  target Startup.low.tracking margin=7.934156e-1
+  target Startup.low.overshoot margin=7.024182e-3
+  target Startup.low.inrush margin=1.586394e-4
+  target Startup.low.settled margin=8.765860e-1
+1 runs, 1 passed, 0 failed</pre>
+
+<p>At the lively corner the same gains push 7.7&nbsp;A through a 6&nbsp;A inductor and overshoot to 3.49&nbsp;V. The loop gain of a buck converter grows with its input voltage, so gains that are brisk at 9&nbsp;V are violent at 15&nbsp;V. Nothing in the first search could have known: the lively corner was not in its question.</p>
+
+<h4>Ask for more than you need</h4>
+
+<p>Now the search that should have been run: bare names, so both corners count. One more thing is different. You saw on the amplifier where a search leaves a design: on the edge, with no room for real parts. An inductor of 4.7&nbsp;µH is 4.7&nbsp;µH give or take a fifth, and so is the capacitor. So do not tune against the real limits. Tune against tighter ones, and keep the difference as room. That difference is a <strong>guard band</strong>. This is why the limits are params: the run tightens them, and the model stays as it is.</p>
+
+<!-- cli-file: supply/Piperine.toml -->
+<pre data-lang="toml">[run.tune]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+params = { kp = 0.2236, ki = 22.63e-3, kd = 1.292, vpeak = 3.36, ipeak = 5.0 }
+optimize = { vary = ["kp", "ki", "kd"], objectives = ["tracking"], constraints = ["overshoot", "inrush", "settled"], max_iterations = 250 }</pre>
+
+<p>The search is asked to stay under 3.36&nbsp;V and 5&nbsp;A, where the board allows 3.4&nbsp;V and 6&nbsp;A. It starts from the gains of the first search, because that is the best design you have: infeasible at the lively corner, and close.</p>
+
+<pre data-lang="sh">piperine test tune</pre>
+<pre data-lang="text" data-cli-output="piperine test tune" data-cli-project="supply">PASS tune (424 candidates)
+best: Startup.kp = 0.19723781746370678, Startup.ki = 0.009597284199817396, Startup.kd = 1.9418009524610635 | tracking = 6.701715e-1, overshoot = 2.054608e-6, inrush = 1.005590e-5, settled = 5.473814e-1
+stopped: converged after 424 candidates
+1 runs, 1 passed, 0 failed</pre>
+
+<p>Less proportional gain, less than half the integral gain, and more derivative gain: a calmer loop. The margins on this line are against the tightened limits, and two are at zero, as always. Against the real limits, with the gains typed in:</p>
+
+<!-- cli-file: supply/Piperine.toml -->
+<pre data-lang="toml">[run.final]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+params = { kp = 0.1972, ki = 9.597e-3, kd = 1.942 }</pre>
+
+<pre data-lang="sh">piperine test final</pre>
+<pre data-lang="text" data-cli-output="piperine test final" data-cli-project="supply">PASS final (8 checks)
+  target Startup.high.tracking margin=7.669441e-1
+  target Startup.high.overshoot margin=1.171563e-2
+  target Startup.high.inrush margin=1.669232e-1
+  target Startup.high.settled margin=5.491961e-1
+  target Startup.low.tracking margin=6.701162e-1
+  target Startup.low.overshoot margin=3.187924e-2
+  target Startup.low.inrush margin=3.588309e-1
+  target Startup.low.settled margin=8.744413e-1
+1 runs, 1 passed, 0 failed</pre>
+
+<p>Every margin is positive at both corners. The tightest are at the lively corner: 1.2&nbsp;% under the voltage limit and 17&nbsp;% under the current limit. The price is in <code>tracking</code>, 0.67 at the weak corner where the one-corner design had 0.79: the start is a little slower. The figure shows the three designs at both corners:</p>
+
+<figure class="fig" id="fig-sizing-waves">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 322" role="img" aria-labelledby="fig-sizing-waves-t">
+<title id="fig-sizing-waves-t">The start-up of the supply at both corners under three controller settings</title>
+<line x1="60" y1="252.0" x2="340" y2="252.0" class="gr"/>
+<text x="52" y="256.0" class="mu sm" text-anchor="end">0</text>
+<line x1="60" y1="196.4" x2="340" y2="196.4" class="gr"/>
+<text x="52" y="200.4" class="mu sm" text-anchor="end">1</text>
+<line x1="60" y1="140.9" x2="340" y2="140.9" class="gr"/>
+<text x="52" y="144.9" class="mu sm" text-anchor="end">2</text>
+<line x1="60" y1="85.3" x2="340" y2="85.3" class="gr"/>
+<text x="52" y="89.3" class="mu sm" text-anchor="end">3</text>
+<line x1="60.0" y1="252" x2="60.0" y2="257" class="ax"/>
+<text x="60.0" y="271" class="mu sm" text-anchor="middle">0</text>
+<line x1="130.0" y1="252" x2="130.0" y2="257" class="ax"/>
+<text x="130.0" y="271" class="mu sm" text-anchor="middle">50</text>
+<line x1="200.0" y1="252" x2="200.0" y2="257" class="ax"/>
+<text x="200.0" y="271" class="mu sm" text-anchor="middle">100</text>
+<line x1="270.0" y1="252" x2="270.0" y2="257" class="ax"/>
+<text x="270.0" y="271" class="mu sm" text-anchor="middle">150</text>
+<line x1="340.0" y1="252" x2="340.0" y2="257" class="ax"/>
+<text x="340.0" y="271" class="mu sm" text-anchor="middle">200</text>
+<line x1="60" y1="252" x2="340" y2="252" class="ax"/>
+<line x1="60" y1="52" x2="60" y2="252" class="ax"/>
+<text x="340" y="288" class="mu sm" text-anchor="end">time, in &#181;s</text>
+<text x="60" y="42" class="mu sm">output, in volts</text>
+<line x1="60" y1="63.1" x2="340" y2="63.1" class="ln s-er da" style="stroke-width:1"/>
+<text x="340" y="58.1" class="t-er sm" text-anchor="end">3.4&#8239;V</text>
+<polyline points="60.0,252.0 62.8,252.0 65.6,251.9 68.4,251.8 71.2,251.4 74.0,250.9 76.8,250.2 79.6,249.3 82.4,248.1 85.2,246.7 88.0,245.2 90.8,243.4 93.6,241.5 96.4,239.5 99.2,237.4 102.0,235.2 104.8,233.1 107.6,230.9 110.4,228.8 113.2,226.7 116.0,224.8 118.8,222.9 121.6,221.1 124.4,219.5 127.2,218.0 130.0,216.6 132.8,215.3 135.6,214.1 138.4,213.0 141.2,212.0 144.0,211.0 146.8,210.1 149.6,209.2 152.4,208.3 155.2,207.4 158.0,206.5 160.8,205.6 163.6,204.7 166.4,203.7 169.2,202.7 172.0,201.6 174.8,200.5 177.6,199.4 180.4,198.2 183.2,197.0 186.0,195.8 188.8,194.6 191.6,193.4 194.4,192.1 197.2,190.9 200.0,189.7 202.8,188.5 205.6,187.3 208.4,186.2 211.2,185.0 214.0,183.9 216.8,182.9 219.6,181.9 222.4,180.9 225.2,179.9 228.0,179.0 230.8,178.0 233.6,177.1 236.4,176.3 239.2,175.4 242.0,174.5 244.8,173.7 247.6,172.8 250.4,172.0 253.2,171.2 256.0,170.3 258.8,169.5 261.6,168.6 264.4,167.8 267.2,166.9 270.0,166.0 272.8,165.2 275.6,164.3 278.4,163.5 281.2,162.6 284.0,161.8 286.8,160.9 289.6,160.1 292.4,159.3 295.2,158.4 298.0,157.6 300.8,156.8 303.6,156.0 306.4,155.3 309.2,154.5 312.0,153.8 314.8,153.0 317.6,152.3 320.4,151.6 323.2,150.8 326.0,150.1 328.8,149.4 331.6,148.8 334.4,148.1 337.2,147.4 340.0,146.7" class="ln s-mu da"/>
+<polyline points="60.0,252.0 62.8,252.0 65.6,243.0 68.4,221.3 71.2,194.4 74.0,169.0 76.8,147.2 79.6,129.1 82.4,114.3 85.2,102.4 88.0,93.0 90.8,85.7 93.6,80.0 96.4,75.7 99.2,72.4 102.0,69.9 104.8,68.1 107.6,66.7 110.4,65.8 113.2,65.1 116.0,64.7 118.8,64.5 121.6,64.4 124.4,64.5 127.2,64.5 130.0,64.7 132.8,64.9 135.6,65.1 138.4,65.3 141.2,65.5 144.0,65.8 146.8,66.0 149.6,66.2 152.4,66.4 155.2,66.6 158.0,66.8 160.8,67.0 163.6,67.1 166.4,67.3 169.2,67.4 172.0,67.5 174.8,67.7 177.6,67.8 180.4,67.9 183.2,67.9 186.0,68.0 188.8,68.1 191.6,68.1 194.4,68.2 197.2,68.2 200.0,68.3 202.8,68.3 205.6,68.4 208.4,68.4 211.2,68.4 214.0,68.5 216.8,68.5 219.6,68.5 222.4,68.5 225.2,68.5 228.0,68.6 230.8,68.6 233.6,68.6 236.4,68.6 239.2,68.6 242.0,68.6 244.8,68.6 247.6,68.6 250.4,68.6 253.2,68.6 256.0,68.6 258.8,68.6 261.6,68.6 264.4,68.6 267.2,68.6 270.0,68.6 272.8,68.7 275.6,68.7 278.4,68.7 281.2,68.7 284.0,68.7 286.8,68.7 289.6,68.7 292.4,68.7 295.2,68.7 298.0,68.7 300.8,68.7 303.6,68.7 306.4,68.7 309.2,68.7 312.0,68.7 314.8,68.7 317.6,68.7 320.4,68.7 323.2,68.7 326.0,68.7 328.8,68.7 331.6,68.7 334.4,68.7 337.2,68.7 340.0,68.7" class="ln s-er"/>
+<polyline points="60.0,252.0 62.8,252.0 65.6,243.7 68.4,226.5 71.2,209.8 74.0,195.7 76.8,183.6 79.6,172.8 82.4,163.2 85.2,154.5 88.0,146.7 90.8,139.7 93.6,133.4 96.4,127.7 99.2,122.6 102.0,118.0 104.8,113.9 107.6,110.1 110.4,106.7 113.2,103.6 116.0,100.8 118.8,98.3 121.6,96.0 124.4,93.9 127.2,92.0 130.0,90.2 132.8,88.7 135.6,87.2 138.4,85.9 141.2,84.7 144.0,83.6 146.8,82.6 149.6,81.7 152.4,80.8 155.2,80.0 158.0,79.3 160.8,78.6 163.6,78.0 166.4,77.5 169.2,76.9 172.0,76.5 174.8,76.0 177.6,75.6 180.4,75.2 183.2,74.8 186.0,74.5 188.8,74.2 191.6,73.9 194.4,73.6 197.2,73.3 200.0,73.1 202.8,72.9 205.6,72.7 208.4,72.5 211.2,72.3 214.0,72.1 216.8,71.9 219.6,71.8 222.4,71.6 225.2,71.5 228.0,71.3 230.8,71.2 233.6,71.1 236.4,71.0 239.2,70.9 242.0,70.8 244.8,70.7 247.6,70.6 250.4,70.5 253.2,70.4 256.0,70.3 258.8,70.3 261.6,70.2 264.4,70.1 267.2,70.1 270.0,70.0 272.8,69.9 275.6,69.9 278.4,69.8 281.2,69.8 284.0,69.7 286.8,69.7 289.6,69.6 292.4,69.6 295.2,69.6 298.0,69.5 300.8,69.5 303.6,69.5 306.4,69.4 309.2,69.4 312.0,69.4 314.8,69.3 317.6,69.3 320.4,69.3 323.2,69.2 326.0,69.2 328.8,69.2 331.6,69.2 334.4,69.2 337.2,69.1 340.0,69.1" class="ln s-acc w2"/>
+<text x="200.0" y="16" class="hd" text-anchor="middle">low: 9 V in, 3 A out</text>
+<line x1="400" y1="252.0" x2="680" y2="252.0" class="gr"/>
+<text x="392" y="256.0" class="mu sm" text-anchor="end">0</text>
+<line x1="400" y1="196.4" x2="680" y2="196.4" class="gr"/>
+<text x="392" y="200.4" class="mu sm" text-anchor="end">1</text>
+<line x1="400" y1="140.9" x2="680" y2="140.9" class="gr"/>
+<text x="392" y="144.9" class="mu sm" text-anchor="end">2</text>
+<line x1="400" y1="85.3" x2="680" y2="85.3" class="gr"/>
+<text x="392" y="89.3" class="mu sm" text-anchor="end">3</text>
+<line x1="400.0" y1="252" x2="400.0" y2="257" class="ax"/>
+<text x="400.0" y="271" class="mu sm" text-anchor="middle">0</text>
+<line x1="470.0" y1="252" x2="470.0" y2="257" class="ax"/>
+<text x="470.0" y="271" class="mu sm" text-anchor="middle">50</text>
+<line x1="540.0" y1="252" x2="540.0" y2="257" class="ax"/>
+<text x="540.0" y="271" class="mu sm" text-anchor="middle">100</text>
+<line x1="610.0" y1="252" x2="610.0" y2="257" class="ax"/>
+<text x="610.0" y="271" class="mu sm" text-anchor="middle">150</text>
+<line x1="680.0" y1="252" x2="680.0" y2="257" class="ax"/>
+<text x="680.0" y="271" class="mu sm" text-anchor="middle">200</text>
+<line x1="400" y1="252" x2="680" y2="252" class="ax"/>
+<line x1="400" y1="52" x2="400" y2="252" class="ax"/>
+<text x="680" y="288" class="mu sm" text-anchor="end">time, in &#181;s</text>
+<text x="400" y="42" class="mu sm">output, in volts</text>
+<line x1="400" y1="63.1" x2="680" y2="63.1" class="ln s-er da" style="stroke-width:1"/>
+<text x="680" y="58.1" class="t-er sm" text-anchor="end">3.4&#8239;V</text>
+<polyline points="400.0,252.0 402.8,252.0 405.6,251.9 408.4,251.6 411.2,251.0 414.0,250.1 416.8,248.8 419.6,247.0 422.4,244.8 425.2,242.2 428.0,239.2 430.8,235.8 433.6,232.1 436.4,228.1 439.2,223.9 442.0,219.7 444.8,215.4 447.6,211.2 450.4,207.2 453.2,203.3 456.0,199.7 458.8,196.5 461.6,193.6 464.4,191.1 467.2,189.0 470.0,187.3 472.8,185.9 475.6,184.9 478.4,184.1 481.2,183.6 484.0,183.3 486.8,183.2 489.6,183.0 492.4,182.9 495.2,182.7 498.0,182.4 500.8,182.0 503.6,181.3 506.4,180.4 509.2,179.2 512.0,177.9 514.8,176.2 517.6,174.3 520.4,172.2 523.2,170.0 526.0,167.5 528.8,165.0 531.6,162.4 534.4,159.9 537.2,157.3 540.0,154.9 542.8,152.6 545.6,150.4 548.4,148.5 551.2,146.7 554.0,145.2 556.8,143.9 559.6,142.8 562.4,142.0 565.2,141.3 568.0,140.8 570.8,140.5 573.6,140.2 576.4,140.0 579.2,139.9 582.0,139.7 584.8,139.6 587.6,139.3 590.4,139.0 593.2,138.5 596.0,137.9 598.8,137.2 601.6,136.3 604.4,135.2 607.2,134.1 610.0,132.8 612.8,131.4 615.6,129.9 618.4,128.4 621.2,126.9 624.0,125.3 626.8,123.8 629.6,122.3 632.4,120.9 635.2,119.6 638.0,118.4 640.8,117.4 643.6,116.4 646.4,115.7 649.2,115.0 652.0,114.4 654.8,114.0 657.6,113.7 660.4,113.4 663.2,113.2 666.0,113.1 668.8,113.0 671.6,112.8 674.4,112.7 677.2,112.5 680.0,112.2" class="ln s-mu da"/>
+<polyline points="400.0,252.0 402.8,252.0 405.6,236.8 408.4,201.3 411.2,166.2 414.0,136.0 416.8,111.7 419.6,93.9 422.4,83.0 425.2,76.0 428.0,71.1 430.8,67.3 433.6,64.3 436.4,62.0 439.2,60.3 442.0,59.2 444.8,58.4 447.6,58.0 450.4,57.9 453.2,58.0 456.0,58.2 458.8,58.6 461.6,59.1 464.4,59.6 467.2,60.2 470.0,60.8 472.8,61.4 475.6,62.0 478.4,62.6 481.2,63.2 484.0,63.7 486.8,64.2 489.6,64.7 492.4,65.1 495.2,65.5 498.0,65.9 500.8,66.2 503.6,66.5 506.4,66.8 509.2,67.0 512.0,67.3 514.8,67.5 517.6,67.6 520.4,67.8 523.2,67.9 526.0,68.1 528.8,68.2 531.6,68.2 534.4,68.3 537.2,68.4 540.0,68.4 542.8,68.5 545.6,68.5 548.4,68.6 551.2,68.6 554.0,68.6 556.8,68.6 559.6,68.7 562.4,68.7 565.2,68.7 568.0,68.7 570.8,68.7 573.6,68.7 576.4,68.7 579.2,68.7 582.0,68.7 584.8,68.7 587.6,68.7 590.4,68.7 593.2,68.7 596.0,68.7 598.8,68.7 601.6,68.7 604.4,68.7 607.2,68.7 610.0,68.7 612.8,68.7 615.6,68.7 618.4,68.7 621.2,68.7 624.0,68.7 626.8,68.7 629.6,68.7 632.4,68.7 635.2,68.7 638.0,68.7 640.8,68.7 643.6,68.7 646.4,68.7 649.2,68.7 652.0,68.7 654.8,68.7 657.6,68.7 660.4,68.7 663.2,68.7 666.0,68.7 668.8,68.7 671.6,68.7 674.4,68.7 677.2,68.7 680.0,68.7" class="ln s-er"/>
+<polyline points="400.0,252.0 402.8,252.0 405.6,237.8 408.4,212.9 411.2,190.2 414.0,171.0 416.8,155.7 419.6,144.9 422.4,137.3 425.2,130.3 428.0,123.6 430.8,117.6 433.6,112.1 436.4,107.2 439.2,102.7 442.0,98.6 444.8,94.9 447.6,91.6 450.4,88.6 453.2,85.8 456.0,83.4 458.8,81.2 461.6,79.2 464.4,77.4 467.2,75.8 470.0,74.4 472.8,73.1 475.6,72.0 478.4,71.0 481.2,70.2 484.0,69.4 486.8,68.7 489.6,68.1 492.4,67.6 495.2,67.2 498.0,66.8 500.8,66.5 503.6,66.2 506.4,66.0 509.2,65.8 512.0,65.6 514.8,65.5 517.6,65.4 520.4,65.4 523.2,65.3 526.0,65.3 528.8,65.3 531.6,65.3 534.4,65.4 537.2,65.4 540.0,65.5 542.8,65.5 545.6,65.6 548.4,65.7 551.2,65.7 554.0,65.8 556.8,65.9 559.6,66.0 562.4,66.1 565.2,66.2 568.0,66.2 570.8,66.3 573.6,66.4 576.4,66.5 579.2,66.6 582.0,66.7 584.8,66.8 587.6,66.8 590.4,66.9 593.2,67.0 596.0,67.1 598.8,67.1 601.6,67.2 604.4,67.3 607.2,67.3 610.0,67.4 612.8,67.5 615.6,67.5 618.4,67.6 621.2,67.6 624.0,67.7 626.8,67.7 629.6,67.8 632.4,67.8 635.2,67.9 638.0,67.9 640.8,68.0 643.6,68.0 646.4,68.0 649.2,68.1 652.0,68.1 654.8,68.1 657.6,68.2 660.4,68.2 663.2,68.2 666.0,68.2 668.8,68.3 671.6,68.3 674.4,68.3 677.2,68.3 680.0,68.4" class="ln s-acc w2"/>
+<text x="540.0" y="16" class="hd" text-anchor="middle">high: 15 V in, 1 A out</text>
+<line x1="70" y1="304" x2="98" y2="304" class="ln s-mu da"/>
+<text x="104" y="308" class="mu sm">the integrator</text>
+<line x1="295" y1="304" x2="323" y2="304" class="ln s-er"/>
+<text x="329" y="308" class="mu sm">tuned at the weak corner</text>
+<line x1="520" y1="304" x2="548" y2="304" class="ln s-acc w2"/>
+<text x="554" y="308" class="mu sm">tuned at both, with room</text>
+</svg>
+<figcaption>The output voltage of each run, printed every 2&nbsp;µs. The one-corner design is the fastest at <code>low</code> and crosses the limit at <code>high</code>.</figcaption>
+</figure>
+
+<p>Is the room enough? Ask the boards. Draw the inductor and the capacitor within a fifth of their values and run the start-up two hundred times:</p>
+
+<!-- cli-file: supply/Piperine.toml -->
+<pre data-lang="toml">[run.boards]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+params = { kp = 0.1972, ki = 9.597e-3, kd = 1.942 }
+mc = { draws = 200, seed = 1, constraints = ["overshoot", "inrush", "settled"] }
+vary = [
+    { param = "PowerStage::l", dist = "uniform", rel = 0.2, per = "global" },
+    { param = "PowerStage::c", dist = "uniform", rel = 0.2, per = "global" },
+]</pre>
+
+<p><code>per = "global"</code> is what makes this a draw of boards. The two instances are one board seen at two operating points, so they must get the same inductor and the same capacitor in every draw. With <code>per = "instance"</code> each corner would get parts of its own, and you would be testing a board that does not exist.</p>
+
+<pre data-lang="sh">piperine test boards</pre>
+<pre data-lang="text" data-cli-output="piperine test boards" data-cli-project="supply">PASS boards (200 draws)
+yield: 99 % (198 of 200 draws)
+1 runs, 1 passed, 0 failed</pre>
+
+<p>198 boards of 200 start within the limits, at both corners. That is a controller you can ship, and you know what it cost: a guard band chosen by judgment, two searches of a minute or two, and one Monte Carlo run. If the yield had been poor, the next step would be a wider band on the limit that failed and one more search.</p>
+
+<h3>The same search, by its slopes</h3>
+
+<p>The two searches above used the simplex, and each took some hundreds of candidates. The margins of this converter are smooth in the three gains, the analysis is a transient, and a candidate is expensive: by the table of chapter 37, this is a case for the gradient method. Before you switch, look at what it will see. Ask for the slopes of the eight margins at the one-corner design, the one that broke two limits at the lively corner:</p>
+
+<pre data-lang="sh">piperine run check --gradients kp --gradients ki --gradients kd --print high.vout --from 199e-6 --print-step 1e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run check --gradients kp --gradients ki --gradients kd --print high.vout --from 199e-6 --print-step 1e-6" data-cli-project="supply" data-cli-lines="15-28">run check: transient, top Startup
+@1.990000e-4 Startup.high checks kind="target" name="tracking" margin=8.416799e-1
+@1.990000e-4 Startup.high checks kind="target" name="overshoot" margin=-2.762687e-2
+@1.990000e-4 Startup.high checks kind="target" name="inrush" margin=-2.754237e-1
+@1.990000e-4 Startup.high checks kind="target" name="settled" margin=7.261177e-1
+@1.990000e-4 Startup.low checks kind="target" name="tracking" margin=7.934156e-1
+@1.990000e-4 Startup.low checks kind="target" name="overshoot" margin=7.024182e-3
+@1.990000e-4 Startup.low checks kind="target" name="inrush" margin=1.586394e-4
+@1.990000e-4 Startup.low checks kind="target" name="settled" margin=8.765860e-1
+
+time         Startup.high.vout  d(Startup.high.vout)/d(Startup.kp)  d(Startup.high.vout)/d(Startup.ki)  d(Startup.high.vout)/d(Startup.kd)
+1.990000e-4  3.309038e0         -7.350852e-4                        1.013185e-2                         2.409002e-5
+2.000000e-4  3.300003e0         -7.394924e-4                        9.683872e-3                         3.248753e-5
+
+gradients
+record                            field   param       value
+@1.990000e-4 Startup.high checks  margin  Startup.kp  5.927145e-1
+@1.990000e-4 Startup.high checks  margin  Startup.ki  2.070353e-1
+@1.990000e-4 Startup.high checks  margin  Startup.kd  -2.409285e-2
+@1.990000e-4 Startup.high checks  margin  Startup.kp  1.343927e0
+@1.990000e-4 Startup.high checks  margin  Startup.ki  -7.062180e0
+@1.990000e-4 Startup.high checks  margin  Startup.kd  -4.253314e-2
+@1.990000e-4 Startup.high checks  margin  Startup.kp  -5.920378e0
+@1.990000e-4 Startup.high checks  margin  Startup.ki  -9.372129e0
+@1.990000e-4 Startup.high checks  margin  Startup.kd  2.869960e-1
+@1.990000e-4 Startup.high checks  margin  Startup.kp  2.227530e-2
+@1.990000e-4 Startup.high checks  margin  Startup.ki  -3.070257e-1
+@1.990000e-4 Startup.high checks  margin  Startup.kd  -7.300036e-4
+@1.990000e-4 Startup.low checks   margin  Startup.kp  4.715986e-1
+@1.990000e-4 Startup.low checks   margin  Startup.ki  1.523504e0
+@1.990000e-4 Startup.low checks   margin  Startup.kd  -5.143019e-2
+@1.990000e-4 Startup.low checks   margin  Startup.kp  6.524071e-1
+@1.990000e-4 Startup.low checks   margin  Startup.ki  -7.479144e0
+@1.990000e-4 Startup.low checks   margin  Startup.kd  -9.510816e-2
+@1.990000e-4 Startup.low checks   margin  Startup.kp  -3.847631e0
+@1.990000e-4 Startup.low checks   margin  Startup.ki  -9.446977e0
+@1.990000e-4 Startup.low checks   margin  Startup.kd  3.213718e-1
+@1.990000e-4 Startup.low checks   margin  Startup.kp  -4.410162e-2
+@1.990000e-4 Startup.low checks   margin  Startup.ki  4.149423e-1
+@1.990000e-4 Startup.low checks   margin  Startup.kd  3.306994e-3</pre>
+
+<p>These are the twelve rows of the lively corner: three for each of <code>tracking</code>, <code>overshoot</code>, <code>inrush</code> and <code>settled</code>, in that order. The two broken margins are the second and the third. To compare the three gains, multiply each slope by a step you could take, a tenth of each range:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Step</th><th>Moves <code>high.overshoot</code> by</th><th>Moves <code>high.inrush</code> by</th></tr></thead>
+<tbody>
+<tr><td><code>kp</code> down by 0.05</td><td>−0.067</td><td>+0.296</td></tr>
+<tr><td><code>ki</code> down by 0.005</td><td>+0.035</td><td>+0.047</td></tr>
+<tr><td><code>kd</code> up by 0.2</td><td>−0.009</td><td>+0.057</td></tr>
+</tbody></table></div>
+
+<p>The inrush margin is short by 0.28, and one move fixes most of it: less proportional gain. But that move costs overshoot, which is short too, and the only thing that helps the overshoot is less integral gain. So the answer has to be less of both, and that is what the simplex found after 424 candidates. A table of slopes does not replace the search. It tells you what the search is going to do, and lets you notice when it does something else.</p>
+
+<p>Now the search itself. It is <code>tune</code> with one more entry:</p>
+
+<!-- cli-file: supply/Piperine.toml -->
+<pre data-lang="toml">[run.quick]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+params = { kp = 0.2236, ki = 22.63e-3, kd = 1.292, vpeak = 3.36, ipeak = 5.0 }
+optimize = { vary = ["kp", "ki", "kd"], objectives = ["tracking"], constraints = ["overshoot", "inrush", "settled"], max_iterations = 250, method = "gradient" }</pre>
+
+<pre data-lang="sh">piperine test quick</pre>
+<pre data-lang="text" data-cli-output="piperine test quick" data-cli-project="supply">PASS quick (43 candidates)
+best: Startup.kp = 0.14762344599934052, Startup.ki = 0.012315644811388067, Startup.kd = 0.994684761746093 | tracking = 7.253956e-1, overshoot = 4.201697e-9, inrush = 7.051553e-7, settled = 7.225608e-1
+stopped: converged after 43 candidates
+1 runs, 1 passed, 0 failed</pre>
+
+<p>43 candidates where the simplex took 424, and a better answer: a <code>tracking</code> margin of 0.73 against 0.67, with the same two limits at zero. Less proportional and less integral gain, as the table said. The simplex had stopped on the same two edges, further back along them: it converged, by its own rule, at a design that was not the best one. Neither search told a lie. The second start that chapter 37 asks for can be a second method.</p>
+
+<h4>A better score is not yet a better design</h4>
+
+<p>Do not ship it yet. The check that counts is the one with the boards, and it has not been run on these gains:</p>
+
+<!-- cli-file: supply/Piperine.toml -->
+<pre data-lang="toml">[run.quick_boards]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+params = { kp = 0.1476, ki = 12.32e-3, kd = 0.9947 }
+mc = { draws = 200, seed = 1, constraints = ["overshoot", "inrush", "settled"] }
+vary = [
+    { param = "PowerStage::l", dist = "uniform", rel = 0.2, per = "global" },
+    { param = "PowerStage::c", dist = "uniform", rel = 0.2, per = "global" },
+]</pre>
+
+<pre data-lang="sh">piperine test quick_boards</pre>
+<pre data-lang="text" data-cli-output="piperine test quick_boards" data-cli-project="supply">PASS quick_boards (200 draws)
+yield: 92 % (184 of 200 draws)
+1 runs, 1 passed, 0 failed</pre>
+
+<p>92&nbsp;%, where the slower design had 99&nbsp;% on the same two hundred boards. The faster start was bought with room: both designs were tuned against the same tightened limits, but a guard band is a guess about how far real parts push a margin, and the two designs are pushed differently. Chapter 38 showed how to find out what fails: the table of the run has a column for each margin of each corner. In this one, all sixteen failing boards break the same limit, <code>inrush</code> at the lively corner, and none breaks any other.</p>
+
+<p>So the band on the current was too thin for this design, and the band on the voltage was enough. Widen the one that failed, from 5&nbsp;A to 4.7&nbsp;A, and search again. At forty candidates a search, you can afford to:</p>
+
+<!-- cli-file: supply/Piperine.toml -->
+<pre data-lang="toml">[run.wide]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+params = { kp = 0.2236, ki = 22.63e-3, kd = 1.292, vpeak = 3.36, ipeak = 4.7 }
+optimize = { vary = ["kp", "ki", "kd"], objectives = ["tracking"], constraints = ["overshoot", "inrush", "settled"], max_iterations = 250, method = "gradient" }
+
+[run.wide_boards]
+bench = "benches/startup.msl"
+analysis = "transient"
+stop = 200e-6
+streams = ["sim"]
+params = { kp = 0.1401, ki = 11.58e-3, kd = 1.009 }
+mc = { draws = 200, seed = 1, constraints = ["overshoot", "inrush", "settled"] }
+vary = [
+    { param = "PowerStage::l", dist = "uniform", rel = 0.2, per = "global" },
+    { param = "PowerStage::c", dist = "uniform", rel = 0.2, per = "global" },
+]</pre>
+
+<pre data-lang="sh">piperine test wide wide_boards</pre>
+<pre data-lang="text" data-cli-output="piperine test wide wide_boards" data-cli-project="supply">PASS wide (31 candidates)
+best: Startup.kp = 0.14008658587702172, Startup.ki = 0.011575499223705706, Startup.kd = 1.008610795634463 | tracking = 7.108423e-1, overshoot = 2.853455e-9, inrush = 5.481018e-9, settled = 7.216947e-1
+stopped: converged after 31 candidates
+PASS wide_boards (200 draws)
+yield: 99.5 % (199 of 200 draws)
+2 runs, 2 passed, 0 failed</pre>
+
+<p>199 boards of 200, with a <code>tracking</code> margin of 0.71: as many good boards as the first design, and a faster start. Three designs are now on the table, and the difference between them is the whole lesson of this part:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Design</th><th>Candidates</th><th><code>tracking</code> at its worst corner</th><th>Boards that pass, of 200</th></tr></thead>
+<tbody>
+<tr><td>simplex, limit at 5&nbsp;A (<code>tune</code>)</td><td>424</td><td>0.67</td><td>198</td></tr>
+<tr><td>gradient, limit at 5&nbsp;A (<code>quick</code>)</td><td>43</td><td>0.73</td><td>184</td></tr>
+<tr><td>gradient, limit at 4.7&nbsp;A (<code>wide</code>)</td><td>31</td><td>0.71</td><td>199</td></tr>
+</tbody></table></div>
+
+<p>A search gives the best answer to the question in the run. Whether that was the right question is found out by a check the search never saw, and when the check fails you change the question, not the answer. The loop of search, boards and a wider band is the real design loop, and it is only pleasant when a search is cheap.</p>
+
+<h3>A requirement that does not close</h3>
+
+<p>One day somebody asks for a smaller inductor, one that saturates at 3.3&nbsp;A. With the same share of room as before, the search is to stay under 2.8&nbsp;A:</p>
+
+<pre data-lang="sh">piperine run quick --param ipeak=2.8</pre>
+<pre data-lang="text" data-cli-output="piperine run quick --param ipeak=2.8" data-cli-project="supply" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2">compiling run `quick` (top Startup) with rustc
+error: no candidate meets every constraint: `overshoot` is -0.0037799814182113423 at the best one (Startup.kp = 0.10969439332452717, Startup.ki = 0.006033463274004834, Startup.kd = 1.62201708984375)</pre>
+
+<p>The search ends with status 1 and names no winner. As on the amplifier, read the message as a measurement. The closest the three gains can get breaks <code>overshoot</code> by 0.4&nbsp;% of the tightened limit of 3.36&nbsp;V: 13&nbsp;mV. The current limit itself is met at that candidate. So the smaller inductor is not impossible by its current. What stands in the way is the voltage. The likely reason: a start gentle enough for this inductor is slow, a slow start gives the integrator time to run ahead, and the output then swings past its limit.</p>
+
+<p>That is a sentence you can take to a meeting, and it opens three ways on. Give the voltage limit back its 13&nbsp;mV, if the load can take it. Accept a thinner guard band on the current, and ask the boards what that costs. Or change the controller, for one whose integrator waits while the start is held back: a change of the model, and a new search. A search that says "no" has not failed. It has measured which requirement stands in the way, and by how much.</p>
+
+<h3>Before you trust a search</h3>
+
+<p>Everything in this part comes down to a short list. Go through it each time, with the output in front of you.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Ask</th><th>Look at</th><th>If the answer is bad</th></tr></thead>
+<tbody>
+<tr><td>Did it end, or run out?</td><td>the line <code>stopped:</code></td><td><code>max_iterations</code> is fine when you chose the budget; else raise it, or start from the best so far.</td></tr>
+<tr><td>Did a fence decide?</td><td>the line <code>at a bound:</code></td><td>Find the missing wish, or confirm the bound is real.</td></tr>
+<tr><td>Which wishes stopped it?</td><td>the margins of <code>best:</code> that are zero</td><td>If a wish you thought easy is tight, the circuit is telling you something.</td></tr>
+<tr><td>Do the numbers make sense?</td><td>the winner, against a hand estimate</td><td>A margin may be measuring the solver; tighten <code>reltol</code>.</td></tr>
+<tr><td>Did candidates fail?</td><td>lines ending in <code>failed:</code> or <code>not simulated:</code></td><td>Run one alone and read the solver's message.</td></tr>
+<tr><td>Is it the right hill?</td><td>a second start</td><td>Start from a design that works.</td></tr>
+<tr><td>Does it hold at every corner?</td><td>the margins of each instance, by path</td><td>Put the corners in the bench and search on bare names.</td></tr>
+<tr><td>Does it hold with real parts?</td><td>a Monte Carlo run on the winner, with a fresh seed</td><td>Search for the yield, or tune against tightened limits.</td></tr>
+</tbody></table></div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>The supply has only been judged at two corners, and a real one has four: add the two missing instances to <code>Startup</code>, 9&nbsp;V with 1&nbsp;A and 15&nbsp;V with 3&nbsp;A, and run <code>wide</code> again. Do the gains move, and which corner holds the tight margins now? Then give the boards a third part that is not exact, the load of each corner within 10&nbsp;%, and decide: does it take <code>per = "global"</code> or <code>per = "instance"</code>, and why?</p>
+</div>
+</section>

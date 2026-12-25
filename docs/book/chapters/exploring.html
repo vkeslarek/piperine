@@ -1,0 +1,1253 @@
+<section id="exploring" class="chapter">
+<p class="ch-num">Chapter 35</p>
+<h2>One circuit, many points</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you can write what "good" means for a circuit as margins the model computes, sweep one param and two, read the result as a map of where a design can exist, and check a design at the corners of what you do not control. You know what a grid costs, and when it stops being the right tool.</p>
+</div>
+
+<p>Parts 1 to 3 got you to a model that runs. This part is about the next question: which values make the design right? Its five chapters are one path. You say what is good and look around (this chapter). You ask which part moves which result (chapter 36). You let a search choose the values (chapter 37). You ask whether the answer survives parts that are not exact (chapter 38). Then one design, a converter, goes down the whole path from its requirements to values you can build (chapter 39).</p>
+
+<p>Chapter 11 showed the three loops over runs, the grid, the Monte Carlo run and the search, on a divider you could solve with a pencil. You need that chapter and chapter 10, and nothing after them. The circuit of this chapter is small too, and it stays with you until chapter 38: a one-transistor amplifier stage with four wishes that pull against each other.</p>
+
+<h3>The circuit: an amplifier stage</h3>
+
+<p>The first circuit is one transistor and one resistor: a common-source stage. The gate sits at a bias voltage <code>vg</code>. The transistor turns that voltage into a current, and the drain resistor <code>rd</code> turns the current back into a voltage. A small change at the gate comes out larger, and upside down, at the drain. A load of 1&nbsp;pF hangs on the drain.</p>
+
+<figure class="fig" id="fig-sizing-stage">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 284" role="img" aria-labelledby="fig-sizing-stage-t">
+<title id="fig-sizing-stage-t">The amplifier stage of the chapter</title>
+<line x1="150" y1="40" x2="470" y2="40" class="ln"/>
+<text x="150" y="30" class="mono">vdd &#183; 3.3&#8239;V</text>
+<line x1="330" y1="40" x2="330" y2="62" class="ln s-ana"/>
+<rect x="318" y="62" width="24" height="56" class="box-ana"/>
+<text x="352" y="94" class="mono">rd</text>
+<line x1="330" y1="118" x2="330" y2="176" class="ln s-ana"/>
+<circle cx="330" cy="146" r="4.5" class="f-ana"/>
+<text x="318" y="142" class="t-ana" text-anchor="end">drain</text>
+<line x1="330" y1="146" x2="470" y2="146" class="ln s-ana"/>
+<line x1="470" y1="146" x2="470" y2="186" class="ln s-ana"/>
+<line x1="452" y1="186" x2="488" y2="186" class="ln"/>
+<line x1="452" y1="198" x2="488" y2="198" class="ln"/>
+<line x1="470" y1="198" x2="470" y2="250" class="ln s-ana"/>
+<text x="498" y="196" class="mono">cl &#183; 1&#8239;pF</text>
+<line x1="330" y1="176" x2="306" y2="176" class="ln s-ana"/>
+<line x1="306" y1="176" x2="306" y2="220" class="ln w2"/>
+<line x1="306" y1="220" x2="330" y2="220" class="ln s-ana"/>
+<line x1="330" y1="220" x2="330" y2="250" class="ln s-ana"/>
+<line x1="296" y1="178" x2="296" y2="218" class="ln w2"/>
+<line x1="296" y1="198" x2="200" y2="198" class="ln s-ana"/>
+<circle cx="200" cy="198" r="4.5" class="f-ana"/>
+<text x="200" y="184" class="t-ana" text-anchor="middle">gate</text>
+<text x="200" y="220" class="mono" text-anchor="middle">vg, then vg + 1&#8239;mV</text>
+<text x="342" y="202" class="mono">m1</text>
+<line x1="150" y1="250" x2="500" y2="250" class="ln"/>
+<text x="150" y="268" class="mono">gnd</text>
+<path d="M 560 120 L 560 100 L 600 100" class="ln s-acc da"/>
+<path d="M 600 100 C 612 100 612 128 640 130 L 690 130" class="ln s-acc"/>
+<text x="560" y="88" class="t-acc sm">the drain, after the step</text>
+<text x="560" y="150" class="mu sm">it moves down by</text>
+<text x="560" y="166" class="mu sm">the gain times 1&#8239;mV</text>
+</svg>
+<figcaption>The stage. The search will choose <code>vg</code> and <code>rd</code>; everything else is given.</figcaption>
+</figure>
+
+<p>Start a project called <code>stage</code>. The parts go in the crate root. The transistor is a model of a few lines, enough for this chapter: below its threshold <code>vt</code> it is off; above it, the current grows with the square of the <em>overdrive</em>, the gate voltage less the threshold.</p>
+
+<!-- cli-file: stage/src/lib.msl -->
+<pre data-lang="msl">/// Ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// Ideal capacitor.
+pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+/// A constant voltage from `p` to `n`.
+pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+
+/// A square-law n-channel transistor: off below `vt`, then a resistor, then a current source.
+pub module Nmos(d: Electrical, g: Electrical, s: Electrical) {
+    /// Current factor, in A/V².
+    k: f64 = 2m where k > 0.0;
+    /// Threshold voltage.
+    vt: f64 = 0.5;
+}
+analog for Nmos {
+    let vov = v(g, s) - vt;
+    let vds = v(d, s);
+    let channel = if vov <= 0.0 { 0.0 } else if vds < vov { k * (vov - 0.5 * vds) * vds } else { 0.5 * k * vov * vov };
+    i(d, s) +> channel + 1n * vds;
+}</pre>
+
+<p>The bench places the stage and gives the gate a step of 1&nbsp;mV, so that there is something to amplify:</p>
+
+<!-- cli-file: stage/benches/stage.msl -->
+<pre data-lang="msl">use stage::{Capacitor, Nmos, Resistor, Vsource};
+
+/// A common-source stage with its load, and a 1 mV step at its gate.
+module Stage() {
+    /// Gate bias, in volts.
+    vg: f64 = 0.9 where vg >= 0.3 && vg <= 1.5;
+    /// Drain resistor, in ohms.
+    rd: f64 = 5k where rd >= 1k && rd <= 50k;
+    /// The gain asked for.
+    goal: f64 = 10.0 where goal > 0.0;
+    signal vdd: Electrical;
+    signal gate: Electrical;
+    signal drain: Electrical;
+    signal stepped: Bit = false;
+    signal rest: Bit<f64> = 0.0;
+    signal early: Bit<f64> = 0.0;
+    let supply = Vsource(vdd, gnd) { dc: 3.3 };
+    let load = Resistor(vdd, drain) { r: rd };
+    let m1 = Nmos(drain, gate, gnd);
+    let cl = Capacitor(drain, gnd) { c: 1p };
+}
+
+analog for Stage {
+    v(gate) +> vg + if stepped { 1m } else { 0.0 };
+}</pre>
+
+<p>The values <code>vg</code>&nbsp;=&nbsp;0.9&nbsp;V and <code>rd</code>&nbsp;=&nbsp;5&nbsp;kΩ are a first guess, the kind you make to see the circuit work. The signals <code>stepped</code>, <code>rest</code> and <code>early</code> are for the next section, and the <code>where</code> clauses for chapter 37.</p>
+
+<p>Here is what is asked of the stage. Read it as a designer would write it on paper, before any tool:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Wish</th><th>In words</th><th>The limit</th></tr></thead>
+<tbody>
+<tr><td>gain</td><td>The step at the gate comes out as large as possible, and at least ten times larger.</td><td>10</td></tr>
+<tr><td>speed</td><td>50&nbsp;ns after the step, the drain has done all but a twentieth of its move.</td><td>5&nbsp;% left</td></tr>
+<tr><td>bias</td><td>At rest the drain sits high enough for the next stage.</td><td>1.2&nbsp;V</td></tr>
+<tr><td>power</td><td>At rest the stage draws little current.</td><td>200&nbsp;µA</td></tr>
+</tbody></table></div>
+
+<p>The wishes pull against each other. A larger <code>rd</code> gives more gain, a slower drain and a lower resting voltage. A higher <code>vg</code> gives more gain too, and more current. That pull is what makes this a sizing problem and not a formula.</p>
+
+<h3>Say what is good: margins</h3>
+
+<p>To compare two designs, each wish has to become a number. The number is a <strong>margin</strong>: how much room is left before the wish is broken. Write every margin by the same three rules and the rest of this part gets simple.</p>
+
+<ul>
+<li><strong>Positive is good.</strong> A positive margin means room to spare, and a larger one means more room.</li>
+<li><strong>Zero is the limit.</strong> The margin is exactly zero when the circuit sits on the edge of what you asked.</li>
+<li><strong>Negative says by how much you missed.</strong> A margin of −0.2 is worse than one of −0.01, and the search can tell which way to walk.</li>
+</ul>
+
+<p>A good habit is to divide by the limit, so that a margin is a share of it: 0.25 means "a quarter of the limit to spare", whatever the unit was. Margins written this way can be compared with each other, which matters as soon as you have two.</p>
+
+<p>The model computes its own margins and hands each to <code>target(name, margin)</code>. Add the measurement to <code>benches/stage.msl</code>:</p>
+
+<!-- cli-file: stage/benches/stage.msl -->
+<pre data-lang="msl">digital for Stage {
+    on at(200n) { rest <- v(drain); stepped <- true; }
+    on at(250n) { early <- v(drain); }
+    on at(900n) {
+        let moved = rest - v(drain);
+        let current = (3.3 - rest) / rd;
+        target("gain", moved / 1m / goal - 1.0);
+        target("speed", 1.0 - (early - v(drain)) / moved / 0.05);
+        target("bias", rest / 1.2 - 1.0);
+        target("power", 1.0 - current / 200u);
+    }
+}</pre>
+
+<p>Three reactions make the measurement, and each is a thing you would do at the bench with a probe:</p>
+
+<ol class="steps">
+<li><strong>At 200&nbsp;ns</strong> the circuit is at rest. The reaction keeps the drain voltage in <code>rest</code> and raises <code>stepped</code>, which adds 1&nbsp;mV to the gate. The reaction reads the drain as it is at that moment, so <code>rest</code> is the voltage before the step acts.</li>
+<li><strong>At 250&nbsp;ns</strong>, 50&nbsp;ns after the step, it keeps the drain voltage again, in <code>early</code>.</li>
+<li><strong>At 900&nbsp;ns</strong> the drain has settled. <code>moved</code> is how far it went, and <code>current</code> is the resting current through the resistor. The four <code>target</code> lines turn the four wishes into margins.</li>
+</ol>
+
+<p>Read each margin against the three rules. <code>gain</code> is the gain over the goal, less one: zero at a gain of 10, and 0.2 at a gain of 12. <code>speed</code> compares the share of the move still missing at 250&nbsp;ns with the 5&nbsp;% allowed: zero when exactly 5&nbsp;% is missing, close to one when nothing is. <code>bias</code> is zero when the drain rests at 1.2&nbsp;V. <code>power</code> is zero at 200&nbsp;µA and one at no current at all.</p>
+
+<p>Give the project a run that only looks:</p>
+
+<!-- cli-file: stage/Piperine.toml -->
+<pre data-lang="toml">[package]
+name = "stage"
+version = "0.1.0"
+
+[run.look]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6</pre>
+
+<pre data-lang="sh">piperine test look</pre>
+<pre data-lang="text" data-cli-output="piperine test look" data-cli-project="stage">PASS look (4 checks)
+  target Stage.gain margin=-5.995020e-1
+  target Stage.speed margin=9.999613e-1
+  target Stage.bias margin=1.083323e0
+  target Stage.power margin=1.999875e-1
+1 runs, 1 passed, 0 failed</pre>
+
+<p>Four margins, and the first guess is judged. The gain margin is −0.60: the gain is 4, far from 10. The other three have room: the drain moves fast, it rests at 2.5&nbsp;V, and the stage draws 160&nbsp;µA of the 200&nbsp;µA allowed. Note the first word, too. The run passes, with a wish missed by 60&nbsp;%. A <code>target</code> only reports. It never fails a run; what a margin means is decided by whoever reads it, and in chapter 37 that reader is the search.</p>
+
+<div class="callout good">
+  <p class="callout-label">target or require</p>
+  <p><code>require(name, pass)</code> is the other way a model judges itself, and it takes a yes or a no. Use it for what has no "how much": a handshake that must complete, a flag that must never rise. For a wish with a number in it, write a <code>target</code>. With a yes or a no, two candidates that both fail look the same, and a search cannot tell which one is closer to passing. With a margin it can.</p>
+</div>
+
+<p>To see what a margin is, move one param by hand and watch all four. This is a sweep of chapter 11, with <code>rd</code> from 2&nbsp;kΩ to 18&nbsp;kΩ and <code>vg</code> left at 0.9&nbsp;V. The figure draws what it printed:</p>
+
+<pre data-lang="sh">piperine run look --reltol 1e-6 --sweeps rd=2e3:18e3:5e2</pre>
+
+<figure class="fig" id="fig-sizing-margins">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="fig-sizing-margins-t">
+<title id="fig-sizing-margins-t">The four margins of the stage against the drain resistor</title>
+<line x1="70" y1="250.0" x2="540" y2="250.0" class="gr"/>
+<text x="62" y="254.0" class="mu sm" text-anchor="end">-1</text>
+<line x1="70" y1="206.0" x2="540" y2="206.0" class="gr"/>
+<text x="62" y="210.0" class="mu sm" text-anchor="end">-0.5</text>
+<line x1="70" y1="162.0" x2="540" y2="162.0" class="gr"/>
+<text x="62" y="166.0" class="mu sm" text-anchor="end">0</text>
+<line x1="70" y1="118.0" x2="540" y2="118.0" class="gr"/>
+<text x="62" y="122.0" class="mu sm" text-anchor="end">0.5</text>
+<line x1="70" y1="74.0" x2="540" y2="74.0" class="gr"/>
+<text x="62" y="78.0" class="mu sm" text-anchor="end">1</text>
+<line x1="70" y1="30.0" x2="540" y2="30.0" class="gr"/>
+<text x="62" y="34.0" class="mu sm" text-anchor="end">1.5</text>
+<line x1="70.0" y1="250" x2="70.0" y2="255" class="ax"/>
+<text x="70.0" y="269" class="mu sm" text-anchor="middle">2&#8239;k</text>
+<line x1="187.5" y1="250" x2="187.5" y2="255" class="ax"/>
+<text x="187.5" y="269" class="mu sm" text-anchor="middle">6&#8239;k</text>
+<line x1="305.0" y1="250" x2="305.0" y2="255" class="ax"/>
+<text x="305.0" y="269" class="mu sm" text-anchor="middle">10&#8239;k</text>
+<line x1="422.5" y1="250" x2="422.5" y2="255" class="ax"/>
+<text x="422.5" y="269" class="mu sm" text-anchor="middle">14&#8239;k</text>
+<line x1="540.0" y1="250" x2="540.0" y2="255" class="ax"/>
+<text x="540.0" y="269" class="mu sm" text-anchor="middle">18&#8239;k</text>
+<line x1="70" y1="250" x2="540" y2="250" class="ax"/>
+<line x1="70" y1="30" x2="70" y2="250" class="ax"/>
+<text x="540" y="286" class="mu sm" text-anchor="end">rd, in ohms</text>
+<text x="70" y="20" class="mu sm">margin</text>
+<rect x="378.0" y="30" width="18.8" height="220" class="box-acc" style="stroke:none"/>
+<line x1="70" y1="162.0" x2="540" y2="162.0" class="ln s-mu"/>
+<polyline points="70.0,235.9 84.7,232.4 99.4,228.9 114.1,225.3 128.8,221.8 143.4,218.3 158.1,214.8 172.8,211.2 187.5,207.7 202.2,204.2 216.9,200.7 231.6,197.1 246.2,193.6 260.9,190.1 275.6,186.6 290.3,183.0 305.0,179.5 319.7,176.0 334.4,172.5 349.1,168.9 363.8,165.4 378.4,161.9 393.1,158.4 407.8,154.8 422.5,151.3 437.2,147.8 451.9,144.3 466.6,140.7 481.2,137.2 495.9,133.7 510.6,130.2 525.3,126.6 540.0,123.1" class="ln s-acc w2"/>
+<polyline points="70.0,74.0 84.7,74.0 99.4,74.0 114.1,74.0 128.8,74.0 143.4,74.0 158.1,74.0 172.8,74.2 187.5,74.4 202.2,74.7 216.9,75.3 231.6,76.2 246.2,77.3 260.9,78.8 275.6,80.7 290.3,83.1 305.0,85.8 319.7,89.0 334.4,92.6 349.1,96.7 363.8,101.2 378.4,106.2 393.1,111.6 407.8,117.3 422.5,123.5 437.2,129.9 451.9,136.8 466.6,143.9 481.2,151.3 495.9,159.0 510.6,166.9 525.3,175.1 540.0,183.4" class="ln s-ana"/>
+<polyline points="70.0,31.5 84.7,37.3 99.4,43.2 114.1,49.1 128.8,54.9 143.4,60.8 158.1,66.7 172.8,72.5 187.5,78.4 202.2,84.3 216.9,90.1 231.6,96.0 246.2,101.9 260.9,107.7 275.6,113.6 290.3,119.5 305.0,125.3 319.7,131.2 334.4,137.1 349.1,142.9 363.8,148.8 378.4,154.7 393.1,160.5 407.8,166.4 422.5,172.3 437.2,178.1 451.9,184.0 466.6,189.9 481.2,195.7 495.9,201.6 510.6,207.5 525.3,213.3 540.0,219.2" class="ln s-dig"/>
+<polyline points="70.0,144.4 84.7,144.4 99.4,144.4 114.1,144.4 128.8,144.4 143.4,144.4 158.1,144.4 172.8,144.4 187.5,144.4 202.2,144.4 216.9,144.4 231.6,144.4 246.2,144.4 260.9,144.4 275.6,144.4 290.3,144.4 305.0,144.4 319.7,144.4 334.4,144.4 349.1,144.4 363.8,144.4 378.4,144.4 393.1,144.4 407.8,144.4 422.5,144.4 437.2,144.4 451.9,144.4 466.6,144.4 481.2,144.4 495.9,144.4 510.6,144.4 525.3,144.4 540.0,144.4" class="ln s-mu da"/>
+<text x="216.9" y="200.7" class="t-acc sm" text-anchor="end">gain</text>
+<text x="440.1" y="118.0" class="t-ana sm">speed</text>
+<text x="193.4" y="72.2" class="t-dig sm">bias</text>
+<text x="87.6" y="139.1" class="mu sm">power</text>
+<text x="387.4" y="44" class="t-acc sm" text-anchor="middle">feasible</text>
+<text x="560" y="60" class="hd">How to read it</text>
+<text x="560" y="82" class="mu sm">Above the zero line a wish</text>
+<text x="560" y="99" class="mu sm">is met; below, it is missed.</text>
+<text x="560" y="116" class="mu sm"></text>
+<text x="560" y="133" class="mu sm">In the band every margin is</text>
+<text x="560" y="150" class="mu sm">positive: from 12.5&#8239;k&#937; to</text>
+<text x="560" y="167" class="mu sm">13.1&#8239;k&#937;.</text>
+<text x="560" y="184" class="mu sm"></text>
+<text x="560" y="201" class="mu sm">Gain wants more rd; bias and</text>
+<text x="560" y="218" class="mu sm">speed want less.</text>
+</svg>
+<figcaption>The four margins of the sweep, with <code>vg</code> at 0.9&nbsp;V. Each point of each curve is one run.</figcaption>
+</figure>
+
+<p>Each curve crosses zero where its wish is met exactly. Gain needs <code>rd</code> above 12.5&nbsp;kΩ. Bias needs it below 13.1&nbsp;kΩ. Between the two there is a narrow window where every margin is positive. A candidate in that window is <strong>feasible</strong>: it breaks nothing. Outside it, a candidate is <strong>infeasible</strong>. With <code>vg</code> held at 0.9&nbsp;V the window is narrow and the gain in it barely passes 10. To do better, both params have to move together.</p>
+
+<h3>Two params: a map</h3>
+
+<p>A sweep takes as many axes as you give it, and every combination of their values is one run. Two axes make a grid, and a grid of margins is a map: it shows where a design can exist at all. Sweep the bias from 0.6&nbsp;V to 1.1&nbsp;V in steps of 20&nbsp;mV, and the resistor from 2&nbsp;kΩ to 30&nbsp;kΩ in steps of 1&nbsp;kΩ:</p>
+
+<pre data-lang="sh">piperine run look --reltol 1e-6 --sweeps vg=0.6:1.1:0.02 --sweeps rd=2e3:30e3:1e3</pre>
+
+<p>The flag <code>--reltol 1e-6</code> is the one of the sweep above. It asks the solver for more exact voltages, and chapter 37 shows why these margins need it.</p>
+
+<p>That is 26 values times 29 values: 754 runs, each with its four margins. The figure paints each run as one cell:</p>
+
+<figure class="fig" id="fig-exploring-map">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 320" role="img" aria-labelledby="fig-exploring-map-t">
+<title id="fig-exploring-map-t">Which wishes each cell of the grid of vg and rd meets</title>
+<rect x="70.5" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="70.5" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="70.5" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="87.4" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="87.4" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="104.3" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="104.3" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="121.3" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="121.3" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="138.2" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="138.2" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="155.1" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="155.1" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="172.0" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="172.0" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="189.0" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="189.0" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="205.9" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="205.9" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="222.8" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="222.8" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="146.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="239.7" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="239.7" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="154.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="256.7" y="146.4" width="15.9" height="7.3" class="f-acc" opacity="1"/>
+<rect x="256.7" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="256.7" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="162.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="273.6" y="154.6" width="15.9" height="7.3" class="f-acc" opacity="1"/>
+<rect x="273.6" y="146.4" width="15.9" height="7.3" class="f-acc" opacity="1"/>
+<rect x="273.6" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="273.6" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="290.5" y="162.9" width="15.9" height="7.3" class="f-acc" opacity="1"/>
+<rect x="290.5" y="154.6" width="15.9" height="7.3" class="f-acc" opacity="1"/>
+<rect x="290.5" y="146.4" width="15.9" height="7.3" class="f-acc" opacity="1"/>
+<rect x="290.5" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="290.5" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="171.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="307.4" y="162.9" width="15.9" height="7.3" class="f-acc" opacity="1"/>
+<rect x="307.4" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="307.4" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="179.5" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="324.3" y="171.2" width="15.9" height="7.3" class="f-acc" opacity="1"/>
+<rect x="324.3" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="324.3" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="187.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="341.3" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="341.3" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="262.2" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="253.9" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="245.7" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="237.4" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="229.1" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="220.8" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="212.6" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="204.3" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="196.0" width="15.9" height="7.3" class="f-mu" opacity="0.28"/>
+<rect x="358.2" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="358.2" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="262.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="253.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="245.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="237.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="229.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="220.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="212.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="204.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="196.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="375.1" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="262.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="253.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="245.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="237.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="229.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="220.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="212.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="204.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="196.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="392.0" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="262.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="253.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="245.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="237.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="229.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="220.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="212.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="204.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="196.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="409.0" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="262.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="253.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="245.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="237.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="229.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="220.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="212.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="204.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="196.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="425.9" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="262.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="253.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="245.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="237.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="229.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="220.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="212.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="204.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="196.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="442.8" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="262.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="253.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="245.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="237.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="229.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="220.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="212.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="204.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="196.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="459.7" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="262.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="253.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="245.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="237.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="229.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="220.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="212.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="204.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="196.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="476.7" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="262.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="253.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="245.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="237.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="229.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="220.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="212.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="204.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="196.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="187.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="179.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="171.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="162.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="154.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="146.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="138.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="129.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="121.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="113.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="105.0" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="96.7" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="88.4" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="80.2" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="71.9" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="63.6" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="55.3" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="47.1" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="38.8" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<rect x="493.6" y="30.5" width="15.9" height="7.3" class="f-er" opacity="0.30"/>
+<text x="62" y="269.9" class="mu sm" text-anchor="end">2&#8239;k</text>
+<text x="62" y="236.8" class="mu sm" text-anchor="end">6&#8239;k</text>
+<text x="62" y="203.7" class="mu sm" text-anchor="end">10&#8239;k</text>
+<text x="62" y="170.6" class="mu sm" text-anchor="end">14&#8239;k</text>
+<text x="62" y="137.4" class="mu sm" text-anchor="end">18&#8239;k</text>
+<text x="62" y="104.3" class="mu sm" text-anchor="end">22&#8239;k</text>
+<text x="62" y="71.2" class="mu sm" text-anchor="end">26&#8239;k</text>
+<text x="62" y="38.1" class="mu sm" text-anchor="end">30&#8239;k</text>
+<line x1="78.5" y1="270" x2="78.5" y2="275" class="ax"/>
+<text x="78.5" y="289" class="mu sm" text-anchor="middle">0.60</text>
+<line x1="163.1" y1="270" x2="163.1" y2="275" class="ax"/>
+<text x="163.1" y="289" class="mu sm" text-anchor="middle">0.70</text>
+<line x1="247.7" y1="270" x2="247.7" y2="275" class="ax"/>
+<text x="247.7" y="289" class="mu sm" text-anchor="middle">0.80</text>
+<line x1="332.3" y1="270" x2="332.3" y2="275" class="ax"/>
+<text x="332.3" y="289" class="mu sm" text-anchor="middle">0.90</text>
+<line x1="416.9" y1="270" x2="416.9" y2="275" class="ax"/>
+<text x="416.9" y="289" class="mu sm" text-anchor="middle">1.00</text>
+<line x1="501.5" y1="270" x2="501.5" y2="275" class="ax"/>
+<text x="501.5" y="289" class="mu sm" text-anchor="middle">1.10</text>
+<line x1="70" y1="270" x2="510" y2="270" class="ax"/>
+<line x1="70" y1="30" x2="70" y2="270" class="ax"/>
+<text x="510" y="306" class="mu sm" text-anchor="end">vg, V</text>
+<text x="70" y="20" class="mu sm">rd, &#937;</text>
+<rect x="540" y="50" width="12" height="12" class="f-acc" opacity="1"/>
+<text x="560" y="60" class="mu sm">every wish met: 8</text>
+<rect x="540" y="74" width="12" height="12" class="f-mu" opacity="0.28"/>
+<text x="560" y="84" class="mu sm">limits kept, gain</text>
+<text x="560" y="101" class="mu sm">under 10: 246</text>
+<rect x="540" y="115" width="12" height="12" class="f-er" opacity="0.30"/>
+<text x="560" y="125" class="mu sm">a limit broken: 500</text>
+<text x="540" y="165" class="mu sm">Limits: speed, bias, power.</text>
+<text x="540" y="182" class="mu sm">The good cells lie where</text>
+<text x="540" y="199" class="mu sm">the plain of low gain</text>
+<text x="540" y="216" class="mu sm">meets the broken limits.</text>
+</svg>
+<figcaption>The grid of <code>vg</code> and <code>rd</code>: 754 runs, one cell each, colored by the margins the run wrote.</figcaption>
+</figure>
+
+<p>Read the map before any number. Most of the plane breaks a limit: too much current on the right, a drain that rests too low or moves too slowly at the top. A third of the cells, 254, break none of the three limits, and in 246 of those the gain is under 10: they fill the lower left. The cells where all four margins are positive are a thin sliver between the two regions: 8 cells of 754. The best of them is <code>vg</code>&nbsp;=&nbsp;0.86&nbsp;V and <code>rd</code>&nbsp;=&nbsp;16&nbsp;kΩ, with a gain margin of 0.15, a gain of 11.5.</p>
+
+<p>Three things a map tells you that no single run can:</p>
+
+<ul>
+<li><strong>Whether a design exists.</strong> Had the sliver been empty, no choice of these two params would meet the four wishes, and the next step would be another circuit or a looser wish, not a finer search.</li>
+<li><strong>Where to look.</strong> The good cells lie along one edge, near 0.86&nbsp;V and 16&nbsp;kΩ. A search started near there starts on the right hill.</li>
+<li><strong>What limits the design.</strong> The sliver ends where the limits meet. The gain grows towards the corner where the speed and the resting voltage both run out, so those two wishes, and not the current, decide how much gain this stage can have.</li>
+</ul>
+
+<h4>What a grid costs, and what it misses</h4>
+
+<p>A grid is honest and expensive. Its cost is the product of its axes: 754 runs for two params at this step, and with a third param swept as finely it would be some twenty thousand. Each run here is a transient of a microsecond, so the map is cheap. A converter that switches for a hundred periods in each run is not, and six params are out of reach of any grid. That is the limit of this chapter's tool, and the reason for chapter 37.</p>
+
+<p>A grid also sees only its own points. Go back to one param and take a coarse step, 4&nbsp;kΩ, with <code>vg</code> at 0.9&nbsp;V:</p>
+
+<pre data-lang="sh">piperine run look --reltol 1e-6 --sweeps rd=2e3:18e3:4e3 --print rest --from 950e-9 --print-step 100e-9 --jobs 4</pre>
+
+<pre data-lang="text" data-cli-output="piperine run look --reltol 1e-6 --sweeps rd=2e3:18e3:4e3 --print rest --from 950e-9 --print-step 100e-9 --jobs 4" data-cli-project="stage">run look: transient, top Stage, 5 points, 4 at once
+point 0 (Stage.rd = 2000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-8.398003e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.999997e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=1.483328e0
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999851e-1
+point 1 (Stage.rd = 6000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-5.194029e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=9.958860e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=9.499883e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999883e-1
+point 2 (Stage.rd = 10000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-1.990080e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=8.659203e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=4.166525e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999915e-1
+point 3 (Stage.rd = 14000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=1.213843e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=4.380343e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-1.166790e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999947e-1
+point 4 (Stage.rd = 18000):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=4.417740e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=-2.433933e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-6.500063e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999979e-1
+Stage.rd    time         Stage.rest
+2.000000e3  1.000000e-6  2.979994e0
+6.000000e3  1.000000e-6  2.339986e0
+1.000000e4  1.000000e-6  1.699983e0
+1.400000e4  1.000000e-6  1.059985e0
+1.800000e4  1.000000e-6  4.199924e-1</pre>
+
+<p>This is the whole output of a sweep of a transient. Each point prints its records under a line that names it, and one table at the end holds the rows of every point, with a column for each axis in front. The flags <code>--from</code> and <code>--print-step</code> keep one row for each point, the last one, and <code>--print rest</code> keeps one signal, the resting voltage of the drain.</p>
+
+<p>Now look for a feasible point. At 10&nbsp;kΩ the gain margin is −0.20. At 14&nbsp;kΩ it is 0.12, and the bias margin is −0.12. No point of this sweep meets every wish, and yet you know that a window exists, from 12.5&nbsp;kΩ to 13.1&nbsp;kΩ: it lies between two points of the grid. A window narrower than the step is invisible.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistake</p>
+  <p>Reading "no point passes" as "no design passes". A sweep answers for the points it ran. Before you give a circuit up, look at how the margins move from one point to the next: here <code>gain</code> goes from negative to positive between 10&nbsp;kΩ and 14&nbsp;kΩ while <code>bias</code> goes the other way, so somewhere between the two both may be positive. Sweep that stretch again with a finer step.</p>
+</div>
+
+<h3>Conditions you do not choose: corners</h3>
+
+<p>So far you swept what you choose. A sweep is as useful for what you do not. No transistor has exactly the <code>vt</code> and the <code>k</code> of its model: a foundry promises a range, and the ends of the range are called <strong>corners</strong>. A design is good only if it is good at every one of them.</p>
+
+<p>Take a design from the middle of the window, <code>vg</code>&nbsp;=&nbsp;0.9&nbsp;V and <code>rd</code>&nbsp;=&nbsp;12.8&nbsp;kΩ, and give the transistor three values of each of its two params: the threshold 30&nbsp;mV down, as modeled and 30&nbsp;mV up, and the current factor 15&nbsp;% down, as modeled and 15&nbsp;% up. The axes go in the manifest this time, because corners are a question you will ask again:</p>
+
+<!-- cli-file: stage/Piperine.toml -->
+<pre data-lang="toml">[run.corners]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+from = 950e-9
+print_step = 100e-9
+reltol = 1e-6
+print = ["rest"]
+params = { rd = 12.8e3 }
+sweeps = [
+    { param = "m1.vt", values = [0.47, 0.5, 0.53] },
+    { param = "m1.k", values = [1.7e-3, 2.0e-3, 2.3e-3] },
+]</pre>
+
+<pre data-lang="sh">piperine run corners --jobs 4</pre>
+
+<pre data-lang="text" data-cli-output="piperine run corners --jobs 4" data-cli-project="stage" data-cli-lines="1-11">run corners: transient, top Stage, 9 points, 4 at once
+point 0 (Stage.m1.vt = 0.47, Stage.m1.k = 0.0017):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-6.324399e-2
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.981691e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=7.355959e-2
+@9.000000e-7 Stage checks kind="target" name="power" margin=2.141686e-1
+point 1 (Stage.m1.vt = 0.47, Stage.m1.k = 0.002):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=1.020659e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.979836e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-2.222766e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=7.549533e-2
+point 2 (Stage.m1.vt = 0.47, Stage.m1.k = 0.0023):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=2.673758e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.978470e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-5.181128e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=-6.317789e-2
+point 3 (Stage.m1.vt = 0.5, Stage.m1.k = 0.0017):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-1.285232e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.983099e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=2.993167e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=3.199922e-1
+point 4 (Stage.m1.vt = 0.5, Stage.m1.k = 0.002):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=2.526688e-2
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.981152e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=4.331998e-2
+@9.000000e-7 Stage checks kind="target" name="power" margin=1.999937e-1
+point 5 (Stage.m1.vt = 0.5, Stage.m1.k = 0.0023):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=1.790569e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.979696e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=-2.126767e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=7.999528e-2
+point 6 (Stage.m1.vt = 0.53, Stage.m1.k = 0.0017):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-1.938023e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.984489e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=5.087540e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=4.181659e-1
+point 7 (Stage.m1.vt = 0.53, Stage.m1.k = 0.002):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=-5.153214e-2
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.982293e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=2.897168e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=3.154923e-1
+point 8 (Stage.m1.vt = 0.53, Stage.m1.k = 0.0023):
+@9.000000e-7 Stage checks kind="target" name="gain" margin=9.073804e-2
+@9.000000e-7 Stage checks kind="target" name="speed" margin=5.980989e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=7.067963e-2
+@9.000000e-7 Stage checks kind="target" name="power" margin=2.128186e-1
+Stage.m1.vt  Stage.m1.k   time         Stage.rest
+4.700000e-1  1.700000e-3  1.000000e-6  1.288272e0
+4.700000e-1  2.000000e-3  1.000000e-6  9.332681e-1
+4.700000e-1  2.300000e-3  1.000000e-6  5.782646e-1
+5.000000e-1  1.700000e-3  1.000000e-6  1.559180e0
+5.000000e-1  2.000000e-3  1.000000e-6  1.251984e0
+5.000000e-1  2.300000e-3  1.000000e-6  9.447879e-1
+5.300000e-1  1.700000e-3  1.000000e-6  1.810505e0
+5.300000e-1  2.000000e-3  1.000000e-6  1.547660e0
+5.300000e-1  2.300000e-3  1.000000e-6  1.284816e0</pre>
+
+<p>The listing shows the first two of the nine points; the table of the nine closes the output. Here are all of them, the resting voltage from that table and the four margins from the records:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th><code>m1.vt</code></th><th><code>m1.k</code></th><th>Drain at rest</th><th><code>gain</code></th><th><code>speed</code></th><th><code>bias</code></th><th><code>power</code></th><th>Good?</th></tr></thead>
+<tbody>
+<tr><td>0.47&nbsp;V</td><td>1.7&nbsp;mA/V²</td><td>1.29&nbsp;V</td><td>−0.06</td><td>0.60</td><td>0.07</td><td>0.21</td><td>no</td></tr>
+<tr><td>0.47&nbsp;V</td><td>2.0&nbsp;mA/V²</td><td>0.93&nbsp;V</td><td>0.10</td><td>0.60</td><td>−0.22</td><td>0.08</td><td>no</td></tr>
+<tr><td>0.47&nbsp;V</td><td>2.3&nbsp;mA/V²</td><td>0.58&nbsp;V</td><td>0.27</td><td>0.60</td><td>−0.52</td><td>−0.06</td><td>no</td></tr>
+<tr><td>0.50&nbsp;V</td><td>1.7&nbsp;mA/V²</td><td>1.56&nbsp;V</td><td>−0.13</td><td>0.60</td><td>0.30</td><td>0.32</td><td>no</td></tr>
+<tr><td>0.50&nbsp;V</td><td>2.0&nbsp;mA/V²</td><td>1.25&nbsp;V</td><td>0.03</td><td>0.60</td><td>0.04</td><td>0.20</td><td>yes</td></tr>
+<tr><td>0.50&nbsp;V</td><td>2.3&nbsp;mA/V²</td><td>0.94&nbsp;V</td><td>0.18</td><td>0.60</td><td>−0.21</td><td>0.08</td><td>no</td></tr>
+<tr><td>0.53&nbsp;V</td><td>1.7&nbsp;mA/V²</td><td>1.81&nbsp;V</td><td>−0.19</td><td>0.60</td><td>0.51</td><td>0.42</td><td>no</td></tr>
+<tr><td>0.53&nbsp;V</td><td>2.0&nbsp;mA/V²</td><td>1.55&nbsp;V</td><td>−0.05</td><td>0.60</td><td>0.29</td><td>0.32</td><td>no</td></tr>
+<tr><td>0.53&nbsp;V</td><td>2.3&nbsp;mA/V²</td><td>1.28&nbsp;V</td><td>0.09</td><td>0.60</td><td>0.07</td><td>0.21</td><td>yes</td></tr>
+</tbody></table></div>
+
+<p>The design passes in the middle, and at one corner of the eight. A transistor with a low threshold or a high current factor draws more current, and the drain sinks under 1.2&nbsp;V: at the strongest corner it rests at 0.58&nbsp;V and the stage draws more than its 200&nbsp;µA. A weak transistor does the opposite: the drain rests high, and the gain falls under 10. The window you found is a window for one exact transistor. The <code>speed</code> margin is the same in every row, as it should be: the drain's time constant is the resistor and the load, and the transistor is not in it.</p>
+
+<p>Three ways to put conditions into a design question appear in this part, and it helps to tell them apart now:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Way</th><th>What it asks</th><th>Where</th></tr></thead>
+<tbody>
+<tr><td>A grid of corners, as here</td><td>Is this one design good at each extreme, one at a time?</td><td>this chapter</td></tr>
+<tr><td>Random draws</td><td>Of a thousand units built with real parts, how many are good?</td><td>chapter 38</td></tr>
+<tr><td>Corners as instances of one bench</td><td>Which values are good at every extreme at once? A search needs this form.</td><td>chapter 39</td></tr>
+</tbody></table></div>
+
+<p>A grid of corners grows like any grid: three values of two params are nine runs, and of six params 729. And the extremes of every param at once are a pessimist's world, since few real units have every part at its worst end together. That is the case for the random draws of chapter 38.</p>
+
+<h3>The forms of an axis</h3>
+
+<p>An axis is one entry of the key <code>sweeps</code>, or one <code>--sweeps</code> flag. It names a param by its path below the top and gives its values in one of three ways:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In the manifest</th><th>As a flag</th><th>The values</th></tr></thead>
+<tbody>
+<tr><td><code>{ param = "rd", values = [10e3, 13e3, 16e3] }</code></td><td><code>--sweeps rd=10e3,13e3,16e3</code></td><td>The ones you list, in your order.</td></tr>
+<tr><td><code>{ param = "rd", from = 2e3, to = 18e3, step = 4e3 }</code></td><td><code>--sweeps rd=2e3:18e3:4e3</code></td><td>From <code>from</code> in steps of <code>step</code>, while not past <code>to</code>.</td></tr>
+<tr><td><code>{ param = "rd", scale = "log", from = 1e3, to = 1e6, points = 4 }</code></td><td>manifest only</td><td><code>points</code> values with equal ratios between neighbours: here one for each decade.</td></tr>
+</tbody></table></div>
+
+<p>The first axis is the outer one. The result comes in the forms you know from single runs: the table on the terminal, <code>--csv</code> for a file with the same columns, and <code>--plot</code> for a picture in which every point of the sweep is a curve of its own, named by its values. For the drain's step at four resistors, one picture with four curves:</p>
+
+<pre data-lang="sh">piperine run look --reltol 1e-6 --sweeps rd=6e3:18e3:4e3 --print drain --from 150e-9 --plot step.svg</pre>
+
+<p>Two things a sweep is not. It is not the <code>dc</code> analysis, which steps one param inside a single analysis and solves an operating point at each value; a sweep repeats a whole run, of any analysis, at each point. And it does not choose anything: it reports. When what you want from the loop is a decision at each step, try this value only if the last one failed, or stop at the first that passes, write the loop yourself in a host program (chapter 23).</p>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>The map used a step of 1&nbsp;kΩ and found a best gain margin of 0.15. Sweep again around the best cell only, <code>vg</code> from 0.84&nbsp;V to 0.88&nbsp;V in steps of 5&nbsp;mV and <code>rd</code> from 15&nbsp;kΩ to 17&nbsp;kΩ in steps of 250&nbsp;Ω. How many runs is that, and does the best margin move? Then run <code>corners</code> at that design, with <code>--param vg=…</code> and <code>--param rd=…</code>. How many of the nine does it pass?</p>
+</div>
+</section>
+
