@@ -1,0 +1,62 @@
+[package]
+name = "stage"
+version = "0.1.0"
+
+[run.look]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+
+[run.size]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+reltol = 1e-6
+streams = ["sim"]
+optimize = { vary = ["vg", "rd"], objectives = ["gain"], constraints = ["speed", "bias", "power"] }
+
+[run.spread]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+reltol = 1e-6
+streams = ["sim"]
+params = { vg = 0.8547, rd = 16.69e3 }
+mc = { draws = 500, seed = 1, constraints = ["gain", "speed", "bias", "power"] }
+vary = [
+    { param = "rd", dist = "normal", rel = 0.01 },
+    { param = "cl.c", dist = "normal", rel = 0.05 },
+    { param = "m1.k", dist = "normal", rel = 0.05 },
+    { param = "m1.vt", dist = "normal", sigma = 10e-3 },
+]
+
+[run.center]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+reltol = 1e-6
+streams = ["sim"]
+params = { vg = 0.8547, rd = 16.69e3 }
+mc = { draws = 100, seed = 1, constraints = ["gain", "speed", "bias", "power"] }
+vary = [
+    { param = "rd", dist = "normal", rel = 0.01 },
+    { param = "cl.c", dist = "normal", rel = 0.05 },
+    { param = "m1.k", dist = "normal", rel = 0.05 },
+    { param = "m1.vt", dist = "normal", sigma = 10e-3 },
+]
+optimize = { vary = ["vg", "rd"], objective = "yield", max_iterations = 40 }
+
+[run.proof]
+bench = "benches/stage.msl"
+analysis = "transient"
+stop = 1e-6
+reltol = 1e-6
+streams = ["sim"]
+params = { vg = 0.8496, rd = 15.42e3 }
+mc = { draws = 500, seed = 1, constraints = ["gain", "speed", "bias", "power"] }
+vary = [
+    { param = "rd", dist = "normal", rel = 0.01 },
+    { param = "cl.c", dist = "normal", rel = 0.05 },
+    { param = "m1.k", dist = "normal", rel = 0.05 },
+    { param = "m1.vt", dist = "normal", sigma = 10e-3 },
+]

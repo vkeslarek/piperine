@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::IrNetId;
 
 /// For each net, the nets its undelayed drives read, each with a label for the drive that reads. A net is told by a `Net`: its
-/// id, or the part of it a graph keeps apart.
-pub(in crate::elaboration) struct ReadGraph<Net = IrNetId> {
+/// id, or the part of it a graph keeps apart; the check asks the same of the carriers a module defines, by their declarations.
+pub(crate) struct ReadGraph<Net = IrNetId> {
     /// The reads of each net that has an undelayed drive.
     reads: BTreeMap<Net, Vec<(Net, String)>>,
     /// The nets the last search visited (see [`ReadGraph::net_visits`]).
@@ -53,7 +53,7 @@ impl<Net> Default for ReadGraph<Net> {
 
 impl<Net: Copy + Ord> ReadGraph<Net> {
     /// Record that the undelayed drive `label` of `target` reads each of `sources`.
-    pub(in crate::elaboration) fn add(&mut self, target: Net, sources: impl IntoIterator<Item = Net>, label: &str) {
+    pub(crate) fn add(&mut self, target: Net, sources: impl IntoIterator<Item = Net>, label: &str) {
         self.reads.entry(target).or_default().extend(sources.into_iter().map(|source| (source, label.to_string())));
     }
 
@@ -75,7 +75,7 @@ impl<Net: Copy + Ord> ReadGraph<Net> {
 
     /// The components that hold a loop (more than one net, or a net that reads itself), each as its nets in order, the
     /// components in the order of their first net.
-    pub(in crate::elaboration) fn loops(&self) -> Vec<Vec<Net>> {
+    pub(crate) fn loops(&self) -> Vec<Vec<Net>> {
         self.visits.set(0);
         let mut discovery = SearchState::<Net>::default();
         for start in self.reads.keys().copied() {

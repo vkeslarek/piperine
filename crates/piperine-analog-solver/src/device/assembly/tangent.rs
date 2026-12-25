@@ -289,6 +289,7 @@ impl Assembly {
     /// Instance `index` along `motion` at the solution and in the environment of `solve`, for which it was evaluated.
     pub(super) fn instance_motion<'a>(&'a self, index: usize, solve: (&'a [f64], SolveEnvironment), motion: ReadMotion<'a>) -> Result<InstanceMotion<'a>, AnalogError> {
         let state = &self.state[index];
+        let motion = ReadMotion { tolerances: &self.tolerances, ..motion };
         InstanceMotion::new(&self.plan.instances[index], state, self.reads_at(solve.0, solve.1, state), motion)
     }
 

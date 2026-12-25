@@ -1,5 +1,5 @@
 //! items: 8/4
-//! expect: refuse E0304 at 7:13
+//! expect: refuse E0317 at 7:13
 
 module Depth<const N: u32>(a: Electrical) where N >= 2 { }
 module Top() {

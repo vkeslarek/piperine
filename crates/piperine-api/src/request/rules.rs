@@ -5,7 +5,7 @@ use piperine_language::msl::Span;
 use piperine_digital_solver::tick::TickResolution;
 use piperine_solver::prelude::TransientAnalysisOptions;
 
-use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, FourierRequest, OutputTarget, PlotTarget, PointLimit, RawFormat, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
+use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, FourierRequest, OutputDestination, PlotTarget, PointLimit, RawFormat, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
 use crate::failure::Failure;
 use crate::fourier::Fourier;
 
@@ -264,7 +264,7 @@ impl Rules<'_> {
         let keys = self.keys;
         let mut dashed = [("raw", &keys.raw), ("csv", &keys.csv), ("records", &keys.records), ("plot", &keys.plot)]
             .into_iter()
-            .filter_map(|(key, given)| given.as_ref().filter(|given| OutputTarget::read(&given.value) == OutputTarget::StandardOutput).map(|given| (key, given.at)));
+            .filter_map(|(key, given)| given.as_ref().filter(|given| OutputDestination::read(&given.value) == OutputDestination::StandardOutput).map(|given| (key, given.at)));
         let (Some((first, _)), Some((second, at))) = (dashed.next(), dashed.next()) else { return Ok(()) };
         let message = format!("run `{}`: `{first}` and `{second}` cannot both be `-`: standard output holds one of them", self.name);
         Err(self.fault(at, message, &format!("standard output is `{first}`'s")))

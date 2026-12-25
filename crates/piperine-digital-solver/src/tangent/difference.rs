@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::ops::Range;
 
-use piperine_abi::difference::{CentralDifference, ReadRise};
+use piperine_abi::difference::{CentralDifference, MovedFunction, MovedRead};
 use piperine_abi::shape::specification::Aspect;
 
 use crate::error::DigitalError;
@@ -248,6 +248,9 @@ pub(crate) trait CallPoint {
     /// The value of the real `source`.
     fn value(&self, source: MovedSource) -> f64;
 
+    /// The absolute tolerance the owner holds `source` to; 0 of what no solve finds.
+    fn tolerance(&self, source: MovedSource) -> f64;
+
     /// What the call gives with each real of `moves` moved by the number beside it; `None` when it fails.
     fn outputs(&mut self, moves: &[(MovedSource, f64)]) -> Option<Vec<CallOutput>>;
 }
@@ -306,16 +309,32 @@ impl CallDifference<'_> {
             return Err(DigitalError::broken_gradients(format!("the owner gave {} as the scale of a param, which is no step", self.scale)));
         }
         let first = CentralDifference::RELATIVE_STEP * self.scale;
-        let steps = RefCell::new(CallSteps { difference: self, motion, point, ends: Vec::new(), alone: Vec::new() });
+        let steps = RefCell::new(CallSteps { difference: self, motion, point, given: BTreeMap::new() });
         let mut step = first;
         for _ in 0..=CentralDifference::SHORTER {
-            let ends = steps.borrow_mut().ends(step).cloned();
+            let ends = steps.borrow_mut().ends(step);
             if let Some(ends) = ends {
+                if !self.keeps_beside_still(&steps, first) {
+                    break;
+                }
                 return Ok(self.slopes(&steps, first, &ends));
             }
             step /= CentralDifference::SHRINK;
         }
         Ok(self.doubted(self.changes()))
+    }
+
+    /// Whether the call gives the same, but for its reals, when the reads the param leaves still move by a step of their own size: one that
+    /// stands on the level of an `if` does not. `first` is the first step of the param, over which it gives the same.
+    fn keeps_beside_still(&self, steps: &RefCell<CallSteps<'_, '_>>, first: f64) -> bool {
+        let difference = CentralDifference { step: first, middle: 0.0 };
+        let mut steps = steps.borrow_mut();
+        let mut kept = KeptCall { steps: &mut steps };
+        if !difference.leaves_still(&kept.reads()) {
+            return true;
+        }
+        let Ok(slope) = difference.slope(&mut kept);
+        slope.is_some()
     }
 
     /// The derivative of everything the call gave, from the calls of `steps`, the first of them at the step `first`; `ends` is what it
@@ -346,7 +365,7 @@ impl CallDifference<'_> {
         let middle = self.base[position].after;
         let moved = |step: f64| {
             let far = |outputs: &[CallOutput]| (outputs[position].after - middle).abs();
-            steps.borrow_mut().ends(step).map_or(f64::INFINITY, |(ahead, behind)| far(ahead).max(far(behind)))
+            steps.borrow_mut().ends(step).map_or(f64::INFINITY, |(ahead, behind)| far(&ahead).max(far(&behind)))
         };
         let shortest = first / CentralDifference::SHRINK.powi(CentralDifference::SHORTER);
         let (wide, narrow) = (moved(shortest * CentralDifference::SHRINK), moved(shortest));
@@ -359,25 +378,14 @@ impl CallDifference<'_> {
     /// The derivative of the real `of` of what the call gave at `position`.
     fn slope(&self, steps: &RefCell<CallSteps<'_, '_>>, first: f64, position: usize, of: &dyn Fn(&CallOutput) -> f64) -> RealTangent {
         let middle = of(&self.base[position]);
-        let ends = |step: f64| -> Result<(f64, f64), Infallible> {
-            Ok(steps.borrow_mut().ends(step).map_or((f64::NAN, f64::NAN), |(ahead, behind)| (of(&ahead[position]), of(&behind[position]))))
-        };
         if !middle.is_finite() {
             // a delay that never ends, for one: it does not move, or it has no slope
-            let Ok((ahead, behind)) = ends(first);
+            let (ahead, behind) = steps.borrow_mut().ends(first).map_or((f64::NAN, f64::NAN), |(ahead, behind)| (of(&ahead[position]), of(&behind[position])));
             let still = ahead.to_bits() == middle.to_bits() && behind.to_bits() == middle.to_bits();
             return if still { RealTangent::Known(0.0) } else { RealTangent::Missing(self.no_slope()) };
         }
-        let Ok(slope) = CentralDifference { step: first, middle }.slope(ends, |step| Ok(steps.borrow_mut().alone(step, position, of)));
+        let Ok(slope) = CentralDifference { step: first, middle }.slope(&mut GivenReal { steps: &mut steps.borrow_mut(), position, of });
         slope.map_or(RealTangent::Missing(self.no_slope()), RealTangent::Known)
-    }
-
-    /// What the call gives with its reads moved by `moves` and by their opposites; `None` when either fails or is not the same but for
-    /// its reals.
-    fn both(&self, moves: &[(MovedSource, f64)], point: &mut dyn CallPoint) -> Option<MovedOutputs> {
-        let opposite: Vec<(MovedSource, f64)> = moves.iter().map(|(source, change)| (*source, -change)).collect();
-        let (ahead, behind) = (point.outputs(moves)?, point.outputs(&opposite)?);
-        (self.is_alike(&ahead) && self.is_alike(&behind)).then_some((ahead, behind))
     }
 
     /// Whether `outputs` are what the call gave but for its reals, and but for what it rounded.
@@ -442,7 +450,7 @@ impl CallDifference<'_> {
     }
 }
 
-/// The calls of one difference, by step: each step is called once, whatever the reals it gives.
+/// The calls of one difference, by what each moved: each is made once, whatever the reals it gives.
 struct CallSteps<'s, 'p> {
     /// The difference.
     difference: &'s CallDifference<'s>,
@@ -450,46 +458,73 @@ struct CallSteps<'s, 'p> {
     motion: Vec<(MovedSource, f64)>,
     /// The call.
     point: &'s mut (dyn CallPoint + 'p),
-    /// What the call gave at each step taken; `None` when it was not the same but for its reals.
-    ends: Vec<(f64, Option<MovedOutputs>)>,
-    /// What it gave with each real that moves moved alone, at each step that was asked for.
-    alone: Vec<(f64, Vec<Option<Vec<CallOutput>>>)>,
+    /// What the call gave, by the reals moved, each by its position in `motion` and the bits of its change; `None` when it failed or was not
+    /// the same but for its reals.
+    given: BTreeMap<Vec<(usize, u64)>, Option<Vec<CallOutput>>>,
 }
 
 impl CallSteps<'_, '_> {
-    /// What the call gives `step` ahead and `step` behind; `None` when that is not the same but for its reals.
-    fn ends(&mut self, step: f64) -> Option<&MovedOutputs> {
-        let taken = match self.ends.iter().position(|(taken, _)| taken.to_bits() == step.to_bits()) {
-            Some(taken) => taken,
-            None => {
-                let moves: Vec<(MovedSource, f64)> = self.motion.iter().map(|(source, tangent)| (*source, tangent * step)).collect();
-                let ends = self.difference.both(&moves, &mut *self.point);
-                self.ends.push((step, ends));
-                self.ends.len() - 1
-            }
-        };
-        self.ends[taken].1.as_ref()
+    /// The reals that move.
+    fn reads(&self) -> Vec<MovedRead> {
+        let read = |(source, motion): &(MovedSource, f64)| MovedRead { value: self.point.value(*source), motion: *motion, tolerance: self.point.tolerance(*source) };
+        self.motion.iter().map(read).collect()
     }
 
-    /// How far each real that moves changes the real `of` of what the call gave at `position`, alone and `step` ahead.
-    fn alone(&mut self, step: f64, position: usize, of: &dyn Fn(&CallOutput) -> f64) -> Vec<ReadRise> {
-        let taken = match self.alone.iter().position(|(taken, _)| taken.to_bits() == step.to_bits()) {
-            Some(taken) => taken,
-            None => {
-                let mut calls = Vec::with_capacity(self.motion.len());
-                for (source, tangent) in &self.motion {
-                    calls.push(self.point.outputs(&[(*source, tangent * step)]).filter(|given| self.difference.is_alike(given)));
-                }
-                self.alone.push((step, calls));
-                self.alone.len() - 1
-            }
+    /// What the call gives with each real of `moves` moved by the number beside it.
+    fn moved(&mut self, moves: &[(usize, f64)]) -> Option<&Vec<CallOutput>> {
+        let CallSteps { difference, motion, point, given } = self;
+        let made = || {
+            let moves: Vec<(MovedSource, f64)> = moves.iter().map(|(position, change)| (motion[*position].0, *change)).collect();
+            point.outputs(&moves).filter(|given| difference.is_alike(given))
         };
-        let middle = of(&self.difference.base[position]);
-        let rise = |((source, tangent), given): (&(MovedSource, f64), &Option<Vec<CallOutput>>)| ReadRise {
-            rise: given.as_ref().map_or(f64::NAN, |given| of(&given[position]) - middle),
-            value: self.point.value(*source),
-            change: tangent * step,
-        };
-        self.motion.iter().zip(&self.alone[taken].1).map(rise).collect()
+        given.entry(moves.iter().map(|(position, change)| (*position, change.to_bits())).collect()).or_insert_with(made).as_ref()
+    }
+
+    /// What the call gives with every real moved `step` ahead and `step` behind; `None` when either is not the same but for its reals.
+    fn ends(&mut self, step: f64) -> Option<MovedOutputs> {
+        let moves = |step: f64| self.motion.iter().enumerate().map(|(position, (_, tangent))| (position, tangent * step)).collect::<Vec<_>>();
+        let (ahead, behind) = (moves(step), moves(-step));
+        let ahead = self.moved(&ahead)?.clone();
+        Some((ahead, self.moved(&behind)?.clone()))
+    }
+}
+
+/// Whether a call gives the same but for its reals, as a function of what it reads: 0 where it does, and no number where it does not.
+struct KeptCall<'g, 's, 'p> {
+    /// The calls.
+    steps: &'g mut CallSteps<'s, 'p>,
+}
+
+impl MovedFunction for KeptCall<'_, '_, '_> {
+    type Error = Infallible;
+
+    fn reads(&self) -> Vec<MovedRead> {
+        self.steps.reads()
+    }
+
+    fn moved(&mut self, moves: &[(usize, f64)]) -> Result<f64, Infallible> {
+        Ok(self.steps.moved(moves).map_or(f64::NAN, |_| 0.0))
+    }
+}
+
+/// One real of what a call gave at a position, as a function of what the call reads.
+struct GivenReal<'g, 's, 'p> {
+    /// The calls.
+    steps: &'g mut CallSteps<'s, 'p>,
+    /// The position.
+    position: usize,
+    /// The real.
+    of: &'g dyn Fn(&CallOutput) -> f64,
+}
+
+impl MovedFunction for GivenReal<'_, '_, '_> {
+    type Error = Infallible;
+
+    fn reads(&self) -> Vec<MovedRead> {
+        self.steps.reads()
+    }
+
+    fn moved(&mut self, moves: &[(usize, f64)]) -> Result<f64, Infallible> {
+        Ok(self.steps.moved(moves).map_or(f64::NAN, |given| (self.of)(&given[self.position])))
     }
 }

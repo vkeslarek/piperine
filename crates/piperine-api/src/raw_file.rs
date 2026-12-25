@@ -811,7 +811,7 @@ mod tests {
     }
 
     #[test]
-    fn the_ascii_form_writes_a_complex_value_as_re_comma_im() {
+    fn the_ascii_form_writes_a_complex_value_as_its_real_part_a_comma_and_its_imaginary_part() {
         let values = " 0\t1.000000000000000e+03,0.000000000000000e+00\n\t5.000000000000000e-01,-2.500000000000000e-01\n";
         assert_eq!(WrittenFile::values(&WrittenFile::complex()), values);
     }

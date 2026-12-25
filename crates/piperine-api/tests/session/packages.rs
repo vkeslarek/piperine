@@ -14,7 +14,7 @@ struct PackageFamily {
 
 impl PackageFamily {
     /// `app` alone, with the given lines after `[package]`.
-    fn with_app(rest: &str) -> PackageFamily {
+    fn with_application(rest: &str) -> PackageFamily {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let base = directory.path().canonicalize().expect("a canonical path");
         let family = PackageFamily { _directory: directory, base };
@@ -41,13 +41,13 @@ impl PackageFamily {
         directory.to_str().expect("a UTF-8 path").to_string()
     }
 
-    fn app(&self) -> PathBuf {
+    fn application(&self) -> PathBuf {
         self.base.join("app")
     }
 
     /// The bytes of a file of `app`.
     fn read(&self, file: &str) -> Vec<u8> {
-        std::fs::read(self.app().join(file)).unwrap_or_else(|error| panic!("{file}: {error}"))
+        std::fs::read(self.application().join(file)).unwrap_or_else(|error| panic!("{file}: {error}"))
     }
 }
 
@@ -67,10 +67,10 @@ impl Refusal {
 #[test]
 fn add_names_a_path_dependency_by_its_package() {
     // CLP-01 AC 2: the directory is `parts`, the package `resistors`
-    let family = PackageFamily::with_app("");
+    let family = PackageFamily::with_application("");
     family.package("parts", "resistors", "");
     let source = ManifestSource::Path("../parts".into());
-    let added = Packages::add(&family.app(), None, &source, Resolution::default()).unwrap_or_else(|failure| panic!("{failure}"));
+    let added = Packages::add(&family.application(), None, &source, Resolution::default()).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!((added.name.as_str(), added.source), ("resistors", source));
     let manifest = String::from_utf8(family.read("Piperine.toml")).expect("text");
     assert!(manifest.contains("resistors = { path = \"../parts\" }"), "{manifest}");
@@ -79,10 +79,10 @@ fn add_names_a_path_dependency_by_its_package() {
 #[test]
 fn add_names_a_git_dependency_by_its_url() {
     // A15: the last segment of the URL, without `.git`
-    let family = PackageFamily::with_app("");
+    let family = PackageFamily::with_application("");
     let url = family.repository("lib.git", "lib");
     let source = ManifestSource::Git { url, reference: GitRef::DefaultBranch };
-    let added = Packages::add(&family.app(), None, &source, Resolution::default()).unwrap_or_else(|failure| panic!("{failure}"));
+    let added = Packages::add(&family.application(), None, &source, Resolution::default()).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(added.name, "lib");
     let lockfile = String::from_utf8(family.read("Piperine.lock")).expect("text");
     assert!(lockfile.contains("name = \"lib\""), "{lockfile}");
@@ -91,10 +91,10 @@ fn add_names_a_git_dependency_by_its_url() {
 #[test]
 fn add_of_a_present_name_is_p0010() {
     // CLP-01 AC 3
-    let family = PackageFamily::with_app("\n[dependencies]\nparts = { path = \"../parts\" }\n");
+    let family = PackageFamily::with_application("\n[dependencies]\nparts = { path = \"../parts\" }\n");
     family.package("parts", "parts", "");
     let before = family.read("Piperine.toml");
-    let (code, message) = Refusal::of(Packages::add(&family.app(), None, &ManifestSource::Path("../parts".into()), Resolution::default()));
+    let (code, message) = Refusal::of(Packages::add(&family.application(), None, &ManifestSource::Path("../parts".into()), Resolution::default()));
     assert_eq!((code.as_str(), message.as_str()), ("P0010", "`parts` is already a dependency of `app`"));
     assert_eq!(family.read("Piperine.toml"), before);
 }
@@ -102,14 +102,14 @@ fn add_of_a_present_name_is_p0010() {
 #[test]
 fn a_failed_resolution_restores_the_manifest_and_leaves_the_lockfile() {
     // CLP-01 AC 6: the package has no crate root, so the resolution fails after the manifest is written
-    let family = PackageFamily::with_app("");
+    let family = PackageFamily::with_application("");
     let url = family.repository("lib", "lib");
-    Packages::add(&family.app(), None, &ManifestSource::Git { url, reference: GitRef::DefaultBranch }, Resolution::default()).unwrap_or_else(|failure| panic!("{failure}"));
+    Packages::add(&family.application(), None, &ManifestSource::Git { url, reference: GitRef::DefaultBranch }, Resolution::default()).unwrap_or_else(|failure| panic!("{failure}"));
     family.package("parts", "parts", "");
     std::fs::remove_file(family.base.join("parts/src/lib.msl")).expect("the crate root goes");
     let (manifest, lockfile) = (family.read("Piperine.toml"), family.read("Piperine.lock"));
     assert!(String::from_utf8_lossy(&lockfile).contains("[[package]]"), "an entry before");
-    let (code, _) = Refusal::of(Packages::add(&family.app(), Some("other"), &ManifestSource::Path("../parts".into()), Resolution::default()));
+    let (code, _) = Refusal::of(Packages::add(&family.application(), Some("other"), &ManifestSource::Path("../parts".into()), Resolution::default()));
     assert_eq!(code, "E0175");
     assert_eq!(family.read("Piperine.toml"), manifest);
     assert_eq!(family.read("Piperine.lock"), lockfile);
@@ -118,10 +118,10 @@ fn a_failed_resolution_restores_the_manifest_and_leaves_the_lockfile() {
 #[test]
 fn add_of_a_path_without_a_manifest_is_the_resolvers_error() {
     // CLP-01 AC 5, with the name asked for and without it
-    let family = PackageFamily::with_app("");
+    let family = PackageFamily::with_application("");
     let before = family.read("Piperine.toml");
     for name in [None, Some("parts")] {
-        let (code, message) = Refusal::of(Packages::add(&family.app(), name, &ManifestSource::Path("../nothing".into()), Resolution::default()));
+        let (code, message) = Refusal::of(Packages::add(&family.application(), name, &ManifestSource::Path("../nothing".into()), Resolution::default()));
         assert_eq!(code, "E0172", "{name:?}");
         assert!(message.contains("nothing") && message.contains("no `Piperine.toml` there"), "{message}");
         assert_eq!(family.read("Piperine.toml"), before, "{name:?}");
@@ -129,26 +129,26 @@ fn add_of_a_path_without_a_manifest_is_the_resolvers_error() {
 }
 
 #[test]
-fn remove_of_an_absent_name_lists_the_dependencies() {
+fn removing_an_absent_name_through_the_host_lists_the_dependencies() {
     // CLP-02 AC 9, the names in the order written
-    let family = PackageFamily::with_app("\n[dependencies]\nzeta = { path = \"../zeta\" }\nalpha = { path = \"../alpha\" }\n");
-    let (code, message) = Refusal::of(Packages::remove(&family.app(), "gamma", Resolution::default()));
+    let family = PackageFamily::with_application("\n[dependencies]\nzeta = { path = \"../zeta\" }\nalpha = { path = \"../alpha\" }\n");
+    let (code, message) = Refusal::of(Packages::remove(&family.application(), "gamma", Resolution::default()));
     assert_eq!(code, "P0010");
     assert_eq!(message, "`gamma` is not a dependency of `app`: its dependencies are `zeta`, `alpha`");
-    let none = PackageFamily::with_app("");
-    let (_, message) = Refusal::of(Packages::remove(&none.app(), "gamma", Resolution::default()));
+    let none = PackageFamily::with_application("");
+    let (_, message) = Refusal::of(Packages::remove(&none.application(), "gamma", Resolution::default()));
     assert_eq!(message, "`gamma` is not a dependency of `app`: it has no dependency");
 }
 
 #[test]
 fn update_of_an_unlocked_name_lists_the_locked_packages() {
     // CLP-03 AC 3
-    let family = PackageFamily::with_app("");
-    let (code, message) = Refusal::of(Packages::update(&family.app(), Some("gamma"), Resolution::default()));
+    let family = PackageFamily::with_application("");
+    let (code, message) = Refusal::of(Packages::update(&family.application(), Some("gamma"), Resolution::default()));
     assert_eq!((code.as_str(), message.as_str()), ("P0010", "`gamma` is not a package of the lockfile: the lockfile is empty"));
     let url = family.repository("lib", "lib");
-    Packages::add(&family.app(), None, &ManifestSource::Git { url, reference: GitRef::DefaultBranch }, Resolution::default()).unwrap_or_else(|failure| panic!("{failure}"));
-    let (_, message) = Refusal::of(Packages::update(&family.app(), Some("gamma"), Resolution::default()));
+    Packages::add(&family.application(), None, &ManifestSource::Git { url, reference: GitRef::DefaultBranch }, Resolution::default()).unwrap_or_else(|failure| panic!("{failure}"));
+    let (_, message) = Refusal::of(Packages::update(&family.application(), Some("gamma"), Resolution::default()));
     assert_eq!(message, "`gamma` is not a package of the lockfile: it locks `lib`");
 }
 
@@ -157,17 +157,17 @@ fn root_outside_a_package_is_e0170() {
     let directory = tempfile::tempdir().expect("a temporary directory");
     let (code, _) = Refusal::of(Packages::root(Some(directory.path())));
     assert_eq!(code, "E0170");
-    let family = PackageFamily::with_app("");
-    let app: &Path = &family.app();
+    let family = PackageFamily::with_application("");
+    let app: &Path = &family.application();
     assert_eq!(Packages::root(Some(app)).unwrap_or_else(|failure| panic!("{failure}")), app);
 }
 
 #[test]
 fn a_typed_path_is_written_relative_to_the_manifest() {
     // a path is read where it is typed, as cargo reads it, and written from the package's directory
-    let family = PackageFamily::with_app("");
+    let family = PackageFamily::with_application("");
     family.package("parts", "parts", "");
-    let (app, base) = (family.app(), family.base.clone());
+    let (app, base) = (family.application(), family.base.clone());
     let written = |from: &Path, path: &str| match Packages::written_source(&app, from, &ManifestSource::Path(path.into())) {
         Ok(ManifestSource::Path(written)) => written,
         other => panic!("{path} from {}: {other:?}", from.display()),
@@ -185,10 +185,10 @@ fn a_typed_path_is_written_relative_to_the_manifest() {
 #[test]
 fn a_typed_path_through_a_link_names_the_directory_the_system_reads() {
     // `link` leads to `deep/inner`, so `link/../parts` is `deep/parts`, not `parts`
-    let family = PackageFamily::with_app("");
+    let family = PackageFamily::with_application("");
     std::fs::create_dir_all(family.base.join("deep/inner")).expect("the directory");
     family.package("deep/parts", "parts", "");
     std::os::unix::fs::symlink(family.base.join("deep/inner"), family.base.join("link")).expect("the link");
-    let written = Packages::written_source(&family.app(), &family.base, &ManifestSource::Path("link/../parts".into()));
+    let written = Packages::written_source(&family.application(), &family.base, &ManifestSource::Path("link/../parts".into()));
     assert_eq!(written.unwrap_or_else(|failure| panic!("{failure}")), ManifestSource::Path("../deep/parts".into()));
 }

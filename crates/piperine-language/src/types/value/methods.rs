@@ -195,7 +195,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// Whether `receiver`, of type `read`, is of the type the callee path `callee` names: `S::f(x)` and `T::f(x)` call the function on
-    /// an `S` or a `T` (§3.7.8), so an `x` of another type is `E0180`, never the call of that type's own `impl`. A path through the
+    /// an `S` or a `T` (§3.7.8), so an `x` of another type is `E0180`, through a parameter `E0187`, never the call of that type's own `impl`. A path through the
     /// trait names no type and takes any; `G::f(x)` with no arguments written takes any `G`.
     fn receiver_is_of_the_owner(&mut self, callee: BodyExpressionId, receiver: BodyExpressionId, read: &CheckedType) -> bool {
         let Some(owner) = self.path_owner_type(callee) else { return true };
@@ -208,7 +208,10 @@ impl ExpressionTyping<'_, '_> {
         };
         if !fits {
             let (file, span) = (self.file_of_expression(receiver), self.state.design.expression_node(receiver).span);
-            self.mismatch(file, span, &owner, read);
+            // `T::f(x)` is a call through a bound (§3.2.18)
+            let code = if self.is_called_by_a_trait(callee) { "E0187" } else { "E0180" };
+            let (wanted, found) = (owner.name(self.state.design), read.name(self.state.design));
+            self.mismatch_coded(file, span, code, &wanted, &found);
         }
         fits
     }

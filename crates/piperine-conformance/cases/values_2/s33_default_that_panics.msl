@@ -1,0 +1,12 @@
+//! items: 3.3.4
+//! expect: refuse E0104 at 6:48
+// §3.3.4: a `Default::default()` that stands as an initial value and panics is an error at elaboration, never a zero.
+
+struct Fuse { x: u8 }
+impl Default for Fuse { fn default() -> Self { panic("no fuse") } }
+impl Repr for Fuse {
+    const WIDTH: u32 = 1;
+    fn encode(self) -> [bool; 1] { [false] }
+    fn decode(levels: [bool; 1]) -> Option<Fuse> { None }
+}
+module Top() { signal f: Bit<Fuse>; }

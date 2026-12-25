@@ -455,7 +455,8 @@ and along a `transient`. Both are defined piece by piece:
    a param moves.
 6. **A param that only selects** (`match`, `if`, generation), or only feeds discrete values
    that are not real, has no gradient. The dependency analysis of §21 finds these, and the
-   host is told which. Neither has a structural param, a param that is no `f64`, a param of an
+   host is told which. Neither has a structural param, a param an initial value reads, itself or
+   through a param derived from it, a param that is no `f64`, a param of an
    `extern "osdi"` instance, or one the session excludes (`exclude_gradients`). A run that asks
    for the derivative by such a param is refused before it starts (`E0809`, naming the param and
    the reason); an entry of `exclude_gradients` that names no param is `E0801`.
@@ -474,6 +475,14 @@ gradient, and that is not 0. A value that is not a float has none: it acts on a 
 the events it causes. A param that reaches a device only through a param another instance
 derives from it has the derivative of the whole chain. Where a derivative cannot be given, the
 diagnostic stands in the place of the number, and it is never 0.
+
+An entry is known only to the rounding of the run (**PARA REVISAO**). Where a change of the param by
+its own size would move a solved value by about the rounding of that value or less, the derivative of
+the value may be noise of the solve, and it is printed as computed: a value the param does not move may
+have one that is not 0. What is computed from the value carries that noise times its own slope, so a
+margin that divides a small difference of such values by a small number may have a derivative far over
+the rounding of the margin that is noise all the same. No mark tells it: compare the derivative of the
+solved value, times the param, with the rounding of the value.
 
 **Where the diagnostics apply.**
 
@@ -508,6 +517,9 @@ diagnostic stands in the place of the number, and it is never 0.
   derivative by any param that moves the two apart.
 - Of a crossing that grazes or cannot be told, only the params that move something `e` reads lose the
   derivative (**PARA REVISAO**).
+- **A value on a corner or a jump** (`P0010`, **PARA REVISAO**): what a reaction or a device writes
+  where it jumps or turns a corner has no derivative by a param that moves what it reads, also when
+  the param moves it by less than its rounding.
 - A diagnostic replaces the number of every record and signal that depends on the named event,
   through whatever reads it, and of no other: the rest of the design keeps its numbers. The
   equations that a missing carrier or a missing event time reaches are those of its connected
@@ -606,6 +618,13 @@ than it changes the values.
   with the perturbation phasor in place of `dp`. A real carrier then carries the perturbation
   committed to it and event times move with it. `SampleHold` (§12.1) has its zero-order-hold
   response this way, with nothing written in the model.
+
+> **Amendment.** Rule 6: an initial value moves with the params it reads (§5.1.9), and through it all that
+> the run starts from: of a capacitor `c` that discharges into `r` from `= v0`, `d v(t)/d v0` is
+> `exp(-t / (r * c))`. An implementation that computes the initial value at elaboration does not carry that
+> motion, so a request for the derivative by such a param is refused (`E0809`), in every analysis, and never
+> answered without that share. `sens` refuses it with `P0010`, as it refuses a param others derive from.
+> Decided under the user's delegation, 2026-12-24; pending user review.
 
 > **Resolution.** "Real type" in rule 4 is a float type (`Float<N>`). In a composite value,
 > each float-typed leaf carries its own sensitivity and every other leaf carries none. Only

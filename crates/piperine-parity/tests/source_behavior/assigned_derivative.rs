@@ -62,6 +62,23 @@ fn a_ddx_through_a_closure_that_captured_a_function_is_the_slope_of_the_function
 }
 
 #[test]
+fn a_derivative_calls_the_function_last_given_where_the_code_runs_on() {
+    // `assigned_function_derivative.msl` at y = 0.7 and y = -0.7, the functions written there: `2 y^2` and `y^2`, 4 y and 2 y; `3 y^2`
+    // and `y^2`, 6 y and 2 y; `2 y`; `3 y`; `2 y^2` and `y^2`
+    let names = ["c.o[0]", "c.o[1]", "c.o[2]", "c.o[3]", "c.o[4]"];
+    for (top, expected) in [("High", [2.8, 4.2, 2.0, 3.0, 2.8]), ("Low", [-1.4, -1.4, 2.0, 3.0, -1.4])] {
+        let seen = RUN.operating_point("assigned_function_derivative.msl", top, &names);
+        for ((name, expected), seen) in names.into_iter().zip(expected).zip(seen) {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, name, Coordinate::OperatingPoint), expected, seen);
+        }
+    }
+    let project = ParityProject::new(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/structure/assigned_function_derivative.msl"));
+    let Err(refused) = project.compile("RefusedTop") else { panic!("two functions reach the call and it compiles") };
+    let codes: Vec<String> = refused.diagnostics.iter().map(|found| found.diagnostic.code.to_string()).collect();
+    assert_eq!(codes, ["E0459"]);
+}
+
+#[test]
 fn a_ddx_of_every_order_goes_through_a_closure_that_wraps_itself_in_the_block() {
     // `self_wrapped_block_derivative.msl` at y = 0.7: `y^4`, so 4 y^3 = 1.372, 12 y^2 = 5.88 and 24 y = 16.8
     let names = ["c.o[0]", "c.o[1]", "c.o[2]"];

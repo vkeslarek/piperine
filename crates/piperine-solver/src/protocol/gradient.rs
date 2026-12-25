@@ -148,6 +148,8 @@ pub struct InstantMotion {
     pub time: Vec<Motion>,
     /// By param and position in the samples: the derivative along the motion of the instant.
     pub samples: Vec<Vec<Motion>>,
+    /// By position in the samples: the absolute tolerance Newton holds each to; empty where the solve gives no sample.
+    pub tolerances: Vec<f64>,
     /// The crossings that did not fire and may at any move of a param.
     pub uncertain: Vec<UncertainEvent>,
 }

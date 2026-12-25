@@ -93,13 +93,13 @@ impl CarrierLayout {
     }
 
     /// [`bytes`](Self::bytes) of a value of `ty` in the design `ir`: an enum constant is its
-    /// discriminant held as the tag. A type whose `Repr` the author wrote is a constant as its levels word alone, never as a
+    /// tag, the pattern of its discriminant. A type whose `Repr` the author wrote is a constant as its levels word alone, never as a
     /// variant, whose discriminant is another number.
     pub fn bytes_in(ir: &Ir, ty: &ValueType, value: TypeConstant) -> Option<Vec<u8>> {
         if ir.hand_written_levels(ty).is_some() && !matches!(value, TypeConstant::Integer(_)) {
             return None;
         }
-        match ir.discriminant(ty, value) {
+        match ir.tag_pattern(ty, value) {
             Some(tag) => Self::bytes(&ir.carried(ty), TypeConstant::Integer(tag)),
             None => Self::bytes(&ir.carried(ty), value),
         }

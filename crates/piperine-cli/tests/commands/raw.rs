@@ -265,3 +265,43 @@ fn a_sweep_writes_a_csv_of_dash_to_standard_output_alone() {
     assert!(report.contains("run family: ac, top Rc") && !report.contains("wrote "), "{report}");
     assert!(!directory.join("-").exists());
 }
+
+#[test]
+fn a_run_key_of_dash_is_standard_output_too() {
+    let project = RawProject::copied();
+    let manifest = project.directory.join("Piperine.toml");
+    let mut text = std::fs::read_to_string(&manifest).expect("the manifest");
+    for (run, keys) in [("table", "csv = \"-\""), ("lines", "records = \"-\"")] {
+        text.push_str(&format!("\n[run.{run}]\nanalysis = \"transient\"\nstop = 2e-6\nprint_step = 1e-6\nprint = [\"load\", \"level\"]\n{keys}\n"));
+    }
+    std::fs::write(&manifest, &text).expect("the manifest is written");
+    for (run, flag, file) in [("table", "--csv", "steps.csv"), ("lines", "--records", "steps.jsonl")] {
+        project.stdout(&["run", "steps", flag, file]);
+        let out = PiperineProcess::piperine_in(&project.directory, &["run", run]);
+        let report = PiperineProcess::text(&out.stderr);
+        assert_eq!(out.status.code(), Some(0), "{report}");
+        let written = std::fs::read_to_string(project.directory.join(file)).expect("the file");
+        assert_eq!(PiperineProcess::text(&out.stdout), written, "{run}");
+        assert!(report.lines().any(|line| line == format!("run {run}: transient, top Top")), "{report}");
+    }
+    // a fault of one run refuses the manifest, so this one is written after the others have run
+    text.push_str("\n[run.both]\nanalysis = \"op\"\ncsv = \"-\"\nrecords = \"-\"\n");
+    std::fs::write(&manifest, text).expect("the manifest is written");
+    let message = RawProject::refused_before_the_compile(&project.directory, &["both"]);
+    assert!(message.contains("P0010") && message.contains("`csv` and `records` cannot both be `-`"), "{message}");
+    assert!(!project.directory.join("-").exists());
+}
+
+#[test]
+fn a_sweep_writes_records_of_dash_to_standard_output_alone() {
+    let (_held, directory) = ProjectDirectory::copy_of(&ProjectDirectory::fixture("batches"), "batches");
+    PiperineProcess::stdout_of(&PiperineProcess::piperine_in(&directory, &["run", "swept_divider", "--records", "points.jsonl"]));
+    let out = PiperineProcess::piperine_in(&directory, &["run", "swept_divider", "--records", "-"]);
+    let report = PiperineProcess::text(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{report}");
+    let written = std::fs::read_to_string(directory.join("points.jsonl")).expect("the file");
+    assert!(!written.is_empty(), "the points have records");
+    assert_eq!(PiperineProcess::text(&out.stdout), written);
+    assert!(report.contains("run swept_divider: transient, top Divider"), "{report}");
+    assert!(!directory.join("-").exists());
+}

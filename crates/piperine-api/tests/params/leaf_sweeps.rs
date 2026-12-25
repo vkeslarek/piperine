@@ -14,7 +14,9 @@ analog for Resistor { i(p, n) +> v(p, n) / r; }
 pub module Source(a: Electrical) { p: (f64, f64) = (1.0, 2.0); }
 analog for Source { v(a, gnd) +> p.0 * p.1; }
 pub module Bank(a: Electrical) { shape: (usize, f64) = (1, 1e3); for k in 0..shape.0 { let r = Resistor(a, gnd) { r: shape.1 }; } }
-module Top() { signal a: Electrical; let m = Source(a); let bank = Bank(a); }
+pub module Kept(b: Electrical) { p: (f64, f64) = (5.0, 2.0); signal held: Bit<f64> = p.0; }
+analog for Kept { v(b, gnd) +> 10.0 * held + p.0; }
+module Top() { signal a: Electrical; signal b: Electrical; let m = Source(a); let bank = Bank(a); let kept = Kept(b); }
 ";
 
 /// The design on disk and the requests of it.
@@ -77,6 +79,26 @@ fn a_dc_sweep_steps_one_leaf() {
     let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.columns[0], "Top.m.p.0");
     Leaves::assert_doubled(&table);
+}
+
+/// `held` starts at the first point's `p.0`, 1 and not the default 5, and keeps it over the sweep: 10 * 1 + 1, 2 and 3 (§5.1.9).
+#[test]
+fn an_initial_value_that_reads_the_swept_leaf_holds_its_first_point() {
+    let leaves = Leaves::open();
+    let mut spec = leaves.sweep_of("Top.kept.p.0");
+    spec.print = vec!["b".into()];
+    let mut session = leaves.session(&spec).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let volts: Vec<f64> = table
+        .rows
+        .iter()
+        .map(|row| match &row[1] {
+            TableCell::Real(volts) => *volts,
+            other => panic!("a real, found {other:?}"),
+        })
+        .collect();
+    assert_eq!(volts.len(), 3, "{table:?}");
+    assert!(volts.iter().zip([11.0, 12.0, 13.0]).all(|(volts, wanted)| (volts - wanted).abs() < 1e-9), "{volts:?}");
 }
 
 /// The same sweep at the last instant of a transient.

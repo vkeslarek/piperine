@@ -104,6 +104,16 @@ fn a_param_that_is_no_f64_and_one_that_makes_the_design_have_none() {
 }
 
 #[test]
+fn a_param_an_initial_value_reads_has_none_whatever_else_reads_it() {
+    // `start` gives the signal its initial value and scales the contribution, `v0` the node, `begin` derives `start`; `gain`, in the
+    // same contribution, has a gradient
+    let source = "pub module Cell(p: Electrical) { start: f64 = 2.0; gain: f64 = 1.0; signal level: Bit<f64> = start; }\nanalog for Cell { v(p) +> level * gain + start; }\nmodule Top() { begin: f64 = 1.0; v0: f64 = 1.0; signal a: Electrical; signal b: Electrical = v0; let cell = Cell(a) { start: 2.0 * begin }; }\nanalog for Top { i(b) +> v(b) * v0; }\n";
+    let design = GradientDesign { ir: SourceElaboration::ir(source, "Top") };
+    assert_eq!(design.answering(Err(GradientObstacle::InitialValue)), ["Top.begin", "Top.v0", "Top.cell.start"]);
+    assert_eq!(design.answering(Ok(())), ["Top.cell.gain"]);
+}
+
+#[test]
 fn a_request_reads_the_derived_params_and_what_an_event_moves_in_every_body() {
     let design = GradientDesign::new();
     let reads = |body: &str| design.reads(&["Top.load"], body);

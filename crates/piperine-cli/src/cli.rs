@@ -586,11 +586,6 @@ impl Cli {
             streams: texts("stream"),
             params: Vec::new(),
             param_texts: Cli::given_params(m),
-            csv: path("csv"),
-            records: path("records"),
-            plot: path("plot"),
-            raw: path("raw"),
-            raw_format: text("raw-format"),
             all_checks: m.get_flag("all-checks").then_some(true),
             reltol: real("reltol"),
             abstol: real("abstol"),
@@ -616,12 +611,24 @@ impl Cli {
             harmonics: count("harmonics"),
             gradients: texts("gradients"),
             exclude_gradients: texts("exclude-gradients"),
-            table_file: None,
-            record_file: None,
             sweeps: texts("sweeps"),
             mc: text("mc"),
             vary: texts("vary"),
             jobs: count("jobs").map(|jobs| jobs as usize),
+            ..Cli::output_overrides(m)
+        }
+    }
+
+    /// The files a run writes, as the flags name them; every other override is left unset.
+    fn output_overrides(m: &clap::ArgMatches) -> RequestOverrides {
+        let path = |id: &str| m.get_one::<PathBuf>(id).cloned();
+        RequestOverrides {
+            csv: path("csv"),
+            records: path("records"),
+            plot: path("plot"),
+            raw: path("raw"),
+            raw_format: m.get_one::<String>("raw-format").cloned(),
+            ..RequestOverrides::default()
         }
     }
 

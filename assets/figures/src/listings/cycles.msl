@@ -1,0 +1,39 @@
+module A2D(a: Electrical, out d: Bit = false) {
+    vth: f64 = 0.6;
+    hyst: f64 = 50m;
+    signal rising: Tracked;
+    signal falling: Tracked;
+}
+analog for A2D {
+    potential(rising) +> v(a) - vth - hyst / 2.0;
+    potential(falling) +> vth - hyst / 2.0 - v(a);
+}
+digital for A2D {
+    on above(rising) { d <- true; }
+    on above(falling) { d <- false; }
+}
+
+/// A sine voltage source.
+module Vsin(p: Electrical, n: Electrical) { amp: f64 = 1.0; f: f64 = 1k where f > 0.0; }
+analog for Vsin {
+    v(p, n) +> amp * (2.0 * PI * f * now()).sin();
+    bound_step(0.02 / f);
+}
+
+/// Counts rising edges of `pulse`.
+module EdgeCounter(in pulse: Bit, out count: Bit<u16> = 0) {}
+digital for EdgeCounter {
+    on pulse.rise() {
+        count <- count + 1;
+        emit("pulse", t: now(), n: count + 1);
+    }
+}
+
+module CycleCounter() {
+    signal vin: Electrical;
+    signal hit: Bit;
+    pub signal count: Bit<u16>;
+    let src = Vsin(vin, gnd) { amp: 1.0, f: 1k };
+    let cmp = A2D(vin, hit) { vth: 0.0, hyst: 0.2 };
+    let ctr = EdgeCounter(hit, count);
+}

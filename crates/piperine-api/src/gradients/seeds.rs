@@ -11,7 +11,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_abi::difference::{CentralDifference, ReadRise};
+use piperine_abi::difference::{CentralDifference, OwnFunction};
 use piperine_ir::Ir;
 use piperine_plan::GradientReads;
 use piperine_solver::prelude::{GradientParam, ParamTangent};
@@ -202,14 +202,12 @@ impl RealSlope {
     /// The derivative by differences over `scale`; `None` where they show none.
     fn over<E>(&self, scale: f64, real_at: &impl Fn(f64) -> Result<f64, E>) -> Result<Option<f64>, E> {
         let first = CentralDifference::RELATIVE_STEP * scale;
-        let ends = |step: f64| match (real_at(self.value + step), real_at(self.value - step)) {
-            (Ok(ahead), Ok(behind)) => Ok((ahead, behind)),
+        let real = |change: f64| match real_at(self.value + change) {
             // the code may refuse a value far from the one the param has: that step then tells nothing
-            _ if step > first => Ok((f64::NAN, f64::NAN)),
-            (Err(error), _) | (_, Err(error)) => Err(error),
+            Err(_) if change.abs() > first => Ok(f64::NAN),
+            given => given,
         };
-        let reads = |step: f64| -> Result<Vec<ReadRise>, E> { Ok(vec![ReadRise { rise: real_at(self.value + step)? - self.middle, value: self.value, change: step }]) };
-        CentralDifference { step: first, middle: self.middle }.slope(ends, reads)
+        CentralDifference { step: first, middle: self.middle }.slope(&mut OwnFunction { value: self.value, real })
     }
 }
 

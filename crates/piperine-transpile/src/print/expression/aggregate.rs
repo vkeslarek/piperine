@@ -74,10 +74,7 @@ impl ExpressionPrinter<'_> {
         // a payload held behind an `Rc` (R-4) is read as the value it holds
         let ValueType::Enum(owner) = self.ir.expression_type(expr).clone() else { return Err(self.unsupported(e, "a variant field of a value that is not an enum")) };
         let read = if piperine_ir::TypeReach::new(self.ir.types()).is_indirect(owner, &held) { "(*field_).clone()" } else { "field_" };
-        // a scrutinee that is itself a `match` or an `if` needs no parentheses (rustc warns of them): the field of a variant of
-        // a variant reads `match match ..`
-        let scrutinee = self.piece(expr)?;
-        let scrutinee = if ["match ", "if "].iter().any(|head| scrutinee.text.starts_with(head)) { scrutinee.text } else { scrutinee.at(Precedence::Atom) };
+        let scrutinee = self.piece(expr)?.scrutinee();
         Ok(ExpressionPiece::new(format!("match {scrutinee} {{ {name} {{ {label}: field_, .. }} => {read}, _ => runtime::Panic::raise({fault:?}.to_string()) }}"), Precedence::Atom))
     }
 

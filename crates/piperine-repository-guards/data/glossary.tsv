@@ -601,3 +601,11 @@ stateful	of an output that knows what it last wrote
 symbols	the names in a program's file
 timebase	the counter behind a PWM
 took	claimed, of a pin or a peripheral
+png	the Portable Network Graphics image format
+repl	the read, evaluate and print loop of the shell
+ascii	the 7-bit text code, and the text form of a raw file
+utc	coordinated universal time
+rgb	a colour as red, green and blue
+asctime	the date form of the C function of that name, as a raw file writes it
+notype	the variable type of a raw file for a value with no unit
+plotname	the header line of a raw file that names the analysis

@@ -14,7 +14,7 @@ mod grid;
 mod options;
 mod overrides;
 mod plot_target;
-mod output_target;
+mod output_destination;
 mod point_limit;
 mod raw_format;
 mod rules;
@@ -24,7 +24,7 @@ pub use grid::RequestGrid;
 pub use options::RequestOptions;
 pub use overrides::RequestOverrides;
 pub use plot_target::PlotTarget;
-pub use output_target::OutputTarget;
+pub use output_destination::OutputDestination;
 pub(crate) use point_limit::PointLimit;
 pub use raw_format::RawFormat;
 
@@ -425,7 +425,7 @@ impl RunSpec {
     /// Whether an output of the run takes standard output (a `csv`, a `records` or a `raw` of `-`), which then holds
     /// it alone: the rest of the report goes elsewhere. A text plot is part of the report.
     pub fn data_on_standard_output(&self) -> bool {
-        [&self.csv, &self.records, &self.raw].into_iter().flatten().any(|path| OutputTarget::read(path) == OutputTarget::StandardOutput)
+        [&self.csv, &self.records, &self.raw].into_iter().flatten().any(|path| OutputDestination::read(path) == OutputDestination::StandardOutput)
     }
 
     /// This request without its batch keys: what one point runs.

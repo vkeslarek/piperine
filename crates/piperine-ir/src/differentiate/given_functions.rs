@@ -2,7 +2,7 @@
 //! can be, and those the values of an enum over the leaves of chosen closures hold as what their closures captured.
 //!
 //! `held_functions` says what one local holds at one point. Here the question is about every value that can reach an expression,
-//! whatever the order the code runs in: a closure that wraps itself in a loop holds a value of its own enum, of no known depth, and
+//! whatever the order the code runs in, but for a read of a function whose value is known where it stands: a closure that wraps itself in a loop holds a value of its own enum, of no known depth, and
 //! each of them holds the same functions. The answer follows every write of the locals the value is read from, so it is true at any
 //! point; a source it cannot follow leaves no answer, and a call that needs one is refused.
 //!
@@ -91,6 +91,7 @@ impl Differentiation<'_> {
                     let held = *parts.get(part.pop()? as usize)?;
                     open.push((held, place, part));
                 }
+                Expression::Local(_) if part.is_empty() && let Some(function) = frame.function_reads.get(&at) => open.push((*function, place, part)),
                 Expression::Local(local) => {
                     if frame.written_in_part.contains(local) {
                         return None;

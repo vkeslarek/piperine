@@ -23,7 +23,7 @@ impl<'a> TypeCheck<'a> {
             }
             return;
         }
-        if !walk.done.insert((id, position, walk.scope)) {
+        if !walk.done.insert((id, position, walk.bound.current())) {
             return;
         }
         walk.on_stack.insert(id);
@@ -113,7 +113,7 @@ impl<'a> TypeCheck<'a> {
                     self.own(walk, origin, visit.recorded_type, &local.clone());
                 }
                 // Checked in every scope the read is visited in; reported once.
-                if !walk.bound.get(i as usize).copied().unwrap_or(false) && walk.unbound.insert(visit.id) {
+                if !walk.bound.holds(i) && walk.unbound.insert(visit.id) {
                     self.wrong(walk, origin.clone(), format!("local {i} read before its `let`"));
                 }
             }
@@ -240,7 +240,7 @@ impl<'a> TypeCheck<'a> {
             walk.pending.push(WalkStep::Expression(v, visit.position));
         }
         // The block's `let`s end with it.
-        let bound = walk.bound.clone();
+        let bound = walk.bound.current();
         walk.pending.push(WalkStep::Restore(bound));
     }
 
@@ -292,12 +292,10 @@ impl<'a> TypeCheck<'a> {
     /// A closure: a function type of as many parameters, a body of its result type, its parameters
     /// bound in its body only.
     fn closure(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, params: &[u32], body: ExpressionId) {
-        let outside = walk.bound.clone();
+        let outside = walk.bound.current();
         for p in params {
-            match walk.bound.get_mut(*p as usize) {
-                Some(slot) => *slot = true,
-                None if visit.first => self.wrong(walk, visit.origin.clone(), format!("closure parameter local {p} out of range")),
-                None => {}
+            if !walk.bound.bind(*p) && visit.first {
+                self.wrong(walk, visit.origin.clone(), format!("closure parameter local {p} out of range"));
             }
         }
         if visit.first {
@@ -311,7 +309,6 @@ impl<'a> TypeCheck<'a> {
                 other => self.wrong(walk, visit.origin.clone(), format!("a closure must have a function type, found {other}")),
             }
         }
-        walk.intern_scope();
         walk.pending.push(WalkStep::Expression(body, WalkPosition { closure: Some(visit.id), enclosing_loop: None, ..visit.position }));
         // The parameters end with the closure.
         walk.pending.push(WalkStep::Restore(outside));
@@ -325,11 +322,11 @@ impl<'a> TypeCheck<'a> {
             self.dispatch_shape(walk, visit, value, arms);
         }
         walk.pending.push(WalkStep::Expression(value, visit.position));
-        let outside = walk.bound.clone();
+        let outside = walk.bound.current();
         let inside = WalkPosition { closure: Some(visit.id), enclosing_loop: None, ..visit.position };
         for arm in arms {
             walk.pending.extend(arm.environment.iter().map(|local| WalkStep::Bind(*local)));
-            walk.pending.extend([WalkStep::Expression(arm.body, inside), WalkStep::Restore(outside.clone())]);
+            walk.pending.extend([WalkStep::Expression(arm.body, inside), WalkStep::Restore(outside)]);
         }
     }
 
@@ -713,7 +710,7 @@ impl<'a> TypeCheck<'a> {
     fn looping(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, kind: &Expression) {
         let (value_type, origin, position) = (visit.recorded_type, &visit.origin, visit.position);
         let inside = WalkPosition { conditional: true, enclosing_loop: Some(visit.id), ..position };
-        let outside = walk.bound.clone();
+        let outside = walk.bound.current();
         match kind {
             Expression::While { condition: cond, .. } => {
                 if visit.first {

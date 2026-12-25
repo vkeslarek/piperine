@@ -545,6 +545,8 @@ impl<'a> DcSolver<'a> {
     /// Carries the derivatives `request` names through the solve, read after it with [`gradients`](Self::gradients); a point of
     /// a sweep takes the request with its own values.
     pub fn with_gradients(mut self, request: GradientRequest) -> crate::circuit::result::Result<Self> {
+        let absolute = self.system.context.tolerances.absolute(self.system.circuit.netlist());
+        self.system.circuit.abi.analog.set_unknown_tolerances(absolute);
         // an equilibrium locates no crossing, so it has no time tolerance to give one
         self.gradients = Some(ForwardSensitivity::new(request, self.system.circuit, self.system.context.tolerances.gshunt, 0.0)?);
         Ok(self)
