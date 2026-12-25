@@ -27,19 +27,20 @@ flowchart LR
 
 <h3>Which stage reports which error</h3>
 
-<p>The specification gives every code a stage. A message tells you how far your source got, and that tells you where to look.</p>
+<p>The last line of a failed command names the stage that stopped, and that tells you how far your source got and where to look. The specification gives every code a stage too, with fewer words: its "elaboration" covers the three checks between the parse and the run.</p>
 
 <div class="table-wrap"><table>
-<thead><tr><th>Stage</th><th>What is known there</th><th>Codes, for example</th><th>Taught in</th></tr></thead>
+<thead><tr><th>The last line says</th><th>What was being checked</th><th>The specification's stage</th><th>Codes, for example</th><th>Taught in</th></tr></thead>
 <tbody>
-<tr><td>parse</td><td>the text of one file</td><td>E0903, a reserved word used as a name</td><td><a class="ch" href="#language">chapter 2</a>, <a class="ch" href="#cheatsheet">chapter 39</a></td></tr>
-<tr><td>package</td><td>the manifest and the crates it names</td><td>E0170, E0175</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
-<tr><td>elaboration</td><td>every name, every type, and the params of the top with their values</td><td>most codes from E01 to E04 and E06: E0180, a type that does not fit; E0220, a second driver; E0339, a loop of definitions</td><td><a class="ch" href="#errors">chapter 12</a></td></tr>
-<tr><td>run</td><td>the solve</td><td>the codes that begin with E05: E0501, E0503, E0506</td><td><a class="ch" href="#simulation">chapter 10</a>, <a class="ch" href="#solver">chapter 43</a></td></tr>
-<tr><td>host</td><td>the request of a run</td><td>E0801, P0010, P0012</td><td><a class="ch" href="#analyses">chapter 11</a>, <a class="ch" href="#host">chapter 42</a></td></tr>
+<tr><td><code>parse failed</code></td><td>the text of each file, and what each name refers to: the object model</td><td>parse; elaboration for a name</td><td>E0900, text that is no MSL; E0903, a reserved word as a name; E0161, a name that is not declared</td><td><a class="ch" href="#language">chapter 2</a>, <a class="ch" href="#cheatsheet">chapter 39</a></td></tr>
+<tr><td><code>the package failed</code></td><td>the manifest and the crates it names</td><td>package</td><td>E0170, E0175</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td><code>typeck failed</code></td><td>every type, every place a construct may stand, who drives what, and the top of the run</td><td>elaboration</td><td>E0432 and E0180, a type that does not fit; E0220, a second driver; E0339, a loop of definitions; P0003</td><td><a class="ch" href="#errors">chapter 12</a></td></tr>
+<tr><td><code>elaborate failed</code></td><td>the design with its values: params folded, instances walked</td><td>elaboration</td><td>E0317, a param that breaks its <code>where</code></td><td><a class="ch" href="#modules">chapter 5</a>, <a class="ch" href="#errors">chapter 12</a></td></tr>
+<tr><td><code>the … analysis failed</code></td><td>the solve</td><td>run</td><td>the codes that begin with E05: E0501, E0503, E0506</td><td><a class="ch" href="#simulation">chapter 10</a>, <a class="ch" href="#solver">chapter 43</a></td></tr>
+<tr><td><code>error: P0010: …</code>, with no other line</td><td>the request of a run</td><td>host</td><td>P0010, P0012, E0801</td><td><a class="ch" href="#analyses">chapter 11</a>, <a class="ch" href="#host">chapter 42</a></td></tr>
 </tbody></table></div>
 
-<p>The last line of the command names the stage too: <code>parse failed with 1 diagnostic(s)</code> for a file that does not parse, <code>typeck failed</code> for the checks after it. Three more codes belong to the compiler itself:</p>
+<p>So the "later stage" that reports a type error, in the words of the object model's table above, is the one the command calls <code>typeck</code>. Three more codes belong to the compiler itself:</p>
 
 <div class="table-wrap"><table class="codes">
 <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
@@ -121,7 +122,7 @@ fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {
 
 <h3>Compared with ngspice</h3>
 
-<p>Every circuit of this table has a twin written for ngspice, and a test runs both and compares every printed number. The tolerance is the same for all of them: 10<sup>−3</sup> relative, plus a floor of 1&nbsp;µV for voltages and 1&nbsp;pA for currents. The tolerance is never loosened to make a test pass. The models of the SPICE library are held the same way, device by device; <a class="ch" href="#spice">chapter 19</a> says how to read those comparisons.</p>
+<p>Every circuit of this table has a twin written for ngspice, and a test runs both and compares every printed number. The tolerance is the same for all of them: 10<sup>−3</sup> relative, plus a floor of 1&nbsp;µV for voltages and 1&nbsp;pA for currents. The tolerance is never loosened to make a test pass. These six are the circuits of this section and no more. The device models of the SPICE library are held the same way by about six thousand circuits, each with its ngspice deck; <a class="ch" href="#spice">chapter 19</a> shows one case in full, and the chapters after it say what the cases of each device family cover.</p>
 
 <table>
 <tr><th>Circuit</th><th>Analysis</th><th>Worst difference</th></tr>

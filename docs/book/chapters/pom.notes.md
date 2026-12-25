@@ -59,3 +59,16 @@ Nothing else of these three files.
 ## Error codes these sections name (for chapter 39)
 
 P0001, P0003, P0004, P0010, P0012, E0170, E0175, E0180, E0220, E0339, E0350, E0417, E0432, E0501, E0503, E0506, E0801, E0903.
+
+## After the coordinator's reading (2026-12-25)
+
+- "Which stage reports which error" now has the last line of the command in its first column, as the program prints
+  it, and the specification's stage beside it. Each row was run: `parse failed` (E0900 for `module M( { }`; E0161 for
+  `let r = Nope();`), `the package failed with 1 error(s): E0170` (`piperine check` in an empty folder),
+  `typeck failed` (E0432, E0180, E0220, E0339, P0003), `elaborate failed` (E0317 for `R(a, gnd) { r: -1.0 }` with
+  `r: f64 where r > 0.0`), `the op analysis failed: Newton: E0503` (a capacitor alone on a node), `error: P0010: …`.
+- "Compared with ngspice" sends the reader to chapter 19 with the size of the set: "about six thousand circuits".
+  The count is the ngspice decks under `crates/piperine-parity/tests/spice/`: 6 035 files `*.cir` in 62 matrices of
+  `coverage.tsv`. **To check:** chapter 19 says "one case of 86 for the diodes", and `tests/spice/diode/` holds
+  80 decks; a case is not always one deck, so the page gives the round number only.
+- Codes added for chapter 39: E0161, E0317, E0900.
