@@ -569,10 +569,11 @@ fn a_node_choice_reads_a_default_over_keys() {
 #[test]
 fn a_template_gives_its_module_the_defaults_over_its_block() {
     // `template_bindings` (`evaluator/templates.rs`): a method of a template reads the default `vth0` folded over the `base` of the
-    // block. A read of a param by its name through a value of the module makes it a key, and its default makes `base` one, so nothing is live
+    // block. That read takes a constant of the template and fixes nothing of the module (§8.1.2), so in `m` the default stays live over
+    // `base` (re-pinned: a read of a param through a value of the module made it a key before `8812dc20b`)
     let design = LiveDefaultDesign::new("module Bsim(d: Electrical) { base: f64 = 0.2; vth0: f64 = 2.0 * base; }\nimpl Bsim { fn vth(self) -> f64 { self.vth0 } }\nconst N1: Bsim = Bsim { base: 0.3 };\nmodule Top() { signal x: Electrical; vt: f64 = N1.vth(); let m = N1(x); }");
     assert_eq!(design.reals("Top"), [0.6]);
-    assert_eq!((design.reals("Top.m"), design.structural("Top.m"), design.held("Top.m")), (vec![0.3, 0.6], vec!["base", "vth0"], vec![]));
+    assert_eq!((design.reals("Top.m"), design.structural("Top.m"), design.held("Top.m")), (vec![0.3, 0.6], vec![], vec!["vth0"]));
     assert_eq!(design.held("Top"), Vec::<&str>::new(), "`vt` reads a template, whose values are constants");
 }
 
