@@ -70,3 +70,4 @@ aspect	TERM_KERNEL_LAG	25	row
 aspect	TERM_KERNEL_VALUE	26	row
 aspect	TERM_STEADY_GAIN	27	row
 aspect	TERM_RESPONSE	28	row
+aspect	TERM_OUTPUT	29	row
