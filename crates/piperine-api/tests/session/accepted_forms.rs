@@ -2,7 +2,7 @@
 //! holds is refused with its own code. A form that works on a named thing works on a field or element of it, and a form that
 //! works on a plain signal array works on any array of nodes or carriers.
 
-use piperine_api::{Project, RequestOverrides, Session};
+use piperine_api::{Failure, Project, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -38,6 +38,21 @@ impl Required {
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{source}: {f}"));
         let failure = session.run(&mut Ignore).expect_err(source);
         assert!(failure.to_string().contains(named), "{source}: {failure}");
+    }
+
+    /// Asserts that `source`, top `Top`, is refused with exactly the codes `codes`.
+    fn refused(source: &str, codes: &[&str]) {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("accepted_forms.msl");
+        std::fs::write(&file, source).expect("write");
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(3e-9), ..RequestOverrides::default() };
+        let opened = project.request(None, &overrides).and_then(|spec| Session::open(&project, &spec, &CompileCache::shared().settings()).map(|_| ()));
+        let found: Vec<String> = match opened {
+            Err(Failure::Diagnostics { found, .. }) => found.iter().map(|one| one.diagnostic.code.to_string()).collect(),
+            other => panic!("{source}: {other:?}"),
+        };
+        assert_eq!(found, codes, "{source}");
     }
 }
 
@@ -105,4 +120,25 @@ digital for Top {
 ",
         &["signed", "wrapped"],
     );
+}
+
+/// `.iter()` over instances a `for` names (§8.4.6) reads as the `for` over them does: instances with a result give their
+/// results, `v(a) * 2 = 6` twice, and a part of one reads them; instances with no result are values no run holds, `E0112`
+/// by either form.
+#[test]
+fn iter_over_instances_reads_as_for_does() {
+    let held = "module C(a: Electrical) -> f64 { v(a) * 2.0 }
+module Top() { signal a: Electrical; for i in 0..2 { let ms = C(a); } signal o: Electrical; signal q: Electrical; }
+analog for Top { v(a) +> 3.0; v(o) +> ms.iter().fold(0.0, |s, x| s + x); let r = 0.0; for x in ms { r += x; } v(q) +> r; }
+";
+    OperatingPoint::assert_nodes(held, &[("o", 12.0), ("q", 12.0)]);
+    for read in ["ms.iter().map(|c| c.up).fold(0.0, |s, x| s + x)", "{ let r = 0.0; for c in ms { r += c.up; } r }"] {
+        let source = format!(
+            "module C(a: Electrical) {{ pub let up = v(a) * 2.0; }}
+module Top() {{ signal a: Electrical; for i in 0..2 {{ let ms = C(a); }} }}
+analog for Top {{ v(a) +> 3.0; let r = {read}; }}
+"
+        );
+        Required::refused(&source, &["E0112"]);
+    }
 }

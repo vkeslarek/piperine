@@ -350,3 +350,20 @@ impl<'a> MemberResolution<'a> {
         })
     }
 }
+
+impl Design {
+    /// The `pub` item `name` of the module `module`, one written under a generation `for` or `if` included; a port is public.
+    pub(crate) fn public_member(&self, module: DeclarationId, name: &str) -> Option<DeclarationId> {
+        self.declaration_data(module).children.iter().find_map(|child| {
+            let data = self.declaration_data(*child);
+            let named = data.name.as_ref().is_some_and(|written| written.text == name);
+            match &data.kind {
+                DeclarationKind::Port(_) => named.then_some(*child),
+                DeclarationKind::Param(_) | DeclarationKind::Signal(_) => (named && data.public).then_some(*child),
+                DeclarationKind::Let(item) if data.public => self.names_defined_by(item.pattern).into_iter().find(|(bound, _)| bound == name).map(|(_, binding)| binding),
+                DeclarationKind::Generation(_) => self.public_member(*child, name),
+                _ => None,
+            }
+        })
+    }
+}

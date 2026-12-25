@@ -8,6 +8,7 @@ use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressio
 
 use super::ModuleTyping;
 use crate::types::carrier::element_target::{DriveTarget, Element};
+use crate::types::checked_type::Nominal;
 use crate::types::CheckedType;
 
 impl ModuleTyping<'_, '_> {
@@ -78,6 +79,15 @@ impl ModuleTyping<'_, '_> {
             }
             _ => self.expressions().field_of_value(expr, *receiver, name),
         }
+    }
+
+    /// The type of the item `name` of a value of the module `module` (`c.up`, `c` a loop variable or a closure parameter over
+    /// an array of instances): that of the `pub` item, `None` for a name that is none. A run holds no value of a module, which
+    /// elaboration says where the value is read (`E0112`), so the read has its type as any other and what follows it is typed.
+    pub(in crate::types) fn module_value_item(&mut self, module: &Nominal, name: &str, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
+        let item = self.state.design.public_member(module.declaration, name)?;
+        let declared = self.item_type(item, file, span)?;
+        Some(self.generics().nominal_substitution(module).apply(&declared))
     }
 
     /// The instance the field read of `receiver` names an item of: that of `inst.analog` when only the folded template names its module
