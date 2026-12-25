@@ -141,6 +141,16 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
         &self,
         symbolic: &FaerSymbolicMatrix,
     ) -> crate::error::Result<Array1<E>> {
+        self.solve_refined(symbolic, |solution| self.uneven_remainder(solution))
+    }
+
+    /// Solves the stamped system against `symbolic`, then once more with the same factors for what `remainder` says that
+    /// solution leaves of the right-hand side, `b - A x`; `None` leaves the solution as the factors gave it.
+    pub fn solve_refined(
+        &self,
+        symbolic: &FaerSymbolicMatrix,
+        remainder: impl FnOnce(&Array1<E>) -> Option<Vec<E>>,
+    ) -> crate::error::Result<Array1<E>> {
         // a circuit whose every node is explicit has no equation: its solution is empty
         if self.size == 0 {
             return Ok(Array1::zeros(0));
@@ -166,7 +176,7 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
         })?;
 
         let mut solution: Array1<E> = lu.solve(&b).as_ref().iter().cloned().collect();
-        if let Some(remainder) = self.uneven_remainder(&solution) {
+        if let Some(remainder) = remainder(&solution) {
             let correction = lu.solve(&Col::from_fn(self.size, |row| remainder[row]));
             for (value, moved) in solution.iter_mut().zip(correction.as_ref().iter()) {
                 *value += *moved;

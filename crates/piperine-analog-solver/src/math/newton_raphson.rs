@@ -312,26 +312,31 @@ where
         self.residual.fill(E::zero());
         self.rounded_away.fill(E::zero());
         self.scale.fill(0.0);
-        let Some(v_old) = self.state.latest() else { return };
+        let Some(latest) = self.state.latest() else { return };
+        Self::for_each_term(stamps, latest, |row, term| {
+            Self::add_exactly(&mut self.residual[row], &mut self.rounded_away[row], term);
+            self.scale[row] += term.abs();
+        });
+        for (left, rounded_away) in self.residual.iter_mut().zip(&self.rounded_away) {
+            *left += *rounded_away;
+        }
+    }
+
+    /// Gives `add` the row and the value of each term of `A·x − b` at `point`, in the order of `stamps`.
+    fn for_each_term(stamps: &[Stamp<A, E>], point: ArrayView1<'_, E>, mut add: impl FnMut(usize, E)) {
         for stamp in stamps {
             match stamp {
-                Stamp::Matrix(r, c, g) => {
-                    if let (Some(ri), Some(ci)) = (r.as_index(), c.as_index()) {
-                        let term = *g * v_old[ci];
-                        Self::add_exactly(&mut self.residual[ri], &mut self.rounded_away[ri], term);
-                        self.scale[ri] += term.abs();
+                Stamp::Matrix(row, column, value) => {
+                    if let (Some(row), Some(column)) = (row.as_index(), column.as_index()) {
+                        add(row, *value * point[column]);
                     }
                 }
-                Stamp::RightHandSide(r, val) => {
-                    if let Some(ri) = r.as_index() {
-                        Self::add_exactly(&mut self.residual[ri], &mut self.rounded_away[ri], -*val);
-                        self.scale[ri] += val.abs();
+                Stamp::RightHandSide(row, value) => {
+                    if let Some(row) = row.as_index() {
+                        add(row, -*value);
                     }
                 }
             }
-        }
-        for (left, rounded_away) in self.residual.iter_mut().zip(&self.rounded_away) {
-            *left += *rounded_away;
         }
     }
 
@@ -599,19 +604,19 @@ where
         }
     }
 
-    /// The next iterate, as the latest one plus the change `d` that solves `A d = b - A x`, the residual with its sign turned.
+    /// The next iterate: the solution of the stamped system, solved once more with the same factors for what it leaves.
     ///
-    /// It is the solution of `A x = b` in exact arithmetic. In doubles the factors leave an error beside what they solve for:
-    /// beside `x` it never ends, and a flow that carries `q / h` of it moves by more than the tolerance at each iteration;
-    /// beside the change it goes to 0 with the change, and the iterates come to rest.
-    fn solve_for_change(&mut self) -> crate::error::Result<Array1<f64>> {
-        for (right_side, left) in self.linear_system.right_hand_side_vector.iter_mut().zip(&self.residual) {
-            *right_side = -*left;
-        }
-        let change = self.linear_system.solve_with_backend(&self.symbolic)?;
-        Ok(match self.state.latest() {
-            Some(latest) => &latest + &change,
-            None => change,
+    /// The factors leave each unknown an error beside the largest entries of the matrix, and the flow of a source next to a
+    /// companion row of `1 / h` carries it: it would move by more than the tolerance at each iteration. The second solve
+    /// brings the error to the last digits of each unknown's own row. The iterate is a function of the stamps alone and not of
+    /// the iterate before it: the same stamps give the same bits, so an iteration that one node needs does not move another.
+    fn solve_stamped(&self) -> crate::error::Result<Array1<f64>> {
+        self.linear_system.solve_refined(&self.symbolic, |solution| {
+            let mut left = vec![0.0; solution.len()];
+            let mut rounded_away = vec![0.0; solution.len()];
+            Self::for_each_term(&self.stamps, solution.view(), |row, term| Self::add_exactly(&mut left[row], &mut rounded_away[row], -term));
+            left.iter_mut().zip(&rounded_away).for_each(|(left, rounded_away)| *left += *rounded_away);
+            left.iter().all(|value| value.is_finite()).then_some(left)
         })
     }
 
@@ -632,7 +637,7 @@ where
         self.timer.add(assembly_started, TimedPart::Assembly);
 
         let solve_started = self.timer.start();
-        let solved = self.solve_for_change();
+        let solved = self.solve_stamped();
         self.timer.add(solve_started, TimedPart::Solve);
         let current_guess = solved.map_err(|cause| {
             self.singular(&format!("the Jacobian is singular ({})", Self::cause_text(&cause)))
