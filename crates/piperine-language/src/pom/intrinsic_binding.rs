@@ -125,8 +125,18 @@ pub enum CalleeMethod {
     Unwrap,
     /// `a.len()` on an array (H.5).
     ArrayLen,
+    /// `a.is_empty()` on an array.
+    ArrayIsEmpty,
     /// `a.iter()`: the elements of an array as an iterator.
     ArrayIter,
+    /// `a.contains(x)` on an array of a `PartialEq` type.
+    ArrayContains,
+    /// `a.first()` on an array: `Some` of element 0.
+    ArrayFirst,
+    /// `a.last()` on an array: `Some` of the last element.
+    ArrayLast,
+    /// `a.get(i)` on an array: `None` past the end.
+    ArrayGet,
     /// `r.contains(x)` on a range (H.6).
     RangeContains,
     /// `r.is_empty()` on a range.
@@ -137,6 +147,10 @@ pub enum CalleeMethod {
     IteratorFilter,
     /// `it.expressions().fold(init, f)`.
     IteratorFold,
+    /// `it.sum()` of an integer or float element type.
+    IteratorSum,
+    /// `it.count()`.
+    IteratorCount,
     /// `it.expressions().zip(other)`.
     IteratorZip,
     /// `it.enumerate()`.
@@ -152,7 +166,7 @@ pub enum CalleeMethod {
 impl CalleeMethod {
     /// Each intrinsic method of `std` by its path (the namespace of its `impl`, the head of the type the `impl` is written
     /// for, the method) with the row a call of it records.
-    pub(crate) const PATHS: [(&'static str, CalleeMethod); 105] = [
+    pub(crate) const PATHS: [(&'static str, CalleeMethod); 114] = [
         ("numbers::Float::abs", CalleeMethod::Abs),
         ("numbers::Float::sqrt", CalleeMethod::Sqrt),
         ("numbers::Float::powf", CalleeMethod::Powf),
@@ -239,7 +253,12 @@ impl CalleeMethod {
         ("numbers::Int::div_euclid", CalleeMethod::DivEuclid),
         ("option::Option::unwrap", CalleeMethod::Unwrap),
         ("sequences::[T; N]::len", CalleeMethod::ArrayLen),
+        ("sequences::[T; N]::is_empty", CalleeMethod::ArrayIsEmpty),
         ("sequences::[T; N]::iter", CalleeMethod::ArrayIter),
+        ("sequences::[T; N]::contains", CalleeMethod::ArrayContains),
+        ("sequences::[T; N]::first", CalleeMethod::ArrayFirst),
+        ("sequences::[T; N]::last", CalleeMethod::ArrayLast),
+        ("sequences::[T; N]::get", CalleeMethod::ArrayGet),
         ("sequences::Range::contains", CalleeMethod::RangeContains),
         ("sequences::Range::is_empty", CalleeMethod::RangeIsEmpty),
         ("sequences::Range::rev", CalleeMethod::IteratorRev),
@@ -248,11 +267,15 @@ impl CalleeMethod {
         ("sequences::Range::zip", CalleeMethod::IteratorZip),
         ("sequences::Range::filter", CalleeMethod::IteratorFilter),
         ("sequences::Range::fold", CalleeMethod::IteratorFold),
+        ("sequences::Range::count", CalleeMethod::IteratorCount),
         ("sequences::Range::any", CalleeMethod::IteratorAny),
         ("sequences::Range::all", CalleeMethod::IteratorAll),
+        ("sequences::Range::sum", CalleeMethod::IteratorSum),
         ("sequences::Iterator::map", CalleeMethod::IteratorMap),
         ("sequences::Iterator::filter", CalleeMethod::IteratorFilter),
         ("sequences::Iterator::fold", CalleeMethod::IteratorFold),
+        ("sequences::Iterator::sum", CalleeMethod::IteratorSum),
+        ("sequences::Iterator::count", CalleeMethod::IteratorCount),
         ("sequences::Iterator::zip", CalleeMethod::IteratorZip),
         ("sequences::Iterator::enumerate", CalleeMethod::IteratorEnumerate),
         ("sequences::Iterator::rev", CalleeMethod::IteratorRev),
@@ -261,21 +284,21 @@ impl CalleeMethod {
     ];
 
     /// Whether the row is a method of an iterator (H.7): the ones a range with both bounds has through its own rows (`rev`,
-    /// `map`, `enumerate`, `zip`, `filter`, `fold`, `any`, `all`), which a range without a bound is not an iterator
+    /// `map`, `enumerate`, `zip`, `filter`, `fold`, `count`, `any`, `all`, `sum`), which a range without a bound is not an iterator
     /// for (H.6 rule 3).
     pub fn is_iterator_row(self) -> bool {
         matches!(
             self,
-            CalleeMethod::IteratorRev | CalleeMethod::IteratorMap | CalleeMethod::IteratorEnumerate | CalleeMethod::IteratorZip | CalleeMethod::IteratorFilter | CalleeMethod::IteratorFold | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll
+            CalleeMethod::IteratorRev | CalleeMethod::IteratorMap | CalleeMethod::IteratorEnumerate | CalleeMethod::IteratorZip | CalleeMethod::IteratorFilter | CalleeMethod::IteratorFold | CalleeMethod::IteratorCount | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll | CalleeMethod::IteratorSum
         )
     }
 
     /// Whether the row is one of H.5 to H.7 the elaborator lowers as a loop over a sequence and
-    /// reads as a value.
+    /// reads as a value (`first`, `last` and `get` give an `Option`).
     pub fn is_sequence_row(self) -> bool {
         matches!(
             self,
-            CalleeMethod::ArrayLen | CalleeMethod::RangeContains | CalleeMethod::RangeIsEmpty | CalleeMethod::IteratorFold | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll
+            CalleeMethod::ArrayLen | CalleeMethod::ArrayIsEmpty | CalleeMethod::ArrayContains | CalleeMethod::RangeContains | CalleeMethod::RangeIsEmpty | CalleeMethod::IteratorSum | CalleeMethod::IteratorCount | CalleeMethod::IteratorFold | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll
         )
     }
 }

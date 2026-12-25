@@ -348,7 +348,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 7, "the one sum is 7; the table had 510 rows");
+    assert_eq!(total, 6, "the one sum is 6; the table had 510 rows");
 }
 
 /// The rows no sub-family of the design's refusal map names (design item D-1): twenty-one in the table "The twenty-one refusal rows

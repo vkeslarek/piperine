@@ -17,11 +17,12 @@
 
 use super::patterns::PatternSubject;
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, Expression, FunctionId, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, DeclarationId, PatternId, BodyPatternKind};
 use crate::types::{CalleeMethod, CheckedType};
+use crate::elaboration::constants::ConstFault;
 
 /// Where the elements of a sequence come from.
 enum IteratorSource {
@@ -166,14 +167,40 @@ pub(super) enum SequenceReading {
     ByPosition,
 }
 
+/// The value `contains` looks for: the local that holds it, the call, and the type of the elements, whose `==` compares them.
+struct SearchedElement {
+    /// The local the value sought is held in.
+    local: u32,
+    /// The `contains` call.
+    call: BodyExpressionId,
+    /// The type of the elements.
+    element: CheckedType,
+}
+
+/// The addition of a `sum` of a type that is no number.
+struct WrittenSum {
+    /// The instance of the written `add`.
+    add: FunctionId,
+    /// What it returns.
+    result: ValueType,
+    /// The written `ZERO` the sum starts from.
+    zero: LoweredExpr,
+}
+
 /// What a consumer does with each element.
 enum Consumer {
+    /// `sum()`: the call.
+    Sum(BodyExpressionId),
+    /// `count()`.
+    Count,
     /// `fold(init, f)`: the closure literal.
     Fold(BodyExpressionId),
     /// `any(f)`: the closure literal.
     Any(BodyExpressionId),
     /// `all(f)`: the closure literal.
     All(BodyExpressionId),
+    /// `contains(x)` of an array: the value sought, held in a local, compared with each element by the element type's `==`.
+    Contains(SearchedElement),
 }
 
 impl ValueLowering<'_, '_, '_> {
@@ -637,8 +664,8 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.emit(Expression::Block { statements: stmts, value: None }, ValueType::Unit, origin))
     }
 
-    /// A row of H.5 to H.7 read as a value: `len` of an array, `contains` and `is_empty` of a range, and the consumers
-    /// `fold`, `any`, `all`. `None` after a diagnostic.
+    /// A row of H.5 to H.7 read as a value: `len`, `is_empty`, `contains` of an array or a range,
+    /// and the consumers `fold`, `sum`, `count`, `any`, `all`. `None` after a diagnostic.
     pub(super) fn lower_sequence_method(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         match method {
@@ -646,10 +673,32 @@ impl ValueLowering<'_, '_, '_> {
                 let array = self.lower_expression(scope, recv)?;
                 Some(self.emit(Expression::Length(array), ValueType::UnsignedInteger(64), origin))
             }
+            CalleeMethod::ArrayIsEmpty => {
+                let array = self.lower_expression(scope, recv)?;
+                let length = self.emit(Expression::Length(array), ValueType::UnsignedInteger(64), origin.clone());
+                let zero = self.emit(Expression::Integer(0), ValueType::UnsignedInteger(64), origin.clone());
+                Some(self.emit(Expression::Binary { operator: BinaryOp::Eq, left: length, right: zero }, ValueType::Bool, origin))
+            }
             CalleeMethod::RangeContains => self.held_range_contains(scope, recv, args[0], origin),
             CalleeMethod::RangeIsEmpty => self.held_range_is_empty(scope, recv, origin),
-            CalleeMethod::IteratorFold | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll => {
+            CalleeMethod::ArrayContains => {
+                // the receiver, then the value sought (§1.5.18)
+                let sequence = Sequence { source: IteratorSource::Array(recv), adaptors: Vec::new() };
+                let mut stmts = Vec::new();
+                let prepared = self.prepare(scope, (&sequence, SequenceReading::InOrder), &mut stmts, &origin)?;
+                let sought = self.lower_expression(scope, args[0])?;
+                let local = self.hold(scope, &mut stmts, "sought", sought);
+                let element = match self.typed(recv) {
+                    Some(CheckedType::Array(element, _)) => *element,
+                    _ => self.typed(args[0])?,
+                };
+                let sought = SearchedElement { local, call: expr, element };
+                self.lower_consumer(scope, stmts, prepared, Consumer::Contains(sought), ty, origin)
+            }
+            CalleeMethod::IteratorSum | CalleeMethod::IteratorCount | CalleeMethod::IteratorFold | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll => {
                 let consumer = match (method, args) {
+                    (CalleeMethod::IteratorSum, []) => Consumer::Sum(expr),
+                    (CalleeMethod::IteratorCount, []) => Consumer::Count,
                     (CalleeMethod::IteratorFold, [_, f]) => Consumer::Fold(*f),
                     (CalleeMethod::IteratorAny, [f]) => Consumer::Any(*f),
                     (CalleeMethod::IteratorAll, [f]) => Consumer::All(*f),
@@ -685,13 +734,21 @@ impl ValueLowering<'_, '_, '_> {
     /// The loop of a consumer: the accumulator (`started` when the row gave its first value) is the
     /// block's value. `stmts` holds what was evaluated, the sequence `prepared` first and then the row's argument.
     fn lower_consumer_with(&mut self, scope: &mut ElaboratorScope, mut stmts: Vec<LoweredStmt>, prepared: Prepared, consumer: Consumer, started: Option<u32>, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        // a type that is no number is summed by its written `impl Add`, from the `ZERO` of its written `impl Zero`
+        let written = match consumer {
+            Consumer::Sum(call) if !matches!(ty, ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::UnsignedInteger(_) | ValueType::Integer(_)) => Some(self.written_sum(scope, call, &ty, &origin)?),
+            _ => None,
+        };
         let accumulator = match started {
             Some(local) => local,
             None => {
-                let first = match consumer {
-                    Consumer::Any(_) => self.emit(Expression::Bool(false), ValueType::Bool, origin.clone()),
-                    Consumer::All(_) => self.emit(Expression::Bool(true), ValueType::Bool, origin.clone()),
-                    Consumer::Fold(_) => self.zero(&ty, origin.clone())?,
+                let first = match (&consumer, &ty) {
+                    (Consumer::Any(_) | Consumer::Contains(_), _) => self.emit(Expression::Bool(false), ValueType::Bool, origin.clone()),
+                    (Consumer::All(_), _) => self.emit(Expression::Bool(true), ValueType::Bool, origin.clone()),
+                    (_, ty) => match &written {
+                        Some(written) => written.zero,
+                        None => self.zero(ty, origin.clone())?,
+                    },
                 };
                 self.hold_mutable(scope, &mut stmts, "acc", first)
             }
@@ -702,6 +759,18 @@ impl ValueLowering<'_, '_, '_> {
         let element = self.element(scope, &prepared, prepared.stages.len(), j, &mut body, &origin)?;
         let own = Place { local: accumulator, path: Vec::new() };
         match consumer {
+            Consumer::Sum(_) => match written {
+                Some(written) => {
+                    let held = self.read(scope, accumulator, &origin);
+                    let next = self.emit(Expression::Call { function: written.add, arguments: vec![held, element] }, written.result, origin.clone());
+                    body.statements.push(self.statement(Statement::Assign { place: own, operator: None, value: next }));
+                }
+                None => body.statements.push(self.statement(Statement::Assign { place: own, operator: Some(BinaryOp::Add), value: element })),
+            },
+            Consumer::Count => {
+                let one = self.emit(Expression::Integer(1), ValueType::UnsignedInteger(64), origin.clone());
+                body.statements.push(self.statement(Statement::Assign { place: own, operator: Some(BinaryOp::Add), value: one }));
+            }
             Consumer::Fold(closure) => {
                 let held = self.read(scope, accumulator, &origin);
                 let next = self.call_closure(scope, closure, &[held, element], &mut body)?;
@@ -718,12 +787,36 @@ impl ValueLowering<'_, '_, '_> {
                 let settled = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
                 self.settle_and_leave(&mut body, fails, (accumulator, settled), &origin);
             }
+            Consumer::Contains(sought) => {
+                let wanted = self.read(scope, sought.local, &origin);
+                let equal = self.equal_values(scope, sought.call, &sought.element, (element, wanted), &origin)?;
+                let settled = self.emit(Expression::Bool(true), ValueType::Bool, origin.clone());
+                self.settle_and_leave(&mut body, equal, (accumulator, settled), &origin);
+            }
         }
         let guarded = self.guarded(body, &origin);
         stmts.push(self.loop_over(&prepared, counter, guarded, &origin));
         let result = self.read(scope, accumulator, &origin);
         let result_ty = self.type_of(result);
         Some(self.emit(Expression::Block { statements: stmts, value: Some(result) }, result_ty, origin))
+    }
+
+    /// What the loop of the `sum` call `call` of values of type `ty` adds with: the instance of the element's written `add`,
+    /// and its written `ZERO` lowered. `None` after a diagnostic.
+    fn written_sum(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, ty: &ValueType, origin: &IrOrigin) -> Option<WrittenSum> {
+        let span = self.state.design.expression_node(call).span;
+        let plan = self.typed(call).and_then(|own| self.state.constants.written_sum(&own));
+        let Some((add, zero)) = plan else {
+            self.const_fault(&ConstFault::internal(call, "a `sum` of a type with no written `Add` and `Zero` the check accepted"), "a `sum`");
+            return None;
+        };
+        let arguments = add.instance_arguments(self.state.design)?;
+        let instance = arguments.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?;
+        let (function, result) = self.functions().request_instance(add.item, instance)?;
+        let outer = self.state.constants.set_substitution(zero.substitution);
+        let lowered = self.lower_constant(scope, zero.item, call, ty.clone(), origin.clone());
+        self.state.constants.set_substitution(outer);
+        Some(WrittenSum { add: function, result, zero: lowered? })
     }
 
     /// `if decided { local = value; break }`: the rest of the elements are not visited (H.7 rule 10).
@@ -751,5 +844,56 @@ impl ValueLowering<'_, '_, '_> {
     /// Whether evaluating `operand` assigns a local.
     pub(super) fn assigns(&self, operand: BodyExpressionId) -> bool {
         !self.state.constants.written_in(operand).is_empty()
+    }
+
+    /// `value`, named after `what`, read where the result needs it: held in `statements` when one of the operands beside it
+    /// assigns a local or has an effect (`writes`) or it may fail, for it is evaluated in its order whatever the others give. A
+    /// scope that holds no locals reads it in place.
+    fn held_value(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, (what, value): (&str, LoweredExpr), writes: bool, origin: &IrOrigin) -> LoweredExpr {
+        let state = &mut self.elaboration.state;
+        if scope.digital.no_locals || !writes && !state.builder.expression_can_fault(&mut state.values.fault_free, value) {
+            return value;
+        }
+        let local = self.hold(scope, statements, what, value);
+        self.read(scope, local, origin)
+    }
+
+    /// The operand `operand`, named after `what`, for more than one read ([`Self::read_again`]): computed once, in `statements`. A
+    /// scope that holds no locals computes it at each read. `None` after a diagnostic.
+    fn reread_operand(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, (what, operand): (&str, BodyExpressionId), origin: &IrOrigin) -> Option<LoweredExpr> {
+        let value = self.lower_expression(scope, operand)?;
+        Some(if scope.digital.no_locals { value } else { self.read_once(scope, statements, what, value, origin) })
+    }
+
+    /// `a.first()`, `a.last()`, `a.get(i)` of an array as the `T?` `ty` (H.5 rules 4 and 5): `None` when the array has no such
+    /// element. `None` after a diagnostic.
+    pub(super) fn lower_array_option(&mut self, scope: &mut ElaboratorScope, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        let usize_ty = ValueType::UnsignedInteger(64);
+        let array = self.lower_expression(scope, recv)?;
+        let ValueType::Array(element, count) = self.type_of(array) else {
+            self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(recv).span, "a value that is not an array reached lowering");
+            return None;
+        };
+        let at = match (method, count, args) {
+            (CalleeMethod::ArrayFirst | CalleeMethod::ArrayLast, 0, _) => return self.option_value(&ty, None, origin),
+            (CalleeMethod::ArrayFirst, _, _) => self.emit(Expression::Integer(0), usize_ty.clone(), origin.clone()),
+            (CalleeMethod::ArrayLast, _, _) => self.emit(Expression::Integer(i128::from(count - 1)), usize_ty.clone(), origin.clone()),
+            (CalleeMethod::ArrayGet, _, [index]) => {
+                // the array and then the index are evaluated once each (§1.5.18)
+                let mut statements = Vec::new();
+                let writes = [recv, *index].into_iter().any(|operand| self.assigns(operand) || self.has_effect(operand));
+                let array = self.held_value(scope, &mut statements, ("array", array), writes, &origin);
+                let wanted = self.reread_operand(scope, &mut statements, ("index", *index), &origin)?;
+                let limit = self.emit(Expression::Integer(i128::from(count)), usize_ty.clone(), origin.clone());
+                let inside = self.emit(Expression::Binary { operator: BinaryOp::LessThan, left: wanted, right: limit }, ValueType::Bool, origin.clone());
+                let index = self.read_again(wanted);
+                let read = self.emit(Expression::Index { expression: array, index }, *element, origin.clone());
+                let element = self.option_when(&ty, inside, read, origin.clone())?;
+                return Some(self.after(statements, element, &origin));
+            }
+            _ => return None,
+        };
+        let read = self.emit(Expression::Index { expression: array, index: at }, *element, origin.clone());
+        self.option_value(&ty, Some(read), origin)
     }
 }
