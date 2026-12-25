@@ -1,10 +1,10 @@
 <section id="converter" class="chapter">
-<p class="ch-num">Chapter 39</p>
+<p class="ch-num">Chapter 18</p>
 <h2>A design from end to end</h2>
 
 <div class="callout goal">
   <p class="callout-label">Goal</p>
-  <p>By the end of this chapter you have taken one design, the controller of a buck converter, from a list of requirements to values you can ship, and you know the order of the steps: write the requirements as margins, look at the first guess, put every operating condition in the bench, search with room to spare, and ask the boards. You can also read a search that answers "no", and tell which requirement to talk about.</p>
+  <p><strong>You can already</strong> build a converter and close its loop (<a class="ch" href="#mixed">chapter 9</a>), and take a small amplifier from wishes to a yield: margins, slopes, a search, and parts that are not exact (<a class="ch" href="#exploring">chapter 14</a>, <a class="ch" href="#slopes">chapter 15</a>, <a class="ch" href="#sizing">chapter 16</a> and <a class="ch" href="#tolerances">chapter 17</a>). <strong>By the end of this chapter</strong> you have taken the controller of that converter from seven lines of requirements to three gains that hold at two corners and on 199 boards of 200, and you have read a search that answers "no" and said which requirement to talk about. <strong>It prepares</strong> Part 4, where the same converter is regulated by a firmware, with the gains found here.</p>
 </div>
 
 <p>The four chapters before this one each took one tool to a small amplifier. This one takes all of them to a design with a clock in it: a switching converter, where a candidate is two hundred switching periods and the result depends on events. Nothing new is introduced until late in the chapter. What is new is the order, and the judgment between the steps.</p>
@@ -25,9 +25,11 @@
 
 <h3>A converter: one controller, two corners</h3>
 
-<p>The circuit is the buck converter of chapter 10, grown a little. It switches at 500&nbsp;kHz, makes 3.3&nbsp;V, and its controller is now a PID: once per period it samples the output and sets the duty cycle from the error (<code>kp</code>), from the sum of the errors so far (<code>ki</code>) and from how fast the output is rising (<code>kd</code>). The question is the one every power supply has to answer: which three gains?</p>
+<p>The circuit is the buck converter of <a class="ch" href="#mixed">chapter 9</a>. Its power stage is one text with two sets of values. That chapter closed a first loop on the slow set, 22&nbsp;µH and 100&nbsp;µF behind a switch at 100&nbsp;kHz. This chapter designs on the fast set, <code>FastStage</code>: 4.7&nbsp;µH and 22&nbsp;µF behind a switch at 500&nbsp;kHz. Those are the parts one would put on a board, and with them a whole start fits in 200&nbsp;µs, which keeps each candidate of a search short.</p>
 
-<p>The project is called <code>supply</code>. The power stage and the controller are in the crate root. They are the modules of chapter 10 with new values and two more terms in the reaction:</p>
+<p>The converter makes 3.3&nbsp;V, and its controller is now a PID: once per period it samples the output and sets the duty cycle from the error (<code>kp</code>), from the sum of the errors so far (<code>ki</code>) and from how fast the output is rising (<code>kd</code>). The question is the one every power supply has to answer: which three gains?</p>
+
+<p>The project is called <code>supply</code>. The power stage and the controller are in the crate root. The power stage and its two sets of values are the lines of <a class="ch" href="#mixed">chapter 9</a>, with <code>pub</code> in front because a crate shares them with its benches. The controller is that chapter's integrator with two more terms in the reaction:</p>
 
 <!-- cli-file: supply/src/lib.msl -->
 <pre data-lang="msl">pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
@@ -48,14 +50,19 @@ analog for RSwitch { i(a, b) +> v(a, b) / if ctl { ron } else { roff }; }
 
 /// Half bridge and LC filter. `hs` high connects the switch node to `vin`, low to ground.
 pub module PowerStage(vin: Electrical, vout: Electrical, in hs: Bit) {
-    l: f64 = 4.7u;
-    c: f64 = 22u;
-    signal sw: Electrical;
+    l: f64 where l > 0.0;
+    c: f64 where c > 0.0;
+    pub signal sw: Electrical;
     let high = RSwitch(vin, sw, hs);
     let low = RSwitch(sw, gnd, !hs);
     pub let ind = Inductor(sw, vout) { l };
     let cap = Capacitor(vout, gnd) { c };
 }
+
+/// The slow set: a 3.4 kHz filter for a 100 kHz switch. A first loop.
+pub alias SlowStage = PowerStage { l: 22u, c: 100u };
+/// The fast set: a 15.7 kHz filter for a 500 kHz switch. The design.
+pub alias FastStage = PowerStage { l: 4.7u, c: 22u };
 
 /// A PID controller. Once per switching period it samples `vout`, computes the
 /// duty cycle and starts a high-side pulse of that width.
@@ -84,7 +91,7 @@ digital for PidControl {
     }
 }</pre>
 
-<p>With <code>kp</code> and <code>kd</code> at zero this is the integrator of chapter 10. The test is the start-up: the output begins at 0&nbsp;V and has to reach 3.3&nbsp;V. Four wishes, written by the converter itself so that each instance of it judges its own start:</p>
+<p>With <code>kp</code> and <code>kd</code> at zero this is the integrator of <a class="ch" href="#mixed">chapter 9</a>. The test is the start-up: the output begins at 0&nbsp;V and has to reach 3.3&nbsp;V. Four wishes, written by the converter itself so that each instance of it judges its own start:</p>
 
 <!-- cli-file: supply/src/lib.msl -->
 <pre data-lang="msl">/// The supply at one input voltage and one load, judging its own start.
@@ -105,7 +112,7 @@ pub module Converter() {
     signal peak: Bit<f64> = 0.0;
     signal surge: Bit<f64> = 0.0;
     let source = Vdc(input) { dc: vin };
-    pub let power = PowerStage(input, vout, hs);
+    pub let power = FastStage(input, vout, hs);
     let load = Resistor(vout, gnd) { r: rload };
     let ctl = PidControl(vout, hs) { kp, ki, kd };
     let sample = every(2u, 2u);
@@ -126,7 +133,7 @@ digital for Converter {
     }
 }</pre>
 
-<p>Every 2&nbsp;µs the reaction <code>on sample</code> updates three memories. <code>ise</code> adds up the square of the error times the period: a start that reaches 3.3&nbsp;V sooner collects less of it. <code>peak</code> keeps the highest output seen, and <code>surge</code> the highest inductor current, read from the flux of the inductor. At the end, four margins:</p>
+<p>Every 2&nbsp;µs the reaction <code>on sample</code> updates three memories. <code>ise</code> adds up the square of the error times the period: a start that reaches 3.3&nbsp;V sooner collects less of it. <code>peak</code> keeps the highest output seen, and <code>surge</code> the highest inductor current, read from the flux of the inductor: the flux over the 4.7&nbsp;µH of the fast set. At the end, four margins:</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Margin</th><th>The wish</th><th>Zero means</th></tr></thead>
@@ -358,7 +365,7 @@ vary = [
     { param = "PowerStage::c", dist = "uniform", rel = 0.2, per = "global" },
 ]</pre>
 
-<p><code>per = "global"</code> is what makes this a draw of boards. The two instances are one board seen at two operating points, so they must get the same inductor and the same capacitor in every draw. With <code>per = "instance"</code> each corner would get parts of its own, and you would be testing a board that does not exist.</p>
+<p>The draws name the module, <code>PowerStage::l</code>, and reach every instance of it, placed through <code>FastStage</code> or not; each is drawn around the value its instance has, the 4.7&nbsp;µH and 22&nbsp;µF of the fast set. <code>per = "global"</code> is what makes this a draw of boards. The two instances are one board seen at two operating points, so they must get the same inductor and the same capacitor in every draw. With <code>per = "instance"</code> each corner would get parts of its own, and you would be testing a board that does not exist.</p>
 
 <pre data-lang="sh">piperine test boards</pre>
 <pre data-lang="text" data-cli-output="piperine test boards" data-cli-project="supply">PASS boards (200 draws)
@@ -369,7 +376,7 @@ yield: 99 % (198 of 200 draws)
 
 <h3>The same search, by its slopes</h3>
 
-<p>The two searches above used the simplex, and each took some hundreds of candidates. The margins of this converter are smooth in the three gains, the analysis is a transient, and a candidate is expensive: by the table of chapter 37, this is a case for the gradient method. Before you switch, look at what it will see. Ask for the slopes of the eight margins at the one-corner design, the one that broke two limits at the lively corner:</p>
+<p>The two searches above used the simplex, and each took some hundreds of candidates. The margins of this converter are smooth in the three gains, the analysis is a transient, and a candidate is expensive: by the table of <a class="ch" href="#sizing">chapter 16</a>, this is a case for the gradient method. Before you switch, look at what it will see. Ask for the slopes of the eight margins at the one-corner design, the one that broke two limits at the lively corner:</p>
 
 <pre data-lang="sh">piperine run check --gradients kp --gradients ki --gradients kd --print high.vout --from 199e-6 --print-step 1e-6</pre>
 <pre data-lang="text" data-cli-output="piperine run check --gradients kp --gradients ki --gradients kd --print high.vout --from 199e-6 --print-step 1e-6" data-cli-project="supply" data-cli-lines="15-28">run check: transient, top Startup
@@ -437,12 +444,12 @@ params = { kp = 0.2236, ki = 22.63e-3, kd = 1.292, vpeak = 3.36, ipeak = 5.0 }
 optimize = { vary = ["kp", "ki", "kd"], objectives = ["tracking"], constraints = ["overshoot", "inrush", "settled"], max_iterations = 250, method = "gradient" }</pre>
 
 <pre data-lang="sh">piperine test quick</pre>
-<pre data-lang="text" data-cli-output="piperine test quick" data-cli-project="supply">PASS quick (43 candidates)
-best: Startup.kp = 0.14762344599934052, Startup.ki = 0.012315644811388067, Startup.kd = 0.994684761746093 | tracking = 7.253956e-1, overshoot = 4.201697e-9, inrush = 7.051553e-7, settled = 7.225608e-1
-stopped: converged after 43 candidates
+<pre data-lang="text" data-cli-output="piperine test quick" data-cli-project="supply">PASS quick (42 candidates)
+best: Startup.kp = 0.14762395670199419, Startup.ki = 0.01231561180645225, Startup.kd = 0.9946907896371704 | tracking = 7.253954e-1, overshoot = 1.129892e-8, inrush = 2.481503e-6, settled = 7.228605e-1
+stopped: converged after 42 candidates
 1 runs, 1 passed, 0 failed</pre>
 
-<p>43 candidates where the simplex took 424, and a better answer: a <code>tracking</code> margin of 0.73 against 0.67, with the same two limits at zero. Less proportional and less integral gain, as the table said. The simplex had stopped on the same two edges, further back along them: it converged, by its own rule, at a design that was not the best one. Neither search told a lie. The second start that chapter 37 asks for can be a second method.</p>
+<p>42 candidates where the simplex took 424, and a better answer: a <code>tracking</code> margin of 0.73 against 0.67, with the same two limits at zero. Less proportional and less integral gain, as the table said. The simplex had stopped on the same two edges, further back along them: it converged, by its own rule, at a design that was not the best one. Neither search told a lie. The second start that <a class="ch" href="#sizing">chapter 16</a> asks for can be a second method.</p>
 
 <h4>A better score is not yet a better design</h4>
 
@@ -466,7 +473,7 @@ vary = [
 yield: 92 % (184 of 200 draws)
 1 runs, 1 passed, 0 failed</pre>
 
-<p>92&nbsp;%, where the slower design had 99&nbsp;% on the same two hundred boards. The faster start was bought with room: both designs were tuned against the same tightened limits, but a guard band is a guess about how far real parts push a margin, and the two designs are pushed differently. Chapter 38 showed how to find out what fails: the table of the run has a column for each margin of each corner. In this one, all sixteen failing boards break the same limit, <code>inrush</code> at the lively corner, and none breaks any other.</p>
+<p>92&nbsp;%, where the slower design had 99&nbsp;% on the same two hundred boards. The faster start was bought with room: both designs were tuned against the same tightened limits, but a guard band is a guess about how far real parts push a margin, and the two designs are pushed differently. The way to find out what fails is the one of <a class="ch" href="#tolerances">chapter 17</a>: the table of the run has a column for each margin of each corner. In this one, all sixteen failing boards break the same limit, <code>inrush</code> at the lively corner, and none breaks any other.</p>
 
 <p>So the band on the current was too thin for this design, and the band on the voltage was enough. Widen the one that failed, from 5&nbsp;A to 4.7&nbsp;A, and search again. At forty candidates a search, you can afford to:</p>
 
@@ -505,11 +512,81 @@ yield: 99.5 % (199 of 200 draws)
 <thead><tr><th>Design</th><th>Candidates</th><th><code>tracking</code> at its worst corner</th><th>Boards that pass, of 200</th></tr></thead>
 <tbody>
 <tr><td>simplex, limit at 5&nbsp;A (<code>tune</code>)</td><td>424</td><td>0.67</td><td>198</td></tr>
-<tr><td>gradient, limit at 5&nbsp;A (<code>quick</code>)</td><td>43</td><td>0.73</td><td>184</td></tr>
+<tr><td>gradient, limit at 5&nbsp;A (<code>quick</code>)</td><td>42</td><td>0.73</td><td>184</td></tr>
 <tr><td>gradient, limit at 4.7&nbsp;A (<code>wide</code>)</td><td>31</td><td>0.71</td><td>199</td></tr>
 </tbody></table></div>
 
 <p>A search gives the best answer to the question in the run. Whether that was the right question is found out by a check the search never saw, and when the check fails you change the question, not the answer. The loop of search, boards and a wider band is the real design loop, and it is only pleasant when a search is cheap.</p>
+
+<h4>The loop as a program</h4>
+
+<p>You ran that loop by hand: read three gains off one run, type them into the next, look at the yield, decide. Each step waits for the one before and ends in a decision, which is what a program is for. This one searches against a current limit, hands the winner to the boards as the search left it, and tightens the limit only while fewer than 99&nbsp;% of the boards pass:</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="ship" data-host-project="supply">import piperine
+
+project = piperine.Project.open(".")
+for ipeak in (5.0, 4.7, 4.4):
+    won = project.optimize("quick", params={"ipeak": ipeak})
+    gains = {path.removeprefix("Startup."): value for path, value in won.best.items()}
+    boards = project.monte_carlo("boards", params=gains)
+    passed = round(boards.yield_share * len(boards.draws))
+    print(f"limit {ipeak} A: tracking {won.margins['tracking']:.3f} after {won.candidates} candidates, {passed} of {len(boards.draws)} boards")
+    if boards.yield_share &gt;= 0.99:
+        break
+print(f"ship: kp = {gains['kp']:.4f}, ki = {gains['ki']:.5f}, kd = {gains['kd']:.3f}")</pre>
+<pre data-lang="rust" data-host-run="ship" data-host-project="supply">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, Unwatched};
+
+/// The project of the supply, and what one batch of it reports.
+struct Supply {
+    project: Project,
+    settings: Settings,
+}
+
+impl Supply {
+    /// The report of the batch `run` with `params` set over those of the manifest.
+    fn batch(&amp;self, run: &amp;str, params: Vec&lt;(String, f64)&gt;) -&gt; Result&lt;BatchReport, Box&lt;dyn std::error::Error&gt;&gt; {
+        let spec = self.project.request(Some(run), &amp;RequestOverrides { params, ..RequestOverrides::default() })?;
+        let design = CompiledDesign::build(&amp;self.project, &amp;spec, &amp;self.settings)?;
+        let batch = Batch::of(&amp;spec)?.ok_or("the run has no batch key")?;
+        Ok(batch.run(&amp;design, &amp;spec, &amp;BatchOptions::default(), &amp;mut Unwatched)?)
+    }
+}
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let supply = Supply { project: Project::at(Path::new("."))?, settings: Settings::from_environment()? };
+    let mut gains = Vec::new();
+    for ipeak in [5.0, 4.7, 4.4] {
+        let BatchReport::Optimize(won) = supply.batch("quick", vec![("ipeak".to_string(), ipeak)])? else {
+            return Err("`quick` is no search".into());
+        };
+        gains = won.best.iter().map(|(path, value)| (path.trim_start_matches("Startup.").to_string(), *value)).collect();
+        let BatchReport::MonteCarlo(boards) = supply.batch("boards", gains.clone())? else {
+            return Err("`boards` is no Monte Carlo run".into());
+        };
+        let tracking = won.margins.iter().find(|(name, _)| name == "tracking").ok_or("no tracking")?.1;
+        let passed = (boards.yield_share * boards.draws.len() as f64).round();
+        println!("limit {ipeak:.1} A: tracking {tracking:.3} after {} candidates, {passed} of {} boards", won.candidates, boards.draws.len());
+        if boards.yield_share &gt;= 0.99 {
+            break;
+        }
+    }
+    if let [(_, kp), (_, ki), (_, kd)] = gains.as_slice() {
+        println!("ship: kp = {kp:.4}, ki = {ki:.5}, kd = {kd:.3}");
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="ship">limit 5.0 A: tracking 0.725 after 42 candidates, 184 of 200 boards
+limit 4.7 A: tracking 0.711 after 31 candidates, 199 of 200 boards
+ship: kp = 0.1401, ki = 0.01158, kd = 1.009</pre>
+
+<p>The program stops after two rounds, at 4.7&nbsp;A and 199 boards, with the gains of <code>wide</code>: it has walked the path of this section by its own decisions. Its first line shows one difference from the path by hand. The search at 5&nbsp;A took 42 candidates, and the boards of that round got its gains with all their digits where the manifest has four; the count is the same 184.</p>
+
+<p>A program like this is the right tool once you trust each step, and not before. It would have walked as readily to a band that hides a wrong margin. The runs one at a time, with a table of failures read between them, are how you learned that only <code>inrush</code> needed more room.</p>
 
 <h3>A requirement that does not close</h3>
 
@@ -532,7 +609,7 @@ error: no candidate meets every constraint: `overshoot` is -0.003779981418211342
 <tbody>
 <tr><td>Did it end, or run out?</td><td>the line <code>stopped:</code></td><td><code>max_iterations</code> is fine when you chose the budget; else raise it, or start from the best so far.</td></tr>
 <tr><td>Did a fence decide?</td><td>the line <code>at a bound:</code></td><td>Find the missing wish, or confirm the bound is real.</td></tr>
-<tr><td>Which wishes stopped it?</td><td>the margins of <code>best:</code> that are zero</td><td>If a wish you thought easy is tight, the circuit is telling you something.</td></tr>
+<tr><td>Which wishes stopped it?</td><td>the margins of <code>best:</code> that are zero</td><td>If a wish you thought had room is tight, the circuit is telling you something.</td></tr>
 <tr><td>Do the numbers make sense?</td><td>the winner, against a hand estimate</td><td>A margin may be measuring the solver; tighten <code>reltol</code>.</td></tr>
 <tr><td>Did candidates fail?</td><td>lines ending in <code>failed:</code> or <code>not simulated:</code></td><td>Run one alone and read the solver's message.</td></tr>
 <tr><td>Is it the right hill?</td><td>a second start</td><td>Start from a design that works.</td></tr>
@@ -542,6 +619,13 @@ error: no candidate meets every constraint: `overshoot` is -0.003779981418211342
 
 <div class="callout try">
   <p class="callout-label">Try it</p>
-  <p>The supply has only been judged at two corners, and a real one has four: add the two missing instances to <code>Startup</code>, 9&nbsp;V with 1&nbsp;A and 15&nbsp;V with 3&nbsp;A, and run <code>wide</code> again. Do the gains move, and which corner holds the tight margins now? Then give the boards a third part that is not exact, the load of each corner within 10&nbsp;%, and decide: does it take <code>per = "global"</code> or <code>per = "instance"</code>, and why?</p>
+  <p>The supply has only been judged at two corners, and a real one has four: add the two missing instances to <code>Startup</code>, <code>light</code> at 9&nbsp;V with 1&nbsp;A and <code>heavy</code> at 15&nbsp;V with 3&nbsp;A, and run <code>wide</code> again. Do the gains move, and which corner holds the tight margins now? (A little: <code>kp</code>&nbsp;=&nbsp;0.143, <code>ki</code>&nbsp;=&nbsp;10.5&nbsp;·&nbsp;10<sup>−3</sup> and <code>kd</code>&nbsp;=&nbsp;1.08, with a <code>tracking</code> margin of 0.70 where two corners gave 0.71. The two margins at zero, <code>overshoot</code> and <code>inrush</code>, are now those of <code>heavy</code>: the most input voltage with the most load current is harder on the inductor than <code>high</code> was. The slowest start is still that of <code>low</code>.)</p>
+  <p>Then go back to two corners and give the boards a third part that is not exact, the load of each corner within 10&nbsp;%: a third <code>--vary</code> flag on <code>wide_boards</code>, after the two of the manifest, for <code>Converter::rload</code>. Does it take <code>per = "global"</code> or <code>per = "instance"</code>, and why? (<code>per=instance</code>. The inductor of the two instances is one part on one board. The two loads are two different things, connected at different times, and each has its own error. The run prints 200 of 200: the inductors and capacitors are the two hundred of before, and the one board that failed with exact loads passes with the loads it drew. One board is half a percent; do not read more into it.)</p>
 </div>
+
+<h3>Where this goes</h3>
+
+<p>You have taken a design down the whole path, and the list above is what stays: every search of this part ended with a check that the search had not seen. The path does not end at three gains, though.</p>
+
+<p>The controller of this chapter is a model: it samples the output exactly, computes in no time, and sets its pulse to any width. On a board that controller is a program on a microcontroller, with a converter that takes time to measure, arithmetic of a fixed width, and a timer that counts in steps. Part 4 puts such a program in this loop: <a class="ch" href="#mcu-first">chapter 29</a> starts with a first firmware, and <a class="ch" href="#mcu-measure">chapter 30</a> regulates this converter with the gains found here, <code>kp</code>&nbsp;=&nbsp;0.1401, <code>ki</code>&nbsp;=&nbsp;11.58&nbsp;·&nbsp;10<sup>−3</sup> and <code>kd</code>&nbsp;=&nbsp;1.009.</p>
 </section>
