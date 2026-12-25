@@ -12,6 +12,10 @@ then be the one chapter 18 ends with (here: the copy of the first kit plus `[run
 
 ## Blocks, in order, and what a test must hold
 
+(The page has 44 `pre` blocks; the numbers below follow the page's order and group some of them. The listing of
+`regulator-sim` and every other listing name the reader's crates, `regulator_firmware` and so on; the edit script
+refuses a page that holds a name of the work folder, and checks that each whole file on the page is the file that ran.)
+
 1. `meter-firmware` (kept, plus the crate's three head lines). Built.
 2. The two lines of `meter-sim`'s `run`. Built (the target is the blink's with them).
 3. `adc.msl` (**changed**: whole file on the page; the rail is 3.3 V and the divider 10k/10k, where the old one was 6.4 V
@@ -73,7 +77,7 @@ then be the one chapter 18 ends with (here: the copy of the first kit plus `[run
   description of that branch (§22.15 rest, row 8b, open).
 
 ## Findings
-- `piperine run` prints "compiling run ... with rustc" on stdout-or-stderr only at a first run; the boxes do not have it.
+- `piperine run` prints "compiling run ... with rustc" only at a first run; no box has that line.
 - The first draft of this chapter's firmware ran every second period without any sign of it. Nothing reports a periodic
   timer whose period was missed (`PeriodicTimer::wait` "forgets" an end that came before the call). A count of missed
   ends, or a record, would have saved the search. For the user to judge; not a disagreement with the specification.

@@ -1,10 +1,12 @@
 <section id="mcu-buses" class="chapter">
-<p class="ch-num">Chapter 42</p>
+<p class="ch-num">Chapter 31</p>
 <h2>Talk to other parts</h2>
 
 <div class="callout goal">
   <p class="callout-label">Goal</p>
-  <p>By the end of this chapter you can put a sensor on a bus of the simulated chip, read it with an unmodified driver from the Rust community, watch the bus with an analyser, and see two board mistakes as the bench would show them: a pull-up that is too weak, and a driver that gives up.</p>
+  <p><strong>You can already</strong> write a firmware, place it on a board and read a run of the two (<a class="ch" href="#mcu-first">chapter 29</a>), and you have seen a loop slow down without a word because one pass took longer than its period (<a class="ch" href="#mcu-measure">chapter 30</a>).</p>
+  <p><strong>By the end of this chapter</strong> you have put a sensor on a bus of the simulated chip and read it with an unmodified driver from the Rust community. You have watched the bus with an analyser, predicted with a pencil how long one exchange takes for a given pull-up and checked it over seven values with a program, and seen one wrong resistor give two different symptoms: a slow bus, and a driver that gives up.</p>
+  <p><strong>It prepares</strong> <a class="ch" href="#mcu-time">chapter 32</a>, which asks what a firmware does while it waits, and <a class="ch" href="#mcu-targets">chapter 33</a>, where this sensor guards the supply.</p>
 </div>
 
 <p>Few chips work alone. They read sensors, write to memories, report to a computer. The wires they do it over are <strong>buses</strong>, and each bus has a protocol: who talks when, and what each edge means. The question of this chapter is the one you ask when a new board arrives: <em>does my driver talk to the part that is on this board?</em> The answer depends on the driver, the part, and the two wires between them, so all three are in the simulation.</p>
@@ -13,7 +15,7 @@
 
 <p><strong>I2C</strong> is a bus of two wires: a clock, <strong>SCL</strong>, and data, <strong>SDA</strong>. One side, the <strong>controller</strong> (here the chip), makes the clock and starts every exchange. Each other part, a <strong>target</strong>, has an address and answers when it hears it. Nobody on the bus ever drives a wire high. A part can only pull a wire low or let go of it, which is called <strong>open drain</strong>, and a resistor to the supply, the <strong>pull-up</strong>, brings the wire high when everyone lets go. Keep that in mind: on I2C a high level is made by a resistor.</p>
 
-<p>The sensor is an SHT4x, which measures temperature and humidity. The Rust community has a driver for it, the crate <code>sht4x</code>, written against <code>embedded-hal</code>. The firmware uses it as it is published:</p>
+<p>The sensor is an SHT4x, which measures temperature and humidity. The Rust community has a driver for it, the crate <code>sht4x</code>, written against <code>embedded-hal</code>. The firmware uses it as it is published. In the workspace of the blink it is a crate <code>thermometer-firmware</code>, whose <code>Cargo.toml</code> names the driver beside <code>piperine-embedded</code>, with the line <code>sht4x = "0.2"</code>:</p>
 
 <pre data-lang="rust" data-mcu-run="built">use core::fmt::Write;
 
@@ -46,6 +48,42 @@ impl Thermometer {
 }</pre>
 
 <p><code>chip.i2c</code> gives a controller on two pins at 400&nbsp;kHz. It implements <code>embedded-hal</code>'s <code>I2c</code> trait, which is all <code>Sht4x::new</code> asks for. The driver does not know it runs in a simulator, and nothing in it was changed. When it calls <code>measure</code>, the simulated controller moves the two pads edge by edge, as a chip's would.</p>
+
+<p>The target, <code>thermometer-sim</code>, says which pins the bus is on:</p>
+
+<pre data-lang="rust" data-mcu-run="built">//! The simulator's target: the thermometer on the generic chip.
+
+use piperine_embedded::ChipDescription;
+use piperine_embedded::bus::I2cPins;
+use piperine_mcu::firmware::SimulatedFirmware;
+use piperine_mcu::piperine_abi::raw::RawLibrary;
+use piperine_mcu::simulated::Simulated;
+use thermometer_firmware::Thermometer;
+
+/// The thermometer bound to its chip.
+pub struct ThermometerOnChip;
+
+impl ThermometerOnChip {
+    /// The chip of this board.
+    const CHIP: ChipDescription = ChipDescription::GENERIC;
+    /// The bus of the sensor: data on pin 21, clock on pin 22.
+    const BUS: I2cPins = I2cPins { bus: Self::CHIP.i2c_bus(0), sda: Self::CHIP.open_drain_pin(21), scl: Self::CHIP.open_drain_pin(22) };
+}
+
+impl SimulatedFirmware for ThermometerOnChip {
+    const DESCRIPTION: &amp;'static ChipDescription = &amp;Self::CHIP;
+
+    fn run(mut chip: Simulated) -&gt; ! {
+        let console = chip.console();
+        Thermometer::run(chip, Self::BUS, console)
+    }
+}
+
+/// The library's one entry.
+#[unsafe(no_mangle)]
+pub extern "C" fn piperine_abi_1() -&gt; *const RawLibrary {
+    Simulated::export::&lt;ThermometerOnChip&gt;()
+}</pre>
 
 <h3>The other end of the wires</h3>
 
@@ -81,31 +119,126 @@ digital for Sht4xModel {
 
 <p>The temperature is a param: the bench decides what the sensor feels. When the controller writes the command <code>0xFD</code>, the model prepares six bytes and becomes ready 8.3&nbsp;ms later, which is what the real part's datasheet says a precise measurement takes. Until then it does not answer a read, as the real part does not. <code>Sht4xFrame::of</code> is a plain MSL function that packs the two values and their checksums the way the datasheet describes. A driver that mishandles the checksum fails against this model as it would against the part.</p>
 
-<p>The board wires it up, with what a real bus has: two pull-ups, and the capacitance of the traces, which every real wire has and which matters in a moment:</p>
+<p>Here is that function, so that the file is whole:</p>
 
-<pre data-lang="msl">    let pull_sda = Resistor(v3, chip.gpio21) { r: 4.7k };
-    let pull_scl = Resistor(v3, chip.gpio22) { r: 4.7k };
-    let trace_sda = Capacitor(chip.gpio21, gnd) { c: 100p };
-    let trace_scl = Capacitor(chip.gpio22, gnd) { c: 100p };
-    let heatsink = Sht4xModel(chip.gpio21, chip.gpio22, v3, gnd) { celsius: 41.5, humidity: 38.0 };
-    let analyzer = I2cMonitor(chip.gpio21, chip.gpio22, v3, gnd);</pre>
+<pre data-lang="msl">/// The bytes of the sensor.
+pub struct Sht4xFrame {}
 
-<p>The last line is a <strong>bus analyser</strong>, the instrument you would clip on the two wires. <code>I2cMonitor</code> drives nothing. It listens, and writes one record per exchange on the stream <code>i2c.transaction</code>: the address, the direction, whether the address was acknowledged, the bytes.</p>
+impl Sht4xFrame {
+    /// The six bytes of a measurement: `t = -45 + 175 · raw / 65535`, `rh = -6 + 125 · raw / 65535`.
+    pub fn of(celsius: f64, humidity: f64) -&gt; [u8; 6] {
+        let t = (((celsius + 45.0) / 175.0) * 65535.0).round() as u16;
+        let h = (((humidity + 6.0) / 125.0) * 65535.0).round() as u16;
+        [
+            (t &gt;&gt; 8) as u8,
+            t as u8,
+            Sht4xFrame::crc(t),
+            (h &gt;&gt; 8) as u8,
+            h as u8,
+            Sht4xFrame::crc(h),
+        ]
+    }
 
-<p>The board of this section is the lone file <code>i2c_4_7k.msl</code>, with the sensor on pins 21 and 22 of the generic chip:</p>
+    /// The CRC-8 of the SHT4x: polynomial 0x31, from 0xFF.
+    pub fn crc(word: u16) -&gt; u8 {
+        let crc: u8 = 0xFF;
+        for byte in [(word &gt;&gt; 8) as u8, word as u8] {
+            crc = crc ^ byte;
+            for _ in 0..8 {
+                crc = if crc &amp; 0x80 != 0 {
+                    (crc &lt;&lt; 1) ^ 0x31
+                } else {
+                    crc &lt;&lt; 1
+                };
+            }
+        }
+        crc
+    }
+}</pre>
 
-<pre data-lang="sh">piperine run i2c_4_7k.msl --top Board --analysis transient --stop 25e-3 --print chip.gpio22 --print-step 5e-3</pre>
+<p>The board wires the sensor up, with what a real bus has: two pull-ups, and the capacitance of the traces, which every real wire has and which matters in a moment. The board is a project <code>sensor</code>, beside the blink's <code>board</code>. Its bench, <code>benches/i2c.msl</code>, begins with the parts, holds the two listings above in its middle (their <code>use</code> line is already at the top), and ends with the board:</p>
 
-<pre data-lang="text" data-mcu-output="i2c_4_7k">run i2c_4_7k: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=46501 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
+<pre data-lang="msl">//! A thermometer: an SHT4x on the I2C bus of the generic chip.
+use std::bus::{I2cMonitor, I2cTarget};
+use std::mcu::{GenericPackage, GenericPins, McuIo};
+
+#[link("../../target/debug/libthermometer_sim.so")]
+extern "cosim" module Thermometer(io: McuIo) {}
+
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r &gt; 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +&gt; v(p, n) / r;
+}
+
+module Capacitor(p: Electrical, n: Electrical) {
+    c: f64 where c &gt; 0.0;
+    signal q: Charge;
+}
+
+analog for Capacitor {
+    charge(q) +&gt; c * v(p, n);
+    i(p, n) +&gt; ddt(q);
+}
+
+module Supply(p: Electrical, n: Electrical) {
+    volts: f64 = 3.3;
+}
+
+analog for Supply {
+    v(p, n) +&gt; volts;
+}
+
+// ... Sht4xModel and Sht4xFrame, as above ...
+
+module Board() {
+    /// Each of the two pull-ups.
+    pull: f64 = 4.7k;
+    /// The capacitance of each trace.
+    trace: f64 = 100p;
+    signal chip: GenericPins;
+    signal vdd: Electrical;
+    let supply = Supply(vdd, gnd);
+    let mcu = GenericPackage(chip, vdd, gnd) { firmware: Thermometer };
+    let pull_sda = Resistor(vdd, chip.gpio21) { r: pull };
+    let pull_scl = Resistor(vdd, chip.gpio22) { r: pull };
+    let trace_sda = Capacitor(chip.gpio21, gnd) { c: trace };
+    let trace_scl = Capacitor(chip.gpio22, gnd) { c: trace };
+    let heatsink = Sht4xModel(chip.gpio21, chip.gpio22, vdd, gnd) { celsius: 41.5, humidity: 38.0 };
+    let analyzer = I2cMonitor(chip.gpio21, chip.gpio22, vdd, gnd);
+}</pre>
+
+<p>The pull-ups and the capacitance are params of the board, because this chapter is about to change them. The last line is a <strong>bus analyser</strong>, the instrument you would clip on the two wires. <code>I2cMonitor</code> drives nothing. It listens, and writes one record per exchange on the stream <code>i2c.transaction</code>: the address, the direction, whether the address was acknowledged, the bytes.</p>
+
+<p>The project's <code>Piperine.toml</code> has one run, which prints the clock wire:</p>
+
+<pre data-lang="toml">[package]
+name = "sensor"
+version = "0.1.0"
+
+[run.read]
+bench = "benches/i2c.msl"
+top = "Board"
+analysis = "transient"
+stop = 25e-3
+print = ["chip.gpio22"]
+print_step = 5e-3</pre>
+
+<pre data-lang="sh">cargo build -p thermometer-sim
+piperine run read</pre>
+
+<pre data-lang="text" data-mcu-output="i2c_4_7k">run read: transient, top Board
+@0.000000e0 Board.mcu.chip.core limits host=43248 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=1472 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
-@6.001576e-5 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …
+@6.001576e-5 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] acks=[true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false] started=0.000000e0 more=false incomplete=false
 @9.059452e-3 Board.mcu.chip.core limits host=1504 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 @9.256753e-3 Board.mcu.chip.core serial text="t=41498"
-@9.257316e-3 Board.analyzer i2c.transaction address=68 ten_bit=false read=true acknowledged=true count=6 bytes=[126, 137, 37, 90, 28, 182, …] …
-@1.931777e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …
+@9.257316e-3 Board.analyzer i2c.transaction address=68 ten_bit=false read=true acknowledged=true count=6 bytes=[126, 137, 37, 90, 28, 182, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] acks=[true, true, true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false] started=9.059462e-3 more=false incomplete=false
+@1.931777e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] acks=[true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false] started=1.925776e-2 more=false incomplete=false
 
 time         Board.chip.gpio22
 0.000000e0   3.300000e0
@@ -115,9 +248,11 @@ time         Board.chip.gpio22
 2.000000e-2  3.300000e0
 2.500000e-2  3.300000e0</pre>
 
-<p>A record of the analyser holds 32 bytes and 32 acknowledge flags, most of them unused, and the listing cuts them where the <code>…</code> is. Read the three records. At 60&nbsp;µs: a write (<code>read=false</code>) to address 68, which is 0x44, of one byte, 253, which is 0xFD, acknowledged. At 9.257&nbsp;ms: a read of six bytes, the first two 126 and 137. In between the driver waited for the measurement. The firmware's line is <code>t=41498</code>: 41.498&nbsp;°C in thousandths of a degree. Then the next round starts, 10&nbsp;ms after the line. The table samples the clock wire only every 5&nbsp;ms and always finds it idle, high.</p>
+<p>A record of the analyser holds 32 bytes and 32 acknowledge flags, most of them unused, so its lines are long: read their start. There are three such records. At 60&nbsp;µs: a write (<code>read=false</code>) to address 68, which is 0x44, of one byte, 253, which is 0xFD, acknowledged. At 9.257&nbsp;ms: a read of six bytes, the first two 126 and 137. In between the driver waited for the measurement. The firmware's line is <code>t=41498</code>: 41.498&nbsp;°C in thousandths of a degree. Then the next round starts, 10&nbsp;ms after the line. The table samples the clock wire only every 5&nbsp;ms and always finds it idle, high.</p>
 
 <p>The two bytes are worth checking by hand once. The sensor codes a temperature as a 16-bit number: (41.5&nbsp;+&nbsp;45)&nbsp;/&nbsp;175&nbsp;×&nbsp;65535 is 32393, which is 0x7E89, the bytes 126 and 137. The driver turns it back, in integer arithmetic that rounds down a little: 41498, where the bench said 41.5&nbsp;°C. The two thousandths are the driver's, and now you know your firmware has them. The number went from a param of the bench, through an MSL model, over two simulated wires with real rise times, through a community driver, into your firmware.</p>
+
+<p>One more number to keep: the first write is done at <strong>60&nbsp;µs</strong>. A write of an address and one byte is eighteen clock pulses between a start and a stop, a little under twenty periods, and at 400&nbsp;kHz that would be 49&nbsp;µs. The other eleven have a cause, and the next section finds it.</p>
 
 <h3>A pull-up that is too weak</h3>
 
@@ -130,20 +265,24 @@ time         Board.chip.gpio22
 <tr><td>100&nbsp;kΩ</td><td>10&nbsp;µs</td><td>12&nbsp;µs</td><td>Ten times too slow.</td></tr>
 </tbody></table></div>
 
-<p>What happens next depends on the controller, and this is where a model of the wires earns its place. An I2C controller does not blindly count time. After it lets go of the clock it <em>reads the clock back</em> and waits until the wire is really high, because a target is allowed to hold the clock low to ask for time. So with the weak pull-up the bus does not fail. It <strong>slows down</strong>: each clock pulse waits 12&nbsp;µs for its own rise, and a bus configured for 400 kHz runs at about 70&nbsp;kHz. The readings still arrive, and they are right. The firmware just spends about five times longer on the bus, and nobody notices until the control loop that shares the processor starts to miss its periods.</p>
+<p>What happens next depends on the controller, and this is where a model of the wires earns its place. An I2C controller does not blindly count time. After it lets go of the clock it <em>reads the clock back</em> and waits until the wire is really high, because a target is allowed to hold the clock low to ask for time.</p>
 
-<p>The same run with the two resistors at 100&nbsp;kΩ, the file <code>i2c_100k.msl</code>:</p>
+<p>So with the weak pull-up the bus does not fail. It <strong>slows down</strong>: each clock pulse waits 12&nbsp;µs for its own rise, and a bus configured for 400&nbsp;kHz runs at about 70&nbsp;kHz. The readings still arrive, and they are right. The firmware spends about five times longer on the bus, and nobody notices until the control loop that shares the processor starts to miss its periods, as the one of <a class="ch" href="#mcu-measure">chapter 30</a> did.</p>
 
-<pre data-lang="text" data-mcu-output="i2c_100k">run i2c_100k: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=46501 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
+<p>The same run with the two resistors at 100&nbsp;kΩ:</p>
+
+<pre data-lang="sh">piperine run read --param pull=100e3</pre>
+
+<pre data-lang="text" data-mcu-output="i2c_100k">run read: transient, top Board
+@0.000000e0 Board.mcu.chip.core limits host=43248 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=1472 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
-@2.894561e-4 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …
+@2.894561e-4 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] acks=[true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false] started=0.000000e0 more=false incomplete=false
 @9.277421e-3 Board.mcu.chip.core limits host=1504 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 @1.020893e-2 Board.mcu.chip.core serial text="t=41498"
-@1.022097e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=true acknowledged=true count=6 bytes=[126, 137, 37, 90, 28, 182, …] …
-@2.049939e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …
+@1.022097e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=true acknowledged=true count=6 bytes=[126, 137, 37, 90, 28, 182, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] acks=[true, true, true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false] started=9.277430e-3 more=false incomplete=false
+@2.049939e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] acks=[true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false] started=2.020994e-2 more=false incomplete=false
 
 time         Board.chip.gpio22
 0.000000e0   3.299999e0
@@ -155,6 +294,62 @@ time         Board.chip.gpio22
 
 <p>The bytes are the same and the reading is the same. The times are not. The first write is complete at 289&nbsp;µs where it took 60&nbsp;µs before: 4.8 times longer for the same two bytes on the wire. And the table caught the clock wire in the middle of an exchange at 10&nbsp;ms, at 1.8&nbsp;V: on its slow way up, between the thresholds, a voltage a healthy bus is never seen at.</p>
 
+<h4>Every pull-up, by a program</h4>
+
+<p>Is there a value where the bus starts to slow, or does every resistor cost something? The first run already hinted at the answer, with its 60&nbsp;µs where 49 were due. A pencil gives a rule to test. The write has twenty rising edges, eighteen of the clock and two of the stop. If each waits one rise, a write takes its 49&nbsp;µs plus twenty times 1.2&nbsp;RC. Seven runs, each reading the time of the analyser's first record, are a loop for a program (<a class="ch" href="#exploring">chapter 14</a>):</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="bus" data-host-project="sensor">import piperine
+
+project = piperine.Project.open(".")
+print("pull-up  1.2 RC    first write done")
+for ohms in [1e3, 2.2e3, 4.7e3, 10e3, 22e3, 47e3, 100e3]:
+    with project.session("read", params={"pull": ohms}) as session:
+        session.run()
+        done = next(record.time for record in session.records if record.stream == "i2c.transaction")
+    print(f"{ohms / 1e3:5.1f} k  {1.2 * ohms * 100e-12 * 1e6:5.2f} us  {done * 1e6:6.1f} us")</pre>
+<pre data-lang="rust" data-host-run="bus" data-host-project="sensor">use std::path::Path;
+
+use piperine::{Project, Record, RequestOverrides, RunSink, Session, Settings};
+
+/// Keeps the time of the first exchange the analyser saw.
+struct FirstExchange(Option&lt;f64&gt;);
+
+impl RunSink for FirstExchange {
+    fn record(&amp;mut self, record: &amp;Record) {
+        if self.0.is_none() &amp;&amp; record.stream == "i2c.transaction" {
+            self.0 = record.time;
+        }
+    }
+}
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = Project::at(Path::new("."))?;
+    let settings = Settings::from_environment()?;
+    println!("pull-up  1.2 RC    first write done");
+    for ohms in [1e3, 2.2e3, 4.7e3, 10e3, 22e3, 47e3, 100e3] {
+        let flags = RequestOverrides { params: vec![("pull".into(), ohms)], ..RequestOverrides::default() };
+        let spec = project.request(Some("read"), &amp;flags)?;
+        let mut first = FirstExchange(None);
+        Session::open(&amp;project, &amp;spec, &amp;settings)?.run(&amp;mut first)?;
+        let done = first.0.ok_or("the analyser saw no exchange")?;
+        println!("{:5.1} k  {:5.2} us  {:6.1} us", ohms / 1e3, 1.2 * ohms * 100e-12 * 1e6, done * 1e6);
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="bus">pull-up  1.2 RC    first write done
+  1.0 k   0.12 us    51.1 us
+  2.2 k   0.26 us    54.0 us
+  4.7 k   0.56 us    60.0 us
+ 10.0 k   1.20 us    72.8 us
+ 22.0 k   2.64 us   101.7 us
+ 47.0 k   5.64 us   161.9 us
+100.0 k  12.00 us   289.5 us</pre>
+
+<p>There is no threshold. Every pull-up costs twenty of its rise times, from the first ohm on: 1&nbsp;kΩ gives 49&nbsp;+&nbsp;20&nbsp;×&nbsp;0.12, which is 51.4&nbsp;µs against the 51.1 of the run; 4.7&nbsp;kΩ gives 60.2 against 60.0; 100&nbsp;kΩ gives 289 against 289.5. The rule holds within half a microsecond over two decades of resistance. The falling edges are not in it: a pad drives those, through its 25&nbsp;Ω, and no pull-up slows them.</p>
+
 <h3>A timeout that gives up</h3>
 
 <p>A careful firmware does not wait for ever on a wire. The controller's configuration has a <strong>timeout</strong>: how long it waits for the clock to come up before it reports a fault.</p>
@@ -163,10 +358,13 @@ time         Board.chip.gpio22
 
 <p>With 4.7&nbsp;kΩ the clock is up in 0.57&nbsp;µs and nothing changes. With 100&nbsp;kΩ it takes 12&nbsp;µs, the 10&nbsp;µs run out first, and the controller gives the driver a bus error. The driver passes it up as its own error, and the firmware of this chapter prints <code>t=?</code>.</p>
 
-<p>The file <code>i2c_timeout_10us_100k.msl</code> has the weak pull-ups and a firmware with that line:</p>
+<p>Put that line in the firmware in the place of the configuration it had, pass <code>&amp;config</code> to <code>chip.i2c</code>, build, and run the weak board again:</p>
 
-<pre data-lang="text" data-mcu-output="i2c_timeout_10us_100k">run i2c_timeout_10us_100k: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=46556 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
+<pre data-lang="sh">cargo build -p thermometer-sim
+piperine run read --param pull=100e3</pre>
+
+<pre data-lang="text" data-mcu-output="i2c_timeout_10us_100k">run read: transient, top Board
+@0.000000e0 Board.mcu.chip.core limits host=43303 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=1472 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
@@ -182,7 +380,7 @@ time         Board.chip.gpio22
 2.000000e-2  3.299999e0
 2.500000e-2  3.299999e0</pre>
 
-<p>Every reading fails: <code>t=?</code> at 12.5&nbsp;µs, and again each 10&nbsp;ms. And the analyser wrote <em>nothing</em>. The controller gave up on the first clock pulse, before a single byte was on the wires, so there was no exchange to record. That is worth remembering at the bench: an analyser that shows nothing at all does not mean the firmware never tried. With 4.7&nbsp;kΩ and the same timeout, the run is the first one of this chapter again, line for line.</p>
+<p>Every reading fails: <code>t=?</code> at 12.5&nbsp;µs, and again each 10&nbsp;ms. And the analyser wrote <em>nothing</em>. The controller gave up on the first clock pulse, before a single byte was on the wires, so there was no exchange to record. That is worth remembering at the bench: an analyser that shows nothing at all does not mean the firmware never tried. With 4.7&nbsp;kΩ and the same timeout, <code>piperine run read</code> prints the first run of this chapter again, but for the size of the firmware in its <code>limits</code> lines.</p>
 
 <p>So the same wrong resistor gives two different symptoms, a slow bus or a failed read, depending on one line of configuration. Both are what the bench shows. Neither exists in a simulation where a bus is a function call.</p>
 
@@ -205,16 +403,19 @@ time         Board.chip.gpio22
 let select = chip.output(wiring.flash_select, Level::High).expect("the select pin");
 let device = ExclusiveDevice::new(bus, select, chip.delay()).expect("the select pin goes high");</pre>
 
-<p><strong>UART</strong> is the serial port: two wires, no clock, and both ends must agree on the speed, the <strong>baud rate</strong>. If they do not, the far end samples the bits at the wrong instants, and the <code>UartEnd</code> reports each byte whose frame was wrong instead of handing over a silent wrong value. The bench supply of chapter 44 reports its state over one.</p>
+<p><strong>UART</strong> is the serial port: two wires, no clock, and both ends must agree on the speed, the <strong>baud rate</strong>. If they do not, the far end samples the bits at the wrong instants, and the <code>UartEnd</code> reports each byte whose frame was wrong instead of handing over a silent wrong value. The bench supply of <a class="ch" href="#mcu-targets">chapter 33</a> reports its state over one.</p>
 
 <p><strong>CAN</strong> is the bus of cars and machines: a pair of wires driven by a transceiver. The chip has a controller with two logic pins, and <code>CanTransceiver</code> turns them into the pair and back.</p>
 
 <p>When a part is too complex for a <code>digital</code> block, there is another way to model it: write its behavior in Rust, as a firmware on a second small simulated chip, in <strong>target mode</strong>. The simulated chip can answer on I2C and SPI as well as ask, so your model of a complicated peripheral can be a program too.</p>
 
-<p>The toolkit's own tests are written to run a handful of community drivers unmodified: <code>sht4x</code> on I2C, <code>ina219</code> (a current monitor) on I2C, <code>w25q32jv</code> (a flash memory) on SPI, and others on a serial line and on a one-wire bus. This part ran the first of them, in this chapter. Whether the others pass is not known here.</p>
-
 <div class="callout try">
   <p class="callout-label">Try it</p>
-  <p>Work out, with the table of this chapter, the largest pull-up that still lets a 400&nbsp;kHz bus with 100&nbsp;pF run at full speed. Then do it again for a long cable with 400&nbsp;pF. You will find why fast buses on long wires use small resistors, and why those resistors then have to be checked against the 20&nbsp;mA of chapter 40: a pad that pulls a 3.3&nbsp;V line low through 150&nbsp;Ω carries 22&nbsp;mA.</p>
+  <p>A long cable makes the capacitance of each wire 400&nbsp;pF. With the rule of this chapter, work out when the first write is done with the 4.7&nbsp;kΩ pull-ups, and which pull-up brings it back near 60&nbsp;µs. Then ask the board: <code>piperine run read --param trace=400e-12</code>, and again with <code>--param pull=…</code> added. How much current does a pad carry when it pulls your new resistor low, and is that inside the 20&nbsp;mA of <a class="ch" href="#mcu-first">chapter 29</a>?</p>
+  <p>(1.2&nbsp;RC is now 2.26&nbsp;µs, and twenty of them on top of 49&nbsp;µs are 94&nbsp;µs: the run prints the first record at 93.8&nbsp;µs. A quarter of the resistance undoes four times the capacitance: 1.2&nbsp;kΩ, and the common value under it is 1&nbsp;kΩ. With <code>--param pull=1e3</code> the run prints 58.2&nbsp;µs. A pad that pulls 3.3&nbsp;V low through 1&nbsp;kΩ carries 3.3&nbsp;mA, far inside the limit. Fast buses on long wires use small resistors for this reason, and the limit of the pad is what stops them from going smaller: at 150&nbsp;Ω it would be 22&nbsp;mA.)</p>
 </div>
+
+<h3>Where this goes</h3>
+
+<p>You can put a part on a bus, read it with a driver you did not write, and say what the wires cost in time. Look again at what the firmware did during those 60&nbsp;µs, and during the 8.3&nbsp;ms the sensor took to measure: it waited, inside a call, doing nothing else. A supply cannot stop regulating while its thermometer thinks. <a class="ch" href="#mcu-time">Chapter 32</a> is about that: what a call costs, how a firmware does two things at once, and what happens when one of them never comes back.</p>
 </section>
