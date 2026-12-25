@@ -1,0 +1,437 @@
+<!-- ===================================================== 12 -->
+<section id="errors" class="chapter">
+<p class="ch-num">Chapter 12</p>
+<h2>Reading errors</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> write a design of any kind in this book, run it, and read what a failed run says about the solver (<a class="ch" href="#welcome">chapters 1</a> to <a class="ch" href="#simulation">10</a>). <strong>By the end of this chapter</strong> you have repaired three broken designs from what the program told you: one that the checker refuses, with three diagnostics; one that checks and cannot be solved; and one that runs to the end and gives a wrong answer, which you find with a record and then pin down with a check. <strong>It prepares</strong> everything after it, because larger designs fail more often, and first <a class="ch" href="#packages">chapter 13</a>, where a design is split over files and packages and a new family of messages appears.</p>
+</div>
+
+<p>Nobody writes a model that is right the first time. What decides how long a mistake costs you is how well you read what the program answers. This chapter is practice in that: four real mistakes, each with the text the program prints for it, and what in that text to look at first.</p>
+
+<h3>What does a diagnostic say?</h3>
+
+<p>Start with a mistake that is no fault of the circuit. A buffer has an input and an output, so its author named the ports <code>inp</code> and <code>out</code>:</p>
+
+<!-- cli-file: follower.msl -->
+<pre data-lang="msl">/// An ideal buffer: the output follows the input and draws nothing from it.
+module Follower(inp: Electrical, out: Electrical) {}
+analog for Follower {
+    v(out) +&gt; v(inp);
+}</pre>
+
+<pre data-lang="sh">piperine check follower.msl</pre>
+<pre data-lang="text" data-cli-output="piperine check follower.msl" data-cli-stream="stderr">E0900
+
+  × unexpected `:`, expected identifier
+   ╭─[follower.msl:2:37]
+ 1 │ /// An ideal buffer: the output follows the input and draws nothing from it.
+ 2 │ module Follower(inp: Electrical, out: Electrical) {}
+   ·                                     ┬
+   ·                                     ╰── found `:`
+ 3 │ analog for Follower {
+   ╰────
+
+E0903
+
+  × `out` is a reserved keyword and cannot be used as an identifier
+   ╭─[follower.msl:4:7]
+ 3 │ analog for Follower {
+ 4 │     v(out) +&gt; v(inp);
+   ·       ─┬─
+   ·        ╰── reserved keyword
+ 5 │ }
+   ╰────
+  help: choose another name, or write the keyword as a raw identifier: `r#out`
+
+error: parse failed with 2 diagnostic(s)</pre>
+
+<p>Two <strong>diagnostics</strong>, and a last line that counts them. Each has the same parts, in the same order:</p>
+
+<ul>
+<li><strong>The code,</strong> <code>E0900</code> or <code>E0903</code>, on a line of its own. A code names one rule of the language, and it is the word to search this book or the specification for.</li>
+<li><strong>The message,</strong> after the <code>×</code>: what is wrong, in a sentence. Names from your source are between backticks.</li>
+<li><strong>The place:</strong> the file, the line and the column, <code>follower.msl:2:37</code>, and under it the source lines with the faulty span underlined and a <strong>label</strong> that says what that span is.</li>
+<li><strong>A help line,</strong> when the program can propose the fix. The second diagnostic has one.</li>
+</ul>
+
+<p>Now read the two together. The first one is the kind that sends a newcomer the wrong way: "unexpected <code>:</code>, expected identifier" points at a colon that looks innocent. The second explains it. <code>out</code> is a word of the language, the direction of a port, as in <code>out q: Bit</code>. So in the port list the program read <code>out</code> as a direction, looked for the name of the port after it, and found a colon. The cure is the help line's: another name. Rename the port to <code>outp</code> in both places and the same command prints <code>ok: follower (2 crates, 0 runs)</code>.</p>
+
+<p>Two habits come out of this small case. Read every diagnostic before you change anything, because a later one often explains an earlier one. And fix from the top: diagnostics come sorted by file and position, and one cause near the top can be behind several messages below it.</p>
+
+<h3>When errors happen</h3>
+
+<p>The two diagnostics above came from the <em>parser</em>, the part that reads the text. A design passes through more hands before it gives a number, and each can refuse it. Knowing which one spoke tells you what kind of mistake to look for:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Phase</th><th>What is being done</th><th>What a mistake looks like</th><th>In this chapter</th></tr></thead>
+<tbody>
+<tr><td><strong>package</strong></td><td>The manifest and the dependencies are read.</td><td>A diagnostic that points into <code>Piperine.toml</code>.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td><strong>parse</strong></td><td>The text is read as MSL.</td><td>E09xx: a token the grammar does not allow there.</td><td>the buffer above</td></tr>
+<tr><td><strong>elaboration</strong></td><td>Names are resolved, types checked, params bound, and the design built from its top down.</td><td>A diagnostic on a line of a model: a type, a port, a connection, a missing value.</td><td>the first design</td></tr>
+<tr><td><strong>run</strong></td><td>An analysis is solving the design.</td><td>One line that begins <code>error: the … analysis failed</code>, with a code E05xx and the names of nodes or instances.</td><td>the second design</td></tr>
+<tr><td><strong>host</strong></td><td>The command, or your program, asks for something.</td><td>One line with a code and no source excerpt: the request is at fault, not a line of a file.</td><td>after the second design</td></tr>
+</tbody></table></div>
+
+<p>The first two digits of a code say which part of the language owns the rule: <code>E01</code> values, files and packages, <code>E02</code> carriers, <code>E03</code> modules and their structure, <code>E04</code> behavior, <code>E05</code> the run, <code>E06</code> records and checks, <code>E08</code> the host, <code>E09</code> the text itself. A code that begins with <code>P</code> is the program speaking for itself and not for the language: a request it cannot serve, or a form it does not run.</p>
+
+<p>The third design of this chapter belongs to none of the five rows. It is accepted by every phase and is still wrong, which is the case the phases cannot help with and a method can.</p>
+
+<h3>First design: refused by the checker</h3>
+
+<p>Here is a first attempt at the sample-and-hold of <a class="ch" href="#mixed">chapter 9</a>, written the way a newcomer would, with a bench around it because checking starts from a top and works its way down. It is legal text, so the parser has no complaint:</p>
+
+<!-- cli-file: sample_hold.msl -->
+<pre data-lang="msl">module SampleHold(vin: Electrical, vout: Electrical, clk: Bit) {
+    signal held: Bit&lt;f64&gt; = 0;
+}
+digital for SampleHold {
+    on clk { held &lt;- v(vin); }
+}
+analog for SampleHold {
+    v(vout) +&gt; held;
+}
+
+module Bench() {
+    signal vin: Electrical;
+    signal vout: Electrical;
+    signal clk: Bit = false;
+    let sh = SampleHold(vin, vout, clk);
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Check it without running anything:</p>
+<pre data-lang="sh">piperine check sample_hold.msl</pre>
+<pre data-lang="text" data-cli-output="piperine check sample_hold.msl" data-cli-stream="stderr">E0310
+
+  × a port of a discrete nature takes `in` or `out` (§8.1.5)
+   ╭─[sample_hold.msl:1:59]
+ 1 │ module SampleHold(vin: Electrical, vout: Electrical, clk: Bit) {
+   ·                                                           ─┬─
+   ·                                                            ╰── no direction
+ 2 │     signal held: Bit&lt;f64&gt; = 0;
+   ╰────
+
+E0210
+
+  × mismatched types: expected `f64`, found `an integer literal`
+   ╭─[sample_hold.msl:2:29]
+ 1 │ module SampleHold(vin: Electrical, vout: Electrical, clk: Bit) {
+ 2 │     signal held: Bit&lt;f64&gt; = 0;
+   ·                             ┬
+   ·                             ╰── expected `f64`, found `an integer literal`
+ 3 │ }
+   ╰────
+
+E0430
+
+  × the head of `on` has type `bool`: it must be an `Event`; a `bool` alone is not an event (§12.1.10)
+   ╭─[sample_hold.msl:5:8]
+ 4 │ digital for SampleHold {
+ 5 │     on clk { held &lt;- v(vin); }
+   ·        ─┬─
+   ·         ╰── not an `Event`
+ 6 │ }
+   ╰────
+
+error: typeck failed with 3 diagnostic(s)</pre>
+</div>
+
+<p>Three diagnostics, from top to bottom of the file, and each is repaired on the line its label points to:</p>
+
+<ol class="steps">
+<li><strong>E0310 on <code>clk: Bit</code>.</strong> "A port of a discrete nature takes <code>in</code> or <code>out</code>." A <code>Bit</code> has one driver, so a port must say on which side of it this module stands (<a class="ch" href="#natures">chapter 4</a>). The module only reads the clock: <code>in clk: Bit</code>.</li>
+<li><strong>E0210 on <code>= 0</code>.</strong> "Expected <code>f64</code>, found an integer literal." The label repeats the message under the one character at fault. Nothing converts by itself (<a class="ch" href="#language">chapter 2</a>), so the first value of a <code>Bit&lt;f64&gt;</code> is written <code>0.0</code>.</li>
+<li><strong>E0430 on <code>on clk</code>.</strong> "The head of <code>on</code> has type <code>bool</code>: it must be an <code>Event</code>." A level is true for a stretch of time; a reaction needs a moment. The sampler acts on the rising edge: <code>on clk.rise()</code>.</li>
+</ol>
+
+<p>The text in parentheses at the end of a message, such as <code>§8.1.5</code>, is the paragraph of the specification that states the rule, for the day a message is not enough. The last line, <code>typeck failed with 3 diagnostic(s)</code>, names the stage that stopped: <code>typeck</code> is the type check, the first half of elaboration. The command exits with status 1. With the three lines repaired it prints one line, <code>ok: sample_hold (2 crates, 0 runs)</code>, and exits with 0.</p>
+
+<h3>Second design: checked, and it cannot be solved</h3>
+
+<p>The second design is the probe of an oscilloscope. A ×10 probe is a divider: 9&nbsp;MΩ in the tip against the 1&nbsp;MΩ of the oscilloscope's input, so that a tenth of the signal arrives and the circuit under test is loaded ten times less. Each resistor has a capacitor beside it, and when the two time constants are equal the tenth holds at every frequency. The author of this model cared about the fast edges and wrote the capacitors first:</p>
+
+<!-- cli-file: probe.msl -->
+<pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) { r: f64 where r &gt; 0.0; }
+analog for Resistor { i(p, n) +&gt; v(p, n) / r; }
+
+module Capacitor(p: Electrical, n: Electrical) { c: f64 where c &gt; 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +&gt; c * v(p, n); i(p, n) +&gt; ddt(q); }
+
+module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +&gt; dc + ac_stim(1.0, 0.0); }
+
+/// A ×10 probe: 9 MΩ and 1 nF in the tip, 1 MΩ and 9 nF at the oscilloscope.
+module Probe() {
+    signal tip: Electrical;
+    signal scope: Electrical;
+    let v1 = Vsource(tip, gnd) { dc: 5.0 };
+    let c1 = Capacitor(tip, scope) { c: 1n };
+    let c2 = Capacitor(scope, gnd) { c: 9n };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p><code>piperine check probe.msl</code> prints its <code>ok</code> line: every name resolves, every type fits, every port is connected. Ask for the gain:</p>
+<pre data-lang="sh">piperine run probe.msl --analysis ac --from 1 --to 1e6 --per-decade 1 --print scope</pre>
+<pre data-lang="text" data-cli-output="piperine run probe.msl --analysis ac --from 1 --to 1e6 --per-decade 1 --print scope" data-cli-stream="stderr">error: the ac analysis failed: Newton: E0503: the linear solve returned a non-finite value: node of Probe.c1.n, Probe.c2.p</pre>
+</div>
+
+<p>A run error is one line, and it is read from the right, as <a class="ch" href="#simulation">chapter 10</a> read its first one:</p>
+
+<ul>
+<li><strong>The names at the end are where to look.</strong> <code>node of Probe.c1.n, Probe.c2.p</code> is a node, named by the ports that meet at it: the <code>n</code> of <code>c1</code> and the <code>p</code> of <code>c2</code>. In the bench that node is <code>scope</code>.</li>
+<li><strong>The code says what kind of failure it was.</strong> E0503: the table of equations has no single answer.</li>
+<li><strong>The start says who was working.</strong> The <code>ac</code> analysis, and inside it Newton: an AC run begins with an operating point, and it never got past it.</li>
+</ul>
+
+<p>Why has the node no single answer? At rest a capacitor carries no current (<a class="ch" href="#simulation">chapter 10</a>), so at the operating point <code>scope</code> hangs between two open circuits. Any voltage satisfies Kirchhoff's law there: zero current in, zero out. The real probe has an answer because of the two resistors, which the model left out. A node with no path for a steady current to another node is called <strong>floating</strong>, and it is the most common cause of this code. Add the two lines to the bench:</p>
+
+<pre data-lang="msl">    let r1 = Resistor(tip, scope) { r: 9M };
+    let r2 = Resistor(scope, gnd) { r: 1M };</pre>
+
+<pre data-lang="sh">piperine run probe.msl --analysis ac --from 1 --to 1e6 --per-decade 1 --print scope</pre>
+<pre data-lang="text" data-cli-output="piperine run probe.msl --analysis ac --from 1 --to 1e6 --per-decade 1 --print scope">run probe: ac, top Probe
+
+freq        mag(Probe.scope)  phase(Probe.scope)
+1.000000e0  1.000000e-1       0.000000e0
+1.000000e1  1.000000e-1       0.000000e0
+1.000000e2  1.000000e-1       0.000000e0
+1.000000e3  1.000000e-1       0.000000e0
+1.000000e4  1.000000e-1       3.106010e-17
+1.000000e5  1.000000e-1       0.000000e0
+1.000000e6  1.000000e-1       1.213285e-19</pre>
+
+<p>A tenth at every frequency, with no phase to speak of: 9&nbsp;MΩ times 1&nbsp;nF and 1&nbsp;MΩ times 9&nbsp;nF are both 9&nbsp;ms, so the probe is compensated, as the pencil says. The phases of 10<sup>−17</sup> degrees are rounding in the last bit of a zero.</p>
+
+<p>The other run errors are read the same way, names first. <a class="ch" href="#simulation">Chapter 10</a> has them in one table, "Reading a failure", with what the solver was doing and where to look for each.</p>
+
+<h4>A request the program cannot serve</h4>
+
+<p>Some refusals are about neither the model nor the solver: you asked for something this design or this analysis does not have. They are one line each, with a code and no excerpt, because no line of a file is at fault. Three you will meet, on the repaired probe:</p>
+
+<pre data-lang="sh">piperine run probe.msl --analysis op --stop 1</pre>
+<pre data-lang="text" data-cli-output="piperine run probe.msl --analysis op --stop 1" data-cli-stream="stderr">error: P0010: run `probe`: `stop` is not read by a `op` run</pre>
+<pre data-lang="sh">piperine run probe.msl --analysis op --print nope</pre>
+<pre data-lang="text" data-cli-output="piperine run probe.msl --analysis op --print nope" data-cli-stream="stderr">error: E0801: `nope` names nothing in the design: no node, net, param, operating-point variable or `i(&lt;instance&gt;)` of that path</pre>
+<pre data-lang="sh">piperine run probe.msl --analysis op --param r1.r=-5</pre>
+<pre data-lang="text" data-cli-output="piperine run probe.msl --analysis op --param r1.r=-5" data-cli-stream="stderr">error: E0802: `Probe.r1.r` refuses the value `-5`: where condition Probe.r1.r is false</pre>
+
+<p>The first is the program's own rule, a <code>P</code> code: a key that the analysis does not read is refused, so that a setting is never silently ignored. The second names something the design does not have, and lists what a name may be. The third is the model defending itself: <code>r: f64 where r &gt; 0.0</code> is the resistor's own condition, and a value from outside is held to it like a value in the source. In all three nothing ran.</p>
+
+<h3>An error in a program</h3>
+
+<p>A program meets the same errors, and it gets them as values it can act on. Here is a file with one mistake from the table of <a class="ch" href="#welcome">chapter 1</a>, a port left unconnected:</p>
+
+<!-- cli-file: broken.msl -->
+<pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+module Broken() {
+    signal a: Electrical;
+    let r1 = Resistor(a) { r: 1k };
+}</pre>
+
+<p>The command prints the diagnostic on the error output and exits with status 1. A program that tries to open a session on the file gets a failure instead of a session:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine check broken.msl</pre>
+<pre data-lang="text" data-cli-output="piperine check broken.msl" data-cli-stream="stderr">E0312
+
+  × `Resistor` has 2 port(s), found 1 connection(s)
+   ╭─[broken.msl:6:14]
+ 5 │     signal a: Electrical;
+ 6 │     let r1 = Resistor(a) { r: 1k };
+   ·              ──────────┬──────────
+   ·                        ╰── wrong number of connections
+ 7 │ }
+   ╰────
+
+error: typeck failed with 1 diagnostic(s)</pre>
+<pre data-lang="python" data-host-run="diagnostics">import piperine
+
+try:
+    piperine.Session("broken.msl", analysis="op")
+except piperine.DiagnosticsError as error:
+    for found in error.diagnostics:
+        print(f"{error.stage}: {found.code}: {found.message}")</pre>
+<pre data-lang="rust" data-host-run="diagnostics" data-host-lines="6-18">use std::path::Path;
+
+use piperine::{Project, Failure, RequestOverrides, Session, Settings};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::file(Path::new("broken.msl"))?;
+    let flags = RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() };
+    let spec = project.request(None, &flags)?;
+    match Session::open(&project, &spec, &Settings::from_environment()?) {
+        Err(failure) => {
+            if let Failure::Diagnostics { found, .. } = &failure {
+                for each in found {
+                    println!("{}: {}: {}", failure.stage(), each.diagnostic.code, each.diagnostic.message);
+                }
+            }
+        }
+        Ok(_) => println!("the file has no mistake"),
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p>In Python every failure is an exception whose class says what kind it is, and all of them derive from <code>piperine.Failure</code>. A <code>DiagnosticsError</code> is the kind this chapter is about: it carries the stage that found the mistakes and the diagnostics in the order the command prints them, each with its <code>code</code>, its <code>message</code> and its place (<code>file</code>, <code>line</code>, <code>column</code>). <code>str(error)</code> is the whole text of the shell tab, for the day you only want to show it. In Rust the same failure is the variant <code>Failure::Diagnostics</code> of the type that <code>?</code> has been passing along since chapter 1, and <code>failure.report()</code> is the text. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="diagnostics">typeck: E0312: `Resistor` has 2 port(s), found 1 connection(s)</pre>
+
+<p>The stage is the checker's own name for where it stopped, the <code>typeck</code> of the first design. Every kind of failure, with the stage and the class it comes as, is in the reference of the host library (<a class="ch" href="#host">chapter 42</a>).</p>
+
+<h3>Third design: it runs, and it is wrong</h3>
+
+<p>A diagnostic tells you that a rule was broken. It cannot tell you that your design does not do what you meant. The third design is a divider of a clock: one pulse on <code>tick</code> for every fourth rising edge of a 1&nbsp;MHz clock, so a tick every 4&nbsp;µs. Its bench measures the time from each tick to the next:</p>
+
+<!-- cli-file: tick.msl -->
+<pre data-lang="msl">/// A free-running clock.
+module Osc(out clk: Bit = false) { f: f64 = 1M where f &gt; 0.0; }
+digital for Osc { on clk.changed() { clk &lt;- !clk after 0.5 / f; } }
+
+/// One pulse on `tick` for every `n` rising edges of `clk`.
+module Tick(in clk: Bit, out tick: Bit = false) {
+    n: u8 = 4 where n &gt;= 2;
+    signal count: Bit&lt;u8&gt; = 0;
+}
+digital for Tick {
+    on clk.rise() {
+        if count == n {
+            count &lt;- 0;
+            tick &lt;- true;
+        } else {
+            count &lt;- count + 1;
+            tick &lt;- false;
+        }
+    }
+}
+
+/// The bench: a 1 MHz clock, and the time from each tick to the next.
+module Bench() {
+    signal clk: Bit;
+    signal tick: Bit;
+    signal last: Bit&lt;f64&gt; = 0.0;
+    let osc = Osc(clk);
+    let div = Tick(clk, tick);
+}
+digital for Bench {
+    on tick.rise() {
+        emit("period", dt: now() - last);
+        last &lt;- now();
+    }
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run tick.msl --analysis transient --stop 20e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run tick.msl --analysis transient --stop 20e-6">run tick: transient, top Bench
+@4.500000e-6 Bench period dt=4.500000e-6
+@9.500000e-6 Bench period dt=5.000000e-6
+@1.450000e-5 Bench period dt=5.000000e-6
+@1.950000e-5 Bench period dt=5.000000e-6
+
+time         Bench.clk  Bench.tick  Bench.last
+0.000000e0   false      false       0.000000e0
+2.000000e-5  false      true        1.950000e-5</pre>
+</div>
+
+<p>No error, and no 4&nbsp;µs either: the ticks come every 5&nbsp;µs. The first record is not the fault. It says 4.5&nbsp;µs because it counts from time zero, and the clock's first rising edge is half a period in. The others say that this divides by five.</p>
+
+<p>For this, the method of this book is always the same: <em>make the model say what it sees</em>, then compare with what you expected. The divider's whole state is its count, so let it report the count at every edge, with one line at the top of its reaction:</p>
+
+<pre data-lang="msl">    on clk.rise() {
+        emit("count", count: count, tick: tick);</pre>
+
+<pre data-lang="sh">piperine run tick.msl --analysis transient --stop 12e-6 --stream count</pre>
+<pre data-lang="text" data-cli-output="piperine run tick.msl --analysis transient --stop 12e-6 --stream count">run tick: transient, top Bench
+@5.000000e-7 Bench.div count count=0 tick=false
+@1.500000e-6 Bench.div count count=1 tick=false
+@2.500000e-6 Bench.div count count=2 tick=false
+@3.500000e-6 Bench.div count count=3 tick=false
+@4.500000e-6 Bench.div count count=4 tick=false
+@5.500000e-6 Bench.div count count=0 tick=true
+@6.500000e-6 Bench.div count count=1 tick=false
+@7.500000e-6 Bench.div count count=2 tick=false
+@8.500000e-6 Bench.div count count=3 tick=false
+@9.500000e-6 Bench.div count count=4 tick=false
+@1.050000e-5 Bench.div count count=0 tick=true
+@1.150000e-5 Bench.div count count=1 tick=false
+
+time         Bench.clk  Bench.tick  Bench.last
+0.000000e0   false      false       0.000000e0
+1.200000e-5  false      false       9.500000e-6</pre>
+
+<p>Before you read the records, say what they should be: 0, 1, 2, 3 and around again. They are 0, 1, 2, 3, 4. The count takes five values, so five edges pass between two wraps. The line at fault is the comparison: <code>count == n</code> wraps one edge late, because a count that starts at zero reaches <code>n&nbsp;−&nbsp;1</code> on the <code>n</code>-th edge. Write <code>if count == n - 1</code>.</p>
+
+<p>The last step is the one most often skipped. When the surprise is gone, turn the expectation into a check, so that the next change that breaks it is caught without anyone reading a stream. The bench already measures the time between ticks. Let it also require that time, from the second tick on:</p>
+
+<pre data-lang="msl">    on tick.rise() {
+        emit("period", dt: now() - last);
+        if last > 0.0 { require("every_fourth_edge", (now() - last - 4u).abs() < 1n); }
+        last <- now();
+    }</pre>
+
+<pre data-lang="sh">piperine run tick.msl --analysis transient --stop 20e-6 --stream checks --all-checks</pre>
+<pre data-lang="text" data-cli-output="piperine run tick.msl --analysis transient --stop 20e-6 --stream checks --all-checks">run tick: transient, top Bench
+@7.500000e-6 Bench checks kind="require" name="every_fourth_edge" pass=true
+@1.150000e-5 Bench checks kind="require" name="every_fourth_edge" pass=true
+@1.550000e-5 Bench checks kind="require" name="every_fourth_edge" pass=true
+@1.950000e-5 Bench checks kind="require" name="every_fourth_edge" pass=true
+
+time         Bench.clk  Bench.tick  Bench.last
+0.000000e0   false      false       0.000000e0
+2.000000e-5  false      true        1.950000e-5</pre>
+
+<p>Four ticks after the first, four checks, all passed. <code>--all-checks</code> prints the passing ones too; without it only a failing check prints, and a design that is right says nothing. Put the old comparison back and the same command prints three records with <code>pass=false</code>, at 9.5&nbsp;µs, 14.5&nbsp;µs and 19.5&nbsp;µs: the mistake now has a name and a time. In a project, <code>piperine test</code> turns such records into a verdict and an exit status (<a class="ch" href="#digital">chapter 8</a>).</p>
+
+<p>Which record to ask for depends on the symptom. These are the ones that pay most often, with the chapter that taught the construct:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Symptom</th><th>What to emit</th><th>Chapter</th></tr></thead>
+<tbody>
+<tr><td>A state machine takes a wrong turn.</td><td><code>emit("state", …)</code> with the state and the inputs, first line of the clocked reaction. Find the first row where the next row surprises you.</td><td><a class="ch" href="#digital">8</a></td></tr>
+<tr><td>An output has a value you did not expect, and you do not know which input gave it.</td><td>A reaction on <code>q.changed()</code> that emits the inputs of <code>q</code>. An input that may be absent or undetermined says so in its type, <code>None</code> or <code>x</code>, so the field names the culprit.</td><td><a class="ch" href="#types">6</a>, <a class="ch" href="#digital">8</a></td></tr>
+<tr><td>Something happens at the wrong time.</td><td><code>t = now()</code> in a reaction on the event itself, or on a crossing with <code>above</code>.</td><td><a class="ch" href="#welcome">1</a>, <a class="ch" href="#analog">7</a></td></tr>
+<tr><td>A record appears that "cannot happen".</td><td>Emit the values the guard read, with the same names: control takes a <code>bool</code>, so a record has exactly one cause.</td><td><a class="ch" href="#language">2</a>, <a class="ch" href="#types">6</a></td></tr>
+<tr><td>A waveform has the wrong shape.</td><td><code>on settle() { emit("wave", …) }</code> with the nodes in question, and plot the fields.</td><td><a class="ch" href="#analog">7</a></td></tr>
+<tr><td>A sampled value is "one step old".</td><td>Nothing: a reaction on a clock edge reads the solution from before the edge. Check the instant of the record.</td><td><a class="ch" href="#mixed">9</a></td></tr>
+<tr><td>The solver fails to converge, or crawls.</td><td><code>emit</code> inside the suspect device's <code>analog</code> block, and read the iterations of the failing step.</td><td><a class="ch" href="#analog">7</a>, <a class="ch" href="#simulation">10</a></td></tr>
+<tr><td>Two things you expected in one microstep are in two.</td><td>Compare the microstep numbers of their records: each commit is one hop.</td><td><a class="ch" href="#digital">8</a>, <a class="ch" href="#mixed">9</a></td></tr>
+</tbody></table></div>
+
+<h3>The codes you will meet first</h3>
+
+<p>Each chapter has its own table of mistakes, and the cheat sheet has all of them in one, sorted by code (<a class="ch" href="#cheatsheet">chapter 39</a>). These ten are the ones a first month of designs runs into most:</p>
+
+<div class="table-wrap"><table class="codes">
+<thead><tr><th>Code</th><th>What happened</th><th>Usual fix</th></tr></thead>
+<tbody>
+<tr><td>E0161</td><td>A path, <code>use</code> or <code>mod</code> that does not resolve, or a private item.</td><td>Check spelling, <code>pub</code>, and the dependency name.</td></tr>
+<tr><td>E0187</td><td>A signal, an <code>out</code> port or a drive with no first value whose type has no default.</td><td>Write the first value, or use a type with a default.</td></tr>
+<tr><td>E0220</td><td>A second drive of a one-driver carrier.</td><td>One writer, or a nature that implements <code>Resolve</code>.</td></tr>
+<tr><td>E0250</td><td>A digital carrier connected to an analog port, or the reverse.</td><td>Place a converter: <code>A2D</code>, <code>D2A</code>.</td></tr>
+<tr><td>E0310</td><td>A <code>Bit</code> port with no <code>in</code> or <code>out</code>, or a direction where none belongs.</td><td>Add or remove the direction.</td></tr>
+<tr><td>E0312</td><td>A port left unconnected, or too many connections.</td><td>Match the port list.</td></tr>
+<tr><td>E0319</td><td>A required param not bound.</td><td>Bind it in <code>{ … }</code> or give a default.</td></tr>
+<tr><td>E0404</td><td>A statement in the wrong kind of block, like <code><-</code> in <code>analog</code>.</td><td>Move it.</td></tr>
+<tr><td>E0430</td><td>The head of <code>on</code> is not an <code>Event</code>.</td><td><code>s.changed()</code>, <code>clk.rise()</code>, or a guard <code>ev && c</code>.</td></tr>
+<tr><td>E0900</td><td>A syntax error.</td><td>Read the token the message names, and the diagnostics after it.</td></tr>
+</tbody></table></div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Repair the three errors of the first design, then break it in a new way: declare <code>held</code> without any first value, <code>signal held: Bit&lt;f64&gt;;</code>. Which code do you expect, what does the message name, and what does the help line offer? (E0187. It names <code>held</code> and the trait <code>Default</code>: a real number has no default value, and a carrier has a value from the first instant on. The help offers the two ways out: write <code>= value</code>, or carry an <code>Option&lt;f64&gt;</code>.)</p>
+  <p>Then, in the repaired probe, set <code>c2</code> to 1&nbsp;nF and run the same AC sweep. No message this time: read the table instead. What is the gain at 1&nbsp;Hz and at 1&nbsp;MHz, and which divider gives each? (0.1 at 1&nbsp;Hz, the resistors' tenth; 0.5 at 1&nbsp;MHz, the two equal capacitors' half. A probe that is not compensated shows fast edges five times too large, and no rule of the language is broken by it.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>You can now place a message before you read its words: a diagnostic with an excerpt is about a line of your text, a line that begins <code>error: the … analysis failed</code> is about the circuit as the solver met it, and a bare code is about the request. And when there is no message, you know how to make one: a record of what the model sees, and then a check that keeps the expectation.</p>
+
+<p>Every design so far was one file, and so was every excerpt in a diagnostic. Designs that are worth keeping are not: they are split over files, they borrow parts from libraries, and they are shared. <a class="ch" href="#packages">Chapter 13</a> closes Part 1 with that, a project that uses a library from another project, and with the messages of the fifth phase, the ones that point into <code>Piperine.toml</code>.</p>
+</section>
