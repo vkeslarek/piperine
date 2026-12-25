@@ -228,28 +228,9 @@ impl CacheEntry {
     }
 }
 
-/// The library of the embedded ABI in the cache, held (not removable) for as long as the value lives.
+/// A file of the cache held (not removable) for as long as the value lives: the `rlib` of the embedded ABI, or the copy of an
+/// external library.
 #[derive(Clone, Debug)]
-pub struct AbiLibrary {
-    path: PathBuf,
-    /// The lock file of the library, locked shared.
-    held: Arc<File>,
-}
-
-impl AbiLibrary {
-    /// The `rlib` file.
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-
-    /// Marks the library used now.
-    fn mark_used(&self) {
-        CacheEntry::mark_file_used(&self.held);
-    }
-}
-
-/// A file of the cache held for as long as the value lives: the copy of an external library.
-#[derive(Debug)]
 pub struct CachedFile {
     /// The file.
     path: PathBuf,
@@ -337,34 +318,52 @@ impl Cache {
         text.len() == 64 && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     }
 
-    /// The copy of an external library's `bytes` (Part III §8.5.9), an entry `external-<sha256>` holding `<sha256>.<extension>`:
-    /// written once through a staging directory renamed into place, so a reader never sees a partial copy, then marked used and
-    /// held for as long as the returned value lives. The copies count toward the bound like every entry.
+    /// The copy of an external library's `bytes` (Part III §8.5.9), an entry `external-<sha256>` holding `<sha256>.<extension>`,
+    /// kept as [`Cache::kept_file`] keeps a file. The copies count toward the bound like every entry.
     pub fn external(&self, bytes: &[u8], extension: &str) -> Result<CachedFile, TranspileError> {
         let hash = CacheManifest::hash(bytes);
-        let name = format!("{}{hash}", Self::EXTERNAL);
         let file_name = format!("{hash}.{extension}");
-        let final_dir = self.rust.join(&name);
-        let path = final_dir.join(&file_name);
-        let held = self.hold(&name)?;
+        self.kept_file(&format!("{}{hash}", Self::EXTERNAL), &file_name, |staging| {
+            std::fs::write(staging.join(&file_name), bytes).map_err(|e| {
+                // no error names a file of a copy: nothing of it stays
+                let _ = std::fs::remove_dir_all(staging);
+                TranspileError::Cache { directory: staging.to_path_buf(), cause: e.to_string() }
+            })
+        })
+    }
+
+    /// The file `file_name` of the entry `name`, written by `make` when absent: into a staging directory, locked while it is
+    /// written and renamed into place, so a reader never sees a part of it and no sweep removes it under its builder. The file
+    /// is marked used and held for as long as the returned value lives. When `make` fails, its staging directory stays on
+    /// disk, for the error's source path to name.
+    fn kept_file(&self, name: &str, file_name: &str, make: impl FnOnce(&Path) -> Result<(), TranspileError>) -> Result<CachedFile, TranspileError> {
+        let final_dir = self.rust.join(name);
+        let path = final_dir.join(file_name);
+        let held = self.hold(name)?;
         if !path.is_file() {
-            let staging = self.stage(&name);
-            let fail = |e: std::io::Error| TranspileError::Cache { directory: staging.clone(), cause: e.to_string() };
-            let built = std::fs::create_dir(&staging)
-                .and_then(|()| std::fs::write(staging.join(&file_name), bytes))
-                .map_err(fail)
-                .and_then(|()| self.place(&staging, &final_dir, |d| d.join(&file_name).is_file()));
+            let built = StagingDirectory::create(self.stage(name))
+                .map_err(|e| TranspileError::Cache { directory: self.rust.clone(), cause: e.to_string() })
+                .and_then(|mut staging| {
+                    make(staging.path())?;
+                    staging.release_to_rename();
+                    if let Err(error) = self.place(staging.path(), &final_dir, |d| d.join(file_name).is_file()) {
+                        // best effort: the error names the entry, so nothing of the staging directory is read
+                        let _ = std::fs::remove_dir_all(staging.path());
+                        return Err(error);
+                    }
+                    staging.placed_at(&final_dir);
+                    Ok(())
+                });
             if let Err(error) = built {
-                let _ = std::fs::remove_dir_all(&staging);
                 drop(held);
-                self.discard_lock(&name);
+                self.discard_lock(name);
                 return Err(error);
             }
         }
-        let copy = CachedFile { path, held };
-        CacheEntry::mark_file_used(&copy.held);
+        let kept = CachedFile { path, held };
+        CacheEntry::mark_file_used(&kept.held);
         self.fit_the_bound();
-        Ok(copy)
+        Ok(kept)
     }
 
     /// The directory the entries live in.
@@ -427,33 +426,10 @@ impl Cache {
     }
 
     /// The `rlib` of the embedded ABI under `key`, built by `make` when absent. `make` writes
-    /// `libpiperine_abi.rlib` into the staging directory it is given. The library is an entry of the cache like a design: marked
-    /// used, and held for as long as the returned value lives.
-    pub fn abi(&self, key: &Key, make: impl FnOnce(&Path) -> Result<(), TranspileError>) -> Result<AbiLibrary, TranspileError> {
-        let name = format!("abi-{}", key.as_str());
-        let final_dir = self.rust.join(&name);
-        let rlib = final_dir.join("libpiperine_abi.rlib");
-        let held = self.hold(&name)?;
-        if !rlib.is_file() {
-            let built = StagingDirectory::create(self.stage(&name))
-                .map_err(|e| TranspileError::Cache { directory: self.rust.clone(), cause: e.to_string() })
-                .and_then(|mut staging| {
-                    make(staging.path())?;
-                    staging.release_to_rename();
-                    self.place(staging.path(), &final_dir, |d| d.join("libpiperine_abi.rlib").is_file())?;
-                    staging.placed_at(&final_dir);
-                    Ok(())
-                });
-            if let Err(error) = built {
-                drop(held);
-                self.discard_lock(&name);
-                return Err(error);
-            }
-        }
-        let library = AbiLibrary { path: rlib, held };
-        library.mark_used();
-        self.fit_the_bound();
-        Ok(library)
+    /// `libpiperine_abi.rlib` into the staging directory it is given. The library is an entry of the cache like a design, kept
+    /// as [`Cache::kept_file`] keeps a file.
+    pub fn abi(&self, key: &Key, make: impl FnOnce(&Path) -> Result<(), TranspileError>) -> Result<CachedFile, TranspileError> {
+        self.kept_file(&format!("abi-{}", key.as_str()), "libpiperine_abi.rlib", make)
     }
 
     /// Removes the entry of `key` (a library that failed its hash check is rebuilt).
