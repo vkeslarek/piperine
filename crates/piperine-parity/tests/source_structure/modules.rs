@@ -109,7 +109,8 @@ fn a_named_lag_is_one_instance_for_analog_and_its_event() {
     // one instance: the body hoists one frame, `l`, however many times it is read (two instances of
     // `Lag(v(inp))` would give the same waveform, so timing alone does not tell)
     let body = built.ir.bodies().find(|b| b.name() == "NamedBench").expect("the bench body");
-    assert_eq!(body.hoisted().iter().map(|h| h.name.as_str()).collect::<Vec<_>>(), ["l"]);
+    // the bench holds one `Lag`, `l`; the `above` of the event is a module of the library with its own frames
+    assert_eq!(body.hoisted().iter().map(|h| h.name.as_str()).collect::<Vec<_>>(), ["l", "above#[0]", "above#[0].init#[0]"]);
     let seen = built.run(0.8e-3, 0.05e-6);
     let changes = NetChanges::transient(&seen, "NamedBench.crossed");
     assert_eq!(changes.len(), 1, "the event fires once: {changes:?}");
