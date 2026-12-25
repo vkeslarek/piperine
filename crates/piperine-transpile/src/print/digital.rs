@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use piperine_abi::raw::aspect;
-use piperine_ir::{Body, CarrierRole, EventSource, Ir, ValueType};
+use piperine_ir::{Body, CarrierRole, EventSource, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
 use crate::TranspileError;
@@ -25,7 +25,6 @@ use crate::print::{AnalogPrinter, OutputPrinter, Text, ExpressionPrinter, BodyNa
 /// Prints the discrete functions of one body from its plan.
 #[derive(Debug)]
 pub struct DigitalPrinter<'a> {
-    pub(crate) ir: &'a Ir,
     pub(crate) body: Body<'a>,
     pub(crate) plan: &'a BodyPlan,
     /// The names of the reads and writes, shared with the analog printer.
@@ -48,7 +47,7 @@ impl<'a> DigitalPrinter<'a> {
     pub fn sharing(facts: Rc<PrintFacts<'a>>, body: Body<'a>, plan: &'a BodyPlan) -> DigitalPrinter<'a> {
         let names = AnalogPrinter::sharing(facts, body, plan);
         let (body_names, reads) = (names.values.names.clone(), Rc::new(Self::reads(&names)));
-        DigitalPrinter { ir: body.ir(), body, plan, names, body_names, reads, resolve_drives: body.resolve_drive_carriers().into_iter().collect() }
+        DigitalPrinter { body, plan, names, body_names, reads, resolve_drives: body.resolve_drive_carriers().into_iter().collect() }
     }
 
     /// The reads of the `ExpressionPrinter`s of the body `names` prints: nodes and carriers by their variables.

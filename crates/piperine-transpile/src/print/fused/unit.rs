@@ -26,7 +26,6 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use piperine_abi::raw::{RawFunction, RawReaction, RawShape, aspect};
-use piperine_ir::Ir;
 use piperine_plan::{BodyPlan, FusedDomainPlan, FusedUnitPlan, FusionMode, SlotWriter};
 
 use crate::TranspileError;

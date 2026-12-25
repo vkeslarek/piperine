@@ -14,6 +14,7 @@
 //! Exporting the symbol takes `#[unsafe(no_mangle)]` in edition 2024: an attribute, no `unsafe`
 //! block; every unsafe operation stays in the ABI crate's thunks.
 
+use std::rc::Rc;
 use std::collections::BTreeSet;
 
 use piperine_ir::{EventSource, Expression, ExpressionId, FunctionId, Ir, StatementId};
@@ -23,7 +24,7 @@ use crate::TranspileError;
 use crate::print::analog::chunks::BlockChunks;
 use crate::runtime::tables::TableSection;
 use crate::print::fused::{FusedUnitPrinter, FusedUnits};
-use crate::print::{AnalogPrinter, ConvolutionPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, OperatingPointPrinter, PreparedPrinter, DerivePrinter, DigitalPrinter, ShapePrinter, TableWriter, Text, TypeItems, ExpressionPrinter, PrintFacts};
+use crate::print::{AnalogPrinter, ConvolutionPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, OperatingPointPrinter, PreparedPrinter, DerivePrinter, DigitalPrinter, ShapePrinter, TableWriter, Text, ExpressionPrinter, PrintFacts};
 
 /// Prints a design.
 #[derive(Debug)]
@@ -231,9 +232,10 @@ impl LibraryPrinter {
     }
 
     /// The `pub mod` of one body.
-    fn body(
-        body: &piperine_ir::Body<'_>,
-        plan: &BodyPlan,
+    fn body<'a>(
+        facts: &Rc<PrintFacts<'a>>,
+        body: &piperine_ir::Body<'a>,
+        plan: &'a BodyPlan,
         module: &str,
         strukt: &str,
         shapes: &mut ShapePrinter,

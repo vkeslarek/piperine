@@ -470,6 +470,7 @@ mod tests {
             let mut at = 0;
             Pair(PinField::levels(words, &mut at), PinField::levels(words, &mut at))
         }
+        fn try_from_levels(words: &LevelWords) -> Option<Self> {
             let mut at = 0;
             Some(Pair(PinField::try_levels(words, &mut at)?, PinField::try_levels(words, &mut at)?))
         }

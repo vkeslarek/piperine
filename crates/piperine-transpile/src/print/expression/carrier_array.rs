@@ -13,7 +13,7 @@ use piperine_ir::{Body, CarrierRole, Expression, ExpressionId, ValueType};
 
 use crate::TranspileError;
 use crate::print::expression::{ExpressionPiece, Precedence};
-use crate::print::{ExpressionPrinter, Text, TypeItems};
+use crate::print::{ExpressionPrinter, Text};
 
 /// The variables the reads of an array carrier bind, named once for the plan's reads and for the code that uses them.
 pub struct CarrierReadVariables;

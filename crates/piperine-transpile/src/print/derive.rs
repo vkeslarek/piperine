@@ -40,7 +40,7 @@ impl DerivePrinter {
             t.line("");
             arms.push((binding.function_index, width));
         }
-        t.comment("the derive export: the host recomputes a derived param through it", ir.top().body().origin());
+        t.comment("the derive export: the host recomputes a derived param through it", facts.ir().top().body().origin());
         t.line("#[unsafe(no_mangle)]");
         t.line(&format!("pub extern \"C\" fn {SYMBOL}(k: u32, params: List<'_, u8>, mut out: BytesMut<'_>) -> u32 {{"));
         t.indented(|t| {

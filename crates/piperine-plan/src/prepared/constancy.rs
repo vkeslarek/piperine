@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Body, Expression, ExpressionId, FunctionId, Ir, Statement, StatementId, ValueEnvironment};
+use piperine_ir::{Body, Expression, ExpressionId, Ir, Statement, StatementId, ValueEnvironment};
 
 use crate::plan::{BodyPlan, PlanSource};
 

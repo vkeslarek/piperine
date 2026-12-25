@@ -440,7 +440,7 @@ struct PrintedTypeShape {
     build: Box<dyn Fn(&[String]) -> String>,
 }
 
-impl TypeItems<'_> {
+impl<'a> TypeItems<'a> {
     /// The most elements of an array the Rust standard library implements `Default` for.
     const LONGEST_DEFAULT_ARRAY: usize = 32;
 

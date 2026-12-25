@@ -44,7 +44,7 @@ use crate::TranspileError;
 use crate::print::analog::carriers::CarrierLift;
 use crate::print::expression::carrier_array::ElementRead;
 use crate::print::expression::widths::NumberTypes;
-use crate::print::{ContributionSums, RealLift, RecordPrinter, StatementPrinter, Text, TypeItems, BodyNames, PrintFacts};
+use crate::print::{ContributionSums, RealLift, RecordPrinter, StatementPrinter, Text, BodyNames, PrintFacts};
 
 /// Binding strength of a printed expression: an operand weaker than its place is parenthesized.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

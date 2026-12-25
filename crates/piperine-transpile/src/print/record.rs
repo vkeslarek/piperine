@@ -10,7 +10,7 @@ use piperine_ir::{Body, CommitTarget, EmitField, ExpressionId, ReservedField, Re
 use piperine_plan::{RecordLayout, StatementPlan, PlanTarget, TraceLog};
 
 use crate::TranspileError;
-use crate::print::{ExpressionPrinter, RealLift, TypeItems};
+use crate::print::{ExpressionPrinter, RealLift};
 
 /// Prints the record writes of one owner: the record streams and trace sites of its body, the
 /// carriers a reaction commits to, and what the code printed so far commits.
