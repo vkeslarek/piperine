@@ -10,7 +10,7 @@
 //! expression, not one per instance.
 
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use piperine_ir::{Body, BodyId, ChildValue, Expression, ExpressionId, InstanceId, Ir, ValueType};
 
@@ -232,8 +232,8 @@ impl<'a> DeriveCollection<'a> {
             return *index;
         }
         let index = self.plan.functions.len() as u32;
-        let read = DeriveParamReads::of(self.ir, expression);
-        self.reads.push(body.params().iter().enumerate().filter(|(at, _)| read.contains(&(*at as u32))).map(|(_, param)| param.name.clone()).collect());
+        let read: BTreeSet<u32> = DeriveParamReads::of(self.ir, expression).into_iter().collect();
+        self.reads.push(read.iter().filter_map(|at| body.params().get(*at as usize)).map(|param| param.name.clone()).collect());
         self.plan.functions.push(DeriveFunction { index, body: body.id(), expression, value_type: value_type.clone(), first: self.plan.bindings.len() });
         self.met.insert((body.id(), expression), index);
         index

@@ -375,6 +375,11 @@ impl<'a> ExpressionPrinter<'a> {
         self.used.borrow().contains(name)
     }
 
+    /// Forgets the reads printed so far: the code printed next is of another function over the same body.
+    pub(crate) fn forget_reads(&self) {
+        self.used.borrow_mut().clear();
+    }
+
     /// The Rust type a pin of `ty` is decoded as: `bool`, `f64`, `runtime::UnsignedInteger<N>`, `runtime::Integer<N>`.
     pub fn type_of(&self, ty: &ValueType) -> Result<String, TranspileError> {
         self.rust_type(ty, &self.path)

@@ -12,8 +12,12 @@
 //! written through the ABI's safe accessors, so the source holds no `unsafe` of its own.
 //! A design that derives nothing prints none of it, so its source is the source it always was.
 
-use piperine_ir::Ir;
-use piperine_plan::{DeriveFunction, DerivePlan, PinLayout};
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeSet, HashMap};
+use std::ops::Range;
+
+use piperine_ir::{Body, BodyId, Ir};
+use piperine_plan::{DeriveBinding, DeriveFunction, DeriveParamReads, DerivePlan, PinLayout};
 
 use crate::TranspileError;
 use crate::print::{Text, ExpressionPrinter};
@@ -34,11 +38,18 @@ impl DerivePrinter {
         }
         let mut t = Text::new();
         let mut arms = Vec::new();
+        let mut readers: HashMap<BodyId, ReaderParams<'_>> = HashMap::new();
         for function in plan.functions() {
-            let (text, width) = Self::function(ir, plan, function)?;
-            t.line(&text);
+            let Some(binding) = plan.bindings().get(function.first) else {
+                return Err(TranspileError::Unsupported { form: "a derive function no binding uses".into(), path: ir.top().path().to_string(), origin: ir.top().body().origin().clone() });
+            };
+            let reader = match readers.entry(function.body) {
+                Entry::Occupied(known) => known.into_mut(),
+                Entry::Vacant(new) => new.insert(ReaderParams::of(ir, binding)?),
+            };
+            t.line(&Self::function(ir, binding, function, reader)?);
             t.line("");
-            arms.push((function.index, width));
+            arms.push((function.index, reader.width()));
         }
         t.comment("the derive export: the host recomputes a derived param through it", ir.top().body().origin());
         t.line("#[unsafe(no_mangle)]");
@@ -71,28 +82,22 @@ impl DerivePrinter {
         Ok(Some(t.finish()))
     }
 
-    /// `derive_<k>_` of `function`, and the width in bytes of the params of its body it reads by position. The comment and
-    /// any refusal name the first binding that uses it.
-    fn function(ir: &Ir, plan: &DerivePlan, function: &DeriveFunction) -> Result<(String, usize), TranspileError> {
-        let Some(binding) = plan.bindings().get(function.first) else {
-            return Err(TranspileError::Unsupported { form: "a derive function no binding uses".into(), path: ir.top().path().to_string(), origin: ir.top().body().origin().clone() });
-        };
-        let body = ir.body(function.body);
-        let printer = ExpressionPrinter::of_placement(ir, body);
+    /// `derive_<k>_` of `function`, over the params `reader` places. The comment and any refusal name the first binding that uses it.
+    fn function(ir: &Ir, binding: &DeriveBinding, function: &DeriveFunction, reader: &ReaderParams<'_>) -> Result<String, TranspileError> {
+        let printer = &reader.printer;
+        printer.forget_reads();
         let value = printer.expression(function.expression)?;
         let params = Text::generated("params");
-        let at = body.origin();
-        let unsupported = |form: String| TranspileError::Unsupported { form, path: format!("{}.{}", binding.child, binding.param), origin: at.clone() };
+        let at = reader.body.origin();
+        let read: BTreeSet<u32> = DeriveParamReads::of(ir, function.expression).into_iter().collect();
         let mut lets = Vec::new();
-        let mut offset = 0usize;
-        for p in body.params() {
-            let size = PinLayout::in_ir(ir, &p.value_type).map(|layout| layout.size() as usize).ok_or_else(|| unsupported(format!("a derived param that reads the param `{}` of type {}", p.name, ir.written(&p.value_type))))?;
+        for index in read {
+            let (Some(p), Some(place)) = (reader.body.params().get(index as usize), reader.places.get(index as usize)) else { continue };
             let name = Text::identifier(&p.name);
             if printer.uses(&name) {
                 let rust = printer.pin_type(&p.value_type)?;
-                lets.push(format!("let {name} = {};", ExpressionPrinter::pin_value(&rust, &format!("&{params}[{offset}..{}]", offset + size))));
+                lets.push(format!("let {name} = {};", ExpressionPrinter::pin_value(&rust, &format!("&{params}[{}..{}]", place.start, place.end))));
             }
-            offset += size;
         }
         let result = printer.pin_type(&function.value_type)?;
         let mut t = Text::new();
@@ -105,6 +110,40 @@ impl DerivePrinter {
             t.line(&format!("<{result} as runtime::Carried>::pin({value})"));
         });
         t.line("}");
-        Ok((t.finish(), offset))
+        Ok(t.finish())
+    }
+}
+
+/// The params of one body as its derive functions read them: worked out once, for a body may have a function for each of its params.
+struct ReaderParams<'a> {
+    /// The body whose params the functions read.
+    body: Body<'a>,
+    /// The printer of its expressions.
+    printer: ExpressionPrinter<'a>,
+    /// The bytes of each param among those the functions are given, by index.
+    places: Vec<Range<usize>>,
+}
+
+impl<'a> ReaderParams<'a> {
+    /// The params of the body `binding` reads; a param whose type has no pin is refused, naming the param `binding` gives.
+    fn of(ir: &'a Ir, binding: &DeriveBinding) -> Result<ReaderParams<'a>, TranspileError> {
+        let body = ir.body(binding.body);
+        let mut places = Vec::with_capacity(body.params().len());
+        let mut end = 0usize;
+        for p in body.params() {
+            let size = PinLayout::in_ir(ir, &p.value_type).map(|layout| layout.size() as usize).ok_or_else(|| TranspileError::Unsupported {
+                form: format!("a derived param that reads the param `{}` of type {}", p.name, ir.written(&p.value_type)),
+                path: format!("{}.{}", binding.child, binding.param),
+                origin: body.origin().clone(),
+            })?;
+            places.push(end..end + size);
+            end += size;
+        }
+        Ok(ReaderParams { body, printer: ExpressionPrinter::of_placement(ir, body), places })
+    }
+
+    /// The width in bytes of all the params.
+    fn width(&self) -> usize {
+        self.places.last().map_or(0, |place| place.end)
     }
 }
