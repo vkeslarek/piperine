@@ -231,14 +231,22 @@ fn the_reverse_bias_sweep_goes_down_to_minus_20_volts() {
 
 #[test]
 fn the_reverse_sweep_worst_difference_is_the_one_the_book_prints() {
-    // compiler~dc42a66e "5.0 × 10−20 A": the table gives the worst difference of the reverse-bias sweep
-    // from ngspice, measured with the harness; it stays inside the 1 pA floor of the chapter's tolerance
+    // compiler~9a4d0af4 "2.4 × 10−15 A": the table gives the worst difference of the reverse-bias sweep
+    // from ngspice, measured with the harness; it stays inside the 1 pA floor of the chapter's tolerance.
+    // compiler~c66a5d4d compiler~0322d60c: the difference is ngspice's rounding: against the closed form of the circuit,
+    // `(is + gmin |v|) / (1 + gmin)` through 1 ohm, Piperine is within 1e-18 A and ngspice off by the whole difference
     let twin = Corpus::of_repository().twin("diode_rev");
     let ran = Circuit::model(&twin).run(Circuit::overrides(&twin)).unwrap_or_else(|failure| panic!("{failure}"));
     let NgspiceReference::Golden(golden) = Ngspice::from_environment().run("diode_rev") else { return };
     let wanted = golden.real("diode_rev_sweep");
     assert_eq!(wanted.len(), ran.table.rows.len(), "one row per sweep value");
     let worst = wanted.iter().enumerate().map(|(row, (_, current))| (current - ran.real(row, "i(DiodeRev.v1)")).abs()).fold(0.0, f64::max);
-    Printed::holds("5.0e-20", worst, "the worst difference of the reverse-bias sweep, in amperes");
+    Printed::holds("2.4e-15", worst, "the worst difference of the reverse-bias sweep, in amperes");
     assert!(worst <= ToleranceContract::DC_CURRENT.floor(), "the worst difference {worst:e} A is inside the floor");
+    let largest = |errors: Vec<f64>| errors.into_iter().fold(0.0, f64::max);
+    let exact = |volts: f64| (1e-14 + 1e-12 * volts.abs()) / (1.0 + 1e-12);
+    let own = largest((0..wanted.len()).map(|row| (ran.real(row, "i(DiodeRev.v1)") - exact(ran.real(row, "DiodeRev.v1.dc"))).abs()).collect());
+    let reference = largest(wanted.iter().map(|(volts, current)| (current - exact(*volts)).abs()).collect());
+    assert!(own < 1e-18, "Piperine is {own:e} A from the closed form");
+    Printed::holds("2.4e-15", reference, "ngspice's distance from the closed form, in amperes");
 }
