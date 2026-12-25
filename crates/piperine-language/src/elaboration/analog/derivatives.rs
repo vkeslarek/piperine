@@ -55,7 +55,8 @@ impl AnalogLowering<'_, '_, '_> {
             self.leaf_expressions(&rules, contribution.right, &mut found);
             leaves.extend(found);
         }
-        candidates.into_iter().filter(|binding| self.module_expressions(module).into_iter().filter(|e| self.state.design.path_declaration(*e) == Some(*binding)).all(|e| leaves.contains(&e))).collect()
+        let written = self.module_expressions(module);
+        candidates.into_iter().filter(|binding| written.iter().filter(|e| self.state.design.path_declaration(**e) == Some(*binding)).all(|e| leaves.contains(e))).collect()
     }
 
     /// The binding a `let` child of a module declares, when its value is a bare call of `ddt`.

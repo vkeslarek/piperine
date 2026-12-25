@@ -350,9 +350,9 @@ impl AnalogLowering<'_, '_, '_> {
         let design = self.state.design;
         let (owner, end) = (design.expression_node(initializer).owner, design.expression_node(initializer).span.end);
         self.state.design.bindings_read_in(initializer).into_iter().filter(|read| self.state.types.is_assigned(*read)).all(|read| {
-            !(0..design.expression_count() as u32).map(BodyExpressionId).any(|expression| {
-                let node = design.expression_node(expression);
-                node.owner == owner && node.span.start >= end && matches!(&node.kind, BodyExpressionKind::Assign { left, .. } if self.state.design.bindings_read_in(*left).contains(&read))
+            !self.design_index().owned_by(owner).iter().any(|expression| {
+                let node = design.expression_node(*expression);
+                node.span.start >= end && matches!(&node.kind, BodyExpressionKind::Assign { left, .. } if self.state.design.bindings_read_in(*left).contains(&read))
             })
         })
     }

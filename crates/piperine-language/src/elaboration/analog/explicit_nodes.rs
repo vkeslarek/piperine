@@ -631,10 +631,6 @@ impl NodeUses {
     pub(super) fn of(elaboration: &Elaboration<'_, '_>, owner: DeclarationId) -> NodeUses {
         let design = elaboration.state.design;
         let walk = BodyWalk::new(design);
-        let targets: BTreeSet<BodyExpressionId> = (0..design.statement_count() as u32).filter_map(|index| match &design.statement_node(BodyStatementId(index)).kind {
-            BodyStatementKind::Contribution { left, .. } => Some(*left),
-            _ => None,
-        }).collect();
         let expressions = match Self::function_body(design, owner) {
             Some(body) => elaboration.body_expressions(body),
             None => elaboration.module_expressions(owner),
@@ -647,7 +643,7 @@ impl NodeUses {
             let BodyExpressionKind::Call { callee, arguments, .. } = kind else { continue };
             if let Some(role) = elaboration.quantity_role(*callee) {
                 let named = match role {
-                    _ if targets.contains(expression) => NodeUse::Target(*expression),
+                    _ if elaboration.design_index().is_contribution_target(*expression) => NodeUse::Target(*expression),
                     ProbeRole::Potential => NodeUse::Read,
                     ProbeRole::Flow => NodeUse::Node,
                 };

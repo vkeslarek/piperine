@@ -1,9 +1,10 @@
 //! Read-only questions of the design the lowerings of every concern ask: the expressions of a body, the lets a condition reads, what a frame binds and what a generation made.
 
 use crate::elaboration::constants::{Bindings};
-use crate::pom::{self, BlockNode, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution, BodyStatementKind};
+use crate::pom::{self, BlockNode, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, BodyStatementKind};
 use crate::types::{Callee, CheckedType};
 use crate::elaboration::value::operand_exits::HeldOperand;
+use super::design_index::DesignIndex;
 use super::{Elaboration, ElaboratorScope};
 
 impl<'d, 't> Elaboration<'d, 't> {
@@ -44,10 +45,10 @@ impl<'d, 't> Elaboration<'d, 't> {
         if let Some(value) = self.body_let_value(local) {
             return Some(value);
         }
-        (0..self.state.design.statement_count()).find_map(|index| match &self.state.design.statement_node(crate::pom::BodyStatementId(index as u32)).kind {
-            BodyStatementKind::Let { pattern: pat, initial_value: Some(init), .. } if matches!(&self.state.design.pattern_node(*pat).kind, BodyPatternKind::Identifier { binding, sub: None, .. } if *binding == local) => Some(*init),
+        match self.state.design.statement_node(self.design_index().let_of(local)?).kind {
+            BodyStatementKind::Let { initial_value, .. } => initial_value,
             _ => None,
-        })
+        }
     }
 
     /// The integer the index `index` folds to over `bindings`: the index of an array of hardware, which names what it does at elaboration
@@ -86,6 +87,11 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.state.design.probe_role(resolution)
     }
 
+    /// The arenas of the design grouped by what is asked of them.
+    pub(in crate::elaboration) fn design_index(&self) -> &DesignIndex {
+        self.state.design_index.get_or_init(|| DesignIndex::new(self.state.design))
+    }
+
     /// Every expression owned by `module` or by one of its behaviors.
     pub(in crate::elaboration) fn module_expressions(&self, module: DeclarationId) -> Vec<BodyExpressionId> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
@@ -99,7 +105,7 @@ impl<'d, 't> Elaboration<'d, 't> {
                 None => return false,
             }
         };
-        (0..self.state.design.expression_count() as u32).map(BodyExpressionId).filter(|e| inside(self.state.design.expression_node(*e).owner)).collect()
+        self.design_index().owned_where(inside)
     }
 
     /// Every expression of `body`, nested ones included.
@@ -114,8 +120,8 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// The statements of the block that declares the `let` `local` with a name, and the index of its `let` among them: the body
     /// of a function, an `analog` block or a reaction, or a block of an expression of the same owner.
     pub(in crate::elaboration) fn block_declaring(&self, local: DeclarationId) -> Option<(Vec<crate::pom::BodyStatementId>, usize)> {
-        let declares = |stmt: &crate::pom::BodyStatementId| matches!(&self.state.design.statement_node(*stmt).kind, BodyStatementKind::Let { pattern: pat, .. } if matches!(&self.state.design.pattern_node(*pat).kind, BodyPatternKind::Identifier { binding, sub: None, .. } if *binding == local));
-        let statement = (0..self.state.design.statement_count() as u32).map(crate::pom::BodyStatementId).find(|stmt| declares(stmt))?;
+        let statement = self.design_index().let_of(local)?;
+        let declares = |candidate: &crate::pom::BodyStatementId| *candidate == statement;
         let owner = self.state.design.statement_node(statement).owner;
         let mut blocks: Vec<Vec<crate::pom::BodyStatementId>> = match &self.state.design.declaration_data(owner).kind {
             crate::pom::DeclarationKind::Fn(data) => data.body.iter().map(|body| body.statements.clone()).collect(),
@@ -123,12 +129,8 @@ impl<'d, 't> Elaboration<'d, 't> {
             crate::pom::DeclarationKind::Reaction(data) => vec![data.body.statements.clone()],
             _ => Vec::new(),
         };
-        for index in 0..self.state.design.expression_count() as u32 {
-            let node = self.state.design.expression_node(BodyExpressionId(index));
-            if node.owner != owner {
-                continue;
-            }
-            match &node.kind {
+        for expression in self.design_index().owned_by(owner) {
+            match &self.state.design.expression_node(*expression).kind {
                 BodyExpressionKind::Block(block) | BodyExpressionKind::If { then: block, .. } | BodyExpressionKind::While { body: block, .. } | BodyExpressionKind::Loop { body: block } | BodyExpressionKind::For { body: block, .. } => blocks.push(block.statements.clone()),
                 _ => {}
             }
