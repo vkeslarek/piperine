@@ -492,7 +492,7 @@ integer	path	written	open	Tk::t(H { a: 0.0 }, 7)	1
 integer	path	written	open_large	Tk::t(H { a: 0.0 }, 300)	1
 integer	path	written	open_negative	Tk::t(H { a: 0.0 }, -3)	1
 integer	path	written	u8	Tk::t(H { a: 0.0 }, 7u8)	2
-integer	path	written	i64	Tk::t(H { a: 0.0 }, 7i64)	E0180
+integer	path	written	i64	Tk::t(H { a: 0.0 }, 7i64)	E0187
 integer	generic_fn	written	open	f_t(H { a: 0.0 }, 7)	1
 integer	generic_fn	written	open_large	f_t(H { a: 0.0 }, 300)	1
 integer	generic_fn	written	open_negative	f_t(H { a: 0.0 }, -3)	1
@@ -522,7 +522,7 @@ integer_reversed	path	written	open	Tk::t(H { a: 0.0 }, 7)	1
 integer_reversed	path	written	open_large	Tk::t(H { a: 0.0 }, 300)	1
 integer_reversed	path	written	open_negative	Tk::t(H { a: 0.0 }, -3)	1
 integer_reversed	path	written	u8	Tk::t(H { a: 0.0 }, 7u8)	2
-integer_reversed	path	written	i64	Tk::t(H { a: 0.0 }, 7i64)	E0180
+integer_reversed	path	written	i64	Tk::t(H { a: 0.0 }, 7i64)	E0187
 integer_reversed	generic_fn	written	open	f_t(H { a: 0.0 }, 7)	1
 integer_reversed	generic_fn	written	open_large	f_t(H { a: 0.0 }, 300)	1
 integer_reversed	generic_fn	written	open_negative	f_t(H { a: 0.0 }, -3)	1
@@ -552,7 +552,7 @@ integer_unsigned	path	written	open	Tk::t(H { a: 0.0 }, 7)	E0181
 integer_unsigned	path	written	open_large	Tk::t(H { a: 0.0 }, 300)	1
 integer_unsigned	path	written	open_negative	Tk::t(H { a: 0.0 }, -3)	E0181
 integer_unsigned	path	written	u8	Tk::t(H { a: 0.0 }, 7u8)	2
-integer_unsigned	path	written	i64	Tk::t(H { a: 0.0 }, 7i64)	E0180
+integer_unsigned	path	written	i64	Tk::t(H { a: 0.0 }, 7i64)	E0187
 integer_unsigned	generic_fn	written	open	f_t(H { a: 0.0 }, 7)	E0181
 integer_unsigned	generic_fn	written	open_large	f_t(H { a: 0.0 }, 300)	1
 integer_unsigned	generic_fn	written	open_negative	f_t(H { a: 0.0 }, -3)	E0181
