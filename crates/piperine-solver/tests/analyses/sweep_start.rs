@@ -59,8 +59,9 @@ impl SweptCircuit {
     /// [`point`](Self::point) with every Newton solve bounded by `max_iter` iterations.
     fn point_within(&mut self, value: f64, after: bool, max_iter: usize) -> (f64, usize) {
         self.circuit.set("v1", "dc", ParamValue::Real(value)).expect("set");
-        let mut solver = self.circuit.dc(AnalysisContext::default()).expect("dc");
-        solver.policy.max_iter = max_iter;
+        let mut context = AnalysisContext::default();
+        context.policy.max_iter = max_iter;
+        let solver = self.circuit.dc(context).expect("dc");
         let result = solver.as_a_sweep_point().followed_by_another_point(true).after_another_point(after).solve().expect("solve");
         let voltage = result.get_node(&CircuitBuilding::node_id(&self.mid)).expect("mid");
         (voltage, result.stats.newton_iterations as usize)

@@ -9,7 +9,6 @@ use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::math::integration::TrBdf2Phase;
 use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
 use piperine_analog_solver::netlist::AnalogReference;
-use piperine_analog_solver::tolerances::Policy;
 
 use super::{TransientAnalysisOptions, TransientSolver, TransientSystem};
 use crate::analyses::AnalysisContext;
@@ -27,8 +26,6 @@ pub(crate) struct SolverParts {
     pub(crate) context: AnalysisContext,
     /// The timestep controller.
     pub(crate) stepper: PiController,
-    /// The convergence tunables.
-    pub(crate) policy: Policy,
     /// Whether the terms hold the last accepted solution.
     pub(crate) terms_evaluated: bool,
     initial_conditions: Vec<InitialValue<AnalogReference, f64>>,
@@ -54,7 +51,6 @@ impl<'a> TransientSolver<'a> {
             options,
             context,
             stepper,
-            policy,
             terms_evaluated,
             initial_conditions,
             reentry_state,
@@ -86,7 +82,6 @@ impl<'a> TransientSolver<'a> {
             options,
             initial_conditions,
             stepper,
-            policy,
             reentry_state,
             terms_evaluated,
             gradients,
@@ -102,7 +97,6 @@ impl<'a> TransientSolver<'a> {
             options,
             initial_conditions,
             stepper,
-            policy,
             reentry_state,
             terms_evaluated,
             gradients,
@@ -125,7 +119,6 @@ impl<'a> TransientSolver<'a> {
             options,
             context,
             stepper,
-            policy,
             terms_evaluated,
             initial_conditions,
             reentry_state,

@@ -14,7 +14,7 @@ use piperine_device_fixtures::mixed_design;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{
     ActAt, AnalogError, AnalysisContext, CircuitBuilder, CircuitInstance,
-    GradientParam, GradientRequest, HostHands, HostPlace, HostWait, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, ParamTangent, Policy, SetOutcome, Solver,
+    GradientParam, GradientRequest, HostHands, HostPlace, HostWait, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, ParamTangent, SetOutcome, Solver,
     TransientAnalysisOptions, TransientAnalysisResult, Until,
 };
 use piperine_solver::protocol::{ObservationKind, SideObservation, Sink, StepObserver, StepView, Tick};
@@ -140,7 +140,7 @@ impl Live {
 
     /// A run of `circuit` that has not begun.
     fn of(circuit: CircuitInstance, options: TransientAnalysisOptions) -> LiveTransient {
-        LiveTransient::new(circuit, LiveOptions { options, context: AnalysisContext::default(), policy: Policy::default() }).expect("the options are taken")
+        LiveTransient::new(circuit, LiveOptions { options, context: AnalysisContext::default() }).expect("the options are taken")
     }
 
     /// Runs `live` to `stop`, or to its end, with every observation on `tape`.

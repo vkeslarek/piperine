@@ -7,7 +7,6 @@ mod param_writes;
 
 use piperine_analog_solver::crossing::CrossDirection;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
-use piperine_analog_solver::tolerances::Policy;
 use piperine_digital_solver::engine::EngineShadow;
 use piperine_digital_solver::net::DigitalNetId;
 
@@ -34,8 +33,6 @@ pub struct LiveOptions {
     pub options: TransientAnalysisOptions,
     /// The run configuration shared by the analyses.
     pub context: AnalysisContext,
-    /// The convergence tunables of the run.
-    pub policy: Policy,
 }
 
 /// An instant of a live run.
@@ -254,8 +251,6 @@ pub struct LiveTransient {
     pub(crate) options: TransientAnalysisOptions,
     /// What the run was made with.
     pub(crate) context: AnalysisContext,
-    /// The convergence tunables of the run.
-    pub(crate) policy: Policy,
     /// What the host did before the run and the circuit cannot keep, in order: nothing of it is lost, for the engine starts
     /// empty and is given it after.
     given: Vec<GivenAction>,
@@ -275,13 +270,13 @@ pub struct LiveTransient {
 impl LiveTransient {
     /// A transient over `circuit` that has not begun; nothing is solved here.
     pub fn new(mut circuit: CircuitInstance, options: LiveOptions) -> Result<LiveTransient> {
-        let LiveOptions { options, context, policy } = options;
+        let LiveOptions { options, context } = options;
         if options.exact_stop.is_some() {
             return Err(LiveTransient::refused("a run that lives between two calls stops on a tick: it takes no exact stop"));
         }
         TransientSolver::new(&mut circuit, options.clone(), context.clone())?;
         let written_step = options.writes_max_time_step().then_some(options.max_time_step);
-        Ok(LiveTransient { circuit, options, context, policy, given: Vec::new(), due_params: Vec::new(), written_step, parts: None, failure: None, left_stop: None })
+        Ok(LiveTransient { circuit, options, context, given: Vec::new(), due_params: Vec::new(), written_step, parts: None, failure: None, left_stop: None })
     }
 
     /// Runs until one of the waits of `until` fires, its stop, the stop of the run or its finish. The first call begins
@@ -542,7 +537,6 @@ impl LiveTransient {
             }
         }
         let mut tran = TransientSolver::new(&mut self.circuit, self.options.clone(), self.context.clone())?;
-        tran.policy = self.policy.clone();
         let PreparedRun { side, analog: TransientRun { run, settled }, start } = tran.prepare()?;
         let begin = tran.options.start_time;
         let run_gradients = tran.gradients.as_ref().map(ForwardSensitivity::run_gradients);

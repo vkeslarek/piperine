@@ -100,9 +100,6 @@ pub struct TransientSolver<'a> {
     initial_conditions: Vec<InitialValue<AnalogReference, f64>>,
     /// The timestep controller: the next step after an accepted or a rejected one.
     stepper: piperine_analog_solver::convergence::PiController,
-    /// Convergence tunables for this analysis (MD-04). Defaults on
-    /// construction; hosts override before [`solve`](Self::solve).
-    pub policy: piperine_analog_solver::tolerances::Policy,
     /// Full-state re-entry point (PSS shooting enabler): when set, the run
     /// starts from this captured step instead of a DC operating point.
     reentry_state: Option<TransientStep>,
@@ -129,7 +126,6 @@ impl<'a> TransientSolver<'a> {
         }
 
         let gshunt = context.tolerances.gshunt;
-        let policy = context.policy.clone();
         let request = options.gradients.clone();
         let gradients = request.map(|request| ForwardSensitivity::new(request, circuit, gshunt, options.ttol)).transpose()?;
         let size = circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);
@@ -166,7 +162,6 @@ impl<'a> TransientSolver<'a> {
             options,
             initial_conditions: Vec::new(),
             stepper: Default::default(),
-            policy,
             reentry_state: None,
             terms_evaluated: false,
             gradients,

@@ -5,7 +5,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{
-    ActAt, AnalysisContext, CircuitBuilder, CrossDirection, CrossingSide, HostHands, HostPlace, HostWait, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, Policy,
+    ActAt, AnalysisContext, CircuitBuilder, CrossDirection, CrossingSide, HostHands, HostPlace, HostWait, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, 
     TransientAnalysisOptions, Until,
 };
 use piperine_solver::protocol::{SideObservation, Sink, StepObserver, StepView};
@@ -66,8 +66,7 @@ impl StepResponse {
         let above = circuit.bound().names.nets.get("net:above").map(|net| NetId(net.0));
         let options = LiveOptions {
             options: TransientAnalysisOptions::new(3.0e-3, LARGEST_STEP).with_max_time_step(LARGEST_STEP),
-            context: AnalysisContext::default(),
-            policy: Policy::default(),
+            context: AnalysisContext::default()
         };
         let mut live = LiveTransient::new(circuit, options).expect("the options are taken");
         let step = LiveAction::Set { path: "v1".to_string(), param: "dc".to_string(), value: ParamValue::Real(1.0) };

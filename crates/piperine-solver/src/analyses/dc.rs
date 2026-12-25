@@ -8,7 +8,6 @@ use piperine_analog_solver::convergence::HomotopyDriver;
 use crate::analyses::AnalysisContext;
 use crate::analyses::gradient::{ForwardSensitivity, GradientRequest, SolvedEquilibrium};
 use crate::analyses::held_nodes::HeldNodes;
-use piperine_analog_solver::tolerances::Policy;
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::initial_value::InitialValue;
@@ -276,9 +275,6 @@ pub struct DcSolver<'a> {
     pub system: DcSystem<'a>,
     /// The Newton iteration that solves the system.
     pub solver: NewtonRaphsonSolver<AnalogReference, f64>,
-    /// Convergence tunables for this analysis: those of its context, which
-    /// a host may override before [`solve`](Self::solve).
-    pub policy: Policy,
     /// How many plain-Newton attempts the operating point drove (1 = no
     /// homotopy). `SolverStats::homotopy_levels` is this minus the first.
     newton_calls: usize,
@@ -379,7 +375,6 @@ impl<'a> DcSolver<'a> {
             port_terminations,
         };
 
-        let policy = system.context.policy.clone();
         let solver = match NewtonRaphsonSolver::new(&mut system, size, 1) {
             Ok(solver) => solver,
             Err(error) => return Err(system.circuit.name_error(error)),
@@ -388,7 +383,6 @@ impl<'a> DcSolver<'a> {
         let mut dc = Self {
             system,
             solver,
-            policy,
             newton_calls: 0,
             first_non_finite: None,
             assembly_checkpoint: None,
@@ -477,7 +471,7 @@ impl<'a> DcSolver<'a> {
             if let Some(solution) = self.from_previous_point() {
                 return Ok(solution);
             }
-            let trace = self.policy.trace.clone();
+            let trace = self.system.context.policy.trace.clone();
             self.first_non_finite = None;
             // an escalation that does not converge reports the first value that was not finite, which names its instance and term; with
             // none, its last failure
@@ -494,7 +488,7 @@ impl<'a> DcSolver<'a> {
     /// One Newton solve from the newest row of the solver's history.
     fn newton_from_latest(&mut self) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
         self.system.context.refuse_cancelled(self.system.time)?;
-        let policy = self.policy.clone();
+        let policy = self.system.context.policy.clone();
         let tolerances = self.system.context.tolerances.clone();
         let solved = self.solver.solve_to_tolerances(&mut self.system, &tolerances, &policy);
         solved.map_err(|error| self.system.held.named(error))
@@ -683,7 +677,7 @@ impl HomotopyDriver for DcSolver<'_> {
         self.newton_calls += 1;
         let rows = self.solver.state_snapshot();
         let devices = self.system.circuit.abi.analog.snapshot();
-        let policy = self.policy.clone();
+        let policy = self.system.context.policy.clone();
         let tolerances = self.system.context.tolerances.clone();
         self.solver.solve_to_tolerances(
             &mut self.system,

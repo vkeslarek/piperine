@@ -19,7 +19,6 @@ use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use crate::circuit::result::TransientAnalysisResult;
 use crate::circuit::result::{FlowTerm, TransientStep};
-use piperine_analog_solver::tolerances::Policy;
 use crate::AnalysisContext;
 use piperine_analog_solver::netlist::AnalogVariable;
 
@@ -134,8 +133,6 @@ pub struct PssSolver<'a> {
     circuit: &'a mut CircuitInstance,
     options: PssAnalysisOptions,
     context: AnalysisContext,
-    /// Convergence tunables applied to every inner transient (MD-04).
-    pub policy: Policy,
     /// The host's sink: the operating point the shooting starts from and the period it finds are
     /// delivered, the warm-up and the shots of the iteration are not.
     host: HostHooks<'a>,
@@ -229,7 +226,7 @@ impl<'a> PssSolver<'a> {
                 format!("tstab must be non-negative (got {})", options.tstab),
             ));
         }
-        Ok(Self { circuit, options, policy: context.policy.clone(), context, host: Default::default() })
+        Ok(Self { circuit, options, context, host: Default::default() })
     }
 
     /// The analysis with its operating point and its period delivered to the host's sink of `host`.
@@ -318,7 +315,6 @@ impl<'a> PssSolver<'a> {
         let mut opts = self.options.transient(t0, t0 + span, dt);
         opts.exact_stop = Some(exact_stop);
         let mut solver = TransientSolver::new(self.circuit, opts, self.context.clone())?;
-        solver.policy = self.policy.clone();
         solver.host = host;
         solver.with_initial_state(state);
         solver.solve()
@@ -448,7 +444,6 @@ impl<'a> PssSolver<'a> {
             let opts = self.options.transient(0.0, t0, dt);
             let mut solver =
                 TransientSolver::new(self.circuit, opts, self.context.clone())?;
-            solver.policy = self.policy.clone();
             solver.host = observed;
             Ok(solver.solve()?.final_step()?.clone())
         } else {
@@ -458,7 +453,6 @@ impl<'a> PssSolver<'a> {
             let opts = self.options.transient(0.0, dt, dt);
             let mut solver =
                 TransientSolver::new(self.circuit, opts, self.context.clone())?;
-            solver.policy = self.policy.clone();
             solver.host = observed;
             let r = solver.solve()?;
             Ok(r.iter()

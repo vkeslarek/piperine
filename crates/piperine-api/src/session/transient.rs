@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use piperine_ir::Ir;
-use piperine_solver::prelude::{AnalogError, HostHands, LiveOptions, LiveReason, LiveStop, LiveTransient, Policy, StepObserver, Until};
+use piperine_solver::prelude::{AnalogError, HostHands, LiveOptions, LiveReason, LiveStop, LiveTransient, StepObserver, Until};
 use piperine_solver::protocol::{RecordGradient, SideObservation, Sink, SinkInterest};
 
 use super::Session;
@@ -117,7 +117,7 @@ impl Session {
             options = options.with_gradients(self.gradient_request(columns, &circuit)?);
             self.begin_gradients(columns.names().to_vec());
         }
-        let options = LiveOptions { options, context: self.context.clone(), policy: Policy::default() };
+        let options = LiveOptions { options, context: self.context.clone() };
         let mut transient = LiveTransient::new(circuit, options).map_err(|error| Failure::from_fault("transient", error, None, self.design.ir()))?;
         let changes = self.hand_actions(&mut transient)?;
         // every printed signal finds its place in a step before the first one is taken

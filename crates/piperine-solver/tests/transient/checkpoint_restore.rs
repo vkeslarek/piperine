@@ -28,7 +28,7 @@ use piperine_device_fixtures::solver_devices::checkpoint_restore::{AGES, AgedDio
 use piperine_device_fixtures::circuits::CircuitBuilding;
 
 use piperine_solver::device_authoring::{ParamValue, BindPort};
-use piperine_solver::prelude::{CircuitBuilder, Policy, Solver, TransientAnalysisOptions};
+use piperine_solver::prelude::{AnalysisContext, CircuitBuilder, Policy, Solver, TransientAnalysisOptions};
 
 /// The sine-driven RC low-pass naturally overshoots its
 /// LTE budget on roughly two dozen of its early steps, exercising the reject
@@ -93,7 +93,7 @@ fn dc_homotopy_fallthrough_drives_restore_between_strategies() {
     // converges from the easy high-gmin start).
     let starved_iterations = 6;
     let policy = Policy { max_iter: starved_iterations, ..Policy::default() };
-    let mut solver = Solver::new(circuit).with_policy(policy).build();
+    let mut solver = Solver::new(circuit).with_context(AnalysisContext { policy, ..AnalysisContext::default() }).build();
     AGES.with(|a| a.borrow_mut().clear());
     let res = solver.dc().unwrap().solve().unwrap();
     let ages = AGES.with(|a| a.borrow().clone());

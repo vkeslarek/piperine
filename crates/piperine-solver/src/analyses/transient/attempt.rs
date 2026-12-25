@@ -719,7 +719,7 @@ impl TransientSolver<'_> {
         self.system.jump = JumpPosition::Reads;
         self.system.time = time;
         let before = self.before_solve();
-        let (policy, tolerances) = (self.policy.clone(), self.system.context.tolerances.clone());
+        let (policy, tolerances) = (self.system.context.policy.clone(), self.system.context.tolerances.clone());
         let solved = self.solver.solve_to_tolerances(&mut self.system, &tolerances, &policy);
         if solved.is_err() || self.system.take_callback_error().is_err() {
             return Ok(None);

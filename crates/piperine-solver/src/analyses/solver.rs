@@ -4,7 +4,6 @@
 
 use crate::analyses::AnalysisContext;
 use crate::analyses::adapters::HostHooks;
-use piperine_analog_solver::tolerances::Policy;
 use crate::analyses::{ac, dc, noise, pss, pz, sp, tf, transient};
 use crate::analyses::dc_sensitivity::{SensitivityAnalysisOptions, SensitivitySolver};
 
@@ -37,13 +36,6 @@ impl<'s> Solver<'s> {
     /// Replaces the context shared by the analyses.
     pub fn with_context(mut self, ctx: AnalysisContext) -> Self {
         self.context = ctx;
-        self
-    }
-
-    /// Kept for a host that fixes the policy of a solver (`tests/checkpoint_restore.rs`). The policy is the context's, so a context
-    /// given after it brings its own.
-    pub fn with_policy(mut self, policy: Policy) -> Self {
-        self.context.policy = policy;
         self
     }
 

@@ -6,7 +6,7 @@ use piperine_device_fixtures::mixed_design;
 
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{
-    AnalysisContext, CircuitBuilder, CircuitInstance, HostHands, HostPlace, HostWait, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, Policy,
+    AnalysisContext, CircuitBuilder, CircuitInstance, HostHands, HostPlace, HostWait, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, 
     SideObservation, Sink, StepObserver, StepView, TransientAnalysisOptions, TransientAnalysisResult, Until,
 };
 use piperine_solver::protocol::{SideLandingCause, StepEnd};
@@ -53,7 +53,7 @@ impl WatchedClock {
         let until = Until { waits, stop: None };
         // a first step of 290 ns, then 35 ns at most: no step of the controller's own ends on an edge
         let options = TransientAnalysisOptions::new(3.5e-6, 0.29e-6);
-        let mut live = LiveTransient::new(circuit, LiveOptions { options, context: AnalysisContext::default(), policy: Policy::default() }).expect("a transient");
+        let mut live = LiveTransient::new(circuit, LiveOptions { options, context: AnalysisContext::default() }).expect("a transient");
         let mut stops = Vec::new();
         loop {
             let stop = live.advance(&until, HostHands { sink: Box::new(Deaf), observer: Box::new(Deaf) }).expect("the run goes on");

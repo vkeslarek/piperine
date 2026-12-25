@@ -2,7 +2,7 @@
 
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_solver::prelude::{
-    ActAt, AnalysisContext, CircuitInstance, HostHands, LiveAction, LiveOptions, LiveTransient, ParamValue, Policy, SetOutcome,
+    ActAt, AnalysisContext, CircuitInstance, HostHands, LiveAction, LiveOptions, LiveTransient, ParamValue, SetOutcome,
     SideObservation, Sink, StepObserver, StepView, TransientAnalysisOptions, TransientAnalysisResult, Until,
 };
 
@@ -38,9 +38,7 @@ impl ScheduledRun {
         options: TransientAnalysisOptions,
         writes: Vec<(f64, LiveAction)>,
     ) -> (Result<TransientAnalysisResult, AnalogError>, CircuitInstance) {
-        let context = AnalysisContext::default();
-        let policy: Policy = context.policy.clone();
-        let mut live = match LiveTransient::new(circuit, LiveOptions { options, context, policy }) {
+        let mut live = match LiveTransient::new(circuit, LiveOptions { options, context: AnalysisContext::default() }) {
             Ok(live) => live,
             Err(error) => panic!("the analysis starts: {error}"),
         };

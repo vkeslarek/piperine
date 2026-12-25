@@ -181,7 +181,7 @@ impl TransientSolver<'_> {
         dt: f64,
         use_predictor: bool,
     ) -> crate::circuit::result::Result<Option<TransientStep>> {
-        let policy = self.policy.clone();
+        let policy = self.system.context.policy.clone();
         let tolerances = self.system.context.tolerances.clone();
         let t_next = t_n + dt;
 
@@ -441,8 +441,8 @@ impl TransientSolver<'_> {
 
     /// The `REJECT` trace record of a step that failed the truncation test.
     pub(super) fn trace_rejection(&self, run: &DeviceRun, prediction: &StepPrediction, milne: f64) {
-        if self.policy.trace.transient {
-            self.policy.trace.sink.write(format!(
+        if self.system.context.policy.trace.transient {
+            self.system.context.policy.trace.sink.write(format!(
                 "REJECT t={:.3e} dt={:.3e} milne={:.3e} (trtol={})",
                 run.time_loop.origin + run.time_loop.current_time,
                 prediction.time_step_actual,
