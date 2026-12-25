@@ -36,6 +36,14 @@ pub(super) struct StatementFacts {
     cycle: bool,
 }
 
+impl StatementFacts {
+    /// Whether this statement, which stands before `later`, has to stay before it for the locals both touch, flow sums apart: one of
+    /// the two writes a local the other reads or writes.
+    pub(super) fn gives_a_value_order(&self, later: &StatementFacts) -> bool {
+        !self.writes.is_disjoint(&later.reads) || !self.writes.is_disjoint(&later.writes) || !self.reads.is_disjoint(&later.writes)
+    }
+}
+
 /// The walk of one statement over the locals it touches, in evaluation order; the two arms of an `if` are two paths.
 pub(super) struct FactsWalk<'a> {
     /// The builder that holds the lowered code.
@@ -168,7 +176,7 @@ impl BlockEdges {
         let mut effects = vec![vec![false; n]; n];
         for later in 0..n {
             for earlier in 0..later {
-                values[earlier][later] |= !facts[earlier].writes.is_disjoint(&facts[later].reads) || !facts[earlier].writes.is_disjoint(&facts[later].writes) || !facts[earlier].reads.is_disjoint(&facts[later].writes);
+                values[earlier][later] |= facts[earlier].gives_a_value_order(&facts[later]);
                 effects[earlier][later] = facts[earlier].effects && facts[later].effects;
             }
         }
@@ -244,7 +252,10 @@ impl AnalogLowering<'_, '_, '_> {
         if let Some(ordered) = self.settle_block(scope, flows, inside.clone()) {
             return Some(ordered);
         }
-        let ordered = self.version_nested(scope, flows, &inside).and_then(|versions| self.settle_block(scope, flows, versions));
+        let ordered = {
+            let versions = self.version_nested(scope, flows, &inside);
+            self.settle_block(scope, flows, versions)
+        };
         if ordered.is_none() {
             self.report_flow_cycle(scope, span);
         }
