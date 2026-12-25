@@ -36,7 +36,7 @@ impl<'a> DigitalPrinter<'a> {
             return Err(unsupported(format!("event {e} as a cross watch")));
         };
         // the expression is code over reals: generic, like an `analog` block; the locals it binds are the drives' (`Body::drive_locals`)
-        let values = ExpressionPrinter::of_body(self.ir, self.body).with_reads(self.reads()).with_locals(self.body, self.body.drive_locals()).with_differentiated(self.plan.differentiated_carriers());
+        let values = ExpressionPrinter::over(self.ir, self.body, self.body_names.clone(), self.body.drive_locals()).with_reads(self.reads.clone()).with_differentiated(self.plan.differentiated_carriers());
         let expr = values.expression(crossed)?;
         let reads: Vec<(usize, _)> =
             f.reads.iter().copied().enumerate().filter(|(_, s)| values.uses(&self.names.read_name(*s))).collect();

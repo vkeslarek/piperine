@@ -26,6 +26,7 @@ mod terms_function;
 
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, ExpressionRead, Ir, Operator, QuantityRole, Statement, StatementId, Terminal, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget, PlanTerm, PreparedValues};
@@ -39,7 +40,7 @@ use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit};
 use open_blocks::OpenBlocks;
 use read_tangent::TangentCall;
 use terms_function::TermsFunction;
-use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter};
+use crate::print::{BodyNames, ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter};
 
 /// Prints the analog functions of one body from its plan.
 #[derive(Debug)]
@@ -80,8 +81,9 @@ impl<'a> AnalogPrinter<'a> {
     /// A printer for the body's plan, with analog reads and contribution sums prepared.
     pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> AnalogPrinter<'a> {
         let sums = ContributionSums::needed(body).then(|| ContributionSums::of(body));
+        let names = Rc::new(BodyNames::of(body));
         let printer = |at_solution: bool| {
-            ExpressionPrinter::of_body(body.ir(), body).with_reads(ExpressionReads { at_solution, ..Self::expression_reads(body) }).with_differentiated(plan.differentiated_carriers())
+            ExpressionPrinter::over(body.ir(), body, names.clone(), body.locals()).with_reads(ExpressionReads { at_solution, ..Self::expression_reads(body) }).with_differentiated(plan.differentiated_carriers())
         };
         let values = match &sums {
             Some(sums) => printer(false).with_contribution_sums(sums.clone()),
@@ -95,7 +97,7 @@ impl<'a> AnalogPrinter<'a> {
     /// The expression printer of a site's own code over `locals`, the site's table of locals (a delay's, a
     /// convolution's closures'): a `Local` read indexes it.
     pub(crate) fn site_values(&self, locals: &[piperine_ir::Local]) -> ExpressionPrinter<'a> {
-        ExpressionPrinter::of_body(self.ir, self.body).with_reads(Self::expression_reads(self.body)).with_differentiated(self.plan.differentiated_carriers()).with_locals(self.body, locals)
+        ExpressionPrinter::over(self.ir, self.body, self.values.names.clone(), locals).with_reads(Self::expression_reads(self.body)).with_differentiated(self.plan.differentiated_carriers())
     }
 
     /// The expression printer of the code of a function of `mode`.

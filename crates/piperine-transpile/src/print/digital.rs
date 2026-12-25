@@ -10,6 +10,9 @@ pub(crate) mod commit_checks;
 pub mod cross;
 pub mod reaction;
 
+use std::collections::BTreeSet;
+use std::rc::Rc;
+
 use piperine_abi::raw::aspect;
 use piperine_ir::{Body, CarrierRole, EventSource, Ir, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};
@@ -17,7 +20,7 @@ use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};
 use crate::TranspileError;
 use crate::print::expression::ExpressionReads;
 use crate::print::frame::{FrameAccess, ReadAccess};
-use crate::print::{AnalogPrinter, Text, ExpressionPrinter};
+use crate::print::{AnalogPrinter, BodyNames, Text, ExpressionPrinter};
 
 /// Prints the discrete functions of one body from its plan.
 #[derive(Debug)]
@@ -27,32 +30,41 @@ pub struct DigitalPrinter<'a> {
     pub(crate) plan: &'a BodyPlan,
     /// The names of the reads and writes, shared with the analog printer.
     pub(crate) names: AnalogPrinter<'a>,
+    /// The names of the body, shared by the printers of its drives, events and reactions.
+    pub(crate) body_names: Rc<BodyNames>,
+    /// The reads of those printers: nodes and carriers by their variables.
+    pub(crate) reads: Rc<ExpressionReads>,
+    /// The carriers the body reads as the drives of a `resolve` (`Body::resolve_drive_carriers`).
+    resolve_drives: BTreeSet<u32>,
 }
 
 impl<'a> DigitalPrinter<'a> {
     /// A printer for the discrete functions of the body and its plan.
     pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> DigitalPrinter<'a> {
-        DigitalPrinter { ir: body.ir(), body, plan, names: AnalogPrinter::new(body, plan) }
+        let names = AnalogPrinter::new(body, plan);
+        let (body_names, reads) = (names.values.names.clone(), Rc::new(Self::reads(&names)));
+        DigitalPrinter { ir: body.ir(), body, plan, names, body_names, reads, resolve_drives: body.resolve_drive_carriers().into_iter().collect() }
     }
 
-    /// The reads of `ExpressionPrinter`s of this body: nodes and carriers by their variables.
-    pub(crate) fn reads(&self) -> ExpressionReads {
+    /// The reads of the `ExpressionPrinter`s of the body `names` prints: nodes and carriers by their variables.
+    fn reads(names: &AnalogPrinter<'a>) -> ExpressionReads {
+        let body = names.body;
         ExpressionReads {
-            nodes: self.body.nodes().iter().map(|n| Text::identifier(&n.name)).collect(),
+            nodes: body.nodes().iter().map(|n| Text::identifier(&n.name)).collect(),
             limits: Vec::new(),
             stimuli: Vec::new(),
-            carriers: self.body.carriers().iter().map(|c| Text::identifier(&c.name)).collect(),
-            flows: (0..self.body.branches().len() as u32).map(|b| self.names.read_name(PlanSource::BranchFlow(b))).collect(),
-            derivatives: (0..self.body.derivatives().len() as u32).map(AnalogPrinter::derivative_pin).collect(),
-            delays: (0..self.body.delays().len() as u32).map(|k| self.names.read_name(PlanSource::Delay(k))).collect(),
-            convolutions: (0..self.body.convolutions().len() as u32).map(|k| self.names.read_name(PlanSource::Convolution(k))).collect(),
-            last_accepted: (0..self.body.last_accepted().len() as u32).map(|k| self.names.read_name(PlanSource::LastAccepted(k))).collect(),
+            carriers: body.carriers().iter().map(|c| Text::identifier(&c.name)).collect(),
+            flows: (0..body.branches().len() as u32).map(|b| names.read_name(PlanSource::BranchFlow(b))).collect(),
+            derivatives: (0..body.derivatives().len() as u32).map(AnalogPrinter::derivative_pin).collect(),
+            delays: (0..body.delays().len() as u32).map(|k| names.read_name(PlanSource::Delay(k))).collect(),
+            convolutions: (0..body.convolutions().len() as u32).map(|k| names.read_name(PlanSource::Convolution(k))).collect(),
+            last_accepted: (0..body.last_accepted().len() as u32).map(|k| names.read_name(PlanSource::LastAccepted(k))).collect(),
             noises: Vec::new(),
-            session_parameters: (0..self.body.session_parameters().len() as u32).map(|k| self.names.read_name(PlanSource::SessionParameter(k))).collect(),
-            param_previous: (0..self.body.params().len() as u32).map(|p| self.names.read_name(PlanSource::ParamPrevious(p))).collect(),
-            previous: (0..self.body.carriers().len() as u32).map(|c| AnalogPrinter::carrier_part(self.body, c, "previous")).collect(),
-            others: (0..self.body.carriers().len() as u32).map(|c| AnalogPrinter::carrier_part(self.body, c, "others")).collect(),
-            driving: (0..self.body.carriers().len() as u32).map(|c| ExpressionPrinter::driving_name(self.body, c)).collect(),
+            session_parameters: (0..body.session_parameters().len() as u32).map(|k| names.read_name(PlanSource::SessionParameter(k))).collect(),
+            param_previous: (0..body.params().len() as u32).map(|p| names.read_name(PlanSource::ParamPrevious(p))).collect(),
+            previous: (0..body.carriers().len() as u32).map(|c| AnalogPrinter::carrier_part(body, c, "previous")).collect(),
+            others: (0..body.carriers().len() as u32).map(|c| AnalogPrinter::carrier_part(body, c, "others")).collect(),
+            driving: (0..body.carriers().len() as u32).map(|c| ExpressionPrinter::driving_name(body, c)).collect(),
             at_solution: false,
         }
     }
@@ -108,7 +120,7 @@ impl<'a> DigitalPrinter<'a> {
         Ok(Some(match s {
             // a previous value is in the carrier's own layout (ABI §7.1)
             // the drive input of a resolver also binds whether the drive is present: the byte after the value (ABI §9.1)
-            PlanSource::Carrier(c) if self.body.resolve_drive_carriers().contains(&c) => match self.body.carriers().get(c as usize) {
+            PlanSource::Carrier(c) if self.resolve_drives.contains(&c) => match self.body.carriers().get(c as usize) {
                 Some(carrier) => {
                     let driving = ExpressionPrinter::driving_name(self.body, c);
                     let rust = values.pin_type(&carrier.value_type)?;
@@ -260,7 +272,7 @@ impl<'a> DigitalPrinter<'a> {
         if !drive.path.is_empty() {
             return Err(self.unsupported(&format!("a drive of a part of the value of `{}`", carrier.name)));
         }
-        let values = ExpressionPrinter::of_drive(self.ir, self.body).with_reads(self.reads());
+        let values = ExpressionPrinter::of_drive(self.ir, self.body, self.body_names.clone()).with_reads(self.reads.clone());
         let value = values.expression(drive.value)?;
         let mut lines = self.binds(&values, access, &f.reads, &[])?;
         let mut t = Text::new();
@@ -347,7 +359,7 @@ impl<'a> DigitalPrinter<'a> {
         let Some(f) = self.plan.functions().get(k) else {
             return Err(self.unsupported(&format!("function {k} as an event")));
         };
-        let values = ExpressionPrinter::of_drive(self.ir, self.body).with_reads(self.reads());
+        let values = ExpressionPrinter::of_drive(self.ir, self.body, self.body_names.clone()).with_reads(self.reads.clone());
         let (fired, guard, origin, what) = self.event_source(k, f)?;
         let condition = match guard {
             Some(g) => Some(values.condition(g)?),

@@ -6,7 +6,7 @@
 
 use std::cell::{Cell, RefCell};
 
-use piperine_ir::{Body, CommitTarget, EmitField, ExpressionId, ReservedField, ReservedStream, StatementId, Stream, ValueType};
+use piperine_ir::{Body, CommitTarget, EmitField, ExpressionId, ReservedField, ReservedStream, StatementId, Stream};
 use piperine_plan::{RecordLayout, StatementPlan, PlanTarget, TraceLog};
 
 use crate::TranspileError;
@@ -16,8 +16,8 @@ use crate::print::{ExpressionPrinter, RealLift, TypeItems};
 /// carriers a reaction commits to, and what the code printed so far commits.
 #[derive(Debug)]
 pub struct RecordPrinter {
-    /// The type each carrier of the owner's body holds, by index; empty for a function.
-    carriers: Vec<ValueType>,
+    /// The number of carriers of the owner's body; zero for a function.
+    carriers: usize,
     /// The record streams of the owner's body, by index; empty for a function.
     streams: Vec<Stream>,
     /// The name the code writes each of those streams by (`Body::stream_instance`), by index.
@@ -42,13 +42,13 @@ impl RecordPrinter {
 
     /// The printer of the record writes of an owner with no body: a function or a type item, which has none.
     pub(crate) fn of_function() -> RecordPrinter {
-        RecordPrinter { carriers: Vec::new(), streams: Vec::new(), written: Vec::new(), traces: Vec::new(), logs: false, commits: false, committed: RefCell::new(Vec::new()), finishes: Cell::new(false) }
+        RecordPrinter { carriers: 0, streams: Vec::new(), written: Vec::new(), traces: Vec::new(), logs: false, commits: false, committed: RefCell::new(Vec::new()), finishes: Cell::new(false) }
     }
 
     /// The printer of the record writes of the code of `body`: its streams, trace sites and carriers, no commit.
     pub(crate) fn of_body(body: Body<'_>) -> RecordPrinter {
         RecordPrinter {
-            carriers: body.carriers().iter().map(|c| c.value_type.clone()).collect(),
+            carriers: body.carriers().len(),
             streams: body.streams().to_vec(),
             written: body.streams().iter().map(|stream| body.stream_instance(&stream.name).1.to_string()).collect(),
             traces: body.traces().iter().map(|t| t.stream).collect(),
@@ -84,7 +84,7 @@ impl RecordPrinter {
                 origin: expressions.ir.expression_origin(value).clone(),
             });
         }
-        if self.carriers.get(carrier as usize).is_none() {
+        if carrier as usize >= self.carriers {
             return Err(expressions.unsupported(value, "a commit to a carrier out of range"));
         }
         let statement = Self::commit_statement(expressions, value, carrier, after, target)?;
@@ -112,7 +112,7 @@ impl RecordPrinter {
     /// The statement a commit of `carrier` through `target` goes through: the whole pin, one element, or the range of
     /// a field (what `piperine-plan` declares for the same commit).
     fn commit_statement(expressions: &ExpressionPrinter<'_>, e: ExpressionId, carrier: u32, after: Option<ExpressionId>, target: Option<&CommitTarget>) -> Result<StatementPlan, TranspileError> {
-        let Some(held) = expressions.facts.get(carrier as usize) else {
+        let Some(held) = expressions.names.facts.get(carrier as usize) else {
             return Err(expressions.unsupported(e, "a commit to a carrier out of range"));
         };
         let path = target.map_or(&[][..], |t| t.path.as_slice());
@@ -126,12 +126,12 @@ impl RecordPrinter {
     fn commit_call(expressions: &ExpressionPrinter<'_>, index: usize, carrier: u32, target: Option<&CommitTarget>, value: &str, after: &str) -> Result<String, TranspileError> {
         match target.and_then(|t| t.element) {
             Some(element) => {
-                let facts = &expressions.facts[carrier as usize];
+                let facts = &expressions.names.facts[carrier as usize];
                 let count = facts.count.unwrap_or(0);
                 Ok(format!("commits_.commit_element({index}, {}, {count}, {:?}, {value}, {after});", expressions.index_value(element)?, facts.path))
             }
             // a field is committed alone: the drive is present since its initial value
-            None if expressions.facts[carrier as usize].resolved && target.is_none_or(|t| t.path.is_empty()) => Ok(format!("commits_.commit_drive({index}, {value}, {after});")),
+            None if expressions.names.facts[carrier as usize].resolved && target.is_none_or(|t| t.path.is_empty()) => Ok(format!("commits_.commit_drive({index}, {value}, {after});")),
             None => Ok(format!("commits_.commit({index}, {value}, {after});")),
         }
     }
