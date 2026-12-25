@@ -1,450 +1,287 @@
 <section id="mcu-targets" class="chapter">
-<p class="ch-num">Chapter 44</p>
+<p class="ch-num">Chapter 33</p>
 <h2>One firmware, two targets</h2>
 
 <div class="callout goal">
   <p class="callout-label">Goal</p>
-  <p>By the end of this chapter you know how to lay out a project whose one firmware is built for the simulator and for a real chip, you have read a complete example, a bench supply on an ESP32, from its wiring to its two command lines, and you know exactly which half of it has been tried and which has not.</p>
+  <p><strong>You can already</strong> write a firmware against capabilities and bind it to a chip in a target of a few lines (<a class="ch" href="#mcu-first">chapter 29</a>), regulate a converter with it (<a class="ch" href="#mcu-measure">chapter 30</a>), and say what the simulated clock claims (<a class="ch" href="#mcu-time">chapter 32</a>).</p>
+  <p><strong>By the end of this chapter</strong> you have given the regulator a second target, for the description of a real module, without touching the firmware. You have seen what the build refuses and what the run refuses when the wiring, the board or the chip does not fit, each by its own message, and you have read from one run which number of that module you must measure on the bench before you trust the loop.</p>
+  <p><strong>It prepares</strong> the step this book cannot take for you: the build for the chip itself. It also closes the part. <a class="ch" href="#types-depth">Chapter 34</a> goes back to the language.</p>
 </div>
 
-<p>Everything so far ran on the simulated chip. The point of writing firmware against capabilities, and not against the simulator, is the last step: <em>can the firmware I simulated be the firmware I flash?</em> This chapter builds one project that answers yes by construction: there is one firmware crate, and both targets compile it.</p>
+<p>Everything so far ran on the generic chip, which is nobody's chip. The point of writing firmware against capabilities, and not against the simulator, is the last step: <em>can the firmware I simulated be the firmware I flash?</em> The answer is in how the project is laid out. There is one firmware crate. Every target compiles it, and a target is a few lines that say which chip and which pins.</p>
 
-<div class="callout status">
-  <p class="callout-label">Not claimed: the chip half</p>
-  <p>Say it before the code. The simulator's half of this example was built and run, and its output is below. <strong>The ESP32 half has never been compiled or run here</strong>: nothing in this repository has the chip's toolchain. It was written from the published sources of the ESP32's Rust library, and it is in this book as the shape of the solution, not as something tested. The versions and the command lines of the chip's tools are the ones the code was written for. Nobody has tried them yet.</p>
-</div>
+<h3>What does the firmware know of its chip?</h3>
 
-<h3>The project</h3>
+<p>Look at the regulator of <a class="ch" href="#mcu-measure">chapter 30</a> once more, at the two places where a chip could have crept in:</p>
 
-<p>The example is a <strong>bench supply</strong>: 12&nbsp;V in, 6.4&nbsp;V out through the synchronous buck of chapter 41, regulated by the loop of that chapter, with the temperature sensor of chapter 42 on its heatsink and a serial line that reports. It is laid out as four directories:</p>
+<pre data-lang="rust" data-mcu-run="built">    pub fn run&lt;C: ProvidesPwm + ProvidesAdc + ProvidesTimer&gt;(mut chip: C, wiring: &amp;Wiring) -&gt; ! {</pre>
 
-<pre data-lang="text">bench_supply/
-├── firmware/        a library, no_std: ALL the firmware. Generic over the chip. The same for both targets.
-│   └── src/
-│       ├── lib.rs       the supply: set up, loop, report
-│       ├── control.rs   the arithmetic of the loop (chapter 41)
-│       └── boards.rs    the wiring: which pin does what
-├── sim/             a dynamic library, a few lines: the firmware on the simulated chip
-├── esp32/           a program, a few lines: the firmware on the real chip
-└── board/           MSL: the chip's package, the power stage, the sensor, the terminal</pre>
+<p>The firmware takes <em>any</em> chip that provides a PWM, a converter and a timer, and a <code>Wiring</code> that says where they are. It names no chip and no pin. Both arrive from the target. So a second chip is a second target, beside the first:</p>
 
-<p>Why separate packages for the two targets, and not one with a switch? Because the two builds have nothing in common but the firmware: different compilers, different processor, and the chip's program needs a toolchain that the simulator's users may not have installed. Keeping them apart means that building for the simulator never asks for the chip's tools.</p>
+<pre data-lang="text" data-expected="shown">supply/
+├── Piperine.toml
+├── benches/chip.msl             the board with the generic chip
+├── benches/wroom.msl            the board with the module
+└── firmware/
+    ├── Cargo.toml
+    ├── regulator-firmware/      the firmware: the same for every target
+    ├── regulator-sim/           a target: the generic chip, simulated
+    └── regulator-wroom/         a target: the module, simulated</pre>
 
-<h3>The wiring, as data</h3>
+<p>A target for the chip itself is one more directory of the same kind: a program of a few lines, whose <code>main</code> takes the chip from its support crate and calls <code>Regulator::run</code> with a wiring. It is built with the chip's own toolchain, which is why it lives apart from the workspace: building for the simulator must never ask for the chip's tools. This chapter stays on the simulator's side of that line, where every block can run on your computer.</p>
 
-<p>A firmware should not have pin numbers scattered through it. Here they are in one constant, built from the description of the module that is on the board:</p>
+<h3>A real module, as data</h3>
 
-<pre data-lang="rust" data-held="examples/bench_supply/firmware/src/boards.rs">//! The wiring of the boards, as data: each line is held to the chip's description when the crate is built.
+<p>The module is an ESP32-WROOM-32E. Its description is in the crate <code>piperine-embedded-esp32</code>, which is constant data and builds anywhere. The target names it, and chooses pins that the module really has:</p>
 
-use piperine_embedded::bus::{I2cPins, UartPins};
-use piperine_embedded::power_pwm::LegPins;
-use piperine_embedded::{AdcPin, PinId, TimerId};
-use piperine_embedded_esp32::description::ESP32_WROOM_32E as CHIP;
+<pre data-lang="rust" data-mcu-run="built">//! The simulator's target for the module: the regulator on an ESP32-WROOM-32E.
 
-/// What of the chip the supply uses, and where.
-pub struct Wiring {
-    /// The timer of the stage.
-    pub timer: TimerId,
-    /// The gate commands.
-    pub gate: LegPins,
-    /// The divider of the output voltage.
-    pub vout: AdcPin,
-    /// The enable of the gate driver.
-    pub enable: PinId,
-    /// The bus of the sensor.
-    pub i2c: I2cPins,
-    /// The port of the telemetry.
-    pub uart: UartPins,
-}
-
-impl Wiring {
-    /// The board of the bench supply, with a module ESP32-WROOM-32E.
-    pub const BENCH_SUPPLY: Wiring = Wiring {
-        timer: CHIP.power_timer(0),
-        gate: LegPins { high: CHIP.output_pin(18), low: CHIP.output_pin(19) },
-        vout: CHIP.adc_pin(34),
-        enable: CHIP.output_pin(23),
-        i2c: I2cPins { bus: CHIP.i2c_bus(0), sda: CHIP.open_drain_pin(21), scl: CHIP.open_drain_pin(22) },
-        uart: UartPins { port: CHIP.uart_port(2), tx: CHIP.output_pin(17), rx: CHIP.input_pin(16) },
-    };
-}</pre>
-
-<p>The interesting part is what you cannot see. <code>CHIP.adc_pin(34)</code> is evaluated <strong>while the crate is compiled</strong>, and it checks the description: is pin 34 a converter input on this module? If you write <code>CHIP.adc_pin(18)</code>, the build fails, because pin 18 is not. A wrong pin is the most common mistake on a new board, and here the compiler finds it. The description is plain data, so the firmware crate can read it without any of the chip's tools.</p>
-
-<h3>The firmware</h3>
-
-<p>You have seen its parts. Here they are together, complete:</p>
-
-<pre data-lang="rust" data-mcu-run="built">//! The firmware of a bench supply: a voltage loop over a synchronous buck, and its telemetry. One source for the
-//! simulator and the ESP32: it names capabilities, never a chip.
-
-#![no_std]
-#![deny(missing_docs)]
-#![forbid(unsafe_code)]
-
-pub mod boards;
-pub mod control;
-
-use core::sync::atomic::{AtomicBool, Ordering};
-
-use piperine_embedded::adc::{AdcConfig, OneShot};
-use piperine_embedded::bus::{I2cConfig, UartConfig};
-use piperine_embedded::hal::delay::DelayNs;
-use piperine_embedded::hal::digital::OutputPin;
-use piperine_embedded::hal::pwm::SetDutyCycle;
-use piperine_embedded::interrupt::{InterruptSource, InterruptTable};
-use piperine_embedded::io::Write;
-use piperine_embedded::power_pwm::{Alignment, DeadTime, PowerPwm, PowerPwmConfig, PwmEvent, UpdatePoint};
-use piperine_embedded::{Hertz, Level, ProvidesAdc, ProvidesGpio, ProvidesI2c, ProvidesInterrupts, ProvidesPowerPwm, ProvidesUart};
-use sht4x::{Precision, Sht4x};
-
-use crate::boards::Wiring;
-use crate::control::VoltageLoop;
-
-/// Set by the interrupt at the centre of a period.
-static CENTRE: AtomicBool = AtomicBool::new(false);
-
-/// The time between two reports, in microseconds.
-const REPORT_EVERY_US: u64 = 10_000;
-
-/// The supply.
-pub struct Supply;
-
-impl Supply {
-    /// Runs the supply on `chip`, wired as `wiring` says. A chip without one of the capabilities does not build.
-    pub fn run<C>(mut chip: C, wiring: &Wiring) -> !
-    where
-        C: ProvidesGpio + ProvidesPowerPwm + ProvidesAdc + ProvidesInterrupts + ProvidesI2c + ProvidesUart,
-    {
-        let modulator = PowerPwmConfig::default()
-            .with_frequency(Hertz::kilo(200))
-            .with_alignment(Alignment::Centre)
-            .with_dead_time(DeadTime::symmetric_ns(50))
-            .with_update(UpdatePoint::PeriodStart);
-        let mut pwm = chip.power_pwm(wiring.timer, wiring.gate, &modulator).expect("the timer and the pins of the PWM");
-
-        let centre = InterruptSource::Pwm(pwm.trigger(PwmEvent::PeriodCentre));
-        let mut sense = chip.adc(wiring.vout, &AdcConfig::default()).expect("the ADC input");
-
-        let mut enable = chip.output(wiring.enable, Level::Low).expect("the enable of the driver");
-        let bus = chip.i2c(wiring.i2c, &I2cConfig::default().with_frequency(Hertz::kilo(400))).expect("the I2C bus");
-        let mut port = chip.uart(wiring.uart, &UartConfig::default()).expect("the serial port");
-        let mut delay = chip.delay();
-        let mut sensor = Sht4x::new(bus);
-
-        let mut control = VoltageLoop::new(2482, pwm.period_counts());
-        chip.interrupts().on(centre, Supply::at_centre);
-        chip.interrupts().enable(centre);
-        pwm.enable_outputs();
-        let _ = enable.set_high();
-
-        let mut report_at = chip.uptime_us() + REPORT_EVERY_US;
-        loop {
-            // The next centre, not one that passed while the loop was busy: a late conversion would fall anywhere in a period.
-            CENTRE.store(false, Ordering::Release);
-            while !CENTRE.load(Ordering::Acquire) {
-                delay.delay_ns(100);
-            }
-            let code = sense.read().expect("a conversion");
-            let duty = control.step(code);
-            chip.spend_us(3);
-            let _ = pwm.leg(0).set_duty_cycle(duty);
-            if chip.uptime_us() >= report_at {
-                match sensor.measure(Precision::High, &mut delay) {
-                    Ok(reading) => {
-                        let millidegrees = reading.temperature_milli_celsius();
-                        let _ = writeln!(port, "vout={code} t={millidegrees}");
-                        if millidegrees > 85_000 {
-                            pwm.disable_outputs();
-                        }
-                    }
-                    Err(_) => {
-                        let _ = writeln!(port, "vout={code} t=?");
-                    }
-                }
-                report_at = chip.uptime_us() + REPORT_EVERY_US;
-            }
-        }
-    }
-
-    /// The handler of the interrupt at the centre of a period.
-    fn at_centre(_source: InterruptSource) {
-        CENTRE.store(true, Ordering::Release);
-    }
-}</pre>
-
-<p>The <code>where</code> clause is the contract: six capabilities. It is the complete list of what this firmware needs from a chip, and it is checked by the compiler for every chip it is built for.</p>
-
-<p>Three honest remarks about this firmware, since it is an example people copy.</p>
-
-<p><strong>The measurement is good, not ideal.</strong> The loop waits for the interrupt at the centre of the period and starts the conversion itself. So the sample is late by the time the chip needs to enter the handler and come back. A chip whose timer can start the converter directly, in hardware, has no such delay, and a firmware for it would ask for <code>ProvidesTriggeredAdc</code>. The ESP32 cannot, and a firmware that must build for it cannot ask.</p>
-
-<p><strong>While it reads the sensor, it does not regulate.</strong> Every 10&nbsp;ms the loop stops to talk to the sensor, which takes more than 9&nbsp;ms, most of it waiting for the measurement. During that time the duty stays where it was. So this firmware regulates for 10&nbsp;ms and then holds still for 9. The run below shows what that costs with a steady load. A better firmware would run the two as tasks (chapter 43).</p>
-
-<p><strong>Too hot is handled by the loop.</strong> Above 85&nbsp;°C the outputs are turned off, at the next report. That is tens of milliseconds, not the instant reaction of the trip of chapter 41, which this chip does not offer here.</p>
-
-<h3>The two targets</h3>
-
-<p>Each target is the same few lines: make the chip, hand it to the firmware. The simulator's:</p>
-
-<pre data-lang="rust" data-mcu-run="built">//! The simulator's target: the bench supply on a simulated ESP32-WROOM-32E.
-
-use bench_supply_firmware::Supply;
-use bench_supply_firmware::boards::Wiring;
 use piperine_embedded::ChipDescription;
 use piperine_embedded_esp32::description::ESP32_WROOM_32E;
 use piperine_mcu::firmware::SimulatedFirmware;
 use piperine_mcu::piperine_abi::raw::RawLibrary;
 use piperine_mcu::simulated::Simulated;
+use regulator_firmware::{Regulator, Wiring};
 
-/// The supply bound to its chip.
-pub struct BenchSupply;
+/// The regulator bound to the module.
+pub struct RegulatorOnModule;
 
-impl SimulatedFirmware for BenchSupply {
-    const DESCRIPTION: &'static ChipDescription = &ESP32_WROOM_32E;
+impl RegulatorOnModule {
+    /// The chip of this board.
+    const CHIP: ChipDescription = ESP32_WROOM_32E;
+    /// The wiring of this board: the gate on GPIO18, the divider of the output on GPIO34.
+    const WIRING: Wiring = Wiring {
+        gate: Self::CHIP.output_pin(18),
+        modulator: Self::CHIP.timer(0),
+        vout: Self::CHIP.adc_pin(34),
+        tick: Self::CHIP.timer(1),
+    };
+}
 
-    fn run(chip: Simulated) -> ! {
-        Supply::run(chip, &Wiring::BENCH_SUPPLY)
+impl SimulatedFirmware for RegulatorOnModule {
+    const DESCRIPTION: &amp;'static ChipDescription = &amp;Self::CHIP;
+
+    fn run(chip: Simulated) -&gt; ! {
+        Regulator::run(chip, &amp;Self::WIRING)
     }
 }
 
-/// The library's one entry: the firmware's library.
+/// The library's one entry.
 #[unsafe(no_mangle)]
-pub extern "C" fn piperine_abi_1() -> *const RawLibrary {
-    Simulated::export::<BenchSupply>()
+pub extern "C" fn piperine_abi_1() -&gt; *const RawLibrary {
+    Simulated::export::&lt;RegulatorOnModule&gt;()
 }</pre>
 
-<p>The simulated chip takes the description of the real module. So it has that module's pins and converters, and refuses what the module refuses: ask it for a third power timer and the call fails, as it would on the chip.</p>
+<p>Beside the generic target, three things changed: the description, the two pin numbers, and nothing else. On the board the package changes to match. <code>benches/wroom.msl</code> is <code>benches/chip.msl</code> with these lines in the place of their counterparts:</p>
 
-<p>The chip's:</p>
-
-<pre data-lang="rust" data-held="examples/bench_supply/esp32/src/main.rs">//! The chip's target: the bench supply on an ESP32-WROOM-32E.
-
-#![no_std]
-#![no_main]
-
-use bench_supply_firmware::Supply;
-use bench_supply_firmware::boards::Wiring;
-use piperine_embedded_esp32::Esp32;
-
-#[esp_hal::main]
-fn main() -> ! {
-    let chip = Esp32::take(esp_hal::init(esp_hal::Config::default()));
-    Supply::run(chip, &Wiring::BENCH_SUPPLY)
-}</pre>
-
-<p><code>Esp32</code> is the other type that takes the place of <code>C</code>. It comes from a <strong>support crate</strong>, <code>piperine-embedded-esp32</code>, which implements the capabilities over <code>esp-hal</code>, the community's library for this chip family. As the box at the top says, this file and that half of the support crate have not been compiled here. Two things are known to be missing from the program as it stands: a panic handler and the application descriptor the chip's bootloader looks for. Both are a few lines, to be added when the program first meets its toolchain.</p>
-
-<p>The line <code>Supply::run(chip, &amp;Wiring::BENCH_SUPPLY)</code> is the same in both files, letter for letter. That is the claim of this chapter, made in code.</p>
-
-<h3>The board</h3>
-
-<p>The MSL side gathers the pieces of the earlier chapters around the package of the real module:</p>
-
-<pre data-lang="msl">//! The board: the module, the power stage, the bus with its sensor and a monitor, and a terminal.
-
-use std::bus::{I2cMonitor, UartEnd};
-
-use std::mcu::McuIo;
-
+<pre data-lang="msl">use std::mcu::McuIo;
 use std::mcu::esp32::{Esp32Wroom32E, Esp32Wroom32EPins};
 
-use bench_supply::power::{Capacitor, Load, Resistor, Supply, SynchronousBuck};
+#[link("../firmware/target/debug/libregulator_wroom.so")]
+extern "cosim" module Regulator(io: McuIo) {}
 
-use bench_supply::sensors::Sht4xModel;
-
-#[link("../../../../target/debug/libbench_supply_sim.so")]
-extern "cosim" module BenchSupply(io: McuIo) {}
-
-module Board() {
     signal chip: Esp32Wroom32EPins;
-    signal v3: Electrical;
-    signal vin: Electrical;
-    signal vout: Electrical;
-    // What the host sends the supply, and what the terminal receives back: the supply listens to nothing yet.
-    signal host_tx: Bit<u8> = 0;
-    signal host_count: Bit<u32> = 0;
-    signal received: Bit<u8>;
-    signal count: Bit<u32>;
-    let rail = Supply(v3, gnd) { volts: 3.3 };
-    let input = Supply(vin, gnd) { volts: 12.0 };
-    let mcu = Esp32Wroom32E(chip, v3, gnd) { firmware: BenchSupply };
-    // GPIO18 commands the upper switch, GPIO19 the lower one, GPIO23 enables the driver.
-    let stage = SynchronousBuck(vin, vout, chip.gpio18, chip.gpio19, chip.gpio23, gnd) { l: 22u, c: 47u };
-    let load = Load(vout, gnd) { r: 5.0 };
-    // GPIO34 reads the output through a divider.
-    let upper = Resistor(vout, chip.gpio34) { r: 22k };
-    let lower = Resistor(chip.gpio34, gnd) { r: 10k };
-    let filter = Capacitor(chip.gpio34, gnd) { c: 1n };
-    // The bus: two pull-ups, the capacitance of its traces, the sensor and a monitor.
-    let pull_sda = Resistor(v3, chip.gpio21) { r: 4.7k };
-    let pull_scl = Resistor(v3, chip.gpio22) { r: 4.7k };
-    let trace_sda = Capacitor(chip.gpio21, gnd) { c: 100p };
-    let trace_scl = Capacitor(chip.gpio22, gnd) { c: 100p };
-    let heatsink = Sht4xModel(chip.gpio21, chip.gpio22, v3, gnd) { celsius: 41.5, humidity: 38.0 };
-    let analyzer = I2cMonitor(chip.gpio21, chip.gpio22, v3, gnd);
-    // The supply's RX is only pulled low by the terminal.
-    let pull_rx = Resistor(v3, chip.gpio16) { r: 10k };
-    let terminal = UartEnd(chip.gpio17, chip.gpio16, v3, gnd, host_tx, host_count, received, count) { baud: 115200.0 };
+    pub let mcu = Esp32Wroom32E(chip, v3, gnd) { firmware: Regulator };
+    let driver = GateDriver(chip.gpio18, hs);
+    let upper = Resistor(vout, chip.gpio34) { r: 10k };
+    let lower = Resistor(chip.gpio34, gnd) { r: 10k };</pre>
+
+<p><code>Esp32Wroom32E</code> is the generic chip with this module's numbers and the names of its pins: there is a <code>gpio34</code> and no <code>gpio20</code>, as on the part. The source of <code>std::mcu::esp32</code> says, number by number, which come from the module's datasheets and which are placeholders. A run of its own goes in <code>Piperine.toml</code>:</p>
+
+<pre data-lang="toml">[run.wroom]
+bench = "benches/wroom.msl"
+top = "Board"
+analysis = "transient"
+stop = 200e-6
+streams = ["checks"]
+print = ["low.vout", "high.vout"]
+print_step = 50e-6</pre>
+
+<h3>What if the wiring is wrong?</h3>
+
+<p>Before the run, make a mistake on purpose. GPIO18 is a fine output and no input of the converter. Ask for it as one:</p>
+
+<pre data-lang="rust" data-mcu-run="built">        vout: Self::CHIP.adc_pin(18),</pre>
+
+<pre data-lang="sh">cargo build --manifest-path firmware/Cargo.toml -p regulator-wroom 2&gt;&amp;1 | head -5</pre>
+
+<pre data-lang="text" data-mcu-output="wrong-pin">error[E0080]: evaluation panicked: pin 18 cannot be an ADC input
+   --&gt; wrong-pin/src/lib.rs:20:15
+    |
+ 20 |         vout: Self::CHIP.adc_pin(18),
+    |               ^^^^^^^^^^^^^^^^^^^^^^ evaluation of `RegulatorOnModule::WIRING` failed inside this call</pre>
+
+<p>The build stops, at the line, with the reason. <code>WIRING</code> is a constant, <code>adc_pin</code> is evaluated by the compiler against the description, and a pin that cannot do the job is an error before any program exists. No run is needed to find it, and no board. Put 34 back.</p>
+
+<h3>What if the board has another chip?</h3>
+
+<p>The second mistake is one of the board. Link the module's firmware into the bench of the generic chip, by writing <code>libregulator_wroom.so</code> in the link of <code>benches/chip.msl</code>:</p>
+
+<pre data-lang="sh">piperine run chip 2&gt;&amp;1 | grep -o "error: .*"</pre>
+
+<pre data-lang="text" data-mcu-output="mismatch">error: the transient analysis failed: Digital: fault 4 in `Board.low.mcu.chip.core` at tick 0: the chip is not the one the firmware was built for: `pads` is 64 in the design and 40 in the description of `ESP32-WROOM-32E`</pre>
+
+<p>This is the comparison <a class="ch" href="#mcu-first">chapter 29</a> promised: the firmware carries the description it was built for, the package on the board has its own, and the run is refused on the first difference, by name. A firmware built for one chip cannot run unnoticed on the board of another. Put the link back.</p>
+
+<h3>What if a chip lacks something?</h3>
+
+<p>The third mistake is the chip's. Suppose a chip with no PWM, no converter and no timer: a type that is a <code>Chip</code> and provides nothing. Here is a target for it:</p>
+
+<pre data-lang="rust" data-mcu-run="refused">//! A target for a chip that has a delay and nothing else.
+
+use piperine_embedded::{Chip, ChipDescription, hal};
+use regulator_firmware::{Regulator, Wiring};
+
+/// The chip.
+pub struct Bare;
+
+/// Its delay.
+pub struct BareDelay;
+
+impl hal::delay::DelayNs for BareDelay {
+    fn delay_ns(&amp;mut self, _ns: u32) {}
+}
+
+impl Chip for Bare {
+    type Native = ();
+    type Delay = BareDelay;
+
+    fn description(&amp;self) -&gt; &amp;'static ChipDescription {
+        &amp;ChipDescription::GENERIC
+    }
+
+    fn delay(&amp;mut self) -&gt; BareDelay {
+        BareDelay
+    }
+
+    fn uptime_us(&amp;self) -&gt; u64 {
+        0
+    }
+
+    fn native(&amp;mut self) -&gt; &amp;mut () {
+        Box::leak(Box::new(()))
+    }
+}
+
+impl Bare {
+    /// The wiring of this board.
+    const WIRING: Wiring = Wiring {
+        gate: ChipDescription::GENERIC.output_pin(20),
+        modulator: ChipDescription::GENERIC.timer(0),
+        vout: ChipDescription::GENERIC.adc_pin(2),
+        tick: ChipDescription::GENERIC.timer(1),
+    };
+
+    /// The regulator on this chip.
+    pub fn main() -&gt; ! {
+        Regulator::run(Bare, &amp;Self::WIRING)
+    }
 }</pre>
 
-<p>The pin names of the board, <code>chip.gpio18</code>, and the pin numbers of the wiring, <code>CHIP.output_pin(18)</code>, are the two halves of one schematic. The package <code>Esp32Wroom32E</code> carries the module's numbers: a 12-bit converter on the pins that have one, the driver's resistance, the brown-out level. Some of them are from the datasheet and some are provisional, and the source of the package says which.</p>
+<pre data-lang="sh">cargo build --manifest-path firmware/Cargo.toml -p bare-target 2&gt;&amp;1 | head -19</pre>
 
-<p>The 1&nbsp;nF at the divider is the capacitor of chapter 41, the one that lends the sampling capacitor its charge. The terminal is the far end of the serial line: each byte the firmware writes becomes a record of the stream <code>rx</code>.</p>
-
-<h3>The simulator's command line</h3>
-
-<p>From the directory of the example:</p>
-
-<pre data-lang="sh">cargo build -p bench-supply-sim
-cd board
-piperine run board</pre>
-
-<p>The first line builds the firmware and the simulator's target into one library. The run <code>board</code> is a transient of 50&nbsp;ms.</p>
-
-<p>The output shown below comes from a shorter run, stopped at 30&nbsp;ms, with the output voltage every microsecond into a file:</p>
-
-<pre data-lang="sh">piperine run board --stop 30e-3 --print vout --print chip.gpio34 --print stage.linkage --print-step 1e-6 --csv supply.csv</pre>
-
-<pre data-lang="text" data-mcu-output="supply_8_1_9">run board: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=44049 estimated=0 limit=4194304 resource="flash" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=1 estimated=0 limit=532480 resource="static ram" state="not calibrated (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=532480 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=2608 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
-@1.007563e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …
-@1.927836e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=true acknowledged=true count=6 bytes=[126, 137, 37, 90, 28, 182, …] …
-@1.936127e-2 Board.terminal rx byte=118 framed=true parity_ok=true
-…
-@2.083697e-2 Board.terminal rx byte=10 framed=true parity_ok=true
-@2.934563e-2 Board.analyzer i2c.transaction address=68 ten_bit=false read=false acknowledged=true count=1 bytes=[253, …] …</pre>
-
-<p>The listing cuts the analyser's long arrays at the <code>…</code>, and shows the first and the last of the eighteen <code>rx</code> records of the terminal, one per byte. Read as text, the eighteen bytes are the line <code>vout=2481 t=41498</code>: the code of the converter one count under its target, and the heatsink at 41.498&nbsp;°C, the reading of chapter 42. The firmware asks for a measurement at 10.08&nbsp;ms, reads it at 19.28&nbsp;ms, and the line takes 1.5&nbsp;ms to cross the serial wire at 115200 baud.</p>
-
-<figure class="fig" id="fig-supply">
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 260" role="img" aria-labelledby="fig-supply-t">
-<title id="fig-supply-t">The output of the supply with gains 8 and 1, shift 9, from 5 ms, in millivolts</title>
-<line x1="56" y1="203.2" x2="704" y2="203.2" class="gr"/>
-<text x="48" y="207.2" text-anchor="end" class="mu sm">6.35</text>
-<line x1="56" y1="119.0" x2="704" y2="119.0" class="gr"/>
-<text x="48" y="123.0" text-anchor="end" class="mu sm">6.4</text>
-<line x1="56" y1="34.8" x2="704" y2="34.8" class="gr"/>
-<text x="48" y="38.8" text-anchor="end" class="mu sm">6.45</text>
-<line x1="56.0" y1="220" x2="56.0" y2="225" class="ax"/>
-<text x="56.0" y="239" text-anchor="middle" class="mu sm">5</text>
-<line x1="185.6" y1="220" x2="185.6" y2="225" class="ax"/>
-<text x="185.6" y="239" text-anchor="middle" class="mu sm">10</text>
-<line x1="315.2" y1="220" x2="315.2" y2="225" class="ax"/>
-<text x="315.2" y="239" text-anchor="middle" class="mu sm">15</text>
-<line x1="444.8" y1="220" x2="444.8" y2="225" class="ax"/>
-<text x="444.8" y="239" text-anchor="middle" class="mu sm">20</text>
-<line x1="574.4" y1="220" x2="574.4" y2="225" class="ax"/>
-<text x="574.4" y="239" text-anchor="middle" class="mu sm">25</text>
-<line x1="704.0" y1="220" x2="704.0" y2="225" class="ax"/>
-<text x="704.0" y="239" text-anchor="middle" class="mu sm">30</text>
-<rect x="56" y="18" width="648" height="202" class="ax"/>
-<polygon points="56.5,162.5 57.5,161.9 58.5,162.7 59.5,165.1 60.5,146.1 61.5,121.6 62.5,118.5 63.5,125.5 64.5,144.5 65.5,146.3 66.5,132.1 67.5,127.0 68.5,128.3 69.5,140.0 70.5,146.1 71.5,136.4 72.5,132.0 73.5,132.3 74.5,137.2 75.5,143.9 76.5,138.7 77.5,135.1 78.5,134.9 79.5,137.3 80.5,123.2 81.5,100.6 82.5,100.7 83.5,128.9 84.5,137.2 85.5,95.4 86.5,82.6 87.5,89.0 88.5,133.6 89.5,129.5 90.5,87.3 91.5,80.3 92.5,86.1 93.5,119.7 94.5,131.3 95.5,104.4 96.5,94.0 97.5,95.3 98.5,113.4 99.5,126.4 100.5,110.9 101.5,102.5 102.5,102.1 103.5,109.6 104.5,121.1 105.5,115.2 106.5,107.5 107.5,107.0 108.5,110.3 109.5,116.5 110.5,116.0 111.5,110.8 112.5,109.9 113.5,110.8 114.5,114.9 115.5,116.2 116.5,112.9 117.5,111.5 118.5,111.7 119.5,114.0 120.5,115.5 121.5,113.6 122.5,112.6 123.5,112.5 124.5,113.5 125.5,114.9 126.5,114.1 127.5,113.2 128.5,113.1 129.5,113.7 130.5,114.3 131.5,114.3 132.5,113.6 133.5,113.5 134.5,113.6 135.5,114.2 136.5,114.3 137.5,113.9 138.5,113.7 139.5,113.7 140.5,114.0 141.5,114.2 142.5,114.0 143.5,113.8 144.5,113.8 145.5,114.0 146.5,114.1 147.5,114.0 148.5,113.9 149.5,113.9 150.5,114.0 151.5,114.1 152.5,114.0 153.5,114.0 154.5,113.9 155.5,114.0 156.5,114.0 157.5,114.0 158.5,114.0 159.5,114.0 160.5,114.0 161.5,114.0 162.5,114.0 163.5,114.0 164.5,114.0 165.5,114.0 166.5,114.0 167.5,114.0 168.5,114.0 169.5,114.0 170.5,114.0 171.5,114.0 172.5,114.0 173.5,114.0 174.5,114.0 175.5,114.0 176.5,114.0 177.5,114.0 178.5,114.0 179.5,114.0 180.5,114.0 181.5,114.0 182.5,114.0 183.5,114.0 184.5,114.0 185.5,114.0 186.5,114.0 187.5,114.1 188.5,115.0 189.5,113.9 190.5,113.1 191.5,113.1 192.5,113.8 193.5,114.6 194.5,114.1 195.5,113.5 196.5,113.5 197.5,113.7 198.5,114.3 199.5,114.2 200.5,113.8 201.5,113.7 202.5,113.8 203.5,114.1 204.5,114.2 205.5,113.9 206.5,113.8 207.5,113.9 208.5,114.0 209.5,114.2 210.5,114.0 211.5,113.9 212.5,113.9 213.5,114.0 214.5,114.1 215.5,114.0 216.5,114.0 217.5,114.0 218.5,114.0 219.5,114.1 220.5,114.1 221.5,114.0 222.5,114.0 223.5,114.0 224.5,114.0 225.5,114.1 226.5,114.0 227.5,114.0 228.5,114.0 229.5,114.0 230.5,114.1 231.5,114.0 232.5,114.0 233.5,114.0 234.5,114.0 235.5,114.0 236.5,114.0 237.5,114.0 238.5,114.0 239.5,114.0 240.5,114.0 241.5,114.0 242.5,114.0 243.5,114.0 244.5,114.0 245.5,114.0 246.5,114.0 247.5,114.0 248.5,114.0 249.5,114.0 250.5,114.0 251.5,114.0 252.5,114.0 253.5,114.0 254.5,114.0 255.5,114.0 256.5,114.0 257.5,114.0 258.5,114.0 259.5,114.0 260.5,114.0 261.5,114.0 262.5,114.0 263.5,114.0 264.5,114.0 265.5,114.0 266.5,114.0 267.5,114.0 268.5,114.0 269.5,114.0 270.5,114.0 271.5,114.0 272.5,114.0 273.5,114.0 274.5,114.0 275.5,114.0 276.5,114.0 277.5,114.0 278.5,114.0 279.5,114.0 280.5,114.0 281.5,114.0 282.5,114.0 283.5,114.0 284.5,114.0 285.5,114.0 286.5,114.0 287.5,114.0 288.5,114.0 289.5,114.0 290.5,114.0 291.5,114.0 292.5,114.0 293.5,114.0 294.5,114.0 295.5,114.0 296.5,114.0 297.5,114.0 298.5,114.0 299.5,114.0 300.5,114.0 301.5,114.0 302.5,114.0 303.5,114.0 304.5,114.0 305.5,114.0 306.5,114.0 307.5,114.0 308.5,114.0 309.5,114.0 310.5,114.0 311.5,114.0 312.5,114.0 313.5,114.0 314.5,114.0 315.5,114.0 316.5,114.0 317.5,114.0 318.5,114.0 319.5,114.0 320.5,114.0 321.5,114.0 322.5,114.0 323.5,114.0 324.5,114.0 325.5,114.0 326.5,114.0 327.5,114.0 328.5,114.0 329.5,114.0 330.5,114.0 331.5,114.0 332.5,114.0 333.5,114.0 334.5,114.0 335.5,114.0 336.5,114.0 337.5,114.0 338.5,114.0 339.5,114.0 340.5,114.0 341.5,114.0 342.5,114.0 343.5,114.0 344.5,114.0 345.5,114.0 346.5,114.0 347.5,114.0 348.5,114.0 349.5,114.0 350.5,114.0 351.5,114.0 352.5,114.0 353.5,114.0 354.5,114.0 355.5,114.0 356.5,114.0 357.5,114.0 358.5,114.0 359.5,114.0 360.5,114.0 361.5,114.0 362.5,114.0 363.5,114.0 364.5,114.0 365.5,114.0 366.5,114.0 367.5,114.0 368.5,114.0 369.5,114.0 370.5,114.0 371.5,114.0 372.5,114.0 373.5,114.0 374.5,114.0 375.5,114.0 376.5,114.0 377.5,114.0 378.5,114.0 379.5,114.0 380.5,114.0 381.5,114.0 382.5,114.0 383.5,114.0 384.5,114.0 385.5,114.0 386.5,114.0 387.5,114.0 388.5,114.0 389.5,114.0 390.5,114.0 391.5,114.0 392.5,114.0 393.5,114.0 394.5,114.0 395.5,114.0 396.5,114.0 397.5,114.0 398.5,114.0 399.5,114.0 400.5,114.0 401.5,114.0 402.5,114.0 403.5,114.0 404.5,114.0 405.5,114.0 406.5,114.0 407.5,114.0 408.5,114.0 409.5,114.0 410.5,114.0 411.5,114.0 412.5,114.0 413.5,114.0 414.5,114.0 415.5,114.0 416.5,114.0 417.5,114.0 418.5,114.0 419.5,114.0 420.5,114.0 421.5,114.0 422.5,114.1 423.5,114.4 424.5,114.2 425.5,114.0 426.5,113.9 427.5,114.2 428.5,114.2 429.5,113.8 430.5,113.7 431.5,113.7 432.5,107.4 433.5,94.2 434.5,94.6 435.5,110.4 436.5,117.9 437.5,78.7 438.5,72.4 439.5,85.8 440.5,123.8 441.5,109.8 442.5,61.9 443.5,60.8 444.5,85.5 445.5,139.8 446.5,98.6 447.5,56.6 448.5,57.0 449.5,99.3 450.5,150.3 451.5,85.0 452.5,51.6 453.5,55.2 454.5,101.9 455.5,146.7 456.5,73.0 457.5,47.9 458.5,52.1 459.5,111.4 460.5,147.7 461.5,71.8 462.5,45.5 463.5,54.2 464.5,118.3 465.5,147.1 466.5,68.9 467.5,46.3 468.5,57.0 469.5,114.6 470.5,142.4 471.5,72.1 472.5,48.1 473.5,56.6 474.5,120.3 475.5,147.8 476.5,74.2 477.5,52.7 478.5,61.6 479.5,113.5 480.5,141.9 481.5,72.7 482.5,56.6 483.5,63.3 484.5,118.1 485.5,145.1 486.5,82.6 487.5,63.3 488.5,69.8 489.5,118.3 490.5,139.5 491.5,82.3 492.5,68.2 493.5,72.8 494.5,115.8 495.5,132.3 496.5,80.9 497.5,64.7 498.5,72.7 499.5,121.3 500.5,134.8 501.5,75.1 502.5,63.1 503.5,75.0 504.5,120.3 505.5,129.8 506.5,75.5 507.5,62.5 508.5,73.7 509.5,126.0 510.5,130.0 511.5,70.9 512.5,62.4 513.5,78.3 514.5,125.3 515.5,123.5 516.5,62.1 517.5,55.9 518.5,72.1 519.5,131.8 520.5,126.0 521.5,65.8 522.5,59.5 523.5,79.9 524.5,136.2 525.5,118.6 526.5,64.5 527.5,61.7 528.5,81.4 529.5,135.4 530.5,108.8 531.5,59.6 532.5,56.2 533.5,84.1 534.5,142.8 535.5,110.7 536.5,54.7 537.5,53.4 538.5,87.7 539.5,143.1 540.5,103.0 541.5,53.9 542.5,52.2 543.5,87.1 544.5,148.5 545.5,108.4 546.5,56.1 547.5,54.9 548.5,90.3 549.5,148.3 550.5,105.3 551.5,57.9 552.5,57.7 553.5,88.4 554.5,144.7 555.5,98.4 556.5,60.4 557.5,59.9 558.5,95.3 559.5,147.1 560.5,105.9 561.5,58.7 562.5,58.4 563.5,95.1 564.5,144.1 565.5,101.7 566.5,59.8 567.5,58.7 568.5,91.8 569.5,146.1 570.5,104.9 571.5,60.0 572.5,59.9 573.5,96.4 574.5,144.0 575.5,97.6 576.5,54.3 577.5,55.0 578.5,92.5 579.5,150.1 580.5,97.7 581.5,51.9 582.5,52.2 583.5,97.3 584.5,154.5 585.5,92.4 586.5,51.3 587.5,52.7 588.5,95.1 589.5,154.0 590.5,91.2 591.5,54.3 592.5,54.6 593.5,98.0 594.5,153.0 595.5,96.1 596.5,57.4 597.5,58.4 598.5,102.5 599.5,149.4 600.5,89.9 601.5,59.8 602.5,60.5 603.5,102.5 604.5,148.6 605.5,95.3 606.5,58.3 607.5,59.3 608.5,103.2 609.5,148.6 610.5,92.9 611.5,58.7 612.5,60.6 613.5,99.2 614.5,149.5 615.5,94.7 616.5,59.9 617.5,61.0 618.5,104.6 619.5,149.8 620.5,88.3 621.5,54.3 622.5,57.2 623.5,100.6 624.5,150.1 625.5,81.1 626.5,52.0 627.5,54.0 628.5,105.9 629.5,146.6 630.5,82.8 631.5,51.3 632.5,55.6 633.5,110.7 634.5,151.5 635.5,82.3 636.5,54.3 637.5,59.4 638.5,106.2 639.5,147.3 640.5,86.4 641.5,57.4 642.5,60.8 643.5,111.2 644.5,147.2 645.5,82.2 646.5,59.8 647.5,65.8 648.5,109.9 649.5,143.6 650.5,80.3 651.5,58.3 652.5,61.6 653.5,110.9 654.5,147.9 655.5,84.6 656.5,58.7 657.5,63.4 658.5,113.3 659.5,144.7 660.5,80.2 661.5,59.9 662.5,63.4 663.5,112.1 664.5,139.0 665.5,79.7 666.5,54.3 667.5,60.6 668.5,116.9 669.5,143.8 670.5,72.9 671.5,52.0 672.5,61.6 673.5,114.3 674.5,139.6 675.5,73.7 676.5,51.3 677.5,59.8 678.5,120.8 679.5,145.0 680.5,74.4 681.5,54.3 682.5,63.6 683.5,114.4 684.5,140.5 685.5,72.6 686.5,57.6 687.5,65.0 688.5,119.6 689.5,144.8 690.5,100.1 691.5,80.5 692.5,82.0 693.5,110.7 694.5,135.8 695.5,110.5 696.5,94.8 697.5,94.2 698.5,105.4 699.5,125.1 700.5,117.0 701.5,103.6 702.5,102.3 703.5,106.8 704.5,117.6 704.5,117.6 703.5,130.9 702.5,118.9 701.5,127.9 700.5,141.9 699.5,143.2 698.5,137.8 697.5,118.3 696.5,123.0 695.5,148.4 694.5,153.7 693.5,149.4 692.5,118.1 691.5,107.2 690.5,151.7 689.5,171.4 688.5,168.8 687.5,128.9 686.5,84.1 685.5,151.4 684.5,174.1 683.5,172.0 682.5,125.3 681.5,84.4 680.5,148.6 679.5,176.6 678.5,173.8 677.5,123.1 676.5,78.2 675.5,150.1 674.5,176.0 673.5,173.1 672.5,125.1 671.5,83.9 670.5,147.2 669.5,174.1 668.5,170.2 667.5,119.6 666.5,83.4 665.5,150.3 664.5,169.9 663.5,164.6 662.5,123.2 661.5,91.4 660.5,155.0 659.5,170.7 658.5,166.3 657.5,117.9 656.5,88.6 655.5,153.8 654.5,171.0 653.5,165.0 652.5,120.2 651.5,91.4 650.5,155.3 649.5,169.8 648.5,166.6 647.5,121.1 646.5,92.2 645.5,152.0 644.5,171.7 643.5,165.9 642.5,114.4 641.5,90.5 640.5,158.5 639.5,174.1 638.5,168.4 637.5,117.1 636.5,93.0 635.5,162.0 634.5,176.6 633.5,170.6 632.5,114.4 631.5,85.1 630.5,157.8 629.5,176.0 628.5,167.0 627.5,114.7 626.5,91.6 625.5,160.5 624.5,174.1 623.5,166.8 622.5,111.5 621.5,97.2 620.5,156.7 619.5,169.9 618.5,160.7 617.5,114.1 616.5,98.5 615.5,161.6 614.5,170.7 613.5,161.7 612.5,110.3 611.5,102.0 610.5,159.8 609.5,171.0 608.5,161.0 607.5,106.8 606.5,98.9 605.5,160.6 604.5,169.8 603.5,159.5 602.5,113.6 601.5,100.7 600.5,163.1 599.5,171.7 598.5,161.8 597.5,106.7 596.5,98.0 595.5,164.4 594.5,174.1 593.5,160.7 592.5,107.1 591.5,101.5 590.5,168.5 589.5,176.6 588.5,166.3 587.5,105.9 586.5,100.6 585.5,164.4 584.5,176.0 583.5,161.9 582.5,99.8 581.5,100.5 580.5,166.9 579.5,174.1 578.5,161.1 577.5,103.5 576.5,107.7 575.5,162.0 574.5,169.9 573.5,156.2 572.5,101.4 571.5,106.4 570.5,165.9 569.5,170.7 568.5,153.0 567.5,103.1 566.5,112.0 565.5,167.4 564.5,171.0 563.5,156.1 562.5,99.7 561.5,107.1 560.5,164.4 559.5,169.7 558.5,154.7 557.5,104.9 556.5,108.8 555.5,167.7 554.5,171.5 553.5,155.5 552.5,99.7 551.5,113.8 550.5,168.6 549.5,173.7 548.5,154.7 547.5,93.9 546.5,110.9 545.5,171.8 544.5,175.8 543.5,159.0 542.5,98.0 541.5,112.7 540.5,172.0 539.5,174.9 538.5,154.8 537.5,92.4 536.5,111.3 535.5,169.9 534.5,172.7 533.5,148.4 532.5,93.8 531.5,119.2 530.5,167.5 529.5,168.4 528.5,147.1 527.5,93.2 526.5,127.2 525.5,169.4 524.5,170.2 523.5,141.4 522.5,86.0 521.5,129.0 520.5,172.9 519.5,172.7 518.5,141.5 517.5,83.9 516.5,134.2 515.5,167.7 514.5,167.9 513.5,136.8 512.5,85.5 511.5,133.6 510.5,167.9 509.5,167.2 508.5,130.7 507.5,86.0 506.5,140.6 505.5,167.4 504.5,166.5 503.5,131.8 502.5,87.0 501.5,139.0 500.5,166.1 499.5,164.5 498.5,126.2 497.5,87.4 496.5,143.7 495.5,163.4 494.5,160.3 493.5,127.4 492.5,94.1 491.5,149.8 490.5,167.3 489.5,164.8 488.5,123.3 487.5,88.3 486.5,150.0 485.5,172.2 484.5,169.1 483.5,127.4 482.5,84.1 481.5,152.9 480.5,175.4 479.5,173.0 478.5,124.2 477.5,84.0 476.5,150.5 475.5,179.0 474.5,175.8 473.5,121.9 472.5,76.3 471.5,152.7 470.5,180.3 469.5,177.3 468.5,125.1 467.5,79.7 466.5,156.4 465.5,180.9 464.5,177.6 463.5,121.4 462.5,74.5 461.5,151.2 460.5,179.0 459.5,172.5 458.5,119.8 457.5,83.6 456.5,156.3 455.5,176.0 454.5,169.5 453.5,112.6 452.5,93.7 451.5,156.3 450.5,171.9 449.5,159.8 448.5,108.6 447.5,101.7 446.5,161.9 445.5,168.0 444.5,150.5 443.5,97.0 442.5,120.4 441.5,158.3 440.5,159.6 439.5,135.9 438.5,94.2 437.5,125.7 436.5,142.3 435.5,139.9 434.5,120.7 433.5,117.4 432.5,128.2 431.5,128.1 430.5,127.9 429.5,128.3 428.5,128.6 427.5,128.6 426.5,128.3 425.5,128.4 424.5,128.6 423.5,128.6 422.5,128.5 421.5,128.2 420.5,128.2 419.5,127.9 418.5,127.9 417.5,127.9 416.5,127.9 415.5,127.9 414.5,127.9 413.5,127.9 412.5,127.9 411.5,127.9 410.5,127.9 409.5,127.9 408.5,127.9 407.5,127.9 406.5,127.9 405.5,127.9 404.5,127.9 403.5,127.9 402.5,127.9 401.5,127.9 400.5,127.9 399.5,127.9 398.5,127.9 397.5,127.9 396.5,127.9 395.5,127.9 394.5,127.9 393.5,127.9 392.5,127.9 391.5,127.9 390.5,127.9 389.5,127.9 388.5,127.9 387.5,127.9 386.5,127.9 385.5,127.9 384.5,127.9 383.5,127.9 382.5,127.9 381.5,127.9 380.5,127.9 379.5,127.9 378.5,127.9 377.5,127.9 376.5,127.9 375.5,127.9 374.5,127.9 373.5,127.9 372.5,127.9 371.5,127.9 370.5,127.9 369.5,127.9 368.5,127.9 367.5,127.9 366.5,127.9 365.5,127.9 364.5,127.9 363.5,127.9 362.5,127.9 361.5,127.9 360.5,127.9 359.5,127.9 358.5,127.9 357.5,127.9 356.5,127.9 355.5,127.9 354.5,127.9 353.5,127.9 352.5,127.9 351.5,127.9 350.5,127.9 349.5,127.9 348.5,127.9 347.5,127.9 346.5,127.9 345.5,127.9 344.5,127.9 343.5,127.9 342.5,127.9 341.5,127.9 340.5,127.9 339.5,127.9 338.5,127.9 337.5,127.9 336.5,127.9 335.5,127.9 334.5,127.9 333.5,127.9 332.5,127.9 331.5,127.9 330.5,127.9 329.5,127.9 328.5,127.9 327.5,127.9 326.5,127.9 325.5,127.9 324.5,127.9 323.5,127.9 322.5,127.9 321.5,127.9 320.5,127.9 319.5,127.9 318.5,127.9 317.5,127.9 316.5,127.9 315.5,127.9 314.5,127.9 313.5,127.9 312.5,127.9 311.5,127.9 310.5,127.9 309.5,127.9 308.5,127.9 307.5,127.9 306.5,127.9 305.5,127.9 304.5,127.9 303.5,127.9 302.5,127.9 301.5,127.9 300.5,127.9 299.5,127.9 298.5,127.9 297.5,127.9 296.5,127.9 295.5,127.9 294.5,127.9 293.5,127.9 292.5,127.9 291.5,127.9 290.5,127.9 289.5,127.9 288.5,127.9 287.5,127.9 286.5,127.9 285.5,127.9 284.5,127.9 283.5,127.9 282.5,127.9 281.5,127.9 280.5,127.9 279.5,127.9 278.5,127.9 277.5,127.9 276.5,127.9 275.5,127.9 274.5,127.9 273.5,127.9 272.5,127.9 271.5,127.9 270.5,127.9 269.5,127.9 268.5,127.9 267.5,127.9 266.5,127.9 265.5,127.9 264.5,127.9 263.5,127.9 262.5,127.9 261.5,127.9 260.5,127.9 259.5,127.9 258.5,127.9 257.5,127.9 256.5,127.9 255.5,127.9 254.5,127.9 253.5,127.9 252.5,127.9 251.5,127.9 250.5,127.9 249.5,127.9 248.5,127.9 247.5,127.9 246.5,127.9 245.5,127.9 244.5,127.9 243.5,127.9 242.5,127.9 241.5,127.9 240.5,127.9 239.5,127.9 238.5,127.9 237.5,127.9 236.5,127.9 235.5,127.9 234.5,127.9 233.5,127.9 232.5,127.9 231.5,127.9 230.5,127.9 229.5,127.9 228.5,127.9 227.5,127.9 226.5,127.9 225.5,128.0 224.5,128.0 223.5,127.9 222.5,127.9 221.5,127.9 220.5,128.0 219.5,128.0 218.5,128.0 217.5,127.9 216.5,127.9 215.5,128.0 214.5,128.0 213.5,128.0 212.5,127.9 211.5,127.9 210.5,128.0 209.5,128.1 208.5,128.1 207.5,127.9 206.5,127.8 205.5,128.0 204.5,128.2 203.5,128.2 202.5,127.9 201.5,127.6 200.5,128.0 199.5,128.3 198.5,128.4 197.5,128.1 196.5,127.6 195.5,127.9 194.5,128.5 193.5,128.6 192.5,128.4 191.5,127.5 190.5,127.5 189.5,128.8 188.5,129.1 187.5,128.9 186.5,128.2 185.5,128.2 184.5,128.2 183.5,128.2 182.5,128.2 181.5,128.2 180.5,128.2 179.5,128.2 178.5,128.2 177.5,128.2 176.5,128.2 175.5,128.2 174.5,128.2 173.5,128.2 172.5,128.2 171.5,128.2 170.5,128.2 169.5,128.2 168.5,128.2 167.5,128.2 166.5,128.2 165.5,128.2 164.5,128.2 163.5,128.2 162.5,128.2 161.5,128.2 160.5,128.2 159.5,128.1 158.5,128.2 157.5,128.2 156.5,128.2 155.5,128.2 154.5,128.1 153.5,128.2 152.5,128.2 151.5,128.3 150.5,128.2 149.5,128.1 148.5,128.2 147.5,128.3 146.5,128.3 145.5,128.2 144.5,128.1 143.5,128.1 142.5,128.3 141.5,128.4 140.5,128.4 139.5,128.1 138.5,127.9 137.5,128.3 136.5,128.6 135.5,128.6 134.5,128.2 133.5,127.7 132.5,128.3 131.5,128.8 130.5,128.8 129.5,128.5 128.5,127.6 127.5,128.1 126.5,129.1 125.5,129.3 124.5,128.8 123.5,127.6 122.5,127.6 121.5,129.5 120.5,130.1 119.5,129.8 118.5,127.6 117.5,126.4 116.5,129.6 115.5,131.4 114.5,131.3 113.5,128.4 112.5,124.6 111.5,129.5 110.5,133.3 109.5,133.6 108.5,130.4 107.5,123.1 106.5,127.4 105.5,136.2 104.5,137.3 103.5,133.8 102.5,123.1 101.5,124.1 100.5,139.7 99.5,143.6 98.5,141.6 97.5,123.6 96.5,114.4 95.5,140.7 94.5,154.2 93.5,153.3 92.5,130.8 91.5,99.8 90.5,140.9 89.5,170.8 88.5,172.1 87.5,145.1 86.5,107.1 85.5,143.9 84.5,169.0 83.5,168.4 82.5,135.8 81.5,131.9 80.5,153.5 79.5,154.3 78.5,150.8 77.5,152.3 76.5,157.9 75.5,158.9 74.5,157.8 73.5,151.0 72.5,149.9 71.5,158.6 70.5,162.7 69.5,162.0 68.5,151.7 67.5,143.8 66.5,159.4 65.5,169.2 64.5,169.0 63.5,157.4 62.5,136.7 61.5,157.9 60.5,178.4 59.5,180.1 58.5,178.6 57.5,176.3 56.5,179.1" class="f-acc s-acc" style="stroke-width:1.2;stroke-linejoin:round"/>
-<text x="704" y="254" text-anchor="end" class="mu sm">time, ms</text>
-<text x="56" y="12" class="mu sm">Board.vout, V</text>
-</svg>
-<figcaption>The same output from 5&nbsp;ms on, on a scale of millivolts: at rest while the loop works, at rest through the sensor read from 10 to 19.3&nbsp;ms, and swinging by about 40&nbsp;mV each way after it.</figcaption>
-</figure>
-
-<p>The output reaches 6.4&nbsp;V in under 4&nbsp;ms (the plots of chapter 41 show the start) and then holds 6.40&nbsp;V within about 45&nbsp;mV. With a steady load the pause for the sensor does not show: from 10 to 19.3&nbsp;ms the output stays between 6.394 and 6.404&nbsp;V, the band it had come to rest in. The swing of some 40&nbsp;mV each way comes after the read, when the loop works again, and chapter 41 says what is and is not known about it. That is the comfortable half of the answer about the pause.</p>
-
-<p>The other half needs a load that changes. This run is on a copy of the board with one more module, which is not in the example: a second 5&nbsp;Ω load, connected at 12&nbsp;ms, in the middle of a sensor read, and removed at 25&nbsp;ms, while the loop works. The load goes from 5&nbsp;Ω to 2.5&nbsp;Ω and back.</p>
-
-<figure class="fig" id="fig-supply-step">
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 260" role="img" aria-labelledby="fig-supply-step-t">
-<title id="fig-supply-step-t">The output of the supply when the load doubles at 12 ms and halves at 25 ms</title>
-<line x1="56" y1="220.0" x2="704" y2="220.0" class="gr"/>
-<text x="48" y="224.0" text-anchor="end" class="mu sm">5.5</text>
-<line x1="56" y1="169.5" x2="704" y2="169.5" class="gr"/>
-<text x="48" y="173.5" text-anchor="end" class="mu sm">6</text>
-<line x1="56" y1="119.0" x2="704" y2="119.0" class="gr"/>
-<text x="48" y="123.0" text-anchor="end" class="mu sm">6.5</text>
-<line x1="56" y1="68.5" x2="704" y2="68.5" class="gr"/>
-<text x="48" y="72.5" text-anchor="end" class="mu sm">7</text>
-<line x1="56" y1="18.0" x2="704" y2="18.0" class="gr"/>
-<text x="48" y="22.0" text-anchor="end" class="mu sm">7.5</text>
-<line x1="56.0" y1="220" x2="56.0" y2="225" class="ax"/>
-<text x="56.0" y="239" text-anchor="middle" class="mu sm">5</text>
-<line x1="185.6" y1="220" x2="185.6" y2="225" class="ax"/>
-<text x="185.6" y="239" text-anchor="middle" class="mu sm">10</text>
-<line x1="315.2" y1="220" x2="315.2" y2="225" class="ax"/>
-<text x="315.2" y="239" text-anchor="middle" class="mu sm">15</text>
-<line x1="444.8" y1="220" x2="444.8" y2="225" class="ax"/>
-<text x="444.8" y="239" text-anchor="middle" class="mu sm">20</text>
-<line x1="574.4" y1="220" x2="574.4" y2="225" class="ax"/>
-<text x="574.4" y="239" text-anchor="middle" class="mu sm">25</text>
-<line x1="704.0" y1="220" x2="704.0" y2="225" class="ax"/>
-<text x="704.0" y="239" text-anchor="middle" class="mu sm">30</text>
-<rect x="56" y="18" width="648" height="202" class="ax"/>
-<polygon points="56.5,131.7 57.5,131.7 58.5,131.7 59.5,131.9 60.5,130.7 61.5,129.3 62.5,129.1 63.5,129.5 64.5,130.6 65.5,130.7 66.5,129.9 67.5,129.6 68.5,129.7 69.5,130.4 70.5,130.7 71.5,130.1 72.5,129.9 73.5,129.9 74.5,130.2 75.5,130.6 76.5,130.3 77.5,130.1 78.5,130.1 79.5,130.2 80.5,129.3 81.5,128.0 82.5,128.0 83.5,129.7 84.5,130.2 85.5,127.7 86.5,126.9 87.5,127.3 88.5,130.0 89.5,129.7 90.5,127.2 91.5,126.8 92.5,127.1 93.5,129.1 94.5,129.8 95.5,128.2 96.5,127.6 97.5,127.7 98.5,128.8 99.5,129.5 100.5,128.6 101.5,128.1 102.5,128.1 103.5,128.5 104.5,129.2 105.5,128.9 106.5,128.4 107.5,128.4 108.5,128.6 109.5,129.0 110.5,128.9 111.5,128.6 112.5,128.6 113.5,128.6 114.5,128.9 115.5,128.9 116.5,128.7 117.5,128.7 118.5,128.7 119.5,128.8 120.5,128.9 121.5,128.8 122.5,128.7 123.5,128.7 124.5,128.8 125.5,128.9 126.5,128.8 127.5,128.8 128.5,128.7 129.5,128.8 130.5,128.8 131.5,128.8 132.5,128.8 133.5,128.8 134.5,128.8 135.5,128.8 136.5,128.8 137.5,128.8 138.5,128.8 139.5,128.8 140.5,128.8 141.5,128.8 142.5,128.8 143.5,128.8 144.5,128.8 145.5,128.8 146.5,128.8 147.5,128.8 148.5,128.8 149.5,128.8 150.5,128.8 151.5,128.8 152.5,128.8 153.5,128.8 154.5,128.8 155.5,128.8 156.5,128.8 157.5,128.8 158.5,128.8 159.5,128.8 160.5,128.8 161.5,128.8 162.5,128.8 163.5,128.8 164.5,128.8 165.5,128.8 166.5,128.8 167.5,128.8 168.5,128.8 169.5,128.8 170.5,128.8 171.5,128.8 172.5,128.8 173.5,128.8 174.5,128.8 175.5,128.8 176.5,128.8 177.5,128.8 178.5,128.8 179.5,128.8 180.5,128.8 181.5,128.8 182.5,128.8 183.5,128.8 184.5,128.8 185.5,128.8 186.5,128.8 187.5,128.8 188.5,128.9 189.5,128.8 190.5,128.7 191.5,128.7 192.5,128.8 193.5,128.8 194.5,128.8 195.5,128.8 196.5,128.8 197.5,128.8 198.5,128.8 199.5,128.8 200.5,128.8 201.5,128.8 202.5,128.8 203.5,128.8 204.5,128.8 205.5,128.8 206.5,128.8 207.5,128.8 208.5,128.8 209.5,128.8 210.5,128.8 211.5,128.8 212.5,128.8 213.5,128.8 214.5,128.8 215.5,128.8 216.5,128.8 217.5,128.8 218.5,128.8 219.5,128.8 220.5,128.8 221.5,128.8 222.5,128.8 223.5,128.8 224.5,128.8 225.5,128.8 226.5,128.8 227.5,128.8 228.5,128.8 229.5,128.8 230.5,128.8 231.5,128.8 232.5,128.8 233.5,128.8 234.5,128.8 235.5,128.8 236.5,128.8 237.5,128.8 238.5,179.7 239.5,141.2 240.5,91.9 241.5,87.9 242.5,101.4 243.5,141.2 244.5,142.3 245.5,119.0 246.5,114.7 247.5,116.9 248.5,131.9 249.5,138.3 250.5,129.1 251.5,125.0 252.5,125.2 253.5,129.9 254.5,134.7 255.5,131.3 256.5,129.1 257.5,128.9 258.5,130.1 259.5,132.4 260.5,131.9 261.5,130.6 262.5,130.4 263.5,130.7 264.5,131.5 265.5,131.7 266.5,131.2 267.5,131.0 268.5,131.0 269.5,131.4 270.5,131.6 271.5,131.4 272.5,131.2 273.5,131.2 274.5,131.3 275.5,131.4 276.5,131.4 277.5,131.3 278.5,131.3 279.5,131.3 280.5,131.4 281.5,131.4 282.5,131.4 283.5,131.4 284.5,131.4 285.5,131.4 286.5,131.4 287.5,131.4 288.5,131.4 289.5,131.4 290.5,131.4 291.5,131.4 292.5,131.4 293.5,131.4 294.5,131.4 295.5,131.4 296.5,131.4 297.5,131.4 298.5,131.4 299.5,131.4 300.5,131.4 301.5,131.4 302.5,131.4 303.5,131.4 304.5,131.4 305.5,131.4 306.5,131.4 307.5,131.4 308.5,131.4 309.5,131.4 310.5,131.4 311.5,131.4 312.5,131.4 313.5,131.4 314.5,131.4 315.5,131.4 316.5,131.4 317.5,131.4 318.5,131.4 319.5,131.4 320.5,131.4 321.5,131.4 322.5,131.4 323.5,131.4 324.5,131.4 325.5,131.4 326.5,131.4 327.5,131.4 328.5,131.4 329.5,131.4 330.5,131.4 331.5,131.4 332.5,131.4 333.5,131.4 334.5,131.4 335.5,131.4 336.5,131.4 337.5,131.4 338.5,131.4 339.5,131.4 340.5,131.4 341.5,131.4 342.5,131.4 343.5,131.4 344.5,131.4 345.5,131.4 346.5,131.4 347.5,131.4 348.5,131.4 349.5,131.4 350.5,131.4 351.5,131.4 352.5,131.4 353.5,131.4 354.5,131.4 355.5,131.4 356.5,131.4 357.5,131.4 358.5,131.4 359.5,131.4 360.5,131.4 361.5,131.4 362.5,131.4 363.5,131.4 364.5,131.4 365.5,131.4 366.5,131.4 367.5,131.4 368.5,131.4 369.5,131.4 370.5,131.4 371.5,131.4 372.5,131.4 373.5,131.4 374.5,131.4 375.5,131.4 376.5,131.4 377.5,131.4 378.5,131.4 379.5,131.4 380.5,131.4 381.5,131.4 382.5,131.4 383.5,131.4 384.5,131.4 385.5,131.4 386.5,131.4 387.5,131.4 388.5,131.4 389.5,131.4 390.5,131.4 391.5,131.4 392.5,131.4 393.5,131.4 394.5,131.4 395.5,131.4 396.5,131.4 397.5,131.4 398.5,131.4 399.5,131.4 400.5,131.4 401.5,131.4 402.5,131.4 403.5,131.4 404.5,131.4 405.5,131.4 406.5,131.4 407.5,131.4 408.5,131.4 409.5,131.4 410.5,131.4 411.5,131.4 412.5,131.4 413.5,131.4 414.5,131.4 415.5,131.4 416.5,131.4 417.5,131.4 418.5,131.4 419.5,131.4 420.5,131.4 421.5,131.4 422.5,131.4 423.5,131.4 424.5,131.4 425.5,131.4 426.5,131.2 427.5,129.9 428.5,129.0 429.5,128.9 430.5,129.4 431.5,130.2 432.5,130.1 433.5,129.6 434.5,129.5 435.5,129.6 436.5,129.9 437.5,130.0 438.5,129.8 439.5,129.7 440.5,129.7 441.5,129.9 442.5,129.9 443.5,129.9 444.5,129.8 445.5,129.8 446.5,129.9 447.5,129.9 448.5,129.9 449.5,129.8 450.5,128.9 451.5,128.2 452.5,128.3 453.5,129.8 454.5,128.6 455.5,127.4 456.5,127.3 457.5,128.7 458.5,129.8 459.5,127.9 460.5,127.1 461.5,127.1 462.5,129.0 463.5,129.3 464.5,127.7 465.5,127.1 466.5,127.3 467.5,128.4 468.5,129.0 469.5,128.2 470.5,127.9 471.5,127.9 472.5,128.2 473.5,128.6 474.5,128.4 475.5,128.2 476.5,128.2 477.5,128.3 478.5,128.4 479.5,128.4 480.5,128.3 481.5,128.3 482.5,128.3 483.5,128.4 484.5,128.4 485.5,128.4 486.5,128.3 487.5,128.3 488.5,128.4 489.5,128.4 490.5,128.4 491.5,128.4 492.5,128.4 493.5,128.4 494.5,128.4 495.5,128.4 496.5,128.4 497.5,128.4 498.5,128.4 499.5,128.4 500.5,128.4 501.5,128.4 502.5,128.4 503.5,128.4 504.5,128.4 505.5,128.4 506.5,128.4 507.5,128.4 508.5,128.4 509.5,128.4 510.5,128.4 511.5,128.4 512.5,128.4 513.5,128.4 514.5,128.4 515.5,128.4 516.5,128.4 517.5,128.4 518.5,128.4 519.5,128.4 520.5,128.4 521.5,128.4 522.5,128.4 523.5,128.4 524.5,128.4 525.5,128.4 526.5,128.4 527.5,128.4 528.5,128.4 529.5,128.4 530.5,128.4 531.5,128.4 532.5,128.4 533.5,128.4 534.5,128.4 535.5,128.4 536.5,128.4 537.5,128.4 538.5,128.4 539.5,128.4 540.5,128.4 541.5,128.4 542.5,128.4 543.5,128.4 544.5,128.4 545.5,128.4 546.5,128.4 547.5,128.4 548.5,128.4 549.5,128.4 550.5,128.4 551.5,128.4 552.5,128.4 553.5,128.4 554.5,128.4 555.5,128.4 556.5,128.4 557.5,128.4 558.5,128.4 559.5,128.4 560.5,128.4 561.5,128.4 562.5,128.4 563.5,128.4 564.5,128.4 565.5,128.4 566.5,128.4 567.5,128.4 568.5,128.4 569.5,128.4 570.5,128.4 571.5,128.4 572.5,128.4 573.5,128.4 574.5,74.9 575.5,49.9 576.5,58.6 577.5,134.6 578.5,164.9 579.5,98.4 580.5,77.0 581.5,79.9 582.5,128.2 583.5,159.7 584.5,110.8 585.5,88.5 586.5,90.0 587.5,124.5 588.5,156.1 589.5,117.7 590.5,97.8 591.5,98.2 592.5,121.9 593.5,151.3 594.5,122.8 595.5,104.9 596.5,104.7 597.5,121.2 598.5,146.0 599.5,126.8 600.5,110.7 601.5,110.4 602.5,120.5 603.5,140.4 604.5,128.1 605.5,115.2 606.5,114.5 607.5,121.8 608.5,137.7 609.5,130.0 610.5,118.1 611.5,117.3 612.5,122.2 613.5,134.9 614.5,130.0 615.5,120.4 616.5,119.3 617.5,122.7 618.5,133.2 619.5,130.6 620.5,122.6 621.5,121.5 622.5,123.9 623.5,130.6 624.5,131.4 625.5,125.7 626.5,124.5 627.5,124.9 628.5,129.0 629.5,130.9 630.5,127.9 631.5,126.2 632.5,126.3 633.5,128.4 634.5,130.5 635.5,128.6 636.5,127.3 637.5,127.3 638.5,128.1 639.5,129.6 640.5,129.1 641.5,128.0 642.5,127.9 643.5,128.2 644.5,129.1 645.5,129.1 646.5,128.4 647.5,128.3 648.5,128.3 649.5,128.8 650.5,129.1 651.5,128.7 652.5,128.5 653.5,128.5 654.5,128.8 655.5,129.0 656.5,128.8 657.5,128.6 658.5,128.6 659.5,128.7 660.5,128.9 661.5,128.8 662.5,128.7 663.5,128.7 664.5,128.7 665.5,128.8 666.5,127.7 667.5,127.2 668.5,127.5 669.5,128.9 670.5,128.2 671.5,126.3 672.5,126.3 673.5,127.8 674.5,130.2 675.5,127.3 676.5,125.7 677.5,125.9 678.5,128.6 679.5,130.0 680.5,126.1 681.5,125.1 682.5,125.9 683.5,129.1 684.5,130.0 685.5,125.5 686.5,123.9 687.5,124.1 688.5,126.9 689.5,129.5 690.5,127.0 691.5,125.3 692.5,125.3 693.5,126.7 694.5,128.4 695.5,127.4 696.5,126.3 697.5,126.1 698.5,126.6 699.5,127.8 700.5,127.7 701.5,126.8 702.5,126.6 703.5,126.8 704.5,127.4 704.5,127.4 703.5,128.2 702.5,127.6 701.5,128.3 700.5,129.0 699.5,129.0 698.5,128.5 697.5,127.3 696.5,128.1 695.5,129.5 694.5,129.7 693.5,129.1 692.5,127.1 691.5,127.3 690.5,130.0 689.5,130.7 688.5,130.3 687.5,127.5 686.5,126.1 685.5,130.6 684.5,132.5 683.5,132.4 682.5,129.8 681.5,126.7 680.5,130.2 679.5,131.9 678.5,131.7 677.5,128.9 676.5,127.6 675.5,130.9 674.5,131.5 673.5,130.9 672.5,128.5 671.5,128.9 670.5,130.6 669.5,130.7 668.5,129.6 667.5,128.4 666.5,129.6 665.5,129.7 664.5,129.7 663.5,129.6 662.5,129.7 661.5,129.8 660.5,129.8 659.5,129.7 658.5,129.6 657.5,129.6 656.5,129.8 655.5,129.9 654.5,129.8 653.5,129.5 652.5,129.5 651.5,129.9 650.5,130.1 649.5,130.0 648.5,129.7 647.5,129.2 646.5,129.9 645.5,130.3 644.5,130.3 643.5,129.8 642.5,128.9 641.5,129.7 640.5,130.7 639.5,130.8 638.5,130.4 637.5,128.8 636.5,129.4 635.5,131.3 634.5,131.6 633.5,131.2 632.5,128.8 631.5,128.2 630.5,131.6 629.5,133.0 628.5,132.7 627.5,129.5 626.5,126.4 625.5,131.8 624.5,135.2 623.5,135.3 622.5,131.1 621.5,123.7 620.5,130.3 619.5,137.4 618.5,137.5 617.5,133.3 616.5,123.1 615.5,130.2 614.5,139.6 613.5,140.0 612.5,135.2 611.5,121.9 610.5,129.1 609.5,141.3 608.5,142.3 607.5,136.9 606.5,121.5 605.5,128.0 604.5,144.2 603.5,145.7 602.5,140.6 601.5,120.3 600.5,126.2 599.5,146.8 598.5,151.1 597.5,145.3 596.5,119.9 595.5,121.7 594.5,151.3 593.5,157.4 592.5,152.7 591.5,121.3 590.5,117.3 589.5,154.8 588.5,165.7 587.5,161.0 586.5,122.8 585.5,109.1 584.5,158.8 583.5,176.4 582.5,172.5 581.5,127.1 580.5,97.5 579.5,163.4 578.5,191.0 577.5,188.9 576.5,132.1 575.5,72.5 574.5,129.2 573.5,129.2 572.5,129.2 571.5,129.2 570.5,129.2 569.5,129.2 568.5,129.2 567.5,129.2 566.5,129.2 565.5,129.2 564.5,129.2 563.5,129.2 562.5,129.2 561.5,129.2 560.5,129.2 559.5,129.2 558.5,129.2 557.5,129.2 556.5,129.2 555.5,129.2 554.5,129.2 553.5,129.2 552.5,129.2 551.5,129.2 550.5,129.2 549.5,129.2 548.5,129.2 547.5,129.2 546.5,129.2 545.5,129.2 544.5,129.2 543.5,129.2 542.5,129.2 541.5,129.2 540.5,129.2 539.5,129.2 538.5,129.2 537.5,129.2 536.5,129.2 535.5,129.2 534.5,129.2 533.5,129.2 532.5,129.2 531.5,129.2 530.5,129.2 529.5,129.2 528.5,129.2 527.5,129.2 526.5,129.2 525.5,129.2 524.5,129.2 523.5,129.2 522.5,129.2 521.5,129.2 520.5,129.2 519.5,129.2 518.5,129.2 517.5,129.2 516.5,129.2 515.5,129.2 514.5,129.2 513.5,129.2 512.5,129.2 511.5,129.2 510.5,129.2 509.5,129.2 508.5,129.2 507.5,129.2 506.5,129.2 505.5,129.2 504.5,129.2 503.5,129.2 502.5,129.2 501.5,129.2 500.5,129.2 499.5,129.2 498.5,129.2 497.5,129.2 496.5,129.2 495.5,129.2 494.5,129.2 493.5,129.2 492.5,129.2 491.5,129.2 490.5,129.2 489.5,129.2 488.5,129.2 487.5,129.2 486.5,129.2 485.5,129.2 484.5,129.3 483.5,129.3 482.5,129.2 481.5,129.2 480.5,129.2 479.5,129.3 478.5,129.3 477.5,129.3 476.5,129.1 475.5,129.2 474.5,129.5 473.5,129.5 472.5,129.4 471.5,129.0 470.5,129.0 469.5,129.7 468.5,130.0 467.5,129.9 466.5,129.0 465.5,128.3 464.5,130.0 463.5,131.2 462.5,131.2 461.5,129.7 460.5,128.6 459.5,130.5 458.5,131.3 457.5,131.2 456.5,129.1 455.5,129.2 454.5,130.7 453.5,130.9 452.5,130.3 451.5,129.5 450.5,130.7 449.5,130.7 448.5,130.7 447.5,130.8 446.5,130.7 445.5,130.7 444.5,130.7 443.5,130.8 442.5,130.8 441.5,130.8 440.5,130.7 439.5,130.6 438.5,130.8 437.5,130.9 436.5,130.9 435.5,130.7 434.5,130.4 433.5,130.8 432.5,131.3 431.5,131.3 430.5,131.0 429.5,130.2 428.5,130.7 427.5,131.9 426.5,132.2 425.5,132.2 424.5,132.2 423.5,132.3 422.5,132.2 421.5,132.2 420.5,132.2 419.5,132.2 418.5,132.2 417.5,132.2 416.5,132.2 415.5,132.2 414.5,132.2 413.5,132.2 412.5,132.2 411.5,132.2 410.5,132.2 409.5,132.2 408.5,132.2 407.5,132.2 406.5,132.2 405.5,132.2 404.5,132.2 403.5,132.2 402.5,132.2 401.5,132.2 400.5,132.2 399.5,132.2 398.5,132.2 397.5,132.2 396.5,132.2 395.5,132.2 394.5,132.2 393.5,132.2 392.5,132.2 391.5,132.2 390.5,132.2 389.5,132.2 388.5,132.2 387.5,132.2 386.5,132.2 385.5,132.2 384.5,132.2 383.5,132.2 382.5,132.2 381.5,132.2 380.5,132.2 379.5,132.2 378.5,132.2 377.5,132.2 376.5,132.2 375.5,132.2 374.5,132.2 373.5,132.2 372.5,132.2 371.5,132.2 370.5,132.2 369.5,132.2 368.5,132.2 367.5,132.2 366.5,132.2 365.5,132.2 364.5,132.2 363.5,132.2 362.5,132.2 361.5,132.2 360.5,132.2 359.5,132.2 358.5,132.2 357.5,132.2 356.5,132.2 355.5,132.2 354.5,132.2 353.5,132.2 352.5,132.2 351.5,132.2 350.5,132.2 349.5,132.2 348.5,132.2 347.5,132.2 346.5,132.2 345.5,132.2 344.5,132.2 343.5,132.2 342.5,132.2 341.5,132.2 340.5,132.2 339.5,132.2 338.5,132.2 337.5,132.2 336.5,132.2 335.5,132.2 334.5,132.2 333.5,132.2 332.5,132.2 331.5,132.2 330.5,132.2 329.5,132.2 328.5,132.2 327.5,132.2 326.5,132.2 325.5,132.2 324.5,132.2 323.5,132.2 322.5,132.2 321.5,132.2 320.5,132.2 319.5,132.2 318.5,132.2 317.5,132.2 316.5,132.2 315.5,132.2 314.5,132.2 313.5,132.2 312.5,132.2 311.5,132.2 310.5,132.2 309.5,132.2 308.5,132.2 307.5,132.2 306.5,132.2 305.5,132.2 304.5,132.2 303.5,132.2 302.5,132.2 301.5,132.2 300.5,132.2 299.5,132.2 298.5,132.2 297.5,132.2 296.5,132.2 295.5,132.2 294.5,132.2 293.5,132.2 292.5,132.2 291.5,132.2 290.5,132.2 289.5,132.2 288.5,132.2 287.5,132.2 286.5,132.2 285.5,132.2 284.5,132.2 283.5,132.2 282.5,132.2 281.5,132.2 280.5,132.2 279.5,132.2 278.5,132.2 277.5,132.2 276.5,132.3 275.5,132.3 274.5,132.3 273.5,132.1 272.5,132.1 271.5,132.4 270.5,132.4 269.5,132.4 268.5,132.2 267.5,132.0 266.5,132.5 265.5,132.8 264.5,132.8 263.5,132.3 262.5,131.4 261.5,132.4 260.5,133.7 259.5,133.7 258.5,132.9 257.5,130.8 256.5,131.9 255.5,135.5 254.5,136.2 253.5,135.4 252.5,130.0 251.5,128.6 250.5,138.1 249.5,142.5 248.5,141.8 247.5,131.6 246.5,119.1 245.5,142.1 244.5,158.7 243.5,159.1 242.5,140.6 241.5,100.2 240.5,139.0 239.5,196.0 238.5,202.5 237.5,177.4 236.5,129.6 235.5,129.6 234.5,129.6 233.5,129.6 232.5,129.6 231.5,129.6 230.5,129.6 229.5,129.6 228.5,129.6 227.5,129.6 226.5,129.6 225.5,129.6 224.5,129.6 223.5,129.6 222.5,129.6 221.5,129.6 220.5,129.6 219.5,129.6 218.5,129.6 217.5,129.6 216.5,129.6 215.5,129.6 214.5,129.6 213.5,129.6 212.5,129.6 211.5,129.6 210.5,129.6 209.5,129.6 208.5,129.6 207.5,129.6 206.5,129.6 205.5,129.6 204.5,129.7 203.5,129.7 202.5,129.6 201.5,129.6 200.5,129.6 199.5,129.7 198.5,129.7 197.5,129.6 196.5,129.6 195.5,129.6 194.5,129.7 193.5,129.7 192.5,129.7 191.5,129.6 190.5,129.6 189.5,129.7 188.5,129.7 187.5,129.7 186.5,129.7 185.5,129.7 184.5,129.7 183.5,129.7 182.5,129.7 181.5,129.7 180.5,129.7 179.5,129.7 178.5,129.7 177.5,129.7 176.5,129.7 175.5,129.7 174.5,129.7 173.5,129.7 172.5,129.7 171.5,129.7 170.5,129.7 169.5,129.7 168.5,129.7 167.5,129.7 166.5,129.7 165.5,129.7 164.5,129.6 163.5,129.7 162.5,129.7 161.5,129.7 160.5,129.6 159.5,129.6 158.5,129.7 157.5,129.7 156.5,129.7 155.5,129.7 154.5,129.6 153.5,129.7 152.5,129.7 151.5,129.7 150.5,129.7 149.5,129.6 148.5,129.6 147.5,129.7 146.5,129.7 145.5,129.7 144.5,129.6 143.5,129.6 142.5,129.7 141.5,129.7 140.5,129.7 139.5,129.6 138.5,129.6 137.5,129.7 136.5,129.7 135.5,129.7 134.5,129.7 133.5,129.6 132.5,129.7 131.5,129.7 130.5,129.7 129.5,129.7 128.5,129.6 127.5,129.6 126.5,129.7 125.5,129.7 124.5,129.7 123.5,129.6 122.5,129.6 121.5,129.7 120.5,129.8 119.5,129.7 118.5,129.6 117.5,129.5 116.5,129.7 115.5,129.8 114.5,129.8 113.5,129.7 112.5,129.4 111.5,129.7 110.5,130.0 109.5,130.0 108.5,129.8 107.5,129.3 106.5,129.6 105.5,130.1 104.5,130.2 103.5,130.0 102.5,129.3 101.5,129.4 100.5,130.3 99.5,130.6 98.5,130.5 97.5,129.4 96.5,128.8 95.5,130.4 94.5,131.2 93.5,131.2 92.5,129.8 91.5,127.9 90.5,130.4 89.5,132.2 88.5,132.3 87.5,130.7 86.5,128.4 85.5,130.6 84.5,132.1 83.5,132.1 82.5,130.1 81.5,129.9 80.5,131.2 79.5,131.2 78.5,131.0 77.5,131.1 76.5,131.4 75.5,131.5 74.5,131.4 73.5,131.0 72.5,131.0 71.5,131.5 70.5,131.7 69.5,131.7 68.5,131.1 67.5,130.6 66.5,131.5 65.5,132.1 64.5,132.1 63.5,131.4 62.5,130.2 61.5,131.4 60.5,132.7 59.5,132.8 58.5,132.7 57.5,132.5 56.5,132.7" class="f-acc s-acc" style="stroke-width:1.2;stroke-linejoin:round"/>
-<text x="704" y="254" text-anchor="end" class="mu sm">time, ms</text>
-<text x="56" y="12" class="mu sm">Board.vout, V</text>
-</svg>
-<figcaption>A second 5&nbsp;Ω load is connected at 12&nbsp;ms, while the firmware reads its sensor, and removed at 25&nbsp;ms, while the loop works.</figcaption>
-</figure>
-
-<p>At 12&nbsp;ms nobody is regulating. The output dips to 5.67&nbsp;V, swings up to 6.81&nbsp;V, and is within 0.1&nbsp;V of its new level 0.46&nbsp;ms later: that is the stage settling by itself, on its inductor and capacitor. The new level is 6.373&nbsp;V, about 26&nbsp;mV low, and it stays low for the 7&nbsp;ms that are left of the read, because a frozen duty cannot make up for the heavier load. When the loop comes back at 19.3&nbsp;ms it removes the error in about 2&nbsp;ms. At 25&nbsp;ms the loop is working and the load is removed: the output goes up to 7.18&nbsp;V, down to 5.79&nbsp;V, and is within 0.1&nbsp;V again after 1.5&nbsp;ms.</p>
-
-<p>So the pause costs this board little: an error of 26&nbsp;mV that waits some milliseconds. The first swings are about as large with the loop as without it, so they come from the filter of the stage, not from the pause. That is the answer for this stage and this step of the load, and not a rule. A step of the input voltage was not simulated. One more thing to see: between 21.5 and 25&nbsp;ms, with the heavier load and the loop working, the output rests between 6.398 and 6.407&nbsp;V. The swing of the run before is not there.</p>
-
-<p>The same run with the strong gains is the first figure of chapter 41: the same firmware, three constants changed, and an output that swings by 50&nbsp;V.</p>
-
-<h3>The chip's command line</h3>
-
-<p>The second target is built with the chip's own tools, from its own directory:</p>
-
-<pre data-lang="sh">cd esp32
-cargo +esp build --release
-espflash flash --monitor target/xtensa-esp32-none-elf/release/bench-supply-esp32</pre>
-
-<p><code>+esp</code> selects the Rust toolchain for this processor family, which you install once with the community's installer. <code>espflash</code> writes the program into the module over USB and then shows what it prints on its serial port: the same <code>vout=… t=…</code> lines the simulated terminal received. Once more: these three lines are what the code was written for, and they were not run here.</p>
-
-<p>The two command lines have been tried unequally: the simulator's was run on Linux with Rust 1.100.1, and the chip's has no tool version to give, because it was not run.</p>
-
-<p>With the real program built, the question of chapter 43, will it fit, has an exact answer:</p>
-
-<pre data-lang="sh">piperine-mcu size esp32/target/xtensa-esp32-none-elf/release/bench-supply-esp32 --chip ESP32-WROOM-32E</pre>
-
-<p>It reads the sections of the program as built for the chip and holds them against the limits of the module: 4&nbsp;MB of flash and 520&nbsp;kB of RAM. Piperine never runs the chip's compiler itself. It only reads what that compiler made.</p>
-
-<h3>When a chip lacks something</h3>
-
-<p>Suppose the firmware grows a feature that needs a <strong>DAC</strong>, the converter in the other direction, from a number to a voltage on a pin, and someone builds it for a chip family that has none. The capability is a trait, the chip's type does not implement it, and the build stops at the line that hands the chip to the firmware. The compiler's message names the missing trait, in words close to these:</p>
-
-<pre data-lang="text" data-expected="not-run">error[E0277]: the trait bound `Esp32C3: ProvidesDac` is not satisfied
+<pre data-lang="text" data-mcu-output="bare">error[E0277]: the trait bound `Bare: ProvidesPwm` is not satisfied
+  --&gt; bare-target/src/lib.rs:48:24
    |
-   |     Supply::run(chip, &amp;Wiring::BENCH_SUPPLY)
-   |     ^^^^^^^^^^^ the trait `ProvidesDac` is not implemented for `Esp32C3`</pre>
+48 |         Regulator::run(Bare, &amp;Self::WIRING)
+   |         -------------- ^^^^ unsatisfied trait bound
+   |         |
+   |         required by a bound introduced by this call
+   |
+help: the trait `ProvidesPwm` is not implemented for `Bare`
+  --&gt; bare-target/src/lib.rs:7:1
+   |
+ 7 | pub struct Bare;
+   | ^^^^^^^^^^^^^^^
+note: required by a bound in `Regulator::run`
+  --&gt; regulator-firmware/src/lib.rs:31:19
+   |
+29 | impl Regulator {
+30 |     /// Regulates on `chip`, wired as `wiring` says, for ever.
+31 |     pub fn run&lt;C: ProvidesPwm + ProvidesAdc + ProvidesTimer&gt;(mut chip: C, wiring: &amp;Wiring) -&gt; ! {</pre>
 
-<p><strong>Expected, not run yet:</strong> the block shows the kind of message Rust gives for a missing trait. It is not copied from a build, and the chip in it has no support crate yet.</p>
+<p>The capability is a trait, the chip's type does not implement it, and the build stops at the line that hands the chip to the firmware. The message names the trait that is missing and the bound of <code>Regulator::run</code> that asked for it, and one such error follows for each of the other two. Compare that with finding out on the bench. The break input of <a class="ch" href="#mcu-measure">chapter 30</a> is the same case: a firmware that asks for <code>ProvidesBreakInput</code> builds only for chips whose support crate gives one.</p>
 
-<p>Compare that with finding out on the bench. And when a chip has something the capabilities do not cover, the door is not closed: <code>chip.native()</code> gives the firmware the chip's own library, for the one line that needs it. That line then builds for that chip only, and the simulator cannot follow it, so keep such lines few and in one place.</p>
+<p>And when a chip has something the capabilities do not cover, the door is not closed. <code>chip.native()</code> gives the firmware the chip's own library, for the one line that needs it. That line then builds for that chip only, and the simulator cannot follow it, so keep such lines few and in one place.</p>
 
-<h3>Is the support crate right?</h3>
+<h3>Does the loop hold on the module?</h3>
 
-<p>One question is left. The simulated chip and the real one both claim to implement the same capabilities. Who checks that a PWM asked for at 200&nbsp;kHz with 50&nbsp;ns of dead time is that, on both?</p>
+<p>Now the run, with the wiring right:</p>
 
-<p>The answer is a <strong>conformance suite</strong>: itself a firmware, generic over the chip like any other, that tries each capability and prints one line per check, <code>PASS</code> or <code>FAIL</code> with a reason, on a serial port. It needs a few jumper wires, called the <strong>jig</strong>: an output to an input, the DAC to a converter input, a PWM leg to a capture pin (a pin whose timer notes the instant of each edge), the serial port's output to its input. In the simulator the jig is an MSL board and the suite runs as a test. On a real board you place the same jumpers and read the same lines. A check that fails names its jumper, so a wire that fell off is told apart from a fault of the chip.</p>
+<pre data-lang="sh">cargo build --manifest-path firmware/Cargo.toml
+piperine run wroom</pre>
 
-<p>The suite is how a new support crate, for the next chip, proves itself against the simulator. Here too, the simulated half is written and the board half waits for a bench.</p>
+<pre data-lang="text" data-mcu-output="wroom">run wroom: transient, top Board
+@1.990000e-4 Board.high checks kind="target" name="tracking" margin=-2.301988e-1
+@1.990000e-4 Board.high checks kind="target" name="overshoot" margin=-6.455555e-1
+@1.990000e-4 Board.high checks kind="target" name="inrush" margin=-7.985224e-1
+@1.990000e-4 Board.high checks kind="target" name="settled" margin=-3.670320e1
+@1.990000e-4 Board.low checks kind="target" name="tracking" margin=6.623512e-2
+@1.990000e-4 Board.low checks kind="target" name="overshoot" margin=-1.661722e-1
+@1.990000e-4 Board.low checks kind="target" name="inrush" margin=-1.933254e-1
+@1.990000e-4 Board.low checks kind="target" name="settled" margin=-1.263844e1
 
-<h3>What this part does not claim</h3>
+time         Board.low.vout  Board.high.vout
+0.000000e0   4.304337e-7     7.388041e-7
+5.000000e-5  1.851752e0      2.280478e0
+1.000000e-4  3.355370e0      4.536593e0
+1.500000e-4  3.393988e0      4.713253e0
+2.000000e-4  2.814099e0      4.897781e0</pre>
 
-<p>One list, so that nothing in the five chapters reads as more than it is:</p>
+<p>Seven margins are negative. You have seen this picture twice, in <a class="ch" href="#mcu-measure">chapter 30</a> and in <a class="ch" href="#mcu-time">chapter 32</a>, and both times the cause was a pass longer than a period. It is the cause here too, and it is important to read it correctly. The description of this module has no measured costs: its cost table is the same round microsecond per call that the generic chip had. So this run does <em>not</em> say that the module is too slow for the loop. It says that <em>if</em> a write of the duty takes a microsecond there, the loop will not hold, and that nothing on your computer can settle the "if".</p>
 
-<ul>
-<li><strong>Cycle times.</strong> The cost of a call is a coarse placeholder. Order and bus timing are simulated. How long your code takes to execute is not.</li>
-<li><strong>Memory.</strong> The table of limits is an estimate from your computer's build, not calibrated for any chip. The exact number comes from <code>piperine-mcu size</code> on the real build.</li>
-<li><strong>The ESP32 half.</strong> The support crate's chip side, the chip's target of the bench supply and the suite's program for the board have never been compiled or run here.</li>
-<li><strong>The numbers of the module.</strong> Some params of the ESP32 package are from its datasheet and some are provisional, among them its clocks, the timing of its converter and the cost of its calls.</li>
-<li><strong>The blocks still marked.</strong> As the first box of the part says: a block marked <em>Expected, not run yet</em> has no run behind it. Every other output of this part is copied from a run.</li>
-</ul>
+<p>That is the number to bring back from the bench: the time of one pass of this loop on the module, measured with a pin and an oscilloscope. Everything else the run needed was already in the description. The module clocks its timers at 80&nbsp;MHz, so a period has 160 counts where the generic chip had 200, and <a class="ch" href="#mcu-measure">chapter 30</a> showed how little the counts matter.</p>
+
+<p>One more table comes with the description of a real part. The module has memory limits, so the table of <a class="ch" href="#mcu-time">chapter 32</a> has its last two columns:</p>
+
+<pre data-lang="sh">piperine run wroom --stream limits --records run.jsonl
+piperine-mcu limits run.jsonl</pre>
+
+<pre data-lang="text" data-mcu-output="limits">Estimates from the host's build of the firmware, not measurements of the chip. Bytes.
+instance             memory           host   estimate      limit      margin  state
+Board.high.mcu.chip.core flash           15730          -    4194304     4178574  not calibrated (debug)
+Board.high.mcu.chip.core static ram          0          -     532480      532480  not calibrated (debug)
+Board.high.mcu.chip.core heap                0          -     532480      532480  not measured (debug)
+Board.high.mcu.chip.core stack            1232          -          -           -  not calibrated (debug)
+Board.low.mcu.chip.core flash           15730          -    4194304     4178574  not calibrated (debug)
+Board.low.mcu.chip.core static ram          0          -     532480      532480  not calibrated (debug)
+Board.low.mcu.chip.core heap                0          -     532480      532480  not measured (debug)
+Board.low.mcu.chip.core stack            1232          -          -           -  not calibrated (debug)</pre>
+
+<p>4&nbsp;MB of flash and 520&nbsp;kB of RAM, against a firmware of 16&nbsp;kB on your computer. The first line of the table still holds: these are estimates from the host's build. For this firmware no estimate needs to be good.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistake</p>
+  <p>Reading a simulated run on a described chip as a measurement of that chip. A description is a set of numbers somebody wrote down. Where they come from a datasheet the run inherits the datasheet's truth, and where they are placeholders the run is a placeholder too. Know which is which for the numbers your result hangs on.</p>
+</div>
 
 <div class="callout try">
   <p class="callout-label">Try it</p>
-  <p>Read the firmware of this chapter once more and find the place where it would hang if the sensor's wire broke while the driver was waiting. Then decide what should catch it: a timeout on the bus (chapter 42), the chip's watchdog (chapter 43), or both. Say what the power stage does during the time your choice takes to react, and whether the board needs a resistor because of it.</p>
+  <p>Play the bench's answer through before you have it. Suppose the measurement says a call takes 100&nbsp;ns on the module. In <code>regulator-wroom</code>, keep the module's description and replace only its cost table, as <a class="ch" href="#mcu-measure">chapter 30</a> did for the generic chip: <code>ChipDescription { costs: CostTable::uniform(100), ..ESP32_WROOM_32E }</code>. Before you run, say which margins you expect to pass, and whether 160 counts in the place of 200 will show.</p>
+  <p>(All eight pass:</p>
+<pre data-lang="text" data-mcu-output="whatif">run wroom: transient, top Board
+@1.990000e-4 Board.high checks kind="target" name="tracking" margin=5.764217e-1
+@1.990000e-4 Board.high checks kind="target" name="overshoot" margin=9.915837e-3
+@1.990000e-4 Board.high checks kind="target" name="inrush" margin=4.019069e-1
+@1.990000e-4 Board.high checks kind="target" name="settled" margin=9.959474e-1
+@1.990000e-4 Board.low checks kind="target" name="tracking" margin=4.953505e-1
+@1.990000e-4 Board.low checks kind="target" name="overshoot" margin=3.187717e-2
+@1.990000e-4 Board.low checks kind="target" name="inrush" margin=3.414167e-1
+@1.990000e-4 Board.low checks kind="target" name="settled" margin=8.850385e-1
+
+time         Board.low.vout  Board.high.vout
+0.000000e0   4.304337e-7     7.388041e-7
+5.000000e-5  2.941993e0      3.279577e0
+1.000000e-4  3.234811e0      3.328860e0
+1.500000e-4  3.282253e0      3.292217e0
+2.000000e-4  3.292607e0      3.289922e0</pre>
+  <p><code>tracking</code>, <code>overshoot</code> and <code>inrush</code> are within 0.002 of those the generic chip gave with the same costs: <code>inrush</code> at the high corner is 0.402 against 0.404. Only <code>settled</code>, the one look at an output that wanders, differs more. A period of 160 counts regulates as well as one of 200. The answer to "does the loop hold on the module" is therefore one measurement away, and you know which.)</p>
 </div>
+
+<h3>Where this goes</h3>
+
+<p>This is the end of the part. You started it with a pin that blinked. You end it with a converter regulated by a firmware in whole numbers, a sensor read over two wires, three ways for a chip to reset, and one firmware bound to two chips by a few lines of data each. Along the way the simulator told you where it stops: it keeps the order of events and the time of everything the circuit and the peripherals do, and it leaves the time of your own code to the bench.</p>
+
+<p>The next part returns to MSL itself. The modules of these chapters took a firmware as a param, <code>firmware: Regulator</code>, and a package took a struct of nets for its pins. Both are the type system at work, and <a class="ch" href="#types-depth">chapter 34</a> opens it up.</p>
 </section>

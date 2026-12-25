@@ -11,7 +11,7 @@
 
 <p>So the question of this part is: <em>how do you simulate a board whose behavior is a program?</em> You could rewrite the program as an MSL model. Then you would test the copy and ship the original. Piperine does the other thing: it runs the <strong>real firmware</strong>, the same Rust source you will flash into the chip, beside the circuit. The firmware is compiled for your computer, and each time it touches a pin, the simulator makes that happen on a net of the circuit, at the right simulated time.</p>
 
-<p>The five chapters of this part are one path. This one makes a pin blink and looks at what a pin is. In <a class="ch" href="#mcu-measure">chapter 30</a> a firmware measures a voltage and regulates the converter of <a class="ch" href="#converter">chapter 18</a>. In <a class="ch" href="#mcu-buses">chapter 31</a> it talks to a sensor over a bus, with a driver taken from the Rust community. <a class="ch" href="#mcu-time">Chapter 32</a> is about time and about what goes wrong. In <a class="ch" href="#mcu-targets">chapter 33</a> one firmware, the whole supply, is built for two targets: the simulator and an ESP32, a widely used family of microcontroller modules.</p>
+<p>The five chapters of this part are one path. This one makes a pin blink and looks at what a pin is. In <a class="ch" href="#mcu-measure">chapter 30</a> a firmware measures a voltage and regulates the converter of <a class="ch" href="#converter">chapter 18</a>. In <a class="ch" href="#mcu-buses">chapter 31</a> it talks to a sensor over a bus, with a driver taken from the Rust community. <a class="ch" href="#mcu-time">Chapter 32</a> is about time and about what goes wrong. In <a class="ch" href="#mcu-targets">chapter 33</a> one firmware gets two targets: the generic chip and the description of an ESP32 module, a widely used family of microcontrollers.</p>
 
 <h3>Three pieces</h3>
 
@@ -21,7 +21,7 @@
 <thead><tr><th>Piece</th><th>Written in</th><th>What it is</th></tr></thead>
 <tbody>
 <tr><td>The firmware</td><td>Rust</td><td>A library with one function that never returns. It names what it needs of a chip (pins, a converter, a bus), never a chip.</td></tr>
-<tr><td>The simulator's target</td><td>Rust, a few lines</td><td>A small library that hands the firmware to the simulated chip. <a class="ch" href="#mcu-targets">Chapter 33</a> adds a second target beside it, for the real chip.</td></tr>
+<tr><td>The simulator's target</td><td>Rust, a few lines</td><td>A small library that hands the firmware to the simulated chip. <a class="ch" href="#mcu-targets">Chapter 33</a> adds a second target beside it, for another chip.</td></tr>
 <tr><td>The board</td><td>MSL</td><td>The circuit: the chip's package, and everything soldered to its pins.</td></tr>
 </tbody></table></div>
 

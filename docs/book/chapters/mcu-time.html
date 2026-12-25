@@ -6,7 +6,7 @@
   <p class="callout-label">Goal</p>
   <p><strong>You can already</strong> close a loop in firmware and measure how often it runs (<a class="ch" href="#mcu-measure">chapter 30</a>), and read a sensor over a bus while the firmware waits inside a call (<a class="ch" href="#mcu-buses">chapter 31</a>).</p>
   <p><strong>By the end of this chapter</strong> you can say what moves the firmware's clock and what does not, and you have seen one declared microsecond of arithmetic break the loop of <a class="ch" href="#mcu-measure">chapter 30</a>. You have run two tasks on one chip, one of them echoing a byte the bench typed. You have made a chip reset three ways, by a watchdog, by a hang and by a sagging supply, found the level of the last with a program, and read a table of what the firmware takes of the chip's memory.</p>
-  <p><strong>It prepares</strong> <a class="ch" href="#mcu-targets">chapter 33</a>, where everything of this part becomes one firmware, built for the simulator and for a chip.</p>
+  <p><strong>It prepares</strong> <a class="ch" href="#mcu-targets">chapter 33</a>, where the regulator gets a second target, the description of a real module.</p>
 </div>
 
 <p>The last three chapters showed firmware that works. This one is about the edges: <em>when does the firmware's code run, in the circuit's time, and what happens when it stops behaving?</em> It starts with the question the earlier chapters stepped around.</p>
@@ -672,5 +672,5 @@ time         Board.vdd
 
 <h3>Where this goes</h3>
 
-<p>You know what the simulated clock claims and what it leaves to the bench, and you have seen a chip reset for three reasons. Each firmware of this part so far did one thing: it blinked, regulated, read a sensor, echoed a byte. A product does all of them, on one chip that somebody has to buy. <a class="ch" href="#mcu-targets">Chapter 33</a> puts them together as a bench supply, on the description of a real module, and builds the same firmware a second time, for the chip.</p>
+<p>You know what the simulated clock claims and what it leaves to the bench, and you have seen a chip reset for three reasons. Each firmware of this part so far did one thing: it blinked, regulated, read a sensor, echoed a byte. And each ran on the generic chip, which nobody can buy. <a class="ch" href="#mcu-targets">Chapter 33</a> gives the regulator a second target, the description of a real module, and shows what the build and the run refuse when the chip, the board and the wiring do not fit.</p>
 </section>

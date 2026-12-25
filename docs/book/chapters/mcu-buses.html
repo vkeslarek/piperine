@@ -6,7 +6,7 @@
   <p class="callout-label">Goal</p>
   <p><strong>You can already</strong> write a firmware, place it on a board and read a run of the two (<a class="ch" href="#mcu-first">chapter 29</a>), and you have seen a loop slow down without a word because one pass took longer than its period (<a class="ch" href="#mcu-measure">chapter 30</a>).</p>
   <p><strong>By the end of this chapter</strong> you have put a sensor on a bus of the simulated chip and read it with an unmodified driver from the Rust community. You have watched the bus with an analyser, predicted with a pencil how long one exchange takes for a given pull-up and checked it over seven values with a program, and seen one wrong resistor give two different symptoms: a slow bus, and a driver that gives up.</p>
-  <p><strong>It prepares</strong> <a class="ch" href="#mcu-time">chapter 32</a>, which asks what a firmware does while it waits, and <a class="ch" href="#mcu-targets">chapter 33</a>, where this sensor guards the supply.</p>
+  <p><strong>It prepares</strong> <a class="ch" href="#mcu-time">chapter 32</a>, which asks what a firmware does while it waits, and <a class="ch" href="#mcu-targets">chapter 33</a>, where a firmware meets the description of a real module.</p>
 </div>
 
 <p>Few chips work alone. They read sensors, write to memories, report to a computer. The wires they do it over are <strong>buses</strong>, and each bus has a protocol: who talks when, and what each edge means. The question of this chapter is the one you ask when a new board arrives: <em>does my driver talk to the part that is on this board?</em> The answer depends on the driver, the part, and the two wires between them, so all three are in the simulation.</p>
@@ -403,7 +403,7 @@ time         Board.chip.gpio22
 let select = chip.output(wiring.flash_select, Level::High).expect("the select pin");
 let device = ExclusiveDevice::new(bus, select, chip.delay()).expect("the select pin goes high");</pre>
 
-<p><strong>UART</strong> is the serial port: two wires, no clock, and both ends must agree on the speed, the <strong>baud rate</strong>. If they do not, the far end samples the bits at the wrong instants, and the <code>UartEnd</code> reports each byte whose frame was wrong instead of handing over a silent wrong value. The bench supply of <a class="ch" href="#mcu-targets">chapter 33</a> reports its state over one.</p>
+<p><strong>UART</strong> is the serial port: two wires, no clock, and both ends must agree on the speed, the <strong>baud rate</strong>. If they do not, the far end samples the bits at the wrong instants, and the <code>UartEnd</code> reports each byte whose frame was wrong instead of handing over a silent wrong value. <a class="ch" href="#mcu-time">Chapter 32</a> echoes a byte over one.</p>
 
 <p><strong>CAN</strong> is the bus of cars and machines: a pair of wires driven by a transceiver. The chip has a controller with two logic pins, and <code>CanTransceiver</code> turns them into the pair and back.</p>
 
