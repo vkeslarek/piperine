@@ -26,7 +26,7 @@ use std::collections::BTreeSet;
 
 use piperine_abi::raw::{RawFunction, RawReaction, RawShape, aspect};
 use piperine_ir::Ir;
-use piperine_plan::{BodyPlan, FusedDomainPlan, FusedSites, FusedUnitPlan, FusionMode, SlotWriter};
+use piperine_plan::{BodyPlan, FusedDomainPlan, FusedUnitPlan, FusionMode, SlotWriter};
 
 use crate::TranspileError;
 use crate::print::fused::layout::{BlockRegion, WorkLayout};
@@ -34,7 +34,7 @@ use crate::print::fused::place_index::{NetPlace, PlaceIndex};
 use crate::print::fused::schedule::{RunKind, ScheduleTable, SchedulePrinter};
 use crate::print::fused::tracked_ranges::TrackedRanges;
 use crate::print::{LibraryPrinter, ShapePrinter, SectionRows, Text};
-use crate::runtime::fused::{OutputPlace, RegisterSlot, UnitPlaces};
+use crate::runtime::fused::{RegisterSlot, UnitPlaces};
 use crate::runtime::tables::TableSection;
 
 /// The text of one unit's module.
@@ -390,16 +390,10 @@ impl<'a> FusedUnitPrinter<'a> {
     fn later_places(&self, owner: u32) -> [SectionRows; 3] {
         let layout = self.schedule.layout;
         let domain = self.schedule.domain;
-        let mut committed = 0;
         let mut outputs = Vec::new();
-        for ((output, edge), before) in domain.boundary.outputs.iter().zip(&layout.outputs).zip(&layout.output_before) {
-            let statement = if output.writer == SlotWriter::Register {
-                committed += 1;
-                FusedSites::FAULT + committed
-            } else {
-                OutputPlace::DEFINED
-            };
-            outputs.extend([edge.value, edge.previous, edge.changed, *before, edge.length, statement]);
+        for (k, (edge, before)) in layout.outputs.iter().zip(&layout.output_before).enumerate() {
+            let (first, count) = domain.sites.of_output(k);
+            outputs.extend([edge.value, edge.previous, edge.changed, *before, edge.length, first, count]);
         }
         let mut later = Vec::from(Self::block(&layout.registers));
         later.extend([layout.next, domain.state.mask.0, domain.state.mask.1]);

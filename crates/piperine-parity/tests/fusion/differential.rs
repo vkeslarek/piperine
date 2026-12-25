@@ -218,6 +218,25 @@ fn a_commit_to_a_field_of_a_carrier_lands_at_the_field() {
 }
 
 #[test]
+fn the_commits_of_one_reaction_apply_in_order_across_the_boundary_of_a_unit() {
+    let scenario = Scenario::of("commits_of_one_reaction", 3e-8);
+    let report = scenario.report();
+    let fused: Vec<&str> = report.domains.iter().flat_map(|domain| &domain.members).map(String::as_str).collect();
+    for member in ["Top.m0", "Top.m1", "Top.m2", "Top.m3", "Top.m4", "Top.m5", "Top.m6", "Top.m7.inner", "Top.m8", "Top.m9"] {
+        assert!(fused.contains(&member), "{member} is fused:\n{}", report.text());
+    }
+    let comparison = scenario.identical();
+    for observed in [&comparison.fused, &comparison.unfused] {
+        assert_eq!(observed.error, None);
+        let checks: Vec<String> = observed.stream("checks").iter().map(|record| format!("{record:?}")).collect();
+        assert_eq!(checks.len(), 13, "every check of the design ran");
+        assert!(checks.iter().all(|check| !check.contains("false")), "{}", checks.join("\n"));
+        // the port of a whole commit followed by one of an element: both hold
+        assert_eq!(observed.changes("Top.whole").last().map(|(_, bytes)| bytes.clone()), Some(vec![1, 9]));
+    }
+}
+
+#[test]
 fn the_previous_value_of_a_register_committed_twice_is_the_value_before_the_microstep() {
     // two commits of one reaction settle to one write: `prev()` never reads the value between them, and a pass that
     // puts the value back leaves the previous value alone

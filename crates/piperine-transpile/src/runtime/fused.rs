@@ -12,8 +12,9 @@
 //! call, and applied to `next`, the copy of `registers` the pass commits, in the engine's own C2 order (member
 //! reaction, then statement index, then the order they were made). A commit that moves a slot's bytes keeps the old bytes in
 //! the slot's previous slot when it has one, as the store does for a net (`PREVIOUS`, ABI §7.1); every commit sets the
-//! slot's bit of the commit mask. A commit through a statement of the unit (a boundary output, a record) is handed on
-//! as it is.
+//! slot's bit of the commit mask. A commit to a boundary output and a record are handed on as they
+//! are, each through the statement of the unit that stands for its member statement alone: the queue transports per
+//! statement (part IV §12.1.4), so two statements of the source never share one of the unit.
 //!
 //! **Tracked mode** (design.md §9). A unit in `FusionMode::Tracked` runs a definition only when a value it reads moved
 //! since the definitions last ran (`ChangeMemo`): the memo keeps every value the definitions read and write as they
@@ -114,7 +115,7 @@ impl FlatState {
             work.copy_within(output.value as usize..(output.value + output.length) as usize, output.before as usize);
         }
         for (statement, offset, bytes) in groups.last_group() {
-            if let Some(output) = places.outputs.iter().find(|output| output.statement == statement) {
+            if let Some(output) = places.outputs.iter().find(|output| output.is_committed_by(statement)) {
                 let at = (output.value + offset) as usize;
                 work[at..at + bytes.len()].copy_from_slice(bytes);
             }
@@ -170,7 +171,8 @@ pub enum LaterPass {
 }
 
 /// A boundary output of a closed domain, as a later pass moves it: its edge, the copy of its value before the pass,
-/// and the statement of the unit's reaction that commits it (`OutputPlace::DEFINED` when a definition drives it).
+/// and the statements of the unit's reaction that commit it, one per member statement that does (none when a definition
+/// drives it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OutputPlace {
     /// The first byte of its value.
@@ -183,13 +185,17 @@ pub struct OutputPlace {
     pub before: u32,
     /// Its length.
     pub length: u32,
-    /// The statement that commits it.
-    pub statement: u32,
+    /// The first statement that commits it.
+    pub first_statement: u32,
+    /// How many statements commit it, one after the other.
+    pub statement_count: u32,
 }
 
 impl OutputPlace {
-    /// The statement of an output a definition drives: none commits it.
-    pub const DEFINED: u32 = u32::MAX;
+    /// Whether `statement` of the unit's reaction commits it.
+    fn is_committed_by(&self, statement: u32) -> bool {
+        (self.first_statement..self.first_statement + self.statement_count).contains(&statement)
+    }
 }
 
 /// What a later pass of a closed domain moves before it runs: what the engine holds at the next microstep.
@@ -973,8 +979,8 @@ impl UnitPlaces {
     pub const RANGE_WIDTH: u32 = 2;
     /// The words of the later places: `registers` (4), `next`, the mask (2), `derived` (4), `derived_before`.
     pub const LATER_WIDTH: u32 = 12;
-    /// The words of a later output: value, previous, changed, before, length, statement.
-    pub const OUTPUT_WIDTH: u32 = 6;
+    /// The words of a later output: value, previous, changed, before, length, first statement, statement count.
+    pub const OUTPUT_WIDTH: u32 = 7;
 
     /// The places of the unit `owner`, each section checked for its width.
     pub fn read(tables: &LibraryTables<'_>, owner: u32) -> Result<UnitPlaces, Fault> {
@@ -1046,7 +1052,7 @@ impl UnitPlaces {
         let row = rows.row(0)?;
         let outputs = UnitPlaces::rows(tables, TableSection::new(owner, TableSection::LATER_OUTPUTS), UnitPlaces::OUTPUT_WIDTH)?
             .rows()
-            .map(|output| OutputPlace { value: output[0], previous: output[1], changed: output[2], before: output[3], length: output[4], statement: output[5] })
+            .map(|output| OutputPlace { value: output[0], previous: output[1], changed: output[2], before: output[3], length: output[4], first_statement: output[5], statement_count: output[6] })
             .collect();
         Ok(LaterPlaces {
             registers: UnitPlaces::block(&row[0..4]),
