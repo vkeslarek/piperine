@@ -595,6 +595,7 @@ prescaler	the divider before a counter
 pulls	the resistors that hold a line at a level
 re	again, before a verb
 retime	to give a counter a new period
+service	what one side of a call answers for the other, of functions that cross from a copy of a library
 shifter	a peripheral that shifts bits out
 stateful	of an output that knows what it last wrote
 symbols	the names in a program's file

@@ -113,7 +113,7 @@ pub struct CopyStart {
     /// The seconds of a tick.
     pub resolution: f64,
     /// The param `watchdog` as real time.
-    pub patience: Duration,
+    pub watchdog: Duration,
     /// The flash and the static RAM of the library, when it has symbols.
     pub library: Option<[u64; 2]>,
 }
@@ -256,7 +256,7 @@ impl CopyLink {
     pub fn start(name: &str, copy: FirmwareCopy, start: CopyStart, said: &Arc<AtomicBool>) -> std::io::Result<CopyLink> {
         let service: Arc<OnceLock<CopyService>> = Arc::default();
         let (entry, own) = (copy.entry(), Arc::clone(&service));
-        let link = FirmwareLink::start(name, start.patience, move |end| own.get_or_init(|| CopyService::new(end)).run(entry, start))?;
+        let link = FirmwareLink::start(name, start.watchdog, move |end| own.get_or_init(|| CopyService::new(end)).run(entry, start))?;
         Ok(CopyLink { link, service, copy: Some(copy), name: name.to_string(), said: Arc::clone(said) })
     }
 

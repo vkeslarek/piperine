@@ -33,7 +33,7 @@ pub enum FirmwarePlace {
     /// In a library, which each start copies.
     Library(FirmwareLibrary),
     /// In a library whose file is not found; the reason.
-    Unfound(String),
+    NotFound(String),
 }
 
 impl FirmwarePlace {
@@ -42,7 +42,7 @@ impl FirmwarePlace {
         let address = entry as *const () as usize;
         let file = match FirmwarePlace::file_of(address) {
             Ok(file) => file,
-            Err(reason) => return FirmwarePlace::Unfound(reason),
+            Err(reason) => return FirmwarePlace::NotFound(reason),
         };
         let real = |path: &Path| std::fs::canonicalize(path).ok();
         if std::env::current_exe().is_ok_and(|program| real(&program) == real(&file)) {
@@ -51,7 +51,7 @@ impl FirmwarePlace {
         match OpenLibrary::of(&file) {
             // The library is open already, so this gives its own mapping again.
             Ok(own) => FirmwarePlace::Library(FirmwareLibrary { entry: address.wrapping_sub(own.export), file }),
-            Err(reason) => FirmwarePlace::Unfound(reason),
+            Err(reason) => FirmwarePlace::NotFound(reason),
         }
     }
 

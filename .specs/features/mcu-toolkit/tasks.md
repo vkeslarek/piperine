@@ -2162,7 +2162,7 @@ Proof: run device | test modulators::a_power_pwm_that_cannot_be_made_names_the_v
 Proof: run session | test mcu_chip::the_bench_supply_regulates_and_reports ... ok
 
 **C87** - `Esp32` implements `Chip`, GPIO, I2C, UART, the one-shot ADC and the power PWM, on types of its own where `esp-hal` has no impl (read from the source, not built). (DUO-02; T58)
-Proof: run esp32 | test the_chip_half_implements_the_five_capabilities ... ok
+Proof: run esp32 | test the_chip_half_implements_the_capabilities_it_claims ... ok
 
 **C88** - The description half builds on any host with no chip HAL in its graph, and the simulator runs a firmware with it. (DUO-03; T58)
 Proof: run esp32 | test the_description_half_has_no_chip_hal_in_its_graph ... ok
@@ -2255,7 +2255,7 @@ Proof: run session | test mcu_kernel::isolation_changes_no_bit ... ok
 Proof: `! { sed -n '/§8\.5\.9\*\*/,/§8\.5\.12\*\*/p' docs/spec/part_iii_structure.md; sed -n '/^#.*22\.15/,/^#.*22\.16/p' docs/spec/part_vii_stdlib.md; cat docs/abi/part_i_packaging.md docs/abi/part_iv_conformance.md; } | grep -q 'pending user'`
 
 **C118** - The chapter's every listing is a test and a row of the inventory. (DOC-02; T71)
-Proof: run book | test mcu::every_listing_of_the_chapter_is_run ... ok
+Proof: run book | test inventory_guard::every_block_of_the_book_has_one_row ... ok
 
 **C119** - Part VII specifies `std::mcu` and `std::bus`, each item verbatim (the artifacts are republished in T75). (DOC-03; T69)
 Proof: run std | test excerpts::every_item_of_the_mcu_and_bus_directories_is_in_a_fence ... ok

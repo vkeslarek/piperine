@@ -122,7 +122,7 @@ impl<F: SimulatedFirmware> McuDevice<F> {
             match FirmwarePlace::of(McuDevice::<F>::enter_copy) {
                 FirmwarePlace::Library(library) => McuDevice::<F>::copied(library, self.settings.timing, inputs.resolution, timing),
                 FirmwarePlace::Program => McuDevice::<F>::in_place(timing),
-                FirmwarePlace::Unfound(reason) => {
+                FirmwarePlace::NotFound(reason) => {
                     McuDevice::<F>::take_only_run(&reason)?;
                     McuDevice::<F>::in_place(timing)
                 }
@@ -133,7 +133,7 @@ impl<F: SimulatedFirmware> McuDevice<F> {
 
     /// Starts the firmware each time in a copy of `library`, with the core's params `params`.
     fn copied(library: FirmwareLibrary, params: TimingParams, resolution: f64, timing: FirmwareTiming) -> FirmwareLauncher {
-        let start = CopyStart { timing: params, resolution, patience: timing.watchdog, library: LimitMarks::of_library() };
+        let start = CopyStart { timing: params, resolution, watchdog: timing.watchdog, library: LimitMarks::of_library() };
         let said = Arc::new(AtomicBool::new(false));
         let name = std::any::type_name::<F>();
         let launch = move || {
