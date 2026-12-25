@@ -481,7 +481,7 @@ may run in parallel lanes.
 | T19 | The gates of ML-P6 under `quiet.sh`; `gains.md`; the suite measurement of AC 9 | M | T16, T17 |
 | T20 | The documents of §11 but the Book; the Book's sentence, its artifact and the user's review | S | T19 |
 | T21 | The full gate, once; the independent Verifier | M | T20 |
-| **Phase 5: shipped units (only if Q6 is yes; its own approval)** | | | |
+| **Phase 5: shipped units (Q6 answered yes, 2026-12-24)** | | | |
 | T22 | The key in two parts; the lookup order; no compiler looked for when nothing is to build | M | T21 |
 | T23 | `piperine bundle`: the units of a package, the manifest, the notices | M | T22 |
 | T24 | Fetch on first use, the hash check, `--offline`, the mirror; the fallback and its warning | M | T22 |

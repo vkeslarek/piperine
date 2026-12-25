@@ -1,7 +1,8 @@
 # Module Libraries Specification
 
-**Approved**: not yet. Draft of 2026-12-24 for the user's review; the open decisions are Q1 to Q8 of
-"Assumptions & Open Questions", each with its options and a recommendation.
+**Approved**: 2026-12-24 by the user, with every recommendation of Q1 to Q8, phase 2 included ("Ok, aceito as
+recomendações do module-libraries, com a fase 2"). Q1 (a), Q2 (a) behind its speed gate, Q3 (a), Q4 (a), Q5 (a),
+Q6 (a), Q7 (a), Q8 (a).
 **Status**: SPECIFIED and DESIGNED 2026-12-24 (Fable) on `plan-module-libraries`, read against
 `origin/all-join-round-4` at `2e9c801a9`. No code is written. Design: `design.md`, which also holds the first
 cut of the tasks. Executes after `spec-closure` is on `main` ("Dependencies").
@@ -391,7 +392,7 @@ runtime is one across two units.
 
 ---
 
-### P3: A release ships the standard library's models compiled (ML-P8, phase 2, its own approval)
+### P3: A release ships the standard library's models compiled (ML-P8, phase 2, approved 2026-12-24)
 
 **User Story**: As a new user, I want to simulate a circuit of standard models without installing a
 compiler or waiting two minutes for the first transistor.
