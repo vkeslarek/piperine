@@ -229,6 +229,8 @@ pub enum LanguageItem {
     Ddt,
     /// `std::core::solve::delay`, the delayed value (§14.6).
     Delay,
+    /// `std::core::solve::delay_within`, the delayed value of a delay time limited to a maximum (§14.6).
+    DelayWithin,
     /// `std::core::solve::limit`, the potential of a branch with its Newton step limited (§14.7).
     Limit,
     /// `std::core::structure::noise`, a noise source (§14.8).
@@ -617,6 +619,7 @@ impl LanguageItem {
         (LanguageItem::Panic, "core::panic", ItemShape::Function),
         (LanguageItem::Ddt, "core::solve::ddt", ItemShape::Function),
         (LanguageItem::Delay, "core::solve::delay", ItemShape::Function),
+        (LanguageItem::DelayWithin, "core::solve::delay_within", ItemShape::Function),
         (LanguageItem::Limit, "core::solve::limit", ItemShape::Function),
         (LanguageItem::Noise, "core::structure::noise", ItemShape::Module),
         (LanguageItem::Convolve, "core::solve::convolve", ItemShape::Function),
@@ -838,7 +841,7 @@ impl LanguageItem {
     /// Whether the item is one of the core functions over a carrier that read its history (§14 rule 3a): the solver keeps a site
     /// for a call of one, so an `analog` block that calls it has structure of its own.
     pub fn reads_a_carrier_history(self) -> bool {
-        matches!(self, LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Convolve | LanguageItem::LastAccepted)
+        matches!(self, LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::DelayWithin | LanguageItem::Convolve | LanguageItem::LastAccepted)
     }
 
     /// Whether the item is one of the core modules `std/core.msl` declares (§14): `extern "intrinsic"` modules whose body

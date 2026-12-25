@@ -251,19 +251,6 @@ impl Design {
         self.language_items().names(resolution, LanguageItem::OptionSome)
     }
 
-    /// Whether the pattern `pattern` matches a value that is given (`present`) or left out, of the optional enum: `Some(..)` the
-    /// first only, `None` the second only, `_` and a binder both. `None` for a pattern this does not read the value of.
-    pub fn pattern_admits(&self, pattern: PatternId, present: bool) -> Option<bool> {
-        match &self.pattern_node(pattern).kind {
-            BodyPatternKind::Wild => Some(true),
-            BodyPatternKind::Identifier { sub: None, resolution: PomResolution::Unresolved, .. } => Some(true),
-            BodyPatternKind::Identifier { sub: None, resolution, .. } => self.language_items().names(*resolution, LanguageItem::OptionNone).then_some(!present),
-            BodyPatternKind::Path(path) => self.language_items().names(self.path_resolution(*path), LanguageItem::OptionNone).then_some(!present),
-            BodyPatternKind::TupleStruct { path, .. } => self.names_some_constructor(self.path_resolution(*path)).then_some(present),
-            _ => None,
-        }
-    }
-
     /// The value input of the enclosing module that `expr` forwards: a port of a value type that `expr` is, once what only
     /// passes a value on is looked through. A param, a `let` or a `const` is no value input.
     pub fn input_it_forwards(&self, expr: BodyExpressionId) -> Option<DeclarationId> {

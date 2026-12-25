@@ -204,13 +204,25 @@ pub mod solve {
     #[stage(continuous)]
     pub extern "intrinsic" fn ddt<N: Continuous>(a: N, b: Option<N>) -> f64;
 
-    /// The potential of the branch as it was `td` ago, `td` at most `max` when `max` is given, its history read between
-    /// accepted points by `order`, `Linear` when left out (§14.6).
+    /// The potential of the branch as it was `td` ago, its history read between accepted points by `order`, `Linear` when
+    /// left out; the line kept is as long as `td` (§14.6).
     #[stage(continuous)]
     pub extern "intrinsic" fn delay<N: Continuous>(
         a: N,
+        #[stage(analysis)]
         td: f64,
-        max: Option<f64>,
+        #[stage(const)]
+        order: Option<DelayInterpolation>,
+        b: Option<N>,
+    ) -> f64;
+
+    /// The potential of the branch as it was `td` ago, `td` limited to `max`, which is the length of the line kept (§14.6).
+    #[stage(continuous)]
+    pub extern "intrinsic" fn delay_within<N: Continuous>(
+        a: N,
+        td: f64,
+        #[stage(analysis)]
+        max: f64,
         #[stage(const)]
         order: Option<DelayInterpolation>,
         b: Option<N>,

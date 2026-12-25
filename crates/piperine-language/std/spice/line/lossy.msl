@@ -607,13 +607,13 @@ analog for LossyTransmissionLine {
         LineCase::Lc => {
             let admittance = (c / l).sqrt();
             let delay_time = (l * c).sqrt() * len;
-            let delayed_two = delay(wave_two, delay_time, None, order: interpolation.order());
+            let delayed_two = delay(wave_two, delay_time, order: interpolation.order());
             let from_two = if seeded && analysis(Analysis::Transient) && now() < delay_time {
                 admittance * v2.unwrap_or(0.0) + i2.unwrap_or(0.0)
             } else {
                 delayed_two
             };
-            let delayed_one = delay(wave_one, delay_time, None, order: interpolation.order());
+            let delayed_one = delay(wave_one, delay_time, order: interpolation.order());
             let from_one = if seeded && analysis(Analysis::Transient) && now() < delay_time {
                 admittance * v1.unwrap_or(0.0) + i1.unwrap_or(0.0)
             } else {
@@ -637,13 +637,13 @@ analog for LossyTransmissionLine {
             let delay_time = (l * c).sqrt() * len;
             let alpha = 0.5 * r / l;
             let attenuation = (-alpha * delay_time).exp();
-            let delayed_two = delay(wave_two, delay_time, None, order: interpolation.order());
+            let delayed_two = delay(wave_two, delay_time, order: interpolation.order());
             let from_two = if seeded && analysis(Analysis::Transient) && now() < delay_time {
                 admittance * v2.unwrap_or(0.0) + i2.unwrap_or(0.0)
             } else {
                 delayed_two
             };
-            let delayed_one = delay(wave_one, delay_time, None, order: interpolation.order());
+            let delayed_one = delay(wave_one, delay_time, order: interpolation.order());
             let from_one = if seeded && analysis(Analysis::Transient) && now() < delay_time {
                 admittance * v1.unwrap_or(0.0) + i1.unwrap_or(0.0)
             } else {

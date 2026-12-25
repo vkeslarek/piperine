@@ -93,12 +93,15 @@ impl PositionRow {
             (_, Stage::Const) => Some(&Self::STAGED_CONST),
             (Some(LanguageItem::Cross), Stage::Param) => Some(&Self::STAGED_CROSS),
             (Some(LanguageItem::Convolve), Stage::Analysis) => Some(&Self::STAGED_CONVOLVE),
+            (Some(LanguageItem::Delay | LanguageItem::DelayWithin), Stage::Analysis) => Some(&Self::STAGED_ANALYSIS),
             _ => None,
         }
     }
 
     /// The clause of row 5 for a `const` parameter whose item gives no code of its own.
     const STAGED_CONST: PositionRow = PositionRow::clause(Stage::Const, true, InstancePlacement::Refused("E0352", ""), &["E0188"]);
+    /// The clause of row 5 for the `td` of `delay` and the `max` of `delay_within`.
+    const STAGED_ANALYSIS: PositionRow = PositionRow::clause(Stage::Analysis, false, InstancePlacement::Allowed, &["E0188"]);
     /// The clause of row 5 for the `ttol` and `etol` of `cross`.
     const STAGED_CROSS: PositionRow = PositionRow::clause(Stage::Param, false, InstancePlacement::No, &["E0444", "E0510"]);
     /// The clause of row 5 for the kernel inputs of `convolve`.
@@ -155,8 +158,8 @@ impl PositionRow {
     }
 }
 
-/// The rows of T1, in the order of B.2.1. Rows 17 and 19 are retired (row 5 holds them) and their numbers are not reused.
-pub const POSITIONS: [PositionRow; 22] = [
+/// The rows of T1, in the order of B.2.1. Rows 15, 17 and 19 are retired (row 5 holds them) and their numbers are not reused.
+pub const POSITIONS: [PositionRow; 21] = [
     PositionRow {
         number: 1,
         position: "initializer of a `const`; array length; bound of a range index; const generic argument; discriminant; `where` of a `fn`",
@@ -326,18 +329,6 @@ pub const POSITIONS: [PositionRow; 22] = [
         calls_content: false,
     },
     PositionRow {
-        number: 15,
-        position: "`td` of `delay` when `max` is left out; `max` of `delay` (whether it is given: †, §8.1.2)",
-        structural: false,
-        admits: Admits::Stage(Stage::Analysis),
-        emits: Emits::No,
-        places: InstancePlacement::Allowed,
-        codes: &["E0452"],
-        analysis_code: None,
-        judged: true,
-        calls_content: false,
-    },
-    PositionRow {
         number: 16,
         position: "selector of a contribution to a branch that has a potential contribution (§11 rule 3)",
         structural: false,
@@ -363,7 +354,7 @@ pub const POSITIONS: [PositionRow; 22] = [
     },
     PositionRow {
         number: 20,
-        position: "body `let`; operand of a module with a result; result expression; event head of `on`; the operands of the core modules; the arguments of a function over a carrier (`ddt`, `delay`, `last_accepted`, `convolve`) other than the carrier and other than those rows 5 and 15 name (`td` when `max` is given)",
+        position: "body `let`; operand of a module with a result; result expression; event head of `on`; the operands of the core modules; the arguments of a function over a carrier (`ddt`, `delay`, `delay_within`, `last_accepted`, `convolve`) other than the carrier and other than those row 5 names",
         structural: false,
         admits: Admits::Stage(Stage::Linearized),
         emits: Emits::No,
