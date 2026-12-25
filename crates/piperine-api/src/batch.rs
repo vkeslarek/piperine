@@ -39,6 +39,8 @@ mod search;
 mod sweep;
 mod vary;
 
+pub use sweep::SweepReport;
+
 /// A sweep over the product of its axes, the last moving fastest.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sweep {
@@ -371,14 +373,27 @@ pub enum Batch {
 /// What a batch gives, one kind for each result.
 #[derive(Debug)]
 pub enum BatchReport {
-    /// The one table of a sweep.
-    Sweep(Table),
+    /// The one table of a sweep, and how its points ended.
+    Sweep(SweepReport),
     /// The report of a Monte Carlo run.
     MonteCarlo(MonteCarloReport),
     /// The report at each point of a sweep, in order.
     SweptMonteCarlo(Vec<SweptReport>),
     /// The report of an optimization, of margins or of a yield.
     Optimize(OptimizeReport),
+}
+
+impl BatchReport {
+    /// Whether the batch passes: nothing it ran failed, and it simulated something. An optimization that gives a candidate at
+    /// all gives one that passes (with none it is `Failure::Infeasible`).
+    pub fn passed(&self) -> bool {
+        match self {
+            BatchReport::Sweep(report) => report.passed(),
+            BatchReport::MonteCarlo(report) => report.passed(),
+            BatchReport::SweptMonteCarlo(points) => points.iter().all(SweptReport::passed),
+            BatchReport::Optimize(_) => true,
+        }
+    }
 }
 
 /// The Monte Carlo run at one point of a sweep.

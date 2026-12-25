@@ -3,7 +3,7 @@
 use super::axis::SweepGrid;
 use super::point::PointOutcome;
 use super::runner::BatchRunner;
-use super::{BatchOptions, BatchSink, Sweep};
+use super::{BatchOptions, BatchSink, PointResult, Sweep};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
@@ -34,17 +34,76 @@ impl Sweep {
     /// An axis of no param is `E0801`, an axis of no point `P0010` and a value its param cannot take `E0802`, before any point
     /// runs. A value a `where` refuses is a point that is not simulated ([`Failure::is_refused_by_where`]).
     pub fn run(&self, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<Table, Failure> {
+        self.report(design, spec, options, sink).map(|report| report.table)
+    }
+
+    /// [`Sweep::run`] with how the points ended beside the table.
+    pub(crate) fn report(&self, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<SweepReport, Failure> {
         let mut grid = SweepGrid::of(self, design.ir(), design.ir().top().path())?;
         grid.refuse_unreadable(&ParamTrial::of(design, &spec.point())?)?;
         let mut table = SweepTable::new(grid.labels());
+        let mut report = SweepReport::default();
         BatchRunner::new(design, spec, options).run(&mut grid, &mut |outcome: PointOutcome| {
             let shown = outcome.shown().and_then(|result| {
                 table.push(&outcome.values, &result.table)?;
                 Ok(result)
             });
+            report.count(&shown);
             sink.point(outcome.index, &outcome.values, &shown);
         })?;
-        Ok(table.table())
+        report.table = table.table();
+        Ok(report)
+    }
+}
+
+/// What a sweep gives: its one table and how its points ended.
+#[derive(Debug, Default)]
+pub struct SweepReport {
+    /// The rows of the points that ran, each after the values of its point.
+    pub table: Table,
+    /// How many points ended.
+    pub points: usize,
+    /// How many of them ran and gave their rows.
+    pub simulated: usize,
+    /// How many gave none for a reason other than a `where` that refuses their values.
+    pub stopped: usize,
+    /// How many of those that ran had a model that called `fatal`.
+    pub fatal: usize,
+    /// How many of those that ran with no `fatal` fail a check.
+    pub unmet: usize,
+}
+
+impl SweepReport {
+    /// How many points fail a judged sweep.
+    pub fn failed(&self) -> usize {
+        self.stopped + self.fatal + self.unmet
+    }
+
+    /// Whether every point that could run did, to its end: what a sweep that judges nothing is asked.
+    pub fn completed(&self) -> bool {
+        self.stopped + self.fatal == 0
+    }
+
+    /// Whether the sweep passes: no point failed, and one was simulated, for a run that judged nothing passes nothing.
+    pub fn passed(&self) -> bool {
+        self.failed() == 0 && self.simulated > 0
+    }
+
+    /// Counts how the point that gave `result` ended.
+    fn count(&mut self, result: &Result<PointResult, Failure>) {
+        self.points += 1;
+        match result {
+            Ok(point) => {
+                self.simulated += 1;
+                if point.verdict.fatal().is_some() {
+                    self.fatal += 1;
+                } else if !point.verdict.passed() {
+                    self.unmet += 1;
+                }
+            }
+            Err(failure) if !failure.is_refused_by_where() => self.stopped += 1,
+            Err(_) => {}
+        }
     }
 }
 

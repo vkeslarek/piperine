@@ -426,6 +426,17 @@ Batch	-	exception	the three methods of a project are the kinds of batch
 Batch::of	-	exception	the three methods of a project are the kinds of batch
 Batch::run	-	exception	the three methods of a project are the kinds of batch
 BatchReport	-	exception	each method returns its own report
+SweepReport	-	exception	Python's `sweep` gives the table
+SweepReport.table	-	exception	Python's `sweep` gives the table
+SweepReport.points	-	exception	Python's `sweep` gives the table
+SweepReport.simulated	-	exception	Python's `sweep` gives the table
+SweepReport.stopped	-	exception	Python's `sweep` gives the table
+SweepReport.fatal	-	exception	Python's `sweep` gives the table
+SweepReport.unmet	-	exception	Python's `sweep` gives the table
+SweepReport::failed	-	exception	the rule the command line judges a sweep by; Python's `sweep` gives the table
+SweepReport::completed	-	exception	the rule the command line judges a sweep by; Python's `sweep` gives the table
+SweepReport::passed	-	exception	the rule the command line judges a sweep by; Python's `sweep` gives the table
+BatchReport::passed	-	exception	the rule of a batch's verdict; each Python method returns its own report
 BatchOptions::MOST_AT_ONCE	-	exception	the highest `jobs`, which a refusal of the engine names
 BatchOptions::points_at_once	-	exception	the header of the command line reads it; Python names the number with `jobs=`
 BatchOptions	-	exception	keywords: `jobs=` and `cancel=`

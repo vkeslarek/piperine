@@ -97,7 +97,7 @@ pub mod verdict;
 pub use advanced::Advanced;
 pub use batch::{
     Batch, BatchOptions, BatchReport, BatchSink, CheckVerdict, Combine, Distribution, DrawOutcome, DrawResult, DrawScope, Method, MonteCarlo, MonteCarloReport, Objective,
-    Optimize, OptimizeReport, OptimizeStop, PointResult, Spread, Sweep, SweepAxis, SweptReport, Unwatched, Vary,
+    Optimize, OptimizeReport, OptimizeStop, PointResult, Spread, Sweep, SweepAxis, SweepReport, SweptReport, Unwatched, Vary,
 };
 pub use cancel::CancelToken;
 pub use compiled_design::CompiledDesign;
