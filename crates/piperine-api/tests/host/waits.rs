@@ -311,3 +311,23 @@ fn a_carrier_wait_in_a_fused_run_is_p0014() {
     }
     Waits::assert_at(Waits::until(&mut session, Wait::Time(1.5e-7)).at, 1.5e-7, 0);
 }
+
+#[test]
+fn a_print_reads_a_potential_written_as_one_and_refuses_a_difference() {
+    // `v(<node>)` is the probe of the node, in a column of the node's path; a difference of two is not printed
+    let printing = |entry: &str| RequestOverrides { print: vec![entry.to_string()], ..RequestOverrides::default() };
+    let mut written = Waits::session(DESIGN, 1e-6, 1e-7, printing("v(out)"));
+    let mut plain = Waits::session(DESIGN, 1e-6, 1e-7, printing("out"));
+    let table = |session: &mut Session| session.run(&mut piperine_parity::sinks::Ignore).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table(&mut written), table(&mut plain));
+    let directory = tempfile::tempdir().expect("tmp");
+    let file = directory.path().join("bench.msl");
+    std::fs::write(&file, DESIGN).expect("write");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), ..printing("v(a, out)") };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    match Session::open(&project, &spec, &CompileCache::shared().settings()).map(|_| ()) {
+        Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("`v(a, out)`"), "{message}"),
+        other => panic!("E0801, found {other:?}"),
+    }
+}

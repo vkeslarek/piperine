@@ -564,6 +564,18 @@ mod tests {
     }
 
     #[test]
+    fn a_noise_plot_draws_its_densities_over_the_frequency() {
+        let row = |f: f64, density: f64| vec![TableCell::Real(f), TableCell::Real(density)];
+        let table = Table { columns: vec!["freq".into(), "onoise".into()], rows: vec![row(1e3, 4e-9), row(1e5, 1e-9)].into() };
+        let noise = |grid| RequestAnalysis::Noise { output: "out".into(), input: None, from: 1e3, to: 1e5, grid };
+        let plot = Plot::of(&table, &noise(RequestGrid::PerDecade(1))).expect("a plot");
+        assert_eq!(plot.panels.len(), 1);
+        assert!(plot.panels[0].horizontal_axis.log);
+        assert_eq!((plot.panels[0].series[0].label.as_str(), plot.panels[0].series[0].runs[0].len()), ("onoise", 2));
+        assert!(!Plot::of(&table, &noise(RequestGrid::Points(2))).expect("a plot").panels[0].horizontal_axis.log);
+    }
+
+    #[test]
     fn an_operating_point_has_nothing_to_plot() {
         // CLI-22 AC 8: P0010 saying so
         let table = Table { columns: vec!["signal".into(), "value".into()], rows: vec![vec![TableCell::Text("a".into()), TableCell::Real(1.0)]].into() };
