@@ -54,6 +54,9 @@ pub(in crate::elaboration) struct StructureTables {
     pub(in crate::elaboration) generated: GeneratedItems,
     /// The values of the key params of the body being lowered: what its initial values fold over.
     pub(in crate::elaboration) body_keys: Bindings,
+    /// Every param of the body being lowered at the value the body fixes it at or at its default, found once for the defaults a host
+    /// recomputes and once for the initial values it moves (`body.rs`): each of them reads the whole table.
+    pub(super) body_defaults: Option<Bindings>,
     /// The reach frame of each child a frame reads, by the frame that reads it and the placement (`reach/fields.rs`).
     pub(super) reach_frames: BTreeMap<(usize, PlacementKey), usize>,
     /// What the design reads through a child of a child, by module (`reach/demands.rs`).
@@ -107,6 +110,7 @@ impl StructureTables {
             placed_children: BTreeMap::new(),
             generated: GeneratedItems::default(),
             body_keys: Bindings::new(),
+            body_defaults: None,
             reach_frames: BTreeMap::new(),
             nested_demands: demands,
             refused_modules: BTreeSet::new(),

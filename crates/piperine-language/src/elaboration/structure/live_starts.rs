@@ -108,6 +108,8 @@ impl StructureLowering<'_, '_, '_> {
     /// Gives each initial value over params the body being lowered holds a param, after the params `params` it has: the param it
     /// names, or one the elaborator adds.
     pub(super) fn lower_live_starts(&mut self, scope: &ElaboratorScope, params: &mut Vec<BodyParam>) {
+        // an initial value may read what the body has learned of its instances since its params were lowered
+        self.state.structure.body_defaults = None;
         for written in std::mem::take(&mut self.state.digital.structure.written_starts) {
             let Some(value) = self.lower_over_params(scope, written.expression) else { continue };
             if self.type_of(value) != written.value_type {

@@ -232,6 +232,7 @@ impl StructureLowering<'_, '_, '_> {
             scope.values.params.insert(*param, index as u32);
         }
         let mut param_specs = Vec::new();
+        self.state.structure.body_defaults = None;
         for param in &params {
             if let Some(spec) = self.lower_param(&mut scope, module, *param) {
                 param_specs.push(spec);
@@ -414,7 +415,7 @@ impl StructureLowering<'_, '_, '_> {
             // a default over a param the host may set is recomputed when it does (§8.1.16)
             Err(ConstFault::UnboundParam { .. }) if !structural && let Some(expression) = plan.default_over_params => {
                 self.lower_live_default(scope, param, &ty, expression)?;
-                self.default_over_defaults(module, param)
+                self.defaults_of_the_body().and_then(|bindings| bindings.get(param))
             }
             Err(fault) => {
                 self.const_fault(&fault, "a param default");
@@ -439,17 +440,14 @@ impl StructureLowering<'_, '_, '_> {
         Some(())
     }
 
-    /// The value of the param `param` of `module` when every param before it is at its default, or at the value the body fixes it
-    /// at; `None` when one of them has none or the default does not fold over them.
-    fn default_over_defaults(&mut self, module: DeclarationId, param: DeclarationId) -> Option<TypeConstant> {
-        self.bindings_at_defaults(module)?.get(param)
-    }
-
     /// The params of the module whose body is lowered, each at the value the body fixes it at or at its default; one with no default
-    /// is not bound.
+    /// is not bound. The table is kept, so a chain of params folds each default once.
     pub(super) fn defaults_of_the_body(&mut self) -> Option<Bindings> {
-        let module = self.state.structure.frames[0].module;
-        self.bindings_at_defaults(module)
+        if self.state.structure.body_defaults.is_none() {
+            let module = self.state.structure.frames[0].module;
+            self.state.structure.body_defaults = self.bindings_at_defaults(module);
+        }
+        self.state.structure.body_defaults.clone()
     }
 
     /// The params of `module`, each at the value the body fixes it at or at its default over the ones before it; one with no default
