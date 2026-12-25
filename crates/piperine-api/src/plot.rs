@@ -8,7 +8,7 @@
 //! y range is the data's range widened to the enclosing ticks; the x range is the data's.
 
 use crate::failure::Failure;
-use crate::request::{RequestAnalysis, RequestGrid};
+use crate::request::{RequestAnalysis, ResultAxis};
 use crate::table::{TableCell, Table};
 
 mod family;
@@ -251,7 +251,7 @@ enum Kind {
 
 impl Plot {
     /// The plot of `table`, the result of `analysis`: a `transient` or `dc` table is one panel
-    /// with the first column as the x axis; an `ac` table is the magnitude in dB over the phase
+    /// with the first column as the x axis, as is a `noise` table, whose densities are over the frequency; an `ac` table is the magnitude in dB over the phase
     /// in degrees. `P0010` for an operating point, which has nothing to plot.
     pub fn of(table: &Table, analysis: &RequestAnalysis) -> Result<Plot, Failure> {
         Plot::drawn(&[PlotMember::of(String::new(), table)?], analysis)
@@ -259,13 +259,12 @@ impl Plot {
 
     /// The curves of `members` on one set of axes, each member over its own abscissae.
     fn drawn(members: &[PlotMember], analysis: &RequestAnalysis) -> Result<Plot, Failure> {
-        match analysis {
-            RequestAnalysis::Op => Err(Failure::Host { code: "P0010", message: "an operating point has nothing to plot".into() }),
-            RequestAnalysis::Ac { grid, .. } => Plot::frequency(members, matches!(grid, RequestGrid::PerDecade(_))),
-            RequestAnalysis::Dc { .. } | RequestAnalysis::Transient { .. } | RequestAnalysis::Pss { .. } => Plot::against_first_column(members),
-            RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sensitivity { .. } | RequestAnalysis::Noise { .. } | RequestAnalysis::Sp { .. } => {
-                Err(Failure::Host { code: "P0010", message: format!("a `{}` run has nothing to plot: its result is a table of values, not a curve", analysis.name()) })
-            }
+        match analysis.axis() {
+            ResultAxis::Point => Err(Failure::Host { code: "P0010", message: "an operating point has nothing to plot".into() }),
+            ResultAxis::Frequency { log, phasors: true } => Plot::frequency(members, log),
+            ResultAxis::Frequency { log, phasors: false } => Plot::against_first_column(members, log),
+            ResultAxis::Swept | ResultAxis::Time => Plot::against_first_column(members, false),
+            ResultAxis::Values => Err(Failure::Host { code: "P0010", message: format!("a `{}` run has nothing to plot: its result is a table of values, not a curve", analysis.name()) }),
         }
     }
 
@@ -296,7 +295,7 @@ impl Plot {
     }
 
     /// Plots real series and discrete lanes against the first column of their member.
-    fn against_first_column(members: &[PlotMember]) -> Result<Plot, Failure> {
+    fn against_first_column(members: &[PlotMember], log: bool) -> Result<Plot, Failure> {
         let xs = members.iter().map(|member| Plot::abscissae(&member.table)).collect::<Result<Vec<_>, Failure>>()?;
         let columns = |wanted: fn(&Kind) -> bool| -> Vec<(usize, usize)> {
             members.iter().enumerate().flat_map(|(m, member)| (1..member.table.columns.len()).filter(move |c| wanted(&Plot::kind(&member.table, *c))).map(move |c| (m, c))).collect()
@@ -313,7 +312,7 @@ impl Plot {
         if area.height < MIN_AREA {
             return Err(Failure::Host { code: "P0010", message: format!("a plot draws at most {} discrete signals, found {}", ((HEIGHT_ONE - TOP - BOTTOM - MIN_AREA) / LANE) as usize, discretes.len()) });
         }
-        let x = Axis::spanning(title, x_min, x_max, false);
+        let x = Axis::spanning(title, x_min, x_max, log);
         let y = Axis::widened("value", y_range.0, y_range.1);
         let series = reals.iter().map(|&(m, c)| Plot::series(&members[m].label(&members[m].table.columns[c]), &xs[m], &members[m].table, c, &x, &y, area, |v| Some(v))).collect();
         let lanes = discretes

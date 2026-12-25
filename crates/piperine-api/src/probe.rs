@@ -191,6 +191,25 @@ pub enum Column {
     },
 }
 
+/// A potential as a probe writes it: `v(<node>)`, against ground, or `v(<node>, <node>)`.
+pub(crate) struct Potential<'a> {
+    /// The node whose potential is read.
+    pub(crate) plus: &'a str,
+    /// The node it is read against, when the entry writes one.
+    pub(crate) minus: Option<&'a str>,
+}
+
+impl<'a> Potential<'a> {
+    /// The nodes of `entry` when it is written `v(...)`; `None` for any other entry.
+    pub(crate) fn read(entry: &'a str) -> Option<Potential<'a>> {
+        let inner = entry.trim().strip_prefix("v(").and_then(|rest| rest.strip_suffix(')'))?;
+        Some(match inner.split_once(',') {
+            Some((plus, minus)) => Potential { plus: plus.trim(), minus: Some(minus.trim()) },
+            None => Potential { plus: inner.trim(), minus: None },
+        })
+    }
+}
+
 /// The branch an instance's source current is read from (`Probe::source_flow`).
 pub(crate) struct SourceFlow {
     /// The index of the branch among the body's.
@@ -224,10 +243,17 @@ impl<'a> NamedFlow<'a> {
 }
 
 impl Probe {
-    /// The probe `entry` names: `i(<instance>)` or a node or net path, each in full or relative
+    /// The probe `entry` names: `i(<instance>)`, `v(<node>)` or a node or net path, each in full or relative
     /// to `top`; `E0801` when it names nothing of `ir`.
     pub fn resolve(ir: &Ir, top: &str, entry: &str) -> Result<Probe, Failure> {
         let full = |path: &str| [path.to_string(), format!("{top}.{path}")];
+        if let Some(Potential { plus, minus }) = Potential::read(entry) {
+            if minus.is_some() {
+                return Err(Probe::nothing(entry, "a difference of potentials is read by the `output` of a `noise` run and by a wait on a crossing: print each node"));
+            }
+            let found = Probe::resolve(ir, top, plus)?;
+            return if matches!(found, Probe::Node { .. }) || found.is_explicit_node() { Ok(found) } else { Err(Probe::nothing(entry, &format!("`{plus}` is not a node"))) };
+        }
         if let Some(inner) = entry.strip_prefix("i(").and_then(|rest| rest.strip_suffix(')')) {
             let Some(named) = NamedFlow::of(ir, top, entry, inner.trim()) else { return Err(Probe::missing(ir, top, entry, "no instance of that path")) };
             let NamedFlow { path, holder, source } = named?;
@@ -807,7 +833,7 @@ impl Probe {
     /// Those of `defaults`, the signals of the top, that a run of `analysis` with no `print` gives: every one it can print, and
     /// none where the table is no list of signals.
     pub(crate) fn printed_by_default(analysis: &RequestAnalysis, defaults: Vec<Probe>) -> Vec<Probe> {
-        if matches!(analysis, RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sp { .. }) {
+        if !analysis.prints_signals() {
             return Vec::new();
         }
         defaults.into_iter().filter(|probe| probe.outside(analysis, &probe.label()).is_none()).collect()

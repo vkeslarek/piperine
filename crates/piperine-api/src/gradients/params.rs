@@ -79,7 +79,7 @@ impl GradientParams {
     /// `P0010` for an analysis that computes no gradient. The rules of the keys refuse it first in a request read from a manifest
     /// or a command line; a host may write its request itself.
     fn refuse_analysis(spec: &RunSpec) -> Result<(), Failure> {
-        if spec.gradients.is_empty() || matches!(spec.analysis, RequestAnalysis::Op | RequestAnalysis::Dc { .. } | RequestAnalysis::Transient { .. }) {
+        if spec.gradients.is_empty() || spec.analysis.gives_gradients() {
             return Ok(());
         }
         let message = format!("run `{}`: `gradients` is not read by a `{}` run: `op`, `dc` and `transient` give gradients", spec.name, spec.analysis.name());

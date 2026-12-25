@@ -87,12 +87,12 @@ impl Rules<'_> {
         value.as_ref().ok_or_else(|| self.missing(key, analysis))
     }
 
-    /// `key` must be a finite number: an end of a sweep.
-    fn finite(&self, key: &str, value: f64) -> Result<(), Failure> {
-        if value.is_finite() {
-            return Ok(());
+    /// `analysis`, whose ends of a sweep a run takes ([`RequestAnalysis::checked`]); a refusal is placed at the key at fault.
+    fn in_range(&self, analysis: RequestAnalysis) -> Result<RequestAnalysis, Failure> {
+        match analysis.checked() {
+            Ok(()) => Ok(analysis),
+            Err(fault) => Err(self.fault(self.keys.at(fault.key), format!("run `{}`: {}", self.name, fault.message), fault.label)),
         }
-        Err(self.fault(self.keys.at(key), format!("run `{}`: `{key}` must be a finite number, found {value}", self.name), "not finite"))
     }
 
     /// `key`, when given, must be greater than 0 and finite: no option gives infinity a meaning, a key left out is what bounds nothing.
@@ -173,11 +173,11 @@ impl Rules<'_> {
     /// The keys whose meaning belongs to `analysis`; an analysis that is none is refused.
     fn reads(&self, analysis: &str) -> Result<&'static [&'static str], Failure> {
         Ok(match analysis {
-            "op" => &["gradients"],
-            "dc" => &["sweep", "from", "to", "step", "plot", "gradients"],
+            "op" => &[],
+            "dc" => &["sweep", "from", "to", "step", "plot"],
             "ac" => &["from", "to", "per_decade", "points", "plot"],
-            "noise" => &["output", "input", "from", "to", "per_decade", "points"],
-            "transient" => &["stop", "max_step", "print_step", "from", "plot", "gradients"],
+            "noise" => &["output", "input", "from", "to", "per_decade", "points", "plot"],
+            "transient" => &["stop", "max_step", "print_step", "from", "plot"],
             "tf" | "pz" => &["input", "output"],
             "sens" => &["wrt"],
             "pss" => &["period", "tstab", "max_step", "print_step", "plot"],
@@ -195,7 +195,8 @@ impl Rules<'_> {
 
     /// A key of another analysis than `analysis` is refused.
     fn refuse_foreign_keys(&self, analysis: &str, reads: &[&str]) -> Result<(), Failure> {
-        if let Some(key) = ANALYSIS_KEYS.iter().find(|k| self.keys.has(k) && !reads.contains(k)) {
+        let given = |key: &str| reads.contains(&key) || (key == "gradients" && RequestAnalysis::GIVE_GRADIENTS.contains(&analysis));
+        if let Some(key) = ANALYSIS_KEYS.iter().find(|k| self.keys.has(k) && !given(k)) {
             let nothing = if *key == "plot" && analysis == "op" { ": an operating point has nothing to plot" } else { "" };
             let message = format!("run `{}`: `{key}` is not read by a `{analysis}` run{nothing}", self.name);
             return Err(self.fault(self.keys.at(key), message, &format!("not a key of `{analysis}`")));
@@ -303,10 +304,7 @@ impl Rules<'_> {
         let from = *self.needed("from", &keys.values.from, "dc")?;
         let to = *self.needed("to", &keys.values.to, "dc")?;
         let step = *self.needed("step", &keys.values.step, "dc")?;
-        self.finite("from", from)?;
-        self.finite("to", to)?;
-        PointLimit::sweep(from, to, step).map_err(|fault| self.fault(keys.at("step"), format!("run `{}`: {}", self.name, fault.message()), fault.label()))?;
-        Ok(RequestAnalysis::Dc { sweep: sweep.clone(), from, to, step })
+        self.in_range(RequestAnalysis::Dc { sweep: sweep.clone(), from, to, step })
     }
 
     /// The frequency grid of an `ac`, a `noise` or an `sp` run: exactly one of `per_decade` and `points`.
@@ -332,46 +330,19 @@ impl Rules<'_> {
         }
     }
 
-    /// The range of a sweep over frequency, `from` and `to`: from above 0 up.
-    fn frequency_range(&self, analysis: &str) -> Result<(f64, f64), Failure> {
-        let keys = self.keys;
-        let from = *self.needed("from", &keys.values.from, analysis)?;
-        let to = *self.needed("to", &keys.values.to, analysis)?;
-        self.finite("to", to)?;
-        if !(from.is_finite() && from > 0.0) {
-            return Err(self.fault(keys.at("from"), format!("run `{}`: `from` must be greater than 0, found {from}", self.name), "not greater than 0"));
-        }
-        if to < from {
-            let message = format!("run `{}`: `to` ({to}) is less than `from` ({from})", self.name);
-            return Err(self.fault(keys.at("to"), message, "less than `from`"));
-        }
-        Ok((from, to))
-    }
-
-    /// The grid of the run may not give more frequencies from `from` to `to` than the limit.
-    fn counted(&self, grid: RequestGrid, from: f64, to: f64) -> Result<(), Failure> {
-        if PointLimit::frequencies(grid, from, to).is_some() {
-            return Ok(());
-        }
-        let (key, n) = match grid {
-            RequestGrid::PerDecade(n) => ("per_decade", n),
-            RequestGrid::Points(n) => ("points", n),
-        };
-        let message = format!("run `{}`: `{key}` {n} from {from} to {to} hertz gives more than {} frequencies", self.name, PointLimit::MOST);
-        Err(self.fault(self.keys.at(key), message, "too many frequencies"))
-    }
-
     /// An `ac` or a `noise` run: a grid and a range.
     fn frequency(&self, analysis: &str) -> Result<RequestAnalysis, Failure> {
         let keys = self.keys;
         let grid = self.grid(analysis)?;
-        let (from, to) = self.frequency_range(analysis)?;
-        self.counted(grid, from, to)?;
+        let from = *self.needed("from", &keys.values.from, analysis)?;
+        let to = *self.needed("to", &keys.values.to, analysis)?;
         if analysis == "ac" {
-            return Ok(RequestAnalysis::Ac { from, to, grid });
+            return self.in_range(RequestAnalysis::Ac { from, to, grid });
         }
-        let output = self.needed("output", &keys.values.output, "noise")?;
-        Ok(RequestAnalysis::Noise { output: output.clone(), input: keys.values.input.clone(), from, to, grid })
+        // the range is judged before `output` is asked for
+        let noise = |output: String| RequestAnalysis::Noise { output, input: keys.values.input.clone(), from, to, grid };
+        self.in_range(noise(String::new()))?;
+        Ok(noise(self.needed("output", &keys.values.output, "noise")?.clone()))
     }
 
     /// An `sp` run: at least one port, a reference impedance above 0 for each, a grid and a range.
@@ -383,9 +354,9 @@ impl Rules<'_> {
         }
         let z0 = self.impedances(ports.len())?;
         let grid = self.grid(analysis)?;
-        let (from, to) = self.frequency_range(analysis)?;
-        self.counted(grid, from, to)?;
-        Ok(RequestAnalysis::Sp { ports: ports.clone(), z0, from, to, grid })
+        let from = *self.needed("from", &self.keys.values.from, analysis)?;
+        let to = *self.needed("to", &self.keys.values.to, analysis)?;
+        self.in_range(RequestAnalysis::Sp { ports: ports.clone(), z0, from, to, grid })
     }
 
     /// The reference impedance of each of `count` ports: the one given for all, one for each, or 50 ohms.

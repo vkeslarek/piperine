@@ -240,6 +240,17 @@ pub struct PointResult {
     pub yield_share: Option<f64>,
 }
 
+impl PointResult {
+    /// Whether the candidate of an optimization this point is can be its answer: the draws of a yield candidate have a share
+    /// above 0, and any other point passes by the rule a draw passes by, under `constraints`.
+    pub fn is_feasible(&self, constraints: &[String]) -> bool {
+        match self.yield_share {
+            Some(share) => share > 0.0,
+            None => DrawResult::of(&self.verdict).passed(constraints),
+        }
+    }
+}
+
 /// What a host lends a batch to observe it: each point as it is done, in the order of the points.
 pub trait BatchSink {
     /// The point `index`, with the value of each param it sets by full path, and its result or why it has none.

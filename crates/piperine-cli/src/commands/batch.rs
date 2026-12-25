@@ -9,7 +9,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use piperine_api::{
-    Batch, BatchOptions, BatchReport, BatchSink, CheckVerdict, Code, CompiledDesign, CsvTable, DrawOutcome, DrawResult, Failure, HostValue, JsonRecord, MonteCarloReport,
+    Batch, BatchOptions, BatchReport, BatchSink, Code, CompiledDesign, CsvTable, Failure, HostValue, JsonRecord, MonteCarloReport,
     OptimizeReport, Plot, PointResult, Project, RunSpec, Settings, SweptReport, Table, TargetMargin,
 };
 
@@ -481,17 +481,12 @@ impl BatchPrinter {
             return;
         }
         let (margins, state) = match result {
-            Ok(PointResult { yield_share: Some(share), .. }) => {
-                (vec![("yield".to_string(), *share)], if *share > 0.0 { CandidateState::Feasible } else { CandidateState::Infeasible })
-            }
             Ok(point) => {
-                let targets = point.verdict.targets();
-                let requires =
-                    point.verdict.requires().iter().map(|(name, passed)| (name.clone(), if *passed { CheckVerdict::Pass } else { CheckVerdict::Fail })).collect();
-                let judged = DrawResult { targets: targets.to_vec(), requires, fatal: point.verdict.fatal().is_some() };
-                let feasible = DrawOutcome { index, values: Vec::new(), result: Ok(judged) }.passed(&self.constraints);
-                let margins = self.shown.iter().filter_map(|name| Some((name.clone(), TargetMargin::worst(targets, name)?))).collect();
-                (margins, if feasible { CandidateState::Feasible } else { CandidateState::Infeasible })
+                let margins = match point.yield_share {
+                    Some(share) => vec![("yield".to_string(), share)],
+                    None => self.shown.iter().filter_map(|name| Some((name.clone(), TargetMargin::worst(point.verdict.targets(), name)?))).collect(),
+                };
+                (margins, if point.is_feasible(&self.constraints) { CandidateState::Feasible } else { CandidateState::Infeasible })
             }
             Err(failure) if failure.is_refused_by_where() => (Vec::new(), CandidateState::NotSimulated(Self::code(failure))),
             Err(failure) => (Vec::new(), CandidateState::failed(failure.code().map(Code::as_str), &failure.to_string())),

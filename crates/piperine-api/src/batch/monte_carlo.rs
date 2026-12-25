@@ -6,6 +6,7 @@
 use std::cell::Cell;
 
 use super::design_cache::DesignCache;
+use crate::verdict::Verdict;
 use super::generator::DrawGenerator;
 use super::point::{BatchPoint, PointOutcome};
 use super::runner::BatchRunner;
@@ -13,6 +14,7 @@ use super::vary::VaryTargets;
 use super::{BatchOptions, BatchSink, CheckVerdict, DrawOutcome, DrawResult, MonteCarlo, MonteCarloReport};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
+use crate::verdict::Verdict;
 use crate::host_value::HostValue;
 use crate::outcome::RunOutcome;
 use crate::request::{PointLimit, RunSpec};
@@ -127,11 +129,7 @@ impl<'a> DrawList<'a> {
                 _ => None,
             })
             .collect();
-        let result = outcome.result.map(|run| DrawResult {
-            targets: run.verdict.targets().to_vec(),
-            requires: run.verdict.requires().iter().map(|(name, passed)| (name.clone(), if *passed { CheckVerdict::Pass } else { CheckVerdict::Fail })).collect(),
-            fatal: run.verdict.fatal().is_some(),
-        });
+        let result = outcome.result.map(|run| DrawResult::of(&run.verdict));
         if let Ok(judged) = &result
             && !self.judged
         {
@@ -156,10 +154,25 @@ impl DrawOutcome {
     /// Whether the draw ran, every `require` passed, no `fatal` was called and every name of `constraints` has a margin that
     /// meets it ([`TargetMargin::is_met`]). A bare name that several instances write is the worst of theirs, and a path names one ([`TargetMargin::worst`]).
     pub fn passed(&self, constraints: &[String]) -> bool {
-        let Ok(result) = &self.result else { return false };
-        !result.fatal
-            && result.requires.iter().all(|(_, verdict)| *verdict == CheckVerdict::Pass)
-            && constraints.iter().all(|name| TargetMargin::worst(&result.targets, name).is_some_and(TargetMargin::is_met))
+        self.result.as_ref().is_ok_and(|result| result.passed(constraints))
+    }
+}
+
+impl DrawResult {
+    /// What `verdict` judged, as a draw keeps it.
+    pub(crate) fn of(verdict: &Verdict) -> DrawResult {
+        DrawResult {
+            targets: verdict.targets().to_vec(),
+            requires: verdict.requires().iter().map(|(name, passed)| (name.clone(), if *passed { CheckVerdict::Pass } else { CheckVerdict::Fail })).collect(),
+            fatal: verdict.fatal().is_some(),
+        }
+    }
+
+    /// Whether every `require` passed, no `fatal` was called and every name of `constraints` has a margin that meets it.
+    pub(crate) fn passed(&self, constraints: &[String]) -> bool {
+        !self.fatal
+            && self.requires.iter().all(|(_, verdict)| *verdict == CheckVerdict::Pass)
+            && constraints.iter().all(|name| TargetMargin::worst(&self.targets, name).is_some_and(TargetMargin::is_met))
     }
 }
 

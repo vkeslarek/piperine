@@ -132,6 +132,37 @@ pub enum RequestAnalysis {
     },
 }
 
+/// What the first column of an analysis's result is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ResultAxis {
+    /// None: an operating point, whose one row has no scale.
+    Point,
+    /// The swept param.
+    Swept,
+    /// The time.
+    Time,
+    /// The frequency, on a logarithmic axis with `log`; with `phasors` each signal is a magnitude and a phase.
+    Frequency {
+        /// Whether the grid is per decade.
+        log: bool,
+        /// Whether each signal is complex.
+        phasors: bool,
+    },
+    /// No scale: the table is a list of named values.
+    Values,
+}
+
+/// Why the ends of a sweep are refused.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RangeFault {
+    /// The key at fault.
+    pub(crate) key: &'static str,
+    /// What the refusal says.
+    pub(crate) message: String,
+    /// The label under the key where the request writes one.
+    pub(crate) label: &'static str,
+}
+
 /// The `fourier` and `harmonics` keys of a run.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FourierRequest {
@@ -160,6 +191,68 @@ impl RequestAnalysis {
     /// The names as a fault lists them: each in backquotes, comma separated.
     fn listed() -> String {
         RequestAnalysis::NAMES.map(|name| format!("`{name}`")).join(", ")
+    }
+
+    /// The analyses whose result has derivatives to give (`gradients`).
+    pub(crate) const GIVE_GRADIENTS: [&'static str; 3] = ["op", "dc", "transient"];
+
+    /// Whether a run of this analysis gives gradients.
+    pub(crate) fn gives_gradients(&self) -> bool {
+        RequestAnalysis::GIVE_GRADIENTS.contains(&self.name())
+    }
+
+    /// Whether the table of a run is a list of signals, which `print` names and the top's defaults fill.
+    pub(crate) fn prints_signals(&self) -> bool {
+        !matches!(self, RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sp { .. })
+    }
+
+    /// What the first column of the result is, which a raw file and a plot lay it out by.
+    pub(crate) fn axis(&self) -> ResultAxis {
+        match self {
+            RequestAnalysis::Op => ResultAxis::Point,
+            RequestAnalysis::Dc { .. } => ResultAxis::Swept,
+            RequestAnalysis::Transient { .. } | RequestAnalysis::Pss { .. } => ResultAxis::Time,
+            RequestAnalysis::Ac { grid, .. } => ResultAxis::Frequency { log: matches!(grid, RequestGrid::PerDecade(_)), phasors: true },
+            RequestAnalysis::Noise { grid, .. } => ResultAxis::Frequency { log: matches!(grid, RequestGrid::PerDecade(_)), phasors: false },
+            RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sensitivity { .. } | RequestAnalysis::Sp { .. } => ResultAxis::Values,
+        }
+    }
+
+    /// The rules of the ends of a sweep, the same for a request read from a project and one a host wrote itself: ends that are
+    /// finite numbers; for a `dc` sweep a step that is not 0, points toward `to` and gives no more points than the limit; for a
+    /// sweep over frequency a `from` greater than 0, a `to` not under it and a grid with no more frequencies than the limit.
+    pub(crate) fn checked(&self) -> Result<(), RangeFault> {
+        let fault = |key: &'static str, message: String, label: &'static str| Err(RangeFault { key, message, label });
+        let (from, to, grid) = match self {
+            RequestAnalysis::Dc { from, to, .. } => (*from, *to, None),
+            RequestAnalysis::Ac { from, to, grid } | RequestAnalysis::Noise { from, to, grid, .. } | RequestAnalysis::Sp { from, to, grid, .. } => (*from, *to, Some(*grid)),
+            _ => return Ok(()),
+        };
+        if let Some((key, value)) = [("from", from), ("to", to)].into_iter().find(|(_, value)| !value.is_finite()) {
+            return fault(key, format!("`{key}` must be a finite number, found {value}"), "not finite");
+        }
+        if let RequestAnalysis::Dc { step, .. } = self {
+            return match PointLimit::sweep(from, to, *step) {
+                Ok(_) => Ok(()),
+                Err(sweep) => fault("step", sweep.message().to_string(), sweep.label()),
+            };
+        }
+        if !(from > 0.0) {
+            return fault("from", format!("`from` must be greater than 0, found {from}"), "not greater than 0");
+        }
+        if to < from {
+            return fault("to", format!("`to` ({to}) is less than `from` ({from})"), "less than `from`");
+        }
+        if let Some(grid) = grid
+            && PointLimit::frequencies(grid, from, to).is_none()
+        {
+            let (key, count) = match grid {
+                RequestGrid::PerDecade(count) => ("per_decade", count),
+                RequestGrid::Points(count) => ("points", count),
+            };
+            return fault(key, format!("`{key}` {count} from {from} to {to} hertz gives more than {} frequencies", PointLimit::MOST), "too many frequencies");
+        }
+        Ok(())
     }
 
     /// The name a user writes.

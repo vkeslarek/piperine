@@ -200,7 +200,7 @@ impl SearchSpace {
     /// path, after the ones it asks itself. The stream `checks` is among the ones it keeps, whatever it asks: the margins are read
     /// from its records. A candidate's sink sees them only when `spec` keeps them, as with every other search. `P0010` for an analysis whose records have no gradient.
     fn differentiated(&self, ir: &Ir, spec: &RunSpec) -> Result<RunSpec, Failure> {
-        if !matches!(spec.analysis, RequestAnalysis::Op | RequestAnalysis::Dc { .. } | RequestAnalysis::Transient { .. }) {
+        if !spec.analysis.gives_gradients() {
             let name = spec.analysis.name();
             return Err(Optimize::refused(&format!("`method = \"gradient\"` cannot search a `{name}` run: only the records of `op`, `dc` and `transient` have a gradient")));
         }

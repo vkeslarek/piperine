@@ -6,7 +6,7 @@ use piperine_plan::BodyPlan;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, FlowOutput, GroundName, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult};
 
 use crate::failure::Failure;
-use crate::probe::Probe;
+use crate::probe::{Potential, Probe};
 
 /// The output of a noise run, resolved to what the solver measures.
 #[derive(Debug, Clone, PartialEq)]
@@ -72,11 +72,11 @@ impl NoiseProbe {
     /// The output `entry` names.
     fn output_of(ir: &Ir, top: &str, entry: &str) -> Result<NoiseOutput, Failure> {
         let text = entry.trim();
-        if let Some(pair) = text.strip_prefix("v(").and_then(|rest| rest.strip_suffix(')')) {
-            let node = |path: &str| NoiseProbe::node_of(ir, top, path.trim(), entry);
-            return match pair.split_once(',') {
-                Some((plus, minus)) => Ok(NoiseOutput::Potential { plus: node(plus)?, minus: node(minus)? }),
-                None => NoiseProbe::potential_of(ir, top, pair.trim(), entry),
+        if let Some(Potential { plus, minus }) = Potential::read(text) {
+            let node = |path: &str| NoiseProbe::node_of(ir, top, path, entry);
+            return match minus {
+                Some(minus) => Ok(NoiseOutput::Potential { plus: node(plus)?, minus: node(minus)? }),
+                None => NoiseProbe::potential_of(ir, top, plus, entry),
             };
         }
         if text.starts_with("i(") {

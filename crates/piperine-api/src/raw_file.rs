@@ -7,7 +7,7 @@ use crate::composite::CellShape;
 use crate::failure::Failure;
 use crate::number_cell::WideCell;
 use crate::probe::Probe;
-use crate::request::{RawFormat, RequestAnalysis};
+use crate::request::{RawFormat, RequestAnalysis, ResultAxis};
 use crate::run_control::SessionState;
 use crate::session::Session;
 use crate::table::{Table, TableCell};
@@ -84,7 +84,7 @@ impl RawPlot {
     /// scale, for a leaf that is text, and for a plot that would hold no variable.
     pub fn of_table(title: &str, analysis: &RequestAnalysis, probes: &[Probe], table: &Table) -> Result<RawPlot, Failure> {
         let form = RawForm::of(analysis)?;
-        let table = if form.scale == RawScale::Absent { RawPlot::one_point(table)? } else { table.clone() };
+        let table = if form.scale == ResultAxis::Point { RawPlot::one_point(table)? } else { table.clone() };
         // the leaves first: a number width inside a composite is a cell of its own only then
         let table = table.expanded(true)?.plotted();
         let vectors = RawVector::all(&form, probes, &table);
@@ -194,25 +194,12 @@ impl RawPlot {
     }
 }
 
-/// What the first column of an analysis's table is in the plot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RawScale {
-    /// There is none: an operating point, whose first variable is its first signal.
-    Absent,
-    /// The swept param, under the column's own name.
-    Swept,
-    /// The time.
-    Time,
-    /// The frequency.
-    Frequency,
-}
-
 /// How the table of one analysis is laid out as a raw plot.
 struct RawForm {
     /// The `Plotname:` line.
     plot_name: &'static str,
     /// The scale.
-    scale: RawScale,
+    scale: ResultAxis,
     /// Whether each value has an imaginary part.
     complex: bool,
 }
@@ -220,28 +207,29 @@ struct RawForm {
 impl RawForm {
     /// The form of the result of `analysis`: `P0010` for one that is no vector over a scale.
     fn of(analysis: &RequestAnalysis) -> Result<RawForm, Failure> {
-        let (plot_name, scale) = match analysis {
-            RequestAnalysis::Op => ("Operating Point", RawScale::Absent),
-            RequestAnalysis::Dc { .. } => ("DC transfer characteristic", RawScale::Swept),
-            RequestAnalysis::Transient { .. } => ("Transient Analysis", RawScale::Time),
-            RequestAnalysis::Pss { .. } => ("Periodic Steady State Analysis", RawScale::Time),
-            RequestAnalysis::Ac { .. } => ("AC Analysis", RawScale::Frequency),
-            RequestAnalysis::Noise { .. } => ("Noise Spectral Density Curves", RawScale::Frequency),
+        let scale = analysis.axis();
+        let plot_name = match analysis {
+            RequestAnalysis::Op => "Operating Point",
+            RequestAnalysis::Dc { .. } => "DC transfer characteristic",
+            RequestAnalysis::Transient { .. } => "Transient Analysis",
+            RequestAnalysis::Pss { .. } => "Periodic Steady State Analysis",
+            RequestAnalysis::Ac { .. } => "AC Analysis",
+            RequestAnalysis::Noise { .. } => "Noise Spectral Density Curves",
             RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sensitivity { .. } | RequestAnalysis::Sp { .. } => {
                 let message = format!("`raw` is not read by a `{}` run: its result is no vector over a scale", analysis.name());
                 return Err(Failure::Host { code: "P0010", message });
             }
         };
-        Ok(RawForm { plot_name, scale, complex: matches!(analysis, RequestAnalysis::Ac { .. }) })
+        Ok(RawForm { plot_name, scale, complex: matches!(scale, ResultAxis::Frequency { phasors: true, .. }) })
     }
 
     /// The variable of the scale, whose column is `column`; `None` for an operating point.
     fn scale_variable(&self, column: &str) -> Option<RawVariable> {
         let (name, kind) = match self.scale {
-            RawScale::Absent => return None,
-            RawScale::Swept => (column, RawKind::NoType),
-            RawScale::Time => ("time", RawKind::Time),
-            RawScale::Frequency => ("frequency", RawKind::Frequency),
+            ResultAxis::Point | ResultAxis::Values => return None,
+            ResultAxis::Swept => (column, RawKind::NoType),
+            ResultAxis::Time => ("time", RawKind::Time),
+            ResultAxis::Frequency { .. } => ("frequency", RawKind::Frequency),
         };
         Some(RawVariable { name: name.to_string(), kind })
     }
