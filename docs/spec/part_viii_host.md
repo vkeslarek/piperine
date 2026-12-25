@@ -107,9 +107,11 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    scheduled time: a drive is a commit that enters that instant at step 2 of §15; a `set`
    is a host commit due at `(t, 0)`, collected at step 2 of §15 (§15.2). The row at the instant of a
    `set` shows the param's new value, whether or not a device holds the param; a quantity the solver had accepted at that instant
-   keeps the value it was accepted with. A probe is a path, `i(<instance>)` or `v(<node>)`, wherever a probe is read. A difference
-   of two potentials, `v(<node>, <node>)`, is read by the `output` of a `noise` run and by a wait on a crossing; `print` refuses it
-   (`E0801`). A column printed as `v(<node>)` is named by the node's path. *(PARA REVISÃO)*
+   keeps the value it was accepted with. A probe is a path, `i(<instance>)` or `v(<node>)`, wherever a probe is read. `v(<node>)` is the
+   potential of a node and `v(<node>, <node>)` the potential of the first against the second, in `print` as in the `output` of a
+   `noise` run and a wait on a crossing; in an `ac` run it is the difference of the two phasors, and in a `sens` run of the two
+   derivatives. A node the solver holds no unknown for is read against `gnd` alone (`E0801`). A column printed as `v(<node>)` is
+   named by the node's path, one of a difference `v(<path>,<path>)`. *(PARA REVISÃO)*
 5. Monte Carlo is a host loop. It assigns a distribution to any param by path, draws per
    instance or globally, and sets the values before the run: a structural value before
    elaboration, and any other as a `set` of rule 4. A point of a sweep of the host, a draw

@@ -5689,8 +5689,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let spec = project.request(Some("grid"), &RequestOverrides::default())?;
     let design = CompiledDesign::build(&project, &spec, &Settings::from_environment()?)?;
     let batch = Batch::of(&spec)?.ok_or("the run has no batch key")?;
-    if let BatchReport::Sweep(table) = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched)? {
-        for row in &table.rows {
+    if let BatchReport::Sweep(report) = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched)? {
+        for row in &report.table.rows {
             if let (TableCell::Real(r2), TableCell::Real(dc), TableCell::Real(b)) = (&row[0], &row[1], &row[3]) {
                 println!("r2 = {:.0} k, v1 = {dc:.0} V: b = {b:.3} V", r2 / 1e3);
             }
@@ -13457,7 +13457,7 @@ flowchart TD
 <ul>
 <li><strong><code>from</code> is a word of Python.</strong> It cannot be written as a keyword, so it travels in a dictionary: <code>Session("divider.msl", analysis="ac", **{"from": 1e3, "to": 1e6}, per_decade=1)</code>.</li>
 <li><strong><code>time_resolution</code></strong> is a second name of <code>resolution</code> in Python only. Giving both is refused.</li>
-<li><strong><code>params</code></strong> is <code>--param</code>. A number binds a param by value. A text is read the way the param's own type reads it, which is how a param that is not a plain number is set. Python also takes <code>param_texts</code>, an old name whose entries join <code>params</code>.</li>
+<li><strong><code>params</code></strong> is <code>--param</code>. A number binds a param by value. A text is read the way the param's own type reads it, which is how a param that is not a plain number is set.</li>
 <li><strong><code>csv</code>, <code>records</code> and <code>plot</code></strong> name files the command writes. They are part of a request, so a program may pass them, and the library writes no file for them: a host writes what it wants from the table and the records. For a run too long to keep in memory, <code>table_file</code> and <code>record_file</code> have the library write the table as CSV and the records as JSON lines while the run goes. They belong to one run, so a batch does not take them.</li>
 </ul>
 
