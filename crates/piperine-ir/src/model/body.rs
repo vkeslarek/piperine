@@ -191,14 +191,14 @@ pub struct BodyParam {
     pub structural: bool,
     /// Who made the param.
     #[serde(default)]
-    pub source: ParamSource,
+    pub source: ParamProvenance,
     /// The parameter's source origin.
     pub origin: IrOrigin,
 }
 
 /// Who made a param of a body. A host sees the params of the design, and none the compiler made.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ParamSource {
+pub enum ParamProvenance {
     /// A param of the design: the author's, or one of the source the compiler places on a port of the top.
     #[default]
     Declared,
@@ -269,7 +269,7 @@ impl BodyParam {
 
     /// Whether the param is one of the design, which a host lists, reads and writes; one the compiler made is not.
     pub fn is_declared(&self) -> bool {
-        self.source == ParamSource::Declared
+        self.source == ParamProvenance::Declared
     }
 
     /// The name of the check pin and function of this param's `where`: `check:` and what the check judges, the param's own name

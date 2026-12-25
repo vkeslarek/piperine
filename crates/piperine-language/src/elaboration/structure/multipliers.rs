@@ -2,7 +2,7 @@
 //!
 //! The multiplicity of an instance is the product of `count` over itself and its ancestors. The code of the module of a body and
 //! of the operators it holds is lowered in one body, so their params are at hand. The ancestors have bodies of their own: a body
-//! placed under one that implements the trait takes the params of that ancestor after its own ([`BodyParam::is_inherited`]), each given by the
+//! placed under one that implements the trait takes the params of that ancestor after its own ([`ParamProvenance::Multiplier`]), each given by the
 //! body that places it, so `count` is computed where it is used and a param it reads stays settable. The ancestors are part of the
 //! key of the body ([`Multiplier`]): a module placed under none keeps the body it has.
 
@@ -133,7 +133,7 @@ impl StructureLowering<'_, '_, '_> {
             for (index, param) in self.handed_params(multiplier.module).into_iter().enumerate() {
                 let Some(value_type) = self.handed_type(multiplier, param) else { continue };
                 let origin = self.state.locator.declaration(param);
-                params.push(BodyParam { name: BodyParam::inherited_name(position, index), value_type, default: None, check: None, check_label: None, structural: false, source: piperine_ir::ParamSource::Multiplier, origin });
+                params.push(BodyParam { name: BodyParam::inherited_name(position, index), value_type, default: None, check: None, check_label: None, structural: false, source: piperine_ir::ParamProvenance::Multiplier, origin });
             }
         }
         params

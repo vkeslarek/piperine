@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use piperine_abi::raw::leaf;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_ir::{BodyId, ChildValue, Ir, ParamSource};
+use piperine_ir::{BodyId, ChildValue, Ir, ParamProvenance};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
@@ -399,8 +399,8 @@ impl ParamPath {
                     let given = ir.body(child.body).params().get(*param as usize);
                     derived.push(match given {
                         // a param the compiler made is named by what it holds, not by a path a host could write
-                        Some(given) if given.source == ParamSource::Multiplier => format!("the number of copies of `{}`", child.name),
-                        Some(given) if given.source == ParamSource::Captured => format!("the value `{}` captured by `{}`", given.name, child.name),
+                        Some(given) if given.source == ParamProvenance::Multiplier => format!("the number of copies of `{}`", child.name),
+                        Some(given) if given.source == ParamProvenance::Captured => format!("the value `{}` captured by `{}`", given.name, child.name),
                         given => format!("{}.{}", child.name, given.map_or("?", |p| p.name.as_str())),
                     });
                 }
