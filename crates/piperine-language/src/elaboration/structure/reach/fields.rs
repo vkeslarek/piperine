@@ -205,10 +205,7 @@ impl StructureLowering<'_, '_, '_> {
         if self.state.design.child_bundle_place(expr).is_some() {
             return true;
         }
-        let mut at = self.state.design.inside_parentheses(*receiver);
-        while let BodyExpressionKind::Index { expression: inner, .. } = &self.state.design.expression_node(at).kind {
-            at = self.state.design.inside_parentheses(*inner);
-        }
+        let (at, _) = self.indexed_receiver(*receiver);
         match &self.state.design.expression_node(at).kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
                 Some(PomResolution::Declaration(binding)) => self.is_placement_binding(binding),
@@ -225,13 +222,7 @@ impl StructureLowering<'_, '_, '_> {
     /// made the first time it is read.
     fn child_frame(&mut self, scope: &ElaboratorScope, receiver: BodyExpressionId) -> Option<usize> {
         let span = self.state.design.expression_node(receiver).span;
-        let mut at = self.state.design.inside_parentheses(receiver);
-        let mut indexes = Vec::new();
-        while let BodyExpressionKind::Index { expression: expr, index } = self.state.design.expression_node(at).kind.clone() {
-            indexes.push(index);
-            at = self.state.design.inside_parentheses(expr);
-        }
-        indexes.reverse();
+        let (at, indexes) = self.indexed_receiver(receiver);
         let BodyExpressionKind::Field { expression: inner, name, resolution: res } = self.state.design.expression_node(at).kind.clone() else {
             let (binding, key) = self.receiver_placement(scope, receiver)?;
             // a child of the body placed in generation is made as a child of a child is (`frame_of_iteration`): its placement's
@@ -507,13 +498,7 @@ impl StructureLowering<'_, '_, '_> {
     /// (`E0188`), an instance the generation never made (`E0342`), or a part of a nested array of instances.
     pub(in crate::elaboration) fn receiver_placement(&mut self, scope: &ElaboratorScope, receiver: BodyExpressionId) -> Option<(DeclarationId, PlacementKey)> {
         let span = self.state.design.expression_node(receiver).span;
-        let mut at = self.state.design.inside_parentheses(receiver);
-        let mut indexes = Vec::new();
-        while let BodyExpressionKind::Index { expression: expr, index } = self.state.design.expression_node(at).kind.clone() {
-            indexes.push(index);
-            at = self.state.design.inside_parentheses(expr);
-        }
-        indexes.reverse();
+        let (at, indexes) = self.indexed_receiver(receiver);
         let Some((binding, call)) = self.placement_bound_to(scope.values.frame, at) else {
             self.refer_to_unnamed_instance(scope.values.file, span);
             return None;

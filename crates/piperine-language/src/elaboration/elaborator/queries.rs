@@ -92,6 +92,19 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.state.design_index.get_or_init(|| DesignIndex::new(self.state.design))
     }
 
+    /// `expression` under its parentheses and indexes: what is indexed, and the indexes in the order they are written.
+    pub(in crate::elaboration) fn indexed_receiver(&self, expression: BodyExpressionId) -> (BodyExpressionId, Vec<BodyExpressionId>) {
+        let design = self.state.design;
+        let mut at = design.inside_parentheses(expression);
+        let mut indexes = Vec::new();
+        while let BodyExpressionKind::Index { expression: indexed, index } = design.expression_node(at).kind {
+            indexes.push(index);
+            at = design.inside_parentheses(indexed);
+        }
+        indexes.reverse();
+        (at, indexes)
+    }
+
     /// Every expression owned by `module` or by one of its behaviors.
     pub(in crate::elaboration) fn module_expressions(&self, module: DeclarationId) -> Vec<BodyExpressionId> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
