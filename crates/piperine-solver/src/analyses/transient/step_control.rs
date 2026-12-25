@@ -170,7 +170,7 @@ impl TransientSolver<'_> {
     /// Advance one TR-BDF2 step over `[t_n, t_n + dt]`, times in seconds since the clock's `origin`
     /// (devices and the recorded step read `origin` added back). Two Newton solves:
     /// phase 1 (Trapezoidal over `γ·dt`) → `x_{n+γ}`; phase 2 (BDF2 over
-    /// `(1−γ)·dt`) → `x_{n+1}`, warm-started from `x_{n+γ}`. Either phase
+    /// `(1−γ)·dt`) → `x_{n+1}`. Each starts from the line through the two points before it. Either phase
     /// failing rejects the whole step. The Newton buffer's push
     /// semantics line the history up naturally: phase 1 reads `x_n` at
     /// `view(1)`; phase 2 reads `x_{n+γ}` at `view(1)` and `x_n` at `view(2)`.
@@ -193,7 +193,7 @@ impl TransientSolver<'_> {
         // accepted rows — x_n at view(0), x_{n−1+γ} at view(1), separated by
         // (1−γ)·prev_h — forward γ·dt to the TR-stage target. Only when the
         // previous step was accepted and didn't land on a breakpoint
-        // (prev_h > 0); phase 2 warm-starts from x_{n+γ} and needs none.
+        // (prev_h > 0).
         if use_predictor && self.system.prev_time_step > 0.0 {
             let r = TrBdf2::GAMMA * dt / ((1.0 - TrBdf2::GAMMA) * self.system.prev_time_step);
             self.solver.set_predictor_ratio(r);
@@ -203,10 +203,17 @@ impl TransientSolver<'_> {
         )?;
         self.system.take_callback_error()?;
 
-        // Phase 2 — BDF2 over (1−γ)·dt → final point x_{n+1} (warm-start x_{n+γ}).
+        // Phase 2 — BDF2 over (1−γ)·dt → final point x_{n+1}.
         self.system.phase = TrBdf2Phase::Bdf2;
         self.system.time_step = dt;
         self.system.time = origin + t_next;
+        // Its seed is the line through x_n and x_{n+γ}, on the same condition as phase 1's. From x_{n+γ} alone the first update
+        // is of the order of the step: it passes the update test at once and leaves a nonlinear charge an error of the order of
+        // the step squared, which the steps of a run add up to the first order. From the line it is of the order of the step
+        // squared, and one iteration is enough for a second-order rule.
+        if use_predictor && self.system.prev_time_step > 0.0 {
+            self.solver.set_predictor_ratio((1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA);
+        }
         self.solver.solve_with_strategy(
             &mut self.system, self.plan.newton(), &tolerances, &policy,
         )?;
