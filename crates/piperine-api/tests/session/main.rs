@@ -38,6 +38,7 @@ mod gradient_corners;
 mod gradients;
 mod guarded_limits;
 mod initial_params;
+mod instance_currents;
 mod irreversible_gradients;
 mod let_chains;
 mod limit_chains;

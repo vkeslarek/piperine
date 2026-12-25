@@ -215,8 +215,8 @@ impl<'a> NamedFlow<'a> {
     pub(crate) fn of(ir: &'a Ir, top: &str, entry: &str, name: &str) -> Option<Result<NamedFlow<'a>, Failure>> {
         [name.to_string(), format!("{top}.{name}")].into_iter().find_map(|path| {
             let (holder, branches): (_, Vec<(usize, &piperine_ir::Branch)>) = match ir.instance_at(&path) {
-                Some(instance) => (instance, instance.body().branches().iter().enumerate().collect()),
-                None => ir.operator_at(&path).map(|operator| (operator.placer(), operator.branches()))?,
+                Some(instance) => (instance, instance.body().source_branches()),
+                None => ir.operator_at(&path).map(|operator| (operator.placer(), operator.source_branches()))?,
             };
             Some(Probe::source_flow(entry, &path, &branches).map(|source| NamedFlow { path, holder, source }))
         })

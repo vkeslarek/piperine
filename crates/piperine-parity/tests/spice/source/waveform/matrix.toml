@@ -4,70 +4,70 @@
 condition = "a pulse train of three periods"
 analysis = "tran"
 case = "pulse_train"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "one pulse that never repeats"
 analysis = "tran"
 case = "pulse_single"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "a delayed damped sine with a phase"
 analysis = "tran"
 case = "sine_damped"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "a rise and a fall by exponentials"
 analysis = "tran"
 case = "exponential_pair"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "a piecewise-linear list that ends and holds"
 analysis = "tran"
 case = "pwl_once"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "a delayed list that repeats from its second corner"
 analysis = "tran"
 case = "pwl_delayed_repeat"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "a list that repeats whole"
 analysis = "tran"
 case = "pwl_repeat_all"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "a frequency-modulated carrier"
 analysis = "tran"
 case = "frequency_modulated"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "a modulation index above fc/fm is limited to it"
 analysis = "tran"
 case = "frequency_modulated_limited"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "an amplitude-modulated carrier"
 analysis = "tran"
 case = "amplitude_modulated"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
@@ -88,7 +88,7 @@ contract = "TRAN_VOLTAGE"
 condition = "a pulse train of two pulses: after them the value is v1"
 analysis = "tran"
 case = "pulse_count"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
@@ -105,56 +105,56 @@ reason = "no waveform reads the temperature (design T36: not applicable to sourc
 condition = "a DC value beside TRNOISE"
 analysis = "tran"
 case = "noise_dc"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "a DC value beside TRRANDOM"
 analysis = "tran"
 case = "random_dc"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "a DC value beside a pulse: the transient follows the waveform"
 analysis = "tran"
 case = "dc_and_pulse_tran"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "a DC value beside a pulse: the operating point is the DC value"
 analysis = "op"
 case = "dc_and_pulse_op"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
 condition = "a pulse alone: the operating point is its value at time 0"
 analysis = "op"
 case = "pulse_op_time_zero"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
 condition = "a sine alone: the operating point is vo + va sin(phase)"
 analysis = "op"
 case = "sine_op_time_zero"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
 condition = "a PWL alone: the operating point is its first value"
 analysis = "op"
 case = "pwl_op_time_zero"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
 condition = "a DC value beside a sine: the operating point is the DC value"
 analysis = "op"
 case = "dc_and_sine_op"
-quantities = ["v(out)"]
+quantities = ["v(out)", "i(v1)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
@@ -163,3 +163,17 @@ analysis = "op"
 case = "current_dc_and_pulse_op"
 quantities = ["v(out)"]
 contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a sine with a small-signal magnitude: the current of the source"
+analysis = "ac"
+case = "sine_ac"
+quantities = ["v(out)", "i(v1)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a sine as the input of a transfer: the resistance the source sees"
+analysis = "tf"
+case = "sine_tf"
+quantities = ["gain", "output_resistance", "input_resistance"]
+contract = "TF_RATIO"

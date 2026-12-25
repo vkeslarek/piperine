@@ -23,6 +23,16 @@ pub struct Hoisted {
     /// The branches of the body the module's `analog` blocks opened, in the order they did.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub branches: Vec<u32>,
+    /// The branches of the body that measure the `inflow()` of the module's ports (§6 rule 5), which the source does not write.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inflows: Vec<u32>,
+}
+
+impl Hoisted {
+    /// Whether the node `name` of the body is one the operator declares: its path is below the operator's.
+    pub fn holds(&self, name: &str) -> bool {
+        name.strip_prefix(self.name.as_str()).is_some_and(|rest| rest.starts_with('.'))
+    }
 }
 
 /// A param of an operator.
@@ -54,6 +64,11 @@ impl<'a> OperatorHandle<'a> {
         self.placer
     }
 
+    /// The record of the operator in the body of its placer.
+    pub(crate) fn record(&self) -> &'a Hoisted {
+        self.record
+    }
+
     /// The path of the operator: `Top.adc.lag`.
     pub fn path(&self) -> String {
         format!("{}.{}", self.placer.path(), self.record.name)
@@ -79,7 +94,7 @@ impl<'a> OperatorHandle<'a> {
         &self.record.params
     }
 
-    /// The branches of the placer's body the operator opened, each with its index there.
+    /// The branches of the placer's body the operator's `analog` blocks write, each with its index there.
     pub fn branches(&self) -> Vec<(usize, &'a Branch)> {
         let branches = self.placer.body().branches();
         self.record.branches.iter().filter_map(|index| branches.get(*index as usize).map(|branch| (*index as usize, branch))).collect()

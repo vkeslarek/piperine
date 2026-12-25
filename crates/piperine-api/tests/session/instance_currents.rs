@@ -1,0 +1,188 @@
+//! The current of an instance, `i(<instance>)`, and the input of a transfer analysis (Part III §8.3): the branch is one the `analog`
+//! blocks of the instance's own module write, with an end on a port of the module where one has. The body of an instance also holds the branches of the operators it places (§8.3) and
+//! those that measure an `inflow()` (Part II §6 rule 5), and none of them is the current of the instance.
+
+use piperine_api::{Failure, Project, RequestOverrides, Session, Table, TableCell};
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Ignore;
+
+/// The devices every design below places: a resistor of 1 kOhm by default.
+const RESISTOR: &str = "use std::spice::source::*;\nmodule Resistor(p: Electrical, n: Electrical) { r: f64 = 1k; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n";
+
+/// A design of this file, run.
+struct CurrentRun;
+
+impl CurrentRun {
+    /// The table of the analysis `overrides` asks for of `Top` in `design`, which `RESISTOR` precedes.
+    fn table(design: &str, overrides: RequestOverrides) -> Result<Table, Failure> {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("currents.msl");
+        std::fs::write(&file, format!("{RESISTOR}{design}")).expect("write");
+        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
+        let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides })?;
+        Session::open(&project, &spec, &CompileCache::shared().settings())?.run(&mut Ignore)
+    }
+
+    /// The request of `analysis` that prints `print`.
+    fn printing(analysis: &str, print: &[&str]) -> RequestOverrides {
+        RequestOverrides { analysis: Some(analysis.into()), print: print.iter().map(|entry| entry.to_string()).collect(), ..RequestOverrides::default() }
+    }
+
+    /// The real a cell holds.
+    fn real(cell: &TableCell) -> f64 {
+        match cell {
+            TableCell::Real(value) => *value,
+            other => panic!("a real, found {other:?}"),
+        }
+    }
+
+    /// The value beside `name` in a table of names and values.
+    fn value(table: &Table, name: &str) -> f64 {
+        let row = table.rows.iter().find(|row| row[0] == TableCell::Text(name.into())).unwrap_or_else(|| panic!("no row {name} in {table:?}"));
+        Self::real(&row[1])
+    }
+
+    /// Holds `i(<instance>)` at the operating point of `design` to each current of `expected`, to 1 nA.
+    fn holds_at_the_operating_point(design: &str, expected: &[(&str, f64)]) {
+        let print: Vec<String> = expected.iter().map(|(instance, _)| format!("i({instance})")).collect();
+        let print: Vec<&str> = print.iter().map(String::as_str).collect();
+        let table = Self::table(design, Self::printing("op", &print)).unwrap_or_else(|failure| panic!("{failure}"));
+        for (instance, current) in expected {
+            let found = Self::value(&table, &format!("i(Top.{instance})"));
+            assert!((found - current).abs() < 1e-9, "i({instance}) is {found}, expected {current}");
+        }
+    }
+}
+
+/// A waveform of `std::spice::source`, whose value over the first 4 ns is not 0: the two modulated ones are 0 until their delay has
+/// passed, so theirs is before time 0.
+const WAVEFORMS: [&str; 8] = [
+    "pulse { v1: 0.5, v2: 1.5, td: 1n, tr: 1n, tf: 1n, pw: 1n }",
+    "sine { vo: 1.0, va: 0.5, freq: 100M }",
+    "exponential { v1: 0.5, v2: 2.0, td1: 1n, tau1: 1n, td2: 3n, tau2: 1n }",
+    "piecewise_linear::<3> { points: [(0.0, 0.5), (2n, 1.5), (4n, 1.0)] }",
+    "frequency_modulated { vo: 1.0, va: 0.5, fc: 100M, mdi: 1.0, fm: 50M, td: -1n }",
+    "amplitude_modulated { vo: 1.0, vmo: 0.5, vma: 0.2, fm: 50M, fc: 200M, td: -1n }",
+    "transient_random { kind: RandomKind::Uniform, ts: 1n, param1: 0.1, param2: 1.0 }",
+    "transient_noise { na: 0.1, nt: 1n, dc: 1.0 }",
+];
+
+#[test]
+fn the_current_of_a_source_with_a_waveform_is_the_one_its_load_draws() {
+    // the source and the load are in one loop: `i(s)`, from `p` to `n` through the source, is minus the current of 1 kOhm, at the
+    // operating point and at every point of a transient. It read 0, the flow of the waveform's own state
+    for waveform in WAVEFORMS {
+        for given in ["", "dc: 2.0, "] {
+            let design = format!("module Top() {{ signal a: Electrical; let s = VoltageSource(a, gnd) {{ {given}waveform: {waveform} }}; let r1 = Resistor(a, gnd); }}\n");
+            let print = ["i(s)", "a"];
+            let op = CurrentRun::table(&design, CurrentRun::printing("op", &print)).unwrap_or_else(|failure| panic!("{waveform}: {failure}"));
+            let (current, potential) = (CurrentRun::value(&op, "i(Top.s)"), CurrentRun::value(&op, "Top.a"));
+            assert!(potential > 0.4 && (current + potential / 1e3).abs() < 1e-9, "{given}{waveform}: {current} A at {potential} V");
+            let request = RequestOverrides { stop: Some(4e-9), print_step: Some(1e-9), ..CurrentRun::printing("transient", &print) };
+            let table = CurrentRun::table(&design, request).unwrap_or_else(|failure| panic!("{waveform}: {failure}"));
+            assert!(table.rows.len() >= 5, "{table:?}");
+            for row in &table.rows {
+                let (current, potential) = (CurrentRun::real(&row[1]), CurrentRun::real(&row[2]));
+                assert!(potential > 0.1 && (current + potential / 1e3).abs() < 1e-9, "{given}{waveform}: {row:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_current_of_a_current_source_with_a_waveform_is_the_waveform() {
+    CurrentRun::holds_at_the_operating_point(
+        "module Top() { signal a: Electrical; let s = CurrentSource(gnd, a) { waveform: sine { vo: 1m, va: 1m, freq: 1M, phase: 30.0 } }; let r1 = Resistor(a, gnd); }\n",
+        &[("s", 1.5e-3), ("r1", 1.5e-3)],
+    );
+}
+
+#[test]
+fn a_source_with_a_waveform_is_the_input_of_a_transfer_and_answers_a_small_signal() {
+    let source = |kind: &str, ends: &str| format!("module Top() {{ signal a: Electrical; signal mid: Electrical; let s = {kind}({ends}) {{ acmag: 2.0, waveform: sine {{ vo: 1.0, va: 0.5, freq: 1M }} }}; let r1 = Resistor(a, mid); let r2 = Resistor(mid, gnd) {{ r: 3k }}; }}\n");
+    let transfer = |design: &str| {
+        let request = RequestOverrides { analysis: Some("tf".into()), input: Some("s".into()), output: Some("mid".into()), ..RequestOverrides::default() };
+        let table = CurrentRun::table(design, request).unwrap_or_else(|failure| panic!("{failure}"));
+        (CurrentRun::value(&table, "gain"), CurrentRun::value(&table, "input_impedance"))
+    };
+    // 1 kOhm and 3 kOhm in series: the input resistance was 1e20 and the gain 0
+    let (gain, resistance) = transfer(&source("VoltageSource", "a, gnd"));
+    assert!((gain - 0.75).abs() < 1e-9 && (resistance - 4000.0).abs() < 1e-6, "gain {gain}, input resistance {resistance}");
+    let (gain, resistance) = transfer(&source("CurrentSource", "gnd, a"));
+    assert!((gain - 3000.0).abs() < 1e-6 && (resistance - 4000.0).abs() < 1e-6, "gain {gain}, input resistance {resistance}");
+    // 2 V of small signal over 4 kOhm
+    let request = RequestOverrides { from: Some(1e3), to: Some(1e4), points: Some(2), ..CurrentRun::printing("ac", &["i(s)"]) };
+    let table = CurrentRun::table(&source("VoltageSource", "a, gnd"), request).unwrap_or_else(|failure| panic!("{failure}"));
+    for row in &table.rows {
+        assert!((CurrentRun::real(&row[1]) - 0.5e-3).abs() < 1e-9, "{row:?}");
+    }
+}
+
+/// Modules whose `analog` places an operator with a state, before or beside the contribution of their own.
+const PLACERS: &str = "module Integrating(p: Electrical, n: Electrical) { }\nanalog for Integrating { let y = idt(v(p, n), ic: 0.0); i(p, n) +> v(p, n) / 1k + 0.0 * y; }\n\
+    module Slewed(p: Electrical, n: Electrical) { }\nanalog for Slewed { i(p, n) +> slew(v(p, n) / 1k, rise: 1.0, fall: 1.0); }\n\
+    module Driven(p: Electrical, n: Electrical) { }\nanalog for Driven { let y = idt(v(p, n), ic: 0.0); if is_static() { v(p, n) +> 1.0 + 0.0 * y; } else { v(p, n) +> 1.0; } }\n\
+    module Parent(p: Electrical, n: Electrical) { let inner = Slewed(p, n); }\nanalog for Parent { let y = idt(v(p, n), ic: 0.0); i(p, n) +> v(p, n) / 500.0 + 0.0 * y; }\n\
+    module Top() { signal a: Electrical; let s = Driven(a, gnd); let first = Integrating(a, gnd); let second = Slewed(a, gnd); let third = Parent(a, gnd); }\n";
+
+#[test]
+fn the_current_of_a_module_that_places_an_operator_is_its_own_branchs() {
+    // 1 V: 1 mA, 1 mA, and `third`'s own 2 mA, its child's 1 mA read by the child's path; the source carries the 5 mA
+    CurrentRun::holds_at_the_operating_point(PLACERS, &[("first", 1e-3), ("second", 1e-3), ("third", 2e-3), ("third.inner", 1e-3), ("s", -5e-3)]);
+}
+
+/// Modules that read the `inflow()` of their second port, one of them in an operator it places.
+const METERED: &str = "module Metered(p: Electrical, n: Electrical) { }\nanalog for Metered { let back = n.inflow(); i(p, n) +> v(p, n) / 1k + 0.0 * back; }\n\
+    module Back(p: Electrical, n: Electrical) -> f64 { n.inflow() }\nanalog for Back { i(p, n) +> v(p, n) / 1k; }\n\
+    module Placer(p: Electrical, n: Electrical) { }\nanalog for Placer { let back = Back(p, n); i(p, n) +> v(p, n) / 500.0 + 0.0 * back; }\n\
+    module Top() { signal a: Electrical; let s = VoltageSource(a, gnd) { dc: 1.0 }; let first = Metered(a, gnd); let second = Placer(a, gnd); }\n";
+
+#[test]
+fn a_port_whose_inflow_is_read_leaves_the_current_of_the_instance_as_it_is() {
+    // the flow entering at `n` is minus the current from `p` to `n`: a read of it does not turn `i(first)` round, and the one an
+    // operator reads is the operator's
+    CurrentRun::holds_at_the_operating_point(METERED, &[("first", 1e-3), ("second", 2e-3), ("second.back", 1e-3), ("s", -4e-3)]);
+}
+
+#[test]
+fn a_module_that_writes_no_branch_has_no_current_though_its_operator_has_one() {
+    let design = "module Load(p: Electrical) -> f64 { v(p) }\nanalog for Load { i(p, gnd) +> v(p) / 1k; }\nmodule Placer(p: Electrical) { }\nanalog for Placer { let l = Load(p); }\n\
+        module Top() { signal a: Electrical; let s = VoltageSource(a, gnd) { dc: 1.0 }; let x = Placer(a); }\n";
+    CurrentRun::holds_at_the_operating_point(design, &[("x.l", 1e-3)]);
+    match CurrentRun::table(design, CurrentRun::printing("op", &["i(x)"])) {
+        Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("no potential branch and no flow contribution"), "{message}"),
+        other => panic!("`x` writes no branch: E0801, found {other:?}"),
+    }
+}
+
+/// Modules that declare a state of their own and define it before they contribute between their ports: the end on a port is written as
+/// the port, as an element of an array of ports, as a field of a bundle, as a node a branch of 0 V joins to the port, through an alias
+/// of the module, and beside a read of the port's `inflow()`.
+const OWN_STATES: &str = "struct Pair { p: Electrical, n: Electrical }\n\
+    module Driven(p: Electrical, n: Electrical) { volts: f64 = 1.0; signal y: State; }\nanalog for Driven { potential(y) +> volts - ddt(y); v(p, n) +> potential(y); }\n\
+    alias Renamed = Driven { volts: 2.0 };\n\
+    module Drawing(p: Electrical, n: Electrical) { signal y: State; }\nanalog for Drawing { potential(y) +> v(p, n) - ddt(y); i(p, n) +> potential(y) / 1k; }\n\
+    module Arrayed(ends: [Electrical; 2]) { signal y: State; }\nanalog for Arrayed { potential(y) +> 3.0 - ddt(y); v(ends[1], ends[0]) +> potential(y); }\n\
+    module Bundled(ends: Pair) { signal y: State; }\nanalog for Bundled { potential(y) +> 4.0 - ddt(y); v(ends.p, ends.n) +> potential(y); }\n\
+    module Joined(p: Electrical, n: Electrical) { signal y: State; signal inside: Electrical; }\nanalog for Joined { potential(y) +> 5.0 - ddt(y); v(p, inside) +> 0.0; v(inside, n) +> potential(y); }\n\
+    module Metered(p: Electrical, n: Electrical) { signal y: State; }\nanalog for Metered { let back = n.inflow() + p.inflow(); potential(y) +> 6.0 - ddt(y); v(p, n) +> potential(y) + 0.0 * back; }\n\
+    module Answering(p: Electrical, n: Electrical) -> f64 { signal y: State; potential(y) }\nanalog for Answering { potential(y) +> 7.0 - ddt(y); v(p, n) +> potential(y); }\n\
+    module Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    signal d: Electrical;\n    signal e: Electrical;\n    signal f: Electrical;\n    signal g: Electrical;\n\
+    let first = Driven(a, gnd); let ra = Resistor(a, gnd); let drawing = Drawing(a, gnd);\n    let second = Renamed(b, gnd); let rb = Resistor(b, gnd);\n\
+    signal c: [Electrical; 2]; let third = Arrayed(c); let rc = Resistor(c[1], c[0]); let low = Resistor(c[0], gnd);\n    let fourth = Bundled(Pair { p: d, n: gnd }); let rd = Resistor(d, gnd);\n\
+    let fifth = Joined(e, gnd); let re = Resistor(e, gnd);\n    let sixth = Metered(f, gnd); let rf = Resistor(f, gnd);\n    let seventh = Answering(g, gnd); let rg = Resistor(g, gnd);\n}\n";
+
+#[test]
+fn a_state_the_module_declares_is_not_its_current_whatever_way_the_port_is_reached() {
+    // `y` is the first potential branch of each body and has no end on a port: each `i(<instance>)` read its flow, 0
+    let expected = [("first", -2e-3), ("drawing", 1e-3), ("second", -2e-3), ("third", -3e-3), ("fourth", -4e-3), ("fifth", -5e-3), ("sixth", -6e-3), ("seventh", -7e-3)];
+    CurrentRun::holds_at_the_operating_point(OWN_STATES, &expected);
+}
+
+#[test]
+fn a_module_with_no_branch_at_a_port_has_the_first_of_those_it_writes() {
+    // none of the branches of `x` ends on its port: all of them count, and the order of §8.3 chooses the potential one, 1 V over 1 kOhm
+    let design = "module Closed(p: Electrical) { signal a: Electrical; let r1 = Resistor(a, gnd); }\nanalog for Closed { v(a, gnd) +> 1.0; }\n\
+        module Top() { signal t: Electrical; let r1 = Resistor(t, gnd); let x = Closed(t); }\n";
+    CurrentRun::holds_at_the_operating_point(design, &[("x", -1e-3)]);
+}

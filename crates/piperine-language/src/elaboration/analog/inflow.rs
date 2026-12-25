@@ -35,6 +35,13 @@ pub(in crate::elaboration) struct Ammeter {
     branch: Option<u32>,
 }
 
+impl Ammeter {
+    /// Whether `branch` is the one that measures the flow.
+    pub(in crate::elaboration) fn measures_by(&self, branch: u32) -> bool {
+        self.branch == Some(branch)
+    }
+}
+
 impl AnalogLowering<'_, '_, '_> {
     /// Puts an ammeter on each port of `module`, the module of the frame `scope.frame`, whose `inflow()` it reads: from here on the
     /// port names the inside node. Run right after the nodes are lowered, before any name is read.
