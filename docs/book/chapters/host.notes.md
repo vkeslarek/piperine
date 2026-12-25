@@ -7,8 +7,9 @@ its chapter numbers written by id.
 
 ## Blocks kept byte for byte
 - `pulse.msl` (it was a block of old chapter 15, which no longer has it; it is `cli-file: pulse.msl` here).
-- The three blocks of `data-host-run="outcome"` (Python, Rust) and `data-host-output="outcome"`. **Not run again**: the
-  slot queue of the machine was long; the programs and the output are the old ones, held by their test.
+- The three blocks of `data-host-run="outcome"` (Python, Rust) and `data-host-output="outcome"`. **Run again in the
+  kit** (8180cdbc0) with `run-python.sh` and `run-rust.sh` in a folder holding `pulse.msl`: both hosts print the
+  block of the page, line for line.
 
 ## Blocks that left
 - `data-host-run="actions"` (timed `set` on `divider.msl`) and `data-host-run="sequence"` ("A transient in pieces"),
