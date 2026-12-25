@@ -279,7 +279,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }</pre>
 </div>
 
-<p>In Python every failure is an exception whose class says what kind it is, and all of them derive from <code>piperine.Failure</code>. A <code>DiagnosticsError</code> is the kind this chapter is about: it carries the stage that found the mistakes and the diagnostics in the order the command prints them, each with its <code>code</code>, its <code>message</code> and its place (<code>file</code>, <code>line</code>, <code>column</code>). <code>str(error)</code> is the whole text of the shell tab, for the day you only want to show it. In Rust the same failure is the variant <code>Failure::Diagnostics</code> of the type that <code>?</code> has been passing along since chapter 1, and <code>failure.report()</code> is the text. The two programs print:</p>
+<p>In Python every failure is an exception whose class says what kind it is, and all of them derive from <code>piperine.Failure</code>. A <code>DiagnosticsError</code> is the kind this chapter is about: it carries the stage that found the mistakes and the diagnostics in the order the command prints them, each with its <code>code</code>, its <code>message</code> and its place (<code>file</code>, <code>line</code>, <code>column</code>). <code>str(error)</code> is the whole text of the shell tab, for the day you only want to show it. In Rust the same failure is the variant <code>Failure::Diagnostics</code> of the type that <code>?</code> has been passing along since <a class="ch" href="#welcome">chapter 1</a>, and <code>failure.report()</code> is the text. The two programs print:</p>
 
 <pre data-lang="text" data-host-output="diagnostics">typeck: E0312: `Resistor` has 2 port(s), found 1 connection(s)</pre>
 
