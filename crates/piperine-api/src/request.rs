@@ -3,6 +3,7 @@
 //! `P0010`: at the span of the key, the value or the run's name when the manifest gave it, with
 //! no span when a flag did.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use piperine_ir::Ir;
@@ -256,62 +257,26 @@ impl<T> RequestGiven<T> {
 /// Every key of a run as given, before the rules of an analysis are applied.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Keys {
+    /// Where the manifest wrote the name of the run.
     name_at: Option<Span>,
-    bench: Option<RequestGiven<PathBuf>>,
-    top: Option<RequestGiven<String>>,
-    analysis: Option<RequestGiven<String>>,
-    stop: Option<RequestGiven<f64>>,
-    max_step: Option<RequestGiven<f64>>,
-    print_step: Option<RequestGiven<f64>>,
-    sweep: Option<RequestGiven<String>>,
-    from: Option<RequestGiven<f64>>,
-    to: Option<RequestGiven<f64>>,
-    step: Option<RequestGiven<f64>>,
-    per_decade: Option<RequestGiven<u32>>,
-    points: Option<RequestGiven<u32>>,
-    print: Vec<String>,
-    streams: Vec<String>,
-    params: Vec<(String, f64)>,
-    param_texts: Vec<(String, String)>,
-    csv: Option<RequestGiven<PathBuf>>,
-    records: Option<RequestGiven<PathBuf>>,
-    plot: Option<RequestGiven<PathBuf>>,
-    raw: Option<RequestGiven<PathBuf>>,
-    raw_format: Option<RequestGiven<String>>,
-    all_checks: Option<RequestGiven<bool>>,
-    reltol: Option<RequestGiven<f64>>,
-    abstol: Option<RequestGiven<f64>>,
-    vntol: Option<RequestGiven<f64>>,
-    trtol: Option<RequestGiven<f64>>,
-    temp: Option<RequestGiven<f64>>,
-    resolution: Option<RequestGiven<f64>>,
-    maxrounds: Option<RequestGiven<u32>>,
-    maxmicro: Option<RequestGiven<u32>>,
-    max_steps: Option<RequestGiven<u32>>,
-    input: Option<RequestGiven<String>>,
-    output: Option<RequestGiven<String>>,
-    with_respect_to: Option<RequestGiven<Vec<String>>>,
-    period: Option<RequestGiven<f64>>,
-    tstab: Option<RequestGiven<f64>>,
-    nodeset: Vec<(String, f64)>,
-    simparam: Vec<(String, f64)>,
-    table_file: Option<PathBuf>,
-    record_file: Option<PathBuf>,
-    ttol: Option<RequestGiven<f64>>,
-    dt_min: Option<RequestGiven<f64>>,
-    ports: Option<RequestGiven<Vec<String>>>,
-    z0: Option<RequestGiven<Vec<f64>>>,
-    fourier: Option<RequestGiven<f64>>,
-    harmonics: Option<RequestGiven<u32>>,
-    gradients: Option<RequestGiven<Vec<String>>>,
-    exclude_gradients: Option<RequestGiven<Vec<String>>>,
+    /// The values, each in the field of its key.
+    values: RequestOverrides,
+    /// The keys given, each with where the manifest wrote its value (`None` when a flag gave it).
+    given: BTreeMap<&'static str, Option<Span>>,
     /// The batch keys of the run table, typed as they were read.
     batch: BatchKeys,
-    /// The batch flags as given, which `BatchKeys` types.
-    sweeps: Vec<String>,
-    mc: Option<String>,
-    vary: Vec<String>,
-    jobs: Option<usize>,
+}
+
+impl Keys {
+    /// The span of a key, if the manifest wrote it.
+    fn at(&self, key: &str) -> Option<Span> {
+        self.given.get(key).copied().flatten()
+    }
+
+    /// Whether the key is given.
+    fn has(&self, key: &str) -> bool {
+        self.given.contains_key(key)
+    }
 }
 
 /// The names `simparam` may not set: each has its own key (a solver option or the temperatures).
@@ -417,8 +382,8 @@ impl RunSpec {
                 other => given.param_texts.push((path.clone(), other.shown())),
             }
         }
-        given.keys.params = given.params.clone();
-        given.keys.param_texts = given.param_texts.clone();
+        given.keys.values.params = given.params.clone();
+        given.keys.values.param_texts = given.param_texts.clone();
         // the rules of `Project::request`, over the keys as they are now
         given.keys.clone().spec(given.name.clone(), given.source.clone())?;
         Ok(given)
@@ -443,7 +408,7 @@ impl RunSpec {
 
     /// Where the manifest wrote the `bench` value; `None` when a flag gave it or there is none.
     pub(crate) fn bench_at(&self) -> Option<Span> {
-        self.keys.bench.as_ref().and_then(|b| b.at)
+        self.keys.at("bench")
     }
 
     /// A `P0010` at `at` in the manifest this request was read from, or with no span when the

@@ -1,8 +1,11 @@
 //! The settings the command line gives, and how they lie over the keys of a run table.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use super::{RequestGiven, Keys};
+use piperine_language::msl::Span;
+
+use super::Keys;
 
 /// The settings the command line gives, one per key of a run table; `None` (or empty) leaves
 /// the table's value. `params` are added after the table's, in order.
@@ -116,117 +119,100 @@ pub struct RequestOverrides {
     pub jobs: Option<usize>,
 }
 
-impl<T: Clone> RequestGiven<T> {
-    /// `key` replaced by the flag's value when the flag is given.
-    fn over(key: &mut Option<RequestGiven<T>>, flag: &Option<T>) {
-        if let Some(v) = flag {
-            *key = Some(RequestGiven::flag(v.clone()));
+/// A field of [`RequestOverrides`] that a flag replaces whole.
+trait FlagValue: Clone {
+    /// Whether the flag was given.
+    fn is_given(&self) -> bool;
+}
+
+impl<T: Clone> FlagValue for Option<T> {
+    fn is_given(&self) -> bool {
+        self.is_some()
+    }
+}
+
+impl<T: Clone> FlagValue for Vec<T> {
+    fn is_given(&self) -> bool {
+        !self.is_empty()
+    }
+}
+
+/// The keys given, as `Keys::given` holds them.
+struct GivenKeys<'k>(&'k mut BTreeMap<&'static str, Option<Span>>);
+
+impl GivenKeys<'_> {
+    /// `value` replaced by the flag's when the flag is given, and `key` recorded as given by a flag.
+    fn flag<V: FlagValue>(&mut self, key: &'static str, value: &mut V, flag: &V) {
+        if flag.is_given() {
+            value.clone_from(flag);
+            self.0.insert(key, None);
         }
     }
 }
 
 impl Keys {
-    /// The two host files of `o`, each over the key it shares when given.
-    fn host_files(&mut self, o: &RequestOverrides) {
-        if o.table_file.is_some() {
-            self.table_file = o.table_file.clone();
-        }
-        if o.record_file.is_some() {
-            self.record_file = o.record_file.clone();
-        }
-    }
-
-    /// The two lists of gradient flags of `o`, each over the key it shares when given.
-    fn gradient_flags(&mut self, o: &RequestOverrides) {
-        if !o.gradients.is_empty() {
-            self.gradients = Some(RequestGiven::flag(o.gradients.clone()));
-        }
-        if !o.exclude_gradients.is_empty() {
-            self.exclude_gradients = Some(RequestGiven::flag(o.exclude_gradients.clone()));
-        }
-    }
-
-    /// The batch flags of `o`, each over the key it shares when given.
-    fn batch_flags(&mut self, o: &RequestOverrides) {
-        if !o.sweeps.is_empty() {
-            self.sweeps = o.sweeps.clone();
-        }
-        if o.mc.is_some() {
-            self.mc = o.mc.clone();
-        }
-        if !o.vary.is_empty() {
-            self.vary = o.vary.clone();
-        }
-        if o.jobs.is_some() {
-            self.jobs = o.jobs;
-        }
-    }
-
-    /// These keys with each flag of `o` over the key it shares; `params` appended.
+    /// These keys with each flag of `o` over the key it shares; `params` appended, and an entry of `nodeset` or `simparam`
+    /// replacing the one of its name.
     pub(super) fn with(mut self, o: &RequestOverrides) -> Keys {
-        RequestGiven::over(&mut self.bench, &o.bench);
-        RequestGiven::over(&mut self.top, &o.top);
-        RequestGiven::over(&mut self.analysis, &o.analysis);
-        RequestGiven::over(&mut self.stop, &o.stop);
-        RequestGiven::over(&mut self.max_step, &o.max_step);
-        RequestGiven::over(&mut self.print_step, &o.print_step);
-        RequestGiven::over(&mut self.sweep, &o.sweep);
-        RequestGiven::over(&mut self.from, &o.from);
-        RequestGiven::over(&mut self.to, &o.to);
-        RequestGiven::over(&mut self.step, &o.step);
-        RequestGiven::over(&mut self.per_decade, &o.per_decade);
-        RequestGiven::over(&mut self.points, &o.points);
-        RequestGiven::over(&mut self.csv, &o.csv);
-        RequestGiven::over(&mut self.records, &o.records);
-        RequestGiven::over(&mut self.plot, &o.plot);
-        RequestGiven::over(&mut self.raw, &o.raw);
-        RequestGiven::over(&mut self.raw_format, &o.raw_format);
-        RequestGiven::over(&mut self.all_checks, &o.all_checks);
-        RequestGiven::over(&mut self.reltol, &o.reltol);
-        RequestGiven::over(&mut self.abstol, &o.abstol);
-        RequestGiven::over(&mut self.vntol, &o.vntol);
-        RequestGiven::over(&mut self.trtol, &o.trtol);
-        RequestGiven::over(&mut self.temp, &o.temp);
-        RequestGiven::over(&mut self.resolution, &o.resolution);
-        RequestGiven::over(&mut self.maxrounds, &o.maxrounds);
-        RequestGiven::over(&mut self.maxmicro, &o.maxmicro);
-        RequestGiven::over(&mut self.max_steps, &o.max_steps);
-        RequestGiven::over(&mut self.ttol, &o.ttol);
-        RequestGiven::over(&mut self.dt_min, &o.dt_min);
-        RequestGiven::over(&mut self.input, &o.input);
-        RequestGiven::over(&mut self.output, &o.output);
-        RequestGiven::over(&mut self.period, &o.period);
-        RequestGiven::over(&mut self.tstab, &o.tstab);
-        RequestGiven::over(&mut self.ports, &o.ports);
-        RequestGiven::over(&mut self.z0, &o.z0);
-        RequestGiven::over(&mut self.fourier, &o.fourier);
-        RequestGiven::over(&mut self.harmonics, &o.harmonics);
-        if !o.with_respect_to.is_empty() {
-            self.with_respect_to = Some(RequestGiven::flag(o.with_respect_to.clone()));
-        }
-        for (path, value) in &o.nodeset {
-            match self.nodeset.iter_mut().find(|(p, _)| p == path) {
-                Some(entry) => entry.1 = *value,
-                None => self.nodeset.push((path.clone(), *value)),
+        let (values, mut given) = (&mut self.values, GivenKeys(&mut self.given));
+        given.flag("bench", &mut values.bench, &o.bench);
+        given.flag("top", &mut values.top, &o.top);
+        given.flag("analysis", &mut values.analysis, &o.analysis);
+        given.flag("stop", &mut values.stop, &o.stop);
+        given.flag("max_step", &mut values.max_step, &o.max_step);
+        given.flag("print_step", &mut values.print_step, &o.print_step);
+        given.flag("sweep", &mut values.sweep, &o.sweep);
+        given.flag("from", &mut values.from, &o.from);
+        given.flag("to", &mut values.to, &o.to);
+        given.flag("step", &mut values.step, &o.step);
+        given.flag("per_decade", &mut values.per_decade, &o.per_decade);
+        given.flag("points", &mut values.points, &o.points);
+        given.flag("print", &mut values.print, &o.print);
+        given.flag("streams", &mut values.streams, &o.streams);
+        given.flag("csv", &mut values.csv, &o.csv);
+        given.flag("records", &mut values.records, &o.records);
+        given.flag("plot", &mut values.plot, &o.plot);
+        given.flag("raw", &mut values.raw, &o.raw);
+        given.flag("raw_format", &mut values.raw_format, &o.raw_format);
+        given.flag("all_checks", &mut values.all_checks, &o.all_checks);
+        given.flag("reltol", &mut values.reltol, &o.reltol);
+        given.flag("abstol", &mut values.abstol, &o.abstol);
+        given.flag("vntol", &mut values.vntol, &o.vntol);
+        given.flag("trtol", &mut values.trtol, &o.trtol);
+        given.flag("temp", &mut values.temp, &o.temp);
+        given.flag("resolution", &mut values.resolution, &o.resolution);
+        given.flag("maxrounds", &mut values.maxrounds, &o.maxrounds);
+        given.flag("maxmicro", &mut values.maxmicro, &o.maxmicro);
+        given.flag("max_steps", &mut values.max_steps, &o.max_steps);
+        given.flag("ttol", &mut values.ttol, &o.ttol);
+        given.flag("dt_min", &mut values.dt_min, &o.dt_min);
+        given.flag("input", &mut values.input, &o.input);
+        given.flag("output", &mut values.output, &o.output);
+        given.flag("period", &mut values.period, &o.period);
+        given.flag("tstab", &mut values.tstab, &o.tstab);
+        given.flag("ports", &mut values.ports, &o.ports);
+        given.flag("z0", &mut values.z0, &o.z0);
+        given.flag("fourier", &mut values.fourier, &o.fourier);
+        given.flag("harmonics", &mut values.harmonics, &o.harmonics);
+        given.flag("gradients", &mut values.gradients, &o.gradients);
+        given.flag("exclude_gradients", &mut values.exclude_gradients, &o.exclude_gradients);
+        given.flag("table_file", &mut values.table_file, &o.table_file);
+        given.flag("record_file", &mut values.record_file, &o.record_file);
+        given.flag("sweeps", &mut values.sweeps, &o.sweeps);
+        given.flag("mc", &mut values.mc, &o.mc);
+        given.flag("vary", &mut values.vary, &o.vary);
+        given.flag("jobs", &mut values.jobs, &o.jobs);
+        given.flag("wrt", &mut values.with_respect_to, &o.with_respect_to);
+        for (held, flags) in [(&mut values.nodeset, &o.nodeset), (&mut values.simparam, &o.simparam)] {
+            for (name, value) in flags {
+                match held.iter_mut().find(|(entry, _)| entry == name) {
+                    Some(entry) => entry.1 = *value,
+                    None => held.push((name.clone(), *value)),
+                }
             }
         }
-        if !o.print.is_empty() {
-            self.print = o.print.clone();
-        }
-        if !o.streams.is_empty() {
-            self.streams = o.streams.clone();
-        }
-        self.host_files(o);
-        self.batch_flags(o);
-        self.gradient_flags(o);
-        for (entry, value) in &o.simparam {
-            match self.simparam.iter_mut().find(|(n, _)| n == entry) {
-                Some(found) => found.1 = *value,
-                None => self.simparam.push((entry.clone(), *value)),
-            }
-        }
-        self.params.extend(o.params.iter().cloned());
-        self.param_texts.extend(o.param_texts.iter().cloned());
+        values.params.extend(o.params.iter().cloned());
+        values.param_texts.extend(o.param_texts.iter().cloned());
         self
     }
 }
@@ -249,7 +235,7 @@ mod tests {
         let first = RequestOverrides { sweeps: vec!["r=1,2".into()], mc: Some("draws=5".into()), vary: vec!["r=normal,rel=0.1".into()], jobs: Some(2), ..RequestOverrides::default() };
         let second = RequestOverrides { sweeps: vec!["c=1,2".into()], jobs: Some(4), ..RequestOverrides::default() };
         let keys = Keys::default().with(&first).with(&second);
-        assert_eq!((keys.sweeps, keys.jobs), (vec!["c=1,2".to_string()], Some(4)));
-        assert_eq!((keys.mc, keys.vary), (Some("draws=5".to_string()), vec!["r=normal,rel=0.1".to_string()]));
+        assert_eq!((keys.values.sweeps, keys.values.jobs), (vec!["c=1,2".to_string()], Some(4)));
+        assert_eq!((keys.values.mc, keys.values.vary), (Some("draws=5".to_string()), vec!["r=normal,rel=0.1".to_string()]));
     }
 }

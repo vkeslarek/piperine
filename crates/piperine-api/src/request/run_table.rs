@@ -6,7 +6,7 @@ use piperine_language::msl::{Diagnostic, Span};
 use toml::Spanned;
 use toml::de::{DeString, DeTable, DeValue};
 
-use super::{RequestGiven, Keys, RUN_KEYS, RunSpec, RequestSource};
+use super::{Keys, RUN_KEYS, RunSpec, RequestSource};
 use crate::failure::Failure;
 use crate::host_value::HostValue;
 
@@ -63,67 +63,69 @@ impl RequestSource {
             self.fault(Some(whole), message, &format!("expected {wants}"))
         };
         let v = value.get_ref();
-        let text = || v.as_str().map(|s| RequestGiven { value: s.to_string(), at }).ok_or_else(|| wrong("a string"));
-        let path = || v.as_str().map(|s| RequestGiven { value: PathBuf::from(s), at }).ok_or_else(|| wrong("a string"));
-        let flag = || v.as_bool().map(|b| RequestGiven { value: b, at }).ok_or_else(|| wrong("a boolean"));
+        let text = || v.as_str().map(str::to_string).ok_or_else(|| wrong("a string"));
+        let path = || v.as_str().map(PathBuf::from).ok_or_else(|| wrong("a string"));
+        let flag = || v.as_bool().ok_or_else(|| wrong("a boolean"));
         let real = || {
             Keys::refuse_rounded(v)?;
-            Keys::number(v).map(|n| RequestGiven { value: n, at }).ok_or_else(|| wrong("a number"))
+            Keys::number(v).ok_or_else(|| wrong("a number"))
         };
-        let count = || Keys::i64_of(v).and_then(|n| u32::try_from(n).ok()).map(|n| RequestGiven { value: n, at }).ok_or_else(|| wrong("a whole number"));
+        let count = || Keys::i64_of(v).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| wrong("a whole number"));
         let strings = || {
             let array = v.as_array().ok_or_else(|| wrong("an array of strings"))?;
             array.iter().map(|e| e.get_ref().as_str().map(str::to_string)).collect::<Option<Vec<_>>>().ok_or_else(|| wrong("an array of strings"))
         };
+        let values = &mut keys.values;
         match name {
-            "bench" => keys.bench = Some(path()?),
-            "top" => keys.top = Some(text()?),
-            "analysis" => keys.analysis = Some(text()?),
-            "stop" => keys.stop = Some(real()?),
-            "max_step" => keys.max_step = Some(real()?),
-            "print_step" => keys.print_step = Some(real()?),
-            "sweep" => keys.sweep = Some(text()?),
-            "from" => keys.from = Some(real()?),
-            "to" => keys.to = Some(real()?),
-            "step" => keys.step = Some(real()?),
-            "per_decade" => keys.per_decade = Some(count()?),
-            "points" => keys.points = Some(count()?),
-            "print" => keys.print = strings()?,
-            "streams" => keys.streams = strings()?,
-            "params" => keys.params.extend(self.numbers(v, "a table of param paths and numbers", &wrong)?),
-            "csv" => keys.csv = Some(path()?),
-            "records" => keys.records = Some(path()?),
-            "plot" => keys.plot = Some(path()?),
-            "raw" => keys.raw = Some(path()?),
-            "raw_format" => keys.raw_format = Some(text()?),
-            "all_checks" => keys.all_checks = Some(flag()?),
-            "reltol" => keys.reltol = Some(real()?),
-            "abstol" => keys.abstol = Some(real()?),
-            "vntol" => keys.vntol = Some(real()?),
-            "trtol" => keys.trtol = Some(real()?),
-            "temp" => keys.temp = Some(real()?),
-            "resolution" => keys.resolution = Some(real()?),
-            "maxrounds" => keys.maxrounds = Some(count()?),
-            "maxmicro" => keys.maxmicro = Some(count()?),
-            "max_steps" => keys.max_steps = Some(count()?),
-            "ttol" => keys.ttol = Some(real()?),
-            "dt_min" => keys.dt_min = Some(real()?),
-            "input" => keys.input = Some(text()?),
-            "output" => keys.output = Some(text()?),
-            "wrt" => keys.with_respect_to = Some(RequestGiven { value: strings()?, at }),
-            "period" => keys.period = Some(real()?),
-            "tstab" => keys.tstab = Some(real()?),
-            "ports" => keys.ports = Some(RequestGiven { value: strings()?, at }),
-            "z0" => keys.z0 = Some(RequestGiven { value: Keys::numbers_of(v).ok_or_else(|| wrong("a number or an array of numbers"))?, at }),
-            "gradients" => keys.gradients = Some(RequestGiven { value: strings()?, at }),
-            "exclude_gradients" => keys.exclude_gradients = Some(RequestGiven { value: strings()?, at }),
-            "fourier" => keys.fourier = Some(real()?),
-            "harmonics" => keys.harmonics = Some(count()?),
-            "nodeset" => keys.nodeset.extend(self.numbers(v, "a table of node paths and numbers", &wrong)?),
-            "simparam" => keys.simparam.extend(self.simparam_table(v, &wrong)?),
+            "bench" => values.bench = Some(path()?),
+            "top" => values.top = Some(text()?),
+            "analysis" => values.analysis = Some(text()?),
+            "stop" => values.stop = Some(real()?),
+            "max_step" => values.max_step = Some(real()?),
+            "print_step" => values.print_step = Some(real()?),
+            "sweep" => values.sweep = Some(text()?),
+            "from" => values.from = Some(real()?),
+            "to" => values.to = Some(real()?),
+            "step" => values.step = Some(real()?),
+            "per_decade" => values.per_decade = Some(count()?),
+            "points" => values.points = Some(count()?),
+            "print" => values.print = strings()?,
+            "streams" => values.streams = strings()?,
+            "params" => values.params.extend(self.numbers(v, "a table of param paths and numbers", &wrong)?),
+            "csv" => values.csv = Some(path()?),
+            "records" => values.records = Some(path()?),
+            "plot" => values.plot = Some(path()?),
+            "raw" => values.raw = Some(path()?),
+            "raw_format" => values.raw_format = Some(text()?),
+            "all_checks" => values.all_checks = Some(flag()?),
+            "reltol" => values.reltol = Some(real()?),
+            "abstol" => values.abstol = Some(real()?),
+            "vntol" => values.vntol = Some(real()?),
+            "trtol" => values.trtol = Some(real()?),
+            "temp" => values.temp = Some(real()?),
+            "resolution" => values.resolution = Some(real()?),
+            "maxrounds" => values.maxrounds = Some(count()?),
+            "maxmicro" => values.maxmicro = Some(count()?),
+            "max_steps" => values.max_steps = Some(count()?),
+            "ttol" => values.ttol = Some(real()?),
+            "dt_min" => values.dt_min = Some(real()?),
+            "input" => values.input = Some(text()?),
+            "output" => values.output = Some(text()?),
+            "wrt" => values.with_respect_to = strings()?,
+            "period" => values.period = Some(real()?),
+            "tstab" => values.tstab = Some(real()?),
+            "ports" => values.ports = Some(strings()?),
+            "z0" => values.z0 = Some(Keys::numbers_of(v).ok_or_else(|| wrong("a number or an array of numbers"))?),
+            "gradients" => values.gradients = strings()?,
+            "exclude_gradients" => values.exclude_gradients = strings()?,
+            "fourier" => values.fourier = Some(real()?),
+            "harmonics" => values.harmonics = Some(count()?),
+            "nodeset" => values.nodeset.extend(self.numbers(v, "a table of node paths and numbers", &wrong)?),
+            "simparam" => values.simparam.extend(self.simparam_table(v, &wrong)?),
             "sweeps" | "mc" | "vary" | "optimize" | "jobs" => keys.batch.read(self, key, value)?,
             _ => return Err(self.unknown_key(key)),
         }
+        keys.given.extend(RUN_KEYS.iter().find(|known| **known == name).map(|known| (*known, at)));
         Ok(())
     }
 
