@@ -173,3 +173,24 @@ analysis = "op"
 case = "capacitance_law_outside"
 quantities = ["v(c)", "v(b)"]
 contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a latch of two cross-coupled transistors with .nodeset on both collectors: the operating point the start values choose"
+analysis = "op"
+case = "latch_nodeset"
+quantities = ["v(c1)", "v(c2)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the latch with .nodeset on one collector alone"
+analysis = "op"
+case = "latch_nodeset_one_node"
+quantities = ["v(c1)", "v(c2)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the latch with off on one transistor: the operating point where it does not conduct; abstol 1e-10, for at 1e-12 ngspice-47 counts the leakage of the transistor it holds at 0 V as a change of its current (bjtconv.c), never lets it go and ends by gmin stepping on the saddle"
+analysis = "op"
+case = "latch_off"
+quantities = ["v(c1)", "v(c2)"]
+contract = "DC_VOLTAGE"

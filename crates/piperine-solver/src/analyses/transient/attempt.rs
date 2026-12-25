@@ -8,7 +8,7 @@ use crate::analyses::held_nodes::HeldNodes;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use piperine_analog_solver::math::initial_value::InitialValue;
-use crate::protocol::{DeliveredChange, InstantMotion, Motion, ProposalBound, SlotMotion, TangentSolve, VariableReading};
+use crate::protocol::{DeliveredChange, InstantMotion, Motion, ProposalBound, SlotMotion, StepBudget, TangentSolve, VariableReading};
 use crate::prelude::TransientStep;
 use std::collections::HashMap;
 
@@ -501,7 +501,6 @@ impl TransientSolver<'_> {
             return Err(e);
         }
         run.attempts += 1;
-        self.refuse_exhausted_budget(run)?;
         let t_next = Self::target_time(run, to, landing);
         let prediction = self.predict(run, t_next)?;
         let before = self.before_solve();
@@ -568,37 +567,24 @@ impl TransientSolver<'_> {
         Ok(prediction)
     }
 
-    /// The failure of a run whose attempts passed `max_steps`: the timestep has collapsed, and the report says where.
-    fn refuse_exhausted_budget(&self, run: &DeviceRun) -> crate::circuit::result::Result<()> {
-        if run.attempts > self.options.max_steps {
-            let st = &run.time_loop;
-            let progress = (st.origin + st.current_time - self.options.start_time)
-                / (self.options.stop_time - self.options.start_time).max(f64::MIN_POSITIVE);
-            return Err(piperine_analog_solver::error::AnalogError::simple(
-                piperine_analog_solver::error::SolverDomain::Transient,
-                format!(
-                    "exceeded the {} step budget at t = {:.6e} s of {:.6e} s \
-                     ({:.2}% of the run) with dt = {:.3e} s \
-                     (accepted {}, rejected {}, step floor hits {}, \
-                     smallest dt seen {:.3e} s). \
-                     The timestep has collapsed: the circuit is either stiff \
-                     at a switching edge or has a discontinuity the stepper \
-                     cannot land on. Raise `max_steps` to let it run longer, \
-                     or soften the discontinuity (a source that jumps, a hard step \
-                     across a capacitor, a switch with no transition time).",
-                    self.options.max_steps,
-                    st.origin + st.current_time,
-                    self.options.stop_time,
-                    progress * 100.0,
-                    st.time_step,
-                    st.steps_accepted,
-                    st.steps_rejected(),
-                    st.min_time_step_floor_hits,
-                    if st.min_time_step_seen.is_finite() { st.min_time_step_seen } else { 0.0 },
-                ),
-            ));
+    /// The numbers of the run once its attempts have used `max_steps` up; none before, or while a failure waits to be reported.
+    pub(crate) fn device_spent_budget(&self, run: &DeviceRun) -> Option<StepBudget> {
+        if run.failed.is_some() || run.attempts < self.options.max_steps {
+            return None;
         }
-        Ok(())
+        let st = &run.time_loop;
+        Some(StepBudget {
+            attempts: self.options.max_steps,
+            time: st.origin + st.current_time,
+            start: self.options.start_time,
+            stop: self.options.stop_time,
+            time_step: st.time_step,
+            smallest_time_step: if st.min_time_step_seen.is_finite() { st.min_time_step_seen } else { 0.0 },
+            accepted: st.steps_accepted,
+            rejected: st.steps_rejected(),
+            floor_hits: st.min_time_step_floor_hits,
+            floor_accepts: st.floor_accepts,
+        })
     }
 
     /// The time of the step toward `to`: the stop when `to` is the stop's tick, a landing there included (§15: an

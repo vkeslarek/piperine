@@ -664,6 +664,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// (a tick at least one shorter), is a retake; a converged one is accepted and its crossings fired at `(t_c, 0)`.
     fn attempt_step(&mut self, tick_c: Tick, t_c: f64, landing: bool, now_tick: Tick) -> Result<StepAttempt> {
         self.observe_variables().map_err(|e| Self::at(t_c, e))?;
+        if let Some(budget) = self.analog.spent_budget() {
+            return Err(Self::at(t_c, budget.refusal(&self.statistics)));
+        }
         let attempt = self.analog.attempt(self.offset(tick_c), landing).map_err(|e| Self::at(t_c, e))?;
         let analog = &mut self.analog;
         self.delivery.keep_traces(SideAnalysisKind::Transient, |out| analog.drain_traces(out));

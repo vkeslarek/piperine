@@ -346,7 +346,8 @@ impl EveryDevice {
     fn solver_devices_limiting_report() -> Vec<ListedDevice> {
         vec![
             ListedDevice::of_implemented::<solver_devices::limiting_report::AlwaysLimited>(solver_devices::limiting_report::AlwaysLimited::module(), Check::Fixtures(&[(0, Fixture::AlwaysLimited)])),
-            ListedDevice::of_implemented::<solver_devices::limiting_report::LimitedDiode>(solver_devices::limiting_report::LimitedDiode::module(), Check::Generic),
+            // read 4 is the age of the limit: at 0 the site holds its seed and is active at both generic points
+            ListedDevice::of_implemented::<solver_devices::limiting_report::LimitedDiode>(solver_devices::limiting_report::LimitedDiode::module(), Check::Holding(&[(0, 4, 1.0)])),
         ]
     }
 

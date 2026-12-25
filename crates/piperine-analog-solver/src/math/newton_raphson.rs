@@ -2,6 +2,7 @@
 //! iteration loop with predictor seed, and the solution-history buffer it owns.
 use crate::device::LimitState;
 use crate::error::{AnalogError, RunCode, SolverDomain};
+use crate::netlist::AnalogNetlist;
 use crate::math::singular::SingularityReport;
 use crate::math::circular_array::CircularArrayBuffer2;
 use crate::math::initial_value::InitialValue;
@@ -419,6 +420,7 @@ where
 
         let max_iter = policy.max_iter;
         let mut failing = Vec::new();
+        let mut before: Option<Array1<f64>> = None;
 
         for iter in 0..max_iter {
             system.before_iter_callback(&self.state, iter);
@@ -450,10 +452,24 @@ where
                 failing = self.failing_unknowns(system, tolerances, &current_guess);
             }
 
-            self.commit(&current_guess.view())?;
+            let latest = self.state.latest().map(|row| row.to_owned());
+            let next = Self::out_of_cycle(current_guess, before.as_ref(), latest.as_ref(), tolerances, system.netlist());
+            before = latest;
+            self.commit(&next.view())?;
         }
 
         Err(self.exhausted_after(system, max_iter, failing))
+    }
+
+    /// Where the iteration goes on from after `guess`, which has not converged: `guess`, or halfway to it from the `latest`
+    /// iterate when it is back at the iterate `before` that one. Each iterate is a function of the last one alone, so an
+    /// iteration that comes back goes round for ever, over a solution that lies between its two sides. The convergence test
+    /// always reads the whole step, so a halved one never passes for a small one.
+    fn out_of_cycle(guess: Array1<f64>, before: Option<&Array1<f64>>, latest: Option<&Array1<f64>>, tolerances: &Tolerances, netlist: &AnalogNetlist) -> Array1<f64> {
+        match (before, latest) {
+            (Some(before), Some(latest)) if tolerances.has_converged(Some(before.view()), &guess.view(), netlist) => (guess + latest) * 0.5,
+            _ => guess,
+        }
     }
 
     /// The unknowns of `guess` that fail the tolerances against the latest row, for the report of an exhausted solve.
@@ -526,7 +542,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::netlist::{AnalogReference, AnalogNetlist, NodeIdentifier};
+    use crate::netlist::{AnalogReference, NodeIdentifier};
 
     type Solver = NewtonRaphsonSolver<AnalogReference, f64>;
 
@@ -638,6 +654,27 @@ mod tests {
             let flow = LeakBehindOneOhm::flow(volts);
             assert!((flow - exact).abs() < 1e-18, "{volts} V: {flow:e} A for {exact:e} A");
         }
+    }
+
+    #[test]
+    fn an_iteration_that_comes_back_goes_on_from_halfway() {
+        // x = -x from 1 goes 1, -1, 1 for ever; the solution, 0, is halfway
+        let mut system = Diagonal::new(vec![1.0], |_, previous| -previous);
+        let mut solver = Solver::new(&mut system, 1, 3).expect("a pattern");
+        let start = InitialValue { reference: system.nodes[0].clone(), value: 1.0 };
+        solver.push_initial_conditions(vec![start]);
+        let solution = solver.solve_to_tolerances(&mut system, &Tolerances::default(), &Policy::default()).expect("a solution");
+        assert_eq!(solution[0], 0.0);
+        assert_eq!(solver.last_iterations(), 3, "there, back, and the solution");
+    }
+
+    #[test]
+    fn a_halved_step_is_not_taken_for_a_small_one() {
+        // x = 1 or x = 0 by the side of 1/2 the last iterate is on: the two sides exclude each other and nothing solves it
+        let mut system = Diagonal::new(vec![1.0], |_, previous| if previous > 0.5 { 0.0 } else { 1.0 });
+        let mut solver = Solver::new(&mut system, 1, 3).expect("a pattern");
+        let error = solver.solve_to_tolerances(&mut system, &Tolerances::default(), &Policy::default()).expect_err("no solution");
+        assert_eq!(error.code(), Some(RunCode::E0505), "{error}");
     }
 
     /// The charges of a transistor of farads whose drain and gate voltage sources hold, over one step of `1 / inverse_step`:
