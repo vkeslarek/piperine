@@ -1,0 +1,10 @@
+//! items: 8.2.3
+//! expect: refuse E0339 at 8:5
+
+#[derive(Repr)]
+struct Pair { m: u8, n: u8 }
+module Top() {
+    signal st: Bit<Pair>;
+    st.m = st.n;
+    st.n = st.m;
+}

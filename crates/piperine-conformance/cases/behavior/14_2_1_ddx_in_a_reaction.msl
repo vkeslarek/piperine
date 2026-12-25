@@ -1,4 +1,4 @@
-//! items: 14.2.1
+//! items: 14.2.1, B.2.2/2
 //! expect: refuse E0450 at 9:14
 
 module Top(p: Electrical) {

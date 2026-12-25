@@ -16,14 +16,14 @@ note 8/1	definition	43227ab67aa1d053	-	-	see 8/3
 8.1.8	refusable	c76d1c83b5eb0ade	case:structure/rules_at_an_operating_point_run.msl	case:structure/unconnected_port_refused.msl	
 8.1.9	refusable	34b51bc9ad6f3b25	case:structure/rules_at_an_operating_point_run.msl	case:structure/named_required_operand_refused.msl	
 8.1.10	refusable	60c7971991fed046	case:structure/array_of_nodes_port_accept.msl	case:structure/array_port_of_another_length_refused.msl;case:structure/port_of_another_nature_refused.msl	
-8.1.11	refusable	af44f1632c8dad61	case:structure/out_port_given_a_carrier_accept.msl	case:structure/out_port_given_an_expression_refused.msl	
+8.1.11	refusable	af44f1632c8dad61	case:structure/out_port_given_a_carrier_accept.msl;case:structure/array_range_at_ports_accept.msl	case:structure/out_port_given_an_expression_refused.msl;case:structure/array_range_at_an_out_port_refused.msl;case:structure/array_range_at_a_port_of_nodes_refused.msl	
 8.1.12	refusable	a6e8daf837d020f3	case:structure/rules_at_an_operating_point_run.msl	case:structure/in_port_given_a_continuous_expression_refused.msl	
 8.1.13	value	69733bbe70582687	case:structure/operand_takes_a_probe_accept.msl	value	
-8.1.14	refusable	f5eafd15b7aa3397	test:piperine-api/host::host_sources::a_dc_source_sets_the_port_at_the_operating_point	test:piperine-api/host::host_sources::an_undriven_node_port_is_e0810;test:piperine-language/elab_values::entry_points::a_top_with_a_result_and_no_value_input_is_e0811	
+8.1.14	refusable	7c0481b0d5f335c8	test:piperine-api/host::host_sources::a_dc_source_sets_the_port_at_the_operating_point	test:piperine-api/host::host_sources::an_undriven_node_port_is_e0810;test:piperine-language/elab_values::entry_points::a_top_with_a_result_and_no_value_input_is_e0811	
 note 8.1/1	definition	e690b4a12c3a741a	-	-	see 8.1.7
 note 8.1/2	definition	a6b10cdae2f55ac9	-	-	see 8.1.11
-8.1.1	refusable	86588ff4f7a2f9bf	case:structure/where_reads_earlier_params_accept.msl	case:structure/where_reads_a_later_param_refused.msl;case:structure/where_false_at_elaboration_refused.msl;case:structure/where_reads_a_probe_refused.msl;case:structure/where_not_bool_refused.msl;test:piperine-cli/commands::run::check_refuses_a_deferred_where_that_is_false_on_the_defaults_naming_its_param	
-8.1.2	refusable	e93277532face07c	case:structure/rules_at_an_operating_point_run.msl;test:piperine-api/session::session::a_structural_param_overrides_before_the_run_and_is_refused_during_it	case:structure/delay_max_presence_from_a_probe_refused.msl;test:piperine-api/session::session::a_structural_param_overrides_before_the_run_and_is_refused_during_it	
+8.1.1	refusable	66776ad6fbf61327	case:structure/where_reads_earlier_params_accept.msl;case:structure/deferred_where_of_the_placer_accept.msl;test:piperine-api/session::deferred_where::a_deferred_where_is_judged_at_the_value_the_placement_gives	case:structure/where_reads_a_later_param_refused.msl;case:structure/where_false_at_elaboration_refused.msl;case:structure/where_reads_a_probe_refused.msl;case:structure/where_not_bool_refused.msl;test:piperine-cli/commands::run::check_refuses_a_deferred_where_that_is_false_on_the_defaults_naming_its_param;case:structure/deferred_where_of_the_placer_refused.msl;test:piperine-api/session::deferred_where::a_deferred_where_that_the_value_the_placement_gives_makes_false_is_refused	
+8.1.2	refusable	e93277532face07c	case:structure/rules_at_an_operating_point_run.msl;test:piperine-api/session::session::a_structural_param_overrides_before_the_run_and_is_refused_during_it;test:piperine-api/session::initial_params::a_dc_sweep_of_a_param_an_initial_value_reads_keeps_the_initial_value	case:structure/delay_max_presence_from_a_probe_refused.msl;test:piperine-api/session::session::a_structural_param_overrides_before_the_run_and_is_refused_during_it;test:piperine-api/session::initial_params::a_set_during_the_run_keeps_the_initial_value_and_one_before_the_start_is_refused	
 8.1.3	definition	411b641ead9de9f9	-	-	see 8.1.15; a statement of what is no model text: units, aliases, distributions and nodesets have no syntax to refuse
 8.1.15	refusable	26949a3a5a150bbd	case:structure/params_of_every_value_type_accept.msl	case:structure/param_of_a_node_type_refused.msl;case:structure/param_of_a_carrier_type_refused.msl	
 8.1.16	refusable	735efef1031abdf2	case:structure/rules_at_an_operating_point_run.msl	case:structure/default_reads_a_later_param_refused.msl;case:structure/default_reads_itself_refused.msl	
@@ -31,7 +31,7 @@ note 8.1/2	definition	a6b10cdae2f55ac9	-	-	see 8.1.11
 8.1.18	refusable	8b5402a2f8a5f287	case:structure/rules_at_an_operating_point_run.msl	case:structure/block_names_no_param_refused.msl;case:structure/block_names_a_param_twice_refused.msl	
 8.1.19	refusable	6b0e895cc8e061dd	case:structure/rules_at_an_operating_point_run.msl	case:structure/bound_value_reads_a_carrier_refused.msl;case:structure/bound_value_reads_analysis_function_refused.msl	
 8.1.20	refusable	676aca42697bc7f9	case:structure/params_at_the_top_level_accept.msl	case:structure/param_in_generation_refused.msl	
-8.1.21	refusable	72a8b52e45e67aa6	case:structure/analysis_function_where_stage_allows_accept.msl	case:structure/bound_value_reads_analysis_function_refused.msl;case:structure/default_reads_temperature_refused.msl;case:structure/const_reads_temperature_refused.msl	
+8.1.21	refusable	005247022ae83e09	case:structure/analysis_function_where_stage_allows_accept.msl	case:structure/bound_value_reads_analysis_function_refused.msl;case:structure/default_reads_temperature_refused.msl;case:structure/const_reads_temperature_refused.msl	
 note 8.1/3	definition	1d28c0b41f956bb3	-	-	see 8.1.2
 note 8.1/4	definition	24bcc88980f52830	-	-	see 8.1.2, 8.1.16
 note 8.1/5	definition	60a1cbce45971558	-	-	see 8.1.16, 8.1.19, 8.1.20, 8.1.21
@@ -42,13 +42,13 @@ note 8.1/5	definition	60a1cbce45971558	-	-	see 8.1.16, 8.1.19, 8.1.20, 8.1.21
 8.2.11	refusable	bf68074bd76a9ea8	case:structure/pub_item_read_by_the_parent_accept.msl	case:structure/name_declared_twice_refused.msl;case:structure/name_twice_across_generation_arms_refused.msl	
 8.2.12	refusable	599d96645b60ce13	case:structure/pub_item_read_by_the_parent_accept.msl	case:structure/assignment_to_a_body_let_refused.msl	
 8.2.13	value	c48151f0ae42981a	case:structure/definitions_run.msl	value	
-8.2.14	refusable	9b19353b2eb8275e	case:structure/pub_item_read_by_the_parent_accept.msl	case:structure/placement_name_in_a_pattern_refused.msl;case:structure/instance_without_result_used_as_a_value_refused.msl	
+8.2.14	refusable	261ea20e9ca2da4e	case:structure/pub_item_read_by_the_parent_accept.msl;test:piperine-language/elab_structure::nested_reach::a_member_of_the_result_hides_the_pub_item_of_its_name	case:structure/placement_name_in_a_pattern_refused.msl;case:structure/instance_without_result_used_as_a_value_refused.msl	
 8.2.15	definition	8d8449026b2cfb43	-	-	see 8.3.3
 8.2.16	refusable	d374cc1c3b305238	case:structure/pub_item_read_by_the_parent_accept.msl	case:structure/let_reads_itself_refused.msl	
 8.2.17	refusable	d3b54b00f71cce71	case:structure/continuous_let_in_analog_accept.msl	case:structure/continuous_let_in_a_definition_refused.msl	
-8.2.18	definition	7ca137ed62631f4f	-	-	see 8.2.27, 8.2.25
+8.2.18	definition	b423b2313cd66daf	-	-	see 8.2.27, 8.2.25
 note 8.2/1	definition	8f6561871227cbe7	-	-	see 8.2.11, 8.2.24
-note 8.2/2	definition	6b522ce3ce5df510	-	-	see 8.2.14, 8.2.8; open: the note and 8.2.8 disagree on a pub item of an instance with a result, the text waits for the user
+note 8.2/2	definition	9609efe8374f23c5	-	-	see 8.2.14, 8.2.8
 8.2.5	refusable	760d1b9ace669d2f	case:structure/definition_reads_temperature_accept.msl	case:structure/definition_reads_a_probe_refused.msl;case:structure/definition_reads_now_through_a_let_refused.msl	
 8.2.6	refusable	83322fde6682d64f	case:structure/definition_through_cast_accept.msl	case:structure/definition_between_types_needs_a_cast_refused.msl	
 8.2.9	refusable	95af1e46c2396082	case:structure/rules_at_an_operating_point_run.msl	case:structure/in_port_given_a_continuous_expression_refused.msl	
@@ -61,9 +61,9 @@ note 8.2/3	refusable	91bb973824cc8282	case:structure/rules_at_an_operating_point
 note 8.2/4	definition	ae614472c439d058	-	-	see 8.2.20
 note 8.2/5	refusable	4500c05231221f71	case:structure/rules_at_an_operating_point_run.msl	case:structure/initial_value_with_every_element_defined_refused.msl	
 8.2.7	refusable	57afc9a2bb1fe0ac	case:structure/generation_places_itself_under_an_if_accept.msl	case:structure/generation_range_not_const_refused.msl;case:structure/generation_of_gaps_read_at_a_gap_refused.msl;case:structure/index_outside_a_generated_array_refused.msl;test:piperine-language/elab_structure::structure::eval07_ac4_recursion_s_body_makes_structure_depth_not;test:piperine-language/elab_structure::generation::a_generation_recursion_that_does_not_end_is_e0341;test:piperine-api/host::carrier_arrays::an_index_of_the_run_that_meets_a_gap_ends_the_run	
-8.2.23	value	304733709d1782aa	case:structure/definitions_run.msl	value	
+8.2.23	refusable	935297683824f0e9	case:structure/definitions_run.msl	case:structure/signal_type_over_the_loop_index_refused.msl	
 8.2.24	refusable	fe9953ff0092fb37	case:structure/item_of_a_taken_arm_accept.msl	case:structure/item_of_an_untaken_arm_refused.msl;case:structure/generation_of_gaps_read_at_a_gap_refused.msl	
-8.2.8	refusable	62aef85a56ac737a	case:structure/pub_item_read_by_the_parent_accept.msl;case:structure/rules_at_an_operating_point_run.msl;test:piperine-language/elab_structure::nested_reach::a_node_is_reached_three_and_four_levels_below_the_reader	case:structure/private_item_read_by_the_parent_refused.msl;test:piperine-api/session::analog_reach::sm29_ac4_host_and_parent_name_one_path;case:structure/parent_drives_a_private_carrier_refused.msl;case:structure/instance_params_that_need_each_other_refused.msl;case:structure/instance_value_of_the_run_as_a_constant_refused.msl	
+8.2.8	refusable	8930f2467a998d72	case:structure/pub_item_read_by_the_parent_accept.msl;case:structure/rules_at_an_operating_point_run.msl;test:piperine-language/elab_structure::nested_reach::a_node_is_reached_three_and_four_levels_below_the_reader;case:structure/member_of_a_result_hides_the_item_accept.msl;case:structure/member_of_another_type_than_the_item_accept.msl;test:piperine-language/elab_structure::nested_reach::a_name_the_result_does_not_have_is_the_pub_item	case:structure/private_item_read_by_the_parent_refused.msl;test:piperine-api/session::analog_reach::sm29_ac4_host_and_parent_name_one_path;case:structure/parent_drives_a_private_carrier_refused.msl;case:structure/instance_params_that_need_each_other_refused.msl;case:structure/instance_value_of_the_run_as_a_constant_refused.msl;case:structure/instance_value_of_the_run_as_a_param_refused.msl	
 note 8.2/6	definition	c1c9c1fc262495f6	-	-	see 8.2.23
 note 8.2/7	definition	24240bd2accb1721	-	-	see 8.2.7
 note 8.2/8	definition	4af10925a319fe8b	-	-	see 8.2.23, 8.1.15
@@ -75,13 +75,13 @@ note 8.2/9	definition	f940c4f5fd1d9ce3	-	-	see 8.2.24
 8.2.1	value	9e102672db6a9027	case:structure/definitions_run.msl	value	
 8.2.2	value	88dc5d1974268aaf	case:structure/definitions_run.msl	value	
 8.2.29	value	e1507dfa96e3e962	case:structure/definitions_run.msl;test:piperine-api/host::derived::a_definition_is_recomputed_at_the_set	value	
-8.2.3	refusable	7bdc59feac289883	test:piperine-parity/source_carriers::resolved::a_loop_of_resolved_drives_is_accepted_and_settles;case:structure/loop_with_a_delay_accept.msl;test:piperine-digital-solver/engine::relax::a_relaxing_cycle_starts_absent_and_stops_within_drives_plus_one_passes	case:structure/one_driver_loop_refused.msl;test:piperine-digital-solver/engine::relax::an_unsettled_loop_is_e0511_naming_its_drives	
+8.2.3	refusable	240665195393cb51	test:piperine-parity/source_carriers::resolved::a_loop_of_resolved_drives_is_accepted_and_settles;case:structure/loop_with_a_delay_accept.msl;test:piperine-digital-solver/engine::relax::a_relaxing_cycle_starts_absent_and_stops_within_drives_plus_one_passes;case:structure/fields_that_read_in_a_chain_accept.msl;test:piperine-api/host::carrier_arrays::definitions_of_fields_that_read_one_another_give_the_value_of_the_chain	case:structure/one_driver_loop_refused.msl;test:piperine-digital-solver/engine::relax::an_unsettled_loop_is_e0511_naming_its_drives;case:structure/loop_through_one_field_refused.msl	
 8.2.4	value	b32a481fcf3e1797	case:structure/definitions_run.msl	value	
 8.2.30	value	3fd792e2de13f3a2	case:structure/definitions_run.msl	value	
 8.2.31	definition	69e468815c137a3e	-	-	see 8.2.29, 16.1/1, 16.1/3
 8.2.32	definition	d7804f5e9e574126	-	-	see 9/3, 9/6
 note 8.2/10	definition	8af16a9a480eeb2e	-	-	see 8.2.3
-note 8.2/11	definition	1b2cb08f1b045332	-	-	see 8.2.30
+note 8.2/11	definition	76b40dfa3805720f	-	-	see 8.2.30
 note 8.2/12	definition	8afd4be0c349424c	-	-	see 8.2.12, A.1/6
 8.3.1	value	e0937b0c0faee88a	case:structure/instances_run.msl	value	
 8.3.2	value	52e82e7344c99942	case:structure/instances_run.msl	value	
@@ -109,7 +109,7 @@ note 8.3/4	definition	7d65ac10ec12fac9	-	-	see 8.3.4
 8.4.2	refusable	9e2e8f54cb4fde8a	case:structure/template_binds_every_required_param_accept.msl	case:structure/template_leaves_a_required_param_refused.msl	
 8.4.3	refusable	5ce76098fcb5b8f5	case:structure/template_names_or_infers_its_arguments_accept.msl	case:structure/template_of_another_argument_refused.msl	
 8.4.4	value	d971525e06141a84	case:structure/instances_run.msl	value	
-8.4.5	refusable	6ce93d5317105567	case:structure/modules_that_fit_the_bound_accept.msl;test:piperine-language/types_carriers::bundles::a_template_of_the_bounds_own_view_is_accepted_through_the_bound;case:structure/module_with_a_result_fits_a_bound_accept.msl	case:structure/module_that_does_not_fit_the_bound_refused.msl;case:structure/module_without_the_bound_trait_refused.msl;test:piperine-language/types_carriers::bundles::a_template_of_another_view_than_the_bound_is_e0360_naming_the_port	
+8.4.5	refusable	8fb5caea73945538	case:structure/modules_that_fit_the_bound_accept.msl;test:piperine-language/types_carriers::bundles::a_template_of_the_bounds_own_view_is_accepted_through_the_bound;case:structure/module_with_a_result_fits_a_bound_accept.msl	case:structure/module_that_does_not_fit_the_bound_refused.msl;case:structure/module_without_the_bound_trait_refused.msl;test:piperine-language/types_carriers::bundles::a_template_of_another_view_than_the_bound_is_e0360_naming_the_port;test:piperine-language/elab_digital::ports::a_carrier_given_through_a_callable_bound_is_driven_as_the_module_placed_has_the_port	
 8.4.6	refusable	f6f50ccc7216ed6e	case:structure/rules_at_an_operating_point_run.msl	case:structure/template_selector_from_a_signal_refused.msl	
 8.4.7	value	d55c23a5c956ce49	case:structure/instances_run.msl	value	
 8.4.8	refusable	cd5d7d9c5281fc71	case:structure/public_item_through_a_template_accept.msl;case:structure/param_through_a_template_param_in_a_definition_accept.msl;case:structure/item_through_a_template_param_takes_its_context_accept.msl	case:structure/private_item_through_a_template_refused.msl;case:structure/lacking_item_through_a_template_refused.msl	

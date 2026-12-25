@@ -70,10 +70,10 @@ A.10/3	refusable	48d699bbf4b59093	case:appendices/a10_punctuation_accepted.msl	c
 note B.1.2/1	refusable	d0b68b4e677a8f99	test:piperine-language/msl::parser::name16_ac1_nature_n_written_accept_body_refused_parse	test:piperine-language/msl::parser::name16_ac1_nature_n_written_accept_body_refused_parse	a nature has no field
 note B.1.2/2	definition	34471d687c77b58a	-	-	see B.3.3/1
 B.2.2/1	refusable	94a5c7f1f818fc6e	test:piperine-language/types_analog::stages::stage01_ac1_give_expression_stage_list_const_param_analysis	test:piperine-language/types_analog::positions::discrete_rows::pos03_ac1_definition_anonymous_definition_delay_after_later_than;test:piperine-language/types_analog::positions::const_rows::pos01_ac1_initializer_const_array_length_bound_range_index	
-B.2.2/2	refusable	add766ce8051e1e4	case:appendices/b2_derivative_in_analog_accepted.msl	test:piperine-language/types_analog::positions::linearized_forms::sm23_ac4_reaction_reading_linearized_is_e0450	waits for the user's answer (question 18 of the amendments: rule 2 against B.2.1 rows 20 and 24); only what both readings share is held
+B.2.2/2	refusable	12e1ea457c617fbe	case:appendices/b2_derivative_in_analog_accepted.msl	test:piperine-language/types_analog::positions::linearized_forms::sm23_ac4_reaction_reading_linearized_is_e0450;case:behavior/14_2_1_ddx_in_a_reaction.msl	
 B.2.2/3	refusable	681894e727f49abd	test:piperine-language/types_analog::positions::continuous_rows::pos04_ac1_body_let_argument_value_input_result_expression;case:appendices/b2_at_in_an_event_fn_accepted.msl	test:piperine-language/types_analog::positions::continuous_rows::pos04_ac2_module_placed_reaction_body_body_fn_method;case:appendices/b2_instance_in_a_run_loop_refused.msl	
 B.2.2/4	refusable	2c4e2360c5d8d791	case:appendices/lexis_and_grammar_run.msl;test:piperine-language/elab_structure::generation::generation_for_makes_arrays_and_if_keeps_the_taken_arm;case:appendices/b2_const_arm_dropped_accepted.msl	case:appendices/b2_run_arm_kept_refused.msl	
-B.2.2/5	refusable	ed5334b7c33c22af	test:piperine-language/types_analog::stages::stage01_ac2_classify_temperature_simparam_analysis_multiplicity_analysis_read	test:piperine-language/types_analog::positions::const_rows::pos01_ac1_initializer_const_array_length_bound_range_index	
+B.2.2/5	refusable	47584b8edb39f8cd	test:piperine-language/types_analog::stages::stage01_ac2_classify_temperature_simparam_analysis_multiplicity_analysis_read	test:piperine-language/types_analog::positions::const_rows::pos01_ac1_initializer_const_array_length_bound_range_index	
 B.2.3/1	refusable	e094b946d8678d41	case:appendices/b2_local_assigned_accepted.msl	case:appendices/b2_module_let_assigned_refused.msl	
 B.2.3/2	refusable	c8845e7939bf418b	case:appendices/b2_reaction_reads_instance_let_accepted.msl	test:piperine/book::digital::e0350_an_instance_is_not_placed_inside_a_reaction	
 B.2.3/3	refusable	90f63d77f85cce96	test:piperine-language/msl::alias::every_alias_of_the_specification_and_the_design_parses_and_prints_back;case:appendices/b2_items_in_a_mod_accepted.msl	test:piperine-language/msl::alias::an_alias_out_of_namespace_scope_is_e0383_at_the_alias	
@@ -90,12 +90,12 @@ B.3.3/4	refusable	074525341e8b7c48	test:piperine-language/msl::parser::an_elemen
 B.3.3/5	refusable	17c1e6920cf1eab6	test:piperine-language/msl::errors::module_forms_report_e0302_and_e0303	test:piperine-language/msl::errors::module_forms_report_e0302_and_e0303	
 B.3.3/6	refusable	e0df4661f053ba88	test:piperine-language/msl::parser::inherited_rust_forms_parse_items;case:appendices/b3_shorthand_and_shapes_accepted.msl	test:piperine-language/msl::errors::eval04_ac2_keyword_const_written_before_fn_report_parse	
 B.3.3/8	refusable	7b299366502a586c	case:appendices/b3_named_last_accepted.msl	case:appendices/b3_named_then_positional_refused.msl	
-B.3.3/9	value	d67facc64cda8bc1	case:appendices/b3_param_block_on_instance_accepted.msl	value	a param block on a call is refused, but no text gives the code (question 41 of the amendments): the refusal is not held
+B.3.3/9	refusable	cf473b4a5776e340	case:appendices/b3_param_block_on_instance_accepted.msl	case:appendices/b3_param_block_on_call_refused.msl	
 B.3.3/10	refusable	bfa00fc7f301f012	test:piperine-language/std_declarations::an_extern_intrinsic_module_places_when_it_is_a_core_module;test:piperine-language/pom::classify::extern_module_shape_is_e0370	case:appendices/b3_extern_body_refused.msl;case:appendices/b3_intrinsic_outside_std_refused.msl	
 B.3.3/11	refusable	75d80c2174c152a7	case:appendices/b3_direction_on_bit_accepted.msl	case:appendices/b3_direction_on_node_refused.msl	
-B.3.3/12	refusable	57fce0f62cacdd63	case:appendices/b3_port_init_accepted.msl	case:appendices/b3_port_init_refused.msl	item 12 contradicts §8.1.7 (question 19 of the amendments); the cases hold what both share
+B.3.3/12	refusable	28f9ae4b05d21b20	case:appendices/b3_port_init_accepted.msl	case:appendices/b3_port_init_refused.msl;case:structure/port_initial_value_on_a_bundle_refused.msl	
 B.3.3/13	refusable	01a5032dae0c7bc5	test:piperine-language/msl::parser::contribution_commit_at_any_depth	test:piperine/book::errors::e0410_is_a_left_side_of_a_contribution_that_is_not_a_probe	
-B.3.3/14	refusable	c3a6c2b997f38839	case:appendices/b3_behavior_names_accepted.msl	test:piperine-language/types_generics::generic_modules::behavior_names_that_differ_are_e0403_naming_both_lists	
+B.3.3/14	refusable	1cb9abe77124ad71	case:appendices/b3_behavior_names_accepted.msl	test:piperine-language/types_generics::generic_modules::behavior_names_that_differ_are_e0403_naming_both_lists	
 B.3.4/1	refusable	c90f104af2baa335	test:piperine-language/msl::parser::contribution_commit_at_any_depth	test:piperine-language/msl::errors::statements_of_the_wrong_block_kind_report_e0404	
 B.3.4/2	refusable	1bc698b12d057c1d	test:piperine-language/msl::parser::contribution_commit_at_any_depth	test:piperine-language/msl::errors::statements_of_the_wrong_block_kind_report_e0404	
 B.3.4/3	refusable	7d9f15d276f87091	test:piperine-language/msl::errors::forbidden_forms_in_a_function_body_report_e0121	case:appendices/b3_closure_commit_refused.msl;test:piperine-language/msl::errors::forbidden_forms_in_a_function_body_report_e0121	
@@ -120,7 +120,7 @@ B.3.7/8	refusable	d214f1c06177a903	case:appendices/b3_reference_operators_accept
 B.3.7/9	refusable	7f7fba4c89e82ecf	case:appendices/b3_list_commas_accepted.msl;case:appendices/lexis_and_grammar_run.msl	case:appendices/b3_empty_list_comma_refused.msl	
 B.3.7/10	refusable	c447995a054ca637	case:appendices/b3_range_accepted.msl	case:appendices/b3_half_range_refused.msl	
 B.3.7/10#2	refusable	5874a10816e1bbaf	case:appendices/b3_expression_without_semicolon_accepted.msl	case:appendices/b3_expression_without_semicolon_refused.msl	
-B.3.7/11	refusable	9c216fc3eeb2344a	case:appendices/b3_signal_items_accepted.msl	case:appendices/b3_signal_statement_refused.msl;test:piperine-language/msl::errors::signal_outside_a_module_body_is_e0404	reading rule 11 contradicts B.3.2 (question 20 of the amendments); the cases follow B.3.2
+B.3.7/11	refusable	7101ae15a1104646	case:appendices/b3_signal_items_accepted.msl	case:appendices/b3_signal_statement_refused.msl;test:piperine-language/msl::errors::signal_outside_a_module_body_is_e0404	
 B.3.7/12	value	205e6518b6563281	case:appendices/b3_item_attrs_in_block_accepted.msl	value	
 note B.3.7/1	definition	252dd932802e1c53	-	-	see B.3.7/1
 note C/1	definition	fcbe9a680296262e	-	-	see C.1.2/1
@@ -142,8 +142,8 @@ note D/1	refusable	8c3157384a5e8130	test:piperine-api/session::galleries::every_
 note D.1/1	refusable	eab01ec54d2389ad	test:piperine-api/session::galleries::every_fence_of_d_runs	test:piperine-language/std::galleries::a_gallery_module_placed_with_a_count_its_where_refuses_is_e0304	
 note D.6/1	refusable	128a439b3f16c509	test:piperine-api/session::galleries::every_fence_of_d_runs	case:appendices/d6_integer_literal_for_a_real_refused.msl	
 note E.3/1	refusable	9b8af0f4bca9f0f9	test:piperine-api/session::galleries::every_fence_of_e_runs	test:piperine-language/std::galleries::a_gallery_module_placed_with_a_count_its_where_refuses_is_e0304	
-note F.1/1	refusable	ea8addd758085802	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	case:appendices/d6_integer_literal_for_a_real_refused.msl	
-note F.2/1	refusable	01ffdda6cd797b08	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	test:piperine-language/std::galleries::a_gallery_module_placed_with_a_count_its_where_refuses_is_e0304	
+note F.1/1	refusable	9c3c075ceb24f41d	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	case:appendices/d6_integer_literal_for_a_real_refused.msl	
+note F.2/1	refusable	9eccea5ad9b4166d	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	test:piperine-language/std::galleries::a_gallery_module_placed_with_a_count_its_where_refuses_is_e0304	
 note F.3/1	value	3c72a576a013442e	test:piperine-api/session::galleries::a_bit_line_above_half_the_supply_at_time_zero_stores_nothing_in_the_behavioral_cell	value	
 note F.3/2	refusable	1f4987bb49eb3ddf	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	test:piperine-api/session::galleries::f3_without_the_behaviour_of_its_cell_is_e0503	
 note F.5/1	value	3f0382e730e6fc16	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	value	
@@ -196,7 +196,7 @@ H.6/2	value	c75c6a0212e7aa8e	case:appendices/methods_and_operators_run.msl	value
 H.6/3	refusable	b49d426f1c13493e	case:appendices/methods_and_operators_run.msl	case:appendices/h6_float_range_iteration_refused.msl	
 H.7/1	refusable	b236385ce40e4522	case:appendices/methods_and_operators_run.msl	case:appendices/h7_iterator_carried_refused.msl	
 H.7/2	value	bc5db47dc4d379a9	case:appendices/methods_and_operators_run.msl	value	
-H.7/3	refusable	0cf636bc32bfd96c	case:appendices/methods_and_operators_run.msl	case:appendices/h7_rev_of_filter_refused.msl	the text does not settle the code of `sum` over a type without `Add` (E0161 or E0187, question 23 of the amendments): not held
+H.7/3	refusable	db16a2dcd8ecc96c	case:appendices/methods_and_operators_run.msl	case:appendices/h7_rev_of_filter_refused.msl;case:appendices/h7_sum_without_add_refused.msl	
 H.7/4	value	423886da70c13d61	case:appendices/methods_and_operators_run.msl	value	
 H.7/5	value	4f4fec1c62df06cb	case:appendices/methods_and_operators_run.msl	value	
 H.7/6	value	2299a30d2af180be	case:appendices/methods_and_operators_run.msl	value	
@@ -207,12 +207,12 @@ H.7/10	value	9b443056fbb1f1bf	case:appendices/methods_and_operators_run.msl	valu
 H.8/1	refusable	7c58597dd067fe89	case:appendices/methods_and_operators_run.msl	case:appendices/h8_derive_clone_refused.msl	
 H.8/2	refusable	6b710c06ca4bd814	case:appendices/methods_and_operators_run.msl	case:appendices/h8_eq_without_partial_eq_refused.msl	the text gives E0187: a supertrait not implemented (§3.7.3)
 H.8/3	refusable	aa03dda9ae809478	case:appendices/methods_and_operators_run.msl	case:appendices/h8_partial_ord_without_partial_eq_refused.msl	the text gives E0187: a supertrait not implemented (§3.7.3)
-H.8/4	refusable	7351308fd901dca8	case:appendices/methods_and_operators_run.msl	case:appendices/h8_default_over_field_without_default_refused.msl;case:appendices/h8_default_of_an_integer_refused.msl	
+H.8/4	refusable	7351308fd901dca8	case:appendices/methods_and_operators_run.msl	case:appendices/h8_default_over_field_without_default_refused.msl;case:appendices/h8_default_of_an_integer_refused.msl;case:appendices/h8_derive_default_on_an_enum_refused.msl	
 H.8/5	value	3ae43dc5eaeee47a	case:appendices/methods_and_operators_run.msl	value	
 H.8/6	refusable	0aa42fe414812053	case:appendices/methods_and_operators_run.msl	case:appendices/h8_derive_and_impl_overlap_refused.msl	
-H.8/7	refusable	caed37360bba378c	case:appendices/methods_and_operators_run.msl	case:appendices/h8_bool_is_not_ordered_refused.msl	
+H.8/7	refusable	741df1d64bf40e93	case:appendices/methods_and_operators_run.msl	case:appendices/h8_bool_is_not_ordered_refused.msl	
 H.8/8	refusable	122389e61324e83d	case:appendices/methods_and_operators_run.msl	case:appendices/h8_from_without_impl_refused.msl;case:appendices/h8_from_another_type_refused.msl	
-note H.8/1	refusable	2d52a29719d1180c	case:appendices/h8_float_field_orders_partially_accepted.msl	case:appendices/h8_float_as_an_eq_argument_refused.msl	held by the bound refusal; no text gives the code of `derive(Eq)` over a float field (question 23 of the amendments)
+note H.8/1	refusable	2d52a29719d1180c	case:appendices/h8_float_field_orders_partially_accepted.msl	case:appendices/h8_float_as_an_eq_argument_refused.msl;case:appendices/h8_derive_eq_over_a_float_refused.msl	
 H.10/1	refusable	63be0be121892ed6	case:appendices/methods_and_operators_run.msl	case:appendices/h10_operator_without_impl_refused.msl	
 H.10/2	refusable	40f96505e71ee061	case:appendices/methods_and_operators_run.msl	case:appendices/h10_two_impls_for_one_operand_pair_refused.msl	
 H.10/3	value	159d0efe80da9a7f	case:appendices/methods_and_operators_run.msl	value	
@@ -232,7 +232,7 @@ note H.10/1	definition	8bbb7ddb5d2cc124	-	-	see H.10/1
 0.3/4	value	5102ebd27caa0f52	test:piperine-language/msl::errors::diagnostic_has_code_message_label_help;test:piperine-parity/boundary::run_errors::a_nan_contribution_from_source_is_e0507	value	
 0.3/5	definition	a955e0deab53310b	-	-	see 0.3/3
 0.3/6	definition	33d92e031ffd3a84	-	-	see 0.3/3
-0.3/7	value	9a45c6282d538d73	test:piperine-language/std_declarations::an_extern_intrinsic_module_places_when_it_is_a_core_module	value	a P0001 refusal by name
+0.3/7	value	5ce002d81bc03bc2	test:piperine-language/std_declarations::an_extern_intrinsic_module_places_when_it_is_a_core_module	value	a P0001 refusal by name
 note 0.3/1	refusable	7a6bf1775fce673f	test:piperine-api/host::batch_sweep::smo02_ac8_a_point_failing_where_is_skipped_with_e0802	test:piperine/book::errors::e0317_is_a_param_value_that_fails_its_where	
 0.4/1	definition	bae55b9d693f0fc0	-	-	see 0.4/2, 0.4/4
 0.4/2	refusable	05a3b2c241cac06f	test:piperine-language/msl::corpus::every_valid_spec_block_parses_clean	test:piperine-language/msl::errors::forms_outside_the_grammar_are_parse_errors	
